@@ -1,0 +1,1147 @@
+{
+  "common": {
+    "appName": "DevTrack",
+    "save": "Salvar",
+    "saving": "Salvando…",
+    "reset": "Redefinir",
+    "remove": "Remover",
+    "removing": "Removendo…",
+    "loading": "Carregando…",
+    "settings": "Configurações",
+    "dashboard": "Painel",
+    "signIn": "Entrar",
+    "signOut": "Sair",
+    "backToHome": "Voltar ao início",
+    "backToDashboard": "Voltar ao Painel",
+    "cancel": "Cancelar",
+    "language": "Idioma"
+  },
+  "navigation": {
+    "main": "Navegação principal",
+    "overview": "Visão geral",
+    "resume": "Currículo",
+    "personality": "Personalidade",
+    "leaderboard": "Classificação",
+    "home": "Início",
+    "features": "Recursos",
+    "openMenu": "Abrir menu de navegação",
+    "closeMenu": "Fechar menu de navegação",
+    "loggedInAs": "Conectado como",
+    "settings": "Configurações",
+    "signInCta": "Entrar",
+    "signOutCta": "Sair",
+    "openDashboard": "Abrir painel",
+    "compare": "Comparar",
+    "dashboard": "Painel",
+    "sections": {
+      "play": "Jogar",
+      "stats": "Estatísticas",
+      "powerUps": "Poderes",
+      "options": "Opções"
+    },
+    "items": {
+      "hq": "QG",
+      "leaderboard": "Classificação",
+      "duel": "Desafiar um amigo",
+      "topDevs": "Top devs",
+      "yearInCode": "Ano em código",
+      "activity": "Atividade",
+      "pullRequests": "Pull requests",
+      "repositories": "Repositórios",
+      "goals": "Metas",
+      "careerIntelligence": "Currículo com IA",
+      "personality": "Personalidade",
+      "projectTutor": "Tutor de projeto",
+      "settings": "Configurações"
+    },
+    "tabs": {
+      "hq": "QG",
+      "board": "Quadro",
+      "duel": "Duelo",
+      "goals": "Metas",
+      "menu": "Menu",
+      "openMenuAria": "Abrir menu completo",
+      "quickNavAria": "Navegação rápida"
+    },
+    "playerChip": {
+      "player1": "Jogador 1",
+      "viewCard": "Ver seu cartão de jogador",
+      "goPublic": "Torne-se público para ter um cartão"
+    },
+    "lookup": {
+      "aria": "Buscar um desenvolvedor",
+      "srLabel": "Nome de usuário do GitHub para buscar",
+      "placeholder": "Buscar dev",
+      "submitAria": "Buscar",
+      "invalid": "Esse não é um usuário válido do GitHub."
+    },
+    "accountMenu": {
+      "aria": "Menu da conta",
+      "defaultName": "Conta",
+      "publicProfile": "Perfil público",
+      "settings": "Configurações",
+      "signOut": "Sair"
+    },
+    "shell": {
+      "featuredAria": "Destaque",
+      "navigationDialogAria": "Navegação",
+      "closeNavAria": "Fechar navegação",
+      "openNavAria": "Abrir navegação"
+    },
+    "notifications": {
+      "title": "Notificações",
+      "bellAria": "Notificações",
+      "bellTitle": "Notificações",
+      "statusUnread": "{count, plural, one {# notificação não lida} other {# notificações não lidas}}",
+      "statusNoUnread": "Nenhuma notificação não lida",
+      "allCaughtUp": "Tudo em dia",
+      "clearAll": "Limpar tudo",
+      "clearing": "Limpando…",
+      "clearAllAria": "Limpar todas as notificações",
+      "closeAria": "Fechar notificações",
+      "searchPlaceholder": "Buscar notificações…",
+      "searchAria": "Buscar notificações",
+      "clearSearchAria": "Limpar busca",
+      "loading": "Carregando notificações…",
+      "failedToLoad": "Falha ao carregar notificações",
+      "retry": "Tentar novamente",
+      "noResults": "Nenhum resultado para ''{query}''",
+      "noNotificationsYet": "Nenhuma notificação ainda",
+      "failedToMarkRead": "Falha ao marcar notificações como lidas",
+      "timeJustNow": "agora mesmo",
+      "timeMinutesAgo": "há {count}m",
+      "timeHoursAgo": "há {count}h",
+      "timeDaysAgo": "há {count}d"
+    },
+    "shortcuts": {
+      "buttonLabel": "Atalhos",
+      "buttonAria": "Mostrar atalhos de teclado",
+      "modalTitle": "Atalhos de teclado",
+      "closeAria": "Fechar atalhos",
+      "gotIt": "Entendido",
+      "themeAnnouncement": "{name} ativado",
+      "actions": {
+        "toggleTheme": "Alternar tema",
+        "toggleChart": "Alternar gráfico",
+        "reloadData": "Recarregar dados",
+        "goToDashboard": "Ir para o painel",
+        "goToGoals": "Ir para metas",
+        "closeModal": "Fechar modal/diálogo",
+        "showShortcuts": "Mostrar atalhos"
+      }
+    },
+    "onboarding": {
+      "nextBtnText": "Avançar ▶",
+      "prevBtnText": "◀ Voltar",
+      "doneBtnText": "Começar a jogar",
+      "progressText": "{current} / {total}",
+      "steps": {
+        "welcome": {
+          "title": "Jogador 1 pronto",
+          "description": "Sua atividade no GitHub agora é um jogo: sequências, XP, níveis e uma classificação global. Quer um tour de 20 segundos?"
+        },
+        "stats": {
+          "title": "Sua semana",
+          "description": "Sequência, commits, PRs mesclados e dias ativos, comparados com a semana passada. Eles atualizam sozinhos."
+        },
+        "rank": {
+          "title": "Classificação, nível e XP",
+          "description": "Seu lugar nesta temporada, seu nível e XP para o próximo nível. As classificações atualizam todos os dias."
+        },
+        "activity": {
+          "title": "Atividade",
+          "description": "Seus commits ao longo do tempo. Mude o intervalo ou o tipo de gráfico para ver seu ritmo."
+        },
+        "focus": {
+          "title": "Foco de hoje",
+          "description": "Escreva o que você está construindo hoje. Metas pequenas mantêm as sequências vivas."
+        },
+        "nav": {
+          "title": "Mais modos",
+          "description": "Pull requests, repositórios, metas, Ano em código e seu perfil público vivem aqui."
+        },
+        "gameOn": {
+          "title": "Jogo iniciado",
+          "description": "Suba no ranking, mostre seus emblemas no README e desafie amigos para duelos."
+        }
+      }
+    }
+  },
+  "dashboard": {
+    "overviewEyebrow": "Visão geral do painel",
+    "title": "Painel",
+    "subtitle": "sua atividade de código em resumo",
+    "welcomeBack": "Boas-vindas",
+    "welcomeBackUser": "Boas-vindas, {name}. Aqui está sua semana até agora.",
+    "hereIsYourWeek": "Aqui está sua semana até agora.",
+    "thisWeek": "Esta semana",
+    "thisWeekAriaLabel": "esta semana",
+    "streak": "Sequência",
+    "commits": "Commits",
+    "prsMerged": "PRs mesclados",
+    "activeDays": "Dias ativos",
+    "keepItGoing": "continue firme",
+    "commitTodayToStart": "faça um commit hoje para iniciar",
+    "lastWeekEqual": "= semana passada",
+    "vsLastWeek": "{count} vs semana passada",
+    "up": "acima",
+    "down": "abaixo",
+    "unavailableRightNow": "Indisponível no momento",
+    "goodMorning": "Bom dia",
+    "goodAfternoon": "Boa tarde",
+    "goodEvening": "Boa noite",
+    "midnightOil": "Trabalhando até tarde",
+    "syncedJustNow": "Sincronizado agora mesmo",
+    "syncedMinutesAgo": "Sincronizado há {minutes} min",
+    "shareProfile": "Compartilhar perfil",
+    "viewPublicProfile": "Ver seu perfil público",
+    "yearInCode": "Ano em Código",
+    "newFeature": "Novo recurso",
+    "resumeGenerator": "Gerador de Currículo",
+    "resumeHeadline": "Gere um currículo compatível com ATS baseado no seu código real",
+    "resumeDescription": "Analise suas contribuições do GitHub, PRs mesclados e linhas de código modificadas para gerar tópicos profissionais automaticamente.",
+    "buildResume": "Gerar Currículo",
+    "nightOwl": "Coruja Noturna",
+    "earlyBird": "Madrugador",
+    "nightOwlTitle": "Meta Coruja Noturna: você envia código entre meia-noite e 4h!",
+    "earlyBirdTitle": "Meta Madrugador: você envia código entre 5h e 8h!",
+    "profileLinkCopied": "Link do perfil copiado!",
+    "profileLinkCopyFailed": "Falha ao copiar o link",
+    "season": {
+      "thisSeason": "Esta temporada",
+      "monthSeason": "Temporada de {month}",
+      "notOnLeaderboardTitle": "Você ainda não está na classificação",
+      "notOnLeaderboardDescription": "Torne seu perfil público e entre na classificação para conquistar um nível, ganhar XP e ver sua posição global.",
+      "joinLeaderboard": "Entrar na classificação",
+      "seeWhosOnIt": "Ver participantes",
+      "addToReadme": "Adicionar ao seu README →",
+      "viewLeaderboard": "Ver classificação →",
+      "ofTotalOnBoard": "de {total} no ranking",
+      "scoreOutOfThousand": "{score} / 1000 pontos",
+      "xpAppearsAfterUpdate": "O XP aparecerá após a próxima atualização diária.",
+      "bestThisFar": "Melhor até agora: {tier}",
+      "bestRank": "melhor posição #{rank}"
+    },
+    "streakTracker": {
+      "title": "Sequências de Commits",
+      "currentStreak": "Sequência Atual",
+      "longestStreak": "Maior Sequência",
+      "activeDaysWindow": "Dias Ativos ({days}d)",
+      "lastCommit": "Último Commit",
+      "currentStreakTooltip": "Dias consecutivos atuais programando",
+      "longestStreakTooltip": "Sua maior sequência histórica",
+      "activeDaysTooltip": "Dias em que você fez commits nos {window}",
+      "lastCommitTooltip": "Seu commit mais recente",
+      "dataWindowLabel": "Últimos {days} dias",
+      "daysUnit": "dias",
+      "dayUnit": "dia",
+      "loadingStreak": "Carregando rastreador de sequência",
+      "partialHistoryNotice": "A contagem de sequência usa histórico parcial: {reason}",
+      "partialHistoryDefaultReason": "Não foi possível coletar alguns commits.",
+      "tryAgain": "Tentar novamente",
+      "noContributionDataTitle": "Nenhum dado de contribuição encontrado",
+      "noContributionDataDesc": "Comece a fazer commits para construir sua sequência e acompanhar sua atividade.",
+      "openGithub": "Abrir GitHub",
+      "milestoneBadgeReached": "Meta de {label} alcançada",
+      "milestoneRemaining": " · {count} {unit} para {target}",
+      "milestone30": "Meta de 30 dias",
+      "milestone14": "Meta de 2 semanas",
+      "milestone7": "Meta de 7 dias",
+      "milestone3": "Meta de 3 dias",
+      "thisMonthActiveDays": "Este mês: {count} dias ativos",
+      "firstMonthTracked": "Primeiro mês registrado!",
+      "trendUpVsLastMonth": "↑{percent}% vs mês passado",
+      "trendDownVsLastMonth": "↓{percent}% vs mês passado",
+      "trendSameVsLastMonth": "=0% vs mês passado",
+      "mostActiveDay": "Dia Mais Ativo",
+      "avgCommitsPerDay": "média de {count} commits",
+      "updatedJustNow": "Atualizado agora mesmo",
+      "updatedMinAgo": "Atualizado há {minutes} min",
+      "freezeActiveToday": "Congelamento ativo hoje",
+      "removeFreezeQuestion": "Remover congelamento?",
+      "removingFreeze": "Removendo…",
+      "yesRemove": "Sim, remover",
+      "keepFreeze": "Manter",
+      "cancelFreeze": "Cancelar congelamento",
+      "streakFreezeTitle": "Congelamento de Sequência",
+      "freezesAvailable": "❄️ {count} disponível",
+      "streakFreezeHelpTooltip": "O congelamento protege sua sequência por um dia sem commits. É possível usar apenas um por vez.",
+      "freezing": "Congelando…",
+      "freezeStreakButton": "Congelar Sequência",
+      "freezeModalTitle": "❄️ Usar Congelamento de Sequência?",
+      "freezeModalMessage": "Isso consumirá 1 dos seus congelamentos disponíveis. Sua sequência estará protegida por hoje.",
+      "freezeModalConfirm": "Sim, congelar",
+      "freezeModalCancel": "Cancelar",
+      "copyStatsAriaLabel": "Copiar estatísticas de sequência para a área de transferência",
+      "saveImageButton": "Salvar imagem",
+      "downloadStatsAriaLabel": "Baixar estatísticas de sequência como imagem",
+      "moreInfoAbout": "Mais informações sobre {label}",
+      "prevMonth": "← Ant",
+      "nextMonth": "Próx →",
+      "prevMonthAriaLabel": "Mês anterior",
+      "nextMonthAriaLabel": "Próximo mês",
+      "legendCommitted": "Comitado",
+      "legendFrozen": "Congelado",
+      "legendMissed": "Não comitado",
+      "legendFuture": "Futuro",
+      "calendarFootnote": "Dias congelados são definidos pela função de congelamento de sequência acima.",
+      "statusFrozen": "Congelado",
+      "statusCommitted": "Comitado",
+      "statusMissed": "Não comitado"
+    }
+  },
+  "auth": {
+    "signInFailed": "Falha ao entrar",
+    "githubError": "Falha no login com GitHub. Isso geralmente é causado por credenciais OAuth incorretas ou URL de retorno incompatível. Verifique as configurações do seu aplicativo OAuth no GitHub e tente novamente.",
+    "oauthCallbackError": "Não foi possível concluir o retorno do OAuth. Tente entrar novamente.",
+    "oauthSigninError": "Não foi possível iniciar o fluxo de login com o GitHub. Tente novamente.",
+    "configurationError": "Erro de configuração no servidor. Entre em contato com o administrador do site.",
+    "accessDeniedError": "Acesso negado. Você pode ter cancelado a autorização do GitHub.",
+    "verificationError": "O link de acesso expirou ou já foi utilizado.",
+    "defaultError": "Ocorreu um erro inesperado de autenticação. Tente novamente.",
+    "welcome": "BEM-VINDO",
+    "back": "DE VOLTA.",
+    "tagline": "Acompanhe sequências, velocidade de PRs e evolução no código.",
+    "signInWithGitHub": "Entrar com o GitHub",
+    "licenseLine": "Licença MIT · Auto-hospedável · Gratuito para sempre"
+  },
+  "careerIntelligence": {
+    "header": {
+      "title": "Currículo",
+      "description": "Transforme seu trabalho no GitHub em um currículo compatível com ATS adaptado a uma vaga.",
+      "reScan": "Verificar o GitHub novamente",
+      "reScanTooltip": "As análises ficam em cache por 24 horas"
+    },
+    "errors": {
+      "rateLimited": "O limite de requisições do GitHub foi atingido. Tente novamente em alguns minutos.",
+      "sessionExpired": "Sua sessão expirou. Faça login novamente.",
+      "analyzeFailed": "Não foi possível analisar sua atividade no GitHub.",
+      "pickRoleFirst": "Escolha um cargo pretendido primeiro.",
+      "generateFailed": "Não foi possível gerar o currículo.",
+      "exportFailed": "Não foi possível exportar o currículo.",
+      "downloadFailed": "Falha ao baixar o arquivo.",
+      "copyFailed": "Falha ao copiar o conteúdo do currículo.",
+      "copySectionFailed": "Falha ao copiar a seção."
+    },
+    "steps": {
+      "footprint": "Sua presença no GitHub",
+      "targetRole": "Cargo pretendido",
+      "reviewAndDownload": "Revisar e baixar"
+    },
+    "analysis": {
+      "fetchingRepos": "Buscando seus repositórios…",
+      "readingPrs": "Lendo pull requests mesclados…",
+      "detectingTech": "Detectando linguagens e frameworks…",
+      "scoringDomains": "Pontuando áreas de engenharia…",
+      "durationHint": "Geralmente de 20 a 60 segundos, dependendo de quantos repositórios você possui.",
+      "promptTitle": "Analise seus repositórios e pull requests mesclados",
+      "promptDescription": "O DevTrack analisa até 50 repositórios para identificar suas linguagens, frameworks e impacto. Nada é publicado no GitHub.",
+      "analyzeButton": "Analisar atividade do GitHub"
+    },
+    "stats": {
+      "prsMerged": "PRs mesclados",
+      "repositories": "Repositórios",
+      "languages": "Linguagens",
+      "linesAdded": "Linhas adicionadas",
+      "linesRemoved": "Linhas removidas",
+      "reviews": "Revisões"
+    },
+    "panel": {
+      "engineeringDomains": "Áreas de engenharia",
+      "evidence": "Evidências: {evidence}",
+      "technologyStack": "Stack tecnológica",
+      "languages": "Linguagens",
+      "frameworks": "Frameworks e bibliotecas",
+      "tools": "Ferramentas e plataformas",
+      "confidence": {
+        "high": "alta",
+        "medium": "média",
+        "low": "baixa"
+      },
+      "topRepositories": "Principais repositórios e contribuições",
+      "complexity": "Complexidade {complexity}",
+      "prsMergedBadge": "{count} PRs mesclados",
+      "noDescription": "Nenhuma descrição disponível."
+    },
+    "domains": {
+      "Frontend": "Frontend",
+      "Backend": "Backend",
+      "AI_ML": "IA / ML",
+      "DevOps": "DevOps",
+      "DataScience": "Ciência de dados",
+      "Security": "Segurança",
+      "Mobile": "Mobile",
+      "Systems": "Sistemas",
+      "FullStack": "Full-stack"
+    },
+    "roles": {
+      "subtitle": "Palavras, habilidades e projetos são selecionados de acordo com o cargo escolhido.",
+      "generateResume": "Gerar currículo",
+      "writingResume": "Criando seu currículo…",
+      "regenerate": "Regenerar",
+      "generatingDraftHint": "Escrevendo cada seção com base em seus dados reais de contribuição…",
+      "preset": {
+        "machineLearningEngineer": {
+          "title": "Engenheiro de Machine Learning",
+          "description": "Construa modelos, pipelines de treinamento, PLN e aplicações de redes neurais."
+        },
+        "frontendDeveloper": {
+          "title": "Desenvolvedor Frontend",
+          "description": "Crie interfaces de usuário responsivas, modernas e aplicações web interativas."
+        },
+        "backendDeveloper": {
+          "title": "Desenvolvedor Backend",
+          "description": "Projete APIs escaláveis, microsserviços, bancos de dados e camadas de autenticação."
+        },
+        "fullStackDeveloper": {
+          "title": "Desenvolvedor Full Stack",
+          "description": "Trabalhe tanto na engenharia client-side quanto server-side."
+        },
+        "devOpsEngineer": {
+          "title": "Engenheiro DevOps",
+          "description": "Gerencie infraestrutura, pipelines de CI/CD, conteinerização e nuvem."
+        },
+        "dataAnalyst": {
+          "title": "Analista de dados",
+          "description": "Extraia insights, execute análises estatísticas e construa painéis."
+        }
+      },
+      "custom": {
+        "title": "Outro cargo",
+        "description": "Digite qualquer título de cargo para adaptar o currículo a ele.",
+        "placeholder": "ex.: Site Reliability Engineer, SRE, Developer Advocate…",
+        "button": "Usar cargo",
+        "selected": "Selecionado: {role}"
+      }
+    },
+    "export": {
+      "downloadPdf": "Baixar PDF",
+      "preparingPdf": "Preparando PDF…",
+      "markdown": "Markdown",
+      "json": "JSON",
+      "copyAsText": "Copiar como texto",
+      "note": "As edições feitas abaixo são incluídas no download.",
+      "summaryHeading": "RESUMO",
+      "skillsHeading": "HABILIDADES TÉCNICAS",
+      "contributionsHeading": "PRINCIPAIS CONTRIBUIÇÕES",
+      "projectsHeading": "PROJETOS"
+    },
+    "preview": {
+      "tailoredTo": "Adaptado para {role}",
+      "previewMode": "Modo de visualização",
+      "editContent": "Editar conteúdo",
+      "tabs": {
+        "summary": "Resumo profissional",
+        "experience": "Pontos de experiência",
+        "projects": "Destaques de projetos",
+        "skills": "Habilidades e tecnologias"
+      },
+      "summary": {
+        "title": "Resumo profissional",
+        "copyTitle": "Copiar seção",
+        "ariaLabel": "Resumo profissional"
+      },
+      "experience": {
+        "title": "Pontos de experiência",
+        "copyTitle": "Copiar todos os tópicos",
+        "repoAria": "Nome do repositório",
+        "repoPlaceholder": "Nome do repositório",
+        "bulletAria": "Descrição do tópico",
+        "bulletPlaceholder": "Texto do tópico",
+        "generalContribution": "contribuição geral",
+        "aiConfidence": "{confidence}% de confiança da IA",
+        "deleteBullet": "Excluir tópico",
+        "addBullet": "Adicionar ponto de experiência",
+        "newBulletText": "Novo ponto de conquista…"
+      },
+      "projects": {
+        "title": "Destaques de projetos",
+        "copyTitle": "Copiar todos os projetos",
+        "nameAria": "Nome do projeto",
+        "namePlaceholder": "Nome do projeto",
+        "urlAria": "URL do repositório",
+        "urlPlaceholder": "URL do repositório",
+        "descAria": "Descrição do projeto",
+        "descPlaceholder": "Descrição do projeto",
+        "deleteProject": "Excluir projeto",
+        "addProject": "Adicionar projeto",
+        "newProjectName": "Novo projeto",
+        "newProjectDesc": "Descrição do projeto…"
+      },
+      "skills": {
+        "title": "Habilidades técnicas e categorias",
+        "copyTitle": "Copiar habilidades",
+        "summaryAria": "Resumo técnico geral",
+        "summaryPlaceholder": "Resumo técnico geral",
+        "categoryAria": "Título da categoria",
+        "categoryPlaceholder": "Título da categoria",
+        "itemsAria": "Habilidades (separadas por vírgula)",
+        "itemsPlaceholder": "Habilidades (separadas por vírgula)",
+        "deleteCategory": "Excluir categoria",
+        "addCategory": "Adicionar categoria de habilidades",
+        "newCategoryTitle": "Nova categoria"
+      }
+    }
+  },
+  "repoComparison": {
+    "title": "Análise de comparação de repositórios",
+    "inputPlaceholder": "proprietário/repositório (ex: facebook/react)",
+    "inputAria": "Identificador do repositório no formato proprietário/repositório",
+    "addRepo": "Adicionar repositório",
+    "addRepoAria": "Adicionar repositório à lista de comparação",
+    "removeRepoAria": "Remover {repo} da comparação",
+    "compareRepos": "Comparar repositórios",
+    "comparing": "Comparando…",
+    "compareAria": "Comparar repositórios adicionados",
+    "emptyState": "Adicione de 2 a 5 repositórios para comparar",
+    "resultsHeading": "Resultados da comparação",
+    "chartHeading": "Gráfico de comparação",
+    "chartAria": "Gráfico de barras de comparação de repositórios",
+    "metrics": {
+      "stars": "⭐ Estrelas: {count}",
+      "forks": "🍴 Forks: {count}",
+      "watchers": "👀 Observadores: {count}",
+      "issues": "🐛 Problemas: {count}"
+    },
+    "chartSeries": {
+      "stars": "Estrelas",
+      "forks": "Forks",
+      "watchers": "Observadores"
+    },
+    "errors": {
+      "format": "Use o formato proprietário/repositório, por exemplo facebook/react.",
+      "missingOwnerOrRepo": "Insira tanto o proprietário quanto o nome do repositório.",
+      "noSpaces": "Nomes de repositório não podem conter espaços.",
+      "maxRepos": "Você pode comparar até 5 repositórios por vez.",
+      "minRepos": "Adicione pelo menos 2 repositórios para comparar.",
+      "notFound": "Esse repositório não existe no GitHub.",
+      "networkCheck": "Não foi possível conectar ao GitHub para verificar esse repositório. Tente novamente.",
+      "loadData": "Não foi possível carregar os dados do repositório. Tente novamente."
+    },
+    "loading": {
+      "label": "Carregando comparação de repositórios"
+    },
+    "error": {
+      "heading": "Algo deu errado",
+      "tryAgain": "Tentar novamente"
+    }
+  },
+  "settings": {
+    "title": "Configurações",
+    "loadingLabel": "Carregando configurações",
+    "languageTitle": "Idioma",
+    "languageDescription": "Escolha o idioma de exibição usado no DevTrack.",
+    "languageSelectLabel": "Idioma de exibição",
+    "languageSaved": "Preferência de idioma salva",
+    "languageSaveFailed": "Falha ao salvar preferência de idioma",
+    "profileTitle": "Configurações de perfil",
+    "profileDescription": "Gerencie seu perfil público, preferências do painel e integrações.",
+    "appearanceTitle": "Aparência",
+    "appearanceDescription": "Escolha o tema adequado ao seu fluxo de trabalho.",
+    "weeklyDigestTitle": "Resumo semanal por e-mail",
+    "weeklyDigestDescription": "Um e-mail semanal resumindo seus hábitos de programação. Ativado por padrão; desative aqui quando quiser.",
+    "notificationsTitle": "Notificações",
+    "notificationsDescription": "Envie um resumo semanal da sua atividade para o Slack ou Discord via webhook.",
+    "webhookUrl": "URL do Webhook",
+    "connectedAccountsTitle": "Contas conectadas",
+    "connectedAccountsDescription": "Vincule contas adicionais do GitHub e alterne entre elas no painel.",
+    "addGitHubAccount": "Adicionar conta do GitHub",
+    "noLinkedAccounts": "Nenhuma conta do GitHub vinculada ainda.",
+    "loadingLinkedAccounts": "Carregando contas vinculadas…",
+    "apiKey": "Chave de API",
+    "discordTitle": "Integração com Discord",
+    "discordDescription": "Receba lembretes de sequência e alertas de metas no seu servidor Discord.",
+    "timezoneLabel": "Fuso horário (Para lembretes às 20h)",
+    "saveDiscord": "Salvar configurações do Discord",
+    "testNotification": "Testar notificação",
+    "testing": "Testando…",
+    "muteNotifications": "Silenciar notificações",
+    "unmuteNow": "Reativar agora",
+    "unsavedTitle": "Alterações não salvas",
+    "unsavedMessage": "Você tem alterações não salvas nas suas configurações. Se sair agora, o progresso será perdido.",
+    "leaveAnyway": "Sair mesmo assim",
+    "stayAndSave": "Ficar e salvar"
+  },
+  "achievements": {
+    "title": "Conquistas do GitHub",
+    "loading": "Carregando conquistas do GitHub",
+    "loadFailed": "Não foi possível carregar as conquistas do GitHub no momento.",
+    "empty": "Nenhuma conquista pública do GitHub disponível ainda.",
+    "badgeAlt": "Emblema de conquista do GitHub: {title}"
+  },
+  "personality": {
+    "header": {
+      "title": "Personalidade",
+      "description": "Seu arquétipo de desenvolvedor, extraído de horários de commits, sequências, hábitos de PR e principais repositórios."
+    },
+    "card": {
+      "badge": "Relatório de Personalidade de Código",
+      "downloadPng": "Baixar como PNG",
+      "downloadAria": "Baixar cartão de personalidade como PNG",
+      "generating": "Gerando…",
+      "traits": {
+        "workingStyle": "Estilo de trabalho",
+        "commitPattern": "Padrão de commits",
+        "collaboration": "Colaboração"
+      }
+    },
+    "enums": {
+      "workingStyle": {
+        "Night Owl": "Coruja da noite",
+        "Early Bird": "Madrugador",
+        "9-to-5 Developer": "Desenvolvedor das 9 às 17"
+      },
+      "commitPattern": {
+        "Sprinter": "Velocista (Sprinter)",
+        "Marathoner": "Maratonista"
+      },
+      "collaborationStyle": {
+        "Solo Coder": "Programador solo",
+        "Team Player": "Jogador de equipe",
+        "Open Source Hero": "Herói do código aberto"
+      }
+    },
+    "radar": {
+      "title": "Seu radar de personalidade",
+      "description": "Como seus traços se comparam em cinco dimensões.",
+      "ariaLabel": "Gráfico de radar de personalidade do desenvolvedor",
+      "scoreLabel": "Pontuação",
+      "metrics": {
+        "nightOwl": "Coruja da noite",
+        "sprintEnergy": "Energia de sprint",
+        "collaboration": "Colaboração",
+        "perfectionism": "Perfeccionismo",
+        "consistency": "Consistência"
+      }
+    },
+    "initial": {
+      "title": "Descubra seu arquétipo de desenvolvedor",
+      "description": "Usa suas estatísticas existentes do GitHub já rastreadas no DevTrack — sem configuração extra, sem novas permissões.",
+      "generateButton": "Gerar meu relatório de personalidade"
+    },
+    "loading": {
+      "title": "Analisando seus padrões de código…",
+      "subtitle": "Processando horários de commit, histórico de PR e sequências."
+    },
+    "ready": {
+      "regenerate": "Gerar relatório novamente",
+      "successToast": "Seu relatório de personalidade de código está pronto!"
+    },
+    "errors": {
+      "errorPrefix": "Erro:",
+      "rateLimitWithRetry": "Limite de taxa atingido. Tente novamente em {minutes} min.",
+      "rateLimit": "Limite de taxa atingido. Tente novamente mais tarde.",
+      "generateFailed": "Falha ao gerar seu relatório de personalidade"
+    }
+  },
+  "repoHealth": {
+    "explorer": {
+      "backToDashboard": "Voltar ao painel",
+      "dashboard": "Painel",
+      "title": "Explorador de Saúde do Repositório",
+      "description": "Detalhamento interativo de saúde para seus repositórios mais ativos",
+      "analysisWindow": "Janela de análise",
+      "windowOptions": {
+        "7": "Últimos 7 dias",
+        "30": "Últimos 30 dias",
+        "90": "Últimos 90 dias"
+      },
+      "refreshAria": "Atualizar pontuações de saúde",
+      "refresh": "Atualizar",
+      "loadError": "Não foi possível carregar os dados de saúde do repositório. Tente novamente.",
+      "tryAgain": "Tentar novamente",
+      "repoListAria": "Lista de repositórios",
+      "repositories": "Repositórios",
+      "noRepos": "Nenhum repositório encontrado para este período. Tente uma janela de análise mais ampla.",
+      "detailAria": "Detalhes de saúde do repositório",
+      "selectPromptTitle": "Selecione um repositório",
+      "selectPromptDesc": "Escolha um repositório da lista à esquerda para ver o detalhamento completo de saúde e recomendações."
+    },
+    "card": {
+      "selectAria": "Selecionar {repo} — pontuação de saúde {score}, {label}",
+      "points": "pts"
+    },
+    "detail": {
+      "openOnGithub": "Abrir {repo} no GitHub",
+      "github": "GitHub",
+      "gradeAria": "Nota: {letter}, {label}",
+      "scoreLabel": "Pontuação: {score}/{max}"
+    },
+    "grades": {
+      "green": "Saudável",
+      "yellow": "Requer atenção",
+      "red": "Em risco"
+    },
+    "gauge": {
+      "ariaLabel": "Pontuação de saúde do repositório: {score} de {max}",
+      "outOf": "de {max}"
+    },
+    "radar": {
+      "ariaLabel": "Gráfico de radar de pontuação de saúde",
+      "title": "Visão geral das dimensões",
+      "description": "Cada eixo é normalizado de 0 a 100 para equilíbrio visual.",
+      "scoreLabel": "Pontuação",
+      "metrics": {
+        "commits": "Commits",
+        "prRate": "Taxa de PR",
+        "prSpeed": "Velocidade de PR",
+        "issues": "Issues",
+        "activity": "Atividade"
+      }
+    },
+    "breakdown": {
+      "sectionAria": "Detalhamento da pontuação",
+      "heading": "Detalhamento da Pontuação",
+      "footer": "Passe o cursor sobre os nomes das métricas para limites de destino. Peso total: 100 pts.",
+      "measuredValueAria": "Valor medido: {value}",
+      "pointsAria": "{earned} de {max} pontos",
+      "metrics": {
+        "commitFrequency": {
+          "label": "Frequência de commits",
+          "tip": "Meta: 10 ou mais commits na janela de análise",
+          "rawSingular": "{count} commit",
+          "rawPlural": "{count} commits"
+        },
+        "prMergeRate": {
+          "label": "Taxa de merge de PR",
+          "tip": "Meta: 100% dos PRs abertos mesclados"
+        },
+        "prTurnaround": {
+          "label": "Tempo de resposta de PR",
+          "tip": "Meta: média inferior a 24 horas",
+          "noPrs": "Sem PRs",
+          "hoursAvg": "{hours}h méd."
+        },
+        "openIssues": {
+          "label": "Issues abertas",
+          "tip": "Meta: 0 issues abertas",
+          "rawSingular": "{count} issue aberta",
+          "rawPlural": "{count} issues abertas"
+        },
+        "recentActivity": {
+          "label": "Atividade recente",
+          "tip": "Meta: commit nos últimos 7 dias",
+          "unknown": "Desconhecido",
+          "today": "Hoje",
+          "daysAgo": "há {days}d"
+        }
+      }
+    },
+    "insights": {
+      "heading": "Recomendações",
+      "empty": "Nenhuma recomendação no momento — todas as métricas estão boas.",
+      "actionsBadgeSingle": "{count} ação",
+      "actionsBadgePlural": "{count} ações",
+      "rules": {
+        "noCommits": {
+          "title": "Sem commits recentes",
+          "description": "Nenhum commit foi detectado na janela de análise. Commits regulares mantêm o repositório ativo e a pontuação saudável."
+        },
+        "lowCommits": {
+          "title": "Baixa frequência de commits",
+          "description": "Apenas {count} commit(s) na janela de análise. Mire em 10 ou mais por período para alcançar uma pontuação completa de commits."
+        },
+        "goodCommits": {
+          "title": "Forte atividade de commits",
+          "description": "{count} commits na janela de análise — igual ou acima do limite saudável de 10."
+        },
+        "lowMergeRate": {
+          "title": "Baixa taxa de merge de PR",
+          "description": "Apenas {rate}% dos PRs abertos foram mesclados. Revise e feche pull requests obsoletos para melhorar este sinal."
+        },
+        "goodMergeRate": {
+          "title": "Excelente taxa de merge de PR",
+          "description": "{rate}% dos PRs abertos foram mesclados — indicador saudável de revisão de código ativa."
+        },
+        "slowPrs": {
+          "title": "Ciclo longo de revisão de PR",
+          "description": "O tempo médio de abertura de PR é de {days} dia(s). Revisões mais rápidas reduzem o risco de integração e aumentam a velocidade."
+        },
+        "moderatePrs": {
+          "title": "Tempo de revisão de PR acima da média",
+          "description": "O tempo médio de abertura de PR é de {hours}h. Mire em menos de 48 horas para um ciclo de revisão saudável."
+        },
+        "fastPrs": {
+          "title": "Resolução rápida de PR",
+          "description": "PRs são revisados e fechados em menos de 24 horas em média — excelente velocidade de revisão."
+        },
+        "highIssues": {
+          "title": "Alto número de issues abertas",
+          "description": "{count} issues abertas detectadas. Faça triagem e feche problemas resolvidos ou duplicados para reduzir a pressão no backlog."
+        },
+        "moderateIssues": {
+          "title": "Backlog de issues crescendo",
+          "description": "{count} issues abertas. Considere agendar uma sessão de triagem para tickets mais antigos."
+        },
+        "noIssues": {
+          "title": "Nenhuma issue aberta",
+          "description": "O backlog de issues está limpo — todos os problemas relatados foram tratados ou fechados."
+        },
+        "noCommitData": {
+          "title": "Histórico de commits indisponível",
+          "description": "Não foi possível determinar a data do último commit. Verifique as permissões de acesso ao repositório."
+        },
+        "staleRepo": {
+          "title": "O repositório pode estar inativo",
+          "description": "O último commit foi há {days} dias. Envie uma atualização se este projeto ainda estiver ativo."
+        },
+        "lowActivity": {
+          "title": "Atividade recente reduzida",
+          "description": "O último commit foi há {days} dias. Atividade constante mantém a pontuação de recência alta."
+        },
+        "activeRepo": {
+          "title": "Mantido ativamente",
+          "descriptionToday": "O último commit foi hoje — excelente sinal de recência.",
+          "descriptionDays": "O último commit foi há {days} dia(s) — excelente sinal de recência."
+        }
+      },
+      "metricNames": {
+        "commitFrequency": "Frequência de commits",
+        "prMergeRate": "Taxa de merge de PR",
+        "prTurnaround": "Tempo de resposta de PR",
+        "openIssues": "Issues abertas",
+        "recentActivity": "Atividade recente"
+      }
+    }
+  },
+  "projectTutor": {
+    "title": "Tutor de projetos",
+    "description": "Cole um repositório do GitHub para obter uma visão geral, possíveis perguntas de entrevista e um tutor para tirar dúvidas.",
+    "repoUrlLabel": "URL do repositório do GitHub",
+    "repoUrlPlaceholder": "https://github.com/owner/repo",
+    "analyze": "Analisar",
+    "analyzing": "Analisando…",
+    "analyzingAria": "Analisando repositório",
+    "emptyState": "Funciona melhor com seus próprios projetos: o tutor lê o README, as linguagens e a estrutura.",
+    "tabs": {
+      "ariaLabel": "Seções do tutor de projetos",
+      "overview": "Visão geral",
+      "interviewQuestions": "Perguntas de entrevista",
+      "askTutor": "Pergunte ao tutor"
+    },
+    "analysis": {
+      "empty": "Nenhuma visão geral foi gerada para este repositório."
+    },
+    "questions": {
+      "levels": {
+        "easy": "Aquecimento",
+        "medium": "Principal",
+        "advanced": "Aprofundamento"
+      },
+      "empty": "Nenhuma pergunta foi gerada para este repositório."
+    },
+    "chat": {
+      "empty": "Pergunte sobre decisões de design, compensações ou como uma parte do projeto funciona.",
+      "thinking": "Pensando…",
+      "questionLabel": "Sua pergunta",
+      "questionPlaceholder": "Pergunte sobre este projeto…",
+      "sendAria": "Enviar",
+      "noResponse": "Sem resposta."
+    },
+    "errors": {
+      "analyzeFailed": "Falha ao analisar o repositório. Tente novamente.",
+      "chatFailed": "Falha ao obter uma resposta. Tente novamente.",
+      "tutorUnavailable": "O tutor está indisponível no momento.",
+      "unauthorized": "Não autorizado",
+      "rateLimitExceeded": "Limite de taxa excedido. Tente novamente mais tarde.",
+      "repoUrlRequired": "URL do repositório obrigatória",
+      "invalidGithubUrl": "URL do GitHub inválida",
+      "somethingWentWrong": "Algo deu errado"
+    }
+  },
+  "activity": {
+    "title": "Atividade",
+    "description": "Com que frequência, com que consistência e quando você programa.",
+    "sections": {
+      "contributions": "Contribuições",
+      "streaksAndConsistency": "Sequências e consistência",
+      "whenYouCode": "Quando você programa"
+    },
+    "widgets": {
+      "contributionHeatmap": {
+        "regionTitle": "Mapa de calor de contribuições"
+      },
+      "weeklySummary": {
+        "regionTitle": "Resumo semanal"
+      },
+      "streakTracker": {
+        "regionTitle": "Rastreador de sequência"
+      },
+      "consistencyScore": {
+        "regionTitle": "Pontuação de consistência"
+      },
+      "codingActivityInsights": {
+        "regionTitle": "Insights de atividade de código"
+      },
+      "productiveHours": {
+        "regionTitle": "Horas produtivas"
+      }
+    },
+    "contributionHeatmap": {
+      "title": "Mapa de calor de contribuições",
+      "subtitle": "Últimos {days} dias de atividade de commits.",
+      "rangeGroupAria": "Intervalo",
+      "showRangeAria": "Mostrar intervalo de {days} dias",
+      "customButton": "Personalizado…",
+      "customPopoverTitle": "Intervalo personalizado",
+      "startDate": "Data de início",
+      "endDate": "Data de término",
+      "apply": "Aplicar",
+      "errors": {
+        "selectBoth": "Por favor, selecione ambas as datas.",
+        "startBeforeEnd": "A data de início deve ser anterior à data de término.",
+        "futureDate": "A data de término não pode ser no futuro.",
+        "maxRange": "O intervalo máximo é de 2 anos."
+      },
+      "themeDefault": "Padrão",
+      "themeColourBlind": "Acessível para daltônicos",
+      "themeCustom": "Tema",
+      "filterLabel": "Filtro:",
+      "filterRepoAria": "Filtrar por repositório",
+      "filterLangAria": "Filtrar por linguagem",
+      "allRepos": "Todos os repositórios",
+      "allLangs": "Todas as linguagens",
+      "legendLess": "Menos",
+      "legendMore": "Mais",
+      "commitsSummary": "Mapa de calor de contribuições mostrando {commits} em {days} dias.",
+      "commitsShown": "{commits} commits mostrados em {days} dias.",
+      "updatedJustNow": "Atualizado agora mesmo",
+      "updatedMinAgo": "Atualizado há {minutes} min",
+      "refreshPrompt": "Por favor, tente atualizar a página.",
+      "errorLoading": "Falha ao carregar o mapa de calor de contribuições.",
+      "futureDateAria": "Data futura em {date}",
+      "cellAria": "{commits} em {date}",
+      "days": {
+        "sun": "Dom",
+        "mon": "Seg",
+        "tue": "Ter",
+        "wed": "Qua",
+        "thu": "Qui",
+        "fri": "Sex",
+        "sat": "Sáb"
+      },
+      "insights": {
+        "title": "Insights de contribuição",
+        "panelAria": "Painel de insights de contribuição",
+        "noData": "Nenhum dado de contribuição disponível para este intervalo.",
+        "mostProductiveDay": "Dia mais produtivo",
+        "mostProductiveDayDesc": "Dia com maior média de commits",
+        "avgWeekly": "Média de contribuições semanais",
+        "avgWeeklyDesc": "Commits por período de 7 dias",
+        "longestStreak": "Maior sequência",
+        "longestStreakDesc": "Máximo de dias ativos consecutivos",
+        "longestInactive": "Maior período inativo",
+        "longestInactiveDesc": "Máximo de dias consecutivos sem commits",
+        "monthlyTrend": "Tendência mensal",
+        "monthlyTrendDesc": "Mês recente comparado ao mês anterior",
+        "bestMonth": "Melhor mês",
+        "bestMonthDesc": "Maior total ({commits} commits)",
+        "trendIncreasing": "Crescente",
+        "trendDecreasing": "Decrescente",
+        "trendStable": "Estável",
+        "dayUnit": "dia",
+        "daysUnit": "dias"
+      }
+    },
+    "dailyBreakdown": {
+      "title": "Detalhamento diário",
+      "ariaLabel": "Detalhamento diário para {date}",
+      "closePanel": "Fechar painel",
+      "empty": "Nenhum dado de commit disponível para este dia.",
+      "commitCount": "{count} commit",
+      "commitsCount": "{count} commits"
+    },
+    "weeklySummary": {
+      "title": "Esta semana",
+      "summarise": "Resumir",
+      "generateAria": "Gerar resumo com IA",
+      "downloadAria": "Baixar relatório semanal",
+      "expandAria": "Expandir resumo semanal",
+      "collapseAria": "Recolher resumo semanal",
+      "loadingAria": "Carregando resumo semanal",
+      "reconnectMessage": "Sua conexão com o GitHub não é mais válida. Reconecte sua conta do GitHub para continuar sincronizando dados.",
+      "reconnectButton": "Reconectar GitHub",
+      "errorMessage": "Não foi possível carregar seu resumo semanal no momento. Tente novamente em instantes.",
+      "generatingSummary": "Gerando resumo…",
+      "copyFailed": "Falha ao copiar o resumo.",
+      "aiSummaryHeading": "Resumo de IA",
+      "copyAria": "Copiar resumo de IA para a área de transferência",
+      "copyLabel": "Copiar",
+      "rateLimitHours": "Resumo já gerado hoje. Próximo disponível em {hours}h {minutes}m.",
+      "rateLimitMinutes": "Resumo já gerado hoje. Próximo disponível em {minutes}m.",
+      "commits": "Commits",
+      "prsMerged": "PRs mesclados",
+      "issuesResolved": "Problemas resolvidos",
+      "activeDays": "Dias ativos",
+      "lastWeek": "Semana passada",
+      "thisWeek": "Esta semana",
+      "productivityScore": "Pontuação de produtividade",
+      "vsLastWeek": "em relação à semana passada",
+      "streak": "Sequência",
+      "dayStreak": "Sequência de {count} dias",
+      "topRepo": "Repositório principal"
+    },
+    "consistencyScore": {
+      "title": "Pontuação de consistência",
+      "loadingAria": "Carregando pontuação de consistência",
+      "errorMessage": "Não foi possível carregar sua pontuação de consistência no momento. Tente novamente em instantes.",
+      "tryAgain": "Tentar novamente",
+      "empty": "Nenhuma atividade de contribuição disponível.",
+      "weeklyConsistency": "Consistência semanal",
+      "streakQuality": "Qualidade da sequência",
+      "longestGap": "Maior intervalo",
+      "recentActivity": "Atividade recente",
+      "active": "Ativo",
+      "inactive": "Inativo",
+      "days": "{count} dias",
+      "activeDays": "Dias ativos"
+    },
+    "productiveHours": {
+      "title": "Horas mais produtivas",
+      "aboutChart": "Sobre este gráfico",
+      "chartDescription": "Mostra sua média de commits por hora e dia da semana no intervalo de datas selecionado, ajustado ao seu fuso horário local.",
+      "subtitle": "Últimos {days} dias — atividade de commits por hora e dia",
+      "rangeGroupAria": "Intervalo",
+      "showRangeAria": "Mostrar intervalo de {days} dias",
+      "customButton": "Personalizado…",
+      "customPopoverTitle": "Intervalo personalizado",
+      "startDate": "Data de início",
+      "endDate": "Data de término",
+      "apply": "Aplicar",
+      "errors": {
+        "selectBoth": "Por favor, selecione ambas as datas.",
+        "startBeforeEnd": "A data de início deve ser anterior à data de término.",
+        "futureDate": "A data de término não pode ser no futuro.",
+        "maxRange": "O intervalo máximo é de 2 anos."
+      },
+      "themeDefault": "Padrão",
+      "themeColourBlind": "Acessível para daltônicos",
+      "themeCustom": "Tema",
+      "legendLess": "Menos",
+      "legendMore": "Mais",
+      "errorLoading": "Falha ao carregar dados de horas produtivas.",
+      "refreshPrompt": "Por favor, tente atualizar a página.",
+      "commitsAnalysed": "{total} commits analisados.",
+      "peakBanner": "🔥 Pico: {day} {hour} — média {avg} commits",
+      "updatedJustNow": "Atualizado agora mesmo",
+      "updatedMinAgo": "Atualizado há {minutes} min",
+      "tooltip": "{day} {hour} — média {avg} {unit}",
+      "commitUnit": "commit",
+      "commitsUnit": "commits",
+      "days": {
+        "Sun": "Dom",
+        "Mon": "Seg",
+        "Tue": "Ter",
+        "Wed": "Qua",
+        "Thu": "Qui",
+        "Fri": "Sex",
+        "Sat": "Sáb"
+      },
+      "daysFull": {
+        "Sunday": "Domingo",
+        "Monday": "Segunda-feira",
+        "Tuesday": "Terça-feira",
+        "Wednesday": "Quarta-feira",
+        "Thursday": "Quinta-feira",
+        "Friday": "Sexta-feira",
+        "Saturday": "Sábado"
+      }
+    },
+    "codingActivityInsights": {
+      "title": "Insights de atividade de código",
+      "refresh": "Atualizar",
+      "refreshing": "Atualizando",
+      "refreshAria": "Atualizar insights de atividade de código",
+      "loadingAria": "Carregando insights de atividade de código",
+      "error": "Não foi possível carregar seus insights de produtividade de IA no momento. Tente novamente em instantes.",
+      "tryAgain": "Tentar novamente",
+      "emptyState": "Atividade de programação insuficiente detectada para gerar insights de produtividade com IA.",
+      "lastDays": "Últimos {days} dias",
+      "commitsByHour": "Commits por hora",
+      "localTimezone": "Fuso horário local",
+      "mostActive": "Mais ativo",
+      "leastActive": "Menos ativo",
+      "consistency": "Consistência",
+      "weeklyConsistency": "{score}% de consistência semanal",
+      "productivity": "Produtividade",
+      "dailyAverage": "Média diária",
+      "commitsPerDay": "{count} commits/dia",
+      "bestDay": "Melhor dia",
+      "withCommits": "{time} com {commits}",
+      "productivitySummary": "Resumo de produtividade de IA",
+      "recommendations": "Recomendações inteligentes",
+      "trends": {
+        "improving": "↑ {percent}% Melhorando",
+        "declining": "↓ {percent}% Em declínio",
+        "stable": "Atividade estável"
+      },
+      "productivityLevels": {
+        "Excellent": "🟢 Excelente",
+        "Very Good": "🔵 Muito bom",
+        "Good": "🟡 Bom",
+        "Moderate": "🟠 Moderado",
+        "Low": "🔴 Baixo"
+      },
+      "commitCount": "{count} commit",
+      "commitsCount": "{count} commits"
+    },
+    "streakMilestone": {
+      "celebration": "🎉 Você alcançou uma sequência de {streak} dias! Continue assim!",
+      "dismiss": "Dispensar banner de marco"
+    }
+  },
+  "themeMenu": {
+    "label": "Tema",
+    "chooseTheme": "Escolher tema",
+    "triggerAria": "Tema: {name}. Escolher tema",
+    "optionsAria": "Opções de tema",
+    "selectTheme": "Selecionar tema",
+    "descriptions": {
+      "arcade": "Noite azul-marinho, neon azul",
+      "daylight": "Claro e nítido",
+      "terminal": "CRT fósforo verde",
+      "synthwave": "Noite roxa, rosa e ciano"
+    }
+  },
+  "buddy": {
+    "bringBack": "Trazer o Bit de volta",
+    "dialogAria": "Bit diz, {stage}",
+    "close": "Fechar",
+    "hide": "Ocultar Bit",
+    "skip": "Pular",
+    "next": "Próximo",
+    "buttonAria": "Bit, o guia do DevTrack. Dica sobre {stage}"
+  },
+  "repositories": {
+    "analyticsSheet": {
+      "title": "Análise do repositório",
+      "repository": "Repositório",
+      "sheetAria": "Análise de {name}",
+      "close": "Fechar",
+      "loading": "Carregando a análise do repositório",
+      "rateLimitError": "O GitHub está limitando sua conta no momento. Tente novamente em alguns minutos.",
+      "loadError": "Não foi possível carregar este repositório agora.",
+      "stars": "Stars",
+      "forks": "Forks",
+      "openIssues": "Issues abertas",
+      "prs": "PRs",
+      "branch": "Branch {branch}",
+      "created": "Criado em {date}",
+      "updated": "Atualizado em {date}",
+      "commitsPerWeek": "Commits por semana",
+      "statsBuilding": "O GitHub ainda está calculando as estatísticas deste repositório. Volte em um minuto.",
+      "noCommits": "Nenhum commit nas últimas 12 semanas.",
+      "timelineAria": "Commits por semana: {entries}",
+      "timelineEntry": "semana de {date} {count}",
+      "weekTitle": "Semana de {date}: {count, plural, one {# commit} other {# commits}}",
+      "commitsIn12Weeks": "{count, plural, one {# commit} other {# commits}} em 12 semanas",
+      "languages": "Linguagens",
+      "noLanguageData": "Sem dados de linguagens.",
+      "topContributors": "Principais contribuidores",
+      "noContributorData": "Ainda não há dados de contribuidores.",
+      "commitsCount": "{count, plural, one {# commit} other {# commits}}",
+      "fullHealthCheck": "Verificação completa de saúde",
+      "openOnGitHub": "Abrir no GitHub"
+    }
+  }
+}
