@@ -88,6 +88,31 @@
       "closeNavAria": "नेविगेशन बंद करें",
       "openNavAria": "नेविगेशन खोलें"
     },
+    "notifications": {
+      "title": "सूचनाएं",
+      "bellAria": "सूचनाएं",
+      "bellTitle": "सूचनाएं",
+      "statusUnread": "{count, plural, one {# न पढ़ी गई सूचना} other {# न पढ़ी गई सूचनाएं}}",
+      "statusNoUnread": "कोई न पढ़ी गई सूचना नहीं",
+      "allCaughtUp": "सब कुछ देख लिया",
+      "clearAll": "सभी हटाएं",
+      "clearing": "हटाया जा रहा है…",
+      "clearAllAria": "सभी सूचनाएं हटाएं",
+      "closeAria": "सूचनाएं बंद करें",
+      "searchPlaceholder": "सूचनाएं खोजें…",
+      "searchAria": "सूचनाएं खोजें",
+      "clearSearchAria": "खोज साफ़ करें",
+      "loading": "सूचनाएं लोड हो रही हैं…",
+      "failedToLoad": "सूचनाएं लोड करने में विफल",
+      "retry": "पुनः प्रयास करें",
+      "noResults": "''{query}'' के लिए कोई परिणाम नहीं",
+      "noNotificationsYet": "अभी कोई सूचना नहीं है",
+      "failedToMarkRead": "सूचनाओं को पढ़ा हुआ चिह्नित करने में विफल",
+      "timeJustNow": "अभी-अभी",
+      "timeMinutesAgo": "{count} मिनट पहले",
+      "timeHoursAgo": "{count} घंटे पहले",
+      "timeDaysAgo": "{count} दिन पहले"
+    },
     "shortcuts": {
       "buttonLabel": "शॉर्टकट",
       "buttonAria": "कीबोर्ड शॉर्टकट दिखाएं",
@@ -103,6 +128,42 @@
         "goToGoals": "लक्ष्यों पर जाएं",
         "closeModal": "मोडल/संवाद बंद करें",
         "showShortcuts": "शॉर्टकट दिखाएं"
+      }
+    },
+    "onboarding": {
+      "nextBtnText": "आगे ▶",
+      "prevBtnText": "◀ पीछे",
+      "doneBtnText": "खेलना शुरू करें",
+      "progressText": "{current} / {total}",
+      "steps": {
+        "welcome": {
+          "title": "खिलाड़ी 1 तैयार",
+          "description": "आपकी गिटहब गतिविधि अब एक खेल है: स्ट्रीक्स, एक्सपी, स्तर और एक वैश्विक लीडरबोर्ड। क्या आप 20 सेकंड का दौरा चाहते हैं?"
+        },
+        "stats": {
+          "title": "आपका सप्ताह",
+          "description": "स्ट्रीक, कमिट्स, मर्ज किए गए पीआर और सक्रिय दिन, पिछले सप्ताह की तुलना में। वे अपने आप अपडेट होते हैं।"
+        },
+        "rank": {
+          "title": "रैंक, स्तर और एक्सपी",
+          "description": "इस सीज़न में आपका स्थान, आपका स्तर और अगले स्तर की ओर एक्सपी। रैंक हर दिन अपडेट होती है।"
+        },
+        "activity": {
+          "title": "गतिविधि",
+          "description": "समय के साथ आपके कमिट। अपनी लय देखने के लिए रेंज या चार्ट प्रकार बदलें।"
+        },
+        "focus": {
+          "title": "आज का फोकस",
+          "description": "लिखें कि आप आज क्या बना रहे हैं। छोटे लक्ष्य स्ट्रीक्स को जीवित रखते हैं।"
+        },
+        "nav": {
+          "title": "अधिक मोड",
+          "description": "पुल अनुरोध, रिपॉजिटरी, लक्ष्य, ईयर इन कोड और आपकी सार्वजनिक प्रोफ़ाइल सभी यहाँ रहते हैं।"
+        },
+        "gameOn": {
+          "title": "खेल शुरू",
+          "description": "लीडरबोर्ड पर चढ़ें, अपने README में अपने बैज दिखाएं और दोस्तों को मुकाबले की चुनौती दें।"
+        }
       }
     }
   },
@@ -1027,6 +1088,60 @@
     "streakMilestone": {
       "celebration": "🎉 आपने {streak}-दिनों की लकीर हासिल कर ली! इसे जारी रखें!",
       "dismiss": "मील का पत्थर बैनर खारिज करें"
+    }
+  },
+  "themeMenu": {
+    "label": "थीम",
+    "chooseTheme": "थीम चुनें",
+    "triggerAria": "थीम: {name}. थीम चुनें",
+    "optionsAria": "थीम विकल्प",
+    "selectTheme": "थीम चुनें",
+    "descriptions": {
+      "arcade": "गहरी नीली रात, नीला नियॉन",
+      "daylight": "हल्का और स्पष्ट",
+      "terminal": "हरा फॉस्फर CRT",
+      "synthwave": "बैंगनी रात, गुलाबी और सियान"
+    }
+  },
+  "buddy": {
+    "bringBack": "Bit को वापस लाएं",
+    "dialogAria": "Bit कहता है, {stage}",
+    "close": "बंद करें",
+    "hide": "Bit को छिपाएं",
+    "skip": "छोड़ें",
+    "next": "अगला",
+    "buttonAria": "Bit, DevTrack मार्गदर्शक। {stage} के बारे में सुझाव"
+  },
+  "repositories": {
+    "analyticsSheet": {
+      "title": "रेपो एनालिटिक्स",
+      "repository": "रिपॉज़िटरी",
+      "sheetAria": "{name} एनालिटिक्स",
+      "close": "बंद करें",
+      "loading": "रिपॉज़िटरी एनालिटिक्स लोड हो रहा है",
+      "rateLimitError": "GitHub अभी आपके खाते को सीमित कर रहा है। कुछ मिनटों में पुनः प्रयास करें।",
+      "loadError": "इस रिपॉज़िटरी को अभी लोड नहीं किया जा सकता।",
+      "stars": "स्टार्स",
+      "forks": "फ़ोर्क्स",
+      "openIssues": "खुले इश्यूज़",
+      "prs": "PRs",
+      "branch": "ब्रांच {branch}",
+      "created": "बनाया गया {date}",
+      "updated": "अपडेट किया गया {date}",
+      "commitsPerWeek": "प्रति सप्ताह कमिट",
+      "statsBuilding": "GitHub अभी इस रिपॉज़िटरी के आँकड़े तैयार कर रहा है। एक मिनट में फिर देखें।",
+      "noCommits": "पिछले 12 हफ़्तों में कोई कमिट नहीं।",
+      "timelineAria": "प्रति सप्ताह कमिट: {entries}",
+      "timelineEntry": "{date} के सप्ताह में {count}",
+      "weekTitle": "{date} का सप्ताह: {count, plural, one {# कमिट} other {# कमिट}}",
+      "commitsIn12Weeks": "12 हफ़्तों में {count, plural, one {# कमिट} other {# कमिट}}",
+      "languages": "भाषाएँ",
+      "noLanguageData": "कोई भाषा डेटा नहीं।",
+      "topContributors": "शीर्ष योगदानकर्ता",
+      "noContributorData": "अभी तक कोई योगदानकर्ता डेटा नहीं।",
+      "commitsCount": "{count, plural, one {# कमिट} other {# कमिट}}",
+      "fullHealthCheck": "पूर्ण स्वास्थ्य जाँच",
+      "openOnGitHub": "GitHub पर खोलें"
     }
   }
 }

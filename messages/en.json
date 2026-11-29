@@ -88,6 +88,31 @@
       "closeNavAria": "Close navigation",
       "openNavAria": "Open navigation"
     },
+    "notifications": {
+      "title": "Notifications",
+      "bellAria": "Notifications",
+      "bellTitle": "Notifications",
+      "statusUnread": "{count, plural, one {# unread notification} other {# unread notifications}}",
+      "statusNoUnread": "No unread notifications",
+      "allCaughtUp": "All caught up",
+      "clearAll": "Clear all",
+      "clearing": "Clearing…",
+      "clearAllAria": "Clear all notifications",
+      "closeAria": "Close notifications",
+      "searchPlaceholder": "Search notifications…",
+      "searchAria": "Search notifications",
+      "clearSearchAria": "Clear search",
+      "loading": "Loading notifications…",
+      "failedToLoad": "Failed to load notifications",
+      "retry": "Retry",
+      "noResults": "No results for ''{query}''",
+      "noNotificationsYet": "No notifications yet",
+      "failedToMarkRead": "Failed to mark notifications as read",
+      "timeJustNow": "just now",
+      "timeMinutesAgo": "{count}m ago",
+      "timeHoursAgo": "{count}h ago",
+      "timeDaysAgo": "{count}d ago"
+    },
     "shortcuts": {
       "buttonLabel": "Shortcuts",
       "buttonAria": "Show keyboard shortcuts",
@@ -103,6 +128,42 @@
         "goToGoals": "Go to Goals",
         "closeModal": "Close modal/dialog",
         "showShortcuts": "Show shortcuts"
+      }
+    },
+    "onboarding": {
+      "nextBtnText": "Next ▶",
+      "prevBtnText": "◀ Back",
+      "doneBtnText": "Start playing",
+      "progressText": "{current} / {total}",
+      "steps": {
+        "welcome": {
+          "title": "Player 1 ready",
+          "description": "Your GitHub activity is now a game: streaks, XP, tiers and a global leaderboard. Want a 20-second tour?"
+        },
+        "stats": {
+          "title": "Your week",
+          "description": "Streak, commits, merged PRs and active days, compared with last week. They update on their own."
+        },
+        "rank": {
+          "title": "Rank, tier and XP",
+          "description": "Your place this season, your tier, and XP toward the next level. Ranks update every day."
+        },
+        "activity": {
+          "title": "Activity",
+          "description": "Your commits over time. Switch the range or the chart type to spot your rhythm."
+        },
+        "focus": {
+          "title": "Today's focus",
+          "description": "Write down what you're building today. Small goals keep streaks alive."
+        },
+        "nav": {
+          "title": "More modes",
+          "description": "Pull requests, repos, goals, Year in Code and your public profile all live here."
+        },
+        "gameOn": {
+          "title": "Game on",
+          "description": "Climb the leaderboard, flex your badges in your README, and challenge friends to duels."
+        }
       }
     }
   },
@@ -1027,6 +1088,60 @@
     "streakMilestone": {
       "celebration": "🎉 You reached a {streak}-day streak! Keep it up!",
       "dismiss": "Dismiss milestone banner"
+    }
+  },
+  "themeMenu": {
+    "label": "Theme",
+    "chooseTheme": "Choose theme",
+    "triggerAria": "Theme: {name}. Choose theme",
+    "optionsAria": "Theme options",
+    "selectTheme": "Select theme",
+    "descriptions": {
+      "arcade": "Navy night, blue neon",
+      "daylight": "Light and crisp",
+      "terminal": "Green phosphor CRT",
+      "synthwave": "Purple night, pink and cyan"
+    }
+  },
+  "buddy": {
+    "bringBack": "Bring back Bit",
+    "dialogAria": "Bit says, {stage}",
+    "close": "Close",
+    "hide": "Hide Bit",
+    "skip": "Skip",
+    "next": "Next",
+    "buttonAria": "Bit, the DevTrack guide. Tip about {stage}"
+  },
+  "repositories": {
+    "analyticsSheet": {
+      "title": "Repo analytics",
+      "repository": "Repository",
+      "sheetAria": "{name} analytics",
+      "close": "Close",
+      "loading": "Loading repository analytics",
+      "rateLimitError": "GitHub is rate limiting your account right now. Try again in a few minutes.",
+      "loadError": "Unable to load this repository right now.",
+      "stars": "Stars",
+      "forks": "Forks",
+      "openIssues": "Open issues",
+      "prs": "PRs",
+      "branch": "Branch {branch}",
+      "created": "Created {date}",
+      "updated": "Updated {date}",
+      "commitsPerWeek": "Commits per week",
+      "statsBuilding": "GitHub is still computing this repository's stats. Check back in a minute.",
+      "noCommits": "No commits in the last 12 weeks.",
+      "timelineAria": "Commits per week: {entries}",
+      "timelineEntry": "week of {date} {count}",
+      "weekTitle": "Week of {date}: {count, plural, one {# commit} other {# commits}}",
+      "commitsIn12Weeks": "{count, plural, one {# commit} other {# commits}} in 12 weeks",
+      "languages": "Languages",
+      "noLanguageData": "No language data.",
+      "topContributors": "Top contributors",
+      "noContributorData": "No contributor data yet.",
+      "commitsCount": "{count, plural, one {# commit} other {# commits}}",
+      "fullHealthCheck": "Full health check",
+      "openOnGitHub": "Open on GitHub"
     }
   }
 }
