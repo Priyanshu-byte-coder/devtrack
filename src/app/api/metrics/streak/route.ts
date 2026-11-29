@@ -15,6 +15,7 @@ import {
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { calculateStreakFromDates } from "@/lib/streak";
+import { resolveStreakTimeZone } from "@/lib/streak-timezone";
 import { dispatchToAllWebhooks } from "@/lib/webhooks";
 
 export const dynamic = "force-dynamic";
@@ -86,31 +87,25 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  // Prefer the browser's IANA timezone so streak day boundaries match the
-  // contribution heatmap. Fall back to the saved preference for older clients.
-  let timeZone = "UTC";
+  // Keep the saved account preference authoritative. The browser timezone is
+  // only a fallback for accounts that still have the default UTC preference.
   const requestedTimeZone = req.nextUrl.searchParams.get("timezone");
-  if (requestedTimeZone) {
-    try {
-      new Intl.DateTimeFormat("en", { timeZone: requestedTimeZone });
-      timeZone = requestedTimeZone;
-    } catch {
-      return Response.json({ error: "Invalid timezone" }, { status: 400 });
-    }
-  } else if (appUserId) {
-    const { data: userRow } = await supabaseAdmin
-      .from("users")
-      .select("timezone")
-      .eq("id", appUserId)
-      .single();
-    if (userRow?.timezone) {
-      try {
-        new Intl.DateTimeFormat("en", { timeZone: userRow.timezone });
-        timeZone = userRow.timezone;
-      } catch {
-        // Keep the safe UTC fallback for invalid legacy values.
-      }
-    }
+  const { data: timezoneRow } = appUserId
+    ? await supabaseAdmin
+        .from("users")
+        .select("timezone")
+        .eq("id", appUserId)
+        .single()
+    : { data: null };
+
+  let timeZone = "UTC";
+  try {
+    timeZone = resolveStreakTimeZone(
+      timezoneRow?.timezone ?? null,
+      requestedTimeZone
+    );
+  } catch {
+    return Response.json({ error: "Invalid timezone" }, { status: 400 });
   }
 
   // No accountId = use the primary signed-in GitHub account.
