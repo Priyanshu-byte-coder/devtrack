@@ -1,4 +1,4 @@
-import { dateDiffDays, toDateStr, utcToLocalDate } from "@/lib/date-utils";
+import { dateDiffDays, utcToLocalDate } from "@/lib/date-utils";
 
 export interface StreakResult {
   current: number;
