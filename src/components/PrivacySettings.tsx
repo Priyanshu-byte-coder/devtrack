@@ -2,8 +2,10 @@
 
 import { signOut } from "next-auth/react";
 import { useEffect, useId, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 
 export default function PrivacySettings() {
+  const t = useTranslations("settings.privacy");
   const [downloading, setDownloading] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -68,7 +70,7 @@ export default function PrivacySettings() {
           : 60;
         setMessage({
           kind: "error",
-          text: `You can export once per hour. Please try again in ${mins} minute${mins === 1 ? "" : "s"}.`,
+          text: t("exportRateLimit", { minutes: mins }),
         });
         return;
       }
@@ -87,11 +89,11 @@ export default function PrivacySettings() {
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
 
-      setMessage({ kind: "success", text: "Export downloaded successfully." });
+      setMessage({ kind: "success", text: t("exportSuccess") });
     } catch {
       setMessage({
         kind: "error",
-        text: "Failed to generate export. Please try again.",
+        text: t("exportFailed"),
       });
     } finally {
       setDownloading(false);
@@ -100,7 +102,7 @@ export default function PrivacySettings() {
 
   async function handleDeleteAccount() {
     if (deleteConfirmText !== "DELETE") {
-      setMessage({ kind: "error", text: "Please type DELETE to confirm" });
+      setMessage({ kind: "error", text: t("deleteTypeConfirm") });
       return;
     }
 
@@ -116,14 +118,14 @@ export default function PrivacySettings() {
 
       if (!res.ok) {
         const data = await res.json();
-        throw new Error(data.error || "Failed to delete account");
+        throw new Error(data.error || t("deleteFailed"));
       }
 
       await signOut({ callbackUrl: "/" });
     } catch (err) {
       setMessage({
         kind: "error",
-        text: err instanceof Error ? err.message : "Failed to delete account",
+        text: err instanceof Error ? err.message : t("deleteFailed"),
       });
       setDeleting(false);
     }
@@ -139,13 +141,13 @@ export default function PrivacySettings() {
         id={ids.sectionHeading}
         className="mb-1 font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]"
       >
-        Privacy &amp; Data
+        {t("title")}
       </h2>
       <p
         id={ids.sectionDescription}
         className="text-sm text-[var(--muted-foreground)] mb-6"
       >
-        Manage your data and privacy settings
+        {t("description")}
       </p>
 
       {message && (
@@ -169,21 +171,19 @@ export default function PrivacySettings() {
             id={ids.exportHeading}
             className="text-sm font-semibold text-[var(--card-foreground)] mb-2"
           >
-            Export Data
+            {t("exportTitle")}
           </h3>
           <p
             id={ids.exportDescription}
             className="text-sm text-[var(--muted-foreground)] mb-1"
           >
-            Download a portable ZIP archive of all your DevTrack data.
+            {t("exportDescription")}
           </p>
           <p
             id={ids.exportDetails}
             className="text-xs text-[var(--muted-foreground)] mb-4"
           >
-            Includes: profile &amp; settings, goals &amp; goal history, streak
-            data, and contribution metrics. Sensitive credentials are never
-            included. Rate-limited to once per hour.
+            {t("exportDetails")}
           </p>
 
           <button
@@ -192,9 +192,7 @@ export default function PrivacySettings() {
             disabled={downloading}
             aria-busy={downloading}
             aria-label={
-              downloading
-                ? "Preparing ZIP archive of your data"
-                : "Download ZIP archive of your data"
+              downloading ? t("preparingZipAria") : t("downloadZipAria")
             }
             aria-describedby={`${ids.exportDescription} ${ids.exportDetails}`}
             className="inline-flex items-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--accent-foreground)] transition-[opacity,transform] duration-200 hover:opacity-90 active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed"
@@ -223,7 +221,7 @@ export default function PrivacySettings() {
                     d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
                   />
                 </svg>
-                Preparing export…
+                {t("preparingExport")}
               </>
             ) : (
               <>
@@ -241,7 +239,7 @@ export default function PrivacySettings() {
                     clipRule="evenodd"
                   />
                 </svg>
-                Download ZIP Archive
+                {t("downloadZip")}
               </>
             )}
           </button>
@@ -257,14 +255,13 @@ export default function PrivacySettings() {
             id={ids.deleteHeading}
             className="text-sm font-semibold text-[var(--card-foreground)] mb-2"
           >
-            Delete Account
+            {t("deleteTitle")}
           </h3>
           <p
             id={ids.deleteDescription}
             className="text-sm text-[var(--muted-foreground)] mb-4"
           >
-            Permanently delete all your data from DevTrack. This action cannot
-            be undone.
+            {t("deleteDescription")}
           </p>
 
           {!showDeleteConfirm ? (
@@ -276,7 +273,7 @@ export default function PrivacySettings() {
               aria-describedby={ids.deleteDescription}
               className="rounded-lg border border-destructive/30 px-4 py-2 text-sm font-medium text-[var(--destructive)] transition hover:bg-destructive/10"
             >
-              Delete My Account
+              {t("deleteAccountButton")}
             </button>
           ) : (
             <div id={ids.deletePanel} className="space-y-4">
@@ -285,31 +282,32 @@ export default function PrivacySettings() {
                   id={ids.deleteList}
                   className="text-sm text-[var(--destructive)] mb-3"
                 >
-                  This will permanently delete:
+                  {t("deleteWarning")}
                 </p>
                 <ul
                   aria-labelledby={ids.deleteList}
                   className="list-disc pl-5 text-xs text-[var(--muted-foreground)] space-y-1 mb-4"
                 >
-                  <li>Your account and profile</li>
-                  <li>All goals and progress data</li>
-                  <li>Metric history and snapshots</li>
-                  <li>Webhook configurations</li>
-                  <li>Linked accounts and integrations</li>
+                  <li>{t("deleteItemAccount")}</li>
+                  <li>{t("deleteItemGoals")}</li>
+                  <li>{t("deleteItemMetrics")}</li>
+                  <li>{t("deleteItemWebhooks")}</li>
+                  <li>{t("deleteItemIntegrations")}</li>
                 </ul>
 
                 <label
                   htmlFor={ids.deleteInput}
                   className="block text-sm text-[var(--destructive)] mb-1"
                 >
-                  Type <strong>DELETE</strong> to confirm
+                  {t.rich("deleteConfirmPrompt", {
+                    bold: (chunks) => <strong>{chunks}</strong>,
+                  })}
                 </label>
                 <p
                   id={ids.deleteInputHint}
                   className="text-xs text-[var(--muted-foreground)] mb-3"
                 >
-                  Enter DELETE in capital letters. The Confirm Delete button
-                  turns on once the text matches.
+                  {t("deleteConfirmHint")}
                 </p>
                 <input
                   ref={deleteInputRef}
@@ -340,7 +338,7 @@ export default function PrivacySettings() {
                     aria-busy={deleting}
                     className="rounded-lg bg-[var(--destructive)] px-4 py-2 text-sm font-medium text-[var(--accent-foreground)] transition hover:bg-destructive/90 disabled:opacity-60"
                   >
-                    {deleting ? "Deleting…" : "Confirm Delete"}
+                    {deleting ? t("deleting") : t("confirmDelete")}
                   </button>
                   <button
                     type="button"
@@ -352,7 +350,7 @@ export default function PrivacySettings() {
                     disabled={deleting}
                     className="rounded-lg border border-[var(--border)] px-4 py-2 text-sm font-medium text-[var(--foreground)] transition hover:bg-[var(--control)] disabled:opacity-60"
                   >
-                    Cancel
+                    {t("cancel")}
                   </button>
                 </div>
               </div>

@@ -561,103 +561,48 @@
     "unsavedMessage": "You have unsaved changes in your settings. If you leave now, your progress will be lost.",
     "leaveAnyway": "Leave Anyway",
     "stayAndSave": "Stay and Save",
-    "share": {
-      "shareYourCard": "Share your card",
-      "shareThisProfile": "Share this profile",
-      "failedOpenShareSheet": "Failed to open the share sheet",
-      "downloadCardFailed": "Couldn't download the card. Try again in a moment.",
-      "cardAltRank": "{username}'s DevTrack card: #{rank} of {total}",
-      "cardAlt": "{username}'s DevTrack card",
-      "nativeShareAria": "Share {username}'s profile using the device share sheet",
-      "share": "Share",
-      "shareOnXAria": "Share {username}'s profile on X",
-      "post": "Post",
-      "shareOnLinkedInAria": "Share {username}'s profile on LinkedIn",
-      "linkedIn": "LinkedIn",
-      "downloadCard": "Download card",
-      "preparing": "Preparing…",
-      "qrCode": "QR code",
-      "copyLink": "Copy link",
-      "copyProfileLink": "Copy profile link",
-      "linkCopied": "Link copied!",
-      "copyLinkFailed": "Failed to copy link."
+    "privacy": {
+      "title": "Privacy & Data",
+      "description": "Manage your data and privacy settings",
+      "exportTitle": "Export Data",
+      "exportDescription": "Download a portable ZIP archive of all your DevTrack data.",
+      "exportDetails": "Includes: profile & settings, goals & goal history, streak data, and contribution metrics. Sensitive credentials are never included. Rate-limited to once per hour.",
+      "preparingExport": "Preparing export…",
+      "downloadZip": "Download ZIP Archive",
+      "preparingZipAria": "Preparing ZIP archive of your data",
+      "downloadZipAria": "Download ZIP archive of your data",
+      "exportRateLimit": "You can export once per hour. Please try again in {minutes} {minutes, plural, one {minute} other {minutes}}.",
+      "exportSuccess": "Export downloaded successfully.",
+      "exportFailed": "Failed to generate export. Please try again.",
+      "deleteTitle": "Delete Account",
+      "deleteDescription": "Permanently delete all your data from DevTrack. This action cannot be undone.",
+      "deleteAccountButton": "Delete My Account",
+      "deleteWarning": "This will permanently delete:",
+      "deleteItemAccount": "Your account and profile",
+      "deleteItemGoals": "All goals and progress data",
+      "deleteItemMetrics": "Metric history and snapshots",
+      "deleteItemWebhooks": "Webhook configurations",
+      "deleteItemIntegrations": "Linked accounts and integrations",
+      "deleteConfirmPrompt": "Type <bold>DELETE</bold> to confirm",
+      "deleteConfirmHint": "Enter DELETE in capital letters. The Confirm Delete button turns on once the text matches.",
+      "deleteTypeConfirm": "Please type DELETE to confirm",
+      "deleteFailed": "Failed to delete account",
+      "deleting": "Deleting…",
+      "confirmDelete": "Confirm Delete",
+      "cancel": "Cancel"
     },
-    "webhooks": {
-      "title": "Outbound Webhooks",
-      "description": "Receive HTTP POST requests when DevTrack activity events occur",
-      "addWebhook": "Add Webhook",
-      "cancel": "Cancel",
-      "createdTitle": "Webhook Created!",
-      "createdHint": "Save this secret token — it will not be shown again. Use it to verify the <code>X-Webhook-Signature</code> header (HMAC-SHA256) on your endpoint.",
-      "copy": "Copy",
-      "copySecretFailed": "Failed to copy the secret. Select it and copy it manually.",
-      "nameLabel": "Name",
-      "namePlaceholder": "My Dashboard Integration",
-      "urlLabel": "Payload URL",
-      "contentTypeLabel": "Content-Type",
-      "secretTokenLabel": "Secret Token <optional>(optional — leave blank to auto-generate)</optional>",
-      "secretTokenPlaceholder": "my-shared-secret",
-      "secretTokenHint": "DevTrack signs payloads with HMAC-SHA256. The signature is sent in the <code>X-Webhook-Signature</code> header as <code>sha256='<hex>'</code>.",
-      "eventsLabel": "Which events trigger this webhook?",
-      "activityAlerts": "Activity Alerts",
-      "otherEvents": "Other Events",
-      "events": {
-        "streakMilestoneReached": {
-          "label": "Streak Milestone Reached",
-          "description": "Fired when a user hits a streak milestone (7, 30, 100 days, etc.)"
-        },
-        "goalCompleted": {
-          "label": "Goal Completed",
-          "description": "Fired when a weekly coding goal is marked complete"
-        },
-        "weeklySummaryReady": {
-          "label": "Weekly Summary Ready",
-          "description": "Fired when the weekly coding summary is generated"
-        },
-        "goalCreated": {
-          "label": "Goal Created",
-          "description": "Fired when a new goal is created"
-        },
-        "streakMilestoneLegacy": {
-          "label": "Streak Milestone (legacy)",
-          "description": "Legacy streak milestone event"
-        },
-        "dailySummary": {
-          "label": "Daily Summary",
-          "description": "Daily activity summary dispatch"
-        },
-        "weeklySummaryLegacy": {
-          "label": "Weekly Summary (legacy)",
-          "description": "Legacy weekly summary event"
-        },
-        "metricsUpdated": {
-          "label": "Metrics Updated",
-          "description": "Fired when metrics are refreshed"
-        }
-      },
-      "creating": "Creating…",
-      "createWebhook": "Create Webhook",
-      "createFailed": "Failed to create webhook",
-      "empty": "No webhooks configured yet",
-      "disabled": "Disabled",
-      "disableWebhook": "Disable webhook",
-      "enableWebhook": "Enable webhook",
-      "viewDetails": "View details",
-      "sendTestPayload": "Send test payload",
-      "test": "Test",
-      "testing": "Testing…",
-      "deleteWebhook": "Delete webhook",
-      "confirmDeleteDialog": "Are you sure you want to delete this webhook?",
-      "testSuccess": "Test delivery successful",
-      "testFailed": "Failed to send test",
-      "detailsTitle": "Webhook Details: {name}",
-      "sendTest": "Send Test",
-      "sending": "Sending…",
-      "rotateSecret": "Rotate Secret",
-      "confirmRotateSecret": "Rotate secret key? Your endpoint will need to use the new key.",
-      "recentDeliveries": "Recent Deliveries",
-      "noDeliveries": "No deliveries yet",
-      "deliveryError": "Error"
+    "export": {
+      "button": "Export",
+      "exporting": "Exporting…",
+      "exportFormat": "Export {format}",
+      "exportingFormat": "Exporting {format}…",
+      "ariaLabel": "Export dashboard metrics as {format}",
+      "csvSuccess": "CSV exported successfully.",
+      "csvError": "Failed to export CSV. Please try again.",
+      "pdfSuccess": "PDF exported successfully.",
+      "pdfError": "Failed to export PDF. Please try again.",
+      "jsonSuccess": "JSON exported successfully.",
+      "jsonError": "Failed to export JSON. Please try again."
     }
   },
   "achievements": {
