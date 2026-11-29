@@ -78,6 +78,7 @@ export default function ConfirmModal({
           <Button
             variant="outline"
             onClick={onCancel}
+            disabled={disabled}
             className="w-full sm:w-auto"
           >
             {cancelLabel}
@@ -85,6 +86,7 @@ export default function ConfirmModal({
           <Button
             variant={destructive ? "destructive" : "default"}
             onClick={onConfirm}
+            disabled={disabled}
             className="w-full sm:w-auto shadow-lg shadow-accent/20"
           >
             {confirmLabel}
