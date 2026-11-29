@@ -6,6 +6,10 @@ import { signOut, useSession } from "next-auth/react";
 import { useTranslations } from "next-intl";
 import { useEffect, useState, type ReactNode } from "react";
 import {
+  useUserSettings,
+  updateCachedUserSettings,
+} from "@/hooks/useUserSettings";
+import {
   ExternalLink,
   LogOut,
   Menu,
@@ -274,36 +278,15 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { data: session } = useSession();
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [settings, setSettings] = useState<{
-    isPublic: boolean;
-    seenOnboarding: boolean;
-    onLeaderboard: boolean;
-    publicSince: string | null;
-  } | null>(null);
+  const { data: settings } = useUserSettings({ enabled: !!session });
 
   useEffect(() => setDrawerOpen(false), [pathname]);
 
-  useEffect(() => {
-    if (!session) return;
-    let cancelled = false;
-    fetch("/api/user/settings")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!cancelled && data)
-          setSettings({
-            isPublic: data.is_public === true,
-            seenOnboarding: data.seen_onboarding === true,
-            onLeaderboard:
-              data.is_public === true && data.leaderboard_opt_in === true,
-            publicSince:
-              typeof data.public_since === "string" ? data.public_since : null,
-          });
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [session]);
+  const isPublic = settings?.is_public === true;
+  const onLeaderboard = isPublic && settings?.leaderboard_opt_in === true;
+  const seenOnboarding = settings?.seen_onboarding === true;
+  const publicSince =
+    typeof settings?.public_since === "string" ? settings.public_since : null;
 
   const current = activeNavItem(pathname);
   const currentTitle = current
@@ -313,9 +296,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     : pathname.startsWith("/compare")
       ? t("compare")
       : t("dashboard");
-  const publicLogin = settings?.isPublic
-    ? (session?.githubLogin ?? null)
-    : null;
+  const publicLogin = isPublic ? (session?.githubLogin ?? null) : null;
 
   const sidebar = (
     <>
@@ -407,13 +388,13 @@ export default function AppShell({ children }: { children: ReactNode }) {
           // Bottom padding on phones keeps content clear of the tab bar.
           className="mx-auto w-full max-w-[1400px] px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:pb-6"
         >
-          {settings?.onLeaderboard && pathname.startsWith("/dashboard") && (
+          {onLeaderboard && pathname.startsWith("/dashboard") && (
             <BoardWelcome
-              publicSince={settings.publicSince}
+              publicSince={publicSince}
               onHidden={() =>
-                setSettings((prev) =>
+                updateCachedUserSettings((prev) =>
                   prev
-                    ? { ...prev, isPublic: false, onLeaderboard: false }
+                    ? { ...prev, is_public: false, leaderboard_opt_in: false }
                     : prev
                 )
               }
@@ -429,7 +410,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
         onMenu={() => setDrawerOpen(true)}
       />
 
-      {settings && !settings.seenOnboarding && <OnboardingTour />}
+      {settings && !seenOnboarding && <OnboardingTour />}
     </div>
   );
 }
