@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { calculateStreakFromDates, calculateStreak } from "../src/lib/streak";
+import { calculateStreakFromDates, calculateStreak, calculateCurrentStreak } from "../src/lib/streak";
 
 describe("Commit Streak Calculator Unit Tests (src/lib/streak.ts)", () => {
   beforeEach(() => {
@@ -61,6 +61,17 @@ describe("Commit Streak Calculator Unit Tests (src/lib/streak.ts)", () => {
       "Asia/Kolkata"
     );
     expect(istResult.current).toBe(2);
+  });
+
+  it("maps UTC timestamps to the user's local calendar day before checking the streak", () => {
+    vi.setSystemTime(new Date("2026-06-15T00:30:00Z"));
+    const commit = new Date("2026-06-14T20:00:00Z");
+
+    // 20:00 UTC on June 14 is 01:30 on June 15 in India.
+    const result = calculateStreak([commit], "Asia/Kolkata");
+    expect(result.currentStreak).toBe(1);
+    expect(result.longestStreak).toBe(1);
+    expect(calculateCurrentStreak([commit.toISOString()], "Asia/Kolkata")).toBe(1);
   });
 
   it("Multiple commits on same day → counts as 1 streak day", () => {
