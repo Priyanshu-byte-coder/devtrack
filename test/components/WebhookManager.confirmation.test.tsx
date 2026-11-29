@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebhookManager from "@/components/webhook/WebhookManager";
 
@@ -86,7 +86,11 @@ describe("WebhookManager confirmations", () => {
 
     expect(await screen.findByText("Build notifications")).toBeInTheDocument();
     fireEvent.click(screen.getByTitle("Delete webhook"));
-    fireEvent.click(screen.getByRole("button", { name: "Delete webhook" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Delete webhook",
+      })
+    );
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
