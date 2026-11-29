@@ -12,6 +12,7 @@ interface ConfirmModalProps {
   onConfirm: () => void;
   onCancel: () => void;
   disabled?: boolean;
+  destructive?: boolean;
 }
 
 export default function ConfirmModal({
@@ -23,6 +24,7 @@ export default function ConfirmModal({
   onConfirm,
   onCancel,
   disabled = false,
+  destructive = false,
 }: ConfirmModalProps) {
   const modalRef = useRef<HTMLDivElement>(null);
 
@@ -81,7 +83,7 @@ export default function ConfirmModal({
             {cancelLabel}
           </Button>
           <Button
-            variant="default"
+            variant={destructive ? "destructive" : "default"}
             onClick={onConfirm}
             className="w-full sm:w-auto shadow-lg shadow-accent/20"
           >
