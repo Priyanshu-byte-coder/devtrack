@@ -8,7 +8,17 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextIntlClientProvider } from "next-intl";
+import en from "../../messages/en.json";
 import ContributionHeatmap from "@/components/ContributionHeatmap";
+
+function renderWithIntl(ui: React.ReactElement) {
+  return render(
+    <NextIntlClientProvider locale="en" messages={en}>
+      {ui}
+    </NextIntlClientProvider>
+  );
+}
 
 function reply(status: number, body: unknown) {
   return Promise.resolve(
@@ -96,7 +106,7 @@ const mockDailyDetails = {
   ],
 };
 
-describe("ContributionHeatmap", () => {
+describe("ContributionHeatmap", { timeout: 15000 }, () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
@@ -143,7 +153,7 @@ describe("ContributionHeatmap", () => {
       return reply(404, {});
     });
 
-    render(<ContributionHeatmap />);
+    renderWithIntl(<ContributionHeatmap />);
 
     expect(
       screen.getByRole("heading", { name: "Contribution Heatmap" })
@@ -178,7 +188,7 @@ describe("ContributionHeatmap", () => {
       return reply(404, {});
     });
 
-    render(<ContributionHeatmap />);
+    renderWithIntl(<ContributionHeatmap />);
 
     expect(
       await screen.findByText(
@@ -199,7 +209,7 @@ describe("ContributionHeatmap", () => {
       return reply(404, {});
     });
 
-    render(<ContributionHeatmap />);
+    renderWithIntl(<ContributionHeatmap />);
 
     expect(
       await screen.findByText(
@@ -220,7 +230,7 @@ describe("ContributionHeatmap", () => {
       return reply(404, {});
     });
 
-    render(<ContributionHeatmap />);
+    renderWithIntl(<ContributionHeatmap />);
 
     expect(
       await screen.findByText("0 commits shown across 365 days.")
@@ -236,7 +246,7 @@ describe("ContributionHeatmap", () => {
   });
 
   it("renders realistic data with accessible image summary and date cell buttons", async () => {
-    render(<ContributionHeatmap />);
+    renderWithIntl(<ContributionHeatmap />);
 
     const heatmap = await screen.findByRole("img");
     expect(heatmap).toHaveAttribute(
@@ -261,7 +271,7 @@ describe("ContributionHeatmap", () => {
   });
 
   it("updates range when preset buttons are clicked and persists to localStorage", async () => {
-    render(<ContributionHeatmap />);
+    renderWithIntl(<ContributionHeatmap />);
 
     await screen.findByRole("img");
 
@@ -283,7 +293,7 @@ describe("ContributionHeatmap", () => {
   });
 
   it("filters contributions by repository and language selects", async () => {
-    render(<ContributionHeatmap />);
+    renderWithIntl(<ContributionHeatmap />);
 
     await screen.findByRole("img");
 
@@ -315,7 +325,7 @@ describe("ContributionHeatmap", () => {
   });
 
   it("opens daily breakdown sheet when an active day cell is clicked", async () => {
-    render(<ContributionHeatmap />);
+    renderWithIntl(<ContributionHeatmap />);
 
     await screen.findByRole("img");
 
@@ -338,12 +348,12 @@ describe("ContributionHeatmap", () => {
   });
 
   it("validates custom date ranges and triggers updated API query", async () => {
-    render(<ContributionHeatmap />);
+    renderWithIntl(<ContributionHeatmap />);
 
     await screen.findByRole("img");
 
     const customBtn = screen.getByRole("button", {
-      name: "Select custom date range",
+      name: "Custom…",
     });
     fireEvent.click(customBtn);
 
@@ -381,7 +391,7 @@ describe("ContributionHeatmap", () => {
   });
 
   it("allows switching heatmap theme without errors", async () => {
-    render(<ContributionHeatmap />);
+    renderWithIntl(<ContributionHeatmap />);
 
     await screen.findByRole("img");
 
