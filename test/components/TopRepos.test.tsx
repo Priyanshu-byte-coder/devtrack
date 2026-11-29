@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import TopRepos from "@/components/TopRepos";
+import { clearUserSettingsCache } from "@/hooks/useUserSettings";
 
 function reply(status: number, body: unknown) {
   return Promise.resolve(
@@ -80,6 +81,7 @@ describe("TopRepos", () => {
 
   beforeEach(() => {
     localStorage.clear();
+    clearUserSettingsCache();
     fetchMock = vi
       .fn()
       .mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
@@ -107,6 +109,7 @@ describe("TopRepos", () => {
     cleanup();
     vi.unstubAllGlobals();
     localStorage.clear();
+    clearUserSettingsCache();
   });
 
   it("renders heading and loading state until repository request resolves", async () => {
