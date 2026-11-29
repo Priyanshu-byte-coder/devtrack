@@ -13,6 +13,9 @@ import {
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
+import { useLocale } from "next-intl";
+import { formatDate } from "@/lib/date-utils";
+import type { AppLocale } from "@/i18n/config";
 
 interface Milestone {
   id: string;
@@ -52,7 +55,10 @@ function getStatus(milestone: Milestone): MilestoneStatus {
   return "behind";
 }
 
-function getForecastDate(milestone: Milestone): string | null {
+function getForecastDate(
+  milestone: Milestone,
+  locale: AppLocale
+): string | null {
   const { current_value, target_value, created_at } = milestone;
   if (current_value <= 0) return null;
 
@@ -63,11 +69,7 @@ function getForecastDate(milestone: Milestone): string | null {
 
   const msNeeded = remaining / rate;
   const forecastDate = new Date(Date.now() + msNeeded);
-  return forecastDate.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
+  return formatDate(forecastDate, locale);
 }
 
 const STATUS_CONFIG: Record<
@@ -112,6 +114,7 @@ function StatusBadge({
 }
 
 export default function MilestonePlanner() {
+  const locale = useLocale() as AppLocale;
   const [milestones, setMilestones] = useState<Milestone[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -273,10 +276,11 @@ export default function MilestonePlanner() {
   const iconButton =
     "inline-flex h-7 min-w-7 items-center justify-center border border-[var(--border)] px-1.5 text-xs text-[var(--foreground)] transition-colors hover:bg-[var(--control)] disabled:cursor-not-allowed disabled:opacity-40";
   const dueLabel = (date: string) =>
-    new Date(date).toLocaleDateString("en-US", {
+    formatDate(date, locale, {
       month: "short",
       day: "numeric",
       year: "numeric",
+      timeZone: "UTC",
     });
 
   return (
@@ -472,7 +476,7 @@ export default function MilestonePlanner() {
               Math.round((m.current_value / m.target_value) * 100),
               100
             );
-            const forecast = getForecastDate(m);
+            const forecast = getForecastDate(m, locale);
             const isExpanded = expanded === m.id;
             const statusColor = STATUS_CONFIG[status].color;
 
@@ -566,9 +570,7 @@ export default function MilestonePlanner() {
                 {isExpanded && (
                   <div className="mt-3 bg-[var(--control)] p-2.5 text-xs text-[var(--muted-foreground)]">
                     {m.description && <p className="mb-1.5">{m.description}</p>}
-                    <p>
-                      Created: {new Date(m.created_at).toLocaleDateString()}
-                    </p>
+                    <p>Created: {formatDate(new Date(m.created_at), locale)}</p>
                     {status === "completed" && (
                       <p className="mt-1 font-pixel text-[10px] uppercase tracking-[0.12em] text-[var(--success)]">
                         ★ Milestone achieved

@@ -15,6 +15,9 @@ import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { buildPublicGoalShareUrl } from "@/lib/goals/share";
 import GoalHistory from "@/components/GoalHistory";
 import WidgetSkeleton, { SkeletonBlock } from "./WidgetSkeleton";
+import { useLocale } from "next-intl";
+import { formatDate } from "@/lib/date-utils";
+import type { AppLocale } from "@/i18n/config";
 
 type Recurrence = "none" | "weekly" | "monthly";
 type GoalCategory = "side-project" | "work" | "dsa" | "open-source";
@@ -369,6 +372,7 @@ export function useGoalTracker() {
 }
 
 export default function GoalTracker() {
+  const locale = useLocale() as AppLocale;
   const {
     goals,
     setGoals,
@@ -802,7 +806,14 @@ export default function GoalTracker() {
                           <span
                             title={
                               goal.last_synced_at
-                                ? `Last synced: ${new Date(goal.last_synced_at).toLocaleTimeString()}`
+                                ? `Last synced: ${formatDate(
+                                    new Date(goal.last_synced_at),
+                                    locale,
+                                    {
+                                      hour: "numeric",
+                                      minute: "2-digit",
+                                    }
+                                  )}`
                                 : "Auto-synced from GitHub commits"
                             }
                             className="inline-flex items-center gap-0.5 rounded-full bg-accent/15 px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent)]"
@@ -844,8 +855,16 @@ export default function GoalTracker() {
                           {(() => {
                             const start = new Date(goal.week_start);
                             const end = new Date(start);
-                            end.setDate(start.getDate() + 6);
-                            return `${start.toLocaleDateString("en-US", { month: "short", day: "numeric" })} – ${end.toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
+                            end.setUTCDate(start.getUTCDate() + 6);
+                            return `${formatDate(start, locale, {
+                              month: "short",
+                              day: "numeric",
+                              timeZone: "UTC",
+                            })} – ${formatDate(end, locale, {
+                              month: "short",
+                              day: "numeric",
+                              timeZone: "UTC",
+                            })}`;
                           })()}
                         </span>
                       )}
@@ -856,9 +875,11 @@ export default function GoalTracker() {
                               ? "text-emerald-500"
                               : "text-[var(--muted-foreground)]"
                           }`}
-                          title={`Previous period ended ${new Date(
-                            goal.last_period.period_end
-                          ).toLocaleDateString()}`}
+                          title={`Previous period ended ${formatDate(
+                            new Date(goal.last_period.period_end),
+                            locale,
+                            { timeZone: "UTC" }
+                          )}`}
                         >
                           Last period: {goal.last_period.completed ? "✓" : "○"}{" "}
                           {goal.last_period.achieved}/{goal.last_period.target}{" "}
