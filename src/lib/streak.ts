@@ -1,4 +1,4 @@
-import { dateDiffDays, toDateStr } from "@/lib/date-utils";
+import { dateDiffDays, toDateStr, utcToLocalDate } from "@/lib/date-utils";
 
 export interface StreakResult {
   current: number;
@@ -119,16 +119,29 @@ export function calculateStreakFromDates(
 
 // Lightweight wrapper for callers that only need the current streak number.
 // Accepts raw ISO timestamp strings or pre-deduplicated YYYY-MM-DD strings.
-export function calculateCurrentStreak(dates: Set<string> | string[]): number {
-  const dateSet = Array.isArray(dates)
-    ? new Set(dates.map((d) => d.slice(0, 10)))
-    : dates;
-  return calculateStreakFromDates(dateSet).current;
+export function calculateCurrentStreak(
+  dates: Set<string> | string[],
+  timeZone = "UTC"
+): number {
+  const values = Array.from(dates);
+  const dateSet = new Set(
+    values.map((value) =>
+      /^\\d{4}-\\d{2}-\\d{2}$/.test(value)
+        ? value
+        : utcToLocalDate(value, timeZone)
+    )
+  );
+  return calculateStreakFromDates(dateSet, new Set(), timeZone).current;
 }
 
 // Adapter for callers that pass Date objects.
-export function calculateStreak(commitDates: Date[]): DateStreakResult {
-  const dateSet = new Set(commitDates.map((d) => toDateStr(d)));
-  const result = calculateStreakFromDates(dateSet);
+export function calculateStreak(
+  commitDates: Date[],
+  timeZone = "UTC"
+): DateStreakResult {
+  const dateSet = new Set(
+    commitDates.map((date) => utcToLocalDate(date, timeZone))
+  );
+  const result = calculateStreakFromDates(dateSet, new Set(), timeZone);
   return { currentStreak: result.current, longestStreak: result.longest };
 }
