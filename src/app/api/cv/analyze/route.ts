@@ -111,7 +111,16 @@ export async function POST() {
     const userId = session.githubId;
 
     /* ── 2. Cache check ──────────────────────────────────────── */
-    const cached = await loadCachedAnalysis(userId);
+    let cached: ContributionClassification | null = null;
+    try {
+      cached = await loadCachedAnalysis(userId);
+    } catch (cacheError) {
+      console.warn(
+        "CV analyze cache check failed in POST, continuing with fresh analysis:",
+        cacheError
+      );
+    }
+
     if (cached) {
       const response: CVAnalyzeResponse = { analysis: cached, cached: true };
       return NextResponse.json(response);

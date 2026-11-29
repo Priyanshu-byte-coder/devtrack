@@ -279,7 +279,11 @@ describe("GET & POST /api/cv/analyze", () => {
       expect(mocks.classifyContributions).not.toHaveBeenCalled();
     });
 
-    it("POST returns 500 when Supabase cache lookup fails with a database error", async () => {
+    it("POST proceeds to compute fresh analysis when Supabase cache lookup fails with an error", async () => {
+      const consoleWarnSpy = vi
+        .spyOn(console, "warn")
+        .mockImplementation(() => {});
+
       mocks.getServerSession.mockResolvedValueOnce({
         githubId: "gh-user-post-dberr",
         githubLogin: "post-dberr-dev",
@@ -294,12 +298,22 @@ describe("GET & POST /api/cv/analyze", () => {
       const res = await POST();
       const body = await res.json();
 
-      expect(res.status).toBe(500);
+      expect(res.status).toBe(200);
       expect(body).toEqual({
-        error:
-          "Could not analyze your GitHub activity right now. Please try again in a minute.",
+        analysis: mockClassification,
+        cached: false,
       });
-      expect(mocks.fetchContributionData).not.toHaveBeenCalled();
+      expect(mocks.fetchContributionData).toHaveBeenCalledWith(
+        "gho_token",
+        "post-dberr-dev"
+      );
+      expect(mocks.classifyContributions).toHaveBeenCalled();
+      expect(consoleWarnSpy).toHaveBeenCalledWith(
+        expect.stringContaining("CV analyze cache check failed in POST"),
+        expect.anything()
+      );
+
+      consoleWarnSpy.mockRestore();
     });
   });
 
