@@ -126,7 +126,7 @@ export function calculateCurrentStreak(
   const values = Array.from(dates);
   const dateSet = new Set(
     values.map((value) =>
-      /^\\d{4}-\\d{2}-\\d{2}$/.test(value)
+      /^\d{4}-\d{2}-\d{2}$/.test(value)
         ? value
         : utcToLocalDate(value, timeZone)
     )
