@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { detectBrowserLocale, detectLocale, normalizeLocale } from "@/i18n/detection";
+import {
+  detectBrowserLocale,
+  detectLocale,
+  normalizeLocale,
+} from "@/i18n/detection";
 import { translateMessage } from "@/i18n/translate";
 
 describe("normalizeLocale", () => {
@@ -56,10 +60,12 @@ describe("detectLocale", () => {
       locale: "es",
       source: "cookie",
     });
-    expect(detectLocale({ preferredLocale: null, cookieLocale: "es" })).toEqual({
-      locale: "es",
-      source: "cookie",
-    });
+    expect(detectLocale({ preferredLocale: null, cookieLocale: "es" })).toEqual(
+      {
+        locale: "es",
+        source: "cookie",
+      }
+    );
   });
 
   it("uses browserLocale when preferred and cookie are missing", () => {
@@ -109,20 +115,308 @@ describe("detectBrowserLocale", () => {
 
 describe("i18n translation lookup", () => {
   it("renders Spanish strings", async () => {
-    await expect(translateMessage("es", "navigation.settings")).resolves.toBe("Configuración");
+    await expect(translateMessage("es", "navigation.settings")).resolves.toBe(
+      "Configuración"
+    );
+  });
+
+  it("renders projectTutor strings in Spanish, Hindi, and English", async () => {
+    await expect(translateMessage("es", "projectTutor.title")).resolves.toBe(
+      "Tutor de proyectos"
+    );
+    await expect(translateMessage("hi", "projectTutor.title")).resolves.toBe(
+      "प्रोजेक्ट ट्यूटर"
+    );
+    await expect(translateMessage("en", "projectTutor.title")).resolves.toBe(
+      "Project tutor"
+    );
+  });
+
+  it("verifies projectTutor dictionary parity across all locales including pt-BR", () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const en = require("../messages/en.json").projectTutor;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const es = require("../messages/es.json").projectTutor;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const hi = require("../messages/hi.json").projectTutor;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const ptBR = require("../messages/pt-BR.json").projectTutor;
+
+    const getKeys = (obj: Record<string, unknown>, prefix = ""): string[] => {
+      let keys: string[] = [];
+      for (const [k, v] of Object.entries(obj)) {
+        const full = prefix ? `${prefix}.${k}` : k;
+        if (v && typeof v === "object" && !Array.isArray(v)) {
+          keys = keys.concat(getKeys(v as Record<string, unknown>, full));
+        } else {
+          keys.push(full);
+        }
+      }
+      return keys;
+    };
+
+    const enKeys = getKeys(en).sort();
+    expect(enKeys.length).toBe(31);
+    expect(getKeys(es).sort()).toEqual(enKeys);
+    expect(getKeys(hi).sort()).toEqual(enKeys);
+    expect(getKeys(ptBR).sort()).toEqual(enKeys);
+  });
+
+  it("verifies onboarding dictionary parity across all locales", () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const en = require("../messages/en.json").navigation.onboarding;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const es = require("../messages/es.json").navigation.onboarding;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const hi = require("../messages/hi.json").navigation.onboarding;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const ptBR = require("../messages/pt-BR.json").navigation.onboarding;
+
+    const getKeys = (obj: Record<string, unknown>, prefix = ""): string[] => {
+      let keys: string[] = [];
+      for (const [k, v] of Object.entries(obj)) {
+        const full = prefix ? `${prefix}.${k}` : k;
+        if (v && typeof v === "object" && !Array.isArray(v)) {
+          keys = keys.concat(getKeys(v as Record<string, unknown>, full));
+        } else {
+          keys.push(full);
+        }
+      }
+      return keys;
+    };
+
+    const enKeys = getKeys(en).sort();
+    expect(enKeys.length).toBe(18);
+    expect(getKeys(es).sort()).toEqual(enKeys);
+    expect(getKeys(hi).sort()).toEqual(enKeys);
+    expect(getKeys(ptBR).sort()).toEqual(enKeys);
+  });
+
+  it("verifies navigation dictionary parity across all locales", () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const en = require("../messages/en.json").navigation;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const es = require("../messages/es.json").navigation;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const hi = require("../messages/hi.json").navigation;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const ptBR = require("../messages/pt-BR.json").navigation;
+
+    const getKeys = (obj: Record<string, unknown>, prefix = ""): string[] => {
+      let keys: string[] = [];
+      for (const [k, v] of Object.entries(obj)) {
+        const full = prefix ? `${prefix}.${k}` : k;
+        if (v && typeof v === "object" && !Array.isArray(v)) {
+          keys = keys.concat(getKeys(v as Record<string, unknown>, full));
+        } else {
+          keys.push(full);
+        }
+      }
+      return keys;
+    };
+
+    const enKeys = getKeys(en).sort();
+    expect(getKeys(es).sort()).toEqual(enKeys);
+    expect(getKeys(hi).sort()).toEqual(enKeys);
+    expect(getKeys(ptBR).sort()).toEqual(enKeys);
+  });
+
+  it("verifies notifications dictionary parity across all locales", () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const en = require("../messages/en.json").navigation.notifications;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const es = require("../messages/es.json").navigation.notifications;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const hi = require("../messages/hi.json").navigation.notifications;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const ptBR = require("../messages/pt-BR.json").navigation.notifications;
+
+    const getKeys = (obj: Record<string, unknown>, prefix = ""): string[] => {
+      let keys: string[] = [];
+      for (const [k, v] of Object.entries(obj)) {
+        const full = prefix ? `${prefix}.${k}` : k;
+        if (v && typeof v === "object" && !Array.isArray(v)) {
+          keys = keys.concat(getKeys(v as Record<string, unknown>, full));
+        } else {
+          keys.push(full);
+        }
+      }
+      return keys;
+    };
+
+    const enKeys = getKeys(en).sort();
+    expect(enKeys.length).toBe(23);
+    expect(getKeys(es).sort()).toEqual(enKeys);
+    expect(getKeys(hi).sort()).toEqual(enKeys);
+    expect(getKeys(ptBR).sort()).toEqual(enKeys);
+  });
+
+  it("verifies shortcuts dictionary parity across all locales", () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const en = require("../messages/en.json").navigation.shortcuts;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const es = require("../messages/es.json").navigation.shortcuts;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const hi = require("../messages/hi.json").navigation.shortcuts;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const ptBR = require("../messages/pt-BR.json").navigation.shortcuts;
+
+    const getKeys = (obj: Record<string, unknown>, prefix = ""): string[] => {
+      let keys: string[] = [];
+      for (const [k, v] of Object.entries(obj)) {
+        const full = prefix ? `${prefix}.${k}` : k;
+        if (v && typeof v === "object" && !Array.isArray(v)) {
+          keys = keys.concat(getKeys(v as Record<string, unknown>, full));
+        } else {
+          keys.push(full);
+        }
+      }
+      return keys;
+    };
+
+    const enKeys = getKeys(en).sort();
+    expect(enKeys.length).toBe(13);
+    expect(getKeys(es).sort()).toEqual(enKeys);
+    expect(getKeys(hi).sort()).toEqual(enKeys);
+    expect(getKeys(ptBR).sort()).toEqual(enKeys);
   });
 
   it("renders Hindi strings", async () => {
-    await expect(translateMessage("hi", "navigation.settings")).resolves.toBe("सेटिंग्स");
+    await expect(translateMessage("hi", "navigation.settings")).resolves.toBe(
+      "सेटिंग्स"
+    );
     await expect(translateMessage("hi", "common.save")).resolves.toBe("सहेजें");
   });
 
   it("falls back to English when locale is unsupported", async () => {
-    await expect(translateMessage("fr", "navigation.settings")).resolves.toBe("Settings");
+    await expect(translateMessage("fr", "navigation.settings")).resolves.toBe(
+      "Settings"
+    );
   });
 
   it("returns the key for missing translations", async () => {
-    await expect(translateMessage("es", "missing.example")).resolves.toBe("missing.example");
+    await expect(translateMessage("es", "missing.example")).resolves.toBe(
+      "missing.example"
+    );
+  });
+
+  it("renders activity strings in Spanish and Hindi", async () => {
+    await expect(translateMessage("es", "activity.title")).resolves.toBe(
+      "Actividad"
+    );
+    await expect(
+      translateMessage("es", "activity.contributionHeatmap.title")
+    ).resolves.toBe("Mapa de calor de contribuciones");
+    await expect(translateMessage("hi", "activity.title")).resolves.toBe(
+      "गतिविधि"
+    );
+    await expect(
+      translateMessage("hi", "activity.contributionHeatmap.title")
+    ).resolves.toBe("योगदान हीटमैप");
+  });
+
+  it("verifies activity dictionary parity across all locales including pt-BR", () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const en = require("../messages/en.json").activity;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const es = require("../messages/es.json").activity;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const hi = require("../messages/hi.json").activity;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const ptBR = require("../messages/pt-BR.json").activity;
+
+    const getKeys = (obj: Record<string, unknown>, prefix = ""): string[] => {
+      let keys: string[] = [];
+      for (const [k, v] of Object.entries(obj)) {
+        const full = prefix ? `${prefix}.${k}` : k;
+        if (v && typeof v === "object" && !Array.isArray(v)) {
+          keys = keys.concat(getKeys(v as Record<string, unknown>, full));
+        } else {
+          keys.push(full);
+        }
+      }
+      return keys;
+    };
+
+    const enKeys = getKeys(en).sort();
+    expect(enKeys.length).toBe(193);
+    expect(getKeys(es).sort()).toEqual(enKeys);
+    expect(getKeys(hi).sort()).toEqual(enKeys);
+    expect(getKeys(ptBR).sort()).toEqual(enKeys);
+  });
+
+  it("verifies themeMenu and buddy dictionary parity across all locales", () => {
+    for (const section of ["themeMenu", "buddy"] as const) {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const en = require("../messages/en.json")[section];
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const es = require("../messages/es.json")[section];
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const hi = require("../messages/hi.json")[section];
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const ptBR = require("../messages/pt-BR.json")[section];
+
+      const getKeys = (obj: Record<string, unknown>, prefix = ""): string[] => {
+        let keys: string[] = [];
+        for (const [k, v] of Object.entries(obj)) {
+          const full = prefix ? `${prefix}.${k}` : k;
+          if (v && typeof v === "object" && !Array.isArray(v)) {
+            keys = keys.concat(getKeys(v as Record<string, unknown>, full));
+          } else {
+            keys.push(full);
+          }
+        }
+        return keys;
+      };
+
+      const enKeys = getKeys(en).sort();
+      expect(enKeys.length).toBeGreaterThan(0);
+      expect(getKeys(es).sort()).toEqual(enKeys);
+      expect(getKeys(hi).sort()).toEqual(enKeys);
+      expect(getKeys(ptBR).sort()).toEqual(enKeys);
+    }
+  });
+
+  it("verifies repositories analyticsSheet dictionary parity across all locales", () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const en = require("../messages/en.json").repositories.analyticsSheet;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const es = require("../messages/es.json").repositories.analyticsSheet;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const hi = require("../messages/hi.json").repositories.analyticsSheet;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const ptBR = require("../messages/pt-BR.json").repositories.analyticsSheet;
+
+    const getKeys = (obj: Record<string, unknown>, prefix = ""): string[] => {
+      let keys: string[] = [];
+      for (const [k, v] of Object.entries(obj)) {
+        const full = prefix ? `${prefix}.${k}` : k;
+        if (v && typeof v === "object" && !Array.isArray(v)) {
+          keys = keys.concat(getKeys(v as Record<string, unknown>, full));
+        } else {
+          keys.push(full);
+        }
+      }
+      return keys;
+    };
+
+    const enKeys = getKeys(en).sort();
+    expect(enKeys.length).toBe(28);
+    expect(getKeys(es).sort()).toEqual(enKeys);
+    expect(getKeys(hi).sort()).toEqual(enKeys);
+    expect(getKeys(ptBR).sort()).toEqual(enKeys);
+  });
+
+  it("renders repositories analyticsSheet strings in Spanish and Hindi", async () => {
+    await expect(
+      translateMessage("es", "repositories.analyticsSheet.title")
+    ).resolves.toBe("Analítica del repositorio");
+    await expect(
+      translateMessage("hi", "repositories.analyticsSheet.title")
+    ).resolves.toBe("रेपो एनालिटिक्स");
+    await expect(
+      translateMessage("es", "repositories.analyticsSheet.close")
+    ).resolves.toBe("Cerrar");
   });
 });
 
