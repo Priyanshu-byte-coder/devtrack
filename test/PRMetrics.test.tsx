@@ -1,6 +1,15 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { WeeklyChart, formatDuration, type MetricStatusFilter } from "@/components/PRMetrics";
+
+vi.mock("next-intl", () => ({
+  useLocale: () => "en",
+}));
+
+import {
+  WeeklyChart,
+  formatDuration,
+  type MetricStatusFilter,
+} from "@/components/PRMetrics";
 import type { PullRequestSummary } from "@/lib/pull-requests";
 
 const sampleWeeks: PullRequestSummary["weeks"] = [

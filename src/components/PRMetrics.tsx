@@ -19,6 +19,9 @@ import {
   hudLabelClass,
 } from "@/components/ui/arcade";
 import type { PullRequestRange, PullRequestSummary } from "@/lib/pull-requests";
+import { useLocale } from "next-intl";
+import { formatDate } from "@/lib/date-utils";
+import type { AppLocale } from "@/i18n/config";
 
 const OPENED = "#6ba8ff";
 const MERGED = "#34d399";
@@ -51,8 +54,8 @@ function timeAgo(iso: string): string {
   return `${days}d ago`;
 }
 
-function weekLabel(weekStart: string): string {
-  return new Date(`${weekStart}T00:00:00Z`).toLocaleDateString("en", {
+function weekLabel(weekStart: string, locale: string): string {
+  return formatDate(`${weekStart}T00:00:00Z`, locale as AppLocale, {
     month: "short",
     day: "numeric",
     timeZone: "UTC",
@@ -114,6 +117,7 @@ export function WeeklyChart({
   weeks: PullRequestSummary["weeks"];
   filter?: MetricStatusFilter;
 }) {
+  const locale = useLocale() as AppLocale;
   const series: Array<{
     key: "opened" | "merged";
     label: string;
@@ -147,7 +151,7 @@ export function WeeklyChart({
         aria-label={`PRs ${filter} per week: ${weeks
           .map(
             (w) =>
-              `${weekLabel(w.weekStart)} ${
+              `${weekLabel(w.weekStart, locale)} ${
                 filter === "all"
                   ? `${w.opened} opened, ${w.merged} merged`
                   : filter === "open"
@@ -161,7 +165,7 @@ export function WeeklyChart({
           <div
             key={w.weekStart}
             className="flex h-full min-w-0 flex-1 items-end justify-center gap-0.5 sm:gap-1"
-            title={`Week of ${weekLabel(w.weekStart)}: ${
+            title={`Week of ${weekLabel(w.weekStart, locale)}: ${
               filter === "all"
                 ? `${w.opened} opened, ${w.merged} merged`
                 : filter === "open"
@@ -195,7 +199,9 @@ export function WeeklyChart({
             className="min-w-0 flex-1 truncate text-center text-[10px] text-[var(--muted-foreground)]"
           >
             {/* Every label on short ranges; every other one on 90 days. */}
-            {weeks.length <= 6 || i % 2 === 0 ? weekLabel(w.weekStart) : ""}
+            {weeks.length <= 6 || i % 2 === 0
+              ? weekLabel(w.weekStart, locale)
+              : ""}
           </div>
         ))}
       </div>

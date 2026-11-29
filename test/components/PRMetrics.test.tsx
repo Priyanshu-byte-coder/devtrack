@@ -2,6 +2,11 @@ import React from "react";
 import "@testing-library/jest-dom/vitest";
 import { render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("next-intl", () => ({
+  useLocale: () => "en",
+}));
+
 import PRMetrics from "../../src/components/PRMetrics";
 import type { PullRequestSummary } from "../../src/lib/pull-requests";
 
