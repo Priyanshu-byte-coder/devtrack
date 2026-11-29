@@ -9,11 +9,21 @@ import {
 } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { signOut } from "next-auth/react";
+import { NextIntlClientProvider } from "next-intl";
+import messages from "../../messages/en.json";
 import PrivacySettings from "../../src/components/PrivacySettings";
 
 vi.mock("next-auth/react", () => ({
   signOut: vi.fn(),
 }));
+
+function renderWithIntl(ui: React.ReactElement) {
+  return render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      {ui}
+    </NextIntlClientProvider>
+  );
+}
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -51,7 +61,7 @@ describe("PrivacySettings", () => {
   });
 
   it("renders initial privacy, export, and delete sections with accessible controls", () => {
-    render(<PrivacySettings />);
+    renderWithIntl(<PrivacySettings />);
 
     // Section header
     expect(
@@ -102,7 +112,7 @@ describe("PrivacySettings", () => {
     });
     fetchMock.mockReturnValue(exportPromise);
 
-    render(<PrivacySettings />);
+    renderWithIntl(<PrivacySettings />);
 
     const exportBtn = screen.getByRole("button", {
       name: "Download ZIP archive of your data",
@@ -137,7 +147,7 @@ describe("PrivacySettings", () => {
       new Response("Service Unavailable", { status: 503 })
     );
 
-    render(<PrivacySettings />);
+    renderWithIntl(<PrivacySettings />);
 
     const exportBtn = screen.getByRole("button", {
       name: "Download ZIP archive of your data",
@@ -156,7 +166,7 @@ describe("PrivacySettings", () => {
   it("handles rate-limiting (HTTP 429) on export with formatted retry duration", async () => {
     fetchMock.mockResolvedValue(jsonResponse({ retryAfterSeconds: 120 }, 429));
 
-    render(<PrivacySettings />);
+    renderWithIntl(<PrivacySettings />);
 
     const exportBtn = screen.getByRole("button", {
       name: "Download ZIP archive of your data",
@@ -172,7 +182,7 @@ describe("PrivacySettings", () => {
   it("handles rate-limiting on export with default 60-minute duration when retry header is missing", async () => {
     fetchMock.mockResolvedValue(jsonResponse({}, 429));
 
-    render(<PrivacySettings />);
+    renderWithIntl(<PrivacySettings />);
 
     const exportBtn = screen.getByRole("button", {
       name: "Download ZIP archive of your data",
@@ -193,7 +203,7 @@ describe("PrivacySettings", () => {
       })
     );
 
-    render(<PrivacySettings />);
+    renderWithIntl(<PrivacySettings />);
 
     const exportBtn = screen.getByRole("button", {
       name: "Download ZIP archive of your data",
@@ -211,7 +221,7 @@ describe("PrivacySettings", () => {
   });
 
   it("opens delete confirmation panel and enables confirm delete button only when DELETE is entered", () => {
-    render(<PrivacySettings />);
+    renderWithIntl(<PrivacySettings />);
 
     const deleteTriggerBtn = screen.getByRole("button", {
       name: "Delete My Account",
@@ -245,7 +255,7 @@ describe("PrivacySettings", () => {
   });
 
   it("cancels delete confirmation and restores delete my account trigger button", () => {
-    render(<PrivacySettings />);
+    renderWithIntl(<PrivacySettings />);
 
     fireEvent.click(screen.getByRole("button", { name: "Delete My Account" }));
 
@@ -267,7 +277,7 @@ describe("PrivacySettings", () => {
     });
     fetchMock.mockReturnValue(deletePromise);
 
-    render(<PrivacySettings />);
+    renderWithIntl(<PrivacySettings />);
 
     fireEvent.click(screen.getByRole("button", { name: "Delete My Account" }));
 
@@ -311,7 +321,7 @@ describe("PrivacySettings", () => {
       jsonResponse({ error: "Account deletion is unavailable right now." }, 500)
     );
 
-    render(<PrivacySettings />);
+    renderWithIntl(<PrivacySettings />);
 
     fireEvent.click(screen.getByRole("button", { name: "Delete My Account" }));
 
@@ -340,7 +350,7 @@ describe("PrivacySettings", () => {
       jsonResponse({ success: true, message: "Account deleted." }, 200)
     );
 
-    render(<PrivacySettings />);
+    renderWithIntl(<PrivacySettings />);
 
     fireEvent.click(screen.getByRole("button", { name: "Delete My Account" }));
 
