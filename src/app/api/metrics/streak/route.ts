@@ -86,15 +86,31 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  // Resolve the user's timezone (stored on the Supabase users row). Default to UTC.
+  // Prefer the browser's IANA timezone so streak day boundaries match the
+  // contribution heatmap. Fall back to the saved preference for older clients.
   let timeZone = "UTC";
-  if (appUserId) {
+  const requestedTimeZone = req.nextUrl.searchParams.get("timezone");
+  if (requestedTimeZone) {
+    try {
+      new Intl.DateTimeFormat("en", { timeZone: requestedTimeZone });
+      timeZone = requestedTimeZone;
+    } catch {
+      return Response.json({ error: "Invalid timezone" }, { status: 400 });
+    }
+  } else if (appUserId) {
     const { data: userRow } = await supabaseAdmin
       .from("users")
       .select("timezone")
       .eq("id", appUserId)
       .single();
-    if (userRow?.timezone) timeZone = userRow.timezone;
+    if (userRow?.timezone) {
+      try {
+        new Intl.DateTimeFormat("en", { timeZone: userRow.timezone });
+        timeZone = userRow.timezone;
+      } catch {
+        // Keep the safe UTC fallback for invalid legacy values.
+      }
+    }
   }
 
   // No accountId = use the primary signed-in GitHub account.
