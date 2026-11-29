@@ -2,6 +2,10 @@
 import SectionHeader from "./SectionHeader";
 
 import { useCallback, useEffect, useState, memo, useMemo } from "react";
+import {
+  useUserSettings,
+  updateCachedUserSettings,
+} from "@/hooks/useUserSettings";
 import { useAccount } from "@/components/AccountContext";
 import type { RepoHealthScore } from "@/types/repo-health";
 import RepoHealthPanel from "@/components/RepoHealthPanel";
@@ -375,15 +379,13 @@ export default function TopRepos() {
     return [];
   });
 
+  const { data: userSettings } = useUserSettings();
+
   useEffect(() => {
-    fetch("/api/user/settings")
-      .then((r) => {
-        if (!r.ok) throw new Error("Failed to load pinned repos");
-        return r.json();
-      })
-      .then((d) => setPinnedRepos(d.pinned_repos || []))
-      .catch((err) => console.error("Failed to load pinned repos", err));
-  }, []);
+    if (userSettings?.pinned_repos) {
+      setPinnedRepos(userSettings.pinned_repos);
+    }
+  }, [userSettings?.pinned_repos]);
 
   useEffect(() => {
     const savedDays = localStorage.getItem("devtrack_dashboard_range");
@@ -439,6 +441,9 @@ export default function TopRepos() {
       })
         .then((res) => {
           if (!res.ok) throw new Error("Failed to update pins");
+          updateCachedUserSettings((prev) =>
+            prev ? { ...prev, pinned_repos: newPinsArray } : prev
+          );
         })
         .catch((err) => {
           console.error(err);
