@@ -122,7 +122,11 @@ describe('StreakTracker - useStreakTracker Hook & Utils', () => {
     expect(result.current.contributionData).toEqual(mockContributionData);
     expect(result.current.freeze).toEqual(mockFreezeData);
 
-    expect(fetchSpy).toHaveBeenCalledWith('/api/metrics/streak?accountId=test-account');
+    const streakParams = new URLSearchParams({
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+      accountId: 'test-account',
+    });
+    expect(fetchSpy).toHaveBeenCalledWith(`/api/metrics/streak?${streakParams.toString()}`);
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     expect(fetchSpy).toHaveBeenCalledWith(`/api/metrics/contributions?days=365&accountId=test-account&timezone=${encodeURIComponent(timezone)}`);
     expect(fetchSpy).toHaveBeenCalledWith('/api/streak/freeze');
