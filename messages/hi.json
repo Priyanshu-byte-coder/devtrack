@@ -1143,5 +1143,96 @@
       "fullHealthCheck": "पूर्ण स्वास्थ्य जाँच",
       "openOnGitHub": "GitHub पर खोलें"
     }
+  },
+  "pullRequests": {
+    "pageTitle": "पुल रिक्वेस्ट",
+    "pageDescription": "आपने क्या सबमिट किया, कितनी जल्दी मर्ज हुआ, क्या अभी बाकी है और आपने कौन-सी समीक्षाएँ दीं।",
+    "issuesAndCi": "इश्यू और CI",
+    "heading": "आपकी पुल रिक्वेस्ट",
+    "summaryDescription": "पिछले {range} में आपके द्वारा खोली गई PR और अभी भी खुली सभी PR।",
+    "range": {
+      "days": "{count} दिन"
+    },
+    "accessibility": {
+      "timeRange": "समय अवधि",
+      "refresh": "पुल रिक्वेस्ट रीफ़्रेश करें",
+      "loading": "पुल रिक्वेस्ट लोड हो रही हैं",
+      "filterStatus": "पुल रिक्वेस्ट की स्थिति फ़िल्टर करें",
+      "weeklyChart": "प्रति सप्ताह {filter} पुल रिक्वेस्ट: {weeks}"
+    },
+    "errors": {
+      "rateLimited": "GitHub अभी आपके खाते की अनुरोध सीमा सीमित कर रहा है। कुछ मिनट बाद फिर कोशिश करें।",
+      "loadFailed": "आपकी पुल रिक्वेस्ट लोड नहीं हो सकीं।",
+      "tryAgain": "फिर से कोशिश करें"
+    },
+    "stats": {
+      "opened": "खोली गईं",
+      "latestSampled": "इस अवधि की नवीनतम 100",
+      "merged": "मर्ज की गईं",
+      "closedUnmerged": "{count} बिना मर्ज हुए बंद",
+      "mergeRate": "मर्ज दर",
+      "mergeRateHint": "मर्ज या बंद की गई PR में से",
+      "timeToMerge": "मर्ज होने का समय",
+      "median": "माध्यिका",
+      "firstReview": "पहली समीक्षा",
+      "medianByOthers": "दूसरों द्वारा समीक्षा की माध्यिका",
+      "lines": "कोड पंक्तियाँ",
+      "linesRemoved": "{count} हटाई गईं"
+    },
+    "filters": {
+      "all": "सभी",
+      "open": "खुली",
+      "merged": "मर्ज की गईं"
+    },
+    "chart": {
+      "weeklyActivity": "साप्ताहिक गतिविधि",
+      "opened": "खोली गईं",
+      "merged": "मर्ज की गईं",
+      "weekTitle": "{date} से शुरू सप्ताह: {summary}",
+      "weekCounts": {
+        "all": "{opened} खोली गईं, {merged} मर्ज की गईं",
+        "opened": "{opened} खोली गईं",
+        "merged": "{merged} मर्ज की गईं"
+      },
+      "empty": "इस अवधि में अभी कोई पुल रिक्वेस्ट नहीं है।"
+    },
+    "open": {
+      "title": "अभी खुली · {count}",
+      "draftCount": "{count} ड्राफ़्ट",
+      "staleAfter": "इतने दिनों बाद पुरानी",
+      "nothingOpen": "कोई PR खुली नहीं है। सब साफ़ है!",
+      "draft": "ड्राफ़्ट",
+      "reviewed": "समीक्षित",
+      "awaitingReview": "समीक्षा की प्रतीक्षा में",
+      "staleTitle": "{days} दिनों से अधिक समय से खुली"
+    },
+    "merged": {
+      "title": "हाल ही में मर्ज की गईं",
+      "empty": "इस अवधि में अभी कोई PR मर्ज नहीं हुई।",
+      "timeFromOpening": "खोलने से मर्ज होने तक का समय"
+    },
+    "repos": {
+      "title": "आप कहाँ योगदान देते हैं",
+      "empty": "इस अवधि में कोई रिपॉज़िटरी नहीं है।",
+      "mergedCount": "{merged}/{opened} मर्ज"
+    },
+    "reviews": {
+      "title": "आपकी दी गई समीक्षाएँ · पिछले {range}",
+      "empty": "अभी कोई समीक्षा नहीं। PR की समीक्षा करने से आपका DevTrack स्कोर बढ़ता है।",
+      "submitted": "समीक्षाएँ सबमिट की गईं",
+      "prsReviewed": "समीक्षित PR",
+      "prsReviewedTitle": "वे PR जिन पर आपने समीक्षा टिप्पणी या मंज़ूरी दी",
+      "comparePrompt": "दी गई समीक्षाओं और खोली गई PR की तुलना करने के लिए इस अवधि में PR खोलें।",
+      "ratioOne": "आपकी खोली गई हर PR पर {ratio} PR की समीक्षा",
+      "ratioMany": "आपकी खोली गई हर PR पर {ratio} PR की समीक्षाएँ",
+      "latestSampled": "नवीनतम 100 समीक्षाएँ",
+      "approved": "मंज़ूर",
+      "changesRequested": "बदलाव का अनुरोध",
+      "commented": "टिप्पणी की"
+    },
+    "units": {
+      "days": "{count} दिन",
+      "daysShort": "{count} दिन"
+    }
   }
 }
