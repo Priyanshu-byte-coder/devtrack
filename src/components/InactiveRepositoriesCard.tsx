@@ -3,21 +3,25 @@
 import { useCallback, useEffect, useState } from "react";
 import { useAccount } from "@/components/AccountContext";
 import type { InactiveRepo } from "@/types/inactive-repos";
+import { useLocale } from "next-intl";
+import { formatDate } from "@/lib/date-utils";
+import type { AppLocale } from "@/i18n/config";
 
 const THRESHOLDS = [30, 60, 90] as const;
 type ThresholdDays = (typeof THRESHOLDS)[number];
 
-function formatLastActive(value: string): string {
+function formatLastActive(value: string, locale: AppLocale): string {
   const date = new Date(value);
 
   if (Number.isNaN(date.getTime())) {
     return "Unknown date";
   }
 
-  return date.toLocaleDateString(undefined, {
+  return formatDate(date, locale, {
     month: "short",
     day: "numeric",
     year: "numeric",
+    timeZone: "UTC",
   });
 }
 
@@ -34,6 +38,7 @@ function formatVisibility(value: InactiveRepo["visibility"]): string {
 }
 
 export default function InactiveRepositoriesCard() {
+  const locale = useLocale() as AppLocale;
   const { selectedAccount } = useAccount();
   const [thresholdDays, setThresholdDays] = useState<ThresholdDays>(30);
   const [repos, setRepos] = useState<InactiveRepo[]>([]);
@@ -192,7 +197,8 @@ export default function InactiveRepositoriesCard() {
 
                     <div className="flex shrink-0 flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--muted-foreground)] sm:text-right">
                       <span>
-                        Last active: {formatLastActive(repo.lastActiveAt)}
+                        Last active:{" "}
+                        {formatLastActive(repo.lastActiveAt, locale)}
                       </span>
                       <span>{repo.inactiveDays} inactive days</span>
                     </div>
