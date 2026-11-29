@@ -17,14 +17,17 @@ import {
 } from "../src/lib/streak";
 
 // Mock @/lib/date-utils
-vi.mock("@/lib/date-utils", () => ({
-  dateDiffDays: vi.fn((a: string, b: string) => {
-    const d1 = new Date(a);
-    const d2 = new Date(b);
-    return (d2.getTime() - d1.getTime()) / 86_400_000;
-  }),
-  toDateStr: (d: Date) => d.toISOString().slice(0, 10),
-}));
+vi.mock("@/lib/date-utils", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/date-utils")>();
+  return {
+    ...actual,
+    dateDiffDays: vi.fn((a: string, b: string) => {
+      const d1 = new Date(a);
+      const d2 = new Date(b);
+      return (d2.getTime() - d1.getTime()) / 86_400_000;
+    }),
+  };
+});
 
 // Freeze Date.now so today/yesterday are deterministic
 const FIXED_NOW = new Date("2026-06-24T12:00:00Z").getTime();
