@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { CopyFeedback } from "@/components/ui/copy-feedback";
+import ConfirmModal from "@/components/ConfirmModal";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 
 interface WebhookConfig {
@@ -110,6 +111,8 @@ export default function WebhookManager() {
   const [detailsLoading, setDetailsLoading] = useState(false);
 
   const [testingId, setTestingId] = useState<string | null>(null);
+  const [confirmation, setConfirmation] = useState<{ action: "delete" | "rotate"; id: string } | null>(null);
+  const [confirmationLoading, setConfirmationLoading] = useState(false);
   const [testResult, setTestResult] = useState<{
     success: boolean;
     message: string;
@@ -175,21 +178,8 @@ export default function WebhookManager() {
     }
   }
 
-  async function handleDelete(id: string) {
-    if (!confirm("Are you sure you want to delete this webhook?")) {
-      return;
-    }
-
-    try {
-      await fetch(`/api/webhooks/custom/${id}`, { method: "DELETE" });
-      await loadWebhooks();
-      if (selectedWebhook === id) {
-        setSelectedWebhook(null);
-        setWebhookDetails(null);
-      }
-    } catch {
-      console.error("Failed to delete webhook");
-    }
+  function handleDelete(id: string) {
+    setConfirmation({ action: "delete", id });
   }
 
   async function handleToggleEnabled(id: string, currentEnabled: boolean) {
@@ -263,27 +253,43 @@ export default function WebhookManager() {
     }
   }
 
-  async function handleRotateSecret(id: string) {
-    if (
-      !confirm("Rotate secret key? Your endpoint will need to use the new key.")
-    ) {
-      return;
-    }
+  function handleRotateSecret(id: string) {
+    setConfirmation({ action: "rotate", id });
+  }
 
+  async function confirmAction() {
+    if (!confirmation) return;
+
+    const { action, id } = confirmation;
+    setConfirmationLoading(true);
     try {
-      const res = await fetch(`/api/webhooks/custom/${id}/rotate-secret`, {
-        method: "POST",
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        setNewSecret(data.secretKey);
+      if (action === "delete") {
+        const response = await fetch(`/api/webhooks/custom/${id}`, {
+          method: "DELETE",
+        });
+        if (!response.ok) throw new Error("Failed to delete webhook");
+        await loadWebhooks();
         if (selectedWebhook === id) {
-          viewDetails(id);
+          setSelectedWebhook(null);
+          setWebhookDetails(null);
         }
+      } else {
+        const response = await fetch(`/api/webhooks/custom/${id}/rotate-secret`, {
+          method: "POST",
+        });
+        if (!response.ok) throw new Error("Failed to rotate secret");
+        const data = await response.json();
+        setNewSecret(data.secretKey);
+        if (selectedWebhook === id) await viewDetails(id);
       }
-    } catch {
-      console.error("Failed to rotate secret");
+    } catch (error) {
+      console.error(
+        action === "delete" ? "Failed to delete webhook" : "Failed to rotate secret",
+        error
+      );
+    } finally {
+      setConfirmationLoading(false);
+      setConfirmation(null);
     }
   }
 
@@ -840,6 +846,25 @@ export default function WebhookManager() {
           )}
         </div>
       )}
+      <ConfirmModal
+        isOpen={confirmation !== null}
+        title={confirmation?.action === "delete" ? "Delete webhook?" : "Rotate webhook secret?"}
+        message={
+          confirmation?.action === "delete"
+            ? "This permanently deletes the webhook and its delivery history. This action cannot be undone."
+            : "A new secret will be generated. Update your endpoint to use the new key before verifying webhook signatures."
+        }
+        confirmLabel={
+          confirmationLoading
+            ? confirmation?.action === "delete" ? "Deleting…" : "Rotating…"
+            : confirmation?.action === "delete" ? "Delete webhook" : "Rotate secret"
+        }
+        cancelLabel="Cancel"
+        destructive
+        disabled={confirmationLoading}
+        onConfirm={confirmAction}
+        onCancel={() => setConfirmation(null)}
+      />
     </div>
   );
 }
