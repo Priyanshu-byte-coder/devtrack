@@ -289,7 +289,10 @@ export default function ContributionGraph() {
   // Fetch friend data when compare mode is on and compareUser changes
   useEffect(() => {
     fetch("/api/metrics/repos?days=90")
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error("Failed to fetch repos");
+        return r.json();
+      })
       .then((d: { repos: { name: string }[] }) =>
         setRepoOptions(d.repos.map((r) => r.name))
       )
@@ -515,6 +518,7 @@ export default function ContributionGraph() {
           <select
             value={repo}
             onChange={(e) => setRepo(e.target.value)}
+            aria-label="Filter by repository"
             className="bg-slate-700 text-slate-300 text-sm rounded-lg px-2 py-1 border border-slate-600"
           >
             <option value="all">All repos</option>
