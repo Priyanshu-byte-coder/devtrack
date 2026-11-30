@@ -63,6 +63,39 @@ const withPWA = withPWAInit({
   },
 });
 
+/** The one public host, e.g. devtrack.live. */
+const CANONICAL_HOST = (() => {
+  try {
+    return new URL(process.env.NEXT_PUBLIC_APP_URL ?? "https://devtrack.live")
+      .host;
+  } catch {
+    return "devtrack.live";
+  }
+})();
+
+/**
+ * www.devtrack.live answered 200 with a full copy of the site, so links and
+ * crawling were split across two hosts. It now reaches the apex in one 308
+ * hop, path and query kept. Runs before public files, so robots.txt and
+ * sitemap.xml redirect too. (The Vercel dashboard can do the same per
+ * domain; this keeps it true on any host.)
+ */
+const wwwRedirect = CANONICAL_HOST.startsWith("www.")
+  ? []
+  : [
+      {
+        source: "/:path*",
+        has: [
+          {
+            type: "host",
+            value: `www\\.${CANONICAL_HOST.replace(/\./g, "\\.")}`,
+          },
+        ],
+        destination: `https://${CANONICAL_HOST}/:path*`,
+        permanent: true,
+      },
+    ];
+
 /** @type {import("next").NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
@@ -92,6 +125,7 @@ const nextConfig = {
   // Query strings are carried over automatically.
   async redirects() {
     return [
+      ...wwwRedirect,
       {
         source: "/settings",
         destination: "/dashboard/settings",
