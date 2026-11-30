@@ -67,6 +67,7 @@ describe('ContributionGraph - private data isolation', () => {
   it('fetches authenticated metrics without reading or persisting browser data', async () => {
     render(React.createElement(ContributionGraph));
     await waitFor(() => expect(screen.getByText('3 commits')).toBeTruthy());
+    expect(screen.getByRole('combobox', { name: 'Filter by repository' })).toBeTruthy();
     expect(get).not.toHaveBeenCalled();
     expect(set).not.toHaveBeenCalled();
     expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/api/metrics/contributions'));

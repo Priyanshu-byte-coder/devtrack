@@ -16,6 +16,10 @@ export type UserSettings = {
   webhook_url: string | null;
   discord_muted_until: string | null;
   preferred_locale: string;
+  public_since?: string | null;
+  show_weekly_goals?: boolean;
+  public_widgets?: string[];
+  seen_onboarding?: boolean;
 };
 
 export type UseUserSettingsResult<TData extends UserSettings = UserSettings> = {
@@ -25,30 +29,130 @@ export type UseUserSettingsResult<TData extends UserSettings = UserSettings> = {
   refetch: () => Promise<void>;
 };
 
-export function useUserSettings(): UseUserSettingsResult {
-  const [data, setData] = useState<UserSettings | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
+export type UseUserSettingsOptions = {
+  enabled?: boolean;
+};
 
-  const refetch = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+type StoreState = {
+  data: UserSettings | null;
+  loading: boolean;
+  error: Error | null;
+};
 
+let state: StoreState = {
+  data: null,
+  loading: false,
+  error: null,
+};
+
+let inFlightFetch: Promise<UserSettings> | null = null;
+const listeners = new Set<() => void>();
+
+function emitChange() {
+  listeners.forEach((listener) => listener());
+}
+
+export async function fetchUserSettings(force = false): Promise<UserSettings> {
+  if (state.data && !force) {
+    return state.data;
+  }
+  if (inFlightFetch && !force) {
+    return inFlightFetch;
+  }
+
+  state = {
+    ...state,
+    loading: true,
+    error: force ? null : state.error,
+  };
+  emitChange();
+
+  inFlightFetch = (async () => {
     try {
       const res = await fetch("/api/user/settings");
-      if (!res.ok) throw new Error(`Failed to fetch user settings (${res.status})`);
+      if (!res.ok) {
+        throw new Error(`Failed to fetch user settings (${res.status})`);
+      }
       const json = (await res.json()) as UserSettings;
-      setData(json);
+      state = {
+        data: json,
+        loading: false,
+        error: null,
+      };
+      return json;
     } catch (e) {
-      setError(e instanceof Error ? e : new Error("Failed to fetch user settings"));
+      const err =
+        e instanceof Error ? e : new Error("Failed to fetch user settings");
+      state = {
+        data: null,
+        loading: false,
+        error: err,
+      };
+      throw err;
     } finally {
-      setLoading(false);
+      inFlightFetch = null;
+      emitChange();
+    }
+  })();
+
+  return inFlightFetch;
+}
+
+export function updateCachedUserSettings(
+  updater: UserSettings | ((prev: UserSettings | null) => UserSettings | null)
+): void {
+  const nextData =
+    typeof updater === "function" ? updater(state.data) : updater;
+  state = {
+    ...state,
+    data: nextData,
+    error: null,
+  };
+  emitChange();
+}
+
+export function clearUserSettingsCache(): void {
+  state = {
+    data: null,
+    loading: false,
+    error: null,
+  };
+  inFlightFetch = null;
+  emitChange();
+}
+
+export function useUserSettings(
+  options?: UseUserSettingsOptions
+): UseUserSettingsResult {
+  const enabled = options?.enabled ?? true;
+  const [, setTick] = useState(0);
+
+  useEffect(() => {
+    const listener = () => setTick((t) => t + 1);
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  }, []);
+
+  const refetch = useCallback(async () => {
+    try {
+      await fetchUserSettings(true);
+    } catch {
+      // Error is caught, state is updated, and listeners are notified
     }
   }, []);
 
   useEffect(() => {
-    void refetch();
-  }, [refetch]);
+    if (enabled && !state.data && !inFlightFetch) {
+      void fetchUserSettings(false).catch(() => {});
+    }
+  }, [enabled]);
 
-  return { data, loading, error, refetch };
+  return {
+    data: state.data,
+    loading: enabled ? state.loading || (!state.data && !state.error) : false,
+    error: state.error,
+    refetch,
+  };
 }
