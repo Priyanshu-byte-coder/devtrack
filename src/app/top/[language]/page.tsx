@@ -8,6 +8,7 @@ import {
   findTopLanguage,
   getTopDevelopers,
 } from "@/lib/top-developers";
+import { pageOpenGraph } from "@/lib/seo/metadata";
 
 // Rendered on first request and then daily, like the search behind it. Not
 // prerendered at build: a GitHub hiccup then would be cached for a day.
@@ -28,7 +29,11 @@ export async function generateMetadata({
     title,
     description,
     alternates: { canonical: `/top/${language.slug}` },
-    openGraph: { title, description, url: `/top/${language.slug}` },
+    openGraph: pageOpenGraph({
+      title,
+      description,
+      url: `/top/${language.slug}`,
+    }),
   };
 }
 
@@ -45,6 +50,7 @@ export default async function TopLanguagePage({
 
   return (
     <TopBoardView
+      kind="language"
       crumb={language.name}
       path={`/top/${language.slug}`}
       title={`Top ${language.name} developers`}
