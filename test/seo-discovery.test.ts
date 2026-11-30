@@ -61,4 +61,13 @@ describe("guides", () => {
       expect(guide.faq.length).toBeGreaterThan(0);
     }
   });
+
+  it("have search titles that fit a result without being cut off", () => {
+    // The layout's template appends " · DevTrack" (11 characters); Google
+    // cuts titles off at about 60.
+    for (const guide of GUIDES) {
+      const tabTitle = `${guide.seoTitle ?? guide.title} · DevTrack`;
+      expect(tabTitle.length, guide.slug).toBeLessThanOrEqual(60);
+    }
+  });
 });
