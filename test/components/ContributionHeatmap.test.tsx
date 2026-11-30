@@ -297,8 +297,12 @@ describe("ContributionHeatmap", { timeout: 15000 }, () => {
 
     await screen.findByRole("img");
 
-    const repoSelect = screen.getByLabelText("Filter by repository");
-    const langSelect = screen.getByLabelText("Filter by language");
+    const repoSelect = screen.getByRole("combobox", {
+      name: "Filter by repository",
+    });
+    const langSelect = screen.getByRole("combobox", {
+      name: "Filter by language",
+    });
 
     expect(repoSelect).toBeInTheDocument();
     expect(langSelect).toBeInTheDocument();
