@@ -520,6 +520,7 @@ export default function ContributionGraph() {
           <select
             value={repo}
             onChange={(e) => setRepo(e.target.value)}
+            aria-label="Filter by repository"
             className="bg-slate-700 text-slate-300 text-sm rounded-lg px-2 py-1 border border-slate-600"
           >
             <option value="all">{t("commitsChart.allRepos")}</option>
