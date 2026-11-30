@@ -703,7 +703,7 @@ export async function buildLeaderboard(
         rank: 0,
         username: user.github_login,
         avatarUrl: `https://avatars.githubusercontent.com/${user.github_login}?s=96`,
-        profileUrl: `/u/${user.github_login}`,
+        profileUrl: `/u/${user.github_login.toLowerCase()}`,
         streak,
         commits,
         prs,

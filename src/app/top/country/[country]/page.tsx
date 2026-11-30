@@ -8,6 +8,7 @@ import {
   findTopCountry,
   getTopDevelopers,
 } from "@/lib/top-developers";
+import { pageOpenGraph } from "@/lib/seo/metadata";
 
 // Same caching story as the language pages: first request, then daily.
 export const revalidate = 86400;
@@ -27,7 +28,7 @@ export async function generateMetadata({
     title,
     description,
     alternates: { canonical: path },
-    openGraph: { title, description, url: path },
+    openGraph: pageOpenGraph({ title, description, url: path }),
   };
 }
 
@@ -45,6 +46,7 @@ export default async function TopCountryPage({
 
   return (
     <TopBoardView
+      kind="country"
       crumb={shortName}
       path={`/top/country/${country.slug}`}
       title={`Top developers in ${country.name}`}

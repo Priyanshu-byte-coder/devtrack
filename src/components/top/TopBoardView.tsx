@@ -3,11 +3,14 @@ import type { ReactNode } from "react";
 import { Reveal } from "@/components/motion/Reveal";
 import { stagger } from "@/lib/motion";
 import type { TopDeveloper } from "@/lib/top-developers";
-import { JsonLd, SITE_URL, breadcrumbJsonLd } from "@/lib/seo/json-ld";
+import { JsonLd, SITE_URL } from "@/lib/seo/json-ld";
+import Breadcrumbs from "@/components/seo/Breadcrumbs";
 
 const fmt = new Intl.NumberFormat("en-US");
 
 interface TopBoardViewProps {
+  /** Which GitHub search the board comes from, for "How this list is made". */
+  kind: "language" | "country";
   /** Short name for the breadcrumb, e.g. "Rust" or "India". */
   crumb: string;
   /** Page path, e.g. "/top/rust". */
@@ -27,6 +30,7 @@ interface TopBoardViewProps {
 
 /** A "top developers" list: language and country pages share it. */
 export default function TopBoardView({
+  kind,
   crumb,
   path,
   title,
@@ -52,24 +56,16 @@ export default function TopBoardView({
                 name: d.name ?? d.login,
               })),
             },
-            breadcrumbJsonLd([
-              { name: "DevTrack", path: "/" },
-              { name: "Top developers", path: "/top" },
-              { name: crumb, path },
-            ]),
           ]}
         />
       )}
 
-      <nav
-        aria-label="Breadcrumb"
-        className="font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]"
-      >
-        <Link href="/top" className="hover:text-[var(--accent)]">
-          Top developers
-        </Link>{" "}
-        / <span className="text-[var(--accent)]">{crumb}</span>
-      </nav>
+      <Breadcrumbs
+        items={[
+          { name: "Top developers", path: "/top" },
+          { name: crumb, path },
+        ]}
+      />
       <div className="mt-2 flex items-center gap-4">
         {icon && <span className="shrink-0">{icon}</span>}
         <h1 className="font-pixel text-[clamp(1.8rem,4.5vw,3rem)] uppercase leading-none text-[var(--foreground)]">
@@ -136,6 +132,35 @@ export default function TopBoardView({
           </Reveal>
         ))}
       </ol>
+
+      {/* What lib/top-developers.ts does, in words: people (and answer
+          engines) ask how these lists are ranked and why someone is missing. */}
+      <section aria-labelledby="method-heading" className="mt-12 max-w-2xl">
+        <h2
+          id="method-heading"
+          className="font-pixel text-sm uppercase tracking-[0.14em] text-[var(--muted-foreground)]"
+        >
+          How this list is made
+        </h2>
+        <p className="mt-3 text-sm leading-6 text-[var(--muted-foreground)]">
+          {kind === "language" ? (
+            <>
+              It comes from GitHub&apos;s own user search for {crumb}: people
+              whose repositories GitHub matches to {crumb}.
+            </>
+          ) : (
+            <>
+              It comes from GitHub&apos;s own user search: people who put{" "}
+              {crumb} in the location on their GitHub profile, so anyone who
+              leaves it blank or writes only a city isn&apos;t matched.
+            </>
+          )}{" "}
+          Only accounts with more than 100 followers count, organisations are
+          left out, and up to 30 of the most followed are shown. The list
+          refreshes daily. Followers measure reach, not skill: open a profile to
+          see the streak, contributions and where they&apos;d rank on DevTrack.
+        </p>
+      </section>
 
       <section aria-labelledby="more-heading" className="mt-12">
         <h2

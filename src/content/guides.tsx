@@ -8,7 +8,13 @@ import { TIER_THRESHOLDS, XP_PER } from "@/lib/gamification/scoring";
  */
 export interface Guide {
   slug: string;
+  /** The h1, link text and share title. */
   title: string;
+  /**
+   * The browser tab and search result title, when `title` plus " · DevTrack"
+   * would pass 60 characters and be cut off in results. Keep the keyword first.
+   */
+  seoTitle?: string;
   /** Meta description and the card blurb. */
   description: string;
   published: string;
@@ -51,6 +57,7 @@ export const GUIDES: Guide[] = [
   {
     slug: "github-activity-tracker",
     title: "GitHub activity trackers: what they track and which to use",
+    seoTitle: "GitHub activity trackers compared: which to use",
     description:
       "The main ways to track your GitHub activity, from GitHub's own contribution graph to WakaTime, README stats cards, OSS Insight and DevTrack, and what each one is for.",
     published: "2026-11-05",
@@ -162,6 +169,7 @@ export const GUIDES: Guide[] = [
   {
     slug: "github-leaderboard",
     title: "Is there a GitHub leaderboard? How to see where you rank",
+    seoTitle: "Is there a GitHub leaderboard? See where you rank",
     description:
       "GitHub doesn't rank its users. Here's how developer leaderboards work, what they measure, and how to see where you rank worldwide, by language and by country.",
     published: "2026-11-05",
@@ -330,6 +338,7 @@ export const GUIDES: Guide[] = [
   {
     slug: "github-streak",
     title: "GitHub streaks: how they work and how to keep one going",
+    seoTitle: "GitHub streaks: how they work and how to keep one",
     description:
       "GitHub stopped showing contribution streaks on profiles in 2016. Here is how streaks are counted today, what counts as a contribution, and how to protect yours.",
     published: "2026-11-03",
@@ -560,8 +569,8 @@ export const GUIDES: Guide[] = [
           Whether you are submitting your very first open-source fix or building
           up your profile on a{" "}
           <A href="/guides/github-activity-tracker">GitHub activity tracker</A>,
-          following this practical checklist ensures your contributions stand out
-          for the right reasons.
+          following this practical checklist ensures your contributions stand
+          out for the right reasons.
         </p>
 
         <h2>1. Keep pull requests small and focused</h2>
@@ -619,8 +628,8 @@ export const GUIDES: Guide[] = [
         </p>
         <ul>
           <li>
-            <strong>What changed:</strong> A concise bulleted summary of the code
-            modifications.
+            <strong>What changed:</strong> A concise bulleted summary of the
+            code modifications.
           </li>
           <li>
             <strong>Why:</strong> The background reasoning or bug reproduction
@@ -648,9 +657,9 @@ export const GUIDES: Guide[] = [
 
         <h2>5. Run tests, types, and lints locally</h2>
         <p>
-          Never rely on the continuous integration (CI) pipeline as your personal
-          linter. Pushing code that breaks static checks wastes maintainer CI
-          runner minutes and clutters the commit history.
+          Never rely on the continuous integration (CI) pipeline as your
+          personal linter. Pushing code that breaks static checks wastes
+          maintainer CI runner minutes and clutters the commit history.
         </p>
         <p>
           Before committing, run the project&apos;s local validation commands:
@@ -671,9 +680,9 @@ export const GUIDES: Guide[] = [
         </p>
         <ul>
           <li>
-            <strong>Commit messages:</strong> Follow the repository&apos;s style,
-            such as Conventional Commits (e.g., <code>feat(auth): ...</code> or{" "}
-            <code>fix(api): ...</code>).
+            <strong>Commit messages:</strong> Follow the repository&apos;s
+            style, such as Conventional Commits (e.g.,{" "}
+            <code>feat(auth): ...</code> or <code>fix(api): ...</code>).
           </li>
           <li>
             <strong>Sign-off trailers:</strong> Many repositories require a
@@ -692,16 +701,17 @@ export const GUIDES: Guide[] = [
         </p>
         <ul>
           <li>
-            <strong>Acknowledge and clarify:</strong> If a suggestion is unclear,
-            politely ask for guidance rather than guessing.
+            <strong>Acknowledge and clarify:</strong> If a suggestion is
+            unclear, politely ask for guidance rather than guessing.
           </li>
           <li>
-            <strong>Keep branches synced:</strong> If upstream changes while your
-            PR is under review, use{" "}
+            <strong>Keep branches synced:</strong> If upstream changes while
+            your PR is under review, use{" "}
             <A href="https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/keeping-your-pull-request-in-sync-with-the-base-branch">
               GitHub&apos;s branch update mechanism
             </A>{" "}
-            or rebase against upstream <code>main</code> to ensure a clean merge.
+            or rebase against upstream <code>main</code> to ensure a clean
+            merge.
           </li>
           <li>
             <strong>Notify when ready:</strong> After pushing requested changes,
@@ -713,13 +723,12 @@ export const GUIDES: Guide[] = [
         <h2>How pull request quality powers your DevTrack score</h2>
         <p>
           In DevTrack, pull request activity is a primary signal of real-world
-          impact. The{" "}
-          <A href="/guides/devtrack-score">DevTrack score</A> allocates 30% of its
-          weight to Impact—measuring merged pull requests and constructive code
-          reviews across repositories. By focusing on concise, well-documented
-          contributions that maintainers merge quickly, you maximize your
-          productivity velocity, level up faster, and climb the public
-          leaderboard.
+          impact. The <A href="/guides/devtrack-score">DevTrack score</A>{" "}
+          allocates 30% of its weight to Impact—measuring merged pull requests
+          and constructive code reviews across repositories. By focusing on
+          concise, well-documented contributions that maintainers merge quickly,
+          you maximize your productivity velocity, level up faster, and climb
+          the public leaderboard.
         </p>
       </>
     ),
@@ -759,13 +768,13 @@ export const GUIDES: Guide[] = [
           the browser tab before typing a single command.
         </p>
         <p>
-          The secret to getting started in open source is not knowing every line of
-          the codebase; it is picking the right first issue. When you select an
-          issue that is clearly scoped, actively maintained, and appropriate for
-          your current skill level, your first contribution becomes an enjoyable,
-          confidence-building milestone. This guide covers how to find
-          approachable issues, evaluate scope, claim them courteously, and navigate
-          roadblocks.
+          The secret to getting started in open source is not knowing every line
+          of the codebase; it is picking the right first issue. When you select
+          an issue that is clearly scoped, actively maintained, and appropriate
+          for your current skill level, your first contribution becomes an
+          enjoyable, confidence-building milestone. This guide covers how to
+          find approachable issues, evaluate scope, claim them courteously, and
+          navigate roadblocks.
         </p>
 
         <h2>Where to look: Labels that signal beginner friendliness</h2>
@@ -779,39 +788,49 @@ export const GUIDES: Guide[] = [
         </p>
         <ul>
           <li>
-            <strong><code>good first issue</code>:</strong> The official GitHub
-            standard label for introductory tasks. Maintainers reserve these for
-            self-contained bugs, documentation additions, minor UI polish, or
-            straightforward unit test gaps that do not require deep architectural
-            context.
+            <strong>
+              <code>good first issue</code>:
+            </strong>{" "}
+            The official GitHub standard label for introductory tasks.
+            Maintainers reserve these for self-contained bugs, documentation
+            additions, minor UI polish, or straightforward unit test gaps that
+            do not require deep architectural context.
           </li>
           <li>
-            <strong><code>help wanted</code>:</strong> Indicates that maintainers
-            actively desire external community contributions because the core team
-            is focused on higher-priority roadmap epics.
+            <strong>
+              <code>help wanted</code>:
+            </strong>{" "}
+            Indicates that maintainers actively desire external community
+            contributions because the core team is focused on higher-priority
+            roadmap epics.
           </li>
           <li>
-            <strong><code>documentation</code> or <code>docs</code>:</strong> Fixing
-            outdated README steps, correcting broken code snippets, or clarifying API
-            parameter tables is one of the highest-value ways to learn a project
-            while delivering immediate value.
+            <strong>
+              <code>documentation</code> or <code>docs</code>:
+            </strong>{" "}
+            Fixing outdated README steps, correcting broken code snippets, or
+            clarifying API parameter tables is one of the highest-value ways to
+            learn a project while delivering immediate value.
           </li>
           <li>
-            <strong><code>type: testing</code> or <code>tests</code>:</strong> Adding
-            missing unit tests or edge-case assertions allows you to explore the
-            codebase safely with instant local feedback.
+            <strong>
+              <code>type: testing</code> or <code>tests</code>:
+            </strong>{" "}
+            Adding missing unit tests or edge-case assertions allows you to
+            explore the codebase safely with instant local feedback.
           </li>
         </ul>
 
         <h2>Reading the project&apos;s CONTRIBUTING guide first</h2>
         <p>
           Before commenting on an issue or forking a repository, always look for
-          a <code>CONTRIBUTING.md</code> file in the repository root or <code>.github/</code> directory.
-          As documented in{" "}
+          a <code>CONTRIBUTING.md</code> file in the repository root or{" "}
+          <code>.github/</code> directory. As documented in{" "}
           <A href="https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/setting-guidelines-for-repository-contributors">
             GitHub&apos;s guidelines for repository contributors
           </A>
-          , this file contains the project&apos;s non-negotiable rules of engagement:
+          , this file contains the project&apos;s non-negotiable rules of
+          engagement:
         </p>
         <ol>
           <li>
@@ -820,58 +839,63 @@ export const GUIDES: Guide[] = [
             <code>npm</code>), and commands to run local development servers.
           </li>
           <li>
-            <strong>Branching and Commit Conventions:</strong> Whether the project
-            mandates Conventional Commits (e.g. <code>feat:</code>, <code>fix:</code>),
-            Developer Certificate of Origin (DCO) sign-off lines, or specific branch
-            naming formats.
+            <strong>Branching and Commit Conventions:</strong> Whether the
+            project mandates Conventional Commits (e.g. <code>feat:</code>,{" "}
+            <code>fix:</code>), Developer Certificate of Origin (DCO) sign-off
+            lines, or specific branch naming formats.
           </li>
           <li>
-            <strong>Testing and Linting Standards:</strong> The exact verification
-            commands (e.g. <code>npm run lint</code>, <code>pytest</code>,{" "}
-            <code>mix test</code>) that must pass before a pull request can be
-            merged.
+            <strong>Testing and Linting Standards:</strong> The exact
+            verification commands (e.g. <code>npm run lint</code>,{" "}
+            <code>pytest</code>, <code>mix test</code>) that must pass before a
+            pull request can be merged.
           </li>
         </ol>
 
         <h2>Sizing an issue: Green flags vs. red flags</h2>
         <p>
-          Not all issues labeled &quot;beginner&quot; are actually easy. Learn to evaluate
-          an issue&apos;s true difficulty before investing hours of work:
+          Not all issues labeled &quot;beginner&quot; are actually easy. Learn
+          to evaluate an issue&apos;s true difficulty before investing hours of
+          work:
         </p>
         <ul>
           <li>
             <strong>Green Flag — Clear Acceptance Criteria:</strong> The issue
-            description clearly identifies the affected files, expected behavior,
-            and acceptance criteria, or includes reproduction steps and screenshots.
+            description clearly identifies the affected files, expected
+            behavior, and acceptance criteria, or includes reproduction steps
+            and screenshots.
           </li>
           <li>
-            <strong>Green Flag — Active Maintainer Engagement:</strong> Maintainers
-            have commented recently, merged other community PRs within the past
-            two weeks, and responded promptly to contributor inquiries.
+            <strong>Green Flag — Active Maintainer Engagement:</strong>{" "}
+            Maintainers have commented recently, merged other community PRs
+            within the past two weeks, and responded promptly to contributor
+            inquiries.
           </li>
           <li>
             <strong>Red Flag — Vague Architecture Refactors:</strong> Issues
-            titled <em>&quot;Refactor auth module&quot;</em> or <em>&quot;Improve performance&quot;</em>{" "}
-            are rarely suitable for first-time contributors; they often spark
-            prolonged architectural debates and stall in review.
+            titled <em>&quot;Refactor auth module&quot;</em> or{" "}
+            <em>&quot;Improve performance&quot;</em> are rarely suitable for
+            first-time contributors; they often spark prolonged architectural
+            debates and stall in review.
           </li>
           <li>
             <strong>Red Flag — Dormant Repositories:</strong> If the last commit
-            was nine months ago and unanswered PRs are piling up, your contribution
-            may sit unreviewed indefinitely regardless of quality.
+            was nine months ago and unanswered PRs are piling up, your
+            contribution may sit unreviewed indefinitely regardless of quality.
           </li>
         </ul>
 
         <h2>How to claim an issue politely</h2>
         <p>
-          Avoid leaving generic comments like <em>&quot;Assign to me&quot;</em> or{" "}
-          <em>&quot;I want to work on this&quot;</em> without context. Maintainers receive dozens
-          of automated or abandoned claims every week. Instead, post a brief,
-          informed comment explaining your approach:
+          Avoid leaving generic comments like <em>&quot;Assign to me&quot;</em>{" "}
+          or <em>&quot;I want to work on this&quot;</em> without context.
+          Maintainers receive dozens of automated or abandoned claims every
+          week. Instead, post a brief, informed comment explaining your
+          approach:
         </p>
         <pre className="overflow-x-auto rounded border border-base-300 bg-base-200 p-3 text-xs">
           <code>
-{`Hi @maintainer! I'd love to work on this issue.
+            {`Hi @maintainer! I'd love to work on this issue.
 
 My proposed plan:
 1. Locate the hardcoded color palette in src/components/...
@@ -888,46 +912,51 @@ Could you please assign this issue to me?`}
 
         <h2>What to do when you get stuck</h2>
         <p>
-          Every developer gets stuck when working in an unfamiliar codebase. When
-          you hit an obstacle, follow this troubleshooting hierarchy:
+          Every developer gets stuck when working in an unfamiliar codebase.
+          When you hit an obstacle, follow this troubleshooting hierarchy:
         </p>
         <ul>
           <li>
             <strong>Inspect existing tests:</strong> Test files are living
             documentation. Searching for how existing functions are called and
-            mocked in <code>test/</code> usually answers 90% of architectural questions.
+            mocked in <code>test/</code> usually answers 90% of architectural
+            questions.
           </li>
           <li>
-            <strong>Search closed PRs:</strong> Use GitHub search to look at recently
-            merged pull requests touching the same directory. See how other
-            contributors structured their solutions and solved similar problems.
+            <strong>Search closed PRs:</strong> Use GitHub search to look at
+            recently merged pull requests touching the same directory. See how
+            other contributors structured their solutions and solved similar
+            problems.
           </li>
           <li>
-            <strong>Ask targeted questions on the issue:</strong> If an internal API
-            is ambiguous, leave a concise comment outlining what you tried, what you
-            observed, and your specific question. Maintainers are eager to help
-            contributors who demonstrate clear troubleshooting effort.
+            <strong>Ask targeted questions on the issue:</strong> If an internal
+            API is ambiguous, leave a concise comment outlining what you tried,
+            what you observed, and your specific question. Maintainers are eager
+            to help contributors who demonstrate clear troubleshooting effort.
           </li>
         </ul>
         <p>
           Once your changes are coded and verified locally, follow our{" "}
-          <A href="/guides/pull-request-checklist">pull request checklist guide</A>{" "}
+          <A href="/guides/pull-request-checklist">
+            pull request checklist guide
+          </A>{" "}
           to prepare a clean, maintainer-ready PR, and learn about{" "}
-          <A href="/guides/devtrack-score">how the DevTrack score works</A>{" "}
-          to track your ongoing impact.
+          <A href="/guides/devtrack-score">how the DevTrack score works</A> to
+          track your ongoing impact.
         </p>
 
         <h2>How early contributions build your DevTrack score</h2>
         <p>
-          Picking and solving well-scoped open-source issues is the fastest way to
-          establish your public presence on the{" "}
+          Picking and solving well-scoped open-source issues is the fastest way
+          to establish your public presence on the{" "}
           <A href="/guides/devtrack-score">DevTrack global leaderboard</A>:
         </p>
         <ul>
           <li>
-            <strong>Breadth across repositories:</strong> Contributing to diverse
-            projects boosts your DevTrack breadth score, proving that your skills
-            transfer across different tech stacks and team workflows.
+            <strong>Breadth across repositories:</strong> Contributing to
+            diverse projects boosts your DevTrack breadth score, proving that
+            your skills transfer across different tech stacks and team
+            workflows.
           </li>
           <li>
             <strong>Milestones and XP:</strong> Each merged pull request awards
@@ -963,103 +992,131 @@ Could you please assign this issue to me?`}
 
   {
     slug: "code-review-for-beginners",
-    title: "Reviewing other people's pull requests (and why it grows your profile)",
-    description: "Learn to review pull requests with clear, kind feedback, understand GitHub contribution credit, and track review impact in DevTrack.",
+    title:
+      "Reviewing other people's pull requests (and why it grows your profile)",
+    seoTitle: "Code review for beginners: how to review a PR",
+    description:
+      "Learn to review pull requests with clear, kind feedback, understand GitHub contribution credit, and track review impact in DevTrack.",
     published: "2026-11-29",
     updated: "2026-11-29",
     body: () => (
       <>
         <p>
           Open source is not only about writing code. Projects also need people
-          who read proposed changes carefully, try them out, ask useful questions,
-          and help authors make their work safer and easier to maintain. You do
-          not need to be a senior developer to start reviewing. A focused review
-          of a small change can help its author and teach you how a real codebase
-          works.
+          who read proposed changes carefully, try them out, ask useful
+          questions, and help authors make their work safer and easier to
+          maintain. You do not need to be a senior developer to start reviewing.
+          A focused review of a small change can help its author and teach you
+          how a real codebase works.
         </p>
         <p>
           A review is not a contest to find the most comments. Your goal is to
           understand what the pull request (PR) is trying to do, identify issues
-          that matter, and explain them in a way the author can act on. This guide
-          covers a repeatable review process, respectful feedback, GitHub
+          that matter, and explain them in a way the author can act on. This
+          guide covers a repeatable review process, respectful feedback, GitHub
           contribution credit, and the way DevTrack records review activity.
         </p>
 
         <h2>1. Understand the change before judging it</h2>
         <p>
-          Start with the PR description and the issue or discussion it references.
-          Write down the intended behavior in one sentence. Then read the diff
-          from top to bottom. Look at nearby code when a function, component, or
-          data model is unfamiliar; the diff alone may not show the conventions
-          the project already follows.
+          Start with the PR description and the issue or discussion it
+          references. Write down the intended behavior in one sentence. Then
+          read the diff from top to bottom. Look at nearby code when a function,
+          component, or data model is unfamiliar; the diff alone may not show
+          the conventions the project already follows.
         </p>
         <ul>
-          <li><strong>Check the scope:</strong> Does the change solve the stated
-            problem? Are unrelated refactors or generated files included?</li>
-          <li><strong>Trace the behavior:</strong> Follow inputs through the
+          <li>
+            <strong>Check the scope:</strong> Does the change solve the stated
+            problem? Are unrelated refactors or generated files included?
+          </li>
+          <li>
+            <strong>Trace the behavior:</strong> Follow inputs through the
             changed code. Check empty values, unexpected types, boundary values,
-            permissions, and failure paths where relevant.</li>
-          <li><strong>Look at tests:</strong> Are important success and failure
+            permissions, and failure paths where relevant.
+          </li>
+          <li>
+            <strong>Look at tests:</strong> Are important success and failure
             cases covered? Do the tests assert the outcome rather than merely
-            repeating the implementation?</li>
-          <li><strong>Consider compatibility:</strong> Could the change break an
+            repeating the implementation?
+          </li>
+          <li>
+            <strong>Consider compatibility:</strong> Could the change break an
             existing caller, API response, saved record, keyboard flow, or
-            supported platform?</li>
-          <li><strong>Check maintainability:</strong> Are names understandable?
-            Is the code consistent with nearby patterns? Is user-facing behavior
-            or configuration documented when needed?</li>
+            supported platform?
+          </li>
+          <li>
+            <strong>Check maintainability:</strong> Are names understandable? Is
+            the code consistent with nearby patterns? Is user-facing behavior or
+            configuration documented when needed?
+          </li>
         </ul>
         <p>
           Do not assume every preference is a defect. A different naming choice
-          or formatting style may be harmless if it follows the repository&apos;s
-          conventions. Prioritize correctness, security, data loss, accessibility,
-          and regressions over personal style.
+          or formatting style may be harmless if it follows the
+          repository&apos;s conventions. Prioritize correctness, security, data
+          loss, accessibility, and regressions over personal style.
         </p>
 
         <h2>2. Run the change when you can</h2>
         <p>
-          Read the project&apos;s contribution instructions before running commands.
-          If setup is practical, install the documented dependencies, run the
-          relevant tests, and try the behavior described by the author. Report
-          what you actually ran, including the command and whether it passed.
-          If you cannot run the project, say so; a careful static review is still
-          useful, but it is not the same as runtime verification.
+          Read the project&apos;s contribution instructions before running
+          commands. If setup is practical, install the documented dependencies,
+          run the relevant tests, and try the behavior described by the author.
+          Report what you actually ran, including the command and whether it
+          passed. If you cannot run the project, say so; a careful static review
+          is still useful, but it is not the same as runtime verification.
         </p>
         <p>
           Treat automated checks as evidence, not a substitute for reading the
           code. A green test suite cannot prove that every edge case is covered.
-          A failing check may also be unrelated to the PR, so compare the failure
-          with the base branch or ask the author for context before calling it a
-          regression.
+          A failing check may also be unrelated to the PR, so compare the
+          failure with the base branch or ask the author for context before
+          calling it a regression.
         </p>
 
         <h2>3. Write comments an author can use</h2>
         <p>
           A useful review comment identifies a specific location, explains the
           consequence, and suggests a direction. For example, instead of saying
-          <em> &quot;This is wrong&quot;</em>, explain: <em>&quot;If this value is empty, the
-          request still reaches the database. Could we validate it before this
-          call? That would keep invalid records from being created.&quot;</em>
+          <em> &quot;This is wrong&quot;</em>, explain:{" "}
+          <em>
+            &quot;If this value is empty, the request still reaches the
+            database. Could we validate it before this call? That would keep
+            invalid records from being created.&quot;
+          </em>
         </p>
         <ul>
-          <li><strong>Be specific:</strong> Point to the affected line and describe
-            a reproducible scenario.</li>
-          <li><strong>Explain impact:</strong> Say what could break and who or
-            what is affected.</li>
-          <li><strong>Ask, do not belittle:</strong> &quot;Could we handle the timeout
-            here?&quot; invites discussion; &quot;You forgot error handling&quot; attacks the
-            author.</li>
-          <li><strong>Separate blockers from suggestions:</strong> Mark a
+          <li>
+            <strong>Be specific:</strong> Point to the affected line and
+            describe a reproducible scenario.
+          </li>
+          <li>
+            <strong>Explain impact:</strong> Say what could break and who or
+            what is affected.
+          </li>
+          <li>
+            <strong>Ask, do not belittle:</strong> &quot;Could we handle the
+            timeout here?&quot; invites discussion; &quot;You forgot error
+            handling&quot; attacks the author.
+          </li>
+          <li>
+            <strong>Separate blockers from suggestions:</strong> Mark a
             correctness or security issue clearly. Label optional polish as
-            non-blocking or a nit.</li>
-          <li><strong>Acknowledge good work:</strong> Mention a clear test,
-            thoughtful edge-case fix, or helpful explanation when you see one.</li>
+            non-blocking or a nit.
+          </li>
+          <li>
+            <strong>Acknowledge good work:</strong> Mention a clear test,
+            thoughtful edge-case fix, or helpful explanation when you see one.
+          </li>
         </ul>
         <p>
           When a small replacement is obvious, GitHub supports suggested changes
           in review comments. See
-          <A href="https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/incorporating-feedback-in-your-pull-request">GitHub&apos;s guide to incorporating feedback and suggested changes</A>.
-          Suggestions should remain easy to understand and should not hide a
+          <A href="https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/incorporating-feedback-in-your-pull-request">
+            GitHub&apos;s guide to incorporating feedback and suggested changes
+          </A>
+          . Suggestions should remain easy to understand and should not hide a
           larger design decision inside a one-click edit.
         </p>
 
@@ -1067,11 +1124,14 @@ Could you please assign this issue to me?`}
         <p>
           GitHub&apos;s pull request review flow offers three submission types:
           Comment, Approve, and Request changes. Read
-          <A href="https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/about-pull-request-reviews">GitHub&apos;s documentation about pull request reviews</A>
+          <A href="https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/about-pull-request-reviews">
+            GitHub&apos;s documentation about pull request reviews
+          </A>
           for how these work. Use a comment when you have observations or
-          questions but no approval decision. Approve only when you have reviewed
-          the change and are comfortable with it. Request changes when you have
-          identified a concrete issue that should be fixed before merge.
+          questions but no approval decision. Approve only when you have
+          reviewed the change and are comfortable with it. Request changes when
+          you have identified a concrete issue that should be fixed before
+          merge.
         </p>
         <p>
           Repository permissions and branch protection determine whose approval
@@ -1086,7 +1146,9 @@ Could you please assign this issue to me?`}
           GitHub can include pull request reviews in your contribution activity,
           but eligibility has an important condition: the review must be made in
           a standalone repository, not a fork. GitHub&apos;s
-          <A href="https://docs.github.com/en/account-and-profile/reference/profile-contributions-reference">profile contributions reference</A>
+          <A href="https://docs.github.com/en/account-and-profile/reference/profile-contributions-reference">
+            profile contributions reference
+          </A>
           explains which activities count and the repository requirements.
           Therefore, do not assume that every review on every public repository
           will add a square to your graph. The contribution settings also let
@@ -1101,31 +1163,39 @@ Could you please assign this issue to me?`}
 
         <h2>6. How reviews affect your DevTrack stats</h2>
         <p>
-          DevTrack&apos;s score v2 gives the Impact signal 30% of the overall score.
-          Within that signal, pull requests contribute one unit each and reviews
-          contribute half a unit each. This means reviews are recognized, but
-          they do not count as much as a pull request in the impact calculation.
-          The scoring model also uses period targets and cohort-relative scoring,
-          so the exact points shown on a leaderboard depend on the period and
-          the other contributors being ranked.
+          DevTrack&apos;s score v2 gives the Impact signal 30% of the overall
+          score. Within that signal, pull requests contribute one unit each and
+          reviews contribute half a unit each. This means reviews are
+          recognized, but they do not count as much as a pull request in the
+          impact calculation. The scoring model also uses period targets and
+          cohort-relative scoring, so the exact points shown on a leaderboard
+          depend on the period and the other contributors being ranked.
         </p>
         <p>
-          DevTrack&apos;s lifetime XP system awards 15 XP per review. XP is separate
-          from the rolling leaderboard score: it accumulates from lifetime
-          activity and contributes to your level. You can read more in the
+          DevTrack&apos;s lifetime XP system awards 15 XP per review. XP is
+          separate from the rolling leaderboard score: it accumulates from
+          lifetime activity and contributes to your level. You can read more in
+          the
           <A href="/guides/devtrack-score">guide to the DevTrack score</A>.
-          Review activity is one part of a broader profile; it does not guarantee
-          a particular rank, badge, or invitation to maintain a project.
+          Review activity is one part of a broader profile; it does not
+          guarantee a particular rank, badge, or invitation to maintain a
+          project.
         </p>
 
         <h2>A simple review routine</h2>
         <ol>
-          <li>Pick a small, active PR in a project whose purpose you understand.</li>
-          <li>Read the issue, description, diff, and relevant surrounding code.</li>
+          <li>
+            Pick a small, active PR in a project whose purpose you understand.
+          </li>
+          <li>
+            Read the issue, description, diff, and relevant surrounding code.
+          </li>
           <li>Check tests and run the documented commands if possible.</li>
           <li>Write only actionable comments, with impact and evidence.</li>
-          <li>Submit the appropriate review type and respond kindly if the author
-            asks a follow-up question.</li>
+          <li>
+            Submit the appropriate review type and respond kindly if the author
+            asks a follow-up question.
+          </li>
         </ol>
         <p>
           If you are preparing your own contribution too, use the
@@ -1155,7 +1225,7 @@ Could you please assign this issue to me?`}
         a: "Be transparent. Review the diff, trace relevant code paths, inspect the tests and CI results, and state clearly that you performed a static review rather than runtime testing.",
       },
     ],
-  }
+  },
 ];
 
 export function findGuide(slug: string) {

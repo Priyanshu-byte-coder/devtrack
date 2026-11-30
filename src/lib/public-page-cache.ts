@@ -93,6 +93,8 @@ const CACHEABLE_PATHS: RegExp[] = [
   /^\/compare(?:\/[^/]+)?$/,
   /^\/guides(?:\/[^/]+)?$/,
   /^\/(?:terms|privacy-policy|sponsor|api-docs|guidelines)$/,
+  // Signed-out Year in Code is the public landing; signed in, the recap.
+  /^\/wrapped$/,
 ];
 
 // NextAuth splits large sessions into `<name>.0`, `<name>.1`, ...
