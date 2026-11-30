@@ -4,6 +4,10 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import MilestonePlanner from "../../src/components/MilestonePlanner";
 
+vi.mock("next-intl", () => ({
+  useLocale: () => "en",
+}));
+
 function reply(status: number, body: unknown) {
   return Promise.resolve(
     new Response(JSON.stringify(body), {

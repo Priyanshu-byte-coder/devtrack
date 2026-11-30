@@ -6,6 +6,9 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import type { ReactNode } from "react";
 import AppShell from "@/components/shell/AppShell";
+import { useLocale } from "next-intl";
+import { formatDate } from "@/lib/date-utils";
+import type { AppLocale } from "@/i18n/config";
 
 /**
  * Only a successful, empty session response proves the user is signed out.
@@ -49,6 +52,7 @@ function TokenRevokedBanner({
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const locale = useLocale() as AppLocale;
   // The dashboard page redirects signed-out visitors on the server. Client-side
   // "unauthenticated" can also mean a session request failed under load, so it
   // is not treated as a sign-out here; confirmed expiry is handled on 401 below.
@@ -76,7 +80,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
 
           if (data?.error === "GITHUB_RATE_LIMITED") {
             const resetAt = data.rateLimit?.resetAt
-              ? new Date(data.rateLimit.resetAt).toLocaleString(undefined, {
+              ? formatDate(new Date(data.rateLimit.resetAt), locale, {
                   day: "numeric",
                   month: "short",
                   hour: "numeric",
@@ -116,7 +120,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
     return () => {
       window.fetch = originalFetch;
     };
-  }, [router]);
+  }, [router, locale]);
 
   const handleReauthenticate = async () => {
     setShowTokenBanner(false);

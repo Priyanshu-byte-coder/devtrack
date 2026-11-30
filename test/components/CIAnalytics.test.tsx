@@ -2,6 +2,11 @@ import React from "react";
 import "@testing-library/jest-dom/vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+
+vi.mock("next-intl", () => ({
+  useLocale: () => "en",
+}));
+
 import CIAnalytics from "../../src/components/CIAnalytics";
 
 vi.mock("@/components/AccountContext", () => ({
@@ -53,7 +58,9 @@ describe("CIAnalytics - Issue analytics match (#3878)", () => {
   it("lays the stat tiles out like Issue analytics (2 cols, 4 on sm+)", async () => {
     const { container } = render(<CIAnalytics />);
     await waitFor(() => expect(screen.getByText("Success Rate")).toBeVisible());
-    const grid = container.querySelector(".grid.grid-cols-2.gap-3.sm\\:grid-cols-4");
+    const grid = container.querySelector(
+      ".grid.grid-cols-2.gap-3.sm\\:grid-cols-4"
+    );
     expect(grid).not.toBeNull();
   });
 

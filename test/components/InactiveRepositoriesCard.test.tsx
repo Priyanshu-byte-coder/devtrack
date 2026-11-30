@@ -10,6 +10,11 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountContext } from "@/components/AccountContext";
+
+vi.mock("next-intl", () => ({
+  useLocale: () => "en",
+}));
+
 import InactiveRepositoriesCard from "@/components/InactiveRepositoriesCard";
 import type { InactiveRepo } from "@/types/inactive-repos";
 
@@ -144,9 +149,7 @@ describe("InactiveRepositoriesCard", () => {
     renderCard();
 
     expect(
-      await screen.findByText(
-        "Nice! No inactive repositories for this period."
-      )
+      await screen.findByText("Nice! No inactive repositories for this period.")
     ).toBeInTheDocument();
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
@@ -189,9 +192,7 @@ describe("InactiveRepositoriesCard", () => {
     renderCard("org/work account");
 
     expect(
-      await screen.findByText(
-        "Nice! No inactive repositories for this period."
-      )
+      await screen.findByText("Nice! No inactive repositories for this period.")
     ).toBeInTheDocument();
     expect(fetchMock).toHaveBeenNthCalledWith(
       1,

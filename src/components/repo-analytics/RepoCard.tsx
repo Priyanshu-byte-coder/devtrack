@@ -7,6 +7,8 @@ import { formatRelativeDate } from "@/lib/date-utils";
 import { safeExternalHref } from "@/lib/safe-url";
 import { languageColor } from "@/lib/language-colors";
 import { hudLabelClass } from "@/components/ui/arcade";
+import { useLocale } from "next-intl";
+import type { AppLocale } from "@/i18n/config";
 
 interface RepoCardProps {
   repo: ExplorerRepoCardData;
@@ -14,6 +16,7 @@ interface RepoCardProps {
 }
 
 export default function RepoCard({ repo, onViewAnalytics }: RepoCardProps) {
+  const locale = useLocale() as AppLocale;
   const activity = Array.isArray(repo.activity7d) ? repo.activity7d : [];
   const activeDays = activity.filter((day) => day.commits > 0).length;
   const peak = Math.max(1, ...activity.map((d) => d.commits));
@@ -38,7 +41,7 @@ export default function RepoCard({ repo, onViewAnalytics }: RepoCardProps) {
           </span>
           <span aria-hidden="true">·</span>
           <span className="truncate">
-            Updated {formatRelativeDate(repo.updatedAt)}
+            Updated {formatRelativeDate(repo.updatedAt, locale)}
           </span>
         </div>
       </div>

@@ -3,6 +3,9 @@
 import React, { useState, useEffect } from "react";
 import DOMPurify from "dompurify";
 import { Sparkles } from "lucide-react";
+import { useLocale } from "next-intl";
+import { formatDate } from "@/lib/date-utils";
+import type { AppLocale } from "@/i18n/config";
 
 interface Insight {
   id: string;
@@ -78,6 +81,7 @@ function InsightCard({ insight }: { insight: Insight }) {
 }
 
 export function AIMentorWidget() {
+  const locale = useLocale() as AppLocale;
   const [data, setData] = useState<AIData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -130,7 +134,7 @@ export function AIMentorWidget() {
   }
 
   const formattedDate = mounted
-    ? new Date(data.generatedAt).toLocaleDateString(undefined, {
+    ? formatDate(new Date(data.generatedAt), locale, {
         month: "short",
         day: "numeric",
         year: "numeric",

@@ -1,22 +1,28 @@
 import { startOfWeek } from "date-fns/startOfWeek";
 import { subWeeks } from "date-fns/subWeeks";
+import { defaultLocale, type AppLocale } from "@/i18n/config";
 
 // ─── Formatting ──────────────────────────────────────────────────────────────
-
 /**
- * Formats a date as "MMM D, YYYY" (e.g. "May 15, 2026").
+ * Formats a date using the specified locale.
  * @throws {Error} If the date is invalid.
  */
-export function formatDate(date: Date | string | number): string {
-  const d = new Date(date);
-  if (isNaN(d.getTime())) {
-    throw new Error("Invalid date");
-  }
-  return new Intl.DateTimeFormat("en-US", {
+export function formatDate(
+  date: Date | string | number,
+  locale: AppLocale = defaultLocale,
+  options: Intl.DateTimeFormatOptions = {
     month: "short",
     day: "numeric",
     year: "numeric",
-  }).format(d);
+  }
+): string {
+  const d = new Date(date);
+
+  if (isNaN(d.getTime())) {
+    throw new Error("Invalid date");
+  }
+
+  return new Intl.DateTimeFormat(locale, options).format(d);
 }
 
 /**
@@ -24,11 +30,16 @@ export function formatDate(date: Date | string | number): string {
  * or the absolute formatted date if 30+ days ago.
  * @throws {Error} If the date is invalid.
  */
-export function formatRelativeDate(date: Date | string | number): string {
+export function formatRelativeDate(
+  date: Date | string | number,
+  locale: AppLocale = defaultLocale
+): string {
   const d = new Date(date);
+
   if (isNaN(d.getTime())) {
     throw new Error("Invalid date");
   }
+
   const now = new Date();
   const diffTime = Math.abs(now.getTime() - d.getTime());
   const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
@@ -37,12 +48,17 @@ export function formatRelativeDate(date: Date | string | number): string {
   if (diffDays === 1) return "Yesterday";
   if (diffDays < 30) return `${diffDays} days ago`;
 
-  return formatDate(d);
+  return formatDate(d, locale);
 }
 
-/** Locale-formatted date string via toLocaleDateString(). */
-export function formatDisplayDate(date: string | Date): string {
-  return new Date(date).toLocaleDateString();
+/**
+ * Formats a date using the specified locale's default date format.
+ */
+export function formatDisplayDate(
+  date: string | Date,
+  locale: AppLocale = defaultLocale
+): string {
+  return formatDate(date, locale, {});
 }
 
 // ─── Arithmetic ──────────────────────────────────────────────────────────────
@@ -238,7 +254,11 @@ export function calculateStreak(
   // day using UTC arithmetic to avoid DST edge cases.
   const yesterday = (() => {
     const [year, month, day] = today.split("-").map(Number);
-    if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) {
+    if (
+      !Number.isInteger(year) ||
+      !Number.isInteger(month) ||
+      !Number.isInteger(day)
+    ) {
       return today;
     }
     const prev = new Date(Date.UTC(year, month - 1, day));

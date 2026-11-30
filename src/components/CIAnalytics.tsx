@@ -3,6 +3,9 @@
 import { metricCount, metricWithUnit } from "@/lib/format-metric";
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { useAccount } from "@/components/AccountContext";
+import { useLocale } from "next-intl";
+import { formatDate } from "@/lib/date-utils";
+import type { AppLocale } from "@/i18n/config";
 import { SkeletonBlock } from "./WidgetSkeleton";
 
 interface CIAnalyticsData {
@@ -14,6 +17,7 @@ interface CIAnalyticsData {
 }
 
 export default function CIAnalytics() {
+  const locale = useLocale() as AppLocale;
   const { selectedAccount } = useAccount();
   const [data, setData] = useState<CIAnalyticsData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -55,7 +59,7 @@ export default function CIAnalytics() {
           const resetHeader = res.headers.get("X-RateLimit-Reset");
           if (resetHeader) {
             const resetDate = new Date(parseInt(resetHeader, 10) * 1000);
-            const resetTimeStr = resetDate.toLocaleTimeString([], {
+            const resetTimeStr = formatDate(resetDate, locale, {
               hour: "2-digit",
               minute: "2-digit",
             });
@@ -85,7 +89,7 @@ export default function CIAnalytics() {
         );
       })
       .finally(() => setLoading(false));
-  }, [selectedAccount, isRateLimited]);
+  }, [selectedAccount, isRateLimited, locale]);
 
   useEffect(() => {
     fetchCIAnalytics();
@@ -118,7 +122,7 @@ export default function CIAnalytics() {
 
   const refreshLabel = isRateLimited
     ? rateLimitResetTime
-      ? `Retry at ${rateLimitResetTime.toLocaleTimeString([], {
+      ? `Retry at ${formatDate(rateLimitResetTime, locale, {
           hour: "2-digit",
           minute: "2-digit",
         })}`

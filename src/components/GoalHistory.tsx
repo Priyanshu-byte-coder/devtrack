@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import { useLocale } from "next-intl";
+import { formatDate } from "@/lib/date-utils";
+import type { AppLocale } from "@/i18n/config";
 
 interface GoalHistoryEntry {
   id: string;
@@ -14,16 +17,18 @@ interface GoalHistoryEntry {
   completed: boolean;
 }
 
-function formatWeekOf(dateStr: string): string {
+function formatWeekOf(dateStr: string, locale: AppLocale): string {
   const date = new Date(dateStr);
-  return date.toLocaleDateString(undefined, {
+  return formatDate(date, locale, {
     month: "short",
     day: "numeric",
     year: "numeric",
+    timeZone: "UTC",
   });
 }
 
 export default function GoalHistory() {
+  const locale = useLocale() as AppLocale;
   const [history, setHistory] = useState<GoalHistoryEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -173,8 +178,8 @@ export default function GoalHistory() {
                     </div>
 
                     <p className="mt-1.5 text-xs text-[var(--muted-foreground)]">
-                      Week of {formatWeekOf(entry.period_start)} &middot;{" "}
-                      {entry.achieved}/{entry.target} {entry.goal_unit}
+                      Week of {formatWeekOf(entry.period_start, locale)}{" "}
+                      &middot; {entry.achieved}/{entry.target} {entry.goal_unit}
                     </p>
                   </li>
                 );
