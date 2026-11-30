@@ -71,3 +71,22 @@ describe("guides", () => {
     }
   });
 });
+
+describe("Year in Code landing", () => {
+  it("features the ending year from November, the last full year before", async () => {
+    const { recapYear } = await import("@/content/wrapped");
+    expect(recapYear(new Date("2026-11-01T00:00:00Z"))).toBe(2026);
+    expect(recapYear(new Date("2026-12-31T23:00:00Z"))).toBe(2026);
+    expect(recapYear(new Date("2027-01-10T00:00:00Z"))).toBe(2026);
+    expect(recapYear(new Date("2027-10-31T00:00:00Z"))).toBe(2026);
+  });
+
+  it("signs in and lands on that year's recap", async () => {
+    const { wrappedSignInHref } = await import("@/content/wrapped");
+    const href = wrappedSignInHref(2026);
+    const callback = new URL(href, "https://devtrack.live").searchParams.get(
+      "callbackUrl"
+    );
+    expect(callback).toBe("/wrapped?year=2026");
+  });
+});
