@@ -1325,5 +1325,126 @@
       "fullHealthCheck": "Full health check",
       "openOnGitHub": "Open on GitHub"
     }
+  },
+  "wrapped": {
+    "header": {
+      "eyebrow": "DevTrack presents",
+      "title": "Year in Code",
+      "selectYear": "Select year"
+    },
+    "loading": "Building your year",
+    "error": {
+      "eyebrow": "Game over",
+      "title": "Wrapped is taking a breather",
+      "message": "We could not build your Year in Code right now.",
+      "retry": "▶ Continue"
+    },
+    "regionAria": "Year in Code slides",
+    "navAria": "Wrapped slides",
+    "goToSlideAria": "Go to slide {number}: {metric}",
+    "levelLabel": "Level {level} · {eyebrow}",
+    "slideCounter": "Slide {current} of {total}",
+    "previous": "◀ Previous",
+    "next": "Next ▶",
+    "noPeakHour": "Not enough data yet",
+    "noPublicRepo": "No public repository",
+    "noRepoData": "No repository data",
+    "partialYear": "{year} is still in progress, so this recap uses year-to-date data.",
+    "share": {
+      "personaPrefix": "I'm a {icon} {name}! ",
+      "text": "My {year} Year in Code: {persona}{commits} commits, {streak}-day streak, and {language} on top.",
+      "defaultLanguage": "code",
+      "fallbackText": "My Year in Code on DevTrack"
+    },
+    "shareCard": {
+      "stageClear": "★ Stage clear",
+      "yourReward": "Your reward",
+      "title": "Share card",
+      "description": "Generated from your selected year.",
+      "imageAlt": "{year} Year in Code share card for {username}",
+      "shareOnX": "Share on X",
+      "linkedIn": "LinkedIn"
+    },
+    "miniStats": {
+      "commits": "Commits",
+      "activeDays": "Active days",
+      "mergedPrs": "Merged PRs",
+      "peakHour": "Peak hour"
+    },
+    "slides": {
+      "recap": {
+        "eyebrow": "{year} recap",
+        "title": "{commits} commits",
+        "body": "{days} active coding days captured by DevTrack.",
+        "metric": "Total commits"
+      },
+      "consistency": {
+        "eyebrow": "Consistency",
+        "title": "{days} day streak",
+        "body": "Your longest run of back-to-back coding days this year.",
+        "metric": "Longest streak"
+      },
+      "bestMonth": {
+        "eyebrow": "Best month",
+        "body": "{commits} contributions landed in your busiest month.",
+        "metric": "Most productive month"
+      },
+      "languages": {
+        "eyebrow": "Languages",
+        "emptyTitle": "No clear leader",
+        "emptyBody": "No language data yet",
+        "metric": "Top 3 languages"
+      },
+      "pullRequests": {
+        "eyebrow": "Pull requests",
+        "title": "{prs} merged",
+        "body": "Merged pull requests authored by you during the selected year.",
+        "metric": "Total PRs merged"
+      },
+      "repository": {
+        "eyebrow": "Repository",
+        "body": "{commits} of your commits went to this repository.",
+        "metric": "Most contributed repo"
+      },
+      "codingClock": {
+        "eyebrow": "Coding clock",
+        "body": "You coded at {hour} most often.",
+        "sparseBody": "Commit timestamps were too sparse for a peak-hour insight.",
+        "metric": "Peak coding time"
+      },
+      "persona": {
+        "eyebrow": "Your Coding Persona",
+        "metric": "Coding Personality"
+      }
+    },
+    "personas": {
+      "weekend_warrior": {
+        "name": "Weekend Warrior",
+        "description": "You save your best work for the weekend.",
+        "reason": "{percent}% of your commits happened on Saturdays and Sundays."
+      },
+      "night_architect": {
+        "name": "Night Architect",
+        "description": "You find clarity when the rest of the world sleeps.",
+        "reason": "Your peak productivity hour falls deep into the night."
+      },
+      "sprint_builder": {
+        "name": "Sprint Builder",
+        "description": "When you code, you code with intense momentum.",
+        "reason": "You average an impressive {commits} commits per active day."
+      },
+      "silent_architect": {
+        "name": "Silent Architect",
+        "description": "You quietly build massive foundations without making a fuss.",
+        "reason": "You have massive commit volume but rarely open pull requests."
+      },
+      "consistency_monk": {
+        "name": "Consistency Monk",
+        "description": "You understand that great software is built one day at a time.",
+        "reasonStreak": "You achieved an amazing {days}-day streak.",
+        "reasonDays": "You showed up to code on {days} different days.",
+        "reasonSteady": "You maintain steady, reliable habits across your projects."
+      }
+    }
   }
 }
