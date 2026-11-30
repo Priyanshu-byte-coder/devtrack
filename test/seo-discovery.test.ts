@@ -72,6 +72,35 @@ describe("guides", () => {
   });
 });
 
+describe("llms.txt", () => {
+  it("lists every guide and every top board, so it can't go stale", async () => {
+    const { llmsTxt, llmsFullTxt } = await import("@/lib/seo/llms");
+    for (const text of [llmsTxt(), llmsFullTxt()]) {
+      for (const guide of GUIDES)
+        expect(text).toContain(`/guides/${guide.slug})`);
+      for (const language of TOP_LANGUAGES)
+        expect(text).toContain(`/top/${language.slug})`);
+      for (const country of TOP_COUNTRIES)
+        expect(text).toContain(`/top/country/${country.slug})`);
+    }
+  });
+
+  it("puts every answer in the full version", async () => {
+    const { llmsFullTxt } = await import("@/lib/seo/llms");
+    const { FAQ } = await import("@/content/faq");
+    const full = llmsFullTxt();
+    for (const item of [...FAQ, ...GUIDES.flatMap((g) => g.faq)])
+      expect(full).toContain(item.a);
+  });
+
+  it("starts with the site name and summary, as the convention asks", async () => {
+    const { llmsTxt } = await import("@/lib/seo/llms");
+    const lines = llmsTxt().split("\n");
+    expect(lines[0]).toBe("# DevTrack");
+    expect(lines[2]).toMatch(/^> DevTrack is a free, open-source/);
+  });
+});
+
 describe("Year in Code landing", () => {
   it("features the ending year from November, the last full year before", async () => {
     const { recapYear } = await import("@/content/wrapped");
