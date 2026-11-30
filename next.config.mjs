@@ -73,12 +73,15 @@ const CANONICAL_HOST = (() => {
   }
 })();
 
+/** Escapes every regex metacharacter, backslash included. */
+const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 /**
  * www.devtrack.live answered 200 with a full copy of the site, so links and
  * crawling were split across two hosts. It now reaches the apex in one 308
  * hop, path and query kept. Runs before public files, so robots.txt and
  * sitemap.xml redirect too. (The Vercel dashboard can do the same per
- * domain; this keeps it true on any host.)
+ * domain; this keeps it true on any host.) The host `value` is a regex.
  */
 const wwwRedirect = CANONICAL_HOST.startsWith("www.")
   ? []
@@ -88,7 +91,7 @@ const wwwRedirect = CANONICAL_HOST.startsWith("www.")
         has: [
           {
             type: "host",
-            value: `www\\.${CANONICAL_HOST.replace(/\./g, "\\.")}`,
+            value: escapeRegExp(`www.${CANONICAL_HOST}`),
           },
         ],
         destination: `https://${CANONICAL_HOST}/:path*`,
