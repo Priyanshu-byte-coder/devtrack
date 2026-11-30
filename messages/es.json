@@ -14,7 +14,9 @@
     "backToHome": "Volver al inicio",
     "backToDashboard": "Volver al panel",
     "cancel": "Cancelar",
-    "language": "Idioma"
+    "language": "Idioma",
+    "updatedJustNow": "Actualizado recién",
+    "updatedMinAgo": "Actualizado hace {minutes} min"
   },
   "navigation": {
     "main": "Navegación principal",
