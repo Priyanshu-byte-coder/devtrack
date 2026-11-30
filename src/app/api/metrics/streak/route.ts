@@ -15,6 +15,7 @@ import {
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { calculateStreakFromDates } from "@/lib/streak";
+import { resolveStreakTimeZone } from "@/lib/streak-timezone";
 import { dispatchToAllWebhooks } from "@/lib/webhooks";
 
 export const dynamic = "force-dynamic";
@@ -86,15 +87,25 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  // Resolve the user's timezone (stored on the Supabase users row). Default to UTC.
+  // Keep the saved account preference authoritative. The browser timezone is
+  // only a fallback for accounts that still have the default UTC preference.
+  const requestedTimeZone = req.nextUrl.searchParams.get("timezone");
+  const { data: timezoneRow } = appUserId
+    ? await supabaseAdmin
+        .from("users")
+        .select("timezone")
+        .eq("id", appUserId)
+        .single()
+    : { data: null };
+
   let timeZone = "UTC";
-  if (appUserId) {
-    const { data: userRow } = await supabaseAdmin
-      .from("users")
-      .select("timezone")
-      .eq("id", appUserId)
-      .single();
-    if (userRow?.timezone) timeZone = userRow.timezone;
+  try {
+    timeZone = resolveStreakTimeZone(
+      timezoneRow?.timezone ?? null,
+      requestedTimeZone
+    );
+  } catch {
+    return Response.json({ error: "Invalid timezone" }, { status: 400 });
   }
 
   // No accountId = use the primary signed-in GitHub account.
