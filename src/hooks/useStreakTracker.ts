@@ -26,6 +26,14 @@ import { SkeletonBlock } from "@/components/WidgetSkeleton";
 const DATA_WINDOW_DAYS = 90;
 const dataWindowLabel = `Last ${DATA_WINDOW_DAYS} days`;
 
+function buildStreakUrl(accountId: string | null): string {
+  const params = new URLSearchParams({
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+  });
+  if (accountId !== null) params.set("accountId", accountId);
+  return `/api/metrics/streak?${params.toString()}`;
+}
+
 const STREAK_MILESTONES = [7, 30, 50, 100, 200, 365];
 
 interface StreakData {
@@ -102,11 +110,8 @@ export function useStreakTracker() {
     setError(null);
 
     try {
-      const streakUrl =
-        selectedAccount !== null
-          ? `/api/metrics/streak?accountId=${encodeURIComponent(selectedAccount)}`
-          : "/api/metrics/streak";
-      const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+      const streakUrl = buildStreakUrl(selectedAccount);
       const contributionUrl =
         selectedAccount !== null
           ? `/api/metrics/contributions?days=365&accountId=${encodeURIComponent(selectedAccount)}&timezone=${encodeURIComponent(timezone)}`
@@ -199,10 +204,7 @@ export function useStreakTracker() {
       const res = await fetch("/api/streak/freeze", { method: "POST" });
       if (!res.ok) throw new Error("Failed to apply freeze");
 
-      const streakUrl =
-        selectedAccount !== null
-          ? `/api/metrics/streak?accountId=${encodeURIComponent(selectedAccount)}`
-          : "/api/metrics/streak";
+      const streakUrl = buildStreakUrl(selectedAccount);
       const [streakRes, freezeRes] = await Promise.all([
         fetch(streakUrl),
         fetch("/api/streak/freeze"),
@@ -236,10 +238,7 @@ export function useStreakTracker() {
 
       setConfirmCancel(false);
 
-      const streakUrl =
-        selectedAccount !== null
-          ? `/api/metrics/streak?accountId=${encodeURIComponent(selectedAccount)}`
-          : "/api/metrics/streak";
+      const streakUrl = buildStreakUrl(selectedAccount);
       const [streakRes, freezeRes] = await Promise.all([
         fetch(streakUrl),
         fetch("/api/streak/freeze"),
