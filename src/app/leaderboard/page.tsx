@@ -38,19 +38,21 @@ import TierBadge from "@/components/gamification/TierBadge";
 import LevelChip from "@/components/gamification/LevelChip";
 import RankMovementBadge from "@/components/gamification/RankMovementBadge";
 import { JsonLd, leaderboardJsonLd } from "@/lib/seo/json-ld";
+import { pageOpenGraph } from "@/lib/seo/metadata";
 
 export const metadata: Metadata = {
-  title: "Leaderboard",
+  // "GitHub leaderboard" is what people search for; the tab title leads with it.
+  title: "GitHub Leaderboard: Global Developer Rankings",
   description:
-    "See who leads DevTrack worldwide by coding streak, commits and merged pull requests. Filter by language and time period.",
+    "The global GitHub leaderboard: developers ranked by DevTrack score, coding streak, commits and merged PRs. Filter by language, week, month or all time.",
   // Tab and filter query strings are views of the same page.
   alternates: { canonical: "/leaderboard" },
-  openGraph: {
+  openGraph: pageOpenGraph({
     title: "Global developer leaderboard · DevTrack",
     description:
       "Who has the longest streak, the most commits and the most merged PRs on DevTrack?",
     url: "/leaderboard",
-  },
+  }),
 };
 
 type LeaderboardTab = "overall" | "streak" | "commits" | "prs";
@@ -234,10 +236,13 @@ async function LeaderboardTable({
       })
     : undefined;
 
+  // Profile links are lowercased here and in the rows below: profiles live
+  // at the lowercase login, and a cached board can still hold the old
+  // mixed-case URLs, each a redirect hop for every crawler.
   const podium: PodiumPlace[] = rows.slice(0, 3).map((entry) => ({
     username: entry.username,
     avatarUrl: podiumAvatar(entry.avatarUrl),
-    profileUrl: entry.profileUrl,
+    profileUrl: entry.profileUrl.toLowerCase(),
     value: fmt.format(getMetricValue(entry, activeTab)),
     valueLabel: metricLabel,
     tier: entry.tier,
@@ -413,7 +418,7 @@ async function LeaderboardTable({
                           <div className="flex items-center gap-1.5">
                             {/* The whole row is the link, via the overlay. */}
                             <Link
-                              href={entry.profileUrl}
+                              href={entry.profileUrl.toLowerCase()}
                               title={entry.username}
                               className="truncate font-mono text-sm font-semibold text-[var(--card-foreground)] after:absolute after:inset-0 hover:text-[var(--accent)] focus-visible:text-[var(--accent)] focus-visible:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:rounded"
                             >
