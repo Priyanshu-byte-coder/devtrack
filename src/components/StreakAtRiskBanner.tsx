@@ -160,14 +160,14 @@ export default function StreakAtRiskBanner({
       <div className="flex items-center gap-3 self-end sm:self-auto">
         <Link
           href="/dashboard/activity#streaks"
-          className="inline-flex items-center justify-center border-2 border-[var(--warning)] bg-[var(--warning)]/20 px-3.5 py-1.5 text-xs font-semibold hover:bg-[var(--warning)]/30 transition-colors active:translate-y-0.5"
+          className="inline-flex items-center justify-center border-2 border-[var(--warning)] bg-warning/20 px-3.5 py-1.5 text-xs font-semibold hover:bg-warning/30 transition-colors active:translate-y-0.5"
         >
           View streak
         </Link>
 
         <button
           onClick={handleDismiss}
-          className="border border-[var(--warning)]/40 p-1.5 opacity-80 hover:bg-[var(--warning)]/20 hover:opacity-100 transition-colors active:translate-y-0.5"
+          className="border border-warning/40 p-1.5 opacity-80 hover:bg-warning/20 hover:opacity-100 transition-colors active:translate-y-0.5"
           aria-label="Dismiss banner"
         >
           <X size={18} aria-hidden="true" />
