@@ -26,7 +26,7 @@ overrides:
   baseline-browser-mapping: ^2.11.0
   immutable: ^4.3.9
   follow-redirects: ^1.16.2
-  glob: ^14.0.2
+  glob: ^14.0.6
   minimatch: ^11.0.1
   zod: ^4.6.6
 
@@ -44,13 +44,13 @@ importers:
         version: 0.137.0(zod@4.6.7)
       '@ducanh2912/next-pwa':
         specifier: ^10.2.9
-        version: 10.2.9(@types/babel__core@7.20.5)(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.5)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(webpack@5.107.2(postcss@8.5.33))
+        version: 10.2.9(@types/babel__core@7.20.5)(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.7)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(webpack@5.107.2(postcss@8.5.34))
       '@google/generative-ai':
         specifier: ^0.24.1
         version: 0.24.1
       '@sentry/nextjs':
         specifier: ^10.75.2
-        version: 10.78.0(@opentelemetry/core@2.12.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.12.0(@opentelemetry/api@1.9.1))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.5)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(webpack@5.107.2(postcss@8.5.33))
+        version: 10.78.0(@opentelemetry/core@2.12.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.12.0(@opentelemetry/api@1.9.1))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.7)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(webpack@5.107.2(postcss@8.5.34))
       '@supabase/ssr':
         specifier: ^0.12.7
         version: 0.12.7(@supabase/supabase-js@2.119.2(@opentelemetry/api@1.9.1))
@@ -61,14 +61,14 @@ importers:
         specifier: ^0.5.24
         version: 0.5.24
       '@upstash/redis':
-        specifier: ^1.41.0
-        version: 1.41.0
+        specifier: ^1.41.1
+        version: 1.41.1
       '@vercel/analytics':
         specifier: ^2.0.1
-        version: 2.0.1(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.5)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)
+        version: 2.0.1(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.7)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)
       '@vercel/speed-insights':
-        specifier: ^2.1.0
-        version: 2.1.0(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.5)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)
+        specifier: ^2.1.1
+        version: 2.1.1(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.7)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)
       canvas-confetti:
         specifier: ^1.9.4
         version: 1.9.4
@@ -82,8 +82,8 @@ importers:
         specifier: ^3.6.0
         version: 3.6.0
       dompurify:
-        specifier: ^3.4.18
-        version: 3.4.18
+        specifier: ^3.5.0
+        version: 3.5.0
       driver.js:
         specifier: ^1.14.0
         version: 1.14.0
@@ -113,13 +113,13 @@ importers:
         version: 14.14.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       next:
         specifier: ~16.4.6
-        version: 16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.5)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+        version: 16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.7)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       next-auth:
         specifier: ^4.24.15
-        version: 4.24.15(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.5)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+        version: 4.24.15(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.7)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       next-intl:
-        specifier: ^4.15.3
-        version: 4.15.3(@swc/helpers@0.5.24)(@types/react@18.3.31)(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.5)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)
+        specifier: ^4.16.2
+        version: 4.16.2(@swc/helpers@0.5.24)(@types/react@18.3.31)(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.7)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)
       qrcode.react:
         specifier: ^4.2.0
         version: 4.2.0(react@18.3.1)
@@ -143,20 +143,20 @@ importers:
         version: 0.0.1
       sharp:
         specifier: ^0.35.5
-        version: 0.35.5(@types/node@22.20.5)
+        version: 0.35.5(@types/node@22.20.7)
       sonner:
         specifier: ^2.0.8
         version: 2.0.8(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       swagger-ui-react:
-        specifier: 5.35.1
-        version: 5.35.1(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+        specifier: 5.36.0
+        version: 5.36.0(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       tailwind-merge:
         specifier: ^3.7.1
         version: 3.7.1
     devDependencies:
       '@electric-sql/pglite':
-        specifier: 0.5.17
-        version: 0.5.17
+        specifier: 0.6.1
+        version: 0.6.1
       '@emnapi/core':
         specifier: ^1.11.3
         version: 1.11.3
@@ -186,7 +186,7 @@ importers:
         version: 3.2.0
       '@types/node':
         specifier: ^22
-        version: 22.20.5
+        version: 22.20.7
       '@types/react':
         specifier: ^18
         version: 18.3.31
@@ -197,23 +197,23 @@ importers:
         specifier: ^5.18.0
         version: 5.18.0
       '@typescript-eslint/eslint-plugin':
-        specifier: ^8.73.0
-        version: 8.73.0(@typescript-eslint/parser@8.73.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3))(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3)
+        specifier: ^8.74.0
+        version: 8.74.0(@typescript-eslint/parser@8.74.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3))(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3)
       '@typescript-eslint/parser':
-        specifier: ^8.73.0
-        version: 8.73.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3)
+        specifier: ^8.74.0
+        version: 8.74.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3)
       '@vitest/coverage-v8':
         specifier: ^4.1.12
         version: 4.1.12(vitest@4.1.12)
       autoprefixer:
-        specifier: ^10.7.0
-        version: 10.7.0(postcss@8.5.33)
+        specifier: ^10.7.1
+        version: 10.7.1(postcss@8.5.34)
       eslint:
         specifier: ^9.39.4
         version: 9.39.4(jiti@1.21.7)
       eslint-config-next:
         specifier: 16.4.6
-        version: 16.4.6(@typescript-eslint/parser@8.73.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3))(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3)
+        version: 16.4.6(@typescript-eslint/parser@8.74.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3))(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3)
       husky:
         specifier: ^9.1.7
         version: 9.1.7
@@ -224,11 +224,11 @@ importers:
         specifier: ^29.1.1
         version: 29.1.1
       lint-staged:
-        specifier: ^17.6.1
-        version: 17.6.1
+        specifier: ^17.6.2
+        version: 17.6.2
       postcss:
         specifier: ^8.5.23
-        version: 8.5.33
+        version: 8.5.34
       prettier:
         specifier: ^3.10.1
         version: 3.10.1
@@ -246,7 +246,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@22.20.5)(@vitest/coverage-v8@4.1.12)(jsdom@29.1.1)(vite@6.4.3(@types/node@22.20.5)(jiti@1.21.7)(terser@5.48.0)(yaml@2.9.1))
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@22.20.7)(@vitest/coverage-v8@4.1.12)(jsdom@29.1.1)(vite@6.4.3(@types/node@22.20.7)(jiti@1.21.7)(terser@5.48.0)(yaml@2.9.1))
       web-tree-sitter:
         specifier: ^0.27.2
         version: 0.27.2
@@ -802,12 +802,16 @@ packages:
     peerDependencies:
       '@babel/core': ^7.0.0-0 || ^8.0.0-0 <8.0.0
 
-  '@babel/runtime-corejs3@7.29.15':
-    resolution: {integrity: sha512-oWZbv4AjnZYKfpuis/BLJpikPpcb/KxVupHZbMqVDL1lxuaDpC4hYUpFCV/GtFUX9Vpg0G7n5Yrf4YauStAv7Q==}
+  '@babel/runtime-corejs3@7.29.16':
+    resolution: {integrity: sha512-ALHNgoSZtfUbaIw9UE/JM8+JA3wC1F+T9UPoeR16EHxBv2CXeEbwv3hywAWCBxFMzDbW/SvCvUj6Nyjv0hKMhQ==}
     engines: {node: '>=6.9.0'}
 
   '@babel/runtime@7.29.15':
     resolution: {integrity: sha512-304gsbbGVmQc+cNGHzwHBlqepYdWLKj3VXCQBGt/EGcV7PUPfKI7kAUNW1FZEOCwlQiLvQjg1JEaAlRQ616h+Q==}
+    engines: {node: '>=6.9.0'}
+
+  '@babel/runtime@7.29.16':
+    resolution: {integrity: sha512-LKBjGopxrQE0aFucNL69OyyyF143MOWUULEOftU3oCgyD35Sy84UUpVnt/sNvTb7ZmCyALSt7om+fojlW35zYQ==}
     engines: {node: '>=6.9.0'}
 
   '@babel/runtime@7.29.7':
@@ -880,8 +884,8 @@ packages:
       next: '>=14.0.0'
       webpack: '>=5.9.0'
 
-  '@electric-sql/pglite@0.5.17':
-    resolution: {integrity: sha512-8SvKjiUjaU+0O0dbxjOfN+jXz14TEqDWbwDkYOW1aQ11y/ph2JvFVI27ABBo5nfw+ZfSqy4hKCNlbnbB1TDE+g==}
+  '@electric-sql/pglite@0.6.1':
+    resolution: {integrity: sha512-vdKk6mgzw8uqouCyPa20eNhPafF1OI5LXTvdWBj2plJhDHT2j5ohDdVdZUClJrWwU5MZZB018z68qZec/JmjRw==}
 
   '@eloqnt/config@0.1.2':
     resolution: {integrity: sha512-0pdjiCFur3M1fxuoPIoLS/ElTNerOdmkjToiLi399ITOLE/HRvHxJ5OjuOPQqPIZcbYXr2+WAWu3dnXMjt/WZg==}
@@ -1094,8 +1098,8 @@ packages:
     resolution: {integrity: sha512-EriSTlt5OC9/7SXkRSCAhfSxxoSUgBm33OH+IkwbdpgoqsSsUg7y3uh+IICI/Qg4BBWr3U2i39RpmycbxMq4ew==}
     engines: {node: ^12.0.0 || ^14.0.0 || >=16.0.0}
 
-  '@eslint-community/regexpp@4.12.3':
-    resolution: {integrity: sha512-R76UKbvsqI68DJJVTVyqFKqU98CN4+B+acxNfEA2IFarSzP0SjtKf/3+fFiXzTyv5Fj3PxLkGHe2wnVWWMxobQ==}
+  '@eslint-community/regexpp@4.12.4':
+    resolution: {integrity: sha512-1qH3WeISXHFS8P3QI0lntHlMrlfTh1OarxlRbPNDEkSCqoyXC3apBE7MDyRKOL8HpuW48aQtff30wvEFww/4ww==}
     engines: {node: ^12.0.0 || ^14.0.0 || >=16.0.0}
 
   '@eslint/config-array@0.21.2':
@@ -1137,6 +1141,9 @@ packages:
 
   '@formatjs/fast-memoize@3.1.7':
     resolution: {integrity: sha512-zXfhLpvA6T7+efdt9JLbBwZ00tT7NsBMDVnDu8rpHeNNv8KfRZAMo2gkG0k9lK/Nzc//3kJ9pImsfuJxk3KhUA==}
+
+  '@formatjs/fast-memoize@3.1.8':
+    resolution: {integrity: sha512-Y9YFFfeBDkAWmLWD3LVNHbHlyELsP2lYRNoY6+QhtPh1/ujCiX5QYBzAqe0cWdkCxKVezHLt0qjWz1veEUV7UA==}
 
   '@formatjs/icu-messageformat-parser@3.5.23':
     resolution: {integrity: sha512-iB1fYfhtSGd8uH9A8b1m01Ujcv6QtQnJasefP3jPApmz72L/zNipzf3BdoinTMd1xuviVChjUJWL60iTwjUQ+w==}
@@ -1977,131 +1984,131 @@ packages:
   '@surma/rollup-plugin-off-main-thread@2.2.3':
     resolution: {integrity: sha512-lR8q/9W7hZpMWweNiAKU7NQerBnzQQLvi8qnTDU/fxItPhtZVMbPV3lbCwjhIlNBe9Bbr5V+KHshvWmVSG9cxQ==}
 
-  '@swagger-api/apidom-ast@1.14.0':
-    resolution: {integrity: sha512-yzKA1z63/YL/bT50axexISPwQpQC7Vtl+OBVGMktz9lQgKpQTudKEp/k4c3D61jOS5YWKtu2UzcB65l/AY+0mQ==}
+  '@swagger-api/apidom-ast@1.15.0':
+    resolution: {integrity: sha512-KKzgtaT42JN0ziT6OaC7PrEO8Nmg38uYXEQDgyEAiPkJy7Jdht9Hu/qFSOgvqSj8MdlLvhujqF9HSBV//gXdTQ==}
 
-  '@swagger-api/apidom-core@1.14.0':
-    resolution: {integrity: sha512-4BCnyq7P7ZJZawZpIt0tw/OGgiTYsfZ5nCq+9az0hHQWyQ/C7nbYzjeCoY+gMGlO33S/CIlzkJL7nL7xv4rijA==}
+  '@swagger-api/apidom-core@1.15.0':
+    resolution: {integrity: sha512-umi/tl5ou1bKF4PM1OuKSlza1GmiIDAGpULJ/0yZH0ijZ5V1vXrT+81Y5gr2aQ57Vqu/N/vZXHPz9g1ZiCwggg==}
 
-  '@swagger-api/apidom-error@1.14.0':
-    resolution: {integrity: sha512-LiuN9xv+qM1w+zrYXTg94uZSKtzMQp64fiKxU8CZW/psfyj+/5RUt3bn+tHzoVuaN8XPLyvCafCchZ8MKTcvEA==}
+  '@swagger-api/apidom-error@1.15.0':
+    resolution: {integrity: sha512-H7HNJoA6UX7fdNTnjTHzRlodMy9WnrXkpAQLqaE5LiNnE8W/d78lg+gkMAa+lkTrr0flKHqLZHuBmMQlh8H/ew==}
 
-  '@swagger-api/apidom-json-pointer@1.14.0':
-    resolution: {integrity: sha512-lxBGROkikKtqe8WyXSczRSttwKp79jqNiJ2KK6OsuWxe+3ehic2dzvC+xKXgIiSkGjYRV3saSa2OcwvcqSWOuQ==}
+  '@swagger-api/apidom-json-pointer@1.15.0':
+    resolution: {integrity: sha512-ZmOfIIsrxSS0jYAl8Ul7cFk1ERXbIeQ03BR3Cjl8VgdBLyppjaiVZcVXQ3Ha+7ciaIoiE7+SpHwyR0Mh2uWtqQ==}
 
-  '@swagger-api/apidom-ns-a2a-1@1.14.0':
-    resolution: {integrity: sha512-Dz/z444nTMr2n4cGHhf7fuBdX6dI+rsS65651NLmD52oFENRkklMgWcfwZqBWp8u87oLsCf8ZS0vqiaU6myLfQ==}
+  '@swagger-api/apidom-ns-a2a-1@1.15.0':
+    resolution: {integrity: sha512-jXjT4YmEfbaoj2BwZnbJFR9s+GLSn8WlgIZeG8PjT1c7XWXeXPoWW5+5G9hESMzA4ZT1AjfVydZfqxOUCQUddQ==}
 
-  '@swagger-api/apidom-ns-api-design-systems@1.14.0':
-    resolution: {integrity: sha512-p9GfaYZvNGMVuSy89IGeeyod+RFfKma+znrv1N4Id/QLBe0VLisnmqf/wKNWCpK8FE0uZqxvuFRUMj2eOuGnfQ==}
+  '@swagger-api/apidom-ns-api-design-systems@1.15.0':
+    resolution: {integrity: sha512-M08WfgKOasEJNRu/F5YcYkbnYMiWUPSDiM+7p8jbBkVOUvEq7p7MEK6dYes/ryg7Fm07TJ6BLwaK30aPHCM4Eg==}
 
-  '@swagger-api/apidom-ns-arazzo-1@1.14.0':
-    resolution: {integrity: sha512-UIjdwgBCkOJYXxjmCulnvRjocJW0uhg2OXUS7FzKMXf0O3EeK3ChUoyOYgfSsQ8x6oF7uWbpSy4geSezCikj1Q==}
+  '@swagger-api/apidom-ns-arazzo-1@1.15.0':
+    resolution: {integrity: sha512-80DYzzFmqUIL8X6YeoKZSzwwzc60yD1K/Sko6jpPM3HekxSv480I/TS0xag0rl+el0ivpApv0caN4cHLgXhuew==}
 
-  '@swagger-api/apidom-ns-asyncapi-2@1.14.0':
-    resolution: {integrity: sha512-MTJZk9Dpg9maey3eHg7D4t1Hl8i0pK8PrqXhmMGNiyKGMLSVmZeIZMC89fJVUZFn6zEcYAGE9dq0oAR4V17n5Q==}
+  '@swagger-api/apidom-ns-asyncapi-2@1.15.0':
+    resolution: {integrity: sha512-KS5ATEoeRWgd5XX96AATel89cTDNFsZy1z6fXdJA3GauGKji/Rck7IfK7lpgJG38fDbxcy0pR7QNDb+u816VnQ==}
 
-  '@swagger-api/apidom-ns-asyncapi-3@1.14.0':
-    resolution: {integrity: sha512-oxRxbEaZ019N2hYQh7TQT5JyyWFaenwx0nCE8wGUCYVeXAnH5BH8SCOxJgi51++N1Ro+mFtP6+D26GyFLl1asA==}
+  '@swagger-api/apidom-ns-asyncapi-3@1.15.0':
+    resolution: {integrity: sha512-uJrgHh9HKFreaJCKApK4Unrgx3YvsBNTUGjwwU3N4cG3g/SGp/CjGswrKkLCGGpqbl4b9kPsaw4K1XHddvsP3w==}
 
-  '@swagger-api/apidom-ns-json-schema-2019-09@1.14.0':
-    resolution: {integrity: sha512-jHE49ethyReHw0krjIx+pi0gEESNCCjVxuEp1ZvdVun7a+KIBJwp9koHVxO+GPlXBeg/accV2WK0ASGiwXffQA==}
+  '@swagger-api/apidom-ns-json-schema-2019-09@1.15.0':
+    resolution: {integrity: sha512-Av94P2wGuP2WCJc58DXZMrEV1TJQHgenAv9KjiLd1HxYqDLA3hDVsPdkf/CshjU58KcbbmlVd5BtMHUX+u4Few==}
 
-  '@swagger-api/apidom-ns-json-schema-2020-12@1.14.0':
-    resolution: {integrity: sha512-HGBVG+JlAQbHmLunjDlmNw80NUN6DVyy4p+VMs9JZH2oACSKaOxNmHhertk0Szg0xdNXVEJiVvOKkjeLI+iADw==}
+  '@swagger-api/apidom-ns-json-schema-2020-12@1.15.0':
+    resolution: {integrity: sha512-i9fxMDS/bxelYnwabApDLjKmeZaIs5lusRs+w9J77R3Yck5gIKQCTQUs4XrGYcChhrdl3bGx4eja3PCIuIYH/g==}
 
-  '@swagger-api/apidom-ns-json-schema-draft-4@1.14.0':
-    resolution: {integrity: sha512-Un0xLcfALPM9NWavUPL5LCU2kEYjhnkhqTxQolbXqE/BbQzBdiSFTlXys56L4tz6UyH8v1LjE2Af63UCY4kKmQ==}
+  '@swagger-api/apidom-ns-json-schema-draft-4@1.15.0':
+    resolution: {integrity: sha512-XRbEh2XOrEa/DFyWMcVOqEMhPB/09MEEjNo0JyH95aBUAu/ymtw3yNQaqvr9bCm2Myt5fz6m/LIzSD3IGUui4w==}
 
-  '@swagger-api/apidom-ns-json-schema-draft-6@1.14.0':
-    resolution: {integrity: sha512-lVLknAwGZEyjWbFCQg8ZUVQetN8I5hGmcGb3bnURxglXpneFGsf6vFg1ptBRF4W6PO3okeOAyKvE93gZB4F5Jg==}
+  '@swagger-api/apidom-ns-json-schema-draft-6@1.15.0':
+    resolution: {integrity: sha512-kbDMAFzQQXiHKZzTfvuJ2x0XYa9p5VcCSeVYVs1x3hyCNb5eerHz61t0SA9hpfavwgSymWyJHUu/PTxrZB4a8g==}
 
-  '@swagger-api/apidom-ns-json-schema-draft-7@1.14.0':
-    resolution: {integrity: sha512-XECPBJyJRj6QKvNGwWumagSRIQhu0WGpYlnLNxyXPTFbDt52GBdz1k5qA4F+cJIBtOMKqZH+TSsMiRKjHs0PxA==}
+  '@swagger-api/apidom-ns-json-schema-draft-7@1.15.0':
+    resolution: {integrity: sha512-aTfLmH11DgCctv4qn4TG207AVFPNwkeaLl8sdyCOHGYJ4UtUv2ZsBGW4RqLY4pwGrRFF7+iUbYhfniTi4/vy6g==}
 
-  '@swagger-api/apidom-ns-openapi-2@1.14.0':
-    resolution: {integrity: sha512-ithVOQNsgUbA4o4Gsyv5IXvXGk2EVFSzRb79L+fUNb2kBn2NThyG3IBLaHVkdLxzD5AtNiqw7canD1+osJLgZg==}
+  '@swagger-api/apidom-ns-openapi-2@1.15.0':
+    resolution: {integrity: sha512-wQ/kS6Ws8wpO11jhVnhmuuV4acZH4HqxeJZMPsUbaQzu5vFUu7T26yRhwDELrtZfArMhPCwSG7uVs51QiYQ1ug==}
 
-  '@swagger-api/apidom-ns-openapi-3-0@1.14.0':
-    resolution: {integrity: sha512-sWd0ck8wG6dJZRhUEXENZWJwU4zdT8mPeGyNaaCwN0T7ShATg3RXL3eMJuRqP1liQmZuf+A5Ho/IxmS98ZgWYw==}
+  '@swagger-api/apidom-ns-openapi-3-0@1.15.0':
+    resolution: {integrity: sha512-rpI2Q8HjaC4gz+lb2rX2xce3hqlA154vQfhyOgCv3G2/p0DTsRvVex0UjofDcCqfpUJ70AyaOhUG7o+XeM9+8A==}
 
-  '@swagger-api/apidom-ns-openapi-3-1@1.14.0':
-    resolution: {integrity: sha512-HCTmFPzQumKTrcs+4eaTMfhWgkx6dJ30Zh/VOkZOtVgQDUzezKKUm1+NIdFZEIaQ0ZmRGvdXZ+RZnF6v1U6hUQ==}
+  '@swagger-api/apidom-ns-openapi-3-1@1.15.0':
+    resolution: {integrity: sha512-j+8PUqI8RvaI06iQVFTTZIeu3OeU++e5m1w3gTw46jy96yddaChoC1DEPBupk5Hd/faCkQn++4d6QHknMN8oWA==}
 
-  '@swagger-api/apidom-ns-openapi-3-2@1.14.0':
-    resolution: {integrity: sha512-tFBqwD4t3ChezZ6oM7gNEbTFpNsb5xxg7ozhfgc34xdak1/MIQkRNLH/GgvpztG81pERIqrQLGcbWm5iH8wqFg==}
+  '@swagger-api/apidom-ns-openapi-3-2@1.15.0':
+    resolution: {integrity: sha512-qYz7Pe2+ZRy8k/P7RIDexlb21RH5EnNsp9BG7gSP+4ik1eBWBRjD2YhDhvnrH4bc3WYtIaXR1rGG/2hi7XMxew==}
 
-  '@swagger-api/apidom-parser-adapter-a2a-json-1@1.14.0':
-    resolution: {integrity: sha512-161dG8D7BP7ejwNKLRweemGw4cpJjVMixXos/67PCnr2Hg+MV+vEhh0VtBJoSf2NMNnfhO9g1wKAnj2pDCYWNA==}
+  '@swagger-api/apidom-parser-adapter-a2a-json-1@1.15.0':
+    resolution: {integrity: sha512-szRPykNQPvFoJSsFzf1S7CEKGsioS2B2X8fbchNTCNDzLpdJsOgHXEaQ96rr46ERrTMbmuIz6XjP30gd7D/3jw==}
 
-  '@swagger-api/apidom-parser-adapter-a2a-yaml-1@1.14.0':
-    resolution: {integrity: sha512-osK6KbCLUS12fMtjIQ/GZ8SbVZVoe0t9Lhb9IO4WSQz75R2YUdU/iB8Jx93SciiHjCQ/1iRI+EBfUZkmyzbeIw==}
+  '@swagger-api/apidom-parser-adapter-a2a-yaml-1@1.15.0':
+    resolution: {integrity: sha512-ZEdlxdAW/zndAc939LAiha4Hw4doMptigWSZJdkJ+bqAr7KkfagQc6crlDZ2W4V7SZBRe7s4ZM18KRGlwyTh9Q==}
 
-  '@swagger-api/apidom-parser-adapter-api-design-systems-json@1.14.0':
-    resolution: {integrity: sha512-Ga4ibi3XL4QPVKInUID5mbsX6wfDZ0awHHtLPktxkEauZdh/O/VAnvL7s559wJcFltNaHAQkHq0c2WPVkwxjZw==}
+  '@swagger-api/apidom-parser-adapter-api-design-systems-json@1.15.0':
+    resolution: {integrity: sha512-EabC8ByK5tHmyzVZcse99EFVp6C2Ljia7hMuy/kgujx561zd90tFRJR6mtAL+pX3MQ2+mjiSHcsNx6DVGDcMNw==}
 
-  '@swagger-api/apidom-parser-adapter-api-design-systems-yaml@1.14.0':
-    resolution: {integrity: sha512-6FWu5PsI/0YJts0GCF3+0EcBHteoV1oVVaKhf9cT2ZehG3fXHtgmz3lviG+CtdolIQ5+k4NNPvWXmECzZo96fg==}
+  '@swagger-api/apidom-parser-adapter-api-design-systems-yaml@1.15.0':
+    resolution: {integrity: sha512-zHfBgqz1RfIpMwN3khBVS68Q8fn79Mas/hxQasYShEeJ902sgZWtYbkL1M1c3Gfmrcw3mNVzmlqHWyvF7E0++Q==}
 
-  '@swagger-api/apidom-parser-adapter-arazzo-json-1@1.14.0':
-    resolution: {integrity: sha512-CBSyZX+g3A7x9WPzve97gRNibgVXobPgEYaRBMkfEun51rsygI33yMOpmEBi7xu3FV7h8SQiB268krhCjfKaYw==}
+  '@swagger-api/apidom-parser-adapter-arazzo-json-1@1.15.0':
+    resolution: {integrity: sha512-gycdWG9gYIMzBDwdNGAKuqy0dp5RRJsvO15KxPnxRoYSI95Njid0BU5s0XCMn6m54svGgfmHs1nhmtZ/FiWDvQ==}
 
-  '@swagger-api/apidom-parser-adapter-arazzo-yaml-1@1.14.0':
-    resolution: {integrity: sha512-zDjsCgVDcFS/+YWZgSD3vJK4rzOZCg+HvcNEsCV9lO7FfN/jXykWFlFTkWDfSrSEoltRbWAzV5hd/etEvpjbjQ==}
+  '@swagger-api/apidom-parser-adapter-arazzo-yaml-1@1.15.0':
+    resolution: {integrity: sha512-ZAc1ztVUzqDrJjdZhs5tBn6qJ1vo2PYKZ7kQApg7dPjnHOKUNZIArPiMOSrx/CcDXrfeU/T0K2iXBlld6MGOGQ==}
 
-  '@swagger-api/apidom-parser-adapter-asyncapi-json-2@1.14.0':
-    resolution: {integrity: sha512-DwQpgYw8s9cLbxUtrP8psFzqoR52Bn1+r7a2khLxTebUgfUYLn8orffvq/xppx3lf2Rnvqgey7wPy0eI5WUoag==}
+  '@swagger-api/apidom-parser-adapter-asyncapi-json-2@1.15.0':
+    resolution: {integrity: sha512-TY1SGGpxujfG515+DO9JoSsnYv3sPzsz3p6Zy/+2O+6X6CBcGvQ4fKfoa2aULlluM5wyjnydRb4qs/whjKNp0A==}
 
-  '@swagger-api/apidom-parser-adapter-asyncapi-json-3@1.14.0':
-    resolution: {integrity: sha512-V4BA10W8x0z/ZRpcRGjVdjKAxLC9eByrGDJjMYRQrEBOKGnUSkIE/xg3N7adp+SHSFem76H4Ez8+e4op67RQsw==}
+  '@swagger-api/apidom-parser-adapter-asyncapi-json-3@1.15.0':
+    resolution: {integrity: sha512-XRluLdh8NaPWdkgF7lbPJNEx7hZnAiVR7DcO+5EJfHzw2ACeAAzr9vOYkApZ6yM4oWgqfA5RRsmlrjjC08c9dw==}
 
-  '@swagger-api/apidom-parser-adapter-asyncapi-yaml-2@1.14.0':
-    resolution: {integrity: sha512-w5+0L5sZKbmjcx06Y1me6nK8v+q9n013hL19DzmU0EhVn9rWrqWg891irWwkOqmfJmCcuz8NVBIwqNMxDJy5Fg==}
+  '@swagger-api/apidom-parser-adapter-asyncapi-yaml-2@1.15.0':
+    resolution: {integrity: sha512-VpEj2Lgz3eEXCv69Lm7M1pAPCh1q8FtpcqT7i/2d300Z33sY4gMbF2APJZN/u9XZuGQ6ZkWiis1nI0kQDK5giA==}
 
-  '@swagger-api/apidom-parser-adapter-asyncapi-yaml-3@1.14.0':
-    resolution: {integrity: sha512-TQpWTTJNg0eSxv8xpTJGOwMlftuHY/YeVpBphA9Ssk22K8ImmB/pZQGhE5oUJ7M7mbgXvlJOtkbuBFDQ7ji3Eg==}
+  '@swagger-api/apidom-parser-adapter-asyncapi-yaml-3@1.15.0':
+    resolution: {integrity: sha512-fH9+aRZ6cThZHSXF7v1cq8+6I/4luumoZb+/+dHD4H6jfaCxxY5UdXF0yJcPlhGYAZIZgTUHR/cbdgJks2VTTQ==}
 
-  '@swagger-api/apidom-parser-adapter-json-schema-json-2020-12@1.14.0':
-    resolution: {integrity: sha512-PYB86bWah0dYBVnsFk7yi9E6clRLn45VaBWSE418c2kCI8q7Bpm+URSnR0LUYLHV573BMY7UKpi7/W8fP23f6A==}
+  '@swagger-api/apidom-parser-adapter-json-schema-json-2020-12@1.15.0':
+    resolution: {integrity: sha512-OM+rSR8pmfrXEGsDUpMLZ5Rh7Vk0FWlI3b7pp33ujYsQ/SsoPMVKvZC7/2ZWYqOfYy4MhBIUnkU9e99eprM93w==}
 
-  '@swagger-api/apidom-parser-adapter-json-schema-yaml-2020-12@1.14.0':
-    resolution: {integrity: sha512-S869/DexEyiZsybmNvNJW5q/+JMP2PkufKCBjwpxqWCcFFGaJenwjaIvTJX1tfKrpc/cuBlviaKeyNA+cCaWBA==}
+  '@swagger-api/apidom-parser-adapter-json-schema-yaml-2020-12@1.15.0':
+    resolution: {integrity: sha512-Vm5utRDSTogRR1aDlzr799ozcz3CFeF71r6I+7/uhC//P7+n87IjH8QNkp74RTN4ieNEC1K8JC0AI4WETZ8oIw==}
 
-  '@swagger-api/apidom-parser-adapter-json@1.14.0':
-    resolution: {integrity: sha512-6dUeLKjA/h62ost0ZMXAUBdfFvSRINuDh1U+9VVHkERq9ZsOmetLon+7T9UGkJPIi2R0r/Qr49LjuMGtnAE5JA==}
+  '@swagger-api/apidom-parser-adapter-json@1.15.0':
+    resolution: {integrity: sha512-5qtiatLBEimKJPCufJCbEik9rj/IFtpLldhCuXP7YXu0K+x4AXHBcbce5LFQA5BJroJMMyUboL34HykK8RXO6g==}
 
-  '@swagger-api/apidom-parser-adapter-openapi-json-2@1.14.0':
-    resolution: {integrity: sha512-50dRHYztd1DxZTrKjjoBxvWskRAqn9OdP5JtfO3UkARxG0tNsQrNzcYFuO39OZnBxpE3h+1WChmHNL+c3jvTNw==}
+  '@swagger-api/apidom-parser-adapter-openapi-json-2@1.15.0':
+    resolution: {integrity: sha512-RsLXNsKd/DxZAfJlJPFk/9qrQKGbjmEvrL8e4+g8EsWFInBQMvos0SUB578BFpLDMJSrAFrh7apQvuRqylQD+g==}
 
-  '@swagger-api/apidom-parser-adapter-openapi-json-3-0@1.14.0':
-    resolution: {integrity: sha512-Q96xoMKQ+tg1/bVD2XmRgFU1HW/T+gb8MtR+UDkpRMEyylPi2ODJE8sfoL/oKlo2RuzHSi0giJ2RnFVkZLZFTg==}
+  '@swagger-api/apidom-parser-adapter-openapi-json-3-0@1.15.0':
+    resolution: {integrity: sha512-E3ylB8OP1hifH+qNI1zYUO9lZdvPxT5vEABthj9Zb/owA9SXzCXqBpggPRwkoWGV9EpYwrFQhPcTF1J/INb+9A==}
 
-  '@swagger-api/apidom-parser-adapter-openapi-json-3-1@1.14.0':
-    resolution: {integrity: sha512-sXzDeTnY/VHH5Fd0gxS9JiOISU/U/YEWwdL+wYXXJPjDr0dddhTSad7+QMxP1BkqBJEIuS87Jmfv5qOAFV79Mw==}
+  '@swagger-api/apidom-parser-adapter-openapi-json-3-1@1.15.0':
+    resolution: {integrity: sha512-QZMwpuwZs9pVmtYbFV3CESjTfcoINXobvkB1/oWaV44lhY9hoL4FiGsjaDophtlzvTujR+H29fIiPO0KGjtbEA==}
 
-  '@swagger-api/apidom-parser-adapter-openapi-json-3-2@1.14.0':
-    resolution: {integrity: sha512-vgcy8rsMwxcsS8xtJ0qJwy93zrHZ85YooHtc8ny2zCAKEv7QlKjXYdX1bDUskdxOV3Xh8ZaS5XPBqvL4DFS8/g==}
+  '@swagger-api/apidom-parser-adapter-openapi-json-3-2@1.15.0':
+    resolution: {integrity: sha512-QPFPr0vToLExOUq3oqDdI9gpgzWeZqNk9GWG+qHn0JX9FCKIybeKCmyGb1MFuHCvLB2xHfhG+BVYlZK/qaGdRw==}
 
-  '@swagger-api/apidom-parser-adapter-openapi-yaml-2@1.14.0':
-    resolution: {integrity: sha512-oQS4SEjBfoEp0MMs2m6+4YIh+tqgs/PklSW9vdIhMbc4tbluM7Ro8tJXeIh3aS5lSyeN7ReJg9aJhzDooeWoAg==}
+  '@swagger-api/apidom-parser-adapter-openapi-yaml-2@1.15.0':
+    resolution: {integrity: sha512-Ij4GzYvjU6UDjb39ztZv23J5qzJU0fWusRcMQ/Fu7xEeN3RyyJICXZG9ix+GjukVLUk/EixKsaud98EMAoLv5Q==}
 
-  '@swagger-api/apidom-parser-adapter-openapi-yaml-3-0@1.14.0':
-    resolution: {integrity: sha512-WCyBR8Ca1ge8XT54nDvHnoYbGCOpOOb6VOLlzrMOy/ikF7JKR+A9IuqRkqPEuhUjjxr5Dc1Edv4NlivFykEdqA==}
+  '@swagger-api/apidom-parser-adapter-openapi-yaml-3-0@1.15.0':
+    resolution: {integrity: sha512-HlWjfkxlJkYJV2dRVvO76nk+gqmDVk3nWWELsi86QsQhLhQbmDrcTJjg9t7EWRU9YlNF+xHARq1ylX+5NmSskg==}
 
-  '@swagger-api/apidom-parser-adapter-openapi-yaml-3-1@1.14.0':
-    resolution: {integrity: sha512-m1CwUYTgK0zvs0AndrdzKuL5FNfez6lag9nEsKfumoJJ1T/kev7Yo3jmPC++lLGsnJGbagIAkZ2nIBC5BuVKvQ==}
+  '@swagger-api/apidom-parser-adapter-openapi-yaml-3-1@1.15.0':
+    resolution: {integrity: sha512-n95O8uPYD6mmsGYRz0MkHrzR2lIDCFojqlygEoziGQaEKAMpi/nglJnp3Un5eE4eLWxM5N/eeacTpGGlnQ397Q==}
 
-  '@swagger-api/apidom-parser-adapter-openapi-yaml-3-2@1.14.0':
-    resolution: {integrity: sha512-4G6gEAp742YgXUocebXTDitiDkVvK30ceZFLvCmKaeuw1VsQJ/yNWGzTxkB25F0qbgdFGzceGJlX9eJx/svlGg==}
+  '@swagger-api/apidom-parser-adapter-openapi-yaml-3-2@1.15.0':
+    resolution: {integrity: sha512-suXMImLcS3KMH8IJ/XG4pyQo6eyHvxl53Kkmyy1DeMzd9w07l2Rh9Rt/rohJIxss5j7ff+Dw5ad0/yn9K9n1SA==}
 
-  '@swagger-api/apidom-parser-adapter-yaml-1-2@1.14.0':
-    resolution: {integrity: sha512-ckzyyfgJUH+rEajzlrFaCwqc/K19KIIN1V9/zaVugDdxe1LLbtk11RQQa6AetkpeQdYVPzTMHIpKGluGyhZ1Bg==}
+  '@swagger-api/apidom-parser-adapter-yaml-1-2@1.15.0':
+    resolution: {integrity: sha512-fthP2w722THaHZOQYPj7jNqLUucVmkdSUTaGj9E+xH1HgsacePipdvV7hkTDq9nkj43uCnCE5bz8HZ9DPlKHSQ==}
 
-  '@swagger-api/apidom-reference@1.14.0':
-    resolution: {integrity: sha512-LCp15dZ61tEEMYsZY65qbRTx0KEqwO8j2qNowV3rADQa91x3QKPo8V1mcGAh+DUGun3m3hjh72c5rLsJCb6zSg==}
+  '@swagger-api/apidom-reference@1.15.0':
+    resolution: {integrity: sha512-tod1U4BDvmk0ET5Q509XF+LxA9lagjX0OxpxNdmdJiPxq8C8R5XYN8l744tANLuc3c83m09slOHfeCIG9f8P1w==}
 
-  '@swaggerexpert/cookie@2.1.1':
-    resolution: {integrity: sha512-JakpJ28ieo/axwdRJ8Yb1Yae52YDPswvOUIsLT5cTMB1+7GXcC4nk+UjfpvlCVrRPHJc1vK+O1ylr3Al1KXBAA==}
+  '@swaggerexpert/cookie@2.2.0':
+    resolution: {integrity: sha512-ptSwbNKVcvtdwyE/L+tGEQPKqPPBlTG9TZM/XOuf9Sp3159vct22U2f15GwnPA4AxYk+CH5SpeZv87bxsLGEOA==}
     engines: {node: '>=12.20.0'}
 
   '@swaggerexpert/json-pointer@2.10.2':
@@ -2338,8 +2345,8 @@ packages:
   '@types/ms@2.1.0':
     resolution: {integrity: sha512-GsCCIZDE/p3i96vtEqx+7dBUGXrc7zeSK3wwPHIaRThS+9OhWIXRqzs4d6k1SVU8g91DrNRWxWUGhp5KXQb2VA==}
 
-  '@types/node@22.20.5':
-    resolution: {integrity: sha512-U2+DNr+wSjpsTS/wZGYHq7GcwfuSmKiKvoPvK22zwTlRhU91yOniN4qRR5KhIjvif7ysw/dz/hKmfDH0Ris4aA==}
+  '@types/node@22.20.7':
+    resolution: {integrity: sha512-F/Mcc4pD3YwXQCG50hb8BjB5RmrOere6hge7n2XHf0V8tpkZOVEjwYv9Ql7n0MpMn8Bv7+q12P9w6UHsBm0Sfw==}
 
   '@types/pako@2.0.4':
     resolution: {integrity: sha512-VWDCbrLeVXJM9fihYodcLiIv0ku+AlOa/TQ1SvYOaBuyrSKgEcro95LJyIsJ4vSo6BXIxOKxiJAat04CmST9Fw==}
@@ -2390,11 +2397,11 @@ packages:
       eslint: ^8.57.0 || ^9.0.0 || ^10.0.0
       typescript: '>=4.8.4 <6.1.0'
 
-  '@typescript-eslint/eslint-plugin@8.73.0':
-    resolution: {integrity: sha512-UkygMFer53Yzn29MCYFTHf34hGXf5KJhiDWfIm1tXtXRrym1CS6l5H9Y3yCtPWChpC0/f93H88gdj8tN0dd4kw==}
+  '@typescript-eslint/eslint-plugin@8.74.0':
+    resolution: {integrity: sha512-z3KXk1+Vm+d82ZRplOoC89ho4Rf1da5ju6sx8//92GnN532U62DGPjECXkkVqtYzIv0zoJlpO39SX2Z9tk6LVw==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
     peerDependencies:
-      '@typescript-eslint/parser': ^8.73.0
+      '@typescript-eslint/parser': ^8.74.0
       eslint: ^8.57.0 || ^9.0.0 || ^10.0.0
       typescript: '>=4.8.4 <6.1.0'
 
@@ -2405,8 +2412,8 @@ packages:
       eslint: ^8.57.0 || ^9.0.0 || ^10.0.0
       typescript: '>=4.8.4 <6.1.0'
 
-  '@typescript-eslint/parser@8.73.0':
-    resolution: {integrity: sha512-AuL45bVcmssHfZ3Di3cs9Q0l4gBm4ZFVrJOQEE7VpqW+PVgQaEwSwazz4TVIiFabXkk6U51EprYDwqw+HR8ePw==}
+  '@typescript-eslint/parser@8.74.0':
+    resolution: {integrity: sha512-ecr8AYdig7avVkxaHdQvxHnIJ/mOyliO4Gv/uWF8q69vBew/z3sexqBwHUZX5Vql+Ns0w4sH6gBLkICGbOvJkA==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
     peerDependencies:
       eslint: ^8.57.0 || ^9.0.0 || ^10.0.0
@@ -2418,8 +2425,8 @@ packages:
     peerDependencies:
       typescript: '>=4.8.4 <6.1.0'
 
-  '@typescript-eslint/project-service@8.73.0':
-    resolution: {integrity: sha512-/pEf8Rc4Mjk+qJnY0uO1+Gadeal8uv50xpuic+srG2vIVatA0XxvWMUeMtFvs6OCHqftiQ7/+qH4aehG5stzIA==}
+  '@typescript-eslint/project-service@8.74.0':
+    resolution: {integrity: sha512-z/mymuE+JlEeSFIv3Mo70EvgG1Zz74Hl0IDfExfXutARAP834bt+MppTD7mVAwmZO0GdxdOAi0jbTam749eH6g==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
     peerDependencies:
       typescript: '>=4.8.4 <6.1.0'
@@ -2428,8 +2435,8 @@ packages:
     resolution: {integrity: sha512-L2bdIeoQS8FlKAvONAr20w6OcLXeB+qiDKbAooS9A0Ben+iSIkBef0FxqwKWYqt5sa0i4KJtxVyVmhMylKzF5w==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
 
-  '@typescript-eslint/scope-manager@8.73.0':
-    resolution: {integrity: sha512-/TjD738Iq2rzj5z0ixVOi+TsvgjAzZPLPaH1yWdDBytR/HTR5gMpyYWZeCe5WTQZLwk3ho8AV7U3muoQCRtXBQ==}
+  '@typescript-eslint/scope-manager@8.74.0':
+    resolution: {integrity: sha512-kpOdpu4CpWN5U38ox3f727DwWRBtUAVhyUJtqTBYe5gf2wYoxac7PgKP14txrxN7ICVtcjlLdzjqfRgpSnDKvQ==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
 
   '@typescript-eslint/tsconfig-utils@8.61.1':
@@ -2438,8 +2445,8 @@ packages:
     peerDependencies:
       typescript: '>=4.8.4 <6.1.0'
 
-  '@typescript-eslint/tsconfig-utils@8.73.0':
-    resolution: {integrity: sha512-lmtCFOfYaJfpqZywGuXi4FpNtE+NQ+YLe3T0K9rtEDcW8ZuGWvfI++pj8r05sYMI8vWT2CYK4rWyedmD6Rp4og==}
+  '@typescript-eslint/tsconfig-utils@8.74.0':
+    resolution: {integrity: sha512-p07wAuaS6BjCYgOSXKJi4YhvTnAf7fiG37e9THcpnYaQEt2QiTTYZWKwUFNgeRiywiMudazhzgddAirZ0GgHtQ==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
     peerDependencies:
       typescript: '>=4.8.4 <6.1.0'
@@ -2451,8 +2458,8 @@ packages:
       eslint: ^8.57.0 || ^9.0.0 || ^10.0.0
       typescript: '>=4.8.4 <6.1.0'
 
-  '@typescript-eslint/type-utils@8.73.0':
-    resolution: {integrity: sha512-MOC9i4xy1F7KcDde7Ip8jf1SrRiALb2Km4UWxGNjUE2YlhjIEo1ayE27GHIwIQyfWuHTmEonQT14uyurlyC6aA==}
+  '@typescript-eslint/type-utils@8.74.0':
+    resolution: {integrity: sha512-CV3Y3la8l3F9ANfxcfpgSSiQgJTe4IeLEoZV4O/gcW86Ugp8X6SKiQ0vm+QegXaRIbbDMokZZSF3A1CgiU/kPw==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
     peerDependencies:
       eslint: ^8.57.0 || ^9.0.0 || ^10.0.0
@@ -2462,8 +2469,8 @@ packages:
     resolution: {integrity: sha512-G+CRlPqLv7Bz1IZVs03x5K59F1veqL0EJUROAdGhKsEq8qOiRiZbI+HUojPq5l0fEGOKModD9br6lObhB8zkoA==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
 
-  '@typescript-eslint/types@8.73.0':
-    resolution: {integrity: sha512-O/1ytYzflF16QDKXx4/qOXg1IuZp+n7hr9t+S0nv7N/2Tl8rJiNCshztV1gcSUvHbPtoX3+zmNbtSAyVbzxVfw==}
+  '@typescript-eslint/types@8.74.0':
+    resolution: {integrity: sha512-MpnMrJCVNpP1iVL8NiHkQZgQqIMBH5ewDGUPBh1pqQXwFtMFjsl1M03QcYPXmv6stCKEiF0PN7CGbU1ZbXFzEA==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
 
   '@typescript-eslint/typescript-estree@8.61.1':
@@ -2472,8 +2479,8 @@ packages:
     peerDependencies:
       typescript: '>=4.8.4 <6.1.0'
 
-  '@typescript-eslint/typescript-estree@8.73.0':
-    resolution: {integrity: sha512-InjlBkSdWceIwIBWSwS3ENUp+i0O02PGX3Zv2wnihWJC1WDVGvG7mTHuf8b57uAaITj94d6tRPDH+sUEtXdRQQ==}
+  '@typescript-eslint/typescript-estree@8.74.0':
+    resolution: {integrity: sha512-wL348k6l92DNG+kPP5rVpKwNBoz7a3xRZy3TPKc1uymQttd7u7gcMv3eENmcuh4CjC4mO3FTM0DYstFXMyDLuw==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
     peerDependencies:
       '@typescript/native': npm:typescript@>=7.1.0-dev.20261009.1 || >=7.1.0-beta <7.1.0-dev
@@ -2489,8 +2496,8 @@ packages:
       eslint: ^8.57.0 || ^9.0.0 || ^10.0.0
       typescript: '>=4.8.4 <6.1.0'
 
-  '@typescript-eslint/utils@8.73.0':
-    resolution: {integrity: sha512-j2SVJJvVkXdUL0WcEzo4vEH1mO1vIi8KlVukcYA2MgMZvYN2LlZR4PmsW+GTSxSW24j6Q/EP7+MOifLtg5hmsA==}
+  '@typescript-eslint/utils@8.74.0':
+    resolution: {integrity: sha512-IpWXPxXXomzxyTcvjhZJexgdvtTR1TooLAPpuxzaGqQ8BHll1lf4Ysp/BTE/l0U5TJ+x1j7B4bEM8pLRrvY+XA==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
     peerDependencies:
       eslint: ^8.57.0 || ^9.0.0 || ^10.0.0
@@ -2500,8 +2507,8 @@ packages:
     resolution: {integrity: sha512-6fJ9MHWtK14C1DSkiMlHUSOmrVebL7150xZJBlJiL62jjhIA4JmOq6flwBgDxIdBKKdoiZRel+dfPD5MLfny3w==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
 
-  '@typescript-eslint/visitor-keys@8.73.0':
-    resolution: {integrity: sha512-k4lsFVpRZICbltkIEEH4hZRkwXkqDF1GHBpClKQOHQY+RkoZAAuyc1ci3I6p+CB6v3U4jaHIUshc4RzzQXZWLg==}
+  '@typescript-eslint/visitor-keys@8.74.0':
+    resolution: {integrity: sha512-XSZmOtMUbWCBIM+2BK134FyMFxmll1mW2mPLk/PSwYQYzGIPMgJAqL929U4qXVizLv7Xq5b7r41/o7Ombuwk0g==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
 
   '@ungap/structured-clone@1.3.1':
@@ -2627,8 +2634,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@upstash/redis@1.41.0':
-    resolution: {integrity: sha512-TIu9C1B0ToXQLXt2M1LQuGZ6nkMjOZPIdJyU0GGWKZToa/MvJF8x2IRDOPMIAw2BLGXGhi1aZr5AnhlXu4YLXg==}
+  '@upstash/redis@1.41.1':
+    resolution: {integrity: sha512-HT5ixMRbylOM058GETYbh1DKV0Q5qL5bRf7YpOzpp3VR2YZNoYqsWznPvFWNFQEBTPcGANWoCDvA1+M2f6ub4w==}
 
   '@vercel/analytics@2.0.1':
     resolution: {integrity: sha512-MTQG6V9qQrt1tsDeF+2Uoo5aPjqbVPys1xvnIftXSJYG2SrwXRHnqEvVoYID7BTruDz4lCd2Z7rM1BdkUehk2g==}
@@ -2659,8 +2666,8 @@ packages:
       vue-router:
         optional: true
 
-  '@vercel/speed-insights@2.1.0':
-    resolution: {integrity: sha512-tkDiIEjjmlwPpTFnOK14hBhsRLMo5yoCeK2Er3AHWlL7WTzHgFSyItps3TOW0HukErUlYlaUeHiVLCyfiE4WAA==}
+  '@vercel/speed-insights@2.1.1':
+    resolution: {integrity: sha512-gaaFVQ4Rv5IfuGU5qpvN1h+A+XvezAJZOMHAziapyWqLPzq3dmS+hUNeuAJcD55zUYAfrJIMTbSh39+xElp0+Q==}
     peerDependencies:
       '@sveltejs/kit': ^1 || ^2 || ^3 || ^3.0.0-next.0
       next: '>= 13'
@@ -2668,7 +2675,7 @@ packages:
       react: ^18 || ^19 || ^19.0.0-rc
       svelte: '>= 4'
       vue: ^3
-      vue-router: ^4
+      vue-router: ^4 || ^5
     peerDependenciesMeta:
       '@sveltejs/kit':
         optional: true
@@ -2837,8 +2844,8 @@ packages:
     resolution: {integrity: sha512-KMReFUr0B4t+D+OBkjR3KYqvocp2XaSzO55UcB6mgQMd3KbcE+mWTyvVV7D/zsdEbNnV6acZUutkiHQXvTr1Rw==}
     engines: {node: '>= 8'}
 
-  apg-lite@1.0.7:
-    resolution: {integrity: sha512-wehJttEme63zE8FsrFThE8Ozmx2u8brywefDNb9oVPUQJupDNBFOOyhbpQSI2P+k/yqKhdgx2DErLfy4Pswycg==}
+  apg-lite@1.0.8:
+    resolution: {integrity: sha512-+yzTudFvneJ08XaDvRN/zj58tKETcZFk+a/R9S3Z+r1S9JUmK5splMtskjWO1dQs0slAu1WKA2wPus5zs91x1A==}
 
   arg@5.0.2:
     resolution: {integrity: sha512-PYjyFOLKQ9y57JvQ6QLo8dAgNqswh8M1RMJYdQduT6xbWSgK36P/Z/v+p888pM69jMMfS8Xd8F6I1kQ/I9HUGg==}
@@ -2915,8 +2922,8 @@ packages:
   autolinker@3.16.2:
     resolution: {integrity: sha512-JiYl7j2Z19F9NdTmirENSUUIIL/9MytEWtmzhfmsKPCp9E+G35Y0UNCMoM9tFigxT59qSc8Ml2dlZXOCVTYwuA==}
 
-  autoprefixer@10.7.0:
-    resolution: {integrity: sha512-M4rWhYFPp8YSAfqLDT/wRN9trfe/Z/aZLPxrLQJUQRTPrChss2T+hmgaV5770J52bLuGOMzt6Hjl8tEb6YWv5Q==}
+  autoprefixer@10.7.1:
+    resolution: {integrity: sha512-31gytPEDUG/d6BMWYKP32EyyLmA0fxcR1sRuLsaOXrxq4qNVFcRLx9SUuWRqqoNzpynlxcyDHvCuOMjnWNJ9mQ==}
     engines: {node: ^10 || ^12 || >=14}
     hasBin: true
     peerDependencies:
@@ -2987,8 +2994,8 @@ packages:
     resolution: {integrity: sha512-YovQ3rzhaLMIrDjNDMkNS01tea93qhEhG5xy8f6+R0l+dw3Ki+5sCoIoI942iuLZTHWogWktgwVDhU09iNEimQ==}
     engines: {node: 20 || >=22}
 
-  brace-expansion@5.0.13:
-    resolution: {integrity: sha512-Vh3dmFbc4wZeox7M9I/0L9GfFd83Su4+yCck/OF9Gi/P/dAHn0RT7X4K9R7gMNMhDck3DvhR6QXsnQdjjgwNvQ==}
+  brace-expansion@5.1.0:
+    resolution: {integrity: sha512-aa11Dv491GKnYqxaul3aRJ0szew7yMJMfZPnqD44NjGrZXoj62l41OEDDpdpC4eE2P88vBFfLuSyRhpG91NUvg==}
     engines: {node: 20 || >=22}
 
   braces@3.0.3:
@@ -3029,8 +3036,8 @@ packages:
   caniuse-lite@1.0.30001810:
     resolution: {integrity: sha512-TITQPUkaz+aVk5GL6NhOdwk1aEaNTSDPsGFWrTuhKGtjTF70jL/Oht2W4c6rXUe5fu7Ie19VIahAXHIIiWWNeg==}
 
-  caniuse-lite@1.0.30001826:
-    resolution: {integrity: sha512-wTB+9tIbLro/BCXwLuNV1meHE4L9dS6dArMDwgYfNBPMYScqClHyGunhkCSDtHhe/69Xl0sHlKgBVZ+fNsYtWA==}
+  caniuse-lite@1.0.30001828:
+    resolution: {integrity: sha512-7MWeT+3DlrpuDybTWHl4Zb1Z80Z1fLLnOXuBjDXebzDVcqnEWUlV8JcbASg8B8BhcW8QT2UiR1KAtzYFIZHZYA==}
 
   canvas-confetti@1.9.4:
     resolution: {integrity: sha512-yxQbJkAVrFXWNbTUjPqjF7G+g6pDotOUHGbkZq2NELZUMDpiJ85rIEazVb8GTaAptNW2miJAXbs1BtioA251Pw==}
@@ -3312,8 +3319,8 @@ packages:
   dom-helpers@5.2.1:
     resolution: {integrity: sha512-nRCa7CK3VTrM2NmGkIy4cbK7IZlgBE/PYMn55rrXefr5xXDP0LdtfPnblFDoVdcAfslJ7or6iqAUnx0CCGIWQA==}
 
-  dompurify@3.4.18:
-    resolution: {integrity: sha512-ofe3wI/uNm68HInABYFJYqQxRw1EaKAjNdrFVKqjUY+UZurvNd2L/HuQe097s/4RivWiZyP6tT7aoT8atjfhwg==}
+  dompurify@3.5.0:
+    resolution: {integrity: sha512-LYC0ZkE8P1V42JsRYTwMdme/2ET8SpOc5AA2eOFjP/IadvRd2fwiT4TVz5vkfy0XUx12aS2UaRkTnfVPNOv9vw==}
 
   dotenv@17.4.2:
     resolution: {integrity: sha512-nI4U3TottKAcAD9LLud4Cb7b2QztQMUEfHbvhTH09bqXTxnSie8WnjPALV/WMCrJZ6UV/qHJ6L03OqO3LcdYZw==}
@@ -3575,8 +3582,8 @@ packages:
     resolution: {integrity: sha512-7MptL8U0cqcFdzIzwOTHoilX9x5BrNqye7Z/LuC7kCMRio1EMSyqRK3BEAUD7sXRq4iT4AzTVuZdhgQ2TCvYLg==}
     engines: {node: '>=8.6.0'}
 
-  fast-json-patch@3.1.1:
-    resolution: {integrity: sha512-vf6IHUX2SBcA+5/+4883dsIjpBTqmfBjmYiWK1savxQmFk4JfBMLa7ynTYOs1Rolp/T1betJxHiGD3g1Mn8lUQ==}
+  fast-json-patch@3.1.2:
+    resolution: {integrity: sha512-Dhr5mVii8hIvjkp0Xdrun9B3GlXe3j+L4Ymv8J0h3Di996xoBi8qSDQ/sqSNKZd1NEqx55ZfcseG1MphW7MkHg==}
 
   fast-json-stable-stringify@2.1.0:
     resolution: {integrity: sha512-lhd/wF+Lk98HZoTCtlVraHtfh5XYijIjalXck7saUtuanSDyLMxnHhSXEDJqHxD7msR8D0uCmqlkwjCV8xvwHw==}
@@ -3727,8 +3734,8 @@ packages:
   glob-to-regexp@0.4.1:
     resolution: {integrity: sha512-lkX1HJXwyMcprw/5YUZc2s7DrpAiHB21/V+E1rHUrVNokkvB6bqMzT0VfV6/86ZNabt1k14YOIaT7nDvOX3Iiw==}
 
-  glob@14.0.3:
-    resolution: {integrity: sha512-A1vjIwC3qpdCso45Iw127gnp7sPhqgY8lUQhDrArIs+GbmfaaVPFuoyy7WyLT9EPZCRZ7j7aLdwUhQmHWesEow==}
+  glob@14.0.6:
+    resolution: {integrity: sha512-OwXjVP2svY5EyLY75Vek96C8qK43gqrt4xsZ+qSILdnaEiJPXkd62mcfUSNx/TQErQRdu5uM5kF67sfONragKw==}
     engines: {node: 18 || 20 || >=22}
 
   globals@14.0.0:
@@ -3838,8 +3845,8 @@ packages:
     resolution: {integrity: sha512-1dhVQZXhcHje7798IVM+xoo/1ZdVfzOMIc8/rgVSijRK38EDqOJoGula9N/8ZI5RD8QTxNQtK/Gozpr+qUqRRA==}
     engines: {node: '>=20.0.0'}
 
-  icu-minify@4.15.2:
-    resolution: {integrity: sha512-IsgBR7/1RBkYWUqP2wS+vE9BBBfH4HjNjDbSPF3uK2Jjlzlsd7R+loUhjEEUySU6tjGmUIuft7w3qp7PI0KkXA==}
+  icu-minify@4.15.3:
+    resolution: {integrity: sha512-sDQdvX7BG43XOCO+TyR7lGQYyvhltSWpQBXcKwipu7bRF/afr22S5pzjtcwPsSxFQl34tQzy1jEp8DcqPc4Qhg==}
 
   idb-keyval@6.3.0:
     resolution: {integrity: sha512-um+2dgAWmYsu615EXpWVwSmapJhON0G43t3Ka/EVaohzPQXSMqKEqeDK/oIW3Ow+BXaF2PvSc+oBTFp793A5Ow==}
@@ -3854,8 +3861,8 @@ packages:
     resolution: {integrity: sha512-hsBTNUqQTDwkWtcdYI2i06Y/nUBEsNEDJKjWdigLvegy8kDuJAS8uRlpkkcQpyEXL0Z/pjDy5HBmMjRCJ2gq+g==}
     engines: {node: '>= 4'}
 
-  ignore@7.0.16:
-    resolution: {integrity: sha512-52N+Y4HRMOJmbLmr+DqO4iSRyyB7N52gm7PWCT6h0p978+oKbqHCB7gIJIwZvBUsjlSdWbrBFqUSmIFNZMpn0A==}
+  ignore@7.0.17:
+    resolution: {integrity: sha512-0c3zcBRlWmcKhcIQWckzkYncJRv5HHB8O32wO/FcWL8DDXWDJgiEF6SX9ThbTv5h/eZ+xJK+VvDjjQ+cQJhp3Q==}
     engines: {node: '>= 4'}
 
   immutable@4.3.9:
@@ -3891,8 +3898,8 @@ packages:
     resolution: {integrity: sha512-5Hh7Y1wQbvY5ooGgPbDaL5iYLAPzMTUrjMulskHLH6wnv/A+1q5rgEaiuqEjB+oxGXIVZs1FF+R/KPN3ZSQYYg==}
     engines: {node: '>=12'}
 
-  intl-messageformat@12.2.0:
-    resolution: {integrity: sha512-zFzW80iYSSJm4V185g3ItJQ96lBZ2RDO8O8qmRiPAAVKYXJeHfDQN2ITdtLlV+CjSi9Lo7zVW9xGt9CPCx7J6A==}
+  intl-messageformat@12.2.1:
+    resolution: {integrity: sha512-GvlBHj5Blu0ro39QT/QEbX3I23GAYvDh9/B+l33NnXjmYe/UoqFgZjNZoqPa6QdWwAliP/i27y5JeKjFkqlbRA==}
 
   invariant@2.2.4:
     resolution: {integrity: sha512-phJfQVBuaJM5raOpJjSfkiD6BpbCE4Ns//LaXl6wGYtUBY83nWS6Rf9tXm2e8VaK60JEjYldbPif/A2B1C2gNA==}
@@ -4182,8 +4189,8 @@ packages:
   lines-and-columns@1.2.4:
     resolution: {integrity: sha512-7ylylesZQ/PV29jhEDl3Ufjo6ZX7gCqJr5F7PKrqc93v7fzSymt1BpwEU8nAUXs8qzzvqhbjhK5QZg6Mt/HkBg==}
 
-  lint-staged@17.6.1:
-    resolution: {integrity: sha512-3MXgVN7BERDR/6CXZs2fDHGc+r0+hlvGAa9wqMlVbIS6RVRuaPOnb5SnN6wMXulwfEy9DXVkMVUN/8cUlpPDnw==}
+  lint-staged@17.6.2:
+    resolution: {integrity: sha512-c/JaXaXmleubmKUwwp4OAcq55RV9Z3HTUNdqdqPh2srtmP9Of3bcR6o00GoWDUye+9JhMuoYkhYqAVPIOZKcsw==}
     engines: {node: '>=22.22.1'}
     hasBin: true
 
@@ -4460,8 +4467,8 @@ packages:
   next-intl-swc-plugin-extractor@4.15.1:
     resolution: {integrity: sha512-n+CrfyQ3obIpZoaHtlHvtTLg6EuFcmSC3c71Yv0Kh4/5zenBJ8WeYP/xAnsiwQjZcaK9zie0SHwWeIG+5OJaBw==}
 
-  next-intl@4.15.3:
-    resolution: {integrity: sha512-kvD3eTPydChHX0VN98NuCfyMs4Vq2/Fw/mJimX19jP3Z8uo0XxRvY/kecewMCvNWDRePNt4zz1kPus4d6Tv1KA==}
+  next-intl@4.16.2:
+    resolution: {integrity: sha512-UEvQdkU9TV/hIbJy9DPnZ66g7nhyQhRtO3om99KuB66e0X1i3ijEwLo2w1eR4bLmQLL29Coa28ZSJbpN+NlHZA==}
     peerDependencies:
       '@types/react': ^18
       next: ^12.0.0 || ^13.0.0 || ^14.0.0 || ^15.0.0 || ^16.0.0
@@ -4720,6 +4727,10 @@ packages:
 
   postcss@8.5.33:
     resolution: {integrity: sha512-RVHEU9/Pp1Fnjr/MpAJsZoADukCKhfIi15OunEYiGktIkYLkPVvC1sioWolGDS7XByMTx9m/IGbro0Js13zhnQ==}
+    engines: {node: ^10 || ^12 || >=14}
+
+  postcss@8.5.34:
+    resolution: {integrity: sha512-P1Qzj0XXZjMda74C7qiVnBG90UKNbyNUAOeQRBW8X63RsIMV57gevRqjnkELdwtZ/S2/uQFksJhmwuN8xShLPw==}
     engines: {node: ^10 || ^12 || >=14}
 
   preact-render-to-string@5.2.6:
@@ -5295,8 +5306,8 @@ packages:
     resolution: {integrity: sha512-EDpBphskzOCzczUrucX3/FVb7k5gch1GSzB+MTBcdGY3Zew2XKs0ryPPw1J2l1hioojwwKUZXtEg31axbnQvpQ==}
     engines: {node: '>=22'}
 
-  swagger-ui-react@5.35.1:
-    resolution: {integrity: sha512-9YvQTF/sRBmJ7NxBffCzEBDWNvqepSBT2LT6d/yaa2DaHIAP4AKVARrgi+9OFDOm8lo9tS8bFngf/UfDm2gaZg==}
+  swagger-ui-react@5.36.0:
+    resolution: {integrity: sha512-JNfF4cShc8m7z6SMGjlgGN3vKQGBsx8ly6l79KugDdVdd60X96rWEZFsv1By9BA4IOMMkGwb0gHi8Ox2pRgTTQ==}
     peerDependencies:
       react: '>=16.8.0 <20'
       react-dom: '>=16.8.0 <20'
@@ -5396,6 +5407,10 @@ packages:
 
   tinyexec@1.3.1:
     resolution: {integrity: sha512-GCvB3aoys96IuDFBMcTB46JOR6mdMtAToqwiW8JlWhsoh1mhHi/xn9ss/Dg7N555GiJyEt2qzoG/NHCwM6h1EA==}
+    engines: {node: '>=18'}
+
+  tinyexec@1.4.0:
+    resolution: {integrity: sha512-PV6lIcJQh57aFeJDwx16JNHmgFRh5xguzallrDW1qe8nAghYgr5MKz2K5k7wEyV/ygZhdnIAP8+HZSarHPBCsg==}
     engines: {node: '>=18'}
 
   tinyglobby@0.2.17:
@@ -6596,11 +6611,13 @@ snapshots:
       '@babel/types': 7.29.15
       esutils: 2.0.3
 
-  '@babel/runtime-corejs3@7.29.15':
+  '@babel/runtime-corejs3@7.29.16':
     dependencies:
       core-js-pure: 3.51.0
 
   '@babel/runtime@7.29.15': {}
+
+  '@babel/runtime@7.29.16': {}
 
   '@babel/runtime@7.29.7': {}
 
@@ -6662,21 +6679,21 @@ snapshots:
 
   '@csstools/css-tokenizer@4.0.0': {}
 
-  '@ducanh2912/next-pwa@10.2.9(@types/babel__core@7.20.5)(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.5)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(webpack@5.107.2(postcss@8.5.33))':
+  '@ducanh2912/next-pwa@10.2.9(@types/babel__core@7.20.5)(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.7)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(webpack@5.107.2(postcss@8.5.34))':
     dependencies:
       fast-glob: 3.3.2
-      next: 16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.5)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      next: 16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.7)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       semver: 7.6.3
-      webpack: 5.107.2(postcss@8.5.33)
+      webpack: 5.107.2(postcss@8.5.34)
       workbox-build: 7.1.1(@types/babel__core@7.20.5)
       workbox-core: 7.1.0
-      workbox-webpack-plugin: 7.1.0(@types/babel__core@7.20.5)(webpack@5.107.2(postcss@8.5.33))
+      workbox-webpack-plugin: 7.1.0(@types/babel__core@7.20.5)(webpack@5.107.2(postcss@8.5.34))
       workbox-window: 7.1.0
     transitivePeerDependencies:
       - '@types/babel__core'
       - supports-color
 
-  '@electric-sql/pglite@0.5.17': {}
+  '@electric-sql/pglite@0.6.1': {}
 
   '@eloqnt/config@0.1.2': {}
 
@@ -6825,7 +6842,7 @@ snapshots:
 
   '@eslint-community/regexpp@4.12.2': {}
 
-  '@eslint-community/regexpp@4.12.3': {}
+  '@eslint-community/regexpp@4.12.4': {}
 
   '@eslint/config-array@0.21.2':
     dependencies:
@@ -6869,6 +6886,8 @@ snapshots:
   '@exodus/bytes@1.15.1': {}
 
   '@formatjs/fast-memoize@3.1.7': {}
+
+  '@formatjs/fast-memoize@3.1.8': {}
 
   '@formatjs/icu-messageformat-parser@3.5.23':
     dependencies:
@@ -7358,18 +7377,18 @@ snapshots:
       '@sentry/replay': 10.78.0
       '@sentry/replay-canvas': 10.78.0
 
-  '@sentry/bundler-plugins@10.78.0(rollup@4.62.2)(webpack@5.107.2(postcss@8.5.33))':
+  '@sentry/bundler-plugins@10.78.0(rollup@4.62.2)(webpack@5.107.2(postcss@8.5.34))':
     dependencies:
       '@babel/core': 7.29.7
       '@sentry/cli': 2.58.6
       '@sentry/core': 10.78.0
       dotenv: 17.4.2
       find-up: 5.0.0
-      glob: 14.0.3
+      glob: 14.0.6
       magic-string: 0.30.21
     optionalDependencies:
       rollup: 4.62.2
-      webpack: 5.107.2(postcss@8.5.33)
+      webpack: 5.107.2(postcss@8.5.34)
     transitivePeerDependencies:
       - encoding
       - supports-color
@@ -7428,12 +7447,12 @@ snapshots:
     dependencies:
       '@sentry/core': 10.78.0
 
-  '@sentry/nextjs@10.78.0(@opentelemetry/core@2.12.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.12.0(@opentelemetry/api@1.9.1))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.5)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(webpack@5.107.2(postcss@8.5.33))':
+  '@sentry/nextjs@10.78.0(@opentelemetry/core@2.12.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.12.0(@opentelemetry/api@1.9.1))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.7)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(webpack@5.107.2(postcss@8.5.34))':
     dependencies:
       '@opentelemetry/api': 1.9.1
       '@rollup/plugin-commonjs': 28.0.1(rollup@4.62.2)
       '@sentry/browser-utils': 10.78.0
-      '@sentry/bundler-plugins': 10.78.0(rollup@4.62.2)(webpack@5.107.2(postcss@8.5.33))
+      '@sentry/bundler-plugins': 10.78.0(rollup@4.62.2)(webpack@5.107.2(postcss@8.5.34))
       '@sentry/conventions': 0.16.0
       '@sentry/core': 10.78.0
       '@sentry/node': 10.78.0(@opentelemetry/core@2.12.0(@opentelemetry/api@1.9.1))
@@ -7441,8 +7460,8 @@ snapshots:
       '@sentry/react': 10.78.0(react@18.3.1)
       '@sentry/server-utils': 10.78.0
       '@sentry/vercel-edge': 10.78.0
-      '@sentry/webpack-plugin': 5.4.1(rollup@4.62.2)(webpack@5.107.2(postcss@8.5.33))
-      next: 16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.5)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@sentry/webpack-plugin': 5.4.1(rollup@4.62.2)(webpack@5.107.2(postcss@8.5.34))
+      next: 16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.7)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       rollup: 4.62.2
       stacktrace-parser: 0.1.11
     transitivePeerDependencies:
@@ -7517,10 +7536,10 @@ snapshots:
       '@opentelemetry/api': 1.9.1
       '@sentry/core': 10.78.0
 
-  '@sentry/webpack-plugin@5.4.1(rollup@4.62.2)(webpack@5.107.2(postcss@8.5.33))':
+  '@sentry/webpack-plugin@5.4.1(rollup@4.62.2)(webpack@5.107.2(postcss@8.5.34))':
     dependencies:
-      '@sentry/bundler-plugins': 10.78.0(rollup@4.62.2)(webpack@5.107.2(postcss@8.5.33))
-      webpack: 5.107.2(postcss@8.5.33)
+      '@sentry/bundler-plugins': 10.78.0(rollup@4.62.2)(webpack@5.107.2(postcss@8.5.34))
+      webpack: 5.107.2(postcss@8.5.34)
     transitivePeerDependencies:
       - encoding
       - rollup
@@ -7576,20 +7595,20 @@ snapshots:
       magic-string: 0.25.9
       string.prototype.matchall: 4.0.12
 
-  '@swagger-api/apidom-ast@1.14.0':
+  '@swagger-api/apidom-ast@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-error': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-error': 1.15.0
       '@types/ramda': 0.30.2
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
       unraw: 3.0.0
 
-  '@swagger-api/apidom-core@1.14.0':
+  '@swagger-api/apidom-core@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-ast': 1.14.0
-      '@swagger-api/apidom-error': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-ast': 1.15.0
+      '@swagger-api/apidom-error': 1.15.0
       '@types/ramda': 0.30.2
       minim: 0.23.8
       ramda: 0.30.1
@@ -7597,314 +7616,314 @@ snapshots:
       short-unique-id: 5.3.2
       ts-mixer: 6.0.4
 
-  '@swagger-api/apidom-error@1.14.0':
+  '@swagger-api/apidom-error@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
+      '@babel/runtime-corejs3': 7.29.16
 
-  '@swagger-api/apidom-json-pointer@1.14.0':
+  '@swagger-api/apidom-json-pointer@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-core': 1.14.0
-      '@swagger-api/apidom-error': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-core': 1.15.0
+      '@swagger-api/apidom-error': 1.15.0
       '@swaggerexpert/json-pointer': 2.10.2
 
-  '@swagger-api/apidom-ns-a2a-1@1.14.0':
+  '@swagger-api/apidom-ns-a2a-1@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-core': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-core': 1.15.0
       '@types/ramda': 0.30.2
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
       ts-mixer: 6.0.4
     optional: true
 
-  '@swagger-api/apidom-ns-api-design-systems@1.14.0':
+  '@swagger-api/apidom-ns-api-design-systems@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-core': 1.14.0
-      '@swagger-api/apidom-error': 1.14.0
-      '@swagger-api/apidom-ns-openapi-3-1': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-core': 1.15.0
+      '@swagger-api/apidom-error': 1.15.0
+      '@swagger-api/apidom-ns-openapi-3-1': 1.15.0
       '@types/ramda': 0.30.2
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
       ts-mixer: 6.0.4
     optional: true
 
-  '@swagger-api/apidom-ns-arazzo-1@1.14.0':
+  '@swagger-api/apidom-ns-arazzo-1@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-core': 1.14.0
-      '@swagger-api/apidom-ns-json-schema-2020-12': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-core': 1.15.0
+      '@swagger-api/apidom-ns-json-schema-2020-12': 1.15.0
       '@types/ramda': 0.30.2
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
       ts-mixer: 6.0.4
     optional: true
 
-  '@swagger-api/apidom-ns-asyncapi-2@1.14.0':
+  '@swagger-api/apidom-ns-asyncapi-2@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-core': 1.14.0
-      '@swagger-api/apidom-ns-json-schema-draft-7': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-core': 1.15.0
+      '@swagger-api/apidom-ns-json-schema-draft-7': 1.15.0
       '@types/ramda': 0.30.2
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
       ts-mixer: 6.0.4
     optional: true
 
-  '@swagger-api/apidom-ns-asyncapi-3@1.14.0':
+  '@swagger-api/apidom-ns-asyncapi-3@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-core': 1.14.0
-      '@swagger-api/apidom-ns-asyncapi-2': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-core': 1.15.0
+      '@swagger-api/apidom-ns-asyncapi-2': 1.15.0
       '@types/ramda': 0.30.2
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
       ts-mixer: 6.0.4
     optional: true
 
-  '@swagger-api/apidom-ns-json-schema-2019-09@1.14.0':
+  '@swagger-api/apidom-ns-json-schema-2019-09@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-core': 1.14.0
-      '@swagger-api/apidom-error': 1.14.0
-      '@swagger-api/apidom-ns-json-schema-draft-7': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-core': 1.15.0
+      '@swagger-api/apidom-error': 1.15.0
+      '@swagger-api/apidom-ns-json-schema-draft-7': 1.15.0
       '@types/ramda': 0.30.2
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
       ts-mixer: 6.0.4
 
-  '@swagger-api/apidom-ns-json-schema-2020-12@1.14.0':
+  '@swagger-api/apidom-ns-json-schema-2020-12@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-core': 1.14.0
-      '@swagger-api/apidom-error': 1.14.0
-      '@swagger-api/apidom-ns-json-schema-2019-09': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-core': 1.15.0
+      '@swagger-api/apidom-error': 1.15.0
+      '@swagger-api/apidom-ns-json-schema-2019-09': 1.15.0
       '@types/ramda': 0.30.2
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
       ts-mixer: 6.0.4
 
-  '@swagger-api/apidom-ns-json-schema-draft-4@1.14.0':
+  '@swagger-api/apidom-ns-json-schema-draft-4@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-ast': 1.14.0
-      '@swagger-api/apidom-core': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-ast': 1.15.0
+      '@swagger-api/apidom-core': 1.15.0
       '@types/ramda': 0.30.2
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
       ts-mixer: 6.0.4
 
-  '@swagger-api/apidom-ns-json-schema-draft-6@1.14.0':
+  '@swagger-api/apidom-ns-json-schema-draft-6@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-core': 1.14.0
-      '@swagger-api/apidom-error': 1.14.0
-      '@swagger-api/apidom-ns-json-schema-draft-4': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-core': 1.15.0
+      '@swagger-api/apidom-error': 1.15.0
+      '@swagger-api/apidom-ns-json-schema-draft-4': 1.15.0
       '@types/ramda': 0.30.2
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
       ts-mixer: 6.0.4
 
-  '@swagger-api/apidom-ns-json-schema-draft-7@1.14.0':
+  '@swagger-api/apidom-ns-json-schema-draft-7@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-core': 1.14.0
-      '@swagger-api/apidom-error': 1.14.0
-      '@swagger-api/apidom-ns-json-schema-draft-6': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-core': 1.15.0
+      '@swagger-api/apidom-error': 1.15.0
+      '@swagger-api/apidom-ns-json-schema-draft-6': 1.15.0
       '@types/ramda': 0.30.2
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
       ts-mixer: 6.0.4
 
-  '@swagger-api/apidom-ns-openapi-2@1.14.0':
+  '@swagger-api/apidom-ns-openapi-2@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-core': 1.14.0
-      '@swagger-api/apidom-error': 1.14.0
-      '@swagger-api/apidom-ns-json-schema-draft-4': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-core': 1.15.0
+      '@swagger-api/apidom-error': 1.15.0
+      '@swagger-api/apidom-ns-json-schema-draft-4': 1.15.0
       '@types/ramda': 0.30.2
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
       ts-mixer: 6.0.4
     optional: true
 
-  '@swagger-api/apidom-ns-openapi-3-0@1.14.0':
+  '@swagger-api/apidom-ns-openapi-3-0@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-core': 1.14.0
-      '@swagger-api/apidom-error': 1.14.0
-      '@swagger-api/apidom-ns-json-schema-draft-4': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-core': 1.15.0
+      '@swagger-api/apidom-error': 1.15.0
+      '@swagger-api/apidom-ns-json-schema-draft-4': 1.15.0
       '@types/ramda': 0.30.2
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
       ts-mixer: 6.0.4
 
-  '@swagger-api/apidom-ns-openapi-3-1@1.14.0':
+  '@swagger-api/apidom-ns-openapi-3-1@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-ast': 1.14.0
-      '@swagger-api/apidom-core': 1.14.0
-      '@swagger-api/apidom-json-pointer': 1.14.0
-      '@swagger-api/apidom-ns-json-schema-2020-12': 1.14.0
-      '@swagger-api/apidom-ns-openapi-3-0': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-ast': 1.15.0
+      '@swagger-api/apidom-core': 1.15.0
+      '@swagger-api/apidom-json-pointer': 1.15.0
+      '@swagger-api/apidom-ns-json-schema-2020-12': 1.15.0
+      '@swagger-api/apidom-ns-openapi-3-0': 1.15.0
       '@types/ramda': 0.30.2
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
       ts-mixer: 6.0.4
 
-  '@swagger-api/apidom-ns-openapi-3-2@1.14.0':
+  '@swagger-api/apidom-ns-openapi-3-2@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-ast': 1.14.0
-      '@swagger-api/apidom-core': 1.14.0
-      '@swagger-api/apidom-json-pointer': 1.14.0
-      '@swagger-api/apidom-ns-json-schema-2020-12': 1.14.0
-      '@swagger-api/apidom-ns-openapi-3-0': 1.14.0
-      '@swagger-api/apidom-ns-openapi-3-1': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-ast': 1.15.0
+      '@swagger-api/apidom-core': 1.15.0
+      '@swagger-api/apidom-json-pointer': 1.15.0
+      '@swagger-api/apidom-ns-json-schema-2020-12': 1.15.0
+      '@swagger-api/apidom-ns-openapi-3-0': 1.15.0
+      '@swagger-api/apidom-ns-openapi-3-1': 1.15.0
       '@types/ramda': 0.30.2
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
       ts-mixer: 6.0.4
 
-  '@swagger-api/apidom-parser-adapter-a2a-json-1@1.14.0':
+  '@swagger-api/apidom-parser-adapter-a2a-json-1@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-core': 1.14.0
-      '@swagger-api/apidom-ns-a2a-1': 1.14.0
-      '@swagger-api/apidom-parser-adapter-json': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-core': 1.15.0
+      '@swagger-api/apidom-ns-a2a-1': 1.15.0
+      '@swagger-api/apidom-parser-adapter-json': 1.15.0
       '@types/ramda': 0.30.2
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
     optional: true
 
-  '@swagger-api/apidom-parser-adapter-a2a-yaml-1@1.14.0':
+  '@swagger-api/apidom-parser-adapter-a2a-yaml-1@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-core': 1.14.0
-      '@swagger-api/apidom-ns-a2a-1': 1.14.0
-      '@swagger-api/apidom-parser-adapter-yaml-1-2': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-core': 1.15.0
+      '@swagger-api/apidom-ns-a2a-1': 1.15.0
+      '@swagger-api/apidom-parser-adapter-yaml-1-2': 1.15.0
       '@types/ramda': 0.30.2
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
     optional: true
 
-  '@swagger-api/apidom-parser-adapter-api-design-systems-json@1.14.0':
+  '@swagger-api/apidom-parser-adapter-api-design-systems-json@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-core': 1.14.0
-      '@swagger-api/apidom-ns-api-design-systems': 1.14.0
-      '@swagger-api/apidom-parser-adapter-json': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-core': 1.15.0
+      '@swagger-api/apidom-ns-api-design-systems': 1.15.0
+      '@swagger-api/apidom-parser-adapter-json': 1.15.0
       '@types/ramda': 0.30.2
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
     optional: true
 
-  '@swagger-api/apidom-parser-adapter-api-design-systems-yaml@1.14.0':
+  '@swagger-api/apidom-parser-adapter-api-design-systems-yaml@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-core': 1.14.0
-      '@swagger-api/apidom-ns-api-design-systems': 1.14.0
-      '@swagger-api/apidom-parser-adapter-yaml-1-2': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-core': 1.15.0
+      '@swagger-api/apidom-ns-api-design-systems': 1.15.0
+      '@swagger-api/apidom-parser-adapter-yaml-1-2': 1.15.0
       '@types/ramda': 0.30.2
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
     optional: true
 
-  '@swagger-api/apidom-parser-adapter-arazzo-json-1@1.14.0':
+  '@swagger-api/apidom-parser-adapter-arazzo-json-1@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-core': 1.14.0
-      '@swagger-api/apidom-ns-arazzo-1': 1.14.0
-      '@swagger-api/apidom-parser-adapter-json': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-core': 1.15.0
+      '@swagger-api/apidom-ns-arazzo-1': 1.15.0
+      '@swagger-api/apidom-parser-adapter-json': 1.15.0
       '@types/ramda': 0.30.2
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
     optional: true
 
-  '@swagger-api/apidom-parser-adapter-arazzo-yaml-1@1.14.0':
+  '@swagger-api/apidom-parser-adapter-arazzo-yaml-1@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-core': 1.14.0
-      '@swagger-api/apidom-ns-arazzo-1': 1.14.0
-      '@swagger-api/apidom-parser-adapter-yaml-1-2': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-core': 1.15.0
+      '@swagger-api/apidom-ns-arazzo-1': 1.15.0
+      '@swagger-api/apidom-parser-adapter-yaml-1-2': 1.15.0
       '@types/ramda': 0.30.2
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
     optional: true
 
-  '@swagger-api/apidom-parser-adapter-asyncapi-json-2@1.14.0':
+  '@swagger-api/apidom-parser-adapter-asyncapi-json-2@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-core': 1.14.0
-      '@swagger-api/apidom-ns-asyncapi-2': 1.14.0
-      '@swagger-api/apidom-parser-adapter-json': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-core': 1.15.0
+      '@swagger-api/apidom-ns-asyncapi-2': 1.15.0
+      '@swagger-api/apidom-parser-adapter-json': 1.15.0
       '@types/ramda': 0.30.2
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
     optional: true
 
-  '@swagger-api/apidom-parser-adapter-asyncapi-json-3@1.14.0':
+  '@swagger-api/apidom-parser-adapter-asyncapi-json-3@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-core': 1.14.0
-      '@swagger-api/apidom-ns-asyncapi-3': 1.14.0
-      '@swagger-api/apidom-parser-adapter-json': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-core': 1.15.0
+      '@swagger-api/apidom-ns-asyncapi-3': 1.15.0
+      '@swagger-api/apidom-parser-adapter-json': 1.15.0
       '@types/ramda': 0.30.2
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
     optional: true
 
-  '@swagger-api/apidom-parser-adapter-asyncapi-yaml-2@1.14.0':
+  '@swagger-api/apidom-parser-adapter-asyncapi-yaml-2@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-core': 1.14.0
-      '@swagger-api/apidom-ns-asyncapi-2': 1.14.0
-      '@swagger-api/apidom-parser-adapter-yaml-1-2': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-core': 1.15.0
+      '@swagger-api/apidom-ns-asyncapi-2': 1.15.0
+      '@swagger-api/apidom-parser-adapter-yaml-1-2': 1.15.0
       '@types/ramda': 0.30.2
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
     optional: true
 
-  '@swagger-api/apidom-parser-adapter-asyncapi-yaml-3@1.14.0':
+  '@swagger-api/apidom-parser-adapter-asyncapi-yaml-3@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-core': 1.14.0
-      '@swagger-api/apidom-ns-asyncapi-3': 1.14.0
-      '@swagger-api/apidom-parser-adapter-yaml-1-2': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-core': 1.15.0
+      '@swagger-api/apidom-ns-asyncapi-3': 1.15.0
+      '@swagger-api/apidom-parser-adapter-yaml-1-2': 1.15.0
       '@types/ramda': 0.30.2
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
     optional: true
 
-  '@swagger-api/apidom-parser-adapter-json-schema-json-2020-12@1.14.0':
+  '@swagger-api/apidom-parser-adapter-json-schema-json-2020-12@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-core': 1.14.0
-      '@swagger-api/apidom-ns-json-schema-2020-12': 1.14.0
-      '@swagger-api/apidom-parser-adapter-json': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-core': 1.15.0
+      '@swagger-api/apidom-ns-json-schema-2020-12': 1.15.0
+      '@swagger-api/apidom-parser-adapter-json': 1.15.0
       '@types/ramda': 0.30.2
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
     optional: true
 
-  '@swagger-api/apidom-parser-adapter-json-schema-yaml-2020-12@1.14.0':
+  '@swagger-api/apidom-parser-adapter-json-schema-yaml-2020-12@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-core': 1.14.0
-      '@swagger-api/apidom-ns-json-schema-2020-12': 1.14.0
-      '@swagger-api/apidom-parser-adapter-yaml-1-2': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-core': 1.15.0
+      '@swagger-api/apidom-ns-json-schema-2020-12': 1.15.0
+      '@swagger-api/apidom-parser-adapter-yaml-1-2': 1.15.0
       '@types/ramda': 0.30.2
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
     optional: true
 
-  '@swagger-api/apidom-parser-adapter-json@1.14.0':
+  '@swagger-api/apidom-parser-adapter-json@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-ast': 1.14.0
-      '@swagger-api/apidom-core': 1.14.0
-      '@swagger-api/apidom-error': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-ast': 1.15.0
+      '@swagger-api/apidom-core': 1.15.0
+      '@swagger-api/apidom-error': 1.15.0
       '@types/ramda': 0.30.2
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
@@ -7913,100 +7932,100 @@ snapshots:
       web-tree-sitter: 0.24.5
     optional: true
 
-  '@swagger-api/apidom-parser-adapter-openapi-json-2@1.14.0':
+  '@swagger-api/apidom-parser-adapter-openapi-json-2@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-core': 1.14.0
-      '@swagger-api/apidom-ns-openapi-2': 1.14.0
-      '@swagger-api/apidom-parser-adapter-json': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-core': 1.15.0
+      '@swagger-api/apidom-ns-openapi-2': 1.15.0
+      '@swagger-api/apidom-parser-adapter-json': 1.15.0
       '@types/ramda': 0.30.2
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
     optional: true
 
-  '@swagger-api/apidom-parser-adapter-openapi-json-3-0@1.14.0':
+  '@swagger-api/apidom-parser-adapter-openapi-json-3-0@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-core': 1.14.0
-      '@swagger-api/apidom-ns-openapi-3-0': 1.14.0
-      '@swagger-api/apidom-parser-adapter-json': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-core': 1.15.0
+      '@swagger-api/apidom-ns-openapi-3-0': 1.15.0
+      '@swagger-api/apidom-parser-adapter-json': 1.15.0
       '@types/ramda': 0.30.2
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
     optional: true
 
-  '@swagger-api/apidom-parser-adapter-openapi-json-3-1@1.14.0':
+  '@swagger-api/apidom-parser-adapter-openapi-json-3-1@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-core': 1.14.0
-      '@swagger-api/apidom-ns-openapi-3-1': 1.14.0
-      '@swagger-api/apidom-parser-adapter-json': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-core': 1.15.0
+      '@swagger-api/apidom-ns-openapi-3-1': 1.15.0
+      '@swagger-api/apidom-parser-adapter-json': 1.15.0
       '@types/ramda': 0.30.2
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
     optional: true
 
-  '@swagger-api/apidom-parser-adapter-openapi-json-3-2@1.14.0':
+  '@swagger-api/apidom-parser-adapter-openapi-json-3-2@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-core': 1.14.0
-      '@swagger-api/apidom-ns-openapi-3-2': 1.14.0
-      '@swagger-api/apidom-parser-adapter-json': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-core': 1.15.0
+      '@swagger-api/apidom-ns-openapi-3-2': 1.15.0
+      '@swagger-api/apidom-parser-adapter-json': 1.15.0
       '@types/ramda': 0.30.2
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
     optional: true
 
-  '@swagger-api/apidom-parser-adapter-openapi-yaml-2@1.14.0':
+  '@swagger-api/apidom-parser-adapter-openapi-yaml-2@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-core': 1.14.0
-      '@swagger-api/apidom-ns-openapi-2': 1.14.0
-      '@swagger-api/apidom-parser-adapter-yaml-1-2': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-core': 1.15.0
+      '@swagger-api/apidom-ns-openapi-2': 1.15.0
+      '@swagger-api/apidom-parser-adapter-yaml-1-2': 1.15.0
       '@types/ramda': 0.30.2
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
     optional: true
 
-  '@swagger-api/apidom-parser-adapter-openapi-yaml-3-0@1.14.0':
+  '@swagger-api/apidom-parser-adapter-openapi-yaml-3-0@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-core': 1.14.0
-      '@swagger-api/apidom-ns-openapi-3-0': 1.14.0
-      '@swagger-api/apidom-parser-adapter-yaml-1-2': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-core': 1.15.0
+      '@swagger-api/apidom-ns-openapi-3-0': 1.15.0
+      '@swagger-api/apidom-parser-adapter-yaml-1-2': 1.15.0
       '@types/ramda': 0.30.2
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
     optional: true
 
-  '@swagger-api/apidom-parser-adapter-openapi-yaml-3-1@1.14.0':
+  '@swagger-api/apidom-parser-adapter-openapi-yaml-3-1@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-core': 1.14.0
-      '@swagger-api/apidom-ns-openapi-3-1': 1.14.0
-      '@swagger-api/apidom-parser-adapter-yaml-1-2': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-core': 1.15.0
+      '@swagger-api/apidom-ns-openapi-3-1': 1.15.0
+      '@swagger-api/apidom-parser-adapter-yaml-1-2': 1.15.0
       '@types/ramda': 0.30.2
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
     optional: true
 
-  '@swagger-api/apidom-parser-adapter-openapi-yaml-3-2@1.14.0':
+  '@swagger-api/apidom-parser-adapter-openapi-yaml-3-2@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-core': 1.14.0
-      '@swagger-api/apidom-ns-openapi-3-2': 1.14.0
-      '@swagger-api/apidom-parser-adapter-yaml-1-2': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-core': 1.15.0
+      '@swagger-api/apidom-ns-openapi-3-2': 1.15.0
+      '@swagger-api/apidom-parser-adapter-yaml-1-2': 1.15.0
       '@types/ramda': 0.30.2
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
     optional: true
 
-  '@swagger-api/apidom-parser-adapter-yaml-1-2@1.14.0':
+  '@swagger-api/apidom-parser-adapter-yaml-1-2@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-ast': 1.14.0
-      '@swagger-api/apidom-core': 1.14.0
-      '@swagger-api/apidom-error': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-ast': 1.15.0
+      '@swagger-api/apidom-core': 1.15.0
+      '@swagger-api/apidom-error': 1.15.0
       '@tree-sitter-grammars/tree-sitter-yaml': 0.7.1(tree-sitter@0.22.4)
       '@types/ramda': 0.30.2
       ramda: 0.30.1
@@ -8015,59 +8034,59 @@ snapshots:
       web-tree-sitter: 0.24.5
     optional: true
 
-  '@swagger-api/apidom-reference@1.14.0':
+  '@swagger-api/apidom-reference@1.15.0':
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
-      '@swagger-api/apidom-core': 1.14.0
-      '@swagger-api/apidom-error': 1.14.0
+      '@babel/runtime-corejs3': 7.29.16
+      '@swagger-api/apidom-core': 1.15.0
+      '@swagger-api/apidom-error': 1.15.0
       '@types/ramda': 0.30.2
       axios: 1.21.1
       minimatch: 11.0.9
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
     optionalDependencies:
-      '@swagger-api/apidom-json-pointer': 1.14.0
-      '@swagger-api/apidom-ns-a2a-1': 1.14.0
-      '@swagger-api/apidom-ns-arazzo-1': 1.14.0
-      '@swagger-api/apidom-ns-asyncapi-2': 1.14.0
-      '@swagger-api/apidom-ns-json-schema-2020-12': 1.14.0
-      '@swagger-api/apidom-ns-openapi-2': 1.14.0
-      '@swagger-api/apidom-ns-openapi-3-0': 1.14.0
-      '@swagger-api/apidom-ns-openapi-3-1': 1.14.0
-      '@swagger-api/apidom-ns-openapi-3-2': 1.14.0
-      '@swagger-api/apidom-parser-adapter-a2a-json-1': 1.14.0
-      '@swagger-api/apidom-parser-adapter-a2a-yaml-1': 1.14.0
-      '@swagger-api/apidom-parser-adapter-api-design-systems-json': 1.14.0
-      '@swagger-api/apidom-parser-adapter-api-design-systems-yaml': 1.14.0
-      '@swagger-api/apidom-parser-adapter-arazzo-json-1': 1.14.0
-      '@swagger-api/apidom-parser-adapter-arazzo-yaml-1': 1.14.0
-      '@swagger-api/apidom-parser-adapter-asyncapi-json-2': 1.14.0
-      '@swagger-api/apidom-parser-adapter-asyncapi-json-3': 1.14.0
-      '@swagger-api/apidom-parser-adapter-asyncapi-yaml-2': 1.14.0
-      '@swagger-api/apidom-parser-adapter-asyncapi-yaml-3': 1.14.0
-      '@swagger-api/apidom-parser-adapter-json': 1.14.0
-      '@swagger-api/apidom-parser-adapter-json-schema-json-2020-12': 1.14.0
-      '@swagger-api/apidom-parser-adapter-json-schema-yaml-2020-12': 1.14.0
-      '@swagger-api/apidom-parser-adapter-openapi-json-2': 1.14.0
-      '@swagger-api/apidom-parser-adapter-openapi-json-3-0': 1.14.0
-      '@swagger-api/apidom-parser-adapter-openapi-json-3-1': 1.14.0
-      '@swagger-api/apidom-parser-adapter-openapi-json-3-2': 1.14.0
-      '@swagger-api/apidom-parser-adapter-openapi-yaml-2': 1.14.0
-      '@swagger-api/apidom-parser-adapter-openapi-yaml-3-0': 1.14.0
-      '@swagger-api/apidom-parser-adapter-openapi-yaml-3-1': 1.14.0
-      '@swagger-api/apidom-parser-adapter-openapi-yaml-3-2': 1.14.0
-      '@swagger-api/apidom-parser-adapter-yaml-1-2': 1.14.0
+      '@swagger-api/apidom-json-pointer': 1.15.0
+      '@swagger-api/apidom-ns-a2a-1': 1.15.0
+      '@swagger-api/apidom-ns-arazzo-1': 1.15.0
+      '@swagger-api/apidom-ns-asyncapi-2': 1.15.0
+      '@swagger-api/apidom-ns-json-schema-2020-12': 1.15.0
+      '@swagger-api/apidom-ns-openapi-2': 1.15.0
+      '@swagger-api/apidom-ns-openapi-3-0': 1.15.0
+      '@swagger-api/apidom-ns-openapi-3-1': 1.15.0
+      '@swagger-api/apidom-ns-openapi-3-2': 1.15.0
+      '@swagger-api/apidom-parser-adapter-a2a-json-1': 1.15.0
+      '@swagger-api/apidom-parser-adapter-a2a-yaml-1': 1.15.0
+      '@swagger-api/apidom-parser-adapter-api-design-systems-json': 1.15.0
+      '@swagger-api/apidom-parser-adapter-api-design-systems-yaml': 1.15.0
+      '@swagger-api/apidom-parser-adapter-arazzo-json-1': 1.15.0
+      '@swagger-api/apidom-parser-adapter-arazzo-yaml-1': 1.15.0
+      '@swagger-api/apidom-parser-adapter-asyncapi-json-2': 1.15.0
+      '@swagger-api/apidom-parser-adapter-asyncapi-json-3': 1.15.0
+      '@swagger-api/apidom-parser-adapter-asyncapi-yaml-2': 1.15.0
+      '@swagger-api/apidom-parser-adapter-asyncapi-yaml-3': 1.15.0
+      '@swagger-api/apidom-parser-adapter-json': 1.15.0
+      '@swagger-api/apidom-parser-adapter-json-schema-json-2020-12': 1.15.0
+      '@swagger-api/apidom-parser-adapter-json-schema-yaml-2020-12': 1.15.0
+      '@swagger-api/apidom-parser-adapter-openapi-json-2': 1.15.0
+      '@swagger-api/apidom-parser-adapter-openapi-json-3-0': 1.15.0
+      '@swagger-api/apidom-parser-adapter-openapi-json-3-1': 1.15.0
+      '@swagger-api/apidom-parser-adapter-openapi-json-3-2': 1.15.0
+      '@swagger-api/apidom-parser-adapter-openapi-yaml-2': 1.15.0
+      '@swagger-api/apidom-parser-adapter-openapi-yaml-3-0': 1.15.0
+      '@swagger-api/apidom-parser-adapter-openapi-yaml-3-1': 1.15.0
+      '@swagger-api/apidom-parser-adapter-openapi-yaml-3-2': 1.15.0
+      '@swagger-api/apidom-parser-adapter-yaml-1-2': 1.15.0
     transitivePeerDependencies:
       - debug
       - supports-color
 
-  '@swaggerexpert/cookie@2.1.1':
+  '@swaggerexpert/cookie@2.2.0':
     dependencies:
-      apg-lite: 1.0.7
+      apg-lite: 1.0.8
 
   '@swaggerexpert/json-pointer@2.10.2':
     dependencies:
-      apg-lite: 1.0.7
+      apg-lite: 1.0.8
 
   '@swc/core-darwin-arm64@1.16.22':
     optional: true
@@ -8253,7 +8272,7 @@ snapshots:
 
   '@types/dompurify@3.2.0':
     dependencies:
-      dompurify: 3.4.18
+      dompurify: 3.5.0
 
   '@types/estree-jsx@1.0.5':
     dependencies:
@@ -8283,7 +8302,7 @@ snapshots:
 
   '@types/ms@2.1.0': {}
 
-  '@types/node@22.20.5':
+  '@types/node@22.20.7':
     dependencies:
       undici-types: 6.21.0
 
@@ -8325,30 +8344,30 @@ snapshots:
 
   '@typescript-eslint/eslint-plugin@8.61.1(@typescript-eslint/parser@8.61.1(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3))(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3)':
     dependencies:
-      '@eslint-community/regexpp': 4.12.3
+      '@eslint-community/regexpp': 4.12.4
       '@typescript-eslint/parser': 8.61.1(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3)
       '@typescript-eslint/scope-manager': 8.61.1
       '@typescript-eslint/type-utils': 8.61.1(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3)
       '@typescript-eslint/utils': 8.61.1(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3)
       '@typescript-eslint/visitor-keys': 8.61.1
       eslint: 9.39.4(jiti@1.21.7)
-      ignore: 7.0.16
+      ignore: 7.0.17
       natural-compare: 1.4.0
       ts-api-utils: 2.5.0(typescript@6.0.3)
       typescript: 6.0.3
     transitivePeerDependencies:
       - supports-color
 
-  '@typescript-eslint/eslint-plugin@8.73.0(@typescript-eslint/parser@8.73.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3))(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3)':
+  '@typescript-eslint/eslint-plugin@8.74.0(@typescript-eslint/parser@8.74.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3))(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3)':
     dependencies:
-      '@eslint-community/regexpp': 4.12.3
-      '@typescript-eslint/parser': 8.73.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3)
-      '@typescript-eslint/scope-manager': 8.73.0
-      '@typescript-eslint/type-utils': 8.73.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3)
-      '@typescript-eslint/utils': 8.73.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3)
-      '@typescript-eslint/visitor-keys': 8.73.0
+      '@eslint-community/regexpp': 4.12.4
+      '@typescript-eslint/parser': 8.74.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3)
+      '@typescript-eslint/scope-manager': 8.74.0
+      '@typescript-eslint/type-utils': 8.74.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3)
+      '@typescript-eslint/utils': 8.74.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3)
+      '@typescript-eslint/visitor-keys': 8.74.0
       eslint: 9.39.4(jiti@1.21.7)
-      ignore: 7.0.16
+      ignore: 7.0.17
       natural-compare: 1.4.0
       ts-api-utils: 2.5.0(typescript@6.0.3)
       typescript: 6.0.3
@@ -8368,12 +8387,12 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@typescript-eslint/parser@8.73.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3)':
+  '@typescript-eslint/parser@8.74.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3)':
     dependencies:
-      '@typescript-eslint/scope-manager': 8.73.0
-      '@typescript-eslint/types': 8.73.0
-      '@typescript-eslint/typescript-estree': 8.73.0(typescript@6.0.3)
-      '@typescript-eslint/visitor-keys': 8.73.0
+      '@typescript-eslint/scope-manager': 8.74.0
+      '@typescript-eslint/types': 8.74.0
+      '@typescript-eslint/typescript-estree': 8.74.0(typescript@6.0.3)
+      '@typescript-eslint/visitor-keys': 8.74.0
       debug: 4.4.3
       eslint: 9.39.4(jiti@1.21.7)
       typescript: 6.0.3
@@ -8383,17 +8402,17 @@ snapshots:
 
   '@typescript-eslint/project-service@8.61.1(typescript@6.0.3)':
     dependencies:
-      '@typescript-eslint/tsconfig-utils': 8.73.0(typescript@6.0.3)
-      '@typescript-eslint/types': 8.73.0
+      '@typescript-eslint/tsconfig-utils': 8.74.0(typescript@6.0.3)
+      '@typescript-eslint/types': 8.74.0
       debug: 4.4.3
       typescript: 6.0.3
     transitivePeerDependencies:
       - supports-color
 
-  '@typescript-eslint/project-service@8.73.0(typescript@6.0.3)':
+  '@typescript-eslint/project-service@8.74.0(typescript@6.0.3)':
     dependencies:
-      '@typescript-eslint/tsconfig-utils': 8.73.0(typescript@6.0.3)
-      '@typescript-eslint/types': 8.73.0
+      '@typescript-eslint/tsconfig-utils': 8.74.0(typescript@6.0.3)
+      '@typescript-eslint/types': 8.74.0
       debug: 4.4.3
       typescript: 6.0.3
     transitivePeerDependencies:
@@ -8404,16 +8423,16 @@ snapshots:
       '@typescript-eslint/types': 8.61.1
       '@typescript-eslint/visitor-keys': 8.61.1
 
-  '@typescript-eslint/scope-manager@8.73.0':
+  '@typescript-eslint/scope-manager@8.74.0':
     dependencies:
-      '@typescript-eslint/types': 8.73.0
-      '@typescript-eslint/visitor-keys': 8.73.0
+      '@typescript-eslint/types': 8.74.0
+      '@typescript-eslint/visitor-keys': 8.74.0
 
   '@typescript-eslint/tsconfig-utils@8.61.1(typescript@6.0.3)':
     dependencies:
       typescript: 6.0.3
 
-  '@typescript-eslint/tsconfig-utils@8.73.0(typescript@6.0.3)':
+  '@typescript-eslint/tsconfig-utils@8.74.0(typescript@6.0.3)':
     dependencies:
       typescript: 6.0.3
 
@@ -8429,11 +8448,11 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@typescript-eslint/type-utils@8.73.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3)':
+  '@typescript-eslint/type-utils@8.74.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3)':
     dependencies:
-      '@typescript-eslint/types': 8.73.0
-      '@typescript-eslint/typescript-estree': 8.73.0(typescript@6.0.3)
-      '@typescript-eslint/utils': 8.73.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3)
+      '@typescript-eslint/types': 8.74.0
+      '@typescript-eslint/typescript-estree': 8.74.0(typescript@6.0.3)
+      '@typescript-eslint/utils': 8.74.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3)
       debug: 4.4.3
       eslint: 9.39.4(jiti@1.21.7)
       ts-api-utils: 2.5.0(typescript@6.0.3)
@@ -8444,7 +8463,7 @@ snapshots:
 
   '@typescript-eslint/types@8.61.1': {}
 
-  '@typescript-eslint/types@8.73.0': {}
+  '@typescript-eslint/types@8.74.0': {}
 
   '@typescript-eslint/typescript-estree@8.61.1(typescript@6.0.3)':
     dependencies:
@@ -8461,12 +8480,12 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@typescript-eslint/typescript-estree@8.73.0(typescript@6.0.3)':
+  '@typescript-eslint/typescript-estree@8.74.0(typescript@6.0.3)':
     dependencies:
-      '@typescript-eslint/project-service': 8.73.0(typescript@6.0.3)
-      '@typescript-eslint/tsconfig-utils': 8.73.0(typescript@6.0.3)
-      '@typescript-eslint/types': 8.73.0
-      '@typescript-eslint/visitor-keys': 8.73.0
+      '@typescript-eslint/project-service': 8.74.0(typescript@6.0.3)
+      '@typescript-eslint/tsconfig-utils': 8.74.0(typescript@6.0.3)
+      '@typescript-eslint/types': 8.74.0
+      '@typescript-eslint/visitor-keys': 8.74.0
       debug: 4.4.3
       minimatch: 11.0.9
       semver: 7.8.6
@@ -8487,12 +8506,12 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@typescript-eslint/utils@8.73.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3)':
+  '@typescript-eslint/utils@8.74.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3)':
     dependencies:
       '@eslint-community/eslint-utils': 4.10.1(eslint@9.39.4(jiti@1.21.7))
-      '@typescript-eslint/scope-manager': 8.73.0
-      '@typescript-eslint/types': 8.73.0
-      '@typescript-eslint/typescript-estree': 8.73.0(typescript@6.0.3)
+      '@typescript-eslint/scope-manager': 8.74.0
+      '@typescript-eslint/types': 8.74.0
+      '@typescript-eslint/typescript-estree': 8.74.0(typescript@6.0.3)
       eslint: 9.39.4(jiti@1.21.7)
       typescript: 6.0.3
     transitivePeerDependencies:
@@ -8504,9 +8523,9 @@ snapshots:
       '@typescript-eslint/types': 8.61.1
       eslint-visitor-keys: 5.0.1
 
-  '@typescript-eslint/visitor-keys@8.73.0':
+  '@typescript-eslint/visitor-keys@8.74.0':
     dependencies:
-      '@typescript-eslint/types': 8.73.0
+      '@typescript-eslint/types': 8.74.0
       eslint-visitor-keys: 5.0.1
 
   '@ungap/structured-clone@1.3.1': {}
@@ -8581,18 +8600,18 @@ snapshots:
   '@unrs/resolver-binding-win32-x64-msvc@1.12.2':
     optional: true
 
-  '@upstash/redis@1.41.0':
+  '@upstash/redis@1.41.1':
     dependencies:
       uncrypto: 0.1.3
 
-  '@vercel/analytics@2.0.1(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.5)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)':
+  '@vercel/analytics@2.0.1(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.7)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)':
     optionalDependencies:
-      next: 16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.5)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      next: 16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.7)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       react: 18.3.1
 
-  '@vercel/speed-insights@2.1.0(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.5)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)':
+  '@vercel/speed-insights@2.1.1(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.7)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)':
     optionalDependencies:
-      next: 16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.5)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      next: 16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.7)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       react: 18.3.1
 
   '@vitest/coverage-v8@4.1.12(vitest@4.1.12)':
@@ -8607,7 +8626,7 @@ snapshots:
       obug: 2.2.1
       std-env: 4.3.0
       tinyrainbow: 3.2.0
-      vitest: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@22.20.5)(@vitest/coverage-v8@4.1.12)(jsdom@29.1.1)(vite@6.4.3(@types/node@22.20.5)(jiti@1.21.7)(terser@5.48.0)(yaml@2.9.1))
+      vitest: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@22.20.7)(@vitest/coverage-v8@4.1.12)(jsdom@29.1.1)(vite@6.4.3(@types/node@22.20.7)(jiti@1.21.7)(terser@5.48.0)(yaml@2.9.1))
 
   '@vitest/expect@4.1.12':
     dependencies:
@@ -8618,13 +8637,13 @@ snapshots:
       chai: 6.3.0
       tinyrainbow: 3.2.0
 
-  '@vitest/mocker@4.1.12(vite@6.4.3(@types/node@22.20.5)(jiti@1.21.7)(terser@5.48.0)(yaml@2.9.1))':
+  '@vitest/mocker@4.1.12(vite@6.4.3(@types/node@22.20.7)(jiti@1.21.7)(terser@5.48.0)(yaml@2.9.1))':
     dependencies:
       '@vitest/spy': 4.1.12
       estree-walker: 3.0.3
       magic-string: 0.30.21
     optionalDependencies:
-      vite: 6.4.3(@types/node@22.20.5)(jiti@1.21.7)(terser@5.48.0)(yaml@2.9.1)
+      vite: 6.4.3(@types/node@22.20.7)(jiti@1.21.7)(terser@5.48.0)(yaml@2.9.1)
 
   '@vitest/pretty-format@4.1.12':
     dependencies:
@@ -8788,7 +8807,7 @@ snapshots:
       normalize-path: 3.0.0
       picomatch: 2.3.2
 
-  apg-lite@1.0.7: {}
+  apg-lite@1.0.8: {}
 
   arg@5.0.2: {}
 
@@ -8893,13 +8912,13 @@ snapshots:
     dependencies:
       tslib: 2.9.1
 
-  autoprefixer@10.7.0(postcss@8.5.33):
+  autoprefixer@10.7.1(postcss@8.5.34):
     dependencies:
       browserslist: 4.29.6
-      caniuse-lite: 1.0.30001826
+      caniuse-lite: 1.0.30001828
       fraction.js: 5.3.4
       picocolors: 1.1.1
-      postcss: 8.5.33
+      postcss: 8.5.34
       postcss-value-parser: 4.2.0
 
   available-typed-arrays@1.0.7:
@@ -8967,7 +8986,7 @@ snapshots:
     dependencies:
       balanced-match: 4.0.4
 
-  brace-expansion@5.0.13:
+  brace-expansion@5.1.0:
     dependencies:
       balanced-match: 4.0.4
 
@@ -8978,7 +8997,7 @@ snapshots:
   browserslist@4.29.6:
     dependencies:
       baseline-browser-mapping: 2.11.39
-      caniuse-lite: 1.0.30001826
+      caniuse-lite: 1.0.30001828
       electron-to-chromium: 1.5.492
       node-releases: 2.0.65
       update-browserslist-db: 1.4.0(browserslist@4.29.6)
@@ -9013,7 +9032,7 @@ snapshots:
 
   caniuse-lite@1.0.30001810: {}
 
-  caniuse-lite@1.0.30001826: {}
+  caniuse-lite@1.0.30001828: {}
 
   canvas-confetti@1.9.4: {}
 
@@ -9262,10 +9281,10 @@ snapshots:
 
   dom-helpers@5.2.1:
     dependencies:
-      '@babel/runtime': 7.29.15
+      '@babel/runtime': 7.29.16
       csstype: 3.2.3
 
-  dompurify@3.4.18:
+  dompurify@3.5.0:
     optionalDependencies:
       '@types/trusted-types': 2.0.7
 
@@ -9441,13 +9460,13 @@ snapshots:
 
   escape-string-regexp@4.0.0: {}
 
-  eslint-config-next@16.4.6(@typescript-eslint/parser@8.73.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3))(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3):
+  eslint-config-next@16.4.6(@typescript-eslint/parser@8.74.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3))(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3):
     dependencies:
       '@next/eslint-plugin-next': 16.4.6(eslint@9.39.4(jiti@1.21.7))
       eslint: 9.39.4(jiti@1.21.7)
       eslint-import-resolver-node: 0.3.10
       eslint-import-resolver-typescript: 3.10.1(eslint-plugin-import@2.32.0)(eslint@9.39.4(jiti@1.21.7))
-      eslint-plugin-import: 2.32.0(@typescript-eslint/parser@8.73.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3))(eslint-import-resolver-typescript@3.10.1)(eslint@9.39.4(jiti@1.21.7))
+      eslint-plugin-import: 2.32.0(@typescript-eslint/parser@8.74.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3))(eslint-import-resolver-typescript@3.10.1)(eslint@9.39.4(jiti@1.21.7))
       eslint-plugin-jsx-a11y: 6.10.2(eslint@9.39.4(jiti@1.21.7))
       eslint-plugin-react: 7.37.5(eslint@9.39.4(jiti@1.21.7))
       eslint-plugin-react-hooks: 7.1.1(eslint@9.39.4(jiti@1.21.7))
@@ -9480,22 +9499,22 @@ snapshots:
       tinyglobby: 0.2.17
       unrs-resolver: 1.12.2
     optionalDependencies:
-      eslint-plugin-import: 2.32.0(@typescript-eslint/parser@8.73.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3))(eslint-import-resolver-typescript@3.10.1)(eslint@9.39.4(jiti@1.21.7))
+      eslint-plugin-import: 2.32.0(@typescript-eslint/parser@8.74.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3))(eslint-import-resolver-typescript@3.10.1)(eslint@9.39.4(jiti@1.21.7))
     transitivePeerDependencies:
       - supports-color
 
-  eslint-module-utils@2.13.0(@typescript-eslint/parser@8.73.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3))(eslint-import-resolver-node@0.3.10)(eslint-import-resolver-typescript@3.10.1)(eslint@9.39.4(jiti@1.21.7)):
+  eslint-module-utils@2.13.0(@typescript-eslint/parser@8.74.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3))(eslint-import-resolver-node@0.3.10)(eslint-import-resolver-typescript@3.10.1)(eslint@9.39.4(jiti@1.21.7)):
     dependencies:
       debug: 3.2.7
     optionalDependencies:
-      '@typescript-eslint/parser': 8.73.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3)
+      '@typescript-eslint/parser': 8.74.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3)
       eslint: 9.39.4(jiti@1.21.7)
       eslint-import-resolver-node: 0.3.10
       eslint-import-resolver-typescript: 3.10.1(eslint-plugin-import@2.32.0)(eslint@9.39.4(jiti@1.21.7))
     transitivePeerDependencies:
       - supports-color
 
-  eslint-plugin-import@2.32.0(@typescript-eslint/parser@8.73.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3))(eslint-import-resolver-typescript@3.10.1)(eslint@9.39.4(jiti@1.21.7)):
+  eslint-plugin-import@2.32.0(@typescript-eslint/parser@8.74.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3))(eslint-import-resolver-typescript@3.10.1)(eslint@9.39.4(jiti@1.21.7)):
     dependencies:
       '@rtsao/scc': 1.1.0
       array-includes: 3.1.9
@@ -9506,7 +9525,7 @@ snapshots:
       doctrine: 2.1.0
       eslint: 9.39.4(jiti@1.21.7)
       eslint-import-resolver-node: 0.3.10
-      eslint-module-utils: 2.13.0(@typescript-eslint/parser@8.73.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3))(eslint-import-resolver-node@0.3.10)(eslint-import-resolver-typescript@3.10.1)(eslint@9.39.4(jiti@1.21.7))
+      eslint-module-utils: 2.13.0(@typescript-eslint/parser@8.74.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3))(eslint-import-resolver-node@0.3.10)(eslint-import-resolver-typescript@3.10.1)(eslint@9.39.4(jiti@1.21.7))
       hasown: 2.0.4
       is-core-module: 2.16.2
       is-glob: 4.0.3
@@ -9518,7 +9537,7 @@ snapshots:
       string.prototype.trimend: 1.0.10
       tsconfig-paths: 3.15.0
     optionalDependencies:
-      '@typescript-eslint/parser': 8.73.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3)
+      '@typescript-eslint/parser': 8.74.0(eslint@9.39.4(jiti@1.21.7))(typescript@6.0.3)
     transitivePeerDependencies:
       - eslint-import-resolver-typescript
       - eslint-import-resolver-webpack
@@ -9699,7 +9718,7 @@ snapshots:
       merge2: 1.4.1
       micromatch: 4.0.8
 
-  fast-json-patch@3.1.1: {}
+  fast-json-patch@3.1.2: {}
 
   fast-json-stable-stringify@2.1.0: {}
 
@@ -9850,7 +9869,7 @@ snapshots:
 
   glob-to-regexp@0.4.1: {}
 
-  glob@14.0.3:
+  glob@14.0.6:
     dependencies:
       minimatch: 11.0.9
       minipass: 7.1.3
@@ -9974,7 +9993,7 @@ snapshots:
 
   iceberg-js@0.8.1: {}
 
-  icu-minify@4.15.2:
+  icu-minify@4.15.3:
     dependencies:
       '@formatjs/icu-messageformat-parser': 3.5.23
 
@@ -9986,7 +10005,7 @@ snapshots:
 
   ignore@5.3.2: {}
 
-  ignore@7.0.16: {}
+  ignore@7.0.17: {}
 
   immutable@4.3.9: {}
 
@@ -10018,9 +10037,9 @@ snapshots:
 
   internmap@2.0.3: {}
 
-  intl-messageformat@12.2.0:
+  intl-messageformat@12.2.1:
     dependencies:
-      '@formatjs/fast-memoize': 3.1.7
+      '@formatjs/fast-memoize': 3.1.8
       '@formatjs/icu-messageformat-parser': 3.5.23
 
   invariant@2.2.4:
@@ -10210,7 +10229,7 @@ snapshots:
 
   jest-worker@27.5.1:
     dependencies:
-      '@types/node': 22.20.5
+      '@types/node': 22.20.7
       merge-stream: 2.0.0
       supports-color: 8.1.1
 
@@ -10295,7 +10314,7 @@ snapshots:
     optionalDependencies:
       canvg: 3.0.11
       core-js: 3.49.0
-      dompurify: 3.4.18
+      dompurify: 3.5.0
       html2canvas: 1.4.1
 
   jsx-ast-utils@3.3.5:
@@ -10326,11 +10345,11 @@ snapshots:
 
   lines-and-columns@1.2.4: {}
 
-  lint-staged@17.6.1:
+  lint-staged@17.6.2:
     dependencies:
       picomatch: 4.0.7
       string-argv: 0.4.0
-      tinyexec: 1.3.1
+      tinyexec: 1.4.0
     optionalDependencies:
       yaml: 2.9.1
 
@@ -10650,7 +10669,7 @@ snapshots:
   minimatch@11.0.9:
     dependencies:
       '@isaacs/nonrecursive-glob-match': 1.1.0
-      brace-expansion: 5.0.13
+      brace-expansion: 5.1.0
 
   minimist@1.2.8: {}
 
@@ -10694,13 +10713,13 @@ snapshots:
 
   neotraverse@1.0.1: {}
 
-  next-auth@4.24.15(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.5)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react-dom@18.3.1(react@18.3.1))(react@18.3.1):
+  next-auth@4.24.15(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.7)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react-dom@18.3.1(react@18.3.1))(react@18.3.1):
     dependencies:
       '@babel/runtime': 7.29.7
       '@panva/hkdf': 1.2.1
       cookie: 0.7.2
       jose: 4.15.9
-      next: 16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.5)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      next: 16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.7)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       oauth: 0.9.15
       openid-client: 5.7.1
       preact: 10.29.2
@@ -10711,7 +10730,7 @@ snapshots:
 
   next-intl-swc-plugin-extractor@4.15.1: {}
 
-  next-intl@4.15.3(@swc/helpers@0.5.24)(@types/react@18.3.31)(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.5)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1):
+  next-intl@4.16.2(@swc/helpers@0.5.24)(@types/react@18.3.31)(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.7)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1):
     dependencies:
       '@eloqnt/config': 0.1.2
       '@eloqnt/extractor': 0.1.0(@swc/helpers@0.5.24)
@@ -10721,9 +10740,9 @@ snapshots:
       '@formatjs/intl-localematcher': 0.8.14
       '@parcel/watcher': 2.6.0
       '@swc/core': 1.16.22(@swc/helpers@0.5.24)
-      icu-minify: 4.15.2
+      icu-minify: 4.15.3
       negotiator: 1.1.0
-      next: 16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.5)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      next: 16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.7)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       next-intl-swc-plugin-extractor: 4.15.1
       react: 18.3.1
       use-intl: 4.15.1(@types/react@18.3.31)(react@18.3.1)
@@ -10732,13 +10751,13 @@ snapshots:
     transitivePeerDependencies:
       - '@swc/helpers'
 
-  next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.5)(react-dom@18.3.1(react@18.3.1))(react@18.3.1):
+  next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.7)(react-dom@18.3.1(react@18.3.1))(react@18.3.1):
     dependencies:
       '@next/env': 16.4.6
       '@swc/helpers': 0.5.23
       baseline-browser-mapping: 2.11.22
       caniuse-lite: 1.0.30001810
-      postcss: 8.5.33
+      postcss: 8.5.34
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
       styled-jsx: 5.1.6(@babel/core@7.29.7)(react@18.3.1)
@@ -10753,7 +10772,7 @@ snapshots:
       '@next/swc-win32-x64-msvc': 16.4.6
       '@opentelemetry/api': 1.9.1
       '@playwright/test': 1.65.1
-      sharp: 0.35.5(@types/node@22.20.5)
+      sharp: 0.35.5(@types/node@22.20.7)
     transitivePeerDependencies:
       - '@babel/core'
       - '@types/node'
@@ -10836,11 +10855,11 @@ snapshots:
 
   openapi-path-templating@2.3.0:
     dependencies:
-      apg-lite: 1.0.7
+      apg-lite: 1.0.8
 
   openapi-server-url-templating@1.3.0:
     dependencies:
-      apg-lite: 1.0.7
+      apg-lite: 1.0.8
 
   openid-client@5.7.1:
     dependencies:
@@ -10928,29 +10947,29 @@ snapshots:
 
   possible-typed-array-names@1.1.0: {}
 
-  postcss-import@15.1.0(postcss@8.5.33):
+  postcss-import@15.1.0(postcss@8.5.34):
     dependencies:
-      postcss: 8.5.33
+      postcss: 8.5.34
       postcss-value-parser: 4.2.0
       read-cache: 1.0.0
       resolve: 1.22.12
 
-  postcss-js@4.1.0(postcss@8.5.33):
+  postcss-js@4.1.0(postcss@8.5.34):
     dependencies:
       camelcase-css: 2.0.1
-      postcss: 8.5.33
+      postcss: 8.5.34
 
-  postcss-load-config@6.0.1(jiti@1.21.7)(postcss@8.5.33)(yaml@2.9.1):
+  postcss-load-config@6.0.1(jiti@1.21.7)(postcss@8.5.34)(yaml@2.9.1):
     dependencies:
       lilconfig: 3.1.3
     optionalDependencies:
       jiti: 1.21.7
-      postcss: 8.5.33
+      postcss: 8.5.34
       yaml: 2.9.1
 
-  postcss-nested@6.2.0(postcss@8.5.33):
+  postcss-nested@6.2.0(postcss@8.5.34):
     dependencies:
-      postcss: 8.5.33
+      postcss: 8.5.34
       postcss-selector-parser: 7.1.6
 
   postcss-selector-parser@7.1.6:
@@ -10961,6 +10980,12 @@ snapshots:
   postcss-value-parser@4.2.0: {}
 
   postcss@8.5.33:
+    dependencies:
+      nanoid: 3.3.20
+      picocolors: 1.1.1
+      source-map-js: 1.2.4
+
+  postcss@8.5.34:
     dependencies:
       nanoid: 3.3.20
       picocolors: 1.1.1
@@ -11109,7 +11134,7 @@ snapshots:
 
   react-syntax-highlighter@16.1.2(react@18.3.1):
     dependencies:
-      '@babel/runtime': 7.29.15
+      '@babel/runtime': 7.29.16
       highlight.js: 10.7.3
       highlightjs-vue: 1.0.0
       lowlight: 1.20.0
@@ -11401,7 +11426,7 @@ snapshots:
       safe-buffer: 5.2.1
       to-buffer: 1.2.2
 
-  sharp@0.35.5(@types/node@22.20.5):
+  sharp@0.35.5(@types/node@22.20.7):
     dependencies:
       '@img/colour': 1.1.0
       detect-libc: 2.1.2
@@ -11432,7 +11457,7 @@ snapshots:
       '@img/sharp-win32-arm64': 0.35.5
       '@img/sharp-win32-ia32': 0.35.5
       '@img/sharp-win32-x64': 0.35.5
-      '@types/node': 22.20.5
+      '@types/node': 22.20.7
 
   shebang-command@2.0.0:
     dependencies:
@@ -11641,18 +11666,18 @@ snapshots:
 
   swagger-client@3.39.0:
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
+      '@babel/runtime-corejs3': 7.29.16
       '@scarf/scarf': 1.4.0
-      '@swagger-api/apidom-core': 1.14.0
-      '@swagger-api/apidom-error': 1.14.0
-      '@swagger-api/apidom-json-pointer': 1.14.0
-      '@swagger-api/apidom-ns-json-schema-2020-12': 1.14.0
-      '@swagger-api/apidom-ns-openapi-3-1': 1.14.0
-      '@swagger-api/apidom-ns-openapi-3-2': 1.14.0
-      '@swagger-api/apidom-reference': 1.14.0
-      '@swaggerexpert/cookie': 2.1.1
+      '@swagger-api/apidom-core': 1.15.0
+      '@swagger-api/apidom-error': 1.15.0
+      '@swagger-api/apidom-json-pointer': 1.15.0
+      '@swagger-api/apidom-ns-json-schema-2020-12': 1.15.0
+      '@swagger-api/apidom-ns-openapi-3-1': 1.15.0
+      '@swagger-api/apidom-ns-openapi-3-2': 1.15.0
+      '@swagger-api/apidom-reference': 1.15.0
+      '@swaggerexpert/cookie': 2.2.0
       deepmerge: 4.3.1(patch_hash=c726aca7b550ca67846f11f412aa3e767431ff5772671239895648dff71e0014)
-      fast-json-patch: 3.1.1
+      fast-json-patch: 3.1.2
       js-yaml: 4.3.2
       neotraverse: 1.0.1
       node-abort-controller: 3.1.1
@@ -11661,36 +11686,36 @@ snapshots:
       ramda: 0.30.1
       ramda-adjunct: 5.1.0(ramda@0.30.1)
     optionalDependencies:
-      '@swagger-api/apidom-ns-asyncapi-2': 1.14.0
-      '@swagger-api/apidom-ns-asyncapi-3': 1.14.0
-      '@swagger-api/apidom-ns-openapi-2': 1.14.0
-      '@swagger-api/apidom-parser-adapter-api-design-systems-json': 1.14.0
-      '@swagger-api/apidom-parser-adapter-api-design-systems-yaml': 1.14.0
-      '@swagger-api/apidom-parser-adapter-arazzo-json-1': 1.14.0
-      '@swagger-api/apidom-parser-adapter-arazzo-yaml-1': 1.14.0
-      '@swagger-api/apidom-parser-adapter-asyncapi-json-2': 1.14.0
-      '@swagger-api/apidom-parser-adapter-asyncapi-json-3': 1.14.0
-      '@swagger-api/apidom-parser-adapter-asyncapi-yaml-2': 1.14.0
-      '@swagger-api/apidom-parser-adapter-asyncapi-yaml-3': 1.14.0
-      '@swagger-api/apidom-parser-adapter-json': 1.14.0
-      '@swagger-api/apidom-parser-adapter-json-schema-json-2020-12': 1.14.0
-      '@swagger-api/apidom-parser-adapter-json-schema-yaml-2020-12': 1.14.0
-      '@swagger-api/apidom-parser-adapter-openapi-json-2': 1.14.0
-      '@swagger-api/apidom-parser-adapter-openapi-json-3-0': 1.14.0
-      '@swagger-api/apidom-parser-adapter-openapi-json-3-1': 1.14.0
-      '@swagger-api/apidom-parser-adapter-openapi-json-3-2': 1.14.0
-      '@swagger-api/apidom-parser-adapter-openapi-yaml-2': 1.14.0
-      '@swagger-api/apidom-parser-adapter-openapi-yaml-3-0': 1.14.0
-      '@swagger-api/apidom-parser-adapter-openapi-yaml-3-1': 1.14.0
-      '@swagger-api/apidom-parser-adapter-openapi-yaml-3-2': 1.14.0
-      '@swagger-api/apidom-parser-adapter-yaml-1-2': 1.14.0
+      '@swagger-api/apidom-ns-asyncapi-2': 1.15.0
+      '@swagger-api/apidom-ns-asyncapi-3': 1.15.0
+      '@swagger-api/apidom-ns-openapi-2': 1.15.0
+      '@swagger-api/apidom-parser-adapter-api-design-systems-json': 1.15.0
+      '@swagger-api/apidom-parser-adapter-api-design-systems-yaml': 1.15.0
+      '@swagger-api/apidom-parser-adapter-arazzo-json-1': 1.15.0
+      '@swagger-api/apidom-parser-adapter-arazzo-yaml-1': 1.15.0
+      '@swagger-api/apidom-parser-adapter-asyncapi-json-2': 1.15.0
+      '@swagger-api/apidom-parser-adapter-asyncapi-json-3': 1.15.0
+      '@swagger-api/apidom-parser-adapter-asyncapi-yaml-2': 1.15.0
+      '@swagger-api/apidom-parser-adapter-asyncapi-yaml-3': 1.15.0
+      '@swagger-api/apidom-parser-adapter-json': 1.15.0
+      '@swagger-api/apidom-parser-adapter-json-schema-json-2020-12': 1.15.0
+      '@swagger-api/apidom-parser-adapter-json-schema-yaml-2020-12': 1.15.0
+      '@swagger-api/apidom-parser-adapter-openapi-json-2': 1.15.0
+      '@swagger-api/apidom-parser-adapter-openapi-json-3-0': 1.15.0
+      '@swagger-api/apidom-parser-adapter-openapi-json-3-1': 1.15.0
+      '@swagger-api/apidom-parser-adapter-openapi-json-3-2': 1.15.0
+      '@swagger-api/apidom-parser-adapter-openapi-yaml-2': 1.15.0
+      '@swagger-api/apidom-parser-adapter-openapi-yaml-3-0': 1.15.0
+      '@swagger-api/apidom-parser-adapter-openapi-yaml-3-1': 1.15.0
+      '@swagger-api/apidom-parser-adapter-openapi-yaml-3-2': 1.15.0
+      '@swagger-api/apidom-parser-adapter-yaml-1-2': 1.15.0
     transitivePeerDependencies:
       - debug
       - supports-color
 
-  swagger-ui-react@5.35.1(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1):
+  swagger-ui-react@5.36.0(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1):
     dependencies:
-      '@babel/runtime-corejs3': 7.29.15
+      '@babel/runtime-corejs3': 7.29.16
       '@scarf/scarf': 1.4.0
       '@tanstack/react-virtual': 3.14.10(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       base64-js: 1.5.1
@@ -11698,7 +11723,7 @@ snapshots:
       classnames: 2.5.1
       css.escape: 1.5.1
       deep-extend: 0.6.0
-      dompurify: 3.4.18
+      dompurify: 3.5.0
       ieee754: 1.2.1
       immutable: 4.3.9
       js-file-download: 0.4.12
@@ -11755,11 +11780,11 @@ snapshots:
       normalize-path: 3.0.0
       object-hash: 3.0.0
       picocolors: 1.1.1
-      postcss: 8.5.33
-      postcss-import: 15.1.0(postcss@8.5.33)
-      postcss-js: 4.1.0(postcss@8.5.33)
-      postcss-load-config: 6.0.1(jiti@1.21.7)(postcss@8.5.33)(yaml@2.9.1)
-      postcss-nested: 6.2.0(postcss@8.5.33)
+      postcss: 8.5.34
+      postcss-import: 15.1.0(postcss@8.5.34)
+      postcss-js: 4.1.0(postcss@8.5.34)
+      postcss-load-config: 6.0.1(jiti@1.21.7)(postcss@8.5.34)(yaml@2.9.1)
+      postcss-nested: 6.2.0(postcss@8.5.34)
       postcss-selector-parser: 7.1.6
       resolve: 1.22.12
       sucrase: 3.35.1
@@ -11778,15 +11803,15 @@ snapshots:
       type-fest: 0.16.0
       unique-string: 2.0.0
 
-  terser-webpack-plugin@5.6.1(postcss@8.5.33)(webpack@5.107.2(postcss@8.5.33)):
+  terser-webpack-plugin@5.6.1(postcss@8.5.34)(webpack@5.107.2(postcss@8.5.34)):
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       jest-worker: 27.5.1
       schema-utils: 4.3.3
       terser: 5.48.0
-      webpack: 5.107.2(postcss@8.5.33)
+      webpack: 5.107.2(postcss@8.5.34)
     optionalDependencies:
-      postcss: 8.5.33
+      postcss: 8.5.34
 
   terser@5.48.0:
     dependencies:
@@ -11813,6 +11838,8 @@ snapshots:
   tinybench@2.9.0: {}
 
   tinyexec@1.3.1: {}
+
+  tinyexec@1.4.0: {}
 
   tinyglobby@0.2.17:
     dependencies:
@@ -12076,10 +12103,10 @@ snapshots:
 
   use-intl@4.15.1(@types/react@18.3.31)(react@18.3.1):
     dependencies:
-      '@formatjs/fast-memoize': 3.1.7
+      '@formatjs/fast-memoize': 3.1.8
       '@schummar/icu-type-parser': 1.21.5
-      icu-minify: 4.15.2
-      intl-messageformat: 12.2.0
+      icu-minify: 4.15.3
+      intl-messageformat: 12.2.1
       react: 18.3.1
     optionalDependencies:
       '@types/react': 18.3.31
@@ -12124,7 +12151,7 @@ snapshots:
       d3-time: 3.1.0
       d3-timer: 3.0.1
 
-  vite@6.4.3(@types/node@22.20.5)(jiti@1.21.7)(terser@5.48.0)(yaml@2.9.1):
+  vite@6.4.3(@types/node@22.20.7)(jiti@1.21.7)(terser@5.48.0)(yaml@2.9.1):
     dependencies:
       esbuild: 0.25.12
       fdir: 6.5.0(picomatch@4.0.7)
@@ -12133,16 +12160,16 @@ snapshots:
       rollup: 4.62.2
       tinyglobby: 0.2.17
     optionalDependencies:
-      '@types/node': 22.20.5
+      '@types/node': 22.20.7
       fsevents: 2.3.3
       jiti: 1.21.7
       terser: 5.48.0
       yaml: 2.9.1
 
-  vitest@4.1.12(@opentelemetry/api@1.9.1)(@types/node@22.20.5)(@vitest/coverage-v8@4.1.12)(jsdom@29.1.1)(vite@6.4.3(@types/node@22.20.5)(jiti@1.21.7)(terser@5.48.0)(yaml@2.9.1)):
+  vitest@4.1.12(@opentelemetry/api@1.9.1)(@types/node@22.20.7)(@vitest/coverage-v8@4.1.12)(jsdom@29.1.1)(vite@6.4.3(@types/node@22.20.7)(jiti@1.21.7)(terser@5.48.0)(yaml@2.9.1)):
     dependencies:
       '@vitest/expect': 4.1.12
-      '@vitest/mocker': 4.1.12(vite@6.4.3(@types/node@22.20.5)(jiti@1.21.7)(terser@5.48.0)(yaml@2.9.1))
+      '@vitest/mocker': 4.1.12(vite@6.4.3(@types/node@22.20.7)(jiti@1.21.7)(terser@5.48.0)(yaml@2.9.1))
       '@vitest/pretty-format': 4.1.12
       '@vitest/runner': 4.1.12
       '@vitest/snapshot': 4.1.12
@@ -12159,11 +12186,11 @@ snapshots:
       tinyexec: 1.3.1
       tinyglobby: 0.2.17
       tinyrainbow: 3.2.0
-      vite: 6.4.3(@types/node@22.20.5)(jiti@1.21.7)(terser@5.48.0)(yaml@2.9.1)
+      vite: 6.4.3(@types/node@22.20.7)(jiti@1.21.7)(terser@5.48.0)(yaml@2.9.1)
       why-is-node-running: 2.3.0
     optionalDependencies:
       '@opentelemetry/api': 1.9.1
-      '@types/node': 22.20.5
+      '@types/node': 22.20.7
       '@vitest/coverage-v8': 4.1.12(vitest@4.1.12)
       jsdom: 29.1.1
     transitivePeerDependencies:
@@ -12195,7 +12222,7 @@ snapshots:
 
   webpack-sources@3.5.0: {}
 
-  webpack@5.107.2(postcss@8.5.33):
+  webpack@5.107.2(postcss@8.5.34):
     dependencies:
       '@types/estree': 1.0.10
       '@types/json-schema': 7.0.15
@@ -12217,7 +12244,7 @@ snapshots:
       neo-async: 2.6.2
       schema-utils: 4.3.3
       tapable: 2.3.3
-      terser-webpack-plugin: 5.6.1(postcss@8.5.33)(webpack@5.107.2(postcss@8.5.33))
+      terser-webpack-plugin: 5.6.1(postcss@8.5.34)(webpack@5.107.2(postcss@8.5.34))
       watchpack: 2.5.2
       webpack-sources: 3.5.0
     transitivePeerDependencies:
@@ -12321,7 +12348,7 @@ snapshots:
       '@apideck/better-ajv-errors': 0.3.7(ajv@8.20.0)
       '@babel/core': 7.29.7
       '@babel/preset-env': 7.29.7(@babel/core@7.29.7)
-      '@babel/runtime': 7.29.15
+      '@babel/runtime': 7.29.16
       '@rollup/plugin-babel': 5.3.1(@babel/core@7.29.7)(@types/babel__core@7.20.5)(rollup@2.80.0)
       '@rollup/plugin-node-resolve': 15.3.1(rollup@2.80.0)
       '@rollup/plugin-replace': 2.4.2(rollup@2.80.0)
@@ -12331,7 +12358,7 @@ snapshots:
       common-tags: 1.8.2
       fast-json-stable-stringify: 2.1.0
       fs-extra: 9.1.0
-      glob: 14.0.3
+      glob: 14.0.6
       lodash: 4.18.1
       pretty-bytes: 5.6.0
       rollup: 2.80.0
@@ -12374,7 +12401,7 @@ snapshots:
       common-tags: 1.8.2
       fast-json-stable-stringify: 2.1.0
       fs-extra: 9.1.0
-      glob: 14.0.3
+      glob: 14.0.6
       lodash: 4.18.1
       pretty-bytes: 5.6.0
       rollup: 2.80.0
@@ -12458,12 +12485,12 @@ snapshots:
 
   workbox-sw@7.1.0: {}
 
-  workbox-webpack-plugin@7.1.0(@types/babel__core@7.20.5)(webpack@5.107.2(postcss@8.5.33)):
+  workbox-webpack-plugin@7.1.0(@types/babel__core@7.20.5)(webpack@5.107.2(postcss@8.5.34)):
     dependencies:
       fast-json-stable-stringify: 2.1.0
       pretty-bytes: 5.6.0
       upath: 1.2.0
-      webpack: 5.107.2(postcss@8.5.33)
+      webpack: 5.107.2(postcss@8.5.34)
       webpack-sources: 1.4.3
       workbox-build: 7.1.0(@types/babel__core@7.20.5)
     transitivePeerDependencies:

@@ -6,6 +6,7 @@ import {
   useUserSettings,
   updateCachedUserSettings,
 } from "@/hooks/useUserSettings";
+import { useMinutesAgo } from "@/hooks/useMinutesAgo";
 import { useAccount } from "@/components/AccountContext";
 import type { RepoHealthScore } from "@/types/repo-health";
 import RepoHealthPanel from "@/components/RepoHealthPanel";
@@ -349,7 +350,7 @@ export default function TopRepos() {
   const [error, setError] = useState<string | null>(null);
   const [days, setDays] = useState(30);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
-  const [minutesAgo, setMinutesAgo] = useState(0);
+  const updatedLabel = useMinutesAgo(lastUpdated);
   const [healthScores, setHealthScores] = useState<
     Record<string, RepoHealthScore>
   >({});
@@ -485,7 +486,6 @@ export default function TopRepos() {
       .finally(() => {
         setLoading(false);
         setLastUpdated(new Date());
-        setMinutesAgo(0);
       });
   }, [days, selectedAccount]);
 
@@ -512,15 +512,6 @@ export default function TopRepos() {
       .catch(() => setHealthScores({}))
       .finally(() => setHealthLoading(false));
   }, [days, selectedAccount]);
-
-  useEffect(() => {
-    if (!lastUpdated) return;
-    const interval = setInterval(() => {
-      const diff = Math.floor((Date.now() - lastUpdated.getTime()) / 60000);
-      setMinutesAgo(diff);
-    }, 60000);
-    return () => clearInterval(interval);
-  }, [lastUpdated]);
 
   useEffect(() => {
     fetchRepos();
@@ -793,11 +784,9 @@ export default function TopRepos() {
         </>
       )}
 
-      {lastUpdated && (
+      {updatedLabel && (
         <p className="text-xs text-[var(--muted-foreground)] mt-2 text-right">
-          {minutesAgo === 0
-            ? "Updated just now"
-            : `Updated ${minutesAgo} min ago`}
+          {updatedLabel}
         </p>
       )}
 
