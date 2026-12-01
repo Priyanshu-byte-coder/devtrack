@@ -51,7 +51,7 @@ describe("WebhookManager confirm modals", () => {
       }
       if (url === "/api/webhooks/custom/wh-1" && method === "GET") {
         return Promise.resolve(
-          jsonResponse({ webhook: { ...mockWebhook, deliveries: [] } }),
+          jsonResponse({ webhook: mockWebhook, recentDeliveries: [] }),
         );
       }
       if (url === "/api/webhooks/custom/wh-1" && method === "DELETE") {
