@@ -225,7 +225,7 @@ export default function WebhookManager() {
       const res = await fetch(`/api/webhooks/custom/${id}`);
       if (res.ok) {
         const data = await res.json();
-        setWebhookDetails(data);
+        setWebhookDetails({ config: data.webhook, deliveries: data.recentDeliveries ?? [] });
       }
     } catch {
       setWebhookDetails(null);
