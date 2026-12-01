@@ -329,6 +329,14 @@
       "ariaLabel": "Sincronizar os dados do painel",
       "syncedToast": "Dados do painel sincronizados",
       "syncFailedToast": "Falha ao sincronizar os dados"
+    },
+    "layoutBanners": {
+      "tokenRevokedMessage": "Sua sessão do GitHub expirou. Saia e entre novamente para atualizar seus dados.",
+      "reauthenticate": "Reautenticar",
+      "rateLimitTitle": "Limite de taxa da API do GitHub atingido",
+      "rateLimitResetDescription": "Os dados serão atualizados em {resetAt}.",
+      "rateLimitRetryDescription": "Tente novamente mais tarde.",
+      "sessionExpired": "Sessão expirada. Entre novamente."
     }
   },
   "auth": {

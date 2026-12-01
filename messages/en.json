@@ -329,6 +329,14 @@
       "ariaLabel": "Sync dashboard data",
       "syncedToast": "Dashboard data synced",
       "syncFailedToast": "Failed to sync data"
+    },
+    "layoutBanners": {
+      "tokenRevokedMessage": "Your GitHub session has expired. Please sign out and sign back in to refresh your data.",
+      "reauthenticate": "Re-authenticate",
+      "rateLimitTitle": "GitHub API rate limit reached",
+      "rateLimitResetDescription": "Data will refresh at {resetAt}.",
+      "rateLimitRetryDescription": "Please try again later.",
+      "sessionExpired": "Session expired. Please sign in again."
     }
   },
   "auth": {
