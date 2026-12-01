@@ -670,11 +670,18 @@ export default function PRMetrics() {
                       t("reviews.comparePrompt")
                     ) : (
                       <>
-                        {t(
+                        {t.rich(
                           reviewRatio === 1
                             ? "reviews.ratioOne"
                             : "reviews.ratioMany",
-                          { ratio: numberFormat.format(reviewRatio) }
+                          {
+                            ratio: numberFormat.format(reviewRatio),
+                            num: (chunks) => (
+                              <span className="font-pixel text-[var(--card-foreground)]">
+                                {chunks}
+                              </span>
+                            ),
+                          }
                         )}
                         {s.reviews.sampled
                           ? ` (${t("reviews.latestSampled")})`
