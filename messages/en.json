@@ -14,7 +14,9 @@
     "backToHome": "Back to home",
     "backToDashboard": "Back to Dashboard",
     "cancel": "Cancel",
-    "language": "Language"
+    "language": "Language",
+    "updatedJustNow": "Updated just now",
+    "updatedMinAgo": "Updated {minutes} min ago"
   },
   "navigation": {
     "main": "Main navigation",

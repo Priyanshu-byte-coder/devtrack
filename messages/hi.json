@@ -14,7 +14,9 @@
     "backToHome": "होम पर वापस जाएं",
     "backToDashboard": "डैशबोर्ड पर वापस जाएं",
     "cancel": "रद्द करें",
-    "language": "भाषा"
+    "language": "भाषा",
+    "updatedJustNow": "अभी अपडेट किया गया",
+    "updatedMinAgo": "{minutes} मिनट पहले अपडेट किया गया"
   },
   "navigation": {
     "main": "मुख्य नेविगेशन",

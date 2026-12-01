@@ -346,7 +346,7 @@ describe("i18n translation lookup", () => {
   });
 
   it("verifies themeMenu and buddy dictionary parity across all locales", () => {
-    for (const section of ["themeMenu", "buddy"] as const) {
+    for (const section of ["common", "themeMenu", "buddy"] as const) {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const en = require("../messages/en.json")[section];
       // eslint-disable-next-line @typescript-eslint/no-require-imports
