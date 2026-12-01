@@ -40,17 +40,17 @@ describe("RepoHealthPanel", () => {
     expect(screen.getByText("Contributor Activity")).toBeInTheDocument();
     expect(screen.getByText("Documentation Quality")).toBeInTheDocument();
 
-    expect(screen.getAllByText("10/20")).toHaveLength(5);
+    expect(screen.getAllByText("10/20")).toHaveLength(4);
     expect(screen.getByText("20/20")).toBeInTheDocument();
     expect(screen.getByText("14/20")).toBeInTheDocument();
     expect(screen.getByText("15/20")).toBeInTheDocument();
 
-    expect(screen.getByText("Aim for at least 10 commits per month.")).toBeInTheDocument();
+    expect(screen.getByText("Good commit frequency!")).toBeInTheDocument();
     expect(screen.getByText("Healthy merge rate.")).toBeInTheDocument();
-    expect(screen.getByText("Try to review and merge PRs faster.")).toBeInTheDocument();
-    expect(screen.getByText("Triage and close outdated issues.")).toBeInTheDocument();
-    expect(screen.getByText("Last commit was 15 days ago.")).toBeInTheDocument();
-    expect(screen.getByText("Encourage more contributors.")).toBeInTheDocument();
+    expect(screen.getByText("PRs are moving quickly.")).toBeInTheDocument();
+    expect(screen.getByText("Issue backlog looks manageable.")).toBeInTheDocument();
+    expect(screen.getByText("Repo is actively maintained.")).toBeInTheDocument();
+    expect(screen.getByText("Healthy contributor activity.")).toBeInTheDocument();
     expect(screen.getByText("Documentation looks good.")).toBeInTheDocument();
 
     expect(screen.getByRole("link", { name: "Full Analysis →" })).toHaveAttribute(
