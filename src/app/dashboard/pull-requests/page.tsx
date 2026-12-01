@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import PageHeader, { SectionTitle } from "@/components/shell/PageHeader";
 import {
   CIAnalytics,
@@ -6,19 +7,24 @@ import {
   PRMetrics,
 } from "@/components/dashboard/widgets";
 
-export const metadata: Metadata = { title: "Pull requests" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("pullRequests");
+  return { title: t("pageTitle") };
+}
 
-export default function PullRequestsPage() {
+export default async function PullRequestsPage() {
+  const t = await getTranslations("pullRequests");
+
   return (
     <>
       <PageHeader
-        title="Pull requests"
-        description="What you shipped, how fast it merged, what's still waiting and the reviews you gave."
+        title={t("pageTitle")}
+        description={t("pageDescription")}
       />
 
       <PRMetrics />
 
-      <SectionTitle>Issues &amp; CI</SectionTitle>
+      <SectionTitle>{t("issuesAndCi")}</SectionTitle>
       <div className="grid gap-4 xl:grid-cols-2">
         <IssueMetrics />
         <CIAnalytics />

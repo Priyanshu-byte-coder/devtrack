@@ -12,6 +12,7 @@ import {
 import ConfirmModal from "@/components/ConfirmModal";
 import { CopyFeedback } from "@/components/ui/copy-feedback";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
+import { useMinutesAgo } from "@/hooks/useMinutesAgo";
 import { buildPublicGoalShareUrl } from "@/lib/goals/share";
 import GoalHistory from "@/components/GoalHistory";
 import WidgetSkeleton, { SkeletonBlock } from "./WidgetSkeleton";
@@ -83,7 +84,6 @@ export function useGoalTracker() {
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
-  const [minutesAgo, setMinutesAgo] = useState(0);
   const [title, setTitle] = useState("");
   const [target, setTarget] = useState(7);
   const [unit, setUnit] = useState("commits");
@@ -154,7 +154,6 @@ export function useGoalTracker() {
       }
       await loadGoals();
       setLastUpdated(new Date());
-      setMinutesAgo(0);
     } catch (e) {
       setSyncError("Network error. Failed to sync goals.");
     } finally {
@@ -181,7 +180,6 @@ export function useGoalTracker() {
       .finally(() => {
         setLoading(false);
         setLastUpdated(new Date());
-        setMinutesAgo(0);
       });
   }, [loadGoals, handleSync]);
 
@@ -190,7 +188,6 @@ export function useGoalTracker() {
       loadGoals()
         .then(() => {
           setLastUpdated(new Date());
-          setMinutesAgo(0);
         })
         .catch(() => {
           setSyncError("Failed to sync goals. Please try again.");
@@ -325,15 +322,6 @@ export function useGoalTracker() {
     }
   }, [goals]);
 
-  useEffect(() => {
-    if (!lastUpdated) return;
-    const interval = setInterval(() => {
-      const diff = Math.floor((Date.now() - lastUpdated.getTime()) / 60000);
-      setMinutesAgo(diff);
-    }, 60000);
-    return () => clearInterval(interval);
-  }, [lastUpdated]);
-
   return {
     goals,
     setGoals,
@@ -344,7 +332,6 @@ export function useGoalTracker() {
     syncError,
     setSyncError,
     lastUpdated,
-    minutesAgo,
     title,
     setTitle,
     target,
@@ -388,7 +375,6 @@ export default function GoalTracker() {
     syncError,
     setSyncError,
     lastUpdated,
-    minutesAgo,
     title,
     setTitle,
     target,
@@ -420,6 +406,7 @@ export default function GoalTracker() {
     handleDelete,
     getCompletionLabel,
   } = useGoalTracker();
+  const updatedLabel = useMinutesAgo(lastUpdated);
 
   const { setSummary, setIsUpdating } = useDashboardWidgetA11y("goal-tracker");
 
@@ -1012,11 +999,9 @@ export default function GoalTracker() {
         </>
       ) : null}
 
-      {lastUpdated && (
+      {updatedLabel && (
         <p className="text-xs text-[var(--muted-foreground)] mt-2 text-right">
-          {minutesAgo === 0
-            ? "Updated just now"
-            : `Updated ${minutesAgo} min ago`}
+          {updatedLabel}
         </p>
       )}
 

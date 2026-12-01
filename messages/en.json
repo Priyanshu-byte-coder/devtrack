@@ -14,7 +14,9 @@
     "backToHome": "Back to home",
     "backToDashboard": "Back to Dashboard",
     "cancel": "Cancel",
-    "language": "Language"
+    "language": "Language",
+    "updatedJustNow": "Updated just now",
+    "updatedMinAgo": "Updated {minutes} min ago"
   },
   "navigation": {
     "main": "Main navigation",
@@ -1324,6 +1326,97 @@
       "commitsCount": "{count, plural, one {# commit} other {# commits}}",
       "fullHealthCheck": "Full health check",
       "openOnGitHub": "Open on GitHub"
+    }
+  },
+  "pullRequests": {
+    "pageTitle": "Pull requests",
+    "pageDescription": "What you shipped, how fast it merged, what's still waiting and the reviews you gave.",
+    "issuesAndCi": "Issues & CI",
+    "heading": "Your pull requests",
+    "summaryDescription": "PRs you opened in the last {range}, plus everything still open.",
+    "range": {
+      "days": "{count} days"
+    },
+    "accessibility": {
+      "timeRange": "Time range",
+      "refresh": "Refresh pull requests",
+      "loading": "Loading pull requests",
+      "filterStatus": "Filter pull request status",
+      "weeklyChart": "{filter} pull requests per week: {weeks}"
+    },
+    "errors": {
+      "rateLimited": "GitHub is rate limiting your account right now. Try again in a few minutes.",
+      "loadFailed": "We couldn't load your pull requests.",
+      "tryAgain": "Try again"
+    },
+    "stats": {
+      "opened": "Opened",
+      "latestSampled": "Latest 100 in range",
+      "merged": "Merged",
+      "closedUnmerged": "{count} closed unmerged",
+      "mergeRate": "Merge rate",
+      "mergeRateHint": "Of PRs merged or closed",
+      "timeToMerge": "Time to merge",
+      "median": "Median",
+      "firstReview": "First review",
+      "medianByOthers": "Median, by others",
+      "lines": "Lines",
+      "linesRemoved": "{count} removed"
+    },
+    "filters": {
+      "all": "All",
+      "open": "Open",
+      "merged": "Merged"
+    },
+    "chart": {
+      "weeklyActivity": "Weekly activity",
+      "opened": "Opened",
+      "merged": "Merged",
+      "weekTitle": "Week of {date}: {summary}",
+      "weekCounts": {
+        "all": "{opened} opened, {merged} merged",
+        "opened": "{opened} opened",
+        "merged": "{merged} merged"
+      },
+      "empty": "No pull requests in this range yet."
+    },
+    "open": {
+      "title": "Open now · {count}",
+      "draftCount": "{count} draft",
+      "staleAfter": "Stale after",
+      "nothingOpen": "Nothing open. Clean slate.",
+      "draft": "draft",
+      "reviewed": "reviewed",
+      "awaitingReview": "awaiting review",
+      "staleTitle": "Open longer than {days} days"
+    },
+    "merged": {
+      "title": "Recently merged",
+      "empty": "No merges in this range yet.",
+      "timeFromOpening": "Time from opening to merge"
+    },
+    "repos": {
+      "title": "Where you ship",
+      "empty": "No repositories in this range.",
+      "mergedCount": "{merged}/{opened} merged"
+    },
+    "reviews": {
+      "title": "Reviews you gave · last {range}",
+      "empty": "No reviews yet. Reviewing PRs boosts your DevTrack score.",
+      "submitted": "reviews submitted",
+      "prsReviewed": "PRs reviewed",
+      "prsReviewedTitle": "PRs where you left a review comment or approval",
+      "comparePrompt": "Open a PR in this range to compare reviews given with PRs opened.",
+      "ratioOne": "<num>{ratio}</num> PR reviewed for every PR you opened",
+      "ratioMany": "<num>{ratio}</num> PRs reviewed for every PR you opened",
+      "latestSampled": "latest 100 reviews",
+      "approved": "Approved",
+      "changesRequested": "Changes requested",
+      "commented": "Commented"
+    },
+    "units": {
+      "days": "{count} days",
+      "daysShort": "{count}d"
     }
   }
 }
