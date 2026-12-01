@@ -2,12 +2,9 @@ import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { GUIDES, findGuide } from "@/content/guides";
-import {
-  JsonLd,
-  SITE_NAME,
-  SITE_URL,
-  breadcrumbJsonLd,
-} from "@/lib/seo/json-ld";
+import { JsonLd, SITE_NAME, SITE_URL } from "@/lib/seo/json-ld";
+import { pageOpenGraph } from "@/lib/seo/metadata";
+import Breadcrumbs from "@/components/seo/Breadcrumbs";
 
 export const dynamicParams = false;
 
@@ -25,17 +22,21 @@ export async function generateMetadata({
   if (!guide) return { title: "Guides" };
   const path = `/guides/${guide.slug}`;
   return {
-    title: guide.title,
+    title: guide.seoTitle ?? guide.title,
     description: guide.description,
     alternates: { canonical: path },
-    openGraph: {
-      type: "article",
-      title: guide.title,
-      description: guide.description,
-      url: path,
-      publishedTime: guide.published,
-      modifiedTime: guide.updated,
-    },
+    // No image: the segment's opengraph-image draws this guide's own card.
+    openGraph: pageOpenGraph(
+      {
+        type: "article",
+        title: guide.title,
+        description: guide.description,
+        url: path,
+        publishedTime: guide.published,
+        modifiedTime: guide.updated,
+      },
+      { image: false }
+    ),
   };
 }
 
@@ -71,6 +72,10 @@ export default async function GuidePage({
             dateModified: guide.updated,
             url: `${SITE_URL}${path}`,
             mainEntityOfPage: `${SITE_URL}${path}`,
+            image: `${SITE_URL}${path}/opengraph-image`,
+            inLanguage: "en",
+            isAccessibleForFree: true,
+            isPartOf: { "@id": `${SITE_URL}/#website` },
             author: { "@type": "Organization", name: SITE_NAME, url: SITE_URL },
             publisher: { "@id": `${SITE_URL}/#organization` },
           },
@@ -83,22 +88,15 @@ export default async function GuidePage({
               acceptedAnswer: { "@type": "Answer", text: item.a },
             })),
           },
-          breadcrumbJsonLd([
-            { name: "DevTrack", path: "/" },
-            { name: "Guides", path: "/guides" },
-            { name: guide.title, path },
-          ]),
         ]}
       />
 
-      <nav
-        aria-label="Breadcrumb"
-        className="font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]"
-      >
-        <Link href="/guides" className="hover:text-[var(--accent)]">
-          Guides
-        </Link>
-      </nav>
+      <Breadcrumbs
+        items={[
+          { name: "Guides", path: "/guides" },
+          { name: guide.title, path },
+        ]}
+      />
       <h1 className="mt-3 font-pixel text-[clamp(1.6rem,4vw,2.5rem)] uppercase leading-tight text-[var(--foreground)]">
         {guide.title}
       </h1>
