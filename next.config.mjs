@@ -7,7 +7,10 @@ const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 const withPWA = withPWAInit({
   dest: "public",
   disable: process.env.NODE_ENV === "development",
-  register: true,
+  // OfflineBanner registers /sw.js itself (with error handling). The plugin's
+  // workbox-window auto-registration assumed register() always returns a
+  // registration and threw an unhandled TypeError when it did not.
+  register: false,
   reloadOnOnline: false,
   fallbacks: {
     document: "/offline.html",
