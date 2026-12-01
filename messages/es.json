@@ -14,7 +14,9 @@
     "backToHome": "Volver al inicio",
     "backToDashboard": "Volver al panel",
     "cancel": "Cancelar",
-    "language": "Idioma"
+    "language": "Idioma",
+    "updatedJustNow": "Actualizado recién",
+    "updatedMinAgo": "Actualizado hace {minutes} min"
   },
   "navigation": {
     "main": "Navegación principal",
@@ -1332,6 +1334,97 @@
       "commitsCount": "{count, plural, one {# commit} other {# commits}}",
       "fullHealthCheck": "Revisión completa de salud",
       "openOnGitHub": "Abrir en GitHub"
+    }
+  },
+  "pullRequests": {
+    "pageTitle": "Pull requests",
+    "pageDescription": "Lo que has entregado, cuánto tardó en fusionarse, qué sigue pendiente y las revisiones que has hecho.",
+    "issuesAndCi": "Incidencias y CI",
+    "heading": "Tus pull requests",
+    "summaryDescription": "PR que abriste en los últimos {range}, además de todos los que siguen abiertos.",
+    "range": {
+      "days": "{count} días"
+    },
+    "accessibility": {
+      "timeRange": "Intervalo de tiempo",
+      "refresh": "Actualizar pull requests",
+      "loading": "Cargando pull requests",
+      "filterStatus": "Filtrar estado de pull requests",
+      "weeklyChart": "Pull requests {filter} por semana: {weeks}"
+    },
+    "errors": {
+      "rateLimited": "GitHub está limitando las solicitudes de tu cuenta. Inténtalo de nuevo en unos minutos.",
+      "loadFailed": "No se pudieron cargar tus pull requests.",
+      "tryAgain": "Intentar de nuevo"
+    },
+    "stats": {
+      "opened": "Abiertos",
+      "latestSampled": "Los últimos 100 del intervalo",
+      "merged": "Fusionados",
+      "closedUnmerged": "{count} cerrados sin fusionar",
+      "mergeRate": "Tasa de fusión",
+      "mergeRateHint": "De los PR fusionados o cerrados",
+      "timeToMerge": "Tiempo hasta la fusión",
+      "median": "Mediana",
+      "firstReview": "Primera revisión",
+      "medianByOthers": "Mediana, por otras personas",
+      "lines": "Líneas",
+      "linesRemoved": "{count} eliminadas"
+    },
+    "filters": {
+      "all": "Todos",
+      "open": "Abiertos",
+      "merged": "Fusionados"
+    },
+    "chart": {
+      "weeklyActivity": "Actividad semanal",
+      "opened": "Abiertos",
+      "merged": "Fusionados",
+      "weekTitle": "Semana del {date}: {summary}",
+      "weekCounts": {
+        "all": "{opened} abiertos, {merged} fusionados",
+        "opened": "{opened} abiertos",
+        "merged": "{merged} fusionados"
+      },
+      "empty": "Todavía no hay pull requests en este intervalo."
+    },
+    "open": {
+      "title": "Abiertos ahora · {count}",
+      "draftCount": "{count} borradores",
+      "staleAfter": "Obsoletos después de",
+      "nothingOpen": "No hay PR abiertos. ¡Todo al día!",
+      "draft": "borrador",
+      "reviewed": "revisado",
+      "awaitingReview": "pendiente de revisión",
+      "staleTitle": "Abierto durante más de {days} días"
+    },
+    "merged": {
+      "title": "Fusionados recientemente",
+      "empty": "Todavía no hay fusiones en este intervalo.",
+      "timeFromOpening": "Tiempo desde la apertura hasta la fusión"
+    },
+    "repos": {
+      "title": "Dónde contribuyes",
+      "empty": "No hay repositorios en este intervalo.",
+      "mergedCount": "{merged}/{opened} fusionados"
+    },
+    "reviews": {
+      "title": "Revisiones que has hecho · últimos {range}",
+      "empty": "Aún no hay revisiones. Revisar PR mejora tu puntuación de DevTrack.",
+      "submitted": "revisiones enviadas",
+      "prsReviewed": "PR revisados",
+      "prsReviewedTitle": "PR en los que dejaste un comentario de revisión o una aprobación",
+      "comparePrompt": "Abre un PR en este intervalo para comparar las revisiones realizadas con los PR que abriste.",
+      "ratioOne": "<num>{ratio}</num> PR revisado por cada PR que abriste",
+      "ratioMany": "<num>{ratio}</num> PR revisados por cada PR que abriste",
+      "latestSampled": "las últimas 100 revisiones",
+      "approved": "Aprobados",
+      "changesRequested": "Cambios solicitados",
+      "commented": "Comentados"
+    },
+    "units": {
+      "days": "{count} días",
+      "daysShort": "{count} d"
     }
   }
 }

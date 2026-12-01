@@ -11,6 +11,15 @@ export default function OfflineBanner() {
     const registerServiceWorker = () => {
       navigator.serviceWorker
         .register("/sw.js", { scope: "/" })
+        .then((registration) => {
+          // Some environments (e.g. Playwright with serviceWorkers: "block")
+          // resolve register() without a registration.
+          if (!registration) {
+            console.warn(
+              "DevTrack service worker registration returned no registration"
+            );
+          }
+        })
         .catch((error) => {
           console.error("DevTrack service worker registration failed", error);
         });

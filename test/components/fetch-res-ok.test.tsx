@@ -4,6 +4,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import TopRepos from "@/components/TopRepos";
 
 vi.mock("next-intl", () => ({
+  useLocale: () => "en",
   useTranslations: () => (key: string) => key,
 }));
 
