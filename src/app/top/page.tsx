@@ -3,22 +3,53 @@ import Link from "@/components/Link";
 import { RevealGroup, RevealItem } from "@/components/motion/Reveal";
 import { CountryFlag, LanguageIcon } from "@/components/pixel/TopIcons";
 import { TOP_COUNTRIES, TOP_LANGUAGES } from "@/lib/top-developers";
+import {
+  JsonLd,
+  breadcrumbJsonLd,
+  collectionPageJsonLd,
+} from "@/lib/seo/json-ld";
+import { pageOpenGraph } from "@/lib/seo/metadata";
+
+const DESCRIPTION =
+  "The most-followed GitHub developers for JavaScript, TypeScript, Python, Go, Rust and more, and in India, the US, Germany, Brazil and beyond, with their streaks, contributions and DevTrack rank.";
 
 export const metadata: Metadata = {
   title: "Top GitHub developers",
-  description:
-    "The most-followed GitHub developers for JavaScript, TypeScript, Python, Go, Rust and more, and in India, the US, Germany, Brazil and beyond, with their streaks, contributions and DevTrack rank.",
+  description: DESCRIPTION,
   alternates: { canonical: "/top" },
-  openGraph: {
+  openGraph: pageOpenGraph({
     title: "Top developers on GitHub · DevTrack",
     description: "The most-followed GitHub developers, language by language.",
     url: "/top",
-  },
+  }),
 };
 
 export default function TopDevelopersHub() {
   return (
     <div className="pb-10">
+      <JsonLd
+        data={[
+          collectionPageJsonLd({
+            name: "Top GitHub developers by language and country",
+            description: DESCRIPTION,
+            path: "/top",
+            items: [
+              ...TOP_LANGUAGES.map((l) => ({
+                name: `Top ${l.name} developers`,
+                path: `/top/${l.slug}`,
+              })),
+              ...TOP_COUNTRIES.map((c) => ({
+                name: `Top developers in ${c.name}`,
+                path: `/top/country/${c.slug}`,
+              })),
+            ],
+          }),
+          breadcrumbJsonLd([
+            { name: "DevTrack", path: "/" },
+            { name: "Top developers", path: "/top" },
+          ]),
+        ]}
+      />
       <p className="font-pixel text-xs uppercase tracking-[0.18em] text-[var(--accent)]">
         Hall of fame
       </p>
@@ -29,6 +60,19 @@ export default function TopDevelopersHub() {
         The most-followed developers on GitHub, by language and by country. Each
         list updates daily; open anyone to see their stats and where they&apos;d
         rank on DevTrack.
+      </p>
+      <p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--muted-foreground)]">
+        Every list comes from GitHub&apos;s own user search: up to 30 people
+        with more than 100 followers, most followed first. Language lists match
+        the languages of people&apos;s repositories; country lists match the
+        location on their GitHub profile. Looking for your own rank instead? The{" "}
+        <Link
+          href="/leaderboard"
+          className="text-[var(--accent)] hover:underline"
+        >
+          GitHub leaderboard
+        </Link>{" "}
+        ranks DevTrack members by activity, not followers.
       </p>
 
       <h2 className="mt-10 font-pixel text-sm uppercase tracking-[0.14em] text-[var(--muted-foreground)]">

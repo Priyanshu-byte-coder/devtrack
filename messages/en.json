@@ -288,6 +288,47 @@
       "statusFrozen": "Frozen",
       "statusCommitted": "Committed",
       "statusMissed": "Missed"
+    },
+    "commitsChart": {
+      "title": "Your Commits",
+      "compareTitle": "You vs {user}",
+      "totalCommits": "{count, plural, one {# commit} other {# commits}}",
+      "partialHistory": "Partial history: {reason}",
+      "partialReasonDefault": "Only part of your activity history is available.",
+      "loadError": "Failed to load contribution data.",
+      "tryRefreshing": "Please try refreshing.",
+      "emptyState": "No commits in the last {days} days.",
+      "allRepos": "All repos",
+      "rangeAria": "Show {days}-day range",
+      "customButton": "Custom…",
+      "customAria": "Select custom date range",
+      "customAriaWithLabel": "Custom date range: {label}",
+      "customTitle": "Custom range",
+      "startDate": "Start date",
+      "endDate": "End date",
+      "selectBothDates": "Please select both dates.",
+      "startBeforeEnd": "Start date must be before end date.",
+      "endNotFuture": "End date can't be in the future.",
+      "maxRange": "Max range is 2 years.",
+      "clear": "Clear",
+      "apply": "Apply",
+      "chartTypeAria": "Chart type",
+      "chartBar": "Bar",
+      "chartLine": "Line",
+      "chartArea": "Area",
+      "clearCompareAria": "Clear comparison mode",
+      "updatedJustNow": "Updated just now",
+      "updatedMinutesAgo": "Updated {minutes} min ago",
+      "comparingWith": "Comparing with {user}",
+      "friendLoadError": "Failed to load friend data",
+      "loadingFriend": "Loading friend data…",
+      "youSeries": "You"
+    },
+    "syncButton": {
+      "title": "Sync Data",
+      "ariaLabel": "Sync dashboard data",
+      "syncedToast": "Dashboard data synced",
+      "syncFailedToast": "Failed to sync data"
     }
   },
   "auth": {
@@ -603,6 +644,104 @@
       "pdfError": "Failed to export PDF. Please try again.",
       "jsonSuccess": "JSON exported successfully.",
       "jsonError": "Failed to export JSON. Please try again."
+    },
+    "share": {
+      "shareYourCard": "Share your card",
+      "shareThisProfile": "Share this profile",
+      "failedOpenShareSheet": "Failed to open the share sheet",
+      "downloadCardFailed": "Couldn't download the card. Try again in a moment.",
+      "cardAltRank": "{username}'s DevTrack card: #{rank} of {total}",
+      "cardAlt": "{username}'s DevTrack card",
+      "nativeShareAria": "Share {username}'s profile using the device share sheet",
+      "share": "Share",
+      "shareOnXAria": "Share {username}'s profile on X",
+      "post": "Post",
+      "shareOnLinkedInAria": "Share {username}'s profile on LinkedIn",
+      "linkedIn": "LinkedIn",
+      "downloadCard": "Download card",
+      "preparing": "Preparing…",
+      "qrCode": "QR code",
+      "copyLink": "Copy link",
+      "copyProfileLink": "Copy profile link",
+      "linkCopied": "Link copied!",
+      "copyLinkFailed": "Failed to copy link."
+    },
+    "webhooks": {
+      "title": "Outbound Webhooks",
+      "description": "Receive HTTP POST requests when DevTrack activity events occur",
+      "addWebhook": "Add Webhook",
+      "cancel": "Cancel",
+      "createdTitle": "Webhook Created!",
+      "createdHint": "Save this secret token — it will not be shown again. Use it to verify the <code>X-Webhook-Signature</code> header (HMAC-SHA256) on your endpoint.",
+      "copy": "Copy",
+      "copySecretFailed": "Failed to copy the secret. Select it and copy it manually.",
+      "nameLabel": "Name",
+      "namePlaceholder": "My Dashboard Integration",
+      "urlLabel": "Payload URL",
+      "contentTypeLabel": "Content-Type",
+      "secretTokenLabel": "Secret Token <optional>(optional — leave blank to auto-generate)</optional>",
+      "secretTokenPlaceholder": "my-shared-secret",
+      "secretTokenHint": "DevTrack signs payloads with HMAC-SHA256. The signature is sent in the <code>X-Webhook-Signature</code> header as <code>sha256='<hex>'</code>.",
+      "eventsLabel": "Which events trigger this webhook?",
+      "activityAlerts": "Activity Alerts",
+      "otherEvents": "Other Events",
+      "events": {
+        "streakMilestoneReached": {
+          "label": "Streak Milestone Reached",
+          "description": "Fired when a user hits a streak milestone (7, 30, 100 days, etc.)"
+        },
+        "goalCompleted": {
+          "label": "Goal Completed",
+          "description": "Fired when a weekly coding goal is marked complete"
+        },
+        "weeklySummaryReady": {
+          "label": "Weekly Summary Ready",
+          "description": "Fired when the weekly coding summary is generated"
+        },
+        "goalCreated": {
+          "label": "Goal Created",
+          "description": "Fired when a new goal is created"
+        },
+        "streakMilestoneLegacy": {
+          "label": "Streak Milestone (legacy)",
+          "description": "Legacy streak milestone event"
+        },
+        "dailySummary": {
+          "label": "Daily Summary",
+          "description": "Daily activity summary dispatch"
+        },
+        "weeklySummaryLegacy": {
+          "label": "Weekly Summary (legacy)",
+          "description": "Legacy weekly summary event"
+        },
+        "metricsUpdated": {
+          "label": "Metrics Updated",
+          "description": "Fired when metrics are refreshed"
+        }
+      },
+      "creating": "Creating…",
+      "createWebhook": "Create Webhook",
+      "createFailed": "Failed to create webhook",
+      "empty": "No webhooks configured yet",
+      "disabled": "Disabled",
+      "disableWebhook": "Disable webhook",
+      "enableWebhook": "Enable webhook",
+      "viewDetails": "View details",
+      "sendTestPayload": "Send test payload",
+      "test": "Test",
+      "testing": "Testing…",
+      "deleteWebhook": "Delete webhook",
+      "confirmDeleteDialog": "Are you sure you want to delete this webhook?",
+      "testSuccess": "Test delivery successful",
+      "testFailed": "Failed to send test",
+      "detailsTitle": "Webhook Details: {name}",
+      "sendTest": "Send Test",
+      "sending": "Sending…",
+      "rotateSecret": "Rotate Secret",
+      "confirmRotateSecret": "Rotate secret key? Your endpoint will need to use the new key.",
+      "recentDeliveries": "Recent Deliveries",
+      "noDeliveries": "No deliveries yet",
+      "deliveryError": "Error"
     }
   },
   "achievements": {

@@ -288,6 +288,47 @@
       "statusFrozen": "Congelado",
       "statusCommitted": "Con commit",
       "statusMissed": "Perdido"
+    },
+    "commitsChart": {
+      "title": "Tus commits",
+      "compareTitle": "Tú vs. {user}",
+      "totalCommits": "{count, plural, one {# commit} other {# commits}}",
+      "partialHistory": "Historial parcial: {reason}",
+      "partialReasonDefault": "Solo parte de tu historial de actividad está disponible.",
+      "loadError": "No se pudieron cargar los datos de contribuciones.",
+      "tryRefreshing": "Prueba a actualizar la página.",
+      "emptyState": "Sin commits en los últimos {days} días.",
+      "allRepos": "Todos los repositorios",
+      "rangeAria": "Mostrar el rango de {days} días",
+      "customButton": "Personalizado…",
+      "customAria": "Seleccionar un rango de fechas personalizado",
+      "customAriaWithLabel": "Rango de fechas personalizado: {label}",
+      "customTitle": "Rango personalizado",
+      "startDate": "Fecha de inicio",
+      "endDate": "Fecha de fin",
+      "selectBothDates": "Selecciona ambas fechas.",
+      "startBeforeEnd": "La fecha de inicio debe ser anterior a la fecha de fin.",
+      "endNotFuture": "La fecha de fin no puede ser futura.",
+      "maxRange": "El rango máximo es de 2 años.",
+      "clear": "Limpiar",
+      "apply": "Aplicar",
+      "chartTypeAria": "Tipo de gráfico",
+      "chartBar": "Barras",
+      "chartLine": "Líneas",
+      "chartArea": "Área",
+      "clearCompareAria": "Limpiar el modo de comparación",
+      "updatedJustNow": "Actualizado ahora mismo",
+      "updatedMinutesAgo": "Actualizado hace {minutes} min",
+      "comparingWith": "Comparando con {user}",
+      "friendLoadError": "No se pudieron cargar los datos del amigo",
+      "loadingFriend": "Cargando datos del amigo…",
+      "youSeries": "Tú"
+    },
+    "syncButton": {
+      "title": "Sincronizar datos",
+      "ariaLabel": "Sincronizar los datos del panel",
+      "syncedToast": "Datos del panel sincronizados",
+      "syncFailedToast": "No se pudieron sincronizar los datos"
     }
   },
   "auth": {
@@ -603,6 +644,104 @@
       "pdfError": "Error al exportar PDF. Inténtalo de nuevo.",
       "jsonSuccess": "JSON exportado con éxito.",
       "jsonError": "Error al exportar JSON. Inténtalo de nuevo."
+    },
+    "share": {
+      "shareYourCard": "Comparte tu tarjeta",
+      "shareThisProfile": "Comparte este perfil",
+      "failedOpenShareSheet": "Error al abrir la hoja para compartir",
+      "downloadCardFailed": "No se pudo descargar la tarjeta. Inténtalo de nuevo en un momento.",
+      "cardAltRank": "Tarjeta de DevTrack de {username}: #{rank} de {total}",
+      "cardAlt": "Tarjeta de DevTrack de {username}",
+      "nativeShareAria": "Compartir el perfil de {username} mediante la hoja para compartir del dispositivo",
+      "share": "Compartir",
+      "shareOnXAria": "Compartir el perfil de {username} en X",
+      "post": "Publicar",
+      "shareOnLinkedInAria": "Compartir el perfil de {username} en LinkedIn",
+      "linkedIn": "LinkedIn",
+      "downloadCard": "Descargar tarjeta",
+      "preparing": "Preparando…",
+      "qrCode": "Código QR",
+      "copyLink": "Copiar enlace",
+      "copyProfileLink": "Copiar enlace del perfil",
+      "linkCopied": "¡Enlace copiado!",
+      "copyLinkFailed": "Error al copiar el enlace."
+    },
+    "webhooks": {
+      "title": "Webhooks salientes",
+      "description": "Recibe solicitudes HTTP POST cuando ocurran eventos de actividad de DevTrack",
+      "addWebhook": "Agregar webhook",
+      "cancel": "Cancelar",
+      "createdTitle": "¡Webhook creado!",
+      "createdHint": "Guarda este token secreto: no se volverá a mostrar. Úsalo para verificar el encabezado <code>X-Webhook-Signature</code> (HMAC-SHA256) en tu punto de conexión.",
+      "copy": "Copiar",
+      "copySecretFailed": "Error al copiar el secreto. Selecciónalo y cópialo manualmente.",
+      "nameLabel": "Nombre",
+      "namePlaceholder": "Mi integración de panel",
+      "urlLabel": "URL de carga útil",
+      "contentTypeLabel": "Content-Type",
+      "secretTokenLabel": "Token secreto <optional>(opcional: dejar en blanco para generar automáticamente)</optional>",
+      "secretTokenPlaceholder": "mi-secreto-compartido",
+      "secretTokenHint": "DevTrack firma las cargas útiles con HMAC-SHA256. La firma se envía en el encabezado <code>X-Webhook-Signature</code> como <code>sha256='<hex>'</code>.",
+      "eventsLabel": "¿Qué eventos activan este webhook?",
+      "activityAlerts": "Alertas de actividad",
+      "otherEvents": "Otros eventos",
+      "events": {
+        "streakMilestoneReached": {
+          "label": "Hito de racha alcanzado",
+          "description": "Se activa cuando un usuario alcanza un hito de racha (7, 30, 100 días, etc.)"
+        },
+        "goalCompleted": {
+          "label": "Objetivo completado",
+          "description": "Se activa cuando se completa un objetivo semanal de código"
+        },
+        "weeklySummaryReady": {
+          "label": "Resumen semanal listo",
+          "description": "Se activa cuando se genera el resumen semanal de código"
+        },
+        "goalCreated": {
+          "label": "Objetivo creado",
+          "description": "Se activa cuando se crea un nuevo objetivo"
+        },
+        "streakMilestoneLegacy": {
+          "label": "Hito de racha (heredado)",
+          "description": "Evento de hito de racha heredado"
+        },
+        "dailySummary": {
+          "label": "Resumen diario",
+          "description": "Envío de resumen de actividad diaria"
+        },
+        "weeklySummaryLegacy": {
+          "label": "Resumen semanal (heredado)",
+          "description": "Evento de resumen semanal heredado"
+        },
+        "metricsUpdated": {
+          "label": "Métricas actualizadas",
+          "description": "Se activa cuando se actualizan las métricas"
+        }
+      },
+      "creating": "Creando…",
+      "createWebhook": "Crear webhook",
+      "createFailed": "Error al crear el webhook",
+      "empty": "Aún no hay webhooks configurados",
+      "disabled": "Desactivado",
+      "disableWebhook": "Desactivar webhook",
+      "enableWebhook": "Activar webhook",
+      "viewDetails": "Ver detalles",
+      "sendTestPayload": "Enviar carga útil de prueba",
+      "test": "Probar",
+      "testing": "Probando…",
+      "deleteWebhook": "Eliminar webhook",
+      "confirmDeleteDialog": "¿Estás seguro de que deseas eliminar este webhook?",
+      "testSuccess": "Entrega de prueba exitosa",
+      "testFailed": "Error al enviar la prueba",
+      "detailsTitle": "Detalles del webhook: {name}",
+      "sendTest": "Enviar prueba",
+      "sending": "Enviando…",
+      "rotateSecret": "Rotar secreto",
+      "confirmRotateSecret": "¿Rotar clave secreta? Tu punto de conexión necesitará usar la nueva clave.",
+      "recentDeliveries": "Entregas recientes",
+      "noDeliveries": "Aún no hay entregas",
+      "deliveryError": "Error"
     }
   },
   "achievements": {

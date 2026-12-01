@@ -495,13 +495,15 @@ export const config = {
     // "private, no-store" and the page CSP on everything it touches, which
     // stopped every badge from being cached anywhere; the badge routes set
     // their own cache headers and a sandboxing CSP. Profile share cards
-    // (u/<login>/opengraph-image) and duel cards (compare/<a>-vs-<b>/
-    // opengraph-image) are public images too, fetched by link
+    // (u/<login>/opengraph-image), duel cards (compare/<a>-vs-<b>/
+    // opengraph-image), guide cards (guides/<slug>/opengraph-image) and the
+    // Year in Code card (wrapped/opengraph-image) are public images too,
+    // fetched by link
     // preview crawlers, so they're excluded for the same reason, as is the
     // public, cookie-free api/score-preview lookup. Files with a static
     // extension (icons, cursors, robots.txt, sitemap.xml, scripts) skip it
     // too: they need no CSP or session, and each pass was a billed
     // invocation that also marked them "no-store" so the CDN never kept them.
-    "/((?!_next/static|_next/image|favicon.ico|favicon.svg|sw.js|workbox-|manifest.json|offline.html|api/badge/|api/score-preview|u/[^/]+/opengraph-image|compare/[^/]+/opengraph-image|.*\\.(?:png|jpe?g|gif|webp|avif|svg|ico|txt|xml|webmanifest|woff2?|ttf|css|js|map)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|favicon.svg|sw.js|workbox-|manifest.json|offline.html|api/badge/|api/score-preview|u/[^/]+/opengraph-image|compare/[^/]+/opengraph-image|guides/[^/]+/opengraph-image|wrapped/opengraph-image|.*\\.(?:png|jpe?g|gif|webp|avif|svg|ico|txt|xml|webmanifest|woff2?|ttf|css|js|map)$).*)",
   ],
 };

@@ -13,6 +13,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { getLocaleDirection } from "@/i18n/config";
 import { getRequestLocale } from "@/i18n/locale";
 import { getMessagesForLocale } from "@/i18n/messages";
+import { OG_DEFAULTS } from "@/lib/seo/metadata";
 
 const inter = Inter({ subsets: ["latin"], display: "swap" });
 const syne = Syne({
@@ -55,13 +56,25 @@ export const metadata: Metadata = {
   description:
     "Free GitHub activity tracker. Turn your commits, pull requests and coding streak into a score, and see where you rank on a global developer leaderboard. Open source.",
   applicationName: "DevTrack",
-  // Search engine ownership checks. Google is verified by DNS.
+  // Search engine ownership checks. Google is verified by DNS (domain
+  // property) and by public/google*.html (URL-prefix property).
   verification: { yandex: "cf0315371c223923" },
-  openGraph: {
-    type: "website",
-    siteName: "DevTrack",
-    locale: "en_US",
+  // Lets Google show large image previews and full-length snippets. Pages
+  // that set their own `robots` (noindex) replace this.
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
   },
+  openGraph: { type: "website", ...OG_DEFAULTS },
+  // No images here: Next copies them from openGraph, so a page with its own
+  // card (profiles, duels) gets that card on X too.
   twitter: {
     card: "summary_large_image",
   },

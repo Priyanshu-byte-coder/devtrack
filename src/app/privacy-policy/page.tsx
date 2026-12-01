@@ -4,6 +4,7 @@ export const metadata: Metadata = {
   title: "Privacy policy",
   description:
     "Learn how DevTrack collects, uses, and protects user information.",
+  alternates: { canonical: "/privacy-policy" },
 };
 
 export default function PrivacyPolicyPage() {
