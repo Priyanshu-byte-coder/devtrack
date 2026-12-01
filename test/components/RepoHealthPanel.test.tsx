@@ -46,7 +46,8 @@ describe("RepoHealthPanel", () => {
     expect(screen.getByText("15/20")).toBeInTheDocument();
 
     expect(screen.getByText("Good commit frequency!")).toBeInTheDocument();
-    expect(screen.getByText("Healthy merge rate.")).toBeInTheDocument();
+    // A perfect 20/20 dimension intentionally has no helper tip.
+    expect(screen.queryByText("Healthy merge rate.")).not.toBeInTheDocument();
     expect(screen.getByText("PRs are moving quickly.")).toBeInTheDocument();
     expect(screen.getByText("Issue backlog looks manageable.")).toBeInTheDocument();
     expect(screen.getByText("Repo is actively maintained.")).toBeInTheDocument();
