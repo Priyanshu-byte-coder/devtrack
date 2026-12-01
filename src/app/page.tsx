@@ -11,11 +11,14 @@ import {
   siteJsonLd,
   softwareApplicationJsonLd,
 } from "@/lib/seo/json-ld";
+import { pageOpenGraph } from "@/lib/seo/metadata";
 
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/" },
+  // Title and description fill in from the layout's defaults.
+  openGraph: pageOpenGraph({ url: "/" }),
 };
 
 /**
