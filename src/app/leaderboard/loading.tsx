@@ -5,6 +5,7 @@ export default function Loading() {
   return (
     <>
       <PageHeader
+        as="p"
         title="Leaderboard"
         description="Developers who made their profile public, ranked by streak, commits and pull requests."
       />
