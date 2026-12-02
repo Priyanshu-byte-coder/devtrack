@@ -427,7 +427,7 @@ export const GUIDES: Guide[] = [
     title: "How GitHub counts contributions and handles time zones",
     seoTitle: "GitHub contribution rules: what counts and when",
     description:
-      "Understand what counts as a GitHub contribution, why commits in forks may not appear, how issues and pull requests qualify, and why contribution dates can differ across time zones.",
+      "What counts as a GitHub contribution, why fork commits may not show, and why contribution dates can shift across time zones.",
     published: "2026-12-02",
     updated: "2026-12-02",
     body: () => (
