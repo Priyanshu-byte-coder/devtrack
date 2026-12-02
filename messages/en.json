@@ -1334,6 +1334,46 @@
       "commitsCount": "{count, plural, one {# commit} other {# commits}}",
       "fullHealthCheck": "Full health check",
       "openOnGitHub": "Open on GitHub"
+    },
+    "healthPanel": {
+      "title": "Health Breakdown",
+      "closePanel": "Close panel",
+      "footer": "Score based on activity in the last 30 days. Updates on page refresh.",
+      "fullAnalysis": "Full Analysis →",
+      "dimensions": {
+        "commits": {
+          "label": "Commit Activity",
+          "lowTip": "Aim for at least 10 commits per month.",
+          "goodTip": "Good commit frequency!"
+        },
+        "prs": {
+          "lowTip": "Review and close stale pull requests.",
+          "goodTip": "Healthy merge rate."
+        },
+        "prTime": {
+          "lowTip": "Try to review and merge PRs faster.",
+          "goodTip": "PRs are moving quickly."
+        },
+        "issues": {
+          "label": "Issue Load",
+          "lowTip": "Triage and close outdated issues.",
+          "goodTip": "Issue backlog looks manageable."
+        },
+        "recency": {
+          "lowTip": "Last commit was {days} days ago.",
+          "goodTip": "Repo is actively maintained."
+        },
+        "contributors": {
+          "label": "Contributor Activity",
+          "lowTip": "Encourage more contributors.",
+          "goodTip": "Healthy contributor activity."
+        },
+        "documentation": {
+          "label": "Documentation Quality",
+          "lowTip": "Improve README and documentation.",
+          "goodTip": "Documentation looks good."
+        }
+      }
     }
   },
   "pullRequests": {
