@@ -1350,6 +1350,46 @@
       "commitsCount": "{count, plural, one {# commit} other {# commits}}",
       "fullHealthCheck": "Verificação completa de saúde",
       "openOnGitHub": "Abrir no GitHub"
+    },
+    "healthPanel": {
+      "title": "Detalhamento de saúde",
+      "closePanel": "Fechar painel",
+      "footer": "Pontuação baseada na atividade dos últimos 30 dias. Atualiza ao recarregar a página.",
+      "fullAnalysis": "Análise completa →",
+      "dimensions": {
+        "commits": {
+          "label": "Atividade de commits",
+          "lowTip": "Busque pelo menos 10 commits por mês.",
+          "goodTip": "Boa frequência de commits!"
+        },
+        "prs": {
+          "lowTip": "Revise e feche pull requests desatualizados.",
+          "goodTip": "Taxa de merge saudável."
+        },
+        "prTime": {
+          "lowTip": "Tente revisar e mesclar PRs mais rápido.",
+          "goodTip": "Os PRs estão avançando rapidamente."
+        },
+        "issues": {
+          "label": "Carga de issues",
+          "lowTip": "Faça a triagem e feche issues desatualizadas.",
+          "goodTip": "O backlog de issues parece gerenciável."
+        },
+        "recency": {
+          "lowTip": "O último commit foi há {days} dias.",
+          "goodTip": "O repo é mantido ativamente."
+        },
+        "contributors": {
+          "label": "Atividade de contribuidores",
+          "lowTip": "Incentive mais contribuidores.",
+          "goodTip": "Atividade de contribuidores saudável."
+        },
+        "documentation": {
+          "label": "Qualidade da documentação",
+          "lowTip": "Melhore o README e a documentação.",
+          "goodTip": "A documentação está boa."
+        }
+      }
     }
   },
   "pullRequests": {
