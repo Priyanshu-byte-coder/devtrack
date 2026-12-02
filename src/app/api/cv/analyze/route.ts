@@ -52,7 +52,7 @@ async function resolveGitHubLogin(
 async function loadCachedAnalysis(
   userId: string
 ): Promise<ContributionClassification | null> {
-  const { data } = await supabaseAdmin
+  const { data, error } = await supabaseAdmin
     .from("cv_analyses")
     .select("analysis_data")
     .eq("user_id", userId)
@@ -60,6 +60,9 @@ async function loadCachedAnalysis(
     .order("generated_at", { ascending: false })
     .limit(1)
     .maybeSingle();
+  if (error) {
+    throw error;
+  }
   return (data?.analysis_data as unknown as ContributionClassification) ?? null;
 }
 
@@ -83,7 +86,10 @@ export async function GET() {
     return NextResponse.json(response);
   } catch (err) {
     console.error("CV analyze cache read error:", err);
-    return NextResponse.json({ error: "No analysis yet" }, { status: 404 });
+    return NextResponse.json(
+      { error: "Could not read cached analysis" },
+      { status: 500 }
+    );
   }
 }
 
@@ -105,7 +111,16 @@ export async function POST() {
     const userId = session.githubId;
 
     /* ── 2. Cache check ──────────────────────────────────────── */
-    const cached = await loadCachedAnalysis(userId);
+    let cached: ContributionClassification | null = null;
+    try {
+      cached = await loadCachedAnalysis(userId);
+    } catch (cacheError) {
+      console.warn(
+        "CV analyze cache check failed in POST, continuing with fresh analysis:",
+        cacheError
+      );
+    }
+
     if (cached) {
       const response: CVAnalyzeResponse = { analysis: cached, cached: true };
       return NextResponse.json(response);

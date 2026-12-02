@@ -100,8 +100,8 @@ export default function RepoCarousel({
             className={`${controlClass} w-full pl-9`}
           />
         </label>
-        <div className="flex items-center gap-2">
-          <label className="min-w-0 flex-1 lg:flex-none">
+        <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+          <label className="min-w-[140px] flex-1 lg:flex-none">
             <span className="sr-only">Language</span>
             <select
               value={languageFilter}

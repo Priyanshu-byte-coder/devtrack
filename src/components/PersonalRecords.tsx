@@ -343,10 +343,10 @@ export default function PersonalRecords() {
                 </div>
               </div>
               <div
-                className={`mt-3 pt-2.5 border-t border-[var(--border)] text-xs truncate w-full block ${
+                className={`mt-3 pt-2.5 border-t border-[var(--border)] text-xs w-full block ${
                   rec.isRepo
-                    ? "font-medium text-[var(--card-foreground)]"
-                    : "text-[var(--muted-foreground)]"
+                    ? "truncate font-medium text-[var(--card-foreground)]"
+                    : "break-words leading-tight text-[var(--muted-foreground)]"
                 }`}
                 title={rec.subtext}
               >

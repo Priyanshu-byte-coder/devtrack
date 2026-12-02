@@ -61,4 +61,61 @@ describe("guides", () => {
       expect(guide.faq.length).toBeGreaterThan(0);
     }
   });
+
+  it("have search titles that fit a result without being cut off", () => {
+    // The layout's template appends " · DevTrack" (11 characters); Google
+    // cuts titles off at about 60.
+    for (const guide of GUIDES) {
+      const tabTitle = `${guide.seoTitle ?? guide.title} · DevTrack`;
+      expect(tabTitle.length, guide.slug).toBeLessThanOrEqual(60);
+    }
+  });
+});
+
+describe("llms.txt", () => {
+  it("lists every guide and every top board, so it can't go stale", async () => {
+    const { llmsTxt, llmsFullTxt } = await import("@/lib/seo/llms");
+    for (const text of [llmsTxt(), llmsFullTxt()]) {
+      for (const guide of GUIDES)
+        expect(text).toContain(`/guides/${guide.slug})`);
+      for (const language of TOP_LANGUAGES)
+        expect(text).toContain(`/top/${language.slug})`);
+      for (const country of TOP_COUNTRIES)
+        expect(text).toContain(`/top/country/${country.slug})`);
+    }
+  });
+
+  it("puts every answer in the full version", async () => {
+    const { llmsFullTxt } = await import("@/lib/seo/llms");
+    const { FAQ } = await import("@/content/faq");
+    const full = llmsFullTxt();
+    for (const item of [...FAQ, ...GUIDES.flatMap((g) => g.faq)])
+      expect(full).toContain(item.a);
+  });
+
+  it("starts with the site name and summary, as the convention asks", async () => {
+    const { llmsTxt } = await import("@/lib/seo/llms");
+    const lines = llmsTxt().split("\n");
+    expect(lines[0]).toBe("# DevTrack");
+    expect(lines[2]).toMatch(/^> DevTrack is a free, open-source/);
+  });
+});
+
+describe("Year in Code landing", () => {
+  it("features the ending year from November, the last full year before", async () => {
+    const { recapYear } = await import("@/content/wrapped");
+    expect(recapYear(new Date("2026-11-01T00:00:00Z"))).toBe(2026);
+    expect(recapYear(new Date("2026-12-31T23:00:00Z"))).toBe(2026);
+    expect(recapYear(new Date("2027-01-10T00:00:00Z"))).toBe(2026);
+    expect(recapYear(new Date("2027-10-31T00:00:00Z"))).toBe(2026);
+  });
+
+  it("signs in and lands on that year's recap", async () => {
+    const { wrappedSignInHref } = await import("@/content/wrapped");
+    const href = wrappedSignInHref(2026);
+    const callback = new URL(href, "https://devtrack.live").searchParams.get(
+      "callbackUrl"
+    );
+    expect(callback).toBe("/wrapped?year=2026");
+  });
 });
