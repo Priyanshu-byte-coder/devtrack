@@ -339,6 +339,16 @@
       "rateLimitResetDescription": "Data will refresh at {resetAt}.",
       "rateLimitRetryDescription": "Please try again later.",
       "sessionExpired": "Session expired. Please sign in again."
+    },
+    "errorScreen": {
+      "title": "Something went wrong",
+      "description": "The dashboard ran into an unexpected error. Your data is safe — this is just a display issue.",
+      "tryAgain": "Try Again",
+      "tryAgainLabel": "Try loading the dashboard again"
+    },
+    "widgetError": {
+      "fallbackMessage": "Unable to load widget",
+      "retry": "Retry"
     }
   },
   "auth": {
@@ -354,7 +364,38 @@
     "back": "BACK.",
     "tagline": "Track streaks, PR velocity & coding growth.",
     "signInWithGitHub": "Sign in with GitHub",
-    "licenseLine": "MIT License · Self-hostable · Free forever"
+    "licenseLine": "MIT License · Self-hostable · Free forever",
+    "rateLimitError": "Too many login attempts. Please try again later.",
+    "rateLimitErrorWait": "Too many authentication attempts. Please wait a minute and try again.",
+    "csrfMismatchError": "Sign-in failed due to a security mismatch. If you're running locally, ensure you access the app via localhost (or the exact NEXTAUTH_URL) and not 127.0.0.1.",
+    "unexpectedSignInError": "An unexpected error occurred during sign in.",
+    "gameOverSignInFailed": "Game over · sign-in failed",
+    "backToHome": "Back to home",
+    "creditsFreePlay": "Credits: free play",
+    "playerOne": "Player 1",
+    "srSignInTitle": "Sign in to DevTrack:",
+    "pressStart": "Press start",
+    "signInSubtitle": "Sign in with GitHub and your player card is built from your real activity, ready in seconds.",
+    "loading": "Loading…",
+    "continueWithGithub": "Continue with GitHub",
+    "connectingToGithub": "Connecting to GitHub",
+    "insertCoin": "Insert coin",
+    "agreePrefix": "By continuing you agree to the",
+    "termsOfService": "Terms of Service",
+    "and": "and",
+    "privacyPolicy": "Privacy Policy",
+    "unlocksHeading": "Unlocks",
+    "unlockStreak": "Streak",
+    "unlockGlobalRank": "Global rank",
+    "unlockXpLevels": "XP & levels",
+    "unlockReadmeBadges": "README badges",
+    "howSignInWorks": "How sign-in works",
+    "howBullet1Before": "You approve DevTrack on",
+    "howBullet1After": ". DevTrack never sees your GitHub password.",
+    "howBullet2": "GitHub lists exactly what DevTrack can access before you approve, and you can revoke it any time in your GitHub settings.",
+    "howBullet3": "New players get a public profile and a spot on the leaderboard; hide both any time in Settings.",
+    "howBullet4Prefix": "Free and open source (MIT):",
+    "readTheCode": "read the code"
   },
   "careerIntelligence": {
     "header": {
@@ -752,6 +793,12 @@
       "recentDeliveries": "Recent Deliveries",
       "noDeliveries": "No deliveries yet",
       "deliveryError": "Error"
+    },
+    "qrModal": {
+      "closeLabel": "Close QR code modal",
+      "title": "Share Profile",
+      "scanDescription": "Scan to visit <handle>@{username}</handle>'s DevTrack profile",
+      "download": "Download QR Code"
     }
   },
   "achievements": {
@@ -1334,6 +1381,46 @@
       "commitsCount": "{count, plural, one {# commit} other {# commits}}",
       "fullHealthCheck": "Full health check",
       "openOnGitHub": "Open on GitHub"
+    },
+    "healthPanel": {
+      "title": "Health Breakdown",
+      "closePanel": "Close panel",
+      "footer": "Score based on activity in the last 30 days. Updates on page refresh.",
+      "fullAnalysis": "Full Analysis →",
+      "dimensions": {
+        "commits": {
+          "label": "Commit Activity",
+          "lowTip": "Aim for at least 10 commits per month.",
+          "goodTip": "Good commit frequency!"
+        },
+        "prs": {
+          "lowTip": "Review and close stale pull requests.",
+          "goodTip": "Healthy merge rate."
+        },
+        "prTime": {
+          "lowTip": "Try to review and merge PRs faster.",
+          "goodTip": "PRs are moving quickly."
+        },
+        "issues": {
+          "label": "Issue Load",
+          "lowTip": "Triage and close outdated issues.",
+          "goodTip": "Issue backlog looks manageable."
+        },
+        "recency": {
+          "lowTip": "Last commit was {days} days ago.",
+          "goodTip": "Repo is actively maintained."
+        },
+        "contributors": {
+          "label": "Contributor Activity",
+          "lowTip": "Encourage more contributors.",
+          "goodTip": "Healthy contributor activity."
+        },
+        "documentation": {
+          "label": "Documentation Quality",
+          "lowTip": "Improve README and documentation.",
+          "goodTip": "Documentation looks good."
+        }
+      }
     }
   },
   "pullRequests": {

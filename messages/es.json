@@ -339,6 +339,16 @@
       "rateLimitResetDescription": "Los datos se actualizarán a las {resetAt}.",
       "rateLimitRetryDescription": "Inténtalo de nuevo más tarde.",
       "sessionExpired": "La sesión ha caducado. Inicia sesión de nuevo."
+    },
+    "errorScreen": {
+      "title": "Algo salió mal",
+      "description": "El panel encontró un error inesperado. Tus datos están seguros; esto es solo un problema de visualización.",
+      "tryAgain": "Intentar de nuevo",
+      "tryAgainLabel": "Intentar cargar el panel de nuevo"
+    },
+    "widgetError": {
+      "fallbackMessage": "No se pudo cargar el widget",
+      "retry": "Reintentar"
     }
   },
   "auth": {
@@ -354,7 +364,38 @@
     "back": "NUEVO.",
     "tagline": "Sigue rachas, velocidad de PR y crecimiento de código.",
     "signInWithGitHub": "Iniciar sesión con GitHub",
-    "licenseLine": "Licencia MIT · Autoalojable · Gratis para siempre"
+    "licenseLine": "Licencia MIT · Autoalojable · Gratis para siempre",
+    "rateLimitError": "Demasiados intentos de inicio de sesión. Inténtalo de nuevo más tarde.",
+    "rateLimitErrorWait": "Demasiados intentos de autenticación. Espera un minuto e inténtalo de nuevo.",
+    "csrfMismatchError": "El inicio de sesión falló por una discrepancia de seguridad. Si estás ejecutando en local, accede mediante localhost (o el NEXTAUTH_URL exacto) y no 127.0.0.1.",
+    "unexpectedSignInError": "Ocurrió un error inesperado al iniciar sesión.",
+    "gameOverSignInFailed": "Fin de la partida · error al iniciar sesión",
+    "backToHome": "Volver al inicio",
+    "creditsFreePlay": "Créditos: partida gratis",
+    "playerOne": "Jugador 1",
+    "srSignInTitle": "Inicia sesión en DevTrack:",
+    "pressStart": "Pulsa Start",
+    "signInSubtitle": "Inicia sesión con GitHub y tu tarjeta de jugador se creará con tu actividad real en segundos.",
+    "loading": "Cargando…",
+    "continueWithGithub": "Continuar con GitHub",
+    "connectingToGithub": "Conectando con GitHub",
+    "insertCoin": "Inserta moneda",
+    "agreePrefix": "Al continuar aceptas los",
+    "termsOfService": "Términos de Servicio",
+    "and": "y la",
+    "privacyPolicy": "Política de Privacidad",
+    "unlocksHeading": "Desbloquea",
+    "unlockStreak": "Racha",
+    "unlockGlobalRank": "Ranking global",
+    "unlockXpLevels": "XP y niveles",
+    "unlockReadmeBadges": "Insignias README",
+    "howSignInWorks": "Cómo funciona el inicio de sesión",
+    "howBullet1Before": "Apruebas DevTrack en",
+    "howBullet1After": ". DevTrack nunca ve tu contraseña de GitHub.",
+    "howBullet2": "GitHub muestra exactamente a qué puede acceder DevTrack antes de aprobar, y puedes revocarlo en cualquier momento desde tu configuración de GitHub.",
+    "howBullet3": "Los nuevos jugadores obtienen un perfil público y un lugar en la clasificación; puedes ocultar ambos en Ajustes cuando quieras.",
+    "howBullet4Prefix": "Gratuito y de código abierto (MIT):",
+    "readTheCode": "ver el código"
   },
   "careerIntelligence": {
     "header": {
@@ -752,6 +793,12 @@
       "recentDeliveries": "Entregas recientes",
       "noDeliveries": "Aún no hay entregas",
       "deliveryError": "Error"
+    },
+    "qrModal": {
+      "closeLabel": "Cerrar modal de código QR",
+      "title": "Compartir perfil",
+      "scanDescription": "Escanea para visitar el perfil de DevTrack de <handle>@{username}</handle>",
+      "download": "Descargar código QR"
     }
   },
   "achievements": {
@@ -1334,6 +1381,46 @@
       "commitsCount": "{count, plural, one {# commit} other {# commits}}",
       "fullHealthCheck": "Revisión completa de salud",
       "openOnGitHub": "Abrir en GitHub"
+    },
+    "healthPanel": {
+      "title": "Desglose de salud",
+      "closePanel": "Cerrar panel",
+      "footer": "Puntuación basada en la actividad de los últimos 30 días. Se actualiza al recargar la página.",
+      "fullAnalysis": "Análisis completo →",
+      "dimensions": {
+        "commits": {
+          "label": "Actividad de commits",
+          "lowTip": "Apunta a al menos 10 commits por mes.",
+          "goodTip": "¡Buena frecuencia de commits!"
+        },
+        "prs": {
+          "lowTip": "Revisa y cierra los pull requests obsoletos.",
+          "goodTip": "Tasa de fusión saludable."
+        },
+        "prTime": {
+          "lowTip": "Intenta revisar y fusionar los PR más rápido.",
+          "goodTip": "Los PR avanzan rápidamente."
+        },
+        "issues": {
+          "label": "Carga de issues",
+          "lowTip": "Clasifica y cierra los issues obsoletos.",
+          "goodTip": "El backlog de issues parece manejable."
+        },
+        "recency": {
+          "lowTip": "El último commit fue hace {days} días.",
+          "goodTip": "El repo se mantiene activamente."
+        },
+        "contributors": {
+          "label": "Actividad de contribuidores",
+          "lowTip": "Anima a más contribuidores.",
+          "goodTip": "Actividad de contribuidores saludable."
+        },
+        "documentation": {
+          "label": "Calidad de la documentación",
+          "lowTip": "Mejora el README y la documentación.",
+          "goodTip": "La documentación se ve bien."
+        }
+      }
     }
   },
   "pullRequests": {

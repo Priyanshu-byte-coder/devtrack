@@ -2,6 +2,9 @@ import React from "react";
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { NextIntlClientProvider } from "next-intl";
+import en from "../../messages/en.json";
+import es from "../../messages/es.json";
 import RepoHealthPanel from "../../src/components/RepoHealthPanel";
 import type { RepoHealthScore } from "../../src/types/repo-health";
 
@@ -21,14 +24,24 @@ const health: RepoHealthScore = {
 };
 
 describe("RepoHealthPanel", () => {
+  function renderPanel(ui: React.ReactElement) {
+    return render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        {ui}
+      </NextIntlClientProvider>
+    );
+  }
+
   afterEach(() => {
     cleanup();
   });
 
   it("renders the repository health summary and all score dimensions", () => {
-    render(<RepoHealthPanel health={health} isOpen onClose={vi.fn()} />);
+    renderPanel(<RepoHealthPanel health={health} isOpen onClose={vi.fn()} />);
 
-    expect(screen.getByRole("dialog", { name: "Health Breakdown" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("dialog", { name: "Health Breakdown" })
+    ).toBeInTheDocument();
     expect(screen.getByText("payment-service")).toBeInTheDocument();
     expect(screen.getByText("68")).toBeInTheDocument();
 
@@ -49,19 +62,26 @@ describe("RepoHealthPanel", () => {
     // A perfect 20/20 dimension intentionally has no helper tip.
     expect(screen.queryByText("Healthy merge rate.")).not.toBeInTheDocument();
     expect(screen.getByText("PRs are moving quickly.")).toBeInTheDocument();
-    expect(screen.getByText("Issue backlog looks manageable.")).toBeInTheDocument();
-    expect(screen.getByText("Repo is actively maintained.")).toBeInTheDocument();
-    expect(screen.getByText("Healthy contributor activity.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Issue backlog looks manageable.")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Repo is actively maintained.")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Healthy contributor activity.")
+    ).toBeInTheDocument();
     expect(screen.getByText("Documentation looks good.")).toBeInTheDocument();
 
-    expect(screen.getByRole("link", { name: "Full Analysis →" })).toHaveAttribute(
-      "href",
-      "/dashboard/repo-health"
-    );
+    expect(
+      screen.getByRole("link", { name: "Full Analysis →" })
+    ).toHaveAttribute("href", "/dashboard/repo-health");
   });
 
   it("renders nothing while the panel is closed", () => {
-    render(<RepoHealthPanel health={health} isOpen={false} onClose={vi.fn()} />);
+    renderPanel(
+      <RepoHealthPanel health={health} isOpen={false} onClose={vi.fn()} />
+    );
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.queryByText("Health Breakdown")).not.toBeInTheDocument();
@@ -69,7 +89,7 @@ describe("RepoHealthPanel", () => {
 
   it("calls onClose when the close button is clicked", () => {
     const onClose = vi.fn();
-    render(<RepoHealthPanel health={health} isOpen onClose={onClose} />);
+    renderPanel(<RepoHealthPanel health={health} isOpen onClose={onClose} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Close panel" }));
 
@@ -78,7 +98,7 @@ describe("RepoHealthPanel", () => {
 
   it("calls onClose when the backdrop is clicked", () => {
     const onClose = vi.fn();
-    render(<RepoHealthPanel health={health} isOpen onClose={onClose} />);
+    renderPanel(<RepoHealthPanel health={health} isOpen onClose={onClose} />);
 
     const dialog = screen.getByRole("dialog");
     const backdrop = dialog.firstElementChild;
@@ -90,7 +110,7 @@ describe("RepoHealthPanel", () => {
 
   it("calls onClose when Escape is pressed", () => {
     const onClose = vi.fn();
-    render(<RepoHealthPanel health={health} isOpen onClose={onClose} />);
+    renderPanel(<RepoHealthPanel health={health} isOpen onClose={onClose} />);
 
     fireEvent.keyDown(document, { key: "Escape" });
 
@@ -99,13 +119,29 @@ describe("RepoHealthPanel", () => {
 
   it("removes the Escape key listener when unmounted", () => {
     const removeListener = vi.spyOn(document, "removeEventListener");
-    const { unmount } = render(
+    const { unmount } = renderPanel(
       <RepoHealthPanel health={health} isOpen onClose={vi.fn()} />
     );
 
     unmount();
 
-    expect(removeListener).toHaveBeenCalledWith("keydown", expect.any(Function));
+    expect(removeListener).toHaveBeenCalledWith(
+      "keydown",
+      expect.any(Function)
+    );
     removeListener.mockRestore();
+  });
+
+  it("renders Spanish strings when Spanish messages are provided", () => {
+    render(
+      <NextIntlClientProvider locale="es" messages={es}>
+        <RepoHealthPanel health={health} isOpen onClose={vi.fn()} />
+      </NextIntlClientProvider>
+    );
+    expect(
+      screen.getByRole("dialog", { name: "Desglose de salud" })
+    ).toBeInTheDocument();
+    expect(screen.getByText("Actividad de commits")).toBeInTheDocument();
+    expect(screen.getByText("Tasa de fusión de PR")).toBeInTheDocument();
   });
 });
