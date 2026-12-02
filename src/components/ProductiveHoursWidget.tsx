@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useHeatmapTheme } from "@/hooks/useHeatmapTheme";
+import { useMinutesAgo } from "@/hooks/useMinutesAgo";
 import { arcadeTabClass, arcadeTabGroupClass } from "@/components/ui/arcade";
 
 const DEFAULT_DAYS = 90;
@@ -100,7 +101,7 @@ export default function ProductiveHoursWidget() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
-  const [minutesAgo, setMinutesAgo] = useState(0);
+  const updatedLabel = useMinutesAgo(lastUpdated);
 
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const handleClearTooltip = useCallback(() => setTooltip(null), []);
@@ -244,7 +245,6 @@ export default function ProductiveHoursWidget() {
         setPeak(data.peak ?? null);
         setTotal(data.total ?? 0);
         setLastUpdated(new Date());
-        setMinutesAgo(0);
       })
       .catch(() => {
         if (!active) return;
@@ -259,14 +259,6 @@ export default function ProductiveHoursWidget() {
       active = false;
     };
   }, [currentFrom, currentTo, t]);
-
-  useEffect(() => {
-    if (!lastUpdated) return;
-    const id = setInterval(() => {
-      setMinutesAgo(Math.floor((Date.now() - lastUpdated.getTime()) / 60_000));
-    }, 60_000);
-    return () => clearInterval(id);
-  }, [lastUpdated]);
 
   const maxAvg = useMemo(() => Math.max(...grid.map((c) => c.avg), 1), [grid]);
 
@@ -591,13 +583,7 @@ export default function ProductiveHoursWidget() {
                 </span>
               )}
             </p>
-            {lastUpdated && (
-              <p>
-                {minutesAgo === 0
-                  ? t("updatedJustNow")
-                  : t("updatedMinAgo", { minutes: minutesAgo })}
-              </p>
-            )}
+            {updatedLabel && <p>{updatedLabel}</p>}
           </div>
         </>
       )}
