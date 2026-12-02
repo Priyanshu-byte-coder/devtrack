@@ -1,0 +1,236 @@
+import React from "react";
+import "@testing-library/jest-dom/vitest";
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  cleanup,
+} from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import enMessages from "../../messages/en.json";
+import esMessages from "../../messages/es.json";
+
+const mocks = vi.hoisted(() => ({
+  useSession: vi.fn(),
+  signOut: vi.fn(),
+  push: vi.fn(),
+  toastError: vi.fn(),
+}));
+
+vi.mock("next-auth/react", () => ({
+  useSession: mocks.useSession,
+  signOut: mocks.signOut,
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: mocks.push }),
+}));
+
+vi.mock("sonner", () => ({
+  toast: { error: mocks.toastError },
+}));
+
+vi.mock("@/components/shell/AppShell", () => ({
+  default: ({ children }: { children: React.ReactNode }) => (
+    <div data-testid="app-shell">{children}</div>
+  ),
+}));
+
+import DashboardLayout from "@/app/dashboard/layout";
+
+function renderLayout(
+  locale: "en" | "es" = "en",
+  messages: Record<string, unknown> = enMessages
+) {
+  return render(
+    <NextIntlClientProvider locale={locale} messages={messages}>
+      <DashboardLayout>
+        <div data-testid="dashboard-child">Child Content</div>
+      </DashboardLayout>
+    </NextIntlClientProvider>
+  );
+}
+
+describe("DashboardLayout banners and toasts", () => {
+  const originalFetch = globalThis.fetch;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.useSession.mockReturnValue({
+      data: { user: { name: "Octocat" } },
+      status: "authenticated",
+    });
+    mocks.signOut.mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    cleanup();
+    globalThis.fetch = originalFetch;
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("displays translated TokenRevokedBanner text and button label, and signs out on click", async () => {
+    mocks.useSession.mockReturnValue({
+      data: { error: "TokenRevoked" },
+      status: "authenticated",
+    });
+
+    const { unmount } = renderLayout("en", enMessages);
+
+    expect(
+      screen.getByText(enMessages.dashboard.layoutBanners.tokenRevokedMessage)
+    ).toBeInTheDocument();
+    const button = screen.getByRole("button", {
+      name: enMessages.dashboard.layoutBanners.reauthenticate,
+    });
+    expect(button).toBeInTheDocument();
+
+    fireEvent.click(button);
+    await waitFor(() => {
+      expect(mocks.signOut).toHaveBeenCalledWith({ redirect: false });
+      expect(mocks.push).toHaveBeenCalledWith("/auth/signin");
+    });
+
+    unmount();
+
+    renderLayout("es", esMessages);
+    expect(
+      screen.getByText(esMessages.dashboard.layoutBanners.tokenRevokedMessage)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: esMessages.dashboard.layoutBanners.reauthenticate,
+      })
+    ).toBeInTheDocument();
+  });
+
+  it("displays translated rate-limit toast with interpolated resetAt timestamp on 429", async () => {
+    const resetAtIso = "2026-12-01T14:30:00Z";
+    const expectedFormattedReset = new Date(resetAtIso).toLocaleString(
+      undefined,
+      {
+        day: "numeric",
+        month: "short",
+        hour: "numeric",
+        minute: "2-digit",
+      }
+    );
+
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          error: "GITHUB_RATE_LIMITED",
+          rateLimit: { resetAt: resetAtIso },
+        }),
+        { status: 429, headers: { "Content-Type": "application/json" } }
+      )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderLayout("en", enMessages);
+    const res = await window.fetch("/api/metrics/activity");
+    expect(res.status).toBe(429);
+
+    await waitFor(() => {
+      expect(mocks.toastError).toHaveBeenCalledWith(
+        enMessages.dashboard.layoutBanners.rateLimitTitle,
+        {
+          description: `Data will refresh at ${expectedFormattedReset}.`,
+        }
+      );
+    });
+  });
+
+  it("displays translated fallback rate-limit description when resetAt is absent", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ error: "GITHUB_RATE_LIMITED" }), {
+        status: 429,
+        headers: { "Content-Type": "application/json" },
+      })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderLayout("en", enMessages);
+    await window.fetch("/api/metrics/prs");
+
+    await waitFor(() => {
+      expect(mocks.toastError).toHaveBeenCalledWith(
+        enMessages.dashboard.layoutBanners.rateLimitTitle,
+        {
+          description:
+            enMessages.dashboard.layoutBanners.rateLimitRetryDescription,
+        }
+      );
+    });
+  });
+
+  it("shows translated session-expired toast and redirects on confirmed 401 session expiry", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/auth/session") {
+        return new Response(JSON.stringify({}), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+        status: 401,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderLayout("en", enMessages);
+    const res = await window.fetch("/api/goals");
+    expect(res.status).toBe(401);
+
+    await waitFor(() => {
+      expect(mocks.toastError).toHaveBeenCalledWith(
+        enMessages.dashboard.layoutBanners.sessionExpired
+      );
+      expect(mocks.signOut).toHaveBeenCalledWith({ redirect: false });
+      expect(mocks.push).toHaveBeenCalledWith("/auth/signin");
+    });
+  });
+
+  it("does not sign out when session verification fails transiently after a 401", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/auth/session") {
+        return new Response("Internal Server Error", { status: 500 });
+      }
+      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+        status: 401,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderLayout("en", enMessages);
+    const res = await window.fetch("/api/goals");
+    expect(res.status).toBe(401);
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith("/api/auth/session", {
+        cache: "no-store",
+      });
+    });
+    expect(mocks.toastError).not.toHaveBeenCalled();
+    expect(mocks.signOut).not.toHaveBeenCalled();
+    expect(mocks.push).not.toHaveBeenCalled();
+  });
+
+  it("restores original window.fetch on unmount", () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { unmount } = renderLayout("en", enMessages);
+    expect(window.fetch).not.toBe(fetchMock);
+
+    unmount();
+    expect(window.fetch).toBe(fetchMock);
+  });
+});

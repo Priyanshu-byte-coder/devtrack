@@ -14,7 +14,9 @@
     "backToHome": "Voltar ao início",
     "backToDashboard": "Voltar ao Painel",
     "cancel": "Cancelar",
-    "language": "Idioma"
+    "language": "Idioma",
+    "updatedJustNow": "Atualizado agora mesmo",
+    "updatedMinAgo": "Atualizado há {minutes} min"
   },
   "navigation": {
     "main": "Navegação principal",
@@ -329,6 +331,14 @@
       "ariaLabel": "Sincronizar os dados do painel",
       "syncedToast": "Dados do painel sincronizados",
       "syncFailedToast": "Falha ao sincronizar os dados"
+    },
+    "layoutBanners": {
+      "tokenRevokedMessage": "Sua sessão do GitHub expirou. Saia e entre novamente para atualizar seus dados.",
+      "reauthenticate": "Reautenticar",
+      "rateLimitTitle": "Limite de taxa da API do GitHub atingido",
+      "rateLimitResetDescription": "Os dados serão atualizados em {resetAt}.",
+      "rateLimitRetryDescription": "Tente novamente mais tarde.",
+      "sessionExpired": "Sessão expirada. Entre novamente."
     }
   },
   "auth": {
@@ -1324,6 +1334,97 @@
       "commitsCount": "{count, plural, one {# commit} other {# commits}}",
       "fullHealthCheck": "Verificação completa de saúde",
       "openOnGitHub": "Abrir no GitHub"
+    }
+  },
+  "pullRequests": {
+    "pageTitle": "Pull requests",
+    "pageDescription": "O que você entregou, quanto tempo levou para mesclar, o que ainda está pendente e as avaliações que você fez.",
+    "issuesAndCi": "Issues e CI",
+    "heading": "Suas pull requests",
+    "summaryDescription": "PRs que você abriu nos últimos {range}, além de todas as que continuam abertas.",
+    "range": {
+      "days": "{count} dias"
+    },
+    "accessibility": {
+      "timeRange": "Período",
+      "refresh": "Atualizar pull requests",
+      "loading": "Carregando pull requests",
+      "filterStatus": "Filtrar status das pull requests",
+      "weeklyChart": "Pull requests {filter} por semana: {weeks}"
+    },
+    "errors": {
+      "rateLimited": "O GitHub está limitando as solicitações da sua conta. Tente novamente em alguns minutos.",
+      "loadFailed": "Não foi possível carregar suas pull requests.",
+      "tryAgain": "Tentar novamente"
+    },
+    "stats": {
+      "opened": "Abertas",
+      "latestSampled": "Últimas 100 no período",
+      "merged": "Mescladas",
+      "closedUnmerged": "{count} fechadas sem mesclar",
+      "mergeRate": "Taxa de merge",
+      "mergeRateHint": "Entre PRs mescladas ou fechadas",
+      "timeToMerge": "Tempo até o merge",
+      "median": "Mediana",
+      "firstReview": "Primeira revisão",
+      "medianByOthers": "Mediana, por outras pessoas",
+      "lines": "Linhas",
+      "linesRemoved": "{count} removidas"
+    },
+    "filters": {
+      "all": "Todas",
+      "open": "Abertas",
+      "merged": "Mescladas"
+    },
+    "chart": {
+      "weeklyActivity": "Atividade semanal",
+      "opened": "Abertas",
+      "merged": "Mescladas",
+      "weekTitle": "Semana de {date}: {summary}",
+      "weekCounts": {
+        "all": "{opened} abertas, {merged} mescladas",
+        "opened": "{opened} abertas",
+        "merged": "{merged} mescladas"
+      },
+      "empty": "Ainda não há pull requests neste período."
+    },
+    "open": {
+      "title": "Abertas agora · {count}",
+      "draftCount": "{count} em rascunho",
+      "staleAfter": "Considerar desatualizada após",
+      "nothingOpen": "Nenhuma PR aberta. Tudo em dia!",
+      "draft": "rascunho",
+      "reviewed": "revisada",
+      "awaitingReview": "aguardando revisão",
+      "staleTitle": "Aberta há mais de {days} dias"
+    },
+    "merged": {
+      "title": "Mescladas recentemente",
+      "empty": "Ainda não houve merges neste período.",
+      "timeFromOpening": "Tempo entre a abertura e o merge"
+    },
+    "repos": {
+      "title": "Onde você contribui",
+      "empty": "Nenhum repositório neste período.",
+      "mergedCount": "{merged}/{opened} mescladas"
+    },
+    "reviews": {
+      "title": "Revisões que você fez · últimos {range}",
+      "empty": "Nenhuma revisão ainda. Revisar PRs aumenta sua pontuação no DevTrack.",
+      "submitted": "revisões enviadas",
+      "prsReviewed": "PRs revisadas",
+      "prsReviewedTitle": "PRs nas quais você deixou um comentário de revisão ou aprovação",
+      "comparePrompt": "Abra uma PR neste período para comparar as revisões feitas com as PRs abertas.",
+      "ratioOne": "<num>{ratio}</num> PR revisada para cada PR que você abriu",
+      "ratioMany": "<num>{ratio}</num> PRs revisadas para cada PR que você abriu",
+      "latestSampled": "últimas 100 revisões",
+      "approved": "Aprovadas",
+      "changesRequested": "Alterações solicitadas",
+      "commented": "Comentadas"
+    },
+    "units": {
+      "days": "{count} dias",
+      "daysShort": "{count} d"
     }
   }
 }
