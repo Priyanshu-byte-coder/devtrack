@@ -74,15 +74,15 @@ const RepoItem = memo(
       { classes: string; ariaLabel: string }
     > = {
       Small: {
-        classes: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
+        classes: "bg-success/10 text-success border-success/20",
         ariaLabel: "Small codebase, under 50KB total code",
       },
       Medium: {
-        classes: "bg-amber-500/10 text-amber-400 border-amber-500/20",
+        classes: "bg-warning/10 text-warning border-warning/20",
         ariaLabel: "Medium codebase, between 50KB and 500KB total code",
       },
       Large: {
-        classes: "bg-blue-500/10 text-blue-400 border-blue-500/20",
+        classes: "bg-accent/10 text-accent border-accent/20",
         ariaLabel: "Large codebase, over 500KB total code",
       },
     };
