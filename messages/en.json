@@ -1512,6 +1512,45 @@
     "units": {
       "days": "{count} days",
       "daysShort": "{count}d"
+    },
+    "issueAnalytics": {
+      "title": "Issue Analytics",
+      "loading": "Loading issue analytics",
+      "loadError": "We couldn't load your Issues analytics right now. Please try again in a moment.",
+      "emptyText": "Open or manage GitHub Issues to see issue analytics and trends here.",
+      "exploreIssues": "Explore Issues",
+      "tiles": {
+        "opened": "Opened (30d)",
+        "closed": "Closed (30d)",
+        "stillOpen": "Still open",
+        "avgCloseTime": "Avg close time"
+      },
+      "trendMore": "↑ {count} more than last month",
+      "trendFewer": "↓ {count} fewer than last month",
+      "mostActiveRepo": "Most active repo"
+    },
+    "ciAnalytics": {
+      "title": "CI Analytics",
+      "loading": "Loading CI analytics",
+      "loadError": "CI data unavailable - ensure Actions are enabled on your repos",
+      "rateLimited": "GitHub API rate limit reached. Please try again later.",
+      "rateLimitedWithReset": "GitHub API rate limit reached. Resets at {time}. Try again later.",
+      "tiles": {
+        "successRate": "Success Rate",
+        "avgDuration": "Avg Duration",
+        "runs": "Runs (30d)",
+        "reposChecked": "Repos Checked"
+      },
+      "refresh": "Refresh",
+      "refreshTitle": "Refresh CI data",
+      "rateLimitedTitle": "GitHub API rate limit reached",
+      "retryAt": "Retry at {time}",
+      "rateLimitedLabel": "Rate limited",
+      "emptyTitle": "No CI runs detected",
+      "emptyText": "Set up GitHub Actions to see workflow and build analytics here.",
+      "learnActions": "Learn GitHub Actions",
+      "flakiestWorkflow": "Flakiest workflow",
+      "noFailingWorkflows": "No failing workflows in this window"
     }
   },
   "wrapped": {

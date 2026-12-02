@@ -1512,6 +1512,45 @@
     "units": {
       "days": "{count} दिन",
       "daysShort": "{count} दिन"
+    },
+    "issueAnalytics": {
+      "title": "इश्यू विश्लेषण",
+      "loading": "इश्यू विश्लेषण लोड हो रहा है",
+      "loadError": "हम अभी आपका इश्यू विश्लेषण लोड नहीं कर सके। कृपया थोड़ी देर में पुनः प्रयास करें।",
+      "emptyText": "यहां इश्यू विश्लेषण और रुझान देखने के लिए GitHub Issues खोलें या प्रबंधित करें।",
+      "exploreIssues": "Issues देखें",
+      "tiles": {
+        "opened": "खुले (30 दि)",
+        "closed": "बंद (30 दि)",
+        "stillOpen": "अभी भी खुले",
+        "avgCloseTime": "औौसत बंद होने का समय"
+      },
+      "trendMore": "↑ पिछले महीने से {count} अधिक",
+      "trendFewer": "↓ पिछले महीने से {count} कम",
+      "mostActiveRepo": "सबसे सक्रिय रेपो"
+    },
+    "ciAnalytics": {
+      "title": "सीआई विश्लेषण",
+      "loading": "सीआई विश्लेषण लोड हो रहा है",
+      "loadError": "सीआई डेटा उपलब्ध नहीं है — सुनिश्चित करें कि आपके रेपो पर Actions सक्षम है।",
+      "rateLimited": "GitHub API की दर सीमा पूरी हो गई है। कृपया बाद में पुनः प्रयास करें।",
+      "rateLimitedWithReset": "GitHub API की दर सीमा पूरी हो गई है। {time} पर रीसेट होगी। बाद में पुनः प्रयास करें।",
+      "tiles": {
+        "successRate": "सफलता दर",
+        "avgDuration": "औौसत अवधि",
+        "runs": "रन (30 दि)",
+        "reposChecked": "जाँचे गए रेपो"
+      },
+      "refresh": "रीफ़ैश करें",
+      "refreshTitle": "सीआई डेटा रीफ़ैश करें",
+      "rateLimitedTitle": "GitHub API की दर सीमा पूरी हो गई है",
+      "retryAt": "{time} पर पुनः प्रयास करें",
+      "rateLimitedLabel": "दर सीमा पूरी",
+      "emptyTitle": "कोई सीआई रन नहीं मिला",
+      "emptyText": "यहां वर्कफ़ो और बिल्ड विश्लेषण देखने के लिए GitHub Actions सेट अप करें।",
+      "learnActions": "GitHub Actions जानें",
+      "flakiestWorkflow": "सबसे अस्थिर वर्कफ़ो",
+      "noFailingWorkflows": "इस अवधि में कोई विफल वर्कफ़ो नहीं है"
     }
   },
   "wrapped": {
