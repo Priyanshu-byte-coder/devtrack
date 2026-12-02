@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import Image from "next/image";
-import type { WrappedStats } from "@/lib/wrapped";
+import { useLocale, useTranslations } from "next-intl";
+import type { WrappedPersonality, WrappedStats } from "@/lib/wrapped";
 import PixelSprite from "@/components/buddy/PixelSprite";
 import PixelArt, { type PixelIconName } from "@/components/pixel/PixelArt";
 import PixelLoader from "@/components/buddy/PixelLoader";
@@ -19,11 +20,28 @@ const LEVEL_COLORS = [
   "#a3e635",
 ];
 
-const formatter = new Intl.NumberFormat("en-US");
+const ENGLISH_MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
 
-function formatNumber(value: number) {
-  return formatter.format(value);
-}
+const KNOWN_PERSONAS = new Set([
+  "weekend_warrior",
+  "night_architect",
+  "sprint_builder",
+  "silent_architect",
+  "consistency_monk",
+]);
 
 function buildYearOptions() {
   const currentYear = new Date().getFullYear();
@@ -36,17 +54,6 @@ function buildYearOptions() {
     years.push(year);
   }
   return years;
-}
-
-function getShareText(stats: WrappedStats) {
-  const persona = stats.personality
-    ? `I'm a ${stats.personality.icon} ${stats.personality.name}! `
-    : "";
-  return `My ${stats.year} Year in Code: ${persona}${formatNumber(
-    stats.totalCommits
-  )} commits, ${stats.longestStreak}-day streak, and ${
-    stats.topLanguages[0]?.name ?? "code"
-  } on top.`;
 }
 
 function getOgImageUrl(stats: WrappedStats) {
@@ -65,6 +72,7 @@ function getOgImageUrl(stats: WrappedStats) {
 }
 
 interface Slide {
+  id: string;
   eyebrow: string;
   title: string;
   body: string;
@@ -74,6 +82,8 @@ interface Slide {
 }
 
 export default function WrappedExperience() {
+  const t = useTranslations("wrapped");
+  const locale = useLocale();
   const years = useMemo(buildYearOptions, []);
   const [selectedYear, setSelectedYear] = useState<number>(
     years[0] ?? new Date().getFullYear()
@@ -81,9 +91,127 @@ export default function WrappedExperience() {
   const [stats, setStats] = useState<WrappedStats | null>(null);
   const [slide, setSlide] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [hasError, setHasError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [origin, setOrigin] = useState("");
+
+  const numberFormatter = useMemo(
+    () => new Intl.NumberFormat(locale),
+    [locale]
+  );
+  const monthFormatter = useMemo(
+    () => new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" }),
+    [locale]
+  );
+  const hourFormatter = useMemo(
+    () => new Intl.DateTimeFormat(locale, { hour: "numeric", timeZone: "UTC" }),
+    [locale]
+  );
+  const hour24Formatter = useMemo(
+    () =>
+      new Intl.DateTimeFormat(locale, {
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: "UTC",
+      }),
+    [locale]
+  );
+
+  const formatNumber = useCallback(
+    (value: number) => numberFormatter.format(value),
+    [numberFormatter]
+  );
+
+  const formatMonthName = useCallback(
+    (monthName: string, year: number) => {
+      const monthIndex = ENGLISH_MONTHS.indexOf(monthName);
+      if (monthIndex === -1) return monthName;
+      return monthFormatter.format(new Date(Date.UTC(year, monthIndex, 1)));
+    },
+    [monthFormatter]
+  );
+
+  const formatPeakHour = useCallback(
+    (peakCodingHour: WrappedStats["peakCodingHour"]) => {
+      if (peakCodingHour.hour === null) {
+        return t("noPeakHour");
+      }
+      const date = new Date(Date.UTC(2026, 0, 1, peakCodingHour.hour, 0, 0));
+      const shortHour = hourFormatter.format(date);
+      // 24-hour locales (e.g. es, pt-BR) format `{ hour: "numeric" }` as bare digits ("22");
+      // include `:00` so the slide heading and mini-stat read clearly as a clock time ("22:00").
+      return /^\d{1,2}$/.test(shortHour.trim())
+        ? hour24Formatter.format(date)
+        : shortHour;
+    },
+    [hour24Formatter, hourFormatter, t]
+  );
+
+  const formatRepoName = useCallback(
+    (name: string) => {
+      if (name === "No public repository") return t("noPublicRepo");
+      if (name === "No repository data") return t("noRepoData");
+      return name;
+    },
+    [t]
+  );
+
+  const resolvePersona = useCallback(
+    (personality: WrappedPersonality, currentStats: WrappedStats) => {
+      if (!KNOWN_PERSONAS.has(personality.id)) {
+        return {
+          name: personality.name,
+          description: personality.description,
+          reason: personality.reason,
+        };
+      }
+
+      const id = personality.id as
+        | "weekend_warrior"
+        | "night_architect"
+        | "sprint_builder"
+        | "silent_architect"
+        | "consistency_monk";
+      const name = t(`personas.${id}.name`);
+      const description = t(`personas.${id}.description`);
+
+      let reason = personality.reason;
+      if (id === "weekend_warrior") {
+        const match = personality.reason.match(/(\d+)/);
+        if (match) {
+          reason = t("personas.weekend_warrior.reason", {
+            percent: formatNumber(Number(match[1])),
+          });
+        }
+      } else if (id === "night_architect") {
+        reason = t("personas.night_architect.reason");
+      } else if (id === "sprint_builder") {
+        const match = personality.reason.match(/(\d+)/);
+        if (match) {
+          reason = t("personas.sprint_builder.reason", {
+            commits: formatNumber(Number(match[1])),
+          });
+        }
+      } else if (id === "silent_architect") {
+        reason = t("personas.silent_architect.reason");
+      } else if (id === "consistency_monk") {
+        if (currentStats.longestStreak > 21) {
+          reason = t("personas.consistency_monk.reasonStreak", {
+            days: formatNumber(currentStats.longestStreak),
+          });
+        } else if (currentStats.activeDays > 100) {
+          reason = t("personas.consistency_monk.reasonDays", {
+            days: formatNumber(currentStats.activeDays),
+          });
+        } else {
+          reason = t("personas.consistency_monk.reasonSteady");
+        }
+      }
+
+      return { name, description, reason };
+    },
+    [formatNumber, t]
+  );
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -97,7 +225,7 @@ export default function WrappedExperience() {
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
-    setError(null);
+    setHasError(false);
     setSlide(0);
 
     fetch(`/api/wrapped?year=${selectedYear}`, {
@@ -122,7 +250,7 @@ export default function WrappedExperience() {
       })
       .catch((err) => {
         if (err.name !== "AbortError") {
-          setError("We could not build your Year in Code right now.");
+          setHasError(true);
         }
       })
       .finally(() => {
@@ -140,79 +268,111 @@ export default function WrappedExperience() {
     const languages =
       stats.topLanguages.length > 0
         ? stats.topLanguages
-            .map((language) => `${language.name} ${language.percentage}%`)
+            .map(
+              (language) =>
+                `${language.name} ${formatNumber(language.percentage)}%`
+            )
             .join(" / ")
-        : "No language data yet";
+        : t("slides.languages.emptyBody");
+
+    const formattedPeakHour = formatPeakHour(stats.peakCodingHour);
+    const personaCopy = stats.personality
+      ? resolvePersona(stats.personality, stats)
+      : null;
 
     return [
       {
-        eyebrow: `${stats.year} recap`,
-        title: `${formatNumber(stats.totalCommits)} commits`,
-        body: `${stats.activeDays} active coding days captured by DevTrack.`,
-        metric: "Total commits",
+        id: "recap",
+        eyebrow: t("slides.recap.eyebrow", { year: String(stats.year) }),
+        title: t("slides.recap.title", {
+          commits: formatNumber(stats.totalCommits),
+        }),
+        body: t("slides.recap.body", {
+          days: formatNumber(stats.activeDays),
+        }),
+        metric: t("slides.recap.metric"),
         icon: "coin",
       },
       {
-        eyebrow: "Consistency",
-        title: `${stats.longestStreak} day streak`,
-        body: "Your longest run of back-to-back coding days this year.",
-        metric: "Longest streak",
+        id: "consistency",
+        eyebrow: t("slides.consistency.eyebrow"),
+        title: t("slides.consistency.title", {
+          days: formatNumber(stats.longestStreak),
+        }),
+        body: t("slides.consistency.body"),
+        metric: t("slides.consistency.metric"),
         icon: "heart",
       },
       {
-        eyebrow: "Best month",
-        title: stats.mostProductiveMonth.name,
-        body: `${formatNumber(
-          stats.mostProductiveMonth.commits
-        )} contributions landed in your busiest month.`,
-        metric: "Most productive month",
+        id: "bestMonth",
+        eyebrow: t("slides.bestMonth.eyebrow"),
+        title: formatMonthName(stats.mostProductiveMonth.name, stats.year),
+        body: t("slides.bestMonth.body", {
+          commits: formatNumber(stats.mostProductiveMonth.commits),
+        }),
+        metric: t("slides.bestMonth.metric"),
         icon: "star",
       },
       {
-        eyebrow: "Languages",
-        title: stats.topLanguages[0]?.name ?? "No clear leader",
+        id: "languages",
+        eyebrow: t("slides.languages.eyebrow"),
+        title: stats.topLanguages[0]?.name ?? t("slides.languages.emptyTitle"),
         body: languages,
-        metric: "Top 3 languages",
+        metric: t("slides.languages.metric"),
         icon: "gem",
       },
       {
-        eyebrow: "Pull requests",
-        title: `${formatNumber(stats.prsMerged)} merged`,
-        body: "Merged pull requests authored by you during the selected year.",
-        metric: "Total PRs merged",
+        id: "pullRequests",
+        eyebrow: t("slides.pullRequests.eyebrow"),
+        title: t("slides.pullRequests.title", {
+          prs: formatNumber(stats.prsMerged),
+        }),
+        body: t("slides.pullRequests.body"),
+        metric: t("slides.pullRequests.metric"),
         icon: "gem",
       },
       {
-        eyebrow: "Repository",
-        title: stats.mostContributedRepo.name,
-        body: `${formatNumber(
-          stats.mostContributedRepo.commits
-        )} of your commits went to this repository.`,
-        metric: "Most contributed repo",
+        id: "repository",
+        eyebrow: t("slides.repository.eyebrow"),
+        title: formatRepoName(stats.mostContributedRepo.name),
+        body: t("slides.repository.body", {
+          commits: formatNumber(stats.mostContributedRepo.commits),
+        }),
+        metric: t("slides.repository.metric"),
         icon: "star",
       },
       {
-        eyebrow: "Coding clock",
-        title: stats.peakCodingHour.label,
+        id: "codingClock",
+        eyebrow: t("slides.codingClock.eyebrow"),
+        title: formattedPeakHour,
         body:
           stats.peakCodingHour.hour === null
-            ? "Commit timestamps were too sparse for a peak-hour insight."
-            : `You coded at ${stats.peakCodingHour.label} most often.`,
-        metric: "Peak coding time",
+            ? t("slides.codingClock.sparseBody")
+            : t("slides.codingClock.body", { hour: formattedPeakHour }),
+        metric: t("slides.codingClock.metric"),
         icon: "coin",
       },
-      ...(stats.personality
+      ...(stats.personality && personaCopy
         ? [
             {
-              eyebrow: "Your Coding Persona",
-              title: `${stats.personality.icon} ${stats.personality.name}`,
-              body: `${stats.personality.description} ${stats.personality.reason}`,
-              metric: "Coding Personality",
+              id: "persona",
+              eyebrow: t("slides.persona.eyebrow"),
+              title: `${stats.personality.icon} ${personaCopy.name}`,
+              body: `${personaCopy.description} ${personaCopy.reason}`,
+              metric: t("slides.persona.metric"),
             },
           ]
         : []),
     ];
-  }, [stats]);
+  }, [
+    formatMonthName,
+    formatNumber,
+    formatPeakHour,
+    formatRepoName,
+    resolvePersona,
+    stats,
+    t,
+  ]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -250,7 +410,27 @@ export default function WrappedExperience() {
   const shareUrl = origin
     ? `${origin}/wrapped?year=${selectedYear}`
     : `/wrapped?year=${selectedYear}`;
-  const shareText = stats ? getShareText(stats) : "My Year in Code on DevTrack";
+  const shareText = useMemo(() => {
+    if (!stats) return t("share.fallbackText");
+    const personaCopy = stats.personality
+      ? resolvePersona(stats.personality, stats)
+      : null;
+    const persona =
+      stats.personality && personaCopy
+        ? t("share.personaPrefix", {
+            icon: stats.personality.icon,
+            name: personaCopy.name,
+          })
+        : "";
+    return t("share.text", {
+      year: String(stats.year),
+      persona,
+      commits: formatNumber(stats.totalCommits),
+      streak: formatNumber(stats.longestStreak),
+      language: stats.topLanguages[0]?.name ?? t("share.defaultLanguage"),
+    });
+  }, [formatNumber, resolvePersona, stats, t]);
+
   const twitterUrl = `https://twitter.com/intent/tweet?${new URLSearchParams({
     text: shareText,
     url: shareUrl,
@@ -271,10 +451,10 @@ export default function WrappedExperience() {
         <header className="flex flex-col gap-4 border-b-2 border-dashed border-white/15 pb-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="font-pixel text-[10px] uppercase tracking-[0.24em] text-[#f2c14e]">
-              <span className="text-[#6ba8ff]">▲</span> DevTrack presents
+              <span className="text-[#6ba8ff]">▲</span> {t("header.eyebrow")}
             </p>
             <h1 className="mt-2 font-pixel text-2xl uppercase leading-none tracking-[0.04em] sm:text-3xl">
-              Year in Code
+              {t("header.title")}
             </h1>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -282,7 +462,7 @@ export default function WrappedExperience() {
               className="font-pixel text-[10px] uppercase tracking-[0.16em] text-slate-400"
               htmlFor="wrapped-year"
             >
-              Select year
+              {t("header.selectYear")}
             </label>
             <select
               id="wrapped-year"
@@ -301,24 +481,24 @@ export default function WrappedExperience() {
 
         {loading ? (
           <section className="grid flex-1 place-items-center py-10">
-            <PixelLoader label="Building your year" />
+            <PixelLoader label={t("loading")} />
           </section>
-        ) : error ? (
+        ) : hasError ? (
           <section className="grid flex-1 place-items-center py-16">
             <div className="max-w-xl border-2 border-destructive/50 bg-destructive/10 p-6 text-center">
               <p className="font-pixel text-[10px] uppercase tracking-[0.2em] text-rose-300">
-                Game over
+                {t("error.eyebrow")}
               </p>
               <h2 className="mt-2 font-pixel text-xl uppercase">
-                Wrapped is taking a breather
+                {t("error.title")}
               </h2>
-              <p className="mt-3 text-sm text-rose-100">{error}</p>
+              <p className="mt-3 text-sm text-rose-100">{t("error.message")}</p>
               <button
                 type="button"
                 onClick={() => setReloadKey((value) => value + 1)}
                 className="mt-5 border-2 border-destructive bg-destructive px-4 py-2 font-pixel text-xs uppercase tracking-[0.12em] text-destructive-foreground hover:bg-destructive/90"
               >
-                ▶ Continue
+                {t("error.retry")}
               </button>
             </div>
           </section>
@@ -328,7 +508,7 @@ export default function WrappedExperience() {
               <div
                 tabIndex={0}
                 role="region"
-                aria-label="Year in Code slides"
+                aria-label={t("regionAria")}
                 className="wrapped-level relative min-h-[520px] overflow-hidden border-2 p-6 sm:p-10"
                 style={{ "--level-c": levelColor } as CSSProperties}
                 aria-live="polite"
@@ -340,7 +520,7 @@ export default function WrappedExperience() {
                 >
                   {slides.map((item, index) => (
                     <span
-                      key={item.metric}
+                      key={item.id}
                       className="h-1.5 flex-1"
                       style={{
                         background:
@@ -352,7 +532,7 @@ export default function WrappedExperience() {
                   ))}
                 </div>
                 <div
-                  key={currentSlide.metric}
+                  key={currentSlide.id}
                   className="wrapped-wipe flex min-h-[450px] flex-col justify-between"
                 >
                   <div>
@@ -361,8 +541,10 @@ export default function WrappedExperience() {
                         className="font-pixel text-xs uppercase tracking-[0.2em]"
                         style={{ color: levelColor }}
                       >
-                        Level {String(slide + 1).padStart(2, "0")} ·{" "}
-                        {currentSlide.eyebrow}
+                        {t("levelLabel", {
+                          level: String(slide + 1).padStart(2, "0"),
+                          eyebrow: currentSlide.eyebrow,
+                        })}
                       </p>
                       <span
                         aria-hidden="true"
@@ -377,7 +559,7 @@ export default function WrappedExperience() {
                     </div>
                     <h2
                       className={`mt-6 max-w-3xl font-pixel uppercase leading-[1.02] text-white ${
-                        currentSlide.metric === "Most contributed repo"
+                        currentSlide.id === "repository"
                           ? "line-clamp-3 overflow-hidden text-ellipsis break-all text-2xl sm:text-3xl lg:text-4xl"
                           : "break-words text-3xl sm:text-5xl lg:text-6xl"
                       }`}
@@ -391,7 +573,10 @@ export default function WrappedExperience() {
                   <div className="flex flex-wrap items-end justify-between gap-4 border-t-2 border-dashed border-white/15 pt-6">
                     <div>
                       <p className="font-pixel text-[10px] uppercase tracking-[0.2em] text-slate-400">
-                        Slide {slide + 1} of {slides.length}
+                        {t("slideCounter", {
+                          current: formatNumber(slide + 1),
+                          total: formatNumber(slides.length),
+                        })}
                       </p>
                       <p className="mt-2 text-xl font-bold text-slate-100">
                         {currentSlide.metric}
@@ -406,7 +591,7 @@ export default function WrappedExperience() {
                         disabled={slide === 0}
                         className="h-11 border-2 border-white/25 px-4 font-pixel text-xs uppercase tracking-[0.12em] text-white transition hover:border-white disabled:cursor-not-allowed disabled:opacity-40"
                       >
-                        ◀ Previous
+                        {t("previous")}
                       </button>
                       <button
                         type="button"
@@ -422,7 +607,7 @@ export default function WrappedExperience() {
                           borderColor: levelColor,
                         }}
                       >
-                        Next ▶
+                        {t("next")}
                       </button>
                     </div>
                   </div>
@@ -432,17 +617,22 @@ export default function WrappedExperience() {
               <aside className="space-y-4">
                 <div className="border-2 border-white/15 bg-white/[0.04] p-5">
                   <p className="font-pixel text-[10px] uppercase tracking-[0.2em] text-[#f2c14e]">
-                    {isLast ? "★ Stage clear" : "Your reward"}
+                    {isLast
+                      ? t("shareCard.stageClear")
+                      : t("shareCard.yourReward")}
                   </p>
                   <h2 className="mt-1 font-pixel text-base uppercase">
-                    Share card
+                    {t("shareCard.title")}
                   </h2>
                   <p className="mt-1 text-sm text-slate-300">
-                    Generated from your selected year.
+                    {t("shareCard.description")}
                   </p>
                   <Image
                     src={getOgImageUrl(stats)}
-                    alt={`${stats.year} Year in Code share card for ${stats.username}`}
+                    alt={t("shareCard.imageAlt", {
+                      year: String(stats.year),
+                      username: stats.username,
+                    })}
                     width={1200}
                     height={630}
                     className="mt-4 aspect-[1200/630] w-full border-2 border-white/15 object-cover"
@@ -453,64 +643,66 @@ export default function WrappedExperience() {
                       href={twitterUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex h-10 items-center justify-center border-2 border-white bg-white px-3 font-pixel text-xs uppercase tracking-[0.1em] text-slate-950 transition hover:bg-[#f2c14e] hover:border-[#f2c14e]"
+                      className="inline-flex min-h-10 items-center justify-center border-2 border-white bg-white px-3 py-1.5 text-center font-pixel text-xs uppercase leading-tight tracking-[0.1em] text-slate-950 transition hover:border-[#f2c14e] hover:bg-[#f2c14e]"
                     >
-                      Share on X
+                      {t("shareCard.shareOnX")}
                     </a>
                     <a
                       href={linkedInUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex h-10 items-center justify-center border-2 border-white/25 px-3 font-pixel text-xs uppercase tracking-[0.1em] text-white transition hover:border-white"
+                      className="inline-flex min-h-10 items-center justify-center border-2 border-white/25 px-3 py-1.5 text-center font-pixel text-xs uppercase leading-tight tracking-[0.1em] text-white transition hover:border-white"
                     >
-                      LinkedIn
+                      {t("shareCard.linkedIn")}
                     </a>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <MiniStat
-                    label="Commits"
+                    label={t("miniStats.commits")}
                     value={formatNumber(stats.totalCommits)}
                     color="#f2c14e"
                   />
                   <MiniStat
-                    label="Active days"
+                    label={t("miniStats.activeDays")}
                     value={formatNumber(stats.activeDays)}
                     color="#34d399"
                   />
                   <MiniStat
-                    label="Merged PRs"
+                    label={t("miniStats.mergedPrs")}
                     value={formatNumber(stats.prsMerged)}
                     color="#c77dff"
                   />
                   <MiniStat
-                    label="Peak hour"
-                    value={stats.peakCodingHour.label}
+                    label={t("miniStats.peakHour")}
+                    value={formatPeakHour(stats.peakCodingHour)}
                     color="#22d3ee"
                   />
                 </div>
 
                 {stats.partial && (
                   <p className="border-2 border-warning/40 bg-warning/10 p-3 text-sm text-amber-100">
-                    {stats.year} is still in progress, so this recap uses
-                    year-to-date data.
+                    {t("partialYear", { year: String(stats.year) })}
                   </p>
                 )}
               </aside>
             </section>
 
             <nav
-              aria-label="Wrapped slides"
+              aria-label={t("navAria")}
               className="flex flex-wrap justify-center gap-2 pb-6"
             >
               {slides.map((item, index) => (
                 <button
-                  key={item.metric}
+                  key={item.id}
                   type="button"
                   onClick={() => setSlide(index)}
                   aria-current={slide === index ? "step" : undefined}
-                  aria-label={`Go to slide ${index + 1}: ${item.metric}`}
+                  aria-label={t("goToSlideAria", {
+                    number: formatNumber(index + 1),
+                    metric: item.metric,
+                  })}
                   className={`h-3 w-8 transition ${
                     slide === index ? "" : "bg-white/20 hover:bg-white/40"
                   }`}
