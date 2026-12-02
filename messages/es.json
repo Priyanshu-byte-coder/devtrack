@@ -1421,6 +1421,113 @@
           "goodTip": "La documentación se ve bien."
         }
       }
+    },
+    "pageTitle": "Repositorios",
+    "pageDescription": "Dónde va tu trabajo, qué lenguajes usas y qué necesita atención.",
+    "actions": {
+      "checkAgain": "Comprobar de nuevo",
+      "clearSearch": "Limpiar búsqueda",
+      "compareRepos": "Comparar repos",
+      "createRepository": "Crear repositorio",
+      "allRecommended": "Todos recomendados",
+      "openInGithub": "Abrir en GitHub",
+      "refresh": "Actualizar",
+      "repoHealth": "Salud del repo",
+      "savedProjects": "Proyectos guardados",
+      "tryAgain": "Intentar de nuevo",
+      "timeRanges": {
+        "last7d": "Últimos 7 d",
+        "last30d": "Últimos 30 d",
+        "last90d": "Últimos 90 d"
+      }
+    },
+    "sections": {
+      "commitsDestination": "Dónde van tus commits",
+      "languagesAndShowcase": "Lenguajes y destacados",
+      "needsAttention": "Necesita atención"
+    },
+    "diffTrend": {
+      "title": "Líneas cambiadas",
+      "descriptionSpecific": "Líneas que agregaste y eliminaste por semana en {repos}, en las últimas {weeks} semanas.",
+      "descriptionGeneral": "Líneas que agregaste y eliminaste por semana en tus repositorios principales, en las últimas {weeks} semanas.",
+      "loading": "Cargando cambios de líneas",
+      "computingStats": "Calculando estadísticas… GitHub está preparando los recuentos de líneas de tus repositorios. Vuelve a comprobarlo en un minuto.",
+      "rateLimited": "GitHub está limitando tu cuenta ahora mismo. Inténtalo de nuevo en unos minutos.",
+      "failedToLoad": "No pudimos cargar tus cambios de líneas ahora mismo. Inténtalo de nuevo en un momento.",
+      "noChanges": "Sin cambios de líneas en las últimas {weeks} semanas.",
+      "stillComputingPending": "Todavía calculando estadísticas de {repos}. Vuelve a comprobarlo en un minuto.",
+      "addedStat": "Agregadas",
+      "removedStat": "Eliminadas",
+      "netStat": "Neto",
+      "chartTooltipWeekEnding": "Semana que termina el {date}",
+      "chartTooltipAdded": "+{count} agregadas",
+      "chartTooltipRemoved": "-{count} eliminadas",
+      "chartAriaLabel": "Líneas agregadas y eliminadas por semana: {additions} agregadas y {deletions} eliminadas en las últimas {weeks} semanas."
+    },
+    "inactiveRepos": {
+      "title": "Recordatorio de repositorios inactivos",
+      "description": "Repositorios sin pushes recientes en el período seleccionado",
+      "thresholdAria": "Seleccionar umbral de inactividad",
+      "thresholdOption": "{days} días",
+      "refreshAria": "Actualizar repositorios inactivos",
+      "loading": "Cargando repositorios inactivos",
+      "failedToLoad": "No pudimos cargar los repositorios inactivos ahora mismo. Inténtalo de nuevo en un momento.",
+      "noInactive": "¡Bien! No hay repositorios inactivos en este período.",
+      "openOnGithub": "Abrir en GitHub",
+      "lastActive": "Última actividad: {date}",
+      "unknownDate": "Fecha desconocida",
+      "inactiveDays": "{days} días inactivo",
+      "visibility": {
+        "public": "público",
+        "private": "privado",
+        "internal": "interno",
+        "unknown": "desconocido"
+      }
+    },
+    "topRepos": {
+      "title": "Repositorios principales",
+      "titleWithCount": "Repositorios principales ({count})",
+      "loading": "Cargando repositorios principales",
+      "failedToLoad": "No pudimos cargar tus repositorios principales ahora mismo. Inténtalo de nuevo en un momento.",
+      "noReposFound": "No se encontraron repositorios",
+      "noReposFoundDesc": "Haz tu primer commit en GitHub para empezar y ver la actividad de repositorios aquí.",
+      "noReposMatch": "Ningún repo coincide con tu búsqueda.",
+      "partialHistoryNotice": "Los recuentos de repositorios usan historial parcial: {reason}",
+      "searchAria": "Buscar repositorios por nombre",
+      "searchPlaceholder": "Buscar repositorios…",
+      "sortByCommitCount": "Ordenar por cantidad de commits",
+      "sortByRepoName": "Ordenar por nombre de repositorio",
+      "filterTabsAria": "Repositorios a mostrar",
+      "tableHeaderRepo": "Repositorio",
+      "tableHeaderCommits": "Commits",
+      "timeRangeAria": "Seleccionar rango de tiempo para los repositorios principales",
+      "viewHealthAria": "Ver desglose de salud de {name}",
+      "healthBadgeTitle": "Commits: {commitFrequency} | Tasa de fusión de PR: {prMergeRate}% | Tiempo medio de PR: {avgPrTime}h | Issues abiertos: {openIssues} | Último commit: hace {daysSinceLastCommit} días",
+      "languageTooltip": "Lenguaje: {language}",
+      "noDescription": "Sin descripción",
+      "pinnedBadge": "Fijado",
+      "noHealthDataTitle": "No hay suficientes datos para calcular la puntuación de salud",
+      "commitsCount": "{count} commits",
+      "bookmarkAddAria": "Marcar {name}",
+      "bookmarkRemoveAria": "Quitar {name} de marcadores",
+      "pinAddTitle": "Fijar el repositorio {name}",
+      "pinRemoveTitle": "Quitar el repositorio {name}",
+      "pinAddAria": "Fijar {name}",
+      "pinRemoveAria": "Quitar {name}",
+      "maxPinsError": "Máximo 3 fijados permitidos",
+      "otherLanguage": "Otro",
+      "codebaseSizeSmall": "Código pequeño",
+      "codebaseSizeSmallAria": "Código base pequeño, menos de 50 KB de código total",
+      "codebaseSizeMedium": "Código mediano",
+      "codebaseSizeMediumAria": "Código base mediano, entre 50 KB y 500 KB de código total",
+      "codebaseSizeLarge": "Código grande",
+      "codebaseSizeLargeAria": "Código base grande, más de 500 KB de código total",
+      "openRepoInGithub": "Abrir {name} en GitHub"
+    },
+    "analytics": {
+      "title": "Analítica de repos",
+      "description": "Tus repositorios por actividad reciente. Abre uno para ver colaboradores, cronología, salud e idiomas.",
+      "loading": "Cargando repositorios"
     }
   },
   "pullRequests": {

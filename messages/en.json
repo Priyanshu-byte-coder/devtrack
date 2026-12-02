@@ -1421,6 +1421,113 @@
           "goodTip": "Documentation looks good."
         }
       }
+    },
+    "pageTitle": "Repositories",
+    "pageDescription": "Where your work goes, which languages you use and what needs attention.",
+    "actions": {
+      "checkAgain": "Check again",
+      "clearSearch": "Clear search",
+      "compareRepos": "Compare repos",
+      "createRepository": "Create Repository",
+      "allRecommended": "All Recommended",
+      "openInGithub": "Open in GitHub",
+      "refresh": "Refresh",
+      "repoHealth": "Repo health",
+      "savedProjects": "Saved Projects",
+      "tryAgain": "Try again",
+      "timeRanges": {
+        "last7d": "Last 7d",
+        "last30d": "Last 30d",
+        "last90d": "Last 90d"
+      }
+    },
+    "sections": {
+      "commitsDestination": "Where your commits go",
+      "languagesAndShowcase": "Languages & showcase",
+      "needsAttention": "Needs attention"
+    },
+    "diffTrend": {
+      "title": "Lines Changed",
+      "descriptionSpecific": "Lines you added and removed per week in {repos}, last {weeks} weeks.",
+      "descriptionGeneral": "Lines you added and removed per week in your top repositories, last {weeks} weeks.",
+      "loading": "Loading line changes",
+      "computingStats": "Computing stats… GitHub is preparing line counts for your repositories. Check again in a minute.",
+      "rateLimited": "GitHub is rate limiting your account right now. Try again in a few minutes.",
+      "failedToLoad": "We couldn't load your line changes right now. Please try again in a moment.",
+      "noChanges": "No line changes in the last {weeks} weeks.",
+      "stillComputingPending": "Still computing stats for {repos}. Check again in a minute.",
+      "addedStat": "Added",
+      "removedStat": "Removed",
+      "netStat": "Net",
+      "chartTooltipWeekEnding": "Week ending {date}",
+      "chartTooltipAdded": "+{count} added",
+      "chartTooltipRemoved": "-{count} removed",
+      "chartAriaLabel": "Lines added and removed per week: {additions} added and {deletions} removed over the last {weeks} weeks."
+    },
+    "inactiveRepos": {
+      "title": "Inactive Repository Reminder",
+      "description": "Repositories without recent pushes in your selected window",
+      "thresholdAria": "Select inactivity threshold",
+      "thresholdOption": "{days} days",
+      "refreshAria": "Refresh inactive repositories",
+      "loading": "Loading inactive repositories",
+      "failedToLoad": "We couldn't load inactive repositories right now. Please try again in a moment.",
+      "noInactive": "Nice! No inactive repositories for this period.",
+      "openOnGithub": "Open on GitHub",
+      "lastActive": "Last active: {date}",
+      "unknownDate": "Unknown date",
+      "inactiveDays": "{days} inactive days",
+      "visibility": {
+        "public": "public",
+        "private": "private",
+        "internal": "internal",
+        "unknown": "unknown"
+      }
+    },
+    "topRepos": {
+      "title": "Top Repositories",
+      "titleWithCount": "Top Repositories ({count})",
+      "loading": "Loading top repositories",
+      "failedToLoad": "We couldn't load your top repositories right now. Please try again in a moment.",
+      "noReposFound": "No repositories found",
+      "noReposFoundDesc": "Push your first commit on GitHub to get started and see repository activity here.",
+      "noReposMatch": "No repos match your search.",
+      "partialHistoryNotice": "Repository counts use partial history: {reason}",
+      "searchAria": "Search repositories by name",
+      "searchPlaceholder": "Search repositories…",
+      "sortByCommitCount": "Sort by commit count",
+      "sortByRepoName": "Sort by repository name",
+      "filterTabsAria": "Repositories to show",
+      "tableHeaderRepo": "Repository",
+      "tableHeaderCommits": "Commits",
+      "timeRangeAria": "Select time range for top repositories",
+      "viewHealthAria": "View health breakdown for {name}",
+      "healthBadgeTitle": "Commits: {commitFrequency} | PR Merge Rate: {prMergeRate}% | Avg PR Time: {avgPrTime}h | Open Issues: {openIssues} | Last Commit: {daysSinceLastCommit} days ago",
+      "languageTooltip": "Language: {language}",
+      "noDescription": "No description",
+      "pinnedBadge": "Pinned",
+      "noHealthDataTitle": "Not enough data to calculate health score",
+      "commitsCount": "{count} commits",
+      "bookmarkAddAria": "Bookmark {name}",
+      "bookmarkRemoveAria": "Remove {name} from bookmarks",
+      "pinAddTitle": "Pin {name} repository",
+      "pinRemoveTitle": "Unpin {name} repository",
+      "pinAddAria": "Pin {name}",
+      "pinRemoveAria": "Unpin {name}",
+      "maxPinsError": "Maximum 3 pins allowed",
+      "otherLanguage": "Other",
+      "codebaseSizeSmall": "Small Codebase",
+      "codebaseSizeSmallAria": "Small codebase, under 50KB total code",
+      "codebaseSizeMedium": "Medium Codebase",
+      "codebaseSizeMediumAria": "Medium codebase, between 50KB and 500KB total code",
+      "codebaseSizeLarge": "Large Codebase",
+      "codebaseSizeLargeAria": "Large codebase, over 500KB total code",
+      "openRepoInGithub": "Open {name} in GitHub"
+    },
+    "analytics": {
+      "title": "Repo analytics",
+      "description": "Your repositories by recent activity. Open one for contributors, timeline, health, and languages.",
+      "loading": "Loading repositories"
     }
   },
   "pullRequests": {

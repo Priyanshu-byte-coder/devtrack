@@ -1421,6 +1421,113 @@
           "goodTip": "दस्तावेज़ीकरण अच्छा लग रहा है।"
         }
       }
+    },
+    "pageTitle": "रिपॉजिटरी",
+    "pageDescription": "आपका काम कहाँ जाता है, आप कौन सी भाषाएँ उपयोग करते हैं और किस पर ध्यान देने की आवश्यकता है।",
+    "actions": {
+      "checkAgain": "फिर से जाँचें",
+      "clearSearch": "खोज साफ़ करें",
+      "compareRepos": "रेपो तुलना करें",
+      "createRepository": "रिपॉजिटरी बनाएँ",
+      "allRecommended": "सभी अनुशंसित",
+      "openInGithub": "GitHub में खोलें",
+      "refresh": "रिफ़्रेश करें",
+      "repoHealth": "रेपो स्वास्थ्य",
+      "savedProjects": "सहेजे गए प्रोजेक्ट",
+      "tryAgain": "फिर से प्रयास करें",
+      "timeRanges": {
+        "last7d": "पिछले 7 दिन",
+        "last30d": "पिछले 30 दिन",
+        "last90d": "पिछले 90 दिन"
+      }
+    },
+    "sections": {
+      "commitsDestination": "आपके कमिट कहाँ जाते हैं",
+      "languagesAndShowcase": "भाषाएँ और शोकेस",
+      "needsAttention": "ध्यान देने की आवश्यकता है"
+    },
+    "diffTrend": {
+      "title": "बदली गई पंक्तियाँ",
+      "descriptionSpecific": "पिछले {weeks} हफ़्तों में {repos} में प्रति सप्ताह जोड़ी और हटाई गई पंक्तियाँ।",
+      "descriptionGeneral": "पिछले {weeks} हफ़्तों में आपके शीर्ष रिपॉजिटरी में प्रति सप्ताह जोड़ी और हटाई गई पंक्तियाँ।",
+      "loading": "पंक्ति परिवर्तन लोड हो रहे हैं",
+      "computingStats": "आँकड़े गिने जा रहे हैं… GitHub आपके रिपॉजिटरी के लिए पंक्ति गणना तैयार कर रहा है। एक मिनट में फिर से जाँचें।",
+      "rateLimited": "GitHub अभी आपके खाते को दर-सीमित कर रहा है। कुछ मिनटों में फिर से प्रयास करें।",
+      "failedToLoad": "हम अभी आपके पंक्ति परिवर्तन लोड नहीं कर सके। कृपया कुछ देर में फिर से प्रयास करें।",
+      "noChanges": "पिछले {weeks} सप्ताह में कोई पंक्ति परिवर्तन नहीं।",
+      "stillComputingPending": "{repos} के लिए आँकड़े अभी भी गिने जा रहे हैं। एक मिनट में फिर से जाँचें।",
+      "addedStat": "जोड़ी गई",
+      "removedStat": "हटाई गई",
+      "netStat": "शुद्ध",
+      "chartTooltipWeekEnding": "{date} को समाप्त होने वाला सप्ताह",
+      "chartTooltipAdded": "+{count} जोड़ी गई",
+      "chartTooltipRemoved": "-{count} हटाई गई",
+      "chartAriaLabel": "प्रति सप्ताह जोड़ी और हटाई गई पंक्तियाँ: पिछले {weeks} सप्ताह में {additions} जोड़ी गई और {deletions} हटाई गई।"
+    },
+    "inactiveRepos": {
+      "title": "निष्क्रिय रिपॉजिटरी अनुस्मारक",
+      "description": "आपकी चयनित अवधि में बिना हाल के पुश वाली रिपॉजिटरी",
+      "thresholdAria": "निष्क्रियता सीमा चुनें",
+      "thresholdOption": "{days} दिन",
+      "refreshAria": "निष्क्रिय रिपॉजिटरी रिफ़्रेश करें",
+      "loading": "निष्क्रिय रिपॉजिटरी लोड हो रही हैं",
+      "failedToLoad": "हम अभी निष्क्रिय रिपॉजिटरी लोड नहीं कर सके। कृपया कुछ देर में फिर से प्रयास करें।",
+      "noInactive": "बढ़िया! इस अवधि के लिए कोई निष्क्रिय रिपॉजिटरी नहीं है।",
+      "openOnGithub": "GitHub पर खोलें",
+      "lastActive": "अंतिम सक्रिय: {date}",
+      "unknownDate": "अज्ञात तिथि",
+      "inactiveDays": "{days} निष्क्रिय दिन",
+      "visibility": {
+        "public": "सार्वजनिक",
+        "private": "निजी",
+        "internal": "आंतरिक",
+        "unknown": "अज्ञात"
+      }
+    },
+    "topRepos": {
+      "title": "शीर्ष रिपॉजिटरी",
+      "titleWithCount": "शीर्ष रिपॉजिटरी ({count})",
+      "loading": "शीर्ष रिपॉजिटरी लोड हो रही हैं",
+      "failedToLoad": "हम अभी आपकी शीर्ष रिपॉजिटरी लोड नहीं कर सके। कृपया कुछ देर में फिर से प्रयास करें।",
+      "noReposFound": "कोई रिपॉजिटरी नहीं मिली",
+      "noReposFoundDesc": "शुरू करने और यहाँ रिपॉजिटरी गतिविधि देखने के लिए GitHub पर अपना पहला कमिट पुश करें।",
+      "noReposMatch": "आपकी खोज से कोई रेपो मेल नहीं खाता।",
+      "partialHistoryNotice": "रिपॉजिटरी गणना आंशिक इतिहास का उपयोग करती है: {reason}",
+      "searchAria": "नाम से रिपॉजिटरी खोजें",
+      "searchPlaceholder": "रिपॉजिटरी खोजें…",
+      "sortByCommitCount": "कमिट संख्या के अनुसार क्रमबद्ध करें",
+      "sortByRepoName": "रिपॉजिटरी नाम के अनुसार क्रमबद्ध करें",
+      "filterTabsAria": "दिखाने के लिए रिपॉजिटरी",
+      "tableHeaderRepo": "रिपॉजिटरी",
+      "tableHeaderCommits": "कमिट",
+      "timeRangeAria": "शीर्ष रिपॉजिटरी के लिए समय सीमा चुनें",
+      "viewHealthAria": "{name} के स्वास्थ्य विवरण देखें",
+      "healthBadgeTitle": "कमिट: {commitFrequency} | पीआर मर्ज दर: {prMergeRate}% | औसत पीआर समय: {avgPrTime}घं | खुले मुद्दे: {openIssues} | अंतिम कमिट: {daysSinceLastCommit} दिन पहले",
+      "languageTooltip": "भाषा: {language}",
+      "noDescription": "कोई विवरण नहीं",
+      "pinnedBadge": "पिन किया गया",
+      "noHealthDataTitle": "स्वास्थ्य स्कोर की गणना के लिए पर्याप्त डेटा नहीं है",
+      "commitsCount": "{count} कमिट",
+      "bookmarkAddAria": "{name} बुकमार्क करें",
+      "bookmarkRemoveAria": "{name} को बुकमार्क से हटाएँ",
+      "pinAddTitle": "{name} रिपॉजिटरी पिन करें",
+      "pinRemoveTitle": "{name} रिपॉजिटरी अनपिन करें",
+      "pinAddAria": "{name} पिन करें",
+      "pinRemoveAria": "{name} अनपिन करें",
+      "maxPinsError": "अधिकतम 3 पिन अनुमत हैं",
+      "otherLanguage": "अन्य",
+      "codebaseSizeSmall": "छोटा कोडबेस",
+      "codebaseSizeSmallAria": "छोटा कोडबेस, कुल 50KB से कम कोड",
+      "codebaseSizeMedium": "मध्यम कोडबेस",
+      "codebaseSizeMediumAria": "मध्यम कोडबेस, कुल 50KB से 500KB के बीच कोड",
+      "codebaseSizeLarge": "बड़ा कोडबेस",
+      "codebaseSizeLargeAria": "बड़ा कोडबेस, कुल 500KB से अधिक कोड",
+      "openRepoInGithub": "{name} को GitHub में खोलें"
+    },
+    "analytics": {
+      "title": "रेपो विश्लेषण",
+      "description": "आपकी रिपॉजिटरी हाल की गतिविधि के अनुसार। योगदानकर्ता, समयरेखा, स्वास्थ्य और भाषाएँ देखने के लिए एक खोलें।",
+      "loading": "रिपॉजिटरी लोड हो रही हैं"
     }
   },
   "pullRequests": {
