@@ -1426,5 +1426,126 @@
       "days": "{count} dias",
       "daysShort": "{count} d"
     }
+  },
+  "wrapped": {
+    "header": {
+      "eyebrow": "DevTrack apresenta",
+      "title": "Ano em Código",
+      "selectYear": "Selecionar ano"
+    },
+    "loading": "Montando o seu ano",
+    "error": {
+      "eyebrow": "Fim de jogo",
+      "title": "A retrospectiva está fazendo uma pausa",
+      "message": "Não foi possível gerar o seu Ano em Código agora.",
+      "retry": "▶ Continuar"
+    },
+    "regionAria": "Slides do Ano em Código",
+    "navAria": "Slides da retrospectiva",
+    "goToSlideAria": "Ir para o slide {number}: {metric}",
+    "levelLabel": "Nível {level} · {eyebrow}",
+    "slideCounter": "Slide {current} de {total}",
+    "previous": "◀ Anterior",
+    "next": "Próximo ▶",
+    "noPeakHour": "Ainda não há dados suficientes",
+    "noPublicRepo": "Nenhum repositório público",
+    "noRepoData": "Sem dados de repositórios",
+    "partialYear": "{year} ainda está em andamento, então esta retrospectiva usa dados acumulados do ano.",
+    "share": {
+      "personaPrefix": "Eu sou {icon} {name}! ",
+      "text": "Meu Ano em Código {year}: {persona}{commits} commits, sequência de {streak} dias e {language} no topo.",
+      "defaultLanguage": "código",
+      "fallbackText": "Meu Ano em Código no DevTrack"
+    },
+    "shareCard": {
+      "stageClear": "★ Fase concluída",
+      "yourReward": "Sua recompensa",
+      "title": "Cartão para compartilhar",
+      "description": "Gerado a partir do ano selecionado.",
+      "imageAlt": "Cartão de compartilhamento do Ano em Código {year} de {username}",
+      "shareOnX": "Compartilhar no X",
+      "linkedIn": "LinkedIn"
+    },
+    "miniStats": {
+      "commits": "Commits",
+      "activeDays": "Dias ativos",
+      "mergedPrs": "PRs mesclados",
+      "peakHour": "Horário de pico"
+    },
+    "slides": {
+      "recap": {
+        "eyebrow": "Resumo de {year}",
+        "title": "{commits} commits",
+        "body": "{days} dias ativos programando registrados pelo DevTrack.",
+        "metric": "Total de commits"
+      },
+      "consistency": {
+        "eyebrow": "Consistência",
+        "title": "Sequência de {days} dias",
+        "body": "Sua maior sequência de dias seguidos programando neste ano.",
+        "metric": "Maior sequência"
+      },
+      "bestMonth": {
+        "eyebrow": "Melhor mês",
+        "body": "{commits} contribuições feitas no seu mês mais movimentado.",
+        "metric": "Mês mais produtivo"
+      },
+      "languages": {
+        "eyebrow": "Linguagens",
+        "emptyTitle": "Sem líder claro",
+        "emptyBody": "Ainda não há dados de linguagens",
+        "metric": "Top 3 linguagens"
+      },
+      "pullRequests": {
+        "eyebrow": "Pull requests",
+        "title": "{prs} mesclados",
+        "body": "Pull requests mesclados criados por você durante o ano selecionado.",
+        "metric": "Total de PRs mesclados"
+      },
+      "repository": {
+        "eyebrow": "Repositório",
+        "body": "{commits} dos seus commits foram para este repositório.",
+        "metric": "Repositório com mais contribuições"
+      },
+      "codingClock": {
+        "eyebrow": "Relógio de código",
+        "body": "Você programou às {hour} com mais frequência.",
+        "sparseBody": "Os horários dos commits foram muito escassos para identificar um horário de pico.",
+        "metric": "Horário de pico"
+      },
+      "persona": {
+        "eyebrow": "Sua persona de código",
+        "metric": "Personalidade de código"
+      }
+    },
+    "personas": {
+      "weekend_warrior": {
+        "name": "Guerreiro de Fim de Semana",
+        "description": "Você guarda seu melhor trabalho para o fim de semana.",
+        "reason": "{percent}% dos seus commits aconteceram aos sábados e domingos."
+      },
+      "night_architect": {
+        "name": "Arquiteto Noturno",
+        "description": "Você encontra clareza quando o resto do mundo dorme.",
+        "reason": "Seu horário de pico de produtividade acontece tarde da noite."
+      },
+      "sprint_builder": {
+        "name": "Construtor de Sprints",
+        "description": "Quando você programa, vai com ritmo intenso.",
+        "reason": "Você tem uma média impressionante de {commits} commits por dia ativo."
+      },
+      "silent_architect": {
+        "name": "Arquiteto Silencioso",
+        "description": "Você constrói bases sólidas em silêncio e sem alarde.",
+        "reason": "Você tem um grande volume de commits, mas raramente abre pull requests."
+      },
+      "consistency_monk": {
+        "name": "Monge da Consistência",
+        "description": "Você entende que grandes softwares são construídos um dia de cada vez.",
+        "reasonStreak": "Você alcançou uma sequência incrível de {days} dias.",
+        "reasonDays": "Você apareceu para programar em {days} dias diferentes.",
+        "reasonSteady": "Você mantém hábitos constantes e confiáveis em seus projetos."
+      }
+    }
   }
 }
