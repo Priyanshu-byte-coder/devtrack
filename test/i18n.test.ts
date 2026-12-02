@@ -346,7 +346,7 @@ describe("i18n translation lookup", () => {
   });
 
   it("verifies themeMenu and buddy dictionary parity across all locales", () => {
-    for (const section of ["themeMenu", "buddy"] as const) {
+    for (const section of ["common", "themeMenu", "buddy"] as const) {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const en = require("../messages/en.json")[section];
       // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -553,5 +553,47 @@ describe("detectBrowserLocale edge cases", () => {
 
   it("returns first supported locale even when it has low quality", () => {
     expect(detectBrowserLocale("fr;q=0.9,en;q=0.1")).toBe("en");
+  });
+});
+
+
+describe("pullRequests translations", () => {
+  it("verifies pullRequests dictionary parity across all locales", () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const en = require("../messages/en.json").pullRequests;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const es = require("../messages/es.json").pullRequests;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const hi = require("../messages/hi.json").pullRequests;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const ptBR = require("../messages/pt-BR.json").pullRequests;
+
+    const getKeys = (obj: Record<string, unknown>, prefix = ""): string[] => {
+      let keys: string[] = [];
+      for (const [key, value] of Object.entries(obj)) {
+        const full = prefix ? `${prefix}.${key}` : key;
+        if (value && typeof value === "object" && !Array.isArray(value)) {
+          keys = keys.concat(getKeys(value as Record<string, unknown>, full));
+        } else {
+          keys.push(full);
+        }
+      }
+      return keys;
+    };
+
+    const enKeys = getKeys(en).sort();
+    expect(enKeys.length).toBeGreaterThan(0);
+    expect(getKeys(es).sort()).toEqual(enKeys);
+    expect(getKeys(hi).sort()).toEqual(enKeys);
+    expect(getKeys(ptBR).sort()).toEqual(enKeys);
+  });
+
+  it("renders Spanish and Hindi pullRequests strings", async () => {
+    await expect(translateMessage("es", "pullRequests.heading")).resolves.toBe(
+      "Tus pull requests"
+    );
+    await expect(translateMessage("hi", "pullRequests.heading")).resolves.toBe(
+      "आपकी पुल रिक्वेस्ट"
+    );
   });
 });

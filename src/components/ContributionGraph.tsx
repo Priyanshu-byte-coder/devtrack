@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useAccount } from "@/components/AccountContext";
+import { useMinutesAgo } from "@/hooks/useMinutesAgo";
 import CommitSearchPanel from "@/components/CommitSearchPanel";
 import type { CommitItem } from "@/lib/github";
 import WidgetSkeleton, { SkeletonBlock } from "./WidgetSkeleton";
@@ -156,7 +157,7 @@ export default function ContributionGraph() {
   });
   const [chartType, setChartType] = useState<ViewMode>("bar");
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
-  const [minutesAgo, setMinutesAgo] = useState(0);
+  const updatedLabel = useMinutesAgo(lastUpdated);
   const [error, setError] = useState<string | null>(null);
   const [commits, setCommits] = useState<CommitItem[]>([]);
   const [usesTouchTooltip, setUsesTouchTooltip] = useState(false);
@@ -270,7 +271,6 @@ export default function ContributionGraph() {
         setCommits(res.commits ?? []);
         setError(null);
         setLastUpdated(new Date());
-        setMinutesAgo(0);
       } catch (err) {
         if (!active) return;
         setError(t("commitsChart.loadError"));
@@ -379,15 +379,6 @@ export default function ContributionGraph() {
     window.addEventListener("toggleChart", handleToggleChart);
     return () => window.removeEventListener("toggleChart", handleToggleChart);
   }, []);
-
-  useEffect(() => {
-    if (!lastUpdated) return;
-    const interval = setInterval(() => {
-      const diff = Math.floor((Date.now() - lastUpdated.getTime()) / 60000);
-      setMinutesAgo(diff);
-    }, 60000);
-    return () => clearInterval(interval);
-  }, [lastUpdated]);
 
   useEffect(() => {
     if (!showPopover) return;
@@ -862,11 +853,9 @@ export default function ContributionGraph() {
         </div>
       )}
 
-      {lastUpdated && !compareMode && (
+      {updatedLabel && !compareMode && (
         <p className="mt-2 text-right text-xs text-[var(--muted-foreground)]">
-          {minutesAgo === 0
-            ? t("commitsChart.updatedJustNow")
-            : t("commitsChart.updatedMinutesAgo", { minutes: minutesAgo })}
+          {updatedLabel}
         </p>
       )}
 
