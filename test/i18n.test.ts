@@ -339,7 +339,7 @@ describe("i18n translation lookup", () => {
     };
 
     const enKeys = getKeys(en).sort();
-    expect(enKeys.length).toBe(193);
+    expect(enKeys.length).toBe(197);
     expect(getKeys(es).sort()).toEqual(enKeys);
     expect(getKeys(hi).sort()).toEqual(enKeys);
     expect(getKeys(ptBR).sort()).toEqual(enKeys);
@@ -603,7 +603,6 @@ describe("detectBrowserLocale edge cases", () => {
     expect(detectBrowserLocale("fr;q=0.9,en;q=0.1")).toBe("en");
   });
 });
-
 
 describe("pullRequests translations", () => {
   it("verifies pullRequests dictionary parity across all locales", () => {

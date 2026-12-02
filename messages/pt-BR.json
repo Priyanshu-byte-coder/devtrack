@@ -349,6 +349,22 @@
     "widgetError": {
       "fallbackMessage": "Não foi possível carregar o widget",
       "retry": "Tentar novamente"
+    },
+    "todayFocus": {
+      "title": "Foco de hoje",
+      "prompts": {
+        "building": "O que você está construindo hoje?",
+        "smallWin": "Qual pequena vitória você quer hoje?",
+        "ship": "Entregue hoje uma coisa que valha a pena.",
+        "problem": "Que problema você está resolvendo hoje?",
+        "better": "Melhore hoje uma parte do seu projeto."
+      },
+      "placeholder": "ex.: corrija o bug de login…",
+      "save": "Salvar",
+      "saving": "Salvando…",
+      "edit": "Editar",
+      "done": "Feito",
+      "clearing": "Limpando…"
     }
   },
   "auth": {
@@ -1327,6 +1343,12 @@
     "streakMilestone": {
       "celebration": "🎉 Você alcançou uma sequência de {streak} dias! Continue assim!",
       "dismiss": "Dispensar banner de marco"
+    },
+    "streakAtRisk": {
+      "title": "Nenhum commit hoje — sua sequência está em risco!",
+      "description": "Você tem uma sequência de {streak} dias. Não a quebre!",
+      "viewStreak": "Ver sequência",
+      "dismiss": "Dispensar aviso"
     }
   },
   "themeMenu": {

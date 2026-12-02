@@ -4,6 +4,7 @@ import Link from "@/components/Link";
 import { useEffect, useState } from "react";
 import { useAccount } from "@/components/AccountContext";
 import { AlertTriangle, X } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
 
 interface StreakAtRiskBannerProps {
   lastCommitDate?: string | null;
@@ -28,6 +29,9 @@ export default function StreakAtRiskBanner({
   hasStreakFreeze,
 }: StreakAtRiskBannerProps) {
   const { selectedAccount } = useAccount();
+  const t = useTranslations("activity");
+  const locale = useLocale();
+  const numberFormat = new Intl.NumberFormat(locale);
 
   const [dismissed, setDismissed] = useState(false);
   const [dismissalChecked, setDismissalChecked] = useState(false);
@@ -148,11 +152,11 @@ export default function StreakAtRiskBanner({
           aria-hidden="true"
         />
         <div>
-          <p className="font-semibold">
-            No commit yet today — your streak is at risk!
-          </p>
+          <p className="font-semibold">{t("streakAtRisk.title")}</p>
           <p className="text-sm opacity-90">
-            You have a {currentStreak} day streak. Don&apos;t break it!
+            {t("streakAtRisk.description", {
+              streak: numberFormat.format(currentStreak ?? 0),
+            })}
           </p>
         </div>
       </div>
@@ -162,13 +166,13 @@ export default function StreakAtRiskBanner({
           href="/dashboard/activity#streaks"
           className="inline-flex items-center justify-center border-2 border-[var(--warning)] bg-warning/20 px-3.5 py-1.5 text-xs font-semibold hover:bg-warning/30 transition-colors active:translate-y-0.5"
         >
-          View streak
+          {t("streakAtRisk.viewStreak")}
         </Link>
 
         <button
           onClick={handleDismiss}
           className="border border-warning/40 p-1.5 opacity-80 hover:bg-warning/20 hover:opacity-100 transition-colors active:translate-y-0.5"
-          aria-label="Dismiss banner"
+          aria-label={t("streakAtRisk.dismiss")}
         >
           <X size={18} aria-hidden="true" />
         </button>
