@@ -353,12 +353,18 @@ export const GUIDES: Guide[] = [
         </p>
         <h2>What counts as a contribution</h2>
         <p>
-          GitHub&apos;s contribution graph counts commits to a repository&apos;s
-          default branch (or <code>gh-pages</code>), opening issues and pull
-          requests, and submitting pull request reviews. Commits only count if
-          the email on the commit is linked to your GitHub account. Private
-          activity counts too if you turn on &quot;Private contributions&quot;
-          in your profile settings.
+          GitHub counts several kinds of activity, including eligible commits,
+          issues, pull requests, reviews and discussions. Creating a repository
+          or forking one also counts. However, each activity has its own
+          eligibility rules: for example, commits must be in the default branch
+          or <code>gh-pages</code> branch of a standalone repository, and issues
+          and pull requests must be opened in a standalone repository rather
+          than a fork. See our detailed guide to{" "}
+          <A href="/guides/github-contributions-explained">
+            how GitHub counts contributions and handles time zones
+          </A>
+          . Private activity can also appear when you enable private
+          contribution visibility in your profile settings.
         </p>
         <h2>How DevTrack counts your streak</h2>
         <ul>
@@ -413,6 +419,267 @@ export const GUIDES: Guide[] = [
       {
         q: "What is a streak freeze?",
         a: "On DevTrack, a streak freeze covers a day without contributions so your streak does not reset. It is meant for planned rest days.",
+      },
+    ],
+  },
+  {
+    slug: "github-contributions-explained",
+    title: "How GitHub counts contributions and handles time zones",
+    seoTitle: "GitHub contribution rules: what counts and when",
+    description:
+      "Understand what counts as a GitHub contribution, why commits in forks may not appear, how issues and pull requests qualify, and why contribution dates can differ across time zones.",
+    published: "2026-12-02",
+    updated: "2026-12-02",
+    body: () => (
+      <>
+        <p>
+          Your GitHub contribution graph is more than a commit counter. It
+          tracks several kinds of activity, but not every action automatically
+          qualifies. Repository type, branch, account association and timestamps
+          can all affect what appears on your profile.
+        </p>
+        <p>
+          If an activity happened near midnight, you might also notice that its
+          date on GitHub differs from the date you expected. Understanding how
+          GitHub calculates contribution dates makes these differences easier to
+          explain.
+        </p>
+
+        <h2>1. What counts as a GitHub contribution?</h2>
+        <p>
+          According to{" "}
+          <A href="https://docs.github.com/en/account-and-profile/reference/profile-contributions-reference">
+            GitHub&apos;s contribution rules
+          </A>
+          , the following activities can appear on your profile:
+        </p>
+        <ul>
+          <li>
+            <strong>Creating a repository:</strong> Creating a new repository
+            counts as a contribution.
+          </li>
+          <li>
+            <strong>Forking a repository:</strong> Forking an existing
+            repository also counts.
+          </li>
+          <li>
+            <strong>Opening issues:</strong> Eligible issues can appear on your
+            contribution graph.
+          </li>
+          <li>
+            <strong>Proposing pull requests:</strong> Opening a pull request can
+            count even before it is merged, provided it meets GitHub&apos;s
+            eligibility rules.
+          </li>
+          <li>
+            <strong>Submitting reviews:</strong> Submitting a pull request
+            review can count.
+          </li>
+          <li>
+            <strong>Discussions:</strong> Opening or answering an eligible
+            discussion can count.
+          </li>
+          <li>
+            <strong>Making commits:</strong> Commits count only when they
+            satisfy GitHub&apos;s repository, branch and email requirements.
+          </li>
+        </ul>
+
+        <h2>2. Why commits in forks may not count</h2>
+        <p>
+          This is one of the most common reasons a commit does not appear on
+          your contribution graph. GitHub distinguishes between standalone
+          repositories and forks.
+        </p>
+        <p>
+          For a commit to count, all of the following conditions must be
+          satisfied:
+        </p>
+        <ul>
+          <li>
+            The email address used to author the commit must be associated with
+            your GitHub account. Your GitHub-provided
+            <code> noreply </code> address can also be used.
+          </li>
+          <li>
+            The commit must be made in a standalone repository, not directly in
+            a fork.
+          </li>
+          <li>
+            The commit must be on the repository&apos;s default branch or its{" "}
+            <code>gh-pages</code> branch.
+          </li>
+        </ul>
+        <p>
+          At least one additional relationship must also apply: you are a
+          repository collaborator or organization member, you have forked the
+          repository, or you have opened an issue or pull request in that
+          repository.
+        </p>
+        <p>
+          For example, committing to a feature branch in your fork does not
+          automatically add those commits to your contribution graph. To receive
+          contribution credit for commits made in a fork, open a pull request
+          and have the changes merged into the parent repository.
+        </p>
+        <p>
+          Read{" "}
+          <A href="https://docs.github.com/en/account-and-profile/how-tos/contribution-settings/troubleshooting-missing-contributions">
+            GitHub&apos;s troubleshooting guide for missing contributions
+          </A>{" "}
+          if your commits are not appearing.
+        </p>
+
+        <h2>3. Why issues and pull requests sometimes do not count</h2>
+        <p>
+          Opening an issue or proposing a pull request is not enough on its own.
+          GitHub requires these activities to happen in a standalone repository
+          rather than a fork.
+        </p>
+        <ul>
+          <li>Opening an issue in a standalone repository can count.</li>
+          <li>
+            Proposing a pull request in a standalone repository can count, even
+            if it has not been merged.
+          </li>
+          <li>
+            Submitting a pull request review can count when the activity meets
+            GitHub&apos;s requirements.
+          </li>
+          <li>
+            Opening or answering a discussion can also count when eligible.
+          </li>
+        </ul>
+        <p>
+          GitHub also limits how many issues, pull requests and discussions can
+          be displayed on the contribution graph. Therefore, not every eligible
+          activity will necessarily appear individually.
+        </p>
+
+        <h2>4. How GitHub calculates contribution dates</h2>
+        <p>
+          Time zones are an important reason why your contribution might appear
+          on a different date than you expected. GitHub calculates event
+          timestamps differently depending on the type of activity.
+        </p>
+        <ul>
+          <li>
+            <strong>Commits:</strong> GitHub uses the time zone information in
+            the commit timestamp. The author date determines when a commit
+            appears on your profile.
+          </li>
+          <li>
+            <strong>Issues and pull requests opened on GitHub:</strong> GitHub
+            uses your browser&apos;s time zone.
+          </li>
+          <li>
+            <strong>Issues and pull requests created through the API:</strong>{" "}
+            GitHub uses the timestamp or time zone supplied in the API request.
+          </li>
+        </ul>
+        <p>
+          This means two activities performed close to midnight can appear on
+          different calendar dates. A commit made late at night may use the time
+          zone recorded in Git, while an issue opened around the same time
+          follows your browser&apos;s time zone.
+        </p>
+
+        <h2>5. Author date vs. commit date</h2>
+        <p>Git stores two timestamps that are worth understanding:</p>
+        <ul>
+          <li>
+            <strong>Author date:</strong> When the commit was originally
+            created.
+          </li>
+          <li>
+            <strong>Commit date:</strong> When the commit was last applied to
+            the repository history.
+          </li>
+        </ul>
+        <p>
+          These dates are usually identical. However, operations such as
+          rebasing, amending or rewriting history can change the commit date
+          without changing the original author date. GitHub uses the author date
+          to determine when a commit appears on your profile.
+        </p>
+
+        <h2>6. What about private contributions?</h2>
+        <p>
+          GitHub normally displays public contributions on your profile. You can
+          enable private contribution visibility to show activity from private
+          repositories as well.
+        </p>
+        <p>
+          People who cannot access those repositories will see anonymized
+          contribution counts, not private repository names, code or specific
+          activity details.
+        </p>
+        <p>
+          You can manage this setting from your GitHub profile&apos;s
+          contribution visibility settings.
+        </p>
+
+        <h2>7. Why a contribution might take time to appear</h2>
+        <p>
+          Even if an activity satisfies all the requirements, it might not
+          appear immediately. GitHub notes that qualifying commits can take up
+          to 24 hours to show on your contribution graph.
+        </p>
+        <p>If an activity is missing, check these things:</p>
+        <ul>
+          <li>Is your commit email associated with your GitHub account?</li>
+          <li>Was the commit made in a standalone repository?</li>
+          <li>
+            Is it on the default branch or <code>gh-pages</code>?
+          </li>
+          <li>
+            Did you open the issue or pull request in a standalone repository?
+          </li>
+          <li>Have you allowed enough time for GitHub to update the graph?</li>
+        </ul>
+
+        <h2>8. How DevTrack handles contribution days</h2>
+        <p>
+          GitHub determines whether an activity qualifies and supplies its
+          contribution date. DevTrack uses your configured time zone in Settings
+          when assigning activity to streak days. This is why your DevTrack
+          streak date and the date you expected from your local clock may need
+          to be checked separately.
+        </p>
+        <p>
+          Learn more about{" "}
+          <A href="/guides/github-streak">
+            how GitHub streaks work and how DevTrack counts them
+          </A>
+          , or visit your <A href="/claim">DevTrack profile</A> to see your
+          activity.
+        </p>
+      </>
+    ),
+    faq: [
+      {
+        q: "Do commits in a fork count toward GitHub contributions?",
+        a: "Commits made in a fork do not count directly toward your contribution graph. To receive credit, open a pull request and have your changes merged into the parent repository.",
+      },
+      {
+        q: "Do unmerged pull requests count as GitHub contributions?",
+        a: "Yes. Proposing a pull request can count if it is opened in a standalone repository rather than a fork and meets GitHub's eligibility requirements. It does not have to be merged.",
+      },
+      {
+        q: "Why does my GitHub commit appear on the wrong date?",
+        a: "GitHub uses the time zone information in the commit timestamp to calculate commit contribution dates. Issues and pull requests opened on GitHub use your browser's time zone, while API-created items use the supplied timestamp or time zone.",
+      },
+      {
+        q: "Does GitHub count commits made on feature branches?",
+        a: "Commits only count when they are on the repository's default branch or gh-pages branch. Commits on other branches do not count unless they become part of an eligible branch.",
+      },
+      {
+        q: "Do private GitHub contributions count?",
+        a: "Yes. You can enable private contribution visibility in your profile settings. Other people will see anonymized contribution counts without seeing your private repository names or code.",
+      },
+      {
+        q: "How long does GitHub take to update contributions?",
+        a: "Qualifying commits can take up to 24 hours to appear on your GitHub contribution graph.",
       },
     ],
   },
