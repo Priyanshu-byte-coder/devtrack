@@ -29,6 +29,8 @@ overrides:
   immutable: "^4.3.9"
   follow-redirects: "^1.16.2"
   glob: "^14.0.6"
+  # GHSA-6jpm-p5cq-9q44: input sourcemap sourcesContent leak, fixed in 5.51.3.
+  terser: "^5.51.3"
   minimatch: "^11.0.1"
   zod: "^4.6.6"
   # brace-expansion ships three parallel majors; a single range would let the
