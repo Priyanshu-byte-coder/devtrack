@@ -339,6 +339,16 @@
       "rateLimitResetDescription": "Os dados serão atualizados em {resetAt}.",
       "rateLimitRetryDescription": "Tente novamente mais tarde.",
       "sessionExpired": "Sessão expirada. Entre novamente."
+    },
+    "errorScreen": {
+      "title": "Algo deu errado",
+      "description": "O painel encontrou um erro inesperado. Seus dados estão seguros — isso é apenas um problema de exibição.",
+      "tryAgain": "Tentar novamente",
+      "tryAgainLabel": "Tentar carregar o painel novamente"
+    },
+    "widgetError": {
+      "fallbackMessage": "Não foi possível carregar o widget",
+      "retry": "Tentar novamente"
     }
   },
   "auth": {
@@ -752,6 +762,12 @@
       "recentDeliveries": "Entregas recentes",
       "noDeliveries": "Nenhuma entrega ainda",
       "deliveryError": "Erro"
+    },
+    "qrModal": {
+      "closeLabel": "Fechar modal do código QR",
+      "title": "Compartilhar perfil",
+      "scanDescription": "Escaneie para visitar o perfil do DevTrack de <handle>@{username}</handle>",
+      "download": "Baixar código QR"
     }
   },
   "achievements": {

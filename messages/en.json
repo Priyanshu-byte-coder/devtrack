@@ -339,6 +339,16 @@
       "rateLimitResetDescription": "Data will refresh at {resetAt}.",
       "rateLimitRetryDescription": "Please try again later.",
       "sessionExpired": "Session expired. Please sign in again."
+    },
+    "errorScreen": {
+      "title": "Something went wrong",
+      "description": "The dashboard ran into an unexpected error. Your data is safe — this is just a display issue.",
+      "tryAgain": "Try Again",
+      "tryAgainLabel": "Try loading the dashboard again"
+    },
+    "widgetError": {
+      "fallbackMessage": "Unable to load widget",
+      "retry": "Retry"
     }
   },
   "auth": {
@@ -752,6 +762,12 @@
       "recentDeliveries": "Recent Deliveries",
       "noDeliveries": "No deliveries yet",
       "deliveryError": "Error"
+    },
+    "qrModal": {
+      "closeLabel": "Close QR code modal",
+      "title": "Share Profile",
+      "scanDescription": "Scan to visit <handle>@{username}</handle>'s DevTrack profile",
+      "download": "Download QR Code"
     }
   },
   "achievements": {
