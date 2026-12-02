@@ -48,12 +48,12 @@ function renderWithAccount(
 
 describe("RepoActivityDrawer", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
-  let onClose: ReturnType<typeof vi.fn>;
+  let onClose: ReturnType<typeof vi.fn<() => void>>;
 
   beforeEach(() => {
     localStorage.clear();
     document.body.style.overflow = "";
-    onClose = vi.fn();
+    onClose = vi.fn<() => void>();
 
     const todayKey = formatLocalDateKey(new Date());
     summarizeMock.mockReturnValue({
