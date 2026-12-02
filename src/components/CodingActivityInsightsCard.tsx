@@ -105,7 +105,7 @@ function HourTooltip({ active, payload, t, locale }: any) {
   const count = entry.count ?? 0;
 
   return (
-    <div className="rounded-md border border-[var(--border)] bg-[var(--tooltip)] px-3 py-2 text-sm text-[var(--tooltip-foreground)] shadow-lg">
+    <div className="border-2 border-[var(--border)] bg-[var(--tooltip)] px-3 py-2 text-sm text-[var(--tooltip-foreground)] shadow-[var(--shadow-soft)]">
       <div className="font-medium">{formatHourRange(entry.hour, locale)}</div>
       <div className="mt-1 text-xs text-[var(--muted-foreground)]">
         {count === 1
@@ -435,7 +435,7 @@ export default function CodingActivityInsightsCard() {
           </div>
 
           {(data?.summary?.length || data?.recommendations?.length) && (
-            <div className="space-y-4 rounded-xl border border-[var(--border)] bg-[var(--card-muted)] p-4">
+            <div className="px-frame space-y-4 bg-[var(--card-muted)] p-4">
               {data.summary?.length ? (
                 <div>
                   <h3 className="mb-2 text-sm font-semibold text-[var(--card-foreground)]">
