@@ -331,6 +331,14 @@
       "ariaLabel": "Sincronizar los datos del panel",
       "syncedToast": "Datos del panel sincronizados",
       "syncFailedToast": "No se pudieron sincronizar los datos"
+    },
+    "layoutBanners": {
+      "tokenRevokedMessage": "Tu sesión de GitHub ha caducado. Cierra sesión y vuelve a iniciarla para actualizar tus datos.",
+      "reauthenticate": "Volver a autenticar",
+      "rateLimitTitle": "Se alcanzó el límite de la API de GitHub",
+      "rateLimitResetDescription": "Los datos se actualizarán a las {resetAt}.",
+      "rateLimitRetryDescription": "Inténtalo de nuevo más tarde.",
+      "sessionExpired": "La sesión ha caducado. Inicia sesión de nuevo."
     }
   },
   "auth": {

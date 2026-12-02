@@ -331,6 +331,14 @@
       "ariaLabel": "डैशबोर्ड डेटा सिंक करें",
       "syncedToast": "डैशबोर्ड डेटा सिंक हो गया",
       "syncFailedToast": "डेटा सिंक नहीं हो सका"
+    },
+    "layoutBanners": {
+      "tokenRevokedMessage": "आपका GitHub सत्र समाप्त हो गया है। अपना डेटा रीफ़्रेश करने के लिए कृपया साइन आउट करें और फिर से साइन इन करें।",
+      "reauthenticate": "पुनः प्रमाणित करें",
+      "rateLimitTitle": "GitHub API दर सीमा पूरी हो गई है",
+      "rateLimitResetDescription": "डेटा {resetAt} पर रीफ़्रेश होगा।",
+      "rateLimitRetryDescription": "कृपया बाद में पुनः प्रयास करें।",
+      "sessionExpired": "सत्र समाप्त हो गया है। कृपया फिर से साइन इन करें।"
     }
   },
   "auth": {
