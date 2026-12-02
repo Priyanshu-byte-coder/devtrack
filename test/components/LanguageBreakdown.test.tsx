@@ -1,0 +1,215 @@
+import React from "react";
+import "@testing-library/jest-dom/vitest";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import LanguageBreakdown from "@/components/LanguageBreakdown";
+import { AccountContext } from "@/components/AccountContext";
+import {
+  DashboardWidgetA11yProvider,
+  useDashboardWidgetA11yState,
+} from "@/components/dashboard/DashboardWidgetA11yContext";
+
+function reply(status: number, body: unknown) {
+  return Promise.resolve(
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { "content-type": "application/json" },
+    })
+  );
+}
+
+function A11yObserver() {
+  const { summary, isUpdating } = useDashboardWidgetA11yState(
+    "language-breakdown"
+  );
+  return (
+    <div
+      data-testid="a11y-state"
+      data-summary={summary ?? ""}
+      data-updating={String(isUpdating)}
+    />
+  );
+}
+
+function renderWidget(selectedAccount: string | null = null) {
+  return render(
+    <AccountContext.Provider
+      value={{ selectedAccount, setSelectedAccount: vi.fn() }}
+    >
+      <DashboardWidgetA11yProvider>
+        <LanguageBreakdown />
+        <A11yObserver />
+      </DashboardWidgetA11yProvider>
+    </AccountContext.Provider>
+  );
+}
+
+describe("LanguageBreakdown", () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    fetchMock = vi.fn().mockImplementation(() => reply(200, { languages: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("shows loading skeleton initially and updates a11y updating state", async () => {
+    let resolveFetch!: (res: Response) => void;
+    fetchMock.mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveFetch = resolve;
+        })
+    );
+
+    renderWidget();
+
+    expect(screen.getByText("Language Breakdown")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByText("Loading language breakdown")).toBeInTheDocument();
+    expect(screen.getByTestId("a11y-state")).toHaveAttribute(
+      "data-updating",
+      "true"
+    );
+    expect(fetchMock).toHaveBeenCalledWith("/api/metrics/languages");
+
+    resolveFetch(
+      new Response(
+        JSON.stringify({
+          languages: [{ name: "TypeScript", bytes: 5000, percentage: 100 }],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      )
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("1 language")).toBeInTheDocument();
+    });
+
+    expect(screen.getByTestId("a11y-state")).toHaveAttribute(
+      "data-updating",
+      "false"
+    );
+    expect(screen.getByTestId("a11y-state")).toHaveAttribute(
+      "data-summary",
+      "Top language: TypeScript, 100%. 1 language tracked."
+    );
+  });
+
+  it("encodes selectedAccount in the API request URL", async () => {
+    fetchMock.mockImplementation(() =>
+      reply(200, {
+        languages: [{ name: "Go", bytes: 1000, percentage: 100 }],
+      })
+    );
+
+    renderWidget("org/user+1");
+
+    await waitFor(() => {
+      expect(screen.getByText("Go")).toBeInTheDocument();
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/metrics/languages?accountId=org%2Fuser%2B1"
+    );
+  });
+
+  it("renders empty state and clears a11y summary when no languages exist", async () => {
+    fetchMock.mockImplementation(() => reply(200, { languages: [] }));
+
+    renderWidget();
+
+    await waitFor(() => {
+      expect(screen.getByText("No language data available")).toBeInTheDocument();
+    });
+
+    const createLink = screen.getByRole("link", { name: "Create Repository" });
+    expect(createLink).toHaveAttribute("href", "https://github.com/new");
+    expect(screen.getByTestId("a11y-state")).toHaveAttribute(
+      "data-summary",
+      ""
+    );
+  });
+
+  it("renders error message on non-OK response or network failure", async () => {
+    fetchMock.mockImplementationOnce(() => reply(500, { error: "Boom" }));
+
+    renderWidget();
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          "Failed to load language statistics. Please try again later."
+        )
+      ).toBeInTheDocument();
+    });
+  });
+
+  it("renders chart segments, legend rows, and fallback color for unknown languages", async () => {
+    fetchMock.mockImplementation(() =>
+      reply(200, {
+        languages: [
+          { name: "TypeScript", bytes: 6000, percentage: 60 },
+          { name: "Elixir", bytes: 4000, percentage: 40 },
+        ],
+      })
+    );
+
+    renderWidget();
+
+    await waitFor(() => {
+      expect(screen.getByText("2 languages")).toBeInTheDocument();
+    });
+
+    const chart = screen.getByRole("img");
+    expect(chart).toHaveAttribute(
+      "aria-label",
+      "TypeScript 60%, Elixir 40%"
+    );
+
+    const tsSegment = screen.getByTitle("TypeScript 60%");
+    const elixirSegment = screen.getByTitle("Elixir 40%");
+    expect(tsSegment).toHaveStyle({ backgroundColor: "#3178c6", width: "60%" });
+    expect(elixirSegment).toHaveStyle({
+      backgroundColor: "#6b7280",
+      width: "40%",
+    });
+    expect(screen.getByTestId("a11y-state")).toHaveAttribute(
+      "data-summary",
+      "Top language: TypeScript, 60%. 2 languages tracked."
+    );
+  });
+
+  it("collapses languages below 1% and beyond MAX_DISPLAY (6) into Others", async () => {
+    fetchMock.mockImplementation(() =>
+      reply(200, {
+        languages: [
+          { name: "TypeScript", bytes: 3000, percentage: 30 },
+          { name: "Python", bytes: 2500, percentage: 25 },
+          { name: "Go", bytes: 1500, percentage: 15 },
+          { name: "Rust", bytes: 1000, percentage: 10 },
+          { name: "Java", bytes: 1000, percentage: 10 },
+          { name: "CSS", bytes: 500, percentage: 5 },
+          { name: "HTML", bytes: 420, percentage: 4.2 }, // idx >= 6 -> Others
+          { name: "Shell", bytes: 50, percentage: 0.5 }, // < 1% -> Others
+        ],
+      })
+    );
+
+    renderWidget();
+
+    await waitFor(() => {
+      expect(screen.getByText("8 languages")).toBeInTheDocument();
+    });
+
+    // Named: 30 + 25 + 15 + 10 + 10 + 5 = 95%; remainder 5% absorbed into Others
+    expect(screen.getByText("Others")).toBeInTheDocument();
+    expect(screen.getByTitle("Others 5%")).toBeInTheDocument();
+    expect(screen.queryByText("HTML")).not.toBeInTheDocument();
+    expect(screen.queryByText("Shell")).not.toBeInTheDocument();
+  });
+});
