@@ -339,6 +339,16 @@
       "rateLimitResetDescription": "Data will refresh at {resetAt}.",
       "rateLimitRetryDescription": "Please try again later.",
       "sessionExpired": "Session expired. Please sign in again."
+    },
+    "errorScreen": {
+      "title": "Something went wrong",
+      "description": "The dashboard ran into an unexpected error. Your data is safe — this is just a display issue.",
+      "tryAgain": "Try Again",
+      "tryAgainLabel": "Try loading the dashboard again"
+    },
+    "widgetError": {
+      "fallbackMessage": "Unable to load widget",
+      "retry": "Retry"
     }
   },
   "auth": {
@@ -783,6 +793,12 @@
       "recentDeliveries": "Recent Deliveries",
       "noDeliveries": "No deliveries yet",
       "deliveryError": "Error"
+    },
+    "qrModal": {
+      "closeLabel": "Close QR code modal",
+      "title": "Share Profile",
+      "scanDescription": "Scan to visit <handle>@{username}</handle>'s DevTrack profile",
+      "download": "Download QR Code"
     }
   },
   "achievements": {
@@ -1365,6 +1381,46 @@
       "commitsCount": "{count, plural, one {# commit} other {# commits}}",
       "fullHealthCheck": "Full health check",
       "openOnGitHub": "Open on GitHub"
+    },
+    "healthPanel": {
+      "title": "Health Breakdown",
+      "closePanel": "Close panel",
+      "footer": "Score based on activity in the last 30 days. Updates on page refresh.",
+      "fullAnalysis": "Full Analysis →",
+      "dimensions": {
+        "commits": {
+          "label": "Commit Activity",
+          "lowTip": "Aim for at least 10 commits per month.",
+          "goodTip": "Good commit frequency!"
+        },
+        "prs": {
+          "lowTip": "Review and close stale pull requests.",
+          "goodTip": "Healthy merge rate."
+        },
+        "prTime": {
+          "lowTip": "Try to review and merge PRs faster.",
+          "goodTip": "PRs are moving quickly."
+        },
+        "issues": {
+          "label": "Issue Load",
+          "lowTip": "Triage and close outdated issues.",
+          "goodTip": "Issue backlog looks manageable."
+        },
+        "recency": {
+          "lowTip": "Last commit was {days} days ago.",
+          "goodTip": "Repo is actively maintained."
+        },
+        "contributors": {
+          "label": "Contributor Activity",
+          "lowTip": "Encourage more contributors.",
+          "goodTip": "Healthy contributor activity."
+        },
+        "documentation": {
+          "label": "Documentation Quality",
+          "lowTip": "Improve README and documentation.",
+          "goodTip": "Documentation looks good."
+        }
+      }
     }
   },
   "pullRequests": {
