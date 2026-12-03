@@ -3,6 +3,9 @@ import "@testing-library/jest-dom/vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import StreakAtRiskBanner from "../../src/components/StreakAtRiskBanner";
+import { NextIntlClientProvider } from "next-intl";
+import enMessages from "../../messages/en.json";
+import esMessages from "../../messages/es.json";
 
 const createStorage = (): Storage => {
   const values = new Map<string, string>();
@@ -39,14 +42,18 @@ describe("StreakAtRiskBanner", () => {
   const renderBanner = (
     lastCommitDate: string | null = "2026-11-24",
     currentStreak = 5,
-    hasStreakFreeze = false
+    hasStreakFreeze = false,
+    locale = "en",
+    messages = enMessages
   ) =>
     render(
-      <StreakAtRiskBanner
-        lastCommitDate={lastCommitDate}
-        currentStreak={currentStreak}
-        hasStreakFreeze={hasStreakFreeze}
-      />
+      <NextIntlClientProvider locale={locale} messages={messages}>
+        <StreakAtRiskBanner
+          lastCommitDate={lastCommitDate}
+          currentStreak={currentStreak}
+          hasStreakFreeze={hasStreakFreeze}
+        />
+      </NextIntlClientProvider>
     );
 
   it("shows the banner after 8 PM when no commit was made today", () => {
@@ -119,5 +126,18 @@ describe("StreakAtRiskBanner", () => {
     fireEvent.click(screen.getByRole("button", { name: "Dismiss banner" }));
 
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("shows Spanish text when the locale is Spanish", () => {
+    renderBanner("2026-11-24", 5, false, "es", esMessages);
+
+    expect(screen.getByRole("status")).toBeInTheDocument();
+    expect(
+      screen.getByText("Tienes una racha de 5 días. ¡No la rompas!")
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ver racha" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Descartar aviso" })
+    ).toBeInTheDocument();
   });
 });

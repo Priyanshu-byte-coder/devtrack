@@ -10,12 +10,13 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../../messages/en.json";
+import es from "../../messages/es.json";
 import TopRepos from "@/components/TopRepos";
 import { clearUserSettingsCache } from "@/hooks/useUserSettings";
 
-function renderTopRepos() {
+function renderTopRepos(locale = "en", messages = en) {
   return render(
-    <NextIntlClientProvider locale="en" messages={en}>
+    <NextIntlClientProvider locale={locale} messages={messages}>
       <TopRepos />
     </NextIntlClientProvider>
   );
@@ -489,5 +490,14 @@ describe("TopRepos", () => {
       );
       expect(calls90.length).toBeGreaterThan(0);
     });
+  });
+  it("shows Spanish text when the locale is Spanish", async () => {
+    renderTopRepos("es", es);
+    expect(
+      await screen.findByRole("heading", { name: /Repositorios principales/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByPlaceholderText("Buscar repositorios…")
+    ).toBeInTheDocument();
   });
 });

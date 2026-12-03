@@ -11,6 +11,9 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountContext } from "@/components/AccountContext";
 import InactiveRepositoriesCard from "@/components/InactiveRepositoriesCard";
+import { NextIntlClientProvider } from "next-intl";
+import enMessages from "../../messages/en.json";
+import esMessages from "../../messages/es.json";
 import type { InactiveRepo } from "@/types/inactive-repos";
 
 function response(status: number, body: unknown): Promise<Response> {
@@ -22,13 +25,19 @@ function response(status: number, body: unknown): Promise<Response> {
   );
 }
 
-function renderCard(selectedAccount: string | null = null) {
+function renderCard(
+  selectedAccount: string | null = null,
+  locale = "en",
+  messages = enMessages
+) {
   return render(
-    <AccountContext.Provider
-      value={{ selectedAccount, setSelectedAccount: vi.fn() }}
-    >
-      <InactiveRepositoriesCard />
-    </AccountContext.Provider>
+    <NextIntlClientProvider locale={locale} messages={messages}>
+      <AccountContext.Provider
+        value={{ selectedAccount, setSelectedAccount: vi.fn() }}
+      >
+        <InactiveRepositoriesCard />
+      </AccountContext.Provider>
+    </NextIntlClientProvider>
   );
 }
 
@@ -144,9 +153,7 @@ describe("InactiveRepositoriesCard", () => {
     renderCard();
 
     expect(
-      await screen.findByText(
-        "Nice! No inactive repositories for this period."
-      )
+      await screen.findByText("Nice! No inactive repositories for this period.")
     ).toBeInTheDocument();
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
@@ -189,9 +196,7 @@ describe("InactiveRepositoriesCard", () => {
     renderCard("org/work account");
 
     expect(
-      await screen.findByText(
-        "Nice! No inactive repositories for this period."
-      )
+      await screen.findByText("Nice! No inactive repositories for this period.")
     ).toBeInTheDocument();
     expect(fetchMock).toHaveBeenNthCalledWith(
       1,
@@ -233,5 +238,15 @@ describe("InactiveRepositoriesCard", () => {
       screen.queryByRole("link", { name: /octocat\/legacy-dashboard/ })
     ).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+  it("shows Spanish text when the locale is Spanish", async () => {
+    fetchMock.mockReturnValue(response(200, { repos: [] }));
+    renderCard(null, "es", esMessages);
+    expect(
+      await screen.findByText("Recordatorio de repositorios inactivos")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("¡Bien! No hay repositorios inactivos en este período.")
+    ).toBeInTheDocument();
   });
 });
