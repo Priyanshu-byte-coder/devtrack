@@ -377,6 +377,48 @@ describe("i18n translation lookup", () => {
     }
   });
 
+  it("verifies claim and dashboard.throttleBanner key and placeholder parity across all locales", () => {
+    const extractPlaceholders = (text: string): string[] =>
+      (text.match(/\{[^}]+\}/g) ?? []).sort();
+
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const enMsg = require("../messages/en.json");
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const esMsg = require("../messages/es.json");
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const hiMsg = require("../messages/hi.json");
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const ptBRMsg = require("../messages/pt-BR.json");
+
+    const pairs: Array<[string, Record<string, string>[]]> = [
+      ["claim", [enMsg.claim, esMsg.claim, hiMsg.claim, ptBRMsg.claim]],
+      [
+        "dashboard.throttleBanner",
+        [
+          enMsg.dashboard.throttleBanner,
+          esMsg.dashboard.throttleBanner,
+          hiMsg.dashboard.throttleBanner,
+          ptBRMsg.dashboard.throttleBanner,
+        ],
+      ],
+    ];
+
+    for (const [, [en, es, hi, ptBR]] of pairs) {
+      const enKeys = Object.keys(en).sort();
+      expect(enKeys.length).toBeGreaterThan(0);
+      expect(Object.keys(es).sort()).toEqual(enKeys);
+      expect(Object.keys(hi).sort()).toEqual(enKeys);
+      expect(Object.keys(ptBR).sort()).toEqual(enKeys);
+
+      for (const key of enKeys) {
+        const expectedPlaceholders = extractPlaceholders(en[key]);
+        expect(extractPlaceholders(es[key])).toEqual(expectedPlaceholders);
+        expect(extractPlaceholders(hi[key])).toEqual(expectedPlaceholders);
+        expect(extractPlaceholders(ptBR[key])).toEqual(expectedPlaceholders);
+      }
+    }
+  });
+
   it("verifies dashboard commitsChart and syncButton dictionary parity across all locales", () => {
     const getKeys = (obj: Record<string, unknown>, prefix = ""): string[] => {
       let keys: string[] = [];
@@ -603,7 +645,6 @@ describe("detectBrowserLocale edge cases", () => {
     expect(detectBrowserLocale("fr;q=0.9,en;q=0.1")).toBe("en");
   });
 });
-
 
 describe("pullRequests translations", () => {
   it("verifies pullRequests dictionary parity across all locales", () => {

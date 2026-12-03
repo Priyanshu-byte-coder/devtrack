@@ -349,6 +349,10 @@
     "widgetError": {
       "fallbackMessage": "Não foi possível carregar o widget",
       "retry": "Tentar novamente"
+    },
+    "throttleBanner": {
+      "message": "Alguns recursos estão temporariamente indisponíveis devido aos limites de uso. Os dados podem estar desatualizados ou ausentes — isso será recuperado automaticamente.",
+      "dismissAria": "Dispensar"
     }
   },
   "auth": {
@@ -1634,5 +1638,19 @@
         "reasonSteady": "Você mantém hábitos constantes e confiáveis em seus projetos."
       }
     }
+  },
+  "claim": {
+    "pageTitle": "Reivindique seu perfil",
+    "eyebrow": "Reivindique seu perfil",
+    "headingWithLogin": "Publicar @{login}",
+    "headingDefault": "Publique seu perfil",
+    "someoneElseNotice": "Você está conectado como @{myLogin}, portanto não pode reivindicar @{wanted}. Em vez disso, você pode publicar seu próprio perfil.",
+    "explanation": "Isso torna seu perfil do DevTrack público e coloca você na classificação, com seu nível, XP e emblemas de README. Você pode torná-lo privado novamente a qualquer momento em Configurações.",
+    "accountNotFound": "Não encontramos sua conta. Tente entrar novamente.",
+    "notNow": "Agora não",
+    "publishButton": "Publicar e entrar na classificação",
+    "publishing": "Publicando…",
+    "publishSuccess": "Perfil publicado. Bem-vindo à classificação!",
+    "publishError": "Não foi possível publicar seu perfil. Tente novamente em instantes."
   }
 }

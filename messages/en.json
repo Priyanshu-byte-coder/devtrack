@@ -349,6 +349,10 @@
     "widgetError": {
       "fallbackMessage": "Unable to load widget",
       "retry": "Retry"
+    },
+    "throttleBanner": {
+      "message": "Some features are temporarily unavailable due to usage limits. Data may be stale or missing — it will recover automatically.",
+      "dismissAria": "Dismiss"
     }
   },
   "auth": {
@@ -1634,5 +1638,19 @@
         "reasonSteady": "You maintain steady, reliable habits across your projects."
       }
     }
+  },
+  "claim": {
+    "pageTitle": "Claim your profile",
+    "eyebrow": "Claim your profile",
+    "headingWithLogin": "Publish @{login}",
+    "headingDefault": "Publish your profile",
+    "someoneElseNotice": "You're signed in as @{myLogin}, so you can't claim @{wanted}. You can publish your own profile instead.",
+    "explanation": "This makes your DevTrack profile public and puts you on the leaderboard, with your tier, XP and README badges. You can make it private again any time in Settings.",
+    "accountNotFound": "We couldn't find your account. Try signing in again.",
+    "notNow": "Not now",
+    "publishButton": "Publish and join the leaderboard",
+    "publishing": "Publishing…",
+    "publishSuccess": "Profile published. Welcome to the board!",
+    "publishError": "Couldn't publish your profile. Try again in a moment."
   }
 }
