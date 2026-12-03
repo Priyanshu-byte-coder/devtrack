@@ -3,6 +3,7 @@ import "server-only";
 import { githubRequest } from "@/lib/github-request";
 import { supabaseAdmin } from "@/lib/supabase";
 import { extractValidRepoFromGoal } from "@/lib/goals-sync-utils";
+import { dispatchToAllWebhooks } from "@/lib/webhooks";
 export class GoalDatabaseError extends Error {}
 const UNITS = [
   "commits",
@@ -24,7 +25,9 @@ export async function syncGoalsForUser(
   const end = now.toISOString();
   const { data: goals, error } = await supabaseAdmin
     .from("goals")
-    .select("id,unit,repo,period_start,recurrence,created_at")
+    .select(
+      "id,unit,repo,period_start,recurrence,created_at,target,current,title"
+    )
     .eq("user_id", userId)
     .in("unit", UNITS)
     .limit(100);
@@ -32,7 +35,15 @@ export async function syncGoalsForUser(
   if (!goals?.length) return { updated: 0, commitCount: 0 };
   const deadline = AbortSignal.timeout(20_000);
   const counts = new Map<string, number>();
-  const updates: { id: string; count: number }[] = [];
+  const updates: {
+    id: string;
+    count: number;
+    target?: number;
+    current?: number;
+    title?: string;
+    unit: string;
+    recurrence: string;
+  }[] = [];
   for (const goal of goals) {
     let periodStart =
       goal.recurrence === "weekly"
@@ -94,16 +105,47 @@ export async function syncGoalsForUser(
       count = result.total_count!;
       counts.set(query, count);
     }
-    updates.push({ id: goal.id, count });
+    updates.push({
+      id: goal.id,
+      count,
+      target: goal.target,
+      current: goal.current,
+      title: goal.title,
+      unit: goal.unit,
+      recurrence: goal.recurrence,
+    });
   }
   // Validate every upstream count before persisting progress. Errors never become zero.
   for (const update of updates) {
-    const { error } = await supabaseAdmin
+    const isCompletionTransition =
+      typeof update.target === "number" &&
+      typeof update.current === "number" &&
+      update.current < update.target &&
+      update.count >= update.target;
+
+    const updateQuery = supabaseAdmin
       .from("goals")
       .update({ current: update.count, last_synced_at: end })
       .eq("id", update.id)
       .eq("user_id", userId);
+
+    const { data, error } = isCompletionTransition
+      ? await updateQuery.lt("current", update.target).select("id")
+      : await updateQuery;
     if (error) throw new GoalDatabaseError("Failed to update goals");
+
+    // The conditional update makes concurrent/repeated syncs emit this event
+    // only for the request that first moves progress across the target.
+    if (isCompletionTransition && data?.length) {
+      dispatchToAllWebhooks(userId, "goal.completed", {
+        goalId: update.id,
+        title: update.title,
+        target: update.target,
+        unit: update.unit,
+        recurrence: update.recurrence,
+        completedAt: end,
+      }).catch(() => {});
+    }
   }
   return { updated: updates.length };
 }
