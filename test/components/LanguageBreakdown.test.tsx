@@ -19,9 +19,8 @@ function reply(status: number, body: unknown) {
 }
 
 function A11yObserver() {
-  const { summary, isUpdating } = useDashboardWidgetA11yState(
-    "language-breakdown"
-  );
+  const { summary, isUpdating } =
+    useDashboardWidgetA11yState("language-breakdown");
   return (
     <div
       data-testid="a11y-state"
@@ -90,9 +89,12 @@ describe("LanguageBreakdown", () => {
       expect(screen.getByText("1 language")).toBeInTheDocument();
     });
 
-    expect(screen.getByTestId("a11y-state")).toHaveAttribute(
-      "data-updating",
-      "false"
+    // The widget clears the updating flag in an effect after the data renders.
+    await waitFor(() =>
+      expect(screen.getByTestId("a11y-state")).toHaveAttribute(
+        "data-updating",
+        "false"
+      )
     );
     expect(screen.getByTestId("a11y-state")).toHaveAttribute(
       "data-summary",
@@ -124,7 +126,9 @@ describe("LanguageBreakdown", () => {
     renderWidget();
 
     await waitFor(() => {
-      expect(screen.getByText("No language data available")).toBeInTheDocument();
+      expect(
+        screen.getByText("No language data available")
+      ).toBeInTheDocument();
     });
 
     const createLink = screen.getByRole("link", { name: "Create Repository" });
@@ -166,10 +170,7 @@ describe("LanguageBreakdown", () => {
     });
 
     const chart = screen.getByRole("img");
-    expect(chart).toHaveAttribute(
-      "aria-label",
-      "TypeScript 60%, Elixir 40%"
-    );
+    expect(chart).toHaveAttribute("aria-label", "TypeScript 60%, Elixir 40%");
 
     const tsSegment = screen.getByTitle("TypeScript 60%");
     const elixirSegment = screen.getByTitle("Elixir 40%");

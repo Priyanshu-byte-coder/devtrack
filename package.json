@@ -58,7 +58,7 @@
     "recharts": "^2.15.4",
     "rehype-sanitize": "^6.0.0",
     "server-only": "^0.0.1",
-    "sharp": "^0.35.5",
+    "sharp": "^0.35.6",
     "sonner": "^2.0.8",
     "swagger-ui-react": "5.36.0",
     "tailwind-merge": "^3.7.1"
@@ -96,7 +96,7 @@
     "husky": "^9.1.7",
     "js-yaml": "^4.3.2",
     "jsdom": "^29.1.1",
-    "lint-staged": "^17.6.2",
+    "lint-staged": "^17.6.3",
     "postcss": "^8.5.34",
     "prettier": "^3.10.1",
     "tailwind-scrollbar": "^3.1.0",
@@ -111,7 +111,7 @@
   },
   "optionalDependencies": {
     "@esbuild/linux-x64": "^0.28.2",
-    "@img/sharp-linux-x64": "^0.35.5",
+    "@img/sharp-linux-x64": "^0.35.6",
     "@parcel/watcher-darwin-arm64": "^2.6.0",
     "@parcel/watcher-darwin-x64": "^2.6.0",
     "@parcel/watcher-linux-x64-glibc": "^2.6.0",

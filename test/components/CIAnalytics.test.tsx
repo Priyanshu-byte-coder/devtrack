@@ -1,6 +1,6 @@
 import React from "react";
 import "@testing-library/jest-dom/vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import CIAnalytics from "../../src/components/CIAnalytics";
 
@@ -32,6 +32,7 @@ describe("CIAnalytics - Issue analytics match (#3878)", () => {
   });
 
   afterEach(() => {
+    cleanup();
     vi.clearAllMocks();
   });
 
@@ -70,5 +71,114 @@ describe("CIAnalytics - Issue analytics match (#3878)", () => {
     expect(colours).toContain("#6ba8ff");
     expect(colours).toContain("#fb923c");
     expect(colours).toContain("#c77dff");
+  });
+
+  it("shows loading skeleton while fetch is pending", async () => {
+    let resolveFetch!: (val: unknown) => void;
+    global.fetch = vi.fn().mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveFetch = resolve;
+        })
+    ) as any;
+
+    render(<CIAnalytics />);
+
+    expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByText("Loading CI analytics")).toBeInTheDocument();
+
+    resolveFetch({
+      status: 200,
+      ok: true,
+      headers: { get: () => null },
+      json: () => Promise.resolve(ciData),
+    });
+
+    await waitFor(() => expect(screen.getByText("Success Rate")).toBeVisible());
+  });
+
+  it("renders empty state when totalRuns is 0", async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      status: 200,
+      ok: true,
+      headers: { get: () => null },
+      json: () =>
+        Promise.resolve({
+          ...ciData,
+          totalRuns: 0,
+        }),
+    }) as any;
+
+    render(<CIAnalytics />);
+
+    await waitFor(() => {
+      expect(screen.getByText("No CI runs detected")).toBeInTheDocument();
+    });
+  });
+
+  it("renders flakiestWorkflow when present and re-fetches on Refresh click", async () => {
+    global.fetch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        status: 200,
+        ok: true,
+        headers: { get: () => null },
+        json: () =>
+          Promise.resolve({
+            ...ciData,
+            flakiestWorkflow: "e2e-tests.yml",
+          }),
+      })
+      .mockResolvedValueOnce({
+        status: 200,
+        ok: true,
+        headers: { get: () => null },
+        json: () => Promise.resolve(ciData),
+      }) as any;
+
+    render(<CIAnalytics />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/e2e-tests\.yml/)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it("renders error message on non-OK response and handles 403 rate limit", async () => {
+    global.fetch = vi.fn().mockResolvedValueOnce({
+      status: 500,
+      ok: false,
+      headers: { get: () => null },
+    }) as any;
+
+    render(<CIAnalytics />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          "CI data unavailable - ensure Actions are enabled on your repos"
+        )
+      ).toBeInTheDocument();
+    });
+
+    const futureReset = Math.floor(Date.now() / 1000) + 600;
+    global.fetch = vi.fn().mockResolvedValueOnce({
+      status: 403,
+      ok: false,
+      headers: { get: (name: string) => (name === "X-RateLimit-Reset" ? String(futureReset) : null) },
+    }) as any;
+
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/GitHub API rate limit reached\. Resets at/i)
+      ).toBeInTheDocument();
+    });
   });
 });
