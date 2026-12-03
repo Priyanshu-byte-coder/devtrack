@@ -1534,6 +1534,45 @@
     "units": {
       "days": "{count} días",
       "daysShort": "{count} d"
+    },
+    "issueAnalytics": {
+      "title": "Analítica de issues",
+      "loading": "Cargando la analítica de issues",
+      "loadError": "No pudimos cargar tu analítica de Issues en este momento. Inténtalo de nuevo en un momento.",
+      "emptyText": "Abre o gestiona GitHub Issues para ver la analítica y las tendencias de issues aquí.",
+      "exploreIssues": "Explorar Issues",
+      "tiles": {
+        "opened": "Abiertos (30 d)",
+        "closed": "Cerrados (30 d)",
+        "stillOpen": "Aún abiertos",
+        "avgCloseTime": "Tiempo medio de cierre"
+      },
+      "trendMore": "↑ {count} más que el mes pasado",
+      "trendFewer": "↓ {count} menos que el mes pasado",
+      "mostActiveRepo": "Repo más activo"
+    },
+    "ciAnalytics": {
+      "title": "Analítica de CI",
+      "loading": "Cargando la analítica de CI",
+      "loadError": "Datos de CI no disponibles: asegúrate de que Actions esté activado en tus repos.",
+      "rateLimited": "Se alcanzó el límite de la API de GitHub. Inténtalo de nuevo más tarde.",
+      "rateLimitedWithReset": "Se alcanzó el límite de la API de GitHub. Se restablece a las {time}. Inténtalo de nuevo más tarde.",
+      "tiles": {
+        "successRate": "Tasa de éxito",
+        "avgDuration": "Duración media",
+        "runs": "Ejecuciones (30 d)",
+        "reposChecked": "Repos revisados"
+      },
+      "refresh": "Actualizar",
+      "refreshTitle": "Actualizar datos de CI",
+      "rateLimitedTitle": "Se alcanzó el límite de la API de GitHub",
+      "retryAt": "Reintentar a las {time}",
+      "rateLimitedLabel": "Límite alcanzado",
+      "emptyTitle": "No se detectaron ejecuciones de CI",
+      "emptyText": "Configura GitHub Actions para ver la analítica de flujos de trabajo y builds aquí.",
+      "learnActions": "Aprende GitHub Actions",
+      "flakiestWorkflow": "Flujo de trabajo más inestable",
+      "noFailingWorkflows": "No hay flujos de trabajo con fallos en este periodo"
     }
   },
   "wrapped": {

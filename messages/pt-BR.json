@@ -1534,6 +1534,45 @@
     "units": {
       "days": "{count} dias",
       "daysShort": "{count} d"
+    },
+    "issueAnalytics": {
+      "title": "Análise de issues",
+      "loading": "Carregando a análise de issues",
+      "loadError": "Não foi possível carregar sua análise de Issues agora. Tente novamente em um momento.",
+      "emptyText": "Abra ou gerencie GitHub Issues para ver a análise e as tendências de issues aqui.",
+      "exploreIssues": "Explorar Issues",
+      "tiles": {
+        "opened": "Abertos (30 d)",
+        "closed": "Fechados (30 d)",
+        "stillOpen": "Ainda abertos",
+        "avgCloseTime": "Tempo médio de fechamento"
+      },
+      "trendMore": "↑ {count} a mais que no mês passado",
+      "trendFewer": "↓ {count} a menos que no mês passado",
+      "mostActiveRepo": "Repo mais ativo"
+    },
+    "ciAnalytics": {
+      "title": "Análise de CI",
+      "loading": "Carregando a análise de CI",
+      "loadError": "Dados de CI indisponíveis — verifique se o Actions está ativado nos seus repos.",
+      "rateLimited": "Limite da API do GitHub atingido. Tente novamente mais tarde.",
+      "rateLimitedWithReset": "Limite da API do GitHub atingido. Será redefinido às {time}. Tente novamente mais tarde.",
+      "tiles": {
+        "successRate": "Taxa de sucesso",
+        "avgDuration": "Duração média",
+        "runs": "Execuções (30 d)",
+        "reposChecked": "Repos verificados"
+      },
+      "refresh": "Atualizar",
+      "refreshTitle": "Atualizar dados de CI",
+      "rateLimitedTitle": "Limite da API do GitHub atingido",
+      "retryAt": "Tentar novamente às {time}",
+      "rateLimitedLabel": "Limite atingido",
+      "emptyTitle": "Nenhuma execução de CI detectada",
+      "emptyText": "Configure o GitHub Actions para ver a análise de fluxos de trabalho e builds aqui.",
+      "learnActions": "Conheça o GitHub Actions",
+      "flakiestWorkflow": "Workflow mais instável",
+      "noFailingWorkflows": "Nenhum workflow com falha neste período"
     }
   },
   "wrapped": {

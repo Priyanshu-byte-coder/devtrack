@@ -1,6 +1,9 @@
 import React from "react";
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import enMessages from "../../messages/en.json";
+import esMessages from "../../messages/es.json";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import CIAnalytics from "../../src/components/CIAnalytics";
 
@@ -15,6 +18,14 @@ const ciData = {
   totalRuns: 42,
   reposChecked: 5,
 };
+
+function renderWithIntl(ui: React.ReactElement) {
+  return render(
+    <NextIntlClientProvider locale="en" messages={enMessages}>
+      {ui}
+    </NextIntlClientProvider>
+  );
+}
 
 describe("CIAnalytics - Issue analytics match (#3878)", () => {
   beforeEach(() => {
@@ -37,7 +48,7 @@ describe("CIAnalytics - Issue analytics match (#3878)", () => {
   });
 
   it("renders the four stat tiles with their values", async () => {
-    render(<CIAnalytics />);
+    renderWithIntl(<CIAnalytics />);
     await waitFor(() => expect(screen.getByText("Success Rate")).toBeVisible());
     expect(screen.getByText("95%")).toBeVisible();
     expect(screen.getByText("3m")).toBeVisible();
@@ -46,20 +57,20 @@ describe("CIAnalytics - Issue analytics match (#3878)", () => {
   });
 
   it("uses a square Refresh button", async () => {
-    render(<CIAnalytics />);
+    renderWithIntl(<CIAnalytics />);
     const refresh = await screen.findByRole("button", { name: "Refresh" });
     expect(refresh.className).not.toContain("rounded-md");
   });
 
   it("lays the stat tiles out like Issue analytics (2 cols, 4 on sm+)", async () => {
-    const { container } = render(<CIAnalytics />);
+    const { container } = renderWithIntl(<CIAnalytics />);
     await waitFor(() => expect(screen.getByText("Success Rate")).toBeVisible());
     const grid = container.querySelector(".grid.grid-cols-2.gap-3.sm\\:grid-cols-4");
     expect(grid).not.toBeNull();
   });
 
   it("gives each stat tile its own colour key", async () => {
-    const { container } = render(<CIAnalytics />);
+    const { container } = renderWithIntl(<CIAnalytics />);
     await waitFor(() => expect(screen.getByText("Success Rate")).toBeVisible());
     const cells = container.querySelectorAll(".stat-cell");
     expect(cells.length).toBeGreaterThanOrEqual(4);
@@ -82,7 +93,7 @@ describe("CIAnalytics - Issue analytics match (#3878)", () => {
         })
     ) as any;
 
-    render(<CIAnalytics />);
+    renderWithIntl(<CIAnalytics />);
 
     expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
     expect(screen.getByText("Loading CI analytics")).toBeInTheDocument();
@@ -109,7 +120,7 @@ describe("CIAnalytics - Issue analytics match (#3878)", () => {
         }),
     }) as any;
 
-    render(<CIAnalytics />);
+    renderWithIntl(<CIAnalytics />);
 
     await waitFor(() => {
       expect(screen.getByText("No CI runs detected")).toBeInTheDocument();
@@ -136,7 +147,7 @@ describe("CIAnalytics - Issue analytics match (#3878)", () => {
         json: () => Promise.resolve(ciData),
       }) as any;
 
-    render(<CIAnalytics />);
+    renderWithIntl(<CIAnalytics />);
 
     await waitFor(() => {
       expect(screen.getByText(/e2e-tests\.yml/)).toBeInTheDocument();
@@ -156,7 +167,7 @@ describe("CIAnalytics - Issue analytics match (#3878)", () => {
       headers: { get: () => null },
     }) as any;
 
-    render(<CIAnalytics />);
+    renderWithIntl(<CIAnalytics />);
 
     await waitFor(() => {
       expect(
@@ -180,5 +191,19 @@ describe("CIAnalytics - Issue analytics match (#3878)", () => {
         screen.getByText(/GitHub API rate limit reached\. Resets at/i)
       ).toBeInTheDocument();
     });
+  });
+  it("renders the card in Spanish", async () => {
+    render(
+      <NextIntlClientProvider locale="es" messages={esMessages}>
+        <CIAnalytics />
+      </NextIntlClientProvider>
+    );
+    await waitFor(() =>
+      expect(screen.getByText("Tasa de éxito")).toBeVisible()
+    );
+    expect(screen.getByText("Analítica de CI")).toBeVisible();
+    expect(
+      await screen.findByRole("button", { name: "Actualizar" })
+    ).toBeVisible();
   });
 });
