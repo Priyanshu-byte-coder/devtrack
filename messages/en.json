@@ -349,6 +349,22 @@
     "widgetError": {
       "fallbackMessage": "Unable to load widget",
       "retry": "Retry"
+    },
+    "todayFocus": {
+      "title": "Today's focus",
+      "prompts": {
+        "building": "What are you building today?",
+        "smallWin": "What is one small win you want today?",
+        "ship": "Ship one meaningful thing today.",
+        "problem": "What problem are you solving today?",
+        "better": "Make one part of your project better today."
+      },
+      "placeholder": "e.g. Fix the login bug…",
+      "save": "Save",
+      "saving": "Saving…",
+      "edit": "Edit",
+      "done": "Done",
+      "clearing": "Clearing…"
     }
   },
   "auth": {
@@ -1327,6 +1343,12 @@
     "streakMilestone": {
       "celebration": "🎉 You reached a {streak}-day streak! Keep it up!",
       "dismiss": "Dismiss milestone banner"
+    },
+    "streakAtRisk": {
+      "title": "No commit yet today — your streak is at risk!",
+      "description": "You have a {streak} day streak. Don't break it!",
+      "viewStreak": "View streak",
+      "dismiss": "Dismiss banner"
     }
   },
   "themeMenu": {
