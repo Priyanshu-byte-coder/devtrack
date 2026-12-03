@@ -86,17 +86,20 @@ const RepoItem = memo(
       { classes: string; ariaLabel: string; label: string }
     > = {
       Small: {
-        classes: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
+        classes:
+          "bg-[color-mix(in_srgb,var(--chart-2)_10%,transparent)] text-[var(--chart-2)] border border-[color-mix(in_srgb,var(--chart-2)_20%,transparent)]",
         ariaLabel: t("topRepos.codebaseSizeSmallAria"),
         label: t("topRepos.codebaseSizeSmall"),
       },
       Medium: {
-        classes: "bg-amber-500/10 text-amber-400 border-amber-500/20",
+        classes:
+          "bg-[color-mix(in_srgb,var(--chart-3)_10%,transparent)] text-[var(--chart-3)] border border-[color-mix(in_srgb,var(--chart-3)_20%,transparent)]",
         ariaLabel: t("topRepos.codebaseSizeMediumAria"),
         label: t("topRepos.codebaseSizeMedium"),
       },
       Large: {
-        classes: "bg-blue-500/10 text-blue-400 border-blue-500/20",
+        classes:
+          "bg-[color-mix(in_srgb,var(--chart-4)_10%,transparent)] text-[var(--chart-4)] border border-[color-mix(in_srgb,var(--chart-4)_20%,transparent)]",
         ariaLabel: t("topRepos.codebaseSizeLargeAria"),
         label: t("topRepos.codebaseSizeLarge"),
       },

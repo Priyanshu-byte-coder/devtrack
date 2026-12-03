@@ -264,8 +264,7 @@ export default function ContributionGraph() {
         setData(sorted);
         setPartialReason(
           res.complete === false
-            ? (res.partialReason ??
-                t("commitsChart.partialReasonDefault"))
+            ? (res.partialReason ?? t("commitsChart.partialReasonDefault"))
             : null
         );
         setCommits(res.commits ?? []);
@@ -512,7 +511,7 @@ export default function ContributionGraph() {
             value={repo}
             onChange={(e) => setRepo(e.target.value)}
             aria-label="Filter by repository"
-            className="bg-slate-700 text-slate-300 text-sm rounded-lg px-2 py-1 border border-slate-600"
+            className="bg-[var(--control)] text-[var(--foreground)] text-sm rounded-lg px-2 py-1 border border-[var(--border)]"
           >
             <option value="all">{t("commitsChart.allRepos")}</option>
             {repoOptions.map((r) => (
@@ -547,7 +546,9 @@ export default function ContributionGraph() {
               onClick={() => setShowPopover((v) => !v)}
               aria-label={
                 customLabel
-                  ? t("commitsChart.customAriaWithLabel", { label: customLabel })
+                  ? t("commitsChart.customAriaWithLabel", {
+                      label: customLabel,
+                    })
                   : t("commitsChart.customAria")
               }
               aria-expanded={showPopover}
@@ -634,7 +635,7 @@ export default function ContributionGraph() {
                   type="button"
                   onClick={() => setChartType(chart.key)}
                   aria-pressed={chartType === chart.key}
-                  className={`relative px-3 py-1 rounded-md transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                  className={`relative px-3 py-1 rounded-md transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${
                     chartType === chart.key
                       ? "bg-[var(--accent)] text-[var(--background)] font-semibold"
                       : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
