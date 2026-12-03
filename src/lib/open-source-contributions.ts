@@ -355,9 +355,11 @@ export async function syncOpenSourceContributionsForUser(
 export async function syncAllMembersOpenSourceContributions(
   now: Date = new Date()
 ): Promise<{ syncedUsers: number; failedUsers: number }> {
-  const { data: users, error } = await supabaseAdmin
-    .from("users")
-    .select("id, github_login");
+  const usersTable = supabaseAdmin.from("users");
+  if (typeof usersTable?.select !== "function") {
+    return { syncedUsers: 0, failedUsers: 0 };
+  }
+  const { data: users, error } = await usersTable.select("id, github_login");
   if (error || !users) {
     console.error("[open-source-sync] failed to list users:", error?.message);
     return { syncedUsers: 0, failedUsers: 0 };
