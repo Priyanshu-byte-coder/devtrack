@@ -155,5 +155,36 @@ describe("ai-mentor utility functions", () => {
       expect(trend.direction).toBe("down");
       expect(trend.percentage).toBe(80);
     });
+      it("flags a trend that starts from zero instead of reporting +0%", () => {
+      const metrics: DeveloperMetrics = {
+        commits: [
+          { date: "2026-05-01", count: 0 },
+          { date: "2026-05-02", count: 0 },
+          { date: "2026-05-03", count: 4 },
+          { date: "2026-05-04", count: 6 },
+        ],
+        prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
+        streak: { current: 0, longest: 0, activeDays: 0 },
+        repos: [],
+      };
+      expect(computeTrends(metrics)).toEqual({
+        direction: "up",
+        percentage: 0,
+        fromZero: true,
+      });
+    });
+
+    it("does not flag fromZero when both periods are empty", () => {
+      const metrics: DeveloperMetrics = {
+        commits: [
+          { date: "2026-05-01", count: 0 },
+          { date: "2026-05-02", count: 0 },
+        ],
+        prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
+        streak: { current: 0, longest: 0, activeDays: 0 },
+        repos: [],
+      };
+      expect(computeTrends(metrics).fromZero).toBeUndefined();
+    });
   });
 });

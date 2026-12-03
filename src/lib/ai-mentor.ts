@@ -107,16 +107,28 @@ export function analyzePatterns(metrics: DeveloperMetrics): Insight[] {
   return insights;
 }
 
-export function computeTrends(metrics: DeveloperMetrics): {
+export interface Trend {
   direction: "up" | "down";
   percentage: number;
-} {
+  /**
+   * True when the prior period had no commits but the recent one does. A
+   * percentage change from zero is undefined, so callers should say "new
+   * activity" rather than showing `percentage` (which is 0 in this case).
+   */
+  fromZero?: boolean;
+}
+
+export function computeTrends(metrics: DeveloperMetrics): Trend {
   const commits = metrics.commits;
   if (commits.length === 0) return { direction: "up", percentage: 0 };
 
   const mid = Math.floor(commits.length / 2);
   const firstHalf = commits.slice(0, mid).reduce((s, d) => s + d.count, 0);
   const secondHalf = commits.slice(mid).reduce((s, d) => s + d.count, 0);
+
+  if (firstHalf === 0 && secondHalf > 0) {
+    return { direction: "up", percentage: 0, fromZero: true };
+  }
   const trendPercent =
     firstHalf > 0 ? ((secondHalf - firstHalf) / firstHalf) * 100 : 0;
 
