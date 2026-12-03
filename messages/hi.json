@@ -349,6 +349,22 @@
     "widgetError": {
       "fallbackMessage": "विजेट लोड करने में असमर्थ",
       "retry": "पुनः प्रयास करें"
+    },
+    "todayFocus": {
+      "title": "आज का फोकस",
+      "prompts": {
+        "building": "आज आप क्या बना रहे हैं?",
+        "smallWin": "आज आप कौन सी एक छोटी जीत चाहते हैं?",
+        "ship": "आज एक सार्थक काम पूरा करें।",
+        "problem": "आज आप कौन सी समस्या हल कर रहे हैं?",
+        "better": "आज अपने प्रोजेक्ट का एक हिस्सा बेहतर बनाएं।"
+      },
+      "placeholder": "उदा. लॉगिन बग ठीक करें…",
+      "save": "सहेजें",
+      "saving": "सहेजा जा रहा है…",
+      "edit": "संपादित करें",
+      "done": "हो गया",
+      "clearing": "साफ़ किया जा रहा है…"
     }
   },
   "auth": {
@@ -1327,6 +1343,12 @@
     "streakMilestone": {
       "celebration": "🎉 आपने {streak}-दिनों की लकीर हासिल कर ली! इसे जारी रखें!",
       "dismiss": "मील का पत्थर बैनर खारिज करें"
+    },
+    "streakAtRisk": {
+      "title": "आज अभी तक कोई कमिट नहीं — आपकी स्ट्रीक खतरे में है!",
+      "description": "आपकी {streak} दिन की स्ट्रीक है। इसे टूटने न दें!",
+      "viewStreak": "स्ट्रीक देखें",
+      "dismiss": "बैनर हटाएं"
     }
   },
   "themeMenu": {
@@ -1619,6 +1641,45 @@
     "units": {
       "days": "{count} दिन",
       "daysShort": "{count} दिन"
+    },
+    "issueAnalytics": {
+      "title": "इश्यू विश्लेषण",
+      "loading": "इश्यू विश्लेषण लोड हो रहा है",
+      "loadError": "हम अभी आपका इश्यू विश्लेषण लोड नहीं कर सके। कृपया थोड़ी देर में पुनः प्रयास करें।",
+      "emptyText": "यहां इश्यू विश्लेषण और रुझान देखने के लिए GitHub Issues खोलें या प्रबंधित करें।",
+      "exploreIssues": "Issues देखें",
+      "tiles": {
+        "opened": "खुले (30 दि)",
+        "closed": "बंद (30 दि)",
+        "stillOpen": "अभी भी खुले",
+        "avgCloseTime": "औौसत बंद होने का समय"
+      },
+      "trendMore": "↑ पिछले महीने से {count} अधिक",
+      "trendFewer": "↓ पिछले महीने से {count} कम",
+      "mostActiveRepo": "सबसे सक्रिय रेपो"
+    },
+    "ciAnalytics": {
+      "title": "सीआई विश्लेषण",
+      "loading": "सीआई विश्लेषण लोड हो रहा है",
+      "loadError": "सीआई डेटा उपलब्ध नहीं है — सुनिश्चित करें कि आपके रेपो पर Actions सक्षम है।",
+      "rateLimited": "GitHub API की दर सीमा पूरी हो गई है। कृपया बाद में पुनः प्रयास करें।",
+      "rateLimitedWithReset": "GitHub API की दर सीमा पूरी हो गई है। {time} पर रीसेट होगी। बाद में पुनः प्रयास करें।",
+      "tiles": {
+        "successRate": "सफलता दर",
+        "avgDuration": "औौसत अवधि",
+        "runs": "रन (30 दि)",
+        "reposChecked": "जाँचे गए रेपो"
+      },
+      "refresh": "रीफ़ैश करें",
+      "refreshTitle": "सीआई डेटा रीफ़ैश करें",
+      "rateLimitedTitle": "GitHub API की दर सीमा पूरी हो गई है",
+      "retryAt": "{time} पर पुनः प्रयास करें",
+      "rateLimitedLabel": "दर सीमा पूरी",
+      "emptyTitle": "कोई सीआई रन नहीं मिला",
+      "emptyText": "यहां वर्कफ़ो और बिल्ड विश्लेषण देखने के लिए GitHub Actions सेट अप करें।",
+      "learnActions": "GitHub Actions जानें",
+      "flakiestWorkflow": "सबसे अस्थिर वर्कफ़ो",
+      "noFailingWorkflows": "इस अवधि में कोई विफल वर्कफ़ो नहीं है"
     }
   },
   "wrapped": {
@@ -1740,6 +1801,44 @@
         "reasonDays": "आपने {days} अलग-अलग दिनों में कोडिंग की।",
         "reasonSteady": "आप अपने प्रोजेक्ट्स में स्थिर और भरोसेमंद आदतें बनाए रखते हैं।"
       }
+    }
+  },
+  "contact": {
+    "pageTitle": "संपर्क",
+    "pageDescription": "DevTrack टीम को फ़ीडबैक, प्रश्न या सहायता अनुरोध भेजें।",
+    "eyebrow": "DevTrack से संपर्क करें",
+    "heading": "फ़ीडबैक, प्रश्न या सहायता के लिए संपर्क करें।",
+    "intro": "उत्पाद फ़ीडबैक, बग रिपोर्ट या DevTrack टीम के साथ साझा करने के लिए इस फ़ॉर्म का उपयोग करें।",
+    "responseFocusTitle": "प्रतिक्रिया फोकस",
+    "responseFocusDescription": "संदेशों की समीक्षा उत्पाद और सहायता दोनों को ध्यान में रखकर की जाती है, ताकि सब कुछ एक ही स्थान पर रहे।",
+    "preferIssueTitle": "क्या आप इश्यू पसंद करेंगे?",
+    "preferIssueDescription": "यदि अनुरोध सार्वजनिक ट्रैकिंग के लिए अधिक उपयुक्त है, तो आप GitHub पर भी इश्यू खोल सकते हैं।",
+    "viewGithubIssues": "GitHub इश्यू देखें",
+    "form": {
+      "eyebrow": "संपर्क फ़ॉर्म",
+      "heading": "संदेश भेजें",
+      "description": "फ़ीडबैक साझा करें, प्रश्न पूछें, या किसी ऐसी चीज़ की रिपोर्ट करें जिस पर ध्यान देने की आवश्यकता है।",
+      "allFieldsRequired": "भेजने से पहले सभी फ़ील्ड भरना आवश्यक है।",
+      "websiteLabel": "वेबसाइट",
+      "nameLabel": "नाम",
+      "namePlaceholder": "आपका नाम",
+      "emailLabel": "ईमेल",
+      "emailPlaceholder": "you@example.com",
+      "messageLabel": "संदेश",
+      "messagePlaceholder": "हमें बताएं कि आपको किस मदद की आवश्यकता है",
+      "privacyNote": "हम इसका उपयोग केवल आपके अनुरोध का उत्तर देने के लिए करेंगे।",
+      "submitButton": "संदेश भेजें",
+      "submittingButton": "भेजा जा रहा है…",
+      "validation": {
+        "nameRequired": "नाम आवश्यक है।",
+        "emailRequired": "ईमेल आवश्यक है।",
+        "emailInvalid": "कृपया एक मान्य ईमेल पता दर्ज करें।",
+        "messageRequired": "संदेश आवश्यक है।",
+        "fixHighlightedFields": "कृपया हाइलाइट किए गए फ़ील्ड को ठीक करें और पुनः प्रयास करें।"
+      },
+      "successMessage": "धन्यवाद। आपका संदेश प्राप्त हो गया है।",
+      "errorFallback": "हम अभी आपका संदेश सबमिट नहीं कर सके।",
+      "errorRetryFallback": "हम अभी आपका संदेश सबमिट नहीं कर सके। कृपया पुनः प्रयास करें।"
     }
   }
 }

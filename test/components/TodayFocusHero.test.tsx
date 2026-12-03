@@ -1,8 +1,17 @@
 import React from "react";
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import TodayFocusHero from "../../src/components/TodayFocusHero";
+import { NextIntlClientProvider } from "next-intl";
+import enMessages from "../../messages/en.json";
+import esMessages from "../../messages/es.json";
 
 function reply(status: number, body: unknown) {
   return Promise.resolve(
@@ -28,6 +37,18 @@ function todayStorageKey() {
   return `devtrack_today_goal_${now.getFullYear()}-${month}-${day}`;
 }
 
+function renderWithIntl(
+  ui: React.ReactElement,
+  locale = "en",
+  messages = enMessages
+) {
+  return render(
+    <NextIntlClientProvider locale={locale} messages={messages}>
+      {ui}
+    </NextIntlClientProvider>
+  );
+}
+
 describe("TodayFocusHero", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
   let consoleError: ReturnType<typeof vi.spyOn>;
@@ -48,7 +69,7 @@ describe("TodayFocusHero", () => {
 
   it("shows an accessible prompt and placeholder in the empty form", async () => {
     fetchMock.mockReturnValue(reply(200, { goal: null }));
-    render(<TodayFocusHero />);
+    renderWithIntl(<TodayFocusHero />);
 
     const input = await screen.findByRole("textbox");
     expect(input).toHaveAttribute("placeholder", "e.g. Fix the login bug…");
@@ -62,7 +83,7 @@ describe("TodayFocusHero", () => {
   it("keeps the form usable while the daily-focus request is pending", async () => {
     const request = deferred<Response>();
     fetchMock.mockReturnValue(request.promise);
-    render(<TodayFocusHero />);
+    renderWithIntl(<TodayFocusHero />);
 
     expect(await screen.findByRole("textbox")).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(
@@ -75,7 +96,7 @@ describe("TodayFocusHero", () => {
 
   it("remains usable and logs an error when the API request fails", async () => {
     fetchMock.mockRejectedValue(new Error("Network unavailable"));
-    render(<TodayFocusHero />);
+    renderWithIntl(<TodayFocusHero />);
 
     expect(await screen.findByRole("textbox")).toBeInTheDocument();
     await waitFor(() => {
@@ -89,7 +110,7 @@ describe("TodayFocusHero", () => {
 
   it("shows the empty state when the API returns no goal", async () => {
     fetchMock.mockReturnValue(reply(200, {}));
-    render(<TodayFocusHero />);
+    renderWithIntl(<TodayFocusHero />);
 
     expect(await screen.findByRole("textbox")).toHaveValue("");
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
@@ -99,7 +120,7 @@ describe("TodayFocusHero", () => {
     fetchMock.mockReturnValue(
       reply(200, { goal: "Finish the accessibility tests" })
     );
-    render(<TodayFocusHero />);
+    renderWithIntl(<TodayFocusHero />);
 
     expect(
       await screen.findByText("Finish the accessibility tests")
@@ -115,17 +136,21 @@ describe("TodayFocusHero", () => {
     fetchMock
       .mockReturnValueOnce(reply(200, { goal: null }))
       .mockReturnValueOnce(reply(200, { success: true }));
-    render(<TodayFocusHero />);
+    renderWithIntl(<TodayFocusHero />);
 
     const input = await screen.findByRole("textbox");
     const saveButton = screen.getByRole("button", { name: "Save" });
     expect(saveButton).toBeDisabled();
 
-    fireEvent.change(input, { target: { value: "  Ship issue #3776 tests  " } });
+    fireEvent.change(input, {
+      target: { value: "  Ship issue #3776 tests  " },
+    });
     expect(saveButton).toBeEnabled();
     fireEvent.click(saveButton);
 
-    expect(await screen.findByText("Ship issue #3776 tests")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Ship issue #3776 tests")
+    ).toBeInTheDocument();
     await waitFor(() => {
       expect(fetchMock).toHaveBeenLastCalledWith(
         "/api/daily-focus",
@@ -148,7 +173,7 @@ describe("TodayFocusHero", () => {
     fetchMock
       .mockReturnValueOnce(reply(200, { goal: "Existing goal" }))
       .mockReturnValueOnce(reply(200, { success: true }));
-    render(<TodayFocusHero />);
+    renderWithIntl(<TodayFocusHero />);
 
     expect(await screen.findByText("Existing goal")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
@@ -160,7 +185,7 @@ describe("TodayFocusHero", () => {
     fetchMock
       .mockReturnValueOnce(reply(200, { goal: "To be cleared" }))
       .mockReturnValueOnce(reply(200, { success: true }));
-    render(<TodayFocusHero />);
+    renderWithIntl(<TodayFocusHero />);
 
     expect(await screen.findByText("To be cleared")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
@@ -174,5 +199,24 @@ describe("TodayFocusHero", () => {
       );
     });
     expect(window.localStorage.getItem(todayStorageKey())).toBeNull();
+  });
+
+  it("shows Spanish text when the locale is Spanish", async () => {
+    fetchMock.mockReturnValue(reply(200, { goal: null }));
+    renderWithIntl(<TodayFocusHero />, "es", esMessages);
+
+    const input = await screen.findByRole("textbox");
+    expect(input).toHaveAttribute(
+      "placeholder",
+      "p. ej., corrige el error de inicio de sesión…"
+    );
+    expect(input).toHaveAccessibleName();
+    const label = document.querySelector('label[for="today-focus-input"]');
+    expect(label).toBeVisible();
+    expect(label?.textContent).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { name: "Enfoque de hoy" })
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Guardar" })).toBeDisabled();
   });
 });

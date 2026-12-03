@@ -349,6 +349,22 @@
     "widgetError": {
       "fallbackMessage": "Não foi possível carregar o widget",
       "retry": "Tentar novamente"
+    },
+    "todayFocus": {
+      "title": "Foco de hoje",
+      "prompts": {
+        "building": "O que você está construindo hoje?",
+        "smallWin": "Qual pequena vitória você quer hoje?",
+        "ship": "Entregue hoje uma coisa que valha a pena.",
+        "problem": "Que problema você está resolvendo hoje?",
+        "better": "Melhore hoje uma parte do seu projeto."
+      },
+      "placeholder": "ex.: corrija o bug de login…",
+      "save": "Salvar",
+      "saving": "Salvando…",
+      "edit": "Editar",
+      "done": "Feito",
+      "clearing": "Limpando…"
     }
   },
   "auth": {
@@ -1327,6 +1343,12 @@
     "streakMilestone": {
       "celebration": "🎉 Você alcançou uma sequência de {streak} dias! Continue assim!",
       "dismiss": "Dispensar banner de marco"
+    },
+    "streakAtRisk": {
+      "title": "Nenhum commit hoje — sua sequência está em risco!",
+      "description": "Você tem uma sequência de {streak} dias. Não a quebre!",
+      "viewStreak": "Ver sequência",
+      "dismiss": "Dispensar aviso"
     }
   },
   "themeMenu": {
@@ -1619,6 +1641,45 @@
     "units": {
       "days": "{count} dias",
       "daysShort": "{count} d"
+    },
+    "issueAnalytics": {
+      "title": "Análise de issues",
+      "loading": "Carregando a análise de issues",
+      "loadError": "Não foi possível carregar sua análise de Issues agora. Tente novamente em um momento.",
+      "emptyText": "Abra ou gerencie GitHub Issues para ver a análise e as tendências de issues aqui.",
+      "exploreIssues": "Explorar Issues",
+      "tiles": {
+        "opened": "Abertos (30 d)",
+        "closed": "Fechados (30 d)",
+        "stillOpen": "Ainda abertos",
+        "avgCloseTime": "Tempo médio de fechamento"
+      },
+      "trendMore": "↑ {count} a mais que no mês passado",
+      "trendFewer": "↓ {count} a menos que no mês passado",
+      "mostActiveRepo": "Repo mais ativo"
+    },
+    "ciAnalytics": {
+      "title": "Análise de CI",
+      "loading": "Carregando a análise de CI",
+      "loadError": "Dados de CI indisponíveis — verifique se o Actions está ativado nos seus repos.",
+      "rateLimited": "Limite da API do GitHub atingido. Tente novamente mais tarde.",
+      "rateLimitedWithReset": "Limite da API do GitHub atingido. Será redefinido às {time}. Tente novamente mais tarde.",
+      "tiles": {
+        "successRate": "Taxa de sucesso",
+        "avgDuration": "Duração média",
+        "runs": "Execuções (30 d)",
+        "reposChecked": "Repos verificados"
+      },
+      "refresh": "Atualizar",
+      "refreshTitle": "Atualizar dados de CI",
+      "rateLimitedTitle": "Limite da API do GitHub atingido",
+      "retryAt": "Tentar novamente às {time}",
+      "rateLimitedLabel": "Limite atingido",
+      "emptyTitle": "Nenhuma execução de CI detectada",
+      "emptyText": "Configure o GitHub Actions para ver a análise de fluxos de trabalho e builds aqui.",
+      "learnActions": "Conheça o GitHub Actions",
+      "flakiestWorkflow": "Workflow mais instável",
+      "noFailingWorkflows": "Nenhum workflow com falha neste período"
     }
   },
   "wrapped": {
@@ -1740,6 +1801,44 @@
         "reasonDays": "Você apareceu para programar em {days} dias diferentes.",
         "reasonSteady": "Você mantém hábitos constantes e confiáveis em seus projetos."
       }
+    }
+  },
+  "contact": {
+    "pageTitle": "Contato",
+    "pageDescription": "Envie feedback, dúvidas ou solicitações de suporte para a equipe do DevTrack.",
+    "eyebrow": "Contate o DevTrack",
+    "heading": "Entre em contato com feedback, dúvidas ou solicitações de suporte.",
+    "intro": "Use este formulário para feedback do produto, relatos de bugs ou qualquer outra coisa que você queira compartilhar com a equipe do DevTrack.",
+    "responseFocusTitle": "Foco na resposta",
+    "responseFocusDescription": "As mensagens são analisadas pensando em produto e suporte, para que você mantenha tudo em um só lugar.",
+    "preferIssueTitle": "Prefere uma issue?",
+    "preferIssueDescription": "Você também pode abrir uma issue no GitHub se a solicitação for mais adequada para acompanhamento público.",
+    "viewGithubIssues": "Ver issues no GitHub",
+    "form": {
+      "eyebrow": "Formulário de contato",
+      "heading": "Enviar uma mensagem",
+      "description": "Compartilhe feedback, faça uma pergunta ou relate algo que precise de atenção.",
+      "allFieldsRequired": "Todos os campos são obrigatórios antes de enviar.",
+      "websiteLabel": "Site",
+      "nameLabel": "Nome",
+      "namePlaceholder": "Seu nome",
+      "emailLabel": "E-mail",
+      "emailPlaceholder": "voce@exemplo.com",
+      "messageLabel": "Mensagem",
+      "messagePlaceholder": "Conte-nos com o que você precisa de ajuda",
+      "privacyNote": "Usaremos isso apenas para responder à sua solicitação.",
+      "submitButton": "Enviar mensagem",
+      "submittingButton": "Enviando…",
+      "validation": {
+        "nameRequired": "O nome é obrigatório.",
+        "emailRequired": "O e-mail é obrigatório.",
+        "emailInvalid": "Digite um endereço de e-mail válido.",
+        "messageRequired": "A mensagem é obrigatória.",
+        "fixHighlightedFields": "Por favor, corrija os campos destacados e tente novamente."
+      },
+      "successMessage": "Obrigado. Sua mensagem foi recebida.",
+      "errorFallback": "Não foi possível enviar sua mensagem agora.",
+      "errorRetryFallback": "Não foi possível enviar sua mensagem agora. Tente novamente."
     }
   }
 }
