@@ -377,6 +377,49 @@ describe("i18n translation lookup", () => {
     }
   });
 
+  it("verifies contact dictionary key and placeholder parity across all locales", () => {
+    const flatten = (
+      obj: Record<string, unknown>,
+      prefix = ""
+    ): Record<string, string> => {
+      const out: Record<string, string> = {};
+      for (const [k, v] of Object.entries(obj)) {
+        const full = prefix ? `${prefix}.${k}` : k;
+        if (v && typeof v === "object" && !Array.isArray(v)) {
+          Object.assign(out, flatten(v as Record<string, unknown>, full));
+        } else {
+          out[full] = String(v);
+        }
+      }
+      return out;
+    };
+
+    const extractPlaceholders = (text: string): string[] =>
+      (text.match(/\{[^}]+\}/g) ?? []).sort();
+
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const en = flatten(require("../messages/en.json").contact);
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const es = flatten(require("../messages/es.json").contact);
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const hi = flatten(require("../messages/hi.json").contact);
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const ptBR = flatten(require("../messages/pt-BR.json").contact);
+
+    const enKeys = Object.keys(en).sort();
+    expect(enKeys.length).toBeGreaterThan(0);
+    expect(Object.keys(es).sort()).toEqual(enKeys);
+    expect(Object.keys(hi).sort()).toEqual(enKeys);
+    expect(Object.keys(ptBR).sort()).toEqual(enKeys);
+
+    for (const key of enKeys) {
+      const expected = extractPlaceholders(en[key]);
+      expect(extractPlaceholders(es[key])).toEqual(expected);
+      expect(extractPlaceholders(hi[key])).toEqual(expected);
+      expect(extractPlaceholders(ptBR[key])).toEqual(expected);
+    }
+  });
+
   it("verifies dashboard commitsChart and syncButton dictionary parity across all locales", () => {
     const getKeys = (obj: Record<string, unknown>, prefix = ""): string[] => {
       let keys: string[] = [];

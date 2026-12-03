@@ -189,7 +189,7 @@ export default function ResumePreview({
   return (
     <div className="space-y-6">
       {/* Controls Header */}
-      <div className="flex justify-between items-center bg-[var(--card)] border border-[var(--border)] px-4 py-3 rounded-xl">
+      <div className="px-frame flex justify-between items-center bg-[var(--card)] border border-[var(--border)] px-4 py-3">
         <div className="flex items-center gap-2">
           <Info className="h-4 w-4 text-[var(--accent)]" />
           <span className="text-xs text-[var(--muted-foreground)]">
@@ -224,7 +224,7 @@ export default function ResumePreview({
       </div>
 
       {/* Main Preview Container */}
-      <div className="rounded-xl border border-[var(--border)] bg-[var(--card)] overflow-hidden shadow-xl">
+      <div className="px-frame border border-[var(--border)] bg-[var(--card)] overflow-hidden">
         <Tabs defaultValue="summary" className="w-full">
           <div className="border-b border-[var(--border)] bg-card-muted/50 px-6 pt-2">
             <TabsList className="border-b-0 gap-4">

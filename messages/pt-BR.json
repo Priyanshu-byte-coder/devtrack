@@ -1656,5 +1656,43 @@
         "reasonSteady": "Você mantém hábitos constantes e confiáveis em seus projetos."
       }
     }
+  },
+  "contact": {
+    "pageTitle": "Contato",
+    "pageDescription": "Envie feedback, dúvidas ou solicitações de suporte para a equipe do DevTrack.",
+    "eyebrow": "Contate o DevTrack",
+    "heading": "Entre em contato com feedback, dúvidas ou solicitações de suporte.",
+    "intro": "Use este formulário para feedback do produto, relatos de bugs ou qualquer outra coisa que você queira compartilhar com a equipe do DevTrack.",
+    "responseFocusTitle": "Foco na resposta",
+    "responseFocusDescription": "As mensagens são analisadas pensando em produto e suporte, para que você mantenha tudo em um só lugar.",
+    "preferIssueTitle": "Prefere uma issue?",
+    "preferIssueDescription": "Você também pode abrir uma issue no GitHub se a solicitação for mais adequada para acompanhamento público.",
+    "viewGithubIssues": "Ver issues no GitHub",
+    "form": {
+      "eyebrow": "Formulário de contato",
+      "heading": "Enviar uma mensagem",
+      "description": "Compartilhe feedback, faça uma pergunta ou relate algo que precise de atenção.",
+      "allFieldsRequired": "Todos os campos são obrigatórios antes de enviar.",
+      "websiteLabel": "Site",
+      "nameLabel": "Nome",
+      "namePlaceholder": "Seu nome",
+      "emailLabel": "E-mail",
+      "emailPlaceholder": "voce@exemplo.com",
+      "messageLabel": "Mensagem",
+      "messagePlaceholder": "Conte-nos com o que você precisa de ajuda",
+      "privacyNote": "Usaremos isso apenas para responder à sua solicitação.",
+      "submitButton": "Enviar mensagem",
+      "submittingButton": "Enviando…",
+      "validation": {
+        "nameRequired": "O nome é obrigatório.",
+        "emailRequired": "O e-mail é obrigatório.",
+        "emailInvalid": "Digite um endereço de e-mail válido.",
+        "messageRequired": "A mensagem é obrigatória.",
+        "fixHighlightedFields": "Por favor, corrija os campos destacados e tente novamente."
+      },
+      "successMessage": "Obrigado. Sua mensagem foi recebida.",
+      "errorFallback": "Não foi possível enviar sua mensagem agora.",
+      "errorRetryFallback": "Não foi possível enviar sua mensagem agora. Tente novamente."
+    }
   }
 }
