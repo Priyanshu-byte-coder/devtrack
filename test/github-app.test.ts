@@ -12,14 +12,7 @@
  *  - getInstallationRateLimitInfo â€” diagnostics
  */
 
-import {
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { generateKeyPairSync } from "node:crypto";
 
 // â”€â”€ Shared RSA key for all JWT/signing tests â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -33,6 +26,14 @@ const { privateKey: TEST_PRIVATE_KEY } = generateKeyPairSync("rsa", {
 // â”€â”€ fetch mock â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const fetchMock = vi.fn();
 vi.stubGlobal("fetch", fetchMock);
+
+const getCachedDataMock = vi.fn().mockResolvedValue(null);
+const setCachedDataMock = vi.fn().mockResolvedValue(undefined);
+
+vi.mock("@/lib/redis-cache-helper", () => ({
+  getCachedData: (...args: unknown[]) => getCachedDataMock(...args),
+  setCachedData: (...args: unknown[]) => setCachedDataMock(...args),
+}));
 
 // â”€â”€ helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
@@ -142,13 +143,17 @@ describe("readAppConfig", () => {
   it("throws when GITHUB_APP_PRIVATE_KEY is absent", async () => {
     setAppEnv({ GITHUB_APP_PRIVATE_KEY: "" });
     const { readAppConfig } = await import("@/lib/github-app");
-    expect(() => readAppConfig()).toThrow("GITHUB_APP_PRIVATE_KEY is not configured");
+    expect(() => readAppConfig()).toThrow(
+      "GITHUB_APP_PRIVATE_KEY is not configured"
+    );
   });
 
   it("throws when GITHUB_APP_INSTALLATION_ID is absent", async () => {
     setAppEnv({ GITHUB_APP_INSTALLATION_ID: "" });
     const { readAppConfig } = await import("@/lib/github-app");
-    expect(() => readAppConfig()).toThrow("GITHUB_APP_INSTALLATION_ID is not configured");
+    expect(() => readAppConfig()).toThrow(
+      "GITHUB_APP_INSTALLATION_ID is not configured"
+    );
   });
 });
 
@@ -185,8 +190,8 @@ describe("buildAppJwt", () => {
 
     const now = Math.floor(Date.now() / 1000);
     expect(payload.iss).toBe("99999");
-    expect(payload.iat).toBe(now - 60);   // 60 s clock-skew buffer
-    expect(payload.exp).toBe(now + 600);  // 10 min lifetime
+    expect(payload.iat).toBe(now - 60); // 60 s clock-skew buffer
+    expect(payload.exp).toBe(now + 600); // 10 min lifetime
   });
 
   it("produces a non-empty signature in the third part", async () => {
@@ -263,7 +268,10 @@ describe("fetchInstallationToken", () => {
       installationId: "1",
     });
 
-    const headers = fetchMock.mock.calls[0]?.[1]?.headers as Record<string, string>;
+    const headers = fetchMock.mock.calls[0]?.[1]?.headers as Record<
+      string,
+      string
+    >;
     expect(headers?.Authorization).toMatch(/^Bearer /);
   });
 
@@ -276,7 +284,11 @@ describe("fetchInstallationToken", () => {
 
     const { fetchInstallationToken } = await import("@/lib/github-app");
     await expect(
-      fetchInstallationToken({ appId: "1", privateKey: TEST_PRIVATE_KEY, installationId: "1" })
+      fetchInstallationToken({
+        appId: "1",
+        privateKey: TEST_PRIVATE_KEY,
+        installationId: "1",
+      })
     ).rejects.toThrow("HTTP 401");
   });
 
@@ -289,7 +301,11 @@ describe("fetchInstallationToken", () => {
 
     const { fetchInstallationToken } = await import("@/lib/github-app");
     await expect(
-      fetchInstallationToken({ appId: "1", privateKey: TEST_PRIVATE_KEY, installationId: "1" })
+      fetchInstallationToken({
+        appId: "1",
+        privateKey: TEST_PRIVATE_KEY,
+        installationId: "1",
+      })
     ).rejects.toThrow("missing required fields");
   });
 });
@@ -429,6 +445,63 @@ describe("getInstallationToken", () => {
     expect(c).toBe("tok-dedup");
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it("reuses a valid token from Redis without calling GitHub", async () => {
+    const { getInstallationToken, clearTokenCache } =
+      await import("@/lib/github-app");
+    clearTokenCache();
+    getCachedDataMock.mockResolvedValueOnce({
+      token: "tok-from-redis",
+      expiresAt: Date.now() + 30 * 60 * 1000,
+    });
+
+    const token = await getInstallationToken();
+
+    expect(token).toBe("tok-from-redis");
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(getCachedDataMock).toHaveBeenCalledWith(
+      "github-app:installation-token"
+    );
+  });
+
+  it("mints once and writes to Redis when Redis token is expired", async () => {
+    setAppEnv();
+    const { getInstallationToken, clearTokenCache } =
+      await import("@/lib/github-app");
+    clearTokenCache();
+    getCachedDataMock.mockResolvedValueOnce({
+      token: "tok-expired",
+      expiresAt: Date.now() + 2 * 60 * 1000, // inside 5-min refresh buffer
+    });
+    setCachedDataMock.mockClear();
+    mockSuccessfulTokenFetch("tok-fresh");
+
+    const token = await getInstallationToken();
+
+    expect(token).toBe("tok-fresh");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(setCachedDataMock).toHaveBeenCalledTimes(1);
+    const [key, value, ttlSeconds] = setCachedDataMock.mock.calls[0];
+    expect(key).toBe("github-app:installation-token");
+    expect(value.token).toBe("tok-fresh");
+    expect(ttlSeconds).toBeGreaterThan(3000);
+    expect(ttlSeconds).toBeLessThanOrEqual(3300);
+  });
+
+  it("falls back to minting a token when Redis errors", async () => {
+    setAppEnv();
+    const { getInstallationToken, clearTokenCache } =
+      await import("@/lib/github-app");
+    clearTokenCache();
+    getCachedDataMock.mockRejectedValueOnce(new Error("Redis connection lost"));
+    setCachedDataMock.mockRejectedValueOnce(new Error("Redis write failed"));
+    mockSuccessfulTokenFetch("tok-fallback");
+
+    const token = await getInstallationToken();
+
+    expect(token).toBe("tok-fallback");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });
 
 // â”€â”€ clearTokenCache â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -448,7 +521,8 @@ describe("clearTokenCache", () => {
       text: async () => "",
     });
 
-    const { getInstallationToken, clearTokenCache } = await import("@/lib/github-app");
+    const { getInstallationToken, clearTokenCache } =
+      await import("@/lib/github-app");
     await getInstallationToken(); // populates cache
     clearTokenCache();
     await getInstallationToken(); // should fetch again
@@ -475,7 +549,8 @@ describe("resolveServerGitHubToken", () => {
     setAppEnv();
     mockSuccessfulTokenFetch("inst-tok");
 
-    const { resolveServerGitHubToken, clearTokenCache } = await import("@/lib/github-app");
+    const { resolveServerGitHubToken, clearTokenCache } =
+      await import("@/lib/github-app");
     clearTokenCache();
     const token = await resolveServerGitHubToken();
     expect(token).toBe("inst-tok");
@@ -501,7 +576,8 @@ describe("resolveServerGitHubToken", () => {
       text: async () => "Server Error",
     });
 
-    const { resolveServerGitHubToken, clearTokenCache } = await import("@/lib/github-app");
+    const { resolveServerGitHubToken, clearTokenCache } =
+      await import("@/lib/github-app");
     clearTokenCache();
     const token = await resolveServerGitHubToken();
     expect(token).toBe("fallback-pat");
@@ -549,7 +625,8 @@ describe("getInstallationRateLimitInfo", () => {
       }),
     });
 
-    const { getInstallationRateLimitInfo, clearTokenCache } = await import("@/lib/github-app");
+    const { getInstallationRateLimitInfo, clearTokenCache } =
+      await import("@/lib/github-app");
     clearTokenCache();
     const info = await getInstallationRateLimitInfo();
 
@@ -565,7 +642,8 @@ describe("getInstallationRateLimitInfo", () => {
     mockSuccessfulTokenFetch("tok-rl2");
     fetchMock.mockResolvedValueOnce({ ok: false, status: 500 });
 
-    const { getInstallationRateLimitInfo, clearTokenCache } = await import("@/lib/github-app");
+    const { getInstallationRateLimitInfo, clearTokenCache } =
+      await import("@/lib/github-app");
     clearTokenCache();
     const info = await getInstallationRateLimitInfo();
     expect(info).toBeNull();
@@ -576,7 +654,8 @@ describe("getInstallationRateLimitInfo", () => {
     mockSuccessfulTokenFetch("tok-rl3");
     fetchMock.mockRejectedValueOnce(new Error("network failure"));
 
-    const { getInstallationRateLimitInfo, clearTokenCache } = await import("@/lib/github-app");
+    const { getInstallationRateLimitInfo, clearTokenCache } =
+      await import("@/lib/github-app");
     clearTokenCache();
     const info = await getInstallationRateLimitInfo();
     expect(info).toBeNull();

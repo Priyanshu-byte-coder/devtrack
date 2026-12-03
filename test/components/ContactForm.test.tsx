@@ -1,7 +1,22 @@
+import React from "react";
 import "@testing-library/jest-dom/vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextIntlClientProvider } from "next-intl";
+import enMessages from "../../messages/en.json";
+import esMessages from "../../messages/es.json";
 import ContactForm from "@/components/ContactForm";
+
+function renderWithIntl(
+  locale: "en" | "es" = "en",
+  messages: Record<string, unknown> = enMessages
+) {
+  return render(
+    <NextIntlClientProvider locale={locale} messages={messages}>
+      <ContactForm />
+    </NextIntlClientProvider>
+  );
+}
 
 function jsonResponse(body: unknown, status = 200) {
   return Promise.resolve(
@@ -25,17 +40,37 @@ describe("ContactForm", () => {
   });
 
   it("renders all fields and the initial guidance", () => {
-    render(<ContactForm />);
+    renderWithIntl();
 
-    expect(screen.getByRole("heading", { name: "Send a message" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Send a message" })
+    ).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Name" })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Email" })).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "Message" })).toBeInTheDocument();
-    expect(screen.getByText("All fields are required before sending.")).toBeInTheDocument();
+    expect(
+      screen.getByRole("textbox", { name: "Message" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("All fields are required before sending.")
+    ).toBeInTheDocument();
+  });
+
+  it("renders Spanish translations when locale is es", () => {
+    renderWithIntl("es", esMessages);
+
+    expect(
+      screen.getByRole("heading", { name: esMessages.contact.form.heading })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("textbox", { name: esMessages.contact.form.nameLabel })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(esMessages.contact.form.allFieldsRequired)
+    ).toBeInTheDocument();
   });
 
   it("shows field validation errors without making a request", async () => {
-    render(<ContactForm />);
+    renderWithIntl();
 
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 
@@ -52,7 +87,7 @@ describe("ContactForm", () => {
         resolveRequest = resolve;
       })
     );
-    render(<ContactForm />);
+    renderWithIntl();
 
     fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
       target: { value: "Ada Lovelace" },
@@ -73,13 +108,17 @@ describe("ContactForm", () => {
 
     resolveRequest(new Response(JSON.stringify({}), { status: 200 }));
     await waitFor(() => {
-      expect(screen.getByText("Thanks. Your message has been received.")).toBeInTheDocument();
+      expect(
+        screen.getByText("Thanks. Your message has been received.")
+      ).toBeInTheDocument();
     });
   });
 
   it("shows the API error when the request fails", async () => {
-    fetchMock.mockReturnValue(jsonResponse({ error: "Service unavailable" }, 503));
-    render(<ContactForm />);
+    fetchMock.mockReturnValue(
+      jsonResponse({ error: "Service unavailable" }, 503)
+    );
+    renderWithIntl();
 
     fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
       target: { value: "Ada" },
@@ -97,7 +136,7 @@ describe("ContactForm", () => {
 
   it("treats an empty successful API response as success and resets the form", async () => {
     fetchMock.mockReturnValue(jsonResponse({}));
-    render(<ContactForm />);
+    renderWithIntl();
 
     fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
       target: { value: "Ada Lovelace" },
@@ -110,7 +149,9 @@ describe("ContactForm", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 
-    expect(await screen.findByText("Thanks. Your message has been received.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Thanks. Your message has been received.")
+    ).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("");
     expect(screen.getByRole("textbox", { name: "Email" })).toHaveValue("");
     expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("");
@@ -128,7 +169,7 @@ describe("ContactForm", () => {
   });
 
   it("clears a field error when the user edits that field", async () => {
-    render(<ContactForm />);
+    renderWithIntl();
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
     expect(await screen.findByText("Name is required.")).toBeInTheDocument();
 

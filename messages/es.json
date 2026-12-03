@@ -349,6 +349,22 @@
     "widgetError": {
       "fallbackMessage": "No se pudo cargar el widget",
       "retry": "Reintentar"
+    },
+    "todayFocus": {
+      "title": "Enfoque de hoy",
+      "prompts": {
+        "building": "¿Qué estás construyendo hoy?",
+        "smallWin": "¿Qué pequeña victoria quieres hoy?",
+        "ship": "Envía hoy una cosa que valga la pena.",
+        "problem": "¿Qué problema estás resolviendo hoy?",
+        "better": "Mejora hoy una parte de tu proyecto."
+      },
+      "placeholder": "p. ej., corrige el error de inicio de sesión…",
+      "save": "Guardar",
+      "saving": "Guardando…",
+      "edit": "Editar",
+      "done": "Hecho",
+      "clearing": "Limpiando…"
     }
   },
   "auth": {
@@ -1327,6 +1343,12 @@
     "streakMilestone": {
       "celebration": "🎉 ¡Alcanzaste una racha de {streak} días! ¡Sigue así!",
       "dismiss": "Descartar banner de hito"
+    },
+    "streakAtRisk": {
+      "title": "¡Aún no hay commits hoy — tu racha está en riesgo!",
+      "description": "Tienes una racha de {streak} días. ¡No la rompas!",
+      "viewStreak": "Ver racha",
+      "dismiss": "Descartar aviso"
     }
   },
   "themeMenu": {
@@ -1672,6 +1694,44 @@
         "reasonDays": "Apareciste a programar en {days} días distintos.",
         "reasonSteady": "Mantienes hábitos constantes y confiables en tus proyectos."
       }
+    }
+  },
+  "contact": {
+    "pageTitle": "Contacto",
+    "pageDescription": "Envía comentarios, preguntas o solicitudes de soporte al equipo de DevTrack.",
+    "eyebrow": "Contacta con DevTrack",
+    "heading": "Comunícate con comentarios, preguntas o necesidades de soporte.",
+    "intro": "Usa este formulario para enviar comentarios sobre el producto, reportar errores o compartir cualquier otra cosa con el equipo de DevTrack.",
+    "responseFocusTitle": "Enfoque de respuesta",
+    "responseFocusDescription": "Los mensajes se revisan pensando en producto y soporte, para que puedas mantener todo en un solo lugar.",
+    "preferIssueTitle": "¿Prefieres un issue?",
+    "preferIssueDescription": "También puedes abrir un issue en GitHub si la solicitud se adapta mejor al seguimiento público.",
+    "viewGithubIssues": "Ver issues en GitHub",
+    "form": {
+      "eyebrow": "Formulario de contacto",
+      "heading": "Enviar un mensaje",
+      "description": "Comparte comentarios, haz una pregunta o reporta algo que requiera atención.",
+      "allFieldsRequired": "Todos los campos son obligatorios antes de enviar.",
+      "websiteLabel": "Sitio web",
+      "nameLabel": "Nombre",
+      "namePlaceholder": "Tu nombre",
+      "emailLabel": "Correo electrónico",
+      "emailPlaceholder": "tu@ejemplo.com",
+      "messageLabel": "Mensaje",
+      "messagePlaceholder": "Cuéntanos en qué necesitas ayuda",
+      "privacyNote": "Solo usaremos esto para responder a tu solicitud.",
+      "submitButton": "Enviar mensaje",
+      "submittingButton": "Enviando…",
+      "validation": {
+        "nameRequired": "El nombre es obligatorio.",
+        "emailRequired": "El correo electrónico es obligatorio.",
+        "emailInvalid": "Ingresa una dirección de correo electrónico válida.",
+        "messageRequired": "El mensaje es obligatorio.",
+        "fixHighlightedFields": "Por favor, corrige los campos resaltados e inténtalo de nuevo."
+      },
+      "successMessage": "Gracias. Tu mensaje ha sido recibido.",
+      "errorFallback": "No pudimos enviar tu mensaje en este momento.",
+      "errorRetryFallback": "No pudimos enviar tu mensaje en este momento. Por favor, inténtalo de nuevo."
     }
   }
 }
