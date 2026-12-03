@@ -20,19 +20,19 @@ import {
 } from "@/lib/consistency-score";
 
 const GRADE_COLORS: Record<ConsistencyScoreResult["grade"], string> = {
-  S: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
-  A: "bg-blue-500/15 text-blue-400 border-blue-500/30",
-  B: "bg-yellow-500/15 text-yellow-400 border-yellow-500/30",
-  C: "bg-orange-500/15 text-orange-400 border-orange-500/30",
-  D: "bg-red-500/15 text-red-400 border-red-500/30",
+  S: "bg-success/15 text-success border-success/30",
+  A: "bg-accent/15 text-accent border-accent/30",
+  B: "bg-warning/15 text-warning border-warning/30",
+  C: "bg-muted/15 text-muted-foreground border-border",
+  D: "bg-destructive/15 text-destructive border-destructive/30",
 };
 
 const GRADE_RING_COLORS: Record<ConsistencyScoreResult["grade"], string> = {
-  S: "var(--success, #10b981)",
-  A: "#3b82f6",
-  B: "#eab308",
-  C: "#f97316",
-  D: "var(--destructive, #ef4444)",
+  S: "var(--success)",
+  A: "var(--accent)",
+  B: "var(--warning)",
+  C: "var(--muted-foreground)",
+  D: "var(--destructive)",
 };
 
 function CircularProgress({
