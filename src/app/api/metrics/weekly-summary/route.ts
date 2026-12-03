@@ -1,10 +1,12 @@
 import { githubRateLimitResponse } from "@/lib/github-rate-limit";
-import { githubRequest } from "@/lib/github-request";
-import { collectAuthorCommits, requireUnthrottled } from "@/lib/github-search";
+import {
+  collectAuthorCommits,
+  collectGitHubSearch,
+  requireUnthrottled,
+} from "@/lib/github-search";
 import { getServerSession } from "@/lib/server-session";
 import { NextRequest } from "next/server";
 import { authOptions } from "@/lib/auth";
-import { GITHUB_API } from "@/lib/github";
 import { GitHubAuthError, githubAuthErrorResponse } from "@/lib/github-fetch";
 import {
   isMetricsCacheBypassed,
@@ -84,6 +86,9 @@ interface WeeklySummaryData {
   repoBreakdown: { repoName: string; commits: number }[];
   dailyCommits: { date: string; commits: number }[];
   mostActiveDay: string | null;
+  /** False when any total below was counted from only part of the data. */
+  complete: boolean;
+  partialReason?: string;
 }
 
 async function fetchWeeklySummaryForAccount(
@@ -153,30 +158,21 @@ async function fetchWeeklySummaryForAccount(
       }
     });
 
-    // Search API call 2 of 3 — fetches PRs opened in the past 14 days.
-    const prsRes = await githubRequest(
-      `${GITHUB_API}/search/issues?q=type:pr+author:@me+created:>=${fourteenDaysAgoStr}&per_page=100`,
-      {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: "application/vnd.github+json",
-        },
-        cache: "no-store",
-      }
-    );
-
-    if (!prsRes.ok) {
-      if (prsRes.status === 401) throw new GitHubAuthError();
-      throw new Error("GitHub API error");
-    }
-
-    const prsData = (await prsRes.json()) as {
-      items: Array<{
+    // Every page of PRs opened in the past 14 days.
+    const prsData = requireUnthrottled(
+      await collectGitHubSearch<{
         created_at: string;
         state: string;
         pull_request?: { merged_at: string | null };
-      }>;
-    };
+      }>(
+        "issues",
+        `type:pr author:@me created:>=${fourteenDaysAgoStr}`,
+        token,
+        {
+          fresh: bypass,
+        }
+      )
+    );
 
     let prsOpenedThisWeek = 0;
     let prsMergedThisWeek = 0;
@@ -203,30 +199,19 @@ async function fetchWeeklySummaryForAccount(
     const streakDates = await fetchActiveDates(githubLogin, token, bypass);
     const commitDelta = commitsThisWeek - commitsPrevWeek;
 
-    // Search API call 4 - fetches Issues opened in the past 14 days
-    const issuesRes = await githubRequest(
-      `${GITHUB_API}/search/issues?q=type:issue+author:@me+created:>=${fourteenDaysAgoStr}&per_page=100`,
-      {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: "application/vnd.github+json",
-        },
-        cache: "no-store",
-      }
-    );
-
-    if (!issuesRes.ok) {
-      if (issuesRes.status === 401) throw new GitHubAuthError();
-      throw new Error("GitHub API error");
-    }
-
-    const issuesData = (await issuesRes.json()) as {
-      items: Array<{
+    // Every page of issues opened in the past 14 days.
+    const issuesData = requireUnthrottled(
+      await collectGitHubSearch<{
         created_at: string;
         state: string;
         state_reason?: string | null;
-      }>;
-    };
+      }>(
+        "issues",
+        `type:issue author:@me created:>=${fourteenDaysAgoStr}`,
+        token,
+        { fresh: bypass }
+      )
+    );
 
     let issuesOpenedThisWeek = 0;
     let issuesClosedThisWeek = 0;
@@ -300,6 +285,11 @@ async function fetchWeeklySummaryForAccount(
       repoBreakdown,
       dailyCommits,
       mostActiveDay,
+      complete: commitsData.complete && prsData.complete && issuesData.complete,
+      partialReason:
+        commitsData.partialReason ??
+        prsData.partialReason ??
+        issuesData.partialReason,
     };
   });
 }
@@ -372,6 +362,8 @@ export async function GET(req: NextRequest) {
               "No account weekly summaries were successfully fetched"
             );
           }
+
+          const allAccountsLoaded = results.length === accounts.length;
 
           // Merge the summaries
           const commitsCurrent = results.reduce(
@@ -514,6 +506,10 @@ export async function GET(req: NextRequest) {
             repoBreakdown: combinedRepoBreakdown,
             dailyCommits: combinedDailyCommits,
             mostActiveDay,
+            complete: allAccountsLoaded && results.every((r) => r.complete),
+            partialReason: allAccountsLoaded
+              ? results.find((r) => r.partialReason)?.partialReason
+              : "Some linked accounts could not be loaded",
           };
         }
       );
