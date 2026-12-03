@@ -1634,5 +1634,43 @@
         "reasonSteady": "You maintain steady, reliable habits across your projects."
       }
     }
+  },
+  "contact": {
+    "pageTitle": "Contact",
+    "pageDescription": "Send feedback, questions, or support requests to the DevTrack team.",
+    "eyebrow": "Contact DevTrack",
+    "heading": "Reach out with feedback, questions, or support needs.",
+    "intro": "Use this form for product feedback, bug reports, or anything else you want to share with the DevTrack team.",
+    "responseFocusTitle": "Response focus",
+    "responseFocusDescription": "Messages are reviewed with product and support in mind, so you can keep everything in one place.",
+    "preferIssueTitle": "Prefer an issue?",
+    "preferIssueDescription": "You can also open an issue on GitHub if the request is better suited to public tracking.",
+    "viewGithubIssues": "View GitHub issues",
+    "form": {
+      "eyebrow": "Contact form",
+      "heading": "Send a message",
+      "description": "Share feedback, ask a question, or report something that needs attention.",
+      "allFieldsRequired": "All fields are required before sending.",
+      "websiteLabel": "Website",
+      "nameLabel": "Name",
+      "namePlaceholder": "Your name",
+      "emailLabel": "Email",
+      "emailPlaceholder": "you@example.com",
+      "messageLabel": "Message",
+      "messagePlaceholder": "Tell us what you need help with",
+      "privacyNote": "We will only use this to respond to your request.",
+      "submitButton": "Send message",
+      "submittingButton": "Sending…",
+      "validation": {
+        "nameRequired": "Name is required.",
+        "emailRequired": "Email is required.",
+        "emailInvalid": "Enter a valid email address.",
+        "messageRequired": "Message is required.",
+        "fixHighlightedFields": "Please fix the highlighted fields and try again."
+      },
+      "successMessage": "Thanks. Your message has been received.",
+      "errorFallback": "We could not submit your message right now.",
+      "errorRetryFallback": "We could not submit your message right now. Please try again."
+    }
   }
 }
