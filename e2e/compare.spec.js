@@ -4,7 +4,7 @@ test("a duel scores two developers round by round", async ({ page }) => {
   await page.goto("/compare/Playwright-User-vs-playwright-guest");
 
   await expect(page).toHaveURL(
-    /\/compare\/playwright-user-vs-playwright-guest$/
+    /\/compare\/playwright-user--vs--playwright-guest$/
   );
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "@playwright-user vs @playwright-guest"
@@ -40,7 +40,7 @@ test("the compare hub starts a duel", async ({ page }) => {
   await form.getByLabel("Player 2").fill("playwright-guest");
   await form.getByRole("button", { name: "Fight" }).click();
   await expect(page).toHaveURL(
-    /\/compare\/playwright-user-vs-playwright-guest$/
+    /\/compare\/playwright-user--vs--playwright-guest$/
   );
 });
 

@@ -92,7 +92,7 @@ Questions are welcome anytime in [Discussions](https://github.com/Priyanshu-byte
 | Tool    | Version       | Check           |
 | ------- | ------------- | --------------- |
 | Node.js | >= 22.13 < 23 | `node -v`       |
-| pnpm    | 11.13.1        | `pnpm -v`       |
+| pnpm    | 11.13.1       | `pnpm -v`       |
 | Git     | any           | `git --version` |
 
 Install pnpm via `corepack enable` or `npm install -g pnpm` if you don't already have it.

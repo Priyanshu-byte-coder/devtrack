@@ -111,12 +111,18 @@ export function scoreDuel(left: DuelFighter, right: DuelFighter): DuelResult {
   };
 }
 
-/** `/compare/a-vs-b`, lowercased so every pair has one URL per order. */
+const DUEL_SEPARATOR = "--vs--";
+
+/** Lowercase duel URLs with a separator that cannot appear in a GitHub login. */
 export function duelPath(left: string, right: string) {
-  return `/compare/${encodeURIComponent(left.toLowerCase())}-vs-${encodeURIComponent(right.toLowerCase())}`;
+  return `/compare/${encodeURIComponent(left.toLowerCase())}${DUEL_SEPARATOR}${encodeURIComponent(right.toLowerCase())}`;
 }
 
-/** Parses "a-vs-b". Logins can contain hyphens, so split on the last "-vs-" that leaves two valid names. */
+/**
+ * Parses current duel URLs and accepts the legacy `a-vs-b` format.
+ * Legacy URLs are ambiguous when a login contains `-vs-`, so keep their
+ * historical first-valid-split behavior.
+ */
 export function parseDuelSlug(
   slug: string,
   isValid: (login: string) => boolean
@@ -127,6 +133,18 @@ export function parseDuelSlug(
   } catch {
     return null;
   }
+
+  if (decoded.includes(DUEL_SEPARATOR)) {
+    const parts = decoded.split(DUEL_SEPARATOR);
+    if (parts.length !== 2) return null;
+    const [left, right] = parts;
+    return isValid(left) &&
+      isValid(right) &&
+      left.toLowerCase() !== right.toLowerCase()
+      ? [left, right]
+      : null;
+  }
+
   const parts = decoded.split("-vs-");
   for (let i = 1; i < parts.length; i++) {
     const left = parts.slice(0, i).join("-vs-");

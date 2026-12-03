@@ -495,7 +495,7 @@ export const config = {
     // "private, no-store" and the page CSP on everything it touches, which
     // stopped every badge from being cached anywhere; the badge routes set
     // their own cache headers and a sandboxing CSP. Profile share cards
-    // (u/<login>/opengraph-image), duel cards (compare/<a>-vs-<b>/
+    // (u/<login>/opengraph-image), duel cards (compare/<a>--vs--<b>/
     // opengraph-image), guide cards (guides/<slug>/opengraph-image) and the
     // Year in Code card (wrapped/opengraph-image) are public images too,
     // fetched by link

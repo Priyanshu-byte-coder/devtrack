@@ -159,7 +159,7 @@ src/
 │   ├── dashboard/               # Signed-in app: HQ, activity, pull-requests, repositories,
 │   │                            # goals, community, friends, rooms, AI tools, settings
 │   ├── leaderboard/             # Public leaderboard
-│   ├── compare/                 # Duels (/compare and /compare/<a>-vs-<b>)
+│   ├── compare/                 # Duels (/compare and /compare/<a>--vs--<b>)
 │   ├── u/[username]/            # Player cards, share image, RSS feed
 │   ├── top/                     # Top developers by language and country
 │   ├── wrapped/                 # Year in Code

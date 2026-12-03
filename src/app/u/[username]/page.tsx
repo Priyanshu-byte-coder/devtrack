@@ -14,6 +14,7 @@ import PinnedReposWidget from "@/components/PinnedReposWidget";
 import { ArrowLeft, Heart, Moon, Sun } from "lucide-react";
 import { authOptions } from "@/lib/auth";
 import { getUserByGithubId } from "@/lib/supabase";
+import { duelPath } from "@/lib/duel";
 import type { PublicProfileData } from "@/lib/public-profile-data";
 import {
   getProfileForPage,
@@ -281,7 +282,7 @@ export default async function PublicProfilePage({
     loggedInUsername !== null &&
     loggedInUsername.toLowerCase() !== profile.username.toLowerCase();
   const compareHref = showCompareButton
-    ? `/compare/${encodeURIComponent(loggedInUsername)}-vs-${encodeURIComponent(profile.username)}`
+    ? duelPath(loggedInUsername, profile.username)
     : null;
 
   const widgets = profile.publicWidgets ?? ["streak", "contributions"];

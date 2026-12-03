@@ -703,7 +703,7 @@ export const GUIDES: Guide[] = [
           Open <A href="/compare">DevTrack Compare</A>, enter two GitHub
           usernames and press fight. You don&apos;t need an account, and it
           works for any public GitHub user. Every pair gets its own link, like{" "}
-          <code>/compare/alice-vs-bob</code>, so you can share it.
+          <code>/compare/alice--vs--bob</code>, so you can share it.
         </p>
         <h2>What gets compared</h2>
         <ul>

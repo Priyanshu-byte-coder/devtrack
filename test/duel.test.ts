@@ -85,11 +85,32 @@ describe("scoreDuel", () => {
 describe("duel URLs", () => {
   it("builds lowercase paths", () => {
     expect(duelPath("Octocat", "Torvalds")).toBe(
-      "/compare/octocat-vs-torvalds"
+      "/compare/octocat--vs--torvalds"
     );
   });
 
   it("parses logins that contain hyphens", () => {
+    expect(parseDuelSlug("dev-one-vs-dev-two", isValidGitHubUsername)).toEqual([
+      "dev-one",
+      "dev-two",
+    ]);
+  });
+
+  it("round-trips logins containing the legacy duel separator", () => {
+    const pairs = [
+      ["dev-vs-one", "dev-two"],
+      ["dev-one", "dev-vs-two"],
+    ] as const;
+
+    for (const [left, right] of pairs) {
+      const path = duelPath(left, right);
+      const slug = path.slice("/compare/".length);
+
+      expect(parseDuelSlug(slug, isValidGitHubUsername)).toEqual([left, right]);
+    }
+  });
+
+  it("keeps accepting non-ambiguous legacy URLs", () => {
     expect(parseDuelSlug("dev-one-vs-dev-two", isValidGitHubUsername)).toEqual([
       "dev-one",
       "dev-two",

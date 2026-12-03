@@ -27,7 +27,7 @@ devtrack/
 │   │   ├── dashboard/          # Signed-in app: HQ, activity, PRs, repos, goals,
 │   │   │                       # community, friends, rooms, AI tools, settings
 │   │   ├── leaderboard/        # Public leaderboard (podium, seasons, climbers)
-│   │   ├── compare/            # Duels: hub and /compare/<a>-vs-<b>
+│   │   ├── compare/            # Duels: hub and /compare/<a>--vs--<b>
 │   │   ├── u/[username]/       # Player cards (members and any GitHub user)
 │   │   ├── top/                # Top developers by language and country
 │   │   ├── wrapped/            # Year in Code
