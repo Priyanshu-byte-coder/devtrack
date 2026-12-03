@@ -19,6 +19,11 @@ import {
   cvSkillSummaryPrompt,
   domainLabel,
 } from "@/lib/cv/cv-prompts";
+import {
+  buildGroundingFacts,
+  findUngroundedClaims,
+  type GroundingFacts,
+} from "@/lib/cv/cv-grounding";
 
 /* ------------------------------------------------------------------ */
 /*  Constants                                                          */
@@ -162,9 +167,28 @@ function filterReposForRole(
 /* ------------------------------------------------------------------ */
 
 /**
+ * True when every number in `text` traces back to the user's data. Lines
+ * that fail are dropped: a resume is exported and sent to employers, so an
+ * invented "40%" or "10,000 users" is worse than a shorter list.
+ */
+function isGrounded(
+  text: string,
+  facts: GroundingFacts,
+  section: string
+): boolean {
+  const ungrounded = findUngroundedClaims(text, facts);
+  if (ungrounded.length === 0) return true;
+  console.warn(
+    `Dropped AI ${section} with numbers not in the data: ${ungrounded.join(", ")}`
+  );
+  return false;
+}
+
+/**
  * Validates bullet points against the actual classification data.
- * Strips any technologies that don't appear in the real tech stack and
- * clamps confidence to 0-100.
+ * Strips any technologies that don't appear in the real tech stack, drops
+ * bullets that state numbers the data doesn't support, and clamps
+ * confidence to 0-100.
  */
 function validateBulletPoints(
   bullets: ResumeBulletPoint[],
@@ -172,14 +196,18 @@ function validateBulletPoints(
 ): ResumeBulletPoint[] {
   const knownTech = buildKnownTechSet(classification);
   const knownRepos = buildKnownRepoSet(classification);
+  const facts = buildGroundingFacts(classification);
 
   return bullets
     .filter((b) => typeof b.text === "string" && b.text.length > 0)
+    .filter((b) => isGrounded(b.text, facts, "bullet"))
     .map((b) => ({
       text: b.text.trim(),
+      // An unknown repo shows as a general contribution rather than being
+      // credited to the user's top repository.
       repository: knownRepos.has((b.repository ?? "").toLowerCase())
         ? b.repository
-        : (classification.repositoryAnalyses[0]?.name ?? "unknown"),
+        : "",
       confidence: Math.max(0, Math.min(100, Number(b.confidence) || 50)),
       technologies: (b.technologies ?? []).filter((t) =>
         knownTech.has(t.toLowerCase())
@@ -196,6 +224,7 @@ function validateProjectDescriptions(
   classification: ContributionClassification
 ): ProjectDescription[] {
   const knownTech = buildKnownTechSet(classification);
+  const facts = buildGroundingFacts(classification);
   const repoMap = new Map<string, RepositoryAnalysis>();
   for (const repo of classification.repositoryAnalyses) {
     repoMap.set(repo.name.toLowerCase(), repo);
@@ -218,11 +247,18 @@ function validateProjectDescriptions(
         nameWithOwner: match.nameWithOwner,
         url: match.url,
         description:
-          typeof p.description === "string" && p.description.length > 0
+          typeof p.description === "string" &&
+          p.description.length > 0 &&
+          isGrounded(p.description, facts, "project description")
             ? p.description.trim()
             : (match.description ?? ""),
         highlights: Array.isArray(p.highlights)
-          ? p.highlights.filter((h) => typeof h === "string" && h.length > 0)
+          ? p.highlights.filter(
+              (h) =>
+                typeof h === "string" &&
+                h.length > 0 &&
+                isGrounded(h, facts, "project highlight")
+            )
           : [],
         technologies: (p.technologies ?? []).filter((t) =>
           knownTech.has(t.toLowerCase())
@@ -438,7 +474,10 @@ async function generateProfessionalSummary(
   // The professional summary is plain text — no JSON parsing needed.
   // Basic sanity check: must be at least 50 characters.
   const summary = cleanPlainText(raw);
-  if (summary.length < 50) {
+  if (
+    summary.length < 50 ||
+    !isGrounded(summary, buildGroundingFacts(classification), "summary")
+  ) {
     return fallbackProfessionalSummary(classification, role);
   }
 
