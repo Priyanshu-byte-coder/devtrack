@@ -12,6 +12,10 @@ export default function GlobalKeyboardShortcuts() {
   const { theme, themeDefinition, toggleTheme } = useTheme();
   const keyboardToggleRef = useRef(false);
 
+  // Track G-key sequence and its timeout
+  const gPressedRef = useRef(false);
+  const gTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   useEffect(() => {
     if (keyboardToggleRef.current && theme !== undefined) {
       setAnnouncement(`${themeDefinition?.name ?? "Theme"} enabled`);
@@ -23,21 +27,32 @@ export default function GlobalKeyboardShortcuts() {
     const handleOpenShortcuts = () => {
       setIsOpen(true);
     };
+
     window.addEventListener("openShortcuts", handleOpenShortcuts);
+
     return () => {
       window.removeEventListener("openShortcuts", handleOpenShortcuts);
     };
   }, []);
 
   useEffect(() => {
-    let gPressed = false;
-
     const handleKeyDown = (e: KeyboardEvent) => {
       const activeElement = document.activeElement;
+
       if (activeElement) {
         const tagName = activeElement.tagName.toLowerCase();
-        if (tagName === "input" || tagName === "textarea" || tagName === "select") return;
-        if (activeElement.getAttribute("contenteditable") === "true") return;
+
+        if (
+          tagName === "input" ||
+          tagName === "textarea" ||
+          tagName === "select"
+        ) {
+          return;
+        }
+
+        if (activeElement.getAttribute("contenteditable") === "true") {
+          return;
+        }
       }
 
       // Show shortcuts modal
@@ -64,27 +79,53 @@ export default function GlobalKeyboardShortcuts() {
 
       // G key handling (chord detection)
       if (e.key.toLowerCase() === "g") {
-        gPressed = true;
-        setTimeout(() => {
-          gPressed = false;
+        gPressedRef.current = true;
+
+        if (gTimeoutRef.current) {
+          clearTimeout(gTimeoutRef.current);
+        }
+
+        gTimeoutRef.current = setTimeout(() => {
+          gPressedRef.current = false;
+          gTimeoutRef.current = null;
         }, 1000);
+
         e.preventDefault();
         return;
       }
 
       // G + D -> Dashboard
-      if (gPressed && e.key.toLowerCase() === "d") {
+      if (gPressedRef.current && e.key.toLowerCase() === "d") {
+        gPressedRef.current = false;
+
+        if (gTimeoutRef.current) {
+          clearTimeout(gTimeoutRef.current);
+          gTimeoutRef.current = null;
+        }
+
         router.push("/dashboard");
         e.preventDefault();
         return;
       }
 
       // G + P -> Goals (scroll to goals section)
-      if (gPressed && e.key.toLowerCase() === "p") {
-        const goalSection = document.getElementById("goals-section");
-        if (goalSection) {
-          goalSection.scrollIntoView({ behavior: "smooth", block: "center" });
+      if (gPressedRef.current && e.key.toLowerCase() === "p") {
+        gPressedRef.current = false;
+
+        if (gTimeoutRef.current) {
+          clearTimeout(gTimeoutRef.current);
+          gTimeoutRef.current = null;
         }
+
+        const goalSection = document.getElementById("goals-section");
+
+        if (goalSection) {
+          goalSection.scrollIntoView({
+            behavior: "smooth",
+            block: "center",
+          });
+        }
+
         e.preventDefault();
         return;
       }
@@ -106,8 +147,16 @@ export default function GlobalKeyboardShortcuts() {
     };
 
     document.addEventListener("keydown", handleKeyDown);
+
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
+
+      if (gTimeoutRef.current) {
+        clearTimeout(gTimeoutRef.current);
+        gTimeoutRef.current = null;
+      }
+
+      gPressedRef.current = false;
     };
   }, [toggleTheme, router]);
 
@@ -116,6 +165,7 @@ export default function GlobalKeyboardShortcuts() {
       <div aria-live="polite" className="sr-only">
         {announcement}
       </div>
+
       <ShortcutsModal isOpen={isOpen} onClose={() => setIsOpen(false)} />
     </>
   );
