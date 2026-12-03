@@ -170,6 +170,7 @@ export interface ResumeContent {
   skillSummary: string;
   skills: SkillCategory[];
   generatedAt: string;
+  source?: "ai" | "fallback";
 }
 
 export interface ResumeBulletPoint {

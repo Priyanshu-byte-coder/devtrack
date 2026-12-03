@@ -186,20 +186,22 @@ export async function POST(request: Request) {
     ]);
     const content: ResumeContent = { ...generated, profile };
 
-    /* ── 7. Cache in Supabase ────────────────────────────────── */
-    const now = new Date();
-    const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    /* ── 7. Cache in Supabase (skip 24h cache on fallback) ──── */
+    if (generated.source !== "fallback") {
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
 
-    await supabaseAdmin.from("cv_generated_content").upsert(
-      {
-        user_id: userId,
-        role,
-        content: toDatabaseJson(content),
-        generated_at: now.toISOString(),
-        expires_at: expiresAt.toISOString(),
-      },
-      { onConflict: "user_id,role" }
-    );
+      await supabaseAdmin.from("cv_generated_content").upsert(
+        {
+          user_id: userId,
+          role,
+          content: toDatabaseJson(content),
+          generated_at: now.toISOString(),
+          expires_at: expiresAt.toISOString(),
+        },
+        { onConflict: "user_id,role" }
+      );
+    }
 
     /* ── 8. Respond ──────────────────────────────────────────── */
     const response: CVGenerateResponse = { content, cached: false };
