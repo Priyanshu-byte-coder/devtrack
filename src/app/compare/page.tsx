@@ -6,18 +6,19 @@ import { getLeaderboardData } from "@/lib/leaderboard";
 import { rankEntriesByScoreV2 } from "@/lib/gamification/ranking";
 import { ROUNDS, duelPath } from "@/lib/duel";
 import { normalizeGitHubUsername } from "@/lib/validate-github-username";
+import { pageOpenGraph } from "@/lib/seo/metadata";
 
 export const metadata: Metadata = {
   title: "Compare GitHub profiles",
   description:
     "Put any two GitHub users head to head: streaks, contributions, commits, pull requests and code reviews, scored round by round. Free, no sign-up.",
   alternates: { canonical: "/compare" },
-  openGraph: {
+  openGraph: pageOpenGraph({
     title: "Compare GitHub profiles · DevTrack",
     description:
       "Any two developers, head to head on streaks, contributions, PRs and reviews.",
     url: "/compare",
-  },
+  }),
 };
 
 /** Featured duels from the top of the board: 1 vs 2, 1 vs 3, 2 vs 3. */

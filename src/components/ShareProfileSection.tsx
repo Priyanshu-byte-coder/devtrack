@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Download, QrCode } from "lucide-react";
+import { useTranslations } from "next-intl";
 import CopyLinkButton from "@/components/CopyLinkButton";
 import { ProfileQrModal } from "@/components/ProfileQrModal";
 import {
@@ -36,6 +37,7 @@ export default function ShareProfileSection({
   isOwner,
   rank,
 }: ShareProfileSectionProps) {
+  const t = useTranslations("settings.share");
   const [canUseNativeShare, setCanUseNativeShare] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -62,7 +64,7 @@ export default function ShareProfileSection({
       });
     } catch (error) {
       if ((error as DOMException).name !== "AbortError") {
-        toast.error("Failed to open the share sheet");
+        toast.error(t("failedOpenShareSheet"));
       }
     }
   };
@@ -79,7 +81,7 @@ export default function ShareProfileSection({
       link.click();
       URL.revokeObjectURL(href);
     } catch {
-      toast.error("Couldn't download the card. Try again in a moment.");
+      toast.error(t("downloadCardFailed"));
     } finally {
       setDownloading(false);
     }
@@ -94,8 +96,12 @@ export default function ShareProfileSection({
             src={cardPath}
             alt={
               rank
-                ? `${username}'s DevTrack card: #${rank.rank} of ${rank.total}`
-                : `${username}'s DevTrack card`
+                ? t("cardAltRank", {
+                    username,
+                    rank: rank.rank,
+                    total: rank.total,
+                  })
+                : t("cardAlt", { username })
             }
             width={1200}
             height={630}
@@ -107,7 +113,7 @@ export default function ShareProfileSection({
 
           <div className="min-w-0 flex-1">
             <h2 className="font-pixel text-sm uppercase tracking-[0.14em] text-[var(--card-foreground)]">
-              {isOwner ? "Share your card" : "Share this profile"}
+              {isOwner ? t("shareYourCard") : t("shareThisProfile")}
             </h2>
             <p className="mt-2 text-sm leading-6 text-[var(--muted-foreground)]">
               {text}
@@ -118,31 +124,31 @@ export default function ShareProfileSection({
                 <button
                   type="button"
                   onClick={handleNativeShare}
-                  aria-label={`Share ${username}'s profile using the device share sheet`}
+                  aria-label={t("nativeShareAria", { username })}
                   className="inline-flex items-center gap-2 border-2 border-[var(--border)] bg-[var(--accent)] px-3 py-2 text-sm font-medium text-[var(--accent-foreground)] transition-colors hover:opacity-90"
                 >
-                  Share
+                  {t("share")}
                 </button>
               )}
               <a
                 href={xShareUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label={`Share ${username}'s profile on X`}
+                aria-label={t("shareOnXAria", { username })}
                 className={BUTTON}
               >
                 <span aria-hidden="true">𝕏</span>
-                <span>Post</span>
+                <span>{t("post")}</span>
               </a>
               <a
                 href={linkedInShareUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label={`Share ${username}'s profile on LinkedIn`}
+                aria-label={t("shareOnLinkedInAria", { username })}
                 className={BUTTON}
               >
                 <span aria-hidden="true">in</span>
-                <span>LinkedIn</span>
+                <span>{t("linkedIn")}</span>
               </a>
               <button
                 type="button"
@@ -151,7 +157,7 @@ export default function ShareProfileSection({
                 className={`${BUTTON} disabled:opacity-60`}
               >
                 <Download size={16} aria-hidden="true" />
-                <span>{downloading ? "Preparing…" : "Download card"}</span>
+                <span>{downloading ? t("preparing") : t("downloadCard")}</span>
               </button>
               <button
                 type="button"
@@ -159,7 +165,7 @@ export default function ShareProfileSection({
                 className={BUTTON}
               >
                 <QrCode size={16} aria-hidden="true" />
-                <span>QR code</span>
+                <span>{t("qrCode")}</span>
               </button>
               <CopyLinkButton url={profileUrl} />
             </div>

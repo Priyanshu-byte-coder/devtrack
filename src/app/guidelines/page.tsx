@@ -4,6 +4,7 @@ export const metadata: Metadata = {
   title: "Community guidelines",
   description:
     "Guidelines and expectations for participating in the DevTrack community.",
+  alternates: { canonical: "/guidelines" },
 };
 
 export default function GuidelinesPage() {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { useTranslations } from "next-intl";
 import type { RepoHealthScore } from "@/types/repo-health";
 interface Props {
   health: RepoHealthScore;
@@ -27,6 +28,8 @@ function ScoreBar({ score, maxScore }: { score: number; maxScore: number }) {
 }
 
 export default function RepoHealthPanel({ health, isOpen, onClose }: Props) {
+  const t = useTranslations("repositories");
+  const tHealth = useTranslations("repoHealth");
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -66,61 +69,63 @@ export default function RepoHealthPanel({ health, isOpen, onClose }: Props) {
 
   const dimensions = [
     {
-      label: "Commit Activity",
+      label: t("healthPanel.dimensions.commits.label"),
       score: commitScore,
       tip:
         commitScore < 10
-          ? "Aim for at least 10 commits per month."
-          : "Good commit frequency!",
+          ? t("healthPanel.dimensions.commits.lowTip")
+          : t("healthPanel.dimensions.commits.goodTip"),
     },
     {
-      label: "PR Merge Rate",
+      label: tHealth("breakdown.metrics.prMergeRate.label"),
       score: prScore,
       tip:
         prScore < 10
-          ? "Review and close stale pull requests."
-          : "Healthy merge rate.",
+          ? t("healthPanel.dimensions.prs.lowTip")
+          : t("healthPanel.dimensions.prs.goodTip"),
     },
     {
-      label: "PR Turnaround",
+      label: tHealth("breakdown.metrics.prTurnaround.label"),
       score: prTimeScore,
       tip:
         prTimeScore < 10
-          ? "Try to review and merge PRs faster."
-          : "PRs are moving quickly.",
+          ? t("healthPanel.dimensions.prTime.lowTip")
+          : t("healthPanel.dimensions.prTime.goodTip"),
     },
     {
-      label: "Issue Load",
+      label: t("healthPanel.dimensions.issues.label"),
       score: issueScore,
       tip:
         issueScore < 10
-          ? "Triage and close outdated issues."
-          : "Issue backlog looks manageable.",
+          ? t("healthPanel.dimensions.issues.lowTip")
+          : t("healthPanel.dimensions.issues.goodTip"),
     },
     {
-      label: "Recent Activity",
+      label: tHealth("breakdown.metrics.recentActivity.label"),
       score: recencyScore,
       tip:
         recencyScore < 10
-          ? `Last commit was ${s.daysSinceLastCommit} days ago.`
-          : "Repo is actively maintained.",
+          ? t("healthPanel.dimensions.recency.lowTip", {
+              days: s.daysSinceLastCommit,
+            })
+          : t("healthPanel.dimensions.recency.goodTip"),
     },
     {
-      label: "Contributor Activity",
+      label: t("healthPanel.dimensions.contributors.label"),
       score: contributorScore,
       tip:
         contributorScore < 10
-          ? "Encourage more contributors."
-          : "Healthy contributor activity.",
+          ? t("healthPanel.dimensions.contributors.lowTip")
+          : t("healthPanel.dimensions.contributors.goodTip"),
     },
 
     {
-      label: "Documentation Quality",
+      label: t("healthPanel.dimensions.documentation.label"),
       score: docsScore,
       tip:
         docsScore < 10
-          ? "Improve README and documentation."
-          : "Documentation looks good.",
+          ? t("healthPanel.dimensions.documentation.lowTip")
+          : t("healthPanel.dimensions.documentation.goodTip"),
     },
   ];
 
@@ -143,7 +148,7 @@ export default function RepoHealthPanel({ health, isOpen, onClose }: Props) {
               id="health-panel-title"
               className="text-base font-semibold text-[var(--card-foreground)]"
             >
-              Health Breakdown
+              {t("healthPanel.title")}
             </h2>
             <p className="text-sm text-[var(--muted-foreground)]">
               {shortName}
@@ -159,7 +164,7 @@ export default function RepoHealthPanel({ health, isOpen, onClose }: Props) {
               type="button"
               onClick={onClose}
               className="rounded-lg p-1.5 text-[var(--muted-foreground)] hover:bg-[var(--control)] transition-[background-color,opacity,transform] hover:opacity-90 active:scale-95"
-              aria-label="Close panel"
+              aria-label={t("healthPanel.closePanel")}
             >
               ✕
             </button>
@@ -187,14 +192,13 @@ export default function RepoHealthPanel({ health, isOpen, onClose }: Props) {
         </div>
         <div className="mt-5 flex items-center justify-between gap-3 border-t border-[var(--border)] pt-4">
           <p className="text-xs text-[var(--muted-foreground)]">
-            Score based on activity in the last 30 days. Updates on page
-            refresh.
+            {t("healthPanel.footer")}
           </p>
           <a
             href={`/dashboard/repo-health`}
             className="shrink-0 text-xs font-medium text-[var(--accent)] hover:underline underline-offset-2"
           >
-            Full Analysis →
+            {t("healthPanel.fullAnalysis")}
           </a>
         </div>
       </div>
