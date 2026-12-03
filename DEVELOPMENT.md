@@ -10,7 +10,7 @@ Everything you need to run DevTrack locally from scratch in under 10 minutes.
 
 | Tool    | Version       | Check           |
 | ------- | ------------- | --------------- |
-| Node.js | >= 22.12 < 23 | `node -v`       |
+| Node.js | >= 22.13 < 23 | `node -v`       |
 | pnpm    | 11.13.1       | `pnpm -v`       |
 | Git     | any           | `git --version` |
 
@@ -465,7 +465,7 @@ Use a unique 14-digit migration version after `20261011000000`, update `supabase
 ### 9. Node.js version incompatibility
 
 - **Symptom:** `pnpm install` throws errors like `engine "node" is incompatible with this module`, unexpected syntax errors during `pnpm dev`, or certain packages fail to compile.
-- **Likely Cause:** Your system's Node.js version is below the required `>= 22.12 < 23`. Run `node -v` to check your current version.
+- **Likely Cause:** Your system's Node.js version is below the required `>= 22.13 < 23`. Run `node -v` to check your current version.
 - **Solution:** Install a supported Node.js 22 release and the pinned pnpm 11.13.1.
   - **Using nvm (recommended for macOS/Linux):**
     ```bash

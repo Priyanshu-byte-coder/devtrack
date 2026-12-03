@@ -151,7 +151,7 @@ DevTrack includes a `render.yaml` Blueprint for easy deployment on Render's free
 
 ## Runtime and scheduled jobs
 
-Use Node 22.12 or newer within the Node 22 release line, and pnpm 11.13.1 as pinned in package.json. Installs must include pnpm-workspace.yaml and patches/; run `pnpm install --frozen-lockfile`.
+Use Node 22.13 or newer within the Node 22 release line, and pnpm 11.13.1 as pinned in package.json. Installs must include pnpm-workspace.yaml and patches/; run `pnpm install --frozen-lockfile`.
 
 Production builds use Webpack so the PWA plugin generates sw.js. Only static assets are cached. Personalized API responses use NetworkOnly and private, no-store headers.
 
