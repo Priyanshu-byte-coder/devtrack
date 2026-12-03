@@ -43,6 +43,7 @@ import { githubRequest } from "@/lib/github-request";
  */
 
 import { createSign } from "node:crypto";
+import { getCachedData, setCachedData } from "@/lib/redis-cache-helper";
 
 const GITHUB_API_BASE = "https://api.github.com";
 
@@ -57,6 +58,9 @@ const IAT_DRIFT_SECONDS = 60;
 // Start refreshing the installation token this many milliseconds before it
 // expires so callers always receive a token with meaningful remaining life.
 const TOKEN_REFRESH_BUFFER_MS = 5 * 60 * 1000; // 5 minutes
+
+// Shared Redis key for the GitHub App installation token (value is a secret; never log it).
+const REDIS_TOKEN_KEY = "github-app:installation-token";
 
 // ── Public types ──────────────────────────────────────────────────────────────
 
@@ -102,8 +106,8 @@ let refreshPromise: Promise<InstallationToken> | null = null;
 export function isGitHubAppConfigured(): boolean {
   return Boolean(
     process.env.GITHUB_APP_ID &&
-      process.env.GITHUB_APP_PRIVATE_KEY &&
-      process.env.GITHUB_APP_INSTALLATION_ID,
+    process.env.GITHUB_APP_PRIVATE_KEY &&
+    process.env.GITHUB_APP_INSTALLATION_ID
   );
 }
 
@@ -174,7 +178,7 @@ export function buildAppJwt(appId: string, privateKey: string): string {
  * @throws {Error} On network failure, non-2xx response, or malformed payload.
  */
 export async function fetchInstallationToken(
-  config: AppConfig,
+  config: AppConfig
 ): Promise<InstallationToken> {
   const jwt = buildAppJwt(config.appId, config.privateKey);
 
@@ -188,13 +192,13 @@ export async function fetchInstallationToken(
         "X-GitHub-Api-Version": "2022-11-28",
       },
       cache: "no-store",
-    },
+    }
   );
 
   if (!res.ok) {
     const body = await res.text().catch(() => "(no body)");
     throw new Error(
-      `GitHub App token request failed: HTTP ${res.status} — ${body}`,
+      `GitHub App token request failed: HTTP ${res.status} — ${body}`
     );
   }
 
@@ -205,7 +209,7 @@ export async function fetchInstallationToken(
 
   if (!data.token || !data.expires_at) {
     throw new Error(
-      "GitHub App token response is missing required fields (token, expires_at)",
+      "GitHub App token response is missing required fields (token, expires_at)"
     );
   }
 
@@ -221,27 +225,32 @@ export async function fetchInstallationToken(
  * Returns true when the cached token has more than TOKEN_REFRESH_BUFFER_MS
  * of remaining lifetime so it is safe to use without an immediate refresh.
  */
-function isCacheValid(): boolean {
-  if (!tokenCache) return false;
-  const refreshAt = tokenCache.expiresAt - TOKEN_REFRESH_BUFFER_MS;
+function isTokenValid(
+  entry: InstallationToken | null | undefined
+): entry is InstallationToken {
+  if (!entry || !entry.token || typeof entry.expiresAt !== "number") {
+    return false;
+  }
+  const refreshAt = entry.expiresAt - TOKEN_REFRESH_BUFFER_MS;
   return Date.now() < refreshAt;
 }
 
 /**
  * Return a valid installation access token, refreshing it as needed.
  *
- * Tokens are cached for their full lifetime (~1 hour) and proactively
- * refreshed 5 minutes before expiry.  Concurrent callers share one in-flight
- * refresh request — the GitHub API is never called more than once per window.
+ * Checks in-process memory first, then shared Upstash Redis, and only mints a
+ * new token from GitHub when both caches miss or are within 5 minutes of expiry.
+ * Concurrent callers share one in-flight refresh request — the GitHub API is
+ * never called more than once per window.
  *
  * @throws {Error} When env vars are missing or the GitHub API request fails.
  *   On failure the cache is cleared so the next call retries rather than
  *   serving a known-bad entry.
  */
 export async function getInstallationToken(): Promise<string> {
-  // Fast path: cached token is still fresh.
-  if (isCacheValid()) {
-    return tokenCache!.token;
+  // Fast path: in-process cached token is still fresh.
+  if (isTokenValid(tokenCache)) {
+    return tokenCache.token;
   }
 
   // If a refresh is already in flight, piggyback on it rather than issuing a
@@ -251,13 +260,30 @@ export async function getInstallationToken(): Promise<string> {
     return result.token;
   }
 
-  // Kick off a new refresh.  The finally block clears refreshPromise so the
-  // next caller after this one completes starts a clean refresh.
+  // Kick off a new lookup/refresh. The finally block clears refreshPromise so
+  // the next caller after this one completes starts a clean refresh.
   const pending = (async (): Promise<InstallationToken> => {
     try {
+      // Check shared Redis cache before minting a new token.
+      const redisCached = await getCachedData<InstallationToken>(
+        REDIS_TOKEN_KEY
+      ).catch(() => null);
+      if (isTokenValid(redisCached)) {
+        tokenCache = redisCached;
+        return redisCached;
+      }
+
       const config = readAppConfig();
       const fresh = await fetchInstallationToken(config);
       tokenCache = fresh;
+
+      const ttlSeconds = Math.floor(
+        (fresh.expiresAt - Date.now() - TOKEN_REFRESH_BUFFER_MS) / 1000
+      );
+      if (ttlSeconds > 0) {
+        await setCachedData(REDIS_TOKEN_KEY, fresh, ttlSeconds).catch(() => {});
+      }
+
       return fresh;
     } catch (err) {
       // Clear a potentially stale cache entry so the next call retries.
@@ -307,7 +333,7 @@ export async function resolveServerGitHubToken(): Promise<string | undefined> {
     } catch (err) {
       console.warn(
         "[github-app] Installation token unavailable, falling back to GITHUB_TOKEN:",
-        err instanceof Error ? err.message : String(err),
+        err instanceof Error ? err.message : String(err)
       );
     }
   }
