@@ -38,16 +38,19 @@ describe("ai-mentor utility functions", () => {
       expect(insights.some((i) => i.id === "streak-milestone")).toBe(false);
     });
 
-    it("should trigger large-commits insight when average commits per active day > 8", () => {
+    it("reports commit frequency using days with commits in the same series", () => {
       const metrics = createBaseMetrics();
       metrics.commits = [
         { date: "2026-05-01", count: 18 },
+        { date: "2026-05-02", count: 0 },
       ];
-      metrics.streak.activeDays = 1;
+      metrics.streak.activeDays = 45;
       
       const insights = analyzePatterns(metrics);
       const largeCommits = insights.find((i) => i.id === "large-commits");
-      expect(largeCommits).toBeDefined();
+      expect(largeCommits?.description).toBe(
+        "On days you commit, you average 18.0 commits."
+      );
       expect(largeCommits?.severity).toBe("neutral");
       expect(largeCommits?.type).toBe("recommendation");
     });

@@ -28,17 +28,17 @@ export function analyzePatterns(metrics: DeveloperMetrics): Insight[] {
   const insights: Insight[] = [];
 
   const totalCommits = metrics.commits.reduce((s, d) => s + d.count, 0);
-  const avgCommitsPerActiveDay =
-    totalCommits / Math.max(metrics.streak.activeDays, 1);
+  const daysWithCommits = metrics.commits.filter(({ count }) => count > 0).length;
+  const avgCommitsPerActiveDay = totalCommits / Math.max(daysWithCommits, 1);
 
   if (avgCommitsPerActiveDay > 8) {
     insights.push({
       id: "large-commits",
       type: "recommendation",
-      title: "Consider smaller, more focused commits",
-      description: `You're averaging ${avgCommitsPerActiveDay.toFixed(
+      title: "High commit frequency",
+      description: `On days you commit, you average ${avgCommitsPerActiveDay.toFixed(
         1
-      )} commits per active day. Splitting large changesets into atomic commits makes code review easier and history cleaner.`,
+      )} commits.`,
       severity: "neutral",
     });
   }
