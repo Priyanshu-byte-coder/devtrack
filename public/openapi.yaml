@@ -1005,7 +1005,9 @@ paths:
       tags:
         - Metrics
       summary: Get weekly lines added and removed
-      description: Lines the signed-in user added and removed per week over the last 12 weeks, summed across the 3 repositories they committed to most in that window. Weeks start on Sunday (UTC).
+      description: >-
+        Lines the signed-in user added and removed per week over the last 12 weeks, summed across the 3
+        repositories they committed to most in that window. Weeks start on Sunday (UTC).
       security:
         - cookieAuth: []
       responses:
@@ -1940,6 +1942,23 @@ paths:
         '401':
           description: Unauthorized
       operationId: patch_api_user_settings
+  /api/users/{login}/open-source:
+    get:
+      operationId: get_api_users_login_open_source
+      summary: GET /api/users/{login}/open-source
+      tags:
+        - users
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security: []
+      parameters:
+        - name: login
+          in: path
+          required: true
+          schema:
+            type: string
   /api/users/search:
     get:
       operationId: get_api_users_search
