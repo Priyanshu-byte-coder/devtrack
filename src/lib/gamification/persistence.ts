@@ -9,6 +9,7 @@ import { rankByScoreV2, type RankedEntry } from "@/lib/gamification/ranking";
 
 export { rankByScoreV2 } from "@/lib/gamification/ranking";
 import { GAMIFICATION_CACHE_TAG } from "@/lib/gamification/queries";
+import { syncAllMembersOpenSourceContributions } from "@/lib/open-source-contributions";
 
 const PERIODS: LeaderboardPeriod[] = ["week", "month", "all"];
 
@@ -125,6 +126,8 @@ export async function captureGamification(
 
   // Rank movement and progress shown on pages read through this tag.
   revalidateTag(GAMIFICATION_CACHE_TAG, { expire: 0 });
+
+  await syncAllMembersOpenSourceContributions(now);
 
   return {
     capturedOn,
