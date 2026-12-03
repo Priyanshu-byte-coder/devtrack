@@ -256,11 +256,14 @@ export async function GET(request: Request) {
         repoCount: metrics.repoCount,
       });
 
-      const groqRes = await groqChatCompletion({
-        max_tokens: 400,
-        temperature: 0.8,
-        messages: [{ role: "user", content: prompt }],
-      });
+      const groqRes = await groqChatCompletion(
+        {
+          max_tokens: 400,
+          temperature: 0.8,
+          messages: [{ role: "user", content: prompt }],
+        },
+        { signal: AbortSignal.timeout(15_000) }
+      );
 
       if (groqRes.ok) {
         const groqData = (await groqRes.json()) as {

@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => {
     upsert: vi.fn(),
     metrics: vi.fn(),
     fetch: vi.fn(),
+    groqChatCompletion: vi.fn(),
     InsightMetricsUnavailableError,
   };
 });
@@ -24,6 +25,9 @@ vi.mock("@/lib/resolve-user", () => ({ resolveAppUser: mocks.resolveAppUser }));
 vi.mock("@/lib/insight-metrics", () => ({
   loadInsightMetrics: mocks.metrics,
   InsightMetricsUnavailableError: mocks.InsightMetricsUnavailableError,
+}));
+vi.mock("@/lib/groq", () => ({
+  groqChatCompletion: mocks.groqChatCompletion,
 }));
 vi.mock("@/lib/supabase", () => {
   const maybeSingle = vi.fn().mockResolvedValue({ data: null, error: null });
@@ -114,5 +118,29 @@ describe("GET /api/personality — metric loading", () => {
     expect(res.status).toBe(429);
     expect(res.headers.get("Retry-After")).toBe("90");
     expect(mocks.upsert).not.toHaveBeenCalled();
+  });
+
+  it("passes an AbortSignal deadline to groqChatCompletion on the AI branch", async () => {
+    process.env.GROQ_API_KEY = "test-key";
+    mocks.metrics.mockResolvedValue([
+      {
+        data: { "2026-01-01": 3, "2026-01-02": 2 },
+        total: 5,
+        timeBlocks: { morning: 1, afternoon: 1, evening: 1, night: 2 },
+      },
+      { open: 1, merged: 4, avgReviewHours: 48 },
+      { current: 2, longest: 5, totalActiveDays: 2 },
+      { repos: [{ name: "devtrack", commits: 5 }] },
+    ]);
+    mocks.groqChatCompletion.mockResolvedValue(
+      new Response(null, { status: 503 })
+    );
+    const { GET } = await import("@/app/api/personality/route");
+    const res = await GET(request());
+
+    expect(res.status).toBe(200);
+    expect(mocks.groqChatCompletion).toHaveBeenCalledTimes(1);
+    const secondArg = mocks.groqChatCompletion.mock.calls[0]?.[1];
+    expect(secondArg?.signal).toBeInstanceOf(AbortSignal);
   });
 });
