@@ -1212,6 +1212,8 @@
       "commitsCount": "{count} कमिट"
     },
     "weeklySummary": {
+      "partialData": "आंशिक डेटा: {reason}",
+      "partialDataDefaultReason": "कुछ गतिविधि एकत्र नहीं की जा सकी।",
       "title": "इस सप्ताह",
       "summarise": "संक्षेप करें",
       "generateAria": "AI सारांश जनरेट करें",
