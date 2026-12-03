@@ -673,6 +673,11 @@ export default function WebhookManager() {
                         ? t("disableWebhook")
                         : t("enableWebhook")
                     }
+                    aria-label={
+                      webhook.is_enabled
+                        ? t("disableWebhook")
+                        : t("enableWebhook")
+                    }
                   >
                     {webhook.is_enabled ? (
                       <svg
@@ -708,6 +713,7 @@ export default function WebhookManager() {
                     onClick={() => viewDetails(webhook.id)}
                     className="p-2 rounded-lg border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors"
                     title={t("viewDetails")}
+                    aria-label={t("viewDetails")}
                   >
                     <svg
                       className="h-4 w-4"
@@ -741,6 +747,7 @@ export default function WebhookManager() {
                     onClick={() => handleDelete(webhook.id)}
                     className="p-2 rounded-lg border border-destructive/30 text-[var(--destructive)] hover:bg-destructive/10 transition-colors"
                     title={t("deleteWebhook")}
+                    aria-label={t("deleteWebhook")}
                   >
                     <svg
                       className="h-4 w-4"
