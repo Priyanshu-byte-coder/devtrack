@@ -19,7 +19,9 @@ async function requireUser(): Promise<{ user: AppUser } | { error: Response }> {
   const userRow = await resolveAppUser(session.githubId, session.githubLogin);
 
   if (!userRow) {
-    return { error: Response.json({ error: "User not found" }, { status: 404 }) };
+    return {
+      error: Response.json({ error: "User not found" }, { status: 404 }),
+    };
   }
 
   return { user: userRow };
@@ -34,12 +36,17 @@ export async function POST(
 
   const { id } = await params;
 
-  const { data: webhook } = await supabaseAdmin
+  const { data: webhook, error: webhookError } = await supabaseAdmin
     .from("webhook_configs")
     .select("id, url, secret_key, secret_iv")
     .eq("id", id)
     .eq("user_id", result.user.id)
     .single();
+
+  if (webhookError && webhookError.code !== "PGRST116") {
+    console.error("Failed to fetch webhook:", webhookError);
+    return Response.json({ error: "Failed to fetch webhook" }, { status: 500 });
+  }
 
   if (!webhook) {
     return Response.json({ error: "Webhook not found" }, { status: 404 });
@@ -47,13 +54,19 @@ export async function POST(
 
   const secret = decryptSecretKey(webhook.secret_key, webhook.secret_iv);
   if (!secret) {
-    return Response.json({ error: "Failed to decrypt webhook secret" }, { status: 500 });
+    return Response.json(
+      { error: "Failed to decrypt webhook secret" },
+      { status: 500 }
+    );
   }
 
   const safe = await isSafeUrl(webhook.url);
   if (!safe) {
     return Response.json(
-      { error: "Webhook URL is not allowed. Private, loopback, and internal addresses are blocked." },
+      {
+        error:
+          "Webhook URL is not allowed. Private, loopback, and internal addresses are blocked.",
+      },
       { status: 400 }
     );
   }

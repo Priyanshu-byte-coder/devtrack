@@ -6,6 +6,7 @@ export const metadata: Metadata = {
   title: "Contact",
   description:
     "Send feedback, questions, or support requests to the DevTrack team.",
+  alternates: { canonical: "/contact" },
 };
 
 export default function ContactPage() {

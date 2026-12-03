@@ -1,11 +1,21 @@
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render as rtlRender, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { NextIntlClientProvider } from "next-intl";
+import enMessages from "../../messages/en.json";
 import ShareProfileSection from "../../src/components/ShareProfileSection";
 import {
   buildShareText,
   shareUrl,
 } from "../../src/lib/gamification/share-text";
+
+function render(ui: React.ReactElement) {
+  return rtlRender(
+    <NextIntlClientProvider locale="en" messages={enMessages}>
+      {ui}
+    </NextIntlClientProvider>
+  );
+}
 
 vi.mock("qrcode.react", () => ({ QRCodeCanvas: () => <canvas /> }));
 
