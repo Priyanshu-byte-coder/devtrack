@@ -5,6 +5,15 @@ import { useEffect, useState, useRef } from "react";
 import { useTheme } from "@/components/ThemeContext";
 import ShortcutsModal from "./ShortcutsModal";
 
+type ShortcutAction =
+  | "toggleTheme"
+  | "toggleChart"
+  | "reloadData"
+  | "goToDashboard"
+  | "goToGoals"
+  | "closeModal"
+  | "showShortcuts";
+
 export default function GlobalKeyboardShortcuts() {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
@@ -23,7 +32,9 @@ export default function GlobalKeyboardShortcuts() {
     const handleOpenShortcuts = () => {
       setIsOpen(true);
     };
+
     window.addEventListener("openShortcuts", handleOpenShortcuts);
+
     return () => {
       window.removeEventListener("openShortcuts", handleOpenShortcuts);
     };
@@ -31,23 +42,33 @@ export default function GlobalKeyboardShortcuts() {
 
   useEffect(() => {
     let gPressed = false;
+    let gTimeout: ReturnType<typeof setTimeout> | undefined;
 
     const handleKeyDown = (e: KeyboardEvent) => {
       const activeElement = document.activeElement;
+
       if (activeElement) {
         const tagName = activeElement.tagName.toLowerCase();
-        if (tagName === "input" || tagName === "textarea" || tagName === "select") return;
-        if (activeElement.getAttribute("contenteditable") === "true") return;
+
+        if (
+          tagName === "input" ||
+          tagName === "textarea" ||
+          tagName === "select"
+        ) {
+          return;
+        }
+
+        if (activeElement.getAttribute("contenteditable") === "true") {
+          return;
+        }
       }
 
-      // Show shortcuts modal
       if (e.key === "?") {
         setIsOpen(true);
         e.preventDefault();
         return;
       }
 
-      // Alt+T / Option+T to toggle theme
       if (e.altKey && e.key.toLowerCase() === "t") {
         keyboardToggleRef.current = true;
         toggleTheme();
@@ -55,41 +76,48 @@ export default function GlobalKeyboardShortcuts() {
         return;
       }
 
-      // Toggle chart
       if (e.key.toLowerCase() === "b") {
         window.dispatchEvent(new Event("toggleChart"));
         e.preventDefault();
         return;
       }
 
-      // G key handling (chord detection)
       if (e.key.toLowerCase() === "g") {
         gPressed = true;
-        setTimeout(() => {
+
+        if (gTimeout) {
+          clearTimeout(gTimeout);
+        }
+
+        gTimeout = setTimeout(() => {
           gPressed = false;
         }, 1000);
+
         e.preventDefault();
         return;
       }
 
-      // G + D -> Dashboard
       if (gPressed && e.key.toLowerCase() === "d") {
+        gPressed = false;
+        if (gTimeout) clearTimeout(gTimeout);
+
         router.push("/dashboard");
         e.preventDefault();
         return;
       }
 
-      // G + P -> Goals (scroll to goals section)
       if (gPressed && e.key.toLowerCase() === "p") {
-        const goalSection = document.getElementById("goals-section");
-        if (goalSection) {
-          goalSection.scrollIntoView({ behavior: "smooth", block: "center" });
-        }
+        gPressed = false;
+        if (gTimeout) clearTimeout(gTimeout);
+
+        document
+          .getElementById("goals-section")
+          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+
         e.preventDefault();
         return;
       }
 
-      // ESC -> close modal
       if (e.key === "Escape") {
         setIsOpen(false);
         window.dispatchEvent(new Event("closeModal"));
@@ -97,7 +125,6 @@ export default function GlobalKeyboardShortcuts() {
         return;
       }
 
-      // Reload page
       if (e.key.toLowerCase() === "r") {
         window.location.reload();
         e.preventDefault();
@@ -106,17 +133,63 @@ export default function GlobalKeyboardShortcuts() {
     };
 
     document.addEventListener("keydown", handleKeyDown);
+
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
+
+      if (gTimeout) {
+        clearTimeout(gTimeout);
+      }
     };
   }, [toggleTheme, router]);
+
+  const handleShortcutSelect = (actionKey: ShortcutAction) => {
+    switch (actionKey) {
+      case "toggleTheme":
+        toggleTheme();
+        break;
+
+      case "toggleChart":
+        window.dispatchEvent(new Event("toggleChart"));
+        break;
+
+      case "reloadData":
+        window.location.reload();
+        break;
+
+      case "goToDashboard":
+        router.push("/dashboard");
+        setIsOpen(false);
+        break;
+
+      case "goToGoals":
+        document
+          .getElementById("goals-section")
+          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+        setIsOpen(false);
+        break;
+
+      case "closeModal":
+        setIsOpen(false);
+        break;
+
+      case "showShortcuts":
+        setIsOpen(true);
+        break;
+    }
+  };
 
   return (
     <>
       <div aria-live="polite" className="sr-only">
         {announcement}
       </div>
-      <ShortcutsModal isOpen={isOpen} onClose={() => setIsOpen(false)} />
+
+      <ShortcutsModal
+        isOpen={isOpen}
+        onClose={() => setIsOpen(false)}
+        onShortcutSelect={handleShortcutSelect}
+      />
     </>
   );
 }
