@@ -1634,5 +1634,43 @@
         "reasonSteady": "आप अपने प्रोजेक्ट्स में स्थिर और भरोसेमंद आदतें बनाए रखते हैं।"
       }
     }
+  },
+  "contact": {
+    "pageTitle": "संपर्क",
+    "pageDescription": "DevTrack टीम को फ़ीडबैक, प्रश्न या सहायता अनुरोध भेजें।",
+    "eyebrow": "DevTrack से संपर्क करें",
+    "heading": "फ़ीडबैक, प्रश्न या सहायता के लिए संपर्क करें।",
+    "intro": "उत्पाद फ़ीडबैक, बग रिपोर्ट या DevTrack टीम के साथ साझा करने के लिए इस फ़ॉर्म का उपयोग करें।",
+    "responseFocusTitle": "प्रतिक्रिया फोकस",
+    "responseFocusDescription": "संदेशों की समीक्षा उत्पाद और सहायता दोनों को ध्यान में रखकर की जाती है, ताकि सब कुछ एक ही स्थान पर रहे।",
+    "preferIssueTitle": "क्या आप इश्यू पसंद करेंगे?",
+    "preferIssueDescription": "यदि अनुरोध सार्वजनिक ट्रैकिंग के लिए अधिक उपयुक्त है, तो आप GitHub पर भी इश्यू खोल सकते हैं।",
+    "viewGithubIssues": "GitHub इश्यू देखें",
+    "form": {
+      "eyebrow": "संपर्क फ़ॉर्म",
+      "heading": "संदेश भेजें",
+      "description": "फ़ीडबैक साझा करें, प्रश्न पूछें, या किसी ऐसी चीज़ की रिपोर्ट करें जिस पर ध्यान देने की आवश्यकता है।",
+      "allFieldsRequired": "भेजने से पहले सभी फ़ील्ड भरना आवश्यक है।",
+      "websiteLabel": "वेबसाइट",
+      "nameLabel": "नाम",
+      "namePlaceholder": "आपका नाम",
+      "emailLabel": "ईमेल",
+      "emailPlaceholder": "you@example.com",
+      "messageLabel": "संदेश",
+      "messagePlaceholder": "हमें बताएं कि आपको किस मदद की आवश्यकता है",
+      "privacyNote": "हम इसका उपयोग केवल आपके अनुरोध का उत्तर देने के लिए करेंगे।",
+      "submitButton": "संदेश भेजें",
+      "submittingButton": "भेजा जा रहा है…",
+      "validation": {
+        "nameRequired": "नाम आवश्यक है।",
+        "emailRequired": "ईमेल आवश्यक है।",
+        "emailInvalid": "कृपया एक मान्य ईमेल पता दर्ज करें।",
+        "messageRequired": "संदेश आवश्यक है।",
+        "fixHighlightedFields": "कृपया हाइलाइट किए गए फ़ील्ड को ठीक करें और पुनः प्रयास करें।"
+      },
+      "successMessage": "धन्यवाद। आपका संदेश प्राप्त हो गया है।",
+      "errorFallback": "हम अभी आपका संदेश सबमिट नहीं कर सके।",
+      "errorRetryFallback": "हम अभी आपका संदेश सबमिट नहीं कर सके। कृपया पुनः प्रयास करें।"
+    }
   }
 }
