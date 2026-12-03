@@ -5,6 +5,7 @@ import {
   isMetricsCacheBypassed,
   cacheDelete,
   cacheGet,
+  cacheGetMany,
   cacheSet,
   withMetricsCache,
 } from "../src/lib/metrics-cache";
@@ -12,20 +13,23 @@ import {
 declare global {
   // eslint-disable-next-line no-var
   var metricsMemoryCache:
-    | Map<string, { value: unknown; expiresAt: number }>
-    | undefined;
+    Map<string, { value: unknown; expiresAt: number }> | undefined;
 }
 
 // Mock Redis
 const mockRedisGet = vi.fn();
 const mockRedisSet = vi.fn();
+const mockRedisMget = vi.fn();
 
 vi.mock("@upstash/redis", () => {
   return {
-    Redis: vi.fn(() => ({
-      get: mockRedisGet,
-      set: mockRedisSet,
-    })),
+    Redis: vi.fn(function () {
+      return {
+        get: mockRedisGet,
+        set: mockRedisSet,
+        mget: mockRedisMget,
+      };
+    }),
   };
 });
 
@@ -303,6 +307,95 @@ describe("metrics-cache", () => {
           vi.fn().mockRejectedValue(rateLimitError)
         )
       ).rejects.toThrow("GitHub rate limit exceeded");
+    });
+  });
+
+  describe("cacheGetMany", () => {
+    const loadCacheGetManyWithRedis = async () => {
+      process.env.UPSTASH_REDIS_REST_URL = "https://example.upstash.io";
+      process.env.UPSTASH_REDIS_REST_TOKEN = "test-token";
+      vi.resetModules();
+      const mod = await import("../src/lib/metrics-cache");
+      return mod.cacheGetMany;
+    };
+
+    const loadCacheGetManyWithoutRedis = async () => {
+      delete process.env.UPSTASH_REDIS_REST_URL;
+      delete process.env.UPSTASH_REDIS_REST_TOKEN;
+      vi.resetModules();
+      const mod = await import("../src/lib/metrics-cache");
+      return mod.cacheGetMany;
+    };
+
+    it("returns an empty array for an empty keys array", async () => {
+      await expect(cacheGetMany([])).resolves.toEqual([]);
+      expect(mockRedisMget).not.toHaveBeenCalled();
+
+      const freshCacheGetMany = await loadCacheGetManyWithRedis();
+      await expect(freshCacheGetMany([])).resolves.toEqual([]);
+      expect(mockRedisMget).not.toHaveBeenCalled();
+    });
+
+    it("returns an array of null values matching input length when Redis is unavailable", async () => {
+      const freshCacheGetMany = await loadCacheGetManyWithoutRedis();
+      const keys = ["cooldown:primary", "cooldown:secondary", "cooldown:extra"];
+
+      await expect(freshCacheGetMany<number>(keys)).resolves.toEqual([
+        null,
+        null,
+        null,
+      ]);
+      expect(mockRedisMget).not.toHaveBeenCalled();
+    });
+
+    it("fetches multiple keys using a single Redis MGET call", async () => {
+      const freshCacheGetMany = await loadCacheGetManyWithRedis();
+      const keys = ["key-1", "key-2", "key-3"];
+      mockRedisMget.mockResolvedValue(["val-1", "val-2", "val-3"]);
+
+      const result = await freshCacheGetMany<string>(keys);
+
+      expect(result).toEqual(["val-1", "val-2", "val-3"]);
+      expect(mockRedisMget).toHaveBeenCalledTimes(1);
+      expect(mockRedisMget).toHaveBeenCalledWith("key-1", "key-2", "key-3");
+    });
+
+    it("preserves the order of input keys in returned values", async () => {
+      const freshCacheGetMany = await loadCacheGetManyWithRedis();
+      const keys = ["zeta", "alpha", "mu"];
+      mockRedisMget.mockResolvedValue([300, 100, 200]);
+
+      const result = await freshCacheGetMany<number>(keys);
+
+      expect(mockRedisMget).toHaveBeenCalledWith("zeta", "alpha", "mu");
+      expect(result).toEqual([300, 100, 200]);
+      expect(result[0]).toBe(300);
+      expect(result[1]).toBe(100);
+      expect(result[2]).toBe(200);
+    });
+
+    it("represents cache misses as null", async () => {
+      const freshCacheGetMany = await loadCacheGetManyWithRedis();
+      mockRedisMget.mockResolvedValueOnce(["hit-1", null, "hit-3"]);
+
+      await expect(
+        freshCacheGetMany<string>(["k1", "k2", "k3"])
+      ).resolves.toEqual(["hit-1", null, "hit-3"]);
+
+      mockRedisMget.mockResolvedValueOnce([null, null]);
+
+      await expect(
+        freshCacheGetMany<number>(["miss-1", "miss-2"])
+      ).resolves.toEqual([null, null]);
+    });
+
+    it("propagates Redis MGET errors to the caller", async () => {
+      const freshCacheGetMany = await loadCacheGetManyWithRedis();
+      mockRedisMget.mockRejectedValue(new Error("Redis MGET failed"));
+
+      await expect(
+        freshCacheGetMany<number>(["cooldown:primary", "cooldown:secondary"])
+      ).rejects.toThrow("Redis MGET failed");
     });
   });
 });
