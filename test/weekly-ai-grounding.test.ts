@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { WeeklyMetrics } from "@/lib/anthropic";
-import { unsupportedQuantities } from "@/lib/weekly-ai-grounding";
+import {
+  acceptWeeklySummary,
+  unsupportedQuantities,
+} from "@/lib/weekly-ai-grounding";
 
 const metrics: WeeklyMetrics = {
   commits: { current: 12, previous: 8, delta: 4, trend: "up" },
@@ -93,5 +96,148 @@ describe("unsupportedQuantities", () => {
     expect(unsupportedQuantities("word ".repeat(200), metrics)).toEqual([
       "summary",
     ]);
+  });
+
+  it("rejects a decimal that merely rounds to a real count", () => {
+    expect(unsupportedQuantities("You made 12.4 commits.", metrics)).toContain(
+      "12.4"
+    );
+  });
+
+  it("rejects a percentage that merely rounds to the real change", () => {
+    expect(
+      unsupportedQuantities("Commits rose 49.6% this week.", metrics)
+    ).toContain("49.6%");
+  });
+
+  it("rejects scientific notation instead of reading its digits separately", () => {
+    expect(unsupportedQuantities("You made 4e3 commits.", metrics)).toContain(
+      "4e3"
+    );
+  });
+
+  it("rejects a negative total that is not one of the metrics", () => {
+    expect(unsupportedQuantities("You lost -400 commits.", metrics)).toContain(
+      "-400"
+    );
+  });
+
+  it("rejects a week-over-week direction the pairs do not have", () => {
+    expect(
+      unsupportedQuantities(
+        "Commit volume is down 50% from last week.",
+        metrics
+      )
+    ).toContain("50% down");
+  });
+
+  it("rejects magnitude words when no metric is that large", () => {
+    expect(
+      unsupportedQuantities("You landed four hundred pull requests.", metrics)
+    ).toContain("hundred");
+  });
+
+  it("does not treat the number 7 as a week unless it is followed by days", () => {
+    expect(
+      unsupportedQuantities("Your focus score is 7.", {
+        ...metrics,
+        streak: 18,
+      })
+    ).toContain("7");
+  });
+
+  it("accepts a quiet week that really had no activity", () => {
+    const quiet: WeeklyMetrics = {
+      commits: { current: 0, previous: 0, delta: 0, trend: "same" },
+      prs: {
+        thisWeek: { opened: 0, merged: 0 },
+        lastWeek: { opened: 0, merged: 0 },
+      },
+      issues: {
+        thisWeek: { opened: 0, closed: 0 },
+        lastWeek: { opened: 0, closed: 0 },
+      },
+      streak: 0,
+      topRepo: null,
+      activeDays: { thisWeek: 0, lastWeek: 0 },
+    };
+    expect(
+      unsupportedQuantities(
+        "You made 0 commits and merged 0 pull requests.",
+        quiet
+      )
+    ).toEqual([]);
+  });
+});
+
+describe("acceptWeeklySummary", () => {
+  it("unwraps a structured reply whose claims match the server", () => {
+    const raw = JSON.stringify({
+      summary: "You made 12 commits, up 50% from 8.",
+      claims: [
+        { metric: "commits_this_week", value: 12 },
+        { metric: "commits_last_week", value: 8 },
+      ],
+    });
+    expect(acceptWeeklySummary(raw, metrics)).toBe(
+      "You made 12 commits, up 50% from 8."
+    );
+  });
+
+  it("rejects a structured claim that invents a pull-request total", () => {
+    const raw = JSON.stringify({
+      summary: "Quiet week.",
+      claims: [{ metric: "prs_merged_this_week", value: 400 }],
+    });
+    expect(acceptWeeklySummary(raw, metrics)).toBeNull();
+  });
+
+  it("rejects a repository name that was not measured", () => {
+    const raw = JSON.stringify({
+      summary: "Most of the work was in octocat/project2.",
+      claims: [{ metric: "top_repository", value: "evil/other" }],
+    });
+    expect(acceptWeeklySummary(raw, metrics)).toBeNull();
+  });
+
+  it("rejects a trailing decimal even when it equals an integer metric", () => {
+    expect(unsupportedQuantities("You made 12.0 commits.", metrics)).toContain(
+      "12.0"
+    );
+  });
+
+  it("rejects a leading minus that is not a signed week-over-week difference", () => {
+    expect(unsupportedQuantities("The change is -4.", metrics)).toContain("-4");
+  });
+
+  it("accepts a leading minus that equals the signed commit delta", () => {
+    const down: WeeklyMetrics = {
+      ...metrics,
+      commits: { current: 8, previous: 12, delta: -4, trend: "down" },
+    };
+    expect(unsupportedQuantities("Commits changed by -4.", down)).toEqual([]);
+  });
+
+  it("rejects digits from other numbering systems", () => {
+    expect(unsupportedQuantities("You made ١٢ commits.", metrics)).toContain(
+      "numeral"
+    );
+  });
+
+  it("rejects a spelled-out total that is not a metric", () => {
+    expect(
+      acceptWeeklySummary("You merged ninety pull requests.", metrics)
+    ).toBeNull();
+  });
+
+  it("drops a truncated JSON object instead of showing it", () => {
+    expect(acceptWeeklySummary('{"summary": "You made 12', metrics)).toBeNull();
+  });
+
+  it("rejects a real commit count attached to pull requests", () => {
+    expect(
+      acceptWeeklySummary("You merged twelve pull requests.", metrics)
+    ).toBeNull();
+    expect(acceptWeeklySummary("You closed 12 issues.", metrics)).toBeNull();
   });
 });

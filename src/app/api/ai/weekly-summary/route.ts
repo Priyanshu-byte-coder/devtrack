@@ -38,7 +38,7 @@ import {
   parseWeeklyAccountId,
   weeklyMetricsFromSummary,
 } from "@/lib/weekly-ai-metrics";
-import { unsupportedQuantities } from "@/lib/weekly-ai-grounding";
+import { acceptWeeklySummary } from "@/lib/weekly-ai-grounding";
 
 export const dynamic = "force-dynamic";
 
@@ -123,13 +123,17 @@ export async function POST(req: Request): Promise<NextResponse> {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  // 2. Resolve application user (stable UUID required for DB operations)
+  // 2. Bound the body before any database or provider work.
+  const selection = await readAccountSelection(req);
+  if (!selection.ok) return selection.response;
+
+  // 3. Resolve application user (stable UUID required for DB operations)
   const user = await resolveAppUser(session.githubId, session.githubLogin);
   if (!user) {
     return NextResponse.json({ error: "User not found" }, { status: 404 });
   }
 
-  // 3. Rate limit check — read last_ai_summary_at from users table
+  // 4. Rate limit check — read last_ai_summary_at from users table
   const { data: userRow, error: userError } = await supabaseAdmin
     .from("users")
     .select("last_ai_summary_at")
@@ -162,10 +166,6 @@ export async function POST(req: Request): Promise<NextResponse> {
       );
     }
   }
-
-  // 4. Optional account selection. Counts in the body are not trusted.
-  const selection = await readAccountSelection(req);
-  if (!selection.ok) return selection.response;
 
   // 5. Load the same weekly metrics the dashboard charts use.
   const metricsResponse = await getWeeklyMetrics(
@@ -202,15 +202,12 @@ export async function POST(req: Request): Promise<NextResponse> {
   }
 
   // 6. Generate AI summary from the server metrics only.
-  const summary = await generateWeeklySummary(metrics);
-  const ungrounded = summary ? unsupportedQuantities(summary, metrics) : [];
+  const generated = await generateWeeklySummary(metrics);
+  const summary = generated ? acceptWeeklySummary(generated, metrics) : null;
 
-  if (!summary || ungrounded.length > 0) {
-    if (ungrounded.length > 0) {
-      console.warn(
-        "[ai/weekly-summary] Dropped summary with unsupported quantities:",
-        ungrounded.join(", ")
-      );
+  if (!summary) {
+    if (generated) {
+      console.warn("[ai/weekly-summary] Dropped an ungrounded model reply");
     }
     // Anthropic unavailable — return a clear, non-blocking error so the UI
     // can show a helpful message without crashing.

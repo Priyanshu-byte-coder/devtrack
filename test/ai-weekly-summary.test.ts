@@ -363,6 +363,40 @@ describe("POST /api/ai/weekly-summary", () => {
     expect(logged).not.toContain("9000 stars");
   });
 
+  it("returns only the summary when the model sends matching claims", async () => {
+    mocks.generateWeeklySummary.mockResolvedValue(
+      JSON.stringify({
+        summary:
+          "You made 12 commits, up 50% from 8, and merged 2 pull requests.",
+        claims: [
+          { metric: "commits_this_week", value: 12 },
+          { metric: "commits_last_week", value: 8 },
+          { metric: "prs_merged_this_week", value: 2 },
+        ],
+      })
+    );
+    const { POST } = await import("@/app/api/ai/weekly-summary/route");
+    const res = await POST(makePostRequest({ commits: { current: 99999 } }));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.summary).toBe(
+      "You made 12 commits, up 50% from 8, and merged 2 pull requests."
+    );
+  });
+
+  it("rejects a structured claim that invents a metric", async () => {
+    mocks.generateWeeklySummary.mockResolvedValue(
+      JSON.stringify({
+        summary: "Quiet week.",
+        claims: [{ metric: "prs_merged_this_week", value: 400 }],
+      })
+    );
+    const { POST } = await import("@/app/api/ai/weekly-summary/route");
+    const res = await POST(makePostRequest({}));
+    expect(res.status).toBe(503);
+    expect(mocks.supabaseUpdateEq).not.toHaveBeenCalled();
+  });
+
   it("allows a percentage that matches the week-over-week commit change", async () => {
     mocks.generateWeeklySummary.mockResolvedValue(
       "You made 12 commits, 50% more than last week's 8, and merged 2 pull requests."

@@ -130,7 +130,7 @@ describe("generateWeeklySummary — src/lib/anthropic.ts", () => {
     expect(callArgs.model).toBe("claude-haiku-4-5-20251001");
   });
 
-  it("sends max_tokens ≤ 200 (enough for 2–3 sentences, not an essay)", async () => {
+  it("sends max_tokens ≤ 500 (summary plus claim envelope, not an essay)", async () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test-key");
     messagesCreate.mockResolvedValue({
       content: [{ type: "text", text: "Summary." }],
@@ -140,7 +140,7 @@ describe("generateWeeklySummary — src/lib/anthropic.ts", () => {
     await generateWeeklySummary(VALID_METRICS);
 
     const callArgs = messagesCreate.mock.calls[0][0];
-    expect(callArgs.max_tokens).toBeLessThanOrEqual(200);
+    expect(callArgs.max_tokens).toBeLessThanOrEqual(500);
     expect(callArgs.max_tokens).toBeGreaterThan(0);
   });
 

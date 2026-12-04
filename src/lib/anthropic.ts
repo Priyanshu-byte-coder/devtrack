@@ -24,7 +24,7 @@ import Anthropic from "@anthropic-ai/sdk";
 // ── Constants ────────────────────────────────────────────────────────────────
 
 const MODEL = "claude-haiku-4-5-20251001";
-const MAX_TOKENS = 150; // sufficient for 2-3 sentences
+const MAX_TOKENS = 400; // summary sentences plus the claim envelope
 const TEMPERATURE = 0.3; // low variance → more deterministic output
 const TIMEOUT_MS = 30_000;
 const MAX_RETRIES = 2; // 3 attempts total
@@ -38,7 +38,9 @@ const SYSTEM_PROMPT =
   "Any numeral you write must be copied from the JSON, or be a percentage equal " +
   "to the rounded week-over-week change of one pair in that JSON. " +
   "Address the developer as 'you'. " +
-  "No bullet points, no markdown formatting.";
+  "No bullet points, no markdown formatting. " +
+  'Respond with only JSON: {"summary":"2-3 sentences","claims":[{"metric":"<snapshot key>","value":<the snapshot value>}]}. ' +
+  "Every claim value must be copied from the snapshot, and the summary may state a numeral only when a claim carries that value.";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -174,12 +176,16 @@ export async function generateWeeklySummary(
         { signal: controller.signal }
       );
 
+      if (response.stop_reason === "max_tokens") {
+        console.warn(
+          "[anthropic] Weekly summary was cut off at the token limit"
+        );
+        return null;
+      }
+
       const block = response.content[0];
       if (block?.type !== "text" || !block.text.trim()) {
-        console.warn(
-          "[anthropic] Unexpected response shape:",
-          response.content
-        );
+        console.warn("[anthropic] Unexpected response shape");
         return null;
       }
 
