@@ -530,11 +530,19 @@ describe("filterByRole", () => {
     "retains JavaScript-only repository evidence for %s",
     (role) => {
       const repo = makeRepo({ languages: ["JavaScript"] });
-      const classification = classifyContributions(makeContributionData({ repositories: [repo] }));
-      expect(classification.repositoryAnalyses[0].relevanceByRole[role]).toBeGreaterThan(0);
+      const classification = classifyContributions(
+        makeContributionData({ repositories: [repo] })
+      );
+      expect(
+        classification.repositoryAnalyses[0].relevanceByRole[role]
+      ).toBeGreaterThan(0);
       const result = filterByRole(classification, role);
-      expect(result.repositoryAnalyses.map((item) => item.name)).toEqual([repo.name]);
-      expect(result.techStack.languages.map((item) => item.name)).toEqual(["JavaScript"]);
+      expect(result.repositoryAnalyses.map((item) => item.name)).toEqual([
+        repo.name,
+      ]);
+      expect(result.techStack.languages.map((item) => item.name)).toEqual([
+        "JavaScript",
+      ]);
     }
   );
 
