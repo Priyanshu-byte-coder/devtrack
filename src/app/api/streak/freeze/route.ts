@@ -31,6 +31,19 @@ function todayStr(timeZone: string): string {
   return `${year}-${month}-${day}`;
 }
 
+// Minimum number of days between two freezes. A freeze counts as an active
+// day, so with a gap of at least a week two freezes can never be consecutive
+// days and a freeze can only bridge a single missed day.
+const FREEZE_COOLDOWN_DAYS = 7;
+
+// Adds whole days to a "YYYY-MM-DD" calendar date, ignoring any timezone.
+function shiftDay(day: string, delta: number): string {
+  const [year, month, date] = day.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, date + delta))
+    .toISOString()
+    .slice(0, 10);
+}
+
 // Fetches the user's stored timezone (Supabase `users.timezone`), falling
 // back to UTC if unset. Wrapped in try/catch because Intl.DateTimeFormat
 // throws on an invalid/garbage IANA timezone string, and we'd rather
@@ -126,6 +139,32 @@ export async function POST() {
   if (count !== null && count >= MAX_PENDING_FREEZES) {
     return Response.json(
       { error: "You already have a pending freeze." },
+      { status: 409 }
+    );
+  }
+
+  // A freeze is always dated today, so it stops being "pending" at midnight
+  // and the check above resets every day. Without a gap between freezes a
+  // user could press the button daily and hold a streak with no commits.
+  const { data: recent, error: recentError } = await supabaseAdmin
+    .from("streak_freezes")
+    .select("freeze_date")
+    .eq("user_id", user.id)
+    .gte("freeze_date", shiftDay(today, -(FREEZE_COOLDOWN_DAYS - 1)))
+    .lt("freeze_date", today)
+    .order("freeze_date", { ascending: false })
+    .limit(1);
+
+  if (recentError) {
+    return Response.json({ error: "Failed to apply freeze." }, { status: 500 });
+  }
+
+  if (recent && recent.length > 0) {
+    return Response.json(
+      {
+        error: `Streak freezes are limited to one every ${FREEZE_COOLDOWN_DAYS} days.`,
+        next_available: shiftDay(recent[0].freeze_date, FREEZE_COOLDOWN_DAYS),
+      },
       { status: 409 }
     );
   }
