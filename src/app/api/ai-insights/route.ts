@@ -4,6 +4,7 @@ import {
 } from "@/lib/insight-metrics";
 import { groqChatCompletion } from "@/lib/groq";
 import { checkAiQuota } from "@/lib/ai-quota";
+import { getInsightCacheTtlMs } from "@/lib/ai-insights-cache";
 import { toDatabaseJson } from "@/lib/database-json";
 import { NextResponse } from "next/server";
 import { getServerSession } from "@/lib/server-session";
@@ -221,8 +222,10 @@ export async function GET(request: Request) {
   const trend = computeTrends(metrics);
 
   let aiSummary: string | null = null;
+  const expectsAiSummary =
+    type === "weekly_summary" && Boolean(process.env.GROQ_API_KEY);
 
-  if (type === "weekly_summary" && process.env.GROQ_API_KEY) {
+  if (expectsAiSummary) {
     const quota = await checkAiQuota(session.githubId);
     if (quota) return quota;
     try {
@@ -253,7 +256,9 @@ export async function GET(request: Request) {
         const groqData = (await groqRes.json()) as {
           choices?: Array<{ message?: { content?: string } }>;
         };
-        aiSummary = groqData.choices?.[0]?.message?.content ?? null;
+        const rawContent = groqData.choices?.[0]?.message?.content;
+        const trimmed = typeof rawContent === "string" ? rawContent.trim() : "";
+        aiSummary = trimmed.length > 0 ? trimmed : null;
       } else {
         console.error("Groq API error", groqRes.status, await groqRes.text());
       }
@@ -269,8 +274,9 @@ export async function GET(request: Request) {
     generatedAt: new Date().toISOString(),
   };
 
+  const ttlMs = getInsightCacheTtlMs({ expectsAiSummary, aiSummary });
   const now = new Date();
-  const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+  const expiresAt = new Date(now.getTime() + ttlMs);
 
   await supabaseAdmin.from("ai_insights").upsert(
     {
