@@ -2,10 +2,11 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { RefreshCw, ScanSearch, Sparkles } from "lucide-react";
+import { FolderOpen, RefreshCw, ScanSearch, Sparkles } from "lucide-react";
 import PageHeader from "@/components/shell/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { parseResumeExport } from "@/lib/cv/cv-import";
 import { useLocale, useTranslations } from "next-intl";
 
 import RoleSelector from "./RoleSelector";
@@ -93,6 +94,8 @@ export default function CareerIntelligence() {
 
   const [step, setStep] = useState<CVFlowStep>("idle");
   const [restoring, setRestoring] = useState(true);
+  const [importing, setImporting] = useState(false);
+  const resumeFileInput = useRef<HTMLInputElement>(null);
   const [progressValue, setProgressValue] = useState(0);
   const [progressKey, setProgressKey] = useState<
     (typeof ANALYSIS_STEP_KEYS)[number]["key"]
@@ -165,10 +168,10 @@ export default function CareerIntelligence() {
       stopProgress();
       setProgressValue(100);
       setAnalysis(data.analysis);
-      setStep("analyzed");
+      setStep(resumeContent ? "generated" : "analyzed");
     } catch (err) {
       stopProgress();
-      setStep("idle");
+      setStep(resumeContent ? "generated" : "idle");
       const message = err instanceof Error ? err.message : String(err);
       setError(message);
       toast.error(message);
@@ -209,6 +212,25 @@ export default function CareerIntelligence() {
     }
   };
 
+  const handleImport = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file) return;
+
+    setImporting(true);
+    setError(null);
+    try {
+      const content = parseResumeExport(await file.text());
+      setResumeContent(content);
+      setSelectedRole(content.role);
+      setStep("generated");
+    } catch {
+      setError(t("openSavedResume.invalidFile"));
+    } finally {
+      setImporting(false);
+    }
+  };
+
   const handleExport = async (format: ExportFormat) => {
     if (!resumeContent) return;
     setStep("exporting");
@@ -246,7 +268,7 @@ export default function CareerIntelligence() {
 
   const hasResume =
     Boolean(resumeContent) && (step === "generated" || step === "exporting");
-  const busy = step === "analyzing" || step === "generating";
+  const busy = importing || step === "analyzing" || step === "generating";
 
   return (
     <div className="max-w-5xl">
@@ -254,17 +276,36 @@ export default function CareerIntelligence() {
         title={t("header.title")}
         description={t("header.description")}
         actions={
-          analysis && !busy ? (
+          <>
+            <input
+              ref={resumeFileInput}
+              type="file"
+              accept=".json,application/json"
+              hidden
+              onChange={handleImport}
+            />
             <Button
-              variant="ghost"
+              variant="outline"
               size="sm"
-              onClick={handleAnalyze}
-              title={t("header.reScanTooltip")}
+              disabled={restoring || busy || step === "exporting"}
+              onClick={() => resumeFileInput.current?.click()}
             >
-              <ScanSearch aria-hidden="true" />
-              {t("header.reScan")}
+              <FolderOpen aria-hidden="true" />
+              {t("openSavedResume.button")}
             </Button>
-          ) : null
+            {analysis && !busy && (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={step === "exporting"}
+                onClick={handleAnalyze}
+                title={t("header.reScanTooltip")}
+              >
+                <ScanSearch aria-hidden="true" />
+                {t("header.reScan")}
+              </Button>
+            )}
+          </>
         }
       />
 
@@ -326,7 +367,10 @@ export default function CareerIntelligence() {
                   {t("analysis.promptDescription")}
                 </p>
               </div>
-              <Button onClick={handleAnalyze}>
+              <Button
+                onClick={handleAnalyze}
+                disabled={busy || step === "exporting"}
+              >
                 <ScanSearch aria-hidden="true" />
                 {t("analysis.analyzeButton")}
               </Button>
@@ -351,11 +395,11 @@ export default function CareerIntelligence() {
               <RoleSelector
                 selectedRole={selectedRole}
                 onRoleSelect={setSelectedRole}
-                disabled={step === "generating"}
+                disabled={busy || step === "exporting"}
               />
               <div className="mt-5 flex flex-wrap items-center gap-3">
                 <Button
-                  disabled={!selectedRole || step === "generating"}
+                  disabled={!selectedRole || busy || step === "exporting"}
                   onClick={() => handleGenerate(false)}
                 >
                   <Sparkles aria-hidden="true" />
@@ -366,6 +410,7 @@ export default function CareerIntelligence() {
                 {hasResume && resumeContent?.role === selectedRole && (
                   <Button
                     variant="outline"
+                    disabled={busy || step === "exporting"}
                     onClick={() => handleGenerate(true)}
                   >
                     <RefreshCw aria-hidden="true" />
@@ -402,7 +447,7 @@ export default function CareerIntelligence() {
               <ExportPanel
                 content={resumeContent}
                 onExport={handleExport}
-                disabled={step === "exporting"}
+                disabled={importing || step === "exporting"}
               />
             </div>
             <ResumePreview
