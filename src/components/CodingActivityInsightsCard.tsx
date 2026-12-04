@@ -205,6 +205,13 @@ export default function CodingActivityInsightsCard() {
     chartData.some((entry) => entry.count > 0)
   );
 
+  const isPartial = Boolean(
+    data &&
+    typeof data.accountsLoaded === "number" &&
+    typeof data.accountsTotal === "number" &&
+    data.accountsLoaded < data.accountsTotal
+  );
+
   const insightRows = useMemo(() => {
     if (!data) {
       return [];
@@ -334,6 +341,18 @@ export default function CodingActivityInsightsCard() {
           )}
         </button>
       </div>
+
+      {isPartial && !loading && !error && data ? (
+        <p
+          role="note"
+          className="mb-4 rounded-lg border border-[var(--border)] bg-[var(--card-muted)] px-3 py-2 text-xs text-[var(--muted-foreground)]"
+        >
+          {t("partialAccounts", {
+            loaded: data.accountsLoaded ?? 0,
+            total: data.accountsTotal ?? 0,
+          })}
+        </p>
+      ) : null}
 
       {loading ? (
         <div
