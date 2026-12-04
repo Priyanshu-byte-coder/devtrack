@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest";
 import {
   formatHourRange,
   formatTimeZoneLabel,
+  summarizeCodingActivity,
+  withAccountCoverage,
 } from "../src/lib/coding-activity-insights";
 
 describe("coding-activity-insights", () => {
@@ -42,5 +44,23 @@ describe("coding-activity-insights", () => {
       const result = formatTimeZoneLabel("UTC");
       expect(result).toMatch(/UTC/);
     });
+  });
+});
+
+describe("withAccountCoverage", () => {
+  const base = summarizeCodingActivity(["2026-12-01T10:00:00Z"], "UTC");
+
+  it("keeps recommendations when every account loaded", () => {
+    const result = withAccountCoverage(base, 2, 2);
+    expect(result.accountsLoaded).toBe(2);
+    expect(result.accountsTotal).toBe(2);
+    expect(result.recommendations?.length).toBeGreaterThan(0);
+  });
+
+  it("drops recommendations when only some accounts loaded", () => {
+    const result = withAccountCoverage(base, 1, 3);
+    expect(result.accountsLoaded).toBe(1);
+    expect(result.accountsTotal).toBe(3);
+    expect(result.recommendations).toBeUndefined();
   });
 });

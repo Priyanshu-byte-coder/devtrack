@@ -1338,7 +1338,8 @@
         "Low": "🔴 कम"
       },
       "commitCount": "{count} कमिट",
-      "commitsCount": "{count} कमिट"
+      "commitsCount": "{count} कमिट",
+      "partialAccounts": "{total} में से {loaded} लिंक किए गए खाते दिखाए जा रहे हैं। कुछ खाते लोड नहीं हो सके, इसलिए ये आँकड़े अधूरे हो सकते हैं।"
     },
     "streakMilestone": {
       "celebration": "🎉 आपने {streak}-दिनों की लकीर हासिल कर ली! इसे जारी रखें!",

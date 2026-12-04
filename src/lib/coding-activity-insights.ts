@@ -41,6 +41,10 @@ export interface CodingActivityInsight {
 
   summary?: string[];
   suggestedWeeklyTarget?: number;
+
+  /** Set on combined views: how many linked accounts actually loaded. */
+  accountsLoaded?: number;
+  accountsTotal?: number;
 }
 
 const DAY_NAMES = [
@@ -359,5 +363,24 @@ export function summarizeCodingActivity(
 
     summary,
     suggestedWeeklyTarget,
+  };
+}
+
+/**
+ * Marks a combined insight with how many linked accounts contributed.
+ * When some accounts failed, the numbers are incomplete, so the combined
+ * recommendations are dropped instead of being presented as advice.
+ */
+export function withAccountCoverage(
+  insight: CodingActivityInsight,
+  accountsLoaded: number,
+  accountsTotal: number
+): CodingActivityInsight {
+  const partial = accountsLoaded < accountsTotal;
+  return {
+    ...insight,
+    accountsLoaded,
+    accountsTotal,
+    ...(partial ? { recommendations: undefined } : {}),
   };
 }

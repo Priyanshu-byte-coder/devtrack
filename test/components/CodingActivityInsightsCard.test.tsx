@@ -394,4 +394,74 @@ describe("CodingActivityInsightsCard", () => {
     const callUrl = fetchMock.mock.calls[0][0] as string;
     expect(callUrl).toContain("accountId=github-acc-999");
   });
+
+  it("shows a notice and no recommendations when only some accounts loaded", async () => {
+    fetchMock.mockImplementation(async () =>
+      createJsonResponse(200, {
+        ...realisticInsightFixture,
+        accountsLoaded: 1,
+        accountsTotal: 2,
+        recommendations: undefined,
+      })
+    );
+
+    renderWithIntl(
+      <AccountProvider>
+        <CodingActivityInsightsCard />
+      </AccountProvider>
+    );
+
+    expect(
+      await screen.findByText(/Showing 1 of 2 linked accounts/)
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Smart Recommendations" })
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows the partial notice even when the loaded accounts have no commits", async () => {
+    fetchMock.mockImplementation(async () =>
+      createJsonResponse(200, {
+        timezone: "UTC",
+        totalActivities: 0,
+        hourlyCounts: Array.from({ length: 24 }, (_, hour) => ({
+          hour,
+          count: 0,
+        })),
+        mostActiveHour: { hour: 0, count: 0, label: "12 AM \u2013 1 AM" },
+        leastActiveHour: { hour: 0, count: 0, label: "12 AM \u2013 1 AM" },
+        accountsLoaded: 1,
+        accountsTotal: 2,
+      })
+    );
+
+    renderWithIntl(
+      <AccountProvider>
+        <CodingActivityInsightsCard />
+      </AccountProvider>
+    );
+
+    expect(
+      await screen.findByText(/Showing 1 of 2 linked accounts/)
+    ).toBeInTheDocument();
+  });
+
+  it("shows no partial notice when all accounts loaded", async () => {
+    fetchMock.mockImplementation(async () =>
+      createJsonResponse(200, {
+        ...realisticInsightFixture,
+        accountsLoaded: 2,
+        accountsTotal: 2,
+      })
+    );
+
+    renderWithIntl(
+      <AccountProvider>
+        <CodingActivityInsightsCard />
+      </AccountProvider>
+    );
+
+    await screen.findByText("Coding Activity Insights");
+    expect(screen.queryByText(/linked accounts/)).not.toBeInTheDocument();
+  });
 });

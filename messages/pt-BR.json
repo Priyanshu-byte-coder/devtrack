@@ -1338,7 +1338,8 @@
         "Low": "🔴 Baixo"
       },
       "commitCount": "{count} commit",
-      "commitsCount": "{count} commits"
+      "commitsCount": "{count} commits",
+      "partialAccounts": "Mostrando {loaded} de {total} contas vinculadas. Algumas contas não puderam ser carregadas, então estes números podem estar incompletos."
     },
     "streakMilestone": {
       "celebration": "🎉 Você alcançou uma sequência de {streak} dias! Continue assim!",

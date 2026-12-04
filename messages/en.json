@@ -1338,7 +1338,8 @@
         "Low": "🔴 Low"
       },
       "commitCount": "{count} commit",
-      "commitsCount": "{count} commits"
+      "commitsCount": "{count} commits",
+      "partialAccounts": "Showing {loaded} of {total} linked accounts. Some accounts couldn't be loaded, so these numbers may be incomplete."
     },
     "streakMilestone": {
       "celebration": "🎉 You reached a {streak}-day streak! Keep it up!",

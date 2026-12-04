@@ -1,4 +1,7 @@
-import { githubRateLimitResponse } from "@/lib/github-rate-limit";
+import {
+  GitHubRateLimitError,
+  githubRateLimitResponse,
+} from "@/lib/github-rate-limit";
 import { collectAuthorCommits, requireUnthrottled } from "@/lib/github-search";
 import { getSessionWithToken } from "@/lib/get-session-token";
 import { NextRequest } from "next/server";
@@ -14,6 +17,7 @@ import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
 import {
   summarizeCodingActivity,
+  withAccountCoverage,
   type CodingActivityInsight,
 } from "@/lib/coding-activity-insights";
 
@@ -169,13 +173,29 @@ export async function GET(req: NextRequest) {
         )
         .map((result) => result.value);
 
+      const rejected = results.filter(
+        (result): result is PromiseRejectedResult =>
+          result.status === "rejected"
+      );
+
       if (fulfilled.length === 0) {
+        // Every account failed. If they were all throttled, keep the 429 and
+        // its Retry-After so the client can back off, instead of a bare 502.
+        if (
+          rejected.length > 0 &&
+          rejected.every((r) => r.reason instanceof GitHubRateLimitError)
+        ) {
+          const limited = githubRateLimitResponse(rejected[0].reason);
+          if (limited) return limited;
+        }
         return Response.json({ error: "GitHub API error" }, { status: 502 });
       }
 
       const timestamps = fulfilled.flat();
       const data = summarizeCodingActivity(timestamps, timeZone);
-      return Response.json(data);
+      return Response.json(
+        withAccountCoverage(data, fulfilled.length, accounts.length)
+      );
     }
 
     if (accountId === githubId) {
