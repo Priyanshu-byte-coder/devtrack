@@ -2,7 +2,8 @@ import { githubRateLimitResponse } from "@/lib/github-rate-limit";
 import { githubRequest } from "@/lib/github-request";
 import { NextRequest, NextResponse } from "next/server";
 import { groqChatCompletion } from "@/lib/groq";
-import { readGroqText } from "@/lib/groq-response";
+import { keepCompleteSentences, readGroqReply } from "@/lib/groq-response";
+import { aiCacheKey, getOrGenerate, showOnce } from "@/lib/ai-cache";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import { checkAiQuota } from "@/lib/ai-quota";
@@ -51,19 +52,84 @@ const memoryLimiter = createMemoryFixedWindowRateLimiter({
   maxEntries: 10_000,
 });
 
-async function callGroq(
+const TUTOR_TEMPERATURE = 0.7;
+
+async function callGroqReply(
   messages: ChatMessage[],
   maxTokens: number
-): Promise<string | null> {
+): Promise<{ text: string | null; truncated: boolean }> {
   const res = await groqChatCompletion(
-    { messages, max_tokens: maxTokens, temperature: 0.7 },
+    { messages, max_tokens: maxTokens, temperature: TUTOR_TEMPERATURE },
     { signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS) }
   );
   if (!res.ok) throw new Error(`Groq API error ${res.status}`);
   // A reply cut off at max_tokens keeps only its complete sentences; a
   // cut-off questions reply stays invalid JSON, so that action still falls
   // back to its default questions.
-  return readGroqText(await res.json(), "project-tutor") || null;
+  const { content, truncated } = readGroqReply(
+    await res.json(),
+    "project-tutor"
+  );
+  const text = truncated ? keepCompleteSentences(content) : content.trim();
+  return { text: text || null, truncated };
+}
+
+async function callGroq(
+  messages: ChatMessage[],
+  maxTokens: number
+): Promise<string | null> {
+  return (await callGroqReply(messages, maxTokens)).text;
+}
+
+/**
+ * Analysis and interview questions depend only on the repository, so every
+ * player shares one stored answer: opening a repo again, or one someone else
+ * already opened, costs no Groq call and no AI quota. The key is the exact
+ * model request, so a changed README, file tree or commit gets a fresh
+ * answer. Safe to share because fetchRepoData only lets public repos through.
+ *
+ * `parse` returns null for output that must not be reused. That, a failed
+ * call, and a reply cut off at max_tokens are never stored (a cut-off reply
+ * is still returned once, as before).
+ */
+async function sharedRepoAnswer<T>(
+  feature: string,
+  messages: ChatMessage[],
+  maxTokens: number,
+  quotaUser: string,
+  parse: (text: string) => T | null
+): Promise<{ value: T | null } | { quota: Response }> {
+  let refusal: Response | null = null;
+  const answer = await getOrGenerate<T>({
+    key: aiCacheKey(feature, {
+      messages,
+      max_tokens: maxTokens,
+      temperature: TUTOR_TEMPERATURE,
+    }),
+    allowCall: async () => {
+      refusal = await checkAiQuota(quotaUser);
+      return !refusal;
+    },
+    generate: async () => {
+      const { text, truncated } = await callGroqReply(messages, maxTokens);
+      const parsed = text ? parse(text) : null;
+      // Every caller sharing this request gets the cut-off reply; none
+      // stores it.
+      return truncated ? showOnce(parsed) : parsed;
+    },
+  });
+  if (answer.refused && refusal) return { quota: refusal };
+  return { value: answer.value };
+}
+
+/**
+ * Two significant figures (230,051 → 230,000). The star count is part of the
+ * prompt, so an exact count would miss the cache on every new star.
+ */
+function roughStars(stars: number): number {
+  if (stars < 100) return stars;
+  const step = 10 ** (Math.floor(Math.log10(stars)) - 1);
+  return Math.round(stars / step) * step;
 }
 
 /** The caller's GitHub token no longer works: they need to sign in again. */
@@ -362,7 +428,7 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
     languages: Object.keys(languages),
     stars:
       typeof repoData.stargazers_count === "number"
-        ? repoData.stargazers_count
+        ? roughStars(repoData.stargazers_count)
         : 0,
     readme,
     fileTree,
@@ -449,40 +515,48 @@ export async function POST(req: NextRequest) {
     const techStack = repo.languages.join(", ") || "Unknown";
     const context = buildRepoContext(repo);
 
-    // Every action below is a paid model call: share the durable per-user and
-    // global AI budget used by the other AI routes (fails closed in
-    // production without Redis). Checked after the repository is found, so
-    // a mistyped or private repo does not use up the budget.
-    const quota = await checkAiQuota(
+    // Every model call below shares the durable per-user and global AI
+    // budget used by the other AI routes (fails closed in production without
+    // Redis). Checked after the repository is found, so a mistyped or private
+    // repo does not use up the budget, and skipped when a stored answer is
+    // reused, since that costs no model call.
+    const quotaUser =
       session.githubId ??
-        session.githubLogin ??
-        session.user?.email ??
-        "unknown"
-    );
-    if (quota) return quota;
+      session.githubLogin ??
+      session.user?.email ??
+      "unknown";
 
     const locale = getAiLocaleFromRequest(req);
 
     if (action === "analyze") {
-      const analysis = await callGroq(
+      const result = await sharedRepoAnswer(
+        "tutor-analyze",
         buildTutorMessages("analyze", context, undefined, locale),
-        aiMaxTokensFor(locale, 1024)
+        aiMaxTokensFor(locale, 1024),
+        quotaUser,
+        (text) => text
       );
+      if ("quota" in result) return result.quota;
       return NextResponse.json({
-        analysis: analysis ?? "No response generated.",
+        analysis: result.value ?? "No response generated.",
         techStack,
         description: repo.description,
       });
     }
 
     if (action === "questions") {
-      const raw = await callGroq(
-        buildTutorMessages("questions", context, undefined, locale),
-        aiMaxTokensFor(locale, 700)
-      );
       // One strict parse; a bad reply goes straight to repo-specific
-      // fallback questions — no second (repair) model call.
-      const questions = parseInterviewQuestionsStrict(raw ?? "");
+      // fallback questions — no second (repair) model call — and is not
+      // stored, so the next open asks again.
+      const result = await sharedRepoAnswer(
+        "tutor-questions",
+        buildTutorMessages("questions", context, undefined, locale),
+        aiMaxTokensFor(locale, 700),
+        quotaUser,
+        parseInterviewQuestionsStrict
+      );
+      if ("quota" in result) return result.quota;
+      const questions = result.value;
       // Never fall back to generic questions unrelated to this repo:
       // derive them from the repo's real name, tech stack and top file.
       return NextResponse.json({
@@ -496,6 +570,9 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    // Chat isn't stored: free-typed questions almost never repeat.
+    const quota = await checkAiQuota(quotaUser);
+    if (quota) return quota;
     const answer = await callGroq(
       buildTutorMessages("chat", context, chatQuestion, locale),
       aiMaxTokensFor(locale, 400)
