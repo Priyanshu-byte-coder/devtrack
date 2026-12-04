@@ -240,7 +240,7 @@ export async function GET(request: Request) {
 
   if (process.env.GROQ_API_KEY) {
     try {
-      const prompt = personalityReportPrompt({
+      const { system, data } = personalityReportPrompt({
         workingStyle: dimensions.workingStyle,
         commitPattern: dimensions.commitPattern,
         collaborationStyle: dimensions.collaborationStyle,
@@ -256,10 +256,16 @@ export async function GET(request: Request) {
         repoCount: metrics.repoCount,
       });
 
+      // Instructions and untrusted metrics are sent as separate roles so a
+      // crafted repository name cannot be read as an instruction
+      // (see lib/ai-input-safety.ts).
       const groqRes = await groqChatCompletion({
         max_tokens: 400,
         temperature: 0.8,
-        messages: [{ role: "user", content: prompt }],
+        messages: [
+          { role: "system", content: system },
+          { role: "user", content: data },
+        ],
       });
 
       if (groqRes.ok) {

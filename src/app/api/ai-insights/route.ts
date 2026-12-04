@@ -233,7 +233,7 @@ export async function GET(request: Request) {
           ? `+${trend.percentage}%`
           : `-${trend.percentage}%`;
 
-      const prompt = weeklyProductivityPrompt({
+      const { system, data } = weeklyProductivityPrompt({
         activeDays: metrics.streak.activeDays,
         currentStreak: metrics.streak.current,
         totalCommits,
@@ -244,8 +244,16 @@ export async function GET(request: Request) {
         trendLabel,
       });
 
+      // Instructions and untrusted metrics are sent as separate roles so a
+      // crafted repository name cannot be read as an instruction.
       const groqRes = await groqChatCompletion(
-        { max_tokens: 300, messages: [{ role: "user", content: prompt }] },
+        {
+          max_tokens: 300,
+          messages: [
+            { role: "system", content: system },
+            { role: "user", content: data },
+          ],
+        },
         { signal: AbortSignal.timeout(15_000) }
       );
 

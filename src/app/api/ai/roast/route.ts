@@ -1,6 +1,10 @@
 import { readBoundedText, RequestBodyTooLargeError } from "@/lib/request-body";
 import { getServerSession } from "@/lib/server-session";
 import { checkAiQuota } from "@/lib/ai-quota";
+import {
+  sanitizePromptValue,
+  UNTRUSTED_DATA_NOTICE,
+} from "@/lib/ai-input-safety";
 import { NextResponse } from 'next/server';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 
@@ -36,8 +40,6 @@ export async function POST(req: Request) {
       );
     }
 
-    const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
-
     let systemInstruction = '';
     if (mode === 'roast') {
       systemInstruction = `You are a hilariously brutal, sarcastic senior developer reviewing a junior's code stats. Roast their coding habits, commit streaks, or languages used based on the provided stats. Keep it strictly safe for work (SFW), funny, and under 3 sentences. No cursing.`;
@@ -47,17 +49,28 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Invalid mode.' }, { status: 400 });
     }
 
-    const prompt = `
-      ${systemInstruction}
-      
-      User Stats:
-      - Commits this week: ${stats.commits || 0}
-      - Top Languages: ${stats.languages?.join(', ') || 'None'}
-      - Merged PRs: ${stats.mergedPRs || 0}
-      - Failed Goals: ${stats.failedGoals || 0}
-      
-      Give me the ${mode}!
-    `;
+    // Role instruction lives in systemInstruction; user-controlled stats are
+    // passed as a separate JSON data block so a crafted language name cannot be
+    // read as an instruction.
+    const model = genAI.getGenerativeModel({
+      model: 'gemini-2.5-flash',
+      systemInstruction: `${systemInstruction}\n\n${UNTRUSTED_DATA_NOTICE}`,
+    });
+
+    const statsData = JSON.stringify(
+      {
+        commitsThisWeek: stats.commits || 0,
+        topLanguages: Array.isArray(stats.languages)
+          ? stats.languages.map((l: string) => sanitizePromptValue(l, 80))
+          : [],
+        mergedPRs: stats.mergedPRs || 0,
+        failedGoals: stats.failedGoals || 0,
+      },
+      null,
+      2
+    );
+
+    const prompt = `Developer stats (JSON data):\n${statsData}\n\nGive me the ${mode}!`;
 
     const result = await model.generateContent(prompt, { timeout: 15_000 });
     const responseText = result.response.text();
