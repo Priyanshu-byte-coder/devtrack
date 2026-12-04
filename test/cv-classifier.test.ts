@@ -101,6 +101,13 @@ const makeClassification = (
 /* ------------------------------------------------------------------ */
 
 describe("detectTechnologies", () => {
+  it("keeps data science libraries separate from programming languages", () => {
+    const repo = makeRepo({ languages: ["Python"], topics: ["pandas", "numpy", "opencv"] });
+    const stack = detectTechnologies([repo]);
+    expect(stack.languages.map((item) => item.name)).toEqual(["Python"]);
+    expect(stack.frameworks.map((item) => item.name).sort()).toEqual(["NumPy", "OpenCV", "Pandas"]);
+  });
+
   it("returns empty buckets for no repositories", () => {
     const result = detectTechnologies([]);
     expect(result).toEqual(emptyTechStack);
