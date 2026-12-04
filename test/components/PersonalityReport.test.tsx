@@ -10,15 +10,12 @@ import type { PersonalityReport as PersonalityReportData } from "../../src/lib/p
 vi.mock("next-auth/react", () => ({
   useSession: () => ({ data: null }),
 }));
-vi.mock("sonner", () => ({
-  toast: { success: vi.fn(), error: vi.fn() },
-}));
 // The card (PNG export) and radar (chart) are not under test here.
 vi.mock("../../src/components/PersonalityCard", () => ({
-  default: () => <div data-testid="personality-card" />,
+  default: () => null,
 }));
 vi.mock("../../src/components/PersonalityRadar", () => ({
-  default: () => <div data-testid="personality-radar" />,
+  default: () => null,
 }));
 
 const NOTICE = "This report was written from a template, not by AI.";
