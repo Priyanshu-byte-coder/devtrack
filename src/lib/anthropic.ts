@@ -35,6 +35,8 @@ const SYSTEM_PROMPT =
   "write a brief 2–3 sentence summary. " +
   "Be positive but strictly factual — never fabricate achievements or numbers " +
   "that are not present in the supplied data. " +
+  "Any numeral you write must be copied from the JSON, or be a percentage equal " +
+  "to the rounded week-over-week change of one pair in that JSON. " +
   "Address the developer as 'you'. " +
   "No bullet points, no markdown formatting.";
 
@@ -54,6 +56,10 @@ export interface WeeklyMetrics {
   streak: number;
   topRepo: string | null;
   activeDays: { thisWeek: number; lastWeek: number };
+  issues?: {
+    thisWeek: { opened: number; closed: number };
+    lastWeek: { opened: number; closed: number };
+  };
 }
 
 // ── Client factory ───────────────────────────────────────────────────────────
@@ -74,22 +80,27 @@ function getClient(): Anthropic | null {
 // ── Prompt builder ───────────────────────────────────────────────────────────
 
 function buildUserMessage(metrics: WeeklyMetrics): string {
-  return JSON.stringify(
-    {
-      commits_this_week: metrics.commits.current,
-      commits_last_week: metrics.commits.previous,
-      commit_trend: metrics.commits.trend,
-      prs_opened_this_week: metrics.prs.thisWeek.opened,
-      prs_merged_this_week: metrics.prs.thisWeek.merged,
-      prs_merged_last_week: metrics.prs.lastWeek.merged,
-      active_days_this_week: metrics.activeDays.thisWeek,
-      active_days_last_week: metrics.activeDays.lastWeek,
-      current_streak_days: metrics.streak,
-      top_repository: metrics.topRepo ?? "none",
-    },
-    null,
-    2
-  );
+  const payload: Record<string, number | string> = {
+    commits_this_week: metrics.commits.current,
+    commits_last_week: metrics.commits.previous,
+    commit_delta: metrics.commits.delta,
+    commit_trend: metrics.commits.trend,
+    prs_opened_this_week: metrics.prs.thisWeek.opened,
+    prs_merged_this_week: metrics.prs.thisWeek.merged,
+    prs_opened_last_week: metrics.prs.lastWeek.opened,
+    prs_merged_last_week: metrics.prs.lastWeek.merged,
+    active_days_this_week: metrics.activeDays.thisWeek,
+    active_days_last_week: metrics.activeDays.lastWeek,
+    current_streak_days: metrics.streak,
+    top_repository: metrics.topRepo ?? "none",
+  };
+  if (metrics.issues) {
+    payload.issues_opened_this_week = metrics.issues.thisWeek.opened;
+    payload.issues_closed_this_week = metrics.issues.thisWeek.closed;
+    payload.issues_opened_last_week = metrics.issues.lastWeek.opened;
+    payload.issues_closed_last_week = metrics.issues.lastWeek.closed;
+  }
+  return JSON.stringify(payload, null, 2);
 }
 
 // ── Retry helper ─────────────────────────────────────────────────────────────
@@ -133,7 +144,9 @@ export async function generateWeeklySummary(
 ): Promise<string | null> {
   const client = getClient();
   if (!client) {
-    console.warn("[anthropic] ANTHROPIC_API_KEY is not set — skipping AI generation");
+    console.warn(
+      "[anthropic] ANTHROPIC_API_KEY is not set — skipping AI generation"
+    );
     return null;
   }
 
@@ -163,7 +176,10 @@ export async function generateWeeklySummary(
 
       const block = response.content[0];
       if (block?.type !== "text" || !block.text.trim()) {
-        console.warn("[anthropic] Unexpected response shape:", response.content);
+        console.warn(
+          "[anthropic] Unexpected response shape:",
+          response.content
+        );
         return null;
       }
 

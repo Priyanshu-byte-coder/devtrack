@@ -169,13 +169,9 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
     fetch("/api/ai/weekly-summary", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        commits: summary.commits,
-        prs: summary.prs,
-        streak: summary.streak,
-        topRepo: summary.topRepo,
-        activeDays: summary.activeDays,
-      }),
+      body: JSON.stringify(
+        selectedAccount ? { accountId: selectedAccount } : {}
+      ),
     })
       .then(async (r) => {
         const body = await r.json();
@@ -216,7 +212,7 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
           error: "Could not reach the summary service. Please try again.",
         }));
       });
-  }, [summary, ai.loading]);
+  }, [summary, ai.loading, selectedAccount]);
 
   const handleCopy = useCallback(async () => {
     if (!ai.text) return;

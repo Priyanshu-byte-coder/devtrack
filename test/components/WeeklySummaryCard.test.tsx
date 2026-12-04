@@ -230,10 +230,7 @@ describe("WeeklySummaryCard", () => {
     );
     expect(postCall).toBeDefined();
     const payload = JSON.parse(postCall![1].body as string);
-    expect(payload.commits.current).toBe(14);
-    expect(payload.prs.thisWeek.merged).toBe(5);
-    expect(payload.streak).toBe(5);
-    expect(payload.topRepo).toBe("owner/cool-repo");
+    expect(payload).toEqual({});
 
     resolveAiPromise!(
       new Response(

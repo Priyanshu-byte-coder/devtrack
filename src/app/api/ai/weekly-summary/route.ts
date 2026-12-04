@@ -2,149 +2,116 @@
  * POST /api/ai/weekly-summary
  *
  * Generates a personalised 2–3 sentence weekly coding summary using the
- * Anthropic API.  The caller supplies aggregated weekly metrics in the
- * request body; this route validates them, enforces a per-user rate limit
- * of one generation per 24-hour window, calls the AI service, and returns
- * the summary text.
+ * Anthropic API. Metrics come from the authenticated weekly-summary
+ * computation, not from the request body. The body may only name which
+ * linked account to summarise. The route enforces one generation per user
+ * per 24 hours, drops model text that cites numbers the metrics do not
+ * contain, and returns the summary.
  *
  * Security
  * --------
  * - Session required — unauthenticated requests are rejected with 401.
  * - ANTHROPIC_API_KEY is read only on the server; it never appears in any
  *   response or client-accessible bundle.
- * - Metrics are validated server-side before the prompt is built.
- * - String fields (topRepo) are truncated to prevent over-long inputs.
+ * - Client-supplied counts and repository names are ignored.
+ * - The request body is capped before it is parsed.
  * - Rate limit is enforced server-side via users.last_ai_summary_at.
  *
  * Rate limit
  * ----------
  * Maximum one generated summary per user per 24-hour rolling window.
- * The timestamp of the last generation is stored in users.last_ai_summary_at
- * and updated atomically after a successful generation.  A 429 response
- * includes a Retry-After header (seconds until the window resets) and a
- * human-readable rateLimitReset field in the body.
+ * The timestamp is written only after a grounded summary is produced.
+ * A failed model call or an ungrounded reply does not consume the window.
+ * A 429 response includes a Retry-After header (seconds until the window
+ * resets) and a rateLimitReset field in the body.
  */
 
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
-import { generateWeeklySummary, type WeeklyMetrics } from "@/lib/anthropic";
+import { generateWeeklySummary } from "@/lib/anthropic";
+import { GET as getWeeklyMetrics } from "@/app/api/metrics/weekly-summary/route";
+import { readBoundedText, RequestBodyTooLargeError } from "@/lib/request-body";
+import {
+  parseWeeklyAccountId,
+  weeklyMetricsFromSummary,
+} from "@/lib/weekly-ai-metrics";
+import { unsupportedQuantities } from "@/lib/weekly-ai-grounding";
 
 export const dynamic = "force-dynamic";
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
 const RATE_LIMIT_MS = 24 * 60 * 60 * 1000; // 24 hours in milliseconds
-const MAX_REPO_NAME_LENGTH = 200; // guard against oversized string inputs
+const MAX_BODY_BYTES = 2_048;
 
-// ── Input validation ─────────────────────────────────────────────────────────
-
-function isNonNegativeInt(v: unknown): v is number {
-  return typeof v === "number" && Number.isInteger(v) && v >= 0;
+function metricsRequest(
+  request: Request,
+  accountId: string | null
+): NextRequest {
+  const url = new URL("/api/metrics/weekly-summary", request.url);
+  if (accountId) url.searchParams.set("accountId", accountId);
+  return new NextRequest(url, { headers: request.headers });
 }
 
-interface ValidationResult {
-  valid: true;
-  metrics: WeeklyMetrics;
-}
-interface ValidationError {
-  valid: false;
-  message: string;
-}
-
-function validateBody(body: unknown): ValidationResult | ValidationError {
-  if (!body || typeof body !== "object") {
-    return { valid: false, message: "Request body must be a JSON object" };
+async function readAccountSelection(
+  req: Request
+): Promise<
+  { ok: true; accountId: string | null } | { ok: false; response: NextResponse }
+> {
+  let raw: string;
+  try {
+    raw = await readBoundedText(req, MAX_BODY_BYTES);
+  } catch (error) {
+    const tooLarge = error instanceof RequestBodyTooLargeError;
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { error: tooLarge ? "Request too large" : "Invalid body" },
+        { status: tooLarge ? 413 : 400 }
+      ),
+    };
   }
 
-  const b = body as Record<string, unknown>;
+  if (raw.trim() === "") return { ok: true, accountId: null };
 
-  // commits
-  const commits = b.commits as Record<string, unknown> | undefined;
-  if (!commits || typeof commits !== "object") {
-    return { valid: false, message: "Missing or invalid field: commits" };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { error: "Request body must be valid JSON" },
+        { status: 400 }
+      ),
+    };
   }
-  if (
-    !isNonNegativeInt(commits.current) ||
-    !isNonNegativeInt(commits.previous) ||
-    typeof commits.delta !== "number" ||
-    !Number.isInteger(commits.delta) ||
-    !["up", "down", "same"].includes(commits.trend as string)
-  ) {
-    return { valid: false, message: "Invalid commits fields" };
-  }
-
-  // prs
-  const prs = b.prs as Record<string, unknown> | undefined;
-  if (!prs || typeof prs !== "object") {
-    return { valid: false, message: "Missing or invalid field: prs" };
-  }
-  const thisWeek = prs.thisWeek as Record<string, unknown> | undefined;
-  const lastWeek = prs.lastWeek as Record<string, unknown> | undefined;
-  if (
-    !thisWeek ||
-    !lastWeek ||
-    !isNonNegativeInt(thisWeek.opened) ||
-    !isNonNegativeInt(thisWeek.merged) ||
-    !isNonNegativeInt(lastWeek.opened) ||
-    !isNonNegativeInt(lastWeek.merged)
-  ) {
-    return { valid: false, message: "Invalid prs fields" };
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { error: "Request body must be a JSON object" },
+        { status: 400 }
+      ),
+    };
   }
 
-  // streak
-  if (!isNonNegativeInt(b.streak)) {
-    return { valid: false, message: "Missing or invalid field: streak" };
+  const accountId = parseWeeklyAccountId(
+    (parsed as Record<string, unknown>).accountId
+  );
+  if (accountId === "invalid") {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { error: "Invalid accountId" },
+        { status: 400 }
+      ),
+    };
   }
-
-  // activeDays
-  const activeDays = b.activeDays as Record<string, unknown> | undefined;
-  if (
-    !activeDays ||
-    !isNonNegativeInt(activeDays.thisWeek) ||
-    !isNonNegativeInt(activeDays.lastWeek)
-  ) {
-    return { valid: false, message: "Invalid activeDays fields" };
-  }
-
-  // topRepo (nullable string)
-  const topRepo = b.topRepo;
-  if (topRepo !== null && typeof topRepo !== "string") {
-    return { valid: false, message: "Invalid topRepo: must be a string or null" };
-  }
-
-  return {
-    valid: true,
-    metrics: {
-      commits: {
-        current: commits.current as number,
-        previous: commits.previous as number,
-        delta: commits.delta as number,
-        trend: commits.trend as "up" | "down" | "same",
-      },
-      prs: {
-        thisWeek: {
-          opened: thisWeek.opened as number,
-          merged: thisWeek.merged as number,
-        },
-        lastWeek: {
-          opened: lastWeek.opened as number,
-          merged: lastWeek.merged as number,
-        },
-      },
-      streak: b.streak as number,
-      topRepo:
-        typeof topRepo === "string"
-          ? topRepo.slice(0, MAX_REPO_NAME_LENGTH)
-          : null,
-      activeDays: {
-        thisWeek: activeDays.thisWeek as number,
-        lastWeek: activeDays.lastWeek as number,
-      },
-    },
-  };
+  return { ok: true, accountId };
 }
 
 // ── Route handler ────────────────────────────────────────────────────────────
@@ -196,26 +163,55 @@ export async function POST(req: Request): Promise<NextResponse> {
     }
   }
 
-  // 4. Parse and validate request body
-  let rawBody: unknown;
-  try {
-    rawBody = await req.json();
-  } catch {
+  // 4. Optional account selection. Counts in the body are not trusted.
+  const selection = await readAccountSelection(req);
+  if (!selection.ok) return selection.response;
+
+  // 5. Load the same weekly metrics the dashboard charts use.
+  const metricsResponse = await getWeeklyMetrics(
+    metricsRequest(req, selection.accountId)
+  );
+  if (!metricsResponse.ok) {
+    const status = metricsResponse.status === 404 ? 404 : 503;
     return NextResponse.json(
-      { error: "Request body must be valid JSON" },
-      { status: 400 }
+      {
+        error:
+          status === 404
+            ? "Account not found"
+            : "Weekly metrics are temporarily unavailable",
+      },
+      { status }
     );
   }
 
-  const validation = validateBody(rawBody);
-  if (!validation.valid) {
-    return NextResponse.json({ error: validation.message }, { status: 400 });
+  let metricsPayload: unknown;
+  try {
+    metricsPayload = await metricsResponse.json();
+  } catch {
+    return NextResponse.json(
+      { error: "Weekly metrics are temporarily unavailable" },
+      { status: 503 }
+    );
+  }
+  const metrics = weeklyMetricsFromSummary(metricsPayload);
+  if (!metrics) {
+    return NextResponse.json(
+      { error: "Weekly metrics are temporarily unavailable" },
+      { status: 503 }
+    );
   }
 
-  // 5. Generate AI summary
-  const summary = await generateWeeklySummary(validation.metrics);
+  // 6. Generate AI summary from the server metrics only.
+  const summary = await generateWeeklySummary(metrics);
+  const ungrounded = summary ? unsupportedQuantities(summary, metrics) : [];
 
-  if (!summary) {
+  if (!summary || ungrounded.length > 0) {
+    if (ungrounded.length > 0) {
+      console.warn(
+        "[ai/weekly-summary] Dropped summary with unsupported quantities:",
+        ungrounded.join(", ")
+      );
+    }
     // Anthropic unavailable — return a clear, non-blocking error so the UI
     // can show a helpful message without crashing.
     return NextResponse.json(

@@ -174,6 +174,8 @@ describe("generateWeeklySummary — src/lib/anthropic.ts", () => {
 
     expect(payload.commits_this_week).toBe(12);
     expect(payload.commits_last_week).toBe(8);
+    expect(payload.commit_delta).toBe(4);
+    expect(payload.prs_opened_last_week).toBe(2);
     expect(payload.prs_merged_this_week).toBe(2);
     expect(payload.current_streak_days).toBe(7);
     expect(payload.top_repository).toBe("owner/devtrack");
