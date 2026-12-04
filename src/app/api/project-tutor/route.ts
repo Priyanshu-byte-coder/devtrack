@@ -9,6 +9,11 @@ import {
   getUpstashConfig,
 } from "@/lib/upstash-rest";
 import { createMemoryFixedWindowRateLimiter } from "@/lib/rate-limit";
+import {
+  normalizeChatHistory,
+  parseChatQuestion,
+  type ChatHistoryMessage,
+} from "@/lib/project-tutor-history";
 
 const TUTOR_LIMIT = 20;
 const TUTOR_WINDOW_SECONDS = 60 * 60; // 1 hour
@@ -19,12 +24,17 @@ const memoryLimiter = createMemoryFixedWindowRateLimiter({
   maxEntries: 10_000,
 });
 
-async function callGroq(prompt: string): Promise<string> {
+type TutorMessage = {
+  role: "system" | "user" | "assistant";
+  content: string;
+};
+
+async function callGroq(messages: TutorMessage[]): Promise<string> {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) return "AI insights unavailable — GROQ_API_KEY not configured.";
 
   const res = await groqChatCompletion({
-    messages: [{ role: "user", content: prompt }],
+    messages,
     max_tokens: 1024,
     temperature: 0.7,
   });
@@ -99,7 +109,7 @@ export async function POST(req: NextRequest) {
     );
 
   try {
-    const { repoUrl, action, question } = await req.json();
+    const { repoUrl, action, question, history } = await req.json();
 
     if (!repoUrl)
       return NextResponse.json({ error: "repo URL required" }, { status: 400 });
@@ -123,6 +133,27 @@ export async function POST(req: NextRequest) {
         { error: "Invalid GitHub URL" },
         { status: 400 }
       );
+
+    // Chat input is untrusted: validate it before any GitHub or Groq work.
+    let chatQuestion = "";
+    let chatHistory: ChatHistoryMessage[] = [];
+    if (action === "chat") {
+      const parsedQuestion = parseChatQuestion(question);
+      if (!parsedQuestion)
+        return NextResponse.json(
+          { error: "Invalid question" },
+          { status: 400 }
+        );
+      const parsedHistory = normalizeChatHistory(history);
+      if (!parsedHistory.ok)
+        return NextResponse.json(
+          { error: parsedHistory.error },
+          { status: 400 }
+        );
+      chatQuestion = parsedQuestion;
+      chatHistory = parsedHistory.history;
+    }
+
     const { repoData, readmeContent, languages } = await fetchRepoData(
       owner,
       repo
@@ -157,7 +188,7 @@ ${context}
 
 Format your response with clear headings using markdown.`;
 
-      const analysis = await callGroq(prompt);
+      const analysis = await callGroq([{ role: "user", content: prompt }]);
       return NextResponse.json({
         analysis,
         techStack,
@@ -187,7 +218,7 @@ Format as JSON:
 
 Return ONLY the JSON, no other text.`;
 
-      const raw = await callGroq(prompt);
+      const raw = await callGroq([{ role: "user", content: prompt }]);
       try {
         const clean = raw.replace(/```json|```/g, "").trim();
         const questions = JSON.parse(clean);
@@ -216,16 +247,20 @@ Return ONLY the JSON, no other text.`;
     }
 
     if (action === "chat") {
-      const prompt = `You are an AI tutor helping a student prepare for technical interviews about their project.
+      // The question and history are untrusted, so they never go in the
+      // system message.
+      const system = `You are an AI tutor helping a student prepare for technical interviews about their project.
 
 Project context:
 ${context}
 
-Student question: ${question}
-
 Give a clear, concise answer focused on interview preparation. Keep it under 200 words.`;
 
-      const answer = await callGroq(prompt);
+      const answer = await callGroq([
+        { role: "system", content: system },
+        ...chatHistory,
+        { role: "user", content: chatQuestion },
+      ]);
       return NextResponse.json({ answer });
     }
 
