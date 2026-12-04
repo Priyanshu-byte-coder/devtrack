@@ -118,11 +118,28 @@ const TOOL_NAMES = new Set([
 /* ------------------------------------------------------------------ */
 /*  Helpers                                                            */
 /* ------------------------------------------------------------------ */
+// Fix Namandip Raj 
+const KEYWORD_REGEX_CACHE = new Map<string, RegExp>();
 
-/** Case-insensitive check whether `text` contains `keyword`. */
-function containsKeyword(text: string, keyword: string): boolean {
-  return text.toLowerCase().includes(keyword.toLowerCase());
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
+
+/** Case-insensitive whole-token check whether `text` contains `keyword`. */
+function containsKeyword(text: string, keyword: string): boolean {
+  const key = keyword.toLowerCase();
+  let pattern = KEYWORD_REGEX_CACHE.get(key);
+  if (!pattern) {
+    // Include `+` and `#` in token boundaries so `C` does not match `C++` or `C#`.
+    pattern = new RegExp(
+      `(?:^|[^a-z0-9_+#])${escapeRegExp(key)}(?:$|[^a-z0-9_+#])`,
+      "i"
+    );
+    KEYWORD_REGEX_CACHE.set(key, pattern);
+  }
+  return pattern.test(text);
+}
+//NDR
 
 /** Deduplicate tech items by name, summing occurrences and keeping the
  *  highest confidence and earliest source priority. */
