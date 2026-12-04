@@ -142,6 +142,11 @@ export const GUIDES: Guide[] = [
             <A href="/compare">head-to-head comparison</A>, or the{" "}
             <A href="/top">top developers by language and country</A>.
           </li>
+          <li>
+            <strong>To look back on your year</strong>: DevTrack&apos;s{" "}
+            <A href="/wrapped">GitHub Wrapped</A>, a recap of your commits,
+            longest streak, top languages and busiest month.
+          </li>
         </ul>
         <p>
           You can try DevTrack without signing up: every GitHub user has a page
@@ -403,7 +408,8 @@ export const GUIDES: Guide[] = [
           <A href="/claim">DevTrack profile</A>, add a{" "}
           <A href="/guides/github-stats-readme">streak badge to your README</A>,
           and compare it with others on the{" "}
-          <A href="/leaderboard">leaderboard</A>.
+          <A href="/leaderboard">leaderboard</A>. Your longest streak of the
+          year is also in your <A href="/wrapped">GitHub Wrapped</A> recap.
         </p>
       </>
     ),
@@ -1216,7 +1222,7 @@ Could you please assign this issue to me?`}
         <p>
           Picking and solving well-scoped open-source issues is the fastest way
           to establish your public presence on the{" "}
-          <A href="/guides/devtrack-score">DevTrack global leaderboard</A>:
+          <A href="/leaderboard">DevTrack global leaderboard</A>:
         </p>
         <ul>
           <li>
