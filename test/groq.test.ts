@@ -56,4 +56,26 @@ describe("groqChatCompletion", () => {
     await groqChatCompletion({ messages: [{ role: "user", content: "x" }] });
     expect(modelOf(fetchMock.mock.calls[0])).toBe("custom-model");
   });
+
+  it("attaches a default AbortSignal timeout when none is provided", async () => {
+    fetchMock.mockResolvedValue(ok());
+    const { groqChatCompletion } = await import("@/lib/groq");
+
+    await groqChatCompletion({ messages: [{ role: "user", content: "x" }] });
+    const init = fetchMock.mock.calls[0][1] as RequestInit;
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("preserves a caller-supplied AbortSignal", async () => {
+    fetchMock.mockResolvedValue(ok());
+    const { groqChatCompletion } = await import("@/lib/groq");
+    const controller = new AbortController();
+
+    await groqChatCompletion(
+      { messages: [{ role: "user", content: "x" }] },
+      { signal: controller.signal }
+    );
+    const init = fetchMock.mock.calls[0][1] as RequestInit;
+    expect(init.signal).toBe(controller.signal);
+  });
 });

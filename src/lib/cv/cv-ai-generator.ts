@@ -174,17 +174,28 @@ function validateBulletPoints(
   const knownRepos = buildKnownRepoSet(classification);
 
   return bullets
-    .filter((b) => typeof b.text === "string" && b.text.length > 0)
-    .map((b) => ({
-      text: b.text.trim(),
-      repository: knownRepos.has((b.repository ?? "").toLowerCase())
-        ? b.repository
-        : (classification.repositoryAnalyses[0]?.name ?? "unknown"),
-      confidence: Math.max(0, Math.min(100, Number(b.confidence) || 50)),
-      technologies: (b.technologies ?? []).filter((t) =>
-        knownTech.has(t.toLowerCase())
-      ),
-    }));
+    .filter(
+      (b): b is ResumeBulletPoint =>
+        Boolean(b) &&
+        typeof b === "object" &&
+        typeof b.text === "string" &&
+        b.text.trim().length > 0
+    )
+    .map((b) => {
+      const repoName = typeof b.repository === "string" ? b.repository : "";
+      const techs = Array.isArray(b.technologies) ? b.technologies : [];
+      return {
+        text: b.text.trim(),
+        repository: knownRepos.has(repoName.toLowerCase())
+          ? repoName
+          : (classification.repositoryAnalyses[0]?.name ?? "unknown"),
+        confidence: Math.max(0, Math.min(100, Number(b.confidence) || 50)),
+        technologies: techs.filter(
+          (t): t is string =>
+            typeof t === "string" && knownTech.has(t.toLowerCase())
+        ),
+      };
+    });
 }
 
 /**
@@ -203,29 +214,42 @@ function validateProjectDescriptions(
   }
 
   return projects
-    .filter((p) => {
-      const key = (p.name ?? "").toLowerCase();
+    .filter((p): p is ProjectDescription => {
+      if (!p || typeof p !== "object") return false;
+      const nameKey = typeof p.name === "string" ? p.name.toLowerCase() : "";
+      const ownerKey =
+        typeof p.nameWithOwner === "string"
+          ? p.nameWithOwner.toLowerCase()
+          : "";
       return (
-        repoMap.has(key) || repoMap.has((p.nameWithOwner ?? "").toLowerCase())
+        (nameKey !== "" && repoMap.has(nameKey)) ||
+        (ownerKey !== "" && repoMap.has(ownerKey))
       );
     })
     .map((p) => {
-      const match =
-        repoMap.get(p.name.toLowerCase()) ??
-        repoMap.get((p.nameWithOwner ?? "").toLowerCase())!;
+      const nameKey = typeof p.name === "string" ? p.name.toLowerCase() : "";
+      const ownerKey =
+        typeof p.nameWithOwner === "string"
+          ? p.nameWithOwner.toLowerCase()
+          : "";
+      const match = repoMap.get(nameKey) ?? repoMap.get(ownerKey)!;
+      const techs = Array.isArray(p.technologies) ? p.technologies : [];
       return {
         name: match.name,
         nameWithOwner: match.nameWithOwner,
         url: match.url,
         description:
-          typeof p.description === "string" && p.description.length > 0
+          typeof p.description === "string" && p.description.trim().length > 0
             ? p.description.trim()
             : (match.description ?? ""),
         highlights: Array.isArray(p.highlights)
-          ? p.highlights.filter((h) => typeof h === "string" && h.length > 0)
+          ? p.highlights.filter(
+              (h): h is string => typeof h === "string" && h.trim().length > 0
+            )
           : [],
-        technologies: (p.technologies ?? []).filter((t) =>
-          knownTech.has(t.toLowerCase())
+        technologies: techs.filter(
+          (t): t is string =>
+            typeof t === "string" && knownTech.has(t.toLowerCase())
         ),
       };
     });
@@ -476,9 +500,20 @@ async function generateSkillSummary(
   // Filter each category's skills to only include known technologies
   const knownTech = buildKnownTechSet(classification);
   const validatedSkills: SkillCategory[] = parsed.skills
+    .filter(
+      (cat): cat is SkillCategory =>
+        Boolean(cat) &&
+        typeof cat === "object" &&
+        typeof cat.category === "string" &&
+        cat.category.trim().length > 0 &&
+        Array.isArray(cat.skills)
+    )
     .map((cat) => ({
-      category: cat.category,
-      skills: (cat.skills ?? []).filter((s) => knownTech.has(s.toLowerCase())),
+      category: cat.category.trim(),
+      skills: cat.skills.filter(
+        (s): s is string =>
+          typeof s === "string" && knownTech.has(s.toLowerCase())
+      ),
     }))
     .filter((cat) => cat.skills.length > 0);
 

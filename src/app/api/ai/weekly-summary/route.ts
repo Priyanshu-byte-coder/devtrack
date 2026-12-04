@@ -112,7 +112,10 @@ function validateBody(body: unknown): ValidationResult | ValidationError {
   // topRepo (nullable string)
   const topRepo = b.topRepo;
   if (topRepo !== null && typeof topRepo !== "string") {
-    return { valid: false, message: "Invalid topRepo: must be a string or null" };
+    return {
+      valid: false,
+      message: "Invalid topRepo: must be a string or null",
+    };
   }
 
   return {
@@ -147,6 +150,24 @@ function validateBody(body: unknown): ValidationResult | ValidationError {
   };
 }
 
+function rateLimitResponse(lastAtMs: number): NextResponse {
+  const resetAt = new Date(lastAtMs + RATE_LIMIT_MS);
+  const retryAfterSeconds = Math.max(
+    1,
+    Math.ceil((lastAtMs + RATE_LIMIT_MS - Date.now()) / 1000)
+  );
+  return NextResponse.json(
+    {
+      error: "Rate limit exceeded: one AI summary per 24 hours",
+      rateLimitReset: resetAt.toISOString(),
+    },
+    {
+      status: 429,
+      headers: { "Retry-After": String(retryAfterSeconds) },
+    }
+  );
+}
+
 // ── Route handler ────────────────────────────────────────────────────────────
 
 export async function POST(req: Request): Promise<NextResponse> {
@@ -162,7 +183,7 @@ export async function POST(req: Request): Promise<NextResponse> {
     return NextResponse.json({ error: "User not found" }, { status: 404 });
   }
 
-  // 3. Rate limit check — read last_ai_summary_at from users table
+  // 3. Fast pre-check on last_ai_summary_at before parsing/claiming
   const { data: userRow, error: userError } = await supabaseAdmin
     .from("users")
     .select("last_ai_summary_at")
@@ -177,26 +198,15 @@ export async function POST(req: Request): Promise<NextResponse> {
     );
   }
 
-  if (userRow?.last_ai_summary_at) {
-    const lastAt = new Date(userRow.last_ai_summary_at).getTime();
-    const elapsed = Date.now() - lastAt;
-    if (elapsed < RATE_LIMIT_MS) {
-      const resetAt = new Date(lastAt + RATE_LIMIT_MS);
-      const retryAfterSeconds = Math.ceil((RATE_LIMIT_MS - elapsed) / 1000);
-      return NextResponse.json(
-        {
-          error: "Rate limit exceeded: one AI summary per 24 hours",
-          rateLimitReset: resetAt.toISOString(),
-        },
-        {
-          status: 429,
-          headers: { "Retry-After": String(retryAfterSeconds) },
-        }
-      );
+  const previousTimestamp = userRow?.last_ai_summary_at ?? null;
+  if (previousTimestamp) {
+    const lastAt = new Date(previousTimestamp).getTime();
+    if (Date.now() - lastAt < RATE_LIMIT_MS) {
+      return rateLimitResponse(lastAt);
     }
   }
 
-  // 4. Parse and validate request body
+  // 4. Parse and validate request body before claiming the 24h slot
   let rawBody: unknown;
   try {
     rawBody = await req.json();
@@ -212,34 +222,58 @@ export async function POST(req: Request): Promise<NextResponse> {
     return NextResponse.json({ error: validation.message }, { status: 400 });
   }
 
-  // 5. Generate AI summary
+  // 5. Atomically claim the 24h generation slot to prevent concurrent TOCTOU races
+  const nowMs = Date.now();
+  const now = new Date(nowMs).toISOString();
+  const cutoff = new Date(nowMs - RATE_LIMIT_MS).toISOString();
+
+  const { data: claimed, error: claimError } = await supabaseAdmin
+    .from("users")
+    .update({ last_ai_summary_at: now })
+    .eq("id", user.id)
+    .or(`last_ai_summary_at.is.null,last_ai_summary_at.lt.${cutoff}`)
+    .select("id")
+    .maybeSingle();
+
+  if (claimError) {
+    // Non-fatal fallback: log and proceed so a transient DB write glitch doesn't
+    // block generation, matching the previous non-fatal persistence contract.
+    console.error(
+      "[ai/weekly-summary] Failed to claim last_ai_summary_at:",
+      claimError
+    );
+  } else if (!claimed) {
+    // Another concurrent request claimed the slot between step 3 and step 5.
+    return rateLimitResponse(nowMs);
+  }
+
+  // 6. Generate AI summary
   const summary = await generateWeeklySummary(validation.metrics);
 
   if (!summary) {
-    // Anthropic unavailable — return a clear, non-blocking error so the UI
-    // can show a helpful message without crashing.
+    // Roll back the claimed slot so transient AI outages don't burn 24h quota.
+    if (claimed) {
+      const { error: rollbackError } = await supabaseAdmin
+        .from("users")
+        .update({ last_ai_summary_at: previousTimestamp })
+        .eq("id", user.id)
+        .eq("last_ai_summary_at", now);
+
+      if (rollbackError) {
+        console.error(
+          "[ai/weekly-summary] Failed to roll back last_ai_summary_at:",
+          rollbackError
+        );
+      }
+    }
+
     return NextResponse.json(
       { error: "AI summary service is temporarily unavailable" },
       { status: 503 }
     );
   }
 
-  // 6. Persist rate-limit timestamp (fire-and-forget; non-fatal on failure)
-  const now = new Date().toISOString();
-  const { error: updateError } = await supabaseAdmin
-    .from("users")
-    .update({ last_ai_summary_at: now })
-    .eq("id", user.id);
-
-  if (updateError) {
-    // Not fatal — the summary is returned regardless.
-    console.error(
-      "[ai/weekly-summary] Failed to update last_ai_summary_at:",
-      updateError
-    );
-  }
-
-  const resetAt = new Date(Date.now() + RATE_LIMIT_MS);
+  const resetAt = new Date(nowMs + RATE_LIMIT_MS);
 
   return NextResponse.json({
     summary,

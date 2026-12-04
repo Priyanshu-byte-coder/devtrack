@@ -13,6 +13,8 @@ const CANDIDATE_MODELS = [
   "llama-3.1-8b-instant",
 ];
 
+const DEFAULT_TIMEOUT_MS = 15_000;
+
 let workingModel: string | null = null;
 
 type ChatRequest = {
@@ -42,10 +44,11 @@ export async function groqChatCompletion(
   init: { signal?: AbortSignal } = {}
 ): Promise<Response> {
   let last: Response | null = null;
+  const signal = init.signal ?? AbortSignal.timeout(DEFAULT_TIMEOUT_MS);
   for (const model of candidates()) {
     const res = await fetch(GROQ_API_URL, {
       method: "POST",
-      signal: init.signal,
+      signal,
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${process.env.GROQ_API_KEY}`,

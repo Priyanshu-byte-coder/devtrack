@@ -4,6 +4,12 @@ import { NextResponse } from "next/server";
 import { getServerSession, type ServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
+import { checkAiQuota } from "@/lib/ai-quota";
+import {
+  upstashRateLimitFixedWindow,
+  getUpstashConfig,
+} from "@/lib/upstash-rest";
+import { createMemoryFixedWindowRateLimiter } from "@/lib/rate-limit";
 import type {
   ContributionClassification,
   CVGenerateRequest,
@@ -14,14 +20,15 @@ import type {
 
 export const dynamic = "force-dynamic";
 
-/** In-memory rate-limit tracker – 5 requests per hour per user. */
-const generateRateLimit = new Map<
-  string,
-  { count: number; resetTime: number }
->();
-
 const WINDOW_MS = 60 * 60 * 1000; // 1 hour
+const WINDOW_SECONDS = 60 * 60;
 const MAX_REQUESTS = process.env.NODE_ENV === "development" ? 100 : 5;
+
+const memoryLimiter = createMemoryFixedWindowRateLimiter({
+  windowMs: WINDOW_MS,
+  pruneIntervalMs: WINDOW_MS,
+  maxEntries: 10_000,
+});
 
 function isClassification(value: unknown): value is ContributionClassification {
   const v = value as ContributionClassification | null | undefined;
@@ -151,31 +158,47 @@ export async function POST(request: Request) {
       return NextResponse.json(response);
     }
 
-    /* ── 5. Rate limiting (only real generations count) ─────── */
-    const currentTime = Date.now();
+    /* ── 5. Rate limiting & AI quota (only real generations count) */
+    let rateLimitDenied = false;
+    let retryAfterSeconds = WINDOW_SECONDS;
 
-    let existing = generateRateLimit.get(userId);
-    if (!existing || currentTime > existing.resetTime) {
-      existing = { count: 0, resetTime: currentTime + WINDOW_MS };
-      generateRateLimit.set(userId, existing);
+    if (getUpstashConfig()) {
+      const result = await upstashRateLimitFixedWindow({
+        key: `cv-generate:${userId}`,
+        limit: MAX_REQUESTS,
+        windowSeconds: WINDOW_SECONDS,
+      });
+      if (!result.allowed) {
+        rateLimitDenied = true;
+        retryAfterSeconds = result.retryAfter ?? WINDOW_SECONDS;
+      }
+    } else {
+      const result = memoryLimiter.check(`cv-generate:${userId}`, MAX_REQUESTS);
+      if (!result.allowed) {
+        rateLimitDenied = true;
+        retryAfterSeconds = Math.max(
+          result.reset - Math.floor(Date.now() / 1000),
+          1
+        );
+      }
     }
 
-    if (existing.count >= MAX_REQUESTS) {
+    if (rateLimitDenied) {
       return NextResponse.json(
         {
-          error: `You can generate ${MAX_REQUESTS} resumes per hour. Try again in ${Math.ceil((existing.resetTime - currentTime) / 60000)} min.`,
+          error: `You can generate ${MAX_REQUESTS} resumes per hour. Try again in ${Math.ceil(retryAfterSeconds / 60)} min.`,
         },
         {
           status: 429,
           headers: {
-            "Retry-After": String(
-              Math.ceil((existing.resetTime - currentTime) / 1000)
-            ),
+            "Retry-After": String(retryAfterSeconds),
           },
         }
       );
     }
-    existing.count += 1;
+
+    const quota = await checkAiQuota(userId);
+    if (quota) return quota;
 
     /* ── 6. Generate resume content ──────────────────────────── */
     const { generateResumeContent } = await import("@/lib/cv/cv-ai-generator");

@@ -221,44 +221,51 @@ export async function GET(request: Request) {
   const trend = computeTrends(metrics);
 
   let aiSummary: string | null = null;
+  let quotaSkipped = false;
 
   if (type === "weekly_summary" && process.env.GROQ_API_KEY) {
     const quota = await checkAiQuota(session.githubId);
-    if (quota) return quota;
-    try {
-      const topRepoName = metrics.repos[0]?.name ?? "unknown";
-      const totalCommits = metrics.commits.reduce((s, d) => s + d.count, 0);
-      const trendLabel =
-        trend.direction === "up"
-          ? `+${trend.percentage}%`
-          : `-${trend.percentage}%`;
+    if (quota) {
+      quotaSkipped = true;
+    } else {
+      try {
+        const topRepoName = metrics.repos[0]?.name ?? "unknown";
+        const totalCommits = metrics.commits.reduce((s, d) => s + d.count, 0);
+        const trendLabel =
+          trend.direction === "up"
+            ? `+${trend.percentage}%`
+            : `-${trend.percentage}%`;
 
-      const prompt = weeklyProductivityPrompt({
-        activeDays: metrics.streak.activeDays,
-        currentStreak: metrics.streak.current,
-        totalCommits,
-        prsMerged: metrics.prs.merged,
-        prsOpen: metrics.prs.open,
-        avgMergeTimeDays: metrics.prs.avgMergeTimeDays,
-        topRepoName,
-        trendLabel,
-      });
+        const prompt = weeklyProductivityPrompt({
+          activeDays: metrics.streak.activeDays,
+          currentStreak: metrics.streak.current,
+          totalCommits,
+          prsMerged: metrics.prs.merged,
+          prsOpen: metrics.prs.open,
+          avgMergeTimeDays: metrics.prs.avgMergeTimeDays,
+          topRepoName,
+          trendLabel,
+        });
 
-      const groqRes = await groqChatCompletion(
-        { max_tokens: 300, messages: [{ role: "user", content: prompt }] },
-        { signal: AbortSignal.timeout(15_000) }
-      );
+        const groqRes = await groqChatCompletion(
+          { max_tokens: 300, messages: [{ role: "user", content: prompt }] },
+          { signal: AbortSignal.timeout(15_000) }
+        );
 
-      if (groqRes.ok) {
-        const groqData = (await groqRes.json()) as {
-          choices?: Array<{ message?: { content?: string } }>;
-        };
-        aiSummary = groqData.choices?.[0]?.message?.content ?? null;
-      } else {
-        console.error("Groq API error", groqRes.status, await groqRes.text());
+        if (groqRes.ok) {
+          const groqData = (await groqRes.json()) as {
+            choices?: Array<{ message?: { content?: string } }>;
+          };
+          aiSummary = groqData.choices?.[0]?.message?.content ?? null;
+        } else {
+          console.error("Groq API error", groqRes.status, await groqRes.text());
+        }
+      } catch (err) {
+        console.error(
+          "Groq API error — falling back to rule-based summary",
+          err
+        );
       }
-    } catch (err) {
-      console.error("Groq API error — falling back to rule-based summary", err);
     }
   }
 
@@ -269,19 +276,30 @@ export async function GET(request: Request) {
     generatedAt: new Date().toISOString(),
   };
 
-  const now = new Date();
-  const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+  if (!quotaSkipped) {
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
 
-  await supabaseAdmin.from("ai_insights").upsert(
-    {
-      user_id: userId,
-      insight_type: type,
-      content: toDatabaseJson(payload),
-      generated_at: now.toISOString(),
-      expires_at: expiresAt.toISOString(),
-    },
-    { onConflict: "user_id,insight_type" }
-  );
+    const { error: upsertError } = await supabaseAdmin
+      .from("ai_insights")
+      .upsert(
+        {
+          user_id: userId,
+          insight_type: type,
+          content: toDatabaseJson(payload),
+          generated_at: now.toISOString(),
+          expires_at: expiresAt.toISOString(),
+        },
+        { onConflict: "user_id,insight_type" }
+      );
+
+    if (upsertError) {
+      console.warn(
+        "[ai-insights] Failed to cache insights (non-fatal):",
+        upsertError.message
+      );
+    }
+  }
 
   return NextResponse.json({ data: payload, cached: false });
 }

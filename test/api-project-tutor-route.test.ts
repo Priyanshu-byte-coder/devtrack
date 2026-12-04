@@ -57,12 +57,8 @@ function mockSuccessfulGitHubResponses() {
         stargazers_count: 12,
       })
     )
-    .mockResolvedValueOnce(
-      jsonResponse({ content: "IyBEZW1vIFJFQURNRQ==" })
-    )
-    .mockResolvedValueOnce(
-      jsonResponse({ TypeScript: 1000, CSS: 100 })
-    );
+    .mockResolvedValueOnce(jsonResponse({ content: "IyBEZW1vIFJFQURNRQ==" }))
+    .mockResolvedValueOnce(jsonResponse({ TypeScript: 1000, CSS: 100 }));
 }
 
 describe("POST /api/project-tutor", () => {
@@ -92,10 +88,12 @@ describe("POST /api/project-tutor", () => {
   it("returns 401 when there is no session", async () => {
     mocks.getServerSession.mockResolvedValue(null);
 
-    const response = await POST(makeRequest({
-      repoUrl: "https://github.com/acme/demo",
-      action: "analyze",
-    }));
+    const response = await POST(
+      makeRequest({
+        repoUrl: "https://github.com/acme/demo",
+        action: "analyze",
+      })
+    );
 
     expect(response.status).toBe(401);
     expect(await response.json()).toEqual({ error: "Unauthorized" });
@@ -108,10 +106,12 @@ describe("POST /api/project-tutor", () => {
       retryAfter: 42,
     });
 
-    const response = await POST(makeRequest({
-      repoUrl: "https://github.com/acme/demo",
-      action: "analyze",
-    }));
+    const response = await POST(
+      makeRequest({
+        repoUrl: "https://github.com/acme/demo",
+        action: "analyze",
+      })
+    );
 
     expect(response.status).toBe(429);
     expect(response.headers.get("Retry-After")).toBe("42");
@@ -132,10 +132,12 @@ describe("POST /api/project-tutor", () => {
   });
 
   it("returns 400 when the GitHub URL is invalid", async () => {
-    const response = await POST(makeRequest({
-      repoUrl: "https://example.com/acme/demo",
-      action: "analyze",
-    }));
+    const response = await POST(
+      makeRequest({
+        repoUrl: "https://example.com/acme/demo",
+        action: "analyze",
+      })
+    );
 
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({
@@ -149,10 +151,12 @@ describe("POST /api/project-tutor", () => {
       new GitHubRateLimitError(new Date(Date.now() + 60_000), 30)
     );
 
-    const response = await POST(makeRequest({
-      repoUrl: "https://github.com/acme/demo",
-      action: "analyze",
-    }));
+    const response = await POST(
+      makeRequest({
+        repoUrl: "https://github.com/acme/demo",
+        action: "analyze",
+      })
+    );
 
     expect(response.status).toBe(429);
 
@@ -165,10 +169,12 @@ describe("POST /api/project-tutor", () => {
   it("returns the expected analysis response on the happy path", async () => {
     mockSuccessfulGitHubResponses();
 
-    const response = await POST(makeRequest({
-      repoUrl: "https://github.com/acme/demo",
-      action: "analyze",
-    }));
+    const response = await POST(
+      makeRequest({
+        repoUrl: "https://github.com/acme/demo",
+        action: "analyze",
+      })
+    );
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
@@ -179,5 +185,61 @@ describe("POST /api/project-tutor", () => {
 
     expect(mocks.githubRequest).toHaveBeenCalledTimes(3);
     expect(mocks.groqChatCompletion).toHaveBeenCalledTimes(1);
+  });
+
+  it("strips .git suffix before fetching GitHub repository data", async () => {
+    mockSuccessfulGitHubResponses();
+
+    const response = await POST(
+      makeRequest({
+        repoUrl: "https://github.com/acme/demo.git",
+        action: "analyze",
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(mocks.githubRequest).toHaveBeenCalledWith(
+      "https://api.github.com/repos/acme/demo",
+      expect.any(Object)
+    );
+  });
+
+  it("falls back to default questions when Groq returns JSON with an invalid shape", async () => {
+    mockSuccessfulGitHubResponses();
+    mocks.groqChatCompletion.mockResolvedValue(
+      jsonResponse({
+        choices: [
+          { message: { content: JSON.stringify({ easy: "not-an-array" }) } },
+        ],
+      })
+    );
+
+    const response = await POST(
+      makeRequest({
+        repoUrl: "https://github.com/acme/demo",
+        action: "questions",
+      })
+    );
+
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(Array.isArray(body.questions.easy)).toBe(true);
+    expect(Array.isArray(body.questions.medium)).toBe(true);
+    expect(Array.isArray(body.questions.advanced)).toBe(true);
+  });
+
+  it("returns 400 when chat action is missing a non-empty question", async () => {
+    mockSuccessfulGitHubResponses();
+
+    const response = await POST(
+      makeRequest({
+        repoUrl: "https://github.com/acme/demo",
+        action: "chat",
+        question: "   ",
+      })
+    );
+
+    expect(response.status).toBe(400);
+    expect(mocks.groqChatCompletion).not.toHaveBeenCalled();
   });
 });

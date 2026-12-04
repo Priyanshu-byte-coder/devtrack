@@ -19,6 +19,30 @@ const memoryLimiter = createMemoryFixedWindowRateLimiter({
   maxEntries: 10_000,
 });
 
+interface TutorQuestions {
+  easy: string[];
+  medium: string[];
+  advanced: string[];
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every((item) => typeof item === "string" && item.trim().length > 0)
+  );
+}
+
+function isTutorQuestions(value: unknown): value is TutorQuestions {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const v = value as Record<string, unknown>;
+  return (
+    isStringArray(v.easy) &&
+    isStringArray(v.medium) &&
+    isStringArray(v.advanced)
+  );
+}
+
 async function callGroq(prompt: string): Promise<string> {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) return "AI insights unavailable — GROQ_API_KEY not configured.";
@@ -111,14 +135,12 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
 
-    const [, owner, repo] = match;
+    const [, owner, rawRepo] = match;
+    const repo = rawRepo.replace(/\.git$/, "");
     // Validate owner and repo are valid GitHub identifiers to prevent path traversal
     const githubIdentifier =
       /^[a-zA-Z0-9](?:[a-zA-Z0-9._-]{0,97}[a-zA-Z0-9])?$/;
-    if (
-      !githubIdentifier.test(owner) ||
-      !githubIdentifier.test(repo.replace(/\.git$/, ""))
-    )
+    if (!githubIdentifier.test(owner) || !githubIdentifier.test(repo))
       return NextResponse.json(
         { error: "Invalid GitHub URL" },
         { status: 400 }
@@ -190,38 +212,48 @@ Return ONLY the JSON, no other text.`;
       const raw = await callGroq(prompt);
       try {
         const clean = raw.replace(/```json|```/g, "").trim();
-        const questions = JSON.parse(clean);
-        return NextResponse.json({ questions });
+        const parsed: unknown = JSON.parse(clean);
+        if (isTutorQuestions(parsed)) {
+          return NextResponse.json({ questions: parsed });
+        }
       } catch {
-        return NextResponse.json({
-          questions: {
-            easy: [
-              "What is the main purpose of this project?",
-              "What technologies did you use?",
-              "How do you run this project locally?",
-            ],
-            medium: [
-              "How did you structure your codebase?",
-              "What was the most challenging part?",
-              "How did you handle errors?",
-            ],
-            advanced: [
-              "How would you scale this?",
-              "What would you do differently?",
-              "How would you add authentication?",
-            ],
-          },
-        });
+        // Fall through to default questions below.
       }
+      return NextResponse.json({
+        questions: {
+          easy: [
+            "What is the main purpose of this project?",
+            "What technologies did you use?",
+            "How do you run this project locally?",
+          ],
+          medium: [
+            "How did you structure your codebase?",
+            "What was the most challenging part?",
+            "How did you handle errors?",
+          ],
+          advanced: [
+            "How would you scale this?",
+            "What would you do differently?",
+            "How would you add authentication?",
+          ],
+        },
+      });
     }
 
     if (action === "chat") {
+      if (typeof question !== "string" || question.trim().length === 0) {
+        return NextResponse.json(
+          { error: "Question is required" },
+          { status: 400 }
+        );
+      }
+      const boundedQuestion = question.trim().slice(0, 1000);
       const prompt = `You are an AI tutor helping a student prepare for technical interviews about their project.
 
 Project context:
 ${context}
 
-Student question: ${question}
+Student question: ${boundedQuestion}
 
 Give a clear, concise answer focused on interview preparation. Keep it under 200 words.`;
 

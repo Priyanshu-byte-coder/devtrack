@@ -41,11 +41,14 @@ const mocks = vi.hoisted(() => ({
   getServerSession: vi.fn(),
   resolveAppUser: vi.fn(),
   supabaseSelect: vi.fn(),
-  supabaseUpdateEq: vi.fn(),
+  supabaseUpdateClaim: vi.fn(),
+  supabaseUpdateRollback: vi.fn(),
   generateWeeklySummary: vi.fn(),
 }));
 
-vi.mock("@/lib/server-session", () => ({ getServerSession: mocks.getServerSession }));
+vi.mock("@/lib/server-session", () => ({
+  getServerSession: mocks.getServerSession,
+}));
 vi.mock("@/lib/auth", () => ({ authOptions: {} }));
 vi.mock("@/lib/resolve-user", () => ({
   resolveAppUser: mocks.resolveAppUser,
@@ -54,7 +57,16 @@ vi.mock("@/lib/supabase", () => ({
   supabaseAdmin: {
     from: vi.fn(() => ({
       select: mocks.supabaseSelect,
-      update: vi.fn(() => ({ eq: mocks.supabaseUpdateEq })),
+      update: vi.fn((payload: Record<string, unknown>) => ({
+        eq: vi.fn(() => ({
+          or: vi.fn(() => ({
+            select: vi.fn(() => ({
+              maybeSingle: () => mocks.supabaseUpdateClaim(payload),
+            })),
+          })),
+          eq: vi.fn(() => mocks.supabaseUpdateRollback(payload)),
+        })),
+      })),
     })),
   },
 }));
@@ -83,7 +95,11 @@ describe("POST /api/ai/weekly-summary", () => {
         }),
       }),
     });
-    mocks.supabaseUpdateEq.mockResolvedValue({ error: null });
+    mocks.supabaseUpdateClaim.mockResolvedValue({
+      data: { id: "user-uuid-abc" },
+      error: null,
+    });
+    mocks.supabaseUpdateRollback.mockResolvedValue({ error: null });
     mocks.generateWeeklySummary.mockResolvedValue(
       "Great week! You merged 2 pull requests and maintained a 7-day streak."
     );
@@ -175,20 +191,41 @@ describe("POST /api/ai/weekly-summary", () => {
     expect(res.status).toBe(200);
   });
 
-  it("updates last_ai_summary_at after a successful generation", async () => {
+  it("claims last_ai_summary_at atomically before calling AI", async () => {
     const { POST } = await import("@/app/api/ai/weekly-summary/route");
     await POST(makePostRequest(VALID_METRICS));
 
-    expect(mocks.supabaseUpdateEq).toHaveBeenCalled();
+    expect(mocks.supabaseUpdateClaim).toHaveBeenCalledTimes(1);
+    expect(mocks.supabaseUpdateRollback).not.toHaveBeenCalled();
   });
 
-  it("does NOT update last_ai_summary_at when AI returns null (503)", async () => {
+  it("rolls back last_ai_summary_at when AI returns null (503)", async () => {
     mocks.generateWeeklySummary.mockResolvedValue(null);
 
     const { POST } = await import("@/app/api/ai/weekly-summary/route");
-    await POST(makePostRequest(VALID_METRICS));
+    const res = await POST(makePostRequest(VALID_METRICS));
 
-    expect(mocks.supabaseUpdateEq).not.toHaveBeenCalled();
+    expect(res.status).toBe(503);
+    expect(mocks.supabaseUpdateClaim).toHaveBeenCalledTimes(1);
+    expect(mocks.supabaseUpdateRollback).toHaveBeenCalledWith({
+      last_ai_summary_at: null,
+    });
+  });
+
+  it("rejects concurrent requests with 429 when atomic claim is lost", async () => {
+    mocks.supabaseUpdateClaim
+      .mockResolvedValueOnce({ data: { id: "user-uuid-abc" }, error: null })
+      .mockResolvedValueOnce({ data: null, error: null });
+
+    const { POST } = await import("@/app/api/ai/weekly-summary/route");
+    const [res1, res2] = await Promise.all([
+      POST(makePostRequest(VALID_METRICS)),
+      POST(makePostRequest(VALID_METRICS)),
+    ]);
+
+    const statuses = [res1.status, res2.status].sort();
+    expect(statuses).toEqual([200, 429]);
+    expect(mocks.generateWeeklySummary).toHaveBeenCalledTimes(1);
   });
 
   it("Retry-After for an 11-hour-old request is approximately 46800 seconds", async () => {
@@ -277,18 +314,14 @@ describe("POST /api/ai/weekly-summary", () => {
 
   it("returns 400 when streak is a float", async () => {
     const { POST } = await import("@/app/api/ai/weekly-summary/route");
-    const res = await POST(
-      makePostRequest({ ...VALID_METRICS, streak: 7.5 })
-    );
+    const res = await POST(makePostRequest({ ...VALID_METRICS, streak: 7.5 }));
 
     expect(res.status).toBe(400);
   });
 
   it("returns 400 when topRepo is a number instead of string or null", async () => {
     const { POST } = await import("@/app/api/ai/weekly-summary/route");
-    const res = await POST(
-      makePostRequest({ ...VALID_METRICS, topRepo: 42 })
-    );
+    const res = await POST(makePostRequest({ ...VALID_METRICS, topRepo: 42 }));
 
     expect(res.status).toBe(400);
   });
@@ -370,7 +403,8 @@ describe("POST /api/ai/weekly-summary", () => {
   });
 
   it("still returns 200 when last_ai_summary_at update fails (non-fatal)", async () => {
-    mocks.supabaseUpdateEq.mockResolvedValue({
+    mocks.supabaseUpdateClaim.mockResolvedValue({
+      data: null,
       error: { message: "write failed" },
     });
 
@@ -397,7 +431,9 @@ describe("POST /api/ai/weekly-summary", () => {
   it("never includes ANTHROPIC_API_KEY in the 429 response body", async () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-super-secret");
 
-    const tenHoursAgo = new Date(Date.now() - 10 * 60 * 60 * 1000).toISOString();
+    const tenHoursAgo = new Date(
+      Date.now() - 10 * 60 * 60 * 1000
+    ).toISOString();
     mocks.supabaseSelect.mockReturnValue({
       eq: vi.fn().mockReturnValue({
         single: vi.fn().mockResolvedValue({
