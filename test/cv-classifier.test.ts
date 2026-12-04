@@ -168,6 +168,52 @@ describe("detectTechnologies", () => {
     expect(k8s?.source).toBe("pr_content");
   });
 });
+//fix NDR 
+  it("does not falsely match short tech names inside unrelated words", () => {
+    const repo = makeRepo({
+      languages: ["TypeScript"],
+      pullRequests: [
+        makePR({
+          title: "chore: cleanup and refactor",
+          body: "Improved JavaScript error handling for good UX",
+        }),
+      ],
+      commits: [
+        makeCommit({ message: "docs: update README" }),
+        makeCommit({ message: "fix: resolve crash in parser" }),
+      ],
+    });
+    const result = detectTechnologies([repo]);
+
+    const allNames = [
+      ...result.languages,
+      ...result.frameworks,
+      ...result.tools,
+    ].map((t) => t.name);
+
+    expect(allNames).toContain("TypeScript");
+    expect(allNames).not.toContain("C");
+    expect(allNames).not.toContain("R");
+    expect(allNames).not.toContain("Go");
+    expect(allNames).not.toContain("Java");
+  });
+
+  it("matches special-character and standalone tech names accurately", () => {
+    const repo = makeRepo({
+      commits: [
+        makeCommit({ message: "feat: add C++ parser and C# bindings" }),
+        makeCommit({ message: "chore: migrate backend service to Go" }),
+      ],
+    });
+    const result = detectTechnologies([repo]);
+
+    const langNames = result.languages.map((t) => t.name);
+    expect(langNames).toContain("C++");
+    expect(langNames).toContain("C#");
+    expect(langNames).toContain("Go");
+    expect(langNames).not.toContain("C");
+  });
+// fix end 
 
 /* ------------------------------------------------------------------ */
 /*  mapToDomains                                                       */
@@ -178,6 +224,20 @@ describe("mapToDomains", () => {
     const result = mapToDomains(emptyTechStack, []);
     expect(result).toEqual([]);
   });
+
+  // NDR 
+    it("does not trigger domain keywords from substrings of unrelated words", () => {
+    const repo = makeRepo({
+      description: "Handle various success scenarios with rapid mapping",
+      commits: [makeCommit({ message: "chore: build test suite" })],
+      stargazerCount: 50,
+    });
+    const techStack = detectTechnologies([repo]);
+    const result = mapToDomains(techStack, [repo]);
+
+    expect(result).toEqual([]);
+  });
+  //end
 
   it("computes a Frontend score from direct tech matches", () => {
     const techStack = detectTechnologies([makeRepo({ languages: ["React", "TypeScript"] })]);
