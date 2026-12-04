@@ -6,7 +6,9 @@
  *
  * Score (0–1000) blends four signals:
  *   consistency 30%  active days in the period, plus the current streak
- *   impact      30%  pull requests, plus half credit for reviews
+ *   impact      30%  pull requests, plus half credit for reviews. Where
+ *                    merged counts are known (week, month), only merged PRs
+ *                    count, and self-merged ones count less
  *   volume      25%  commits
  *   breadth     15%  repositories contributed to
  *
@@ -29,6 +31,10 @@ export interface ActivityStats {
   reviews: number;
   /** Repositories the user committed to in the period. */
   repos: number;
+  /** PRs someone else merged. Replaces `prs` in impact when set. */
+  mergedPrs?: number;
+  /** PRs the user merged themselves. */
+  selfMergedPrs?: number;
 }
 
 export const SCORE_WEIGHTS = {
@@ -47,6 +53,12 @@ export const PERIOD_TARGETS: Record<ScoringPeriod, Record<Signal, number>> = {
   all: { consistency: 365, impact: 300, volume: 2000, breadth: 50 },
 };
 
+/**
+ * Credit for a PR you merged yourself, against 1 for one someone else merged.
+ * Nobody else had to accept it, so it counts less.
+ */
+export const SELF_MERGED_PR_CREDIT = 0.5;
+
 const MAX_RELATIVE_WEIGHT = 0.5;
 const COHORT_FOR_FULL_RELATIVE = 21;
 
@@ -59,11 +71,16 @@ function signals(
   period: ScoringPeriod
 ): Record<Signal, number> {
   const days = PERIOD_TARGETS[period].consistency;
+  const prs =
+    stats.mergedPrs === undefined
+      ? finite(stats.prs)
+      : finite(stats.mergedPrs) +
+        SELF_MERGED_PR_CREDIT * finite(stats.selfMergedPrs ?? 0);
   return {
     consistency:
       0.7 * finite(stats.activeDays) +
       0.3 * Math.min(finite(stats.streak), days),
-    impact: finite(stats.prs) + 0.5 * finite(stats.reviews),
+    impact: prs + 0.5 * finite(stats.reviews),
     volume: finite(stats.commits),
     breadth: finite(stats.repos),
   };

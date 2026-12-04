@@ -339,10 +339,20 @@ export type UserStats = {
   activeDays: number;
   reviews: number;
   repos: number;
+  /**
+   * PRs opened in the period that are merged, split by whether someone else
+   * merged them. Week and month only; score v2 falls back to `prs` without them.
+   */
+  mergedPrs?: number;
+  selfMergedPrs?: number;
 };
 
+/**
+ * PR outcomes come from the period's first 100 PRs, well past where the
+ * impact signal saturates (30 PRs a month).
+ */
 const CONTRIBUTIONS_QUERY = `
-query LeaderboardStats($login: String!, $yearAgo: DateTime!, $from: DateTime!) {
+query LeaderboardStats($login: String!, $yearAgo: DateTime!, $from: DateTime!, $prOutcomes: Boolean!) {
   user(login: $login) {
     year: contributionsCollection(from: $yearAgo) {
       contributionYears
@@ -353,6 +363,9 @@ query LeaderboardStats($login: String!, $yearAgo: DateTime!, $from: DateTime!) {
       totalPullRequestContributions
       totalPullRequestReviewContributions
       totalRepositoriesWithContributedCommits
+      pullRequestContributions(first: 100) @include(if: $prOutcomes) {
+        nodes { pullRequest { merged mergedBy { login } } }
+      }
     }
   }
 }`;
@@ -362,7 +375,31 @@ type Totals = {
   totalPullRequestContributions: number;
   totalPullRequestReviewContributions?: number;
   totalRepositoriesWithContributedCommits?: number;
+  pullRequestContributions?: {
+    nodes: Array<{
+      pullRequest: { merged: boolean; mergedBy: { login: string } | null };
+    }>;
+  };
 };
+
+/**
+ * Merged PRs, split by who merged them. Checking the merger rather than the
+ * repository owner also catches PRs self-merged in an organization you control.
+ */
+function countMergedPrs(
+  username: string,
+  contributions: NonNullable<Totals["pullRequestContributions"]>
+): { mergedPrs: number; selfMergedPrs: number } {
+  let mergedPrs = 0;
+  let selfMergedPrs = 0;
+  for (const { pullRequest } of contributions.nodes) {
+    if (!pullRequest.merged) continue;
+    if (pullRequest.mergedBy?.login.toLowerCase() === username.toLowerCase())
+      selfMergedPrs++;
+    else mergedPrs++;
+  }
+  return { mergedPrs, selfMergedPrs };
+}
 
 async function githubGraphQLData<T>(
   query: string,
@@ -422,6 +459,8 @@ async function fetchUserStats(
       login: username,
       yearAgo,
       from: periodStart ? `${periodStart}T00:00:00Z` : yearAgo,
+      // All time sums per-year totals, so it keeps counting opened PRs.
+      prOutcomes: Boolean(periodStart),
     },
     token
   );
@@ -442,6 +481,11 @@ async function fetchUserStats(
   // Repositories over the last year, even for all time: summing per-year
   // counts would count the same repository once per year.
   const repos = data.user.period.totalRepositoriesWithContributedCommits ?? 0;
+  const prContributions = data.user.period.pullRequestContributions;
+  const merged =
+    periodStart && prContributions
+      ? countMergedPrs(username, prContributions)
+      : {};
 
   // All time: GitHub reports contributions per calendar year.
   if (!periodStart) {
@@ -482,6 +526,7 @@ async function fetchUserStats(
     activeDays: activeDaysInPeriod,
     reviews,
     repos,
+    ...merged,
   };
 }
 
@@ -681,6 +726,11 @@ export async function buildLeaderboard(
     // Redis down: each player reads (and falls back) on its own.
   }
 
+  // Merged-PR counts feed score v2 only, so they stay out of the cached entries.
+  const mergedById = new Map<
+    string,
+    Pick<UserStats, "mergedPrs" | "selfMergedPrs">
+  >();
   const rows = await mapWithConcurrency(
     safeUsers,
     CACHE_READ_CONCURRENCY,
@@ -697,6 +747,10 @@ export async function buildLeaderboard(
       );
       const { streak, commits, prs, activeDays, reviews, repos } = stats;
       const score = streak * 5 + commits + prs * 3;
+      mergedById.set(user.id, {
+        mergedPrs: stats.mergedPrs,
+        selfMergedPrs: stats.selfMergedPrs,
+      });
 
       return {
         id: user.id,
@@ -724,6 +778,7 @@ export async function buildLeaderboard(
     prs: row.prs,
     reviews: row.reviews ?? 0,
     repos: row.repos ?? 0,
+    ...mergedById.get(row.id),
   }));
   const scoresV2 = scoreCohort(cohort, period);
   rows.forEach((row, i) => {

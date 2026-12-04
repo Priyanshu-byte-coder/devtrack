@@ -44,9 +44,11 @@ type Profile = {
   prs: number;
   reviews: number;
   repos: number;
+  /** Who merged each PR in the period; null for one that isn't merged. */
+  mergedBy?: Array<string | null>;
 };
 
-function graphqlResponse(profile: Profile) {
+function graphqlResponse(profile: Profile, prOutcomes = false) {
   return {
     ok: true,
     json: async () => ({
@@ -70,6 +72,18 @@ function graphqlResponse(profile: Profile) {
             totalPullRequestContributions: profile.prs,
             totalPullRequestReviewContributions: profile.reviews,
             totalRepositoriesWithContributedCommits: profile.repos,
+            ...(prOutcomes && profile.mergedBy
+              ? {
+                  pullRequestContributions: {
+                    nodes: profile.mergedBy.map((login) => ({
+                      pullRequest: {
+                        merged: login !== null,
+                        mergedBy: login === null ? null : { login },
+                      },
+                    })),
+                  },
+                }
+              : {}),
           },
         },
       },
@@ -123,7 +137,7 @@ describe("buildLeaderboard with score v2", () => {
             }),
           };
         }
-        return graphqlResponse(profile);
+        return graphqlResponse(profile, variables.prOutcomes);
       }
     );
   });
@@ -211,5 +225,88 @@ describe("buildLeaderboard with score v2", () => {
     // LEADERBOARD_USER_CONCURRENCY defaults to 5.
     expect(peak).toBeLessThanOrEqual(5);
     expect(peak).toBeGreaterThan(1);
+  });
+});
+
+describe("score v2 impact from merged PRs", () => {
+  // Same activity except for what happened to their 8 PRs.
+  const base = {
+    days: Array.from({ length: 5 }, (_, i) => daysAgo(i)),
+    commits: 20,
+    prs: 8,
+    reviews: 0,
+    repos: 3,
+  };
+  const outcomes: Record<string, Profile> = {
+    // Merged by maintainers of other projects.
+    accepted: { ...base, mergedBy: Array(8).fill("maintainer") },
+    // Opened and merged by the player, e.g. in their own repos or org.
+    selfmerged: { ...base, mergedBy: Array(8).fill("SelfMerged") },
+    // Opened and left open.
+    unmerged: { ...base, mergedBy: Array(8).fill(null) },
+  };
+  const requested: boolean[] = [];
+
+  beforeEach(() => {
+    vi.resetModules();
+    process.env.GITHUB_TOKEN = "test-token";
+    requested.length = 0;
+    mocks.users = Object.keys(outcomes).map((login) => ({
+      id: `u-${login}`,
+      github_login: login,
+      is_sponsor: false,
+    }));
+    mocks.githubRequest.mockImplementation(
+      async (_url: string, init: { body: string }) => {
+        const { query, variables } = JSON.parse(init.body);
+        const profile = outcomes[variables.login];
+        if (query.includes("LeaderboardAllTime")) {
+          return {
+            ok: true,
+            json: async () => ({
+              data: {
+                user: {
+                  y2026: {
+                    totalCommitContributions: profile.commits,
+                    totalPullRequestContributions: profile.prs,
+                    totalPullRequestReviewContributions: profile.reviews,
+                  },
+                },
+              },
+            }),
+          };
+        }
+        requested.push(variables.prOutcomes);
+        return graphqlResponse(profile, variables.prOutcomes);
+      }
+    );
+  });
+
+  const scores = async (period: "week" | "month" | "all") => {
+    const { buildLeaderboard } = await import("@/lib/leaderboard");
+    const payload = await buildLeaderboard({ period });
+    return Object.fromEntries(
+      payload.leaders.prs.map((e) => [e.username, e.scoreV2!])
+    );
+  };
+
+  it("ranks PRs someone else merged above self-merged ones, and unmerged ones last", async () => {
+    // The merger's login is compared case-insensitively ("SelfMerged").
+    const s = await scores("week");
+    expect(s.accepted).toBeGreaterThan(s.selfmerged);
+    expect(s.selfmerged).toBeGreaterThan(s.unmerged);
+    expect(requested.every(Boolean)).toBe(true);
+  });
+
+  it("keeps the PRs board on opened PRs", async () => {
+    const { buildLeaderboard } = await import("@/lib/leaderboard");
+    const payload = await buildLeaderboard({ period: "month" });
+    for (const entry of payload.leaders.prs) expect(entry.prs).toBe(8);
+  });
+
+  it("leaves the all-time board on opened PRs without asking for outcomes", async () => {
+    const s = await scores("all");
+    expect(new Set(Object.values(s)).size).toBe(1);
+    expect(requested.some(Boolean)).toBe(false);
   });
 });
