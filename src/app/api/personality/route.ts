@@ -45,6 +45,7 @@ interface TimeBlocksResponse {
 
 interface ContributionsApiResponse {
   data?: Record<string, number>;
+  days?: number;
   timeBlocks?: TimeBlocksResponse;
 }
 
@@ -229,6 +230,8 @@ export async function GET(request: Request) {
     topRepoName: reposRaw.repos?.[0]?.name ?? "your top repo",
     repoCount: reposRaw.repos?.length ?? 0,
     commitsByDay: commitsArray,
+    // loadInsightMetrics requests /api/metrics/contributions?days=90
+    windowDays: contributionsRaw.days ?? 90,
   };
 
   const dimensions = computePersonalityDimensions(metrics);
