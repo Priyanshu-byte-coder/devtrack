@@ -86,6 +86,27 @@ describe("GET /api/personality — metric loading", () => {
     expect(mocks.upsert).toHaveBeenCalledTimes(1);
   });
 
+  it("scores consistency from active days in the 90-day commit window", async () => {
+    mocks.metrics.mockResolvedValue([
+      {
+        data: { "2026-01-01": 30, "2026-01-02": 0, "2026-01-03": 20 },
+        total: 50,
+        timeBlocks: { morning: 1, afternoon: 1, evening: 1, night: 1 },
+      },
+      { open: 0, merged: 0, avgReviewHours: 0 },
+      // 365-day streak value, should not be used
+      { current: 1, longest: 3, totalActiveDays: 300 },
+      { repos: [{ name: "devtrack", commits: 50 }] },
+    ]);
+    const { GET } = await import("@/app/api/personality/route");
+    const res = await GET(request());
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    // 2 / 50 * 40 = 1.6 -> 2 (was 40 before the fix)
+    expect(body.data.perfectionismScore).toBe(2);
+  });
+
   it("returns 503 and caches nothing when metrics are unavailable", async () => {
     mocks.metrics.mockRejectedValue(
       new mocks.InsightMetricsUnavailableError(

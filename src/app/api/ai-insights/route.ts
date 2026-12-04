@@ -14,6 +14,7 @@ import { weeklyProductivityPrompt } from "@/lib/ai-prompts";
 import {
   analyzePatterns,
   computeTrends,
+  countActiveDays,
   DeveloperMetrics,
 } from "@/lib/ai-mentor";
 import {
@@ -209,7 +210,8 @@ export async function GET(request: Request) {
     streak: {
       current: streakRaw.current ?? 0,
       longest: streakRaw.longest ?? 0,
-      activeDays: streakRaw.totalActiveDays ?? 0,
+      // streak totalActiveDays is 365 days, commits are 90 days
+      activeDays: countActiveDays(commitsArray),
     },
     repos: (reposRaw.repos ?? []).map((r) => ({
       name: r.name,

@@ -4,6 +4,7 @@ import {
   InsightMetricsUnavailableError,
 } from "@/lib/insight-metrics";
 import { groqChatCompletion } from "@/lib/groq";
+import { countActiveDays } from "@/lib/ai-mentor";
 import { NextResponse } from "next/server";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
@@ -220,7 +221,8 @@ export async function GET(request: Request) {
       night: contributionsRaw.timeBlocks?.night ?? 0,
     },
     totalCommits,
-    activeDays: streakRaw.totalActiveDays ?? 0,
+    // streak totalActiveDays is 365 days, commits are 90 days
+    activeDays: countActiveDays(commitsArray),
     longestStreak: streakRaw.longest ?? 0,
     currentStreak: streakRaw.current ?? 0,
     prsMerged: prsRaw.merged ?? 0,

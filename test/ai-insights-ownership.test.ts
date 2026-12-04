@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   supabaseFrom: vi.fn(),
   fetch: vi.fn(),
   metrics: vi.fn(),
+  analyzePatterns: vi.fn().mockReturnValue([]),
 }));
 
 vi.mock("@/lib/server-session", () => ({ getServerSession: mocks.getServerSession }));
@@ -20,8 +21,10 @@ vi.mock("@/lib/ai-prompts", () => ({
   weeklyProductivityPrompt: vi.fn().mockReturnValue("prompt"),
 }));
 vi.mock("@/lib/ai-mentor", () => ({
-  analyzePatterns: vi.fn().mockReturnValue([]),
+  analyzePatterns: mocks.analyzePatterns,
   computeTrends: vi.fn().mockReturnValue({ direction: "up", percentage: 5 }),
+  countActiveDays: (commits: { count: number }[]) =>
+    commits.filter((day) => day.count > 0).length,
 }));
 
 vi.mock("@/lib/insight-metrics",()=>({loadInsightMetrics:mocks.metrics,InsightMetricsUnavailableError:class extends Error {}}));
@@ -233,6 +236,28 @@ describe("GET /api/ai-insights — ownership model", () => {
     expect(upsertChain).toHaveBeenCalledWith(
       expect.any(Object),
       { onConflict: "user_id,insight_type" }
+    );
+  });
+
+  // ── metric windows ────────────────────────────────────────────────────────
+
+  it("counts active days from the 90-day commit series, not the 365-day streak", async () => {
+    setupSupabaseCacheMiss();
+    mocks.metrics.mockResolvedValue([
+      { data: { "2026-01-01": 12, "2026-01-02": 0, "2026-01-03": 8 }, total: 20 },
+      { open: 0, merged: 0 },
+      // 365-day streak value, should not be used
+      { current: 1, longest: 4, totalActiveDays: 200 },
+      { repos: [] },
+    ]);
+    const { GET } = await import("@/app/api/ai-insights/route");
+    const res = await GET(makeRequest("pattern"));
+
+    expect(res.status).toBe(200);
+    expect(mocks.analyzePatterns).toHaveBeenCalledWith(
+      expect.objectContaining({
+        streak: expect.objectContaining({ activeDays: 2 }),
+      })
     );
   });
 

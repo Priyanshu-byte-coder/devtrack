@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { analyzePatterns, computeTrends, DeveloperMetrics } from "../src/lib/ai-mentor";
+import { analyzePatterns, computeTrends, countActiveDays, DeveloperMetrics } from "../src/lib/ai-mentor";
 
 describe("ai-mentor utility functions", () => {
   describe("analyzePatterns", () => {
@@ -154,6 +154,23 @@ describe("ai-mentor utility functions", () => {
       const trend = computeTrends(metrics);
       expect(trend.direction).toBe("down");
       expect(trend.percentage).toBe(80);
+    });
+  });
+
+  describe("countActiveDays", () => {
+    it("should return 0 for an empty series", () => {
+      expect(countActiveDays([])).toBe(0);
+    });
+
+    it("should count only days with at least one commit", () => {
+      expect(
+        countActiveDays([
+          { count: 3 },
+          { count: 0 },
+          { count: 1 },
+          { count: 0 },
+        ])
+      ).toBe(2);
     });
   });
 });

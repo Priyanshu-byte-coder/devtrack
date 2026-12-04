@@ -24,6 +24,12 @@ export interface Insight {
   severity: "positive" | "neutral" | "warning";
 }
 
+// Days with at least one commit. Use this instead of the streak's
+// totalActiveDays (365 days) when the commit data is only 90 days.
+export function countActiveDays(commits: { count: number }[]): number {
+  return commits.filter((day) => day.count > 0).length;
+}
+
 export function analyzePatterns(metrics: DeveloperMetrics): Insight[] {
   const insights: Insight[] = [];
 
