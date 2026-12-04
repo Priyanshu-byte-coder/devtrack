@@ -102,10 +102,27 @@ const makeClassification = (
 
 describe("detectTechnologies", () => {
   it("keeps data science libraries separate from programming languages", () => {
-    const repo = makeRepo({ languages: ["Python"], topics: ["pandas", "numpy", "opencv"] });
+    const repo = makeRepo({
+      languages: ["Python"],
+      topics: ["pandas", "numpy", "opencv"],
+    });
     const stack = detectTechnologies([repo]);
     expect(stack.languages.map((item) => item.name)).toEqual(["Python"]);
-    expect(stack.frameworks.map((item) => item.name).sort()).toEqual(["NumPy", "OpenCV", "Pandas"]);
+    expect(stack.frameworks.map((item) => item.name).sort()).toEqual([
+      "NumPy",
+      "OpenCV",
+      "Pandas",
+    ]);
+
+    const topicOnlyStack = detectTechnologies([
+      makeRepo({ topics: ["pandas", "numpy", "opencv"] }),
+    ]);
+    expect(topicOnlyStack.languages).toEqual([]);
+    expect(topicOnlyStack.frameworks.map((item) => item.name).sort()).toEqual([
+      "NumPy",
+      "OpenCV",
+      "Pandas",
+    ]);
   });
 
   it("returns empty buckets for no repositories", () => {
