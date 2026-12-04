@@ -155,5 +155,54 @@ describe("ai-mentor utility functions", () => {
       expect(trend.direction).toBe("down");
       expect(trend.percentage).toBe(80);
     });
+
+    it("should not report a phantom trend for steady activity over an odd number of days", () => {
+      const metrics: DeveloperMetrics = {
+        commits: Array.from({ length: 31 }, (_, i) => ({
+          date: `2026-05-${String(i + 1).padStart(2, "0")}`,
+          count: 1,
+        })),
+        prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
+        streak: { current: 31, longest: 31, activeDays: 31 },
+        repos: [],
+      };
+      // 31 steady days: first half 15 days, second half 16 days.
+      // Raw sums (15 vs 16) would falsely report ~7% up; per-day averages are equal.
+      const trend = computeTrends(metrics);
+      expect(trend.direction).toBe("up");
+      expect(trend.percentage).toBe(0);
+    });
+
+    it("should compare per-day averages so a genuinely busier second half still shows up", () => {
+      const metrics: DeveloperMetrics = {
+        commits: [
+          { date: "2026-05-01", count: 1 },
+          { date: "2026-05-02", count: 1 },
+          { date: "2026-05-03", count: 2 },
+          { date: "2026-05-04", count: 2 },
+          { date: "2026-05-05", count: 2 },
+        ],
+        prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
+        streak: { current: 5, longest: 5, activeDays: 5 },
+        repos: [],
+      };
+      // first half: 2 days averaging 1; second half: 3 days averaging 2
+      // trendPercent = (2 - 1) / 1 * 100 = 100%
+      const trend = computeTrends(metrics);
+      expect(trend.direction).toBe("up");
+      expect(trend.percentage).toBe(100);
+    });
+
+    it("should return a neutral trend for a single day of commits", () => {
+      const metrics: DeveloperMetrics = {
+        commits: [{ date: "2026-05-01", count: 3 }],
+        prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
+        streak: { current: 1, longest: 1, activeDays: 1 },
+        repos: [],
+      };
+      const trend = computeTrends(metrics);
+      expect(trend.direction).toBe("up");
+      expect(trend.percentage).toBe(0);
+    });
   });
 });
