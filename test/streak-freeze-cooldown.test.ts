@@ -1,0 +1,186 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+type FreezeRow = { user_id: string; freeze_date: string };
+let rows: FreezeRow[] = [];
+
+vi.mock("@/lib/server-session", () => ({
+  getServerSession: async () => ({ githubId: "1", githubLogin: "alice" }),
+}));
+vi.mock("@/lib/auth", () => ({ authOptions: {} }));
+vi.mock("@/lib/resolve-user", () => ({
+  resolveAppUser: async () => ({ id: "u1" }),
+}));
+vi.mock("@/lib/metrics-cache", () => ({
+  isMetricsCacheBypassed: () => false,
+  METRICS_CACHE_TTL_SECONDS: { streak: 1 },
+  metricsCacheKey: () => "key",
+  withMetricsCache: async (_options: unknown, load: () => unknown) => load(),
+}));
+
+// A tiny in-memory stand-in for the streak_freezes table that honours the
+// eq / gte / lt filters, ordering and limit the route relies on.
+vi.mock("@/lib/supabase", () => {
+  function from(table: string) {
+    const filters: Array<[string, string, string]> = [];
+    let descending = false;
+    let max = Infinity;
+    let mode: "select" | "delete" = "select";
+    let upserted: FreezeRow | null = null;
+
+    const matching = () =>
+      rows
+        .filter((row) =>
+          filters.every(([op, column, value]) => {
+            const cell = (row as Record<string, string>)[column];
+            if (op === "eq") return cell === value;
+            if (op === "gte") return cell >= value;
+            return cell < value;
+          })
+        )
+        .sort((a, b) =>
+          descending
+            ? b.freeze_date.localeCompare(a.freeze_date)
+            : a.freeze_date.localeCompare(b.freeze_date)
+        )
+        .slice(0, max);
+
+    const api: Record<string, unknown> = {
+      select: () => api,
+      delete: () => ((mode = "delete"), api),
+      eq: (column: string, value: string) => (
+        filters.push(["eq", column, value]), api
+      ),
+      gte: (column: string, value: string) => (
+        filters.push(["gte", column, value]), api
+      ),
+      lt: (column: string, value: string) => (
+        filters.push(["lt", column, value]), api
+      ),
+      order: (_column: string, options?: { ascending?: boolean }) => (
+        (descending = options?.ascending === false), api
+      ),
+      limit: (n: number) => ((max = n), api),
+      single: async () =>
+        table === "users"
+          ? { data: { timezone: "UTC" }, error: null }
+          : { data: upserted, error: null },
+      maybeSingle: async () => {
+        const [first] = matching();
+        return { data: first ? { id: "row" } : null, error: null };
+      },
+      upsert: (row: FreezeRow) => {
+        if (
+          !rows.some(
+            (r) => r.user_id === row.user_id && r.freeze_date === row.freeze_date
+          )
+        )
+          rows.push(row);
+        upserted = row;
+        return api;
+      },
+      then: (resolve: (value: unknown) => void) => {
+        if (mode === "delete") {
+          const doomed = new Set(matching());
+          rows = rows.filter((row) => !doomed.has(row));
+          return resolve({ error: null });
+        }
+        const found = matching();
+        return resolve({ data: found, count: found.length, error: null });
+      },
+    };
+    return api;
+  }
+  return { supabaseAdmin: { from } };
+});
+
+import { DELETE, POST } from "@/app/api/streak/freeze/route";
+import { calculateStreakFromDates } from "@/lib/streak";
+
+function setDay(day: number) {
+  vi.setSystemTime(new Date(Date.UTC(2026, 10, day, 12)));
+}
+
+describe("POST /api/streak/freeze cooldown", () => {
+  beforeEach(() => {
+    rows = [];
+    vi.useFakeTimers();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("accepts the first freeze", async () => {
+    setDay(1);
+    const res = await POST();
+    expect(res.status).toBe(201);
+  });
+
+  it("rejects a freeze the day after one, and says when the next is allowed", async () => {
+    setDay(1);
+    await POST();
+    setDay(2);
+    const res = await POST();
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ next_available: "2026-11-08" });
+    expect(rows).toHaveLength(1);
+  });
+
+  it("rejects a freeze six days after one", async () => {
+    setDay(1);
+    await POST();
+    setDay(7);
+    expect((await POST()).status).toBe(409);
+  });
+
+  it("allows a freeze seven days after one", async () => {
+    setDay(1);
+    await POST();
+    setDay(8);
+    expect((await POST()).status).toBe(201);
+  });
+
+  it("still blocks a second freeze on the same day", async () => {
+    setDay(1);
+    await POST();
+    expect((await POST()).status).toBe(409);
+    expect(rows).toHaveLength(1);
+  });
+
+  it("lets a user cancel today's freeze and apply it again", async () => {
+    setDay(1);
+    await POST();
+    await DELETE();
+    expect(rows).toHaveLength(0);
+    expect((await POST()).status).toBe(201);
+  });
+
+  it("counts the cooldown across a month boundary", async () => {
+    vi.setSystemTime(new Date("2026-10-30T12:00:00Z"));
+    await POST();
+    vi.setSystemTime(new Date("2026-11-05T12:00:00Z"));
+    expect((await POST()).status).toBe(409);
+    vi.setSystemTime(new Date("2026-11-06T12:00:00Z"));
+    expect((await POST()).status).toBe(201);
+  });
+
+  it("cannot be used every day to hold a streak with no commits", async () => {
+    for (let day = 1; day <= 30; day++) {
+      setDay(day);
+      await POST();
+    }
+
+    // One freeze per week: days 1, 8, 15, 22 and 29.
+    expect(rows.map((row) => row.freeze_date)).toEqual([
+      "2026-11-01",
+      "2026-11-08",
+      "2026-11-15",
+      "2026-11-22",
+      "2026-11-29",
+    ]);
+
+    const streak = calculateStreakFromDates(
+      new Set(),
+      new Set(rows.map((row) => row.freeze_date)),
+      "UTC"
+    );
+    expect(streak.current).toBe(1);
+  });
+});
