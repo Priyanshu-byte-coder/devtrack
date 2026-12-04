@@ -65,9 +65,23 @@ export async function GET(req: NextRequest) {
     days,
   });
 
+  class RepoLanguageFetchError extends Error {
+    constructor(
+      public readonly statusCode: number,
+      message: string
+    ) {
+      super(message);
+    }
+  }
+
   try {
     const data = await withMetricsCache(
-      { bypass, key, ttlSeconds: METRICS_CACHE_TTL_SECONDS.languages },
+      {
+        bypass,
+        key,
+        ttlSeconds: (fresh) =>
+          fresh.isComplete ? METRICS_CACHE_TTL_SECONDS.languages : 0,
+      },
       async () => {
         const headers = {
           Authorization: `Bearer ${token}`,
@@ -117,12 +131,10 @@ export async function GET(req: NextRequest) {
                   );
 
                   if (!res.ok) {
-                    failedRepos.push({
-                      name: repoName,
-                      statusCode: res.status,
-                      error: `GitHub API returned ${res.status}`,
-                    });
-                    return {};
+                    throw new RepoLanguageFetchError(
+                      res.status,
+                      `GitHub API returned ${res.status}`
+                    );
                   }
 
                   return await res.json();
@@ -136,6 +148,9 @@ export async function GET(req: NextRequest) {
                 e instanceof Error ? e.message : "Unknown error";
               failedRepos.push({
                 name: repoName,
+                ...(e instanceof RepoLanguageFetchError && {
+                  statusCode: e.statusCode,
+                }),
                 error: errorMessage,
               });
               console.warn(

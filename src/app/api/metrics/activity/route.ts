@@ -241,12 +241,10 @@ export async function GET(req: NextRequest) {
             ).values()
           );
 
-          const merged = uniqueActivities
-            .sort(
-              (a, b) =>
-                new Date(b.createdAt).getTime() -
-                new Date(a.createdAt).getTime()
-            );
+          const merged = uniqueActivities.sort(
+            (a, b) =>
+              new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+          );
 
           if (merged.length === 0 && results.length > 0) {
             const allFailed = results.every(
@@ -293,8 +291,10 @@ export async function GET(req: NextRequest) {
       }
     );
 
-    result.items = (result.items || []).slice(offset, offset + limit);
-    return Response.json(result);
+    return Response.json({
+      ...result,
+      items: (result.items || []).slice(offset, offset + limit),
+    });
   } catch (error) {
     const githubLimit = githubRateLimitResponse(error);
     if (githubLimit) return githubLimit;
