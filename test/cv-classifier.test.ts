@@ -167,6 +167,69 @@ describe("detectTechnologies", () => {
     expect(k8s?.confidence).toBe("low");
     expect(k8s?.source).toBe("pr_content");
   });
+
+  it("does not falsely match C, R, Go, Java, or CSS inside unrelated substrings", () => {
+    const repo = makeRepo({
+      languages: ["TypeScript"],
+      pullRequests: [
+        makePR({
+          title: "fix: refactor card layout for JavaScript modules",
+          body: "Updated MongoDB logo and styles.scss without touching Django",
+        }),
+      ],
+      commits: [
+        makeCommit({ message: "chore: improve algorithm error reporting in readme" }),
+      ],
+    });
+    const result = detectTechnologies([repo]);
+    const allNames = [
+      ...result.languages,
+      ...result.frameworks,
+      ...result.tools,
+    ].map((t) => t.name);
+
+    expect(allNames).toContain("TypeScript");
+    expect(allNames).toContain("SCSS");
+    expect(allNames).not.toContain("C");
+    expect(allNames).not.toContain("R");
+    expect(allNames).not.toContain("Go");
+    expect(allNames).not.toContain("Java");
+    expect(allNames).not.toContain("CSS");
+  });
+
+  it("distinguishes compound C variants from standalone C while matching valid tokens", () => {
+    const cppRepo = makeRepo({
+      commits: [makeCommit({ message: "feat: add C++, C#, and Objective-C bindings" })],
+    });
+    const cppNames = detectTechnologies([cppRepo]).languages.map((t) => t.name);
+    expect(cppNames).toContain("C++");
+    expect(cppNames).toContain("C#");
+    expect(cppNames).toContain("Objective-C");
+    expect(cppNames).not.toContain("C");
+
+    const standaloneRepo = makeRepo({
+      pullRequests: [
+        makePR({
+          title: "feat(React): update styles.css, main.c, and script.r",
+          body: "Built Express.js service in Go and Next.js",
+        }),
+      ],
+    });
+    const standaloneResult = detectTechnologies([standaloneRepo]);
+    const standaloneNames = [
+      ...standaloneResult.languages,
+      ...standaloneResult.frameworks,
+      ...standaloneResult.tools,
+    ].map((t) => t.name);
+
+    expect(standaloneNames).toContain("React");
+    expect(standaloneNames).toContain("CSS");
+    expect(standaloneNames).toContain("C");
+    expect(standaloneNames).toContain("R");
+    expect(standaloneNames).toContain("Go");
+    expect(standaloneNames).toContain("Express");
+    expect(standaloneNames).toContain("Next.js");
+  });
 });
 
 /* ------------------------------------------------------------------ */
@@ -257,6 +320,24 @@ describe("mapToDomains", () => {
 
     const frontend = result.find((d) => d.domain === "Frontend");
     expect(frontend!.score).toBeLessThanOrEqual(100);
+  });
+
+  it("does not inflate unrelated domains from substring collisions in prose", () => {
+    const repo = makeRepo({
+      languages: ["TypeScript", "React"],
+      description: "Build test suite and apply snapshot mapping for rapid refactoring",
+      stargazerCount: 50,
+    });
+    const techStack = detectTechnologies([repo]);
+    const result = mapToDomains(techStack, [repo]);
+
+    const systems = result.find((d) => d.domain === "Systems");
+    const dataScience = result.find((d) => d.domain === "DataScience");
+    const mobile = result.find((d) => d.domain === "Mobile");
+
+    expect(systems).toBeUndefined();
+    expect(dataScience).toBeUndefined();
+    expect(mobile).toBeUndefined();
   });
 });
 

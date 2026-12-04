@@ -119,9 +119,33 @@ const TOOL_NAMES = new Set([
 /*  Helpers                                                            */
 /* ------------------------------------------------------------------ */
 
-/** Case-insensitive check whether `text` contains `keyword`. */
+const keywordRegexCache = new Map<string, RegExp>();
+
+/**
+ * Compile and cache a token-boundary regex for a technology or domain keyword.
+ * Prevents short tokens ("C", "R", "Go", "Java", "ui", "app") from matching
+ * as substrings inside unrelated words (e.g. "refactor", "JavaScript", "MongoDB")
+ * or inside compound language names ("C++", "C#", "Objective-C").
+ */
+function getKeywordRegex(keyword: string): RegExp {
+  const key = keyword.toLowerCase();
+  let cached = keywordRegexCache.get(key);
+  if (!cached) {
+    const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const boundaryChars = key.length === 1 ? "a-z0-9_+#-" : "a-z0-9_+#";
+    cached = new RegExp(
+      `(?<![${boundaryChars}])${escaped}(?![${boundaryChars}])`,
+      "i"
+    );
+    keywordRegexCache.set(key, cached);
+  }
+  return cached;
+}
+
+/** Case-insensitive, token-boundary check whether `text` contains `keyword`. */
 function containsKeyword(text: string, keyword: string): boolean {
-  return text.toLowerCase().includes(keyword.toLowerCase());
+  if (!keyword) return false;
+  return getKeywordRegex(keyword).test(text);
 }
 
 /** Deduplicate tech items by name, summing occurrences and keeping the
