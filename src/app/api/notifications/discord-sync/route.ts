@@ -14,6 +14,13 @@ function isValidDiscordWebhookUrl(url: string): boolean {
   return DISCORD_WEBHOOK_REGEX.test(url);
 }
 
+/**
+ * Sends each member's Discord alerts at 20:00 in their own timezone.
+ *
+ * Only members whose local hour is 20 when this runs are processed, so it must
+ * be called every hour (.github/workflows/discord-alerts.yml). A single daily
+ * call at a fixed UTC time would only ever reach members at UTC+0.
+ */
 export async function GET(req: Request) {
   const authError = validateCronRequest(req);
   if (authError) return authError;
