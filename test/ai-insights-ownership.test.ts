@@ -17,7 +17,9 @@ vi.mock("@/lib/supabase", () => ({
   supabaseAdmin: { from: mocks.supabaseFrom },
 }));
 vi.mock("@/lib/ai-prompts", () => ({
-  weeklyProductivityPrompt: vi.fn().mockReturnValue("prompt"),
+  weeklyProductivityPrompt: vi
+    .fn()
+    .mockReturnValue({ system: "system-prompt", data: "{}" }),
 }));
 vi.mock("@/lib/ai-mentor", () => ({
   analyzePatterns: vi.fn().mockReturnValue([]),
