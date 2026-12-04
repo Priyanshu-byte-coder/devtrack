@@ -131,7 +131,7 @@ describe("GET /api/personality — metric loading", () => {
       { repos: [{ name: "devtrack", commits: 3 }] },
     ]);
     // groqChatCompletion's fetch rejects, so groqChatCompletion rejects with it.
-    mocks.fetch.mockRejectedValue(new Error("socket hang up"));
+    mocks.fetch.mockRejectedValueOnce(new Error("socket hang up"));
     const { GET } = await import("@/app/api/personality/route");
     const res = await GET(request());
     const body = await res.json();
