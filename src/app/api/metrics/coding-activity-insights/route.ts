@@ -13,6 +13,7 @@ import {
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
 import {
+  CODING_ACTIVITY_WINDOW_DAYS,
   summarizeCodingActivity,
   type CodingActivityInsight,
 } from "@/lib/coding-activity-insights";
@@ -27,7 +28,7 @@ interface CommitSearchItem {
   };
 }
 
-const SEARCH_WINDOW_DAYS = 90;
+const SEARCH_WINDOW_DAYS = CODING_ACTIVITY_WINDOW_DAYS;
 
 function getRequestedTimeZone(req: NextRequest): string {
   const raw = req.nextUrl.searchParams.get("timeZone")?.trim();
@@ -93,7 +94,9 @@ async function buildInsightsForAccount(
     cacheContext
   );
 
-  return summarizeCodingActivity(timestamps, timeZone);
+  return summarizeCodingActivity(timestamps, timeZone, {
+    windowDays: SEARCH_WINDOW_DAYS,
+  });
 }
 
 export async function GET(req: NextRequest) {
@@ -174,7 +177,9 @@ export async function GET(req: NextRequest) {
       }
 
       const timestamps = fulfilled.flat();
-      const data = summarizeCodingActivity(timestamps, timeZone);
+      const data = summarizeCodingActivity(timestamps, timeZone, {
+        windowDays: SEARCH_WINDOW_DAYS,
+      });
       return Response.json(data);
     }
 
