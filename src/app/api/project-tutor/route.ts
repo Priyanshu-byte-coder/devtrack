@@ -2,6 +2,7 @@ import { githubRateLimitResponse } from "@/lib/github-rate-limit";
 import { githubRequest } from "@/lib/github-request";
 import { NextRequest, NextResponse } from "next/server";
 import { groqChatCompletion } from "@/lib/groq";
+import { aiCacheKey, getOrGenerate } from "@/lib/ai-cache";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import {
@@ -19,19 +20,98 @@ const memoryLimiter = createMemoryFixedWindowRateLimiter({
   maxEntries: 10_000,
 });
 
+const NO_RESPONSE = "No response generated.";
+const TUTOR_PARAMS = { max_tokens: 1024, temperature: 0.7 } as const;
+
+type TutorQuestions = Record<"easy" | "medium" | "advanced", string[]>;
+
+const FALLBACK_QUESTIONS: TutorQuestions = {
+  easy: [
+    "What is the main purpose of this project?",
+    "What technologies did you use?",
+    "How do you run this project locally?",
+  ],
+  medium: [
+    "How did you structure your codebase?",
+    "What was the most challenging part?",
+    "How did you handle errors?",
+  ],
+  advanced: [
+    "How would you scale this?",
+    "What would you do differently?",
+    "How would you add authentication?",
+  ],
+};
+
 async function callGroq(prompt: string): Promise<string> {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) return "AI insights unavailable — GROQ_API_KEY not configured.";
 
   const res = await groqChatCompletion({
     messages: [{ role: "user", content: prompt }],
-    max_tokens: 1024,
-    temperature: 0.7,
+    ...TUTOR_PARAMS,
   });
 
   if (!res.ok) throw new Error("Groq API error");
   const data = await res.json();
-  return data.choices?.[0]?.message?.content ?? "No response generated.";
+  return data.choices?.[0]?.message?.content ?? NO_RESPONSE;
+}
+
+/**
+ * Analysis and interview questions depend only on the repository, so for a
+ * public repo every player shares one stored answer: opening it again, or
+ * opening a repo someone else already opened, costs no Groq call. The key is
+ * the exact request, so an edited README or description gets a fresh answer.
+ * Safe to share because fetchRepoData only lets public repos through. `parse`
+ * returns null for output that must not be reused, which is then neither
+ * stored nor returned.
+ */
+async function repoAnswer<T>(
+  feature: string,
+  prompt: string,
+  parse: (raw: string) => T | null
+): Promise<T | null> {
+  if (!process.env.GROQ_API_KEY) return parse(await callGroq(prompt));
+  const { value } = await getOrGenerate({
+    key: aiCacheKey(feature, { ...TUTOR_PARAMS, prompt }),
+    generate: async () => parse(await callGroq(prompt)),
+  });
+  return value;
+}
+
+/**
+ * Stars move every few minutes on a popular repo, which would make every
+ * request a new key. Two significant figures (230,051 → 230,000) tells the
+ * model the same thing.
+ */
+function roughStars(stars: unknown): number {
+  const n = typeof stars === "number" && Number.isFinite(stars) ? stars : 0;
+  return n < 100 ? n : Number(n.toPrecision(2));
+}
+
+function parseQuestions(raw: string): TutorQuestions | null {
+  try {
+    const parsed = JSON.parse(raw.replace(/```json|```/g, "").trim());
+    const levels = ["easy", "medium", "advanced"] as const;
+    if (
+      !parsed ||
+      !levels.every(
+        (level) =>
+          Array.isArray(parsed[level]) &&
+          parsed[level].length > 0 &&
+          parsed[level].every((q: unknown) => typeof q === "string")
+      )
+    ) {
+      return null;
+    }
+    return {
+      easy: parsed.easy,
+      medium: parsed.medium,
+      advanced: parsed.advanced,
+    };
+  } catch {
+    return null;
+  }
 }
 
 /** The caller's GitHub token no longer works: they need to sign in again. */
@@ -155,7 +235,7 @@ Project: ${repoName}
 Description: ${description}
 Tech Stack: ${techStack}
 Topics: ${topics}
-Stars: ${repoData.stargazers_count ?? 0}
+Stars: ${roughStars(repoData.stargazers_count)}
 README (excerpt): ${readmeContent}
     `.trim();
 
@@ -174,7 +254,10 @@ ${context}
 
 Format your response with clear headings using markdown.`;
 
-      const analysis = await callGroq(prompt);
+      const analysis =
+        (await repoAnswer("tutor-analyze", prompt, (raw) =>
+          raw.trim() && raw !== NO_RESPONSE ? raw : null
+        )) ?? NO_RESPONSE;
       return NextResponse.json({
         analysis,
         techStack,
@@ -204,32 +287,12 @@ Format as JSON:
 
 Return ONLY the JSON, no other text.`;
 
-      const raw = await callGroq(prompt);
-      try {
-        const clean = raw.replace(/```json|```/g, "").trim();
-        const questions = JSON.parse(clean);
-        return NextResponse.json({ questions });
-      } catch {
-        return NextResponse.json({
-          questions: {
-            easy: [
-              "What is the main purpose of this project?",
-              "What technologies did you use?",
-              "How do you run this project locally?",
-            ],
-            medium: [
-              "How did you structure your codebase?",
-              "What was the most challenging part?",
-              "How did you handle errors?",
-            ],
-            advanced: [
-              "How would you scale this?",
-              "What would you do differently?",
-              "How would you add authentication?",
-            ],
-          },
-        });
-      }
+      const questions = await repoAnswer(
+        "tutor-questions",
+        prompt,
+        parseQuestions
+      );
+      return NextResponse.json({ questions: questions ?? FALLBACK_QUESTIONS });
     }
 
     if (action === "chat") {
