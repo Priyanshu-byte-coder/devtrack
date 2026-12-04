@@ -76,6 +76,8 @@ export default function ProjectTutorClient() {
         return t("errors.repoUrlRequired");
       case "Invalid GitHub URL":
         return t("errors.invalidGithubUrl");
+      case "Repository not found or not public":
+        return t("errors.repoNotPublic");
       case "Something went wrong":
         return t("errors.somethingWentWrong");
       case "The tutor is unavailable right now.":

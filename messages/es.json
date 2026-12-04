@@ -1101,6 +1101,7 @@
       "rateLimitExceeded": "Límite de velocidad excedido. Inténtalo más tarde.",
       "repoUrlRequired": "Se requiere la URL del repositorio",
       "invalidGithubUrl": "URL de GitHub no válida",
+      "repoNotPublic": "El tutor solo funciona con repositorios públicos, y tu cuenta de GitHub no ve ninguno en esa dirección.",
       "somethingWentWrong": "Algo salió mal"
     }
   },
