@@ -26,6 +26,8 @@ const PERSONALITY_INSIGHT_TYPE = "personality";
 const PERSONALITY_LIMIT = 5;
 const PERSONALITY_WINDOW_SECONDS = 60 * 60; // 1 hour
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours, matches ai-insights
+const FALLBACK_RETRY_TTL_MS = 10 * 60 * 1000; // 10 minutes when AI fails so outages don't poison the 24h cache
+const GROQ_TIMEOUT_MS = 15_000;
 
 // In-memory fallback used only when Upstash Redis is not configured.
 const memoryLimiter = createMemoryFixedWindowRateLimiter({
@@ -69,33 +71,73 @@ interface ReposApiResponse {
   repos?: RepoSummary[];
 }
 
-function parseGroqReport(raw: string): Partial<PersonalityReport> | null {
-  try {
-    // Groq is asked to return raw JSON, but strip code fences defensively
-    // in case the model wraps its answer anyway.
-    const cleaned = raw.replace(/```json|```/g, "").trim();
-    const parsed = JSON.parse(cleaned);
+function parseJsonObject(raw: string): Record<string, unknown> | null {
+  const cleaned = raw
+    .replace(/^```(?:json)?\s*\n?/i, "")
+    .replace(/\n?```\s*$/i, "")
+    .trim();
 
-    if (
-      typeof parsed.archetype !== "string" ||
-      typeof parsed.tagline !== "string" ||
-      typeof parsed.description !== "string" ||
-      !Array.isArray(parsed.strengths) ||
-      typeof parsed.funFact !== "string"
-    ) {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(cleaned);
+  } catch {
+    // Models occasionally wrap JSON in commentary or markdown fences mid-reply;
+    // retry against the outermost JSON object before giving up.
+    const start = cleaned.indexOf("{");
+    const end = cleaned.lastIndexOf("}");
+    if (start === -1 || end <= start) return null;
+    try {
+      parsed = JSON.parse(cleaned.slice(start, end + 1));
+    } catch {
       return null;
     }
+  }
 
-    return {
-      archetype: parsed.archetype,
-      tagline: parsed.tagline,
-      description: parsed.description,
-      strengths: parsed.strengths.slice(0, 4).map((s: unknown) => String(s)),
-      funFact: parsed.funFact,
-    };
-  } catch {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     return null;
   }
+
+  return parsed as Record<string, unknown>;
+}
+
+function parseGroqReport(raw: string): Partial<PersonalityReport> | null {
+  const obj = parseJsonObject(raw);
+  if (!obj) return null;
+
+  const archetype =
+    typeof obj.archetype === "string" ? obj.archetype.trim() : "";
+  const tagline = typeof obj.tagline === "string" ? obj.tagline.trim() : "";
+  const description =
+    typeof obj.description === "string" ? obj.description.trim() : "";
+  const funFact = typeof obj.funFact === "string" ? obj.funFact.trim() : "";
+
+  if (
+    !archetype ||
+    !tagline ||
+    !description ||
+    !funFact ||
+    !Array.isArray(obj.strengths)
+  ) {
+    return null;
+  }
+
+  const strengths = obj.strengths
+    .filter((s): s is string => typeof s === "string")
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0)
+    .slice(0, 4);
+
+  if (strengths.length === 0) {
+    return null;
+  }
+
+  return {
+    archetype,
+    tagline,
+    description,
+    strengths,
+    funFact,
+  };
 }
 
 export async function GET(request: Request) {
@@ -256,11 +298,14 @@ export async function GET(request: Request) {
         repoCount: metrics.repoCount,
       });
 
-      const groqRes = await groqChatCompletion({
-        max_tokens: 400,
-        temperature: 0.8,
-        messages: [{ role: "user", content: prompt }],
-      });
+      const groqRes = await groqChatCompletion(
+        {
+          max_tokens: 400,
+          temperature: 0.8,
+          messages: [{ role: "user", content: prompt }],
+        },
+        { signal: AbortSignal.timeout(GROQ_TIMEOUT_MS) }
+      );
 
       if (groqRes.ok) {
         const groqData = (await groqRes.json()) as {
@@ -284,8 +329,14 @@ export async function GET(request: Request) {
     }
   }
 
+  const aiConfigured = Boolean(process.env.GROQ_API_KEY);
+  const ttlMs =
+    aiConfigured && report.source === "fallback"
+      ? FALLBACK_RETRY_TTL_MS
+      : CACHE_TTL_MS;
+
   const now = new Date();
-  const expiresAt = new Date(now.getTime() + CACHE_TTL_MS);
+  const expiresAt = new Date(now.getTime() + ttlMs);
 
   await supabaseAdmin.from("ai_insights").upsert(
     {
