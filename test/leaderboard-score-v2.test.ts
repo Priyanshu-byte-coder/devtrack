@@ -49,7 +49,12 @@ type Profile = {
 };
 
 type Actor = { __typename: "User" | "Bot"; login: string };
-type Outcome = { mergedBy: Actor | null; approvedBy?: Actor[] };
+type Outcome = {
+  mergedBy: Actor | null;
+  approvedBy?: Actor[];
+  /** GitHub returned no reviews connection at all. */
+  noReviews?: boolean;
+};
 const user = (login: string): Actor => ({ __typename: "User", login });
 const bot = (login: string): Actor => ({ __typename: "Bot", login });
 
@@ -84,11 +89,13 @@ function graphqlResponse(profile: Profile, prOutcomes = false) {
                       pullRequest: {
                         merged: outcome !== null,
                         mergedBy: outcome?.mergedBy ?? null,
-                        reviews: {
-                          nodes: (outcome?.approvedBy ?? []).map((author) => ({
-                            author,
-                          })),
-                        },
+                        reviews: outcome?.noReviews
+                          ? null
+                          : {
+                              nodes: (outcome?.approvedBy ?? []).map(
+                                (author) => ({ author })
+                              ),
+                            },
                       },
                     })),
                   },
@@ -275,6 +282,11 @@ describe("score v2 impact from merged PRs", () => {
     },
     // Opened and left open.
     unmerged: { ...base, outcomes: all(null) },
+    // Bot-merged, and GitHub sent no reviews: reduced credit, refresh kept.
+    noreviews: {
+      ...base,
+      outcomes: all({ mergedBy: bot("mergify"), noReviews: true }),
+    },
   };
   // Only joins the all-time test, to show opened PRs still count there.
   const noPrs: Profile = { ...base, prs: 0 };
@@ -312,7 +324,7 @@ describe("score v2 impact from merged PRs", () => {
   it("asks for each PR's merger and approvals on the week and month boards", async () => {
     await scores("week");
     await scores("month");
-    expect(calls).toHaveLength(10);
+    expect(calls).toHaveLength(2 * Object.keys(outcomes).length);
     for (const call of calls) {
       expect(call.prOutcomes).toBe(true);
       expect(call.query).toContain("pullRequestContributions");
@@ -325,6 +337,7 @@ describe("score v2 impact from merged PRs", () => {
     const s = await scores("week");
     expect(s.approved).toBe(s.accepted);
     expect(s.botmerged).toBe(s.selfmerged);
+    expect(s.noreviews).toBe(s.selfmerged);
     expect(s.accepted).toBeGreaterThan(s.selfmerged);
     expect(s.selfmerged).toBeGreaterThan(s.unmerged);
   });

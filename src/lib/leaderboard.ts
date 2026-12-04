@@ -381,7 +381,10 @@ type Totals = {
       pullRequest: {
         merged: boolean;
         mergedBy: GitHubActor | null;
-        reviews: { nodes: Array<{ author: GitHubActor | null }> };
+        // GitHub's schema lets the connection, its list and its items be null.
+        reviews: {
+          nodes: Array<{ author: GitHubActor | null } | null> | null;
+        } | null;
       };
     }>;
   };
@@ -394,7 +397,8 @@ type GitHubActor = { __typename: string; login: string };
  * approved by a user other than the author. Bots don't count, since anyone can
  * point a merge bot or an approving workflow at their own repository, and
  * checking people rather than the repository owner also covers organizations
- * the author controls.
+ * the author controls. Only the first 5 approvals are read; a person's
+ * approval behind 5 bot ones is missed and the PR gets the reduced credit.
  */
 function countMergedPrs(
   username: string,
@@ -409,7 +413,9 @@ function countMergedPrs(
     if (!pullRequest.merged) continue;
     if (
       isOtherPerson(pullRequest.mergedBy) ||
-      pullRequest.reviews.nodes.some((review) => isOtherPerson(review.author))
+      pullRequest.reviews?.nodes?.some((review) =>
+        isOtherPerson(review?.author ?? null)
+      )
     )
       mergedPrs++;
     else selfMergedPrs++;
