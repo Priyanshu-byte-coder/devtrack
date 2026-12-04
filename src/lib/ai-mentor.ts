@@ -115,8 +115,18 @@ export function computeTrends(metrics: DeveloperMetrics): {
   if (commits.length === 0) return { direction: "up", percentage: 0 };
 
   const mid = Math.floor(commits.length / 2);
-  const firstHalf = commits.slice(0, mid).reduce((s, d) => s + d.count, 0);
-  const secondHalf = commits.slice(mid).reduce((s, d) => s + d.count, 0);
+  const firstHalfDays = commits.slice(0, mid);
+  const secondHalfDays = commits.slice(mid);
+  if (firstHalfDays.length === 0 || secondHalfDays.length === 0) {
+    return { direction: "up", percentage: 0 };
+  }
+  // Compare per-day averages, not raw sums: with an odd number of days the
+  // second half has one more day, and raw sums would report a phantom
+  // upward trend for a perfectly steady contributor.
+  const firstHalf =
+    firstHalfDays.reduce((s, d) => s + d.count, 0) / firstHalfDays.length;
+  const secondHalf =
+    secondHalfDays.reduce((s, d) => s + d.count, 0) / secondHalfDays.length;
   const trendPercent =
     firstHalf > 0 ? ((secondHalf - firstHalf) / firstHalf) * 100 : 0;
 
