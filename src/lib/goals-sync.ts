@@ -33,6 +33,11 @@ export async function syncGoalsForUser(
   const deadline = AbortSignal.timeout(20_000);
   const counts = new Map<string, number>();
   const updates: { id: string; count: number }[] = [];
+  // Compare timestamps as instants, never as strings: Postgres returns
+  // "2026-05-18T00:00:00+00:00" while toISOString() gives
+  // "2026-05-18T00:00:00.000Z", and "+" sorts before ".", so the same instant
+  // compared as text looks earlier and every current-period goal was skipped.
+  const ms = (iso: string) => new Date(iso).getTime();
   for (const goal of goals) {
     let periodStart =
       goal.recurrence === "weekly"
@@ -45,14 +50,14 @@ export async function syncGoalsForUser(
     if (
       goal.recurrence === "none" &&
       goal.created_at &&
-      goal.created_at > periodStart
+      ms(goal.created_at) > ms(periodStart)
     )
       periodStart = goal.created_at;
     // A rollover must be archived by the goal endpoint before changing its progress.
     if (
       goal.recurrence !== "none" &&
       goal.period_start &&
-      goal.period_start < periodStart
+      ms(goal.period_start) < ms(periodStart)
     )
       continue;
     const repo = extractValidRepoFromGoal(goal);

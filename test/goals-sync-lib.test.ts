@@ -113,6 +113,9 @@ describe("syncGoalsForUser — src/lib/goals-sync.ts", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    // clearAllMocks keeps queued mockResolvedValueOnce values; drop them so a
+    // test that leaves one unconsumed cannot leak it into the next test.
+    mocks.githubRequest.mockReset();
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-05-20T12:00:00.000Z")); // Wednesday
   });
@@ -372,6 +375,82 @@ describe("syncGoalsForUser — src/lib/goals-sync.ts", () => {
       expect(updatePayloads).toHaveLength(1);
       expect(updatePayloads[0].id).toBe("goal-current-period");
       expect(updatePayloads[0].payload.current).toBe(8);
+    });
+
+    // Postgres TIMESTAMPTZ columns come back from PostgREST as
+    // "2026-05-18T00:00:00+00:00", not toISOString()'s ".000Z" form.
+    // Compared as strings, "+" < "." made the current period look older.
+    it.each([
+      ["weekly", "2026-05-18T00:00:00+00:00"],
+      ["monthly", "2026-05-01T00:00:00+00:00"],
+    ])(
+      "syncs a current-period %s goal whose period_start uses the Postgres +00:00 format",
+      async (recurrence, periodStart) => {
+        const { updatePayloads } = createMockSupabaseChain({
+          goals: [
+            {
+              id: `goal-${recurrence}-pg`,
+              unit: "commits",
+              repo: null,
+              period_start: periodStart,
+              recurrence,
+              created_at: "2026-05-01T06:37:21.297+00:00",
+            },
+          ],
+        });
+        mocks.githubRequest.mockResolvedValueOnce(mockGitHubSearchResponse(5));
+
+        const result = await syncGoalsForUser(userId, login, token);
+
+        expect(mocks.githubRequest).toHaveBeenCalledTimes(1);
+        expect(result).toEqual({ updated: 1 });
+        expect(updatePayloads[0].payload.current).toBe(5);
+      }
+    );
+
+    it("still skips an unarchived rollover when period_start uses the +00:00 format", async () => {
+      const { updatePayloads } = createMockSupabaseChain({
+        goals: [
+          {
+            id: "goal-stale-pg",
+            unit: "commits",
+            repo: null,
+            period_start: "2026-05-11T00:00:00+00:00",
+            recurrence: "weekly",
+            created_at: "2026-05-01T00:00:00+00:00",
+          },
+        ],
+      });
+
+      const result = await syncGoalsForUser(userId, login, token);
+
+      expect(mocks.githubRequest).not.toHaveBeenCalled();
+      expect(result).toEqual({ updated: 0 });
+      expect(updatePayloads).toHaveLength(0);
+    });
+
+    it("compares created_at as an instant when it uses the +00:00 format", async () => {
+      // Same instant as period_start, written differently: must not advance.
+      createMockSupabaseChain({
+        goals: [
+          {
+            id: "goal-none-pg",
+            unit: "commits",
+            repo: null,
+            period_start: "2026-05-15T09:30:00.000Z",
+            recurrence: "none",
+            created_at: "2026-05-15T09:30:00+00:00",
+          },
+        ],
+      });
+      mocks.githubRequest.mockResolvedValueOnce(mockGitHubSearchResponse(2));
+
+      await syncGoalsForUser(userId, login, token);
+
+      const decoded = decodeURIComponent(mocks.githubRequest.mock.calls[0][0]);
+      expect(decoded).toContain(
+        "author-date:2026-05-15T09:30:00.000Z..2026-05-20T12:00:00.000Z"
+      );
     });
   });
 
