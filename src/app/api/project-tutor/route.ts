@@ -13,6 +13,17 @@ import { createMemoryFixedWindowRateLimiter } from "@/lib/rate-limit";
 const TUTOR_LIMIT = 20;
 const TUTOR_WINDOW_SECONDS = 60 * 60; // 1 hour
 
+// Matches the 15-second budget used by the sibling /api/ai-insights route:
+// without it a hung Groq request holds the serverless function open until
+// the platform kills it.
+const GROQ_TIMEOUT_MS = 15_000;
+
+// The chat question is interpolated into a paid prompt unmodified, so cap
+// it to keep a single call's input tokens bounded.
+const MAX_QUESTION_LENGTH = 2_000;
+
+class GroqTimeoutError extends Error {}
+
 // In-memory fallback used only when Upstash Redis is not configured.
 const memoryLimiter = createMemoryFixedWindowRateLimiter({
   windowMs: TUTOR_WINDOW_SECONDS * 1000,
@@ -23,11 +34,22 @@ async function callGroq(prompt: string): Promise<string> {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) return "AI insights unavailable — GROQ_API_KEY not configured.";
 
-  const res = await groqChatCompletion({
-    messages: [{ role: "user", content: prompt }],
-    max_tokens: 1024,
-    temperature: 0.7,
-  });
+  let res: Response;
+  try {
+    res = await groqChatCompletion(
+      {
+        messages: [{ role: "user", content: prompt }],
+        max_tokens: 1024,
+        temperature: 0.7,
+      },
+      { signal: AbortSignal.timeout(GROQ_TIMEOUT_MS) }
+    );
+  } catch (err) {
+    if (err instanceof Error && err.name === "TimeoutError") {
+      throw new GroqTimeoutError("Groq API timed out");
+    }
+    throw err;
+  }
 
   if (!res.ok) throw new Error("Groq API error");
   const data = await res.json();
@@ -123,6 +145,25 @@ export async function POST(req: NextRequest) {
         { error: "Invalid GitHub URL" },
         { status: 400 }
       );
+
+    // Validate the chat question before any GitHub or paid model calls.
+    if (action === "chat") {
+      if (typeof question !== "string" || !question.trim()) {
+        return NextResponse.json(
+          { error: "question is required for chat" },
+          { status: 400 }
+        );
+      }
+      if (question.length > MAX_QUESTION_LENGTH) {
+        return NextResponse.json(
+          {
+            error: `question is too long (max ${MAX_QUESTION_LENGTH} characters)`,
+          },
+          { status: 400 }
+        );
+      }
+    }
+
     const { repoData, readmeContent, languages } = await fetchRepoData(
       owner,
       repo
@@ -233,6 +274,13 @@ Give a clear, concise answer focused on interview preparation. Keep it under 200
   } catch (error) {
     const githubLimit = githubRateLimitResponse(error);
     if (githubLimit) return githubLimit;
+
+    if (error instanceof GroqTimeoutError) {
+      return NextResponse.json(
+        { error: "The AI service took too long to respond. Please try again." },
+        { status: 504 }
+      );
+    }
 
     console.error("Project tutor error:", error);
     return NextResponse.json(
