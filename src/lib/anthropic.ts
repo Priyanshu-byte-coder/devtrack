@@ -8,8 +8,8 @@
  *   null — swapping the underlying model requires changes only in this file.
  * - Fail-open: when the API is unavailable the function returns null and
  *   callers fall back to a rule-based message, so the UI degrades gracefully.
- * - Retry with exponential back-off: transient errors (network failure,
- *   server overload) are retried up to MAX_RETRIES times.
+ * - Retry with exponential back-off: transient errors (timeouts, dropped
+ *   connections, 429 rate limits, 5xx server errors) are retried up to MAX_RETRIES times.
  * - Timeout: each attempt is aborted after TIMEOUT_MS to prevent serverless
  *   function hangs.
  *
@@ -94,22 +94,35 @@ function buildUserMessage(metrics: WeeklyMetrics): string {
 
 // ── Retry helper ─────────────────────────────────────────────────────────────
 
-function isRetryable(err: unknown): boolean {
-  if (err instanceof Error) {
-    // Duck-type the Anthropic APIError shape: any error with a numeric `status`
-    // property is a structured API response.  Check retryable status codes
-    // without depending on class identity (which is unreliable when the SDK is
-    // mocked in tests with vi.resetModules()).
-    //   529 = Anthropic overloaded
-    //   503 = service unavailable
-    const status = (err as unknown as { status?: unknown }).status;
-    if (typeof status === "number") {
-      return status === 529 || status === 503;
-    }
-    // Network-level abort (ECONNRESET, timeout signal, etc.)
-    return err.name === "AbortError";
-  }
-  return false;
+/** Status codes worth another attempt: timeout, rate limit, server-side. */
+function isRetryableStatus(status: number): boolean {
+  return status === 408 || status === 429 || status >= 500;
+}
+
+/**
+ * Whether a failed attempt is worth repeating.
+ *
+ * `timedOut` is true when OUR timeout aborted the request. The SDK reports
+ * that as an `APIUserAbortError` with no status, which would otherwise look
+ * like a non-transient failure.
+ *
+ * Errors are duck-typed (numeric `status`, constructor name) rather than
+ * checked with instanceof, which is unreliable when the SDK is mocked in
+ * tests with vi.resetModules().
+ */
+function isRetryable(err: unknown, timedOut = false): boolean {
+  if (timedOut) return true;
+  if (!(err instanceof Error)) return false;
+
+  const status = (err as unknown as { status?: unknown }).status;
+  if (typeof status === "number") return isRetryableStatus(status);
+
+  // No HTTP response: dropped connection, DNS failure, SDK-level timeout.
+  return (
+    err.name === "AbortError" ||
+    err.constructor.name === "APIConnectionError" ||
+    err.constructor.name === "APIConnectionTimeoutError"
+  );
 }
 
 async function sleep(ms: number): Promise<void> {
@@ -133,7 +146,9 @@ export async function generateWeeklySummary(
 ): Promise<string | null> {
   const client = getClient();
   if (!client) {
-    console.warn("[anthropic] ANTHROPIC_API_KEY is not set — skipping AI generation");
+    console.warn(
+      "[anthropic] ANTHROPIC_API_KEY is not set — skipping AI generation"
+    );
     return null;
   }
 
@@ -147,7 +162,11 @@ export async function generateWeeklySummary(
     }
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, TIMEOUT_MS);
 
     try {
       const response = await client.messages.create(
@@ -163,7 +182,10 @@ export async function generateWeeklySummary(
 
       const block = response.content[0];
       if (block?.type !== "text" || !block.text.trim()) {
-        console.warn("[anthropic] Unexpected response shape:", response.content);
+        console.warn(
+          "[anthropic] Unexpected response shape:",
+          response.content
+        );
         return null;
       }
 
@@ -171,7 +193,7 @@ export async function generateWeeklySummary(
     } catch (err) {
       lastError = err;
 
-      if (!isRetryable(err)) {
+      if (!isRetryable(err, timedOut)) {
         // Non-transient error — log and bail immediately
         console.error("[anthropic] Non-retryable error:", err);
         return null;
