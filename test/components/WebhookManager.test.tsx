@@ -172,6 +172,8 @@ describe("WebhookManager confirm modals", () => {
     await waitFor(() =>
       expect(screen.getByText("whsec_new_123")).toBeInTheDocument(),
     );
+  });
+});  
 describe("WebhookManager", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
