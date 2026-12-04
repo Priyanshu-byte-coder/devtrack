@@ -31,6 +31,7 @@ import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { generateWeeklySummary, type WeeklyMetrics } from "@/lib/anthropic";
+import { getAiLocaleFromRequest } from "@/lib/ai-language";
 
 export const dynamic = "force-dynamic";
 
@@ -212,8 +213,10 @@ export async function POST(req: Request): Promise<NextResponse> {
     return NextResponse.json({ error: validation.message }, { status: 400 });
   }
 
-  // 5. Generate AI summary
-  const summary = await generateWeeklySummary(validation.metrics);
+  // 5. Generate AI summary in the language the user picked for the UI
+  const summary = await generateWeeklySummary(validation.metrics, {
+    locale: getAiLocaleFromRequest(req),
+  });
 
   if (!summary) {
     // Anthropic unavailable — return a clear, non-blocking error so the UI
