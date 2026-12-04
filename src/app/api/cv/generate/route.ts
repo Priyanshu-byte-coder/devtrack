@@ -107,7 +107,7 @@ export async function POST(request: Request) {
     /* ── 3. Load cached analysis ─────────────────────────────── */
     const { data: analysisRow } = await supabaseAdmin
       .from("cv_analyses")
-      .select("analysis_data")
+      .select("analysis_data, generated_at")
       .eq("user_id", userId)
       .order("generated_at", { ascending: false })
       .limit(1)
@@ -130,17 +130,40 @@ export async function POST(request: Request) {
       );
     }
 
+    const dbAnalysisAt = Date.parse(
+      (analysisRow as { generated_at?: string | null } | null)?.generated_at ??
+        ""
+    );
+    const clientAnalysisAt = isClassification(body.analysis)
+      ? Date.parse(body.analysis.generatedAt ?? "")
+      : NaN;
+    const latestAnalysisAt =
+      Number.isFinite(dbAnalysisAt) && Number.isFinite(clientAnalysisAt)
+        ? Math.max(dbAnalysisAt, clientAnalysisAt)
+        : Number.isFinite(dbAnalysisAt)
+          ? dbAnalysisAt
+          : clientAnalysisAt;
+
     /* ── 4. Check for cached generation for this role ────────── */
     const { data: cachedContent } = await supabaseAdmin
       .from("cv_generated_content")
-      .select("content")
+      .select("content, generated_at")
       .eq("user_id", userId)
       .eq("role", role)
       .gte("expires_at", new Date().toISOString())
       .limit(1)
       .maybeSingle();
 
-    if (cachedContent && !regenerate) {
+    const cachedGeneratedAt = Date.parse(
+      (cachedContent as { generated_at?: string | null } | null)
+        ?.generated_at ?? ""
+    );
+    const isStaleAgainstAnalysis =
+      Number.isFinite(latestAnalysisAt) &&
+      Number.isFinite(cachedGeneratedAt) &&
+      cachedGeneratedAt < latestAnalysisAt;
+
+    if (cachedContent && !regenerate && !isStaleAgainstAnalysis) {
       const cached = cachedContent.content as unknown as ResumeContent;
       const response: CVGenerateResponse = {
         content: cached.profile

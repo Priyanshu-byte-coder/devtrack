@@ -93,13 +93,33 @@ export async function GET() {
   }
 }
 
+async function shouldBypassCache(request?: Request): Promise<boolean> {
+  if (!request) return false;
+  try {
+    const url = new URL(request.url);
+    if (url.searchParams.get("refresh") === "true") {
+      return true;
+    }
+  } catch {
+    // Ignore malformed relative URLs and fall back to body inspection.
+  }
+
+  try {
+    const body = (await request.json()) as { refresh?: unknown } | null;
+    return body?.refresh === true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * POST /api/cv/analyze
  *
  * Fetches and classifies the authenticated user's GitHub contributions.
- * Returns a cached result when available (24 h TTL).
+ * Returns a cached result when available (24 h TTL), unless `refresh=true`
+ * (query param or JSON body) is explicitly requested by Re-scan GitHub.
  */
-export async function POST() {
+export async function POST(request?: Request) {
   try {
     /* ── 1. Auth ─────────────────────────────────────────────── */
     const session = await getServerSession(authOptions);
@@ -109,16 +129,19 @@ export async function POST() {
     }
 
     const userId = session.githubId;
+    const forceRefresh = await shouldBypassCache(request);
 
     /* ── 2. Cache check ──────────────────────────────────────── */
     let cached: ContributionClassification | null = null;
-    try {
-      cached = await loadCachedAnalysis(userId);
-    } catch (cacheError) {
-      console.warn(
-        "CV analyze cache check failed in POST, continuing with fresh analysis:",
-        cacheError
-      );
+    if (!forceRefresh) {
+      try {
+        cached = await loadCachedAnalysis(userId);
+      } catch (cacheError) {
+        console.warn(
+          "CV analyze cache check failed in POST, continuing with fresh analysis:",
+          cacheError
+        );
+      }
     }
 
     if (cached) {

@@ -498,5 +498,71 @@ describe("GET & POST /api/cv/analyze", () => {
         cached: false,
       });
     });
+
+    it("bypasses the 24h Supabase cache when ?refresh=true is passed", async () => {
+      mocks.getServerSession.mockResolvedValueOnce({
+        githubId: "gh-refresh-query",
+        githubLogin: "refresh-query-dev",
+        accessToken: "gho_refresh_query",
+      });
+
+      mocks.supabaseSelectResult.mockReturnValueOnce({
+        data: { analysis_data: mockClassification },
+        error: null,
+      });
+
+      const res = await POST(
+        new Request("http://localhost/api/cv/analyze?refresh=true", {
+          method: "POST",
+        })
+      );
+      const body = await res.json();
+
+      expect(res.status).toBe(200);
+      expect(body).toEqual({
+        analysis: mockClassification,
+        cached: false,
+      });
+      expect(mocks.supabaseSelectResult).not.toHaveBeenCalled();
+      expect(mocks.fetchContributionData).toHaveBeenCalledWith(
+        "gho_refresh_query",
+        "refresh-query-dev"
+      );
+      expect(mocks.classifyContributions).toHaveBeenCalled();
+    });
+
+    it("bypasses the 24h Supabase cache when { refresh: true } body is sent", async () => {
+      mocks.getServerSession.mockResolvedValueOnce({
+        githubId: "gh-refresh-body",
+        githubLogin: "refresh-body-dev",
+        accessToken: "gho_refresh_body",
+      });
+
+      mocks.supabaseSelectResult.mockReturnValueOnce({
+        data: { analysis_data: mockClassification },
+        error: null,
+      });
+
+      const res = await POST(
+        new Request("http://localhost/api/cv/analyze", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ refresh: true }),
+        })
+      );
+      const body = await res.json();
+
+      expect(res.status).toBe(200);
+      expect(body).toEqual({
+        analysis: mockClassification,
+        cached: false,
+      });
+      expect(mocks.supabaseSelectResult).not.toHaveBeenCalled();
+      expect(mocks.fetchContributionData).toHaveBeenCalledWith(
+        "gho_refresh_body",
+        "refresh-body-dev"
+      );
+      expect(mocks.classifyContributions).toHaveBeenCalled();
+    });
   });
 });
