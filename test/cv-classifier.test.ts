@@ -59,7 +59,11 @@ const makeRepo = (overrides: Partial<RepositoryData> = {}): RepositoryData => ({
 const makeContributionData = (
   overrides: Partial<GitHubContributionData> = {}
 ): GitHubContributionData => ({
-  user: { login: "octocat", avatarUrl: "https://example.com/avatar.png", bio: null },
+  user: {
+    login: "octocat",
+    avatarUrl: "https://example.com/avatar.png",
+    bio: null,
+  },
   repositories: [],
   contributionStats: {
     totalCommitContributions: 0,
@@ -158,7 +162,9 @@ describe("detectTechnologies", () => {
 
   it("detects technologies from PR body mentions with low confidence", () => {
     const repo = makeRepo({
-      pullRequests: [makePR({ title: "Update deps", body: "Bumps Kubernetes config" })],
+      pullRequests: [
+        makePR({ title: "Update deps", body: "Bumps Kubernetes config" }),
+      ],
     });
     const result = detectTechnologies([repo]);
 
@@ -166,6 +172,50 @@ describe("detectTechnologies", () => {
     expect(k8s).toBeDefined();
     expect(k8s?.confidence).toBe("low");
     expect(k8s?.source).toBe("pr_content");
+  });
+
+  it("does not falsely match short tech names inside ordinary words", () => {
+    const repo = makeRepo({
+      languages: ["JavaScript"],
+      pullRequests: [
+        makePR({
+          title: "Add feature and update logo",
+          body: "Refactor JavaScript algorithm and Objective-C bridge",
+        }),
+      ],
+      commits: [makeCommit({ message: "fix: update code and restore config" })],
+    });
+    const result = detectTechnologies([repo]);
+    const names = result.languages.map((t) => t.name);
+
+    expect(names).toContain("JavaScript");
+    expect(names).toContain("Objective-C");
+    expect(names).not.toContain("C");
+    expect(names).not.toContain("R");
+    expect(names).not.toContain("Go");
+    expect(names).not.toContain("Java");
+  });
+
+  it("matches short and punctuation-containing tech names on token boundaries", () => {
+    const repo = makeRepo({
+      pullRequests: [
+        makePR({
+          title: "Port parser to C and C++",
+          body: "Keep C# bindings, Node.js worker, and R analytics",
+        }),
+      ],
+      commits: [makeCommit({ message: "feat: add Go microservice" })],
+    });
+    const result = detectTechnologies([repo]);
+    const allNames = [
+      ...result.languages,
+      ...result.frameworks,
+      ...result.tools,
+    ].map((t) => t.name);
+
+    expect(allNames).toEqual(
+      expect.arrayContaining(["C", "C++", "C#", "Node.js", "R", "Go"])
+    );
   });
 });
 
@@ -180,8 +230,12 @@ describe("mapToDomains", () => {
   });
 
   it("computes a Frontend score from direct tech matches", () => {
-    const techStack = detectTechnologies([makeRepo({ languages: ["React", "TypeScript"] })]);
-    const result = mapToDomains(techStack, [makeRepo({ languages: ["React", "TypeScript"] })]);
+    const techStack = detectTechnologies([
+      makeRepo({ languages: ["React", "TypeScript"] }),
+    ]);
+    const result = mapToDomains(techStack, [
+      makeRepo({ languages: ["React", "TypeScript"] }),
+    ]);
 
     const frontend = result.find((d) => d.domain === "Frontend");
     expect(frontend).toBeDefined();
@@ -197,7 +251,19 @@ describe("mapToDomains", () => {
 
     const frontend = result.find((d) => d.domain === "Frontend");
     expect(frontend).toBeDefined();
-    expect(frontend!.evidence.some((e) => e.includes("keyword matches"))).toBe(true);
+    expect(frontend!.evidence.some((e) => e.includes("keyword matches"))).toBe(
+      true
+    );
+  });
+
+  it("does not trigger domain keywords from substrings inside unrelated words", () => {
+    const repo = makeRepo({
+      description: "Build wrapper and restore suite",
+    });
+    const techStack = detectTechnologies([repo]);
+    const result = mapToDomains(techStack, [repo]);
+
+    expect(result).toEqual([]);
   });
 
   it("adds a synthetic FullStack domain when Frontend and Backend both exceed 30", () => {
@@ -244,8 +310,19 @@ describe("mapToDomains", () => {
     // Heavily saturate Frontend signal: all techs + lots of keyword hits + popularity
     const repo = makeRepo({
       languages: [
-        "React", "Vue", "Angular", "TypeScript", "CSS", "Tailwind",
-        "Next.js", "Svelte", "HTML", "SCSS", "Sass", "Webpack", "Vite",
+        "React",
+        "Vue",
+        "Angular",
+        "TypeScript",
+        "CSS",
+        "Tailwind",
+        "Next.js",
+        "Svelte",
+        "HTML",
+        "SCSS",
+        "Sass",
+        "Webpack",
+        "Vite",
       ],
       description:
         "component ui responsive frontend layout design css tailwind react vue angular svelte markup",
@@ -291,7 +368,9 @@ describe("scoreContributions", () => {
           commits: [makeCommit({ additions: 3, deletions: 1 })],
         }),
         makeRepo({
-          pullRequests: [makePR({ state: "MERGED", additions: 20, deletions: 0 })],
+          pullRequests: [
+            makePR({ state: "MERGED", additions: 20, deletions: 0 }),
+          ],
           commits: [],
         }),
       ],
@@ -339,7 +418,9 @@ describe("scoreContributions", () => {
       repositories: [
         makeRepo({ languages: ["TypeScript", "Python"] }),
         makeRepo({ languages: ["TypeScript", "Go"] }),
-        makeRepo({ languages: ["TypeScript", "Rust", "Java", "C#", "Ruby", "Elixir"] }),
+        makeRepo({
+          languages: ["TypeScript", "Rust", "Java", "C#", "Ruby", "Elixir"],
+        }),
       ],
     });
 
@@ -381,7 +462,9 @@ describe("analyzeRepository", () => {
 
   it("classifies complexity as medium when lines changed exceed 1000", () => {
     const repo = makeRepo({
-      pullRequests: [makePR({ state: "MERGED", additions: 800, deletions: 300 })],
+      pullRequests: [
+        makePR({ state: "MERGED", additions: 800, deletions: 300 }),
+      ],
     });
     const result = analyzeRepository(repo);
     expect(result.complexity).toBe("medium");
@@ -399,7 +482,9 @@ describe("analyzeRepository", () => {
 
   it("classifies complexity as high when lines changed exceed 5000", () => {
     const repo = makeRepo({
-      pullRequests: [makePR({ state: "MERGED", additions: 4000, deletions: 2000 })],
+      pullRequests: [
+        makePR({ state: "MERGED", additions: 4000, deletions: 2000 }),
+      ],
     });
     const result = analyzeRepository(repo);
     expect(result.complexity).toBe("high");
@@ -430,8 +515,16 @@ describe("analyzeRepository", () => {
   it("populates detectedDomains for a repo with clear frontend signal", () => {
     const repo = makeRepo({
       languages: [
-        "React", "Vue", "Angular", "TypeScript", "CSS", "Tailwind",
-        "Next.js", "Svelte", "HTML", "SCSS",
+        "React",
+        "Vue",
+        "Angular",
+        "TypeScript",
+        "CSS",
+        "Tailwind",
+        "Next.js",
+        "Svelte",
+        "HTML",
+        "SCSS",
       ],
       description: "component ui responsive frontend layout design",
     });
@@ -460,8 +553,19 @@ describe("analyzeRepository", () => {
   it("caps relevanceByRole scores at 100", () => {
     const repo = makeRepo({
       languages: [
-        "React", "Vue", "Angular", "TypeScript", "CSS", "Tailwind",
-        "Next.js", "Svelte", "HTML", "SCSS", "Sass", "Webpack", "Vite",
+        "React",
+        "Vue",
+        "Angular",
+        "TypeScript",
+        "CSS",
+        "Tailwind",
+        "Next.js",
+        "Svelte",
+        "HTML",
+        "SCSS",
+        "Sass",
+        "Webpack",
+        "Vite",
       ],
       description:
         "component ui responsive frontend layout design css tailwind react vue angular svelte markup",
@@ -469,7 +573,9 @@ describe("analyzeRepository", () => {
       forkCount: 1000,
     });
     const result = analyzeRepository(repo);
-    expect(result.relevanceByRole["Frontend Developer"]).toBeLessThanOrEqual(100);
+    expect(result.relevanceByRole["Frontend Developer"]).toBeLessThanOrEqual(
+      100
+    );
   });
 });
 
@@ -483,7 +589,9 @@ describe("classifyContributions", () => {
       repositories: [
         makeRepo({
           languages: ["React", "TypeScript"],
-          pullRequests: [makePR({ state: "MERGED", additions: 100, deletions: 20 })],
+          pullRequests: [
+            makePR({ state: "MERGED", additions: 100, deletions: 20 }),
+          ],
         }),
       ],
     });
@@ -529,7 +637,14 @@ describe("filterByRole", () => {
   it("returns the classification unchanged for an unrecognized role", () => {
     const classification = makeClassification({
       techStack: {
-        languages: [{ name: "React", confidence: "high", source: "language", occurrences: 1 }],
+        languages: [
+          {
+            name: "React",
+            confidence: "high",
+            source: "language",
+            occurrences: 1,
+          },
+        ],
         frameworks: [],
         tools: [],
       },
@@ -542,8 +657,18 @@ describe("filterByRole", () => {
     const classification = makeClassification({
       techStack: {
         languages: [
-          { name: "React", confidence: "high", source: "language", occurrences: 1 },
-          { name: "Go", confidence: "high", source: "language", occurrences: 1 },
+          {
+            name: "React",
+            confidence: "high",
+            source: "language",
+            occurrences: 1,
+          },
+          {
+            name: "Go",
+            confidence: "high",
+            source: "language",
+            occurrences: 1,
+          },
         ],
         frameworks: [],
         tools: [],

@@ -25,6 +25,7 @@ import {
 /* ------------------------------------------------------------------ */
 
 const MAX_TOKENS = 2000;
+const GROQ_TIMEOUT_MS = 20_000;
 
 /* ------------------------------------------------------------------ */
 /*  Groq API helper                                                    */
@@ -43,10 +44,13 @@ async function callGroqAPI(prompt: string): Promise<string> {
   }
 
   try {
-    const res = await groqChatCompletion({
-      max_tokens: MAX_TOKENS,
-      messages: [{ role: "user", content: prompt }],
-    });
+    const res = await groqChatCompletion(
+      {
+        max_tokens: MAX_TOKENS,
+        messages: [{ role: "user", content: prompt }],
+      },
+      { signal: AbortSignal.timeout(GROQ_TIMEOUT_MS) }
+    );
 
     if (!res.ok) {
       console.error("Groq API error", res.status, await res.text());
@@ -174,17 +178,34 @@ function validateBulletPoints(
   const knownRepos = buildKnownRepoSet(classification);
 
   return bullets
-    .filter((b) => typeof b.text === "string" && b.text.length > 0)
-    .map((b) => ({
-      text: b.text.trim(),
-      repository: knownRepos.has((b.repository ?? "").toLowerCase())
-        ? b.repository
-        : (classification.repositoryAnalyses[0]?.name ?? "unknown"),
-      confidence: Math.max(0, Math.min(100, Number(b.confidence) || 50)),
-      technologies: (b.technologies ?? []).filter((t) =>
-        knownTech.has(t.toLowerCase())
-      ),
-    }));
+    .filter(
+      (b): b is ResumeBulletPoint =>
+        Boolean(b) &&
+        typeof b === "object" &&
+        typeof b.text === "string" &&
+        b.text.trim().length > 0
+    )
+    .map((b) => {
+      const rawConfidence = Number(b.confidence);
+      const confidence = Number.isFinite(rawConfidence)
+        ? Math.max(0, Math.min(100, rawConfidence))
+        : 50;
+      const repoKey =
+        typeof b.repository === "string" ? b.repository.toLowerCase() : "";
+      const techs = Array.isArray(b.technologies) ? b.technologies : [];
+
+      return {
+        text: b.text.trim(),
+        repository: knownRepos.has(repoKey)
+          ? b.repository
+          : (classification.repositoryAnalyses[0]?.name ?? "unknown"),
+        confidence,
+        technologies: techs.filter(
+          (t): t is string =>
+            typeof t === "string" && knownTech.has(t.toLowerCase())
+        ),
+      };
+    });
 }
 
 /**
@@ -203,29 +224,42 @@ function validateProjectDescriptions(
   }
 
   return projects
-    .filter((p) => {
-      const key = (p.name ?? "").toLowerCase();
-      return (
-        repoMap.has(key) || repoMap.has((p.nameWithOwner ?? "").toLowerCase())
-      );
+    .filter((p): p is ProjectDescription => {
+      if (!p || typeof p !== "object") return false;
+      const nameKey = typeof p.name === "string" ? p.name.toLowerCase() : "";
+      const fullKey =
+        typeof p.nameWithOwner === "string"
+          ? p.nameWithOwner.toLowerCase()
+          : "";
+      return repoMap.has(nameKey) || repoMap.has(fullKey);
     })
     .map((p) => {
-      const match =
-        repoMap.get(p.name.toLowerCase()) ??
-        repoMap.get((p.nameWithOwner ?? "").toLowerCase())!;
+      const nameKey = typeof p.name === "string" ? p.name.toLowerCase() : "";
+      const fullKey =
+        typeof p.nameWithOwner === "string"
+          ? p.nameWithOwner.toLowerCase()
+          : "";
+      const match = repoMap.get(nameKey) ?? repoMap.get(fullKey)!;
+      const techs = Array.isArray(p.technologies) ? p.technologies : [];
+
       return {
         name: match.name,
         nameWithOwner: match.nameWithOwner,
         url: match.url,
         description:
-          typeof p.description === "string" && p.description.length > 0
+          typeof p.description === "string" && p.description.trim().length > 0
             ? p.description.trim()
             : (match.description ?? ""),
         highlights: Array.isArray(p.highlights)
-          ? p.highlights.filter((h) => typeof h === "string" && h.length > 0)
+          ? p.highlights
+              .filter(
+                (h): h is string => typeof h === "string" && h.trim().length > 0
+              )
+              .map((h) => h.trim())
           : [],
-        technologies: (p.technologies ?? []).filter((t) =>
-          knownTech.has(t.toLowerCase())
+        technologies: techs.filter(
+          (t): t is string =>
+            typeof t === "string" && knownTech.has(t.toLowerCase())
         ),
       };
     });
@@ -476,9 +510,19 @@ async function generateSkillSummary(
   // Filter each category's skills to only include known technologies
   const knownTech = buildKnownTechSet(classification);
   const validatedSkills: SkillCategory[] = parsed.skills
+    .filter(
+      (cat): cat is SkillCategory =>
+        Boolean(cat) &&
+        typeof cat === "object" &&
+        typeof cat.category === "string" &&
+        cat.category.trim().length > 0
+    )
     .map((cat) => ({
-      category: cat.category,
-      skills: (cat.skills ?? []).filter((s) => knownTech.has(s.toLowerCase())),
+      category: cat.category.trim(),
+      skills: (Array.isArray(cat.skills) ? cat.skills : []).filter(
+        (s): s is string =>
+          typeof s === "string" && knownTech.has(s.toLowerCase())
+      ),
     }))
     .filter((cat) => cat.skills.length > 0);
 
@@ -486,7 +530,13 @@ async function generateSkillSummary(
     return fallbackSkillSummary(classification);
   }
 
-  return { summary: parsed.summary, skills: validatedSkills };
+  const cleanedSummary = cleanPlainText(parsed.summary);
+  const summary =
+    cleanedSummary.length > 0
+      ? cleanedSummary
+      : fallbackSkillSummary(classification).summary;
+
+  return { summary, skills: validatedSkills };
 }
 
 /* ------------------------------------------------------------------ */
