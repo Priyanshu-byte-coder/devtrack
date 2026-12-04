@@ -30,10 +30,12 @@ export function formatRelativeDate(date: Date | string | number): string {
     throw new Error("Invalid date");
   }
   const now = new Date();
-  const diffTime = Math.abs(now.getTime() - d.getTime());
+  const diffTime = now.getTime() - d.getTime();
   const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
 
-  if (diffDays === 0) return "Today";
+  // Future timestamps (clock skew or bad data) read as "Today", not a
+  // misleading "Yesterday"/"N days ago" produced by absolute value.
+  if (diffDays <= 0) return "Today";
   if (diffDays === 1) return "Yesterday";
   if (diffDays < 30) return `${diffDays} days ago`;
 
