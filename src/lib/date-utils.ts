@@ -22,6 +22,10 @@ export function formatDate(date: Date | string | number): string {
 /**
  * Returns a relative time string ("Today", "Yesterday", "5 days ago")
  * or the absolute formatted date if 30+ days ago.
+ *
+ * Counts calendar days in the viewer's local time, not elapsed 24-hour
+ * blocks: something from 11pm last night is "Yesterday", not "Today".
+ * Future timestamps (e.g. clock skew) are treated as "Today".
  * @throws {Error} If the date is invalid.
  */
 export function formatRelativeDate(date: Date | string | number): string {
@@ -30,10 +34,14 @@ export function formatRelativeDate(date: Date | string | number): string {
     throw new Error("Invalid date");
   }
   const now = new Date();
-  const diffTime = Math.abs(now.getTime() - d.getTime());
-  const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+  const localMidnight = (x: Date) =>
+    new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  // Math.round absorbs 23h/25h days at DST transitions.
+  const diffDays = Math.round(
+    (localMidnight(now) - localMidnight(d)) / (1000 * 60 * 60 * 24)
+  );
 
-  if (diffDays === 0) return "Today";
+  if (diffDays <= 0) return "Today";
   if (diffDays === 1) return "Yesterday";
   if (diffDays < 30) return `${diffDays} days ago`;
 

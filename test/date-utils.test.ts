@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import {
   formatDate,
   formatRelativeDate,
@@ -61,6 +61,42 @@ describe("formatRelativeDate", () => {
 
   it("throws on invalid input", () => {
     expect(() => formatRelativeDate("invalid")).toThrow("Invalid date");
+  });
+
+  describe("counts calendar days, not 24-hour blocks", () => {
+    // test/setup.ts pins TZ=UTC, so local time is UTC here.
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-12-04T09:00:00Z")); // Friday morning
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("returns Yesterday for late last night (under 24h ago)", () => {
+      expect(formatRelativeDate("2026-12-03T23:00:00Z")).toBe("Yesterday");
+    });
+
+    it("returns 2 days ago for late two nights ago (under 48h ago)", () => {
+      expect(formatRelativeDate("2026-12-02T22:00:00Z")).toBe("2 days ago");
+    });
+
+    it("returns 3 days ago for Tuesday night when it is Friday morning", () => {
+      expect(formatRelativeDate("2026-12-01T23:15:00Z")).toBe("3 days ago");
+    });
+
+    it("returns Today for earlier the same day", () => {
+      expect(formatRelativeDate("2026-12-04T00:05:00Z")).toBe("Today");
+    });
+
+    it("returns Today rather than 'N days ago' for a future timestamp", () => {
+      expect(formatRelativeDate("2026-12-07T09:00:00Z")).toBe("Today");
+    });
+
+    it("switches to the absolute date at 30 calendar days", () => {
+      expect(formatRelativeDate("2026-11-05T23:00:00Z")).toBe("29 days ago");
+      expect(formatRelativeDate("2026-11-04T23:00:00Z")).toBe("Nov 4, 2026");
+    });
   });
 });
 
