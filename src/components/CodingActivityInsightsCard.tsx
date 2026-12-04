@@ -105,7 +105,7 @@ function HourTooltip({ active, payload, t, locale }: any) {
   const count = entry.count ?? 0;
 
   return (
-    <div className="border-2 border-[var(--border)] bg-[var(--tooltip)] px-3 py-2 text-sm text-[var(--tooltip-foreground)] shadow-[var(--shadow-soft)]">
+    <div className="border-2 border-[var(--border)] bg-[var(--tooltip)] px-3 py-2 text-sm text-[var(--tooltip-foreground)]">
       <div className="font-medium">{formatHourRange(entry.hour, locale)}</div>
       <div className="mt-1 text-xs text-[var(--muted-foreground)]">
         {count === 1

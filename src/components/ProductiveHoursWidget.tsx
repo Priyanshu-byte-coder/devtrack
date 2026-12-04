@@ -311,7 +311,7 @@ export default function ProductiveHoursWidget() {
               >
                 ?
               </span>
-              <div className="pointer-events-none absolute left-0 top-5 z-50 hidden w-64 border-2 border-[var(--border)] bg-[var(--card)] p-3 text-xs text-[var(--muted-foreground)] shadow-[var(--shadow-soft)] group-hover:block">
+              <div className="pointer-events-none absolute left-0 top-5 z-50 hidden w-64 border-2 border-[var(--border)] bg-[var(--card)] p-3 text-xs text-[var(--muted-foreground)] group-hover:block">
                 {t("chartDescription")}
               </div>
             </div>
@@ -354,7 +354,7 @@ export default function ProductiveHoursWidget() {
             </button>
 
             {showPopover && (
-              <div className="px-frame absolute right-0 top-10 z-50 w-72 bg-[var(--card)] p-4 shadow-[var(--shadow-medium)]">
+              <div className="px-frame absolute right-0 top-10 z-50 w-72 bg-[var(--card)] p-4">
                 <p className="mb-3 text-sm font-medium text-[var(--foreground)]">
                   {t("customPopoverTitle")}
                 </p>
@@ -550,7 +550,7 @@ export default function ProductiveHoursWidget() {
                         }}
                       >
                         <span
-                          className={`pointer-events-none absolute z-50 hidden whitespace-nowrap bg-[var(--foreground)] px-2 py-1 text-[11px] text-[var(--background)] shadow-[var(--shadow-soft)] group-hover:block group-focus:block ${
+                          className={`pointer-events-none absolute z-50 hidden whitespace-nowrap bg-[var(--foreground)] px-2 py-1 text-[11px] text-[var(--background)] group-hover:block group-focus:block ${
                             showTooltipBelow
                               ? "top-full mt-2"
                               : "bottom-full mb-2"
