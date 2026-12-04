@@ -1,5 +1,6 @@
 import "server-only";
 import { groqChatCompletion } from "@/lib/groq";
+import { parseLlmJson, type LlmJsonShape } from "@/lib/llm-json";
 
 import type {
   ContributionClassification,
@@ -72,31 +73,15 @@ async function callGroqAPI(prompt: string): Promise<string> {
 /* ------------------------------------------------------------------ */
 
 /**
- * Safely parses a JSON string that may be wrapped in markdown fences.
- * Returns `null` on failure so callers can fall back.
+ * Safely parses a JSON string that may be wrapped in markdown fences or
+ * surrounded by prose. Returns `null` on failure so callers can fall back.
+ * Thin wrapper over the shared `parseLlmJson` helper.
  */
-export function safeParseJSON<T>(raw: string): T | null {
-  // Strip markdown code fences (```json ... ```) that LLMs sometimes add
-  const cleaned = raw
-    .replace(/^```(?:json)?\s*\n?/i, "")
-    .replace(/\n?```\s*$/i, "")
-    .trim();
-  try {
-    return JSON.parse(cleaned) as T;
-  } catch {
-    // Models often wrap the JSON in a sentence ("Here are the bullets: [...]").
-    // Retry on the outermost array/object in the reply.
-    const start = cleaned.search(/[[{]/);
-    if (start === -1) return null;
-    const close = cleaned[start] === "[" ? "]" : "}";
-    const end = cleaned.lastIndexOf(close);
-    if (end <= start) return null;
-    try {
-      return JSON.parse(cleaned.slice(start, end + 1)) as T;
-    } catch {
-      return null;
-    }
-  }
+export function safeParseJSON<T>(
+  raw: string,
+  expect: LlmJsonShape = "any"
+): T | null {
+  return parseLlmJson<T>(raw, { expect });
 }
 
 /** Removes "Here is a summary:" style preambles and wrapping quotes. */
@@ -379,7 +364,7 @@ async function generateBulletPoints(
     return fallbackBulletPoints(classification, role);
   }
 
-  const parsed = safeParseJSON<ResumeBulletPoint[]>(raw);
+  const parsed = safeParseJSON<ResumeBulletPoint[]>(raw, "array");
   if (!parsed || !Array.isArray(parsed) || parsed.length === 0) {
     console.warn("Failed to parse bullet points from AI — using fallback");
     return fallbackBulletPoints(classification, role);
@@ -406,7 +391,7 @@ async function generateProjectDescriptions(
     return fallbackProjectDescriptions(classification, role);
   }
 
-  const parsed = safeParseJSON<ProjectDescription[]>(raw);
+  const parsed = safeParseJSON<ProjectDescription[]>(raw, "array");
   if (!parsed || !Array.isArray(parsed) || parsed.length === 0) {
     console.warn(
       "Failed to parse project descriptions from AI — using fallback"
@@ -461,7 +446,8 @@ async function generateSkillSummary(
   }
 
   const parsed = safeParseJSON<{ summary: string; skills: SkillCategory[] }>(
-    raw
+    raw,
+    "object"
   );
   if (
     !parsed ||

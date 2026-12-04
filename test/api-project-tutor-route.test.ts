@@ -57,12 +57,8 @@ function mockSuccessfulGitHubResponses() {
         stargazers_count: 12,
       })
     )
-    .mockResolvedValueOnce(
-      jsonResponse({ content: "IyBEZW1vIFJFQURNRQ==" })
-    )
-    .mockResolvedValueOnce(
-      jsonResponse({ TypeScript: 1000, CSS: 100 })
-    );
+    .mockResolvedValueOnce(jsonResponse({ content: "IyBEZW1vIFJFQURNRQ==" }))
+    .mockResolvedValueOnce(jsonResponse({ TypeScript: 1000, CSS: 100 }));
 }
 
 describe("POST /api/project-tutor", () => {
@@ -92,10 +88,12 @@ describe("POST /api/project-tutor", () => {
   it("returns 401 when there is no session", async () => {
     mocks.getServerSession.mockResolvedValue(null);
 
-    const response = await POST(makeRequest({
-      repoUrl: "https://github.com/acme/demo",
-      action: "analyze",
-    }));
+    const response = await POST(
+      makeRequest({
+        repoUrl: "https://github.com/acme/demo",
+        action: "analyze",
+      })
+    );
 
     expect(response.status).toBe(401);
     expect(await response.json()).toEqual({ error: "Unauthorized" });
@@ -108,10 +106,12 @@ describe("POST /api/project-tutor", () => {
       retryAfter: 42,
     });
 
-    const response = await POST(makeRequest({
-      repoUrl: "https://github.com/acme/demo",
-      action: "analyze",
-    }));
+    const response = await POST(
+      makeRequest({
+        repoUrl: "https://github.com/acme/demo",
+        action: "analyze",
+      })
+    );
 
     expect(response.status).toBe(429);
     expect(response.headers.get("Retry-After")).toBe("42");
@@ -132,10 +132,12 @@ describe("POST /api/project-tutor", () => {
   });
 
   it("returns 400 when the GitHub URL is invalid", async () => {
-    const response = await POST(makeRequest({
-      repoUrl: "https://example.com/acme/demo",
-      action: "analyze",
-    }));
+    const response = await POST(
+      makeRequest({
+        repoUrl: "https://example.com/acme/demo",
+        action: "analyze",
+      })
+    );
 
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({
@@ -149,10 +151,12 @@ describe("POST /api/project-tutor", () => {
       new GitHubRateLimitError(new Date(Date.now() + 60_000), 30)
     );
 
-    const response = await POST(makeRequest({
-      repoUrl: "https://github.com/acme/demo",
-      action: "analyze",
-    }));
+    const response = await POST(
+      makeRequest({
+        repoUrl: "https://github.com/acme/demo",
+        action: "analyze",
+      })
+    );
 
     expect(response.status).toBe(429);
 
@@ -165,10 +169,12 @@ describe("POST /api/project-tutor", () => {
   it("returns the expected analysis response on the happy path", async () => {
     mockSuccessfulGitHubResponses();
 
-    const response = await POST(makeRequest({
-      repoUrl: "https://github.com/acme/demo",
-      action: "analyze",
-    }));
+    const response = await POST(
+      makeRequest({
+        repoUrl: "https://github.com/acme/demo",
+        action: "analyze",
+      })
+    );
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
@@ -179,5 +185,39 @@ describe("POST /api/project-tutor", () => {
 
     expect(mocks.githubRequest).toHaveBeenCalledTimes(3);
     expect(mocks.groqChatCompletion).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns renderable string questions when the model wraps or reshapes its JSON", async () => {
+    mockSuccessfulGitHubResponses();
+    mocks.groqChatCompletion.mockResolvedValue(
+      jsonResponse({
+        choices: [
+          {
+            message: {
+              content:
+                'Here are your questions:\n```json\n{"easy": [{"question": "What does demo do?"}], "medium": ["How is it structured?",], "advanced": []}\n```\nGood luck!',
+            },
+          },
+        ],
+      })
+    );
+
+    const response = await POST(
+      makeRequest({
+        repoUrl: "https://github.com/acme/demo",
+        action: "questions",
+      })
+    );
+
+    expect(response.status).toBe(200);
+    const { questions } = await response.json();
+    expect(questions.easy).toEqual(["What does demo do?"]);
+    expect(questions.medium).toEqual(["How is it structured?"]);
+    expect(questions.advanced).toHaveLength(3);
+    for (const level of ["easy", "medium", "advanced"]) {
+      expect(
+        questions[level].every((q: unknown) => typeof q === "string")
+      ).toBe(true);
+    }
   });
 });
