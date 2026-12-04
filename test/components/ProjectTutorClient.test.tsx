@@ -1,6 +1,7 @@
 import React from "react";
 import "@testing-library/jest-dom/vitest";
 import {
+  act,
   render,
   screen,
   fireEvent,
@@ -393,6 +394,63 @@ describe("ProjectTutorClient", () => {
       screen.getByText("No overview was generated for this repository.")
     ).toBeInTheDocument();
   });
+
+  it.each([200, 503])(
+    "keeps the new repository's chat isolated when the previous chat returns %i",
+    async (status) => {
+      const first = "https://github.com/example/first";
+      const second = "https://github.com/example/second";
+      const oldReply = Promise.withResolvers<Response>();
+      const newReply = Promise.withResolvers<Response>();
+      fetchMock.mockImplementation((_url: string, init: RequestInit) => {
+        const { action, repoUrl } = JSON.parse(init.body as string);
+        if (action === "chat") {
+          return repoUrl === first ? oldReply.promise : newReply.promise;
+        }
+        return mockResponse(
+          action === "analyze"
+            ? { analysis: repoUrl }
+            : { questions: SAMPLE_QUESTIONS }
+        );
+      });
+      renderWithIntl();
+
+      async function askIn(repoUrl: string, question: string) {
+        fireEvent.change(screen.getByLabelText("GitHub repository URL"), {
+          target: { value: repoUrl },
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Analyze" }));
+        await screen.findByText(repoUrl);
+        fireEvent.click(screen.getByRole("tab", { name: "Ask the tutor" }));
+        fireEvent.change(screen.getByLabelText("Your question"), {
+          target: { value: question },
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      }
+
+      await askIn(first, "How does the first project work?");
+      await askIn(second, "How does the second project work?");
+      // Complete the old request while the new repository is waiting for its answer.
+      await act(async () => {
+        oldReply.resolve(
+          await mockResponse(
+            status === 200
+              ? { answer: "First project answer" }
+              : { error: "First project error" },
+            status
+          )
+        );
+      });
+      expect(
+        screen.queryByText(/First project (answer|error)/)
+      ).not.toBeInTheDocument();
+      expect(screen.getByText("Thinking…")).toBeInTheDocument();
+      newReply.resolve(await mockResponse({ answer: "Second project answer" }));
+      expect(
+        await screen.findByText("Second project answer")
+      ).toBeInTheDocument();
+    }
+  );
 
   it("supports interactive chat with the project tutor", async () => {
     fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
