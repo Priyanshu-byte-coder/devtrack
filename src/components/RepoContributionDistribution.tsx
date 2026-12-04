@@ -133,8 +133,10 @@ function ChartTooltip({
   const repo = payload[0].payload;
 
   return (
-    <div className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 text-sm shadow-lg">
-      <p className="font-medium text-[var(--card-foreground)]">{repo.name}</p>
+    <div className="border-2 border-[var(--border)] bg-[var(--card)] p-3 text-sm">
+      <p className="font-pixel text-[10px] uppercase tracking-[0.12em] text-[var(--card-foreground)]">
+        {repo.name}
+      </p>
       <p className="text-[var(--muted-foreground)]">{repo.commits} commits</p>
       <p className="text-[var(--muted-foreground)]">
         {repo.percentage}% contribution
@@ -270,21 +272,21 @@ export default function RepoContributionDistribution({
       </div>
 
       {loading ? (
-        <div className="flex h-72 items-center justify-center rounded-xl border border-dashed border-[var(--border)] text-sm text-[var(--muted-foreground)]">
+        <div className="flex h-72 items-center justify-center border-2 border-dashed border-[var(--border)] text-sm text-[var(--muted-foreground)]">
           Loading repository distribution…
         </div>
       ) : error ? (
-        <div className="border border-[var(--destructive)] bg-[var(--card)] p-4 text-sm text-[var(--destructive)]">
+        <div className="border-2 border-[var(--destructive-muted-border)] bg-[var(--destructive-muted)] p-4 text-sm text-[var(--destructive)]">
           {error}
         </div>
       ) : data.length === 0 ? (
-        <div className="flex h-72 items-center justify-center rounded-xl border border-dashed border-[var(--border)] text-sm text-[var(--muted-foreground)]">
+        <div className="flex h-72 items-center justify-center border-2 border-dashed border-[var(--border)] text-sm text-[var(--muted-foreground)]">
           No repository contribution data available yet.
         </div>
       ) : (
         <>
           <div className="mb-4 grid grid-cols-3 gap-2 sm:gap-3">
-            <div className="border border-[var(--border)] bg-[var(--control)] p-3">
+            <div className="border-2 border-[var(--border)] bg-[var(--control)] p-3">
               <p className="text-xs text-[var(--muted-foreground)]">
                 Repositories
               </p>
@@ -292,7 +294,7 @@ export default function RepoContributionDistribution({
                 {data.length}
               </p>
             </div>
-            <div className="border border-[var(--border)] bg-[var(--control)] p-3">
+            <div className="border-2 border-[var(--border)] bg-[var(--control)] p-3">
               <p className="text-xs text-[var(--muted-foreground)]">
                 Total commits
               </p>
@@ -300,7 +302,7 @@ export default function RepoContributionDistribution({
                 {totalCommits}
               </p>
             </div>
-            <div className="min-w-0 border border-[var(--border)] bg-[var(--control)] p-3">
+            <div className="min-w-0 border-2 border-[var(--border)] bg-[var(--control)] p-3">
               <p className="text-xs text-[var(--muted-foreground)]">Top repo</p>
               <p
                 className="truncate font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)] sm:text-xl"
@@ -334,18 +336,23 @@ export default function RepoContributionDistribution({
                 </PieChart>
               ) : (
                 <BarChart data={data}>
-                  <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                   <XAxis
                     dataKey="name"
-                    tick={{ fontSize: 12 }}
+                    stroke="var(--muted-foreground)"
+                    tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
                     interval={0}
                     angle={-20}
                     textAnchor="end"
                     height={70}
                   />
-                  <YAxis allowDecimals={false} />
+                  <YAxis
+                    stroke="var(--muted-foreground)"
+                    tick={{ fill: "var(--muted-foreground)" }}
+                    allowDecimals={false}
+                  />
                   <Tooltip content={<ChartTooltip />} />
-                  <Bar dataKey="commits" radius={[6, 6, 0, 0]}>
+                  <Bar dataKey="commits">
                     {data.map((_, index) => (
                       <Cell
                         key={`bar-${index}`}
@@ -366,7 +373,7 @@ export default function RepoContributionDistribution({
                 >
                   <span
                     aria-hidden="true"
-                    className="h-3 w-3 shrink-0 rounded-sm"
+                    className="h-3 w-3 shrink-0"
                     style={{
                       backgroundColor:
                         activeColors[index % activeColors.length],

@@ -44,16 +44,16 @@ function ChartTooltip({
   const countFormatter = new Intl.NumberFormat(locale);
 
   return (
-    <div className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 text-sm shadow-lg">
-      <p className="font-medium text-[var(--card-foreground)]">
+    <div className="border-2 border-[var(--border)] bg-[var(--card)] p-3 text-sm">
+      <p className="font-pixel text-[10px] uppercase tracking-[0.12em] text-[var(--card-foreground)]">
         {t("diffTrend.chartTooltipWeekEnding", { date: week.label })}
       </p>
-      <p className="text-[var(--success)]">
+      <p className="mt-1 text-[var(--chart-2)]">
         {t("diffTrend.chartTooltipAdded", {
           count: countFormatter.format(week.additions),
         })}
       </p>
-      <p className="text-[var(--destructive)]">
+      <p className="text-[var(--chart-5)]">
         {t("diffTrend.chartTooltipRemoved", {
           count: countFormatter.format(week.deletions),
         })}
@@ -72,7 +72,7 @@ function Stat({
   className: string;
 }) {
   return (
-    <div className="border border-[var(--border)] bg-[var(--control)] p-3">
+    <div className="border-2 border-[var(--border)] bg-[var(--control)] p-3">
       <p className="text-xs text-[var(--muted-foreground)]">{label}</p>
       <p
         className={`font-pixel text-sm uppercase tracking-[0.12em] sm:text-xl ${className}`}
@@ -171,29 +171,29 @@ export default function DiffTrendChart() {
           <SkeletonBlock className="h-72" />
         </div>
       ) : state.status === "computing" ? (
-        <div className="flex h-72 flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-[var(--border)] px-4 text-center text-sm text-[var(--muted-foreground)]">
+        <div className="flex h-72 flex-col items-center justify-center gap-3 border-2 border-dashed border-[var(--border)] px-4 text-center text-sm text-[var(--muted-foreground)]">
           <p role="status">{t("diffTrend.computingStats")}</p>
           <button
             type="button"
             onClick={load}
-            className="rounded-md border border-[var(--border)] px-3 py-1.5 text-xs font-medium text-[var(--card-foreground)] transition-colors hover:bg-[var(--control)]"
+            className="border-2 border-[var(--border)] px-3 py-1.5 font-pixel text-[10px] uppercase tracking-[0.1em] text-[var(--card-foreground)] transition-colors hover:border-[var(--accent)] hover:bg-[var(--control)]"
           >
             {t("actions.checkAgain")}
           </button>
         </div>
       ) : state.status === "error" ? (
-        <div className="rounded-lg border border-destructive/20 bg-destructive/10 p-4 text-sm text-[var(--destructive)]">
+        <div className="border-2 border-[var(--destructive-muted-border)] bg-[var(--destructive-muted)] p-4 text-sm text-[var(--destructive)]">
           <p>{state.message}</p>
           <button
             type="button"
             onClick={load}
-            className="mt-3 rounded-md border border-destructive/30 px-3 py-1.5 text-xs font-medium text-[var(--destructive)] transition-colors hover:bg-destructive/10"
+            className="mt-3 border-2 border-[var(--destructive)] px-3 py-1.5 font-pixel text-[10px] uppercase tracking-[0.1em] text-[var(--destructive)] transition-colors hover:bg-[var(--destructive-muted)]"
           >
             {t("actions.tryAgain")}
           </button>
         </div>
       ) : totals.additions + totals.deletions === 0 && pending.length === 0 ? (
-        <div className="flex h-72 items-center justify-center rounded-xl border border-dashed border-[var(--border)] px-4 text-center text-sm text-[var(--muted-foreground)]">
+        <div className="flex h-72 items-center justify-center border-2 border-dashed border-[var(--border)] px-4 text-center text-sm text-[var(--muted-foreground)]">
           {t("diffTrend.noChanges", { weeks: DIFF_TREND_WEEKS })}
         </div>
       ) : (
@@ -209,12 +209,12 @@ export default function DiffTrendChart() {
             <Stat
               label={t("diffTrend.addedStat")}
               value={`+${compact.format(totals.additions)}`}
-              className="text-[var(--success)]"
+              className="text-[var(--chart-2)]"
             />
             <Stat
               label={t("diffTrend.removedStat")}
               value={`−${compact.format(totals.deletions)}`}
-              className="text-[var(--destructive)]"
+              className="text-[var(--chart-5)]"
             />
             <Stat
               label={t("diffTrend.netStat")}
@@ -255,14 +255,13 @@ export default function DiffTrendChart() {
                   dataKey="additions"
                   name={t("diffTrend.addedStat")}
                   stackId="lines"
-                  fill="var(--success)"
+                  fill="var(--chart-2)"
                 />
                 <Bar
                   dataKey="deletions"
                   name={t("diffTrend.removedStat")}
                   stackId="lines"
-                  fill="var(--destructive)"
-                  radius={[4, 4, 0, 0]}
+                  fill="var(--chart-5)"
                 />
               </BarChart>
             </ResponsiveContainer>
