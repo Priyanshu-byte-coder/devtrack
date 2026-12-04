@@ -11,6 +11,7 @@ import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { personalityReportPrompt } from "@/lib/ai-prompts";
+import { groundPersonalityReport } from "@/lib/ai-number-guard";
 import {
   computePersonalityDimensions,
   buildFallbackReport,
@@ -224,7 +225,7 @@ export async function GET(request: Request) {
 
   if (process.env.GROQ_API_KEY) {
     try {
-      const prompt = personalityReportPrompt({
+      const promptParams = {
         workingStyle: dimensions.workingStyle,
         commitPattern: dimensions.commitPattern,
         collaborationStyle: dimensions.collaborationStyle,
@@ -239,7 +240,8 @@ export async function GET(request: Request) {
           metrics.prsMerged > 0 ? metrics.avgMergeTimeDays : null,
         topRepoName: metrics.topRepoName,
         repoCount: metrics.repoCount,
-      });
+      };
+      const prompt = personalityReportPrompt(promptParams);
 
       const groqRes = await groqChatCompletion(
         {
@@ -259,10 +261,14 @@ export async function GET(request: Request) {
         const parsed =
           content && !truncated ? parsePersonalityAiReport(content) : null;
 
-        if (parsed) {
+        const grounded = parsed
+          ? groundPersonalityReport(parsed, report, promptParams)
+          : null;
+
+        if (grounded && grounded.aiFields > 0) {
           report = {
             ...dimensions,
-            ...parsed,
+            ...grounded.report,
             source: "ai",
           } as PersonalityReport;
         }

@@ -4,6 +4,7 @@ import {
 } from "@/lib/insight-metrics";
 import { groqChatCompletion } from "@/lib/groq";
 import { readGroqText } from "@/lib/groq-response";
+import { groundMentorSummary } from "@/lib/ai-number-guard";
 import { checkAiQuota } from "@/lib/ai-quota";
 import { toDatabaseJson } from "@/lib/database-json";
 import { NextResponse } from "next/server";
@@ -243,7 +244,7 @@ export async function GET(request: Request) {
           ? `+${trend.percentage}%`
           : `-${trend.percentage}%`;
 
-      const prompt = weeklyProductivityPrompt({
+      const promptParams = {
         activeDays: metrics.streak.activeDays,
         currentStreak: metrics.streak.current,
         totalCommits,
@@ -253,7 +254,8 @@ export async function GET(request: Request) {
           metrics.prs.merged > 0 ? metrics.prs.avgMergeTimeDays : null,
         topRepoName,
         trendLabel,
-      });
+      };
+      const prompt = weeklyProductivityPrompt(promptParams);
 
       const groqRes = await groqChatCompletion(
         { max_tokens: 300, messages: [{ role: "user", content: prompt }] },
@@ -261,7 +263,10 @@ export async function GET(request: Request) {
       );
 
       if (groqRes.ok) {
-        aiSummary = readGroqText(await groqRes.json(), "ai-insights") || null;
+        aiSummary = groundMentorSummary(
+          readGroqText(await groqRes.json(), "ai-insights") || null,
+          promptParams
+        );
       } else {
         console.error("Groq API error", groqRes.status, await groqRes.text());
       }

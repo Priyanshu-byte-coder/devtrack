@@ -62,7 +62,8 @@ describe("GET /api/ai-insights — Groq summary cut off at max_tokens", () => {
     mocks.metrics.mockResolvedValue([
       { data: {}, total: 0 },
       { open: 0, merged: 0 },
-      { current: 0, longest: 0, totalActiveDays: 0 },
+      // A 6-day streak, so the sample summary below quotes a real figure.
+      { current: 6, longest: 6, totalActiveDays: 6 },
       { repos: [] },
     ]);
     const maybeSingle = vi.fn().mockResolvedValue({ data: null, error: null });
