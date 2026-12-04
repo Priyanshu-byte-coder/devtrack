@@ -1,3 +1,28 @@
+import { beforeEach, vi } from "vitest";
+
+const localStorageMock = (() => {
+  let store: Record<string, string> = {};
+
+  return {
+    getItem: (key: string) => store[key] ?? null,
+    setItem: (key: string, value: string) => {
+      store[key] = String(value);
+    },
+    removeItem: (key: string) => {
+      delete store[key];
+    },
+    clear: () => {
+      store = {};
+    },
+  };
+})();
+
+Object.defineProperty(globalThis, "localStorage", {
+  configurable: true,
+  writable: true,
+  value: localStorageMock,
+});
+
 process.env.TZ = "UTC";
 process.env.NEXT_PUBLIC_SUPABASE_URL = "https://test.supabase.co";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "test-key";
@@ -5,7 +30,13 @@ process.env.NEXTAUTH_SECRET = "test-secret";
 process.env.GITHUB_ID = "test-github-id";
 process.env.GITHUB_SECRET = "test-github-secret";
 
-import { beforeEach, vi } from "vitest";
+// Use jsdom's localStorage instead of Node's experimental global.
+if (typeof window !== "undefined") {
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: window.localStorage,
+  });
+}
 vi.mock("server-only", () => ({}));
 
 // Route unit tests stub the transport boundary. Dedicated transport tests unmock it.
@@ -25,3 +56,12 @@ vi.mock("@/lib/safe-webhook-fetch", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/safe-webhook-fetch")>()),
   safeWebhookFetch: (input: string, init?: RequestInit) => fetch(input, init),
 }));
+
+// Ensure localStorage is available in the jsdom test environment.
+if (typeof window !== "undefined") {
+  Object.defineProperty(globalThis, "localStorage", {
+    value: window.localStorage,
+    writable: true,
+    configurable: true,
+  });
+}

@@ -21,6 +21,7 @@ import {
   getUpstashConfig,
 } from "@/lib/upstash-rest";
 import { createMemoryFixedWindowRateLimiter } from "@/lib/rate-limit";
+import { checkAiQuota } from "@/lib/ai-quota";
 
 const PERSONALITY_INSIGHT_TYPE = "personality";
 const PERSONALITY_LIMIT = 5;
@@ -239,6 +240,11 @@ export async function GET(request: Request) {
   });
 
   if (process.env.GROQ_API_KEY) {
+    const quotaResponse = await checkAiQuota(session.githubId);
+
+    if (quotaResponse) {
+      return quotaResponse;
+    }
     try {
       const prompt = personalityReportPrompt({
         workingStyle: dimensions.workingStyle,
