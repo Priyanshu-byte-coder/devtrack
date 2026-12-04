@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { weeklyProductivityPrompt } from "@/lib/ai-prompts";
+import {
+  personalityReportPrompt,
+  weeklyProductivityPrompt,
+} from "@/lib/ai-prompts";
 
 describe("weeklyProductivityPrompt", () => {
   it("generates a prompt correctly with the provided metrics", () => {
@@ -21,7 +24,9 @@ describe("weeklyProductivityPrompt", () => {
     expect(prompt).toContain("Avg PR merge time: 2.5 days");
     expect(prompt).toContain("Top repository: devtrack");
     expect(prompt).toContain("Activity trend: +15% vs prior period");
-    expect(prompt).toContain("Write a warm, concise 3-sentence weekly summary.");
+    expect(prompt).toContain(
+      "Write a warm, concise 3-sentence weekly summary."
+    );
   });
 
   // Edge case: Zero values
@@ -165,7 +170,8 @@ describe("weeklyProductivityPrompt", () => {
 
   // Edge case: Very long trendLabel
   it("handles very long trend label string", () => {
-    const longTrend = "Exceptional growth exceeding all expectations with remarkable improvements across all metrics";
+    const longTrend =
+      "Exceptional growth exceeding all expectations with remarkable improvements across all metrics";
     const prompt = weeklyProductivityPrompt({
       activeDays: 6,
       currentStreak: 15,
@@ -290,5 +296,32 @@ describe("weeklyProductivityPrompt", () => {
     expect(prompt).toContain("Top repository:");
     expect(prompt).toContain("Activity trend:");
     expect(prompt).toContain("Write a warm, concise 3-sentence weekly summary");
+  });
+});
+
+describe("personalityReportPrompt", () => {
+  it("describes the night and morning windows the commits are bucketed into", () => {
+    const prompt = personalityReportPrompt({
+      workingStyle: "Night Owl",
+      commitPattern: "Sprinter",
+      collaborationStyle: "Team Player",
+      perfectionismScore: 62,
+      nightCommitPct: 40,
+      morningCommitPct: 10,
+      totalCommits: 120,
+      activeDays: 30,
+      longestStreak: 9,
+      prsMerged: 6,
+      avgMergeTimeDays: 1.5,
+      topRepoName: "devtrack",
+      repoCount: 4,
+    });
+
+    // /api/metrics/contributions counts 22:00-05:59 as night and 06:00-11:59
+    // as morning; the prompt must not tell the model different hours.
+    expect(prompt).toContain("40% of commits between 10pm and 6am");
+    expect(prompt).toContain("10% between 6am and noon");
+    expect(prompt).toContain("in their local time");
+    expect(prompt).not.toMatch(/9pm|9am/);
   });
 });
