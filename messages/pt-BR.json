@@ -833,6 +833,7 @@
       "badge": "Relatório de Personalidade de Código",
       "downloadPng": "Baixar como PNG",
       "downloadAria": "Baixar cartão de personalidade como PNG",
+      "downloadFailed": "Não foi possível baixar a imagem do cartão de personalidade",
       "generating": "Gerando…",
       "traits": {
         "workingStyle": "Estilo de trabalho",
