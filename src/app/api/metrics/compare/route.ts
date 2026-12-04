@@ -1,4 +1,5 @@
 import { githubRequest } from "@/lib/github-request";
+import { githubRateLimitResponse } from "@/lib/github-rate-limit";
 import { getServerSession } from "@/lib/server-session";
 import { NextRequest } from "next/server";
 import { authOptions } from "@/lib/auth";
@@ -50,6 +51,16 @@ export async function GET(req: NextRequest) {
   const bypassCache = isMetricsCacheBypassed(req);
 
   if (!bypassCache) {
+    const cached = await cacheGet<Record<string, unknown>>(
+      cacheKey,
+      ttlSeconds
+    );
+    if (cached) {
+      return Response.json({ ...cached, fromCache: true });
+    }
+  }
+
+  try {
     const encodedUsername = encodeURIComponent(normalizedUsername);
 
     const userRes = await githubRequest(
@@ -184,5 +195,12 @@ export async function GET(req: NextRequest) {
     await cacheSet(cacheKey, payload, ttlSeconds);
 
     return Response.json({ ...payload, fromCache: false });
+  } catch (error) {
+    const rateLimited = githubRateLimitResponse(error);
+    if (rateLimited) return rateLimited;
+    return Response.json(
+      { error: "Failed to fetch comparison metrics" },
+      { status: 502 }
+    );
   }
 }
