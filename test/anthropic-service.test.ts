@@ -318,6 +318,91 @@ describe("generateWeeklySummary — src/lib/anthropic.ts", () => {
     expect(messagesCreate).toHaveBeenCalledTimes(1);
   });
 
+  it.each([408, 429, 500, 502, 504])(
+    "retries on %i and succeeds on the second attempt",
+    async (status) => {
+      vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test-key");
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+
+      messagesCreate
+        .mockRejectedValueOnce(apiError(status))
+        .mockResolvedValueOnce({
+          content: [{ type: "text", text: "Recovered." }],
+        });
+
+      const { generateWeeklySummary } = await import("@/lib/anthropic");
+      const result = await generateWeeklySummary(VALID_METRICS);
+
+      expect(result).toBe("Recovered.");
+      expect(messagesCreate).toHaveBeenCalledTimes(2);
+    }
+  );
+
+  it.each([403, 404, 422])(
+    "does not retry on %i — bails immediately",
+    async (status) => {
+      vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test-key");
+      vi.spyOn(console, "error").mockImplementation(() => {});
+
+      messagesCreate.mockRejectedValue(apiError(status));
+
+      const { generateWeeklySummary } = await import("@/lib/anthropic");
+      expect(await generateWeeklySummary(VALID_METRICS)).toBeNull();
+      expect(messagesCreate).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it("retries a dropped connection (SDK APIConnectionError, no status)", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test-key");
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    // The SDK reports transport failures as an APIConnectionError with no
+    // `status`. Match on the constructor name, as production code does.
+    class APIConnectionError extends Error {}
+    messagesCreate
+      .mockRejectedValueOnce(new APIConnectionError("Connection error."))
+      .mockResolvedValueOnce({
+        content: [{ type: "text", text: "Reconnected." }],
+      });
+
+    const { generateWeeklySummary } = await import("@/lib/anthropic");
+    expect(await generateWeeklySummary(VALID_METRICS)).toBe("Reconnected.");
+    expect(messagesCreate).toHaveBeenCalledTimes(2);
+  });
+
+  it("retries after its own timeout aborts a hung request", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test-key");
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+
+      // First call hangs until the abort signal fires; the SDK then throws a
+      // status-less APIUserAbortError, which must still count as transient.
+      class APIUserAbortError extends Error {}
+      messagesCreate
+        .mockImplementationOnce(
+          (_body: unknown, opts: { signal: AbortSignal }) =>
+            new Promise((_resolve, reject) => {
+              opts.signal.addEventListener("abort", () =>
+                reject(new APIUserAbortError("Request was aborted."))
+              );
+            })
+        )
+        .mockResolvedValueOnce({
+          content: [{ type: "text", text: "Second try worked." }],
+        });
+
+      const { generateWeeklySummary } = await import("@/lib/anthropic");
+      const pending = generateWeeklySummary(VALID_METRICS);
+      await vi.advanceTimersByTimeAsync(30_000 + 1_000);
+
+      expect(await pending).toBe("Second try worked.");
+      expect(messagesCreate).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("exhausts all retries (3 attempts) and returns null when overloaded persists", async () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test-key");
     vi.spyOn(console, "warn").mockImplementation(() => {});
