@@ -1,3 +1,8 @@
+import { utcToLocalDate } from "@/lib/date-utils";
+
+/** Trailing calendar days the insights card and repo drawer both label as the window. */
+export const CODING_ACTIVITY_WINDOW_DAYS = 90;
+
 export interface CodingActivityHourlyCount {
   hour: number;
   count: number;
@@ -73,13 +78,16 @@ export function getHourInTimeZone(date: Date, timeZone: string): number {
     return 0;
   }
 
-  return Number(
+  const hour = Number(
     new Intl.DateTimeFormat("en-US", {
       hour: "numeric",
       hour12: false,
       timeZone,
     }).format(date)
   );
+  // Some ICU builds format midnight as "24". That is 00:00, not an extra hour,
+  // and indexing hour 24 throws while building the chart.
+  return hour === 24 ? 0 : hour;
 }
 
 function getDayNameInTimeZone(date: Date, timeZone: string): string {
@@ -153,15 +161,19 @@ function pickLowestNonZeroCount<T extends { count: number }>(
 }
 
 function calculateConsistencyScore(
-  dayCounts: CodingActivityInsightDayCount[]
+  activeDays: number,
+  windowDays: number
 ): number {
-  const activeDays = dayCounts.filter((day) => day.count > 0).length;
-
-  return Math.round((activeDays / 7) * 100);
+  if (windowDays <= 0) return 0;
+  return Math.round((activeDays / windowDays) * 100);
 }
 
-function calculateAverageDailyCommits(totalActivities: number): number {
-  return Number((totalActivities / 7).toFixed(1));
+function calculateAverageDailyCommits(
+  totalActivities: number,
+  windowDays: number
+): number {
+  if (windowDays <= 0) return 0;
+  return Number((totalActivities / windowDays).toFixed(1));
 }
 
 function determineProductivityLevel(score: number): string {
@@ -213,7 +225,7 @@ function generateSummary(
 
   if (mostActiveDay) {
     summary.push(
-      `Your most productive day was ${mostActiveDay.day} with ${mostActiveDay.count} commits.`
+      `Your busiest weekday was ${mostActiveDay.day}, with ${mostActiveDay.count} commits in this period.`
     );
   }
 
@@ -224,52 +236,94 @@ function generateSummary(
   return summary;
 }
 
-function calculateWeeklyTrend(dayCounts: CodingActivityInsightDayCount[]): {
+function sumCounts(counts: number[]): number {
+  return counts.reduce((sum, count) => sum + count, 0);
+}
+
+/**
+ * Compares the earlier half of the window with the later half.
+ * Weekday buckets are the wrong axis for this: Sunday–Tuesday vs
+ * Wednesday–Saturday describes the shape of the week, not whether
+ * recent days are busier than older ones.
+ */
+function calculateWindowTrend(dailyCounts: number[]): {
   direction: "up" | "down" | "stable";
   percentage: number;
 } {
-  const firstHalfDays = dayCounts.slice(0, 3);
-  const firstHalfSum = firstHalfDays.reduce((sum, day) => sum + day.count, 0);
-  const firstHalf = firstHalfSum / firstHalfDays.length;
-
-  const secondHalfDays = dayCounts.slice(3);
-  const secondHalfSum = secondHalfDays.reduce((sum, day) => sum + day.count, 0);
-  const secondHalf = secondHalfSum / secondHalfDays.length;
-
-  if (firstHalf === secondHalf) {
-    return {
-      direction: "stable",
-      percentage: 0,
-    };
+  if (dailyCounts.length < 2) {
+    return { direction: "stable", percentage: 0 };
   }
 
-  if (secondHalf > firstHalf) {
-    const percentage =
-      firstHalf === 0
-        ? 100
-        : Math.round(((secondHalf - firstHalf) / firstHalf) * 100);
+  const newerLength = Math.floor(dailyCounts.length / 2);
+  const older = dailyCounts.slice(0, dailyCounts.length - newerLength);
+  const newer = dailyCounts.slice(dailyCounts.length - newerLength);
+  const olderRate = sumCounts(older) / older.length;
+  const newerRate = sumCounts(newer) / newer.length;
 
-    return {
-      direction: "up",
-      percentage,
-    };
+  if (olderRate === newerRate) {
+    return { direction: "stable", percentage: 0 };
+  }
+
+  if (newerRate > olderRate) {
+    const percentage =
+      olderRate === 0
+        ? 100
+        : Math.round(((newerRate - olderRate) / olderRate) * 100);
+    return { direction: "up", percentage };
   }
 
   const percentage =
-    secondHalf === 0
+    newerRate === 0
       ? 100
-      : Math.round(((firstHalf - secondHalf) / firstHalf) * 100);
+      : Math.round(((olderRate - newerRate) / olderRate) * 100);
+  return { direction: "down", percentage };
+}
 
-  return {
-    direction: "down",
-    percentage,
-  };
+function resolveWindowDays(windowDays: number | undefined): number {
+  if (windowDays === undefined) return CODING_ACTIVITY_WINDOW_DAYS;
+  if (!Number.isFinite(windowDays) || windowDays < 1) {
+    return CODING_ACTIVITY_WINDOW_DAYS;
+  }
+  return Math.floor(windowDays);
+}
+
+function shiftDateKey(dateKey: string, days: number): string {
+  const utc = new Date(`${dateKey}T12:00:00Z`);
+  utc.setUTCDate(utc.getUTCDate() + days);
+  return utc.toISOString().slice(0, 10);
+}
+
+function trailingDateKeys(endKey: string, windowDays: number): string[] {
+  const keys: string[] = [];
+  let day = shiftDateKey(endKey, -(windowDays - 1));
+  for (let i = 0; i < windowDays; i += 1) {
+    keys.push(day);
+    day = shiftDateKey(day, 1);
+  }
+  return keys;
+}
+
+function localDateKey(date: Date, timeZone: string): string | null {
+  if (Number.isNaN(date.getTime())) return null;
+  try {
+    return utcToLocalDate(date, timeZone);
+  } catch {
+    return null;
+  }
 }
 
 export function summarizeCodingActivity(
   timestamps: string[],
-  timeZone: string
+  timeZone: string,
+  options: { windowDays?: number; now?: Date } = {}
 ): CodingActivityInsight {
+  const windowDays = resolveWindowDays(options.windowDays);
+  const now = options.now ?? new Date();
+  const endKey = localDateKey(now, timeZone) ?? now.toISOString().slice(0, 10);
+  const dateKeys = trailingDateKeys(endKey, windowDays);
+  const windowStart = dateKeys[0];
+  const commitsByDate = new Map<string, number>();
+
   const hourlyCounts = Array.from({ length: 24 }, (_, hour) => ({
     hour,
     count: 0,
@@ -280,11 +334,15 @@ export function summarizeCodingActivity(
 
   for (const timestamp of timestamps) {
     const date = new Date(timestamp);
-    if (Number.isNaN(date.getTime())) {
+    const dateKey = localDateKey(date, timeZone);
+    // The card is "last N days", so a commit outside that calendar window
+    // must not move the average, the trend, or the hourly chart.
+    if (!dateKey || dateKey < windowStart || dateKey > endKey) {
       continue;
     }
 
     totalActivities += 1;
+    commitsByDate.set(dateKey, (commitsByDate.get(dateKey) ?? 0) + 1);
     const hour = getHourInTimeZone(date, timeZone);
     hourlyCounts[hour].count += 1;
 
@@ -295,14 +353,22 @@ export function summarizeCodingActivity(
     }
   }
 
+  const dailyCounts = dateKeys.map(
+    (dateKey) => commitsByDate.get(dateKey) ?? 0
+  );
+  const activeDays = dailyCounts.filter((count) => count > 0).length;
+
   const mostActiveHour = pickHighestCount(hourlyCounts) ?? hourlyCounts[0];
   const leastActiveHour =
     pickLowestNonZeroCount(hourlyCounts) ?? hourlyCounts[0];
   const mostActiveDay = pickHighestCount(dayCounts);
 
-  const consistencyScore = calculateConsistencyScore(dayCounts);
+  const consistencyScore = calculateConsistencyScore(activeDays, windowDays);
 
-  const averageDailyCommits = calculateAverageDailyCommits(totalActivities);
+  const averageDailyCommits = calculateAverageDailyCommits(
+    totalActivities,
+    windowDays
+  );
 
   const productivityLevel = determineProductivityLevel(consistencyScore);
 
@@ -311,7 +377,7 @@ export function summarizeCodingActivity(
     averageDailyCommits
   );
 
-  const weeklyTrend = calculateWeeklyTrend(dayCounts);
+  const weeklyTrend = calculateWindowTrend(dailyCounts);
 
   const summary = generateSummary(
     mostActiveDay && mostActiveDay.count > 0
@@ -324,9 +390,10 @@ export function summarizeCodingActivity(
     productivityLevel
   );
 
-  // Suggested weekly target: slightly above recent average, capped at a reasonable level
+  // A little above the actual weekly rate (daily average × 7), not the
+  // 90-day total mistaken for a single week.
   const suggestedWeeklyTarget = Math.min(
-    Math.max(Math.round((averageDailyCommits ?? 1) * 7 * 1.2), 5),
+    Math.max(Math.round(averageDailyCommits * 7 * 1.2), 5),
     50
   );
 
