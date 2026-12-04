@@ -30,7 +30,7 @@ import type {
 /** Technologies mapped to each engineering domain. */
 const DOMAIN_TECH_MAP: Record<EngineeringDomain, string[]> = {
   Frontend: [
-    "React", "Vue", "Angular", "TypeScript", "CSS", "Tailwind",
+    "React", "Vue", "Angular", "JavaScript", "TypeScript", "CSS", "Tailwind",
     "Next.js", "Svelte", "HTML", "SCSS", "Sass", "Webpack", "Vite",
   ],
   Backend: [
