@@ -8,7 +8,8 @@
  *   consistency 30%  active days in the period, plus the current streak
  *   impact      30%  pull requests, plus half credit for reviews. Where
  *                    merged counts are known (week, month), only merged PRs
- *                    count, and self-merged ones count less
+ *                    count, and ones no other person merged or approved
+ *                    count less
  *   volume      25%  commits
  *   breadth     15%  repositories contributed to
  *
@@ -31,9 +32,12 @@ export interface ActivityStats {
   reviews: number;
   /** Repositories the user committed to in the period. */
   repos: number;
-  /** PRs someone else merged. Replaces `prs` in impact when set. */
+  /**
+   * Merged PRs another person merged or approved. Week and month only; when
+   * set it replaces `prs` in impact, otherwise impact falls back to `prs`.
+   */
   mergedPrs?: number;
-  /** PRs the user merged themselves. */
+  /** Merged PRs nobody else merged or approved, e.g. self-merged ones. */
   selfMergedPrs?: number;
 }
 
@@ -54,8 +58,8 @@ export const PERIOD_TARGETS: Record<ScoringPeriod, Record<Signal, number>> = {
 };
 
 /**
- * Credit for a PR you merged yourself, against 1 for one someone else merged.
- * Nobody else had to accept it, so it counts less.
+ * Credit for a merged PR no other person merged or approved, against 1 for
+ * one somebody else accepted. Nobody had to say yes to it, so it counts less.
  */
 export const SELF_MERGED_PR_CREDIT = 0.5;
 
