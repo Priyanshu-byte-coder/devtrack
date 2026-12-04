@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { findGuide, GUIDES } from "@/content/guides";
 import { renderToStaticMarkup } from "react-dom/server";
+import { FAQ } from "@/content/faq";
+import { XP_PER } from "@/lib/gamification/scoring";
 
 describe("pull-request-checklist guide (#3801)", () => {
   it("exists and is registered in GUIDES list", () => {
@@ -164,5 +166,56 @@ describe("github-badges-on-your-website guide (#3803)", () => {
     expect(html).toContain("https://docs.github.com");
     expect(html).toContain("/guides/github-stats-readme");
     expect(html).toContain("/guides/github-activity-tracker");
+  });
+});
+
+// Guides quote XP values in prose. They must match the scoring code: the
+// PR checklist guide once promised 50 XP per pull request while
+// XP_PER.pr is 40, and that answer is published as FAQ structured data and
+// in /llms-full.txt.
+describe("XP values quoted in the guides and FAQ", () => {
+  const allowed = new Set<number>(Object.values(XP_PER));
+
+  function guideTexts(): Array<{ where: string; text: string }> {
+    const texts: Array<{ where: string; text: string }> = [];
+    for (const guide of GUIDES) {
+      const html = renderToStaticMarkup(guide.body() as any);
+      texts.push({
+        where: `${guide.slug} (body)`,
+        text: html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " "),
+      });
+      for (const item of guide.faq) {
+        texts.push({
+          where: `${guide.slug} (FAQ)`,
+          text: `${item.q} ${item.a}`,
+        });
+      }
+    }
+    for (const item of FAQ) {
+      texts.push({ where: "homepage FAQ", text: `${item.q} ${item.a}` });
+    }
+    return texts;
+  }
+
+  it("only quotes the XP values the scoring code awards", () => {
+    const wrong: string[] = [];
+    for (const { where, text } of guideTexts()) {
+      for (const match of text.matchAll(
+        /(\d[\d,]*)\s*(?:lifetime\s+)?XP\b/gi
+      )) {
+        const value = Number(match[1].replace(/,/g, ""));
+        if (!allowed.has(value)) wrong.push(`${where}: "${match[0]}"`);
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it("does not say pull requests must be merged to earn XP", () => {
+    const claims = guideTexts().filter(({ text }) =>
+      /merged pull requests? (?:awards?|earns?|provid)|each merged pull request awards/i.test(
+        text
+      )
+    );
+    expect(claims.map((c) => c.where)).toEqual([]);
   });
 });

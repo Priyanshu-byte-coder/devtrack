@@ -997,8 +997,8 @@ export const GUIDES: Guide[] = [
         <p>
           In DevTrack, pull request activity is a primary signal of real-world
           impact. The <A href="/guides/devtrack-score">DevTrack score</A>{" "}
-          allocates 30% of its weight to Impact—measuring merged pull requests
-          and constructive code reviews across repositories. By focusing on
+          allocates 30% of its weight to Impact—measuring the pull requests you
+          open and the code reviews you give across repositories. By focusing on
           concise, well-documented contributions that maintainers merge quickly,
           you maximize your productivity velocity, level up faster, and climb
           the public leaderboard.
@@ -1019,8 +1019,8 @@ export const GUIDES: Guide[] = [
         a: "Review the comments carefully, implement the requested adjustments, run local tests to verify nothing broke, push the commit to your branch, and reply politely to confirm the updates are ready.",
       },
       {
-        q: "How does merged PR activity impact my DevTrack score?",
-        a: "Merged pull requests contribute to the Impact dimension, which represents 30% of your overall DevTrack score, as well as providing 50 XP per pull request toward your lifetime level.",
+        q: "How do pull requests affect my DevTrack score?",
+        a: `Every pull request you open counts toward the Impact dimension, which represents 30% of your overall DevTrack score, and earns ${XP_PER.pr} XP toward your lifetime level. Once it is merged, its commits on the default branch also count toward Volume and Breadth.`,
       },
     ],
   },
@@ -1232,9 +1232,9 @@ Could you please assign this issue to me?`}
             workflows.
           </li>
           <li>
-            <strong>Milestones and XP:</strong> Each merged pull request awards
-            experience points toward leveling up your player card and unlocking
-            community achievement badges.
+            <strong>Milestones and XP:</strong> Each pull request you open
+            awards {XP_PER.pr} XP toward leveling up your player card and
+            unlocking community achievement badges.
           </li>
           <li>
             <strong>Consistency over volume:</strong> Resolving one or two small
@@ -1257,8 +1257,8 @@ Could you please assign this issue to me?`}
         a: "Inspect the README, check package.json or Makefile scripts, and examine recent merged pull requests to mirror the established testing, linting, and branch conventions.",
       },
       {
-        q: "How do merged issues and PRs affect my DevTrack score?",
-        a: "Merged PRs directly increase the Impact dimension (30% of your score), expand repository breadth, and award experience points (XP) to climb the global leaderboard.",
+        q: "How do issues and PRs affect my DevTrack score?",
+        a: `Each PR you open counts toward the Impact dimension (30% of your score) and earns ${XP_PER.pr} XP. Once merged, its commits on the default branch also count toward Volume and Breadth. Issues you open count as contribution days for Consistency.`,
       },
     ],
   },
