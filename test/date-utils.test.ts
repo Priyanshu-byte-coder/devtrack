@@ -47,6 +47,17 @@ describe("formatRelativeDate", () => {
     expect(formatRelativeDate(d)).toBe("Yesterday");
   });
 
+  it("returns Today for future dates instead of a misleading ago label", () => {
+    const d = new Date();
+    d.setDate(d.getDate() + 3);
+    expect(formatRelativeDate(d)).toBe("Today");
+  });
+
+  it("returns Today for a timestamp slightly in the future (clock skew)", () => {
+    const d = new Date(Date.now() + 60 * 60 * 1000);
+    expect(formatRelativeDate(d)).toBe("Today");
+  });
+
   it("returns days ago for <30 days", () => {
     const d = new Date();
     d.setDate(d.getDate() - 5);
