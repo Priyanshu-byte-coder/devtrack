@@ -65,3 +65,45 @@ it("preserves upstream cooldown metadata", async () => {
     ).toBe("90");
   }
 });
+
+it.each(["linked-42", "combined", "org:12345:acme-corp"])(
+  "forwards %s accountId query parameter to every metric sub-request",
+  async (accountId) => {
+    const req = new Request(
+      `https://devtrack.example/api/ai-insights?type=weekly_summary&accountId=${encodeURIComponent(accountId)}`,
+      { headers: { cookie: "next-auth.session-token=dummy" } }
+    );
+
+    await expect(loadInsightMetrics(req)).resolves.toHaveLength(4);
+
+    const contribUrl = new URL(metrics.contributions.mock.calls[0][0].url);
+    const prsUrl = new URL(metrics.prs.mock.calls[0][0].url);
+    const streakUrl = new URL(metrics.streak.mock.calls[0][0].url);
+    const reposUrl = new URL(metrics.repos.mock.calls[0][0].url);
+
+    expect(contribUrl.searchParams.get("days")).toBe("90");
+    expect(contribUrl.searchParams.get("accountId")).toBe(accountId);
+    expect(prsUrl.searchParams.get("accountId")).toBe(accountId);
+    expect(streakUrl.searchParams.get("accountId")).toBe(accountId);
+    expect(reposUrl.searchParams.get("days")).toBe("90");
+    expect(reposUrl.searchParams.get("accountId")).toBe(accountId);
+  }
+);
+
+it("omits accountId when absent or whitespace-only", async () => {
+  const blankReq = new Request(
+    "https://devtrack.example/api/ai-insights?accountId=%20%20%20",
+    { headers: { cookie: "next-auth.session-token=dummy" } }
+  );
+
+  await expect(loadInsightMetrics(blankReq)).resolves.toHaveLength(4);
+
+  for (const call of [
+    metrics.contributions.mock.calls[0][0],
+    metrics.prs.mock.calls[0][0],
+    metrics.streak.mock.calls[0][0],
+    metrics.repos.mock.calls[0][0],
+  ]) {
+    expect(new URL(call.url).searchParams.has("accountId")).toBe(false);
+  }
+});

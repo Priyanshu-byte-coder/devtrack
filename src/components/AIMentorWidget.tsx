@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import DOMPurify from "dompurify";
 import { Sparkles } from "lucide-react";
+import { useAccount } from "@/components/AccountContext";
 
 interface Insight {
   id: string;
@@ -78,6 +79,7 @@ function InsightCard({ insight }: { insight: Insight }) {
 }
 
 export function AIMentorWidget() {
+  const { selectedAccount } = useAccount();
   const [data, setData] = useState<AIData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -89,19 +91,54 @@ export function AIMentorWidget() {
   }, []);
 
   useEffect(() => {
-    fetch("/api/ai-insights?type=weekly_summary", { cache: "no-store" })
+    let cancelled = false;
+    const controller = new AbortController();
+    setLoading(true);
+    setError(null);
+    setData(null);
+
+    const params = new URLSearchParams({ type: "weekly_summary" });
+    if (selectedAccount) {
+      params.set("accountId", selectedAccount);
+    }
+
+    fetch(`/api/ai-insights?${params.toString()}`, {
+      cache: "no-store",
+      signal: controller.signal,
+    })
       .then((r) => {
         if (!r.ok) throw new Error("API error");
         return r.json();
       })
-      .then((json: { data: AIData }) => setData(json.data))
-      .catch(() =>
+      .then((json: { data: AIData }) => {
+        if (!cancelled && !controller.signal.aborted) {
+          setData(json.data);
+        }
+      })
+      .catch((err: unknown) => {
+        if (
+          cancelled ||
+          controller.signal.aborted ||
+          (err instanceof Error && err.name === "AbortError")
+        ) {
+          return;
+        }
+        setData(null);
         setError(
           "AI insights are unavailable right now. Please try again later."
-        )
-      )
-      .finally(() => setLoading(false));
-  }, []);
+        );
+      })
+      .finally(() => {
+        if (!cancelled && !controller.signal.aborted) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [selectedAccount]);
 
   if (loading) return <SkeletonCard />;
 

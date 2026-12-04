@@ -340,7 +340,7 @@ export function scopeCommits<
     ? Date.parse(`${scope.until}T23:59:59.999Z`)
     : Infinity;
   return items.filter((item) => {
-    const name = item.repository?.full_name.toLowerCase() ?? "";
+    const name = item.repository?.full_name?.toLowerCase() ?? "";
     const owner = name.split("/")[0];
     return (
       (!repo || name === repo) &&

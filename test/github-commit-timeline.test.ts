@@ -149,3 +149,101 @@ describe("scopeCommits", () => {
     );
   });
 });
+
+describe("fetchCommitStreakDates org scoping", () => {
+  const fetchMock = vi.fn();
+  beforeEach(() => {
+    vi.stubGlobal("fetch", fetchMock);
+    fetchMock.mockReset();
+    resetCommitTimelines();
+  });
+
+  it("filters streak active dates to the requested org without polluting unscoped cache", async () => {
+    const orgDay = daysAgo(2);
+    const personalDay = daysAgo(5);
+    const orgDate = orgDay.slice(0, 10);
+    const personalDate = personalDay.slice(0, 10);
+
+    fetchMock
+      .mockResolvedValueOnce(
+        respond({
+          user: {
+            id: "U_1",
+            year: {
+              commitContributionsByRepository: [
+                { repository: { nameWithOwner: "acme-corp/api" } },
+                { repository: { nameWithOwner: "alice/dotfiles" } },
+              ],
+            },
+            recent: { commitContributionsByRepository: [] },
+          },
+        })
+      )
+      .mockResolvedValueOnce(
+        respond({
+          r0: {
+            nameWithOwner: "acme-corp/api",
+            url: "https://github.com/acme-corp/api",
+            description: null,
+            defaultBranchRef: {
+              target: {
+                history: {
+                  pageInfo: { hasNextPage: false, endCursor: null },
+                  nodes: [
+                    {
+                      oid: "1",
+                      messageHeadline: "org commit",
+                      url: "u1",
+                      authoredDate: orgDay,
+                    },
+                  ],
+                },
+              },
+            },
+          },
+          r1: {
+            nameWithOwner: "alice/dotfiles",
+            url: "https://github.com/alice/dotfiles",
+            description: null,
+            defaultBranchRef: {
+              target: {
+                history: {
+                  pageInfo: { hasNextPage: false, endCursor: null },
+                  nodes: [
+                    {
+                      oid: "2",
+                      messageHeadline: "personal commit",
+                      url: "u2",
+                      authoredDate: personalDay,
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        })
+      );
+
+    const { fetchCommitStreakDates } = await import("@/lib/streak-data");
+    const orgDates = await fetchCommitStreakDates(
+      "alice",
+      "tok",
+      { bypass: false, userId: "gh-org-test" },
+      "UTC",
+      "all",
+      { org: "acme-corp" }
+    );
+    expect(orgDates.has(orgDate)).toBe(true);
+    expect(orgDates.has(personalDate)).toBe(false);
+
+    const allDates = await fetchCommitStreakDates(
+      "alice",
+      "tok",
+      { bypass: false, userId: "gh-org-test" },
+      "UTC",
+      "all"
+    );
+    expect(allDates.has(orgDate)).toBe(true);
+    expect(allDates.has(personalDate)).toBe(true);
+  });
+});

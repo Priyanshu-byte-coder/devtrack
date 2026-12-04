@@ -1,6 +1,11 @@
 ﻿import "server-only";
 import { dateDiffDays } from "@/lib/date-utils";
-import { collectAuthorCommits, collectGitHubSearch } from "@/lib/github-search";
+import { orgSearchSegment } from "@/lib/github-orgs";
+import {
+  collectAuthorCommits,
+  collectGitHubSearch,
+  scopeCommits,
+} from "@/lib/github-search";
 import {
   metricsCacheKey,
   withMetricsCache,
@@ -16,12 +21,15 @@ export async function fetchCommitStreakDates(
   token: string | undefined,
   context: { bypass: boolean; userId: string },
   timeZone = "UTC",
-  visibility: "all" | "public" = "all"
+  visibility: "all" | "public" = "all",
+  scope: { org?: string | null } = {}
 ): Promise<ActiveDates> {
+  const orgName = scope.org?.trim() || null;
   const key = metricsCacheKey(context.userId, "streak", {
     githubLogin: login,
     timeZone,
     visibility,
+    ...(orgName ? { org: orgName } : {}),
   });
   const result = await withMetricsCache(
     {
@@ -33,16 +41,29 @@ export async function fetchCommitStreakDates(
       const since = new Date();
       since.setUTCDate(since.getUTCDate() - 365);
       const sinceStr = since.toISOString().slice(0, 10);
+      type StreakCommitItem = {
+        commit: { author: { date: string } };
+        repository?: { full_name: string };
+      };
       const search =
         visibility === "public"
-          ? await collectGitHubSearch<{ commit: { author: { date: string } } }>(
+          ? await collectGitHubSearch<StreakCommitItem>(
               "commits",
-              `author:${login} author-date:>=${sinceStr} is:public`,
+              `author:${login}${orgSearchSegment(orgName)} author-date:>=${sinceStr} is:public`,
               token
             )
-          : await collectAuthorCommits(login, sinceStr, token, {
-              fresh: context.bypass,
-            });
+          : await collectAuthorCommits<StreakCommitItem>(
+              login,
+              sinceStr,
+              token,
+              {
+                fresh: context.bypass,
+              }
+            );
+      const items =
+        visibility === "all" && orgName
+          ? scopeCommits(search.items, { org: orgName })
+          : search.items;
       const dates = new Set<string>();
       const formatter = new Intl.DateTimeFormat("en-CA", {
         timeZone,
@@ -50,7 +71,7 @@ export async function fetchCommitStreakDates(
         month: "2-digit",
         day: "2-digit",
       });
-      for (const item of search.items)
+      for (const item of items)
         dates.add(formatter.format(new Date(item.commit.author.date)));
       return {
         dates: [...dates],

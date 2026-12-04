@@ -56,3 +56,41 @@ export async function fetchUserOrgs(token: string): Promise<GitHubOrg[]> {
 export function orgSearchSegment(orgLogin: string | null | undefined): string {
   return orgLogin ? ` org:${orgLogin}` : "";
 }
+
+export interface ParsedOrgAccountId {
+  accountId: string | null;
+  orgName: string | null;
+  error: string | null;
+}
+
+/**
+ * Parse an AccountToggle `accountId` parameter (`"org:<githubId>:<orgLogin>"`,
+ * `"combined"`, `"<githubId>"`, or `null`/empty).
+ */
+export function parseOrgAccountId(
+  rawAccountId: string | null
+): ParsedOrgAccountId {
+  const trimmed = rawAccountId?.trim() || null;
+  if (!trimmed) {
+    return { accountId: null, orgName: null, error: null };
+  }
+  if (!trimmed.startsWith("org:")) {
+    return { accountId: trimmed, orgName: null, error: null };
+  }
+  const parts = trimmed.split(":");
+  const targetAccountId = parts[1]?.trim() || "";
+  const orgName = parts[2]?.trim() || "";
+  if (
+    parts.length !== 3 ||
+    !targetAccountId ||
+    !orgName ||
+    targetAccountId === "combined"
+  ) {
+    return {
+      accountId: null,
+      orgName: null,
+      error: "Invalid organization account ID",
+    };
+  }
+  return { accountId: targetAccountId, orgName, error: null };
+}

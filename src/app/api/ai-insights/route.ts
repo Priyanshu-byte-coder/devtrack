@@ -10,6 +10,9 @@ import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
+import { getAccountToken } from "@/lib/github-accounts";
+import { parseOrgAccountId } from "@/lib/github-orgs";
+import { cacheGet, cacheSet, metricsCacheKey } from "@/lib/metrics-cache";
 import { weeklyProductivityPrompt } from "@/lib/ai-prompts";
 import {
   analyzePatterns,
@@ -24,6 +27,7 @@ import { createMemoryFixedWindowRateLimiter } from "@/lib/rate-limit";
 
 const AI_INSIGHTS_LIMIT = 5;
 const AI_INSIGHTS_WINDOW_SECONDS = 60 * 60; // 1 hour
+const AI_INSIGHTS_CACHE_TTL_SECONDS = 24 * 60 * 60; // 24 hours
 
 // In-memory fallback used only when Upstash Redis is not configured.
 const memoryLimiter = createMemoryFixedWindowRateLimiter({
@@ -105,21 +109,68 @@ export async function GET(request: Request) {
   }
 
   const type = rawType as InsightType;
+  const rawAccountId = searchParams.get("accountId")?.trim() || null;
+  const parsedOrg = parseOrgAccountId(rawAccountId);
+  if (parsedOrg.error) {
+    return NextResponse.json({ error: parsedOrg.error }, { status: 400 });
+  }
+
+  // Validate ownership of any linked single-account scope before reading cache
+  // or touching rate limits so unowned/revoked accounts cannot read stale cache.
+  if (
+    parsedOrg.accountId &&
+    parsedOrg.accountId !== "combined" &&
+    parsedOrg.accountId !== session.githubId
+  ) {
+    const accountToken = await getAccountToken(userId, parsedOrg.accountId);
+    if (!accountToken) {
+      return NextResponse.json({ error: "Account not found" }, { status: 404 });
+    }
+  }
+
+  const canonicalAccountId =
+    parsedOrg.orgName && parsedOrg.accountId
+      ? `org:${parsedOrg.accountId}:${parsedOrg.orgName}`
+      : parsedOrg.accountId;
+
+  // Only primary (unscoped) insights share the Supabase `ai_insights` row, whose
+  // unique key is `(user_id, insight_type)`. Linked, combined, and org scopes use
+  // an account-keyed cache entry so accounts never overwrite or leak each other.
+  const scopedAccountId =
+    canonicalAccountId && canonicalAccountId !== session.githubId
+      ? canonicalAccountId
+      : null;
+  const scopedCacheKey = scopedAccountId
+    ? metricsCacheKey(userId, "insights", {
+        type,
+        accountId: scopedAccountId,
+      })
+    : null;
 
   // Check the cache before touching the rate-limit counter so that repeated
   // reads of already-generated insights never consume quota.
-  const { data: cached } = await supabaseAdmin
-    .from("ai_insights")
-    .select("*")
-    .eq("user_id", userId)
-    .eq("insight_type", type)
-    .gte("expires_at", new Date().toISOString())
-    .order("generated_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  if (scopedCacheKey) {
+    const cachedScoped = await cacheGet<unknown>(
+      scopedCacheKey,
+      AI_INSIGHTS_CACHE_TTL_SECONDS
+    );
+    if (cachedScoped) {
+      return NextResponse.json({ data: cachedScoped, cached: true });
+    }
+  } else {
+    const { data: cached } = await supabaseAdmin
+      .from("ai_insights")
+      .select("*")
+      .eq("user_id", userId)
+      .eq("insight_type", type)
+      .gte("expires_at", new Date().toISOString())
+      .order("generated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
 
-  if (cached) {
-    return NextResponse.json({ data: cached.content, cached: true });
+    if (cached) {
+      return NextResponse.json({ data: cached.content, cached: true });
+    }
   }
 
   // No valid cache — enforce the rate limit only when a fresh generation is needed.
@@ -168,18 +219,32 @@ export async function GET(request: Request) {
   try {
     loaded = await loadInsightMetrics(request);
   } catch (error) {
+    const upstreamStatus =
+      error instanceof InsightMetricsUnavailableError
+        ? error.response?.status
+        : undefined;
     const status =
-      error instanceof InsightMetricsUnavailableError &&
-      error.response.status === 429
-        ? 429
+      upstreamStatus === 400 ||
+      upstreamStatus === 401 ||
+      upstreamStatus === 404 ||
+      upstreamStatus === 429
+        ? upstreamStatus
         : 503;
     const retryAfter =
       error instanceof InsightMetricsUnavailableError
-        ? error.response.headers.get("retry-after")
+        ? (error.response?.headers?.get("retry-after") ?? null)
         : null;
+    const errorMessage =
+      status === 404
+        ? "Account not found"
+        : status === 401
+          ? "Unauthorized"
+          : status === 400
+            ? "Invalid organization account ID"
+            : "Complete metrics are unavailable; insights were not generated";
     return NextResponse.json(
       {
-        error: "Complete metrics are unavailable; insights were not generated",
+        error: errorMessage,
       },
       {
         status,
@@ -269,19 +334,25 @@ export async function GET(request: Request) {
     generatedAt: new Date().toISOString(),
   };
 
-  const now = new Date();
-  const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+  if (scopedCacheKey) {
+    await cacheSet(scopedCacheKey, payload, AI_INSIGHTS_CACHE_TTL_SECONDS);
+  } else {
+    const now = new Date();
+    const expiresAt = new Date(
+      now.getTime() + AI_INSIGHTS_CACHE_TTL_SECONDS * 1000
+    );
 
-  await supabaseAdmin.from("ai_insights").upsert(
-    {
-      user_id: userId,
-      insight_type: type,
-      content: toDatabaseJson(payload),
-      generated_at: now.toISOString(),
-      expires_at: expiresAt.toISOString(),
-    },
-    { onConflict: "user_id,insight_type" }
-  );
+    await supabaseAdmin.from("ai_insights").upsert(
+      {
+        user_id: userId,
+        insight_type: type,
+        content: toDatabaseJson(payload),
+        generated_at: now.toISOString(),
+        expires_at: expiresAt.toISOString(),
+      },
+      { onConflict: "user_id,insight_type" }
+    );
+  }
 
   return NextResponse.json({ data: payload, cached: false });
 }
