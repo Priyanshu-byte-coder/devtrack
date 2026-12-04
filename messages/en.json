@@ -1101,6 +1101,7 @@
       "rateLimitExceeded": "Rate limit exceeded. Try again later.",
       "repoUrlRequired": "repo URL required",
       "invalidGithubUrl": "Invalid GitHub URL",
+      "repoNotFound": "Repository not found or not public.",
       "somethingWentWrong": "Something went wrong"
     }
   },
