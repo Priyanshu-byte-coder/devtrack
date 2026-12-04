@@ -880,6 +880,7 @@
     },
     "ready": {
       "regenerate": "Regenerate report",
+      "templateNotice": "This report was written from a template, not by AI.",
       "successToast": "Your code personality report is ready!"
     },
     "errors": {

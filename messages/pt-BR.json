@@ -880,6 +880,7 @@
     },
     "ready": {
       "regenerate": "Gerar relatório novamente",
+      "templateNotice": "Este relatório foi gerado a partir de um modelo, não por IA.",
       "successToast": "Seu relatório de personalidade de código está pronto!"
     },
     "errors": {

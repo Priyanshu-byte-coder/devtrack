@@ -880,6 +880,7 @@
     },
     "ready": {
       "regenerate": "Regenerar informe",
+      "templateNotice": "Este informe se generó con una plantilla, no con IA.",
       "successToast": "¡Tu informe de personalidad de código está listo!"
     },
     "errors": {
