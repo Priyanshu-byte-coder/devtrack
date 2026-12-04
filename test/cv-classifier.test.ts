@@ -167,6 +167,57 @@ describe("detectTechnologies", () => {
     expect(k8s?.confidence).toBe("low");
     expect(k8s?.source).toBe("pr_content");
   });
+
+  it("does not falsely detect short technologies from substrings in ordinary words", () => {
+    const repo = makeRepo({
+      pullRequests: [
+        makePR({
+          title: "refactor: migrate JavaScript logo and category cards",
+          body: "Improved error handling, trust boundaries, revenue chart, and draws.",
+        }),
+      ],
+      commits: [
+        makeCommit({ message: "chore: fix various previous wrapper issues" }),
+      ],
+    });
+    const result = detectTechnologies([repo]);
+    const allNames = [
+      ...result.languages,
+      ...result.frameworks,
+      ...result.tools,
+    ].map((t) => t.name);
+
+    expect(allNames).toEqual([]);
+  });
+
+  it("distinguishes C from C++, C#, and Objective-C while detecting standalone C, R, and Go", () => {
+    const cppOnly = detectTechnologies([
+      makeRepo({
+        pullRequests: [
+          makePR({ title: "Add C++, C#, and Objective-C bindings" }),
+        ],
+      }),
+    ]);
+    const cppLangs = cppOnly.languages.map((t) => t.name);
+    expect(cppLangs).toContain("C++");
+    expect(cppLangs).toContain("C#");
+    expect(cppLangs).toContain("Objective-C");
+    expect(cppLangs).not.toContain("C");
+
+    const standalone = detectTechnologies([
+      makeRepo({
+        pullRequests: [
+          makePR({ title: "Port parser to C/C++ and add R, Go helpers" }),
+        ],
+        commits: [makeCommit({ message: "feat: add main.go and stats.r" })],
+      }),
+    ]);
+    const standaloneLangs = standalone.languages.map((t) => t.name);
+    expect(standaloneLangs).toContain("C");
+    expect(standaloneLangs).toContain("C++");
+    expect(standaloneLangs).toContain("R");
+    expect(standaloneLangs).toContain("Go");
+  });
 });
 
 /* ------------------------------------------------------------------ */
@@ -257,6 +308,38 @@ describe("mapToDomains", () => {
 
     const frontend = result.find((d) => d.domain === "Frontend");
     expect(frontend!.score).toBeLessThanOrEqual(100);
+  });
+
+  it("does not award domain scores for substring collisions in unrelated prose", () => {
+    const repo = makeRepo({
+      description:
+        "Build guide for various previous wrapper tools to restore laws",
+      pullRequests: [
+        makePR({
+          title: "chore: fix rapid capital mapping and settle cardiac trust",
+        }),
+      ],
+      stargazerCount: 50,
+    });
+    const techStack = detectTechnologies([repo]);
+    const result = mapToDomains(techStack, [repo]);
+
+    expect(result).toEqual([]);
+  });
+
+  it("matches standalone domain keywords and common inflections", () => {
+    const repo = makeRepo({
+      description:
+        "Automated deployments and fine-tuning pipelines for REST APIs",
+    });
+    const techStack = detectTechnologies([repo]);
+    const result = mapToDomains(techStack, [repo]);
+
+    const domains = result.map((d) => d.domain);
+    expect(domains).toContain("Backend");
+    expect(domains).toContain("DevOps");
+    expect(domains).toContain("AI_ML");
+    expect(domains).not.toContain("Mobile");
   });
 });
 

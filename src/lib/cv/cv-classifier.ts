@@ -119,9 +119,93 @@ const TOOL_NAMES = new Set([
 /*  Helpers                                                            */
 /* ------------------------------------------------------------------ */
 
-/** Case-insensitive check whether `text` contains `keyword`. */
-function containsKeyword(text: string, keyword: string): boolean {
-  return text.toLowerCase().includes(keyword.toLowerCase());
+const TECH_BOUNDARY_CHARS = "a-z0-9_+#";
+
+/** Short or ambiguous domain keywords that must match exact tokens only. */
+const EXACT_DOMAIN_KEYWORDS = new Set([
+  "ui",
+  "ios",
+  "rest",
+  "css",
+  "cors",
+  "csrf",
+  "xss",
+  "iac",
+  "etl",
+  "nlp",
+  "grpc",
+  "oauth",
+  "helm",
+]);
+
+/** Common inflections for stem-like keywords in PR titles and commit messages. */
+const DOMAIN_KEYWORD_PATTERNS: Record<string, string> = {
+  deploy: "deploy(?:s|ed|ing|ments?)?",
+  design: "design(?:s|ed|ing)?",
+  audit: "audit(?:s|ed|ing)?",
+  "fine-tune": "fine-tun(?:e|ed|es|ing)",
+};
+
+const techRegexCache = new Map<string, RegExp>();
+const domainKeywordRegexCache = new Map<string, RegExp>();
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function getTechRegex(tech: string): RegExp {
+  const key = tech.toLowerCase();
+  const cached = techRegexCache.get(key);
+  if (cached) return cached;
+
+  // Exclude hyphens for single-letter languages ("C", "R") so tokens like
+  // "Objective-C" or "ctrl-r" do not produce false-positive matches.
+  const boundary =
+    key.length === 1 ? `${TECH_BOUNDARY_CHARS}-` : TECH_BOUNDARY_CHARS;
+  const regex = new RegExp(
+    `(?<![${boundary}])${escapeRegExp(key)}(?![${boundary}])`,
+    "i"
+  );
+  techRegexCache.set(key, regex);
+  return regex;
+}
+
+function getDomainKeywordRegex(keyword: string): RegExp {
+  const key = keyword.toLowerCase();
+  const cached = domainKeywordRegexCache.get(key);
+  if (cached) return cached;
+
+  const override = DOMAIN_KEYWORD_PATTERNS[key];
+  let body: string;
+  if (override) {
+    body = override;
+  } else if (
+    EXACT_DOMAIN_KEYWORDS.has(key) ||
+    key.endsWith("s") ||
+    key.endsWith("ing") ||
+    key.endsWith("ed")
+  ) {
+    body = escapeRegExp(key);
+  } else {
+    body = `${escapeRegExp(key)}s?`;
+  }
+
+  const regex = new RegExp(
+    `(?<![${TECH_BOUNDARY_CHARS}])${body}(?![${TECH_BOUNDARY_CHARS}])`,
+    "i"
+  );
+  domainKeywordRegexCache.set(key, regex);
+  return regex;
+}
+
+/** Case-insensitive token-boundary check for technology names (e.g. "C", "R", "Go", "C++"). */
+function containsTech(text: string, tech: string): boolean {
+  return getTechRegex(tech).test(text);
+}
+
+/** Case-insensitive token-boundary check for domain keywords (allowing common inflections). */
+function containsDomainKeyword(text: string, keyword: string): boolean {
+  return getDomainKeywordRegex(keyword).test(text);
 }
 
 /** Deduplicate tech items by name, summing occurrences and keeping the
@@ -223,7 +307,7 @@ export function detectTechnologies(repos: RepositoryData[]): TechStack {
     // Signal 3: PR titles — look for file-extension and tech-name hints
     for (const pr of repo.pullRequests) {
       for (const tech of uniqueTechNames) {
-        if (containsKeyword(pr.title, tech)) {
+        if (containsTech(pr.title, tech)) {
           rawItems.push({
             name: tech,
             confidence: "medium",
@@ -236,7 +320,7 @@ export function detectTechnologies(repos: RepositoryData[]): TechStack {
       // Signal 4: PR body mentions
       if (pr.body) {
         for (const tech of uniqueTechNames) {
-          if (containsKeyword(pr.body, tech)) {
+          if (containsTech(pr.body, tech)) {
             rawItems.push({
               name: tech,
               confidence: "low",
@@ -251,7 +335,7 @@ export function detectTechnologies(repos: RepositoryData[]): TechStack {
     // Signal 5: Commit messages
     for (const commit of repo.commits) {
       for (const tech of uniqueTechNames) {
-        if (containsKeyword(commit.message, tech)) {
+        if (containsTech(commit.message, tech)) {
           rawItems.push({
             name: tech,
             confidence: "low",
@@ -339,7 +423,7 @@ export function mapToDomains(
     let keywordHits = 0;
     for (const { text } of repoTexts) {
       for (const kw of domainKeywords) {
-        if (containsKeyword(text, kw)) {
+        if (containsDomainKeyword(text, kw)) {
           keywordHits++;
         }
       }
@@ -353,8 +437,9 @@ export function mapToDomains(
     // Popularity bonus — repos whose text matches domain keywords
     let popularityBonus = 0;
     for (const { text, stars, forks } of repoTexts) {
-      const matches = domainKeywords.some((kw) => containsKeyword(text, kw)) ||
-        domainTechs.some((t) => containsKeyword(text, t));
+      const matches =
+        domainKeywords.some((kw) => containsDomainKeyword(text, kw)) ||
+        domainTechs.some((t) => containsTech(text, t));
       if (matches) {
         popularityBonus += Math.min(stars + forks, 10);
       }
