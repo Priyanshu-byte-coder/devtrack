@@ -50,6 +50,13 @@ describe("toPdfSafeText", () => {
     expect(toPdfSafeText("A → B ≥ 2 ‑ ok")).toBe("A -> B >= 2 - ok");
   });
 
+  it("preserves Latin accents supplied as decomposed Unicode in PDF text", () => {
+    expect(toPdfSafeText("Jose\u0301 Mun\u0303oz")).toBe("José Muñoz");
+    expect(toPdfSafeText("cafe\u0301 → production 🚀")).toBe(
+      "café -> production"
+    );
+  });
+
   it("drops emoji but keeps Latin-1 and typographic quotes", () => {
     expect(toPdfSafeText("Shipped 🚀 café “fast”")).toBe("Shipped café “fast”");
   });
