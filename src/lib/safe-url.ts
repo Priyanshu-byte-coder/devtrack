@@ -22,7 +22,9 @@ const ALLOWED_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
  * Relative and protocol-relative URLs resolve against the current page and are
  * allowed; they cannot carry a scheme of their own.
  */
-export function safeExternalHref(url: string | null | undefined): string | undefined {
+export function safeExternalHref(
+  url: string | null | undefined
+): string | undefined {
   if (!url) return undefined;
 
   const trimmed = url.trim();
@@ -41,4 +43,44 @@ export function safeExternalHref(url: string | null | undefined): string | undef
   }
 
   return ALLOWED_PROTOCOLS.has(parsed.protocol) ? trimmed : undefined;
+}
+
+/**
+ * Validates that a URL uses an explicit `http:` or `https:` scheme (with no
+ * whitespace or control characters) for external links such as resume exports.
+ * Optionally upgrades bare hostnames (e.g. "ada.dev") to `https://`.
+ */
+export function safeHttpUrl(
+  url: string | null | undefined,
+  { allowBareDomain = false }: { allowBareDomain?: boolean } = {}
+): string | undefined {
+  if (!url) return undefined;
+
+  const trimmed = url.trim();
+  if (
+    !trimmed ||
+    trimmed.startsWith("/") ||
+    /[\s\u0000-\u001f]/.test(trimmed)
+  ) {
+    return undefined;
+  }
+
+  const hasScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed);
+  const candidate =
+    !hasScheme && allowBareDomain && trimmed.includes(".")
+      ? `https://${trimmed}`
+      : trimmed;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(candidate);
+  } catch {
+    return undefined;
+  }
+
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    return undefined;
+  }
+
+  return candidate;
 }
