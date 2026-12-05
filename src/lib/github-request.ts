@@ -3,7 +3,13 @@ import {
   GitHubRateLimitError,
   getGitHubRateLimitDetails,
 } from "@/lib/github-rate-limit";
-import { cacheGet, cacheGetMany, cacheSet } from "@/lib/metrics-cache";
+import {
+  cacheGet,
+  cacheGetMany,
+  cacheMetricsSource,
+  cacheSet,
+  metricsSourceContext,
+} from "@/lib/metrics-cache";
 
 type StoredResponse = {
   body: string;
@@ -224,16 +230,19 @@ export async function githubRequest(
   const method = (
     init.method ?? (input instanceof Request ? input.method : "GET")
   ).toUpperCase();
+  const context = metricsSourceContext();
   const cacheable =
-    method === "GET" ||
-    (url.pathname === "/graphql" &&
-      method === "POST" &&
-      typeof init.body === "string" &&
-      !/\bmutation\b/.test(init.body));
+    context?.cacheable !== false &&
+    (method === "GET" ||
+      (url.pathname === "/graphql" &&
+        method === "POST" &&
+        typeof init.body === "string" &&
+        !/\bmutation\b/.test(init.body)));
+  const namespace = context ? `${context.namespace}:` : "";
   const key =
     "github:response:" +
     (await hash(
-      `${credential}:${method}:${url.href}:${headers.get("accept")}:${headers.get("x-github-api-version") ?? ""}:${cacheable ? (init.body ?? "") : ""}`
+      `${namespace}${credential}:${method}:${url.href}:${headers.get("accept")}:${headers.get("x-github-api-version") ?? ""}:${cacheable ? (init.body ?? "") : ""}`
     ));
   if (init.signal?.aborted) throw init.signal.reason;
   let cached: StoredResponse | null = null;
@@ -307,7 +316,9 @@ export async function githubRequest(
       }
       if (response.status === 304 && cached) {
         const refreshed = { ...cached, savedAt: Date.now() };
-        await cacheSet(key, refreshed, retentionSeconds(resource, refreshed));
+        await cacheMetricsSource(
+          key, refreshed, retentionSeconds(resource, refreshed)
+        );
         return refreshed;
       }
       const body = await response.text();
@@ -357,7 +368,9 @@ export async function githubRequest(
         !(resource === "graphql" && /"errors"\s*:/.test(body)) &&
         body.length < MAX_CACHED_BODY_BYTES
       )
-        await cacheSet(key, stored, retentionSeconds(resource, stored));
+        await cacheMetricsSource(
+          key, stored, retentionSeconds(resource, stored)
+        );
       return stored;
     } finally {
       release();

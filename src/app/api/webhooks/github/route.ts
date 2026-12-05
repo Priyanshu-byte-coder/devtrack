@@ -162,9 +162,20 @@ export async function POST(req: NextRequest) {
   }
 
   if (staleResult) {
-    await invalidateUserMetricsCache(githubLogin);
-    if (staleResult.githubId) {
-      await invalidateUserMetricsCache(staleResult.githubId);
+    // Invalidate timeline, individual metrics, and combined account summaries together.
+    try {
+      await invalidateUserMetricsCache(
+        githubLogin.toLowerCase(),
+        staleResult.githubId,
+        staleResult.userId
+      );
+    } catch {
+      if (deliveryId) recentDeliveries.delete(deliveryId);
+      logError(new Error("Cache invalidation unavailable"), {
+        endpoint: "/api/webhooks/github",
+        operation: "invalidate_metrics_cache",
+      });
+      return NextResponse.json({ error: "Cache invalidation unavailable" }, { status: 503 });
     }
 
     revalidatePath(`/u/${githubLogin}`);

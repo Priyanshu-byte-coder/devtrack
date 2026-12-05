@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { Redis } from "@upstash/redis";
 import type { NextRequest } from "next/server";
 
@@ -41,6 +42,8 @@ export type MetricsCacheOptions<T = unknown> = {
   key: string;
   ttlSeconds: number | ((fresh: T) => number);
   staleGraceSeconds?: number;
+  reuseOnBypassSeconds?: number;
+  maxSharedBytes?: number;
   fallbackToStaleOnError?: (error: unknown) => boolean;
 };
 
@@ -312,28 +315,372 @@ async function loadMetricsCache<T>(
   }
 }
 
-// Coalesce both ordinary cache misses and explicit refreshes for one scope.
+// Every scoped request verifies its generation before joining a local flight.
+// Match the longest scoped dataset (past-year Wrapped).
+const GENERATION_TTL = 7 * 24 * 60 * 60;
+const LEASE_TTL = 25;
+const WAIT_MS = 8_000;
+const MAX_DEGRADED_LOADS = 8;
+// EVAL is write-capable, so generation checks use the primary command path.
+const GENERATION = `-- metrics-generation
+local current = redis.call("GET", KEYS[1])
+if current then return current end
+redis.call("SET", KEYS[1], ARGV[1], "EX", ARGV[2])
+return ARGV[1]`;
+const ACQUIRE = `-- metrics-acquire
+if redis.call("GET", KEYS[1]) ~= ARGV[1] then return {-1} end
+local entry = redis.call("GET", KEYS[3])
+if entry and (ARGV[4] == "read" or cjson.decode(entry).writtenBy ~= ARGV[4]) then
+  return {2, entry}
+end
+if redis.call("SET", KEYS[2], ARGV[2], "NX", "EX", ARGV[3]) then return {1} end
+return {0}`;
+const RELEASE = `-- metrics-release
+if redis.call("GET", KEYS[1]) == ARGV[1] then
+  return redis.call("DEL", KEYS[1])
+end
+return 0`;
+const VALIDATE = `-- metrics-validate
+if redis.call("GET", KEYS[1]) == ARGV[1] and redis.call("GET", KEYS[2]) == ARGV[2] then
+  return 1
+end
+return 0`;
+const PUBLISH = `-- metrics-publish
+if redis.call("GET", KEYS[1]) ~= ARGV[1] or redis.call("GET", KEYS[2]) ~= ARGV[2] then
+  return 0
+end
+redis.call("SET", KEYS[3], ARGV[3], "EX", ARGV[4])
+if tonumber(ARGV[6]) > 0 then
+  redis.call("SET", KEYS[4], ARGV[5], "EX", ARGV[6])
+end
+redis.call("DEL", KEYS[2])
+return 1`;
+
+const PUBLISH_SOURCE = `-- metrics-source
+if redis.call("GET", KEYS[1]) ~= ARGV[1] or redis.call("GET", KEYS[2]) ~= ARGV[2] then
+  return 0
+end
+redis.call("SET", KEYS[3], ARGV[3], "EX", ARGV[4])
+return 1`;
+
+type SourceContext = {
+  namespace: string;
+  cacheable: boolean;
+  fence?: { generationKey: string; generation: string; lease: string; owner: string };
+};
+const sourceContext = new AsyncLocalStorage<SourceContext>();
+const localGenerations = new Map<string, string>();
 const metricFlights = new Map<string, Promise<unknown>>();
+let degradedLoads = 0;
+
+export function metricsSourceContext(): SourceContext | undefined {
+  return sourceContext.getStore();
+}
+
+/** HTTP cache entries used by a scoped fill must obey the same publication fence. */
+export async function cacheMetricsSource<T>(key: string, value: T, ttl: number) {
+  const context = metricsSourceContext();
+  if (context?.cacheable === false) return;
+  const fence = context?.fence;
+  const redis = fence && getRedisClient();
+  if (!fence || !redis) return cacheSet(key, value, ttl);
+
+  try {
+    const accepted = await redis.eval(
+      PUBLISH_SOURCE,
+      [fence.generationKey, fence.lease, key],
+      [fence.generation, fence.owner, JSON.stringify(value), ttl]
+    );
+    if (accepted === 1) setMemoryCacheValue(key, value, ttl);
+    else cacheEvents.rejected++;
+  } catch {
+    // The enclosing fill still has to validate its own publication.
+  }
+}
+
+export function resetLocalTimelineCache() {
+  for (const key of memoryCache.keys())
+    if (key.includes(":metrics-timeline:")) memoryCache.delete(key);
+}
+
+function generationKey(scope: string) {
+  return `metrics-generation:v1:${scope.toLowerCase()}`;
+}
+
+function localGeneration(scope: string, advance = false): string {
+  scope = scope.toLowerCase();
+  const previous = localGenerations.get(scope);
+  if (previous && !advance) return previous;
+  const generation = crypto.randomUUID();
+  localGenerations.set(scope, generation);
+  if (localGenerations.size > MAX_MEMORY_CACHE_ENTRIES) {
+    const oldest = localGenerations.keys().next();
+    if (!oldest.done) localGenerations.delete(oldest.value);
+  }
+  return generation;
+}
+
+async function readGeneration(redis: Redis, key: string): Promise<string> {
+  const value = await redis.eval(
+    GENERATION, [key], [crypto.randomUUID(), GENERATION_TTL]
+  ).catch(() => null);
+  if (typeof value !== "string")
+    throw new Error("Metric cache generation unavailable");
+  return value;
+}
+
+// Only bounded, aggregate counters are recorded. Keys and credentials stay out of logs.
+const cacheEvents = {
+  l1: 0,
+  l2: 0,
+  miss: 0,
+  invalidation: 0,
+  rejected: 0,
+  contention: 0,
+  acquired: 0,
+  coalesced: 0,
+  fallback: 0,
+};
+export function metricsCacheStats() {
+  return { ...cacheEvents };
+}
+
+type ScopedEntry<T> = {
+  value: T;
+  expiresAt: number;
+  savedAt: number;
+  writtenBy: string;
+};
+
+async function readScoped<T>(
+  redis: Redis | null,
+  key: string,
+  maxAgeSeconds = Infinity
+): Promise<T | null> {
+  const usable = (entry: ScopedEntry<T>) =>
+    entry.expiresAt > Date.now() && Date.now() - entry.savedAt < maxAgeSeconds * 1000;
+  const memory = getMemoryCacheValue<ScopedEntry<T>>(key);
+  if (memory && usable(memory)) {
+    cacheEvents.l1++;
+    return memory.value;
+  }
+  const entry = await redis?.get<ScopedEntry<T>>(key);
+  if (!entry || !usable(entry)) return null;
+  cacheEvents.l2++;
+  setMemoryCacheValue(key, entry, (entry.expiresAt - Date.now()) / 1000);
+  return entry.value;
+}
+
+async function degraded<T>(loadFresh: () => Promise<T>): Promise<T> {
+  if (degradedLoads >= MAX_DEGRADED_LOADS)
+    throw new Error("Metric cache temporarily unavailable");
+  cacheEvents.fallback++;
+  degradedLoads++;
+  try {
+    return await sourceContext.run(
+      { namespace: crypto.randomUUID(), cacheable: false },
+      loadFresh
+    );
+  } finally {
+    degradedLoads--;
+  }
+}
+
+function ttlFor<T>(options: MetricsCacheOptions<T>, value: T) {
+  const ttl = typeof options.ttlSeconds === "function"
+    ? options.ttlSeconds(value)
+    : options.ttlSeconds;
+  return isValidTtl(ttl) ? Math.ceil(ttl) : 0;
+}
+
+function staleTtlFor<T>(options: MetricsCacheOptions<T>, ttl: number) {
+  const grace = options.staleGraceSeconds ?? DEFAULT_METRICS_STALE_GRACE_SECONDS;
+  return options.fallbackToStaleOnError && ttl && isValidTtl(grace)
+    ? ttl + Math.ceil(grace)
+    : 0;
+}
+
+async function loadScoped<T>(
+  scope: string,
+  options: MetricsCacheOptions<T>,
+  loadFresh: () => Promise<T>,
+  initialGeneration: string
+): Promise<T> {
+  const redis = getRedisClient();
+  const versionKey = generationKey(scope);
+  const deadline = Date.now() + WAIT_MS;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let generation: string;
+    try {
+      generation = initialGeneration;
+      if (attempt > 0)
+        generation = redis
+          ? await readGeneration(redis, versionKey)
+          : localGeneration(scope);
+    } catch {
+      return degraded(loadFresh);
+    }
+    const key = `metrics-value:v1:${generation}:${options.key}`;
+    const staleKey = staleMetricsCacheKey(key);
+    const lease = `${key}:lease`;
+    const owner = crypto.randomUUID();
+    let stale: T | null = null;
+    let acquired = false;
+
+    try {
+      const maxAge = options.bypass && attempt === 0
+        ? options.reuseOnBypassSeconds ?? 0
+        : Infinity;
+      if (maxAge > 0) {
+        // Ordinary shared misses read the value and claim ownership in one command.
+        const cached = await readScoped<T>(options.bypass ? redis : null, key, maxAge);
+        if (cached !== null) return cached;
+      }
+      cacheEvents.miss++;
+      if (redis) {
+        const previous = options.bypass && attempt === 0
+          ? (await redis.get<ScopedEntry<T>>(key))?.writtenBy ?? "missing"
+          : "read";
+        let delay = 8;
+        do {
+          const result = await redis.eval(
+            ACQUIRE,
+            [versionKey, lease, key],
+            [generation, owner, LEASE_TTL, previous]
+          );
+          if (!Array.isArray(result)) throw new Error("Invalid cache claim response");
+          const [status, payload] = result;
+          if (status === 2) {
+            const entry = (typeof payload === "string"
+              ? JSON.parse(payload)
+              : payload) as ScopedEntry<T>;
+            cacheEvents.l2++;
+            setMemoryCacheValue(key, entry, (entry.expiresAt - Date.now()) / 1000);
+            return entry.value;
+          }
+          if (status === -1) break;
+          if (status === 1) {
+            acquired = true;
+            cacheEvents.acquired++;
+            break;
+          }
+          cacheEvents.contention++;
+          const remaining = deadline - Date.now();
+          if (remaining <= 0) break;
+          await new Promise(resolve =>
+            setTimeout(resolve, Math.min(remaining, delay * (1 + Math.random())))
+          );
+          delay = Math.min(delay * 2, 40);
+        } while (Date.now() < deadline);
+      }
+      if ((!redis || acquired) && !options.bypass && options.fallbackToStaleOnError)
+        stale = await readScoped<T>(redis, staleKey);
+    } catch {
+      if (redis && acquired) await redis.eval(RELEASE, [lease], [owner]).catch(() => {});
+      return degraded(loadFresh);
+    }
+
+    if (redis && !acquired) {
+      if (Date.now() >= deadline) throw new Error("Metric cache fill timed out");
+      continue;
+    }
+
+    let published = false;
+    let releasedByPublish = false;
+    try {
+      const context = {
+        // Partition raw responses by lease domain so two distinct metric
+        // owners cannot race to overwrite the same HTTP cache entry.
+        namespace: `${generation}:${options.key}`,
+        cacheable: true,
+        ...(redis ? { fence: { generationKey: versionKey, generation, lease, owner } } : {}),
+      };
+      const value = await sourceContext.run(context, loadFresh);
+      const ttl = ttlFor(options, value);
+      const staleTtl = staleTtlFor(options, ttl);
+      const savedAt = Date.now();
+      const entry = { value, expiresAt: savedAt + ttl * 1000, savedAt, writtenBy: owner };
+      const staleEntry = { ...entry, expiresAt: savedAt + staleTtl * 1000 };
+      const payload = redis && ttl ? JSON.stringify(entry) : "";
+      const share = payload && (!options.maxSharedBytes ||
+        Buffer.byteLength(payload) <= options.maxSharedBytes);
+      if (redis && share) {
+        published = (await redis.eval(
+          PUBLISH,
+          [versionKey, lease, key, staleKey],
+          [
+            generation, owner, payload, ttl,
+            staleTtl ? JSON.stringify(staleEntry) : "", staleTtl,
+          ]
+        ).catch(() => {
+          throw new Error("Metric cache publication unavailable");
+        })) === 1;
+        releasedByPublish = published;
+      } else {
+        published = redis
+          ? (await redis.eval(VALIDATE, [versionKey, lease], [generation, owner]).catch(() => {
+              throw new Error("Metric cache publication unavailable");
+            })) === 1
+          : localGeneration(scope) === generation;
+      }
+      if (published) {
+        setMemoryCacheValue(key, entry, ttl);
+        setMemoryCacheValue(staleKey, staleEntry, staleTtl);
+        return value;
+      }
+      cacheEvents.rejected++;
+    } catch (error) {
+      if (stale !== null && options.fallbackToStaleOnError?.(error) &&
+          (redis ? await readGeneration(redis, versionKey) : localGeneration(scope)) === generation)
+        return stale;
+      throw error;
+    } finally {
+      if (redis && !releasedByPublish)
+        await redis.eval(RELEASE, [lease], [owner]).catch(() => {});
+    }
+  }
+  throw new Error("Metric cache changed during refresh");
+}
+
+async function coalesce<T>(key: string, load: () => Promise<T>): Promise<T> {
+  const existing = metricFlights.get(key);
+  if (existing) {
+    cacheEvents.coalesced++;
+    return existing as Promise<T>;
+  }
+  const work = load();
+  metricFlights.set(key, work);
+  try {
+    return await work;
+  } finally {
+    if (metricFlights.get(key) === work) metricFlights.delete(key);
+  }
+}
+
 export async function withMetricsCache<T>(
   options: MetricsCacheOptions<T>,
   loadFresh: () => Promise<T>
 ): Promise<T> {
-  const existing = metricFlights.get(options.key);
-  if (existing) return existing as Promise<T>;
-  const work = loadMetricsCache(options, loadFresh);
-  metricFlights.set(options.key, work);
+  const scope = /^(?:metrics|metrics-timeline):([^:]+):/.exec(options.key)?.[1];
+  if (!scope) return coalesce(options.key, () => loadMetricsCache(options, loadFresh));
+
+  const redis = getRedisClient();
+  let generation: string;
   try {
-    return await work;
-  } finally {
-    if (metricFlights.get(options.key) === work)
-      metricFlights.delete(options.key);
+    generation = redis
+      ? await readGeneration(redis, generationKey(scope))
+      : localGeneration(scope);
+  } catch {
+    return coalesce(`degraded:${options.key}`, () => degraded(loadFresh));
   }
+  const flightKey = `${generation}:${options.key}:${Boolean(redis && options.bypass)}`;
+  return coalesce(flightKey, () => loadScoped(scope, options, loadFresh, generation));
 }
 
 /**
  * Removes a single cache key from both the in-process memory store and Redis.
- * Used to evict a specific entry (e.g. the shared leaderboard key) without
- * scanning all keys the way invalidateUserMetricsCache does for per-user data.
+ * Used by callers with an unscoped cache key. Account metrics are invalidated
+ * by changing their generation.
  */
 export async function cacheDelete(key: string): Promise<void> {
   const keys = [key, staleMetricsCacheKey(key)];
@@ -352,40 +699,32 @@ export async function cacheDelete(key: string): Promise<void> {
   }
 }
 
-/**
- * Evicts all cached metric keys associated with a specific user from memory and Redis.
- * @param userId - The user's ID whose metrics should be invalidated.
- * @returns A promise that resolves when the invalidation is complete.
- */
-export async function invalidateUserMetricsCache(
-  userId: string
-): Promise<void> {
-  const prefix = `metrics:${userId}:`;
+const INVALIDATE = `-- metrics-invalidate
+local entries = {}
+for index, key in ipairs(KEYS) do
+  entries[#entries + 1] = key
+  entries[#entries + 1] = ARGV[index]
+end
+redis.call("MSET", unpack(entries))
+for _, key in ipairs(KEYS) do
+  redis.call("EXPIRE", key, ARGV[#ARGV])
+end
+return #KEYS`;
 
-  for (const key of memoryCache.keys()) {
-    if (key.startsWith(prefix)) {
-      memoryCache.delete(key);
-    }
-  }
-
+/** Advance even when no cached values exist. Old generation keys expire on their own. */
+export async function invalidateUserMetricsCache(...userIds: string[]): Promise<void> {
+  const scopes = [...new Set(userIds.filter(Boolean).map(id => id.toLowerCase()))];
+  if (!scopes.length) return;
+  for (const scope of scopes) localGeneration(scope, true);
   const redis = getRedisClient();
-  if (!redis) return;
-
-  try {
-    let cursor = 0;
-    do {
-      const [nextCursor, keys] = await redis.scan(cursor, {
-        match: `${prefix}*`,
-        count: 100,
-      });
-      if (keys.length > 0) {
-        await redis.del(...keys);
-      }
-      cursor = Number(nextCursor);
-    } while (cursor !== 0);
-  } catch (e) {
-    // Invalidation failures must not break the webhook response.
+  if (redis) {
+    await redis.eval(
+      INVALIDATE,
+      scopes.map(generationKey),
+      [...scopes.map(() => crypto.randomUUID()), GENERATION_TTL]
+    );
   }
+  cacheEvents.invalidation++;
 }
 
 /**
