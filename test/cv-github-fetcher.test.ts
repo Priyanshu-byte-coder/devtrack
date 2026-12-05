@@ -44,6 +44,7 @@ function createMockRepo(index: number) {
     defaultBranchRef: {
       target: {
         history: {
+          totalCount: 120 + index,
           nodes: [
             {
               message: `Initial commit for repo ${index}`,
@@ -125,6 +126,8 @@ describe("cv-github-fetcher", () => {
     });
 
     expect(repo1.commits).toHaveLength(1);
+    // Total default-branch commits, not just the 30 fetched messages.
+    expect(repo1.commitCount).toBe(121);
     expect(repo1.commits[0]).toEqual({
       message: "Initial commit for repo 1",
       committedDate: "2026-05-02T15:00:00Z",
@@ -463,6 +466,7 @@ describe("cv-github-fetcher", () => {
 
     expect(result.repositories).toHaveLength(1);
     expect(result.repositories[0].commits).toEqual([]);
+    expect(result.repositories[0].commitCount).toBe(0);
   });
 
   it("throws specific not found error when user is null", async () => {
