@@ -159,7 +159,9 @@ paths:
         '401':
           description: Unauthorized
         '500':
-          description: AI service unavailable (GROQ_API_KEY not configured)
+          description: Gemini provider error while generating the response
+        '503':
+          description: AI service unavailable (GEMINI_API_KEY not configured)
       operationId: post_api_ai_roast
   /api/ai/weekly-summary:
     post:
