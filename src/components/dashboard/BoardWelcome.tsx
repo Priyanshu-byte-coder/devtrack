@@ -4,6 +4,7 @@ import Link from "@/components/Link";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import PixelArt from "@/components/pixel/PixelArt";
+import { useTranslations } from "next-intl";
 
 const DISMISSED_KEY = "devtrack:board-welcome-dismissed";
 /** Only accounts that went public this recently see the banner. */
@@ -26,6 +27,7 @@ export default function BoardWelcome({
   publicSince: string | null;
   onHidden: () => void;
 }) {
+  const t = useTranslations("dashboardHomeWidgets.boardWelcome");
   const [visible, setVisible] = useState(false);
   const [hiding, setHiding] = useState(false);
 
@@ -57,11 +59,11 @@ export default function BoardWelcome({
         body: JSON.stringify({ is_public: false, leaderboard_opt_in: false }),
       });
       if (!res.ok) throw new Error(String(res.status));
-      toast.success("You're hidden. Rejoin any time in Settings.");
+      toast.success(t("hideSuccess"));
       dismiss();
       onHidden();
     } catch {
-      toast.error("Couldn't hide your profile. Try again from Settings.");
+      toast.error(t("hideError"));
     } finally {
       setHiding(false);
     }
@@ -71,7 +73,7 @@ export default function BoardWelcome({
 
   return (
     <section
-      aria-label="You're on the leaderboard"
+      aria-label={t("sectionAria")}
       className="px-frame mb-6 flex flex-col gap-4 bg-[var(--card)] p-4 sm:flex-row sm:items-center"
     >
       <span className="hud-icon-star shrink-0 self-start sm:self-center">
@@ -79,17 +81,15 @@ export default function BoardWelcome({
       </span>
       <div className="min-w-0 flex-1">
         <p className="font-pixel text-[10px] uppercase tracking-[0.16em] text-[var(--accent)]">
-          New challenger
+          {t("heading")}
         </p>
         <p className="mt-1 text-sm leading-6 text-[var(--card-foreground)]">
-          You&apos;re on the public leaderboard. Your score, tier, streak and
-          contribution totals are visible to everyone; private repository names
-          and code never are.
+          {t("description")}
         </p>
       </div>
       <div className="-m-1 flex shrink-0 flex-wrap items-center gap-2">
         <Link href="/leaderboard" className="px-btn px-btn-sm">
-          See the board
+          {t("seeBoard")}
         </Link>
         <button
           type="button"
@@ -97,12 +97,12 @@ export default function BoardWelcome({
           disabled={hiding}
           className="px-btn px-btn-sm px-btn-ghost disabled:opacity-60"
         >
-          {hiding ? "Hiding…" : "Hide me"}
+          {hiding ? t("hiding") : t("hideMe")}
         </button>
         <button
           type="button"
           onClick={dismiss}
-          aria-label="Dismiss"
+          aria-label={t("dismiss")}
           className="px-2 font-pixel text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
         >
           ✕

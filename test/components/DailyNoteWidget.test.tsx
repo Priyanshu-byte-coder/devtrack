@@ -3,6 +3,20 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import DailyNoteWidget from "@/components/DailyNoteWidget";
+import { NextIntlClientProvider } from "next-intl";
+import enMessages from "../../messages/en.json";
+import esMessages from "../../messages/es.json";
+
+function renderWithIntl(
+  locale: "en" | "es" = "en",
+  messages: typeof enMessages = enMessages
+) {
+  return render(
+    <NextIntlClientProvider locale={locale} messages={messages}>
+      <DailyNoteWidget />
+    </NextIntlClientProvider>
+  );
+}
 
 describe("DailyNoteWidget", () => {
   beforeEach(() => {
@@ -29,7 +43,7 @@ describe("DailyNoteWidget", () => {
   });
 
   it("themes the Today's plan textarea with CSS variables and no fixed grey classes", async () => {
-    render(<DailyNoteWidget />);
+    renderWithIntl();
 
     const textarea = await screen.findByRole("textbox", {
       name: "Today's coding plan",
@@ -48,8 +62,18 @@ describe("DailyNoteWidget", () => {
     expect(textarea.className).not.toMatch(/\b(?:gray|slate|zinc|neutral)-/);
   });
 
+  it("renders translated labels and placeholder in Spanish", async () => {
+    renderWithIntl("es", esMessages);
+    const textarea = await screen.findByRole("textbox", {
+      name: "Plan de programación de hoy",
+    });
+    expect(textarea).toHaveAttribute("placeholder", "¿Qué vas a programar hoy?");
+    expect(screen.getByRole("heading", { name: "Plan de hoy" })).toBeInTheDocument();
+    expect(screen.getByText("Se guarda automáticamente")).toBeInTheDocument();
+  });
+
   it("updates character count and toggles yesterday's plan", async () => {
-    render(<DailyNoteWidget />);
+    renderWithIntl();
 
     const textarea = await screen.findByRole("textbox", {
       name: "Today's coding plan",

@@ -1840,5 +1840,63 @@
       "errorFallback": "No pudimos enviar tu mensaje en este momento.",
       "errorRetryFallback": "No pudimos enviar tu mensaje en este momento. Por favor, inténtalo de nuevo."
     }
+  },
+  "dashboardHomeWidgets": {
+    "boardWelcome": {
+      "sectionAria": "Estás en la clasificación",
+      "heading": "Nuevo desafío",
+      "description": "Estás en la clasificación pública. Tu puntuación, nivel, racha y total de contribuciones son visibles para todos; los nombres de repositorios privados y el código nunca lo son.",
+      "seeBoard": "Ver la clasificación",
+      "hideMe": "Ocultarme",
+      "hiding": "Ocultando…",
+      "dismiss": "Descartar",
+      "hideSuccess": "Tu perfil está oculto. Puedes volver desde Configuración.",
+      "hideError": "No se pudo ocultar tu perfil. Inténtalo de nuevo desde Configuración."
+    },
+    "personalRecords": {
+      "title": "Récords personales",
+      "longestStreak": "Racha más larga",
+      "bestDay": "Mejor día",
+      "bestWeek": "Mejor semana",
+      "mostActiveMonth": "Mes más activo",
+      "busiestRepo": "Repositorio más activo",
+      "days": "días",
+      "commits": "commits",
+      "allTime": "Desde siempre",
+      "weekOf": "Semana del {date}",
+      "loadError": "No pudimos cargar tus récords personales. Inténtalo de nuevo en un momento.",
+      "tryAgain": "Reintentar",
+      "openRepoOnGithub": "Abrir {repo} en GitHub"
+    },
+    "badges": {
+      "title": "Muéstralo en GitHub",
+      "description": "Pega una insignia en el README de tu perfil de GitHub. Se actualiza a diario y enlaza a este perfil.",
+      "rankBadgeAlt": "Insignia de clasificación de DevTrack",
+      "boardGroupLabel": "Clasificación que muestra la insignia",
+      "global": "Global",
+      "season": "Temporada",
+      "thisWeek": "Esta semana",
+      "rankBadgeTitle": "Insignia de clasificación",
+      "streakBadgeTitle": "Insignia de racha",
+      "streakBadgeAlt": "Racha de DevTrack",
+      "commitsBadgeTitle": "Insignia de commits",
+      "commitsBadgeAlt": "Commits de DevTrack",
+      "combinedBadgesTitle": "Combinadas (ambas insignias)",
+      "tipLabel": "💡 Consejo:",
+      "tipText": "Las insignias se almacenan en caché durante 1 hora y se actualizan automáticamente. Solo datos públicos (no se necesita autenticación).",
+      "copyLabel": "Copiar",
+      "copiedLabel": "¡Copiado!",
+      "copyFailed": "No se pudo copiar el Markdown de la insignia.",
+      "copiedToast": "Markdown de la insignia copiado al portapapeles"
+    },
+    "dailyNote": {
+      "title": "Plan de hoy",
+      "description": "Planifica tu sesión de programación.",
+      "placeholder": "¿Qué vas a programar hoy?",
+      "textareaLabel": "Plan de programación de hoy",
+      "autoSave": "Se guarda automáticamente",
+      "yesterdayToggle": "Ayer planeaste:",
+      "noYesterdayPlan": "No hay ningún plan de ayer"
+    }
   }
 }

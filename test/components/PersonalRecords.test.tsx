@@ -1,6 +1,9 @@
 import React from "react";
 import "@testing-library/jest-dom/vitest";
 import { render, screen, waitFor } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import enMessages from "../../messages/en.json";
+import esMessages from "../../messages/es.json";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import PersonalRecords from "../../src/components/PersonalRecords";
 
@@ -13,6 +16,18 @@ const mockConfetti = vi.fn();
 vi.mock("canvas-confetti", () => ({
   default: (...args: any[]) => mockConfetti(...args),
 }));
+
+function renderWithIntl(
+  ui: React.ReactElement,
+  locale: "en" | "es" = "en",
+  messages: typeof enMessages = enMessages
+) {
+  return render(
+    <NextIntlClientProvider locale={locale} messages={messages}>
+      {ui}
+    </NextIntlClientProvider>
+  );
+}
 
 describe("PersonalRecords Confetti", () => {
   beforeEach(() => {
@@ -59,8 +74,24 @@ describe("PersonalRecords Confetti", () => {
     vi.clearAllMocks();
   });
 
+  it("uses Spanish labels and locale-aware date formatting", async () => {
+    renderWithIntl(<PersonalRecords />, "es", esMessages);
+    await waitFor(() => {
+      expect(screen.getByText("Racha más larga")).toBeInTheDocument();
+      expect(screen.getByText("Mejor día")).toBeInTheDocument();
+    });
+    const expectedDate = new Intl.DateTimeFormat("es", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      timeZone: "UTC",
+    }).format(new Date(Date.UTC(2026, 5, 1)));
+    expect(screen.getByText(expectedDate)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Récords personales" })).toBeInTheDocument();
+  });
+
   it("does not trigger confetti on the first session load", async () => {
-    render(<PersonalRecords />);
+    renderWithIntl(<PersonalRecords />);
 
     // Wait for the records to load by checking for a record label
     await waitFor(() => {
@@ -79,7 +110,7 @@ describe("PersonalRecords Confetti", () => {
     sessionStorage.setItem("devtrack_records_test-account_longest_streak", "3");
     sessionStorage.setItem("devtrack_records_test-account_best_day", "8");
 
-    render(<PersonalRecords />);
+    renderWithIntl(<PersonalRecords />);
 
     await waitFor(() => {
       expect(screen.getByText("Longest Streak")).toBeInTheDocument();
@@ -95,7 +126,7 @@ describe("PersonalRecords Confetti", () => {
     sessionStorage.setItem("devtrack_records_test-account_longest_streak", "5");
     sessionStorage.setItem("devtrack_records_test-account_best_day", "12");
 
-    render(<PersonalRecords />);
+    renderWithIntl(<PersonalRecords />);
 
     await waitFor(() => {
       expect(screen.getByText("Longest Streak")).toBeInTheDocument();
@@ -121,7 +152,7 @@ describe("PersonalRecords Confetti", () => {
     // 2. Set lower records to try to trigger confetti
     sessionStorage.setItem("devtrack_records_test-account_longest_streak", "3");
 
-    render(<PersonalRecords />);
+    renderWithIntl(<PersonalRecords />);
 
     await waitFor(() => {
       expect(screen.getByText("Longest Streak")).toBeInTheDocument();
