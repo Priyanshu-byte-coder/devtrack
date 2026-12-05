@@ -116,24 +116,35 @@ export default function ProjectTutorClient() {
     setQuestions(null);
     setChatHistory([]);
 
-    try {
-      const [analysisData, questionsData] = await Promise.all([
-        postTutor({ repoUrl: url, action: "analyze" }),
-        postTutor({ repoUrl: url, action: "questions" }),
-      ]);
-      setAnalysis(analysisData.analysis ?? "");
-      setQuestions(questionsData.questions ?? null);
-      setAnalyzedRepo(url);
-      setActiveTab("analysis");
-    } catch (err) {
+    const [overview, interviewQuestions] = await Promise.allSettled([
+      postTutor({ repoUrl: url, action: "analyze" }),
+      postTutor({ repoUrl: url, action: "questions" }),
+    ]);
+    const nextQuestions =
+      interviewQuestions.status === "fulfilled"
+        ? (interviewQuestions.value?.questions ?? null)
+        : null;
+
+    setAnalysis(
+      overview.status === "fulfilled" ? (overview.value?.analysis ?? "") : ""
+    );
+    setQuestions(nextQuestions);
+    setAnalyzedRepo(url);
+    setActiveTab(
+      overview.status === "rejected" && nextQuestions ? "questions" : "analysis"
+    );
+
+    const failure = [overview, interviewQuestions].find(
+      (result) => result.status === "rejected"
+    );
+    if (failure) {
       setError(
-        err instanceof Error
-          ? getTranslatedError(err.message, "analyzeFailed")
+        failure.reason instanceof Error
+          ? getTranslatedError(failure.reason.message, "analyzeFailed")
           : t("errors.analyzeFailed")
       );
-    } finally {
-      setLoading(false);
     }
+    setLoading(false);
   };
 
   const handleChat = async () => {
