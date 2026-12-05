@@ -321,8 +321,8 @@ export default function ProductiveHoursWidget() {
           </p>
         </div>
 
-        {/* Controls */}
-        <div className="flex flex-wrap items-center gap-2">
+        {/* On narrow screens the wrapped controls row anchors the popover. */}
+        <div className="relative flex w-full flex-wrap items-center gap-2 sm:w-auto">
           {/* Preset range pills */}
           <div
             className={arcadeTabGroupClass}
@@ -344,7 +344,7 @@ export default function ProductiveHoursWidget() {
             ))}
           </div>
 
-          <div className="relative" ref={popoverRef}>
+          <div className="sm:relative" ref={popoverRef}>
             <button
               onClick={() => setShowPopover((v) => !v)}
               className={arcadeTabClass(Boolean(customLabel))}
@@ -354,7 +354,7 @@ export default function ProductiveHoursWidget() {
             </button>
 
             {showPopover && (
-              <div className="absolute right-0 top-10 z-50 w-72 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg">
+              <div className="absolute left-0 top-full z-50 mt-2 w-72 max-w-full rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg sm:left-auto sm:right-0 sm:top-10 sm:mt-0 sm:max-w-none">
                 <p className="mb-3 text-sm font-medium text-[var(--foreground)]">
                   {t("customPopoverTitle")}
                 </p>
