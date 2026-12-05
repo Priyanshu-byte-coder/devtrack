@@ -17,6 +17,7 @@ import { decode } from "next-auth/jwt";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import RankCard from "@/components/gamification/RankCard";
+import NextTierQuest from "@/components/gamification/NextTierQuest";
 import { Suspense } from "react";
 import { getTranslations } from "next-intl/server";
 
@@ -118,6 +119,11 @@ export default async function DashboardPage() {
             <div data-tour="focus">
               <TodayFocusHero />
             </div>
+            <Suspense fallback={null}>
+              <NextTierQuest
+                githubId={(session as { githubId?: string }).githubId}
+              />
+            </Suspense>
             <AIMentor />
           </div>
         </div>

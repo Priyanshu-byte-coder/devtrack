@@ -96,6 +96,33 @@ export function relativeWeight(cohortSize: number): number {
   );
 }
 
+function signalColumns(
+  perUser: Record<Signal, number>[]
+): Record<Signal, number[]> {
+  return Object.fromEntries(
+    (Object.keys(SCORE_WEIGHTS) as Signal[]).map((s) => [
+      s,
+      perUser.map((u) => u[s]),
+    ])
+  ) as Record<Signal, number[]>;
+}
+
+function blendedScore(
+  values: Record<Signal, number>,
+  columns: Record<Signal, number[]>,
+  period: ScoringPeriod
+): number {
+  const targets = PERIOD_TARGETS[period];
+  const rw = relativeWeight(columns.volume.length);
+  let total = 0;
+  for (const signal of Object.keys(SCORE_WEIGHTS) as Signal[]) {
+    const abs = absoluteProgress(values[signal], targets[signal]);
+    const rel = percentile(values[signal], columns[signal]);
+    total += SCORE_WEIGHTS[signal] * ((1 - rw) * abs + rw * rel);
+  }
+  return Math.round(1000 * total);
+}
+
 /**
  * Score every member of a cohort. Returns scores in input order.
  * Scores are only comparable within one period's cohort.
@@ -104,25 +131,22 @@ export function scoreCohort(
   cohort: ActivityStats[],
   period: ScoringPeriod
 ): number[] {
-  const targets = PERIOD_TARGETS[period];
-  const rw = relativeWeight(cohort.length);
   const perUser = cohort.map((stats) => signals(stats, period));
-  const columns = Object.fromEntries(
-    (Object.keys(SCORE_WEIGHTS) as Signal[]).map((s) => [
-      s,
-      perUser.map((u) => u[s]),
-    ])
-  ) as Record<Signal, number[]>;
+  const columns = signalColumns(perUser);
+  return perUser.map((values) => blendedScore(values, columns, period));
+}
 
-  return perUser.map((values) => {
-    let total = 0;
-    for (const signal of Object.keys(SCORE_WEIGHTS) as Signal[]) {
-      const abs = absoluteProgress(values[signal], targets[signal]);
-      const rel = percentile(values[signal], columns[signal]);
-      total += SCORE_WEIGHTS[signal] * ((1 - rw) * abs + rw * rel);
-    }
-    return Math.round(1000 * total);
-  });
+/**
+ * The score `stats` gets when ranked alongside `others`: the same number as
+ * scoreCohort([stats, ...others], period)[0], without scoring everyone else.
+ */
+export function scoreInCohort(
+  stats: ActivityStats,
+  others: ActivityStats[],
+  period: ScoringPeriod
+): number {
+  const perUser = [stats, ...others].map((s) => signals(s, period));
+  return blendedScore(perUser[0], signalColumns(perUser), period);
 }
 
 // ── Tiers ────────────────────────────────────────────────────────────────
