@@ -147,7 +147,13 @@ export default function MilestonePlanner() {
           currentValue: Number(form.currentValue) || 0,
           unit:
             form.unit ||
-            t(`milestones.${CATEGORY_OPTIONS.find((c) => c.value === form.category)?.labelKey ?? "unitsFallback"}`) ||
+            (form.category === "commits"
+              ? t("milestones.categoryCommits")
+              : form.category === "streak"
+                ? t("milestones.categoryStreak")
+                : form.category === "projects"
+                  ? t("milestones.categoryProjects")
+                  : t("milestones.categoryCustom")) ||
             t("milestones.unitsFallback"),
           targetDate: form.targetDate,
           category: form.category,
