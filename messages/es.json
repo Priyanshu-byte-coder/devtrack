@@ -365,6 +365,10 @@
       "edit": "Editar",
       "done": "Hecho",
       "clearing": "Limpiando…"
+    },
+    "throttleBanner": {
+      "message": "Algunas funciones no están disponibles temporalmente debido a límites de uso. Los datos pueden estar desactualizados o faltar; se recuperarán automáticamente.",
+      "dismissAria": "Descartar"
     }
   },
   "auth": {
@@ -1102,6 +1106,7 @@
       "rateLimitExceeded": "Límite de velocidad excedido. Inténtalo más tarde.",
       "repoUrlRequired": "Se requiere la URL del repositorio",
       "invalidGithubUrl": "URL de GitHub no válida",
+      "repoNotPublic": "El tutor solo funciona con repositorios públicos, y tu cuenta de GitHub no ve ninguno en esa dirección.",
       "somethingWentWrong": "Algo salió mal"
     }
   },
@@ -1841,5 +1846,19 @@
       "errorFallback": "No pudimos enviar tu mensaje en este momento.",
       "errorRetryFallback": "No pudimos enviar tu mensaje en este momento. Por favor, inténtalo de nuevo."
     }
+  },
+  "claim": {
+    "pageTitle": "Reclama tu perfil",
+    "eyebrow": "Reclama tu perfil",
+    "headingWithLogin": "Publicar @{login}",
+    "headingDefault": "Publica tu perfil",
+    "someoneElseNotice": "Iniciaste sesión como @{myLogin}, así que no puedes reclamar @{wanted}. En su lugar, puedes publicar tu propio perfil.",
+    "explanation": "Esto hace que tu perfil de DevTrack sea público y te coloca en la clasificación, con tu nivel, XP e insignias de README. Puedes volver a hacerlo privado en cualquier momento desde Configuración.",
+    "accountNotFound": "No pudimos encontrar tu cuenta. Intenta iniciar sesión de nuevo.",
+    "notNow": "Ahora no",
+    "publishButton": "Publicar y unirse a la clasificación",
+    "publishing": "Publicando…",
+    "publishSuccess": "Perfil publicado. ¡Bienvenido a la clasificación!",
+    "publishError": "No se pudo publicar tu perfil. Inténtalo de nuevo en un momento."
   }
 }
