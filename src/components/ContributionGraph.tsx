@@ -133,7 +133,17 @@ function mergeContributionSources(
   return merged;
 }
 
+function getLocalDateString(): string {
+  const today = new Date();
+  const year = today.getFullYear();
+  const month = String(today.getMonth() + 1).padStart(2, "0");
+  const day = String(today.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+}
+
 export default function ContributionGraph() {
+  const today = getLocalDateString();
   const t = useTranslations("dashboard");
   const { selectedAccount } = useAccount();
   const [partialReason, setPartialReason] = useState<string | null>(null);
@@ -264,8 +274,7 @@ export default function ContributionGraph() {
         setData(sorted);
         setPartialReason(
           res.complete === false
-            ? (res.partialReason ??
-                t("commitsChart.partialReasonDefault"))
+            ? (res.partialReason ?? t("commitsChart.partialReasonDefault"))
             : null
         );
         setCommits(res.commits ?? []);
@@ -411,7 +420,7 @@ export default function ContributionGraph() {
 
   const handleCustomApply = () => {
     setCustomError(null);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getLocalDateString();
 
     if (!customFrom || !customTo) {
       setCustomError(t("commitsChart.selectBothDates"));
@@ -547,7 +556,9 @@ export default function ContributionGraph() {
               onClick={() => setShowPopover((v) => !v)}
               aria-label={
                 customLabel
-                  ? t("commitsChart.customAriaWithLabel", { label: customLabel })
+                  ? t("commitsChart.customAriaWithLabel", {
+                      label: customLabel,
+                    })
                   : t("commitsChart.customAria")
               }
               aria-expanded={showPopover}
@@ -571,11 +582,11 @@ export default function ContributionGraph() {
                     <input
                       type="date"
                       value={customFrom}
-                      max={new Date().toISOString().slice(0, 10)}
+                      max={today}
                       onChange={(e) => {
                         setCustomFrom(e.target.value);
                         if (!customTo) {
-                          setCustomTo(new Date().toISOString().slice(0, 10));
+                          setCustomTo(today);
                         }
                       }}
                       className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-sm text-[var(--foreground)]"
@@ -586,7 +597,7 @@ export default function ContributionGraph() {
                     <input
                       type="date"
                       value={customTo}
-                      max={new Date().toISOString().slice(0, 10)}
+                      max={today}
                       onChange={(e) => setCustomTo(e.target.value)}
                       className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-sm text-[var(--foreground)]"
                     />

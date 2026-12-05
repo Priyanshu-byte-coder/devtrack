@@ -20,7 +20,10 @@ async function githubFetch(
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await githubRequest(url, { ...options, signal: controller.signal });
+    const res = await githubRequest(url, {
+      ...options,
+      signal: controller.signal,
+    });
     return res;
   } finally {
     clearTimeout(timeout);
@@ -151,20 +154,85 @@ export interface IssuesMetrics {
   mostActiveRepo: string | null;
 }
 
+export interface IssuesMetricsDetails {
+  metrics: IssuesMetrics;
+  totalCloseTimeMs: number;
+  closedSampleCount: number;
+  repoCounts: Record<string, number>;
+}
+
+function computeAvgCloseTimeDays(
+  totalCloseTimeMs: number,
+  closedSampleCount: number
+): number {
+  return closedSampleCount > 0
+    ? Math.round(totalCloseTimeMs / closedSampleCount / 86400000)
+    : 0;
+}
+
+function pickMostActiveRepo(repoCounts: Record<string, number>): string | null {
+  const entries = Object.entries(repoCounts).filter(
+    ([repo, count]) => repo.length > 0 && count > 0
+  );
+  if (entries.length === 0) return null;
+  return entries.sort((a, b) => b[1] - a[1])[0][0];
+}
+
 /**
- * Fetches issue metrics (opened, closed, etc.) for a user or organization over the last 30 days.
- * @param token - A GitHub personal access token.
- * @param githubLogin - The GitHub username to search for (defaults to "@me").
- * @param orgName - Optional organization name to filter issues.
- * @param excludedOrgs - Array of organizations to exclude from the search.
- * @returns A promise that resolves to calculated issue metrics.
+ * Combines per-account issue details into a single aggregated metrics summary.
+ * Uses raw close durations, sampled close counts, and per-repo issue counts so
+ * 3+ accounts aggregate without pairwise rounding drift or repo ranking loss.
  */
-export async function fetchIssuesMetrics(
+export function combineIssuesMetrics(
+  detailsList: IssuesMetricsDetails[]
+): IssuesMetrics | null {
+  if (detailsList.length === 0) return null;
+
+  let opened = 0;
+  let closed = 0;
+  let currentlyOpen = 0;
+  let trend = 0;
+  let totalCloseTimeMs = 0;
+  let closedSampleCount = 0;
+  const combinedRepoCounts: Record<string, number> = {};
+
+  for (const item of detailsList) {
+    opened += item.metrics.opened;
+    closed += item.metrics.closed;
+    currentlyOpen += item.metrics.currentlyOpen;
+    trend += item.metrics.trend;
+    totalCloseTimeMs += item.totalCloseTimeMs;
+    closedSampleCount += item.closedSampleCount;
+
+    for (const [repo, count] of Object.entries(item.repoCounts)) {
+      if (!repo || count <= 0) continue;
+      combinedRepoCounts[repo] = (combinedRepoCounts[repo] ?? 0) + count;
+    }
+  }
+
+  return {
+    opened,
+    closed,
+    currentlyOpen,
+    avgCloseTimeDays: computeAvgCloseTimeDays(
+      totalCloseTimeMs,
+      closedSampleCount
+    ),
+    trend,
+    mostActiveRepo: pickMostActiveRepo(combinedRepoCounts),
+  };
+}
+
+/**
+ * Fetches issue metrics along with raw close duration, sampled close count,
+ * and per-repo issue counts needed for multi-account aggregation.
+ */
+export async function fetchIssuesMetricsDetails(
   token: string,
   githubLogin?: string,
   orgName?: string | null,
   excludedOrgs: string[] = []
-): Promise<IssuesMetrics> {
+): Promise<IssuesMetricsDetails> {
   const headers = {
     Authorization: `Bearer ${token}`,
     Accept: "application/vnd.github+json",
@@ -203,20 +271,17 @@ export async function fetchIssuesMetrics(
   const closed = closedItems.length;
   const currentlyOpen = items.filter((i) => i.state === "open").length;
 
-  const avgCloseTimeDays =
-    closedItems.length > 0
-      ? Math.round(
-          closedItems.reduce((sum, i) => {
-            return (
-              sum +
-              (new Date(i.closed_at!).getTime() -
-                new Date(i.created_at).getTime())
-            );
-          }, 0) /
-            closedItems.length /
-            86400000
-        )
-      : 0;
+  const totalCloseTimeMs = closedItems.reduce((sum, i) => {
+    return (
+      sum +
+      (new Date(i.closed_at!).getTime() - new Date(i.created_at).getTime())
+    );
+  }, 0);
+  const closedSampleCount = closedItems.length;
+  const avgCloseTimeDays = computeAvgCloseTimeDays(
+    totalCloseTimeMs,
+    closedSampleCount
+  );
 
   const thisMonthRes = await githubFetch(
     `https://api.github.com/search/issues?q=${q}+created:>=${thisMonthStart.toISOString().slice(0, 10)}&per_page=1`,
@@ -250,20 +315,46 @@ export async function fetchIssuesMetrics(
 
   for (const item of items) {
     const repo = item.repository_url.split("/").pop() ?? "";
+    if (!repo) continue;
     repoCounts[repo] = (repoCounts[repo] ?? 0) + 1;
   }
 
-  const mostActiveRepo =
-    Object.keys(repoCounts).length > 0
-      ? Object.entries(repoCounts).sort((a, b) => b[1] - a[1])[0][0]
-      : null;
+  const mostActiveRepo = pickMostActiveRepo(repoCounts);
 
   return {
-    opened,
-    closed,
-    currentlyOpen,
-    avgCloseTimeDays,
-    trend: thisMonthCount - lastMonthCount,
-    mostActiveRepo,
+    metrics: {
+      opened,
+      closed,
+      currentlyOpen,
+      avgCloseTimeDays,
+      trend: thisMonthCount - lastMonthCount,
+      mostActiveRepo,
+    },
+    totalCloseTimeMs,
+    closedSampleCount,
+    repoCounts,
   };
+}
+
+/**
+ * Fetches issue metrics (opened, closed, etc.) for a user or organization over the last 30 days.
+ * @param token - A GitHub personal access token.
+ * @param githubLogin - The GitHub username to search for (defaults to "@me").
+ * @param orgName - Optional organization name to filter issues.
+ * @param excludedOrgs - Array of organizations to exclude from the search.
+ * @returns A promise that resolves to calculated issue metrics.
+ */
+export async function fetchIssuesMetrics(
+  token: string,
+  githubLogin?: string,
+  orgName?: string | null,
+  excludedOrgs: string[] = []
+): Promise<IssuesMetrics> {
+  const { metrics } = await fetchIssuesMetricsDetails(
+    token,
+    githubLogin,
+    orgName,
+    excludedOrgs
+  );
+  return metrics;
 }

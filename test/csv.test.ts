@@ -47,6 +47,34 @@ describe("csvCell", () => {
     expect(csvCell("simple")).toBe("simple");
     expect(csvCell("hello world")).toBe("hello world");
   });
+
+  it("prefixes a single quote on strings a spreadsheet would run as a formula", () => {
+    expect(csvCell("=1+1")).toBe("'=1+1");
+    expect(csvCell("+cmd")).toBe("'+cmd");
+    expect(csvCell("-2+3")).toBe("'-2+3");
+    expect(csvCell("@SUM(A1:A2)")).toBe("'@SUM(A1:A2)");
+    expect(csvCell("\t=1+1")).toBe("'\t=1+1");
+  });
+
+  it("neutralises the formula and still quotes cells with special chars", () => {
+    expect(csvCell('=HYPERLINK("http://evil.example","Click")')).toBe(
+      '"\'=HYPERLINK(""http://evil.example"",""Click"")"'
+    );
+    expect(csvCell("\r=1+1")).toBe("\"'\r=1+1\"");
+  });
+
+  it("leaves numbers and numeric strings untouched", () => {
+    expect(csvCell(-5)).toBe("-5");
+    expect(csvCell("-5")).toBe("-5");
+    expect(csvCell("+3.2")).toBe("+3.2");
+    expect(csvCell("-.5")).toBe("-.5");
+    expect(csvCell("1e-3")).toBe("1e-3");
+  });
+
+  it("does not touch strings where the trigger character is not first", () => {
+    expect(csvCell("a=b")).toBe("a=b");
+    expect(csvCell("user@example.com")).toBe("user@example.com");
+  });
 });
 
 describe("toCsv", () => {
@@ -110,6 +138,11 @@ describe("toCsv", () => {
     const rows = [{ a: null, b: undefined, c: "hello" }];
     const result = toCsv(rows);
     expect(result).toBe("a,b,c\n,,hello");
+  });
+
+  it("neutralises formula cells in serialised rows", () => {
+    const rows = [{ title: "=1+1", count: -3 }];
+    expect(toCsv(rows)).toBe("title,count\n'=1+1,-3");
   });
 
   it("handles numbers and booleans without quoting", () => {

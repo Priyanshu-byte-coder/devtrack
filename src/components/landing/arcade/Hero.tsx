@@ -18,8 +18,15 @@ const TICKER = [
 ];
 
 async function LiveHiScoreBoard({ board }: { board: Promise<LandingBoard> }) {
-  const { leaders, playerCount } = await board;
-  return <HiScoreBoard leaders={leaders} playerCount={playerCount} bare />;
+  const { leaders, playerCount, unavailable } = await board;
+  return (
+    <HiScoreBoard
+      leaders={leaders}
+      playerCount={playerCount}
+      unavailable={unavailable}
+      bare
+    />
+  );
 }
 
 export default function Hero({ board }: { board: Promise<LandingBoard> }) {
