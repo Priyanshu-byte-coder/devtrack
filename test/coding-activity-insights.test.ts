@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   formatHourRange,
   formatTimeZoneLabel,
+  summarizeCodingActivity,
 } from "../src/lib/coding-activity-insights";
 
 describe("coding-activity-insights", () => {
@@ -41,6 +42,33 @@ describe("coding-activity-insights", () => {
     it("handles UTC timezone", () => {
       const result = formatTimeZoneLabel("UTC");
       expect(result).toMatch(/UTC/);
+    });
+  });
+
+  describe("summarizeCodingActivity summary text", () => {
+    it("uses the singular when the most productive day has one commit", () => {
+      const result = summarizeCodingActivity(["2026-12-01T10:00:00Z"], "UTC");
+
+      expect(result.summary?.[0]).toBe(
+        "Your most productive day was Tuesday with 1 commit."
+      );
+    });
+
+    it("uses the plural when the most productive day has several commits", () => {
+      const result = summarizeCodingActivity(
+        ["2026-12-01T10:00:00Z", "2026-12-01T11:00:00Z"],
+        "UTC"
+      );
+
+      expect(result.summary?.[0]).toBe(
+        "Your most productive day was Tuesday with 2 commits."
+      );
+    });
+
+    it("omits the most productive day line when there is no activity", () => {
+      const result = summarizeCodingActivity([], "UTC");
+
+      expect(result.summary?.[0]).toMatch(/weekly consistency score/);
     });
   });
 });

@@ -213,7 +213,9 @@ function generateSummary(
 
   if (mostActiveDay) {
     summary.push(
-      `Your most productive day was ${mostActiveDay.day} with ${mostActiveDay.count} commits.`
+      `Your most productive day was ${mostActiveDay.day} with ${mostActiveDay.count} ${
+        mostActiveDay.count === 1 ? "commit" : "commits"
+      }.`
     );
   }
 
