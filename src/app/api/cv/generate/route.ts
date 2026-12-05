@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { getServerSession, type ServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
+import { checkAiQuota } from "@/lib/ai-quota";
 import type {
   ContributionClassification,
   CVGenerateRequest,
@@ -175,6 +176,14 @@ export async function POST(request: Request) {
         }
       );
     }
+
+    // Shared AI quota check
+    const quotaResponse = await checkAiQuota(userId);
+
+    if (quotaResponse) {
+      return quotaResponse;
+    }
+
     existing.count += 1;
 
     /* ── 6. Generate resume content ──────────────────────────── */
