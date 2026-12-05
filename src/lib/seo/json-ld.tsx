@@ -15,12 +15,23 @@ export function serializeJsonLd(data: JsonLdValue): string {
   return JSON.stringify(data).replace(/</g, "\\u003c");
 }
 
+/**
+ * An array is written as one block per item rather than a top-level JSON
+ * array. Something built into Safari reads `["@context"]` off each block and
+ * throws on arrays (Sentry DEVTRACK-7); search engines accept either form.
+ */
 export function JsonLd({ data }: { data: JsonLdValue }) {
+  const blocks = Array.isArray(data) ? data : [data];
   return (
-    <script
-      type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: serializeJsonLd(data) }}
-    />
+    <>
+      {blocks.map((block, i) => (
+        <script
+          key={i}
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd(block) }}
+        />
+      ))}
+    </>
   );
 }
 
