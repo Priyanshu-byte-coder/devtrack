@@ -1840,5 +1840,63 @@
       "errorFallback": "हम अभी आपका संदेश सबमिट नहीं कर सके।",
       "errorRetryFallback": "हम अभी आपका संदेश सबमिट नहीं कर सके। कृपया पुनः प्रयास करें।"
     }
+  },
+  "dashboardHomeWidgets": {
+    "boardWelcome": {
+      "sectionAria": "आप लीडरबोर्ड पर हैं",
+      "heading": "नए चैलेंजर",
+      "description": "आप सार्वजनिक लीडरबोर्ड पर हैं। आपका स्कोर, टियर, स्ट्रीक और योगदान की कुल संख्या सभी को दिखाई देती है; निजी रिपॉज़िटरी के नाम और कोड कभी दिखाई नहीं देते।",
+      "seeBoard": "लीडरबोर्ड देखें",
+      "hideMe": "मुझे छिपाएँ",
+      "hiding": "छिपाया जा रहा है…",
+      "dismiss": "बंद करें",
+      "hideSuccess": "आपकी प्रोफ़ाइल छिपा दी गई है। आप कभी भी Settings से फिर जुड़ सकते हैं।",
+      "hideError": "आपकी प्रोफ़ाइल नहीं छिपाई जा सकी। Settings से फिर कोशिश करें।"
+    },
+    "personalRecords": {
+      "title": "व्यक्तिगत रिकॉर्ड",
+      "longestStreak": "सबसे लंबी स्ट्रीक",
+      "bestDay": "सबसे अच्छा दिन",
+      "bestWeek": "सबसे अच्छा सप्ताह",
+      "mostActiveMonth": "सबसे सक्रिय महीना",
+      "busiestRepo": "सबसे सक्रिय रिपॉज़िटरी",
+      "days": "दिन",
+      "commits": "कमिट",
+      "allTime": "अब तक",
+      "weekOf": "{date} का सप्ताह",
+      "loadError": "अभी आपके व्यक्तिगत रिकॉर्ड लोड नहीं हो सके। कृपया थोड़ी देर बाद फिर कोशिश करें।",
+      "tryAgain": "फिर कोशिश करें",
+      "openRepoOnGithub": "GitHub पर {repo} खोलें"
+    },
+    "badges": {
+      "title": "GitHub पर दिखाएँ",
+      "description": "अपने GitHub प्रोफ़ाइल README में बैज जोड़ें। यह रोज़ अपडेट होता है और इस प्रोफ़ाइल पर वापस लिंक करता है।",
+      "rankBadgeAlt": "आपका DevTrack रैंक बैज",
+      "boardGroupLabel": "बैज में दिखाया गया लीडरबोर्ड",
+      "global": "वैश्विक",
+      "season": "सीज़न",
+      "thisWeek": "इस सप्ताह",
+      "rankBadgeTitle": "रैंक बैज",
+      "streakBadgeTitle": "स्ट्रीक बैज",
+      "streakBadgeAlt": "DevTrack स्ट्रीक",
+      "commitsBadgeTitle": "कमिट बैज",
+      "commitsBadgeAlt": "DevTrack कमिट",
+      "combinedBadgesTitle": "संयुक्त (दोनों बैज)",
+      "tipLabel": "💡 सुझाव:",
+      "tipText": "बैज 1 घंटे के लिए कैश होते हैं और अपने आप अपडेट होते हैं। केवल सार्वजनिक डेटा (प्रमाणीकरण की आवश्यकता नहीं)।",
+      "copyLabel": "कॉपी करें",
+      "copiedLabel": "कॉपी हो गया!",
+      "copyFailed": "बैज Markdown कॉपी नहीं हो सका।",
+      "copiedToast": "बैज Markdown क्लिपबोर्ड पर कॉपी हो गया"
+    },
+    "dailyNote": {
+      "title": "आज की योजना",
+      "description": "अपने कोडिंग सत्र की योजना बनाएँ।",
+      "placeholder": "आज आप क्या कोड करेंगे?",
+      "textareaLabel": "आज की कोडिंग योजना",
+      "autoSave": "अपने आप सेव होता है",
+      "yesterdayToggle": "कल आपने योजना बनाई थी:",
+      "noYesterdayPlan": "कल की कोई योजना नहीं"
+    }
   }
 }

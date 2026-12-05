@@ -3,6 +3,9 @@ import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import BadgeSection from "@/components/BadgeSection";
+import { NextIntlClientProvider } from "next-intl";
+import enMessages from "../../messages/en.json";
+import esMessages from "../../messages/es.json";
 
 const toastErrorMock = vi.hoisted(() => vi.fn());
 
@@ -11,6 +14,18 @@ vi.mock("sonner", () => ({
     error: toastErrorMock,
   },
 }));
+
+function renderWithIntl(
+  ui: React.ReactElement,
+  locale: "en" | "es" = "en",
+  messages: typeof enMessages = enMessages
+) {
+  return render(
+    <NextIntlClientProvider locale={locale} messages={messages}>
+      {ui}
+    </NextIntlClientProvider>
+  );
+}
 
 describe("BadgeSection", () => {
   let writeTextMock: ReturnType<typeof vi.fn>;
@@ -32,7 +47,7 @@ describe("BadgeSection", () => {
   });
 
   it("renders preview images and absolute markdown snippets with UTM profile links", () => {
-    render(<BadgeSection username="OctoCat" />);
+    renderWithIntl(<BadgeSection username="OctoCat" />);
 
     const origin = window.location.origin;
 
@@ -65,8 +80,16 @@ describe("BadgeSection", () => {
     ).toBeInTheDocument();
   });
 
+  it("renders translated badge labels in Spanish", () => {
+    renderWithIntl(<BadgeSection username="Alice" />, "es", esMessages);
+    expect(screen.getByRole("heading", { name: "Muéstralo en GitHub" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Clasificación que muestra la insignia" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Temporada" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Esta semana" })).toBeInTheDocument();
+  });
+
   it("updates rank badge preview URL and markdown when switching boards", () => {
-    render(<BadgeSection username="Alice" />);
+    renderWithIntl(<BadgeSection username="Alice" />);
     const origin = window.location.origin;
 
     const globalBtn = screen.getByRole("button", { name: "Global" });
@@ -98,7 +121,7 @@ describe("BadgeSection", () => {
   });
 
   it("copies markdown to clipboard and shows toast for 2000ms", async () => {
-    render(<BadgeSection username="Alice" />);
+    renderWithIntl(<BadgeSection username="Alice" />);
     const origin = window.location.origin;
 
     const toastEl = screen.getByRole("status").firstElementChild!;
@@ -127,7 +150,7 @@ describe("BadgeSection", () => {
   it("calls toast.error when clipboard copy fails", async () => {
     writeTextMock.mockRejectedValueOnce(new Error("Clipboard denied"));
 
-    render(<BadgeSection username="Alice" />);
+    renderWithIntl(<BadgeSection username="Alice" />);
 
     const copyButtons = screen.getAllByRole("button", { name: /copy/i });
     await act(async () => {

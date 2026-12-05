@@ -1840,5 +1840,63 @@
       "errorFallback": "We could not submit your message right now.",
       "errorRetryFallback": "We could not submit your message right now. Please try again."
     }
+  },
+  "dashboardHomeWidgets": {
+    "boardWelcome": {
+      "sectionAria": "You're on the leaderboard",
+      "heading": "New challenger",
+      "description": "You're on the public leaderboard. Your score, tier, streak and contribution totals are visible to everyone; private repository names and code never are.",
+      "seeBoard": "See the board",
+      "hideMe": "Hide me",
+      "hiding": "Hiding…",
+      "dismiss": "Dismiss",
+      "hideSuccess": "You're hidden. Rejoin any time in Settings.",
+      "hideError": "Couldn't hide your profile. Try again from Settings."
+    },
+    "personalRecords": {
+      "title": "Personal Records",
+      "longestStreak": "Longest Streak",
+      "bestDay": "Best Day",
+      "bestWeek": "Best Week",
+      "mostActiveMonth": "Most Active Month",
+      "busiestRepo": "Busiest Repo",
+      "days": "days",
+      "commits": "commits",
+      "allTime": "All time",
+      "weekOf": "Week of {date}",
+      "loadError": "We couldn't load your personal records right now. Please try again in a moment.",
+      "tryAgain": "Try again",
+      "openRepoOnGithub": "Open {repo} on GitHub"
+    },
+    "badges": {
+      "title": "Show it off on GitHub",
+      "description": "Paste a badge into your GitHub profile README. It updates daily and links back to this profile.",
+      "rankBadgeAlt": "Your DevTrack rank badge",
+      "boardGroupLabel": "Which board the badge shows",
+      "global": "Global",
+      "season": "Season",
+      "thisWeek": "This week",
+      "rankBadgeTitle": "Rank badge",
+      "streakBadgeTitle": "Streak Badge",
+      "streakBadgeAlt": "DevTrack Streak",
+      "commitsBadgeTitle": "Commits Badge",
+      "commitsBadgeAlt": "DevTrack Commits",
+      "combinedBadgesTitle": "Combined (Both Badges)",
+      "tipLabel": "💡 Tip:",
+      "tipText": "Badges are cached for 1 hour and update automatically. Public data only (no authentication needed).",
+      "copyLabel": "Copy",
+      "copiedLabel": "Copied!",
+      "copyFailed": "Failed to copy badge markdown.",
+      "copiedToast": "Badge markdown copied to clipboard"
+    },
+    "dailyNote": {
+      "title": "Today's Plan",
+      "description": "Plan your coding session.",
+      "placeholder": "What will you code today?",
+      "textareaLabel": "Today's coding plan",
+      "autoSave": "Auto-saves automatically",
+      "yesterdayToggle": "Yesterday you planned to:",
+      "noYesterdayPlan": "No plan from yesterday"
+    }
   }
 }

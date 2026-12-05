@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { CopyFeedback } from "@/components/ui/copy-feedback";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
+import { useTranslations } from "next-intl";
 
 interface BadgeSectionProps {
   username: string;
@@ -13,6 +14,7 @@ interface BadgeSectionProps {
  * Badge section component for embedding badges in README
  */
 export default function BadgeSection({ username }: BadgeSectionProps) {
+  const t = useTranslations("dashboardHomeWidgets.badges");
   // Relative URLs for preview images — always correct regardless of env vars
   const encodedUsername = encodeURIComponent(username);
   const streakBadgePreviewUrl = `/api/badge/streak-shield?user=${encodedUsername}`;
@@ -45,15 +47,15 @@ export default function BadgeSection({ username }: BadgeSectionProps) {
   const rankBadgeUrl = baseUrl
     ? `${baseUrl}${rankBadgePreviewUrl}`
     : rankBadgePreviewUrl;
-  const rankMarkdown = linked("DevTrack rank", rankBadgeUrl, "rank-badge");
+  const rankMarkdown = linked(t("rankBadgeAlt"), rankBadgeUrl, "rank-badge");
 
   const streakMarkdown = linked(
-    "DevTrack Streak",
+    t("streakBadgeAlt"),
     streakBadgeUrl,
     "streak-badge"
   );
   const commitsMarkdown = linked(
-    "DevTrack Commits",
+    t("commitsBadgeAlt"),
     commitsBadgeUrl,
     "commits-badge"
   );
@@ -89,11 +91,10 @@ export default function BadgeSection({ username }: BadgeSectionProps) {
         className="scroll-mt-24 px-frame bg-[var(--card)] p-6"
       >
         <h2 className="mb-4 font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-          Show it off on GitHub
+          {t("title")}
         </h2>
         <p className="mb-4 text-sm text-[var(--muted-foreground)]">
-          Paste a badge into your GitHub profile README. It updates daily and
-          links back to this profile.
+          {t("description")}
         </p>
 
         <div className="space-y-4">
@@ -101,18 +102,18 @@ export default function BadgeSection({ username }: BadgeSectionProps) {
           <div>
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-medium text-[var(--card-foreground)]">
-                Rank badge
+                {t("rankBadgeTitle")}
               </h3>
               <div
                 role="group"
-                aria-label="Which board the badge shows"
+                aria-label={t("boardGroupLabel")}
                 className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--control)] p-0.5 text-xs"
               >
                 {(
                   [
-                    ["all", "Global"],
-                    ["month", "Season"],
-                    ["week", "This week"],
+                    ["all", t("global")],
+                    ["month", t("season")],
+                    ["week", t("thisWeek")],
                   ] as const
                 ).map(([value, label]) => (
                   <button
@@ -135,58 +136,58 @@ export default function BadgeSection({ username }: BadgeSectionProps) {
               {/* eslint-disable-next-line @next/next/no-img-element -- live SVG, its size depends on the content */}
               <img
                 src={rankBadgePreviewUrl}
-                alt="Your DevTrack rank badge"
+                alt={t("rankBadgeAlt")}
                 height={64}
                 className="h-16 w-auto max-w-none"
               />
             </div>
-            <CopyableCodeBlock code={rankMarkdown} onCopySuccess={showToast} />
+            <CopyableCodeBlock code={rankMarkdown} onCopySuccess={showToast} copyLabel={t("copyLabel")} copiedLabel={t("copiedLabel")} copyFailedMessage={t("copyFailed")} />
           </div>
 
           {/* Streak Badge */}
           <div>
             <h3 className="mb-2 font-medium text-[var(--card-foreground)] text-sm">
-              Streak Badge
+              {t("streakBadgeTitle")}
             </h3>
             <div className="mb-2 overflow-x-auto">
               {/* eslint-disable-next-line @next/next/no-img-element -- live SVG, its size depends on the content */}
               <img
                 src={streakBadgePreviewUrl}
-                alt="DevTrack Streak"
+                alt={t("streakBadgeAlt")}
                 height={64}
                 className="h-16 w-auto max-w-none"
               />
             </div>
             <CopyableCodeBlock
               code={streakMarkdown}
-              onCopySuccess={showToast}
+              onCopySuccess={showToast} copyLabel={t("copyLabel")} copiedLabel={t("copiedLabel")} copyFailedMessage={t("copyFailed")}
             />
           </div>
 
           {/* Commits Badge */}
           <div>
             <h3 className="mb-2 font-medium text-[var(--card-foreground)] text-sm">
-              Commits Badge
+              {t("commitsBadgeTitle")}
             </h3>
             <div className="mb-2 overflow-x-auto">
               {/* eslint-disable-next-line @next/next/no-img-element -- live SVG, its size depends on the content */}
               <img
                 src={commitsBadgePreviewUrl}
-                alt="DevTrack Commits"
+                alt={t("commitsBadgeAlt")}
                 height={64}
                 className="h-16 w-auto max-w-none"
               />
             </div>
             <CopyableCodeBlock
               code={commitsMarkdown}
-              onCopySuccess={showToast}
+              onCopySuccess={showToast} copyLabel={t("copyLabel")} copiedLabel={t("copiedLabel")} copyFailedMessage={t("copyFailed")}
             />
           </div>
 
           {/* Combined */}
           <div>
             <h3 className="mb-2 font-medium text-[var(--card-foreground)] text-sm">
-              Combined (Both Badges)
+              {t("combinedBadgesTitle")}
             </h3>
             <div className="mb-2 flex flex-wrap gap-2">
               {/* eslint-disable-next-line @next/next/no-img-element -- live SVG, its size depends on the content */}
@@ -206,26 +207,24 @@ export default function BadgeSection({ username }: BadgeSectionProps) {
             </div>
             <CopyableCodeBlock
               code={combinedMarkdown}
-              onCopySuccess={showToast}
+              onCopySuccess={showToast} copyLabel={t("copyLabel")} copiedLabel={t("copiedLabel")} copyFailedMessage={t("copyFailed")}
             />
           </div>
         </div>
 
         <div className="mt-4 p-3 rounded-lg bg-accent/10 border border-accent/20">
           <p className="text-xs text-[var(--card-foreground)]">
-            <span className="font-semibold">💡 Tip:</span> Badges are cached for
-            1 hour and update automatically. Public data only (no authentication
-            needed).
+            <span className="font-semibold">{t("tipLabel")}</span> {t("tipText")}
           </p>
         </div>
       </div>
 
-      <Toast visible={toastVisible} />
+      <Toast visible={toastVisible} message={t("copiedToast")} />
     </>
   );
 }
 
-function Toast({ visible }: { visible: boolean }) {
+function Toast({ visible, message }: { visible: boolean; message: string }) {
   return (
     <div
       aria-live="polite"
@@ -237,7 +236,7 @@ function Toast({ visible }: { visible: boolean }) {
           visible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-2"
         }`}
       >
-        Badge markdown copied to clipboard
+        {message}
       </div>
     </div>
   );
@@ -249,9 +248,15 @@ function Toast({ visible }: { visible: boolean }) {
 function CopyableCodeBlock({
   code,
   onCopySuccess,
+  copyLabel,
+  copiedLabel,
+  copyFailedMessage,
 }: {
   code: string;
   onCopySuccess?: () => void;
+  copyLabel: string;
+  copiedLabel: string;
+  copyFailedMessage: string;
 }) {
   const { copy, isCopied } = useCopyToClipboard();
 
@@ -259,7 +264,7 @@ function CopyableCodeBlock({
     if (await copy(code)) {
       onCopySuccess?.();
     } else {
-      toast.error("Failed to copy badge markdown.");
+      toast.error(copyFailedMessage);
     }
   };
 
@@ -275,7 +280,8 @@ function CopyableCodeBlock({
       >
         <CopyFeedback
           copied={isCopied()}
-          label="Copy"
+          label={copyLabel}
+          copiedLabel={copiedLabel}
           iconClassName="h-3 w-3"
           copiedClassName=""
           className="gap-1"
