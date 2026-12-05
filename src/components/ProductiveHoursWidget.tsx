@@ -1,5 +1,5 @@
 "use client";
-
+import { DatePicker } from "@/components/ui/date-picker";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useHeatmapTheme } from "@/hooks/useHeatmapTheme";
@@ -359,31 +359,33 @@ export default function ProductiveHoursWidget() {
                   {t("customPopoverTitle")}
                 </p>
                 <div className="flex flex-col gap-2">
-                  <label className="text-xs text-[var(--muted-foreground)]">
-                    {t("startDate")}
-                    <input
-                      type="date"
+                  <div className="text-xs text-[var(--muted-foreground)]">
+                    <span>{t("startDate")}</span>
+                    <DatePicker
                       value={customFrom}
                       max={new Date().toISOString().slice(0, 10)}
-                      onChange={(e) => {
-                        setCustomFrom(e.target.value);
+                      label={t("startDate")}
+                      locale={locale}
+                      onChange={(value) => {
+                        setCustomFrom(value);
                         if (!customTo) {
                           setCustomTo(new Date().toISOString().slice(0, 10));
                         }
                       }}
-                      className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-xs text-[var(--foreground)]"
+                      className="mt-1 w-full"
                     />
-                  </label>
-                  <label className="text-xs text-[var(--muted-foreground)]">
-                    {t("endDate")}
-                    <input
-                      type="date"
+                  </div>
+                  <div className="text-xs text-[var(--muted-foreground)]">
+                    <span>{t("endDate")}</span>
+                    <DatePicker
                       value={customTo}
                       max={new Date().toISOString().slice(0, 10)}
-                      onChange={(e) => setCustomTo(e.target.value)}
-                      className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-xs text-[var(--foreground)]"
+                      label={t("endDate")}
+                      locale={locale}
+                      onChange={setCustomTo}
+                      className="mt-1 w-full"
                     />
-                  </label>
+                  </div>
                   {customError && (
                     <p className="text-xs text-[var(--destructive)]">
                       {customError}

@@ -1,7 +1,7 @@
 "use client";
-
+import { DatePicker } from "@/components/ui/date-picker";
 import React, { useEffect, useRef, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useAccount } from "@/components/AccountContext";
 import { useMinutesAgo } from "@/hooks/useMinutesAgo";
 import CommitSearchPanel from "@/components/CommitSearchPanel";
@@ -138,6 +138,7 @@ export default function ContributionGraph() {
   const { selectedAccount } = useAccount();
   const [partialReason, setPartialReason] = useState<string | null>(null);
   const [data, setData] = useState<DayData[]>([]);
+  const locale = useLocale();
   const [loading, setLoading] = useState(true);
   const [days, setDays] = useState<number>(() => {
     if (typeof window !== "undefined") {
@@ -264,8 +265,7 @@ export default function ContributionGraph() {
         setData(sorted);
         setPartialReason(
           res.complete === false
-            ? (res.partialReason ??
-                t("commitsChart.partialReasonDefault"))
+            ? (res.partialReason ?? t("commitsChart.partialReasonDefault"))
             : null
         );
         setCommits(res.commits ?? []);
@@ -547,7 +547,9 @@ export default function ContributionGraph() {
               onClick={() => setShowPopover((v) => !v)}
               aria-label={
                 customLabel
-                  ? t("commitsChart.customAriaWithLabel", { label: customLabel })
+                  ? t("commitsChart.customAriaWithLabel", {
+                      label: customLabel,
+                    })
                   : t("commitsChart.customAria")
               }
               aria-expanded={showPopover}
@@ -566,31 +568,33 @@ export default function ContributionGraph() {
                   {t("commitsChart.customTitle")}
                 </p>
                 <div className="flex flex-col gap-2">
-                  <label className="text-xs text-[var(--muted-foreground)]">
-                    {t("commitsChart.startDate")}
-                    <input
-                      type="date"
+                  <div className="text-xs text-[var(--muted-foreground)]">
+                    <span>{t("commitsChart.startDate")}</span>
+                    <DatePicker
                       value={customFrom}
                       max={new Date().toISOString().slice(0, 10)}
-                      onChange={(e) => {
-                        setCustomFrom(e.target.value);
+                      label={t("commitsChart.startDate")}
+                      locale={locale}
+                      onChange={(value) => {
+                        setCustomFrom(value);
                         if (!customTo) {
                           setCustomTo(new Date().toISOString().slice(0, 10));
                         }
                       }}
-                      className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-sm text-[var(--foreground)]"
+                      className="mt-1 w-full"
                     />
-                  </label>
-                  <label className="text-xs text-[var(--muted-foreground)]">
-                    {t("commitsChart.endDate")}
-                    <input
-                      type="date"
+                  </div>
+                  <div className="text-xs text-[var(--muted-foreground)]">
+                    <span>{t("commitsChart.endDate")}</span>
+                    <DatePicker
                       value={customTo}
                       max={new Date().toISOString().slice(0, 10)}
-                      onChange={(e) => setCustomTo(e.target.value)}
-                      className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-sm text-[var(--foreground)]"
+                      label={t("commitsChart.endDate")}
+                      locale={locale}
+                      onChange={setCustomTo}
+                      className="mt-1 w-full"
                     />
-                  </label>
+                  </div>
                   {customError && (
                     <p className="text-xs text-[var(--destructive)]">
                       {customError}
