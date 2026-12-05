@@ -1,6 +1,7 @@
 import React from "react";
 import "@testing-library/jest-dom/vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -167,6 +168,46 @@ describe("TodayFocusHero", () => {
     expect(window.localStorage.getItem(todayStorageKey())).toBe(
       "Ship issue #3776 tests"
     );
+  });
+
+  it("does not replace a newly saved goal with a late load", async () => {
+    const load = deferred<Response>();
+    fetchMock
+      .mockReturnValueOnce(load.promise)
+      .mockReturnValueOnce(reply(200, { success: true }));
+    renderWithIntl(<TodayFocusHero />);
+
+    fireEvent.change(await screen.findByRole("textbox"), {
+      target: { value: "Ship the new goal" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await act(async () => {
+      load.resolve(await reply(200, { goal: "Old server goal" }));
+    });
+
+    expect(screen.getByText("Ship the new goal")).toBeInTheDocument();
+    expect(window.localStorage.getItem(todayStorageKey())).toBe(
+      "Ship the new goal"
+    );
+  });
+
+  it("does not restore a cleared goal when the initial load arrives late", async () => {
+    window.localStorage.setItem(todayStorageKey(), "Old server goal");
+    const load = deferred<Response>();
+    fetchMock
+      .mockReturnValueOnce(load.promise)
+      .mockReturnValueOnce(reply(200, { success: true }));
+    renderWithIntl(<TodayFocusHero />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Done" }));
+
+    await act(async () => {
+      load.resolve(await reply(200, { goal: "Old server goal" }));
+    });
+
+    expect(screen.getByRole("textbox")).toHaveValue("");
+    expect(window.localStorage.getItem(todayStorageKey())).toBeNull();
   });
 
   it("allows editing an existing goal", async () => {

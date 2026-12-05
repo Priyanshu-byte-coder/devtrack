@@ -297,19 +297,18 @@ export default function ExportButton() {
       cache: "no-store",
     };
 
-    const [prRes, goalsRes, contribRes, dbExportRes] = await Promise.all([
+    const [prRes, goalsRes, contribRes] = await Promise.all([
       fetch(`/api/metrics/prs`, fetchOptions),
       fetch(`/api/goals`, fetchOptions),
       fetch(`/api/metrics/contributions?days=365`, fetchOptions),
-      fetch(`/api/user/data-export`, fetchOptions),
     ]);
 
     const prData: PRData | null = prRes.ok ? await prRes.json() : null;
     const goalsData = goalsRes.ok ? await goalsRes.json() : { goals: [] };
+
     const contribDataRaw = contribRes.ok
       ? await contribRes.json()
       : { data: {} };
-    const dbExportData = dbExportRes.ok ? await dbExportRes.json() : null;
 
     const contribData: DayData[] = Object.entries(contribDataRaw.data ?? {})
       .sort(([a], [b]) => a.localeCompare(b))
@@ -319,7 +318,6 @@ export default function ExportButton() {
       prData,
       contribData,
       goalsData: goalsData?.goals as Goal[],
-      dbExportData,
     };
   };
 
@@ -732,8 +730,14 @@ export default function ExportButton() {
   const exportJSON = async () => {
     setIsExportingJSON(true);
     try {
-      const { prData, goalsData, contribData, dbExportData } =
-        await fetchData();
+      const { prData, goalsData, contribData } = await fetchData();
+
+      const dbExportRes = await fetch("/api/user/data-export", {
+        cache: "no-store",
+      });
+
+      const dbExportData = dbExportRes.ok ? await dbExportRes.json() : null;
+
       const generatedAt = formatGeneratedTimestamp();
 
       const jsonData = {
