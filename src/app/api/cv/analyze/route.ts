@@ -5,6 +5,8 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
+import { resolveAppUser } from "@/lib/resolve-user";
+import { checkCvRateLimit } from "@/lib/cv/cv-rate-limit";
 import type {
   ContributionClassification,
   CVAnalyzeResponse,
@@ -12,13 +14,7 @@ import type {
 
 export const dynamic = "force-dynamic";
 
-/** In-memory rate-limit tracker – 3 requests per hour per user. */
-const analyzeRateLimit = new Map<
-  string,
-  { count: number; resetTime: number }
->();
-
-const WINDOW_MS = 60 * 60 * 1000; // 1 hour
+/** Fresh analyses allowed per user per hour (shared limiter, see checkCvRateLimit). */
 const MAX_REQUESTS = process.env.NODE_ENV === "development" ? 100 : 3;
 
 /**
@@ -49,13 +45,18 @@ async function resolveGitHubLogin(
   return data.login;
 }
 
+/**
+ * `cv_analyses.user_id` references `users(id)` (ON DELETE CASCADE), so the
+ * cache must be keyed by the app user id, not the GitHub id. Writing the
+ * GitHub id fails the foreign key and nothing is ever cached.
+ */
 async function loadCachedAnalysis(
-  userId: string
+  appUserId: string
 ): Promise<ContributionClassification | null> {
   const { data, error } = await supabaseAdmin
     .from("cv_analyses")
     .select("analysis_data")
-    .eq("user_id", userId)
+    .eq("user_id", appUserId)
     .gte("expires_at", new Date().toISOString())
     .order("generated_at", { ascending: false })
     .limit(1)
@@ -78,7 +79,14 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   try {
-    const analysis = await loadCachedAnalysis(session.githubId);
+    const appUser = await resolveAppUser(session.githubId, session.githubLogin);
+    if (!appUser) {
+      return NextResponse.json(
+        { error: "Could not read cached analysis" },
+        { status: 500 }
+      );
+    }
+    const analysis = await loadCachedAnalysis(appUser.id);
     if (!analysis) {
       return NextResponse.json({ error: "No analysis yet" }, { status: 404 });
     }
@@ -109,11 +117,14 @@ export async function POST() {
     }
 
     const userId = session.githubId;
+    // The cache is keyed by users.id; without it the analysis still runs,
+    // it just isn't cached.
+    const appUser = await resolveAppUser(session.githubId, session.githubLogin);
 
     /* ── 2. Cache check ──────────────────────────────────────── */
     let cached: ContributionClassification | null = null;
     try {
-      cached = await loadCachedAnalysis(userId);
+      if (appUser) cached = await loadCachedAnalysis(appUser.id);
     } catch (cacheError) {
       console.warn(
         "CV analyze cache check failed in POST, continuing with fresh analysis:",
@@ -127,30 +138,22 @@ export async function POST() {
     }
 
     /* ── 3. Rate limiting (only fresh analyses count) ────────── */
-    const currentTime = Date.now();
+    const retryAfter = await checkCvRateLimit(
+      `cv-analyze:${userId}`,
+      MAX_REQUESTS
+    );
 
-    let existing = analyzeRateLimit.get(userId);
-    if (!existing || currentTime > existing.resetTime) {
-      existing = { count: 0, resetTime: currentTime + WINDOW_MS };
-      analyzeRateLimit.set(userId, existing);
-    }
-
-    if (existing.count >= MAX_REQUESTS) {
+    if (retryAfter !== null) {
       return NextResponse.json(
         {
-          error: `GitHub analysis is limited to ${MAX_REQUESTS} runs per hour. Try again in ${Math.ceil((existing.resetTime - currentTime) / 60000)} min.`,
+          error: `GitHub analysis is limited to ${MAX_REQUESTS} runs per hour. Try again in ${Math.ceil(retryAfter / 60)} min.`,
         },
         {
           status: 429,
-          headers: {
-            "Retry-After": String(
-              Math.ceil((existing.resetTime - currentTime) / 1000)
-            ),
-          },
+          headers: { "Retry-After": String(retryAfter) },
         }
       );
     }
-    existing.count += 1;
 
     /* ── 4. Resolve login & fetch contributions ───────────────── */
     const accessToken = session.accessToken as string;
@@ -173,23 +176,31 @@ export async function POST() {
     const now = new Date();
     const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
 
-    const { error: upsertError } = await supabaseAdmin
-      .from("cv_analyses")
-      .upsert(
-        {
-          user_id: userId,
-          analysis_data: toDatabaseJson(analysis),
-          generated_at: now.toISOString(),
-          expires_at: expiresAt.toISOString(),
-        },
-        { onConflict: "user_id" }
-      );
+    if (appUser) {
+      const { error: upsertError } = await supabaseAdmin
+        .from("cv_analyses")
+        .upsert(
+          {
+            user_id: appUser.id,
+            analysis_data: toDatabaseJson(analysis),
+            generated_at: now.toISOString(),
+            expires_at: expiresAt.toISOString(),
+          },
+          { onConflict: "user_id" }
+        );
 
-    if (upsertError) {
-      // Log but don't fail — analysis is computed, just not cached.
-      console.warn(
-        "CV analyze: Supabase cache upsert failed (non-fatal):",
-        upsertError.message
+      if (upsertError) {
+        // The analysis is already computed, so still return it. Log the
+        // failure as an error so a cache that never saves is visible.
+        console.error(
+          "CV analyze: Supabase cache upsert failed:",
+          upsertError.code,
+          upsertError.message
+        );
+      }
+    } else {
+      console.error(
+        "CV analyze: could not resolve app user, analysis not cached"
       );
     }
 
