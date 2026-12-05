@@ -331,7 +331,7 @@ function getPeriodSince(period: LeaderboardPeriod): string | undefined {
   return toDateStr(new Date(Date.now() - days * 86400000));
 }
 
-export type UserStats = {
+export type UserStats = Pick<ActivityStats, "mergedPrs" | "selfMergedPrs"> & {
   streak: number;
   commits: number;
   prs: number;
@@ -341,8 +341,13 @@ export type UserStats = {
   repos: number;
 };
 
+/**
+ * Week and month also ask for each PR's outcome: who merged it and who
+ * approved it. Only the newest 100 PRs of the period are read, so merged PRs
+ * are missed only behind 100 newer ones, and the impact target is far lower.
+ */
 const CONTRIBUTIONS_QUERY = `
-query LeaderboardStats($login: String!, $yearAgo: DateTime!, $from: DateTime!) {
+query LeaderboardStats($login: String!, $yearAgo: DateTime!, $from: DateTime!, $prOutcomes: Boolean!) {
   user(login: $login) {
     year: contributionsCollection(from: $yearAgo) {
       contributionYears
@@ -353,6 +358,15 @@ query LeaderboardStats($login: String!, $yearAgo: DateTime!, $from: DateTime!) {
       totalPullRequestContributions
       totalPullRequestReviewContributions
       totalRepositoriesWithContributedCommits
+      pullRequestContributions(first: 100) @include(if: $prOutcomes) {
+        nodes {
+          pullRequest {
+            merged
+            mergedBy { __typename login }
+            reviews(states: APPROVED, first: 5) { nodes { author { __typename login } } }
+          }
+        }
+      }
     }
   }
 }`;
@@ -362,7 +376,52 @@ type Totals = {
   totalPullRequestContributions: number;
   totalPullRequestReviewContributions?: number;
   totalRepositoriesWithContributedCommits?: number;
+  pullRequestContributions?: {
+    nodes: Array<{
+      pullRequest: {
+        merged: boolean;
+        mergedBy: GitHubActor | null;
+        // GitHub's schema lets the connection, its list and its items be null.
+        reviews: {
+          nodes: Array<{ author: GitHubActor | null } | null> | null;
+        } | null;
+      };
+    }>;
+  };
 };
+
+type GitHubActor = { __typename: string; login: string };
+
+/**
+ * Merged PRs, split by whether another person accepted them: merged or
+ * approved by a user other than the author. Bots don't count, since anyone can
+ * point a merge bot or an approving workflow at their own repository, and
+ * checking people rather than the repository owner also covers organizations
+ * the author controls. Only the first 5 approvals are read; a person's
+ * approval behind 5 bot ones is missed and the PR gets the reduced credit.
+ */
+function countMergedPrs(
+  username: string,
+  contributions: NonNullable<Totals["pullRequestContributions"]>
+): Pick<UserStats, "mergedPrs" | "selfMergedPrs"> {
+  const isOtherPerson = (actor: GitHubActor | null) =>
+    actor?.__typename === "User" &&
+    actor.login.toLowerCase() !== username.toLowerCase();
+  let mergedPrs = 0;
+  let selfMergedPrs = 0;
+  for (const { pullRequest } of contributions.nodes) {
+    if (!pullRequest.merged) continue;
+    if (
+      isOtherPerson(pullRequest.mergedBy) ||
+      pullRequest.reviews?.nodes?.some((review) =>
+        isOtherPerson(review?.author ?? null)
+      )
+    )
+      mergedPrs++;
+    else selfMergedPrs++;
+  }
+  return { mergedPrs, selfMergedPrs };
+}
 
 async function githubGraphQLData<T>(
   query: string,
@@ -422,6 +481,8 @@ async function fetchUserStats(
       login: username,
       yearAgo,
       from: periodStart ? `${periodStart}T00:00:00Z` : yearAgo,
+      // All time sums per-year totals, so it keeps counting opened PRs.
+      prOutcomes: Boolean(periodStart),
     },
     token
   );
@@ -442,6 +503,11 @@ async function fetchUserStats(
   // Repositories over the last year, even for all time: summing per-year
   // counts would count the same repository once per year.
   const repos = data.user.period.totalRepositoriesWithContributedCommits ?? 0;
+  const prContributions = data.user.period.pullRequestContributions;
+  // Only present for week and month: the query asks for it with `prOutcomes`.
+  const merged = prContributions
+    ? countMergedPrs(username, prContributions)
+    : {};
 
   // All time: GitHub reports contributions per calendar year.
   if (!periodStart) {
@@ -482,6 +548,7 @@ async function fetchUserStats(
     activeDays: activeDaysInPeriod,
     reviews,
     repos,
+    ...merged,
   };
 }
 
@@ -681,6 +748,11 @@ export async function buildLeaderboard(
     // Redis down: each player reads (and falls back) on its own.
   }
 
+  // Merged-PR counts feed score v2 only, so they stay out of the leaderboard entries.
+  const mergedById = new Map<
+    string,
+    Pick<UserStats, "mergedPrs" | "selfMergedPrs">
+  >();
   const rows = await mapWithConcurrency(
     safeUsers,
     CACHE_READ_CONCURRENCY,
@@ -697,6 +769,10 @@ export async function buildLeaderboard(
       );
       const { streak, commits, prs, activeDays, reviews, repos } = stats;
       const score = streak * 5 + commits + prs * 3;
+      mergedById.set(user.id, {
+        mergedPrs: stats.mergedPrs,
+        selfMergedPrs: stats.selfMergedPrs,
+      });
 
       return {
         id: user.id,
@@ -724,6 +800,7 @@ export async function buildLeaderboard(
     prs: row.prs,
     reviews: row.reviews ?? 0,
     repos: row.repos ?? 0,
+    ...mergedById.get(row.id),
   }));
   const scoresV2 = scoreCohort(cohort, period);
   rows.forEach((row, i) => {
