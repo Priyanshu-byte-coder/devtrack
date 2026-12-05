@@ -639,9 +639,7 @@
       "findings": [
         {
           "version": "1.0.3",
-          "paths": [
-            ".>swagger-ui-react>remarkable>argparse>sprintf-js"
-          ],
+          "paths": [".>swagger-ui-react>remarkable>argparse>sprintf-js"],
           "dev": false,
           "optional": false,
           "bundled": false
