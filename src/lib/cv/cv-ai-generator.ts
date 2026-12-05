@@ -191,7 +191,7 @@ function validateBulletPoints(
  * Validates project descriptions against actual classification data.
  * Ensures repository names match real repos and technologies are genuine.
  */
-function validateProjectDescriptions(
+export function validateProjectDescriptions(
   projects: ProjectDescription[],
   classification: ContributionClassification
 ): ProjectDescription[] {
@@ -204,15 +204,21 @@ function validateProjectDescriptions(
 
   return projects
     .filter((p) => {
-      const key = (p.name ?? "").toLowerCase();
-      return (
-        repoMap.has(key) || repoMap.has((p.nameWithOwner ?? "").toLowerCase())
-      );
+      if (!p || typeof p !== "object") return false;
+      const key = typeof p.name === "string" ? p.name.toLowerCase() : "";
+      const fullKey =
+        typeof p.nameWithOwner === "string" ? p.nameWithOwner.toLowerCase() : "";
+      return repoMap.has(key) || repoMap.has(fullKey);
     })
     .map((p) => {
       const match =
-        repoMap.get(p.name.toLowerCase()) ??
-        repoMap.get((p.nameWithOwner ?? "").toLowerCase())!;
+        repoMap.get((typeof p.name === "string" ? p.name : "").toLowerCase()) ??
+        repoMap.get(
+          (typeof p.nameWithOwner === "string"
+            ? p.nameWithOwner
+            : ""
+          ).toLowerCase()
+        )!;
       return {
         name: match.name,
         nameWithOwner: match.nameWithOwner,
@@ -224,8 +230,9 @@ function validateProjectDescriptions(
         highlights: Array.isArray(p.highlights)
           ? p.highlights.filter((h) => typeof h === "string" && h.length > 0)
           : [],
-        technologies: (p.technologies ?? []).filter((t) =>
-          knownTech.has(t.toLowerCase())
+        technologies: (Array.isArray(p.technologies) ? p.technologies : []).filter(
+          (t): t is string =>
+            typeof t === "string" && knownTech.has(t.toLowerCase())
         ),
       };
     });
