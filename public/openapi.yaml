@@ -844,6 +844,14 @@ paths:
       summary: GET /api/metrics/commit-times
       tags:
         - metrics
+      parameters:
+        - name: timeZone
+          in: query
+          required: false
+          description: IANA time zone (for example Asia/Kolkata) used to bucket commit times. Unknown values fall back to UTC; the zone used is echoed in the response.
+          schema:
+            type: string
+            default: UTC
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
@@ -950,6 +958,21 @@ paths:
       summary: GET /api/metrics/contributions/hourly
       tags:
         - metrics
+      parameters:
+        - name: days
+          in: query
+          required: false
+          description: Number of days to look back, clamped to 1-365.
+          schema:
+            type: integer
+            default: 30
+        - name: timeZone
+          in: query
+          required: false
+          description: IANA time zone (for example Asia/Kolkata) used to bucket commit times. Unknown values fall back to UTC; the zone used is echoed in the response.
+          schema:
+            type: string
+            default: UTC
       responses:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
