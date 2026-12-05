@@ -15,6 +15,7 @@ import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { useMinutesAgo } from "@/hooks/useMinutesAgo";
 import { buildPublicGoalShareUrl } from "@/lib/goals/share";
 import GoalHistory from "@/components/GoalHistory";
+import { arcadeTabClass, arcadeTabGroupClass } from "@/components/ui/arcade";
 import WidgetSkeleton, { SkeletonBlock } from "./WidgetSkeleton";
 
 type Recurrence = "none" | "weekly" | "monthly";
@@ -544,11 +545,12 @@ export default function GoalTracker() {
           </h2>
         </div>
         <button
+          type="button"
           onClick={handleSync}
           disabled={syncing}
           title="Refresh commit-based goals from GitHub"
           aria-label="Refresh commit goals"
-          className="flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] px-2.5 py-1 text-xs text-[var(--muted-foreground)] transition hover:text-[var(--card-foreground)] hover:border-[var(--accent)] disabled:opacity-50 disabled:cursor-not-allowed"
+          className="px-btn px-btn-sm px-btn-ghost shrink-0 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <svg
             xmlns="http://www.w3.org/2000/svg"
@@ -1126,18 +1128,18 @@ export default function GoalTracker() {
           >
             Recurrence
           </span>
-          <div className="flex gap-2">
+          <div className={`${arcadeTabGroupClass} flex w-full`}>
             {(["none", "weekly", "monthly"] as Recurrence[]).map((r) => (
               <button
                 key={r}
                 type="button"
                 onClick={() => setRecurrence(r)}
                 disabled={creating}
-                className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-medium border transition-colors ${
-                  recurrence === r
-                    ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-foreground)]"
-                    : "border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--accent)]"
-                }`}
+                aria-pressed={recurrence === r}
+                className={arcadeTabClass(
+                  recurrence === r,
+                  "flex-1 justify-center disabled:cursor-not-allowed disabled:opacity-50"
+                )}
               >
                 {RECURRENCE_LABELS[r]}
               </button>
@@ -1161,7 +1163,7 @@ export default function GoalTracker() {
         <button
           type="submit"
           disabled={creating || !title.trim()}
-          className="inline-flex items-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--accent-foreground)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+          className="px-btn px-btn-sm disabled:cursor-not-allowed disabled:opacity-60"
         >
           {creating ? (
             <>
