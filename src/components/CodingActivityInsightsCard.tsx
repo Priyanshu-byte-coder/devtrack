@@ -36,8 +36,8 @@ function InsightRow({
   ariaLabel?: string;
 }) {
   return (
-    <div className="rounded-lg bg-[var(--control)] px-3 py-2">
-      <p className="text-xs font-medium uppercase tracking-wide text-[var(--muted-foreground)]">
+    <div className="border-2 border-[var(--border)] bg-[var(--control)] px-3 py-2">
+      <p className="font-pixel text-xs uppercase tracking-wide text-[var(--muted-foreground)]">
         {label}
       </p>
       <p
@@ -70,10 +70,10 @@ function TrendBadge({
 }) {
   const styles =
     direction === "up"
-      ? "bg-green-500/10 text-green-400 border-green-500/20"
+      ? "bg-success/15 text-[var(--success)] border-2 border-success/25"
       : direction === "down"
-        ? "bg-red-500/10 text-red-400 border-red-500/20"
-        : "bg-blue-500/10 text-blue-400 border-blue-500/20";
+        ? "bg-destructive/15 text-[var(--destructive)] border-2 border-destructive/25"
+        : "bg-accent/15 text-[var(--accent)] border-2 border-accent/25";
 
   const label =
     direction === "up"
@@ -84,7 +84,7 @@ function TrendBadge({
 
   return (
     <div
-      className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium ${styles}`}
+      className={`inline-flex items-center px-3 py-1 font-pixel text-xs uppercase tracking-[0.08em] ${styles}`}
     >
       {label}
     </div>
@@ -105,7 +105,7 @@ function HourTooltip({ active, payload, t, locale }: any) {
   const count = entry.count ?? 0;
 
   return (
-    <div className="rounded-md border border-[var(--border)] bg-[var(--tooltip)] px-3 py-2 text-sm text-[var(--tooltip-foreground)] shadow-lg">
+    <div className="border-2 border-[var(--border)] bg-[var(--tooltip)] px-3 py-2 text-sm text-[var(--tooltip-foreground)]">
       <div className="font-medium">{formatHourRange(entry.hour, locale)}</div>
       <div className="mt-1 text-xs text-[var(--muted-foreground)]">
         {count === 1
@@ -319,7 +319,7 @@ export default function CodingActivityInsightsCard() {
           onClick={fetchInsights}
           disabled={loading}
           aria-label={t("refreshAria")}
-          className="flex items-center gap-2 rounded-md border border-[var(--border)] px-3 py-1.5 text-xs font-medium text-[var(--muted-foreground)] transition-colors hover:bg-[var(--control)] disabled:cursor-not-allowed disabled:opacity-50"
+          className="flex items-center gap-2 border-2 border-[var(--border)] px-3 py-1.5 font-pixel text-xs uppercase tracking-[0.08em] text-[var(--muted-foreground)] transition-colors hover:bg-[var(--control)] disabled:cursor-not-allowed disabled:opacity-50"
         >
           {loading ? (
             <>
@@ -343,26 +343,26 @@ export default function CodingActivityInsightsCard() {
           className="space-y-4"
         >
           <span className="sr-only">{t("loadingAria")}</span>
-          <Skeleton className="h-[260px] lg:h-[300px] w-full rounded-lg" />
+          <Skeleton className="h-[260px] lg:h-[300px] w-full border-2 border-[var(--border)]" />
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {[1, 2, 3].map((item) => (
-              <Skeleton key={item} className="h-16 w-full rounded-lg" />
+              <Skeleton key={item} className="h-16 w-full border-2 border-[var(--border)]" />
             ))}
           </div>
         </div>
       ) : error ? (
-        <div className="rounded-lg border border-destructive/20 bg-destructive/10 p-4 text-sm text-[var(--destructive)]">
+        <div className="border-2 border-destructive/20 bg-destructive/10 p-4 text-sm text-[var(--destructive)]">
           <p>{error}</p>
           <button
             type="button"
             onClick={fetchInsights}
-            className="mt-3 rounded-md border border-destructive/30 px-3 py-1.5 text-xs font-medium text-[var(--destructive)] transition-colors hover:bg-destructive/10"
+            className="mt-3 border-2 border-destructive/30 px-3 py-1.5 font-pixel text-xs uppercase tracking-[0.08em] text-[var(--destructive)] transition-colors hover:bg-destructive/10"
           >
             {t("tryAgain")}
           </button>
         </div>
       ) : !hasData ? (
-        <div className="flex min-h-[320px] items-center justify-center rounded-lg border border-dashed border-[var(--border)] bg-[var(--card-muted)] px-4 text-center">
+        <div className="flex min-h-[320px] items-center justify-center border-2 border-dashed border-[var(--border)] bg-[var(--card-muted)] px-4 text-center">
           <p className="text-sm text-[var(--muted-foreground)]">
             {t("emptyState")}
           </p>
@@ -435,10 +435,10 @@ export default function CodingActivityInsightsCard() {
           </div>
 
           {(data?.summary?.length || data?.recommendations?.length) && (
-            <div className="space-y-4 rounded-xl border border-[var(--border)] bg-[var(--card-muted)] p-4">
+            <div className="space-y-4 border-2 border-[var(--border)] bg-[var(--card-muted)] p-4">
               {data.summary?.length ? (
                 <div>
-                  <h3 className="mb-2 text-sm font-semibold text-[var(--card-foreground)]">
+                  <h3 className="mb-2 font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
                     {t("productivitySummary")}
                   </h3>
 
@@ -446,7 +446,7 @@ export default function CodingActivityInsightsCard() {
                     {data.summary.map((item, index) => (
                       <div
                         key={index}
-                        className="rounded-md bg-[var(--control)] px-3 py-2 text-sm text-[var(--card-foreground)]"
+                        className="border-2 border-[var(--border)] bg-[var(--control)] px-3 py-2 text-sm text-[var(--card-foreground)]"
                       >
                         {item}
                       </div>
@@ -457,7 +457,7 @@ export default function CodingActivityInsightsCard() {
 
               {data.recommendations?.length ? (
                 <div>
-                  <h3 className="mb-2 text-sm font-semibold text-[var(--card-foreground)]">
+                  <h3 className="mb-2 font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
                     {t("recommendations")}
                   </h3>
 
@@ -465,7 +465,7 @@ export default function CodingActivityInsightsCard() {
                     {data.recommendations.map((item, index) => (
                       <div
                         key={index}
-                        className="rounded-md border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-sm text-[var(--muted-foreground)]"
+                        className="border-2 border-[var(--border)] bg-[var(--card)] px-3 py-2 text-sm text-[var(--muted-foreground)]"
                       >
                         • {item}
                       </div>

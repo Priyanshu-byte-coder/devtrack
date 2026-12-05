@@ -163,12 +163,12 @@ export default function ShortcutsModal({
       aria-modal="true"
       aria-labelledby="shortcuts-title"
       style={{ ...style, zIndex: 9999, width: 320 }}
-      className="rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-xl"
+      className="px-frame border-2 border-[var(--border)] bg-[var(--card)]"
     >
-      <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
+      <div className="flex items-center justify-between border-b-2 border-[var(--border)] px-4 py-3">
         <h2
           id="shortcuts-title"
-          className="text-sm font-semibold text-[var(--card-foreground)]"
+          className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]"
         >
           {t("modalTitle")}
         </h2>
@@ -176,7 +176,7 @@ export default function ShortcutsModal({
           ref={closeBtnRef}
           type="button"
           onClick={onClose}
-          className="rounded-lg p-1 text-[var(--muted-foreground)] transition-[background-color,color,opacity,transform] hover:bg-[var(--control)] hover:text-[var(--card-foreground)] hover:opacity-90 active:scale-95"
+          className="border-2 border-[var(--border)] p-1 text-[var(--muted-foreground)] transition-[background-color,color,opacity,transform] hover:bg-[var(--control)] hover:text-[var(--card-foreground)] hover:opacity-90 active:scale-95"
           aria-label={t("closeAria")}
         >
           ✕
@@ -192,18 +192,18 @@ export default function ShortcutsModal({
             <span className="text-sm text-[var(--muted-foreground)]">
               {t(`actions.${item.actionKey}`)}
             </span>
-            <kbd className="min-w-[28px] rounded-md border border-[var(--border)] bg-[var(--control)] px-2 py-1 text-center text-xs font-semibold text-[var(--card-foreground)] shadow-sm">
+            <kbd className="min-w-[28px] border-2 border-[var(--border)] bg-[var(--control)] px-2 py-1 text-center font-pixel text-xs uppercase tracking-[0.08em] text-[var(--card-foreground)]">
               {item.key === "T" ? (isMac ? "Option + T" : "Alt + T") : item.key}
             </kbd>
           </div>
         ))}
       </div>
 
-      <div className="flex justify-end border-t border-[var(--border)] px-4 py-3">
+      <div className="flex justify-end border-t-2 border-[var(--border)] px-4 py-3">
         <button
           type="button"
           onClick={onClose}
-          className="rounded-lg bg-[var(--control)] px-4 py-2 text-sm font-medium text-[var(--card-foreground)] transition-[background-color,color,opacity,transform] hover:bg-[var(--accent)] hover:text-[var(--accent-foreground)] hover:opacity-90 active:scale-95"
+          className="border-2 border-[var(--accent)] bg-[var(--accent)] px-4 py-2 font-pixel text-xs uppercase tracking-[0.08em] text-[var(--background)] transition-[background-color,color,opacity,transform] hover:opacity-90 active:scale-95"
         >
           {t("gotIt")}
         </button>

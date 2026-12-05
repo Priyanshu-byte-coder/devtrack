@@ -306,12 +306,12 @@ export default function ProductiveHoursWidget() {
             </h2>
             <div className="group relative">
               <span
-                className="flex h-4 w-4 cursor-help items-center justify-center rounded-full border border-[var(--border)] text-[10px] text-[var(--muted-foreground)]"
+                className="flex h-4 w-4 cursor-help items-center justify-center border-2 border-[var(--border)] text-[10px] text-[var(--muted-foreground)]"
                 aria-label={t("aboutChart")}
               >
                 ?
               </span>
-              <div className="pointer-events-none absolute left-0 top-5 z-50 hidden w-64 rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 text-xs text-[var(--muted-foreground)] shadow-lg group-hover:block">
+              <div className="pointer-events-none absolute left-0 top-5 z-50 hidden w-64 border-2 border-[var(--border)] bg-[var(--card)] p-3 text-xs text-[var(--muted-foreground)] group-hover:block">
                 {t("chartDescription")}
               </div>
             </div>
@@ -354,8 +354,8 @@ export default function ProductiveHoursWidget() {
             </button>
 
             {showPopover && (
-              <div className="absolute right-0 top-10 z-50 w-72 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg">
-                <p className="mb-3 text-sm font-medium text-[var(--foreground)]">
+              <div className="absolute right-0 top-10 z-50 w-72 px-frame border-2 border-[var(--border)] bg-[var(--card)] p-4">
+                <p className="mb-3 font-pixel text-sm uppercase tracking-[0.12em] text-[var(--foreground)]">
                   {t("customPopoverTitle")}
                 </p>
                 <div className="flex flex-col gap-2">
@@ -371,7 +371,7 @@ export default function ProductiveHoursWidget() {
                           setCustomTo(new Date().toISOString().slice(0, 10));
                         }
                       }}
-                      className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-xs text-[var(--foreground)]"
+                      className="mt-1 w-full border-2 border-[var(--border)] bg-[var(--background)] px-2 py-1 text-xs text-[var(--foreground)]"
                     />
                   </label>
                   <label className="text-xs text-[var(--muted-foreground)]">
@@ -381,7 +381,7 @@ export default function ProductiveHoursWidget() {
                       value={customTo}
                       max={new Date().toISOString().slice(0, 10)}
                       onChange={(e) => setCustomTo(e.target.value)}
-                      className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-xs text-[var(--foreground)]"
+                      className="mt-1 w-full border-2 border-[var(--border)] bg-[var(--background)] px-2 py-1 text-xs text-[var(--foreground)]"
                     />
                   </label>
                   {customError && (
@@ -391,7 +391,7 @@ export default function ProductiveHoursWidget() {
                   )}
                   <button
                     onClick={handleCustomApply}
-                    className="mt-2 w-full rounded-md bg-[var(--accent)] px-3 py-1 text-xs font-medium text-[var(--background)] transition-opacity hover:opacity-90"
+                    className="mt-2 w-full border-2 border-[var(--accent)] bg-[var(--accent)] px-3 py-1 font-pixel text-xs uppercase tracking-[0.08em] text-[var(--background)] transition-opacity hover:opacity-90"
                   >
                     {t("apply")}
                   </button>
@@ -445,7 +445,7 @@ export default function ProductiveHoursWidget() {
               (v, i) => (
                 <span
                   key={i}
-                  className="h-3 w-3 rounded-sm border"
+                  className="h-3 w-3 border-2"
                   style={{
                     backgroundColor: getCellColor(v),
                     borderColor: themeConfig.border,
@@ -459,9 +459,9 @@ export default function ProductiveHoursWidget() {
       </div>
 
       {loading ? (
-        <div className="h-[140px] animate-pulse rounded-lg bg-[var(--card-muted)]" />
+        <div className="h-[140px] animate-pulse border-2 border-[var(--border)] bg-[var(--card-muted)]" />
       ) : error ? (
-        <div className="flex h-[140px] items-center rounded-lg border border-destructive/30 bg-destructive/10 px-4">
+        <div className="flex h-[140px] items-center border-2 border-destructive/30 bg-destructive/10 px-4">
           <p className="text-sm text-[var(--destructive)]">
             {error} {t("refreshPrompt")}
           </p>
@@ -540,7 +540,7 @@ export default function ProductiveHoursWidget() {
                           })
                         }
                         onMouseLeave={handleClearTooltip}
-                        className="group relative z-0 w-full rounded-[3px] border transition-transform hover:z-20 hover:scale-110 focus:z-20 focus:outline-none focus:ring-2 focus:ring-[var(--heatmap-focus-ring)]"
+                        className="group relative z-0 w-full border-2 transition-transform hover:z-20 hover:scale-110 focus:z-20 focus:outline-none focus:ring-2 focus:ring-[var(--heatmap-focus-ring)]"
                         style={{
                           gridRow: rowIndex + 1,
                           gridColumn: hour + 2, // +2 because col 1 is the day label
@@ -550,7 +550,7 @@ export default function ProductiveHoursWidget() {
                         }}
                       >
                         <span
-                          className={`pointer-events-none absolute z-50 hidden whitespace-nowrap rounded-md bg-[var(--foreground)] px-2 py-1 text-[11px] text-[var(--background)] shadow-lg group-hover:block group-focus:block ${
+                          className={`pointer-events-none absolute z-50 hidden whitespace-nowrap border-2 border-[var(--border)] bg-[var(--foreground)] px-2 py-1 text-[11px] text-[var(--background)] group-hover:block group-focus:block ${
                             showTooltipBelow
                               ? "top-full mt-2"
                               : "bottom-full mb-2"
