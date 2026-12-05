@@ -16,7 +16,9 @@ vi.mock("@/lib/resolve-user", () => ({ resolveAppUser: vi.fn() }));
 vi.mock("@/lib/metrics-cache", () => ({
   isMetricsCacheBypassed: vi.fn(),
   metricsCacheKey: vi.fn(),
-  withMetricsCache: vi.fn(),
+  withMetricsCache: vi.fn(
+    async (_options: unknown, loadFresh: () => Promise<unknown>) => loadFresh()
+  ),
 }));
 vi.mock("@/lib/server-session", () => ({ getServerSession: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ authOptions: {} }));
