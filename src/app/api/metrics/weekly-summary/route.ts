@@ -16,6 +16,7 @@ import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { calculateStreak } from "@/lib/streak";
 import { toDateStr } from "@/lib/date-utils";
+import { countWeeklyIssueActivity } from "@/lib/weekly-summary-issues";
 
 export const dynamic = "force-dynamic";
 
@@ -228,26 +229,40 @@ async function fetchWeeklySummaryForAccount(
       }>;
     };
 
-    let issuesOpenedThisWeek = 0;
-    let issuesClosedThisWeek = 0;
-    let issuesOpenedLastWeek = 0;
-    let issuesClosedLastWeek = 0;
-
-    for (const item of issuesData.items) {
-      const createdAt = new Date(item.created_at);
-      if (Number.isNaN(createdAt.getTime())) continue;
-
-      const isClosed =
-        item.state === "closed" && item.state_reason === "completed";
-
-      if (createdAt >= currentWeekStart) {
-        issuesOpenedThisWeek++;
-        if (isClosed) issuesClosedThisWeek++;
-      } else if (createdAt >= prevWeekStart && createdAt <= prevWeekEnd) {
-        issuesOpenedLastWeek++;
-        if (isClosed) issuesClosedLastWeek++;
+    // Opening and closing dates are independent events, so fetch closures by
+    // closed date instead of assuming they happened in the creation week.
+    const closedIssuesRes = await githubRequest(
+      `${GITHUB_API}/search/issues?q=type:issue+author:@me+closed:>=${fourteenDaysAgoStr}&per_page=100`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/vnd.github+json",
+        },
+        cache: "no-store",
       }
+    );
+
+    if (!closedIssuesRes.ok) {
+      if (closedIssuesRes.status === 401) throw new GitHubAuthError();
+      throw new Error("GitHub API error");
     }
+
+    const closedIssuesData = (await closedIssuesRes.json()) as {
+      items: Array<{
+        created_at: string;
+        closed_at?: string | null;
+        state: string;
+        state_reason?: string | null;
+      }>;
+    };
+
+    const issueCounts = countWeeklyIssueActivity(
+      issuesData.items,
+      closedIssuesData.items,
+      currentWeekStart,
+      prevWeekStart,
+      prevWeekEnd
+    );
 
     const repoBreakdown = Array.from(repoCounts.entries())
       .map(([repoName, commits]) => ({ repoName, commits }))
@@ -281,16 +296,7 @@ async function fetchWeeklySummaryForAccount(
         thisWeek: { opened: prsOpenedThisWeek, merged: prsMergedThisWeek },
         lastWeek: { opened: prsOpenedLastWeek, merged: prsMergedLastWeek },
       },
-      issues: {
-        thisWeek: {
-          opened: issuesOpenedThisWeek,
-          closed: issuesClosedThisWeek,
-        },
-        lastWeek: {
-          opened: issuesOpenedLastWeek,
-          closed: issuesClosedLastWeek,
-        },
-      },
+      issues: issueCounts,
       activeDays: {
         thisWeek: activeDaysThisWeek.size,
         lastWeek: activeDaysLastWeek.size,
