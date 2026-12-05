@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { getServerSession, type ServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
+import { checkCvRateLimit } from "@/lib/cv/cv-rate-limit";
 import type {
   ContributionClassification,
   CVGenerateRequest,
@@ -14,13 +15,7 @@ import type {
 
 export const dynamic = "force-dynamic";
 
-/** In-memory rate-limit tracker – 5 requests per hour per user. */
-const generateRateLimit = new Map<
-  string,
-  { count: number; resetTime: number }
->();
-
-const WINDOW_MS = 60 * 60 * 1000; // 1 hour
+/** Fresh generations allowed per user per hour (shared limiter, see checkCvRateLimit). */
 const MAX_REQUESTS = process.env.NODE_ENV === "development" ? 100 : 5;
 
 function isClassification(value: unknown): value is ContributionClassification {
@@ -152,30 +147,22 @@ export async function POST(request: Request) {
     }
 
     /* ── 5. Rate limiting (only real generations count) ─────── */
-    const currentTime = Date.now();
+    const retryAfter = await checkCvRateLimit(
+      `cv-generate:${userId}`,
+      MAX_REQUESTS
+    );
 
-    let existing = generateRateLimit.get(userId);
-    if (!existing || currentTime > existing.resetTime) {
-      existing = { count: 0, resetTime: currentTime + WINDOW_MS };
-      generateRateLimit.set(userId, existing);
-    }
-
-    if (existing.count >= MAX_REQUESTS) {
+    if (retryAfter !== null) {
       return NextResponse.json(
         {
-          error: `You can generate ${MAX_REQUESTS} resumes per hour. Try again in ${Math.ceil((existing.resetTime - currentTime) / 60000)} min.`,
+          error: `You can generate ${MAX_REQUESTS} resumes per hour. Try again in ${Math.ceil(retryAfter / 60)} min.`,
         },
         {
           status: 429,
-          headers: {
-            "Retry-After": String(
-              Math.ceil((existing.resetTime - currentTime) / 1000)
-            ),
-          },
+          headers: { "Retry-After": String(retryAfter) },
         }
       );
     }
-    existing.count += 1;
 
     /* ── 6. Generate resume content ──────────────────────────── */
     const { generateResumeContent } = await import("@/lib/cv/cv-ai-generator");
