@@ -1,8 +1,9 @@
 name: PR Label & Assignment Automation
 
 on:
-  pull_request_target:
-    types: [opened, reopened, synchronize]
+  workflow_run:
+    workflows: ["PR Event Relay"]
+    types: [completed]
 
 permissions:
   pull-requests: write
@@ -13,16 +14,33 @@ jobs:
   auto-type-label:
     name: Auto-apply type labels
     runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request_target'
+    if: github.event.workflow_run.conclusion == 'success'
     steps:
       - name: Detect and apply type labels
         uses: actions/github-script@v9
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
-            const pr = context.payload.pull_request;
             const { owner, repo } = context.repo;
-            const prNumber = pr.number;
+            const run = context.payload.workflow_run;
+            let prNumber = run?.pull_requests?.[0]?.number;
+            let pr;
+            if (prNumber) {
+              ({ data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: prNumber }));
+            } else if (run?.head_sha) {
+              const { data: openPrs } = await github.rest.pulls.list({
+                owner, repo, state: "open", per_page: 100
+              });
+              const match = openPrs.find((p) => p.head.sha === run.head_sha);
+              if (match) {
+                ({ data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: match.number }));
+                prNumber = pr.number;
+              }
+            }
+            if (!pr) {
+              core.info(`No matching open PR found for workflow_run #${run?.id}; skipping.`);
+              return;
+            }
             const title = pr.title.toLowerCase();
             const body = (pr.body || '').toLowerCase();
 

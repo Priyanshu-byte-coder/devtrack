@@ -14,22 +14,15 @@ name: WOCS labels
 #   `wocs-labels` status turns red while their labels are missing or
 #   ambiguous. Maintainers can still change the level before merging.
 #
-# pull_request_target runs this file from main and never checks out PR code.
+# workflow_run runs this file from main after the read-only PR Event Relay
+# completes, and never checks out PR code.
 
 on:
   issues:
     types: [opened, labeled]
-  pull_request_target:
-    types:
-      [
-        opened,
-        reopened,
-        edited,
-        synchronize,
-        ready_for_review,
-        labeled,
-        unlabeled,
-      ]
+  workflow_run:
+    workflows: ["PR Event Relay"]
+    types: [completed]
 
 permissions:
   issues: write
@@ -37,19 +30,13 @@ permissions:
   statuses: write
 
 concurrency:
-  group: wocs-labels-${{ github.event.pull_request.number || github.event.issue.number }}
+  group: wocs-labels-${{ github.event.pull_request.number || github.event.issue.number || github.event.workflow_run.head_sha }}
   cancel-in-progress: false
 
 jobs:
   wocs:
     name: WOCS labels
-    # Outside contributors never see this run: on PRs it only starts when the
-    # WOCS box is ticked or the PR is already labelled `wocs` (contains() is
-    # case-insensitive, so "[X]" matches too).
-    if: >-
-      github.event_name == 'issues' ||
-      contains(github.event.pull_request.labels.*.name, 'wocs') ||
-      contains(github.event.pull_request.body, '[x] I am taking part in Winter of Code Social')
+    if: github.event_name == 'issues' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/github-script@v9
@@ -113,7 +100,24 @@ jobs:
             }
 
             // ── Pull requests ──
-            const pr = context.payload.pull_request;
+            const run = context.payload.workflow_run;
+            let prNumber = run?.pull_requests?.[0]?.number;
+            let pr;
+            if (prNumber) {
+              ({ data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: prNumber }));
+            } else if (run?.head_sha) {
+              const { data: openPrs } = await github.rest.pulls.list({
+                owner, repo, state: "open", per_page: 100
+              });
+              const match = openPrs.find((p) => p.head.sha === run.head_sha);
+              if (match) {
+                ({ data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: match.number }));
+              }
+            }
+            if (!pr) {
+              core.info(`No matching open PR found for workflow_run #${run?.id}; skipping.`);
+              return;
+            }
             const sha = pr.head.sha;
             const setStatus = (state, description) =>
               github.rest.repos.createCommitStatus({
@@ -128,7 +132,7 @@ jobs:
             let labels = names(pr.labels);
             const toAdd = [];
             const action = context.payload.action;
-            const contentChanged = ["opened", "reopened", "edited", "synchronize", "ready_for_review"].includes(action);
+            const contentChanged = context.eventName === "workflow_run" || ["opened", "reopened", "edited", "synchronize", "ready_for_review"].includes(action);
 
             // Opt-in: only participants who tick the box in the PR template
             // (or PRs a maintainer labelled `wocs`) are treated as WOCS PRs.
