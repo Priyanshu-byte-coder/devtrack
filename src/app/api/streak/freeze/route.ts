@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
 import {
+  cacheDelete,
   isMetricsCacheBypassed,
   METRICS_CACHE_TTL_SECONDS,
   metricsCacheKey,
@@ -109,7 +110,27 @@ async function getFreezeStatus(userId: string, timeZone: string) {
 
   const hasFreeze = Array.isArray(pending) && pending.length > 0;
 
-  return { hasFreeze, freezeDate: hasFreeze ? pending![0].freeze_date : null };
+  // The most recent freeze still inside the cooldown window (today counts,
+  // since a freeze is dated today). While one exists no new freeze can be
+  // created, so tell the client when the next one becomes available.
+  const { data: recent } = await supabaseAdmin
+    .from("streak_freezes")
+    .select("freeze_date")
+    .eq("user_id", userId)
+    .gte("freeze_date", shiftDay(today, -(FREEZE_COOLDOWN_DAYS - 1)))
+    .order("freeze_date", { ascending: false })
+    .limit(1);
+
+  const nextAvailable =
+    Array.isArray(recent) && recent.length > 0
+      ? shiftDay(recent[0].freeze_date, FREEZE_COOLDOWN_DAYS)
+      : null;
+
+  return {
+    hasFreeze,
+    freezeDate: hasFreeze ? pending![0].freeze_date : null,
+    nextAvailable,
+  };
 }
 
 // POST /api/streak/freeze
@@ -163,6 +184,7 @@ export async function POST() {
     return Response.json(
       {
         error: `Streak freezes are limited to one every ${FREEZE_COOLDOWN_DAYS} days.`,
+        code: "freeze_cooldown",
         next_available: shiftDay(recent[0].freeze_date, FREEZE_COOLDOWN_DAYS),
       },
       { status: 409 }
@@ -188,6 +210,10 @@ export async function POST() {
   if (error) {
     return Response.json({ error: "Failed to apply freeze." }, { status: 500 });
   }
+
+  // GET /api/streak/freeze is cached for a couple of minutes; drop the entry so
+  // the client sees the new freeze and cooldown straight away.
+  await cacheDelete(metricsCacheKey(user.id, "streak_freeze", { timeZone }));
 
   const alreadyExisted = existing !== null;
   const statusCode = alreadyExisted ? 200 : 201;
@@ -219,6 +245,8 @@ export async function DELETE() {
 
   if (error)
     return Response.json({ error: "Failed to cancel freeze" }, { status: 500 });
+
+  await cacheDelete(metricsCacheKey(user.id, "streak_freeze", { timeZone }));
 
   return Response.json({ success: true });
 }

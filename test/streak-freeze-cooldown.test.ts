@@ -10,7 +10,9 @@ vi.mock("@/lib/auth", () => ({ authOptions: {} }));
 vi.mock("@/lib/resolve-user", () => ({
   resolveAppUser: async () => ({ id: "u1" }),
 }));
+const cacheDelete = vi.fn(async (_key: string) => {});
 vi.mock("@/lib/metrics-cache", () => ({
+  cacheDelete: (key: string) => cacheDelete(key),
   isMetricsCacheBypassed: () => false,
   METRICS_CACHE_TTL_SECONDS: { streak: 1 },
   metricsCacheKey: () => "key",
@@ -93,7 +95,7 @@ vi.mock("@/lib/supabase", () => {
   return { supabaseAdmin: { from } };
 });
 
-import { DELETE, POST } from "@/app/api/streak/freeze/route";
+import { DELETE, GET, POST } from "@/app/api/streak/freeze/route";
 import { calculateStreakFromDates } from "@/lib/streak";
 
 function setDay(day: number) {
@@ -119,7 +121,10 @@ describe("POST /api/streak/freeze cooldown", () => {
     setDay(2);
     const res = await POST();
     expect(res.status).toBe(409);
-    expect(await res.json()).toMatchObject({ next_available: "2026-11-08" });
+    expect(await res.json()).toMatchObject({
+      code: "freeze_cooldown",
+      next_available: "2026-11-08",
+    });
     expect(rows).toHaveLength(1);
   });
 
@@ -182,5 +187,75 @@ describe("POST /api/streak/freeze cooldown", () => {
       "UTC"
     );
     expect(streak.current).toBe(1);
+  });
+});
+
+describe("GET /api/streak/freeze cooldown status", () => {
+  beforeEach(() => {
+    rows = [];
+    vi.useFakeTimers();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const get = async () =>
+    (await GET(new Request("http://localhost/api/streak/freeze") as never)).json();
+
+  it("reports no cooldown for a user who never froze", async () => {
+    setDay(1);
+    expect(await get()).toEqual({
+      hasFreeze: false,
+      freezeDate: null,
+      nextAvailable: null,
+    });
+  });
+
+  it("reports the next available date while today's freeze is active", async () => {
+    setDay(1);
+    await POST();
+    expect(await get()).toEqual({
+      hasFreeze: true,
+      freezeDate: "2026-11-01",
+      nextAvailable: "2026-11-08",
+    });
+  });
+
+  it("keeps reporting the cooldown after the freeze day has passed", async () => {
+    setDay(1);
+    await POST();
+    setDay(4);
+    expect(await get()).toEqual({
+      hasFreeze: false,
+      freezeDate: null,
+      nextAvailable: "2026-11-08",
+    });
+  });
+
+  it("clears the cooldown on the day a new freeze is allowed", async () => {
+    setDay(1);
+    await POST();
+    setDay(8);
+    expect(await get()).toMatchObject({ nextAvailable: null });
+  });
+
+  it("drops the cached status when a freeze is applied or cancelled", async () => {
+    cacheDelete.mockClear();
+    setDay(1);
+    await POST();
+    expect(cacheDelete).toHaveBeenCalledTimes(1);
+    await DELETE();
+    expect(cacheDelete).toHaveBeenCalledTimes(2);
+    // A rejected attempt changes nothing, so the cache is left alone.
+    await POST();
+    cacheDelete.mockClear();
+    setDay(2);
+    await POST();
+    expect(cacheDelete).not.toHaveBeenCalled();
+  });
+
+  it("clears the cooldown again once the freeze is cancelled", async () => {
+    setDay(1);
+    await POST();
+    await DELETE();
+    expect(await get()).toMatchObject({ hasFreeze: false, nextAvailable: null });
   });
 });
