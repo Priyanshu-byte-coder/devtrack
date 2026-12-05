@@ -226,4 +226,71 @@ describe("generateResumeContent", () => {
       { category: "Languages", skills: ["TypeScript"] },
     ]);
   });
+
+  it("parses JSON wrapped in bracketed prose and preserves explicit zero confidence", async () => {
+    queueModelReplies(
+      'Note {draft}:\n```json\n[{"text": "Built typed API", "repository": "owner/demo", "confidence": 0, "technologies": ["TypeScript"]}]\n```\nLet me know [if shorter].',
+      JSON.stringify([
+        {
+          name: "demo",
+          description: "A role-relevant project",
+          highlights: ["Shipped API improvements"],
+          technologies: ["TypeScript"],
+        },
+      ]),
+      "A full-stack engineer with experience building reliable TypeScript applications.",
+      JSON.stringify({
+        summary: 'Here is a summary:\n"Typed web engineering."',
+        skills: [
+          {
+            category: "  Languages ",
+            skills: [" TypeScript ", "TypeScript", "typescript", "Unknown"],
+          },
+        ],
+      })
+    );
+
+    const result = await generateResumeContent(classification, role);
+
+    expect(result.bulletPoints[0].confidence).toBe(0);
+    expect(result.skillSummary).toBe("Typed web engineering.");
+    expect(result.skills).toEqual([
+      { category: "Languages", skills: ["TypeScript"] },
+    ]);
+    expect(mocks.groqChatCompletion).toHaveBeenCalledWith(
+      expect.objectContaining({ messages: expect.any(Array) }),
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
+  });
+
+  it("falls back when skill summary becomes empty after cleaning", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    queueModelReplies(
+      JSON.stringify([
+        {
+          text: "Built typed API",
+          repository: "owner/demo",
+          confidence: 90,
+          technologies: ["TypeScript"],
+        },
+      ]),
+      JSON.stringify([
+        {
+          name: "demo",
+          description: "A role-relevant project",
+          highlights: ["Shipped API improvements"],
+          technologies: ["TypeScript"],
+        },
+      ]),
+      "A full-stack engineer with experience building reliable TypeScript applications.",
+      JSON.stringify({
+        summary: "Here is your summary:",
+        skills: [{ category: "Languages", skills: ["TypeScript"] }],
+      })
+    );
+
+    const result = await generateResumeContent(classification, role);
+
+    expect(result.skillSummary).toContain("Technical skills spanning");
+  });
 });

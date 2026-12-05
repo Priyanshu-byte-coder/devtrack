@@ -1,5 +1,6 @@
 import "server-only";
 import { groqChatCompletion } from "@/lib/groq";
+import { extractJson } from "@/lib/llm-json";
 
 import type {
   ContributionClassification,
@@ -43,10 +44,13 @@ async function callGroqAPI(prompt: string): Promise<string> {
   }
 
   try {
-    const res = await groqChatCompletion({
-      max_tokens: MAX_TOKENS,
-      messages: [{ role: "user", content: prompt }],
-    });
+    const res = await groqChatCompletion(
+      {
+        max_tokens: MAX_TOKENS,
+        messages: [{ role: "user", content: prompt }],
+      },
+      { signal: AbortSignal.timeout(15_000) }
+    );
 
     if (!res.ok) {
       console.error("Groq API error", res.status, await res.text());
@@ -72,31 +76,11 @@ async function callGroqAPI(prompt: string): Promise<string> {
 /* ------------------------------------------------------------------ */
 
 /**
- * Safely parses a JSON string that may be wrapped in markdown fences.
- * Returns `null` on failure so callers can fall back.
+ * Safely parses a JSON string that may be wrapped in markdown fences or
+ * conversational prose. Returns `null` on failure so callers can fall back.
  */
 export function safeParseJSON<T>(raw: string): T | null {
-  // Strip markdown code fences (```json ... ```) that LLMs sometimes add
-  const cleaned = raw
-    .replace(/^```(?:json)?\s*\n?/i, "")
-    .replace(/\n?```\s*$/i, "")
-    .trim();
-  try {
-    return JSON.parse(cleaned) as T;
-  } catch {
-    // Models often wrap the JSON in a sentence ("Here are the bullets: [...]").
-    // Retry on the outermost array/object in the reply.
-    const start = cleaned.search(/[[{]/);
-    if (start === -1) return null;
-    const close = cleaned[start] === "[" ? "]" : "}";
-    const end = cleaned.lastIndexOf(close);
-    if (end <= start) return null;
-    try {
-      return JSON.parse(cleaned.slice(start, end + 1)) as T;
-    } catch {
-      return null;
-    }
-  }
+  return extractJson<T>(raw);
 }
 
 /** Removes "Here is a summary:" style preambles and wrapping quotes. */
@@ -195,16 +179,22 @@ function validateBulletPoints(
     const repository =
       typeof candidate.repository === "string" ? candidate.repository : "";
 
+    const rawConfidence = candidate.confidence;
+    const hasNumericConfidence =
+      (typeof rawConfidence === "number" ||
+        (typeof rawConfidence === "string" && rawConfidence.trim() !== "")) &&
+      Number.isFinite(Number(rawConfidence));
+    const confidence = hasNumericConfidence
+      ? Math.max(0, Math.min(100, Number(rawConfidence)))
+      : 50;
+
     return [
       {
         text: candidate.text.trim(),
         repository: knownRepos.has(repository.toLowerCase())
           ? repository
           : (classification.repositoryAnalyses[0]?.name ?? "unknown"),
-        confidence: Math.max(
-          0,
-          Math.min(100, Number(candidate.confidence) || 50)
-        ),
+        confidence,
         technologies: stringArray(candidate.technologies).filter((technology) =>
           knownTech.has(technology.toLowerCase())
         ),
@@ -509,7 +499,13 @@ async function generateSkillSummary(
     return fallbackSkillSummary(classification);
   }
 
-  // Filter each category's skills to only include known technologies
+  const summary = cleanPlainText(parsed.summary);
+  if (!summary) {
+    console.warn("Empty skill summary from AI — using fallback");
+    return fallbackSkillSummary(classification);
+  }
+
+  // Filter each category's skills to only include unique, known technologies
   const knownTech = buildKnownTechSet(classification);
   const validatedSkills: SkillCategory[] = parsed.skills.flatMap(
     (candidate) => {
@@ -518,9 +514,16 @@ async function generateSkillSummary(
       }
 
       const category = candidate.category.trim();
-      const skills = stringArray(candidate.skills).filter((skill) =>
-        knownTech.has(skill.toLowerCase())
-      );
+      const seen = new Set<string>();
+      const skills = stringArray(candidate.skills).flatMap((rawSkill) => {
+        const trimmed = rawSkill.trim();
+        const key = trimmed.toLowerCase();
+        if (!trimmed || !knownTech.has(key) || seen.has(key)) {
+          return [];
+        }
+        seen.add(key);
+        return [trimmed];
+      });
 
       return category && skills.length > 0 ? [{ category, skills }] : [];
     }
@@ -530,7 +533,7 @@ async function generateSkillSummary(
     return fallbackSkillSummary(classification);
   }
 
-  return { summary: parsed.summary, skills: validatedSkills };
+  return { summary, skills: validatedSkills };
 }
 
 /* ------------------------------------------------------------------ */
