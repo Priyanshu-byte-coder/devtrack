@@ -16,6 +16,8 @@ export interface DeveloperMetrics {
   };
 
   repos: { name: string; commits: number }[];
+  // Commits across every repo; `repos` may hold only the top few.
+  totalRepoCommits?: number;
 }
 
 export interface Insight {
@@ -75,7 +77,9 @@ export function analyzePatterns(
 
   if (metrics.repos.length > 0) {
     const topRepo = metrics.repos[0];
-    const repoTotal = metrics.repos.reduce((s, r) => s + r.commits, 0);
+    const repoTotal =
+      metrics.totalRepoCommits ??
+      metrics.repos.reduce((s, r) => s + r.commits, 0);
     const concentration =
       repoTotal > 0 ? (topRepo.commits / repoTotal) * 100 : 0;
 
