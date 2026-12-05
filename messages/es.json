@@ -1409,6 +1409,7 @@
       "closePanel": "Cerrar panel",
       "footer": "Puntuación basada en la actividad de los últimos 30 días. Se actualiza al recargar la página.",
       "fullAnalysis": "Análisis completo →",
+      "notMeasured": "Sin datos",
       "dimensions": {
         "commits": {
           "label": "Actividad de commits",
