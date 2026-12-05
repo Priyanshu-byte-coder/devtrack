@@ -2,7 +2,7 @@
 
 import { useId, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { normalizeGitHubUsername } from "@/lib/validate-github-username";
+import { parseGitHubLookup } from "@/lib/parse-github-lookup";
 
 /**
  * "Look up any developer": opens /u/<login>, which works for anyone on
@@ -17,9 +17,9 @@ export default function DevLookup({ className = "" }: { className?: string }) {
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const login = normalizeGitHubUsername(value.replace(/^@/, ""));
+    const login = parseGitHubLookup(value);
     if (!login) {
-      setError("That isn't a valid GitHub username.");
+      setError("Enter a GitHub username, @handle, or GitHub profile URL.");
       return;
     }
     setError(null);
@@ -47,7 +47,7 @@ export default function DevLookup({ className = "" }: { className?: string }) {
             name="login"
             value={value}
             onChange={(e) => setValue(e.target.value)}
-            placeholder="github-username"
+            placeholder="username or GitHub profile URL"
             autoComplete="off"
             autoCapitalize="none"
             spellCheck={false}
@@ -66,7 +66,7 @@ export default function DevLookup({ className = "" }: { className?: string }) {
         className={`mt-2 text-xs ${error ? "text-[var(--destructive)]" : "text-[var(--muted-foreground)]"}`}
       >
         {error ??
-          "No sign-up needed: see anyone's streak, stats and where they'd rank."}
+          "Username, @handle, or GitHub profile URL. No sign-up needed."}
       </p>
     </form>
   );

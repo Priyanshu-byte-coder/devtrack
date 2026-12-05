@@ -14,7 +14,7 @@ import { Flame, Swords, UserRound } from "lucide-react";
 import TierBadge from "@/components/gamification/TierBadge";
 import LevelChip from "@/components/gamification/LevelChip";
 import { AnimatedNumber } from "@/components/motion/AnimatedNumber";
-import { normalizeGitHubUsername } from "@/lib/validate-github-username";
+import { parseGitHubLookup } from "@/lib/parse-github-lookup";
 import { TIER_STYLE } from "@/lib/gamification/tier-palette";
 import type { Tier } from "@/lib/gamification/scoring";
 import type { ScorePreview } from "@/lib/score-preview";
@@ -31,7 +31,7 @@ const ERRORS: Record<string, string> = {
     "No public GitHub user by that name (or their profile is private).",
   busy: "GitHub is busy for a moment. Try again in a minute.",
   "slow-down": "Easy, speedrunner. Try again in a minute.",
-  invalid: "That isn't a valid GitHub username.",
+  invalid: "Enter a GitHub username, @handle, or GitHub profile URL.",
 };
 
 const fmt = new Intl.NumberFormat("en-US");
@@ -86,7 +86,7 @@ export default function HeroStage({
 
   async function play(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const login = normalizeGitHubUsername(value.replace(/^@/, ""));
+    const login = parseGitHubLookup(value);
     if (!login) {
       setState({ kind: "error", message: ERRORS.invalid });
       return;
@@ -144,7 +144,7 @@ export default function HeroStage({
                 name="login"
                 value={value}
                 onChange={(e) => setValue(e.target.value)}
-                placeholder="any-github-username"
+                placeholder="username or GitHub profile URL"
                 autoComplete="off"
                 autoCapitalize="none"
                 spellCheck={false}
@@ -171,7 +171,7 @@ export default function HeroStage({
           >
             {state.kind === "error"
               ? state.message
-              : "Try yours, a friend's, or torvalds. No sign-up."}
+              : "Try a username, @handle, or GitHub profile URL. No sign-up."}
           </p>
         </form>
       </div>
