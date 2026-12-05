@@ -1,6 +1,11 @@
-﻿import "server-only";
+import "server-only";
 import { dateDiffDays } from "@/lib/date-utils";
-import { collectAuthorCommits, collectGitHubSearch } from "@/lib/github-search";
+import {
+  type AuthorCommitItem,
+  collectAuthorCommits,
+  collectGitHubSearch,
+  scopeCommits,
+} from "@/lib/github-search";
 import {
   metricsCacheKey,
   withMetricsCache,
@@ -16,12 +21,14 @@ export async function fetchCommitStreakDates(
   token: string | undefined,
   context: { bypass: boolean; userId: string },
   timeZone = "UTC",
-  visibility: "all" | "public" = "all"
+  visibility: "all" | "public" = "all",
+  orgName?: string | null
 ): Promise<ActiveDates> {
   const key = metricsCacheKey(context.userId, "streak", {
     githubLogin: login,
     timeZone,
     visibility,
+    ...(orgName ? { orgName } : {}),
   });
   const result = await withMetricsCache(
     {
@@ -35,14 +42,22 @@ export async function fetchCommitStreakDates(
       const sinceStr = since.toISOString().slice(0, 10);
       const search =
         visibility === "public"
-          ? await collectGitHubSearch<{ commit: { author: { date: string } } }>(
+          ? await collectGitHubSearch<{
+              commit: { author: { date: string } };
+              repository?: { full_name: string };
+            }>(
               "commits",
               `author:${login} author-date:>=${sinceStr} is:public`,
               token
             )
-          : await collectAuthorCommits(login, sinceStr, token, {
+          : await collectAuthorCommits<
+              AuthorCommitItem & { repository?: { full_name: string } }
+            >(login, sinceStr, token, {
               fresh: context.bypass,
             });
+      const items = orgName
+        ? scopeCommits(search.items, { org: orgName })
+        : search.items;
       const dates = new Set<string>();
       const formatter = new Intl.DateTimeFormat("en-CA", {
         timeZone,
@@ -50,7 +65,7 @@ export async function fetchCommitStreakDates(
         month: "2-digit",
         day: "2-digit",
       });
-      for (const item of search.items)
+      for (const item of items)
         dates.add(formatter.format(new Date(item.commit.author.date)));
       return {
         dates: [...dates],

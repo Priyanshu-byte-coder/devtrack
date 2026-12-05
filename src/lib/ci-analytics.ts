@@ -1,6 +1,10 @@
 import { githubRequest } from "@/lib/github-request";
 import { GITHUB_API } from "@/lib/github";
-import { collectAuthorCommits, requireUnthrottled } from "@/lib/github-search";
+import {
+  collectAuthorCommits,
+  requireUnthrottled,
+  scopeCommits,
+} from "@/lib/github-search";
 
 interface TopRepo {
   name: string;
@@ -59,7 +63,8 @@ export function mergeCIAnalytics(
 
 export async function fetchCIAnalyticsForAccount(
   token: string,
-  githubLogin: string
+  githubLogin: string,
+  orgName?: string | null
 ): Promise<CIAnalyticsResponse> {
   const data = requireUnthrottled(
     await collectAuthorCommits<{
@@ -68,8 +73,12 @@ export async function fetchCIAnalyticsForAccount(
     }>(githubLogin, toIsoDate(30), token)
   );
 
+  const items = orgName
+    ? scopeCommits(data.items, { org: orgName })
+    : data.items;
+
   const repoMap = new Map<string, number>();
-  for (const item of data.items) {
+  for (const item of items) {
     const n = item.repository.full_name;
     repoMap.set(n, (repoMap.get(n) ?? 0) + 1);
   }

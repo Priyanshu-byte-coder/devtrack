@@ -1,13 +1,17 @@
 import { githubRateLimitResponse } from "@/lib/github-rate-limit";
-import { collectAuthorCommits, requireUnthrottled } from "@/lib/github-search";
+import {
+  collectAuthorCommits,
+  requireUnthrottled,
+  scopeCommits,
+} from "@/lib/github-search";
 import { getServerSession } from "@/lib/server-session";
 import { NextRequest } from "next/server";
 import { authOptions } from "@/lib/auth";
 import {
-  getAccountToken,
-  getAllAccounts,
-  mergeMetrics,
-} from "@/lib/github-accounts";
+  invalidAccountParamResponse,
+  parseAccountParam,
+} from "@/lib/account-param";
+import { getAllAccounts, mergeMetrics } from "@/lib/github-accounts";
 import { GitHubCommitSearchItem, GitHubAuthError } from "@/lib/github";
 import { githubAuthErrorResponse } from "@/lib/github-fetch";
 import {
@@ -16,7 +20,7 @@ import {
   metricsCacheKey,
   withMetricsCache,
 } from "@/lib/metrics-cache";
-import { supabaseAdmin } from "@/lib/supabase";
+import { resolveGitHubAccountCredentials } from "@/lib/resolve-metrics-account";
 import { resolveAppUser } from "@/lib/resolve-user";
 
 export const dynamic = "force-dynamic";
@@ -43,7 +47,8 @@ async function fetchProductiveHoursForAccount(
   timezone: string,
   cacheContext: { bypass: boolean; userId: string },
   fromDate?: string,
-  repo?: string | null
+  repo?: string | null,
+  orgName?: string | null
 ): Promise<ProductiveHoursResponse> {
   const key = metricsCacheKey(cacheContext.userId, "productive-hours", {
     days,
@@ -51,6 +56,7 @@ async function fetchProductiveHoursForAccount(
     timezone,
     from: fromDate ?? undefined,
     repo,
+    ...(orgName ? { orgName } : {}),
   });
 
   return withMetricsCache(
@@ -74,13 +80,11 @@ async function fetchProductiveHoursForAccount(
           }
         )
       );
-      const repoName = repo?.toLowerCase();
-      const allItems = repoName
-        ? result.items.filter(
-            (item) => item.repository?.full_name?.toLowerCase() === repoName
-          )
+      const hasScope = Boolean(repo || orgName);
+      const allItems = hasScope
+        ? scopeCommits(result.items, { repo, org: orgName })
         : result.items;
-      const totalCount = repoName ? allItems.length : result.total;
+      const totalCount = hasScope ? allItems.length : result.total;
 
       const counts: Record<string, number> = {};
 
@@ -187,10 +191,13 @@ export async function GET(req: NextRequest) {
       : Math.max(1, Math.min(365, parsedDays));
   }
 
-  const accountId = searchParams.get("accountId");
+  const parsed = parseAccountParam(searchParams.get("accountId"));
+  if (!parsed) {
+    return invalidAccountParamResponse();
+  }
   const bypass = isMetricsCacheBypassed(req);
 
-  if (!accountId) {
+  if (!parsed.isCombined && !parsed.accountId) {
     try {
       const result = await fetchProductiveHoursForAccount(
         session.accessToken,
@@ -214,13 +221,12 @@ export async function GET(req: NextRequest) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const userRow = await resolveAppUser(session.githubId, session.githubLogin);
+  if (parsed.isCombined) {
+    const userRow = await resolveAppUser(session.githubId, session.githubLogin);
+    if (!userRow) {
+      return Response.json({ error: "Unauthorized" }, { status: 401 });
+    }
 
-  if (!userRow) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  if (accountId === "combined") {
     const accounts = await getAllAccounts(
       {
         token: session.accessToken,
@@ -253,7 +259,8 @@ export async function GET(req: NextRequest) {
     return Response.json(merged);
   }
 
-  if (accountId === session.githubId) {
+  const targetAccountId = parsed.accountId!;
+  if (targetAccountId === session.githubId) {
     try {
       const result = await fetchProductiveHoursForAccount(
         session.accessToken,
@@ -262,7 +269,8 @@ export async function GET(req: NextRequest) {
         timezone,
         { bypass, userId: session.githubId },
         fromDate,
-        repoParam
+        repoParam,
+        parsed.orgName
       );
       return Response.json(result);
     } catch (e) {
@@ -273,32 +281,34 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  const accountToken = await getAccountToken(userRow.id, accountId);
-
-  if (!accountToken) {
-    return Response.json({ error: "Account not found" }, { status: 404 });
+  const userRow = await resolveAppUser(session.githubId, session.githubLogin);
+  if (!userRow) {
+    return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const { data: accountRow } = await supabaseAdmin
-    .from("user_github_accounts")
-    .select("github_login")
-    .eq("user_id", userRow.id)
-    .eq("github_id", accountId)
-    .single();
-
-  if (!accountRow?.github_login) {
+  const resolved = await resolveGitHubAccountCredentials(
+    userRow.id,
+    targetAccountId,
+    {
+      token: session.accessToken,
+      githubLogin: session.githubLogin,
+      githubId: session.githubId,
+    }
+  );
+  if (!resolved) {
     return Response.json({ error: "Account not found" }, { status: 404 });
   }
 
   try {
     const result = await fetchProductiveHoursForAccount(
-      accountToken,
-      accountRow.github_login,
+      resolved.token,
+      resolved.githubLogin,
       days,
       timezone,
-      { bypass, userId: accountId },
+      { bypass, userId: resolved.githubId },
       fromDate,
-      repoParam
+      repoParam,
+      parsed.orgName
     );
     return Response.json(result);
   } catch (e) {
