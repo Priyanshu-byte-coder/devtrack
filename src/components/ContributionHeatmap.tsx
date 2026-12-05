@@ -300,7 +300,10 @@ export default function ContributionHeatmap({
     const params = new URLSearchParams();
     params.set("from", currentFrom);
     params.set("to", currentTo);
-    params.set("timezone", Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
+    params.set(
+      "timezone",
+      Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
+    );
     if (selectedAccount) {
       params.set("accountId", selectedAccount);
     }
@@ -1078,6 +1081,7 @@ export default function ContributionHeatmap({
       )}
       <DailyBreakdownSheet
         date={selectedDate}
+        accountId={selectedAccount}
         onClose={handleCloseSheet}
         heatmapData={filteredData}
         selectedRepo={selectedRepo}
