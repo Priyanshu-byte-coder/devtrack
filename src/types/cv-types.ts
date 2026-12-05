@@ -57,6 +57,9 @@ export interface RepositoryData {
   forkCount: number;
   isForked: boolean;
   languages: string[];
+  /** Share (0–1) of the repo's code in each language, from GitHub's
+   *  linguist byte counts. Absent for data fetched before this was added. */
+  languageShares?: Record<string, number>;
   topics: string[];
   pullRequests: PullRequestData[];
   commits: CommitData[];

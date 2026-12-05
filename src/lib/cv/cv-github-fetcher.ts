@@ -20,8 +20,9 @@ import type {
 /*  GraphQL response shapes                                            */
 /* ------------------------------------------------------------------ */
 
-interface GQLLanguageNode {
-  name: string;
+interface GQLLanguageEdge {
+  size: number;
+  node: { name: string };
 }
 
 interface GQLTopicNode {
@@ -57,7 +58,7 @@ interface GQLRepositoryNode {
   stargazerCount: number;
   forkCount: number;
   isFork: boolean;
-  languages: { nodes: GQLLanguageNode[] };
+  languages: { totalSize: number; edges: GQLLanguageEdge[] };
   repositoryTopics: { nodes: GQLTopicNode[] };
   pullRequests: { nodes: GQLPullRequestNode[] };
   defaultBranchRef: {
@@ -128,7 +129,8 @@ query CvContributions($login: String!, $first: Int!, $after: String) {
         forkCount
         isFork
         languages(first: 10, orderBy: { field: SIZE, direction: DESC }) {
-          nodes { name }
+          totalSize
+          edges { size node { name } }
         }
         repositoryTopics(first: 10) {
           nodes { topic { name } }
@@ -210,6 +212,13 @@ function mapRepository(repo: GQLRepositoryNode): RepositoryData {
   const commits: CommitData[] =
     repo.defaultBranchRef?.target?.history?.nodes?.map(mapCommit) ?? [];
 
+  const languageEdges = repo.languages?.edges ?? [];
+  const totalSize = repo.languages?.totalSize ?? 0;
+  const languageShares: Record<string, number> = {};
+  for (const edge of languageEdges) {
+    languageShares[edge.node.name] = totalSize > 0 ? edge.size / totalSize : 0;
+  }
+
   return {
     name: repo.name,
     nameWithOwner: repo.nameWithOwner,
@@ -218,7 +227,8 @@ function mapRepository(repo: GQLRepositoryNode): RepositoryData {
     stargazerCount: repo.stargazerCount,
     forkCount: repo.forkCount,
     isForked: repo.isFork,
-    languages: repo.languages.nodes.map((l) => l.name),
+    languages: languageEdges.map((e) => e.node.name),
+    languageShares,
     topics: repo.repositoryTopics.nodes.map((t) => t.topic.name),
     pullRequests: repo.pullRequests.nodes.map(mapPullRequest),
     commits,
