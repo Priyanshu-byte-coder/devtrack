@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { analyzePatterns, computeTrends, DeveloperMetrics } from "../src/lib/ai-mentor";
+import {
+  analyzePatterns,
+  buildDailyCommitSeries,
+  computeTrends,
+  DeveloperMetrics,
+} from "../src/lib/ai-mentor";
 
 describe("ai-mentor utility functions", () => {
   describe("analyzePatterns", () => {
@@ -221,6 +226,69 @@ describe("ai-mentor utility functions", () => {
         repos: [],
       };
       expect(computeTrends(metrics).fromZero).toBeUndefined();
+    });
+  });
+
+  describe("buildDailyCommitSeries", () => {
+    const today = new Date("2026-05-31T12:00:00Z");
+
+    it("fills idle days with zero so the series has one entry per calendar day", () => {
+      expect(
+        buildDailyCommitSeries({ "2026-05-29": 3, "2026-05-31": 1 }, 5, today)
+      ).toEqual([
+        { date: "2026-05-27", count: 0 },
+        { date: "2026-05-28", count: 0 },
+        { date: "2026-05-29", count: 3 },
+        { date: "2026-05-30", count: 0 },
+        { date: "2026-05-31", count: 1 },
+      ]);
+    });
+
+    it("drops days outside the window and crosses month boundaries", () => {
+      expect(
+        buildDailyCommitSeries(
+          { "2026-04-01": 9, "2026-04-30": 2, "2026-05-01": 4 },
+          3,
+          new Date("2026-05-01T00:00:00Z")
+        )
+      ).toEqual([
+        { date: "2026-04-29", count: 0 },
+        { date: "2026-04-30", count: 2 },
+        { date: "2026-05-01", count: 4 },
+      ]);
+    });
+
+    it("ends on the latest commit date when the user's timezone is ahead of UTC", () => {
+      expect(buildDailyCommitSeries({ "2026-06-01": 2 }, 2, today)).toEqual([
+        { date: "2026-05-31", count: 0 },
+        { date: "2026-06-01", count: 2 },
+      ]);
+    });
+
+    it("returns an empty series for a non-positive window", () => {
+      expect(buildDailyCommitSeries({ "2026-05-31": 1 }, 0, today)).toEqual([]);
+    });
+
+    it("reports a falling trend for someone who stopped coding", () => {
+      // 25 active days in early March, nothing since. On the sparse series the
+      // two halves are both inside March, so the trend looked flat.
+      const sparse: Record<string, number> = {};
+      for (let d = 1; d <= 25; d++) {
+        sparse[`2026-03-${String(d).padStart(2, "0")}`] = 2;
+      }
+      const metricsFor = (commits: DeveloperMetrics["commits"]): DeveloperMetrics => ({
+        commits,
+        prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
+        streak: { current: 0, longest: 25, activeDays: 25 },
+        repos: [],
+      });
+
+      const sparseSeries = Object.entries(sparse).map(([date, count]) => ({ date, count }));
+      expect(computeTrends(metricsFor(sparseSeries)).percentage).toBeLessThan(10);
+
+      expect(
+        computeTrends(metricsFor(buildDailyCommitSeries(sparse, 90, today)))
+      ).toEqual({ direction: "down", percentage: 100 });
     });
   });
 });

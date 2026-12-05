@@ -26,6 +26,51 @@ export interface Insight {
   severity: "positive" | "neutral" | "warning";
 }
 
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
+
+function toUtcDateKey(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+/**
+ * Turns the sparse `{ "YYYY-MM-DD": count }` map returned by the
+ * contributions API (which only has keys for days with commits) into a dense,
+ * date-ordered series of exactly `days` entries, filling idle days with 0.
+ *
+ * `computeTrends` splits the series in half by position, so on a sparse
+ * series it compares the older and newer halves of the *active days*, not
+ * the older and newer halves of the window.
+ *
+ * The window ends on `today` (UTC), or on the latest commit date if that is
+ * later (commit dates are in the user's timezone, which can be ahead of UTC).
+ */
+export function buildDailyCommitSeries(
+  commitsByDay: Record<string, number>,
+  days: number,
+  today: Date = new Date()
+): { date: string; count: number }[] {
+  const windowDays = Math.max(0, Math.floor(days));
+  if (windowDays === 0) return [];
+
+  let endKey = toUtcDateKey(today.getTime());
+  for (const key of Object.keys(commitsByDay)) {
+    if (DATE_KEY.test(key) && key > endKey) endKey = key;
+  }
+
+  const endMs = Date.parse(`${endKey}T00:00:00Z`);
+  const series: { date: string; count: number }[] = [];
+  for (let offset = windowDays - 1; offset >= 0; offset--) {
+    const date = toUtcDateKey(endMs - offset * MS_PER_DAY);
+    const count = commitsByDay[date];
+    series.push({
+      date,
+      count: typeof count === "number" && Number.isFinite(count) ? count : 0,
+    });
+  }
+  return series;
+}
+
 export function analyzePatterns(
   metrics: DeveloperMetrics,
   now: Date = new Date()
@@ -48,7 +93,7 @@ export function analyzePatterns(
     });
   }
 
-  // commits only holds days that had commits, so filter by date rather than
+  // commits may only hold days that had commits, so filter by date rather than
   // taking the last 30 entries (which can stretch back the whole 90-day window).
   const windowStart = toDateStr(new Date(now.getTime() - 29 * 86_400_000));
   const activeDaysLast30 = metrics.commits.filter(

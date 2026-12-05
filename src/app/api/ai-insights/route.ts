@@ -13,6 +13,7 @@ import { resolveAppUser } from "@/lib/resolve-user";
 import { weeklyProductivityPrompt } from "@/lib/ai-prompts";
 import {
   analyzePatterns,
+  buildDailyCommitSeries,
   computeTrends,
   DeveloperMetrics,
 } from "@/lib/ai-mentor";
@@ -23,6 +24,8 @@ import {
 import { createMemoryFixedWindowRateLimiter } from "@/lib/rate-limit";
 
 const AI_INSIGHTS_LIMIT = 5;
+// Must match the ?days= window loadInsightMetrics requests for contributions.
+const INSIGHT_WINDOW_DAYS = 90;
 const AI_INSIGHTS_WINDOW_SECONDS = 60 * 60; // 1 hour
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 // When the AI summary was attempted but failed (timeout, rate limit, bad
@@ -200,9 +203,12 @@ export async function GET(request: Request) {
   ];
 
   const commitsByDay: Record<string, number> = contributionsRaw.data ?? {};
-  const commitsArray = Object.entries(commitsByDay)
-    .map(([date, count]) => ({ date, count }))
-    .sort((a, b) => a.date.localeCompare(b.date));
+  // The contributions API only returns days that have commits. Fill the idle
+  // days with 0 so computeTrends splits the window by time, not by active days.
+  const commitsArray = buildDailyCommitSeries(
+    commitsByDay,
+    contributionsRaw.days ?? INSIGHT_WINDOW_DAYS
+  );
 
   const metrics: DeveloperMetrics = {
     commits: commitsArray,

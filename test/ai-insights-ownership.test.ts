@@ -19,7 +19,10 @@ vi.mock("@/lib/supabase", () => ({
 vi.mock("@/lib/ai-prompts", () => ({
   weeklyProductivityPrompt: vi.fn().mockReturnValue("prompt"),
 }));
-vi.mock("@/lib/ai-mentor", () => ({
+vi.mock("@/lib/ai-mentor", async (importOriginal) => ({
+  buildDailyCommitSeries: (
+    await importOriginal<typeof import("@/lib/ai-mentor")>()
+  ).buildDailyCommitSeries,
   analyzePatterns: vi.fn().mockReturnValue([]),
   computeTrends: vi.fn().mockReturnValue({ direction: "up", percentage: 5 }),
 }));
