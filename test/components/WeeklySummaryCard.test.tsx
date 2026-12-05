@@ -134,6 +134,24 @@ describe("WeeklySummaryCard", () => {
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
+  it("tells the user when the totals are only partial", async () => {
+    fetchMock.mockReturnValue(
+      reply(200, {
+        ...mockSummaryData,
+        complete: false,
+        partialReason: "GitHub search reported incomplete results",
+      })
+    );
+
+    renderWithIntl(<WeeklySummaryCard />);
+
+    expect(
+      await screen.findByText(
+        "Partial data: GitHub search reported incomplete results"
+      )
+    ).toBeInTheDocument();
+  });
+
   it("displays error message on initial summary HTTP failure", async () => {
     fetchMock.mockReturnValue(reply(500, { error: "Internal Server Error" }));
 

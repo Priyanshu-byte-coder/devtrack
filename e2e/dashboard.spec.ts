@@ -527,6 +527,71 @@ test("[Dashboard E2E] weekly summary widget renders", async ({ page }) => {
   ).toBeVisible({ timeout: 10_000 });
 });
 
+test("[Dashboard E2E] the Productive Hours date picker stays inside the viewport", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/dashboard/activity", { waitUntil: "load" });
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Activity" })
+  ).toBeVisible({ timeout: 30_000 });
+
+  const widget = page.getByRole("region", {
+    name: "Productive Hours",
+    exact: true,
+  });
+  const customButton = widget.getByRole("button", { name: /^Custom/ });
+  await expect
+    .poll(
+      async () => {
+        await widget.evaluate((element) =>
+          element.scrollIntoView({ block: "center" })
+        );
+        return customButton.isVisible();
+      },
+      { timeout: 30_000 }
+    )
+    .toBe(true);
+
+  const picker = widget
+    .getByText("Custom range", { exact: true })
+    .locator("..");
+  for (const width of [320, 1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await customButton.click();
+    await expect(picker).toBeVisible();
+
+    const { left, right } = await picker.evaluate((element) => {
+      const { left, right } = element.getBoundingClientRect();
+      return { left, right };
+    });
+    expect
+      .soft(left, `picker left edge at ${width}px`)
+      .toBeGreaterThanOrEqual(0);
+    expect
+      .soft(right, `picker right edge at ${width}px`)
+      .toBeLessThanOrEqual(width);
+
+    await page.keyboard.press("Escape");
+    await expect(picker).toBeHidden();
+  }
+
+  await customButton.click();
+  await picker.getByLabel("Start date").fill("2025-01-01");
+  await picker.getByLabel("End date").fill("2025-01-07");
+  const rangeRequest = page.waitForRequest((request) => {
+    const { pathname, searchParams } = new URL(request.url());
+    return (
+      pathname === "/api/metrics/productive-hours" &&
+      searchParams.get("from") === "2025-01-01" &&
+      searchParams.get("to") === "2025-01-07"
+    );
+  });
+  await picker.getByRole("button", { name: "Apply" }).click();
+  await rangeRequest;
+  await expect(picker).toBeHidden();
+});
+
 const TRACKED_METRICS_ENDPOINTS = [
   "/api/metrics/repo-explorer",
   "/api/metrics/prs",
