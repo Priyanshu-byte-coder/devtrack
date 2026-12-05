@@ -2,6 +2,7 @@ import { githubRateLimitResponse } from "@/lib/github-rate-limit";
 import { githubRequest } from "@/lib/github-request";
 import { NextRequest, NextResponse } from "next/server";
 import { groqChatCompletion } from "@/lib/groq";
+import { readGroqText } from "@/lib/groq-response";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import {
@@ -30,8 +31,11 @@ async function callGroq(prompt: string): Promise<string> {
   });
 
   if (!res.ok) throw new Error("Groq API error");
-  const data = await res.json();
-  return data.choices?.[0]?.message?.content ?? "No response generated.";
+  // A cut-off questions reply stays invalid JSON, so that action still falls
+  // back to its default questions.
+  return (
+    readGroqText(await res.json(), "project-tutor") || "No response generated."
+  );
 }
 
 /** The caller's GitHub token no longer works: they need to sign in again. */
