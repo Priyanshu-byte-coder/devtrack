@@ -17,6 +17,13 @@ const rateLimited = () =>
     }),
     { status: 429, headers: { "retry-after": "7" } }
   );
+const serverError = (status: number) =>
+  new Response(
+    JSON.stringify({
+      error: { type: "internal_server_error", message: "Service Unavailable" },
+    }),
+    { status }
+  );
 const ok = () =>
   new Response(JSON.stringify({ choices: [{ message: { content: "hi" } }] }));
 const modelOf = (call: unknown[]) =>
@@ -144,5 +151,68 @@ describe("groqChatCompletion", () => {
     expect(res.status).toBe(429);
     expect(res.headers.get("retry-after")).toBe("7");
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([500, 502, 503])(
+    "falls back to the next model on a %i server error",
+    async (status) => {
+      fetchMock
+        .mockResolvedValueOnce(serverError(status))
+        .mockResolvedValue(ok());
+      const { groqChatCompletion } = await import("@/lib/groq");
+
+      const res = await groqChatCompletion({
+        messages: [{ role: "user", content: "x" }],
+      });
+      expect(res.ok).toBe(true);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(modelOf(fetchMock.mock.calls[1])).not.toBe(
+        modelOf(fetchMock.mock.calls[0])
+      );
+    }
+  );
+
+  it("keeps the preferred model first after a server error", async () => {
+    fetchMock.mockResolvedValueOnce(serverError(503)).mockResolvedValue(ok());
+    const { groqChatCompletion } = await import("@/lib/groq");
+
+    await groqChatCompletion({ messages: [{ role: "user", content: "x" }] });
+    await groqChatCompletion({ messages: [{ role: "user", content: "y" }] });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(modelOf(fetchMock.mock.calls[2])).toBe(
+      modelOf(fetchMock.mock.calls[0])
+    );
+  });
+
+  it("returns the last server error after trying each model once", async () => {
+    fetchMock.mockImplementation(async () => serverError(503));
+    const { groqChatCompletion } = await import("@/lib/groq");
+
+    const res = await groqChatCompletion({
+      messages: [{ role: "user", content: "x" }],
+    });
+    expect(res.status).toBe(503);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    const models = fetchMock.mock.calls.map(modelOf);
+    expect(new Set(models).size).toBe(3);
+  });
+
+  it("stops trying models once the caller's timeout fires", async () => {
+    const controller = new AbortController();
+    // Like the real fetch, reject straight away once the signal is aborted.
+    fetchMock.mockImplementation(async (_url, init: RequestInit) => {
+      if (init.signal?.aborted) throw init.signal.reason;
+      controller.abort(new DOMException("timed out", "TimeoutError"));
+      return serverError(503);
+    });
+    const { groqChatCompletion } = await import("@/lib/groq");
+
+    await expect(
+      groqChatCompletion(
+        { messages: [{ role: "user", content: "x" }] },
+        { signal: controller.signal }
+      )
+    ).rejects.toThrow("timed out");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
