@@ -36,6 +36,8 @@ type GoalRecord = {
   target?: number;
   current?: number;
   title?: string;
+  goal_reset_version?: number;
+  last_synced_at?: string;
 };
 
 function createMockSupabaseChain({
@@ -55,6 +57,7 @@ function createMockSupabaseChain({
       const current = updatePayloads[updatePayloads.length - 1];
       if (current) current.userId = val;
       return {
+        eq: vi.fn().mockReturnThis(),
         lt: vi.fn().mockReturnThis(),
         select: vi.fn().mockResolvedValue({
           data: updateError ? null : [{ id: current?.id }],
@@ -97,6 +100,8 @@ function createMockSupabaseChain({
     update: updateFn,
   };
 
+  const upsertFn = vi.fn().mockResolvedValue({ data: null, error: null });
+
   mocks.supabaseAdmin.from.mockImplementation((table: string) => {
     if (table === "goals") {
       return selectChain;
@@ -104,12 +109,22 @@ function createMockSupabaseChain({
     return {
       select: vi.fn().mockReturnThis(),
       eq: vi.fn().mockReturnThis(),
+      in: vi.fn().mockReturnThis(),
+      order: vi.fn().mockReturnThis(),
       limit: vi.fn().mockResolvedValue({ data: [], error: null }),
       update: updateFn,
+      upsert: upsertFn,
     };
   });
 
-  return { selectChain, updateFn, updateEqId, updateEqUserId, updatePayloads };
+  return {
+    selectChain,
+    updateFn,
+    updateEqId,
+    updateEqUserId,
+    updatePayloads,
+    upsertFn,
+  };
 }
 
 function mockGitHubSearchResponse(
@@ -365,9 +380,10 @@ describe("syncGoalsForUser — src/lib/goals-sync.ts", () => {
       );
     });
 
-    it("skips recurring goals if goal.period_start is strictly before the current periodStart (unarchived rollover)", async () => {
+    it("rolls over a recurring goal still on an earlier period, archiving that period's exact count", async () => {
       // Current Monday is 2026-05-18T00:00:00.000Z.
-      // If goal.period_start is from previous week, e.g. 2026-05-11T00:00:00.000Z, it must be skipped.
+      // A goal still on the previous week is archived with that week's
+      // GitHub total, reset once under its version guard, then synced.
       const unarchivedGoal: GoalRecord = {
         id: "goal-stale-rollover",
         unit: "commits",
@@ -375,6 +391,9 @@ describe("syncGoalsForUser — src/lib/goals-sync.ts", () => {
         period_start: "2026-05-11T00:00:00+00:00",
         recurrence: "weekly",
         created_at: "2026-05-01T00:00:00.000Z",
+        target: 10,
+        current: 8,
+        goal_reset_version: 2,
       };
 
       const freshGoal: GoalRecord = {
@@ -386,17 +405,54 @@ describe("syncGoalsForUser — src/lib/goals-sync.ts", () => {
         created_at: "2026-05-01T00:00:00.000Z",
       };
 
-      const { updatePayloads } = createMockSupabaseChain({
+      const { updatePayloads, upsertFn } = createMockSupabaseChain({
         goals: [unarchivedGoal, freshGoal],
       });
-      mocks.githubRequest.mockResolvedValueOnce(mockGitHubSearchResponse(8));
+      mocks.githubRequest
+        .mockResolvedValueOnce(mockGitHubSearchResponse(11)) // last week
+        .mockResolvedValueOnce(mockGitHubSearchResponse(2)); // this week, shared
 
       const result = await syncGoalsForUser(userId, login, token);
 
-      expect(result).toEqual({ updated: 1 });
-      expect(updatePayloads).toHaveLength(1);
-      expect(updatePayloads[0].id).toBe("goal-current-period");
-      expect(updatePayloads[0].payload.current).toBe(8);
+      const closedQuery = new URL(
+        mocks.githubRequest.mock.calls[0][0]
+      ).searchParams.get("q");
+      expect(closedQuery).toContain(
+        "author-date:2026-05-11T00:00:00.000Z..2026-05-17T23:59:59.999Z"
+      );
+      expect(mocks.githubRequest).toHaveBeenCalledTimes(2);
+      expect(upsertFn).toHaveBeenCalledWith(
+        {
+          goal_id: "goal-stale-rollover",
+          user_id: userId,
+          period_start: "2026-05-11T00:00:00.000Z",
+          period_end: "2026-05-17T23:59:59.999Z",
+          target: 10,
+          achieved: 11,
+          completed: true,
+        },
+        { onConflict: "goal_id,period_start" }
+      );
+      expect(result).toEqual({ updated: 2 });
+      expect(updatePayloads.map((u) => [u.id, u.payload])).toEqual([
+        [
+          "goal-stale-rollover",
+          {
+            current: 0,
+            period_start: "2026-05-18T00:00:00.000Z",
+            week_start: "2026-05-18",
+            goal_reset_version: 3,
+          },
+        ],
+        [
+          "goal-stale-rollover",
+          { current: 2, last_synced_at: "2026-05-20T12:00:00.000Z" },
+        ],
+        [
+          "goal-current-period",
+          { current: 2, last_synced_at: "2026-05-20T12:00:00.000Z" },
+        ],
+      ]);
     });
   });
 
@@ -712,6 +768,7 @@ describe("syncGoalsForUser — src/lib/goals-sync.ts", () => {
         period_start: "2026-05-18T00:00:00.000Z",
         recurrence: "weekly",
         created_at: "2026-05-01T00:00:00.000Z",
+        last_synced_at: "2026-05-18T06:00:00.000Z",
       };
       const goal2: GoalRecord = {
         id: "goal-2",
@@ -720,6 +777,7 @@ describe("syncGoalsForUser — src/lib/goals-sync.ts", () => {
         period_start: "2026-05-18T00:00:00.000Z",
         recurrence: "weekly",
         created_at: "2026-05-01T00:00:00.000Z",
+        last_synced_at: "2026-05-18T06:00:00.000Z",
       };
 
       let callCount = 0;
