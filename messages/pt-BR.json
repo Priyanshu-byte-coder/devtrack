@@ -1207,6 +1207,8 @@
       "commitsCount": "{count} commits"
     },
     "weeklySummary": {
+      "partialData": "Dados parciais: {reason}",
+      "partialDataDefaultReason": "Não foi possível coletar parte da atividade.",
       "title": "Esta semana",
       "summarise": "Resumir",
       "generateAria": "Gerar resumo com IA",

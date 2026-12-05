@@ -139,6 +139,7 @@ describe("GET /api/metrics/weekly-summary?accountId=combined", () => {
           ok: true,
           status: 200,
           json: async () => ({
+            total_count: 1,
             items: [
               {
                 created_at: "2026-06-15T10:00:00Z",
@@ -153,7 +154,7 @@ describe("GET /api/metrics/weekly-summary?accountId=combined", () => {
       return {
         ok: true,
         status: 200,
-        json: async () => ({ items: [] }),
+        json: async () => ({ total_count: 0, items: [] }),
       } as any;
     });
 
@@ -175,5 +176,6 @@ describe("GET /api/metrics/weekly-summary?accountId=combined", () => {
     expect(data.prs.thisWeek.merged).toBe(2);
 
     expect(data.activeDays.thisWeek).toBe(2);
+    expect(data.complete).toBe(true);
   });
 });

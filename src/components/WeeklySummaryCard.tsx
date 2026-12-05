@@ -32,6 +32,8 @@ interface WeeklySummaryData {
   activeDays: { thisWeek: number; lastWeek: number };
   streak: number;
   topRepo: string | null;
+  complete?: boolean;
+  partialReason?: string;
 }
 
 interface AiSummaryState {
@@ -321,6 +323,18 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
           </div>
         ) : summary && summary.commits && summary.prs && summary.activeDays ? (
           <div className="mt-4 space-y-4">
+            {summary.complete === false && (
+              <p
+                role="status"
+                className="text-xs text-[var(--muted-foreground)]"
+              >
+                {t("partialData", {
+                  reason:
+                    summary.partialReason ?? t("partialDataDefaultReason"),
+                })}
+              </p>
+            )}
+
             {ai.loading && (
               <div
                 role="status"
