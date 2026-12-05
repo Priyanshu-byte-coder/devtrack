@@ -30,7 +30,10 @@ async function stabilize(page) {
   await page
     .waitForLoadState("networkidle", { timeout: 5_000 })
     .catch(() => {});
-  await page.waitForTimeout(500);
+  // await page.waitForTimeout(500);
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
 }
 
 const VIEWPORT_SCREENSHOT_CLIP = { x: 0, y: 0, width: 1280, height: 900 };
