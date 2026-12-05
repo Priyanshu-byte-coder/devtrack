@@ -1859,5 +1859,13 @@
     "publishing": "Publishing…",
     "publishSuccess": "Profile published. Welcome to the board!",
     "publishError": "Couldn't publish your profile. Try again in a moment."
+  },
+  "languageShares": {
+    "infoLabel": "How languages are counted",
+    "title": "How it's counted",
+    "body": "Your commits to each repo are split across its languages by size, using GitHub's byte counts, then added up. A big repo you touched once can't outweigh your own projects.",
+    "example": "10 commits × 80% TypeScript\n= 8 for TypeScript",
+    "scopeRecent": "Repos you committed to in the last 90 days.",
+    "scopeYear": "Your 10 most-committed repos in {year}."
   }
 }

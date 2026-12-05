@@ -1859,5 +1859,13 @@
     "publishing": "Publicando…",
     "publishSuccess": "Perfil publicado. Bem-vindo à classificação!",
     "publishError": "Não foi possível publicar seu perfil. Tente novamente em instantes."
+  },
+  "languageShares": {
+    "infoLabel": "Como as linguagens são contadas",
+    "title": "Como é calculado",
+    "body": "Seus commits em cada repositório são divididos entre as linguagens dele pelo tamanho, usando a contagem de bytes do GitHub, e depois somados. Um repositório enorme em que você mexeu uma vez não pesa mais que seus próprios projetos.",
+    "example": "10 commits × 80% TypeScript\n= 8 para TypeScript",
+    "scopeRecent": "Repositórios com commits seus nos últimos 90 dias.",
+    "scopeYear": "Seus 10 repositórios com mais commits em {year}."
   }
 }
