@@ -14,6 +14,7 @@ import { CopyFeedback } from "@/components/ui/copy-feedback";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { useMinutesAgo } from "@/hooks/useMinutesAgo";
 import { buildPublicGoalShareUrl } from "@/lib/goals/share";
+import { isGoalSyncUnit } from "@/lib/goals-sync-utils";
 import GoalHistory from "@/components/GoalHistory";
 import WidgetSkeleton, { SkeletonBlock } from "./WidgetSkeleton";
 
@@ -54,6 +55,17 @@ const CATEGORY_LABELS: Record<GoalCategory, string> = {
   dsa: "DSA",
   "open-source": "Open Source",
 };
+
+const UNIT_LABELS: Record<string, string> = {
+  commits: "commits",
+  prs: "PRs",
+  reviews: "PR reviews",
+  issues_closed: "issues closed",
+  issues_opened: "issues opened",
+  open_source_prs: "open-source PRs",
+};
+
+const unitLabel = (unit: string) => UNIT_LABELS[unit] ?? unit;
 
 const CATEGORY_BADGE_CLASSES: Record<GoalCategory, string> = {
   "side-project": "bg-purple-500/10 text-purple-400 border-purple-500/30",
@@ -739,15 +751,14 @@ export default function GoalTracker() {
               const completed = goal.current >= goal.target;
               const isSurpassed = goal.current > goal.target;
               const completionLabel = getCompletionLabel(goal);
-              const isAutoSynced =
-                goal.unit === "commits" || goal.unit === "prs";
+              const isAutoSynced = isGoalSyncUnit(goal.unit);
 
               return (
                 <li
                   key={goal.id}
                   className="relative rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card)]"
                   tabIndex={0}
-                  aria-label={`Goal: ${goal.title}. ${goal.current} of ${goal.target} ${goal.unit}. ${getCompletionLabel(goal) || "In progress"}`}
+                  aria-label={`Goal: ${goal.title}. ${goal.current} of ${goal.target} ${unitLabel(goal.unit)}. ${getCompletionLabel(goal) || "In progress"}`}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
@@ -790,7 +801,7 @@ export default function GoalTracker() {
                             title={
                               goal.last_synced_at
                                 ? `Last synced: ${new Date(goal.last_synced_at).toLocaleTimeString()}`
-                                : "Auto-synced from GitHub commits"
+                                : "Auto-synced from GitHub"
                             }
                             className="inline-flex items-center gap-0.5 rounded-full bg-accent/15 px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent)]"
                           >
@@ -849,14 +860,14 @@ export default function GoalTracker() {
                         >
                           Last period: {goal.last_period.completed ? "✓" : "○"}{" "}
                           {goal.last_period.achieved}/{goal.last_period.target}{" "}
-                          {goal.unit}
+                          {unitLabel(goal.unit)}
                         </span>
                       )}
                     </div>
 
                     <div className="flex items-center gap-2">
                       <span className="text-[var(--muted-foreground)]">
-                        {goal.current}/{goal.target} {goal.unit}
+                        {goal.current}/{goal.target} {unitLabel(goal.unit)}
                       </span>
 
                       {!isAutoSynced && (
@@ -935,7 +946,7 @@ export default function GoalTracker() {
                       aria-valuenow={goal.current}
                       aria-valuemin={0}
                       aria-valuemax={goal.target}
-                      aria-label={`Goal progress: ${goal.current} of ${goal.target} ${goal.unit}`}
+                      aria-label={`Goal progress: ${goal.current} of ${goal.target} ${unitLabel(goal.unit)}`}
                     />
                   </div>
 
