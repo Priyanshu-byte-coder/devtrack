@@ -56,14 +56,47 @@ describe("ai-mentor utility functions", () => {
       const metrics = createBaseMetrics();
       const commits: { date: string; count: number }[] = [];
       for (let i = 1; i <= 30; i++) {
-        commits.push({ date: `2026-05-${i}`, count: i <= 22 ? 1 : 0 });
+        const day = String(i).padStart(2, "0");
+        commits.push({ date: `2026-05-${day}`, count: i <= 22 ? 1 : 0 });
       }
       metrics.commits = commits;
       metrics.streak.activeDays = 22;
 
-      const insights = analyzePatterns(metrics);
+      const insights = analyzePatterns(metrics, new Date("2026-05-30T12:00:00Z"));
       expect(insights.some((i) => i.id === "high-consistency")).toBe(true);
       expect(insights.some((i) => i.id === "low-consistency")).toBe(false);
+    });
+
+    it("counts active days in the last 30 calendar days, not the last 30 entries", () => {
+      // The contributions API only returns days that had commits. 30 active
+      // days spread every third day over 90 days is ~10 in the last 30.
+      const metrics = createBaseMetrics();
+      const now = new Date("2026-05-30T12:00:00Z");
+      metrics.commits = Array.from({ length: 30 }, (_, i) => ({
+        date: new Date(now.getTime() - (87 - i * 3) * 86_400_000)
+          .toISOString()
+          .slice(0, 10),
+        count: 1,
+      }));
+      metrics.streak.activeDays = 30;
+
+      const insights = analyzePatterns(metrics, now);
+      expect(insights.some((i) => i.id === "high-consistency")).toBe(false);
+      expect(insights.find((i) => i.id === "low-consistency")).toBeUndefined();
+    });
+
+    it("warns about low consistency when the user hasn't committed in the last 30 days", () => {
+      const metrics = createBaseMetrics();
+      metrics.commits = Array.from({ length: 25 }, (_, i) => ({
+        date: `2026-03-${String(i + 1).padStart(2, "0")}`,
+        count: 1,
+      }));
+      metrics.streak.activeDays = 25;
+
+      const insights = analyzePatterns(metrics, new Date("2026-05-30T12:00:00Z"));
+      const low = insights.find((i) => i.id === "low-consistency");
+      expect(low?.description).toContain("Only 0 active days");
+      expect(insights.some((i) => i.id === "high-consistency")).toBe(false);
     });
 
     it("should trigger repo-concentration when concentration is > 80%", () => {
