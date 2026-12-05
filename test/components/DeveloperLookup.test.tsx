@@ -43,7 +43,9 @@ describe("landing developer lookup", () => {
     submit("https://github.com/octocat/repo");
     expect(push).not.toHaveBeenCalled();
     expect(screen.getByRole("textbox")).toHaveAttribute("aria-invalid", "true");
-    expect(screen.getByRole("alert")).toHaveTextContent("GitHub profile URL");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "That isn't a valid GitHub username."
+    );
 
     submit("https://github.com/OctoCat");
     expect(push).toHaveBeenCalledExactlyOnceWith("/u/octocat");
@@ -71,7 +73,9 @@ describe("landing developer lookup", () => {
       submit(value);
       expect(fetch).not.toHaveBeenCalled();
       expect(push).not.toHaveBeenCalled();
-      expect(screen.getByRole("alert")).toHaveTextContent("GitHub profile URL");
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "That isn't a valid GitHub username."
+      );
     }
   );
 });

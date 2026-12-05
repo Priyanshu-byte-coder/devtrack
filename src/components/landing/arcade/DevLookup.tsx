@@ -19,7 +19,7 @@ export default function DevLookup({ className = "" }: { className?: string }) {
     event.preventDefault();
     const login = parseGitHubLookup(value);
     if (!login) {
-      setError("Enter a GitHub username, @handle, or GitHub profile URL.");
+      setError("That isn't a valid GitHub username.");
       return;
     }
     setError(null);
@@ -47,7 +47,7 @@ export default function DevLookup({ className = "" }: { className?: string }) {
             name="login"
             value={value}
             onChange={(e) => setValue(e.target.value)}
-            placeholder="username or GitHub profile URL"
+            placeholder="github-username"
             autoComplete="off"
             autoCapitalize="none"
             spellCheck={false}
@@ -66,7 +66,7 @@ export default function DevLookup({ className = "" }: { className?: string }) {
         className={`mt-2 text-xs ${error ? "text-[var(--destructive)]" : "text-[var(--muted-foreground)]"}`}
       >
         {error ??
-          "Username, @handle, or GitHub profile URL. No sign-up needed."}
+          "No sign-up needed: see anyone's streak, stats and where they'd rank."}
       </p>
     </form>
   );

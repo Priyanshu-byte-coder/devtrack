@@ -31,7 +31,7 @@ const ERRORS: Record<string, string> = {
     "No public GitHub user by that name (or their profile is private).",
   busy: "GitHub is busy for a moment. Try again in a minute.",
   "slow-down": "Easy, speedrunner. Try again in a minute.",
-  invalid: "Enter a GitHub username, @handle, or GitHub profile URL.",
+  invalid: "That isn't a valid GitHub username.",
 };
 
 const fmt = new Intl.NumberFormat("en-US");
@@ -144,7 +144,7 @@ export default function HeroStage({
                 name="login"
                 value={value}
                 onChange={(e) => setValue(e.target.value)}
-                placeholder="username or GitHub profile URL"
+                placeholder="any-github-username"
                 autoComplete="off"
                 autoCapitalize="none"
                 spellCheck={false}
@@ -171,7 +171,7 @@ export default function HeroStage({
           >
             {state.kind === "error"
               ? state.message
-              : "Try a username, @handle, or GitHub profile URL. No sign-up."}
+              : "Try yours, a friend's, or torvalds. No sign-up."}
           </p>
         </form>
       </div>
