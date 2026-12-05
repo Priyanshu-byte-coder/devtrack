@@ -62,11 +62,21 @@ describe("repoAnalyticsUtils", () => {
       expect(formatRelativeDate(twoDaysAgo.toISOString())).toBe("2 days ago");
     });
 
-    it("should handle future dates", () => {
+    it("should return 'in X days' for a future date less than 30 days out", () => {
       const futureDate = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
-      const formatted = formatRelativeDate(futureDate.toISOString());
-      expect(typeof formatted).toBe("string");
-      expect(formatted.length).toBeGreaterThan(0);
+      expect(formatRelativeDate(futureDate.toISOString())).toBe("in 5 days");
+    });
+
+    it("should return 'Tomorrow' for a date 1 day in the future", () => {
+      const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000 + 1000);
+      expect(formatRelativeDate(tomorrow.toISOString())).toBe("Tomorrow");
+    });
+
+    it("should return absolute formatted date for dates more than 30 days in the future", () => {
+      const farFuture = new Date(Date.now() + 40 * 24 * 60 * 60 * 1000);
+      const formatted = formatRelativeDate(farFuture.toISOString());
+      expect(formatted).not.toContain("in ");
+      expect(formatted).not.toContain("days ago");
     });
   });
 
