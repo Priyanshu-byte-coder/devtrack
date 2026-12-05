@@ -44,6 +44,51 @@ describe("groqChatCompletion", () => {
     expect(modelOf(fetchMock.mock.calls[2])).toBe(fallback);
   });
 
+  it("skips a model the project has blocked and uses the next one", async () => {
+    const blocked = new Response(
+      JSON.stringify({
+        error: {
+          message:
+            "The model `llama-3.3-70b-versatile` is blocked at the project level.",
+          type: "permissions_error",
+          code: "model_permission_blocked_project",
+        },
+      }),
+      { status: 403 }
+    );
+    fetchMock.mockResolvedValueOnce(blocked).mockResolvedValue(ok());
+    const { groqChatCompletion } = await import("@/lib/groq");
+
+    const res = await groqChatCompletion({
+      messages: [{ role: "user", content: "x" }],
+    });
+    expect(res.ok).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(modelOf(fetchMock.mock.calls[1])).not.toBe(
+      modelOf(fetchMock.mock.calls[0])
+    );
+  });
+
+  it("does not treat other 403s as a blocked model", async () => {
+    fetchMock.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          error: {
+            message: "Access denied. Please check your network settings.",
+          },
+        }),
+        { status: 403 }
+      )
+    );
+    const { groqChatCompletion } = await import("@/lib/groq");
+
+    const res = await groqChatCompletion({
+      messages: [{ role: "user", content: "x" }],
+    });
+    expect(res.status).toBe(403);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("does not retry other failures", async () => {
     fetchMock.mockResolvedValue(new Response("bad key", { status: 401 }));
     const { groqChatCompletion } = await import("@/lib/groq");
