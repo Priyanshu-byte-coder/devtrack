@@ -111,6 +111,62 @@ describe("computePersonalityDimensions", () => {
     expect(dims.commitPattern).toBe("Marathoner");
   });
 
+  it("counts days missing from sparse commitsByDay as zero-commit days", () => {
+    // The contributions API only returns days with commits. One commit on
+    // each of 5 days spread over a 90-day window is bursty, not steady.
+    const metrics = makeMetrics({
+      commitsByDay: [
+        { date: "2026-09-01", count: 1 },
+        { date: "2026-09-20", count: 1 },
+        { date: "2026-10-10", count: 1 },
+        { date: "2026-11-01", count: 1 },
+        { date: "2026-11-28", count: 1 },
+      ],
+      windowDays: 90,
+    });
+    const dims = computePersonalityDimensions(metrics);
+    expect(dims.commitPattern).toBe("Sprinter");
+  });
+
+  it("gives the same result as passing the zero days explicitly", () => {
+    const sparse = [
+      { date: "2026-01-01", count: 3 },
+      { date: "2026-01-05", count: 1 },
+      { date: "2026-01-09", count: 2 },
+    ];
+    const dense = Array.from({ length: 10 }, (_, i) => {
+      const date = `2026-01-${String(i + 1).padStart(2, "0")}`;
+      return { date, count: sparse.find((d) => d.date === date)?.count ?? 0 };
+    });
+    const fromSparse = computePersonalityDimensions(
+      makeMetrics({ commitsByDay: sparse, windowDays: 10 })
+    );
+    const fromDense = computePersonalityDimensions(makeMetrics({ commitsByDay: dense }));
+    expect(fromSparse.commitPattern).toBe("Sprinter");
+    expect(fromSparse.commitPattern).toBe(fromDense.commitPattern);
+  });
+
+  it("still classifies Marathoner when commits land on every day of the window", () => {
+    const commitsByDay = Array.from({ length: 90 }, (_, i) => ({
+      date: `day-${i}`,
+      count: 3,
+    }));
+    const dims = computePersonalityDimensions(makeMetrics({ commitsByDay, windowDays: 90 }));
+    expect(dims.commitPattern).toBe("Marathoner");
+  });
+
+  it("ignores a windowDays smaller than the number of entries", () => {
+    const metrics = makeMetrics({
+      commitsByDay: [
+        { date: "2026-01-01", count: 5 },
+        { date: "2026-01-02", count: 5 },
+        { date: "2026-01-03", count: 5 },
+      ],
+      windowDays: 1,
+    });
+    expect(computePersonalityDimensions(metrics).commitPattern).toBe("Marathoner");
+  });
+
   it('classifies as Open Source Hero when repoCount >= 8', () => {
     const dims = computePersonalityDimensions(makeMetrics({ repoCount: 10 }));
     expect(dims.collaborationStyle).toBe("Open Source Hero");
@@ -135,6 +191,18 @@ describe("computePersonalityDimensions", () => {
     const dims = computePersonalityDimensions(makeMetrics());
     expect(dims.perfectionismScore).toBeGreaterThanOrEqual(0);
     expect(dims.perfectionismScore).toBeLessThanOrEqual(100);
+  });
+
+  it("scores consistency by active-day rate, independent of commit volume", () => {
+    const oneCommitPerActiveDay = computePersonalityDimensions(
+      makeMetrics({ avgMergeTimeDays: 0, activeDays: 73, totalCommits: 73 })
+    );
+    const tenCommitsPerActiveDay = computePersonalityDimensions(
+      makeMetrics({ avgMergeTimeDays: 0, activeDays: 73, totalCommits: 730 })
+    );
+
+    expect(oneCommitPerActiveDay.perfectionismScore).toBe(8);
+    expect(tenCommitsPerActiveDay.perfectionismScore).toBe(8);
   });
 
   it("clamps perfectionismScore to 100 even with large avgMergeTimeDays", () => {

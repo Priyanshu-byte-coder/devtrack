@@ -1,4 +1,5 @@
 import { fetchCommitStreakDates as fetchActiveDates } from "@/lib/streak-data";
+import { STREAK_LOOKBACK_DAYS } from "@/lib/streak-config";
 import { githubRateLimitResponse } from "@/lib/github-rate-limit";
 import { githubRequest } from "@/lib/github-request";
 import { getServerSession } from "@/lib/server-session";
@@ -19,8 +20,6 @@ import { resolveStreakTimeZone } from "@/lib/streak-timezone";
 import { dispatchToAllWebhooks } from "@/lib/webhooks";
 
 export const dynamic = "force-dynamic";
-
-const STREAK_LOOKBACK_DAYS = 365;
 
 async function checkAndRecordMilestone(
   userId: string,
