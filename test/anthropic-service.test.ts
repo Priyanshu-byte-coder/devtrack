@@ -9,6 +9,7 @@
  *                      resistance, long topRepo values forwarded verbatim
  * Malformed response — non-text block → null, empty text → null
  * Retry logic        — 529 retries and succeeds on second attempt,
+ *                      connection errors retry, own timeout does not,
  *                      non-retryable 401 bails immediately,
  *                      all retries exhausted → null
  *
@@ -43,7 +44,14 @@ const VALID_METRICS = {
 
 const messagesCreate = vi.fn();
 
-vi.mock("@anthropic-ai/sdk", () => {
+vi.mock("@anthropic-ai/sdk", async () => {
+  // Real connection/abort error classes, so tests throw exactly what the SDK
+  // throws when a request gets no response or is aborted.
+  const actual =
+    await vi.importActual<typeof import("@anthropic-ai/sdk")>(
+      "@anthropic-ai/sdk"
+    );
+
   // The production code uses `Anthropic.APIError` as a static property on
   // the default export.  Since isRetryable() now duck-types on .status rather
   // than using instanceof, this property doesn't actually need to be a real
@@ -63,10 +71,20 @@ vi.mock("@anthropic-ai/sdk", () => {
   // so vi.fn() wrapping one throws "is not a constructor".
   const MockAnthropic = vi.fn(function MockAnthropicClient() {
     return { messages: { create: messagesCreate } };
-  }) as unknown as (new () => object) & { APIError: typeof FakeAPIError };
+  }) as unknown as (new () => object) & {
+    APIError: typeof FakeAPIError;
+    APIConnectionError: typeof actual.APIConnectionError;
+  };
   MockAnthropic.APIError = FakeAPIError;
+  MockAnthropic.APIConnectionError = actual.APIConnectionError;
 
-  return { default: MockAnthropic, APIError: FakeAPIError };
+  return {
+    default: MockAnthropic,
+    APIError: FakeAPIError,
+    APIConnectionError: actual.APIConnectionError,
+    APIConnectionTimeoutError: actual.APIConnectionTimeoutError,
+    APIUserAbortError: actual.APIUserAbortError,
+  };
 });
 
 // server-only guard: stub so non-Next.js test env doesn't throw
@@ -290,6 +308,58 @@ describe("generateWeeklySummary — src/lib/anthropic.ts", () => {
 
     expect(result).toBe("Back online.");
     expect(messagesCreate).toHaveBeenCalledTimes(2);
+  });
+
+  it("retries when the request gets no response (APIConnectionError)", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test-key");
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { APIConnectionError } = await import("@anthropic-ai/sdk");
+
+    messagesCreate
+      .mockRejectedValueOnce(
+        new APIConnectionError({ cause: new Error("ECONNRESET") })
+      )
+      .mockResolvedValueOnce({
+        content: [{ type: "text", text: "Reconnected." }],
+      });
+
+    const { generateWeeklySummary } = await import("@/lib/anthropic");
+    const result = await generateWeeklySummary(VALID_METRICS);
+
+    expect(result).toBe("Reconnected.");
+    expect(messagesCreate).toHaveBeenCalledTimes(2);
+  });
+
+  it("retries an SDK connection timeout (APIConnectionTimeoutError)", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test-key");
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { APIConnectionTimeoutError } = await import("@anthropic-ai/sdk");
+
+    messagesCreate
+      .mockRejectedValueOnce(new APIConnectionTimeoutError())
+      .mockResolvedValueOnce({
+        content: [{ type: "text", text: "Second try." }],
+      });
+
+    const { generateWeeklySummary } = await import("@/lib/anthropic");
+    const result = await generateWeeklySummary(VALID_METRICS);
+
+    expect(result).toBe("Second try.");
+    expect(messagesCreate).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not retry after its own 30 s timeout aborts the request", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test-key");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { APIUserAbortError } = await import("@anthropic-ai/sdk");
+
+    messagesCreate.mockRejectedValue(new APIUserAbortError());
+
+    const { generateWeeklySummary } = await import("@/lib/anthropic");
+    const result = await generateWeeklySummary(VALID_METRICS);
+
+    expect(result).toBeNull();
+    expect(messagesCreate).toHaveBeenCalledTimes(1);
   });
 
   it("does not retry on 401 (auth error) — bails immediately", async () => {

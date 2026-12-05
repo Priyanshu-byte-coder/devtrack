@@ -11,7 +11,8 @@
  * - Retry with exponential back-off: transient errors (network failure,
  *   server overload) are retried up to MAX_RETRIES times.
  * - Timeout: each attempt is aborted after TIMEOUT_MS to prevent serverless
- *   function hangs.
+ *   function hangs. A timed-out attempt is not retried, so one request stays
+ *   within a single TIMEOUT_MS plus the faster failures before it.
  *
  * Usage
  *   const summary = await generateWeeklySummary(metrics);
@@ -95,21 +96,23 @@ function buildUserMessage(metrics: WeeklyMetrics): string {
 // ── Retry helper ─────────────────────────────────────────────────────────────
 
 function isRetryable(err: unknown): boolean {
-  if (err instanceof Error) {
-    // Duck-type the Anthropic APIError shape: any error with a numeric `status`
-    // property is a structured API response.  Check retryable status codes
-    // without depending on class identity (which is unreliable when the SDK is
-    // mocked in tests with vi.resetModules()).
-    //   529 = Anthropic overloaded
-    //   503 = service unavailable
-    const status = (err as unknown as { status?: unknown }).status;
-    if (typeof status === "number") {
-      return status === 529 || status === 503;
-    }
-    // Network-level abort (ECONNRESET, timeout signal, etc.)
-    return err.name === "AbortError";
+  if (!(err instanceof Error)) return false;
+
+  // Duck-type the Anthropic APIError shape: any error with a numeric `status`
+  // property is a structured API response.  Check retryable status codes
+  // without depending on class identity.
+  //   529 = Anthropic overloaded
+  //   503 = service unavailable
+  const status = (err as unknown as { status?: unknown }).status;
+  if (typeof status === "number") {
+    return status === 529 || status === 503;
   }
-  return false;
+
+  // The request never got a response (DNS failure, ECONNRESET, socket
+  // closed). The SDK wraps these in APIConnectionError, which has no
+  // `status` and keeps the default `name` of "Error", so it has to be
+  // recognised by class.
+  return err instanceof Anthropic.APIConnectionError;
 }
 
 async function sleep(ms: number): Promise<void> {
@@ -133,7 +136,9 @@ export async function generateWeeklySummary(
 ): Promise<string | null> {
   const client = getClient();
   if (!client) {
-    console.warn("[anthropic] ANTHROPIC_API_KEY is not set — skipping AI generation");
+    console.warn(
+      "[anthropic] ANTHROPIC_API_KEY is not set — skipping AI generation"
+    );
     return null;
   }
 
@@ -163,7 +168,10 @@ export async function generateWeeklySummary(
 
       const block = response.content[0];
       if (block?.type !== "text" || !block.text.trim()) {
-        console.warn("[anthropic] Unexpected response shape:", response.content);
+        console.warn(
+          "[anthropic] Unexpected response shape:",
+          response.content
+        );
         return null;
       }
 
