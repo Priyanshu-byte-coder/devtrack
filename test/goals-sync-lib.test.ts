@@ -273,28 +273,31 @@ describe("syncGoalsForUser — src/lib/goals-sync.ts", () => {
       );
     });
 
-    it("calculates monthly periodStart as 1st of current UTC month", async () => {
-      // 2026-05-20 -> 1st of May 2026
-      const goal: GoalRecord = {
-        id: "goal-monthly",
-        unit: "commits",
-        repo: null,
-        period_start: null,
-        recurrence: "monthly",
-        created_at: "2026-01-01T00:00:00.000Z",
-      };
+    it.each([null, "2026-05-01T00:00:00+00:00"])(
+      "syncs monthly goals from the first of the UTC month with stored boundary %s",
+      async (periodStart) => {
+        const goal: GoalRecord = {
+          id: "goal-monthly",
+          unit: "commits",
+          repo: null,
+          period_start: periodStart,
+          recurrence: "monthly",
+          created_at: "2026-01-01T00:00:00.000Z",
+        };
 
-      createMockSupabaseChain({ goals: [goal] });
-      mocks.githubRequest.mockResolvedValueOnce(mockGitHubSearchResponse(25));
+        const { updatePayloads } = createMockSupabaseChain({ goals: [goal] });
+        mocks.githubRequest.mockResolvedValueOnce(mockGitHubSearchResponse(25));
 
-      await syncGoalsForUser(userId, login, token);
+        const result = await syncGoalsForUser(userId, login, token);
 
-      const [url] = mocks.githubRequest.mock.calls[0];
-      const decoded = decodeURIComponent(url);
-      expect(decoded).toContain(
-        "author-date:2026-05-01T00:00:00.000Z..2026-05-20T12:00:00.000Z"
-      );
-    });
+        expect(result).toEqual({ updated: 1 });
+        expect(updatePayloads[0].payload.current).toBe(25);
+        const [url] = mocks.githubRequest.mock.calls[0];
+        expect(decodeURIComponent(url)).toContain(
+          "author-date:2026-05-01T00:00:00.000Z..2026-05-20T12:00:00.000Z"
+        );
+      }
+    );
 
     it("uses period_start if recurrence is neither weekly nor monthly", async () => {
       const goal: GoalRecord = {
@@ -347,7 +350,7 @@ describe("syncGoalsForUser — src/lib/goals-sync.ts", () => {
         id: "goal-stale-rollover",
         unit: "commits",
         repo: null,
-        period_start: "2026-05-11T00:00:00.000Z",
+        period_start: "2026-05-11T00:00:00+00:00",
         recurrence: "weekly",
         created_at: "2026-05-01T00:00:00.000Z",
       };
@@ -356,7 +359,7 @@ describe("syncGoalsForUser — src/lib/goals-sync.ts", () => {
         id: "goal-current-period",
         unit: "commits",
         repo: null,
-        period_start: "2026-05-18T00:00:00.000Z",
+        period_start: "2026-05-18T00:00:00+00:00",
         recurrence: "weekly",
         created_at: "2026-05-01T00:00:00.000Z",
       };
