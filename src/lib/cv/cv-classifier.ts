@@ -33,6 +33,7 @@ const DOMAIN_TECH_MAP: Record<EngineeringDomain, string[]> = {
     "React",
     "Vue",
     "Angular",
+    "JavaScript",
     "TypeScript",
     "CSS",
     "Tailwind",
@@ -230,6 +231,9 @@ const FRAMEWORK_NAMES = new Set([
   "Xamarin",
   "Helm",
   "Pulumi",
+  "Pandas",
+  "NumPy",
+  "OpenCV",
 ]);
 
 const TOOL_NAMES = new Set([
@@ -258,9 +262,33 @@ const TOOL_NAMES = new Set([
 /*  Helpers                                                            */
 /* ------------------------------------------------------------------ */
 
-/** Case-insensitive check whether `text` contains `keyword`. */
+const keywordRegexCache = new Map<string, RegExp>();
+
+/**
+ * Compile and cache a token-boundary regex for a technology or domain keyword.
+ * Prevents short tokens ("C", "R", "Go", "Java", "ui", "app") from matching
+ * as substrings inside unrelated words (e.g. "refactor", "JavaScript", "MongoDB")
+ * or inside compound language names ("C++", "C#", "Objective-C").
+ */
+function getKeywordRegex(keyword: string): RegExp {
+  const key = keyword.toLowerCase();
+  let cached = keywordRegexCache.get(key);
+  if (!cached) {
+    const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const boundaryChars = key.length === 1 ? "a-z0-9_+#-" : "a-z0-9_+#";
+    cached = new RegExp(
+      `(?<![${boundaryChars}])${escaped}(?![${boundaryChars}])`,
+      "i"
+    );
+    keywordRegexCache.set(key, cached);
+  }
+  return cached;
+}
+
+/** Case-insensitive, token-boundary check whether `text` contains `keyword`. */
 function containsKeyword(text: string, keyword: string): boolean {
-  return text.toLowerCase().includes(keyword.toLowerCase());
+  if (!keyword) return false;
+  return getKeywordRegex(keyword).test(text);
 }
 
 /** Deduplicate tech items by name, summing occurrences and keeping the
@@ -599,22 +627,21 @@ export function scoreContributions(
 /*  analyzeRepository                                                  */
 /* ------------------------------------------------------------------ */
 
-/** Default-branch commit counts above which a repository is medium / high. */
+/** Commit-count bands for repositories whose commits carry no line stats. */
 const MEDIUM_COMPLEXITY_COMMITS = 40;
 const HIGH_COMPLEXITY_COMMITS = 150;
 
 /**
  * Produce a per-repository analysis summary.
  *
- * Complexity is heuristically classified based on the lines changed in
- * merged PRs, the number of merged PRs and the default-branch commit count:
+ * Complexity is heuristically classified based on lines changed, merged PRs
+ * and default-branch commits:
  * - **high**: > 5000 lines changed OR > 10 merged PRs OR > 150 commits
  * - **medium**: > 1000 lines changed OR > 3 merged PRs OR > 40 commits
  * - **low**: everything else
  *
- * Commits carry no line stats (see `mapCommit` in cv-github-fetcher), so a
- * repository pushed to directly reports 0 lines changed. The commit count
- * keeps such a repository from always being rated "low".
+ * Commits are fetched without line stats (their additions/deletions are 0),
+ * so for repositories without merged PRs the commit count is the size signal.
  *
  * @param repo - Single repository data
  * @returns Repository analysis with detected domains and relevance scores
@@ -636,10 +663,10 @@ export function analyzeRepository(repo: RepositoryData): RepositoryAnalysis {
   }
 
   const totalLines = totalAdditions + totalDeletions;
-  const commitCount = repo.commitCount ?? repo.commits.length;
 
   // Determine complexity
   let complexity: "low" | "medium" | "high";
+  const commitCount = repo.commitCount ?? repo.commits.length;
   if (
     totalLines > 5000 ||
     prsMerged > 10 ||
