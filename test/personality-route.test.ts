@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => {
   class InsightMetricsUnavailableError extends Error {
@@ -53,7 +53,7 @@ const request = () =>
 describe("GET /api/personality — metric loading", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    delete process.env.GROQ_API_KEY;
+    vi.stubEnv("GROQ_API_KEY", undefined);
     counter += 1;
     mocks.getServerSession.mockResolvedValue({
       githubId: "1",
@@ -63,6 +63,8 @@ describe("GET /api/personality — metric loading", () => {
     mocks.resolveAppUser.mockResolvedValue({ id: `user-${counter}` });
     mocks.upsert.mockResolvedValue({ error: null });
   });
+
+  afterEach(() => vi.unstubAllEnvs());
 
   it("loads metrics in-process and never fetches its own API routes", async () => {
     mocks.metrics.mockResolvedValue([
@@ -84,6 +86,51 @@ describe("GET /api/personality — metric loading", () => {
     expect(mocks.metrics).toHaveBeenCalledTimes(1);
     expect(mocks.fetch).not.toHaveBeenCalled();
     expect(mocks.upsert).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { strengths: ["Steady output"], source: "ai" },
+    { strengths: [{ title: "Steady output" }], source: "fallback" },
+    { strengths: ["  "], source: "fallback" },
+    { strengths: [], source: "fallback" },
+  ])("uses $source for strengths $strengths", async ({ strengths, source }) => {
+    vi.stubEnv("GROQ_API_KEY", "test-key");
+    mocks.metrics.mockResolvedValue([
+      { data: { "2026-01-01": 3 } },
+      { merged: 4 },
+      { current: 1, longest: 1, totalActiveDays: 1 },
+      { repos: [{ name: "devtrack", commits: 3 }] },
+    ]);
+    mocks.fetch.mockResolvedValue(
+      Response.json({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                archetype: "The Builder",
+                tagline: "Steady and focused",
+                description: "You work steadily.",
+                strengths,
+                funFact: "You merged four PRs.",
+              }),
+            },
+          },
+        ],
+      })
+    );
+
+    const { GET } = await import("@/app/api/personality/route");
+    const response = await GET(request());
+    const { data } = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.source).toBe(source);
+    if (source === "ai") expect(data.strengths).toEqual(strengths);
+    else expect(data.strengths).toHaveLength(3);
+    expect(mocks.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({ content: expect.objectContaining({ source }) }),
+      expect.anything()
+    );
   });
 
   it("returns 503 and caches nothing when metrics are unavailable", async () => {

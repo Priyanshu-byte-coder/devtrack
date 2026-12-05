@@ -69,7 +69,12 @@ interface ReposApiResponse {
   repos?: RepoSummary[];
 }
 
-function parseGroqReport(raw: string): Partial<PersonalityReport> | null {
+function parseGroqReport(
+  raw: string
+): Pick<
+  PersonalityReport,
+  "archetype" | "tagline" | "description" | "strengths" | "funFact"
+> | null {
   try {
     // Groq is asked to return raw JSON, but strip code fences defensively
     // in case the model wraps its answer anyway.
@@ -81,6 +86,11 @@ function parseGroqReport(raw: string): Partial<PersonalityReport> | null {
       typeof parsed.tagline !== "string" ||
       typeof parsed.description !== "string" ||
       !Array.isArray(parsed.strengths) ||
+      parsed.strengths.length === 0 ||
+      !parsed.strengths.every(
+        (strength: unknown) =>
+          typeof strength === "string" && strength.trim().length > 0
+      ) ||
       typeof parsed.funFact !== "string"
     ) {
       return null;
@@ -90,7 +100,7 @@ function parseGroqReport(raw: string): Partial<PersonalityReport> | null {
       archetype: parsed.archetype,
       tagline: parsed.tagline,
       description: parsed.description,
-      strengths: parsed.strengths.slice(0, 4).map((s: unknown) => String(s)),
+      strengths: parsed.strengths.slice(0, 4),
       funFact: parsed.funFact,
     };
   } catch {
@@ -274,7 +284,7 @@ export async function GET(request: Request) {
             ...dimensions,
             ...parsed,
             source: "ai",
-          } as PersonalityReport;
+          };
         }
       } else {
         console.error("Groq API error", groqRes.status, await groqRes.text());
