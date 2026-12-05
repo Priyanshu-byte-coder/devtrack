@@ -3,6 +3,7 @@ import { githubRequest } from "@/lib/github-request";
 import { NextResponse } from "next/server";
 import { getServerSession, type ServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
+import { resolveAppUser } from "@/lib/resolve-user";
 import { supabaseAdmin } from "@/lib/supabase";
 import type {
   ContributionClassification,
@@ -90,7 +91,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const userId = session.githubId;
+    const githubId = session.githubId;
 
     /* ── 2. Parse request body ───────────────────────────────── */
     const body = (await request.json().catch(() => ({}))) as CVGenerateRequest;
@@ -105,13 +106,16 @@ export async function POST(request: Request) {
     }
 
     /* ── 3. Load cached analysis ─────────────────────────────── */
-    const { data: analysisRow } = await supabaseAdmin
-      .from("cv_analyses")
-      .select("analysis_data")
-      .eq("user_id", userId)
-      .order("generated_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+    const appUser = await resolveAppUser(githubId, session.githubLogin);
+    const { data: analysisRow } = appUser
+      ? await supabaseAdmin
+          .from("cv_analyses")
+          .select("analysis_data")
+          .eq("user_id", appUser.id)
+          .order("generated_at", { ascending: false })
+          .limit(1)
+          .maybeSingle()
+      : { data: null };
 
     // If the analysis could not be cached (the cache write is non-fatal),
     // fall back to the copy the client already holds.
@@ -131,33 +135,36 @@ export async function POST(request: Request) {
     }
 
     /* ── 4. Check for cached generation for this role ────────── */
-    const { data: cachedContent } = await supabaseAdmin
-      .from("cv_generated_content")
-      .select("content")
-      .eq("user_id", userId)
-      .eq("role", role)
-      .gte("expires_at", new Date().toISOString())
-      .limit(1)
-      .maybeSingle();
+    if (appUser && !regenerate) {
+      const { data: cachedContent } = await supabaseAdmin
+        .from("cv_generated_content")
+        .select("content")
+        .eq("user_id", appUser.id)
+        .eq("role", role)
+        .gte("expires_at", new Date().toISOString())
+        .limit(1)
+        .maybeSingle();
 
-    if (cachedContent && !regenerate) {
-      const cached = cachedContent.content as unknown as ResumeContent;
-      const response: CVGenerateResponse = {
-        content: cached.profile
-          ? cached
-          : { ...cached, profile: await fetchResumeProfile(session) },
-        cached: true,
-      };
-      return NextResponse.json(response);
+      const cached = cachedContent?.content as unknown as ResumeContent | null;
+      // Older rows may contain fallback content without provenance.
+      if (cached?.source === "ai") {
+        const response: CVGenerateResponse = {
+          content: cached.profile
+            ? cached
+            : { ...cached, profile: await fetchResumeProfile(session) },
+          cached: true,
+        };
+        return NextResponse.json(response);
+      }
     }
 
     /* ── 5. Rate limiting (only real generations count) ─────── */
     const currentTime = Date.now();
 
-    let existing = generateRateLimit.get(userId);
+    let existing = generateRateLimit.get(githubId);
     if (!existing || currentTime > existing.resetTime) {
       existing = { count: 0, resetTime: currentTime + WINDOW_MS };
-      generateRateLimit.set(userId, existing);
+      generateRateLimit.set(githubId, existing);
     }
 
     if (existing.count >= MAX_REQUESTS) {
@@ -187,19 +194,22 @@ export async function POST(request: Request) {
     const content: ResumeContent = { ...generated, profile };
 
     /* ── 7. Cache in Supabase ────────────────────────────────── */
-    const now = new Date();
-    const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-
-    await supabaseAdmin.from("cv_generated_content").upsert(
-      {
-        user_id: userId,
-        role,
-        content: toDatabaseJson(content),
-        generated_at: now.toISOString(),
-        expires_at: expiresAt.toISOString(),
-      },
-      { onConflict: "user_id,role" }
-    );
+    if (appUser && content.source === "ai") {
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+      const { error } = await supabaseAdmin.from("cv_generated_content").upsert(
+        {
+          user_id: appUser.id,
+          role,
+          content: toDatabaseJson(content),
+          generated_at: now.toISOString(),
+          expires_at: expiresAt.toISOString(),
+        },
+        { onConflict: "user_id,role" }
+      );
+      if (error)
+        console.warn("CV generate: cache upsert failed:", error.message);
+    }
 
     /* ── 8. Respond ──────────────────────────────────────────── */
     const response: CVGenerateResponse = { content, cached: false };

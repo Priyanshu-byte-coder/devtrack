@@ -163,6 +163,8 @@ export interface ResumeProfile {
 
 export interface ResumeContent {
   role: TargetRole;
+  /** Any section that uses a template marks the draft as fallback. Legacy content may omit this. */
+  source?: "ai" | "fallback";
   profile?: ResumeProfile;
   professionalSummary: string;
   bulletPoints: ResumeBulletPoint[];
