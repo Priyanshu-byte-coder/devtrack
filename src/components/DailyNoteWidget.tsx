@@ -1,19 +1,28 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { toLocalDateString } from "@/lib/local-date";
+
+const MAX_NOTE_LENGTH = 280;
+const AUTOSAVE_DELAY_MS = 500;
 
 export default function DailyNoteWidget() {
   const [loading, setLoading] = useState(false);
   const [note, setNote] = useState("");
   const [yesterdayNote, setYesterdayNote] = useState("");
   const [showYesterday, setShowYesterday] = useState(false);
+  // Only user edits should trigger a save. Loading a note must not write it
+  // straight back, and clearing the box must actually clear the stored note.
+  const dirtyRef = useRef(false);
 
   useEffect(() => {
     const fetchNotes = async () => {
       try {
         setLoading(true);
 
-        const response = await fetch("/api/daily-note");
+        const date = toLocalDateString();
+        const response = await fetch(`/api/daily-note?date=${date}`);
+        if (!response.ok) throw new Error("Failed to fetch notes");
 
         const data = await response.json();
         setNote(data.todayNote || "");
@@ -27,35 +36,55 @@ export default function DailyNoteWidget() {
     fetchNotes();
   }, []);
 
-  // auto save with debounce
-  // Wrapped in useCallback so the function reference is stable across renders.
-  // Without this, the auto-save useEffect would capture a stale closure of
-  // debounceFunction on any re-render that isn't caused by `note` changing,
-  // silently saving the wrong value or skipping the save entirely.
-  const debounceFunction = useCallback(async () => {
-    if (!note.trim()) return;
+  const saveNote = useCallback(async (value: string) => {
+    const date = toLocalDateString();
+    const clearing = value.trim().length === 0;
 
     try {
-      await fetch("/api/daily-note", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          note,
-        }),
-      });
+      const response = await fetch(
+        clearing ? `/api/daily-note?date=${date}` : "/api/daily-note",
+        clearing
+          ? { method: "DELETE" }
+          : {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                note: value,
+                date,
+              }),
+            }
+      );
+      if (!response.ok) throw new Error("Failed to save note");
+      return true;
     } catch (error) {
       console.error("Failed to save note");
+      return false;
     }
-  }, [note]);
+  }, []);
 
+  const flushNote = useCallback(async () => {
+    if (!dirtyRef.current) return;
+    dirtyRef.current = false;
+    const saved = await saveNote(note);
+    // Keep the edit marked dirty when the request failed so the next blur or
+    // edit retries instead of silently dropping the user's text.
+    if (!saved) dirtyRef.current = true;
+  }, [note, saveNote]);
+
+  // Auto save with debounce. Wrapped in useCallback so the function reference
+  // is stable across renders; the cleanup also prevents a stale value from
+  // being saved after the user keeps typing.
   useEffect(() => {
+    if (!dirtyRef.current) return;
+
     const timeout = setTimeout(() => {
-      debounceFunction();
-    }, 500);
+      void flushNote();
+    }, AUTOSAVE_DELAY_MS);
+
     return () => clearTimeout(timeout);
-  }, [note, debounceFunction]);
+  }, [note, flushNote]);
 
   if (loading) {
     return (
@@ -84,11 +113,14 @@ export default function DailyNoteWidget() {
         <textarea
           value={note}
           onChange={(e) => {
-            if (e.target.value.length <= 280) {
+            if (e.target.value.length <= MAX_NOTE_LENGTH) {
+              dirtyRef.current = true;
               setNote(e.target.value);
             }
           }}
-          onBlur={debounceFunction}
+          onBlur={() => {
+            void flushNote();
+          }}
           placeholder="What will you code today?"
           aria-label="Today's coding plan"
           rows={3}
@@ -100,7 +132,7 @@ export default function DailyNoteWidget() {
             Auto-saves automatically
           </p>
           <p className="text-xs text-[var(--muted-foreground)]">
-            {note.length}/280
+            {note.length}/{MAX_NOTE_LENGTH}
           </p>
         </div>
 
