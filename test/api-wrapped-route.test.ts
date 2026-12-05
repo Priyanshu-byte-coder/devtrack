@@ -48,9 +48,7 @@ const summaryResponse = {
         contributionCalendar: {
           weeks: [
             {
-              contributionDays: [
-                { date: "2024-01-01", contributionCount: 2 },
-              ],
+              contributionDays: [{ date: "2024-01-01", contributionCount: 2 }],
             },
           ],
         },
@@ -61,9 +59,7 @@ const summaryResponse = {
               nameWithOwner: "alice/demo",
               isPrivate: false,
               languages: {
-                edges: [
-                  { size: 100, node: { name: "TypeScript" } },
-                ],
+                edges: [{ size: 100, node: { name: "TypeScript" } }],
               },
             },
           },
@@ -177,5 +173,35 @@ describe("/api/wrapped route", () => {
     expect(body).toHaveProperty("personality");
     expect(body).toHaveProperty("generatedAt");
     expect(mocks.githubRequest).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports the peak coding hour on the author's clock", async () => {
+    // Afternoon commits from a developer in California. In UTC these land at
+    // 22:xx and 23:xx, which used to make them a "Night Architect".
+    mocks.githubRequest.mockImplementation(async (url: string) => {
+      if (url.includes("/graphql")) {
+        return githubResponse(summaryResponse);
+      }
+
+      return githubResponse({
+        total_count: 3,
+        items: [
+          "2024-01-01T14:31:54.000-08:00",
+          "2024-01-01T15:05:12.000-08:00",
+          "2024-01-01T14:02:40.000-08:00",
+        ].map((date) => ({ commit: { author: { date } } })),
+      });
+    });
+
+    const response = await GET(createRequest());
+
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.peakCodingHour).toEqual({
+      hour: 14,
+      label: "2pm",
+      commits: 2,
+    });
+    expect(body.personality.id).not.toBe("night_architect");
   });
 });

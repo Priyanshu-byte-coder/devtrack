@@ -30,35 +30,87 @@ import type {
 /** Technologies mapped to each engineering domain. */
 const DOMAIN_TECH_MAP: Record<EngineeringDomain, string[]> = {
   Frontend: [
-    "React", "Vue", "Angular", "TypeScript", "CSS", "Tailwind",
-    "Next.js", "Svelte", "HTML", "SCSS", "Sass", "Webpack", "Vite",
+    "React",
+    "Vue",
+    "Angular",
+    "JavaScript",
+    "TypeScript",
+    "CSS",
+    "Tailwind",
+    "Next.js",
+    "Svelte",
+    "HTML",
+    "SCSS",
+    "Sass",
+    "Webpack",
+    "Vite",
   ],
   Backend: [
-    "Node.js", "Python", "Go", "Java", "Ruby", "Express", "FastAPI",
-    "Django", "Spring", "Rust", "C#", "ASP.NET", "NestJS", "Elixir",
+    "Node.js",
+    "Python",
+    "Go",
+    "Java",
+    "Ruby",
+    "Express",
+    "FastAPI",
+    "Django",
+    "Spring",
+    "Rust",
+    "C#",
+    "ASP.NET",
+    "NestJS",
+    "Elixir",
   ],
   AI_ML: [
-    "TensorFlow", "PyTorch", "scikit-learn", "Pandas", "NumPy",
-    "Jupyter", "Keras", "Hugging Face", "OpenCV", "ONNX", "MLflow",
+    "TensorFlow",
+    "PyTorch",
+    "scikit-learn",
+    "Pandas",
+    "NumPy",
+    "Jupyter",
+    "Keras",
+    "Hugging Face",
+    "OpenCV",
+    "ONNX",
+    "MLflow",
   ],
   DevOps: [
-    "Docker", "Kubernetes", "Terraform", "AWS", "GCP", "Azure",
-    "Jenkins", "Ansible", "Helm", "Pulumi", "GitHub Actions",
+    "Docker",
+    "Kubernetes",
+    "Terraform",
+    "AWS",
+    "GCP",
+    "Azure",
+    "Jenkins",
+    "Ansible",
+    "Helm",
+    "Pulumi",
+    "GitHub Actions",
   ],
   DataScience: [
-    "R", "Pandas", "NumPy", "Matplotlib", "Jupyter", "SQL",
-    "Tableau", "Seaborn", "Plotly", "dbt",
+    "R",
+    "Pandas",
+    "NumPy",
+    "Matplotlib",
+    "Jupyter",
+    "SQL",
+    "Tableau",
+    "Seaborn",
+    "Plotly",
+    "dbt",
   ],
-  Security: [
-    "OAuth", "JWT", "OpenSSL", "Vault", "SAST", "DAST",
-  ],
+  Security: ["OAuth", "JWT", "OpenSSL", "Vault", "SAST", "DAST"],
   Mobile: [
-    "Swift", "Kotlin", "React Native", "Flutter", "Dart",
-    "Objective-C", "Xamarin", "Ionic",
+    "Swift",
+    "Kotlin",
+    "React Native",
+    "Flutter",
+    "Dart",
+    "Objective-C",
+    "Xamarin",
+    "Ionic",
   ],
-  Systems: [
-    "C", "C++", "Rust", "Assembly", "LLVM",
-  ],
+  Systems: ["C", "C++", "Rust", "Assembly", "LLVM"],
   FullStack: [], // Synthetic — derived from Frontend + Backend scores
 };
 
@@ -66,62 +118,177 @@ const DOMAIN_TECH_MAP: Record<EngineeringDomain, string[]> = {
  *  commit messages, topics, or repo descriptions. */
 const DOMAIN_KEYWORD_MAP: Record<EngineeringDomain, string[]> = {
   Frontend: [
-    "component", "ui", "responsive", "frontend", "layout", "design",
-    "css", "tailwind", "react", "vue", "angular", "svelte", "markup",
+    "component",
+    "ui",
+    "responsive",
+    "frontend",
+    "layout",
+    "design",
+    "css",
+    "tailwind",
+    "react",
+    "vue",
+    "angular",
+    "svelte",
+    "markup",
   ],
   Backend: [
-    "api", "endpoint", "middleware", "authentication", "server",
-    "database", "rest", "graphql", "grpc", "microservice",
+    "api",
+    "endpoint",
+    "middleware",
+    "authentication",
+    "server",
+    "database",
+    "rest",
+    "graphql",
+    "grpc",
+    "microservice",
   ],
   AI_ML: [
-    "model", "training", "inference", "nlp", "recommendation",
-    "neural", "prediction", "deep learning", "machine learning",
-    "llm", "transformer", "fine-tune",
+    "model",
+    "training",
+    "inference",
+    "nlp",
+    "recommendation",
+    "neural",
+    "prediction",
+    "deep learning",
+    "machine learning",
+    "llm",
+    "transformer",
+    "fine-tune",
   ],
   DevOps: [
-    "deploy", "ci/cd", "pipeline", "infrastructure", "monitoring",
-    "docker", "kubernetes", "terraform", "helm", "iac",
+    "deploy",
+    "ci/cd",
+    "pipeline",
+    "infrastructure",
+    "monitoring",
+    "docker",
+    "kubernetes",
+    "terraform",
+    "helm",
+    "iac",
   ],
   DataScience: [
-    "analytics", "preprocessing", "visualization", "statistical",
-    "dataset", "data analysis", "etl", "dashboard",
+    "analytics",
+    "preprocessing",
+    "visualization",
+    "statistical",
+    "dataset",
+    "data analysis",
+    "etl",
+    "dashboard",
   ],
   Security: [
-    "oauth", "jwt", "encryption", "authentication", "vulnerability",
-    "cors", "csrf", "security", "xss", "penetration", "audit",
+    "oauth",
+    "jwt",
+    "encryption",
+    "authentication",
+    "vulnerability",
+    "cors",
+    "csrf",
+    "security",
+    "xss",
+    "penetration",
+    "audit",
   ],
   Mobile: [
-    "ios", "android", "mobile", "app", "swift", "kotlin", "flutter",
+    "ios",
+    "android",
+    "mobile",
+    "app",
+    "swift",
+    "kotlin",
+    "flutter",
     "react native",
   ],
-  Systems: [
-    "kernel", "driver", "embedded", "firmware", "low-level", "syscall",
-  ],
+  Systems: ["kernel", "driver", "embedded", "firmware", "low-level", "syscall"],
   FullStack: [],
 };
 
 /** Classify a technology name into language / framework / tool. */
 const FRAMEWORK_NAMES = new Set([
-  "React", "Vue", "Angular", "Svelte", "Next.js", "Express",
-  "FastAPI", "Django", "Spring", "NestJS", "Tailwind", "TensorFlow",
-  "PyTorch", "scikit-learn", "Keras", "Flutter", "React Native",
-  "ASP.NET", "Ionic", "Xamarin", "Helm", "Pulumi",
+  "React",
+  "Vue",
+  "Angular",
+  "Svelte",
+  "Next.js",
+  "Express",
+  "FastAPI",
+  "Django",
+  "Spring",
+  "NestJS",
+  "Tailwind",
+  "TensorFlow",
+  "PyTorch",
+  "scikit-learn",
+  "Keras",
+  "Flutter",
+  "React Native",
+  "ASP.NET",
+  "Ionic",
+  "Xamarin",
+  "Helm",
+  "Pulumi",
+  "Pandas",
+  "NumPy",
+  "OpenCV",
 ]);
 
 const TOOL_NAMES = new Set([
-  "Docker", "Kubernetes", "Terraform", "AWS", "GCP", "Azure",
-  "Jenkins", "Ansible", "GitHub Actions", "Webpack", "Vite",
-  "Jupyter", "Tableau", "MLflow", "dbt", "Vault", "OpenSSL",
-  "Plotly", "Seaborn",
+  "Docker",
+  "Kubernetes",
+  "Terraform",
+  "AWS",
+  "GCP",
+  "Azure",
+  "Jenkins",
+  "Ansible",
+  "GitHub Actions",
+  "Webpack",
+  "Vite",
+  "Jupyter",
+  "Tableau",
+  "MLflow",
+  "dbt",
+  "Vault",
+  "OpenSSL",
+  "Plotly",
+  "Seaborn",
 ]);
 
 /* ------------------------------------------------------------------ */
 /*  Helpers                                                            */
 /* ------------------------------------------------------------------ */
 
-/** Case-insensitive check whether `text` contains `keyword`. */
+const keywordRegexCache = new Map<string, RegExp>();
+
+/**
+ * Compile and cache a token-boundary regex for a technology or domain keyword.
+ * Prevents short tokens ("C", "R", "Go", "Java", "ui", "app") from matching
+ * as substrings inside unrelated words (e.g. "refactor", "JavaScript", "MongoDB")
+ * or inside compound language names ("C++", "C#", "Objective-C").
+ */
+function getKeywordRegex(keyword: string): RegExp {
+  const key = keyword.toLowerCase();
+  let cached = keywordRegexCache.get(key);
+  if (!cached) {
+    const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const boundaryChars = key.length === 1 ? "a-z0-9_+#-" : "a-z0-9_+#";
+    cached = new RegExp(
+      `(?<![${boundaryChars}])${escaped}(?![${boundaryChars}])`,
+      "i"
+    );
+    keywordRegexCache.set(key, cached);
+  }
+  return cached;
+}
+
+/** Case-insensitive, token-boundary check whether `text` contains `keyword`. */
 function containsKeyword(text: string, keyword: string): boolean {
-  return text.toLowerCase().includes(keyword.toLowerCase());
+  if (!keyword) return false;
+  return getKeywordRegex(keyword).test(text);
 }
 
 /** Deduplicate tech items by name, summing occurrences and keeping the
@@ -153,6 +320,35 @@ function categorizeTech(name: string): "languages" | "frameworks" | "tools" {
   if (TOOL_NAMES.has(name)) return "tools";
   return "languages";
 }
+
+/**
+ * Normalise a technology name or GitHub topic for comparison.
+ *
+ * GitHub topics are lowercase and punctuation-free (`nextjs`, `nodejs`,
+ * `github-actions`), while linguist and this module use canonical names
+ * (`Next.js`, `Node.js`, `GitHub Actions`). Stripping separators makes both
+ * sides comparable without matching partial words ("nextjs-tutorial" stays
+ * "nextjstutorial", not "nextjs").
+ */
+function normalizeTechName(value: string): string {
+  return value.toLowerCase().replace(/[.\-_\s]/g, "");
+}
+
+/**
+ * Topic spellings that do not normalise to the canonical technology name.
+ * Keys are already normalised with `normalizeTechName`. A Map is used so a
+ * repository topic named `constructor` cannot hit `Object.prototype`.
+ */
+const TOPIC_TECH_ALIASES = new Map<string, string>([
+  ["reactjs", "React"],
+  ["vuejs", "Vue"],
+  ["angularjs", "Angular"],
+  ["tailwindcss", "Tailwind"],
+  ["node", "Node.js"],
+  ["cpp", "C++"],
+  ["cplusplus", "C++"],
+  ["csharp", "C#"],
+]);
 
 /** Concatenate all searchable text for a repository (description, PR
  *  titles, PR bodies, commit messages, topics). */
@@ -194,6 +390,16 @@ export function detectTechnologies(repos: RepositoryData[]): TechStack {
   const allTechNames: string[] = Object.values(DOMAIN_TECH_MAP).flat();
   const uniqueTechNames = [...new Set(allTechNames)];
 
+  // Topics are compared with both sides normalised, since GitHub stores them
+  // as lowercase, punctuation-free slugs (`nextjs`, `nodejs`).
+  const techByNormalizedName = new Map<string, string>();
+  for (const tech of uniqueTechNames) {
+    const key = normalizeTechName(tech);
+    if (!techByNormalizedName.has(key)) {
+      techByNormalizedName.set(key, tech);
+    }
+  }
+
   for (const repo of repos) {
     // Signal 1: Languages from GitHub linguist
     for (const lang of repo.languages) {
@@ -207,9 +413,9 @@ export function detectTechnologies(repos: RepositoryData[]): TechStack {
 
     // Signal 2: Topics
     for (const topic of repo.topics) {
-      const matchedTech = uniqueTechNames.find(
-        (t) => t.toLowerCase() === topic.toLowerCase()
-      );
+      const topicKey = normalizeTechName(topic);
+      const matchedTech =
+        TOPIC_TECH_ALIASES.get(topicKey) ?? techByNormalizedName.get(topicKey);
       if (matchedTech) {
         rawItems.push({
           name: matchedTech,
@@ -353,7 +559,8 @@ export function mapToDomains(
     // Popularity bonus — repos whose text matches domain keywords
     let popularityBonus = 0;
     for (const { text, stars, forks } of repoTexts) {
-      const matches = domainKeywords.some((kw) => containsKeyword(text, kw)) ||
+      const matches =
+        domainKeywords.some((kw) => containsKeyword(text, kw)) ||
         domainTechs.some((t) => containsKeyword(text, t));
       if (matches) {
         popularityBonus += Math.min(stars + forks, 10);
@@ -459,20 +666,29 @@ export function scoreContributions(
 /*  analyzeRepository                                                  */
 /* ------------------------------------------------------------------ */
 
+/** Commit-count bands for repositories whose commits carry no line stats. */
+const MEDIUM_COMPLEXITY_COMMITS = 40;
+const HIGH_COMPLEXITY_COMMITS = 150;
+
 /**
  * Produce a per-repository analysis summary.
  *
- * Complexity is heuristically classified based on the total lines changed
- * and number of PRs:
- * - **high**: > 5000 lines changed OR > 10 merged PRs
- * - **medium**: > 1000 lines changed OR > 3 merged PRs
+ * Complexity is heuristically classified based on lines changed, merged PRs
+ * and default-branch commits:
+ * - **high**: > 5000 lines changed OR > 10 merged PRs OR > 150 commits
+ * - **medium**: > 1000 lines changed OR > 3 merged PRs OR > 40 commits
  * - **low**: everything else
+ *
+ * Commits are fetched without line stats (their additions/deletions are 0),
+ * so for repositories without merged PRs the commit count is the size signal.
  *
  * @param repo - Single repository data
  * @returns Repository analysis with detected domains and relevance scores
  */
 export function analyzeRepository(repo: RepositoryData): RepositoryAnalysis {
-  const prsMerged = repo.pullRequests.filter((p) => p.state === "MERGED").length;
+  const prsMerged = repo.pullRequests.filter(
+    (p) => p.state === "MERGED"
+  ).length;
 
   let totalAdditions = 0;
   let totalDeletions = 0;
@@ -489,9 +705,18 @@ export function analyzeRepository(repo: RepositoryData): RepositoryAnalysis {
 
   // Determine complexity
   let complexity: "low" | "medium" | "high";
-  if (totalLines > 5000 || prsMerged > 10) {
+  const commitCount = repo.commitCount ?? repo.commits.length;
+  if (
+    totalLines > 5000 ||
+    prsMerged > 10 ||
+    commitCount > HIGH_COMPLEXITY_COMMITS
+  ) {
     complexity = "high";
-  } else if (totalLines > 1000 || prsMerged > 3) {
+  } else if (
+    totalLines > 1000 ||
+    prsMerged > 3 ||
+    commitCount > MEDIUM_COMPLEXITY_COMMITS
+  ) {
     complexity = "medium";
   } else {
     complexity = "low";
@@ -648,8 +873,7 @@ export function filterByRole(
   const filteredRepos = [...classification.repositoryAnalyses]
     .filter((r) => (r.relevanceByRole[role] ?? 0) > 0)
     .sort(
-      (a, b) =>
-        (b.relevanceByRole[role] ?? 0) - (a.relevanceByRole[role] ?? 0)
+      (a, b) => (b.relevanceByRole[role] ?? 0) - (a.relevanceByRole[role] ?? 0)
     );
 
   return {

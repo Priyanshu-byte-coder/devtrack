@@ -92,6 +92,55 @@ describe("GET /api/metrics/commit-times", () => {
     expect(body.matrix[0][9]).toBe(1);
   });
 
+  it("buckets weekday and hour on the viewer's clock when timeZone is given", async () => {
+    // Monday 23:30 UTC is Tuesday 05:00 in Asia/Kolkata (+05:30).
+    mocks.collectAuthorCommits.mockResolvedValueOnce({
+      items: [
+        { commit: { author: { date: "2026-11-30T23:30:00.000Z" } } },
+        { commit: { author: { date: "2026-11-30T23:45:00.000Z" } } },
+      ],
+    });
+
+    const res = await GET(makeRequest("?timeZone=Asia%2FKolkata"));
+    expect(res.status).toBe(200);
+
+    const body = await res.json();
+    expect(body.timeZone).toBe("Asia/Kolkata");
+    expect(body.matrix[2][5]).toBe(2);
+    expect(body.matrix[1][23]).toBe(0);
+    expect(body.peakDay).toBe(2);
+    expect(body.peakHour).toBe(5);
+  });
+
+  it("falls back to UTC for an unknown timeZone and reports it", async () => {
+    mocks.collectAuthorCommits.mockResolvedValueOnce({
+      items: [{ commit: { author: { date: "2026-11-30T23:30:00.000Z" } } }],
+    });
+
+    const res = await GET(makeRequest("?timeZone=Not%2FAZone"));
+    const body = await res.json();
+    expect(body.timeZone).toBe("UTC");
+    expect(body.matrix[1][23]).toBe(1);
+  });
+
+  it("keys the cache by time zone so zones never share a heatmap", async () => {
+    await GET(makeRequest("?timeZone=Asia%2FKolkata"));
+    await GET(makeRequest());
+
+    expect(mocks.metricsCacheKey).toHaveBeenNthCalledWith(
+      1,
+      "gh-1",
+      "commit-times",
+      { days: 90, timeZone: "Asia/Kolkata" }
+    );
+    expect(mocks.metricsCacheKey).toHaveBeenNthCalledWith(
+      2,
+      "gh-1",
+      "commit-times",
+      { days: 90, timeZone: "UTC" }
+    );
+  });
+
   it("passes bypass flag to withMetricsCache and collectAuthorCommits", async () => {
     mocks.isMetricsCacheBypassed.mockReturnValueOnce(true);
 
@@ -111,7 +160,10 @@ describe("GET /api/metrics/commit-times", () => {
   });
 
   it("returns rate-limit response when githubRateLimitResponse matches", async () => {
-    const rateLimitRes = Response.json({ error: "Rate limited" }, { status: 429 });
+    const rateLimitRes = Response.json(
+      { error: "Rate limited" },
+      { status: 429 }
+    );
     mocks.withMetricsCache.mockRejectedValueOnce(new Error("rate limit"));
     mocks.githubRateLimitResponse.mockReturnValueOnce(rateLimitRes);
 
