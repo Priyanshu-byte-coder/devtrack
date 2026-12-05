@@ -107,6 +107,7 @@ export function resumeToMarkdown(content: ResumeContent): string {
  */
 export function toPdfSafeText(text: string): string {
   return text
+    .normalize("NFC")
     .replace(/[‐‑‒−]/g, "-")
     .replace(/[→⟶⇒]/g, "->")
     .replace(/[←⇐]/g, "<-")
