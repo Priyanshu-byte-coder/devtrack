@@ -299,4 +299,114 @@ describe("POST /api/project-tutor", () => {
       expect(mocks.githubRequest).not.toHaveBeenCalled();
     });
   });
+
+  it("returns 400 for malformed JSON or non-string repoUrl without calling GitHub", async () => {
+    const badJson = new NextRequest("http://localhost/api/project-tutor", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{not-json",
+    });
+    expect((await POST(badJson)).status).toBe(400);
+
+    const nonStringUrl = await POST(
+      makeRequest({ repoUrl: 12345, action: "analyze" })
+    );
+    expect(nonStringUrl.status).toBe(400);
+    expect(mocks.githubRequest).not.toHaveBeenCalled();
+  });
+
+  it("rejects invalid actions and blank chat questions before hitting GitHub or Groq", async () => {
+    const badAction = await POST(
+      makeRequest({
+        repoUrl: "https://github.com/acme/demo",
+        action: "unknown",
+      })
+    );
+    expect(badAction.status).toBe(400);
+
+    const blankQuestion = await POST(
+      makeRequest({
+        repoUrl: "https://github.com/acme/demo",
+        action: "chat",
+        question: "   ",
+      })
+    );
+    expect(blankQuestion.status).toBe(400);
+    expect(mocks.githubRequest).not.toHaveBeenCalled();
+    expect(mocks.groqChatCompletion).not.toHaveBeenCalled();
+  });
+
+  it("strips .git suffix and query parameters before fetching GitHub repo data", async () => {
+    mockSuccessfulGitHubResponses();
+
+    const response = await POST(
+      makeRequest({
+        repoUrl: "https://github.com/acme/demo.git?tab=readme",
+        action: "analyze",
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(mocks.githubRequest.mock.calls[0][0]).toBe(
+      "https://api.github.com/repos/acme/demo"
+    );
+    expect(mocks.groqChatCompletion).toHaveBeenCalledWith(
+      expect.objectContaining({ messages: expect.any(Array) }),
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
+  });
+
+  it("extracts wrapped JSON questions and falls back on invalid question schemas", async () => {
+    mockSuccessfulGitHubResponses();
+    mocks.groqChatCompletion.mockResolvedValueOnce(
+      jsonResponse({
+        choices: [
+          {
+            message: {
+              content:
+                'Here are your questions:\n```JSON\n{"easy":["Q1"],"medium":["Q2"],"advanced":["Q3"]}\n```\nGood luck!',
+            },
+          },
+        ],
+      })
+    );
+
+    const wrappedRes = await POST(
+      makeRequest({
+        repoUrl: "https://github.com/acme/demo",
+        action: "questions",
+      })
+    );
+    expect(wrappedRes.status).toBe(200);
+    expect(await wrappedRes.json()).toEqual({
+      questions: { easy: ["Q1"], medium: ["Q2"], advanced: ["Q3"] },
+    });
+
+    mockSuccessfulGitHubResponses();
+    mocks.groqChatCompletion.mockResolvedValueOnce(
+      jsonResponse({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                easy: [],
+                medium: ["Q2"],
+                advanced: ["Q3"],
+              }),
+            },
+          },
+        ],
+      })
+    );
+
+    const invalidShapeRes = await POST(
+      makeRequest({
+        repoUrl: "https://github.com/acme/demo",
+        action: "questions",
+      })
+    );
+    expect(invalidShapeRes.status).toBe(200);
+    const body = await invalidShapeRes.json();
+    expect(body.questions.easy.length).toBeGreaterThan(0);
+  });
 });

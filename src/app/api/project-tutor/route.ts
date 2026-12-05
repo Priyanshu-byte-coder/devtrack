@@ -1,5 +1,6 @@
 import { githubRateLimitResponse } from "@/lib/github-rate-limit";
 import { githubRequest } from "@/lib/github-request";
+import { extractJson } from "@/lib/llm-json";
 import { NextRequest, NextResponse } from "next/server";
 import { groqChatCompletion } from "@/lib/groq";
 import { readGroqText } from "@/lib/groq-response";
@@ -20,15 +21,56 @@ const memoryLimiter = createMemoryFixedWindowRateLimiter({
   maxEntries: 10_000,
 });
 
+const DEFAULT_INTERVIEW_QUESTIONS = {
+  easy: [
+    "What is the main purpose of this project?",
+    "What technologies did you use?",
+    "How do you run this project locally?",
+  ],
+  medium: [
+    "How did you structure your codebase?",
+    "What was the most challenging part?",
+    "How did you handle errors?",
+  ],
+  advanced: [
+    "How would you scale this?",
+    "What would you do differently?",
+    "How would you add authentication?",
+  ],
+} as const;
+
+function parseInterviewQuestions(raw: string) {
+  const parsed = extractJson<Record<string, unknown>>(raw);
+  if (!parsed || Array.isArray(parsed)) return null;
+
+  const cleanList = (value: unknown): string[] =>
+    Array.isArray(value)
+      ? value
+          .filter((item): item is string => typeof item === "string")
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : [];
+
+  const easy = cleanList(parsed.easy);
+  const medium = cleanList(parsed.medium);
+  const advanced = cleanList(parsed.advanced);
+  if (!easy.length || !medium.length || !advanced.length) return null;
+
+  return { easy, medium, advanced };
+}
+
 async function callGroq(prompt: string): Promise<string> {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) return "AI insights unavailable — GROQ_API_KEY not configured.";
 
-  const res = await groqChatCompletion({
-    messages: [{ role: "user", content: prompt }],
-    max_tokens: 1024,
-    temperature: 0.7,
-  });
+  const res = await groqChatCompletion(
+    {
+      messages: [{ role: "user", content: prompt }],
+      max_tokens: 1024,
+      temperature: 0.7,
+    },
+    { signal: AbortSignal.timeout(15_000) }
+  );
 
   if (!res.ok) throw new Error("Groq API error");
   // A cut-off questions reply stays invalid JSON, so that action still falls
@@ -116,12 +158,36 @@ export async function POST(req: NextRequest) {
       { status: 429, headers: { "Retry-After": String(limited) } }
     );
 
+  let body: unknown;
   try {
-    const { repoUrl, action, question } = await req.json();
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ error: "Invalid input" }, { status: 400 });
+  }
 
-    if (!repoUrl)
-      return NextResponse.json({ error: "repo URL required" }, { status: 400 });
+  const { repoUrl, action, question } = body as Record<string, unknown>;
 
+  if (repoUrl === undefined || repoUrl === null || repoUrl === "") {
+    return NextResponse.json({ error: "repo URL required" }, { status: 400 });
+  }
+  if (typeof repoUrl !== "string") {
+    return NextResponse.json({ error: "Invalid GitHub URL" }, { status: 400 });
+  }
+
+  if (action !== "analyze" && action !== "questions" && action !== "chat") {
+    return NextResponse.json({ error: "Invalid action" }, { status: 400 });
+  }
+  if (action === "chat" && (typeof question !== "string" || !question.trim())) {
+    return NextResponse.json(
+      { error: "Question is required" },
+      { status: 400 }
+    );
+  }
+
+  try {
     const match = repoUrl.match(/github\.com\/([^/]+)\/([^/]+)/);
     if (!match)
       return NextResponse.json(
@@ -129,14 +195,12 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
 
-    const [, owner, repo] = match;
+    const [, owner, rawRepo] = match;
+    const repo = rawRepo.split(/[?#]/)[0].replace(/\.git$/, "");
     // Validate owner and repo are valid GitHub identifiers to prevent path traversal
     const githubIdentifier =
       /^[a-zA-Z0-9](?:[a-zA-Z0-9._-]{0,97}[a-zA-Z0-9])?$/;
-    if (
-      !githubIdentifier.test(owner) ||
-      !githubIdentifier.test(repo.replace(/\.git$/, ""))
-    )
+    if (!githubIdentifier.test(owner) || !githubIdentifier.test(repo))
       return NextResponse.json(
         { error: "Invalid GitHub URL" },
         { status: 400 }
@@ -209,40 +273,21 @@ Format as JSON:
 Return ONLY the JSON, no other text.`;
 
       const raw = await callGroq(prompt);
-      try {
-        const clean = raw.replace(/```json|```/g, "").trim();
-        const questions = JSON.parse(clean);
-        return NextResponse.json({ questions });
-      } catch {
-        return NextResponse.json({
-          questions: {
-            easy: [
-              "What is the main purpose of this project?",
-              "What technologies did you use?",
-              "How do you run this project locally?",
-            ],
-            medium: [
-              "How did you structure your codebase?",
-              "What was the most challenging part?",
-              "How did you handle errors?",
-            ],
-            advanced: [
-              "How would you scale this?",
-              "What would you do differently?",
-              "How would you add authentication?",
-            ],
-          },
-        });
-      }
+      const questions = parseInterviewQuestions(raw);
+      return NextResponse.json({
+        questions: questions ?? DEFAULT_INTERVIEW_QUESTIONS,
+      });
     }
 
     if (action === "chat") {
+      const studentQuestion =
+        typeof question === "string" ? question.trim() : "";
       const prompt = `You are an AI tutor helping a student prepare for technical interviews about their project.
 
 Project context:
 ${context}
 
-Student question: ${question}
+Student question: ${studentQuestion}
 
 Give a clear, concise answer focused on interview preparation. Keep it under 200 words.`;
 
