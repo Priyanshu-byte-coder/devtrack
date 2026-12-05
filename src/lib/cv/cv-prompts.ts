@@ -78,7 +78,7 @@ Generate a JSON array containing 3-5 ATS-optimised resume bullet points across t
 Each bullet should:
 - Start with a strong action verb
 - Reference specific technologies from the LANGUAGES list of the repository
-- Include quantifiable metrics ONLY from the provided data (lines changed, files modified, PRs merged)
+- Include quantifiable metrics ONLY from the provided data (lines changed, PRs merged)
 - Reference the exact repository name in the "repository" field
 - Be 1-2 sentences, concise and impactful
 - Be tailored toward the TARGET ROLE
