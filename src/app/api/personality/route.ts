@@ -255,9 +255,25 @@ export async function GET(request: Request) {
           await groqRes.json(),
           "personality"
         );
-        // Cut-off JSON can't be parsed; keep the rule-based report instead.
+        const medianMergeTimeDays =
+          metrics.prsMerged > 0 ? metrics.avgMergeTimeDays : null;
+        // Cut-off JSON can't be parsed, and ungrounded or contradictory AI
+        // prose falls back to the rule-based report rather than being cached.
         const parsed =
-          content && !truncated ? parsePersonalityAiReport(content) : null;
+          content && !truncated
+            ? parsePersonalityAiReport(content, {
+                dimensions,
+                metrics: {
+                  totalCommits: metrics.totalCommits,
+                  activeDays: metrics.activeDays,
+                  longestStreak: metrics.longestStreak,
+                  prsMerged: metrics.prsMerged,
+                  medianMergeTimeDays,
+                  repoCount: metrics.repoCount,
+                  topRepoName: metrics.topRepoName,
+                },
+              })
+            : null;
 
         if (parsed) {
           report = {

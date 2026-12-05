@@ -271,3 +271,96 @@ describe("GET /api/personality — Groq output cut off at max_tokens", () => {
     expect(body.data.source).toBe("fallback");
   });
 });
+
+describe("GET /api/personality — grounding and contradiction fallback", () => {
+  const groqReply = (content: string) =>
+    Response.json({
+      choices: [{ message: { content }, finish_reason: "stop" }],
+    });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.GROQ_API_KEY = "test-key";
+    counter += 1;
+    mocks.getServerSession.mockResolvedValue({
+      githubId: "1",
+      githubLogin: "alice",
+    });
+    mocks.resolveAppUser.mockResolvedValue({ id: `user-${counter}` });
+    mocks.upsert.mockResolvedValue({ error: null });
+    // Morning-dominant commits => Early Bird (morningCommitPct = 80, nightCommitPct = 0)
+    mocks.metrics.mockResolvedValue([
+      {
+        data: { "2026-01-01": 4, "2026-01-02": 1 },
+        total: 5,
+        timeBlocks: { morning: 4, afternoon: 1, evening: 0, night: 0 },
+      },
+      { open: 0, merged: 2, avgReviewHours: 24 },
+      { current: 2, longest: 4, totalActiveDays: 2 },
+      { repos: [{ name: "devtrack", commits: 5 }], totalRepos: 1 },
+    ]);
+  });
+
+  afterEach(() => {
+    delete process.env.GROQ_API_KEY;
+  });
+
+  it("falls back and caches with short TTL when AI prose contradicts Early Bird dimensions", async () => {
+    mocks.fetch.mockResolvedValue(
+      groqReply(
+        JSON.stringify({
+          archetype: "The Night Owl",
+          tagline: "Late-night coder.",
+          description: "You write most of your code after midnight.",
+          strengths: ["Deep focus"],
+          funFact: "You love 2am commits.",
+        })
+      )
+    );
+    const { GET } = await import("@/app/api/personality/route");
+    const res = await GET(request());
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.data.workingStyle).toBe("Early Bird");
+    expect(body.data.source).toBe("fallback");
+
+    const upsertedRow = mocks.upsert.mock.calls[0][0] as {
+      generated_at: string;
+      expires_at: string;
+    };
+    const ttlMs =
+      new Date(upsertedRow.expires_at).getTime() -
+      new Date(upsertedRow.generated_at).getTime();
+    expect(ttlMs).toBeLessThanOrEqual(10 * 60 * 1000);
+  });
+
+  it("falls back and caches with short TTL when AI prose fabricates metric numbers", async () => {
+    mocks.fetch.mockResolvedValue(
+      groqReply(
+        JSON.stringify({
+          archetype: "The Dawn Builder",
+          tagline: "Morning momentum.",
+          description: "You hit 99% morning commits with a 42-day streak.",
+          strengths: ["Consistency"],
+          funFact: "You merged 25 PRs this month.",
+        })
+      )
+    );
+    const { GET } = await import("@/app/api/personality/route");
+    const res = await GET(request());
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.data.source).toBe("fallback");
+
+    const upsertedRow = mocks.upsert.mock.calls[0][0] as {
+      generated_at: string;
+      expires_at: string;
+    };
+    const ttlMs =
+      new Date(upsertedRow.expires_at).getTime() -
+      new Date(upsertedRow.generated_at).getTime();
+    expect(ttlMs).toBeLessThanOrEqual(10 * 60 * 1000);
+  });
+});
