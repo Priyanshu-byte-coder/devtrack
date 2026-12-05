@@ -4,6 +4,7 @@ import {
   InsightMetricsUnavailableError,
 } from "@/lib/insight-metrics";
 import { groqChatCompletion } from "@/lib/groq";
+import { aiCacheKey, getOrGenerate } from "@/lib/ai-cache";
 import { NextResponse } from "next/server";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
@@ -240,31 +241,43 @@ export async function GET(request: Request) {
         repoCount: metrics.repoCount,
       });
 
-      const groqRes = await groqChatCompletion(
-        {
-          max_tokens: 400,
-          temperature: 0.8,
-          messages: [{ role: "user", content: prompt }],
+      const groqRequest = {
+        max_tokens: 400,
+        temperature: 0.8,
+        messages: [{ role: "user" as const, content: prompt }],
+      };
+      // The 24h row above expired but the numbers didn't move: reuse the
+      // last report instead of paying for it again. "Regenerate" (refresh)
+      // always asks for a new take.
+      const { value: parsed } = await getOrGenerate({
+        key: aiCacheKey("personality-report", groqRequest, userId),
+        refresh: forceRefresh,
+        generate: async () => {
+          const groqRes = await groqChatCompletion(groqRequest, {
+            signal: AbortSignal.timeout(GROQ_TIMEOUT_MS),
+          });
+          if (!groqRes.ok) {
+            console.error(
+              "Groq API error",
+              groqRes.status,
+              await groqRes.text()
+            );
+            return null;
+          }
+          const groqData = (await groqRes.json()) as {
+            choices?: Array<{ message?: { content?: string } }>;
+          };
+          const content = groqData.choices?.[0]?.message?.content;
+          return content ? parsePersonalityAiReport(content) : null;
         },
-        { signal: AbortSignal.timeout(GROQ_TIMEOUT_MS) }
-      );
+      });
 
-      if (groqRes.ok) {
-        const groqData = (await groqRes.json()) as {
-          choices?: Array<{ message?: { content?: string } }>;
-        };
-        const content = groqData.choices?.[0]?.message?.content;
-        const parsed = content ? parsePersonalityAiReport(content) : null;
-
-        if (parsed) {
-          report = {
-            ...dimensions,
-            ...parsed,
-            source: "ai",
-          } as PersonalityReport;
-        }
-      } else {
-        console.error("Groq API error", groqRes.status, await groqRes.text());
+      if (parsed) {
+        report = {
+          ...dimensions,
+          ...parsed,
+          source: "ai",
+        } as PersonalityReport;
       }
     } catch (err) {
       console.error("Groq API error — falling back to rule-based report", err);
