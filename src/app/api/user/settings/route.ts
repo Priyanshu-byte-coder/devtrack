@@ -466,9 +466,11 @@ export async function PATCH(req: NextRequest) {
     }
   }
 
-  // Public profile pages are cached for a few minutes. Any settings write can
-  // change what they show (visibility, hidden widgets, bio, pinned repos), and
-  // making a profile private has to take effect at once.
+  // Public profile pages are cached for hours, in the data cache and at the
+  // CDN. Any settings write can change what they show (visibility, hidden
+  // widgets, bio, pinned repos), and making a profile private has to take
+  // effect at once. The CDN copies carry the same tag (api/public-page), so
+  // this purges them too.
   const profileLogin = settingsResult.data?.github_login || session.githubLogin;
   if (hasUpdates && profileLogin) {
     try {

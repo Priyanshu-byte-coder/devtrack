@@ -5,6 +5,48 @@ describe("pinned-repos", () => {
     vi.clearAllMocks();
   });
 
+  it("counts UTC days once, including the full first day, across daylight saving", async () => {
+    vi.stubEnv("TZ", "America/New_York");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-03-10T23:30:00Z"));
+
+    try {
+      const { fetchPinnedRepoDetails } =
+        await import("../src/lib/pinned-repos");
+      const mockFetch = vi
+        .fn()
+        .mockResolvedValueOnce(new Response(JSON.stringify({})))
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify([
+              { commit: { author: { date: "2026-02-09T00:10:00Z" } } },
+              { commit: { author: { date: "2026-03-05T12:00:00Z" } } },
+              { commit: { author: { date: "2026-03-08T12:00:00Z" } } },
+              { commit: { author: { date: "2026-03-10T22:00:00Z" } } },
+            ])
+          )
+        );
+      vi.stubGlobal("fetch", mockFetch);
+
+      const [repo] = await fetchPinnedRepoDetails(
+        "testuser",
+        ["test/repo"],
+        "fake-token"
+      );
+      expect(repo.sparkline).toHaveLength(30);
+      expect(repo.sparkline[0]).toBe(1);
+      expect(repo.sparkline.slice(-6)).toEqual([1, 0, 0, 1, 0, 1]);
+      const commitsUrl = new URL(String(mockFetch.mock.calls[1][0]));
+      expect(commitsUrl.searchParams.get("since")).toBe(
+        "2026-02-09T00:00:00.000Z"
+      );
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      vi.useRealTimers();
+    }
+  });
+
   describe("LANGUAGE_COLORS", () => {
     it("maps TypeScript to correct color", async () => {
       const { fetchPinnedRepoDetails } =

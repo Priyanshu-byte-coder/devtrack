@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Target } from "lucide-react";
 
@@ -45,8 +45,10 @@ export default function TodayFocusHero() {
   const [isMounted, setIsMounted] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isClearing, setIsClearing] = useState(false);
+  const hasLocalChange = useRef(false);
 
   useEffect(() => {
+    let active = true;
     const now = new Date();
     const nextKey = getTodayKey(now);
     setTodayKey(nextKey);
@@ -76,7 +78,8 @@ export default function TodayFocusHero() {
         const res = await fetch(`/api/daily-focus?date=${todayStr}`);
         if (res.ok) {
           const data = await res.json();
-          if (data.goal) {
+          // A delayed initial load must not undo an optimistic save or clear.
+          if (active && !hasLocalChange.current && data.goal) {
             setGoal(data.goal);
             setInputValue(data.goal);
             setIsEditing(false);
@@ -91,12 +94,16 @@ export default function TodayFocusHero() {
     }
 
     fetchGoal();
+    return () => {
+      active = false;
+    };
   }, []);
 
   async function handleSave() {
     const trimmedGoal = inputValue.trim();
     if (!trimmedGoal || !todayKey) return;
 
+    hasLocalChange.current = true;
     setIsSaving(true);
     try {
       window.localStorage.setItem(todayKey, trimmedGoal);
@@ -123,6 +130,7 @@ export default function TodayFocusHero() {
   async function handleClear() {
     if (!todayKey) return;
 
+    hasLocalChange.current = true;
     setIsClearing(true);
     try {
       window.localStorage.removeItem(todayKey);

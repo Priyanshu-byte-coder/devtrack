@@ -59,6 +59,29 @@ describe("AIMentorWidget Component", () => {
     });
   });
 
+  it("shows 'new' instead of 0% when activity starts from zero", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: () =>
+          Promise.resolve({
+            data: {
+              ...mockAIData.data,
+              trend: { direction: "up", percentage: 0, fromZero: true },
+            },
+          }),
+      } as Response)
+    );
+    render(React.createElement(AIMentorWidget));
+
+    await waitFor(() => {
+      expect(screen.getByText(/no commits in prior period/i)).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/0%/)).not.toBeInTheDocument();
+  });
+
   it("renders safe HTML formatting post-sanitization", async () => {
     render(React.createElement(AIMentorWidget));
 

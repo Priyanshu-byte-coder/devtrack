@@ -443,6 +443,18 @@ describe("User Settings API Endpoints", () => {
       expect(mockUpdate).toHaveBeenCalledWith({ preferred_locale: "es" });
     });
 
+    it("persists pt-BR and sets the locale cookie", async () => {
+      const req = new NextRequest("http://localhost/api/user/settings", {
+        method: "PATCH",
+        body: JSON.stringify({ preferred_locale: "pt-BR" }),
+      });
+      const res = await PATCH(req);
+
+      expect(res.status).toBe(200);
+      expect(res.headers.get("set-cookie")).toContain("devtrack-locale=pt-BR");
+      expect(mockUpdate).toHaveBeenCalledWith({ preferred_locale: "pt-BR" });
+    });
+
     it("rejects unsupported locales", async () => {
       const req = new NextRequest("http://localhost/api/user/settings", {
         method: "PATCH",
