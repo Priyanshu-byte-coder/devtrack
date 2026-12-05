@@ -6,6 +6,9 @@ export const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
  * Preferred first, then fallbacks. Groq retires models and keys can be
  * restricted per project; a hard-coded model that the key cannot use made
  * every AI feature fail with `model_not_found`. Override with GROQ_MODEL.
+ *
+ * Groq also sets rate limits per model, so when one model returns 429 the
+ * next one usually still has quota left.
  */
 const CANDIDATE_MODELS = [
   "llama-3.3-70b-versatile",
@@ -34,14 +37,15 @@ async function isModelUnavailable(res: Response): Promise<boolean> {
 
 /**
  * POSTs a chat completion, moving to the next candidate model when Groq says
- * the model is unavailable. Returns the final Response (ok or not) so callers
- * keep their own error handling and fallbacks.
+ * the model is unavailable or rate limited. Returns the final Response (ok or
+ * not) so callers keep their own error handling and fallbacks.
  */
 export async function groqChatCompletion(
   request: ChatRequest,
   init: { signal?: AbortSignal } = {}
 ): Promise<Response> {
   let last: Response | null = null;
+  let rateLimited = false;
   for (const model of candidates()) {
     const res = await fetch(GROQ_API_URL, {
       method: "POST",
@@ -57,7 +61,14 @@ export async function groqChatCompletion(
       if (workingModel === model) workingModel = null;
       continue;
     }
-    if (res.ok) workingModel = model;
+    if (res.status === 429) {
+      // A rate limit is temporary: try the next model for this request, but
+      // keep the preferred model first for later requests.
+      last = res;
+      rateLimited = true;
+      continue;
+    }
+    if (res.ok && !rateLimited) workingModel = model;
     return res;
   }
   return last ?? new Response(null, { status: 503 });
