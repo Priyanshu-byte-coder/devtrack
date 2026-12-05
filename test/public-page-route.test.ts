@@ -157,6 +157,22 @@ describe("public page cache route", () => {
     expect(res.headers.get("cache-control")).toContain("s-maxage=86400");
   });
 
+  it("serves country boards like the language boards", async () => {
+    vi.mocked(fetch).mockImplementation(async () => okPage());
+    const language = await call("/top/rust");
+    const country = await call("/top/country/india");
+
+    const fetched = vi
+      .mocked(fetch)
+      .mock.calls.map(([target]) => new URL(String(target)).pathname);
+    expect(fetched).toEqual(["/top/rust", "/top/country/india"]);
+    expect(country.status).toBe(200);
+    expect(country.headers.get("cache-control")).toBe(
+      language.headers.get("cache-control")
+    );
+    expect(country.headers.get("cache-control")).toContain("s-maxage=21600");
+  });
+
   it("refuses anything but this site's public pages", async () => {
     for (const src of [
       null,

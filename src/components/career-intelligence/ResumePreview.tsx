@@ -269,6 +269,7 @@ export default function ResumePreview({
                   }
                   className="p-1 rounded hover:bg-[var(--card-muted)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
                   title={t("preview.summary.copyTitle")}
+                  aria-label={t("preview.summary.copyTitle")}
                 >
                   <CopyFeedback
                     copied={isCopied("summary")}
@@ -313,6 +314,7 @@ export default function ResumePreview({
                   }
                   className="p-1 rounded hover:bg-[var(--card-muted)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
                   title={t("preview.experience.copyTitle")}
+                  aria-label={t("preview.experience.copyTitle")}
                 >
                   <CopyFeedback
                     copied={isCopied("experience")}
@@ -404,6 +406,7 @@ export default function ResumePreview({
                           onClick={() => deleteBulletPoint(idx)}
                           className="p-2 rounded text-destructive hover:bg-destructive/10"
                           title={t("preview.experience.deleteBullet")}
+                          aria-label={t("preview.experience.deleteBullet")}
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -446,6 +449,7 @@ export default function ResumePreview({
                   }
                   className="p-1 rounded hover:bg-[var(--card-muted)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
                   title={t("preview.projects.copyTitle")}
+                  aria-label={t("preview.projects.copyTitle")}
                 >
                   <CopyFeedback
                     copied={isCopied("projects")}
@@ -515,6 +519,7 @@ export default function ResumePreview({
                           onClick={() => deleteProject(idx)}
                           className="p-1.5 rounded text-destructive hover:bg-destructive/10"
                           title={t("preview.projects.deleteProject")}
+                          aria-label={t("preview.projects.deleteProject")}
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -596,6 +601,7 @@ export default function ResumePreview({
                   }
                   className="p-1 rounded hover:bg-[var(--card-muted)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
                   title={t("preview.skills.copyTitle")}
+                  aria-label={t("preview.skills.copyTitle")}
                 >
                   <CopyFeedback
                     copied={isCopied("skills")}
