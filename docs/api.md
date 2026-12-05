@@ -82,7 +82,7 @@ All metrics routes require authentication. Most support a `?refresh=1` or `?bypa
 | ------ | ------------------------------------------- | ---------------------------------------------------------------- |
 | GET    | `/api/metrics/contributions`                | Commit activity over time (supports `?days=30`)                  |
 | GET    | `/api/metrics/contributions/daily`          | Daily contribution breakdown                                     |
-| GET    | `/api/metrics/contributions/hourly`         | Hourly contribution breakdown                                    |
+| GET    | `/api/metrics/contributions/hourly`         | Hourly contribution breakdown (supports `?days=30&timeZone=`)    |
 | GET    | `/api/metrics/streak`                       | Current and longest commit streak                                |
 | GET    | `/api/metrics/prs`                          | PR summary: outcomes, merge time, reviews and PRs reviewed       |
 | GET    | `/api/metrics/pr-breakdown`                 | PR status breakdown chart data                                   |
@@ -101,7 +101,7 @@ All metrics routes require authentication. Most support a `?refresh=1` or `?bypa
 | GET    | `/api/metrics/pinned-repos`                 | User's pinned repositories                                       |
 | GET    | `/api/metrics/inactive-repos`               | Repositories with no recent commits                              |
 | GET    | `/api/metrics/sponsors`                     | GitHub Sponsors data                                             |
-| GET    | `/api/metrics/commit-times`                 | Commits grouped by hour of day                                   |
+| GET    | `/api/metrics/commit-times`                 | Weekday × hour commit heatmap (supports `?timeZone=`)            |
 | GET    | `/api/metrics/productive-hours`             | Most productive coding hours                                     |
 | GET    | `/api/metrics/diff-trend`                   | Lines added/removed per week in your top 3 repos (12 weeks)      |
 | GET    | `/api/metrics/consistency-score`            | Developer consistency score                                      |

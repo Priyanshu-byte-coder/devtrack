@@ -61,6 +61,21 @@ describe("formatActivity", () => {
       expect(result!.title).toBe("Pushed 3 commits to main");
     });
 
+    it("formats a push when GitHub omits the commit list", () => {
+      const event: RawEvent = {
+        id: "push-without-commits",
+        type: "PushEvent",
+        created_at: "2026-12-04T10:00:00Z",
+        repo: { name: "owner/repo" },
+        payload: { ref: "refs/heads/feature/my-branch", head: "abc1234" },
+      };
+
+      expect(formatActivity(event)).toMatchObject({
+        title: "Pushed to feature/my-branch",
+        url: "https://github.com/owner/repo/commit/abc1234",
+      });
+    });
+
     it("handles missing ref as default branch", () => {
       const event: RawEvent = {
         id: "push3",

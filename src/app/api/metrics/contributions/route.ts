@@ -619,7 +619,8 @@ export async function GET(req: NextRequest) {
       fromDate,
       repoParam,
       orgName,
-      excludedOrgs
+      excludedOrgs,
+      toParam ?? undefined
     );
     return Response.json(result);
   } catch (error) {

@@ -146,7 +146,8 @@ export async function PATCH(
     );
   }
 
-  if (typeof current === "number" && current > existingGoal.target) {
+  const effectiveTarget = updates.target ?? existingGoal.target;
+  if (typeof current === "number" && current > effectiveTarget) {
     return Response.json(
       { error: "current cannot exceed target" },
       { status: 400 }
