@@ -255,7 +255,7 @@ export default function ContributionHeatmap({
 
   const handleCustomApply = () => {
     setCustomError(null);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = formatDateKey(new Date());
 
     if (!customFrom || !customTo) {
       setCustomError(t("errors.selectBoth"));
@@ -635,11 +635,11 @@ export default function ContributionHeatmap({
                     <input
                       type="date"
                       value={customFrom}
-                      max={new Date().toISOString().slice(0, 10)}
+                      max={formatDateKey(new Date())}
                       onChange={(e) => {
                         setCustomFrom(e.target.value);
                         if (!customTo) {
-                          setCustomTo(new Date().toISOString().slice(0, 10));
+                          setCustomTo(formatDateKey(new Date()));
                         }
                       }}
                       className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-xs text-[var(--foreground)]"
@@ -650,7 +650,7 @@ export default function ContributionHeatmap({
                     <input
                       type="date"
                       value={customTo}
-                      max={new Date().toISOString().slice(0, 10)}
+                      max={formatDateKey(new Date())}
                       onChange={(e) => setCustomTo(e.target.value)}
                       className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-xs text-[var(--foreground)]"
                     />
