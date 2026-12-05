@@ -4,11 +4,6 @@ import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
 
-interface ShortcutsModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-}
-
 interface ShortcutItem {
   key: string;
   actionKey:
@@ -21,6 +16,12 @@ interface ShortcutItem {
     | "showShortcuts";
 }
 
+interface ShortcutsModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onShortcutSelect: (actionKey: ShortcutItem["actionKey"]) => void;
+}
+
 const SHORTCUTS: ShortcutItem[] = [
   { key: "Alt + T", actionKey: "toggleTheme" },
   { key: "B", actionKey: "toggleChart" },
@@ -30,15 +31,20 @@ const SHORTCUTS: ShortcutItem[] = [
   { key: "Esc", actionKey: "closeModal" },
   { key: "?", actionKey: "showShortcuts" },
 ];
+
 export default function ShortcutsModal({
   isOpen,
   onClose,
+  onShortcutSelect,
   anchorRef,
-}: ShortcutsModalProps & { anchorRef?: React.RefObject<HTMLElement | null> }) {
+}: ShortcutsModalProps & {
+  anchorRef?: React.RefObject<HTMLElement | null>;
+}) {
   const t = useTranslations("navigation.shortcuts");
   const modalRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+
   const [isMac, setIsMac] = useState(false);
   const [position, setPosition] = useState<{
     top: number;
@@ -48,6 +54,7 @@ export default function ShortcutsModal({
 
   useEffect(() => {
     setMounted(true);
+
     if (typeof window !== "undefined" && typeof navigator !== "undefined") {
       setIsMac(/Mac|iPod|iPhone|iPad/.test(navigator.userAgent));
     }
@@ -59,6 +66,7 @@ export default function ShortcutsModal({
 
     const calculate = () => {
       const rect = anchorRef.current!.getBoundingClientRect();
+
       setPosition({
         top: rect.bottom + 8,
         right: window.innerWidth - rect.right,
@@ -66,8 +74,10 @@ export default function ShortcutsModal({
     };
 
     calculate();
+
     window.addEventListener("resize", calculate);
     window.addEventListener("scroll", calculate, true);
+
     return () => {
       window.removeEventListener("resize", calculate);
       window.removeEventListener("scroll", calculate, true);
@@ -81,15 +91,14 @@ export default function ShortcutsModal({
         previousFocusRef.current.focus();
         previousFocusRef.current = null;
       }
+
       return;
     }
 
-    // The modal renders null until `mounted` flips true, so on the first pass
-    // closeBtnRef is still empty. Wait for the DOM to exist, otherwise focus
-    // never enters the dialog and a keyboard user is left outside it.
+    // Wait for the modal DOM to exist before moving focus
     if (!mounted) return;
 
-    // Save previous active element to restore later, only on initial open
+    // Save previous active element and focus the close button
     if (!previousFocusRef.current) {
       previousFocusRef.current = document.activeElement as HTMLElement | null;
       closeBtnRef.current?.focus();
@@ -130,7 +139,7 @@ export default function ShortcutsModal({
       }
     };
 
-    // Prevent focus from escaping the modal programmatically or via browser UI interactions
+    // Prevent focus from escaping the modal
     const handleFocusIn = (e: FocusEvent) => {
       if (modalRef.current && !modalRef.current.contains(e.target as Node)) {
         closeBtnRef.current?.focus();
@@ -172,6 +181,7 @@ export default function ShortcutsModal({
         >
           {t("modalTitle")}
         </h2>
+
         <button
           ref={closeBtnRef}
           type="button"
@@ -185,17 +195,20 @@ export default function ShortcutsModal({
 
       <div className="px-4 py-3">
         {SHORTCUTS.map((item) => (
-          <div
+          <button
             key={item.key}
-            className="flex items-center justify-between border-b border-border/50 py-2 last:border-0"
+            type="button"
+            onClick={() => onShortcutSelect(item.actionKey)}
+            className="flex w-full items-center justify-between rounded-md border-b border-border/50 py-2 text-left transition-colors hover:bg-[var(--control)] last:border-0"
           >
             <span className="text-sm text-[var(--muted-foreground)]">
               {t(`actions.${item.actionKey}`)}
             </span>
+
             <kbd className="min-w-[28px] rounded-md border border-[var(--border)] bg-[var(--control)] px-2 py-1 text-center text-xs font-semibold text-[var(--card-foreground)] shadow-sm">
               {item.key === "T" ? (isMac ? "Option + T" : "Alt + T") : item.key}
             </kbd>
-          </div>
+          </button>
         ))}
       </div>
 
