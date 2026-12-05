@@ -553,10 +553,10 @@ export async function generateResumeContent(
       generateSkillSummary(classification, role),
     ]);
 
-  const allFallback =
-    bulletResult.usedFallback &&
-    projectResult.usedFallback &&
-    summaryResult.usedFallback &&
+  const anyFallback =
+    bulletResult.usedFallback ||
+    projectResult.usedFallback ||
+    summaryResult.usedFallback ||
     skillResult.usedFallback;
 
   return {
@@ -567,6 +567,6 @@ export async function generateResumeContent(
     skillSummary: skillResult.data.summary,
     skills: skillResult.data.skills,
     generatedAt: new Date().toISOString(),
-    source: allFallback ? "fallback" : "ai",
+    source: anyFallback ? "fallback" : "ai",
   };
 }

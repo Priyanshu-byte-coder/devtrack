@@ -149,16 +149,7 @@ describe("cv-ai-generator", () => {
       async (req: { messages: Array<{ content: string }> }) => {
         const prompt = req.messages[0].content;
         let content = "";
-        if (prompt.includes("bullet points")) {
-          content = JSON.stringify([
-            {
-              text: "  Built resume generator  ",
-              repository: "hallucinated-repo",
-              confidence: 150,
-              technologies: ["TypeScript", "COBOL"],
-            },
-          ]);
-        } else if (prompt.includes("project descriptions")) {
+        if (prompt.includes("RELEVANT PROJECTS:")) {
           content = JSON.stringify([
             {
               name: "devtrack",
@@ -180,6 +171,15 @@ describe("cv-ai-generator", () => {
             summary: "   ",
             skills: [{ category: "Languages", skills: ["TypeScript", "Rust"] }],
           });
+        } else if (prompt.includes("bullet points")) {
+          content = JSON.stringify([
+            {
+              text: "  Built resume generator  ",
+              repository: "hallucinated-repo",
+              confidence: 150,
+              technologies: ["TypeScript", "COBOL"],
+            },
+          ]);
         } else {
           content =
             'Here is the summary: "Full-Stack Developer experienced in building TypeScript and React web applications."';
@@ -215,5 +215,50 @@ describe("cv-ai-generator", () => {
     expect(result.skills).toEqual([
       { category: "Languages", skills: ["TypeScript"] },
     ]);
+  });
+
+  it("marks source='fallback' when one Groq call times out and the other three succeed", async () => {
+    groqChatCompletionMock.mockImplementation(
+      async (req: { messages: Array<{ content: string }> }) => {
+        const prompt = req.messages[0].content;
+        if (prompt.includes("RELEVANT PROJECTS:")) {
+          throw new DOMException("Timed out", "TimeoutError");
+        }
+        let content = "";
+        if (prompt.includes("skills summary")) {
+          content = JSON.stringify({
+            summary: "Strong TypeScript and React skills.",
+            skills: [{ category: "Languages", skills: ["TypeScript"] }],
+          });
+        } else if (prompt.includes("bullet points")) {
+          content = JSON.stringify([
+            {
+              text: "Built resume generator",
+              repository: "devtrack",
+              confidence: 95,
+              technologies: ["TypeScript"],
+            },
+          ]);
+        } else {
+          content =
+            "Full-Stack Developer experienced in building TypeScript and React web applications.";
+        }
+
+        return new Response(
+          JSON.stringify({ choices: [{ message: { content } }] }),
+          { status: 200 }
+        );
+      }
+    );
+
+    const result = await generateResumeContent(
+      makeClassification(),
+      "Full-Stack Developer"
+    );
+
+    expect(result.source).toBe("fallback");
+    expect(result.bulletPoints[0].text).toBe("Built resume generator");
+    expect(result.projectDescriptions).toHaveLength(1);
+    expect(result.skillSummary).toBe("Strong TypeScript and React skills.");
   });
 });
