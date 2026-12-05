@@ -58,6 +58,27 @@ describe("computePersonalityDimensions", () => {
     expect(dims.morningCommitPct).toBe(63);
   });
 
+  it('picks the larger block when both night and morning clear 35%', () => {
+    // 45% morning vs 36% night: this developer commits mostly in the morning,
+    // so the report must not call them a Night Owl just because the night
+    // threshold is checked first.
+    const metrics = makeMetrics({
+      timeBlocks: { morning: 45, afternoon: 10, evening: 9, night: 36 },
+    });
+    const dims = computePersonalityDimensions(metrics);
+    expect(dims.morningCommitPct).toBe(45);
+    expect(dims.nightCommitPct).toBe(36);
+    expect(dims.workingStyle).toBe("Early Bird");
+  });
+
+  it('still picks Night Owl when night leads and both clear 35%', () => {
+    const metrics = makeMetrics({
+      timeBlocks: { morning: 36, afternoon: 10, evening: 9, night: 45 },
+    });
+    const dims = computePersonalityDimensions(metrics);
+    expect(dims.workingStyle).toBe("Night Owl");
+  });
+
   it('defaults to 9-to-5 Developer when no time block dominates', () => {
     const metrics = makeMetrics({
       timeBlocks: { morning: 10, afternoon: 20, evening: 20, night: 10 },

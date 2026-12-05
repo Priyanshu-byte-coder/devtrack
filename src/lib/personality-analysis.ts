@@ -104,11 +104,12 @@ export function computePersonalityDimensions(
     const nightCommitPct = pct(timeBlocks.night, totalTimedCommits);
     const morningCommitPct = pct(timeBlocks.morning, totalTimedCommits);
 
+    // Both blocks can clear the threshold at once (e.g. 45% morning, 36% night),
+    // so the dominant block decides. Checking night first would label a mostly
+    // morning committer a Night Owl. Night keeps an exact tie.
     let workingStyle: WorkingStyle = "9-to-5 Developer";
-    if (nightCommitPct >= 35) {
-        workingStyle = "Night Owl";
-    } else if (morningCommitPct >= 35) {
-        workingStyle = "Early Bird";
+    if (nightCommitPct >= 35 || morningCommitPct >= 35) {
+        workingStyle = nightCommitPct >= morningCommitPct ? "Night Owl" : "Early Bird";
     }
 
     const burstiness = commitBurstiness(metrics.commitsByDay, metrics.windowDays);
