@@ -25,7 +25,6 @@ import {
 /* ------------------------------------------------------------------ */
 
 const MAX_TOKENS = 2000;
-const GROQ_TIMEOUT_MS = 15_000;
 
 /* ------------------------------------------------------------------ */
 /*  Groq API helper                                                    */
@@ -44,13 +43,10 @@ async function callGroqAPI(prompt: string): Promise<string> {
   }
 
   try {
-    const res = await groqChatCompletion(
-      {
-        max_tokens: MAX_TOKENS,
-        messages: [{ role: "user", content: prompt }],
-      },
-      { signal: AbortSignal.timeout(GROQ_TIMEOUT_MS) }
-    );
+    const res = await groqChatCompletion({
+      max_tokens: MAX_TOKENS,
+      messages: [{ role: "user", content: prompt }],
+    });
 
     if (!res.ok) {
       console.error("Groq API error", res.status, await res.text());
@@ -80,10 +76,8 @@ async function callGroqAPI(prompt: string): Promise<string> {
  * Returns `null` on failure so callers can fall back.
  */
 export function safeParseJSON<T>(raw: string): T | null {
-  // Prefer an explicit fenced JSON block anywhere in the response so
-  // conversational preambles/postambles don't interfere with bracket matching.
-  const fenced = raw.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/i);
-  const cleaned = (fenced ? fenced[1] : raw)
+  // Strip markdown code fences (```json ... ```) that LLMs sometimes add
+  const cleaned = raw
     .replace(/^```(?:json)?\s*\n?/i, "")
     .replace(/\n?```\s*$/i, "")
     .trim();
@@ -167,15 +161,6 @@ function filterReposForRole(
 /*  Hallucination-prevention validators                                */
 /* ------------------------------------------------------------------ */
 
-/** Filters an untrusted LLM string array to known technologies. */
-function filterKnownTech(value: unknown, knownTech: Set<string>): string[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter(
-    (item): item is string =>
-      typeof item === "string" && knownTech.has(item.trim().toLowerCase())
-  );
-}
-
 /**
  * Validates bullet points against the actual classification data.
  * Strips any technologies that don't appear in the real tech stack and
@@ -189,25 +174,17 @@ function validateBulletPoints(
   const knownRepos = buildKnownRepoSet(classification);
 
   return bullets
-    .filter(
-      (b): b is ResumeBulletPoint =>
-        Boolean(b) &&
-        typeof b === "object" &&
-        typeof b.text === "string" &&
-        b.text.trim().length > 0
-    )
-    .map((b) => {
-      const repoName =
-        typeof b.repository === "string" ? b.repository.trim() : "";
-      return {
-        text: b.text.trim(),
-        repository: knownRepos.has(repoName.toLowerCase())
-          ? repoName
-          : (classification.repositoryAnalyses[0]?.name ?? "unknown"),
-        confidence: Math.max(0, Math.min(100, Number(b.confidence) || 50)),
-        technologies: filterKnownTech(b.technologies, knownTech),
-      };
-    });
+    .filter((b) => typeof b.text === "string" && b.text.length > 0)
+    .map((b) => ({
+      text: b.text.trim(),
+      repository: knownRepos.has((b.repository ?? "").toLowerCase())
+        ? b.repository
+        : (classification.repositoryAnalyses[0]?.name ?? "unknown"),
+      confidence: Math.max(0, Math.min(100, Number(b.confidence) || 50)),
+      technologies: (b.technologies ?? []).filter((t) =>
+        knownTech.has(t.toLowerCase())
+      ),
+    }));
 }
 
 /**
@@ -226,38 +203,30 @@ function validateProjectDescriptions(
   }
 
   return projects
-    .filter((p): p is ProjectDescription => {
-      if (!p || typeof p !== "object") return false;
-      const nameKey = typeof p.name === "string" ? p.name.toLowerCase() : "";
-      const fullKey =
-        typeof p.nameWithOwner === "string"
-          ? p.nameWithOwner.toLowerCase()
-          : "";
-      return repoMap.has(nameKey) || repoMap.has(fullKey);
+    .filter((p) => {
+      const key = (p.name ?? "").toLowerCase();
+      return (
+        repoMap.has(key) || repoMap.has((p.nameWithOwner ?? "").toLowerCase())
+      );
     })
     .map((p) => {
-      const nameKey = typeof p.name === "string" ? p.name.toLowerCase() : "";
-      const fullKey =
-        typeof p.nameWithOwner === "string"
-          ? p.nameWithOwner.toLowerCase()
-          : "";
-      const match = (repoMap.get(nameKey) ?? repoMap.get(fullKey))!;
+      const match =
+        repoMap.get(p.name.toLowerCase()) ??
+        repoMap.get((p.nameWithOwner ?? "").toLowerCase())!;
       return {
         name: match.name,
         nameWithOwner: match.nameWithOwner,
         url: match.url,
         description:
-          typeof p.description === "string" && p.description.trim().length > 0
+          typeof p.description === "string" && p.description.length > 0
             ? p.description.trim()
             : (match.description ?? ""),
         highlights: Array.isArray(p.highlights)
-          ? p.highlights
-              .filter(
-                (h): h is string => typeof h === "string" && h.trim().length > 0
-              )
-              .map((h) => h.trim())
+          ? p.highlights.filter((h) => typeof h === "string" && h.length > 0)
           : [],
-        technologies: filterKnownTech(p.technologies, knownTech),
+        technologies: (p.technologies ?? []).filter((t) =>
+          knownTech.has(t.toLowerCase())
+        ),
       };
     });
 }
@@ -290,7 +259,7 @@ function fallbackBulletPoints(
       });
     } else if (adds > 0) {
       bullets.push({
-        text: `Developed features for ${repo.name}${langs ? ` using ${langs}` : ""}, contributing ${adds.toLocaleString()} lines of code.`,
+        text: `Developed features for ${repo.name} using ${langs}, contributing ${adds.toLocaleString()} lines of code.`,
         repository: repo.name,
         confidence: 80,
         technologies: repo.languages.slice(0, 3),
@@ -328,9 +297,7 @@ function fallbackProjectDescriptions(
       url: repo.url,
       description:
         repo.description ??
-        (repo.languages.length > 0
-          ? `A ${repo.complexity}-complexity project using ${repo.languages.slice(0, 3).join(", ")}.`
-          : `A ${repo.complexity}-complexity project.`),
+        `A ${repo.complexity}-complexity project using ${repo.languages.slice(0, 3).join(", ")}.`,
       highlights: [
         repo.prsMerged > 0 ? `${repo.prsMerged} pull requests merged` : null,
         repo.totalAdditions > 0
@@ -354,8 +321,8 @@ function fallbackProfessionalSummary(
   return (
     `${role} with hands-on ${domainLabel(primaryDomain)} engineering experience. ` +
     `Contributed ${contributionScores.totalCommits} commits and ${contributionScores.totalPRsMerged} merged pull requests ` +
-    `across ${contributionScores.totalReposContributed} repositories.` +
-    (topLangs ? ` Proficient in ${topLangs}.` : "")
+    `across ${contributionScores.totalReposContributed} repositories. ` +
+    `Proficient in ${topLangs}.`
   );
 }
 
@@ -506,24 +473,12 @@ async function generateSkillSummary(
     return fallbackSkillSummary(classification);
   }
 
-  const summary = cleanPlainText(parsed.summary);
-  if (!summary) {
-    return fallbackSkillSummary(classification);
-  }
-
   // Filter each category's skills to only include known technologies
   const knownTech = buildKnownTechSet(classification);
   const validatedSkills: SkillCategory[] = parsed.skills
-    .filter(
-      (cat): cat is SkillCategory =>
-        Boolean(cat) &&
-        typeof cat === "object" &&
-        typeof cat.category === "string" &&
-        cat.category.trim().length > 0
-    )
     .map((cat) => ({
-      category: cat.category.trim(),
-      skills: filterKnownTech(cat.skills, knownTech),
+      category: cat.category,
+      skills: (cat.skills ?? []).filter((s) => knownTech.has(s.toLowerCase())),
     }))
     .filter((cat) => cat.skills.length > 0);
 
@@ -531,7 +486,7 @@ async function generateSkillSummary(
     return fallbackSkillSummary(classification);
   }
 
-  return { summary, skills: validatedSkills };
+  return { summary: parsed.summary, skills: validatedSkills };
 }
 
 /* ------------------------------------------------------------------ */
