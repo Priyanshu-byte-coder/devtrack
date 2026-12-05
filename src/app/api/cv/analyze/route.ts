@@ -88,8 +88,7 @@ export async function GET() {
   }
 }
 
-async function shouldBypassCache(request?: Request): Promise<boolean> {
-  if (!request) return false;
+async function shouldBypassCache(request: Request): Promise<boolean> {
   try {
     const url = new URL(request.url);
     if (url.searchParams.get("refresh") === "true") {
@@ -114,7 +113,7 @@ async function shouldBypassCache(request?: Request): Promise<boolean> {
  * Returns a cached result when available (24 h TTL), unless `refresh=true`
  * (query param or JSON body) is explicitly requested by Re-scan GitHub.
  */
-export async function POST(request?: Request) {
+export async function POST(request: Request) {
   try {
     /* ── 1. Auth ─────────────────────────────────────────────── */
     const session = await getServerSession(authOptions);

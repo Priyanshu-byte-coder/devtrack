@@ -121,6 +121,13 @@ const mockClassification: ContributionClassification = {
   generatedAt: "2026-11-29T10:00:00.000Z",
 };
 
+function postRequest(
+  url = "http://localhost/api/cv/analyze",
+  init?: RequestInit
+) {
+  return new Request(url, { method: "POST", ...init });
+}
+
 describe("GET & POST /api/cv/analyze", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -187,7 +194,7 @@ describe("GET & POST /api/cv/analyze", () => {
     it("returns 401 when POST is called without an active session", async () => {
       mocks.getServerSession.mockResolvedValueOnce(null);
 
-      const res = await POST();
+      const res = await POST(postRequest());
       const body = await res.json();
 
       expect(res.status).toBe(401);
@@ -199,7 +206,7 @@ describe("GET & POST /api/cv/analyze", () => {
         githubLogin: "no-id-user",
       });
 
-      const res = await POST();
+      const res = await POST(postRequest());
       const body = await res.json();
 
       expect(res.status).toBe(401);
@@ -278,7 +285,7 @@ describe("GET & POST /api/cv/analyze", () => {
         error: null,
       });
 
-      const res = await POST();
+      const res = await POST(postRequest());
       const body = await res.json();
 
       expect(res.status).toBe(200);
@@ -306,7 +313,7 @@ describe("GET & POST /api/cv/analyze", () => {
         error: { message: "database offline" },
       });
 
-      const res = await POST();
+      const res = await POST(postRequest());
       const body = await res.json();
 
       expect(res.status).toBe(200);
@@ -343,7 +350,7 @@ describe("GET & POST /api/cv/analyze", () => {
         })
       );
 
-      const res = await POST();
+      const res = await POST(postRequest());
       const body = await res.json();
 
       expect(res.status).toBe(200);
@@ -375,7 +382,7 @@ describe("GET & POST /api/cv/analyze", () => {
         })
       );
 
-      const res = await POST();
+      const res = await POST(postRequest());
       const body = await res.json();
 
       expect(res.status).toBe(500);
@@ -401,7 +408,7 @@ describe("GET & POST /api/cv/analyze", () => {
 
       mocks.fetchContributionData.mockRejectedValueOnce(rateLimitError);
 
-      const res = await POST();
+      const res = await POST(postRequest());
       const body = await res.json();
 
       expect(res.status).toBe(429);
@@ -420,7 +427,7 @@ describe("GET & POST /api/cv/analyze", () => {
         new Error("ETIMEDOUT: GitHub connection timeout")
       );
 
-      const res = await POST();
+      const res = await POST(postRequest());
       const body = await res.json();
 
       expect(res.status).toBe(500);
@@ -443,7 +450,7 @@ describe("GET & POST /api/cv/analyze", () => {
           accessToken: "gho_token",
         });
 
-        const res = await POST();
+        const res = await POST(postRequest());
         expect(res.status).toBe(200);
       }
 
@@ -454,7 +461,7 @@ describe("GET & POST /api/cv/analyze", () => {
         accessToken: "gho_token",
       });
 
-      const blockedRes = await POST();
+      const blockedRes = await POST(postRequest());
       const blockedBody = await blockedRes.json();
 
       expect(blockedRes.status).toBe(429);
@@ -477,7 +484,7 @@ describe("GET & POST /api/cv/analyze", () => {
         accessToken: "gho_token",
       });
 
-      const res = await POST();
+      const res = await POST(postRequest());
       const body = await res.json();
 
       expect(res.status).toBe(429);
@@ -508,7 +515,7 @@ describe("GET & POST /api/cv/analyze", () => {
         error: null,
       });
 
-      const res = await POST();
+      const res = await POST(postRequest());
 
       expect(res.status).toBe(200);
       expect((await res.json()).cached).toBe(true);
@@ -524,7 +531,7 @@ describe("GET & POST /api/cv/analyze", () => {
         accessToken: "gho_fresh_token",
       });
 
-      const res = await POST();
+      const res = await POST(postRequest());
       const body = await res.json();
 
       expect(res.status).toBe(200);
@@ -553,7 +560,7 @@ describe("GET & POST /api/cv/analyze", () => {
         error: { message: "Disk full / failed to persist cache" },
       });
 
-      const res = await POST();
+      const res = await POST(postRequest());
       const body = await res.json();
 
       expect(res.status).toBe(200);
