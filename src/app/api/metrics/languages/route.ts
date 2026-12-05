@@ -1,5 +1,9 @@
 import { githubRateLimitResponse } from "@/lib/github-rate-limit";
 import { githubRequest } from "@/lib/github-request";
+import {
+  languageSharesByCommits,
+  type RepoLanguages,
+} from "@/lib/language-shares";
 import { collectAuthorCommits, requireUnthrottled } from "@/lib/github-search";
 import { getServerSession } from "@/lib/server-session";
 import { NextRequest } from "next/server";
@@ -84,11 +88,17 @@ export async function GET(req: NextRequest) {
             fresh: bypass,
           })
         );
-        const repoNames = Array.from(
-          new Set(items.map((i) => i.repository.full_name))
-        );
-        const topRepoNames = repoNames.slice(0, 20);
-        const langTotals: Record<string, number> = {};
+        // The user's commits per repository: languages are weighted by these,
+        // and the 20 repositories with the most commits are the ones read.
+        const commitsByRepo = new Map<string, number>();
+        for (const item of items) {
+          const name = item.repository.full_name;
+          commitsByRepo.set(name, (commitsByRepo.get(name) ?? 0) + 1);
+        }
+        const topRepoNames = [...commitsByRepo.keys()]
+          .sort((a, b) => commitsByRepo.get(b)! - commitsByRepo.get(a)!)
+          .slice(0, 20);
+        const repoLanguages: RepoLanguages[] = [];
         const failedRepos: Array<{
           name: string;
           statusCode?: number;
@@ -128,9 +138,10 @@ export async function GET(req: NextRequest) {
                   return await res.json();
                 }
               );
-              for (const [lang, bytes] of Object.entries(langs)) {
-                langTotals[lang] = (langTotals[lang] ?? 0) + (bytes as number);
-              }
+              repoLanguages.push({
+                commits: commitsByRepo.get(repoName) ?? 0,
+                languages: langs as Record<string, number>,
+              });
             } catch (e) {
               const errorMessage =
                 e instanceof Error ? e.message : "Unknown error";
@@ -146,16 +157,7 @@ export async function GET(req: NextRequest) {
           })
         );
 
-        const totalBytes = Object.values(langTotals).reduce((s, b) => s + b, 0);
-        const languages = Object.entries(langTotals)
-          .map(([name, bytes]) => ({
-            name,
-            bytes,
-            percentage:
-              totalBytes > 0 ? Math.round((bytes / totalBytes) * 1000) / 10 : 0,
-          }))
-          .sort((a, b) => b.percentage - a.percentage)
-          .slice(0, 6);
+        const languages = languageSharesByCommits(repoLanguages).slice(0, 6);
 
         const isComplete = failedRepos.length === 0;
 
