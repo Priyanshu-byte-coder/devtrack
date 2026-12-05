@@ -205,6 +205,23 @@ describe("ProjectTutorClient", () => {
     );
   });
 
+  it("explains a repository that isn't public in the user's language", async () => {
+    fetchMock.mockImplementation(() =>
+      mockResponse({ error: "Repository not found or not public" }, 404)
+    );
+
+    renderWithIntl(<ProjectTutorClient />);
+
+    fireEvent.change(screen.getByLabelText("GitHub repository URL"), {
+      target: { value: "https://github.com/acme/secret" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Analyze" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The tutor works with public repositories only, and there isn't one your GitHub account can see at that address."
+    );
+  });
+
   it("displays fallback error message when error response lacks specific text", async () => {
     fetchMock.mockImplementation(() =>
       Promise.resolve(new Response("Internal Server Error", { status: 500 }))
