@@ -30,6 +30,13 @@ export interface PersonalityInputMetrics {
     topRepoName: string;
     repoCount: number;
     commitsByDay: { date: string; count: number }[];
+    /**
+     * Number of days the commitsByDay window covers. The contributions API
+     * only returns days that have commits, so days missing from
+     * commitsByDay are treated as zero-commit days. Defaults to
+     * commitsByDay.length (no padding).
+     */
+    windowDays?: number;
 }
 
 export type WorkingStyle = "Night Owl" | "Early Bird" | "9-to-5 Developer";
@@ -64,16 +71,22 @@ function pct(part: number, total: number): number {
  * gives a simple "burstiness" signal: a high coefficient of variation means
  * a few huge days (Sprinter), a low one means steady daily output (Marathoner).
  */
-function commitBurstiness(commitsByDay: { count: number }[]): number {
+function commitBurstiness(
+    commitsByDay: { count: number }[],
+    windowDays: number = commitsByDay.length
+): number {
     const counts = commitsByDay.map((d) => d.count);
-    const n = counts.length;
+    // commitsByDay is sparse (only days with commits), so every day in the
+    // window that is missing from it counts as a zero-commit day.
+    const n = Math.max(windowDays, counts.length);
     if (n === 0) return 0;
 
     const mean = counts.reduce((s, c) => s + c, 0) / n;
     if (mean === 0) return 0;
 
+    const zeroDays = n - counts.length;
     const variance =
-        counts.reduce((s, c) => s + (c - mean) ** 2, 0) / n;
+        (counts.reduce((s, c) => s + (c - mean) ** 2, 0) + zeroDays * mean ** 2) / n;
     const stdDev = Math.sqrt(variance);
 
     return stdDev / mean; // coefficient of variation
@@ -98,7 +111,7 @@ export function computePersonalityDimensions(
         workingStyle = "Early Bird";
     }
 
-    const burstiness = commitBurstiness(metrics.commitsByDay);
+    const burstiness = commitBurstiness(metrics.commitsByDay, metrics.windowDays);
     const commitPattern: CommitPattern = burstiness >= 1.1 ? "Sprinter" : "Marathoner";
 
     let collaborationStyle: CollaborationStyle = "Solo Coder";
