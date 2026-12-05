@@ -7,7 +7,11 @@ import { toast } from "sonner";
 import { useAccount } from "@/components/AccountContext";
 import { CopyFeedback } from "@/components/ui/copy-feedback";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
-import { signOut, signIn } from "next-auth/react";
+import { signOut, signIn, useSession } from "next-auth/react";
+import {
+  readStoredAiSummary,
+  storeAiSummary,
+} from "@/lib/weekly-ai-summary-storage";
 import { SkeletonBlock } from "./WidgetSkeleton";
 
 interface WeeklySummaryData {
@@ -57,6 +61,26 @@ export default function WeeklySummaryCard() {
     rateLimitReset: null,
   });
   const { copy, isCopied } = useCopyToClipboard();
+  const { data: session } = useSession();
+  const githubLogin = session?.githubLogin ?? null;
+
+  // The API allows one summary per 24 hours and does not return it again, so
+  // bring back the one generated earlier instead of only showing the notice
+  // that today's summary is already used.
+  useEffect(() => {
+    if (!githubLogin) return;
+    const stored = readStoredAiSummary(githubLogin);
+    if (!stored) return;
+    setAi((prev) =>
+      prev.text || prev.loading
+        ? prev
+        : {
+            ...prev,
+            text: stored.text,
+            rateLimitReset: stored.rateLimitReset,
+          }
+    );
+  }, [githubLogin]);
 
   const maxCommits = summary?.commits
     ? Math.max(summary.commits.current, summary.commits.previous, 1)
@@ -199,13 +223,17 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
           }));
           return;
         }
+        const resetDate = body.rateLimitReset
+          ? new Date(body.rateLimitReset)
+          : null;
+        if (githubLogin && body.summary && resetDate) {
+          storeAiSummary(githubLogin, body.summary, resetDate);
+        }
         setAi((prev) => ({
           ...prev,
           loading: false,
           error: null,
-          rateLimitReset: body.rateLimitReset
-            ? new Date(body.rateLimitReset)
-            : null,
+          rateLimitReset: resetDate,
           text: body.summary ?? null,
         }));
       })
@@ -216,7 +244,7 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
           error: "Could not reach the summary service. Please try again.",
         }));
       });
-  }, [summary, ai.loading]);
+  }, [summary, ai.loading, githubLogin]);
 
   const handleCopy = useCallback(async () => {
     if (!ai.text) return;
