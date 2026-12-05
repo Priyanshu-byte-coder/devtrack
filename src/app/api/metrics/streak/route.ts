@@ -1,4 +1,5 @@
 import { fetchCommitStreakDates as fetchActiveDates } from "@/lib/streak-data";
+import { STREAK_LOOKBACK_DAYS } from "@/lib/streak-config";
 import { githubRateLimitResponse } from "@/lib/github-rate-limit";
 import { githubRequest } from "@/lib/github-request";
 import { getServerSession } from "@/lib/server-session";
@@ -16,32 +17,9 @@ import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { calculateStreakFromDates } from "@/lib/streak";
 import { resolveStreakTimeZone } from "@/lib/streak-timezone";
-import { dispatchToAllWebhooks } from "@/lib/webhooks";
+import { checkAndRecordMilestone } from "@/lib/streak-milestone";
 
 export const dynamic = "force-dynamic";
-
-const STREAK_LOOKBACK_DAYS = 365;
-
-async function checkAndRecordMilestone(
-  userId: string,
-  currentStreak: number
-): Promise<void> {
-  if (currentStreak < 7 || currentStreak % 7 !== 0) return;
-
-  const { error } = await supabaseAdmin
-    .from("streak_milestones")
-    .upsert(
-      { user_id: userId, streak_count: currentStreak },
-      { onConflict: "user_id,streak_count" }
-    );
-
-  if (!error) {
-    dispatchToAllWebhooks(userId, "streak.milestone", {
-      streakCount: currentStreak,
-      achievedAt: new Date().toISOString(),
-    }).catch(() => {});
-  }
-}
 
 export async function GET(req: NextRequest) {
   // Session contains the GitHub OAuth token issued at sign-in.

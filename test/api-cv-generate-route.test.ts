@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   upsert: vi.fn(),
   upstashConfig: vi.fn(),
   upstashLimit: vi.fn(),
+  resolveAppUser: vi.fn(),
 }));
 
 vi.mock("@/lib/server-session", () => ({
@@ -24,6 +25,9 @@ vi.mock("@/lib/github-request", () => ({
 }));
 vi.mock("@/lib/cv/cv-ai-generator", () => ({
   generateResumeContent: mocks.generateResumeContent,
+}));
+vi.mock("@/lib/resolve-user", () => ({
+  resolveAppUser: mocks.resolveAppUser,
 }));
 vi.mock("@/lib/upstash-rest", () => ({
   getUpstashConfig: mocks.upstashConfig,
@@ -103,6 +107,7 @@ describe("POST /api/cv/generate", () => {
     });
     mocks.cachedContentResult.mockReturnValue({ data: null, error: null });
     mocks.upsert.mockResolvedValue({ error: null });
+    mocks.resolveAppUser.mockResolvedValue({ id: "app-user-1" });
     mocks.upstashConfig.mockReturnValue({
       url: "https://upstash.test",
       token: "t",

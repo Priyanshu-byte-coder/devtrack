@@ -175,5 +175,17 @@ describe("GET /api/metrics/weekly-summary?accountId=combined", () => {
     expect(data.prs.thisWeek.merged).toBe(2);
 
     expect(data.activeDays.thisWeek).toBe(2);
+
+    const issueSearches = mockFetch.mock.calls
+      .map(([url]) => decodeURIComponent(String(url)))
+      .filter(
+        (url) => url.includes("search/issues") && url.includes("type:issue")
+      );
+    expect(
+      issueSearches.some((url) => url.includes("created:>=2026-06-03"))
+    ).toBe(true);
+    expect(
+      issueSearches.some((url) => url.includes("closed:>=2026-06-03"))
+    ).toBe(true);
   });
 });
