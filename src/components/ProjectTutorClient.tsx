@@ -214,14 +214,14 @@ export default function ProjectTutorClient() {
           {[0, 1, 2].map((i) => (
             <div
               key={i}
-              className="h-16 animate-pulse rounded-xl bg-[var(--card-muted)]"
+              className="h-16 animate-pulse border-2 border-[var(--border)] bg-[var(--card-muted)]"
             />
           ))}
         </div>
       )}
 
       {!loading && !hasResults && !error && (
-        <div className="mt-6 rounded-xl border border-dashed border-[var(--border)] px-6 py-10 text-center text-sm text-[var(--muted-foreground)]">
+        <div className="mt-6 border-2 border-dashed border-[var(--border)] px-6 py-10 text-center text-sm text-[var(--muted-foreground)]">
           {t("emptyState")}
         </div>
       )}
