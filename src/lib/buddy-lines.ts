@@ -20,6 +20,16 @@ const DEFAULT_SCRIPT: BuddyScript = {
     "I'm Bit, DevTrack's resident pixel. Click me on any page for a tip.",
     "Every commit is XP. Every streak day is a combo. Don't drop it.",
     "Lost? The leaderboard is that way. I'd go look. Bravely.",
+    "Treat Cursor like a co-op partner. You still have to beat the boss.",
+    "Always read the diff before you ship the AI's draft.",
+    "Paste the error, not a novel, when debugging with an LLM.",
+    "The AI types the code, but you press 'Enter'.",
+    "Never merge a line you can't explain to a teammate.",
+    "RAG is only as good as the chunks you retrieve. Chunk wisely.",
+    "Retrieve first, generate second. Don't let the model invent citations.",
+    "A 4-bit model on a T4 GPU is still a cheat code.",
+    "Prompt engineering is just giving the AI the exact context it needs.",
+    "If ChatGPT says the bug is fixed, run the test yourself.",
   ],
 };
 
