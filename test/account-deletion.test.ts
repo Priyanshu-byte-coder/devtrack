@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   user: vi.fn(),
   rpc: vi.fn(),
   from: vi.fn(),
+  storedLogin: vi.fn(),
   clearLeaderboardCache: vi.fn(),
   invalidatePublicProfile: vi.fn(),
 }));
@@ -36,8 +37,13 @@ beforeEach(() => {
   mocks.user.mockResolvedValue({ id: "u1" });
   mocks.rpc.mockResolvedValue({ data: true, error: null });
   mocks.clearLeaderboardCache.mockResolvedValue(undefined);
+  mocks.storedLogin.mockResolvedValue({
+    data: { github_login: "renamed" },
+    error: null,
+  });
   mocks.from.mockReturnValue({
     insert: vi.fn().mockResolvedValue({ error: null }),
+    select: () => ({ eq: () => ({ maybeSingle: mocks.storedLogin }) }),
   });
 });
 it("denies anonymous deletion before writing", async () => {
@@ -120,4 +126,29 @@ it("still reports the deletion when cache eviction fails", async () => {
   expect(response.cookies.get("next-auth.session-token")?.value).toBe("");
   expect(consoleError).toHaveBeenCalledTimes(2);
   consoleError.mockRestore();
+});
+it("drops the profile under the stored login when the session's is stale", async () => {
+  mocks.storedLogin.mockResolvedValue({
+    data: { github_login: "Current-Name" },
+    error: null,
+  });
+  expect((await DELETE(request())).status).toBe(200);
+  expect(mocks.invalidatePublicProfile.mock.calls).toEqual([
+    ["current-name"],
+    ["renamed"],
+  ]);
+});
+it("purges a login once when the session and the row agree", async () => {
+  mocks.session.mockResolvedValue({ githubId: "101", githubLogin: "Renamed" });
+  expect((await DELETE(request())).status).toBe(200);
+  expect(mocks.invalidatePublicProfile).toHaveBeenCalledExactlyOnceWith(
+    "renamed"
+  );
+});
+it("still purges the session's login when the lookup fails", async () => {
+  mocks.storedLogin.mockRejectedValue(new Error("network"));
+  expect((await DELETE(request())).status).toBe(200);
+  expect(mocks.invalidatePublicProfile).toHaveBeenCalledExactlyOnceWith(
+    "renamed"
+  );
 });
