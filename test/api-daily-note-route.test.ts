@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { GET, POST } from "@/app/api/daily-note/route";
+import { GET, POST, DELETE } from "@/app/api/daily-note/route";
 
 const mocks = vi.hoisted(() => ({
   getServerSession: vi.fn(),
@@ -428,6 +428,220 @@ describe("/api/daily-note route", () => {
         },
         { onConflict: "user_id,date" }
       );
+    });
+
+    it("returns 400 when note is not a string", async () => {
+      mocks.getServerSession.mockResolvedValue({
+        githubId: "12345",
+        githubLogin: "testuser",
+      });
+      mocks.resolveAppUser.mockResolvedValue({ id: "user-123" });
+
+      const req = makeRequest("POST", { note: 123 });
+      const res = await POST(req);
+
+      expect(res.status).toBe(400);
+      const data = await res.json();
+      expect(data).toEqual({ error: "Note must be a string" });
+      expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+    });
+
+    it("returns 400 when the request body is not an object", async () => {
+      mocks.getServerSession.mockResolvedValue({
+        githubId: "12345",
+        githubLogin: "testuser",
+      });
+      mocks.resolveAppUser.mockResolvedValue({ id: "user-123" });
+
+      const req = makeRequest("POST", null);
+      const res = await POST(req);
+
+      expect(res.status).toBe(400);
+      const data = await res.json();
+      expect(data).toEqual({ error: "Request body must be a JSON object" });
+      expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+    });
+
+    it("saves against the client-provided local date", async () => {
+      mocks.getServerSession.mockResolvedValue({
+        githubId: "12345",
+        githubLogin: "testuser",
+      });
+      mocks.resolveAppUser.mockResolvedValue({ id: "user-123" });
+
+      const singleMock = vi.fn().mockResolvedValue({
+        data: { id: "note-1", note: "Local note" },
+        error: null,
+      });
+      const selectMock = vi.fn().mockReturnValue({ single: singleMock });
+      const upsertMock = vi.fn().mockReturnValue({ select: selectMock });
+      mocks.supabaseFrom.mockReturnValue({ upsert: upsertMock });
+
+      const req = makeRequest("POST", {
+        note: "Local note",
+        date: "2026-12-06",
+      });
+      const res = await POST(req);
+
+      expect(res.status).toBe(200);
+      expect(upsertMock).toHaveBeenCalledWith(
+        {
+          user_id: "user-123",
+          date: "2026-12-06",
+          note: "Local note",
+        },
+        { onConflict: "user_id,date" }
+      );
+    });
+
+    it("returns 400 for an invalid date", async () => {
+      mocks.getServerSession.mockResolvedValue({
+        githubId: "12345",
+        githubLogin: "testuser",
+      });
+      mocks.resolveAppUser.mockResolvedValue({ id: "user-123" });
+
+      const req = makeRequest("POST", {
+        note: "Local note",
+        date: "2026-02-30",
+      });
+      const res = await POST(req);
+
+      expect(res.status).toBe(400);
+      const data = await res.json();
+      expect(data).toEqual({ error: "Date must be a valid YYYY-MM-DD value" });
+      expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("GET date selection", () => {
+    it("queries the requested local date and the day before it", async () => {
+      mocks.getServerSession.mockResolvedValue({
+        githubId: "12345",
+        githubLogin: "testuser",
+      });
+      mocks.resolveAppUser.mockResolvedValue({ id: "user-123" });
+
+      const dates: string[] = [];
+      mocks.supabaseFrom.mockImplementation(() => ({
+        select: vi.fn(() => ({
+          eq: vi.fn(() => ({
+            eq: vi.fn((_column: string, value: string) => {
+              dates.push(value);
+              return {
+                single: vi.fn().mockResolvedValue({
+                  data: null,
+                  error: { code: "PGRST116" },
+                }),
+              };
+            }),
+          })),
+        })),
+      }));
+
+      const req = new NextRequest(
+        "http://localhost/api/daily-note?date=2026-12-06"
+      );
+      const res = await GET(req);
+
+      expect(res.status).toBe(200);
+      expect(dates).toEqual(["2026-12-06", "2026-12-05"]);
+    });
+
+    it("returns 400 for an invalid date without querying the database", async () => {
+      mocks.getServerSession.mockResolvedValue({
+        githubId: "12345",
+        githubLogin: "testuser",
+      });
+      mocks.resolveAppUser.mockResolvedValue({ id: "user-123" });
+
+      const req = new NextRequest(
+        "http://localhost/api/daily-note?date=2026-02-30"
+      );
+      const res = await GET(req);
+
+      expect(res.status).toBe(400);
+      const data = await res.json();
+      expect(data).toEqual({ error: "Date must be a valid YYYY-MM-DD value" });
+      expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("DELETE /api/daily-note", () => {
+    it("returns 401 Unauthorized when session is absent", async () => {
+      mocks.getServerSession.mockResolvedValue(null);
+
+      const req = makeRequest("DELETE");
+      const res = await DELETE(req);
+
+      expect(res.status).toBe(401);
+      expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+    });
+
+    it("returns 400 for an invalid date", async () => {
+      mocks.getServerSession.mockResolvedValue({
+        githubId: "12345",
+        githubLogin: "testuser",
+      });
+      mocks.resolveAppUser.mockResolvedValue({ id: "user-123" });
+
+      const req = new NextRequest(
+        "http://localhost/api/daily-note?date=2026-02-30",
+        { method: "DELETE" }
+      );
+      const res = await DELETE(req);
+
+      expect(res.status).toBe(400);
+      expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+    });
+
+    it("deletes the note for the requested date", async () => {
+      mocks.getServerSession.mockResolvedValue({
+        githubId: "12345",
+        githubLogin: "testuser",
+      });
+      mocks.resolveAppUser.mockResolvedValue({ id: "user-123" });
+
+      const eqDate = vi.fn().mockResolvedValue({ error: null });
+      const eqUser = vi.fn().mockReturnValue({ eq: eqDate });
+      const deleteMock = vi.fn().mockReturnValue({ eq: eqUser });
+      mocks.supabaseFrom.mockReturnValue({ delete: deleteMock });
+
+      const req = new NextRequest(
+        "http://localhost/api/daily-note?date=2026-12-06",
+        { method: "DELETE" }
+      );
+      const res = await DELETE(req);
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ success: true });
+      expect(mocks.supabaseFrom).toHaveBeenCalledWith("daily_notes");
+      expect(eqUser).toHaveBeenCalledWith("user_id", "user-123");
+      expect(eqDate).toHaveBeenCalledWith("date", "2026-12-06");
+    });
+
+    it("returns 500 when the delete fails", async () => {
+      mocks.getServerSession.mockResolvedValue({
+        githubId: "12345",
+        githubLogin: "testuser",
+      });
+      mocks.resolveAppUser.mockResolvedValue({ id: "user-123" });
+
+      const eqDate = vi
+        .fn()
+        .mockResolvedValue({ error: { message: "write failed" } });
+      const eqUser = vi.fn().mockReturnValue({ eq: eqDate });
+      const deleteMock = vi.fn().mockReturnValue({ eq: eqUser });
+      mocks.supabaseFrom.mockReturnValue({ delete: deleteMock });
+
+      const req = new NextRequest(
+        "http://localhost/api/daily-note?date=2026-12-06",
+        { method: "DELETE" }
+      );
+      const res = await DELETE(req);
+
+      expect(res.status).toBe(500);
+      expect(await res.json()).toEqual({ error: "Failed to clear note" });
     });
   });
 });
