@@ -83,32 +83,123 @@ export function AIMentorWidget() {
   const [error, setError] = useState<string | null>(null);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
+  const [retryAfter, setRetryAfter] = useState(0);
+  const [retryUntil, setRetryUntil] = useState(0);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
   useEffect(() => {
-    fetch("/api/ai-insights?type=weekly_summary", { cache: "no-store" })
+    if (retryUntil <= 0) return;
+
+    const updateCountdown = () => {
+      const remaining = Math.max(
+        0,
+        Math.ceil((retryUntil - Date.now()) / 1000)
+      );
+
+      setRetryAfter(remaining);
+
+      if (remaining === 0) {
+        setRetryUntil(0);
+      }
+    };
+
+    updateCountdown();
+
+    const timer = window.setInterval(updateCountdown, 1000);
+
+    return () => window.clearInterval(timer);
+  }, [retryUntil]);
+
+  useEffect(() => {
+    let active = true;
+
+    fetch("/api/ai-insights?type=weekly_summary", {
+      cache: "no-store",
+    })
       .then((r) => {
+        if (r.status === 429) {
+          const header = r.headers.get("Retry-After")?.trim();
+          let waitSeconds = 60;
+
+          if (header) {
+            if (/^\d+$/.test(header)) {
+              const seconds = Number(header);
+
+              if (Number.isSafeInteger(seconds)) {
+                waitSeconds = seconds;
+              }
+            } else {
+              const retryDate = Date.parse(header);
+
+              if (Number.isFinite(retryDate)) {
+                waitSeconds = Math.max(
+                  0,
+                  Math.ceil((retryDate - Date.now()) / 1000)
+                );
+              }
+            }
+          }
+
+          if (active) {
+            setRetryAfter(waitSeconds);
+            setRetryUntil(Date.now() + waitSeconds * 1000);
+          }
+
+          throw new Error("Rate limit exceeded");
+        }
+
         if (!r.ok) throw new Error("API error");
+
         return r.json();
       })
-      .then((json: { data: AIData }) => setData(json.data))
-      .catch(() =>
-        setError(
-          "AI insights are unavailable right now. Please try again later."
-        )
-      )
-      .finally(() => setLoading(false));
-  }, []);
+      .then((json: { data: AIData }) => {
+        if (active) setData(json.data);
+      })
+      .catch(() => {
+        if (active) {
+          setError(
+            "AI insights are unavailable right now. Please try again later."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [retryCount]);
+
+  function handleRetry() {
+    if (loading || retryAfter > 0) return;
+
+    setLoading(true);
+    setError(null);
+    setRetryCount((count) => count + 1);
+  }
 
   if (loading) return <SkeletonCard />;
 
   if (error) {
     return (
       <div className="px-frame bg-[var(--card)] p-6">
-        <p className="text-sm text-[var(--muted-foreground)]">{error}</p>
+        <p role="alert" className="text-sm text-[var(--muted-foreground)]">
+          {error}
+        </p>
+
+        <button
+          type="button"
+          onClick={handleRetry}
+          disabled={loading || retryAfter > 0}
+          className="px-btn px-btn-sm mt-4"
+        >
+          {retryAfter > 0 ? `Retry in ${retryAfter}s` : "Retry"}
+        </button>
       </div>
     );
   }
