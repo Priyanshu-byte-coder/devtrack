@@ -441,13 +441,13 @@
       "reviewAndDownload": "Review and download"
     },
     "analysis": {
-      "fetchingRepos": "Fetching your repositories…",
+      "fetchingRepos": "Fetching your public repositories…",
       "readingPrs": "Reading merged pull requests…",
       "detectingTech": "Detecting languages and frameworks…",
       "scoringDomains": "Scoring engineering domains…",
       "durationHint": "Usually 20–60 seconds, depending on how many repositories you have.",
-      "promptTitle": "Scan your repositories and merged pull requests",
-      "promptDescription": "DevTrack reads up to 50 repositories to work out your languages, frameworks and impact. Nothing is posted to GitHub.",
+      "promptTitle": "Scan your public repositories and merged pull requests",
+      "promptDescription": "DevTrack reads up to 50 of your public repositories to work out your languages, frameworks and impact. Private repositories are left out, and nothing is posted to GitHub.",
       "analyzeButton": "Analyze GitHub activity"
     },
     "stats": {
