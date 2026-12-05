@@ -281,11 +281,70 @@ async function checkGamification() {
   }
 }
 
+async function checkCvCache() {
+  const db = await createTestDatabase();
+  try {
+    // Production state before the fix: the baseline's NOT VALID foreign key,
+    // and rows written before it with the GitHub id as user_id.
+    await db.exec(fs.readFileSync("supabase/schema.sql", "utf8"));
+    const uid = "44444444-4444-4444-4444-444444444444";
+    await db.exec(`INSERT INTO users(id,github_id,github_login) VALUES ('${uid}','4242','cv-user');
+      ALTER TABLE cv_analyses DROP CONSTRAINT cv_analyses_user_id_fkey;
+      ALTER TABLE cv_generated_content DROP CONSTRAINT cv_generated_content_user_id_fkey;
+      INSERT INTO cv_analyses(user_id,analysis_data,expires_at) VALUES ('4242','{}',now()),('9999','{}',now());
+      INSERT INTO cv_generated_content(user_id,role,content) VALUES ('4242','Backend','{}'),('${uid}','Frontend','{}');
+      ALTER TABLE cv_analyses ADD CONSTRAINT cv_analyses_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE NOT VALID;
+      ALTER TABLE cv_generated_content ADD CONSTRAINT cv_generated_content_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE NOT VALID;`);
+
+    for (const { sql } of laterMigrations()) await db.exec(sql);
+    for (const { sql } of laterMigrations()) await db.exec(sql);
+
+    for (const table of ["cv_analyses", "cv_generated_content"]) {
+      const { rows } = await db.query(
+        `SELECT user_id FROM ${table} WHERE user_id <> $1`,
+        [uid]
+      );
+      assert.equal(rows.length, 0, `${table}: rows not keyed by users.id must be removed`);
+      const {
+        rows: [fk],
+      } = await db.query(
+        "SELECT convalidated FROM pg_constraint WHERE conname = $1",
+        [`${table}_user_id_fkey`]
+      );
+      assert.equal(fk.convalidated, true, `${table}: foreign key must be validated`);
+    }
+    assert.equal(
+      (await db.query("SELECT count(*)::int AS n FROM cv_generated_content")).rows[0].n,
+      1,
+      "Rows already keyed by users.id are kept"
+    );
+
+    // The GitHub id is not a users.id, so it can't be the cache key.
+    await assert.rejects(
+      db.exec(`INSERT INTO cv_analyses(user_id,analysis_data,expires_at) VALUES ('4242','{}',now())`),
+      /foreign key/
+    );
+    await db.exec(`INSERT INTO cv_analyses(user_id,analysis_data,expires_at) VALUES ('${uid}','{}',now())`);
+
+    await db.query("SELECT delete_app_user($1,$2)", [uid, "4242"]);
+    for (const table of ["cv_analyses", "cv_generated_content"]) {
+      const { rows } = await db.query(`SELECT count(*)::int AS n FROM ${table}`);
+      assert.equal(rows[0].n, 0, `${table} rows must be removed with the account`);
+    }
+    console.log(
+      "AI Resume cache checks passed: keyed by users.id, stale GitHub-id rows removed, foreign key validated, account deletion cascades."
+    );
+  } finally {
+    await db.close();
+  }
+}
+
 module.exports = { createTestDatabase, applySchema, laterMigrations };
 if (require.main === module)
   main()
     .then(checkLegacyUpgrade)
     .then(checkGamification)
+    .then(checkCvCache)
     .catch((error) => {
       console.error(error);
       process.exitCode = 1;

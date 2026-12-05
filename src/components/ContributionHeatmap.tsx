@@ -88,6 +88,15 @@ function formatDateKey(date: Date) {
   return `${year}-${month}-${day}`;
 }
 
+/**
+ * Local midnight of a "YYYY-MM-DD" key. `new Date("YYYY-MM-DD")` is UTC
+ * midnight, which is still the previous day anywhere west of UTC.
+ */
+function parseDateKey(dateKey: string) {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  return new Date(year, month - 1, day);
+}
+
 function formatCommitCount(count: number) {
   return `${count} commit${count === 1 ? "" : "s"}`;
 }
@@ -103,10 +112,9 @@ function buildHeatmap(
 
   if (fromDate && toDate) {
     // Use provided custom date range
-    endDate = new Date(toDate);
+    endDate = parseDateKey(toDate);
     endDate.setHours(23, 59, 59, 999);
-    startDate = new Date(fromDate);
-    startDate.setHours(0, 0, 0, 0);
+    startDate = parseDateKey(fromDate);
   } else {
     // Calculate from N days ago until today
     endDate = new Date();
@@ -270,13 +278,11 @@ export default function ContributionHeatmap({
       return;
     }
 
-    const fmt = (d: string) => {
-      const [year, month, day] = d.split("-").map(Number);
-      return new Date(year, month - 1, day).toLocaleDateString(locale, {
+    const fmt = (d: string) =>
+      parseDateKey(d).toLocaleDateString(locale, {
         month: "short",
         day: "numeric",
       });
-    };
     setCustomLabel(`${fmt(customFrom)} - ${fmt(customTo)}`);
     setShowPopover(false);
   };
@@ -300,7 +306,10 @@ export default function ContributionHeatmap({
     const params = new URLSearchParams();
     params.set("from", currentFrom);
     params.set("to", currentTo);
-    params.set("timezone", Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
+    params.set(
+      "timezone",
+      Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
+    );
     if (selectedAccount) {
       params.set("accountId", selectedAccount);
     }

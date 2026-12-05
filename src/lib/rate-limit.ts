@@ -164,5 +164,11 @@ export function createMemoryFixedWindowRateLimiter(options: {
     };
   }
 
-  return { check, _unsafeBuckets: buckets };
+  /** Gives back one slot taken by `check`, for a request that was never served. */
+  function refund(key: string) {
+    const bucket = buckets.get(key);
+    if (bucket && bucket.count > 0) bucket.count -= 1;
+  }
+
+  return { check, refund, _unsafeBuckets: buckets };
 }

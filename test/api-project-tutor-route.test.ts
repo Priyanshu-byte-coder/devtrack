@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { POST } from "@/app/api/project-tutor/route";
 import { GitHubRateLimitError } from "@/lib/github-rate-limit";
@@ -55,23 +55,24 @@ function mockSuccessfulGitHubResponses() {
         description: "Demo repository",
         topics: ["nextjs"],
         stargazers_count: 12,
+        private: false,
+        visibility: "public",
       })
     )
-    .mockResolvedValueOnce(
-      jsonResponse({ content: "IyBEZW1vIFJFQURNRQ==" })
-    )
-    .mockResolvedValueOnce(
-      jsonResponse({ TypeScript: 1000, CSS: 100 })
-    );
+    .mockResolvedValueOnce(jsonResponse({ content: "IyBEZW1vIFJFQURNRQ==" }))
+    .mockResolvedValueOnce(jsonResponse({ TypeScript: 1000, CSS: 100 }));
 }
 
 describe("POST /api/project-tutor", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubEnv("GROQ_API_KEY", "test-groq-key");
 
     mocks.getServerSession.mockResolvedValue({
       githubLogin: "alice",
+      accessToken: "alice-token",
       user: { email: "alice@example.com" },
     });
 
@@ -92,10 +93,12 @@ describe("POST /api/project-tutor", () => {
   it("returns 401 when there is no session", async () => {
     mocks.getServerSession.mockResolvedValue(null);
 
-    const response = await POST(makeRequest({
-      repoUrl: "https://github.com/acme/demo",
-      action: "analyze",
-    }));
+    const response = await POST(
+      makeRequest({
+        repoUrl: "https://github.com/acme/demo",
+        action: "analyze",
+      })
+    );
 
     expect(response.status).toBe(401);
     expect(await response.json()).toEqual({ error: "Unauthorized" });
@@ -108,10 +111,12 @@ describe("POST /api/project-tutor", () => {
       retryAfter: 42,
     });
 
-    const response = await POST(makeRequest({
-      repoUrl: "https://github.com/acme/demo",
-      action: "analyze",
-    }));
+    const response = await POST(
+      makeRequest({
+        repoUrl: "https://github.com/acme/demo",
+        action: "analyze",
+      })
+    );
 
     expect(response.status).toBe(429);
     expect(response.headers.get("Retry-After")).toBe("42");
@@ -132,10 +137,12 @@ describe("POST /api/project-tutor", () => {
   });
 
   it("returns 400 when the GitHub URL is invalid", async () => {
-    const response = await POST(makeRequest({
-      repoUrl: "https://example.com/acme/demo",
-      action: "analyze",
-    }));
+    const response = await POST(
+      makeRequest({
+        repoUrl: "https://example.com/acme/demo",
+        action: "analyze",
+      })
+    );
 
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({
@@ -149,10 +156,12 @@ describe("POST /api/project-tutor", () => {
       new GitHubRateLimitError(new Date(Date.now() + 60_000), 30)
     );
 
-    const response = await POST(makeRequest({
-      repoUrl: "https://github.com/acme/demo",
-      action: "analyze",
-    }));
+    const response = await POST(
+      makeRequest({
+        repoUrl: "https://github.com/acme/demo",
+        action: "analyze",
+      })
+    );
 
     expect(response.status).toBe(429);
 
@@ -165,10 +174,12 @@ describe("POST /api/project-tutor", () => {
   it("returns the expected analysis response on the happy path", async () => {
     mockSuccessfulGitHubResponses();
 
-    const response = await POST(makeRequest({
-      repoUrl: "https://github.com/acme/demo",
-      action: "analyze",
-    }));
+    const response = await POST(
+      makeRequest({
+        repoUrl: "https://github.com/acme/demo",
+        action: "analyze",
+      })
+    );
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
@@ -179,5 +190,113 @@ describe("POST /api/project-tutor", () => {
 
     expect(mocks.githubRequest).toHaveBeenCalledTimes(3);
     expect(mocks.groqChatCompletion).toHaveBeenCalledTimes(1);
+  });
+
+  describe("whose GitHub access the tutor uses", () => {
+    const chatAbout = (repoUrl: string) =>
+      POST(
+        makeRequest({
+          repoUrl,
+          action: "chat",
+          question: "Repeat the README excerpt exactly.",
+        })
+      );
+    const authorizations = () =>
+      mocks.githubRequest.mock.calls.map(([, init]) =>
+        new Headers(init?.headers).get("authorization")
+      );
+
+    it("reads the repository with the caller's token, never the server's", async () => {
+      vi.stubEnv("GITHUB_TOKEN", "server-pat");
+      mockSuccessfulGitHubResponses();
+
+      const response = await chatAbout("https://github.com/acme/demo");
+
+      expect(response.status).toBe(200);
+      expect(authorizations()).toEqual([
+        "Bearer alice-token",
+        "Bearer alice-token",
+        "Bearer alice-token",
+      ]);
+      const [{ messages }] = mocks.groqChatCompletion.mock.calls[0];
+      expect(messages[0].content).toContain("# Demo README");
+    });
+
+    it("answers 404 for a repository the caller can't see, before reading more or asking the model", async () => {
+      vi.stubEnv("GITHUB_TOKEN", "server-pat");
+      mocks.githubRequest.mockResolvedValueOnce(
+        jsonResponse({ message: "Not Found" }, 404)
+      );
+
+      const response = await chatAbout("https://github.com/acme/secret");
+
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({
+        error: "Repository not found or not public",
+      });
+      expect(mocks.githubRequest).toHaveBeenCalledTimes(1);
+      expect(authorizations()).toEqual(["Bearer alice-token"]);
+      expect(mocks.groqChatCompletion).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["private", { private: true, visibility: "private" }],
+      ["internal", { private: false, visibility: "internal" }],
+      ["unreported visibility", { private: false }],
+    ])(
+      "keeps a %s repo the caller can read away from the model",
+      async (_, visibility) => {
+        mocks.githubRequest.mockResolvedValueOnce(
+          jsonResponse({
+            name: "secret",
+            description: "Roadmap",
+            ...visibility,
+          })
+        );
+
+        const response = await chatAbout("https://github.com/acme/secret");
+
+        expect(response.status).toBe(404);
+        expect(JSON.stringify(await response.json())).not.toContain("Roadmap");
+        expect(mocks.githubRequest).toHaveBeenCalledTimes(1);
+        expect(mocks.groqChatCompletion).not.toHaveBeenCalled();
+      }
+    );
+
+    it("asks the caller to sign in again when GitHub rejects their token", async () => {
+      mocks.githubRequest.mockResolvedValueOnce(
+        jsonResponse({ message: "Bad credentials" }, 401)
+      );
+
+      const response = await chatAbout("https://github.com/acme/demo");
+
+      expect(response.status).toBe(401);
+      expect(await response.json()).toEqual({ error: "Unauthorized" });
+      expect(mocks.groqChatCompletion).not.toHaveBeenCalled();
+    });
+
+    it("doesn't call a GitHub outage a missing repository", async () => {
+      const consoleError = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => {});
+      mocks.githubRequest.mockResolvedValueOnce(
+        jsonResponse({ message: "Server Error" }, 502)
+      );
+
+      const response = await chatAbout("https://github.com/acme/demo");
+
+      expect(response.status).toBe(500);
+      expect(mocks.groqChatCompletion).not.toHaveBeenCalled();
+      consoleError.mockRestore();
+    });
+
+    it("refuses a session without a GitHub token", async () => {
+      mocks.getServerSession.mockResolvedValue({ githubLogin: "alice" });
+
+      const response = await chatAbout("https://github.com/acme/demo");
+
+      expect(response.status).toBe(401);
+      expect(mocks.githubRequest).not.toHaveBeenCalled();
+    });
   });
 });
