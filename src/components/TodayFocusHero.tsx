@@ -1,15 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
 import { Target } from "lucide-react";
 
-const PROMPTS = [
-  "What are you building today?",
-  "What is one small win you want today?",
-  "Ship one meaningful thing today.",
-  "What problem are you solving today?",
-  "Make one part of your project better today.",
-];
+const PROMPT_KEYS = [
+  "building",
+  "smallWin",
+  "ship",
+  "problem",
+  "better",
+] as const;
 
 const STORAGE_PREFIX = "devtrack_today_goal_";
 
@@ -20,17 +21,26 @@ function getTodayKey(date = new Date()): string {
   return `${STORAGE_PREFIX}${year}-${month}-${day}`;
 }
 
-function getDailyPrompt(date = new Date()): string {
+function getDailyPromptIndex(date = new Date()): number {
   const dayIndex = Math.floor(date.getTime() / 86400000);
-  return PROMPTS[Math.abs(dayIndex) % PROMPTS.length];
+  return Math.abs(dayIndex) % PROMPT_KEYS.length;
 }
 
 /** Compact daily-focus card: one goal for today, saved locally and to the API. */
 export default function TodayFocusHero() {
+  const t = useTranslations("dashboard");
+  const prompts = [
+    t("todayFocus.prompts.building"),
+    t("todayFocus.prompts.smallWin"),
+    t("todayFocus.prompts.ship"),
+    t("todayFocus.prompts.problem"),
+    t("todayFocus.prompts.better"),
+  ];
   const [goal, setGoal] = useState("");
   const [inputValue, setInputValue] = useState("");
   const [isEditing, setIsEditing] = useState(false);
-  const [prompt, setPrompt] = useState(PROMPTS[0]);
+  const [promptIndex, setPromptIndex] = useState(0);
+  const prompt = prompts[promptIndex];
   const [todayKey, setTodayKey] = useState("");
   const [isMounted, setIsMounted] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -40,7 +50,7 @@ export default function TodayFocusHero() {
     const now = new Date();
     const nextKey = getTodayKey(now);
     setTodayKey(nextKey);
-    setPrompt(getDailyPrompt(now));
+    setPromptIndex(getDailyPromptIndex(now));
 
     let localGoal = "";
     try {
@@ -155,7 +165,7 @@ export default function TodayFocusHero() {
           id="today-focus-title"
           className="font-pixel text-xs uppercase tracking-[0.12em] text-[var(--card-foreground)]"
         >
-          Today&apos;s focus
+          {t("todayFocus.title")}
         </h2>
       </div>
 
@@ -171,7 +181,7 @@ export default function TodayFocusHero() {
             onClick={handleEdit}
             className={`${smallButton} secondary-button`}
           >
-            Edit
+            {t("todayFocus.edit")}
           </button>
           <button
             type="button"
@@ -179,7 +189,7 @@ export default function TodayFocusHero() {
             disabled={isClearing || isSaving}
             className={`${smallButton} text-[var(--muted-foreground)] hover:text-[var(--destructive)]`}
           >
-            {isClearing ? "Clearing…" : "Done"}
+            {isClearing ? t("todayFocus.clearing") : t("todayFocus.done")}
           </button>
         </div>
       ) : (
@@ -202,7 +212,7 @@ export default function TodayFocusHero() {
               value={inputValue}
               onChange={(event) => setInputValue(event.target.value)}
               disabled={isSaving || isClearing}
-              placeholder="e.g. Fix the login bug…"
+              placeholder={t("todayFocus.placeholder")}
               aria-label={prompt}
               className={inputClass}
             />
@@ -211,7 +221,7 @@ export default function TodayFocusHero() {
               disabled={!inputValue.trim() || isSaving || isClearing}
               className={`${smallButton} primary-button`}
             >
-              {isSaving ? "Saving…" : "Save"}
+              {isSaving ? t("todayFocus.saving") : t("todayFocus.save")}
             </button>
           </div>
         </form>

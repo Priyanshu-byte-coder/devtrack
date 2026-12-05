@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { useTranslations } from "next-intl";
 
 interface ErrorBoundaryProps {
   error: Error & { digest?: string };
@@ -8,6 +9,8 @@ interface ErrorBoundaryProps {
 }
 
 export default function DashboardError({ error, reset }: ErrorBoundaryProps) {
+  const t = useTranslations("dashboard.errorScreen");
+
   useEffect(() => {
     console.error("[Dashboard Error Boundary]", error);
   }, [error]);
@@ -23,18 +26,17 @@ export default function DashboardError({ error, reset }: ErrorBoundaryProps) {
           ⚠️
         </div>
         <h2 className="text-xl font-semibold text-[var(--card-foreground)] mb-2">
-          Something went wrong
+          {t("title")}
         </h2>
         <p className="text-sm text-[var(--muted-foreground)] mb-6">
-          The dashboard ran into an unexpected error. Your data is safe — this
-          is just a display issue.
+          {t("description")}
         </p>
         <button
           onClick={reset}
           className="inline-flex items-center justify-center rounded-lg bg-[var(--accent)] px-5 py-2.5 text-sm font-medium text-[var(--accent-foreground)] transition-colors hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-[var(--ring)] focus:ring-offset-2"
-          aria-label="Try loading the dashboard again"
+          aria-label={t("tryAgainLabel")}
         >
-          Try Again
+          {t("tryAgain")}
         </button>
       </div>
     </div>
