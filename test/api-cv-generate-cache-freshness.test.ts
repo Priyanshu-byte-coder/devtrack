@@ -6,6 +6,7 @@ import type {
 
 const mocks = vi.hoisted(() => ({
   getServerSession: vi.fn(),
+  resolveAppUser: vi.fn(),
   generateResumeContent: vi.fn(),
   githubRequest: vi.fn(),
   analysisSelectResult: vi.fn(),
@@ -20,6 +21,10 @@ vi.mock("@/lib/server-session", () => ({
 
 vi.mock("@/lib/auth", () => ({
   authOptions: {},
+}));
+
+vi.mock("@/lib/resolve-user", () => ({
+  resolveAppUser: mocks.resolveAppUser,
 }));
 
 vi.mock("@/lib/github-request", () => ({
@@ -125,6 +130,7 @@ function makeGenerateRequest(body: unknown) {
 describe("POST /api/cv/generate cache freshness against analysis timestamp", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.resolveAppUser.mockResolvedValue({ id: "app-user-uuid" });
 
     mocks.fromMock.mockImplementation((table: string) => {
       const chain = {

@@ -72,6 +72,7 @@ interface RepoSummary {
 
 interface ReposApiResponse {
   repos?: RepoSummary[];
+  sampledCommits?: number;
 }
 
 export async function GET(request: Request) {
@@ -220,6 +221,7 @@ export async function GET(request: Request) {
       name: r.name,
       commits: r.commits,
     })),
+    totalRepoCommits: reposRaw.sampledCommits,
   };
 
   const insights = analyzePatterns(metrics);
@@ -234,8 +236,9 @@ export async function GET(request: Request) {
     try {
       const topRepoName = metrics.repos[0]?.name ?? "unknown";
       const totalCommits = metrics.commits.reduce((s, d) => s + d.count, 0);
-      const trendLabel =
-        trend.direction === "up"
+      const trendLabel = trend.fromZero
+        ? "up from zero commits"
+        : trend.direction === "up"
           ? `+${trend.percentage}%`
           : `-${trend.percentage}%`;
 
@@ -245,7 +248,8 @@ export async function GET(request: Request) {
         totalCommits,
         prsMerged: metrics.prs.merged,
         prsOpen: metrics.prs.open,
-        avgMergeTimeDays: metrics.prs.avgMergeTimeDays,
+        medianMergeTimeDays:
+          metrics.prs.merged > 0 ? metrics.prs.avgMergeTimeDays : null,
         topRepoName,
         trendLabel,
       });
