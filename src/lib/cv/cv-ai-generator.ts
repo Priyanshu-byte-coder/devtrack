@@ -26,6 +26,9 @@ import {
 
 const MAX_TOKENS = 2000;
 
+/** Matches the "max 4" the project prompt asks for and the fallback's limit. */
+const MAX_PROJECT_DESCRIPTIONS = 4;
+
 /* ------------------------------------------------------------------ */
 /*  Groq API helper                                                    */
 /* ------------------------------------------------------------------ */
@@ -189,13 +192,15 @@ function validateBulletPoints(
 
 /**
  * Validates project descriptions against actual classification data.
- * Ensures repository names match real repos and technologies are genuine.
+ * Ensures repository names match real repos and technologies are genuine,
+ * lists each repository once and keeps at most MAX_PROJECT_DESCRIPTIONS.
  */
 function validateProjectDescriptions(
   projects: ProjectDescription[],
   classification: ContributionClassification
 ): ProjectDescription[] {
   const knownTech = buildKnownTechSet(classification);
+  const listedRepos = new Set<string>();
   const repoMap = new Map<string, RepositoryAnalysis>();
   for (const repo of classification.repositoryAnalyses) {
     repoMap.set(repo.name.toLowerCase(), repo);
@@ -228,7 +233,14 @@ function validateProjectDescriptions(
           knownTech.has(t.toLowerCase())
         ),
       };
-    });
+    })
+    .filter((p) => {
+      // The model can describe one repo twice, e.g. by name and by owner/name.
+      if (listedRepos.has(p.nameWithOwner)) return false;
+      listedRepos.add(p.nameWithOwner);
+      return true;
+    })
+    .slice(0, MAX_PROJECT_DESCRIPTIONS);
 }
 
 /* ------------------------------------------------------------------ */
@@ -473,12 +485,18 @@ async function generateSkillSummary(
     return fallbackSkillSummary(classification);
   }
 
-  // Filter each category's skills to only include known technologies
+  // Keep only known technologies, each listed once across all categories
   const knownTech = buildKnownTechSet(classification);
+  const listedSkills = new Set<string>();
   const validatedSkills: SkillCategory[] = parsed.skills
     .map((cat) => ({
       category: cat.category,
-      skills: (cat.skills ?? []).filter((s) => knownTech.has(s.toLowerCase())),
+      skills: (cat.skills ?? []).filter((s) => {
+        const key = s.toLowerCase();
+        if (!knownTech.has(key) || listedSkills.has(key)) return false;
+        listedSkills.add(key);
+        return true;
+      }),
     }))
     .filter((cat) => cat.skills.length > 0);
 
