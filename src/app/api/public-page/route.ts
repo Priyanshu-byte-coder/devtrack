@@ -20,6 +20,9 @@ import {
   cdnCacheControlFor,
   isCacheablePath,
 } from "@/lib/public-page-cache";
+import { parseDuelSlug } from "@/lib/duel";
+import { profileCacheTagHeaders } from "@/lib/public-profile-tags";
+import { isValidGitHubUsername } from "@/lib/validate-github-username";
 
 export const dynamic = "force-dynamic";
 
@@ -76,6 +79,25 @@ function encodedQuery(url: URL): string {
         `${encodeURIComponent(key)}=${encodeURIComponent(value)}`
     )
     .join("&");
+}
+
+/**
+ * The people a page shows. A profile or duel is kept for hours (a guest
+ * profile for a week), and a CDN hit never reaches the visibility check, so
+ * without a tag making a profile private, hiding a widget or deleting the
+ * account left the old page up until it expired.
+ */
+function pageLogins(pathname: string): string[] {
+  const [, section, slug] = pathname.split("/");
+  let logins: string[] = [];
+  try {
+    if (section === "u") logins = [decodeURIComponent(slug)];
+    if (section === "compare" && slug)
+      logins = parseDuelSlug(slug, isValidGitHubUsername) ?? [];
+  } catch {
+    return [];
+  }
+  return logins.filter(isValidGitHubUsername);
 }
 
 function notFound() {
@@ -154,6 +176,10 @@ export async function GET(req: NextRequest) {
   // Netlify's CDN ignores Cache-Control on function responses and only caches
   // what carries its own header. Vercel ignores this one.
   headers.set("Netlify-CDN-Cache-Control", cacheControl);
+  if (cacheable) {
+    const tags = profileCacheTagHeaders(pageLogins(target.pathname));
+    for (const [name, value] of Object.entries(tags)) headers.set(name, value);
+  }
 
   return new Response(req.method === "HEAD" ? null : body, {
     status: page.status,
