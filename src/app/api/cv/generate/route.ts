@@ -186,30 +186,32 @@ export async function POST(request: Request) {
     ]);
     const content: ResumeContent = { ...generated, profile };
 
-    /* ── 7. Cache in Supabase ────────────────────────────────── */
-    const now = new Date();
-    const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    /* ── 7. Cache in Supabase (skip 24h cache on fallback) ──── */
+    if (generated.source !== "fallback") {
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
 
-    const { error: cacheError } = await supabaseAdmin
-      .from("cv_generated_content")
-      .upsert(
-        {
-          user_id: appUser.id,
-          role,
-          content: toDatabaseJson(content),
-          generated_at: now.toISOString(),
-          expires_at: expiresAt.toISOString(),
-        },
-        { onConflict: "user_id,role" }
-      );
-    if (cacheError) {
-      // The resume is already generated, so still return it. Log the failure
-      // as an error: without the cache every view is a new AI call.
-      console.error(
-        "CV generate: Supabase cache upsert failed:",
-        cacheError.code,
-        cacheError.message
-      );
+      const { error: cacheError } = await supabaseAdmin
+        .from("cv_generated_content")
+        .upsert(
+          {
+            user_id: appUser.id,
+            role,
+            content: toDatabaseJson(content),
+            generated_at: now.toISOString(),
+            expires_at: expiresAt.toISOString(),
+          },
+          { onConflict: "user_id,role" }
+        );
+      if (cacheError) {
+        // The resume is already generated, so still return it. Log the failure
+        // as an error: without the cache every view is a new AI call.
+        console.error(
+          "CV generate: Supabase cache upsert failed:",
+          cacheError.code,
+          cacheError.message
+        );
+      }
     }
 
     /* ── 8. Respond ──────────────────────────────────────────── */
