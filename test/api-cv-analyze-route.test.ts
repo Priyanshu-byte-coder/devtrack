@@ -13,10 +13,17 @@ const mocks = vi.hoisted(() => ({
   fromMock: vi.fn(),
   resolveAppUser: vi.fn(),
   queryBuilder: null as null | Record<string, ReturnType<typeof vi.fn>>,
+  upstashConfig: vi.fn(),
+  upstashLimit: vi.fn(),
 }));
 
 vi.mock("@/lib/resolve-user", () => ({
   resolveAppUser: mocks.resolveAppUser,
+}));
+
+vi.mock("@/lib/upstash-rest", () => ({
+  getUpstashConfig: mocks.upstashConfig,
+  upstashRateLimitFixedWindow: mocks.upstashLimit,
 }));
 
 vi.mock("@/lib/server-session", () => ({
@@ -124,6 +131,10 @@ const mockClassification: ContributionClassification = {
 describe("GET & POST /api/cv/analyze", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+
+    // Default: Upstash not configured, so the in-memory fallback is used.
+    mocks.upstashConfig.mockReturnValue(null);
+    mocks.upstashLimit.mockResolvedValue({ allowed: true });
 
     mocks.getServerSession.mockResolvedValue({
       githubId: "gh-user-default",
@@ -458,6 +469,59 @@ describe("GET & POST /api/cv/analyze", () => {
       expect(blockedRes.status).toBe(429);
       expect(blockedBody.error).toMatch(/limited to 3 runs per hour/i);
       expect(blockedRes.headers.get("Retry-After")).toBeDefined();
+    });
+
+    it("returns 429 with Retry-After from the shared Upstash limiter", async () => {
+      mocks.upstashConfig.mockReturnValue({
+        url: "https://upstash.test",
+        token: "t",
+      });
+      mocks.upstashLimit.mockResolvedValueOnce({
+        allowed: false,
+        retryAfter: 1800,
+      });
+      mocks.getServerSession.mockResolvedValueOnce({
+        githubId: "gh-upstash-denied",
+        githubLogin: "upstash-dev",
+        accessToken: "gho_token",
+      });
+
+      const res = await POST();
+      const body = await res.json();
+
+      expect(res.status).toBe(429);
+      expect(res.headers.get("Retry-After")).toBe("1800");
+      expect(body.error).toBe(
+        "GitHub analysis is limited to 3 runs per hour. Try again in 30 min."
+      );
+      expect(mocks.upstashLimit).toHaveBeenCalledWith({
+        key: "cv-analyze:gh-upstash-denied",
+        limit: 3,
+        windowSeconds: 3600,
+      });
+      expect(mocks.fetchContributionData).not.toHaveBeenCalled();
+    });
+
+    it("does not consume the limiter on a cache hit", async () => {
+      mocks.upstashConfig.mockReturnValue({
+        url: "https://upstash.test",
+        token: "t",
+      });
+      mocks.getServerSession.mockResolvedValueOnce({
+        githubId: "gh-cache-hit-rl",
+        githubLogin: "cache-hit-dev",
+        accessToken: "gho_token",
+      });
+      mocks.supabaseSelectResult.mockReturnValueOnce({
+        data: { analysis_data: mockClassification },
+        error: null,
+      });
+
+      const res = await POST();
+
+      expect(res.status).toBe(200);
+      expect((await res.json()).cached).toBe(true);
+      expect(mocks.upstashLimit).not.toHaveBeenCalled();
     });
   });
 
