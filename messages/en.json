@@ -884,6 +884,7 @@
     },
     "ready": {
       "regenerate": "Regenerate report",
+      "templateNotice": "This report was written from a template, not by AI.",
       "successToast": "Your code personality report is ready!"
     },
     "errors": {
@@ -1105,6 +1106,7 @@
       "rateLimitExceeded": "Rate limit exceeded. Try again later.",
       "repoUrlRequired": "repo URL required",
       "invalidGithubUrl": "Invalid GitHub URL",
+      "repoNotPublic": "The tutor works with public repositories only, and there isn't one your GitHub account can see at that address.",
       "somethingWentWrong": "Something went wrong"
     }
   },

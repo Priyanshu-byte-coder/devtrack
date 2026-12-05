@@ -884,6 +884,7 @@
     },
     "ready": {
       "regenerate": "Gerar relatório novamente",
+      "templateNotice": "Este relatório foi gerado a partir de um modelo, não por IA.",
       "successToast": "Seu relatório de personalidade de código está pronto!"
     },
     "errors": {
@@ -1105,6 +1106,7 @@
       "rateLimitExceeded": "Limite de taxa excedido. Tente novamente mais tarde.",
       "repoUrlRequired": "URL do repositório obrigatória",
       "invalidGithubUrl": "URL do GitHub inválida",
+      "repoNotPublic": "O tutor só funciona com repositórios públicos, e sua conta do GitHub não vê nenhum nesse endereço.",
       "somethingWentWrong": "Algo deu errado"
     }
   },
