@@ -165,9 +165,10 @@ async function fetchWeeklySummaryForAccount(
       }
     });
 
-    // Search API call 2 of 3 — fetches PRs opened in the past 14 days.
+    // Search API call 2 of 3 — PRs updated in the past 14 days, which covers
+    // both the ones opened and the ones merged in either week.
     const prsRes = await githubRequest(
-      `${GITHUB_API}/search/issues?q=type:pr+author:@me+created:>=${fourteenDaysAgoStr}&per_page=100`,
+      `${GITHUB_API}/search/issues?q=type:pr+author:@me+updated:>=${fourteenDaysAgoStr}&per_page=100`,
       {
         headers: {
           Authorization: `Bearer ${token}`,
@@ -195,21 +196,23 @@ async function fetchWeeklySummaryForAccount(
     let prsOpenedLastWeek = 0;
     let prsMergedLastWeek = 0;
 
-    // Partition PRs into this week vs last week, same boundary logic as commits.
+    // Same boundary logic as commits: a PR counts as opened in the week it
+    // was created and as merged in the week it was merged.
+    const weekOf = (timestamp: string | null | undefined) => {
+      if (!timestamp) return null;
+      const at = new Date(timestamp);
+      if (at >= currentWeekStart) return "this";
+      if (at >= prevWeekStart && at <= prevWeekEnd) return "last";
+      return null;
+    };
     for (const item of prsData.items) {
-      const createdAt = new Date(item.created_at);
-      if (Number.isNaN(createdAt.getTime())) continue;
-      if (createdAt >= currentWeekStart) {
-        prsOpenedThisWeek++;
-        if (item.pull_request?.merged_at != null) {
-          prsMergedThisWeek++;
-        }
-      } else if (createdAt >= prevWeekStart && createdAt <= prevWeekEnd) {
-        prsOpenedLastWeek++;
-        if (item.pull_request?.merged_at != null) {
-          prsMergedLastWeek++;
-        }
-      }
+      const opened = weekOf(item.created_at);
+      if (opened === "this") prsOpenedThisWeek++;
+      else if (opened === "last") prsOpenedLastWeek++;
+
+      const merged = weekOf(item.pull_request?.merged_at);
+      if (merged === "this") prsMergedThisWeek++;
+      else if (merged === "last") prsMergedLastWeek++;
     }
 
     const commitDelta = commitsThisWeek - commitsPrevWeek;
