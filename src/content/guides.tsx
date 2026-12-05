@@ -1723,6 +1723,6 @@ Could you please assign this issue to me?`}
   },
 ];
 
-export function findGuideslug: string) {
+export function findGuide(slug: string) {
   return GUIDES.find((g) => g.slug === slug);
 }
