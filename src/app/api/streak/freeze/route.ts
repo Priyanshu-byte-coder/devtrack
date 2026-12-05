@@ -114,6 +114,15 @@ export async function POST() {
   const timeZone = await getUserTimeZone(user.id);
   const today = todayStr(timeZone);
 
+  // Look up today's freeze first so a repeat request for the same day stays
+  // idempotent (200 already_existed) instead of tripping the stockpile limit.
+  const { data: existing } = await supabaseAdmin
+    .from("streak_freezes")
+    .select("id")
+    .eq("user_id", user.id)
+    .eq("freeze_date", today)
+    .maybeSingle();
+
   // Prevent users from stockpiling unused freezes
   const { count } = await supabaseAdmin
     .from("streak_freezes")
@@ -123,19 +132,12 @@ export async function POST() {
 
   const MAX_PENDING_FREEZES = 1;
 
-  if (count !== null && count >= MAX_PENDING_FREEZES) {
+  if (!existing && count !== null && count >= MAX_PENDING_FREEZES) {
     return Response.json(
       { error: "You already have a pending freeze." },
       { status: 409 }
     );
   }
-
-  const { data: existing } = await supabaseAdmin
-    .from("streak_freezes")
-    .select("id")
-    .eq("user_id", user.id)
-    .eq("freeze_date", today)
-    .maybeSingle();
 
   const { data: freeze, error } = await supabaseAdmin
     .from("streak_freezes")
