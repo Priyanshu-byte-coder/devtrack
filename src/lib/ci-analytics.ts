@@ -21,6 +21,15 @@ export interface CIAnalyticsResponse {
   failedRepos?: string[];
 }
 
+// Conclusions that say whether CI passed. Skipped, cancelled, neutral, stale
+// and action_required runs never reached a result, so they are not counted.
+const RESULT_CONCLUSIONS = new Set([
+  "success",
+  "failure",
+  "timed_out",
+  "startup_failure",
+]);
+
 function toIsoDate(daysAgo: number): string {
   const d = new Date();
   d.setDate(d.getDate() - daysAgo);
@@ -104,7 +113,9 @@ export async function fetchCIAnalyticsForAccount(
     })
   );
 
-  const runs = runsByRepo.flat().filter((r: WorkflowRun) => r.conclusion);
+  const runs = runsByRepo
+    .flat()
+    .filter((r: WorkflowRun) => RESULT_CONCLUSIONS.has(r.conclusion ?? ""));
   const successfulRuns = runs.filter(
     (r: WorkflowRun) => r.conclusion === "success"
   );

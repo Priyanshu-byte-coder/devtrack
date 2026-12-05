@@ -131,7 +131,7 @@ The rank badge also takes `&board=month` or `&board=week`. More in [BADGE_API.md
 - Repositories, language loadout, repo health and comparison
 - Goals as a quest log, milestones and a daily focus
 - AI resume, coding personality, project tutor, weekly insights
-- Themes, English and Spanish, PWA, Discord and Slack
+- Themes, English, Spanish, Hindi and Portuguese (Brazil), PWA, Discord and Slack
 
 </td>
 </tr>
@@ -175,7 +175,7 @@ Then pick something small. These are great first changes:
 | Area                    | Where                               | Example                                                 |
 | ----------------------- | ----------------------------------- | ------------------------------------------------------- |
 | Bit's dialogue          | `src/lib/buddy-lines.ts`            | Write funnier tips or leaderboard trash talk for a page |
-| Translations            | `messages/*.json`                   | Add a language, or fill in missing Spanish strings      |
+| Translations            | `messages/*.json`                   | Add a language, or fill in missing translated strings   |
 | Guides                  | `src/content/guides.tsx`            | Write a guide that answers a question developers search |
 | Pixel art               | `src/components/pixel/PixelArt.tsx` | Draw a new 8×8 icon as a character grid                 |
 | Countries and languages | `src/lib/top-developers.ts`         | Add a country or language board                         |
@@ -213,7 +213,7 @@ Ready to work on the signed-in dashboard? The full setup (Supabase, GitHub OAuth
 | Data       | Supabase (PostgreSQL) with Row Level Security; GitHub GraphQL and REST APIs |
 | Charts     | Recharts                                                                    |
 | AI         | Anthropic Claude and Groq                                                   |
-| i18n       | next-intl (English, Spanish)                                                |
+| i18n       | next-intl (English, Spanish, Hindi, Portuguese (Brazil))                    |
 | Testing    | Vitest, Playwright (end-to-end and visual regression)                       |
 | Monitoring | Sentry (errors, tracing, session replay)                                    |
 | Deployment | Vercel and Supabase free tiers                                              |
