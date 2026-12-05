@@ -101,6 +101,92 @@ const makeClassification = (
 /* ------------------------------------------------------------------ */
 
 describe("detectTechnologies", () => {
+  it("keeps data science libraries separate from programming languages", () => {
+    const repo = makeRepo({
+      languages: ["Python"],
+      topics: ["pandas", "numpy", "opencv"],
+    });
+    const stack = detectTechnologies([repo]);
+    expect(stack.languages.map((item) => item.name)).toEqual(["Python"]);
+    expect(stack.frameworks.map((item) => item.name).sort()).toEqual([
+      "NumPy",
+      "OpenCV",
+      "Pandas",
+    ]);
+
+    const topicOnlyStack = detectTechnologies([
+      makeRepo({ topics: ["pandas", "numpy", "opencv"] }),
+    ]);
+    expect(topicOnlyStack.languages).toEqual([]);
+    expect(topicOnlyStack.frameworks.map((item) => item.name).sort()).toEqual([
+      "NumPy",
+      "OpenCV",
+      "Pandas",
+    ]);
+  });
+
+  it("matches GitHub topic aliases to canonical technology names", () => {
+    const repo = makeRepo({
+      topics: [
+        "nextjs",
+        "nodejs",
+        "tailwindcss",
+        "github-actions",
+        "typescript",
+      ],
+    });
+
+    const stack = detectTechnologies([repo]);
+    const names = [
+      ...stack.languages,
+      ...stack.frameworks,
+      ...stack.tools,
+    ].map((item) => item.name);
+
+    expect(names).toEqual(
+      expect.arrayContaining([
+        "Next.js",
+        "Node.js",
+        "Tailwind",
+        "GitHub Actions",
+        "TypeScript",
+      ])
+    );
+  });
+
+  it("maps common topic shorthands for C++ and C#", () => {
+    const stack = detectTechnologies([makeRepo({ topics: ["cpp", "csharp"] })]);
+    const names = [
+      ...stack.languages,
+      ...stack.frameworks,
+      ...stack.tools,
+    ].map((item) => item.name);
+
+    expect(names).toEqual(expect.arrayContaining(["C++", "C#"]));
+  });
+
+  it("does not match topic substrings as technologies", () => {
+    const stack = detectTechnologies([
+      makeRepo({ topics: ["nextjs-tutorial", "my-node-project"] }),
+    ]);
+    const names = [
+      ...stack.languages,
+      ...stack.frameworks,
+      ...stack.tools,
+    ].map((item) => item.name);
+
+    expect(names).not.toContain("Next.js");
+    expect(names).not.toContain("Node.js");
+  });
+
+  it("ignores topics that collide with Object prototype keys", () => {
+    const stack = detectTechnologies([
+      makeRepo({ topics: ["constructor", "__proto__", "hasOwnProperty"] }),
+    ]);
+
+    expect(stack).toEqual(emptyTechStack);
+  });
+
   it("returns empty buckets for no repositories", () => {
     const result = detectTechnologies([]);
     expect(result).toEqual(emptyTechStack);
@@ -166,6 +252,69 @@ describe("detectTechnologies", () => {
     expect(k8s).toBeDefined();
     expect(k8s?.confidence).toBe("low");
     expect(k8s?.source).toBe("pr_content");
+  });
+
+  it("does not falsely match C, R, Go, Java, or CSS inside unrelated substrings", () => {
+    const repo = makeRepo({
+      languages: ["TypeScript"],
+      pullRequests: [
+        makePR({
+          title: "fix: refactor card layout for JavaScript modules",
+          body: "Updated MongoDB logo and styles.scss without touching Django",
+        }),
+      ],
+      commits: [
+        makeCommit({ message: "chore: improve algorithm error reporting in readme" }),
+      ],
+    });
+    const result = detectTechnologies([repo]);
+    const allNames = [
+      ...result.languages,
+      ...result.frameworks,
+      ...result.tools,
+    ].map((t) => t.name);
+
+    expect(allNames).toContain("TypeScript");
+    expect(allNames).toContain("SCSS");
+    expect(allNames).not.toContain("C");
+    expect(allNames).not.toContain("R");
+    expect(allNames).not.toContain("Go");
+    expect(allNames).not.toContain("Java");
+    expect(allNames).not.toContain("CSS");
+  });
+
+  it("distinguishes compound C variants from standalone C while matching valid tokens", () => {
+    const cppRepo = makeRepo({
+      commits: [makeCommit({ message: "feat: add C++, C#, and Objective-C bindings" })],
+    });
+    const cppNames = detectTechnologies([cppRepo]).languages.map((t) => t.name);
+    expect(cppNames).toContain("C++");
+    expect(cppNames).toContain("C#");
+    expect(cppNames).toContain("Objective-C");
+    expect(cppNames).not.toContain("C");
+
+    const standaloneRepo = makeRepo({
+      pullRequests: [
+        makePR({
+          title: "feat(React): update styles.css, main.c, and script.r",
+          body: "Built Express.js service in Go and Next.js",
+        }),
+      ],
+    });
+    const standaloneResult = detectTechnologies([standaloneRepo]);
+    const standaloneNames = [
+      ...standaloneResult.languages,
+      ...standaloneResult.frameworks,
+      ...standaloneResult.tools,
+    ].map((t) => t.name);
+
+    expect(standaloneNames).toContain("React");
+    expect(standaloneNames).toContain("CSS");
+    expect(standaloneNames).toContain("C");
+    expect(standaloneNames).toContain("R");
+    expect(standaloneNames).toContain("Go");
+    expect(standaloneNames).toContain("Express");
+    expect(standaloneNames).toContain("Next.js");
   });
 });
 
@@ -257,6 +406,24 @@ describe("mapToDomains", () => {
 
     const frontend = result.find((d) => d.domain === "Frontend");
     expect(frontend!.score).toBeLessThanOrEqual(100);
+  });
+
+  it("does not inflate unrelated domains from substring collisions in prose", () => {
+    const repo = makeRepo({
+      languages: ["TypeScript", "React"],
+      description: "Build test suite and apply snapshot mapping for rapid refactoring",
+      stargazerCount: 50,
+    });
+    const techStack = detectTechnologies([repo]);
+    const result = mapToDomains(techStack, [repo]);
+
+    const systems = result.find((d) => d.domain === "Systems");
+    const dataScience = result.find((d) => d.domain === "DataScience");
+    const mobile = result.find((d) => d.domain === "Mobile");
+
+    expect(systems).toBeUndefined();
+    expect(dataScience).toBeUndefined();
+    expect(mobile).toBeUndefined();
   });
 });
 
@@ -526,6 +693,26 @@ describe("classifyContributions", () => {
 /* ------------------------------------------------------------------ */
 
 describe("filterByRole", () => {
+  it.each(["Frontend Developer", "Full Stack Developer"])(
+    "retains JavaScript-only repository evidence for %s",
+    (role) => {
+      const repo = makeRepo({ languages: ["JavaScript"] });
+      const classification = classifyContributions(
+        makeContributionData({ repositories: [repo] })
+      );
+      expect(
+        classification.repositoryAnalyses[0].relevanceByRole[role]
+      ).toBeGreaterThan(0);
+      const result = filterByRole(classification, role);
+      expect(result.repositoryAnalyses.map((item) => item.name)).toEqual([
+        repo.name,
+      ]);
+      expect(result.techStack.languages.map((item) => item.name)).toEqual([
+        "JavaScript",
+      ]);
+    }
+  );
+
   it("returns the classification unchanged for an unrecognized role", () => {
     const classification = makeClassification({
       techStack: {
