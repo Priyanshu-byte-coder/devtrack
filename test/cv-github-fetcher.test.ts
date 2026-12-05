@@ -19,6 +19,7 @@ function createMockRepo(index: number) {
     stargazerCount: 10 + index,
     forkCount: 2 + index,
     isFork: false,
+    visibility: "PUBLIC" as "PUBLIC" | "PRIVATE" | "INTERNAL",
     languages: {
       nodes: [{ name: "TypeScript" }, { name: "JavaScript" }],
     },
@@ -303,6 +304,101 @@ describe("cv-github-fetcher", () => {
 
     // Loop must terminate at 50 repositories (5 requests), without making a 6th request
     expect(githubGraphQL).toHaveBeenCalledTimes(5);
+    expect(result.repositories).toHaveLength(50);
+  });
+
+  it("asks GitHub for public repositories only", async () => {
+    vi.mocked(githubGraphQL).mockResolvedValueOnce({
+      user: {
+        login: "octocat",
+        avatarUrl: "https://github.com/octocat.png",
+        bio: null,
+        repositories: {
+          nodes: [],
+          pageInfo: { hasNextPage: false, endCursor: null },
+        },
+        contributionsCollection: null,
+      },
+    });
+
+    await fetchContributionData(mockToken, mockUsername);
+
+    const query = vi.mocked(githubGraphQL).mock.calls[0][0];
+    expect(query).toMatch(/repositories\([^)]*privacy: PUBLIC/);
+  });
+
+  it("drops private and internal repositories before they reach the analysis", async () => {
+    const privateRepo = {
+      ...createMockRepo(2),
+      name: "internal-billing",
+      nameWithOwner: "acme/internal-billing",
+      description: "Billing service for Acme customers",
+      visibility: "PRIVATE" as const,
+    };
+    const internalRepo = {
+      ...createMockRepo(3),
+      nameWithOwner: "acme/payroll",
+      visibility: "INTERNAL" as const,
+    };
+
+    vi.mocked(githubGraphQL).mockResolvedValueOnce({
+      user: {
+        login: "octocat",
+        avatarUrl: "https://github.com/octocat.png",
+        bio: null,
+        repositories: {
+          nodes: [createMockRepo(1), privateRepo, internalRepo],
+          pageInfo: { hasNextPage: false, endCursor: null },
+        },
+        contributionsCollection: null,
+      },
+    });
+
+    const result = await fetchContributionData(mockToken, mockUsername);
+
+    expect(result.repositories.map((r) => r.nameWithOwner)).toEqual([
+      "octocat/repo-1",
+    ]);
+    // Nothing from the private repositories, including their PR and commit
+    // text, may end up in the data that is sent to the model.
+    const serialized = JSON.stringify(result);
+    expect(serialized).not.toContain("acme/");
+    expect(serialized).not.toContain("Billing service");
+    expect(serialized).not.toContain("PR 2");
+    expect(serialized).not.toContain("Initial commit for repo 3");
+  });
+
+  it("counts only public repositories toward the 50-repository cap", async () => {
+    const page = (startIdx: number, cursor: string, privateCount: number) => ({
+      user: {
+        login: "octocat",
+        avatarUrl: "https://github.com/octocat.png",
+        bio: null,
+        repositories: {
+          nodes: Array.from({ length: 10 }, (_, i) => ({
+            ...createMockRepo(startIdx + i),
+            visibility: (i < privateCount ? "PRIVATE" : "PUBLIC") as
+              "PUBLIC" | "PRIVATE",
+          })),
+          pageInfo: { hasNextPage: true, endCursor: cursor },
+        },
+        contributionsCollection: null,
+      },
+    });
+
+    // Five pages of 10 with 2 private each give 40 public repositories, so
+    // the fetcher must ask for a sixth page to fill the cap.
+    vi.mocked(githubGraphQL)
+      .mockResolvedValueOnce(page(1, "c1", 2))
+      .mockResolvedValueOnce(page(11, "c2", 2))
+      .mockResolvedValueOnce(page(21, "c3", 2))
+      .mockResolvedValueOnce(page(31, "c4", 2))
+      .mockResolvedValueOnce(page(41, "c5", 2))
+      .mockResolvedValueOnce(page(51, "c6", 0));
+
+    const result = await fetchContributionData(mockToken, mockUsername);
+
+    expect(githubGraphQL).toHaveBeenCalledTimes(6);
     expect(result.repositories).toHaveLength(50);
   });
 

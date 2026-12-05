@@ -321,6 +321,35 @@ function categorizeTech(name: string): "languages" | "frameworks" | "tools" {
   return "languages";
 }
 
+/**
+ * Normalise a technology name or GitHub topic for comparison.
+ *
+ * GitHub topics are lowercase and punctuation-free (`nextjs`, `nodejs`,
+ * `github-actions`), while linguist and this module use canonical names
+ * (`Next.js`, `Node.js`, `GitHub Actions`). Stripping separators makes both
+ * sides comparable without matching partial words ("nextjs-tutorial" stays
+ * "nextjstutorial", not "nextjs").
+ */
+function normalizeTechName(value: string): string {
+  return value.toLowerCase().replace(/[.\-_\s]/g, "");
+}
+
+/**
+ * Topic spellings that do not normalise to the canonical technology name.
+ * Keys are already normalised with `normalizeTechName`. A Map is used so a
+ * repository topic named `constructor` cannot hit `Object.prototype`.
+ */
+const TOPIC_TECH_ALIASES = new Map<string, string>([
+  ["reactjs", "React"],
+  ["vuejs", "Vue"],
+  ["angularjs", "Angular"],
+  ["tailwindcss", "Tailwind"],
+  ["node", "Node.js"],
+  ["cpp", "C++"],
+  ["cplusplus", "C++"],
+  ["csharp", "C#"],
+]);
+
 /** Concatenate all searchable text for a repository (description, PR
  *  titles, PR bodies, commit messages, topics). */
 function gatherRepoText(repo: RepositoryData): string {
@@ -361,6 +390,16 @@ export function detectTechnologies(repos: RepositoryData[]): TechStack {
   const allTechNames: string[] = Object.values(DOMAIN_TECH_MAP).flat();
   const uniqueTechNames = [...new Set(allTechNames)];
 
+  // Topics are compared with both sides normalised, since GitHub stores them
+  // as lowercase, punctuation-free slugs (`nextjs`, `nodejs`).
+  const techByNormalizedName = new Map<string, string>();
+  for (const tech of uniqueTechNames) {
+    const key = normalizeTechName(tech);
+    if (!techByNormalizedName.has(key)) {
+      techByNormalizedName.set(key, tech);
+    }
+  }
+
   for (const repo of repos) {
     // Signal 1: Languages from GitHub linguist
     for (const lang of repo.languages) {
@@ -374,9 +413,9 @@ export function detectTechnologies(repos: RepositoryData[]): TechStack {
 
     // Signal 2: Topics
     for (const topic of repo.topics) {
-      const matchedTech = uniqueTechNames.find(
-        (t) => t.toLowerCase() === topic.toLowerCase()
-      );
+      const topicKey = normalizeTechName(topic);
+      const matchedTech =
+        TOPIC_TECH_ALIASES.get(topicKey) ?? techByNormalizedName.get(topicKey);
       if (matchedTech) {
         rawItems.push({
           name: matchedTech,

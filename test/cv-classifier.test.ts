@@ -129,6 +129,68 @@ describe("detectTechnologies", () => {
     ]);
   });
 
+  it("matches GitHub topic aliases to canonical technology names", () => {
+    const repo = makeRepo({
+      topics: [
+        "nextjs",
+        "nodejs",
+        "tailwindcss",
+        "github-actions",
+        "typescript",
+      ],
+    });
+
+    const stack = detectTechnologies([repo]);
+    const names = [
+      ...stack.languages,
+      ...stack.frameworks,
+      ...stack.tools,
+    ].map((item) => item.name);
+
+    expect(names).toEqual(
+      expect.arrayContaining([
+        "Next.js",
+        "Node.js",
+        "Tailwind",
+        "GitHub Actions",
+        "TypeScript",
+      ])
+    );
+  });
+
+  it("maps common topic shorthands for C++ and C#", () => {
+    const stack = detectTechnologies([makeRepo({ topics: ["cpp", "csharp"] })]);
+    const names = [
+      ...stack.languages,
+      ...stack.frameworks,
+      ...stack.tools,
+    ].map((item) => item.name);
+
+    expect(names).toEqual(expect.arrayContaining(["C++", "C#"]));
+  });
+
+  it("does not match topic substrings as technologies", () => {
+    const stack = detectTechnologies([
+      makeRepo({ topics: ["nextjs-tutorial", "my-node-project"] }),
+    ]);
+    const names = [
+      ...stack.languages,
+      ...stack.frameworks,
+      ...stack.tools,
+    ].map((item) => item.name);
+
+    expect(names).not.toContain("Next.js");
+    expect(names).not.toContain("Node.js");
+  });
+
+  it("ignores topics that collide with Object prototype keys", () => {
+    const stack = detectTechnologies([
+      makeRepo({ topics: ["constructor", "__proto__", "hasOwnProperty"] }),
+    ]);
+
+    expect(stack).toEqual(emptyTechStack);
+  });
+
   it("returns empty buckets for no repositories", () => {
     const result = detectTechnologies([]);
     expect(result).toEqual(emptyTechStack);
