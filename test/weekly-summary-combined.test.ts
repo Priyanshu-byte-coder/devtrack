@@ -176,6 +176,69 @@ describe("GET /api/metrics/weekly-summary?accountId=combined", () => {
     expect(data.prs.thisWeek.opened).toBe(2);
     expect(data.prs.thisWeek.merged).toBe(2);
 
-    expect(data.activeDays.thisWeek).toBe(2);
+    // Both accounts committed on Monday: one active day this week, not two.
+    expect(data.activeDays.thisWeek).toBe(1);
+    expect(data.activeDays.lastWeek).toBe(2);
+    expect(data.activeDates.thisWeek).toEqual(["2026-06-15"]);
+  });
+
+  it("takes the top repository from the combined breakdown", async () => {
+    mockGetServerSession.mockResolvedValue({
+      accessToken: "primary-token",
+      githubLogin: "primary-login",
+      githubId: "111",
+    } as any);
+    mockResolveAppUser.mockResolvedValue({ id: "user-row-id" } as any);
+    mockGetAllAccounts.mockResolvedValue([
+      { githubId: "111", githubLogin: "primary-login", token: "primary-token" },
+      { githubId: "222", githubLogin: "linked-login", token: "linked-token" },
+    ]);
+    mockGetAccountToken.mockImplementation(async (_userId, accountId) =>
+      accountId === "222" ? "linked-token" : null
+    );
+
+    const commit = (date: string, repo: string) => ({
+      commit: { author: { date } },
+      repository: { full_name: repo },
+    });
+    mockFetch.mockImplementation(async (rawUrl: string) => {
+      const url = decodeURIComponent(String(rawUrl));
+      let items: unknown[] = [];
+      // The primary account is busier overall but spread over four repos.
+      if (url.includes("search/commits") && url.includes("author:primary-login"))
+        items = [
+          commit("2026-06-17T08:00:00Z", "org/a4"),
+          commit("2026-06-16T10:00:00Z", "org/a3"),
+          commit("2026-06-16T08:00:00Z", "org/a2"),
+          commit("2026-06-15T08:00:00Z", "org/a1"),
+        ];
+      if (url.includes("search/commits") && url.includes("author:linked-login"))
+        items = [
+          commit("2026-06-17T09:00:00Z", "org/repo-b"),
+          commit("2026-06-16T09:00:00Z", "org/repo-b"),
+          commit("2026-06-15T09:00:00Z", "org/repo-b"),
+        ];
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ total_count: items.length, items }),
+      } as any;
+    });
+
+    const { GET } = await import("@/app/api/metrics/weekly-summary/route");
+    const res = await GET(
+      new NextRequest(
+        "http://localhost/api/metrics/weekly-summary?accountId=combined"
+      )
+    );
+
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.topRepo).toBe("org/repo-b");
+    expect(data.repoBreakdown[0]).toEqual({
+      repoName: "org/repo-b",
+      commits: 3,
+    });
+    expect(data.activeDays.thisWeek).toBe(3);
   });
 });

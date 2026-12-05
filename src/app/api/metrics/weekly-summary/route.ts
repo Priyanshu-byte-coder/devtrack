@@ -92,6 +92,10 @@ interface WeeklySummaryData {
     thisWeek: number;
     lastWeek: number;
   };
+  activeDates: {
+    thisWeek: string[];
+    lastWeek: string[];
+  };
   topRepo: string | null;
   repoBreakdown: { repoName: string; commits: number }[];
   dailyCommits: { date: string; commits: number }[];
@@ -104,7 +108,7 @@ async function fetchWeeklySummaryForAccount(
   userId: string,
   bypass: boolean
 ): Promise<WeeklySummaryData> {
-  const key = metricsCacheKey(userId, "weekly-summary" as any);
+  const key = metricsCacheKey(userId, "weekly-summary" as any, { v: 2 });
 
   return withMetricsCache({ bypass, key, ttlSeconds: 5 * 60 }, async () => {
     const currentWeekStart = getCurrentWeekStartUtc();
@@ -309,6 +313,10 @@ async function fetchWeeklySummaryForAccount(
         thisWeek: activeDaysThisWeek.size,
         lastWeek: activeDaysLastWeek.size,
       },
+      activeDates: {
+        thisWeek: [...activeDaysThisWeek].sort(),
+        lastWeek: [...activeDaysLastWeek].sort(),
+      },
       topRepo,
       repoBreakdown,
       dailyCommits,
@@ -430,24 +438,13 @@ export async function GET(req: NextRequest) {
             0
           );
 
-          const activeDaysThisWeek = Math.min(
-            7,
-            results.reduce((sum, r) => sum + r.activeDays.thisWeek, 0)
-          );
-          const activeDaysLastWeek = Math.min(
-            7,
-            results.reduce((sum, r) => sum + r.activeDays.lastWeek, 0)
-          );
-
-          // Find the top repository by commits count
-          let topRepo: string | null = null;
-          let highestCommits = -1;
-          for (const res of results) {
-            if (res.topRepo && res.commits.current > highestCommits) {
-              topRepo = res.topRepo;
-              highestCommits = res.commits.current;
-            }
-          }
+          // A day two accounts both committed on is still one active day.
+          const activeDatesThisWeek = [
+            ...new Set(results.flatMap((r) => r.activeDates.thisWeek)),
+          ].sort();
+          const activeDatesLastWeek = [
+            ...new Set(results.flatMap((r) => r.activeDates.lastWeek)),
+          ].sort();
 
           const repoBreakdownMap = new Map<string, number>();
           for (const res of results) {
@@ -516,10 +513,14 @@ export async function GET(req: NextRequest) {
               },
             },
             activeDays: {
-              thisWeek: activeDaysThisWeek,
-              lastWeek: activeDaysLastWeek,
+              thisWeek: activeDatesThisWeek.length,
+              lastWeek: activeDatesLastWeek.length,
             },
-            topRepo,
+            activeDates: {
+              thisWeek: activeDatesThisWeek,
+              lastWeek: activeDatesLastWeek,
+            },
+            topRepo: combinedRepoBreakdown[0]?.repoName ?? null,
             repoBreakdown: combinedRepoBreakdown,
             dailyCommits: combinedDailyCommits,
             mostActiveDay,
