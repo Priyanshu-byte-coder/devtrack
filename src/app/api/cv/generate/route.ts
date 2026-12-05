@@ -4,6 +4,8 @@ import { NextResponse } from "next/server";
 import { getServerSession, type ServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
+import { resolveAppUser } from "@/lib/resolve-user";
+import { checkCvRateLimit } from "@/lib/cv/cv-rate-limit";
 import type {
   ContributionClassification,
   CVGenerateRequest,
@@ -14,13 +16,7 @@ import type {
 
 export const dynamic = "force-dynamic";
 
-/** In-memory rate-limit tracker – 5 requests per hour per user. */
-const generateRateLimit = new Map<
-  string,
-  { count: number; resetTime: number }
->();
-
-const WINDOW_MS = 60 * 60 * 1000; // 1 hour
+/** Fresh generations allowed per user per hour (shared limiter, see checkCvRateLimit). */
 const MAX_REQUESTS = process.env.NODE_ENV === "development" ? 100 : 5;
 
 function isClassification(value: unknown): value is ContributionClassification {
@@ -91,6 +87,18 @@ export async function POST(request: Request) {
     }
 
     const userId = session.githubId;
+    // cv_analyses / cv_generated_content.user_id reference users(id), so the
+    // cache is keyed by the app user id, not the GitHub id.
+    const appUser = await resolveAppUser(session.githubId, session.githubLogin);
+    if (!appUser) {
+      return NextResponse.json(
+        {
+          error:
+            "Could not generate the resume right now. Please try again in a minute.",
+        },
+        { status: 500 }
+      );
+    }
 
     /* ── 2. Parse request body ───────────────────────────────── */
     const body = (await request.json().catch(() => ({}))) as CVGenerateRequest;
@@ -108,7 +116,7 @@ export async function POST(request: Request) {
     const { data: analysisRow } = await supabaseAdmin
       .from("cv_analyses")
       .select("analysis_data")
-      .eq("user_id", userId)
+      .eq("user_id", appUser.id)
       .order("generated_at", { ascending: false })
       .limit(1)
       .maybeSingle();
@@ -134,7 +142,7 @@ export async function POST(request: Request) {
     const { data: cachedContent } = await supabaseAdmin
       .from("cv_generated_content")
       .select("content")
-      .eq("user_id", userId)
+      .eq("user_id", appUser.id)
       .eq("role", role)
       .gte("expires_at", new Date().toISOString())
       .limit(1)
@@ -152,30 +160,22 @@ export async function POST(request: Request) {
     }
 
     /* ── 5. Rate limiting (only real generations count) ─────── */
-    const currentTime = Date.now();
+    const retryAfter = await checkCvRateLimit(
+      `cv-generate:${userId}`,
+      MAX_REQUESTS
+    );
 
-    let existing = generateRateLimit.get(userId);
-    if (!existing || currentTime > existing.resetTime) {
-      existing = { count: 0, resetTime: currentTime + WINDOW_MS };
-      generateRateLimit.set(userId, existing);
-    }
-
-    if (existing.count >= MAX_REQUESTS) {
+    if (retryAfter !== null) {
       return NextResponse.json(
         {
-          error: `You can generate ${MAX_REQUESTS} resumes per hour. Try again in ${Math.ceil((existing.resetTime - currentTime) / 60000)} min.`,
+          error: `You can generate ${MAX_REQUESTS} resumes per hour. Try again in ${Math.ceil(retryAfter / 60)} min.`,
         },
         {
           status: 429,
-          headers: {
-            "Retry-After": String(
-              Math.ceil((existing.resetTime - currentTime) / 1000)
-            ),
-          },
+          headers: { "Retry-After": String(retryAfter) },
         }
       );
     }
-    existing.count += 1;
 
     /* ── 6. Generate resume content ──────────────────────────── */
     const { generateResumeContent } = await import("@/lib/cv/cv-ai-generator");
@@ -190,16 +190,27 @@ export async function POST(request: Request) {
     const now = new Date();
     const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
 
-    await supabaseAdmin.from("cv_generated_content").upsert(
-      {
-        user_id: userId,
-        role,
-        content: toDatabaseJson(content),
-        generated_at: now.toISOString(),
-        expires_at: expiresAt.toISOString(),
-      },
-      { onConflict: "user_id,role" }
-    );
+    const { error: cacheError } = await supabaseAdmin
+      .from("cv_generated_content")
+      .upsert(
+        {
+          user_id: appUser.id,
+          role,
+          content: toDatabaseJson(content),
+          generated_at: now.toISOString(),
+          expires_at: expiresAt.toISOString(),
+        },
+        { onConflict: "user_id,role" }
+      );
+    if (cacheError) {
+      // The resume is already generated, so still return it. Log the failure
+      // as an error: without the cache every view is a new AI call.
+      console.error(
+        "CV generate: Supabase cache upsert failed:",
+        cacheError.code,
+        cacheError.message
+      );
+    }
 
     /* ── 8. Respond ──────────────────────────────────────────── */
     const response: CVGenerateResponse = { content, cached: false };
