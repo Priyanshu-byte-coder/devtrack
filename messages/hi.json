@@ -1105,6 +1105,7 @@
       "rateLimitExceeded": "दर सीमा पार हो गई। बाद में पुन: प्रयास करें।",
       "repoUrlRequired": "रिपॉजिटरी URL आवश्यक है",
       "invalidGithubUrl": "अमान्य GitHub URL",
+      "repoNotPublic": "ट्यूटर केवल सार्वजनिक रिपॉज़िटरी के साथ काम करता है, और उस पते पर आपके GitHub खाते को कोई सार्वजनिक रिपॉज़िटरी नहीं दिखी।",
       "somethingWentWrong": "कुछ गलत हो गया"
     }
   },
