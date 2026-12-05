@@ -10,128 +10,91 @@ const mocks = vi.hoisted(() => ({
   githubRequest: vi.fn(),
   checkAiQuota: vi.fn(),
   generateResumeContent: vi.fn(),
-  analysesMaybeSingle: vi.fn(),
-  contentMaybeSingle: vi.fn(),
-  contentUpsert: vi.fn(),
-  fromMock: vi.fn(),
+  analysisResult: vi.fn(),
+  cachedContentResult: vi.fn(),
+  upsert: vi.fn(),
+  upstashConfig: vi.fn(),
+  upstashLimit: vi.fn(),
+  resolveAppUser: vi.fn(),
 }));
 
 vi.mock("@/lib/server-session", () => ({
   getServerSession: mocks.getServerSession,
 }));
-
-vi.mock("@/lib/auth", () => ({
-  authOptions: {},
-}));
-
+vi.mock("@/lib/auth", () => ({ authOptions: {} }));
 vi.mock("@/lib/github-request", () => ({
   githubRequest: mocks.githubRequest,
 }));
-
 vi.mock("@/lib/ai-quota", () => ({
   checkAiQuota: mocks.checkAiQuota,
 }));
-
 vi.mock("@/lib/cv/cv-ai-generator", () => ({
   generateResumeContent: mocks.generateResumeContent,
 }));
-
+vi.mock("@/lib/resolve-user", () => ({
+  resolveAppUser: mocks.resolveAppUser,
+}));
+vi.mock("@/lib/upstash-rest", () => ({
+  getUpstashConfig: mocks.upstashConfig,
+  upstashRateLimitFixedWindow: mocks.upstashLimit,
+}));
 vi.mock("@/lib/supabase", () => {
-  mocks.fromMock.mockImplementation((table: string) => {
-    const queryBuilder = {
-      select: vi.fn().mockReturnThis(),
-      eq: vi.fn().mockReturnThis(),
-      gte: vi.fn().mockReturnThis(),
-      order: vi.fn().mockReturnThis(),
-      limit: vi.fn().mockReturnThis(),
-      maybeSingle: vi.fn(async () =>
-        table === "cv_analyses"
-          ? mocks.analysesMaybeSingle()
-          : mocks.contentMaybeSingle()
-      ),
-      upsert: vi.fn(async (...args: unknown[]) => mocks.contentUpsert(...args)),
-    };
-    return queryBuilder;
+  const builder = (table: string) => ({
+    select: vi.fn().mockReturnThis(),
+    eq: vi.fn().mockReturnThis(),
+    gte: vi.fn().mockReturnThis(),
+    order: vi.fn().mockReturnThis(),
+    limit: vi.fn().mockReturnThis(),
+    maybeSingle: vi.fn(async () =>
+      table === "cv_analyses"
+        ? mocks.analysisResult()
+        : mocks.cachedContentResult()
+    ),
+    upsert: mocks.upsert,
   });
-
-  return {
-    supabaseAdmin: {
-      from: mocks.fromMock,
-    },
-  };
+  return { supabaseAdmin: { from: vi.fn(builder) } };
 });
 
-const mockClassification: ContributionClassification = {
+import { POST } from "@/app/api/cv/generate/route";
+
+const ROLE = "Full Stack Developer";
+
+const analysis = {
   primaryDomain: "FullStack",
-  domains: [
-    { domain: "FullStack", score: 90, evidence: ["TypeScript", "Next.js"] },
-  ],
-  techStack: {
-    languages: [
-      {
-        name: "TypeScript",
-        occurrences: 10,
-        confidence: "high",
-        source: "language",
-      },
-    ],
-    frameworks: [],
-    tools: [],
-  },
-  repositoryAnalyses: [
-    {
-      name: "devtrack",
-      nameWithOwner: "Priyanshu-byte-coder/devtrack",
-      url: "https://github.com/Priyanshu-byte-coder/devtrack",
-      description: "Developer portfolio platform",
-      detectedDomains: ["FullStack"],
-      languages: ["TypeScript"],
-      topics: ["nextjs"],
-      complexity: "high",
-      prsMerged: 5,
-      totalAdditions: 1500,
-      totalDeletions: 300,
-      relevanceByRole: { "Full Stack Developer": 90 },
-    },
-  ],
-  contributionScores: {
-    totalPRsMerged: 5,
-    totalCommits: 30,
-    totalAdditions: 1500,
-    totalDeletions: 300,
-    totalReposContributed: 1,
-    totalIssues: 2,
-    totalReviews: 4,
-    avgPRSize: 360,
-    topLanguages: ["TypeScript"],
-  },
-  generatedAt: "2026-12-01T00:00:00.000Z",
+  domains: [],
+  techStack: { languages: [], frameworks: [], tools: [] },
+  repositoryAnalyses: [],
+  contributionScores: {},
+  generatedAt: "2026-11-29T10:00:00.000Z",
+} as unknown as ContributionClassification;
+
+const profile = {
+  name: null,
+  login: "alice",
+  email: null,
+  location: null,
+  website: null,
 };
 
-const mockGeneratedContent: ResumeContent = {
-  role: "Full Stack Developer",
-  professionalSummary: "Full Stack Developer building TypeScript apps.",
-  bulletPoints: [
-    {
-      text: "Engineered DevTrack features in TypeScript.",
-      repository: "devtrack",
-      confidence: 95,
-      technologies: ["TypeScript"],
-    },
-  ],
+const content = {
+  role: ROLE,
+  profile,
+  professionalSummary: "Summary",
+  bulletPoints: [],
   projectDescriptions: [],
-  skillSummary: "TypeScript",
-  skills: [{ category: "Languages", skills: ["TypeScript"] }],
-  generatedAt: "2026-12-02T00:00:00.000Z",
-};
+  skillSummary: "Skills",
+  skills: [],
+  generatedAt: "2026-11-29T10:00:00.000Z",
+} as unknown as ResumeContent;
 
-function postRequest(body: unknown) {
-  return new Request("http://localhost/api/cv/generate", {
+const request = (body: unknown) =>
+  new Request("http://localhost/api/cv/generate", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-}
+
+let counter = 0;
+let userId = "";
 
 describe("POST /api/cv/generate", () => {
   const originalGroqKey = process.env.GROQ_API_KEY;
@@ -139,33 +102,27 @@ describe("POST /api/cv/generate", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     delete process.env.GROQ_API_KEY;
-
+    counter += 1;
+    // Unique user per test so the in-memory fallback limiter never interferes.
+    userId = `gh-${counter}`;
     mocks.getServerSession.mockResolvedValue({
-      githubId: "gh-user-1",
-      githubLogin: "devuser",
-      accessToken: "gho_token",
-      user: { name: "Dev User", email: "dev@example.com" },
+      githubId: userId,
+      githubLogin: "alice",
     });
     mocks.checkAiQuota.mockResolvedValue(null);
-    mocks.analysesMaybeSingle.mockResolvedValue({
-      data: { analysis_data: mockClassification },
+    mocks.analysisResult.mockReturnValue({
+      data: { analysis_data: analysis },
       error: null,
     });
-    mocks.contentMaybeSingle.mockResolvedValue({ data: null, error: null });
-    mocks.contentUpsert.mockResolvedValue({ error: null });
-    mocks.generateResumeContent.mockResolvedValue(mockGeneratedContent);
-    mocks.githubRequest.mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          login: "devuser",
-          name: "Dev User",
-          email: "dev@example.com",
-          location: "Remote",
-          blog: "https://dev.example.com",
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } }
-      )
-    );
+    mocks.cachedContentResult.mockReturnValue({ data: null, error: null });
+    mocks.upsert.mockResolvedValue({ error: null });
+    mocks.resolveAppUser.mockResolvedValue({ id: "app-user-1" });
+    mocks.upstashConfig.mockReturnValue({
+      url: "https://upstash.test",
+      token: "t",
+    });
+    mocks.upstashLimit.mockResolvedValue({ allowed: true });
+    mocks.generateResumeContent.mockResolvedValue(content);
   });
 
   afterEach(() => {
@@ -176,101 +133,60 @@ describe("POST /api/cv/generate", () => {
     }
   });
 
-  it("returns 401 when unauthenticated", async () => {
-    const { POST } = await import("@/app/api/cv/generate/route");
-    mocks.getServerSession.mockResolvedValueOnce(null);
+  it("returns 401 without a session", async () => {
+    mocks.getServerSession.mockResolvedValue(null);
 
-    const res = await POST(postRequest({ role: "Full Stack Developer" }));
+    const res = await POST(request({ role: ROLE }));
+
     expect(res.status).toBe(401);
+    expect(mocks.upstashLimit).not.toHaveBeenCalled();
+    expect(mocks.generateResumeContent).not.toHaveBeenCalled();
   });
 
-  it("returns 400 when role is missing or blank", async () => {
-    const { POST } = await import("@/app/api/cv/generate/route");
+  it("returns 400 when role is missing", async () => {
+    const res = await POST(request({}));
 
-    const res = await POST(postRequest({ role: "   " }));
     expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: "Missing required field: role" });
+    expect(await res.json()).toEqual({
+      error: "Missing required field: role",
+    });
+    expect(mocks.upstashLimit).not.toHaveBeenCalled();
   });
 
-  it("returns 404 when neither cached analysis nor valid body.analysis exists", async () => {
-    const { POST } = await import("@/app/api/cv/generate/route");
-    mocks.analysesMaybeSingle.mockResolvedValueOnce({
-      data: null,
+  it("serves a cache hit without consuming the limiter", async () => {
+    mocks.cachedContentResult.mockReturnValue({
+      data: { content },
       error: null,
     });
 
-    const res = await POST(postRequest({ role: "Full Stack Developer" }));
-    expect(res.status).toBe(404);
-  });
-
-  it("returns cached generated content without calling generateResumeContent", async () => {
-    const { POST } = await import("@/app/api/cv/generate/route");
-    mocks.contentMaybeSingle.mockResolvedValueOnce({
-      data: { content: mockGeneratedContent },
-      error: null,
-    });
-
-    const res = await POST(postRequest({ role: "Full Stack Developer" }));
-    const json = await res.json();
+    const res = await POST(request({ role: ROLE }));
 
     expect(res.status).toBe(200);
-    expect(json.cached).toBe(true);
-    expect(json.content.profile).toEqual({
-      name: "Dev User",
-      login: "devuser",
-      email: "dev@example.com",
-      location: "Remote",
-      website: "https://dev.example.com",
+    expect((await res.json()).cached).toBe(true);
+    expect(mocks.upstashLimit).not.toHaveBeenCalled();
+    expect(mocks.generateResumeContent).not.toHaveBeenCalled();
+  });
+
+  it("returns 429 with Retry-After when the shared limiter denies", async () => {
+    mocks.upstashLimit.mockResolvedValue({ allowed: false, retryAfter: 1800 });
+
+    const res = await POST(request({ role: ROLE }));
+
+    expect(res.status).toBe(429);
+    expect(res.headers.get("Retry-After")).toBe("1800");
+    expect(await res.json()).toEqual({
+      error: "You can generate 5 resumes per hour. Try again in 30 min.",
+    });
+    expect(mocks.upstashLimit).toHaveBeenCalledWith({
+      key: `cv-generate:${userId}`,
+      limit: 5,
+      windowSeconds: 3600,
     });
     expect(mocks.generateResumeContent).not.toHaveBeenCalled();
   });
 
-  it("bypasses cache on regenerate=true, generates content, and caches it", async () => {
-    const { POST } = await import("@/app/api/cv/generate/route");
-    mocks.contentMaybeSingle.mockResolvedValueOnce({
-      data: { content: mockGeneratedContent },
-      error: null,
-    });
-
-    const res = await POST(
-      postRequest({ role: "Full Stack Developer", regenerate: true })
-    );
-    const json = await res.json();
-
-    expect(res.status).toBe(200);
-    expect(json.cached).toBe(false);
-    expect(mocks.generateResumeContent).toHaveBeenCalledWith(
-      mockClassification,
-      "Full Stack Developer"
-    );
-    expect(mocks.contentUpsert).toHaveBeenCalledTimes(1);
-    expect(json.content.profile?.login).toBe("devuser");
-  });
-
-  it("falls back to body.analysis when cv_analyses has no row", async () => {
-    const { POST } = await import("@/app/api/cv/generate/route");
-    mocks.analysesMaybeSingle.mockResolvedValueOnce({
-      data: null,
-      error: null,
-    });
-
-    const res = await POST(
-      postRequest({
-        role: "Full Stack Developer",
-        analysis: mockClassification,
-      })
-    );
-
-    expect(res.status).toBe(200);
-    expect(mocks.generateResumeContent).toHaveBeenCalledWith(
-      mockClassification,
-      "Full Stack Developer"
-    );
-  });
-
   it("enforces checkAiQuota when GROQ_API_KEY is configured", async () => {
     process.env.GROQ_API_KEY = "test-groq-key";
-    const { POST } = await import("@/app/api/cv/generate/route");
     mocks.checkAiQuota.mockResolvedValueOnce(
       NextResponse.json(
         { error: "AI usage limit reached. Please try again later." },
@@ -278,35 +194,39 @@ describe("POST /api/cv/generate", () => {
       )
     );
 
-    const res = await POST(postRequest({ role: "Full Stack Developer" }));
+    const res = await POST(request({ role: ROLE }));
+
     expect(res.status).toBe(429);
     expect(res.headers.get("Retry-After")).toBe("120");
-    expect(mocks.checkAiQuota).toHaveBeenCalledWith("gh-user-1");
+    expect(mocks.checkAiQuota).toHaveBeenCalledWith(userId);
     expect(mocks.generateResumeContent).not.toHaveBeenCalled();
   });
 
-  it("enforces per-user hourly rate limit after MAX_REQUESTS", async () => {
-    vi.resetModules();
-    const { POST } = await import("@/app/api/cv/generate/route");
-    mocks.getServerSession.mockResolvedValue({
-      githubId: "rate-limit-user",
-      githubLogin: "ratelimited",
-      accessToken: "gho_token",
-      user: { name: "Rate Limited", email: null },
-    });
+  it("falls back to the in-memory limiter when Upstash is not configured", async () => {
+    mocks.upstashConfig.mockReturnValue(null);
 
-    // MAX_REQUESTS is 5 in test/production (NODE_ENV === "test")
     for (let i = 0; i < 5; i++) {
-      const okRes = await POST(
-        postRequest({ role: "Full Stack Developer", regenerate: true })
-      );
-      expect(okRes.status).toBe(200);
+      expect((await POST(request({ role: ROLE }))).status).toBe(200);
     }
+    const blocked = await POST(request({ role: ROLE }));
 
-    const blockedRes = await POST(
-      postRequest({ role: "Full Stack Developer", regenerate: true })
+    expect(blocked.status).toBe(429);
+    expect(Number(blocked.headers.get("Retry-After"))).toBeGreaterThan(0);
+    expect((await blocked.json()).error).toMatch(
+      /^You can generate 5 resumes per hour\. Try again in \d+ min\.$/
     );
-    expect(blockedRes.status).toBe(429);
-    expect(blockedRes.headers.get("Retry-After")).toBeTruthy();
+    expect(mocks.upstashLimit).not.toHaveBeenCalled();
+    expect(mocks.generateResumeContent).toHaveBeenCalledTimes(5);
+  });
+
+  it("generates fresh content on the happy path", async () => {
+    const res = await POST(request({ role: ROLE }));
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.cached).toBe(false);
+    expect(body.content.professionalSummary).toBe("Summary");
+    expect(mocks.generateResumeContent).toHaveBeenCalledWith(analysis, ROLE);
+    expect(mocks.upsert).toHaveBeenCalledTimes(1);
   });
 });

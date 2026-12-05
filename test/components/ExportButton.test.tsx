@@ -568,6 +568,69 @@ describe("ExportButton", () => {
       expect(parsed.databaseRecords).toBeNull();
     });
   });
+  describe("Database export API usage", () => {
+    it("does not call the database export API when exporting CSV", async () => {
+      renderWithIntl(<ExportButton />);
+
+      const csvButton = screen.getByRole("button", {
+        name: "Export dashboard metrics as CSV",
+      });
+
+      fireEvent.click(csvButton);
+
+      await waitFor(() => {
+        expect(toast.success).toHaveBeenCalledWith(
+          "CSV exported successfully."
+        );
+      });
+
+      expect(fetchMock).not.toHaveBeenCalledWith(
+        "/api/user/data-export",
+        expect.anything()
+      );
+    });
+
+    it("does not call the database export API when exporting PDF", async () => {
+      renderWithIntl(<ExportButton />);
+
+      const pdfButton = screen.getByRole("button", {
+        name: "Export dashboard metrics as PDF",
+      });
+
+      fireEvent.click(pdfButton);
+
+      await waitFor(() => {
+        expect(toast.success).toHaveBeenCalledWith(
+          "PDF exported successfully."
+        );
+      });
+
+      expect(fetchMock).not.toHaveBeenCalledWith(
+        "/api/user/data-export",
+        expect.anything()
+      );
+    });
+
+    it("calls the database export API when exporting JSON", async () => {
+      renderWithIntl(<ExportButton />);
+
+      const jsonButton = screen.getByRole("button", {
+        name: "Export dashboard metrics as JSON",
+      });
+
+      fireEvent.click(jsonButton);
+
+      await waitFor(() => {
+        expect(toast.success).toHaveBeenCalledWith(
+          "JSON exported successfully."
+        );
+      });
+
+      expect(fetchMock).toHaveBeenCalledWith("/api/user/data-export", {
+        cache: "no-store",
+      });
+    });
+  });
 
   describe("Successful CSV export", () => {
     it("generates correctly formatted CSV with escaped characters, triggers download and cleanup", async () => {
