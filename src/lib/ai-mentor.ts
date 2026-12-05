@@ -1,3 +1,5 @@
+import { toDateStr } from "@/lib/date-utils";
+
 export interface DeveloperMetrics {
   commits: { date: string; count: number }[];
 
@@ -24,27 +26,34 @@ export interface Insight {
   severity: "positive" | "neutral" | "warning";
 }
 
-export function analyzePatterns(metrics: DeveloperMetrics): Insight[] {
+export function analyzePatterns(
+  metrics: DeveloperMetrics,
+  now: Date = new Date()
+): Insight[] {
   const insights: Insight[] = [];
 
   const totalCommits = metrics.commits.reduce((s, d) => s + d.count, 0);
-  const avgCommitsPerActiveDay =
-    totalCommits / Math.max(metrics.streak.activeDays, 1);
+  const daysWithCommits = metrics.commits.filter(({ count }) => count > 0).length;
+  const avgCommitsPerActiveDay = totalCommits / Math.max(daysWithCommits, 1);
 
   if (avgCommitsPerActiveDay > 8) {
     insights.push({
       id: "large-commits",
       type: "recommendation",
-      title: "Consider smaller, more focused commits",
-      description: `You're averaging ${avgCommitsPerActiveDay.toFixed(
+      title: "High commit frequency",
+      description: `On days you commit, you average ${avgCommitsPerActiveDay.toFixed(
         1
-      )} commits per active day. Splitting large changesets into atomic commits makes code review easier and history cleaner.`,
+      )} commits.`,
       severity: "neutral",
     });
   }
 
-  const last30Days = metrics.commits.slice(-30);
-  const activeDaysLast30 = last30Days.filter((d) => d.count > 0).length;
+  // commits only holds days that had commits, so filter by date rather than
+  // taking the last 30 entries (which can stretch back the whole 90-day window).
+  const windowStart = toDateStr(new Date(now.getTime() - 29 * 86_400_000));
+  const activeDaysLast30 = metrics.commits.filter(
+    (d) => d.count > 0 && d.date >= windowStart
+  ).length;
 
   if (activeDaysLast30 >= 20) {
     insights.push({
