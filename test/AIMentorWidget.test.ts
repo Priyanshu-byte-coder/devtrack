@@ -17,7 +17,8 @@ const mockAIData = {
       },
     ],
     trend: { direction: "up", percentage: 25 },
-    aiSummary: "<h3>Weekly Focus</h3><p>Keep up the <strong>great work</strong> in <code>devtrack</code>!</p>",
+    aiSummary:
+      "<h3>Weekly Focus</h3><p>Keep up the <strong>great work</strong> in <code>devtrack</code>!</p>",
     generatedAt: "2026-06-01T07:00:00.000Z",
   },
 };
@@ -55,7 +56,9 @@ describe("AIMentorWidget Component", () => {
       expect(screen.getByText(/25%/i)).toBeInTheDocument();
       // Insight card
       expect(screen.getByText("High Consistency")).toBeInTheDocument();
-      expect(screen.getByText("You coded 5 days in a row!")).toBeInTheDocument();
+      expect(
+        screen.getByText("You coded 5 days in a row!")
+      ).toBeInTheDocument();
     });
   });
 
@@ -98,13 +101,15 @@ describe("AIMentorWidget Component", () => {
 
     await waitFor(() => {
       // The safe elements should still be rendered correctly
-      expect(screen.getByRole("heading", { level: 3 }).textContent).toBe("Safe Advice");
+      expect(screen.getByRole("heading", { level: 3 }).textContent).toBe(
+        "Safe Advice"
+      );
       expect(screen.getByText("Safe text inside strong")).toBeInTheDocument();
 
       // The script tag should be stripped from the DOM
       const aiSummaryContainer = screen.getByText("Safe Advice").parentElement;
       expect(aiSummaryContainer?.innerHTML).not.toContain("<script>");
-      
+
       // The onerror and onclick attribute should be stripped
       const img = aiSummaryContainer?.querySelector("img");
       expect(img).toBeInTheDocument();
@@ -158,8 +163,185 @@ describe("AIMentorWidget Component", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText("AI insights are unavailable right now. Please try again later.")
+        screen.getByText(
+          "AI insights are unavailable right now. Please try again later."
+        )
       ).toBeInTheDocument();
     });
+  });
+  it("retries fetching insights after an API failure", async () => {
+    vi.mocked(global.fetch).mockRejectedValueOnce(new Error("Network Error"));
+
+    render(React.createElement(AIMentorWidget));
+
+    const retryButton = await screen.findByRole("button", {
+      name: "Retry",
+    });
+
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(retryButton);
+
+    expect(await screen.findByText("High Consistency")).toBeInTheDocument();
+
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+
+    expect(
+      screen.queryByRole("button", { name: "Retry" })
+    ).not.toBeInTheDocument();
+  });
+  it("allows another retry when the first retry fails", async () => {
+    vi.mocked(global.fetch)
+      .mockRejectedValueOnce(new Error("Initial failure"))
+      .mockRejectedValueOnce(new Error("Retry failure"));
+
+    render(React.createElement(AIMentorWidget));
+
+    const retryButton = await screen.findByRole("button", {
+      name: "Retry",
+    });
+
+    fireEvent.click(retryButton);
+
+    const secondRetryButton = await screen.findByRole("button", {
+      name: "Retry",
+    });
+
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect(secondRetryButton).toBeEnabled();
+
+    fireEvent.click(secondRetryButton);
+
+    expect(await screen.findByText("High Consistency")).toBeInTheDocument();
+
+    expect(global.fetch).toHaveBeenCalledTimes(3);
+  });
+  it("shows loading and prevents additional retries while fetching", async () => {
+    let resolveRetry!: (response: Response) => void;
+
+    vi.mocked(global.fetch)
+      .mockRejectedValueOnce(new Error("Network Error"))
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveRetry = resolve;
+          })
+      );
+
+    render(React.createElement(AIMentorWidget));
+
+    const retryButton = await screen.findByRole("button", {
+      name: "Retry",
+    });
+
+    fireEvent.click(retryButton);
+
+    expect(screen.getByRole("status")).toBeInTheDocument();
+
+    expect(
+      screen.queryByRole("button", { name: "Retry" })
+    ).not.toBeInTheDocument();
+
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+
+    resolveRetry({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve(mockAIData),
+    } as Response);
+
+    expect(await screen.findByText("High Consistency")).toBeInTheDocument();
+
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+  });
+  it("disables retry when the API rate limit is exceeded", async () => {
+    vi.mocked(global.fetch).mockResolvedValueOnce({
+      ok: false,
+      status: 429,
+      headers: new Headers({
+        "Retry-After": "60",
+      }),
+    } as Response);
+
+    render(React.createElement(AIMentorWidget));
+
+    const retryButton = await screen.findByRole("button", {
+      name: /^Retry in \d+s$/,
+    });
+
+    expect(retryButton).toBeDisabled();
+
+    fireEvent.click(retryButton);
+
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+  it("enables retry after the rate-limit waiting period ends", async () => {
+    vi.mocked(global.fetch).mockResolvedValueOnce({
+      ok: false,
+      status: 429,
+      headers: new Headers({
+        "Retry-After": "1",
+      }),
+    } as Response);
+
+    render(React.createElement(AIMentorWidget));
+
+    const disabledButton = await screen.findByRole("button", {
+      name: "Retry in 1s",
+    });
+
+    expect(disabledButton).toBeDisabled();
+
+    const retryButton = await screen.findByRole(
+      "button",
+      { name: /^Retry$/ },
+      { timeout: 3000 }
+    );
+
+    expect(retryButton).toBeEnabled();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(retryButton);
+
+    expect(await screen.findByText("High Consistency")).toBeInTheDocument();
+
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+  });
+  it("supports HTTP-date Retry-After headers", async () => {
+    const retryDate = new Date(Date.now() + 120000).toUTCString();
+
+    vi.mocked(global.fetch).mockResolvedValueOnce({
+      ok: false,
+      status: 429,
+      headers: new Headers({
+        "Retry-After": retryDate,
+      }),
+    } as Response);
+
+    render(React.createElement(AIMentorWidget));
+
+    const retryButton = await screen.findByRole("button", {
+      name: /^Retry in (119|120)s$/,
+    });
+
+    expect(retryButton).toBeDisabled();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses a fallback waiting period when Retry-After is missing", async () => {
+    vi.mocked(global.fetch).mockResolvedValueOnce({
+      ok: false,
+      status: 429,
+      headers: new Headers(),
+    } as Response);
+
+    render(React.createElement(AIMentorWidget));
+
+    const retryButton = await screen.findByRole("button", {
+      name: "Retry in 60s",
+    });
+
+    expect(retryButton).toBeDisabled();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
   });
 });
