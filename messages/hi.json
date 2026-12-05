@@ -593,6 +593,85 @@
         "addCategory": "कौशल श्रेणी जोड़ें",
         "newCategoryTitle": "नई श्रेणी"
       }
+    },
+    "jobMatch": {
+      "modeTabsAria": "अपना रिज़्यूमे तैयार करने का तरीका चुनें",
+      "modes": {
+        "pickRole": "रोल चुनें",
+        "matchPosting": "जॉब पोस्टिंग से मैच करें"
+      },
+      "inputLabel": "जॉब विवरण पेस्ट करें",
+      "loadSample": "सैंपल पोस्टिंग लोड करें",
+      "inputPlaceholder": "यहाँ रोल का विवरण, टेक स्टैक और आवश्यकताएँ पेस्ट करें। DevTrack इन्हें आपके असली GitHub रिपॉज़िटरी और PR से मिलाएगा।",
+      "minCharsHint": "विश्लेषण के लिए कम से कम {min} अक्षर पेस्ट करें ({current}/{min})।",
+      "charCount": "{current} / {max} अक्षर",
+      "analyzeButton": "जॉब फिट जांचें",
+      "analyzing": "आपके GitHub से मिलान हो रहा है…",
+      "analyzingAria": "आपके GitHub योगदान के साथ जॉब विवरण का विश्लेषण किया जा रहा है",
+      "reanalyze": "फिर से जांचें",
+      "errors": {
+        "matchFailed": "अभी जॉब फिट का विश्लेषण नहीं हो सका।"
+      },
+      "fitBands": {
+        "strong": "मज़बूत मैच",
+        "promising": "अच्छा मैच",
+        "stretch": "स्ट्रेच मैच",
+        "early": "शुरुआती मैच"
+      },
+      "priorities": {
+        "must": "आवश्यक",
+        "nice": "अतिरिक्त"
+      },
+      "statuses": {
+        "proven": "प्रमाणित",
+        "partial": "आंशिक",
+        "gap": "कमी"
+      },
+      "efforts": {
+        "quick-pr": "त्वरित PR",
+        "weekend-build": "वीकेंड बिल्ड",
+        "multi-day": "मल्टी-डे बिल्ड"
+      },
+      "hud": {
+        "detectedRole": "लक्ष्य रोल",
+        "mustHaveCoverage": "{total} में से {proven} आवश्यक शर्तें GitHub पर प्रमाणित",
+        "scoreBarAria": "जॉब फिट स्कोर",
+        "provenCount": "{count} प्रमाणित",
+        "partialCount": "{count} आंशिक",
+        "gapCount": "{count, plural, one {# कमी} other {# कमियाँ}}",
+        "verifiedAi": "सत्यापित · {kept} बुलेट्स GitHub से जांचें गए",
+        "verifiedDeterministic": "डिटरमिनिस्टिक टेम्पलेट मोड · GitHub पर आधारित",
+        "blockedClaims": "{count} अप्रमाणित आँकड़े रोके गए",
+        "cached": "कैश्ड"
+      },
+      "matrix": {
+        "title": "आवश्यकता प्रमाण मैट्रिक्स",
+        "filterAria": "प्रमाण स्थिति के अनुसार आवश्यकताएँ फ़िल्टर करें",
+        "filters": {
+          "all": "सभी ({count})",
+          "proven": "प्रमाणित ({count})",
+          "partial": "आंशिक ({count})",
+          "gap": "कमियाँ ({count})"
+        },
+        "emptyFilter": "इस श्रेणी में कोई आवश्यकता नहीं है।"
+      },
+      "bullets": {
+        "title": "सत्यापित जॉब-अनुकूलित बुलेट्स",
+        "insertIntoResume": "रिज़्यूमे में जोड़ें",
+        "generateForRole": "यह रोल चुनें और रिज़्यूमे बनाएँ",
+        "proves": "प्रमाणित: {label}",
+        "copyAria": "बुलेट कॉपी करें",
+        "insertedToast": "आपके रिज़्यूमे ड्राफ्ट में {count} सत्यापित बुलेट(्स) जोड़े गए।"
+      },
+      "quests": {
+        "title": "कमी पूरी करने के क्वेस्ट",
+        "targetRepo": "सुझाया गया रिपो: {repo}"
+      },
+      "pitch": {
+        "title": "प्रमाण-आधारित आवेदन पिच",
+        "copyAria": "आवेदन पिच कॉपी करें",
+        "copyLabel": "पिच कॉपी करें"
+      }
     }
   },
   "repoComparison": {
