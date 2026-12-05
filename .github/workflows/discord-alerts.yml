@@ -1,0 +1,44 @@
+name: Discord alerts
+
+# /api/notifications/discord-sync alerts each member at 20:00 in their own
+# timezone (streak at risk, milestones, the Sunday summary). It only acts on a
+# member whose local hour is 20 when it runs, so it has to run every hour: one
+# daily run at a fixed UTC time only ever reached members at UTC+0.
+#
+# Vercel Hobby only runs crons once a day, so the hourly trigger lives here
+# (see scheduled jobs in hourly-jobs.yml). A run with nobody due costs one
+# small query: a member is alerted at most once per 20 hours.
+# Requires repository secrets APP_URL (e.g. https://devtrack.example.com) and CRON_SECRET.
+on:
+  schedule:
+    # Minute 5, not 0: GitHub delays runs at the top of the hour, and any
+    # minute still lands once inside every local hour, half-hour zones included.
+    - cron: "5 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: discord-alerts
+  cancel-in-progress: false
+
+jobs:
+  trigger:
+    if: github.repository == 'Priyanshu-byte-coder/devtrack'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Call /api/notifications/discord-sync
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "::notice::APP_URL or CRON_SECRET is not configured; skipping."
+            exit 0
+          fi
+          status=$(curl -sS -o response.json -w '%{http_code}' --max-time 310 \
+            -H "Authorization: Bearer $CRON_SECRET" "${APP_URL%/}/api/notifications/discord-sync")
+          echo "HTTP $status"
+          head -c 500 response.json; echo
+          test "$status" -lt 400

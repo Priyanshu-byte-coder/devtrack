@@ -142,6 +142,8 @@ DevTrack includes a `render.yaml` Blueprint for easy deployment on Render's free
   Make sure you ran `supabase/schema.sql` and every later migration in `supabase/migrations/`. Without the `users` and `goals` tables the dashboard fails to load; without the gamification migration the leaderboard, rank badges and seasons fail.
 - **Rank badges say "unranked" and nobody moves on the board**:
   The daily gamification cron (`/api/cron/gamification`, 00:15 UTC in `vercel.json`) writes the rank snapshots. Make sure your scheduler calls it with `Authorization: Bearer <CRON_SECRET>`.
+- **Discord alerts only reach some members**:
+  `/api/notifications/discord-sync` sends each member's alerts at 20:00 in their own timezone, so your scheduler must call it **every hour** (see `.github/workflows/discord-alerts.yml`). Calling it once a day only reaches members whose local time is 20:00 at that moment.
 - **Cron endpoints return 401**:
   Ensure `CRON_SECRET` is set in your environment. Cron routes require a `Authorization: Bearer <CRON_SECRET>` header and fail closed when the secret is absent.
 - **AI features not available**:
