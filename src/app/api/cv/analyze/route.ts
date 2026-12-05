@@ -5,6 +5,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
+import { checkCvRateLimit } from "@/lib/cv/cv-rate-limit";
 import type {
   ContributionClassification,
   CVAnalyzeResponse,
@@ -12,13 +13,7 @@ import type {
 
 export const dynamic = "force-dynamic";
 
-/** In-memory rate-limit tracker – 3 requests per hour per user. */
-const analyzeRateLimit = new Map<
-  string,
-  { count: number; resetTime: number }
->();
-
-const WINDOW_MS = 60 * 60 * 1000; // 1 hour
+/** Fresh analyses allowed per user per hour (shared limiter, see checkCvRateLimit). */
 const MAX_REQUESTS = process.env.NODE_ENV === "development" ? 100 : 3;
 
 /**
@@ -150,30 +145,22 @@ export async function POST(request?: Request) {
     }
 
     /* ── 3. Rate limiting (only fresh analyses count) ────────── */
-    const currentTime = Date.now();
+    const retryAfter = await checkCvRateLimit(
+      `cv-analyze:${userId}`,
+      MAX_REQUESTS
+    );
 
-    let existing = analyzeRateLimit.get(userId);
-    if (!existing || currentTime > existing.resetTime) {
-      existing = { count: 0, resetTime: currentTime + WINDOW_MS };
-      analyzeRateLimit.set(userId, existing);
-    }
-
-    if (existing.count >= MAX_REQUESTS) {
+    if (retryAfter !== null) {
       return NextResponse.json(
         {
-          error: `GitHub analysis is limited to ${MAX_REQUESTS} runs per hour. Try again in ${Math.ceil((existing.resetTime - currentTime) / 60000)} min.`,
+          error: `GitHub analysis is limited to ${MAX_REQUESTS} runs per hour. Try again in ${Math.ceil(retryAfter / 60)} min.`,
         },
         {
           status: 429,
-          headers: {
-            "Retry-After": String(
-              Math.ceil((existing.resetTime - currentTime) / 1000)
-            ),
-          },
+          headers: { "Retry-After": String(retryAfter) },
         }
       );
     }
-    existing.count += 1;
 
     /* ── 4. Resolve login & fetch contributions ───────────────── */
     const accessToken = session.accessToken as string;
