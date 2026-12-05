@@ -27,11 +27,11 @@ export default function DailyNoteWidget() {
         const data = await response.json();
         setNote(data.todayNote || "");
         setYesterdayNote(data.yesterdayNote || "");
+        setNotesLoaded(true);
       } catch {
         console.error("Failed to fetch notes");
       } finally {
         setLoading(false);
-        setNotesLoaded(true);
       }
     };
 
