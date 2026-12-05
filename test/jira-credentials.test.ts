@@ -211,6 +211,47 @@ describe("POST /api/integrations/jira/credentials — encryption at rest (#1797)
     expect(res.status).toBe(400);
     expect(mocks.encryptToken).not.toHaveBeenCalled();
   });
+
+  it("passes an abort signal to the Jira connection test", async () => {
+    mocks.supabaseFrom.mockReturnValue({
+      upsert: vi.fn().mockResolvedValue({ error: null }),
+    });
+
+    const { POST } = await import("@/app/api/integrations/jira/credentials/route");
+    await POST(
+      credentialsPostRequest({
+        jiraDomain: "mycompany.atlassian.net",
+        email: "alice@example.com",
+        apiToken: PLAINTEXT_TOKEN,
+      })
+    );
+
+    const init = mocks.externalFetch.mock.calls[0][1] as { signal?: AbortSignal };
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("treats a stalled Jira as a connection failure instead of hanging", async () => {
+    mocks.externalFetch.mockRejectedValue(
+      new DOMException("The operation was aborted due to timeout", "TimeoutError")
+    );
+    const upsertMock = vi.fn().mockResolvedValue({ error: null });
+    mocks.supabaseFrom.mockReturnValue({ upsert: upsertMock });
+
+    const { POST } = await import("@/app/api/integrations/jira/credentials/route");
+    const res = await POST(
+      credentialsPostRequest({
+        jiraDomain: "mycompany.atlassian.net",
+        email: "alice@example.com",
+        apiToken: PLAINTEXT_TOKEN,
+      })
+    );
+
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error).toMatch(/could not connect to jira/i);
+    expect(mocks.encryptToken).not.toHaveBeenCalled();
+    expect(upsertMock).not.toHaveBeenCalled();
+  });
 });
 
 describe("GET /api/integrations/jira/credentials — token never exposed", () => {
@@ -427,5 +468,20 @@ describe("GET /api/integrations/jira — decryption and Jira API usage", () => {
     expect(serialised).not.toContain(PLAINTEXT_TOKEN);
     expect(serialised).not.toContain(ENCRYPTED_TOKEN);
     expect(serialised).not.toContain(ENCRYPTED_IV);
+  });
+
+  it("passes an abort signal to the Jira search fetch", async () => {
+    stubStoredCredential();
+    mocks.decryptToken.mockReturnValue(PLAINTEXT_TOKEN);
+    mocks.externalFetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({ issues: [] }),
+    });
+
+    const { GET } = await import("@/app/api/integrations/jira/route");
+    await GET(jiraDataGetRequest());
+
+    const init = mocks.externalFetch.mock.calls[0][1] as { signal?: AbortSignal };
+    expect(init.signal).toBeInstanceOf(AbortSignal);
   });
 });
