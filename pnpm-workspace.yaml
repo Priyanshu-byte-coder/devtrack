@@ -28,8 +28,11 @@ overrides:
   # immutable 3.8.3 has no patched 3.x line; the advisory's fix is 4.3.9.
   immutable: "^4.3.9"
   follow-redirects: "^1.16.2"
-  glob: "^14.0.2"
-  minimatch: "^11.0.1"
+  glob: "^14.0.6"
+  # GHSA-6jpm-p5cq-9q44: input sourcemap sourcesContent leak, fixed in 5.51.3.
+  terser: "^5.51.3"
+  # GHSA-3924-r96c-gp9w: shared matcher cache proto-key bypass, fixed in 11.0.10.
+  minimatch: "^11.0.10"
   zod: "^4.6.6"
   # brace-expansion ships three parallel majors; a single range would let the
   # vulnerable 2.x satisfy a "^1.1.18" constraint, so bound each line separately.

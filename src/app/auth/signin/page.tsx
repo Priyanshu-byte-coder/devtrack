@@ -5,41 +5,35 @@ import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "@/components/Link";
 import { Github } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import PixelSprite from "@/components/buddy/PixelSprite";
 import PixelArt, { type PixelIconName } from "@/components/pixel/PixelArt";
 
-/** Maps NextAuth error codes → user-facing messages. */
-const AUTH_ERROR_MESSAGES: Record<string, string> = {
-  github:
-    "GitHub sign-in failed. This is usually caused by incorrect OAuth credentials or a mismatched callback URL. Check your GitHub OAuth App settings and try again.",
-  OAuthCallback:
-    "The OAuth callback could not be completed. Please try signing in again.",
-  OAuthSignin: "Could not start the GitHub sign-in flow. Please try again.",
-  Configuration:
-    "There is a server configuration error. Please contact the site administrator.",
-  AccessDenied:
-    "Access was denied. You may have cancelled the GitHub authorization.",
-  Verification: "The sign-in link has expired or has already been used.",
-  RateLimit: "Too many login attempts. Please try again later.",
-  RateLimitError:
-    "Too many authentication attempts. Please wait a minute and try again.",
-  Default: "An unexpected authentication error occurred. Please try again.",
+/** Maps NextAuth error codes → `auth` translation keys. */
+const AUTH_ERROR_KEYS: Record<string, string> = {
+  github: "githubError",
+  OAuthCallback: "oauthCallbackError",
+  OAuthSignin: "oauthSigninError",
+  Configuration: "configurationError",
+  AccessDenied: "accessDeniedError",
+  Verification: "verificationError",
+  RateLimit: "rateLimitError",
+  RateLimitError: "rateLimitErrorWait",
+  Default: "defaultError",
 };
 
-function getErrorMessage(error: string): string {
-  return AUTH_ERROR_MESSAGES[error] ?? AUTH_ERROR_MESSAGES.Default;
-}
-
 /** What signing in unlocks, as arcade pickups. */
-const UNLOCKS: Array<{ icon: PixelIconName; label: string }> = [
-  { icon: "heart", label: "Streak" },
-  { icon: "star", label: "Global rank" },
-  { icon: "coin", label: "XP & levels" },
-  { icon: "gem", label: "README badges" },
+const UNLOCKS: Array<{ icon: PixelIconName; key: string }> = [
+  { icon: "heart", key: "unlockStreak" },
+  { icon: "star", key: "unlockGlobalRank" },
+  { icon: "coin", key: "unlockXpLevels" },
+  { icon: "gem", key: "unlockReadmeBadges" },
 ];
 
 function AuthErrorBanner({ error }: { error: string }) {
+  const t = useTranslations("auth");
+  const errorKey = AUTH_ERROR_KEYS[error] ?? AUTH_ERROR_KEYS.Default;
   return (
     <div
       role="alert"
@@ -47,10 +41,10 @@ function AuthErrorBanner({ error }: { error: string }) {
       className="mb-6 w-full border-2 border-[var(--destructive)] bg-[var(--destructive-muted)] px-4 py-3 text-left"
     >
       <p className="font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--destructive)]">
-        Game over · sign-in failed
+        {t("gameOverSignInFailed")}
       </p>
       <p className="mt-1 text-xs leading-5 text-[var(--destructive)]">
-        {getErrorMessage(error)}
+        {t(errorKey)}
       </p>
     </div>
   );
@@ -61,6 +55,7 @@ function AuthErrorBanner({ error }: { error: string }) {
  * boundary because useSearchParams() opts the subtree out of static rendering.
  */
 function SignInContent() {
+  const t = useTranslations("auth");
   const searchParams = useSearchParams();
   const error = searchParams.get("error");
   const [starting, setStarting] = useState(false);
@@ -85,7 +80,7 @@ function SignInContent() {
       });
 
       if (res?.error) {
-        toast.error(getErrorMessage(res.error));
+        toast.error(t(AUTH_ERROR_KEYS[res.error] ?? AUTH_ERROR_KEYS.Default));
         setStarting(false);
         return;
       }
@@ -97,17 +92,14 @@ function SignInContent() {
           url.searchParams.get("csrf") === "true" ||
           url.pathname === "/auth/signin"
         ) {
-          toast.error(
-            "Sign-in failed due to a security mismatch. If you're running locally, ensure you access the app via localhost (or the exact NEXTAUTH_URL) and not 127.0.0.1.",
-            { duration: 10000 }
-          );
+          toast.error(t("csrfMismatchError"), { duration: 10000 });
           setStarting(false);
         } else {
           window.location.assign(res.url);
         }
       }
     } catch {
-      toast.error("An unexpected error occurred during sign in.");
+      toast.error(t("unexpectedSignInError"));
       setStarting(false);
     }
   };
@@ -121,7 +113,7 @@ function SignInContent() {
           href="/"
           className="mb-4 inline-block font-pixel text-[10px] uppercase tracking-[0.16em] text-[var(--muted-foreground)] hover:text-[var(--accent)]"
         >
-          ◀ Back to home
+          ◀ {t("backToHome")}
         </Link>
 
         <div className="px-frame relative bg-[var(--card)] px-6 pb-8 pt-6 text-center sm:px-9">
@@ -129,7 +121,7 @@ function SignInContent() {
             <span>
               <span className="text-[var(--accent)]">▲</span> DevTrack
             </span>
-            <span>Credits: free play</span>
+            <span>{t("creditsFreePlay")}</span>
           </div>
 
           <div className="mt-8 flex justify-center">
@@ -139,15 +131,14 @@ function SignInContent() {
           </div>
 
           <p className="mt-5 font-pixel text-[11px] uppercase tracking-[0.22em] text-[var(--accent)]">
-            Player 1
+            {t("playerOne")}
           </p>
           <h1 className="mt-2 font-pixel text-[clamp(1.9rem,7vw,2.5rem)] uppercase leading-none text-[var(--card-foreground)]">
-            <span className="sr-only">Sign in to DevTrack: </span>
-            Press start
+            <span className="sr-only">{t("srSignInTitle")} </span>
+            {t("pressStart")}
           </h1>
           <p className="mx-auto mt-4 max-w-xs text-sm leading-6 text-[var(--muted-foreground)]">
-            Sign in with GitHub and your player card is built from your real
-            activity, ready in seconds.
+            {t("signInSubtitle")}
           </p>
 
           <div className="mt-7">
@@ -157,33 +148,33 @@ function SignInContent() {
                 type="button"
                 onClick={start}
                 disabled={starting}
-                aria-label="Sign in with GitHub"
+                aria-label={t("signInWithGitHub")}
                 className="px-btn w-full justify-center py-3.5 text-sm disabled:cursor-wait disabled:opacity-80"
               >
                 <Github className="h-4 w-4" aria-hidden="true" />
-                {starting ? "Loading…" : "Continue with GitHub"}
+                {starting ? t("loading") : t("continueWithGithub")}
               </button>
             </div>
             <p
               aria-hidden="true"
               className={`mt-3 font-pixel text-[10px] uppercase tracking-[0.2em] text-[var(--muted-foreground)] ${starting ? "" : "px-blink"}`}
             >
-              {starting ? "Connecting to GitHub" : "Insert coin"}
+              {starting ? t("connectingToGithub") : t("insertCoin")}
             </p>
             <p className="mt-3 text-[11px] leading-5 text-[var(--muted-foreground)]">
-              By continuing you agree to the{" "}
+              {t("agreePrefix")}{" "}
               <Link
                 href="/terms"
                 className="text-[var(--accent)] hover:underline"
               >
-                Terms of Service
+                {t("termsOfService")}
               </Link>{" "}
-              and{" "}
+              {t("and")}{" "}
               <Link
                 href="/privacy-policy"
                 className="text-[var(--accent)] hover:underline"
               >
-                Privacy Policy
+                {t("privacyPolicy")}
               </Link>
               .
             </p>
@@ -191,17 +182,17 @@ function SignInContent() {
 
           <div className="mt-8 border-t-2 border-dashed border-[var(--border)] pt-5">
             <p className="font-pixel text-[10px] uppercase tracking-[0.16em] text-[var(--muted-foreground)]">
-              Unlocks
+              {t("unlocksHeading")}
             </p>
             <ul className="mt-3 grid grid-cols-2 gap-2 text-left sm:grid-cols-4 sm:text-center">
               {UNLOCKS.map((item) => (
                 <li
-                  key={item.label}
+                  key={item.key}
                   className="flex items-center gap-2 bg-[var(--control)] px-2 py-2 sm:flex-col sm:gap-1.5"
                 >
                   <PixelArt icon={item.icon} scale={2} />
                   <span className="text-[11px] leading-tight text-[var(--card-foreground)]">
-                    {item.label}
+                    {t(item.key)}
                   </span>
                 </li>
               ))}
@@ -216,30 +207,24 @@ function SignInContent() {
               id="how-signin-works"
               className="font-pixel text-[10px] uppercase tracking-[0.16em] text-[var(--card-foreground)]"
             >
-              How sign-in works
+              {t("howSignInWorks")}
             </h2>
             <ul className="mt-2 list-disc space-y-1 pl-4 text-[11px] leading-5 text-[var(--muted-foreground)]">
               <li>
-                You approve DevTrack on <strong>github.com</strong>. DevTrack
-                never sees your GitHub password.
+                {t("howBullet1Before")} <strong>github.com</strong>
+                {t("howBullet1After")}
               </li>
+              <li>{t("howBullet2")}</li>
+              <li>{t("howBullet3")}</li>
               <li>
-                GitHub lists exactly what DevTrack can access before you
-                approve, and you can revoke it any time in your GitHub settings.
-              </li>
-              <li>
-                New players get a public profile and a spot on the leaderboard;
-                hide both any time in Settings.
-              </li>
-              <li>
-                Free and open source (MIT):{" "}
+                {t("howBullet4Prefix")}{" "}
                 <a
                   href="https://github.com/Priyanshu-byte-coder/devtrack"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-[var(--accent)] hover:underline"
                 >
-                  read the code
+                  {t("readTheCode")}
                 </a>
                 .
               </li>

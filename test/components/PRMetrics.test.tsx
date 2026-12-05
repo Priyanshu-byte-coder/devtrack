@@ -1,9 +1,19 @@
 import React from "react";
 import "@testing-library/jest-dom/vitest";
 import { render, screen, within } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import messages from "../../messages/en.json";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import PRMetrics from "../../src/components/PRMetrics";
 import type { PullRequestSummary } from "../../src/lib/pull-requests";
+
+function renderWithIntl(ui: React.ReactElement) {
+  return render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      {ui}
+    </NextIntlClientProvider>
+  );
+}
 
 function summary(
   reviews: Partial<PullRequestSummary["reviews"]> = {}
@@ -63,7 +73,7 @@ describe("PRMetrics review participation", () => {
 
   it("shows PRs reviewed and the participation ratio", async () => {
     fetchMock.mockReturnValue(reply({ summary: summary() }));
-    render(<PRMetrics />);
+    renderWithIntl(<PRMetrics />);
 
     const reviewed = await screen.findByTitle(
       "PRs where you left a review comment or approval"
@@ -85,7 +95,7 @@ describe("PRMetrics review participation", () => {
         summary: summary({ total: 3, prsReviewed: 2, participationRate: 0.5 }),
       })
     );
-    render(<PRMetrics />);
+    renderWithIntl(<PRMetrics />);
 
     const ratio = (
       await screen.findByText(/^PRs reviewed for every PR you opened\.$/)
@@ -101,7 +111,7 @@ describe("PRMetrics review participation", () => {
         summary: summary({ total: 5, prsReviewed: 4, participationRate: 1 }),
       })
     );
-    render(<PRMetrics />);
+    renderWithIntl(<PRMetrics />);
 
     const ratio = (
       await screen.findByText(/^PR reviewed for every PR you opened\.$/)
@@ -122,7 +132,7 @@ describe("PRMetrics review participation", () => {
         },
       })
     );
-    render(<PRMetrics />);
+    renderWithIntl(<PRMetrics />);
 
     const ratio = (
       await screen.findByText(/^PRs reviewed for every PR you opened\.$/)
@@ -138,7 +148,7 @@ describe("PRMetrics review participation", () => {
         summary: summary({ total: 140, prsReviewed: 80, sampled: true }),
       })
     );
-    render(<PRMetrics />);
+    renderWithIntl(<PRMetrics />);
 
     expect(await screen.findByText("80+")).toBeInTheDocument();
     expect(
@@ -161,7 +171,7 @@ describe("PRMetrics review participation", () => {
         },
       })
     );
-    render(<PRMetrics />);
+    renderWithIntl(<PRMetrics />);
 
     expect(
       await screen.findByText(

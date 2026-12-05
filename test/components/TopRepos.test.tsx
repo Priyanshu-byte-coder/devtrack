@@ -8,8 +8,19 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextIntlClientProvider } from "next-intl";
+import en from "../../messages/en.json";
+import es from "../../messages/es.json";
 import TopRepos from "@/components/TopRepos";
 import { clearUserSettingsCache } from "@/hooks/useUserSettings";
+
+function renderTopRepos(locale = "en", messages = en) {
+  return render(
+    <NextIntlClientProvider locale={locale} messages={messages}>
+      <TopRepos />
+    </NextIntlClientProvider>
+  );
+}
 
 function reply(status: number, body: unknown) {
   return Promise.resolve(
@@ -132,7 +143,7 @@ describe("TopRepos", () => {
       return reply(404, {});
     });
 
-    render(<TopRepos />);
+    renderTopRepos();
 
     expect(
       screen.getByRole("heading", { name: /Top Repositories/i })
@@ -166,7 +177,7 @@ describe("TopRepos", () => {
       return reply(404, {});
     });
 
-    render(<TopRepos />);
+    renderTopRepos();
 
     expect(
       await screen.findByText(
@@ -212,7 +223,7 @@ describe("TopRepos", () => {
       return reply(404, {});
     });
 
-    render(<TopRepos />);
+    renderTopRepos();
 
     // Repositories render successfully
     expect(await screen.findByText("alpha-repo")).toBeInTheDocument();
@@ -242,7 +253,7 @@ describe("TopRepos", () => {
       return reply(404, {});
     });
 
-    render(<TopRepos />);
+    renderTopRepos();
 
     expect(await screen.findByText("alpha-repo")).toBeInTheDocument();
     expect(
@@ -266,7 +277,7 @@ describe("TopRepos", () => {
       return reply(404, {});
     });
 
-    render(<TopRepos />);
+    renderTopRepos();
 
     expect(
       await screen.findByText("No repositories found")
@@ -284,7 +295,7 @@ describe("TopRepos", () => {
   });
 
   it("renders realistic repository details, languages, and health scores", async () => {
-    render(<TopRepos />);
+    renderTopRepos();
 
     expect(await screen.findByText("alpha-repo")).toBeInTheDocument();
     expect(screen.getByText("beta-repo")).toBeInTheDocument();
@@ -312,7 +323,7 @@ describe("TopRepos", () => {
   });
 
   it("filters repository list by search query and supports clearing search", async () => {
-    render(<TopRepos />);
+    renderTopRepos();
 
     expect(await screen.findByText("alpha-repo")).toBeInTheDocument();
 
@@ -337,7 +348,7 @@ describe("TopRepos", () => {
   });
 
   it("sorts repositories by name and commit count with direction toggle", async () => {
-    render(<TopRepos />);
+    renderTopRepos();
 
     expect(await screen.findByText("alpha-repo")).toBeInTheDocument();
 
@@ -365,7 +376,7 @@ describe("TopRepos", () => {
   });
 
   it("handles bookmarking repositories and switching to Saved Projects tab", async () => {
-    render(<TopRepos />);
+    renderTopRepos();
 
     expect(await screen.findByText("alpha-repo")).toBeInTheDocument();
 
@@ -434,7 +445,7 @@ describe("TopRepos", () => {
       }
     );
 
-    render(<TopRepos />);
+    renderTopRepos();
 
     expect(await screen.findByText("delta-repo")).toBeInTheDocument();
 
@@ -464,7 +475,7 @@ describe("TopRepos", () => {
   });
 
   it("triggers new requests when range selector is changed", async () => {
-    render(<TopRepos />);
+    renderTopRepos();
 
     expect(await screen.findByText("alpha-repo")).toBeInTheDocument();
 
@@ -479,5 +490,14 @@ describe("TopRepos", () => {
       );
       expect(calls90.length).toBeGreaterThan(0);
     });
+  });
+  it("shows Spanish text when the locale is Spanish", async () => {
+    renderTopRepos("es", es);
+    expect(
+      await screen.findByRole("heading", { name: /Repositorios principales/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByPlaceholderText("Buscar repositorios…")
+    ).toBeInTheDocument();
   });
 });

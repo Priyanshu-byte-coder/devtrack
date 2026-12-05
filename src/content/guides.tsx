@@ -353,12 +353,18 @@ export const GUIDES: Guide[] = [
         </p>
         <h2>What counts as a contribution</h2>
         <p>
-          GitHub&apos;s contribution graph counts commits to a repository&apos;s
-          default branch (or <code>gh-pages</code>), opening issues and pull
-          requests, and submitting pull request reviews. Commits only count if
-          the email on the commit is linked to your GitHub account. Private
-          activity counts too if you turn on &quot;Private contributions&quot;
-          in your profile settings.
+          GitHub counts several kinds of activity, including eligible commits,
+          issues, pull requests, reviews and discussions. Creating a repository
+          or forking one also counts. However, each activity has its own
+          eligibility rules: for example, commits must be in the default branch
+          or <code>gh-pages</code> branch of a standalone repository, and issues
+          and pull requests must be opened in a standalone repository rather
+          than a fork. See our detailed guide to{" "}
+          <A href="/guides/github-contributions-explained">
+            how GitHub counts contributions and handles time zones
+          </A>
+          . Private activity can also appear when you enable private
+          contribution visibility in your profile settings.
         </p>
         <h2>How DevTrack counts your streak</h2>
         <ul>
@@ -413,6 +419,267 @@ export const GUIDES: Guide[] = [
       {
         q: "What is a streak freeze?",
         a: "On DevTrack, a streak freeze covers a day without contributions so your streak does not reset. It is meant for planned rest days.",
+      },
+    ],
+  },
+  {
+    slug: "github-contributions-explained",
+    title: "How GitHub counts contributions and handles time zones",
+    seoTitle: "GitHub contribution rules: what counts and when",
+    description:
+      "What counts as a GitHub contribution, why fork commits may not show, and why contribution dates can shift across time zones.",
+    published: "2026-12-02",
+    updated: "2026-12-02",
+    body: () => (
+      <>
+        <p>
+          Your GitHub contribution graph is more than a commit counter. It
+          tracks several kinds of activity, but not every action automatically
+          qualifies. Repository type, branch, account association and timestamps
+          can all affect what appears on your profile.
+        </p>
+        <p>
+          If an activity happened near midnight, you might also notice that its
+          date on GitHub differs from the date you expected. Understanding how
+          GitHub calculates contribution dates makes these differences easier to
+          explain.
+        </p>
+
+        <h2>1. What counts as a GitHub contribution?</h2>
+        <p>
+          According to{" "}
+          <A href="https://docs.github.com/en/account-and-profile/reference/profile-contributions-reference">
+            GitHub&apos;s contribution rules
+          </A>
+          , the following activities can appear on your profile:
+        </p>
+        <ul>
+          <li>
+            <strong>Creating a repository:</strong> Creating a new repository
+            counts as a contribution.
+          </li>
+          <li>
+            <strong>Forking a repository:</strong> Forking an existing
+            repository also counts.
+          </li>
+          <li>
+            <strong>Opening issues:</strong> Eligible issues can appear on your
+            contribution graph.
+          </li>
+          <li>
+            <strong>Proposing pull requests:</strong> Opening a pull request can
+            count even before it is merged, provided it meets GitHub&apos;s
+            eligibility rules.
+          </li>
+          <li>
+            <strong>Submitting reviews:</strong> Submitting a pull request
+            review can count.
+          </li>
+          <li>
+            <strong>Discussions:</strong> Opening or answering an eligible
+            discussion can count.
+          </li>
+          <li>
+            <strong>Making commits:</strong> Commits count only when they
+            satisfy GitHub&apos;s repository, branch and email requirements.
+          </li>
+        </ul>
+
+        <h2>2. Why commits in forks may not count</h2>
+        <p>
+          This is one of the most common reasons a commit does not appear on
+          your contribution graph. GitHub distinguishes between standalone
+          repositories and forks.
+        </p>
+        <p>
+          For a commit to count, all of the following conditions must be
+          satisfied:
+        </p>
+        <ul>
+          <li>
+            The email address used to author the commit must be associated with
+            your GitHub account. Your GitHub-provided
+            <code> noreply </code> address can also be used.
+          </li>
+          <li>
+            The commit must be made in a standalone repository, not directly in
+            a fork.
+          </li>
+          <li>
+            The commit must be on the repository&apos;s default branch or its{" "}
+            <code>gh-pages</code> branch.
+          </li>
+        </ul>
+        <p>
+          At least one additional relationship must also apply: you are a
+          repository collaborator or organization member, you have forked the
+          repository, or you have opened an issue or pull request in that
+          repository.
+        </p>
+        <p>
+          For example, committing to a feature branch in your fork does not
+          automatically add those commits to your contribution graph. To receive
+          contribution credit for commits made in a fork, open a pull request
+          and have the changes merged into the parent repository.
+        </p>
+        <p>
+          Read{" "}
+          <A href="https://docs.github.com/en/account-and-profile/how-tos/contribution-settings/troubleshooting-missing-contributions">
+            GitHub&apos;s troubleshooting guide for missing contributions
+          </A>{" "}
+          if your commits are not appearing.
+        </p>
+
+        <h2>3. Why issues and pull requests sometimes do not count</h2>
+        <p>
+          Opening an issue or proposing a pull request is not enough on its own.
+          GitHub requires these activities to happen in a standalone repository
+          rather than a fork.
+        </p>
+        <ul>
+          <li>Opening an issue in a standalone repository can count.</li>
+          <li>
+            Proposing a pull request in a standalone repository can count, even
+            if it has not been merged.
+          </li>
+          <li>
+            Submitting a pull request review can count when the activity meets
+            GitHub&apos;s requirements.
+          </li>
+          <li>
+            Opening or answering a discussion can also count when eligible.
+          </li>
+        </ul>
+        <p>
+          GitHub also limits how many issues, pull requests and discussions can
+          be displayed on the contribution graph. Therefore, not every eligible
+          activity will necessarily appear individually.
+        </p>
+
+        <h2>4. How GitHub calculates contribution dates</h2>
+        <p>
+          Time zones are an important reason why your contribution might appear
+          on a different date than you expected. GitHub calculates event
+          timestamps differently depending on the type of activity.
+        </p>
+        <ul>
+          <li>
+            <strong>Commits:</strong> GitHub uses the time zone information in
+            the commit timestamp. The author date determines when a commit
+            appears on your profile.
+          </li>
+          <li>
+            <strong>Issues and pull requests opened on GitHub:</strong> GitHub
+            uses your browser&apos;s time zone.
+          </li>
+          <li>
+            <strong>Issues and pull requests created through the API:</strong>{" "}
+            GitHub uses the timestamp or time zone supplied in the API request.
+          </li>
+        </ul>
+        <p>
+          This means two activities performed close to midnight can appear on
+          different calendar dates. A commit made late at night may use the time
+          zone recorded in Git, while an issue opened around the same time
+          follows your browser&apos;s time zone.
+        </p>
+
+        <h2>5. Author date vs. commit date</h2>
+        <p>Git stores two timestamps that are worth understanding:</p>
+        <ul>
+          <li>
+            <strong>Author date:</strong> When the commit was originally
+            created.
+          </li>
+          <li>
+            <strong>Commit date:</strong> When the commit was last applied to
+            the repository history.
+          </li>
+        </ul>
+        <p>
+          These dates are usually identical. However, operations such as
+          rebasing, amending or rewriting history can change the commit date
+          without changing the original author date. GitHub uses the author date
+          to determine when a commit appears on your profile.
+        </p>
+
+        <h2>6. What about private contributions?</h2>
+        <p>
+          GitHub normally displays public contributions on your profile. You can
+          enable private contribution visibility to show activity from private
+          repositories as well.
+        </p>
+        <p>
+          People who cannot access those repositories will see anonymized
+          contribution counts, not private repository names, code or specific
+          activity details.
+        </p>
+        <p>
+          You can manage this setting from your GitHub profile&apos;s
+          contribution visibility settings.
+        </p>
+
+        <h2>7. Why a contribution might take time to appear</h2>
+        <p>
+          Even if an activity satisfies all the requirements, it might not
+          appear immediately. GitHub notes that qualifying commits can take up
+          to 24 hours to show on your contribution graph.
+        </p>
+        <p>If an activity is missing, check these things:</p>
+        <ul>
+          <li>Is your commit email associated with your GitHub account?</li>
+          <li>Was the commit made in a standalone repository?</li>
+          <li>
+            Is it on the default branch or <code>gh-pages</code>?
+          </li>
+          <li>
+            Did you open the issue or pull request in a standalone repository?
+          </li>
+          <li>Have you allowed enough time for GitHub to update the graph?</li>
+        </ul>
+
+        <h2>8. How DevTrack handles contribution days</h2>
+        <p>
+          GitHub determines whether an activity qualifies and supplies its
+          contribution date. DevTrack uses your configured time zone in Settings
+          when assigning activity to streak days. This is why your DevTrack
+          streak date and the date you expected from your local clock may need
+          to be checked separately.
+        </p>
+        <p>
+          Learn more about{" "}
+          <A href="/guides/github-streak">
+            how GitHub streaks work and how DevTrack counts them
+          </A>
+          , or visit your <A href="/claim">DevTrack profile</A> to see your
+          activity.
+        </p>
+      </>
+    ),
+    faq: [
+      {
+        q: "Do commits in a fork count toward GitHub contributions?",
+        a: "Commits made in a fork do not count directly toward your contribution graph. To receive credit, open a pull request and have your changes merged into the parent repository.",
+      },
+      {
+        q: "Do unmerged pull requests count as GitHub contributions?",
+        a: "Yes. Proposing a pull request can count if it is opened in a standalone repository rather than a fork and meets GitHub's eligibility requirements. It does not have to be merged.",
+      },
+      {
+        q: "Why does my GitHub commit appear on the wrong date?",
+        a: "GitHub uses the time zone information in the commit timestamp to calculate commit contribution dates. Issues and pull requests opened on GitHub use your browser's time zone, while API-created items use the supplied timestamp or time zone.",
+      },
+      {
+        q: "Does GitHub count commits made on feature branches?",
+        a: "Commits only count when they are on the repository's default branch or gh-pages branch. Commits on other branches do not count unless they become part of an eligible branch.",
+      },
+      {
+        q: "Do private GitHub contributions count?",
+        a: "Yes. You can enable private contribution visibility in your profile settings. Other people will see anonymized contribution counts without seeing your private repository names or code.",
+      },
+      {
+        q: "How long does GitHub take to update contributions?",
+        a: "Qualifying commits can take up to 24 hours to appear on your GitHub contribution graph.",
       },
     ],
   },
@@ -1223,6 +1490,235 @@ Could you please assign this issue to me?`}
       {
         q: "What should I do if I cannot run the project locally?",
         a: "Be transparent. Review the diff, trace relevant code paths, inspect the tests and CI results, and state clearly that you performed a static review rather than runtime testing.",
+      },
+    ],
+  },
+  {
+    slug: "github-badges-on-your-website",
+    title: "Show your GitHub stats on your portfolio site",
+    description:
+      "Copy-ready HTML, Markdown, and React examples for DevTrack streak, monthly commit, and rank badges, with caching and alt-text tips.",
+    published: "2026-11-29",
+    updated: "2026-11-29",
+    body: () => (
+      <>
+        <p>
+          A small stats section can make a portfolio feel more personal, but it
+          should support your work rather than compete with it. DevTrack provides
+          image badges for your coding streak, commits this month, and leaderboard
+          rank. You can place them on a personal website, a project page, or a
+          developer blog. Each badge is an SVG image generated by DevTrack, so your
+          site can display it with an ordinary image element instead of fetching
+          GitHub data in the browser.
+        </p>
+        <p>
+          Below are copy-ready examples for HTML, Markdown, and React, plus the
+          exact caching behaviour and accessible image labels to use.
+        </p>
+
+        <h2>Choose the badge that tells the right story</h2>
+        <p>
+          Start with one or two metrics. The <strong>streak badge</strong> shows
+          your current streak, personal best, and a small view of recent active
+          days. The <strong>monthly commits badge</strong> shows the number of
+          commits DevTrack has counted for the current month. The <strong>rank
+          badge</strong> shows your position, tier, and level on a DevTrack
+          leaderboard. The rank endpoint accepts <code>board=all</code>,
+          <code>board=month</code>, or <code>board=week</code>; without that
+          parameter it uses the all-time board.
+        </p>
+        <p>
+          These are DevTrack activity summaries, not official GitHub badges or a
+          measure of code quality. Choose only metrics you are comfortable
+          sharing, and let your projects and contributions do most of the talking.
+        </p>
+
+        <h2>Check your DevTrack profile first</h2>
+        <p>
+          The streak and monthly-commit routes look up a DevTrack user record
+          before returning a personalised badge. If the image says that the user
+          was not found, start at the <A href="/claim">DevTrack claim page</A> and
+          sign in with the GitHub account you want to display. The rank badge has
+          a separate privacy rule: it shows a rank only when the profile is
+          public and has opted into the leaderboard. Otherwise the image says
+          &quot;not ranked yet&quot;; it does not reveal whether a private profile
+          exists.
+        </p>
+        <p>
+          You can preview the profile at
+          <code>https://devtrack.live/u/YOUR_LOGIN</code> before adding anything
+          to your site. Replace <code>YOUR_LOGIN</code> in the examples below
+          with your GitHub username. If you are also building a GitHub profile
+          README, see our companion guide on
+          <A href="/guides/github-stats-readme">adding DevTrack stats to a profile README</A>.
+        </p>
+
+        <h2>Embed a badge with plain HTML</h2>
+        <p>
+          An anchor makes the badge a useful link: visitors can select the image
+          to open your DevTrack profile and explore the details. Give the image
+          an alt value that says which person and which metric it represents.
+          The SVG also contains its own title, but the surrounding page should
+          still provide an informative <code>alt</code> attribute.
+        </p>
+        <Code>{[
+          '<a href="https://devtrack.live/u/YOUR_LOGIN">',
+          '  <img',
+          '    src="https://devtrack.live/api/badge/streak-shield?user=YOUR_LOGIN"',
+          '    alt="YOUR_LOGIN current and longest DevTrack coding streak"',
+          '    height="64"',
+          '    loading="lazy"',
+          '    decoding="async"',
+          '  />',
+          '</a>',
+        ].join("\n")}</Code>
+        <p>
+          To show monthly commits instead, change the image source to
+          <code>https://devtrack.live/api/badge/commits?user=YOUR_LOGIN</code>
+          and update the alt text to describe the monthly commit count. For rank,
+          use <code>https://devtrack.live/api/badge/rank?user=YOUR_LOGIN</code>.
+          Add <code>&amp;board=month</code> or <code>&amp;board=week</code> when
+          you want a seasonal rank. Keep the username in the query string the
+          same as the profile link.
+        </p>
+
+        <h2>Use a badge in Markdown</h2>
+        <p>
+          Markdown portfolios and README files can use linked-image syntax.
+          GitHub documents this format in its
+          <A href="https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#images">image syntax guide</A>.
+          For example, this creates a clickable streak badge:
+        </p>
+        <Code>{[
+          '[![YOUR_LOGIN current DevTrack streak](https://devtrack.live/api/badge/streak-shield?user=YOUR_LOGIN)](https://devtrack.live/u/YOUR_LOGIN)',
+        ].join("\n")}</Code>
+        <p>
+          To add more than one metric, put each linked image on its own line.
+          Keep the labels distinct, such as &quot;DevTrack streak&quot;,
+          &quot;DevTrack commits this month&quot;, and &quot;DevTrack all-time
+          rank&quot;. The text inside the square brackets is the image&apos;s
+          alternative text, so do not leave it blank or repeat the same generic
+          word for every badge.
+        </p>
+        <p>
+          If you are making a GitHub profile README, GitHub displays it when the
+          repository is public, has the same name as your username, and contains
+          a non-empty <code>README.md</code> in its root. Follow
+          <A href="https://docs.github.com/en/account-and-profile/how-tos/profile-customization/managing-your-profile-readme">GitHub&apos;s profile README instructions</A>
+          for the setup steps. The same Markdown badge syntax can then be used
+          alongside your introduction and pinned projects.
+        </p>
+
+        <h2>Render the badge in React or Next.js</h2>
+        <p>
+          In a React component, the badge is still just an image. You do not need
+          a special SDK, a client-side GitHub token, or a request from the
+          browser to the GitHub API. Build the URL from the username prop and
+          choose an alt description that matches the selected badge:
+        </p>
+        <Code>{[
+          'type Props = { username: string };',
+          '',
+          'export function StreakBadge({ username }: Props) {',
+          '  const login = encodeURIComponent(username);',
+          '  return (',
+          '    <a href={"https://devtrack.live/u/" + login}>',
+          '      <img',
+          '        src={"https://devtrack.live/api/badge/streak-shield?user=" + login}',
+          '        alt={username + " current and longest DevTrack coding streak"}',
+          '        height={64}',
+          '        loading="lazy"',
+          '        decoding="async"',
+          '        style={{ height: 64, width: "auto", maxWidth: "100%" }}',
+          '      />',
+          '    </a>',
+          '  );',
+          '}',
+        ].join("\n")}</Code>
+        <p>
+          Use the same pattern for the commits and rank endpoints. If the
+          username comes from a profile setting or form, encode it before
+          placing it in a query string. Keep the link destination readable and
+          make the whole badge reachable by keyboard. For multiple badges, wrap
+          them in a flex container with a small gap and allow the row to wrap on
+          narrow screens.
+        </p>
+
+        <h2>Keep the images fast with caching</h2>
+        <p>
+          DevTrack returns SVG responses with an explicit <code>Cache-Control</code>
+          header and an <code>ETag</code>. The streak and monthly-commit badges
+          use <code>max-age=300</code> for browser caches and
+          <code>s-maxage=3600</code> for shared caches, with
+          <code>stale-while-revalidate=86400</code>. The rank badge uses
+          <code>max-age=300</code> for browser caches,
+          <code>s-maxage=1800</code> for shared caches, and
+          <code>stale-while-revalidate=86400</code>. This gives rank images a
+          five-minute browser lifetime and a 30-minute shared-cache lifetime,
+          while allowing a cache to reuse a recent image instead of asking
+          DevTrack to regenerate it for every page view.
+        </p>
+        <p>
+          A cached badge can remain visible while a fresh response is being
+          fetched, so updates are not guaranteed at an exact minute. Avoid
+          adding a timestamp to the image URL on every render: that changes the
+          cache key and defeats the caching DevTrack already provides.
+        </p>
+        <p>
+          For images below the fold, <code>loading=&quot;lazy&quot;</code> and
+          <code>decoding=&quot;async&quot;</code> are reasonable defaults. If a
+          badge is the main content at the top of the page, load it normally
+          instead of delaying it. Set its height and use <code>width: auto</code>
+          so the browser can preserve the SVG&apos;s natural proportions; the
+          badge widths vary with the text in the metric.
+        </p>
+
+        <h2>Make the badge accessible and honest</h2>
+        <ul>
+          <li>
+            <strong>Describe the metric:</strong> Use text such as
+            &quot;Asha&apos;s current and longest DevTrack streak&quot;, not
+            simply &quot;badge&quot; or &quot;image&quot;.
+          </li>
+          <li>
+            <strong>Link to a meaningful destination:</strong> The image link
+            should open the matching DevTrack profile, not an unrelated home page.
+          </li>
+          <li>
+            <strong>Keep it readable:</strong> Check the badge at mobile sizes
+            and in both light and dark portfolio themes. Do not shrink it until
+            its text becomes difficult to read.
+          </li>
+          <li>
+            <strong>Explain what it measures:</strong> A commit count is not a
+            quality score, and a streak does not show the size or value of each
+            contribution. Present the badge as context, not proof of expertise.
+          </li>
+        </ul>
+        <p>
+          Use a small number of badges near your activity section. Keep your
+          projects and the problems you solved easy to find. For more ways to
+          compare activity, see the
+          <A href="/guides/github-activity-tracker">GitHub activity tracker guide</A>.
+        </p>
+      </>
+    ),
+    faq: [
+      {
+        q: "Which DevTrack badge URLs can I add to my portfolio?",
+        a: "Use /api/badge/streak-shield?user=YOUR_LOGIN for a current and longest streak, /api/badge/commits?user=YOUR_LOGIN for commits this month, and /api/badge/rank?user=YOUR_LOGIN for leaderboard rank. The rank endpoint also accepts board=month or board=week.",
+      },
+      {
+        q: "Why does my DevTrack rank badge say not ranked yet?",
+        a: "The rank badge is only populated for public profiles that have opted into the DevTrack leaderboard and have a leaderboard snapshot. Private or non-opted-in profiles receive the neutral not-ranked badge.",
+      },
+      {
+        q: "How often do DevTrack portfolio badges update?",
+        a: "Streak and monthly-commit badges use a five-minute browser cache and a one-hour shared-cache lifetime. The rank badge uses a five-minute browser cache and a 30-minute shared-cache lifetime. Cached images may be served while a fresh response is revalidated.",
+      },
+      {
+        q: "What alt text should I use for a DevTrack badge?",
+        a: "Describe both the person and metric, for example: 'octocat current and longest DevTrack coding streak'. If the same information is already visible beside the image, an empty alt avoids reading it twice; make sure the surrounding link still has an accessible name.",
       },
     ],
   },

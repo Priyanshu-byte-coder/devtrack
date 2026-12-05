@@ -14,64 +14,16 @@ interface ContributionAnalysisPanelProps {
   analysis: ContributionClassification;
 }
 
-const DOMAIN_STYLES: Record<
-  EngineeringDomain,
-  { bg: string; text: string; bar: string; border: string }
-> = {
-  Frontend: {
-    bg: "bg-blue-500/10",
-    text: "text-blue-400",
-    bar: "bg-gradient-to-r from-blue-600 to-blue-400",
-    border: "border-blue-500/20",
-  },
-  Backend: {
-    bg: "bg-emerald-500/10",
-    text: "text-emerald-400",
-    bar: "bg-gradient-to-r from-emerald-600 to-emerald-400",
-    border: "border-emerald-500/20",
-  },
-  AI_ML: {
-    bg: "bg-purple-500/10",
-    text: "text-purple-400",
-    bar: "bg-gradient-to-r from-purple-600 to-purple-400",
-    border: "border-purple-500/20",
-  },
-  DevOps: {
-    bg: "bg-orange-500/10",
-    text: "text-orange-400",
-    bar: "bg-gradient-to-r from-orange-600 to-orange-400",
-    border: "border-orange-500/20",
-  },
-  DataScience: {
-    bg: "bg-yellow-500/10",
-    text: "text-yellow-400",
-    bar: "bg-gradient-to-r from-yellow-600 to-yellow-400",
-    border: "border-yellow-500/20",
-  },
-  Security: {
-    bg: "bg-rose-500/10",
-    text: "text-rose-400",
-    bar: "bg-gradient-to-r from-rose-600 to-rose-400",
-    border: "border-rose-500/20",
-  },
-  Mobile: {
-    bg: "bg-pink-500/10",
-    text: "text-pink-400",
-    bar: "bg-gradient-to-r from-pink-600 to-pink-400",
-    border: "border-pink-500/20",
-  },
-  Systems: {
-    bg: "bg-teal-500/10",
-    text: "text-teal-400",
-    bar: "bg-gradient-to-r from-teal-600 to-teal-400",
-    border: "border-teal-500/20",
-  },
-  FullStack: {
-    bg: "bg-indigo-500/10",
-    text: "text-indigo-400",
-    bar: "bg-gradient-to-r from-indigo-600 to-indigo-400",
-    border: "border-indigo-500/20",
-  },
+const DOMAIN_STYLES: Record<EngineeringDomain, { color: string }> = {
+  Frontend: { color: "var(--accent)" },
+  Backend: { color: "var(--success)" },
+  AI_ML: { color: "var(--chart-7)" },
+  DevOps: { color: "var(--warning)" },
+  DataScience: { color: "var(--chart-6)" },
+  Security: { color: "var(--destructive)" },
+  Mobile: { color: "var(--chart-5)" },
+  Systems: { color: "var(--chart-4)" },
+  FullStack: { color: "var(--accent-secondary)" },
 };
 
 export default function ContributionAnalysisPanel({
@@ -85,17 +37,19 @@ export default function ContributionAnalysisPanel({
     t.has(`domains.${dom}`) ? t(`domains.${dom}`) : domainDisplayName(dom);
 
   const renderConfidenceBadge = (confidence: "high" | "medium" | "low") => {
-    const styles = {
-      high: "border-emerald-500/20 bg-emerald-500/10 text-emerald-400",
-      medium: "border-blue-500/20 bg-blue-500/10 text-blue-400",
-      low: "border-gray-500/20 bg-gray-500/10 text-gray-400",
+    const colors = {
+      high: "var(--success)",
+      medium: "var(--accent)",
+      low: "var(--muted-foreground)",
     };
+
     return (
       <span
-        className={cn(
-          "text-[10px] px-1.5 py-0.5 rounded-full border font-semibold uppercase tracking-wider",
-          styles[confidence]
-        )}
+        className="text-[10px] px-1.5 py-0.5 border font-semibold uppercase tracking-wider text-[var(--foreground)]"
+        style={{
+          borderColor: `color-mix(in srgb, ${colors[confidence]} 35%, var(--border))`,
+          backgroundColor: `color-mix(in srgb, ${colors[confidence]} 12%, var(--card))`,
+        }}
       >
         {t(`panel.confidence.${confidence}`)}
       </span>
@@ -109,7 +63,7 @@ export default function ContributionAnalysisPanel({
         <div className="px-frame bg-[var(--card)] p-6 space-y-6">
           <div className="flex items-center gap-2 pb-2 border-b border-[var(--border)]">
             <Award className="h-5 w-5 text-[var(--accent)]" />
-            <h3 className="text-base font-semibold text-[var(--foreground)]">
+            <h3 className="font-pixel text-xs uppercase tracking-wide text-[var(--foreground)]">
               {t("panel.engineeringDomains")}
             </h3>
           </div>
@@ -117,25 +71,28 @@ export default function ContributionAnalysisPanel({
           <div className="space-y-4">
             {domains.map((ds) => {
               const style = DOMAIN_STYLES[ds.domain] || DOMAIN_STYLES.FullStack;
+
               return (
                 <div key={ds.domain} className="space-y-1.5">
                   <div className="flex justify-between items-center text-sm font-semibold">
                     <span className="text-[var(--foreground)]">
                       {getDomainName(ds.domain)}
                     </span>
-                    <span className={style.text}>
+                    <span className="text-[var(--foreground)]">
                       {new Intl.NumberFormat(locale).format(ds.score)}%
                     </span>
                   </div>
-                  <div className="h-2.5 w-full bg-[var(--card-muted)] rounded-full overflow-hidden border border-border/50">
+
+                  <div className="h-2.5 w-full bg-[var(--card-muted)] overflow-hidden border border-[var(--border)]">
                     <div
-                      className={cn(
-                        "h-full rounded-full transition-[width] duration-1000",
-                        style.bar
-                      )}
-                      style={{ width: `${ds.score}%` }}
+                      className="h-full transition-[width] duration-1000"
+                      style={{
+                        width: `${ds.score}%`,
+                        backgroundColor: style.color,
+                      }}
                     />
                   </div>
+
                   {ds.evidence.length > 0 && (
                     <p className="text-[10px] text-[var(--muted-foreground)] italic">
                       {t("panel.evidence", {
@@ -153,7 +110,7 @@ export default function ContributionAnalysisPanel({
         <div className="px-frame bg-[var(--card)] p-6 space-y-6">
           <div className="flex items-center gap-2 pb-2 border-b border-[var(--border)]">
             <Sparkles className="h-5 w-5 text-[var(--accent)]" />
-            <h3 className="text-base font-semibold text-[var(--foreground)]">
+            <h3 className="font-pixel text-xs uppercase tracking-wide text-[var(--foreground)]">
               {t("panel.technologyStack")}
             </h3>
           </div>
@@ -229,7 +186,7 @@ export default function ContributionAnalysisPanel({
       <div className="px-frame bg-[var(--card)] p-6 space-y-6">
         <div className="flex items-center gap-2 pb-2 border-b border-[var(--border)]">
           <FolderKanban className="h-5 w-5 text-[var(--accent)]" />
-          <h3 className="text-base font-semibold text-[var(--foreground)]">
+          <h3 className="font-pixel text-xs uppercase tracking-wide text-[var(--foreground)]">
             {t("panel.topRepositories")}
           </h3>
         </div>
@@ -251,12 +208,14 @@ export default function ContributionAnalysisPanel({
                     {repo.name}
                     <ExternalLink className="h-3.5 w-3.5" />
                   </a>
+
                   <Badge
                     variant="secondary"
                     className="text-[10px] px-2 py-0.5 border border-[var(--border)] uppercase font-semibold"
                   >
                     {t("panel.complexity", { complexity: repo.complexity })}
                   </Badge>
+
                   {repo.prsMerged > 0 && (
                     <Badge
                       variant="success"
@@ -279,15 +238,15 @@ export default function ContributionAnalysisPanel({
                 <div className="flex flex-wrap gap-1">
                   {repo.detectedDomains.map((dom) => {
                     const style = DOMAIN_STYLES[dom] || DOMAIN_STYLES.FullStack;
+
                     return (
                       <span
                         key={dom}
-                        className={cn(
-                          "text-[11px] px-1.5 py-0.5 rounded border font-medium",
-                          style.bg,
-                          style.text,
-                          style.border
-                        )}
+                        className="text-[11px] px-1.5 py-0.5 border font-medium text-[var(--foreground)]"
+                        style={{
+                          backgroundColor: `color-mix(in srgb, ${style.color} 12%, var(--card))`,
+                          borderColor: `color-mix(in srgb, ${style.color} 35%, var(--border))`,
+                        }}
                       >
                         {getDomainName(dom)}
                       </span>
@@ -301,7 +260,7 @@ export default function ContributionAnalysisPanel({
                 {repo.languages.slice(0, 3).map((lang) => (
                   <span
                     key={lang}
-                    className="text-[10px] font-medium text-[var(--muted-foreground)] px-2 py-0.5 rounded bg-[var(--card-muted)] border border-[var(--border)]"
+                    className="text-[10px] font-medium text-[var(--muted-foreground)] px-2 py-0.5 bg-[var(--card-muted)] border border-[var(--border)]"
                   >
                     {lang}
                   </span>

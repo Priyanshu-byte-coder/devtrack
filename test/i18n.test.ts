@@ -156,7 +156,7 @@ describe("i18n translation lookup", () => {
     };
 
     const enKeys = getKeys(en).sort();
-    expect(enKeys.length).toBe(31);
+    expect(enKeys.length).toBe(32);
     expect(getKeys(es).sort()).toEqual(enKeys);
     expect(getKeys(hi).sort()).toEqual(enKeys);
     expect(getKeys(ptBR).sort()).toEqual(enKeys);
@@ -339,14 +339,14 @@ describe("i18n translation lookup", () => {
     };
 
     const enKeys = getKeys(en).sort();
-    expect(enKeys.length).toBe(193);
+    expect(enKeys.length).toBe(197);
     expect(getKeys(es).sort()).toEqual(enKeys);
     expect(getKeys(hi).sort()).toEqual(enKeys);
     expect(getKeys(ptBR).sort()).toEqual(enKeys);
   });
 
   it("verifies themeMenu and buddy dictionary parity across all locales", () => {
-    for (const section of ["themeMenu", "buddy"] as const) {
+    for (const section of ["common", "themeMenu", "buddy"] as const) {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const en = require("../messages/en.json")[section];
       // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -374,6 +374,91 @@ describe("i18n translation lookup", () => {
       expect(getKeys(es).sort()).toEqual(enKeys);
       expect(getKeys(hi).sort()).toEqual(enKeys);
       expect(getKeys(ptBR).sort()).toEqual(enKeys);
+    }
+  });
+
+  it("verifies claim and dashboard.throttleBanner key and placeholder parity across all locales", () => {
+    const extractPlaceholders = (text: string): string[] =>
+      (text.match(/\{[^}]+\}/g) ?? []).sort();
+
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const enMsg = require("../messages/en.json");
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const esMsg = require("../messages/es.json");
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const hiMsg = require("../messages/hi.json");
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const ptBRMsg = require("../messages/pt-BR.json");
+
+    const pairs: Array<[string, Record<string, string>[]]> = [
+      ["claim", [enMsg.claim, esMsg.claim, hiMsg.claim, ptBRMsg.claim]],
+      [
+        "dashboard.throttleBanner",
+        [
+          enMsg.dashboard.throttleBanner,
+          esMsg.dashboard.throttleBanner,
+          hiMsg.dashboard.throttleBanner,
+          ptBRMsg.dashboard.throttleBanner,
+        ],
+      ],
+    ];
+
+    for (const [, [en, es, hi, ptBR]] of pairs) {
+      const enKeys = Object.keys(en).sort();
+      expect(enKeys.length).toBeGreaterThan(0);
+      expect(Object.keys(es).sort()).toEqual(enKeys);
+      expect(Object.keys(hi).sort()).toEqual(enKeys);
+      expect(Object.keys(ptBR).sort()).toEqual(enKeys);
+
+      for (const key of enKeys) {
+        const expectedPlaceholders = extractPlaceholders(en[key]);
+        expect(extractPlaceholders(es[key])).toEqual(expectedPlaceholders);
+        expect(extractPlaceholders(hi[key])).toEqual(expectedPlaceholders);
+        expect(extractPlaceholders(ptBR[key])).toEqual(expectedPlaceholders);
+      }
+    }
+  });
+
+  it("verifies contact dictionary key and placeholder parity across all locales", () => {
+    const flatten = (
+      obj: Record<string, unknown>,
+      prefix = ""
+    ): Record<string, string> => {
+      const out: Record<string, string> = {};
+      for (const [k, v] of Object.entries(obj)) {
+        const full = prefix ? `${prefix}.${k}` : k;
+        if (v && typeof v === "object" && !Array.isArray(v)) {
+          Object.assign(out, flatten(v as Record<string, unknown>, full));
+        } else {
+          out[full] = String(v);
+        }
+      }
+      return out;
+    };
+
+    const extractPlaceholders = (text: string): string[] =>
+      (text.match(/\{[^}]+\}/g) ?? []).sort();
+
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const en = flatten(require("../messages/en.json").contact);
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const es = flatten(require("../messages/es.json").contact);
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const hi = flatten(require("../messages/hi.json").contact);
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const ptBR = flatten(require("../messages/pt-BR.json").contact);
+
+    const enKeys = Object.keys(en).sort();
+    expect(enKeys.length).toBeGreaterThan(0);
+    expect(Object.keys(es).sort()).toEqual(enKeys);
+    expect(Object.keys(hi).sort()).toEqual(enKeys);
+    expect(Object.keys(ptBR).sort()).toEqual(enKeys);
+
+    for (const key of enKeys) {
+      const expected = extractPlaceholders(en[key]);
+      expect(extractPlaceholders(es[key])).toEqual(expected);
+      expect(extractPlaceholders(hi[key])).toEqual(expected);
+      expect(extractPlaceholders(ptBR[key])).toEqual(expected);
     }
   });
 
@@ -468,6 +553,54 @@ describe("i18n translation lookup", () => {
       translateMessage("es", "repositories.analyticsSheet.close")
     ).resolves.toBe("Cerrar");
   });
+
+  it("verifies wrapped key and placeholder parity across en, es, hi, and pt-BR", () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const en = require("../messages/en.json").wrapped;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const es = require("../messages/es.json").wrapped;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const hi = require("../messages/hi.json").wrapped;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const ptBR = require("../messages/pt-BR.json").wrapped;
+
+    const flatten = (
+      obj: Record<string, unknown>,
+      prefix = ""
+    ): Record<string, string> => {
+      const entries: Record<string, string> = {};
+      for (const [k, v] of Object.entries(obj)) {
+        const full = prefix ? `${prefix}.${k}` : k;
+        if (v && typeof v === "object" && !Array.isArray(v)) {
+          Object.assign(entries, flatten(v as Record<string, unknown>, full));
+        } else {
+          entries[full] = String(v);
+        }
+      }
+      return entries;
+    };
+
+    const getPlaceholders = (text: string) =>
+      Array.from(text.matchAll(/\{(\w+)\}/g), (m) => m[1]).sort();
+
+    const enMap = flatten(en);
+    const esMap = flatten(es);
+    const hiMap = flatten(hi);
+    const ptBRMap = flatten(ptBR);
+
+    const enKeys = Object.keys(enMap).sort();
+    expect(enKeys.length).toBeGreaterThan(0);
+    expect(Object.keys(esMap).sort()).toEqual(enKeys);
+    expect(Object.keys(hiMap).sort()).toEqual(enKeys);
+    expect(Object.keys(ptBRMap).sort()).toEqual(enKeys);
+
+    for (const key of enKeys) {
+      const expectedPlaceholders = getPlaceholders(enMap[key]);
+      expect(getPlaceholders(esMap[key])).toEqual(expectedPlaceholders);
+      expect(getPlaceholders(hiMap[key])).toEqual(expectedPlaceholders);
+      expect(getPlaceholders(ptBRMap[key])).toEqual(expectedPlaceholders);
+    }
+  });
 });
 
 describe("detectLocale edge cases", () => {
@@ -553,5 +686,46 @@ describe("detectBrowserLocale edge cases", () => {
 
   it("returns first supported locale even when it has low quality", () => {
     expect(detectBrowserLocale("fr;q=0.9,en;q=0.1")).toBe("en");
+  });
+});
+
+describe("pullRequests translations", () => {
+  it("verifies pullRequests dictionary parity across all locales", () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const en = require("../messages/en.json").pullRequests;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const es = require("../messages/es.json").pullRequests;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const hi = require("../messages/hi.json").pullRequests;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const ptBR = require("../messages/pt-BR.json").pullRequests;
+
+    const getKeys = (obj: Record<string, unknown>, prefix = ""): string[] => {
+      let keys: string[] = [];
+      for (const [key, value] of Object.entries(obj)) {
+        const full = prefix ? `${prefix}.${key}` : key;
+        if (value && typeof value === "object" && !Array.isArray(value)) {
+          keys = keys.concat(getKeys(value as Record<string, unknown>, full));
+        } else {
+          keys.push(full);
+        }
+      }
+      return keys;
+    };
+
+    const enKeys = getKeys(en).sort();
+    expect(enKeys.length).toBeGreaterThan(0);
+    expect(getKeys(es).sort()).toEqual(enKeys);
+    expect(getKeys(hi).sort()).toEqual(enKeys);
+    expect(getKeys(ptBR).sort()).toEqual(enKeys);
+  });
+
+  it("renders Spanish and Hindi pullRequests strings", async () => {
+    await expect(translateMessage("es", "pullRequests.heading")).resolves.toBe(
+      "Tus pull requests"
+    );
+    await expect(translateMessage("hi", "pullRequests.heading")).resolves.toBe(
+      "आपकी पुल रिक्वेस्ट"
+    );
   });
 });
