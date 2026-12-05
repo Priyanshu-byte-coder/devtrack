@@ -24,6 +24,8 @@ async function readMetric(
   if (
     !value ||
     value.complete === false ||
+    // The PR endpoint reports authored-PR coverage separately from review coverage.
+    (handler === prs && value.summary?.sampled === true) ||
     required.some((key) => !(key in value))
   ) {
     throw new InsightMetricsUnavailableError(
