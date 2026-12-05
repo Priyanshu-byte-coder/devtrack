@@ -57,7 +57,6 @@ interface PRsApiResponse {
 interface StreakApiResponse {
   current?: number;
   longest?: number;
-  totalActiveDays?: number;
 }
 
 interface RepoSummary {
@@ -211,6 +210,7 @@ export async function GET(request: Request) {
     .map(([date, count]) => ({ date, count }))
     .sort((a, b) => a.date.localeCompare(b.date));
   const totalCommits = commitsArray.reduce((s, d) => s + d.count, 0);
+  const activeDays = commitsArray.filter(({ count }) => count > 0).length;
 
   const metrics: PersonalityInputMetrics = {
     timeBlocks: {
@@ -220,7 +220,7 @@ export async function GET(request: Request) {
       night: contributionsRaw.timeBlocks?.night ?? 0,
     },
     totalCommits,
-    activeDays: streakRaw.totalActiveDays ?? 0,
+    activeDays,
     longestStreak: streakRaw.longest ?? 0,
     currentStreak: streakRaw.current ?? 0,
     prsMerged: prsRaw.merged ?? 0,

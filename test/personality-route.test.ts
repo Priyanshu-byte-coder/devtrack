@@ -115,4 +115,19 @@ describe("GET /api/personality — metric loading", () => {
     expect(res.headers.get("Retry-After")).toBe("90");
     expect(mocks.upsert).not.toHaveBeenCalled();
   });
+  it("scores consistency using active days from the same commit window", async () => {
+    mocks.metrics.mockResolvedValue([
+      { data: { "2026-01-01": 3, "2026-01-02": 1, "2026-01-03": 0 } },
+      { avgReviewHours: 0 },
+      { current: 1, longest: 5, totalActiveDays: 45 },
+      { repos: [] },
+    ]);
+
+    const { GET } = await import("@/app/api/personality/route");
+    const response = await GET(request());
+    const { data } = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.perfectionismScore).toBe(20);
+  });
 });
