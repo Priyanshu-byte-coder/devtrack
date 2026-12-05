@@ -127,6 +127,73 @@ describe("orgSearchSegment", () => {
   });
 });
 
+describe("parseOrgAccountId", () => {
+  it("returns null fields for null or blank inputs", async () => {
+    const { parseOrgAccountId } = await import("../src/lib/github-orgs");
+    expect(parseOrgAccountId(null)).toEqual({
+      accountId: null,
+      orgName: null,
+      error: null,
+    });
+    expect(parseOrgAccountId("")).toEqual({
+      accountId: null,
+      orgName: null,
+      error: null,
+    });
+    expect(parseOrgAccountId("   ")).toEqual({
+      accountId: null,
+      orgName: null,
+      error: null,
+    });
+  });
+
+  it("preserves plain githubId and combined modes without orgName", async () => {
+    const { parseOrgAccountId } = await import("../src/lib/github-orgs");
+    expect(parseOrgAccountId("12345")).toEqual({
+      accountId: "12345",
+      orgName: null,
+      error: null,
+    });
+    expect(parseOrgAccountId("combined")).toEqual({
+      accountId: "combined",
+      orgName: null,
+      error: null,
+    });
+  });
+
+  it("extracts target accountId and orgName from valid org: prefixes", async () => {
+    const { parseOrgAccountId } = await import("../src/lib/github-orgs");
+    expect(parseOrgAccountId("org:12345:acme-corp")).toEqual({
+      accountId: "12345",
+      orgName: "acme-corp",
+      error: null,
+    });
+    expect(parseOrgAccountId("  org: 12345 : acme-corp ")).toEqual({
+      accountId: "12345",
+      orgName: "acme-corp",
+      error: null,
+    });
+  });
+
+  it("returns an error for malformed org: prefixes", async () => {
+    const { parseOrgAccountId } = await import("../src/lib/github-orgs");
+    for (const bad of [
+      "org:",
+      "org:12345",
+      "org:12345:",
+      "org::acme",
+      "org:combined:acme",
+      "org:12345:acme:extra",
+    ]) {
+      expect(parseOrgAccountId(bad)).toEqual({
+        accountId: null,
+        orgName: null,
+        error: "Invalid organization account ID",
+      });
+    }
+  });
+});
+
 // ─── GET /api/user/github-orgs ─────────────────────────────────────────────────
 
 describe("GET /api/user/github-orgs", () => {

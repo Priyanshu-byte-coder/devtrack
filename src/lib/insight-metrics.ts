@@ -32,15 +32,41 @@ async function readMetric(
   }
   return value;
 }
+/** Appends a non-empty `accountId` query param while leaving unscoped paths untouched. */
+function withAccountId(path: string, accountId: string | null): string {
+  if (!accountId) return path;
+  const url = new URL(path, "http://localhost");
+  url.searchParams.set("accountId", accountId);
+  return `${url.pathname}${url.search}`;
+}
+
 /** Calls the authenticated metric handlers in-process, using their shared cache and GitHub transport. */
 export async function loadInsightMetrics(request: Request) {
+  const accountId =
+    new URL(request.url).searchParams.get("accountId")?.trim() || null;
+
   return Promise.all([
-    readMetric(contributions, request, "/api/metrics/contributions?days=90", [
-      "data",
-      "total",
+    readMetric(
+      contributions,
+      request,
+      withAccountId("/api/metrics/contributions?days=90", accountId),
+      ["data", "total"]
+    ),
+    readMetric(prs, request, withAccountId("/api/metrics/prs", accountId), [
+      "open",
+      "merged",
     ]),
-    readMetric(prs, request, "/api/metrics/prs", ["open", "merged"]),
-    readMetric(streak, request, "/api/metrics/streak", ["current", "longest"]),
-    readMetric(repos, request, "/api/metrics/repos?days=90", ["repos"]),
+    readMetric(
+      streak,
+      request,
+      withAccountId("/api/metrics/streak", accountId),
+      ["current", "longest"]
+    ),
+    readMetric(
+      repos,
+      request,
+      withAccountId("/api/metrics/repos?days=90", accountId),
+      ["repos"]
+    ),
   ]);
 }
