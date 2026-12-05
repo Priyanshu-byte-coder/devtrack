@@ -1101,6 +1101,7 @@
       "rateLimitExceeded": "Limite de taxa excedido. Tente novamente mais tarde.",
       "repoUrlRequired": "URL do repositório obrigatória",
       "invalidGithubUrl": "URL do GitHub inválida",
+      "repoNotFound": "Repositório não encontrado ou não é público.",
       "somethingWentWrong": "Algo deu errado"
     }
   },
