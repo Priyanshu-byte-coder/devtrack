@@ -115,6 +115,32 @@ describe("GET /api/personality — metric loading", () => {
     expect(res.headers.get("Retry-After")).toBe("90");
     expect(mocks.upsert).not.toHaveBeenCalled();
   });
+
+  it("returns the template report when the Groq call throws a non-abort error", async () => {
+    process.env.GROQ_API_KEY = "test-key";
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    mocks.metrics.mockResolvedValue([
+      {
+        data: { "2026-01-01": 3 },
+        timeBlocks: { morning: 1, afternoon: 1, evening: 1, night: 0 },
+      },
+      { open: 0, merged: 2, avgReviewHours: 24 },
+      { current: 1, longest: 3, totalActiveDays: 1 },
+      { repos: [{ name: "devtrack", commits: 3 }] },
+    ]);
+    // groqChatCompletion's fetch rejects, so groqChatCompletion rejects with it.
+    mocks.fetch.mockRejectedValueOnce(new Error("socket hang up"));
+    const { GET } = await import("@/app/api/personality/route");
+    const res = await GET(request());
+    const body = await res.json();
+
+    expect(mocks.fetch).toHaveBeenCalled();
+    expect(res.status).toBe(200);
+    expect(body.data.source).toBe("fallback");
+    consoleError.mockRestore();
+  });
 });
 
 describe("GET /api/personality — AI report", () => {
