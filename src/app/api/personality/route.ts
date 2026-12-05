@@ -232,7 +232,8 @@ export async function GET(request: Request) {
         activeDays: metrics.activeDays,
         longestStreak: metrics.longestStreak,
         prsMerged: metrics.prsMerged,
-        avgMergeTimeDays: metrics.avgMergeTimeDays,
+        medianMergeTimeDays:
+          metrics.prsMerged > 0 ? metrics.avgMergeTimeDays : null,
         topRepoName: metrics.topRepoName,
         repoCount: metrics.repoCount,
       });

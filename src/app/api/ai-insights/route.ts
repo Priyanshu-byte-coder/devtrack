@@ -246,7 +246,8 @@ export async function GET(request: Request) {
         totalCommits,
         prsMerged: metrics.prs.merged,
         prsOpen: metrics.prs.open,
-        avgMergeTimeDays: metrics.prs.avgMergeTimeDays,
+        medianMergeTimeDays:
+          metrics.prs.merged > 0 ? metrics.prs.avgMergeTimeDays : null,
         topRepoName,
         trendLabel,
       });
