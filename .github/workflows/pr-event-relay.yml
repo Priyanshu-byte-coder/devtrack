@@ -1,0 +1,28 @@
+name: PR Event Relay
+
+# Lightweight read-only trigger on pull_request so maintainer-context
+# workflow_run automations (labels, welcome, WOCS) can run for fork PRs
+# without using pull_request_target or checking out untrusted code.
+
+on:
+  pull_request:
+    types:
+      [
+        opened,
+        reopened,
+        edited,
+        synchronize,
+        ready_for_review,
+        labeled,
+        unlabeled,
+      ]
+
+permissions: {}
+
+jobs:
+  relay:
+    name: Relay PR metadata event
+    runs-on: ubuntu-latest
+    steps:
+      - name: Acknowledge PR event
+        run: echo "Relaying ${{ github.event.action }} for PR #${{ github.event.pull_request.number }}"
