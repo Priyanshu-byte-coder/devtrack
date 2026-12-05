@@ -24,6 +24,11 @@ import { createMemoryFixedWindowRateLimiter } from "@/lib/rate-limit";
 
 const AI_INSIGHTS_LIMIT = 5;
 const AI_INSIGHTS_WINDOW_SECONDS = 60 * 60; // 1 hour
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+// When the AI summary was attempted but failed (timeout, rate limit, bad
+// response), cache the rule-based result only briefly so the user gets the
+// AI summary on a later visit instead of being stuck without it for a day.
+const FALLBACK_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
 // In-memory fallback used only when Upstash Redis is not configured.
 const memoryLimiter = createMemoryFixedWindowRateLimiter({
@@ -221,15 +226,17 @@ export async function GET(request: Request) {
   const trend = computeTrends(metrics);
 
   let aiSummary: string | null = null;
+  const aiAttempted = type === "weekly_summary" && !!process.env.GROQ_API_KEY;
 
-  if (type === "weekly_summary" && process.env.GROQ_API_KEY) {
+  if (aiAttempted) {
     const quota = await checkAiQuota(session.githubId);
     if (quota) return quota;
     try {
       const topRepoName = metrics.repos[0]?.name ?? "unknown";
       const totalCommits = metrics.commits.reduce((s, d) => s + d.count, 0);
-      const trendLabel =
-        trend.direction === "up"
+      const trendLabel = trend.fromZero
+        ? "up from zero commits"
+        : trend.direction === "up"
           ? `+${trend.percentage}%`
           : `-${trend.percentage}%`;
 
@@ -254,7 +261,7 @@ export async function GET(request: Request) {
         const groqData = (await groqRes.json()) as {
           choices?: Array<{ message?: { content?: string } }>;
         };
-        aiSummary = groqData.choices?.[0]?.message?.content ?? null;
+        aiSummary = groqData.choices?.[0]?.message?.content?.trim() || null;
       } else {
         console.error("Groq API error", groqRes.status, await groqRes.text());
       }
@@ -271,7 +278,8 @@ export async function GET(request: Request) {
   };
 
   const now = new Date();
-  const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+  const ttl = aiAttempted && !aiSummary ? FALLBACK_CACHE_TTL_MS : CACHE_TTL_MS;
+  const expiresAt = new Date(now.getTime() + ttl);
 
   await supabaseAdmin.from("ai_insights").upsert(
     {

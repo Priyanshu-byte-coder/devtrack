@@ -14,7 +14,7 @@ interface Insight {
 
 interface AIData {
   insights: Insight[];
-  trend: { direction: "up" | "down"; percentage: number };
+  trend: { direction: "up" | "down"; percentage: number; fromZero?: boolean };
   aiSummary: string | null;
   generatedAt: string;
 }
@@ -157,9 +157,9 @@ export function AIMentorWidget() {
               }
             >
               {data.trend.direction === "up" ? "↑" : "↓"}&nbsp;
-              {data.trend.percentage}%
+              {data.trend.fromZero ? "new" : `${data.trend.percentage}%`}
             </span>{" "}
-            vs prior period
+            {data.trend.fromZero ? "(no commits in prior period)" : "vs prior period"}
           </p>
         </div>
 
