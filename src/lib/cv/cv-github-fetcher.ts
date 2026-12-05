@@ -62,7 +62,7 @@ interface GQLRepositoryNode {
   pullRequests: { nodes: GQLPullRequestNode[] };
   defaultBranchRef: {
     target: {
-      history: { nodes: GQLCommitNode[] };
+      history: { totalCount?: number; nodes: GQLCommitNode[] };
     };
   } | null;
 }
@@ -154,6 +154,7 @@ query CvContributions($login: String!, $first: Int!, $after: String) {
           target {
             ... on Commit {
               history(first: 30) {
+                totalCount
                 nodes {
                   message
                   committedDate
@@ -222,6 +223,8 @@ function mapRepository(repo: GQLRepositoryNode): RepositoryData {
     topics: repo.repositoryTopics.nodes.map((t) => t.topic.name),
     pullRequests: repo.pullRequests.nodes.map(mapPullRequest),
     commits,
+    commitCount:
+      repo.defaultBranchRef?.target?.history?.totalCount ?? commits.length,
   };
 }
 
