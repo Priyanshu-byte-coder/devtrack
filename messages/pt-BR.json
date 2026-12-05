@@ -441,13 +441,13 @@
       "reviewAndDownload": "Revisar e baixar"
     },
     "analysis": {
-      "fetchingRepos": "Buscando seus repositórios…",
+      "fetchingRepos": "Buscando seus repositórios públicos…",
       "readingPrs": "Lendo pull requests mesclados…",
       "detectingTech": "Detectando linguagens e frameworks…",
       "scoringDomains": "Pontuando áreas de engenharia…",
       "durationHint": "Geralmente de 20 a 60 segundos, dependendo de quantos repositórios você possui.",
-      "promptTitle": "Analise seus repositórios e pull requests mesclados",
-      "promptDescription": "O DevTrack analisa até 50 repositórios para identificar suas linguagens, frameworks e impacto. Nada é publicado no GitHub.",
+      "promptTitle": "Analise seus repositórios públicos e pull requests mesclados",
+      "promptDescription": "O DevTrack analisa até 50 dos seus repositórios públicos para identificar suas linguagens, frameworks e impacto. Repositórios privados ficam de fora, e nada é publicado no GitHub.",
       "analyzeButton": "Analisar atividade do GitHub"
     },
     "stats": {
