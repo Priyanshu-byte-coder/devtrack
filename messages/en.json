@@ -1377,6 +1377,90 @@
     "next": "Next",
     "buttonAria": "Bit, the DevTrack guide. Tip about {stage}"
   },
+  "questBoard": {
+    "eyebrow": "Quest board · week {week}",
+    "title": "Bit's quests",
+    "loading": "Bit is reading your backlog",
+    "error": "Bit couldn't read your GitHub right now.",
+    "rateLimited": "GitHub is rate limiting your account. Try again in a few minutes.",
+    "retry": "Try again",
+    "lastWeek": "Last week {completed}/{accepted} cleared",
+    "bit": "Bit",
+    "accept": "Accept",
+    "accepting": "Adding…",
+    "accepted": "In quest log ✓",
+    "acceptAria": "Accept quest: {title}",
+    "acceptedAnnouncement": "{title} is in your quest log.",
+    "full": "Quest log full. Finish or delete a goal to take a quest.",
+    "acceptError": "Couldn't add that quest. Try again.",
+    "open": "Open on GitHub",
+    "slots": "Quest log slots",
+    "slotsFree": "{count} free",
+    "sourceAi": "Written by Bit (AI) · every number comes from your GitHub",
+    "sourceTemplate": "Template quests · every number comes from your GitHub",
+    "auto": "auto",
+    "autoTitle": "Tracked from GitHub automatically",
+    "xp": "Worth {xp} XP",
+    "due": "Due {day}",
+    "inRepo": "in {repo}",
+    "empty": "No quests this week. Bit will check your backlog again on Monday.",
+    "difficulty": {
+      "easy": "Easy",
+      "normal": "Normal",
+      "stretch": "Stretch"
+    },
+    "target": {
+      "commits": "Make {count, plural, one {# commit} other {# commits}}",
+      "prs": "Merge {count, plural, one {# PR} other {# PRs}}",
+      "reviews": "Review {count, plural, one {# PR} other {# PRs}}",
+      "issues_closed": "Close {count, plural, one {# assigned issue} other {# assigned issues}}",
+      "issues_opened": "Open {count, plural, one {# issue} other {# issues}}",
+      "open_source_prs": "Merge {count, plural, one {# open-source PR} other {# open-source PRs}}"
+    },
+    "intro": {
+      "reviews": "{count, plural, one {# PR is} other {# PRs are}} waiting on your review, {name}. Somebody out there is refreshing their notifications.",
+      "landPr": "You've got {count, plural, one {# PR} other {# PRs}} sitting open in your own repos, {name}. Let's get one over the line.",
+      "issues": "{count, plural, one {# issue is} other {# issues are}} assigned to you and still open. Time to close some doors, {name}.",
+      "openSource": "Open source is calling, {name}. Someone else's repo could use you this week.",
+      "steady": "No fires to put out this week, {name}. Let's keep the rhythm going.",
+      "fresh": "New run, {name}! Start small. Every streak starts with one commit.",
+      "empty": "Board's empty this week, {name}. Even Bit takes a day off."
+    },
+    "quests": {
+      "review-queue": {
+        "title": "Clear the review queue",
+        "why": "{waiting, plural, one {# PR is waiting for your review.} other {# PRs are waiting for your review.}}{recent, plural, =0 {} other { You reviewed # in the last 4 weeks.}}"
+      },
+      "land-pr": {
+        "title": "Land your open PR",
+        "why": "{waiting, plural, one {You have # open PR in your own repos.} other {You have # open PRs in your own repos.}} Get one over the line before Sunday."
+      },
+      "close-assigned": {
+        "title": "Close the loop",
+        "why": "{waiting, plural, one {# issue is assigned to you and still open.} other {# issues are assigned to you and still open.}}"
+      },
+      "oss-merge": {
+        "title": "Merge into someone else's repo",
+        "why": "{recent, plural, =0 {Land a PR outside your own repos.} one {You merged # PR into other people's repos in the last 4 weeks. Go again.} other {You merged # PRs into other people's repos in the last 4 weeks. Go again.}}"
+      },
+      "steady-commits": {
+        "title": "Keep the rhythm",
+        "why": "You made {recent} commits in the last 4 weeks. A little more this week."
+      },
+      "warm-up": {
+        "title": "Warm-up round",
+        "why": "One commit to get the run started."
+      },
+      "first-review": {
+        "title": "Your first review",
+        "why": "Read someone's PR and leave a review. It counts."
+      },
+      "report-issue": {
+        "title": "Bug hunter",
+        "why": "Found something broken in a project you use? Open an issue."
+      }
+    }
+  },
   "repositories": {
     "analyticsSheet": {
       "title": "Repo analytics",

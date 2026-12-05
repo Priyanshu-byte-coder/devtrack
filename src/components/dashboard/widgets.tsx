@@ -19,6 +19,7 @@ import IssueMetricsWidget from "@/components/IssueMetrics";
 import LanguageBreakdownWidget from "@/components/LanguageBreakdown";
 import PersonalRecordsWidget from "@/components/PersonalRecords";
 import PinnedReposWidget from "@/components/PinnedReposWidget";
+import QuestBoardWidget from "@/components/quests/QuestBoard";
 import RepoAnalyticsExplorer from "@/components/repo-analytics/RepoAnalyticsExplorer";
 import StreakTrackerWidget from "@/components/StreakTracker";
 import TopReposWidget from "@/components/TopRepos";
@@ -244,6 +245,9 @@ export const DiffTrend = slot(
 // Goals
 export const GoalTracker = slot("goal-tracker", "Goal Tracker", () => (
   <GoalTrackerWidget />
+));
+export const QuestBoard = slot("quest-board", "Quest Board", () => (
+  <QuestBoardWidget />
 ));
 export const MilestonePlanner = slot(
   "milestone-planner",
