@@ -163,12 +163,12 @@ export default function ShortcutsModal({
       aria-modal="true"
       aria-labelledby="shortcuts-title"
       style={{ ...style, zIndex: 9999, width: 320 }}
-      className="rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-xl"
+      className="border-2 border-[var(--border)] bg-[var(--card)]"
     >
       <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
         <h2
           id="shortcuts-title"
-          className="text-sm font-semibold text-[var(--card-foreground)]"
+          className="font-pixel text-sm text-[var(--card-foreground)]"
         >
           {t("modalTitle")}
         </h2>

@@ -230,14 +230,14 @@ export default function ProjectTutorClient() {
           {[0, 1, 2].map((i) => (
             <div
               key={i}
-              className="h-16 animate-pulse rounded-xl bg-[var(--card-muted)]"
+              className="h-16 animate-pulse bg-[var(--card-muted)]"
             />
           ))}
         </div>
       )}
 
       {!loading && !hasResults && !error && (
-        <div className="mt-6 rounded-xl border border-dashed border-[var(--border)] px-6 py-10 text-center text-sm text-[var(--muted-foreground)]">
+        <div className="mt-6 border-2 border-dashed border-[var(--border)] px-6 py-10 text-center text-sm text-[var(--muted-foreground)]">
           {t("emptyState")}
         </div>
       )}
@@ -288,7 +288,7 @@ export default function ProjectTutorClient() {
               {questions ? (
                 LEVEL_CONFIG.map(({ id, dot }) => (
                   <section key={id} className="px-frame bg-[var(--card)] p-5">
-                    <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-[var(--foreground)]">
+                    <h2 className="mb-3 flex items-center gap-2 font-pixel text-sm text-[var(--foreground)]">
                       <span
                         className={cn("h-2 w-2 rounded-full", dot)}
                         aria-hidden="true"
