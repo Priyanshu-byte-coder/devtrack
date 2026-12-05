@@ -1,7 +1,12 @@
 import { githubRateLimitResponse } from "@/lib/github-rate-limit";
-import { githubRequest } from "@/lib/github-request";
 import { NextRequest, NextResponse } from "next/server";
 import { groqChatCompletion } from "@/lib/groq";
+import {
+  buildFallbackTutorQuestions,
+  buildTutorContext,
+  fetchTutorRepoContext,
+  parseTutorQuestions,
+} from "@/lib/project-tutor-context";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import {
@@ -32,43 +37,6 @@ async function callGroq(prompt: string): Promise<string> {
   if (!res.ok) throw new Error("Groq API error");
   const data = await res.json();
   return data.choices?.[0]?.message?.content ?? "No response generated.";
-}
-
-async function fetchRepoData(owner: string, repo: string) {
-  const token = process.env.GITHUB_TOKEN;
-  const headers: Record<string, string> = {
-    Accept: "application/vnd.github.v3+json",
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
-
-  const safeOwner = encodeURIComponent(owner);
-  const safeRepo = encodeURIComponent(repo);
-  const [repoRes, readmeRes, languagesRes] = await Promise.all([
-    githubRequest(`https://api.github.com/repos/${safeOwner}/${safeRepo}`, {
-      headers,
-    }),
-    githubRequest(
-      `https://api.github.com/repos/${safeOwner}/${safeRepo}/readme`,
-      { headers }
-    ),
-    githubRequest(
-      `https://api.github.com/repos/${safeOwner}/${safeRepo}/languages`,
-      { headers }
-    ),
-  ]);
-
-  const repoData = repoRes.ok ? await repoRes.json() : {};
-  const readmeData = readmeRes.ok ? await readmeRes.json() : {};
-  const languages = languagesRes.ok ? await languagesRes.json() : {};
-
-  let readmeContent = "";
-  if (readmeData.content) {
-    readmeContent = Buffer.from(readmeData.content, "base64")
-      .toString("utf-8")
-      .slice(0, 2000);
-  }
-
-  return { repoData, readmeContent, languages };
 }
 
 export async function POST(req: NextRequest) {
@@ -123,27 +91,35 @@ export async function POST(req: NextRequest) {
         { error: "Invalid GitHub URL" },
         { status: 400 }
       );
-    const { repoData, readmeContent, languages } = await fetchRepoData(
-      owner,
-      repo
-    );
+    const {
+      repoData,
+      readmeContent,
+      languages,
+      fileTree,
+      keyFiles,
+      recentCommits,
+    } = await fetchTutorRepoContext(owner, repo);
 
     const techStack = Object.keys(languages).join(", ") || "Unknown";
     const description = repoData.description || "No description";
     const repoName = repoData.name || repo;
-    const topics = (repoData.topics || []).join(", ");
 
-    const context = `
-Project: ${repoName}
-Description: ${description}
-Tech Stack: ${techStack}
-Topics: ${topics}
-Stars: ${repoData.stargazers_count ?? 0}
-README (excerpt): ${readmeContent}
-    `.trim();
+    // Grounded in the real repo: file tree, key source files and recent
+    // commits, not just the README excerpt — so the model describes what
+    // is actually there instead of inventing architecture.
+    const context = buildTutorContext(repoData, readmeContent, languages, {
+      fileTree,
+      keyFiles,
+      recentCommits,
+    });
+
+    const groundingRule =
+      'Grounding rule: only use files, technologies and facts present in the project context below. Cite the file paths you rely on. If something is not in the provided context, say "not in the provided context" instead of guessing.';
 
     if (action === "analyze") {
       const prompt = `You are an expert software engineer helping a student prepare for technical interviews.
+
+${groundingRule}
 
 Analyze this GitHub project and provide:
 1. A brief project summary (2-3 sentences)
@@ -168,7 +144,9 @@ Format your response with clear headings using markdown.`;
     if (action === "questions") {
       const prompt = `You are a senior software engineer conducting technical interviews.
 
-Generate interview questions for this project at three difficulty levels:
+${groundingRule}
+
+Generate interview questions for this project at three difficulty levels, based only on the files and technologies in the project context:
 
 Project context:
 ${context}
@@ -188,35 +166,30 @@ Format as JSON:
 Return ONLY the JSON, no other text.`;
 
       const raw = await callGroq(prompt);
-      try {
-        const clean = raw.replace(/```json|```/g, "").trim();
-        const questions = JSON.parse(clean);
-        return NextResponse.json({ questions });
-      } catch {
-        return NextResponse.json({
-          questions: {
-            easy: [
-              "What is the main purpose of this project?",
-              "What technologies did you use?",
-              "How do you run this project locally?",
-            ],
-            medium: [
-              "How did you structure your codebase?",
-              "What was the most challenging part?",
-              "How did you handle errors?",
-            ],
-            advanced: [
-              "How would you scale this?",
-              "What would you do differently?",
-              "How would you add authentication?",
-            ],
-          },
+      let questions = parseTutorQuestions(raw);
+      if (!questions) {
+        // One repair attempt: ask for the same questions as strict JSON.
+        const repairRaw = await callGroq(
+          `${prompt}\n\nYour previous reply was not valid JSON in the exact shape { "easy": string[3], "medium": string[3], "advanced": string[3] }. Return ONLY that JSON, no other text.\n\nPrevious reply:\n${raw.slice(0, 1000)}`
+        );
+        questions = parseTutorQuestions(repairRaw);
+      }
+      if (!questions) {
+        // Never fall back to generic questions unrelated to this repo:
+        // derive them from the repo's real name, tech stack and top file.
+        questions = buildFallbackTutorQuestions({
+          repoName,
+          techStack: Object.keys(languages),
+          topFile: keyFiles[0]?.path,
         });
       }
+      return NextResponse.json({ questions });
     }
 
     if (action === "chat") {
       const prompt = `You are an AI tutor helping a student prepare for technical interviews about their project.
+
+${groundingRule}
 
 Project context:
 ${context}
