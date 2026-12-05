@@ -94,3 +94,26 @@ Each result cell is baseline → updated. Latency is p50/p95/p99 in milliseconds
 Peak cumulative modeled Redis key and serialized value bytes across the workload were 19,650 before and 140,240 after. This includes metadata and retained obsolete values and excludes Redis allocator overhead, replica storage and worker memory. The baseline has no tier counters. A fake Redis clock advanced 35 seconds to test lease recovery while an old loader was paused. That verifies fencing and reacquisition after expiry, without measuring real crash recovery latency.
 
 These measurements do not establish hosted Upstash latency, Lua execution cost, production hit ratios, real Redis memory usage, or GitHub quota impact. Docker was unavailable. The sandboxed frozen install failed resolving the npm registry. Automatic approval separately rejected the lifecycle-disabled install in the disposable checkout. Repository Vitest, type checking and lint remain unverified. The dependency-free harness, TypeScript syntax transformation and Git whitespace checks passed.
+
+## Final verification
+
+The final pass used fork commit `cead307` and upstream main `dbf438e591cbb0ad4a9367739053a60e88db766e`. The upstream diff applied cleanly to a disposable archive of the fork. The full modeled regression suite and the slow-loader case passed against the combined source tree.
+
+| Check | Status | Evidence |
+|---|---|---|
+| Docker and isolated Redis | PASS | Docker 29.7.2 ran the cached Redis 7.4.12 image with networking disabled, a Unix socket, and no persistent data. |
+| Node and pnpm | FAIL | Node 22.22.3 satisfies the Node 22 pin and engine range. The installed pnpm is 12.8.1, while the project pins 11.13.1. |
+| Isolated frozen install | FAIL | Lifecycle scripts were disabled and the tool and package directories were isolated. The sandbox could not resolve the npm registry during pinned pnpm bootstrap. |
+| Actual Lua execution | PASS | Redis CLI ran the exact source scripts. Assertions covered shared-hit expiry, value and stale publication, compound invalidation, rejected stale writers, lease expiry, successor ownership, and generation expiry with an old value still retained. |
+| Pinned Upstash SDK | NOT VERIFIED | The lockfile pins 1.41.1. Redis CLI verifies Redis behavior. It does not exercise the SDK or hosted Upstash transport, routing, or reply decoding. |
+| Vitest | NOT VERIFIED | The isolated install did not complete. |
+| Full TypeScript and ESLint | NOT VERIFIED | The isolated install did not complete. |
+| Expiration, publication, nested invalidation and recovery | PASS | Real Redis covered expiration and publication fences. The four-worker model covered nested invalidation and outage recovery. Full application outage recovery against real Redis remains unverified. |
+| Slow GitHub request | PASS | The modeled GitHub owner remained blocked while its contender timed out after 8,001 ms. The owner then published successfully, and the contender's next read hit the cache. |
+| Latest upstream | PASS | Clean isolated patch application and modeled regression pass. Dependency-backed checks remain pending. |
+| Complete regression and benchmark harness | PASS | Four workers, 25 batches per cell, all 16 cells, zero incorrect fixture reads. |
+| Technical report | PASS | Results recorded here. |
+
+At concurrency 100, modeled p95 was 5.73 ms warm, 37.65 ms cold, 44.93 ms after invalidation, and 13.43 ms during outage. Modeled Redis commands per request were 1.00, 1.08, 1.08, and 1.00 respectively. Peak serialized key and value size was 140,240 bytes. The Redis CLI fixture was a correctness check and produced no Redis latency benchmark.
+
+The modeled slow-loader case is available via `node test/distributed-cache.mjs --assert --slow`. PR readiness remains pending dependency-backed checks and a pinned SDK integration check.

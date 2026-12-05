@@ -355,6 +355,19 @@ if (!isMainThread) {
       assert.equal(await degradedRead, 155);
       assert.equal(await call(b, "timeline", "recover"), 150);
     }
+    if (process.argv.includes("--slow")) {
+      const slow = pause(a);
+      const owner = call(a, "read", "slow");
+      await slow.waiting;
+      const started = performance.now();
+      await assert.rejects(call(b, "read", "slow"), /fill timed out/);
+      const waitedMs = Math.round(performance.now() - started);
+      assert.ok(waitedMs >= 7_950 && waitedMs < 15_000, String(waitedMs));
+      slow.release();
+      assert.equal(await owner, version);
+      assert.equal(await call(b, "read", "slow"), version);
+      console.log(JSON.stringify({ slowContenderWaitMs: waitedMs }));
+    }
     if (process.argv.includes("--bench")) {
       store.clear();
       console.log(JSON.stringify({ platform: platform(), arch: arch(), cpu: cpus()[0].model, parallelism: availableParallelism(), node: process.version, workers: workers.length, iterations }));
