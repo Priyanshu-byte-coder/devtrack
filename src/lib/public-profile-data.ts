@@ -53,7 +53,12 @@ export interface WeeklyGoalProgress {
   percentage: number;
 }
 
-export type PublicWidgetKey = "streak" | "contributions" | "languages" | "prs";
+export type PublicWidgetKey =
+  | "streak"
+  | "contributions"
+  | "languages"
+  | "prs"
+  | "opensource";
 
 export interface PublicProfileData {
   username: string;
@@ -545,7 +550,11 @@ export async function fetchPublicProfile(
     .limit(5);
 
   // Fetch public_widgets preference (added by 20260608000000 migration; falls back gracefully)
-  let publicWidgets: PublicWidgetKey[] = ["streak", "contributions"];
+  let publicWidgets: PublicWidgetKey[] = [
+    "streak",
+    "contributions",
+    "opensource",
+  ];
   try {
     const { data: widgetsRow } = await supabaseAdmin
       .from("users")
@@ -561,6 +570,7 @@ export async function fetchPublicProfile(
         "contributions",
         "languages",
         "prs",
+        "opensource",
       ];
       publicWidgets = (widgetsRow.public_widgets as string[]).filter(
         (w): w is PublicWidgetKey => valid.includes(w as PublicWidgetKey)
