@@ -1,3 +1,6 @@
+import type { AppLocale } from "@/i18n/config";
+import { aiLanguageInstruction } from "@/lib/ai-language";
+
 export interface WeeklyProductivityPromptParams {
   activeDays: number;
   currentStreak: number;
@@ -7,9 +10,14 @@ export interface WeeklyProductivityPromptParams {
   avgMergeTimeDays: number;
   topRepoName: string;
   trendLabel: string;
+  /** UI locale; the summary is written in this language. Defaults to English. */
+  locale?: AppLocale;
 }
 
 export function weeklyProductivityPrompt(params: WeeklyProductivityPromptParams): string {
+  const languageInstruction = params.locale
+    ? aiLanguageInstruction(params.locale)
+    : "";
   return `You are a senior engineering mentor reviewing a developer's GitHub activity from the past week.
 
 Here is their data:
@@ -21,7 +29,9 @@ Here is their data:
 - Top repository: ${params.topRepoName}
 - Activity trend: ${params.trendLabel} vs prior period
 
-Write a warm, concise 3-sentence weekly summary. Start with a highlight, add one observation, end with one actionable tip. Address the developer as "you". No bullet points.`;
+Write a warm, concise 3-sentence weekly summary. Start with a highlight, add one observation, end with one actionable tip. Address the developer as "you". No bullet points.${
+    languageInstruction ? ` ${languageInstruction}` : ""
+  }`;
 }
 
 export interface PersonalityReportPromptParams {

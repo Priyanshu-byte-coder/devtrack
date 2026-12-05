@@ -11,6 +11,7 @@ import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { weeklyProductivityPrompt } from "@/lib/ai-prompts";
+import { aiMaxTokensFor, getAiLocaleFromRequest } from "@/lib/ai-language";
 import {
   analyzePatterns,
   computeTrends,
@@ -118,7 +119,19 @@ export async function GET(request: Request) {
     .limit(1)
     .maybeSingle();
 
-  if (cached) {
+  // The weekly summary is written in the user's UI language, so a summary
+  // cached in another language (rows from before this field default to "en")
+  // is regenerated rather than served.
+  const locale = getAiLocaleFromRequest(request);
+  const cachedLocale =
+    cached?.content &&
+    typeof cached.content === "object" &&
+    !Array.isArray(cached.content) &&
+    typeof (cached.content as { locale?: unknown }).locale === "string"
+      ? (cached.content as { locale: string }).locale
+      : "en";
+
+  if (cached && (type !== "weekly_summary" || cachedLocale === locale)) {
     return NextResponse.json({ data: cached.content, cached: true });
   }
 
@@ -242,10 +255,14 @@ export async function GET(request: Request) {
         avgMergeTimeDays: metrics.prs.avgMergeTimeDays,
         topRepoName,
         trendLabel,
+        locale,
       });
 
       const groqRes = await groqChatCompletion(
-        { max_tokens: 300, messages: [{ role: "user", content: prompt }] },
+        {
+          max_tokens: aiMaxTokensFor(locale, 300),
+          messages: [{ role: "user", content: prompt }],
+        },
         { signal: AbortSignal.timeout(15_000) }
       );
 
@@ -266,6 +283,7 @@ export async function GET(request: Request) {
     insights,
     trend,
     aiSummary,
+    locale,
     generatedAt: new Date().toISOString(),
   };
 
