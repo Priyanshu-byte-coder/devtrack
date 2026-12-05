@@ -38,16 +38,19 @@ describe("ai-mentor utility functions", () => {
       expect(insights.some((i) => i.id === "streak-milestone")).toBe(false);
     });
 
-    it("should trigger large-commits insight when average commits per active day > 8", () => {
+    it("reports commit frequency using days with commits in the same series", () => {
       const metrics = createBaseMetrics();
       metrics.commits = [
         { date: "2026-05-01", count: 18 },
+        { date: "2026-05-02", count: 0 },
       ];
-      metrics.streak.activeDays = 1;
+      metrics.streak.activeDays = 45;
       
       const insights = analyzePatterns(metrics);
       const largeCommits = insights.find((i) => i.id === "large-commits");
-      expect(largeCommits).toBeDefined();
+      expect(largeCommits?.description).toBe(
+        "On days you commit, you average 18.0 commits."
+      );
       expect(largeCommits?.severity).toBe("neutral");
       expect(largeCommits?.type).toBe("recommendation");
     });
@@ -56,14 +59,47 @@ describe("ai-mentor utility functions", () => {
       const metrics = createBaseMetrics();
       const commits: { date: string; count: number }[] = [];
       for (let i = 1; i <= 30; i++) {
-        commits.push({ date: `2026-05-${i}`, count: i <= 22 ? 1 : 0 });
+        const day = String(i).padStart(2, "0");
+        commits.push({ date: `2026-05-${day}`, count: i <= 22 ? 1 : 0 });
       }
       metrics.commits = commits;
       metrics.streak.activeDays = 22;
 
-      const insights = analyzePatterns(metrics);
+      const insights = analyzePatterns(metrics, new Date("2026-05-30T12:00:00Z"));
       expect(insights.some((i) => i.id === "high-consistency")).toBe(true);
       expect(insights.some((i) => i.id === "low-consistency")).toBe(false);
+    });
+
+    it("counts active days in the last 30 calendar days, not the last 30 entries", () => {
+      // The contributions API only returns days that had commits. 30 active
+      // days spread every third day over 90 days is ~10 in the last 30.
+      const metrics = createBaseMetrics();
+      const now = new Date("2026-05-30T12:00:00Z");
+      metrics.commits = Array.from({ length: 30 }, (_, i) => ({
+        date: new Date(now.getTime() - (87 - i * 3) * 86_400_000)
+          .toISOString()
+          .slice(0, 10),
+        count: 1,
+      }));
+      metrics.streak.activeDays = 30;
+
+      const insights = analyzePatterns(metrics, now);
+      expect(insights.some((i) => i.id === "high-consistency")).toBe(false);
+      expect(insights.find((i) => i.id === "low-consistency")).toBeUndefined();
+    });
+
+    it("warns about low consistency when the user hasn't committed in the last 30 days", () => {
+      const metrics = createBaseMetrics();
+      metrics.commits = Array.from({ length: 25 }, (_, i) => ({
+        date: `2026-03-${String(i + 1).padStart(2, "0")}`,
+        count: 1,
+      }));
+      metrics.streak.activeDays = 25;
+
+      const insights = analyzePatterns(metrics, new Date("2026-05-30T12:00:00Z"));
+      const low = insights.find((i) => i.id === "low-consistency");
+      expect(low?.description).toContain("Only 0 active days");
+      expect(insights.some((i) => i.id === "high-consistency")).toBe(false);
     });
 
     it("should trigger repo-concentration when concentration is > 80%", () => {
@@ -154,6 +190,37 @@ describe("ai-mentor utility functions", () => {
       const trend = computeTrends(metrics);
       expect(trend.direction).toBe("down");
       expect(trend.percentage).toBe(80);
+    });
+      it("flags a trend that starts from zero instead of reporting +0%", () => {
+      const metrics: DeveloperMetrics = {
+        commits: [
+          { date: "2026-05-01", count: 0 },
+          { date: "2026-05-02", count: 0 },
+          { date: "2026-05-03", count: 4 },
+          { date: "2026-05-04", count: 6 },
+        ],
+        prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
+        streak: { current: 0, longest: 0, activeDays: 0 },
+        repos: [],
+      };
+      expect(computeTrends(metrics)).toEqual({
+        direction: "up",
+        percentage: 0,
+        fromZero: true,
+      });
+    });
+
+    it("does not flag fromZero when both periods are empty", () => {
+      const metrics: DeveloperMetrics = {
+        commits: [
+          { date: "2026-05-01", count: 0 },
+          { date: "2026-05-02", count: 0 },
+        ],
+        prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
+        streak: { current: 0, longest: 0, activeDays: 0 },
+        repos: [],
+      };
+      expect(computeTrends(metrics).fromZero).toBeUndefined();
     });
   });
 });

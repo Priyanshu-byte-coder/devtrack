@@ -36,10 +36,10 @@ async function fetchGitHubWithToken(
 
 async function fetchCommitsThisMonth(
   username: string,
+  now: Date,
   token?: string
 ): Promise<number> {
-  const since = new Date();
-  since.setDate(1);
+  const since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
   const sinceStr = since.toISOString().slice(0, 10);
 
   const url = new URL(`${GITHUB_API}/search/commits`);
@@ -98,9 +98,8 @@ export async function GET(req: NextRequest) {
   // ── 4. Fetch and render ─────────────────────────────────────────────────────
   try {
     const githubToken = process.env.GITHUB_TOKEN;
-    const commits = await fetchCommitsThisMonth(username, githubToken);
-
     const now = new Date();
+    const commits = await fetchCommitsThisMonth(username, now, githubToken);
     const daysInMonth = new Date(
       Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)
     ).getUTCDate();

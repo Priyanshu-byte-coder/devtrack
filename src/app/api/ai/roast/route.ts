@@ -6,6 +6,13 @@ import { GoogleGenerativeAI } from '@google/generative-ai';
 
 // Initialize the Google Generative AI SDK
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
+const BLOCKED_FINISH_REASONS = new Set([
+  'SAFETY',
+  'RECITATION',
+  'BLOCKLIST',
+  'PROHIBITED_CONTENT',
+  'SPII',
+]);
 
 export async function POST(req: Request) {
   const session = await getServerSession();
@@ -59,12 +66,34 @@ export async function POST(req: Request) {
       Give me the ${mode}!
     `;
 
-    const result = await model.generateContent(prompt, { timeout: 15_000 });
-    const responseText = result.response.text();
+    const { response } = await model.generateContent(prompt, { timeout: 15_000 });
+    const blockReason = response.promptFeedback?.blockReason;
+    const finishReason = response.candidates?.[0]?.finishReason;
+    const blocked =
+      Boolean(blockReason) || BLOCKED_FINISH_REASONS.has(finishReason ?? '');
 
-    return NextResponse.json({ message: responseText.trim() });
-  } catch (error) {
-    console.error('Gemini API Error:', error);
+    if (!blocked && finishReason === 'STOP') {
+      const message = response.text().trim();
+      if (message) return NextResponse.json({ message });
+    }
+
+    console.warn('Gemini response rejected', {
+      finishReason,
+      blockReason,
+      candidateCount: response.candidates?.length ?? 0,
+    });
+    if (blocked) {
+      return NextResponse.json(
+        { error: 'Request was blocked by the AI provider' },
+        { status: 422 }
+      );
+    }
+    return NextResponse.json(
+      { error: 'AI provider returned an incomplete response' },
+      { status: 502 }
+    );
+  } catch {
+    console.error('Gemini API Error');
     return NextResponse.json(
       { error: 'Failed to generate response. Please try again.' },
       { status: 500 }

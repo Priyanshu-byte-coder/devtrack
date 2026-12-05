@@ -5,6 +5,7 @@ import { getServerSession } from "@/lib/server-session";
 import { NextRequest } from "next/server";
 import { authOptions } from "@/lib/auth";
 import { computeHealthScore } from "@/lib/repo-health";
+import { computePrStats, type RepoHealthPrNode } from "@/lib/repo-health-prs";
 import {
   isMetricsCacheBypassed,
   metricsCacheKey,
@@ -61,9 +62,6 @@ async function fetchReposForAccount(
   };
 }
 
-function hoursBetween(a: string, b: string): number {
-  return (new Date(b).getTime() - new Date(a).getTime()) / 3600000;
-}
 function daysSince(isoDate: string): number {
   return Math.max(
     0,
@@ -76,10 +74,7 @@ const REPO_SIGNALS_QUERY = `
     repository(owner: $owner, name: $name) {
       issues(states: OPEN) { totalCount }
       recentPrs: pullRequests(first: 100, orderBy: { field: CREATED_AT, direction: DESC }) {
-        nodes { createdAt closedAt }
-      }
-      mergedPrs: pullRequests(first: 100, states: MERGED, orderBy: { field: UPDATED_AT, direction: DESC }) {
-        nodes { mergedAt }
+        nodes { createdAt closedAt mergedAt }
       }
       defaultBranchRef {
         target {
@@ -96,8 +91,7 @@ const REPO_SIGNALS_QUERY = `
 interface RepoSignalsData {
   repository: {
     issues: { totalCount: number };
-    recentPrs: { nodes: Array<{ createdAt: string; closedAt: string | null }> };
-    mergedPrs: { nodes: Array<{ mergedAt: string | null }> };
+    recentPrs: { nodes: RepoHealthPrNode[] };
     defaultBranchRef: {
       target: {
         window?: { totalCount: number };
@@ -127,27 +121,19 @@ async function fetchSignalsForRepo(
   );
   if (!repository) throw new Error("Repository not found");
 
-  const opened = repository.recentPrs.nodes.filter(
-    (pr) => Date.parse(pr.createdAt) > sinceMs
+  // Merge rate and open time both use the PRs opened in the window, so the
+  // rate stays within 0–1 (see computePrStats).
+  const { prMergeRate, avgPrOpenTimeHours } = computePrStats(
+    repository.recentPrs.nodes,
+    sinceMs
   );
-  const mergedCount = repository.mergedPrs.nodes.filter(
-    (pr) => pr.mergedAt && Date.parse(pr.mergedAt) > sinceMs
-  ).length;
-  const closedItems = opened.filter((pr) => pr.closedAt);
-  const avgPrOpenTimeHours =
-    closedItems.length > 0
-      ? closedItems.reduce(
-          (sum, pr) => sum + hoursBetween(pr.createdAt, pr.closedAt!),
-          0
-        ) / closedItems.length
-      : 0;
 
   const target = repository.defaultBranchRef?.target;
   const lastCommitDate = target?.latest?.nodes[0]?.committedDate ?? null;
 
   return {
     commitFrequency: target?.window?.totalCount ?? 0,
-    prMergeRate: opened.length > 0 ? mergedCount / opened.length : 0,
+    prMergeRate,
     avgPrOpenTimeHours,
     openIssuesCount: repository.issues.totalCount,
     // 9999 signals "no commits found" — treated as maximum staleness by computeHealthScore.
