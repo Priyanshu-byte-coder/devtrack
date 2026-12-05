@@ -1,101 +1,114 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
-import { useStreakTracker, calculateActiveDayInsights, calculateMonthlyTrend } from '@/components/StreakTracker';
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { renderHook, act } from "@testing-library/react";
+import {
+  useStreakTracker,
+  calculateActiveDayInsights,
+  calculateMonthlyTrend,
+} from "@/components/StreakTracker";
 
 // Mock context and hooks
-vi.mock('@/components/AccountContext', () => ({
+vi.mock("@/components/AccountContext", () => ({
   useAccount: () => ({
-    selectedAccount: 'test-account',
+    selectedAccount: "test-account",
   }),
 }));
 
-vi.mock('@/hooks/useCountUp', () => ({
+vi.mock("@/hooks/useCountUp", () => ({
   useCountUp: (val: number) => val,
 }));
 
-vi.mock('sonner', () => ({
+vi.mock("sonner", () => ({
   toast: {
     success: vi.fn(),
     error: vi.fn(),
   },
 }));
 
-vi.mock('html-to-image', () => ({
-  toPng: vi.fn().mockResolvedValue('data-url'),
+vi.mock("html-to-image", () => ({
+  toPng: vi.fn().mockResolvedValue("data-url"),
 }));
 
 const mockStreakData = {
   current: 12,
   longest: 30,
-  lastCommitDate: '2026-05-30',
+  lastCommitDate: "2026-05-30",
   totalActiveDays: 45,
-  freezeDates: ['2026-05-25'],
+  freezeDates: ["2026-05-25"],
 };
 
 const mockContributionData = {
   days: 365,
   total: 100,
   data: {
-    '2026-05-30': 3,
-    '2026-05-29': 5,
-    '2026-05-28': 1,
+    "2026-05-30": 3,
+    "2026-05-29": 5,
+    "2026-05-28": 1,
   },
 };
 
 const mockFreezeData = {
   hasFreeze: true,
-  freezeDate: '2026-05-31',
+  freezeDate: "2026-05-31",
 };
 
-describe('StreakTracker - useStreakTracker Hook & Utils', () => {
+describe("StreakTracker - useStreakTracker Hook & Utils", () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
-    vi.stubGlobal('fetch', vi.fn().mockImplementation((url) => {
-      if (url.includes('/api/metrics/streak')) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((url) => {
+        if (url.includes("/api/metrics/streak")) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: () => Promise.resolve(mockStreakData),
+          } as Response);
+        }
+        if (url.includes("/api/metrics/contributions")) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: () => Promise.resolve(mockContributionData),
+          } as Response);
+        }
+        if (url === "/api/streak/freeze") {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: () => Promise.resolve(mockFreezeData),
+          } as Response);
+        }
         return Promise.resolve({
           ok: true,
           status: 200,
-          json: () => Promise.resolve(mockStreakData),
+          json: () => Promise.resolve({}),
         } as Response);
-      }
-      if (url.includes('/api/metrics/contributions')) {
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          json: () => Promise.resolve(mockContributionData),
-        } as Response);
-      }
-      if (url === '/api/streak/freeze') {
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          json: () => Promise.resolve(mockFreezeData),
-        } as Response);
-      }
-      return Promise.resolve({
-        ok: true,
-        status: 200,
-        json: () => Promise.resolve({}),
-      } as Response);
-    }));
+      })
+    );
 
     // Mock localStorage
-    if (typeof window !== 'undefined') {
+    if (typeof window !== "undefined") {
       const store: Record<string, string> = {};
-      Object.defineProperty(window, 'localStorage', {
+      Object.defineProperty(window, "localStorage", {
         value: {
           getItem: vi.fn().mockImplementation((key) => store[key] || null),
-          setItem: vi.fn().mockImplementation((key, val) => { store[key] = val; }),
-          removeItem: vi.fn().mockImplementation((key) => { delete store[key]; }),
-          clear: vi.fn().mockImplementation(() => { for (const k in store) delete store[k]; }),
+          setItem: vi.fn().mockImplementation((key, val) => {
+            store[key] = val;
+          }),
+          removeItem: vi.fn().mockImplementation((key) => {
+            delete store[key];
+          }),
+          clear: vi.fn().mockImplementation(() => {
+            for (const k in store) delete store[k];
+          }),
         },
         writable: true,
         configurable: true,
       });
 
       // Mock navigator.clipboard
-      Object.defineProperty(window.navigator, 'clipboard', {
+      Object.defineProperty(window.navigator, "clipboard", {
         value: {
           writeText: vi.fn().mockResolvedValue(undefined),
         },
@@ -109,8 +122,8 @@ describe('StreakTracker - useStreakTracker Hook & Utils', () => {
     vi.unstubAllGlobals();
   });
 
-  it('fetches streak metric data on hook mount', async () => {
-    const fetchSpy = vi.spyOn(global, 'fetch');
+  it("fetches streak metric data on hook mount", async () => {
+    const fetchSpy = vi.spyOn(global, "fetch");
     const { result } = renderHook(() => useStreakTracker());
 
     await act(async () => {
@@ -123,17 +136,24 @@ describe('StreakTracker - useStreakTracker Hook & Utils', () => {
     expect(result.current.freeze).toEqual(mockFreezeData);
 
     const streakParams = new URLSearchParams({
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-      accountId: 'test-account',
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+      accountId: "test-account",
     });
-    expect(fetchSpy).toHaveBeenCalledWith(`/api/metrics/streak?${streakParams.toString()}`);
+    expect(fetchSpy).toHaveBeenCalledWith(
+      `/api/metrics/streak?${streakParams.toString()}`
+    );
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    expect(fetchSpy).toHaveBeenCalledWith(`/api/metrics/contributions?days=365&accountId=test-account&timezone=${encodeURIComponent(timezone)}`);
-    expect(fetchSpy).toHaveBeenCalledWith('/api/streak/freeze');
+    expect(fetchSpy).toHaveBeenCalledWith(
+      `/api/metrics/contributions?days=365&accountId=test-account&timezone=${encodeURIComponent(timezone)}`
+    );
+    expect(fetchSpy).toHaveBeenCalledWith("/api/streak/freeze");
   });
 
-  it('handles pipeline fetch failures gracefully', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('Network Fail')));
+  it("handles pipeline fetch failures gracefully", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValue(new Error("Network Fail"))
+    );
 
     const { result } = renderHook(() => useStreakTracker());
 
@@ -142,17 +162,19 @@ describe('StreakTracker - useStreakTracker Hook & Utils', () => {
     });
 
     expect(result.current.loading).toBe(false);
-    expect(result.current.error).toBe("We couldn't load your streak data right now. Please try again in a moment.");
+    expect(result.current.error).toBe(
+      "We couldn't load your streak data right now. Please try again in a moment."
+    );
   });
 
-  it('copies streak data formatted structural text to clipboard', async () => {
+  it("copies streak data formatted structural text to clipboard", async () => {
     const { result } = renderHook(() => useStreakTracker());
 
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
-    const clipboardSpy = vi.spyOn(window.navigator.clipboard, 'writeText');
+    const clipboardSpy = vi.spyOn(window.navigator.clipboard, "writeText");
 
     await act(async () => {
       await result.current.handleCopy();
@@ -164,24 +186,26 @@ describe('StreakTracker - useStreakTracker Hook & Utils', () => {
     expect(result.current.copied).toBe(true);
   });
 
-  it('applies streak freeze successfully', async () => {
+  it("applies streak freeze successfully", async () => {
     const { result } = renderHook(() => useStreakTracker());
 
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
-    const fetchSpy = vi.spyOn(global, 'fetch');
+    const fetchSpy = vi.spyOn(global, "fetch");
 
     await act(async () => {
       await result.current.handleApplyFreeze();
     });
 
-    expect(fetchSpy).toHaveBeenCalledWith('/api/streak/freeze', { method: 'POST' });
+    expect(fetchSpy).toHaveBeenCalledWith("/api/streak/freeze", {
+      method: "POST",
+    });
     expect(result.current.freeze).toEqual(mockFreezeData);
   });
 
-  it('cancels streak freeze successfully', async () => {
+  it("cancels streak freeze successfully", async () => {
     const { result } = renderHook(() => useStreakTracker());
 
     await act(async () => {
@@ -193,17 +217,19 @@ describe('StreakTracker - useStreakTracker Hook & Utils', () => {
       result.current.setConfirmCancel(true);
     });
 
-    const fetchSpy = vi.spyOn(global, 'fetch');
+    const fetchSpy = vi.spyOn(global, "fetch");
 
     await act(async () => {
       await result.current.handleCancelFreeze();
     });
 
-    expect(fetchSpy).toHaveBeenCalledWith('/api/streak/freeze', { method: 'DELETE' });
+    expect(fetchSpy).toHaveBeenCalledWith("/api/streak/freeze", {
+      method: "DELETE",
+    });
     expect(result.current.confirmCancel).toBe(false);
   });
 
-  it('calculates milestone banner celebrations and dismissals', async () => {
+  it("calculates milestone banner celebrations and dismissals", async () => {
     const { result } = renderHook(() => useStreakTracker());
 
     await act(async () => {
@@ -222,46 +248,147 @@ describe('StreakTracker - useStreakTracker Hook & Utils', () => {
     expect(result.current.lastCelebratedMilestone).toBe(7);
     expect(result.current.dismissedMilestones).toContain(7);
     expect(window.localStorage.setItem).toHaveBeenCalledWith(
-      'devtrack:last-celebrated-milestone',
-      '7'
+      "devtrack:last-celebrated-milestone",
+      "7"
     );
   });
 
-  describe('calculateActiveDayInsights utility logic', () => {
-    it('returns invalid dataset status when too few data points exist', () => {
+  it("uses activeDays90d for animatedActiveDays instead of 365-day totalActiveDays", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((url) => {
+        if (url.includes("/api/metrics/streak")) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: () =>
+              Promise.resolve({
+                ...mockStreakData,
+                totalActiveDays: 140,
+                activeDays90d: 42,
+              }),
+          } as Response);
+        }
+        if (url.includes("/api/metrics/contributions")) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: () => Promise.resolve(mockContributionData),
+          } as Response);
+        }
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve(mockFreezeData),
+        } as Response);
+      })
+    );
+
+    const { result } = renderHook(() => useStreakTracker());
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(result.current.animatedActiveDays).toBe(42);
+  });
+
+  it("falls back to 90-day window from contributionData and freezeDates when activeDays90d is omitted", async () => {
+    const now = new Date();
+    const fmt = (daysAgo: number) => {
+      const d = new Date(now);
+      d.setDate(d.getDate() - daysAgo);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    };
+
+    const recent1 = fmt(0);
+    const recent2 = fmt(10);
+    const recentFreeze = fmt(20);
+    const outsideWindow = fmt(120);
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((url) => {
+        if (url.includes("/api/metrics/streak")) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: () =>
+              Promise.resolve({
+                ...mockStreakData,
+                totalActiveDays: 140,
+                freezeDates: [recentFreeze],
+              }),
+          } as Response);
+        }
+        if (url.includes("/api/metrics/contributions")) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: () =>
+              Promise.resolve({
+                days: 365,
+                total: 10,
+                data: {
+                  [recent1]: 2,
+                  [recent2]: 4,
+                  [outsideWindow]: 5,
+                },
+              }),
+          } as Response);
+        }
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve(mockFreezeData),
+        } as Response);
+      })
+    );
+
+    const { result } = renderHook(() => useStreakTracker());
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(result.current.animatedActiveDays).toBe(3);
+  });
+
+  describe("calculateActiveDayInsights utility logic", () => {
+    it("returns invalid dataset status when too few data points exist", () => {
       const result = calculateActiveDayInsights({});
       expect(result.isValid).toBe(false);
 
-      const tinyData = { '2026-05-30': 5 };
+      const tinyData = { "2026-05-30": 5 };
       expect(calculateActiveDayInsights(tinyData).isValid).toBe(false);
     });
 
-    it('calculates average commits and maps peak days correctly', () => {
+    it("calculates average commits and maps peak days correctly", () => {
       // Mock exactly 14+ days of data
       const data: Record<string, number> = {};
       const baseDate = new Date(2026, 4, 15); // May 15 2026 (Friday)
       for (let i = 0; i < 15; i++) {
         const d = new Date(baseDate);
         d.setDate(baseDate.getDate() + i);
-        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
         // Give Sunday (day index 0) the highest commits
         data[key] = d.getDay() === 0 ? 10 : 2;
       }
 
       const result = calculateActiveDayInsights(data);
       expect(result.isValid).toBe(true);
-      expect(result.peakDay?.label).toBe('Sunday');
+      expect(result.peakDay?.label).toBe("Sunday");
       expect(result.peakDay?.avgCommits).toBeGreaterThan(2);
     });
 
-    it('resolves ties alphabetically', () => {
+    it("resolves ties alphabetically", () => {
       // Monday (day index 1) and Tuesday (day index 2) both have equal commits, others zero
       const data: Record<string, number> = {};
       const baseDate = new Date(2026, 4, 15);
       for (let i = 0; i < 20; i++) {
         const d = new Date(baseDate);
         d.setDate(baseDate.getDate() + i);
-        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
         if (d.getDay() === 1 || d.getDay() === 2) {
           data[key] = 5;
         } else {
@@ -272,19 +399,19 @@ describe('StreakTracker - useStreakTracker Hook & Utils', () => {
       const result = calculateActiveDayInsights(data);
       expect(result.isValid).toBe(true);
       // Alphabetical order tiebreaker: 'Monday' comes before 'Tuesday'
-      expect(result.peakDay?.label).toBe('Monday');
+      expect(result.peakDay?.label).toBe("Monday");
     });
   });
 
-  describe('calculateMonthlyTrend utility logic', () => {
-    it('returns invalid dataset status when total days count < 30', () => {
+  describe("calculateMonthlyTrend utility logic", () => {
+    it("returns invalid dataset status when total days count < 30", () => {
       const result = calculateMonthlyTrend({ days: 15, total: 10, data: {} });
       expect(result.isValid).toBe(false);
     });
 
-    it('identifies first month tracked scenario', () => {
+    it("identifies first month tracked scenario", () => {
       const now = new Date();
-      const thisMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-15`;
+      const thisMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-15`;
       const contrib = {
         days: 30,
         total: 5,
@@ -295,50 +422,50 @@ describe('StreakTracker - useStreakTracker Hook & Utils', () => {
 
       const result = calculateMonthlyTrend(contrib);
       expect(result.isValid).toBe(true);
-      expect(result.text).toBe('First month tracked!');
-      expect(result.colorClass).toContain('text-[var(--accent)]');
+      expect(result.text).toBe("First month tracked!");
+      expect(result.colorClass).toContain("text-[var(--accent)]");
     });
 
-    it('calculates positive and negative percentage trends correctly', () => {
+    it("calculates positive and negative percentage trends correctly", () => {
       const now = new Date();
-      const thisMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-15`;
-      
+      const thisMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-15`;
+
       const lastMonthDate = new Date(now.getFullYear(), now.getMonth() - 1, 15);
-      const lastMonthKey = `${lastMonthDate.getFullYear()}-${String(lastMonthDate.getMonth() + 1).padStart(2, '0')}-15`;
+      const lastMonthKey = `${lastMonthDate.getFullYear()}-${String(lastMonthDate.getMonth() + 1).padStart(2, "0")}-15`;
 
       // Positive trend: 3 active days this month vs 2 last month (+50%)
       const contribPositive = {
         days: 35,
         total: 20,
         data: {
-          [`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`]: 1,
-          [`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-02`]: 1,
-          [`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-03`]: 1,
-          [`${lastMonthDate.getFullYear()}-${String(lastMonthDate.getMonth() + 1).padStart(2, '0')}-01`]: 1,
-          [`${lastMonthDate.getFullYear()}-${String(lastMonthDate.getMonth() + 1).padStart(2, '0')}-02`]: 1,
+          [`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`]: 1,
+          [`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-02`]: 1,
+          [`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-03`]: 1,
+          [`${lastMonthDate.getFullYear()}-${String(lastMonthDate.getMonth() + 1).padStart(2, "0")}-01`]: 1,
+          [`${lastMonthDate.getFullYear()}-${String(lastMonthDate.getMonth() + 1).padStart(2, "0")}-02`]: 1,
         },
       };
 
       const trendPos = calculateMonthlyTrend(contribPositive);
       expect(trendPos.isValid).toBe(true);
-      expect(trendPos.text).toBe('↑50% vs last month');
-      expect(trendPos.colorClass).toContain('success');
+      expect(trendPos.text).toBe("↑50% vs last month");
+      expect(trendPos.colorClass).toContain("success");
 
       // Negative trend: 1 active day this month vs 2 last month (-50%)
       const contribNegative = {
         days: 35,
         total: 20,
         data: {
-          [`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`]: 1,
-          [`${lastMonthDate.getFullYear()}-${String(lastMonthDate.getMonth() + 1).padStart(2, '0')}-01`]: 1,
-          [`${lastMonthDate.getFullYear()}-${String(lastMonthDate.getMonth() + 1).padStart(2, '0')}-02`]: 1,
+          [`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`]: 1,
+          [`${lastMonthDate.getFullYear()}-${String(lastMonthDate.getMonth() + 1).padStart(2, "0")}-01`]: 1,
+          [`${lastMonthDate.getFullYear()}-${String(lastMonthDate.getMonth() + 1).padStart(2, "0")}-02`]: 1,
         },
       };
 
       const trendNeg = calculateMonthlyTrend(contribNegative);
       expect(trendNeg.isValid).toBe(true);
-      expect(trendNeg.text).toBe('↓50% vs last month');
-      expect(trendNeg.colorClass).toContain('destructive');
+      expect(trendNeg.text).toBe("↓50% vs last month");
+      expect(trendNeg.colorClass).toContain("destructive");
     });
   });
 });
