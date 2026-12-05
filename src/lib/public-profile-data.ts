@@ -361,9 +361,17 @@ async function fetchProfileStatsGraphql(login: string, token: string) {
   if (!res.ok) throw new Error(`Public profile stats failed: ${res.status}`);
   const json = (await res.json()) as {
     data?: { user: ProfileStatsNode | null };
-    errors?: Array<{ message?: string }>;
+    errors?: Array<{ type?: string; message?: string }>;
   };
   if (!json.data?.user) {
+    // A member who deleted or renamed their GitHub account comes back as
+    // `user: null` with only NOT_FOUND errors: no profile, not an outage.
+    if (
+      json.errors?.length &&
+      json.errors.every((e) => e.type === "NOT_FOUND")
+    ) {
+      return null;
+    }
     throw new Error(
       `Public profile stats unavailable: ${json.errors?.[0]?.message ?? "no user"}`
     );
@@ -454,18 +462,21 @@ export async function fetchPublicProfile(
         fetchStreakFreezes(user.id),
         // GraphQL's gists field refuses GitHub App tokens; REST doesn't.
         fetchPublicGists(user.github_login, githubToken).catch(() => 0),
-      ]).then(([stats, freezes, publicGists]) => ({
-        publicGists,
-        hasSponsorsListing: stats.hasSponsorsListing,
-        repos: stats.repos,
-        contributions: stats.contributions,
-        streak: {
-          ...calculateStreakFromDates(stats.activeDates, freezes, timeZone),
-          complete: true,
-        } as StreakData,
-        topLanguages: stats.topLanguages,
-        pullRequests: stats.pullRequests,
-      }))
+      ]).then(
+        ([stats, freezes, publicGists]) =>
+          stats && {
+            publicGists,
+            hasSponsorsListing: stats.hasSponsorsListing,
+            repos: stats.repos,
+            contributions: stats.contributions,
+            streak: {
+              ...calculateStreakFromDates(stats.activeDates, freezes, timeZone),
+              complete: true,
+            } as StreakData,
+            topLanguages: stats.topLanguages,
+            pullRequests: stats.pullRequests,
+          }
+      )
     : Promise.all([
         fetchPublicGists(user.github_login).catch(() => 0),
         fetchPublicTopRepos(user.github_login, undefined, PROFILE_WINDOW_DAYS),
@@ -496,27 +507,34 @@ export async function fetchPublicProfile(
         })
       );
 
-  const [
-    { publicGists, hasSponsorsListing, repos, contributions, streak, topLanguages, pullRequests },
-    achievementsCache,
-    spotlight,
-    weeklyGoalProgress,
-  ] = await Promise.all([
-    statsPromise,
-    options.includeAchievements
-      ? syncGitHubAchievementsForUser({
-          userId: user.id,
-          githubLogin: user.github_login,
-          token: githubToken,
-        })
-      : Promise.resolve({ achievements: [], syncedAt: null, error: null }),
-    fetchPinnedRepoDetails(
-      user.github_login,
-      user.pinned_repos || [],
-      githubToken || ""
-    ),
-    fetchPublicWeeklyGoalProgress(user.id, user.show_weekly_goals ?? false),
-  ]);
+  const [stats, achievementsCache, spotlight, weeklyGoalProgress] =
+    await Promise.all([
+      statsPromise,
+      options.includeAchievements
+        ? syncGitHubAchievementsForUser({
+            userId: user.id,
+            githubLogin: user.github_login,
+            token: githubToken,
+          })
+        : Promise.resolve({ achievements: [], syncedAt: null, error: null }),
+      fetchPinnedRepoDetails(
+        user.github_login,
+        user.pinned_repos || [],
+        githubToken || ""
+      ),
+      fetchPublicWeeklyGoalProgress(user.id, user.show_weekly_goals ?? false),
+    ]);
+  // The GitHub account behind this member is gone.
+  if (!stats) return null;
+  const {
+    publicGists,
+    hasSponsorsListing,
+    repos,
+    contributions,
+    streak,
+    topLanguages,
+    pullRequests,
+  } = stats;
 
   // Fetch streak milestones for contribution highlights on public profile
   const { data: streakMilestones } = await supabaseAdmin
