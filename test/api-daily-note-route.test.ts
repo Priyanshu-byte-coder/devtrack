@@ -26,15 +26,27 @@ vi.mock("@/lib/supabase", () => ({
   },
 }));
 
+const TEST_LOCAL_DATE = "2026-12-05";
+
 function makeRequest(method: string, body?: unknown): NextRequest {
+  const url =
+    method === "GET"
+      ? `http://localhost/api/daily-note?date=${TEST_LOCAL_DATE}`
+      : "http://localhost/api/daily-note";
+
   if (body !== undefined) {
-    return new NextRequest("http://localhost/api/daily-note", {
+    const requestBody =
+      typeof body === "string"
+        ? body
+        : JSON.stringify({ date: TEST_LOCAL_DATE, ...body as Record<string, unknown> });
+
+    return new NextRequest(url, {
       method,
       headers: { "Content-Type": "application/json" },
-      body: typeof body === "string" ? body : JSON.stringify(body),
+      body: requestBody,
     });
   }
-  return new NextRequest("http://localhost/api/daily-note", { method });
+  return new NextRequest(url, { method });
 }
 
 describe("/api/daily-note route", () => {
@@ -315,26 +327,31 @@ describe("/api/daily-note route", () => {
 
       expect(res.status).toBe(400);
       const data = await res.json();
-      expect(data).toEqual({ error: "Note cannot be empty" });
+      expect(data).toEqual({ error: "Note must be a string" });
 
       expect(mocks.supabaseFrom).not.toHaveBeenCalled();
     });
 
-    it("returns 400 when note is an empty string or whitespace only", async () => {
+    it("deletes the user's note when the submitted text is empty", async () => {
       mocks.getServerSession.mockResolvedValue({
         githubId: "12345",
         githubLogin: "testuser",
       });
       mocks.resolveAppUser.mockResolvedValue({ id: "user-123" });
 
+      const eqDateMock = vi.fn().mockResolvedValue({ error: null });
+      const eqUserMock = vi.fn().mockReturnValue({ eq: eqDateMock });
+      const deleteMock = vi.fn().mockReturnValue({ eq: eqUserMock });
+      mocks.supabaseFrom.mockReturnValue({ delete: deleteMock });
+
       const req = makeRequest("POST", { note: "   \n\t  " });
       const res = await POST(req);
 
-      expect(res.status).toBe(400);
-      const data = await res.json();
-      expect(data).toEqual({ error: "Note cannot be empty" });
-
-      expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ success: true, cleared: true });
+      expect(deleteMock).toHaveBeenCalled();
+      expect(eqUserMock).toHaveBeenCalledWith("user_id", "user-123");
+      expect(eqDateMock).toHaveBeenCalledWith("date", TEST_LOCAL_DATE);
     });
 
     it("returns 400 when note exceeds 280 characters", async () => {
@@ -381,6 +398,7 @@ describe("/api/daily-note route", () => {
       expect(upsertMock).toHaveBeenCalledWith(
         expect.objectContaining({
           user_id: "user-123",
+          date: TEST_LOCAL_DATE,
           note: "Valid daily note",
         }),
         { onConflict: "user_id,date" }
@@ -397,7 +415,7 @@ describe("/api/daily-note route", () => {
       const savedNote = {
         id: "note-1",
         user_id: "user-123",
-        date: new Date().toISOString().split("T")[0],
+        date: TEST_LOCAL_DATE,
         note: "Completed feature implementation and tests",
         created_at: "2026-11-29T21:30:00Z",
       };
@@ -423,7 +441,7 @@ describe("/api/daily-note route", () => {
       expect(upsertMock).toHaveBeenCalledWith(
         {
           user_id: "user-123",
-          date: new Date().toISOString().split("T")[0],
+          date: TEST_LOCAL_DATE,
           note: "Completed feature implementation and tests",
         },
         { onConflict: "user_id,date" }

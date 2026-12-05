@@ -13,6 +13,21 @@ async function getAppUserId(req: NextRequest): Promise<string | null> {
   return user?.id ?? null;
 }
 
+function isValidDate(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+function getYesterdayDate(date: string): string {
+  const yesterday = new Date(`${date}T00:00:00.000Z`);
+  yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+  return yesterday.toISOString().slice(0, 10);
+}
+
 export async function GET(req: NextRequest) {
   try {
     const userId = await getAppUserId(req);
@@ -20,12 +35,11 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const today = new Date();
-    const todayDate = today.toISOString().split("T")[0];
-
-    const yesterday = new Date();
-    yesterday.setDate(yesterday.getDate() - 1);
-    const yesterdayDate = yesterday.toISOString().split("T")[0];
+    const todayDate = req.nextUrl.searchParams.get("date");
+    if (!isValidDate(todayDate)) {
+      return NextResponse.json({ error: "A valid local date is required" }, { status: 400 });
+    }
+    const yesterdayDate = getYesterdayDate(todayDate);
 
     const { data: todayData, error: todayError } = await supabaseAdmin
       .from("daily_notes")
@@ -35,10 +49,7 @@ export async function GET(req: NextRequest) {
       .single();
 
     if (todayError && todayError.code !== "PGRST116") {
-      return NextResponse.json(
-        { error: "Failed to fetch daily notes" },
-        { status: 500 }
-      );
+      return NextResponse.json({ error: "Failed to fetch daily notes" }, { status: 500 });
     }
 
     const { data: yesterdayData, error: yesterdayError } = await supabaseAdmin
@@ -49,10 +60,7 @@ export async function GET(req: NextRequest) {
       .single();
 
     if (yesterdayError && yesterdayError.code !== "PGRST116") {
-      return NextResponse.json(
-        { error: "Failed to fetch daily notes" },
-        { status: 500 }
-      );
+      return NextResponse.json({ error: "Failed to fetch daily notes" }, { status: 500 });
     }
 
     return NextResponse.json({
@@ -72,21 +80,36 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { note } = body;
+    const { note, date } = body ?? {};
 
-    if (!note || !note.trim()) {
-      return NextResponse.json({ error: "Note cannot be empty" }, { status: 400 });
+    if (!isValidDate(date)) {
+      return NextResponse.json({ error: "A valid local date is required" }, { status: 400 });
     }
-
+    if (typeof note !== "string") {
+      return NextResponse.json({ error: "Note must be a string" }, { status: 400 });
+    }
     if (note.length > 280) {
       return NextResponse.json({ error: "Maximum 280 characters allowed" }, { status: 400 });
     }
 
-    const today = new Date().toISOString().split("T")[0];
+    const noteText = note.trim();
+    if (!noteText) {
+      const { error } = await supabaseAdmin
+        .from("daily_notes")
+        .delete()
+        .eq("user_id", userId)
+        .eq("date", date);
+
+      if (error) {
+        return NextResponse.json({ error: "Failed to clear note" }, { status: 500 });
+      }
+      return NextResponse.json({ success: true, cleared: true });
+    }
+
     const { data, error } = await supabaseAdmin
       .from("daily_notes")
       .upsert(
-        { user_id: userId, date: today, note: note.trim() },
+        { user_id: userId, date, note: noteText },
         { onConflict: "user_id,date" }
       )
       .select()
@@ -95,7 +118,6 @@ export async function POST(req: NextRequest) {
     if (error) {
       return NextResponse.json({ error: "Failed to save note" }, { status: 500 });
     }
-
     return NextResponse.json(data);
   } catch {
     return NextResponse.json({ error: "Something went wrong" }, { status: 500 });
