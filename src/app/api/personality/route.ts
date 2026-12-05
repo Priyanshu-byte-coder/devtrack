@@ -75,6 +75,7 @@ interface RepoSummary {
 
 interface ReposApiResponse {
   repos?: RepoSummary[];
+  totalRepos?: number;
 }
 
 export async function GET(request: Request) {
@@ -206,7 +207,8 @@ export async function GET(request: Request) {
     prsOpen: prsRaw.open ?? 0,
     avgMergeTimeDays: (prsRaw.avgReviewHours ?? 0) / 24,
     topRepoName: reposRaw.repos?.[0]?.name ?? "your top repo",
-    repoCount: reposRaw.repos?.length ?? 0,
+    // `repos` is only the top 6; totalRepos counts every repo committed to.
+    repoCount: reposRaw.totalRepos ?? reposRaw.repos?.length ?? 0,
     commitsByDay: commitsArray,
     // loadInsightMetrics requests /api/metrics/contributions?days=90
     windowDays: contributionsRaw.days ?? 90,

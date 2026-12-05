@@ -72,6 +72,7 @@ interface RepoSummary {
 
 interface ReposApiResponse {
   repos?: RepoSummary[];
+  sampledCommits?: number;
 }
 
 export async function GET(request: Request) {
@@ -220,6 +221,7 @@ export async function GET(request: Request) {
       name: r.name,
       commits: r.commits,
     })),
+    totalRepoCommits: reposRaw.sampledCommits,
   };
 
   const insights = analyzePatterns(metrics);
