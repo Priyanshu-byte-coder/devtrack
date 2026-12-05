@@ -833,6 +833,7 @@
       "badge": "Code Personality Report",
       "downloadPng": "Download as PNG",
       "downloadAria": "Download personality card as PNG",
+      "downloadFailed": "Failed to download personality card image",
       "generating": "Generating…",
       "traits": {
         "workingStyle": "Working Style",
