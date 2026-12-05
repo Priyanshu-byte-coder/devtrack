@@ -45,7 +45,7 @@ async function postTutor(body: Record<string, string>) {
 }
 
 const inputClass =
-  "h-9 min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
+  "h-9 min-w-0 flex-1 border-2 border-[var(--border)] bg-[var(--background)] px-3 text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
 
 export default function ProjectTutorClient() {
   const t = useTranslations("projectTutor");
@@ -202,7 +202,7 @@ export default function ProjectTutorClient() {
       {error && (
         <p
           role="alert"
-          className="mt-4 rounded-lg border border-[var(--destructive-muted-border)] bg-[var(--destructive-muted)] px-3 py-2 text-sm text-[var(--destructive)]"
+          className="mt-4 border-2 border-[var(--destructive-muted-border)] bg-[var(--destructive-muted)] px-3 py-2 text-sm text-[var(--destructive)]"
         >
           {error}
         </p>
@@ -214,14 +214,14 @@ export default function ProjectTutorClient() {
           {[0, 1, 2].map((i) => (
             <div
               key={i}
-              className="h-16 animate-pulse rounded-xl bg-[var(--card-muted)]"
+              className="h-16 animate-pulse border-2 border-[var(--border)] bg-[var(--card-muted)]"
             />
           ))}
         </div>
       )}
 
       {!loading && !hasResults && !error && (
-        <div className="mt-6 rounded-xl border border-dashed border-[var(--border)] px-6 py-10 text-center text-sm text-[var(--muted-foreground)]">
+        <div className="mt-6 border-2 border-dashed border-[var(--border)] px-6 py-10 text-center text-sm text-[var(--muted-foreground)]">
           {t("emptyState")}
         </div>
       )}
@@ -231,7 +231,7 @@ export default function ProjectTutorClient() {
           <div
             role="tablist"
             aria-label={t("tabs.ariaLabel")}
-            className="mb-4 inline-flex rounded-lg border border-[var(--border)] bg-[var(--card)] p-0.5"
+            className="mb-4 inline-flex border-2 border-[var(--border)] bg-[var(--card)] p-0.5"
           >
             {TAB_CONFIG.map(({ id, icon: Icon }) => (
               <button
@@ -241,9 +241,9 @@ export default function ProjectTutorClient() {
                 aria-selected={activeTab === id}
                 onClick={() => setActiveTab(id)}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+                  "inline-flex items-center gap-1.5 px-3 py-1.5 font-pixel text-xs uppercase tracking-[0.08em] transition-colors",
                   activeTab === id
-                    ? "bg-[var(--control)] text-[var(--foreground)]"
+                    ? "border-2 border-[var(--border)] bg-[var(--control)] text-[var(--foreground)]"
                     : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
                 )}
               >
