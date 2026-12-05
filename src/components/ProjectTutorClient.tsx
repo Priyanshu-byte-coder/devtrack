@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { MessageSquare, ListChecks, FileText, Send } from "lucide-react";
 import { useTranslations } from "next-intl";
+import AiMarkdown from "@/components/AiMarkdown";
 import PageHeader from "@/components/shell/PageHeader";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -256,9 +257,10 @@ export default function ProjectTutorClient() {
           {activeTab === "analysis" && (
             <div className="px-frame bg-[var(--card)] p-5">
               {analysis ? (
-                <div className="whitespace-pre-wrap text-sm leading-relaxed text-[var(--card-foreground)]">
-                  {analysis}
-                </div>
+                <AiMarkdown
+                  text={analysis}
+                  className="text-sm leading-relaxed text-[var(--card-foreground)]"
+                />
               ) : (
                 <p className="text-sm text-[var(--muted-foreground)]">
                   {t("analysis.empty")}
@@ -315,13 +317,17 @@ export default function ProjectTutorClient() {
                   >
                     <div
                       className={cn(
-                        "max-w-[80%] whitespace-pre-wrap rounded-lg px-3 py-2 text-sm leading-relaxed",
+                        "max-w-[80%] rounded-lg px-3 py-2 text-sm leading-relaxed",
                         msg.role === "user"
-                          ? "bg-[var(--accent)] text-[var(--accent-foreground)]"
+                          ? "whitespace-pre-wrap bg-[var(--accent)] text-[var(--accent-foreground)]"
                           : "bg-[var(--control)] text-[var(--foreground)]"
                       )}
                     >
-                      {msg.text}
+                      {msg.role === "user" ? (
+                        msg.text
+                      ) : (
+                        <AiMarkdown text={msg.text} />
+                      )}
                     </div>
                   </div>
                 ))}
