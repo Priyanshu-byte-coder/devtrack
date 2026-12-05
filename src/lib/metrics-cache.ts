@@ -330,8 +330,12 @@ return ARGV[1]`;
 const ACQUIRE = `-- metrics-acquire
 if redis.call("GET", KEYS[1]) ~= ARGV[1] then return {-1} end
 local entry = redis.call("GET", KEYS[3])
-if entry and (ARGV[4] == "read" or cjson.decode(entry).writtenBy ~= ARGV[4]) then
-  return {2, entry}
+if entry then
+  local metadata = cjson.decode(entry)
+  if metadata.expiresAt > tonumber(ARGV[5]) and
+      (ARGV[4] == "read" or metadata.writtenBy ~= ARGV[4]) then
+    return {2, entry}
+  end
 end
 if redis.call("SET", KEYS[2], ARGV[2], "NX", "EX", ARGV[3]) then return {1} end
 return {0}`;
@@ -546,7 +550,7 @@ async function loadScoped<T>(
           const result = await redis.eval(
             ACQUIRE,
             [versionKey, lease, key],
-            [generation, owner, LEASE_TTL, previous]
+            [generation, owner, LEASE_TTL, previous, Date.now()]
           );
           if (!Array.isArray(result)) throw new Error("Invalid cache claim response");
           const [status, payload] = result;
@@ -663,6 +667,9 @@ export async function withMetricsCache<T>(
 ): Promise<T> {
   const scope = /^(?:metrics|metrics-timeline):([^:]+):/.exec(options.key)?.[1];
   if (!scope) return coalesce(options.key, () => loadMetricsCache(options, loadFresh));
+  // Nested loads share the outer outage budget and remain uncached even
+  // if Redis recovers partway through the request.
+  if (metricsSourceContext()?.cacheable === false) return loadFresh();
 
   const redis = getRedisClient();
   let generation: string;

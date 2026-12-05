@@ -60,6 +60,12 @@ if (!isMainThread) {
       if (command === "backed") {
         result = await cache.withMetricsCache({ key, bypass, ttlSeconds: 300 }, () => timeline(repo));
       }
+      if (command === "backed-paused") {
+        result = await cache.withMetricsCache({ key, bypass, ttlSeconds: 300 }, async () => {
+          await cacheHarnessRpc("upstream");
+          return timeline(repo);
+        });
+      }
       if (command === "stats") result = cache.metricsCacheStats?.();
       if (command === "read") {
         const ttlSeconds = mode === "partial" ? 0 : 300;
@@ -141,7 +147,8 @@ if (!isMainThread) {
         if (get(keys[0]) !== params[0]) return [-1];
         const entry = get(keys[2]);
         if (!entry) observeMiss(worker, keys[2]);
-        if (entry && (params[3] === "read" || entry.writtenBy !== params[3]))
+        if (entry && (params[4] === undefined || entry.expiresAt > params[4]) &&
+            (params[3] === "read" || entry.writtenBy !== params[3]))
           return [2, JSON.stringify(entry)];
         return [set(keys[1], params[1], { nx: true, ex: Number(params[2]) }) ? 1 : 0];
       }
@@ -319,6 +326,13 @@ if (!isMainThread) {
       clock += 301_000;
       version = 146;
       assert.equal(await call(b, "read", "ttl"), 146);
+      // Redis retention can outlast the timestamp in an entry.
+      const retained = [...store].find(([key]) =>
+        key.includes(":metrics:ttl:contributions:")
+      )[1];
+      retained.value.expiresAt = Date.now() - 1;
+      version = 147;
+      assert.equal(await call(workers[2], "read", "ttl"), 147);
 
       // Simulate eviction/restart. The warm local value must become unreachable.
       store.clear();
@@ -329,6 +343,17 @@ if (!isMainThread) {
       assert.equal(await call(a, "read", "cross", "another"), 150);
       outage = false;
       assert.equal(await call(b, "read", "cross", "another"), 140);
+
+      await call(b, "timeline", "recover");
+      outage = true;
+      const recovery = pause(a);
+      const degradedRead = call(a, "backed-paused", "recover-id", "recover");
+      await recovery.waiting;
+      version = 155;
+      outage = false;
+      recovery.release();
+      assert.equal(await degradedRead, 155);
+      assert.equal(await call(b, "timeline", "recover"), 150);
     }
     if (process.argv.includes("--bench")) {
       store.clear();

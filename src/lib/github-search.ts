@@ -240,11 +240,11 @@ async function sharedCommitTimeline(
     new TextEncoder().encode(token)
   );
   const credential = Buffer.from(digest).toString("hex");
-  return withMetricsCache(
+  return withMetricsCache<SearchResult<TimelineCommit>>(
     {
       key: `metrics-timeline:${login}:${credential}:${start}`,
       bypass: fresh ?? false,
-      ttlSeconds: TIMELINE_TTL_SECONDS,
+      ttlSeconds: (result) => result.complete ? TIMELINE_TTL_SECONDS : 0,
       reuseOnBypassSeconds: 60,
       maxSharedBytes: MAX_SHARED_TIMELINE_BYTES,
     },
