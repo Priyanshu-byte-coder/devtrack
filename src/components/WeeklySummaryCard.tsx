@@ -90,12 +90,12 @@ export default function WeeklySummaryCard() {
     setError(null);
     setGithubAuthInvalid(false);
 
-    const url =
-      selectedAccount !== null
-        ? `/api/metrics/weekly-summary?accountId=${encodeURIComponent(selectedAccount)}`
-        : "/api/metrics/weekly-summary";
+    const params = new URLSearchParams({
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+    });
+    if (selectedAccount !== null) params.set("accountId", selectedAccount);
 
-    fetch(url)
+    fetch(`/api/metrics/weekly-summary?${params.toString()}`)
       .then(async (r) => {
         const data = await r.json();
         if (data?.error === "token_expired") {

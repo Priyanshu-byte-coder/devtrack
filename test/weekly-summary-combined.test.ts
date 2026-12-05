@@ -19,6 +19,7 @@ vi.mock("@/lib/metrics-cache", () => ({
   withMetricsCache: vi
     .fn()
     .mockImplementation((_opts: unknown, fn: () => unknown) => fn()),
+  METRICS_CACHE_TTL_SECONDS: { streak: 60 },
 }));
 
 vi.mock("@/lib/resolve-user", () => ({
@@ -35,6 +36,7 @@ vi.mock("@/lib/supabase", () => ({
     from: vi.fn().mockReturnThis(),
     select: vi.fn().mockReturnThis(),
     eq: vi.fn().mockReturnThis(),
+    gte: vi.fn().mockResolvedValue({ data: [], error: null }),
     single: vi.fn().mockResolvedValue({ data: null, error: null }),
   },
 }));

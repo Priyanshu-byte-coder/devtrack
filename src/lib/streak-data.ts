@@ -6,6 +6,11 @@ import {
   withMetricsCache,
   METRICS_CACHE_TTL_SECONDS,
 } from "@/lib/metrics-cache";
+import { resolveStreakTimeZone } from "@/lib/streak-timezone";
+import { supabaseAdmin } from "@/lib/supabase";
+
+const STREAK_LOOKBACK_DAYS = 365;
+
 export type ActiveDates = Set<string> & {
   complete: boolean;
   partialReason?: string;
@@ -31,7 +36,7 @@ export async function fetchCommitStreakDates(
     },
     async () => {
       const since = new Date();
-      since.setUTCDate(since.getUTCDate() - 365);
+      since.setUTCDate(since.getUTCDate() - STREAK_LOOKBACK_DAYS);
       const sinceStr = since.toISOString().slice(0, 10);
       const search =
         visibility === "public"
@@ -63,6 +68,47 @@ export async function fetchCommitStreakDates(
     complete: result.complete,
     partialReason: result.partialReason,
   });
+}
+
+export type StreakSettings = { freezeDates: Set<string>; timeZone: string };
+
+/**
+ * The freezes and calendar timezone a user's streak is counted with: the saved
+ * timezone preference, else the browser's, else UTC. Null when the browser
+ * timezone is invalid.
+ */
+export async function loadStreakSettings(
+  appUserId: string | null,
+  browserTimeZone: string | null
+): Promise<StreakSettings | null> {
+  const freezeDates = new Set<string>();
+  let savedTimeZone: string | null = null;
+  if (appUserId) {
+    const since = new Date();
+    since.setDate(since.getDate() - STREAK_LOOKBACK_DAYS);
+    const { data: freezes } = await supabaseAdmin
+      .from("streak_freezes")
+      .select("freeze_date")
+      .eq("user_id", appUserId)
+      .gte("freeze_date", since.toISOString().slice(0, 10));
+    if (Array.isArray(freezes))
+      for (const row of freezes) freezeDates.add(row.freeze_date);
+
+    const { data: user } = await supabaseAdmin
+      .from("users")
+      .select("timezone")
+      .eq("id", appUserId)
+      .single();
+    savedTimeZone = user?.timezone ?? null;
+  }
+  try {
+    return {
+      freezeDates,
+      timeZone: resolveStreakTimeZone(savedTimeZone, browserTimeZone),
+    };
+  } catch {
+    return null;
+  }
 }
 
 export type StreakCoverage = "exact" | "lower-bound" | "unknown";
