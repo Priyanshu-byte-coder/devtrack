@@ -105,7 +105,8 @@ export function computePersonalityDimensions(
     const morningCommitPct = pct(timeBlocks.morning, totalTimedCommits);
 
     let workingStyle: WorkingStyle = "9-to-5 Developer";
-    if (nightCommitPct >= 35) {
+    // When both shares pass the threshold, the larger one decides (a tie stays Night Owl).
+    if (nightCommitPct >= 35 && timeBlocks.night >= timeBlocks.morning) {
         workingStyle = "Night Owl";
     } else if (morningCommitPct >= 35) {
         workingStyle = "Early Bird";
@@ -163,18 +164,29 @@ export function buildFallbackReport(
     metrics: Pick<PersonalityInputMetrics, "topRepoName" | "longestStreak" | "prsMerged">
 ): PersonalityReport {
     const archetype = ARCHETYPE_BY_STYLE[dims.workingStyle][dims.commitPattern];
+    const { longestStreak, prsMerged } = metrics;
+
+    const streakClause =
+        longestStreak > 0
+            ? `, and your longest streak of ${longestStreak} ${longestStreak === 1 ? "day" : "days"} shows real follow-through on ${metrics.topRepoName}`
+            : "";
+
+    const funFact =
+        prsMerged > 0
+            ? `${prsMerged} merged ${prsMerged === 1 ? "PR" : "PRs"} and counting — your commit history tells a clearer story than your resume.`
+            : "Your first merged PR is still ahead of you — your commit history already tells a clearer story than your resume.";
 
     return {
         ...dims,
         archetype,
         tagline: `${dims.workingStyle} energy meets ${dims.commitPattern.toLowerCase()} habits.`,
-        description: `You do most of your best work as a ${dims.workingStyle.toLowerCase()}, with a ${dims.commitPattern.toLowerCase()} commit rhythm. Your collaboration style leans toward "${dims.collaborationStyle}", and your longest streak of ${metrics.longestStreak} days shows real follow-through on ${metrics.topRepoName}.`,
+        description: `You do most of your best work as a ${dims.workingStyle.toLowerCase()}, with a ${dims.commitPattern.toLowerCase()} commit rhythm. Your collaboration style leans toward "${dims.collaborationStyle}"${streakClause}.`,
         strengths: [
             dims.commitPattern === "Sprinter" ? "Fast under pressure" : "Reliable, steady output",
             dims.collaborationStyle === "Solo Coder" ? "Deep focus work" : "Strong collaborator",
             dims.perfectionismScore >= 50 ? "Careful, thorough reviewer" : "Ships quickly",
         ],
-        funFact: `${metrics.prsMerged} merged PRs and counting — your commit history tells a clearer story than your resume.`,
+        funFact,
         source: "fallback",
     };
 }

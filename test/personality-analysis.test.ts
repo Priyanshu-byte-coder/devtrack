@@ -58,6 +58,22 @@ describe("computePersonalityDimensions", () => {
     expect(dims.morningCommitPct).toBe(63);
   });
 
+  it("classifies as Early Bird when morning and night are both >= 35% but morning is larger", () => {
+    const metrics = makeMetrics({
+      timeBlocks: { morning: 45, afternoon: 10, evening: 10, night: 35 },
+    });
+    const dims = computePersonalityDimensions(metrics);
+    expect(dims.workingStyle).toBe("Early Bird");
+  });
+
+  it("classifies as Night Owl when morning and night are both >= 35% but night is larger", () => {
+    const metrics = makeMetrics({
+      timeBlocks: { morning: 35, afternoon: 10, evening: 10, night: 45 },
+    });
+    const dims = computePersonalityDimensions(metrics);
+    expect(dims.workingStyle).toBe("Night Owl");
+  });
+
   it('defaults to 9-to-5 Developer when no time block dominates', () => {
     const metrics = makeMetrics({
       timeBlocks: { morning: 10, afternoon: 20, evening: 20, night: 10 },
@@ -227,5 +243,33 @@ describe("buildFallbackReport", () => {
     const dims = computePersonalityDimensions(makeMetrics({ prsMerged: 12 }));
     const report = buildFallbackReport(dims, { topRepoName: "my-repo", longestStreak: 5, prsMerged: 12 });
     expect(report.funFact).toContain("12");
+  });
+
+  it("uses the singular 'day' for a 1-day longest streak", () => {
+    const dims = computePersonalityDimensions(makeMetrics());
+    const report = buildFallbackReport(dims, { topRepoName: "my-repo", longestStreak: 1, prsMerged: 3 });
+    expect(report.description).toContain("longest streak of 1 day shows");
+    expect(report.description).not.toContain("1 days");
+  });
+
+  it("leaves out the streak clause when the longest streak is 0", () => {
+    const dims = computePersonalityDimensions(makeMetrics());
+    const report = buildFallbackReport(dims, { topRepoName: "my-repo", longestStreak: 0, prsMerged: 3 });
+    expect(report.description).not.toContain("0 days");
+    expect(report.description).not.toContain("follow-through");
+    expect(report.description.endsWith(".")).toBe(true);
+  });
+
+  it("uses the singular 'merged PR' when one PR is merged", () => {
+    const dims = computePersonalityDimensions(makeMetrics({ prsMerged: 1 }));
+    const report = buildFallbackReport(dims, { topRepoName: "my-repo", longestStreak: 5, prsMerged: 1 });
+    expect(report.funFact).toContain("1 merged PR and counting");
+  });
+
+  it("does not count up from zero merged PRs", () => {
+    const dims = computePersonalityDimensions(makeMetrics({ prsMerged: 0 }));
+    const report = buildFallbackReport(dims, { topRepoName: "my-repo", longestStreak: 5, prsMerged: 0 });
+    expect(report.funFact).not.toContain("0 merged PRs");
+    expect(report.funFact).not.toContain("and counting");
   });
 });
