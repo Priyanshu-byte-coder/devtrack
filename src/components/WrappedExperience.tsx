@@ -306,10 +306,16 @@ export default function WrappedExperience() {
       {
         id: "bestMonth",
         eyebrow: t("slides.bestMonth.eyebrow"),
-        title: formatMonthName(stats.mostProductiveMonth.name, stats.year),
-        body: t("slides.bestMonth.body", {
-          commits: formatNumber(stats.mostProductiveMonth.commits),
-        }),
+        title:
+          stats.mostProductiveMonth.commits > 0
+            ? formatMonthName(stats.mostProductiveMonth.name, stats.year)
+            : t("slides.bestMonth.emptyTitle"),
+        body:
+          stats.mostProductiveMonth.commits > 0
+            ? t("slides.bestMonth.body", {
+                commits: formatNumber(stats.mostProductiveMonth.commits),
+              })
+            : t("slides.bestMonth.emptyBody"),
         metric: t("slides.bestMonth.metric"),
         icon: "star",
       },
