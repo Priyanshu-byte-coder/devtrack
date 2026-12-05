@@ -14,11 +14,12 @@ vi.mock("@/lib/github-request", async () => {
   return { githubRequest: commitTimelineShim };
 });
 
-// The commit timeline is memoized per process; each test starts from its own mocks.
+// Route fixtures swap out the GitHub transport between tests.
 beforeEach(async () => {
-  const search = await import("@/lib/github-search").catch(() => null);
-  if (search && typeof search.resetCommitTimelines === "function")
-    search.resetCommitTimelines();
+  const cache = await vi.importActual<typeof import("@/lib/metrics-cache")>(
+    "@/lib/metrics-cache"
+  );
+  cache.resetLocalTimelineCache();
 });
 
 vi.mock("@/lib/safe-webhook-fetch", async (importOriginal) => ({
