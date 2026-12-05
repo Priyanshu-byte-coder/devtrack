@@ -884,6 +884,7 @@
     },
     "ready": {
       "regenerate": "रिपोर्ट फिर से जनरेट करें",
+      "templateNotice": "यह रिपोर्ट AI ने नहीं, बल्कि एक टेम्पलेट से बनाई गई है।",
       "successToast": "आपकी कोड पर्सनालिटी रिपोर्ट तैयार है!"
     },
     "errors": {
@@ -1212,6 +1213,8 @@
       "commitsCount": "{count} कमिट"
     },
     "weeklySummary": {
+      "partialData": "आंशिक डेटा: {reason}",
+      "partialDataDefaultReason": "कुछ गतिविधि एकत्र नहीं की जा सकी।",
       "title": "इस सप्ताह",
       "summarise": "संक्षेप करें",
       "generateAria": "AI सारांश जनरेट करें",

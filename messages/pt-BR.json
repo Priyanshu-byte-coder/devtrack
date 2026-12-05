@@ -884,6 +884,7 @@
     },
     "ready": {
       "regenerate": "Gerar relatório novamente",
+      "templateNotice": "Este relatório foi gerado a partir de um modelo, não por IA.",
       "successToast": "Seu relatório de personalidade de código está pronto!"
     },
     "errors": {
@@ -1212,6 +1213,8 @@
       "commitsCount": "{count} commits"
     },
     "weeklySummary": {
+      "partialData": "Dados parciais: {reason}",
+      "partialDataDefaultReason": "Não foi possível coletar parte da atividade.",
       "title": "Esta semana",
       "summarise": "Resumir",
       "generateAria": "Gerar resumo com IA",

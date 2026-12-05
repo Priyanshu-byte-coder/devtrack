@@ -258,6 +258,116 @@ describe("GET /api/user/data-export", () => {
     expect(row.user_id).toBe("user-1");
     expect(row.action).toBe("export");
   });
+
+  // ── CSV format ──────────────────────────────────────────────────────────
+
+  function withGoals(goals: Record<string, unknown>[]) {
+    setupSupabase(null);
+    const original = mocks.supabaseFrom.getMockImplementation()!;
+    mocks.supabaseFrom.mockImplementation((table: string) =>
+      table === "goals"
+        ? buildChain({ data: goals, error: null }).chain
+        : original(table)
+    );
+  }
+
+  async function getCsv(): Promise<Response> {
+    const { GET } = await import("@/app/api/user/data-export/route");
+    return GET(
+      new NextRequest("http://localhost/api/user/data-export?format=csv")
+    );
+  }
+
+  /** Minimal RFC 4180 parser: the way a spreadsheet reads the file. */
+  function parseCsv(text: string): string[][] {
+    const rows: string[][] = [];
+    let row: string[] = [];
+    let field = "";
+    let quoted = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (quoted) {
+        if (c === '"' && text[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else if (c === '"') {
+          quoted = false;
+        } else {
+          field += c;
+        }
+      } else if (c === '"') {
+        quoted = true;
+      } else if (c === ",") {
+        row.push(field);
+        field = "";
+      } else if (c === "\n") {
+        row.push(field);
+        rows.push(row);
+        row = [];
+        field = "";
+      } else {
+        field += c;
+      }
+    }
+    row.push(field);
+    rows.push(row);
+    return rows;
+  }
+
+  it("returns a CSV attachment with the goals header row", async () => {
+    withGoals([]);
+    const res = await getCsv();
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type")).toBe("text/csv");
+    expect(res.headers.get("Content-Disposition")).toContain(
+      'filename="devtrack-export-alice.csv"'
+    );
+    expect(await res.text()).toBe(
+      "id,title,target,current,unit,recurrence,deadline,created_at"
+    );
+  });
+
+  it("escapes goal titles with RFC 4180 quoting so spreadsheets read them intact", async () => {
+    withGoals([
+      {
+        id: "g-1",
+        title: 'Finish "Part 2", then rest',
+        target: 10,
+        current: 3,
+        unit: "commits",
+        recurrence: null,
+        deadline: null,
+        created_at: "2026-01-01T00:00:00Z",
+      },
+      {
+        id: "g-2",
+        title: "Line one\nline two C:\\repo",
+        target: 5,
+        current: 5,
+        unit: "prs",
+        recurrence: "weekly",
+        deadline: "2026-02-01",
+        created_at: "2026-01-02T00:00:00Z",
+      },
+    ]);
+
+    const rows = parseCsv(await (await getCsv()).text());
+
+    expect(rows).toHaveLength(3);
+    for (const row of rows) expect(row).toHaveLength(8);
+    expect(rows[1]).toEqual([
+      "g-1",
+      'Finish "Part 2", then rest',
+      "10",
+      "3",
+      "commits",
+      "",
+      "",
+      "2026-01-01T00:00:00Z",
+    ]);
+    expect(rows[2][1]).toBe("Line one\nline two C:\\repo");
+    expect(rows[2][5]).toBe("weekly");
+  });
 });
 
 it("fails explicitly when an export dataset cannot be read", async () => {
