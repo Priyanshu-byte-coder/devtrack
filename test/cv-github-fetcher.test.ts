@@ -20,7 +20,11 @@ function createMockRepo(index: number) {
     forkCount: 2 + index,
     isFork: false,
     languages: {
-      nodes: [{ name: "TypeScript" }, { name: "JavaScript" }],
+      totalSize: 1000,
+      edges: [
+        { size: 900, node: { name: "TypeScript" } },
+        { size: 100, node: { name: "JavaScript" } },
+      ],
     },
     repositoryTopics: {
       nodes: [{ topic: { name: "react" } }, { topic: { name: "nextjs" } }],
@@ -108,6 +112,7 @@ describe("cv-github-fetcher", () => {
     expect(repo1.forkCount).toBe(3);
     expect(repo1.isForked).toBe(false);
     expect(repo1.languages).toEqual(["TypeScript", "JavaScript"]);
+    expect(repo1.languageShares).toEqual({ TypeScript: 0.9, JavaScript: 0.1 });
     expect(repo1.topics).toEqual(["react", "nextjs"]);
 
     expect(repo1.pullRequests).toHaveLength(1);
