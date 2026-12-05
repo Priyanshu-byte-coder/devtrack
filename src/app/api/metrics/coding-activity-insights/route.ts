@@ -170,6 +170,12 @@ export async function GET(req: NextRequest) {
         .map((result) => result.value);
 
       if (fulfilled.length === 0) {
+        for (const result of results) {
+          if (result.status === "rejected") {
+            const githubLimit = githubRateLimitResponse(result.reason);
+            if (githubLimit) return githubLimit;
+          }
+        }
         return Response.json({ error: "GitHub API error" }, { status: 502 });
       }
 

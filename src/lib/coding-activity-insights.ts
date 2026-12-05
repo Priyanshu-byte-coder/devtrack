@@ -73,20 +73,37 @@ export function getHourInTimeZone(date: Date, timeZone: string): number {
     return 0;
   }
 
-  return Number(
-    new Intl.DateTimeFormat("en-US", {
-      hour: "numeric",
-      hour12: false,
-      timeZone,
-    }).format(date)
-  );
+  const formatHour = (tz: string) => {
+    const raw = Number(
+      new Intl.DateTimeFormat("en-US", {
+        hour: "numeric",
+        hourCycle: "h23",
+        timeZone: tz,
+      }).format(date)
+    );
+    return Number.isFinite(raw) ? ((raw % 24) + 24) % 24 : 0;
+  };
+
+  try {
+    return formatHour(timeZone);
+  } catch {
+    return formatHour("UTC");
+  }
 }
 
 function getDayNameInTimeZone(date: Date, timeZone: string): string {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    weekday: "long",
-  }).formatToParts(date);
+  const formatDay = (tz: string) =>
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: tz,
+      weekday: "long",
+    }).formatToParts(date);
+
+  let parts: Intl.DateTimeFormatPart[];
+  try {
+    parts = formatDay(timeZone);
+  } catch {
+    parts = formatDay("UTC");
+  }
 
   const dayPart =
     parts.find((part) => part.type === "weekday")?.value ?? "Sunday";
