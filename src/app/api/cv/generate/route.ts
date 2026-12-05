@@ -6,6 +6,10 @@ import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { checkCvRateLimit } from "@/lib/cv/cv-rate-limit";
+import {
+  formatClassificationError,
+  validateClassification,
+} from "@/lib/cv/cv-analysis-validation";
 import type {
   ContributionClassification,
   CVGenerateRequest,
@@ -18,17 +22,6 @@ export const dynamic = "force-dynamic";
 
 /** Fresh generations allowed per user per hour (shared limiter, see checkCvRateLimit). */
 const MAX_REQUESTS = process.env.NODE_ENV === "development" ? 100 : 5;
-
-function isClassification(value: unknown): value is ContributionClassification {
-  const v = value as ContributionClassification | null | undefined;
-  return (
-    !!v &&
-    Array.isArray(v.repositoryAnalyses) &&
-    Array.isArray(v.domains) &&
-    !!v.techStack &&
-    !!v.contributionScores
-  );
-}
 
 /** Contact header for the resume; never fails the generation. */
 async function fetchResumeProfile(
@@ -121,12 +114,25 @@ export async function POST(request: Request) {
       .limit(1)
       .maybeSingle();
 
-    // If the analysis could not be cached (the cache write is non-fatal),
-    // fall back to the copy the client already holds.
-    const analysis =
+    let analysis =
       (analysisRow?.analysis_data as unknown as
-        ContributionClassification | undefined) ??
-      (isClassification(body.analysis) ? body.analysis : null);
+        ContributionClassification | null | undefined) ?? null;
+
+    // If the analysis could not be cached (the cache write is non-fatal), fall
+    // back to the copy the client already holds. That copy is untrusted and the
+    // generator reads it at every depth, so validate it here — before the rate
+    // limiter, so a malformed payload never costs a generation (#4351). A
+    // cached analysis is used as-is: the client copy is then never read.
+    if (!analysis && body.analysis !== undefined && body.analysis !== null) {
+      const validation = validateClassification(body.analysis);
+      if (!validation.ok) {
+        return NextResponse.json(
+          { error: formatClassificationError(validation) },
+          { status: 400 }
+        );
+      }
+      analysis = validation.value;
+    }
 
     if (!analysis) {
       return NextResponse.json(
