@@ -129,3 +129,26 @@ The seven targeted Vitest files passed all 82 tests. The additional CI analytics
 The change spans the cache protocol, its webhook and GitHub integrations, tests, and this report. The primary check on warm reads and retained obsolete generations are explicit latency and memory costs. The fixture fix changes only test behavior. The tracked diff contains no environment files, dependency trees, or private key files, and a scan of added lines found no common private-key, GitHub-token, or credential-bearing URL patterns. Live REST verification used a fixture token and the temporary Redis container was stopped after the run.
 
 Full TypeScript checking and ESLint both exited 0 on Node 22.22.3. The final full Vitest run exited 1 with 3,455 passing and four failing tests across 292 files. All four failures, two in Jira credentials and two in repository analytics validation, also reproduced on the pre-cache baseline `636363b` using the same dependency installation. The cache change is ready for review. A green full-suite requirement remains blocked by those baseline failures, and this verification makes no hosted Upstash compatibility claim.
+
+## Reproduce the local Redis and SDK checks
+
+Use Node 22, the pinned pnpm version, Python 3, and Docker. From the repository root:
+
+~~~sh
+pnpm install --frozen-lockfile --ignore-scripts
+docker pull redis:7.4.12-bookworm
+sh test/fixtures/redis-rest/run.sh
+
+pnpm exec vitest run test/ci-metrics.test.ts test/metrics-cache.test.ts \
+  test/github-commit-timeline.test.ts test/github-request.test.ts \
+  test/github-webhook.test.ts test/webhook-response-shape.test.ts \
+  test/weekly-summary-combined.test.ts
+pnpm exec vitest run
+pnpm exec tsc --noEmit --incremental false
+pnpm exec eslint src
+node test/distributed-cache.mjs --assert --slow --bench
+~~~
+
+The Redis command uses the cached image, starts disposable Redis and an HTTP adapter on random loopback ports, and cleans up on exit. It loads the Lua scripts directly from the source file and verifies the pinned SDK version before sending commands. Assertions cover publication and decoding, source fencing, successor ownership after real Redis lease expiration, and regeneration after metadata expiration. The adapter implements the small portion of the Redis REST protocol exercised by these checks. Hosted Upstash replication, routing, and failover still require separate verification.
+
+The modeled baseline comparison above folds together protocol behavior, simulated network delay, and worker scheduling. At concurrency 100 its cold batches reduced the number of upstream calls from four to one. Warm reads added one Redis operation per request and p95 increased from 3.60 ms to 8.96 ms in that comparison. These timings establish the measured trade-off in the model. The local Redis and SDK checks measure correctness.
