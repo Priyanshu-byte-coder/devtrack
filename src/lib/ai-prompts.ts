@@ -9,7 +9,9 @@ export interface WeeklyProductivityPromptParams {
   trendLabel: string;
 }
 
-export function weeklyProductivityPrompt(params: WeeklyProductivityPromptParams): string {
+export function weeklyProductivityPrompt(
+  params: WeeklyProductivityPromptParams
+): string {
   return `You are a senior engineering mentor reviewing a developer's GitHub activity from the past week.
 
 Here is their data:
@@ -45,11 +47,13 @@ export interface PersonalityReportPromptParams {
  * to return strict JSON so the API route can parse it directly into the
  * PersonalityReport shape without additional text wrangling.
  */
-export function personalityReportPrompt(params: PersonalityReportPromptParams): string {
+export function personalityReportPrompt(
+  params: PersonalityReportPromptParams
+): string {
   return `You are a witty developer-culture analyst generating a fun, shareable "Code Personality Report" for a software engineer based on their real GitHub activity.
 
 Their computed traits:
-- Working style: ${params.workingStyle} (${params.nightCommitPct}% of commits after 9pm, ${params.morningCommitPct}% before 9am)
+- Working style: ${params.workingStyle} (${params.nightCommitPct}% of commits between 10pm and 6am, ${params.morningCommitPct}% between 6am and noon, in their local time)
 - Commit pattern: ${params.commitPattern}
 - Collaboration style: ${params.collaborationStyle}
 - Perfectionism score: ${params.perfectionismScore}/100 (based on PR review thoroughness and commit frequency)

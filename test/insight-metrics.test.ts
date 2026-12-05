@@ -65,3 +65,18 @@ it("preserves upstream cooldown metadata", async () => {
     ).toBe("90");
   }
 });
+it("asks the day- and hour-bucketed handlers for the caller's time zone", async () => {
+  await loadInsightMetrics(request(), { timeZone: "Asia/Kolkata" });
+  const contributionsUrl = new URL(metrics.contributions.mock.calls[0][0].url);
+  const streakUrl = new URL(metrics.streak.mock.calls[0][0].url);
+  expect(contributionsUrl.searchParams.get("timezone")).toBe("Asia/Kolkata");
+  expect(contributionsUrl.searchParams.get("days")).toBe("90");
+  expect(streakUrl.searchParams.get("timezone")).toBe("Asia/Kolkata");
+});
+it("leaves the time zone off when none is given", async () => {
+  await loadInsightMetrics(request());
+  const contributionsUrl = new URL(metrics.contributions.mock.calls[0][0].url);
+  const streakUrl = new URL(metrics.streak.mock.calls[0][0].url);
+  expect(contributionsUrl.searchParams.has("timezone")).toBe(false);
+  expect(streakUrl.searchParams.has("timezone")).toBe(false);
+});

@@ -33,9 +33,14 @@ export default function PersonalityReport() {
     setError(null);
 
     try {
-      const res = await fetch(
-        `/api/personality${refresh ? "?refresh=true" : ""}`
-      );
+      // Commit hours are bucketed on the server, so it needs to know which
+      // clock to read them on.
+      const params = new URLSearchParams({
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      });
+      if (refresh) params.set("refresh", "true");
+
+      const res = await fetch(`/api/personality?${params}`);
 
       if (res.status === 429) {
         const retryAfter = res.headers.get("Retry-After");
@@ -50,9 +55,7 @@ export default function PersonalityReport() {
 
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        throw new Error(
-          body.error || t("errors.generateFailed")
-        );
+        throw new Error(body.error || t("errors.generateFailed"));
       }
 
       const json = await res.json();
@@ -110,9 +113,7 @@ export default function PersonalityReport() {
           <div className="py-12 flex flex-col items-center justify-center gap-4">
             <div className="h-10 w-10 animate-spin rounded-full border-4 border-violet-500 border-t-transparent" />
             <div className="text-center space-y-1">
-              <p className="text-sm font-bold">
-                {t("loading.title")}
-              </p>
+              <p className="text-sm font-bold">{t("loading.title")}</p>
               <p className="text-xs text-[var(--muted-foreground)]">
                 {t("loading.subtitle")}
               </p>
