@@ -178,7 +178,7 @@ describe("GET /api/quests", () => {
       "2 open PRs waiting for their review (2 in octo-org/api)"
     );
     expect(JSON.stringify(request)).not.toContain("gh-token");
-    expect(request.max_tokens).toBe(600);
+    expect(request.max_tokens).toBe(4000);
     expect(options.signal).toBeInstanceOf(AbortSignal);
   });
 

@@ -116,6 +116,14 @@ describe("validateQuestCopy", () => {
       "repo evil/repo",
     ],
     [
+      // Seen in the eval: Hindi copy transliterated the repo owner.
+      "a repo name rewritten in another script",
+      (r: Reply) => {
+        r.quests[0].why = "ऑक्टो-ऑर्ग/api में 3 PR इंतज़ार कर रहे हैं।";
+      },
+      "a / outside a repo name",
+    ],
+    [
       "a quest that isn't a candidate",
       (r: Reply) => {
         r.quests[2].id = "speedrun";

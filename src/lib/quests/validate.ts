@@ -45,6 +45,9 @@ function grounded(
     const repo = match.replace(/\.+$/, "").toLowerCase();
     if (!allowed.repos.has(repo)) return `repo ${repo} is not in the data`;
   }
+  // The prompt allows "/" only inside a repo name. One left over is a repo
+  // the pattern can't read, such as an owner rewritten in another script.
+  if (text.replace(REPO, "").includes("/")) return "a / outside a repo name";
   return null;
 }
 
