@@ -20,8 +20,8 @@ export function formatDate(date: Date | string | number): string {
 }
 
 /**
- * Returns a relative time string ("Today", "Yesterday", "5 days ago")
- * or the absolute formatted date if 30+ days ago.
+ * Returns a relative time string ("Today", "Yesterday", "5 days ago",
+ * "Tomorrow", "in 5 days") or the absolute formatted date if 30+ days out.
  * @throws {Error} If the date is invalid.
  */
 export function formatRelativeDate(date: Date | string | number): string {
@@ -30,12 +30,19 @@ export function formatRelativeDate(date: Date | string | number): string {
     throw new Error("Invalid date");
   }
   const now = new Date();
-  const diffTime = Math.abs(now.getTime() - d.getTime());
-  const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+  const diffMs = now.getTime() - d.getTime();
+  const diffDays = Math.floor(Math.abs(diffMs) / (1000 * 60 * 60 * 24));
 
   if (diffDays === 0) return "Today";
-  if (diffDays === 1) return "Yesterday";
-  if (diffDays < 30) return `${diffDays} days ago`;
+
+  if (diffMs > 0) {
+    if (diffDays === 1) return "Yesterday";
+    if (diffDays < 30) return `${diffDays} days ago`;
+    return formatDate(d);
+  }
+
+  if (diffDays === 1) return "Tomorrow";
+  if (diffDays < 30) return `in ${diffDays} days`;
 
   return formatDate(d);
 }
