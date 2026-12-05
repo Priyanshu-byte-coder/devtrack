@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { redirect } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 import ProfileThemeWrapper from "@/components/ProfileThemeWrapper";
 import ClaimProfileButton from "@/components/profile/ClaimProfileButton";
 import { buttonVariants } from "@/components/ui/button";
@@ -11,10 +12,13 @@ import { normalizeGitHubUsername } from "@/lib/validate-github-username";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Claim your profile",
-  robots: { index: false, follow: false },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("claim");
+  return {
+    title: t("pageTitle"),
+    robots: { index: false, follow: false },
+  };
+}
 
 /**
  * Where "Claim this profile" on a guest page leads. Signing in creates the
@@ -50,6 +54,7 @@ export default async function ClaimPage({
     redirect(`/u/${myLogin.toLowerCase()}`);
   }
 
+  const t = await getTranslations("claim");
   const someoneElse =
     wanted && myLogin && wanted.toLowerCase() !== myLogin.toLowerCase();
 
@@ -58,10 +63,12 @@ export default async function ClaimPage({
       <div className="flex justify-center px-4 py-16 text-[var(--foreground)]">
         <div className="w-full max-w-lg rounded-2xl border-2 border-[var(--accent)] bg-[var(--card)] p-6 sm:p-8">
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--accent)]">
-            Claim your profile
+            {t("eyebrow")}
           </p>
           <h1 className="mt-2 font-display text-2xl font-bold sm:text-3xl">
-            {myLogin ? `Publish @${myLogin}` : "Publish your profile"}
+            {myLogin
+              ? t("headingWithLogin", { login: myLogin })
+              : t("headingDefault")}
           </h1>
 
           {someoneElse && (
@@ -69,15 +76,12 @@ export default async function ClaimPage({
               role="status"
               className="mt-4 rounded-lg border border-[var(--border)] bg-[var(--control)] p-3 text-sm text-[var(--card-foreground)]"
             >
-              You&apos;re signed in as @{myLogin}, so you can&apos;t claim @
-              {wanted}. You can publish your own profile instead.
+              {t("someoneElseNotice", { myLogin, wanted })}
             </p>
           )}
 
           <p className="mt-4 text-sm leading-6 text-[var(--muted-foreground)]">
-            This makes your DevTrack profile public and puts you on the
-            leaderboard, with your tier, XP and README badges. You can make it
-            private again any time in Settings.
+            {t("explanation")}
           </p>
 
           <div className="mt-6 flex flex-wrap gap-2">
@@ -85,14 +89,14 @@ export default async function ClaimPage({
               <ClaimProfileButton login={myLogin} />
             ) : (
               <p className="text-sm text-[var(--muted-foreground)]">
-                We couldn&apos;t find your account. Try signing in again.
+                {t("accountNotFound")}
               </p>
             )}
             <Link
               href="/dashboard"
               className={buttonVariants({ variant: "outline" })}
             >
-              Not now
+              {t("notNow")}
             </Link>
           </div>
         </div>

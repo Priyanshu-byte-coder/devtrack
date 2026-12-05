@@ -1,4 +1,5 @@
 import { checkedExportQuery } from "@/lib/export-query";
+import { csvCell } from "@/lib/csv";
 import { getServerSession } from "@/lib/server-session";
 import { NextRequest, NextResponse } from "next/server";
 import { authOptions } from "@/lib/auth";
@@ -354,8 +355,11 @@ export async function GET(req: NextRequest) {
         "deadline",
         "created_at",
       ];
+      // csvCell applies RFC 4180 quoting ("" for embedded quotes). JSON.stringify
+      // must not be used here: its \" escapes are not valid CSV, so a goal
+      // title containing a quote or newline is corrupted in spreadsheets.
       const rows = goals.map((g: Record<string, unknown>) =>
-        headers.map((h) => JSON.stringify(g[h] ?? "")).join(",")
+        headers.map((h) => csvCell(g[h])).join(",")
       );
       const csv = [headers.join(","), ...rows].join("\n");
       return new NextResponse(csv, {
