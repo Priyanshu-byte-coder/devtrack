@@ -16,6 +16,7 @@ import {
   type PersonalityReport,
   type PersonalityInputMetrics,
 } from "@/lib/personality-analysis";
+import { parsePersonalityAiReport } from "@/lib/personality-ai-report";
 import {
   upstashRateLimitFixedWindow,
   getUpstashConfig,
@@ -74,35 +75,6 @@ interface RepoSummary {
 
 interface ReposApiResponse {
   repos?: RepoSummary[];
-}
-
-function parseGroqReport(raw: string): Partial<PersonalityReport> | null {
-  try {
-    // Groq is asked to return raw JSON, but strip code fences defensively
-    // in case the model wraps its answer anyway.
-    const cleaned = raw.replace(/```json|```/g, "").trim();
-    const parsed = JSON.parse(cleaned);
-
-    if (
-      typeof parsed.archetype !== "string" ||
-      typeof parsed.tagline !== "string" ||
-      typeof parsed.description !== "string" ||
-      !Array.isArray(parsed.strengths) ||
-      typeof parsed.funFact !== "string"
-    ) {
-      return null;
-    }
-
-    return {
-      archetype: parsed.archetype,
-      tagline: parsed.tagline,
-      description: parsed.description,
-      strengths: parsed.strengths.slice(0, 4).map((s: unknown) => String(s)),
-      funFact: parsed.funFact,
-    };
-  } catch {
-    return null;
-  }
 }
 
 export async function GET(request: Request) {
@@ -279,7 +251,7 @@ export async function GET(request: Request) {
           choices?: Array<{ message?: { content?: string } }>;
         };
         const content = groqData.choices?.[0]?.message?.content;
-        const parsed = content ? parseGroqReport(content) : null;
+        const parsed = content ? parsePersonalityAiReport(content) : null;
 
         if (parsed) {
           report = {
