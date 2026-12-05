@@ -101,6 +101,30 @@ const makeClassification = (
 /* ------------------------------------------------------------------ */
 
 describe("detectTechnologies", () => {
+  it("keeps data science libraries separate from programming languages", () => {
+    const repo = makeRepo({
+      languages: ["Python"],
+      topics: ["pandas", "numpy", "opencv"],
+    });
+    const stack = detectTechnologies([repo]);
+    expect(stack.languages.map((item) => item.name)).toEqual(["Python"]);
+    expect(stack.frameworks.map((item) => item.name).sort()).toEqual([
+      "NumPy",
+      "OpenCV",
+      "Pandas",
+    ]);
+
+    const topicOnlyStack = detectTechnologies([
+      makeRepo({ topics: ["pandas", "numpy", "opencv"] }),
+    ]);
+    expect(topicOnlyStack.languages).toEqual([]);
+    expect(topicOnlyStack.frameworks.map((item) => item.name).sort()).toEqual([
+      "NumPy",
+      "OpenCV",
+      "Pandas",
+    ]);
+  });
+
   it("returns empty buckets for no repositories", () => {
     const result = detectTechnologies([]);
     expect(result).toEqual(emptyTechStack);
@@ -526,6 +550,26 @@ describe("classifyContributions", () => {
 /* ------------------------------------------------------------------ */
 
 describe("filterByRole", () => {
+  it.each(["Frontend Developer", "Full Stack Developer"])(
+    "retains JavaScript-only repository evidence for %s",
+    (role) => {
+      const repo = makeRepo({ languages: ["JavaScript"] });
+      const classification = classifyContributions(
+        makeContributionData({ repositories: [repo] })
+      );
+      expect(
+        classification.repositoryAnalyses[0].relevanceByRole[role]
+      ).toBeGreaterThan(0);
+      const result = filterByRole(classification, role);
+      expect(result.repositoryAnalyses.map((item) => item.name)).toEqual([
+        repo.name,
+      ]);
+      expect(result.techStack.languages.map((item) => item.name)).toEqual([
+        "JavaScript",
+      ]);
+    }
+  );
+
   it("returns the classification unchanged for an unrecognized role", () => {
     const classification = makeClassification({
       techStack: {
