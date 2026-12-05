@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   },
   githubRequest: vi.fn(),
   throwIfGitHubRateLimited: vi.fn(),
+  dispatchToAllWebhooks: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("@/lib/supabase", () => ({
@@ -19,6 +20,9 @@ vi.mock("@/lib/github-request", () => ({
 vi.mock("@/lib/github-rate-limit", () => ({
   throwIfGitHubRateLimited: mocks.throwIfGitHubRateLimited,
 }));
+vi.mock("@/lib/webhooks", () => ({
+  dispatchToAllWebhooks: mocks.dispatchToAllWebhooks,
+}));
 
 import { GoalDatabaseError, syncGoalsForUser } from "@/lib/goals-sync";
 
@@ -29,6 +33,9 @@ type GoalRecord = {
   period_start: string | null;
   recurrence: "none" | "weekly" | "monthly" | string;
   created_at: string | null;
+  target?: number;
+  current?: number;
+  title?: string;
 };
 
 function createMockSupabaseChain({
@@ -47,7 +54,21 @@ function createMockSupabaseChain({
     .mockImplementation((_column: string, val: string) => {
       const current = updatePayloads[updatePayloads.length - 1];
       if (current) current.userId = val;
-      return Promise.resolve({ data: null, error: updateError });
+      return {
+        lt: vi.fn().mockReturnThis(),
+        select: vi.fn().mockResolvedValue({
+          data: updateError ? null : [{ id: current?.id }],
+          error: updateError,
+        }),
+        then: (
+          resolve: (value: unknown) => unknown,
+          reject: (reason: unknown) => unknown
+        ) =>
+          Promise.resolve({ data: null, error: updateError }).then(
+            resolve,
+            reject
+          ),
+      };
     });
 
   const updateEqId = vi
@@ -113,6 +134,7 @@ describe("syncGoalsForUser — src/lib/goals-sync.ts", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.dispatchToAllWebhooks.mockResolvedValue(undefined);
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-05-20T12:00:00.000Z")); // Wednesday
   });
@@ -273,28 +295,31 @@ describe("syncGoalsForUser — src/lib/goals-sync.ts", () => {
       );
     });
 
-    it("calculates monthly periodStart as 1st of current UTC month", async () => {
-      // 2026-05-20 -> 1st of May 2026
-      const goal: GoalRecord = {
-        id: "goal-monthly",
-        unit: "commits",
-        repo: null,
-        period_start: null,
-        recurrence: "monthly",
-        created_at: "2026-01-01T00:00:00.000Z",
-      };
+    it.each([null, "2026-05-01T00:00:00+00:00"])(
+      "syncs monthly goals from the first of the UTC month with stored boundary %s",
+      async (periodStart) => {
+        const goal: GoalRecord = {
+          id: "goal-monthly",
+          unit: "commits",
+          repo: null,
+          period_start: periodStart,
+          recurrence: "monthly",
+          created_at: "2026-01-01T00:00:00.000Z",
+        };
 
-      createMockSupabaseChain({ goals: [goal] });
-      mocks.githubRequest.mockResolvedValueOnce(mockGitHubSearchResponse(25));
+        const { updatePayloads } = createMockSupabaseChain({ goals: [goal] });
+        mocks.githubRequest.mockResolvedValueOnce(mockGitHubSearchResponse(25));
 
-      await syncGoalsForUser(userId, login, token);
+        const result = await syncGoalsForUser(userId, login, token);
 
-      const [url] = mocks.githubRequest.mock.calls[0];
-      const decoded = decodeURIComponent(url);
-      expect(decoded).toContain(
-        "author-date:2026-05-01T00:00:00.000Z..2026-05-20T12:00:00.000Z"
-      );
-    });
+        expect(result).toEqual({ updated: 1 });
+        expect(updatePayloads[0].payload.current).toBe(25);
+        const [url] = mocks.githubRequest.mock.calls[0];
+        expect(decodeURIComponent(url)).toContain(
+          "author-date:2026-05-01T00:00:00.000Z..2026-05-20T12:00:00.000Z"
+        );
+      }
+    );
 
     it("uses period_start if recurrence is neither weekly nor monthly", async () => {
       const goal: GoalRecord = {
@@ -347,7 +372,7 @@ describe("syncGoalsForUser — src/lib/goals-sync.ts", () => {
         id: "goal-stale-rollover",
         unit: "commits",
         repo: null,
-        period_start: "2026-05-11T00:00:00.000Z",
+        period_start: "2026-05-11T00:00:00+00:00",
         recurrence: "weekly",
         created_at: "2026-05-01T00:00:00.000Z",
       };
@@ -356,7 +381,7 @@ describe("syncGoalsForUser — src/lib/goals-sync.ts", () => {
         id: "goal-current-period",
         unit: "commits",
         repo: null,
-        period_start: "2026-05-18T00:00:00.000Z",
+        period_start: "2026-05-18T00:00:00+00:00",
         recurrence: "weekly",
         created_at: "2026-05-01T00:00:00.000Z",
       };
@@ -729,5 +754,44 @@ describe("syncGoalsForUser — src/lib/goals-sync.ts", () => {
       // The second goal update is not executed after the first fails
       expect(callCount).toBe(1);
     });
+  });
+
+  it("dispatches goal.completed once when a sync first reaches the target", async () => {
+    const goal: GoalRecord = {
+      id: "goal-completes-on-sync",
+      title: "Ship the release",
+      unit: "commits",
+      target: 10,
+      current: 9,
+      repo: null,
+      period_start: "2026-05-18T00:00:00.000Z",
+      recurrence: "weekly",
+      created_at: "2026-05-01T00:00:00.000Z",
+    };
+    createMockSupabaseChain({ goals: [goal] });
+    mocks.githubRequest.mockResolvedValueOnce(mockGitHubSearchResponse(10));
+
+    await syncGoalsForUser(userId, login, token);
+
+    expect(mocks.dispatchToAllWebhooks).toHaveBeenCalledTimes(1);
+    expect(mocks.dispatchToAllWebhooks).toHaveBeenCalledWith(
+      userId,
+      "goal.completed",
+      {
+        goalId: goal.id,
+        title: goal.title,
+        target: goal.target,
+        unit: goal.unit,
+        recurrence: goal.recurrence,
+        completedAt: "2026-05-20T12:00:00.000Z",
+      }
+    );
+
+    goal.current = 10;
+    createMockSupabaseChain({ goals: [goal] });
+    mocks.githubRequest.mockResolvedValueOnce(mockGitHubSearchResponse(10));
+    await syncGoalsForUser(userId, login, token);
+
+    expect(mocks.dispatchToAllWebhooks).toHaveBeenCalledTimes(1);
   });
 });

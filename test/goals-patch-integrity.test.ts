@@ -184,6 +184,27 @@ describe("PATCH /api/goals/[id] — progress integrity", () => {
     expect(body.error).toMatch(/cannot exceed target/);
   });
 
+  it("accepts current above the old target when the same request raises target", async () => {
+    const goal = buildGoal({ unit: "hours", target: 10, current: 5 });
+    const updated = { ...goal, target: 20, current: 15 };
+    const { updateChain } = setupSupabase(goal, updated);
+    const [req, ctx] = makeRequest({ target: 20, current: 15 });
+    const res = await PATCH(req, ctx);
+    expect(res.status).toBe(200);
+    expect(updateChain).toHaveBeenCalledWith({ target: 20, current: 15 });
+  });
+
+  it("rejects current above the new target when the same request lowers target", async () => {
+    const goal = buildGoal({ unit: "hours", target: 10, current: 2 });
+    const { updateChain } = setupSupabase(goal);
+    const [req, ctx] = makeRequest({ target: 5, current: 6 });
+    const res = await PATCH(req, ctx);
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error).toMatch(/cannot exceed target/);
+    expect(updateChain).not.toHaveBeenCalled();
+  });
+
   it("allows current === target for a manual goal (completion)", async () => {
     const goal = buildGoal({ unit: "hours", target: 10, current: 0 });
     const updated = { ...goal, current: 10 };

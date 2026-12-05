@@ -30,7 +30,7 @@ import type {
 /** Technologies mapped to each engineering domain. */
 const DOMAIN_TECH_MAP: Record<EngineeringDomain, string[]> = {
   Frontend: [
-    "React", "Vue", "Angular", "TypeScript", "CSS", "Tailwind",
+    "React", "Vue", "Angular", "JavaScript", "TypeScript", "CSS", "Tailwind",
     "Next.js", "Svelte", "HTML", "SCSS", "Sass", "Webpack", "Vite",
   ],
   Backend: [
@@ -106,6 +106,7 @@ const FRAMEWORK_NAMES = new Set([
   "FastAPI", "Django", "Spring", "NestJS", "Tailwind", "TensorFlow",
   "PyTorch", "scikit-learn", "Keras", "Flutter", "React Native",
   "ASP.NET", "Ionic", "Xamarin", "Helm", "Pulumi",
+  "Pandas", "NumPy", "OpenCV",
 ]);
 
 const TOOL_NAMES = new Set([
@@ -119,9 +120,33 @@ const TOOL_NAMES = new Set([
 /*  Helpers                                                            */
 /* ------------------------------------------------------------------ */
 
-/** Case-insensitive check whether `text` contains `keyword`. */
+const keywordRegexCache = new Map<string, RegExp>();
+
+/**
+ * Compile and cache a token-boundary regex for a technology or domain keyword.
+ * Prevents short tokens ("C", "R", "Go", "Java", "ui", "app") from matching
+ * as substrings inside unrelated words (e.g. "refactor", "JavaScript", "MongoDB")
+ * or inside compound language names ("C++", "C#", "Objective-C").
+ */
+function getKeywordRegex(keyword: string): RegExp {
+  const key = keyword.toLowerCase();
+  let cached = keywordRegexCache.get(key);
+  if (!cached) {
+    const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const boundaryChars = key.length === 1 ? "a-z0-9_+#-" : "a-z0-9_+#";
+    cached = new RegExp(
+      `(?<![${boundaryChars}])${escaped}(?![${boundaryChars}])`,
+      "i"
+    );
+    keywordRegexCache.set(key, cached);
+  }
+  return cached;
+}
+
+/** Case-insensitive, token-boundary check whether `text` contains `keyword`. */
 function containsKeyword(text: string, keyword: string): boolean {
-  return text.toLowerCase().includes(keyword.toLowerCase());
+  if (!keyword) return false;
+  return getKeywordRegex(keyword).test(text);
 }
 
 /** Deduplicate tech items by name, summing occurrences and keeping the
@@ -153,6 +178,35 @@ function categorizeTech(name: string): "languages" | "frameworks" | "tools" {
   if (TOOL_NAMES.has(name)) return "tools";
   return "languages";
 }
+
+/**
+ * Normalise a technology name or GitHub topic for comparison.
+ *
+ * GitHub topics are lowercase and punctuation-free (`nextjs`, `nodejs`,
+ * `github-actions`), while linguist and this module use canonical names
+ * (`Next.js`, `Node.js`, `GitHub Actions`). Stripping separators makes both
+ * sides comparable without matching partial words ("nextjs-tutorial" stays
+ * "nextjstutorial", not "nextjs").
+ */
+function normalizeTechName(value: string): string {
+  return value.toLowerCase().replace(/[.\-_\s]/g, "");
+}
+
+/**
+ * Topic spellings that do not normalise to the canonical technology name.
+ * Keys are already normalised with `normalizeTechName`. A Map is used so a
+ * repository topic named `constructor` cannot hit `Object.prototype`.
+ */
+const TOPIC_TECH_ALIASES = new Map<string, string>([
+  ["reactjs", "React"],
+  ["vuejs", "Vue"],
+  ["angularjs", "Angular"],
+  ["tailwindcss", "Tailwind"],
+  ["node", "Node.js"],
+  ["cpp", "C++"],
+  ["cplusplus", "C++"],
+  ["csharp", "C#"],
+]);
 
 /** Concatenate all searchable text for a repository (description, PR
  *  titles, PR bodies, commit messages, topics). */
@@ -194,6 +248,16 @@ export function detectTechnologies(repos: RepositoryData[]): TechStack {
   const allTechNames: string[] = Object.values(DOMAIN_TECH_MAP).flat();
   const uniqueTechNames = [...new Set(allTechNames)];
 
+  // Topics are compared with both sides normalised, since GitHub stores them
+  // as lowercase, punctuation-free slugs (`nextjs`, `nodejs`).
+  const techByNormalizedName = new Map<string, string>();
+  for (const tech of uniqueTechNames) {
+    const key = normalizeTechName(tech);
+    if (!techByNormalizedName.has(key)) {
+      techByNormalizedName.set(key, tech);
+    }
+  }
+
   for (const repo of repos) {
     // Signal 1: Languages from GitHub linguist
     for (const lang of repo.languages) {
@@ -207,9 +271,9 @@ export function detectTechnologies(repos: RepositoryData[]): TechStack {
 
     // Signal 2: Topics
     for (const topic of repo.topics) {
-      const matchedTech = uniqueTechNames.find(
-        (t) => t.toLowerCase() === topic.toLowerCase()
-      );
+      const topicKey = normalizeTechName(topic);
+      const matchedTech =
+        TOPIC_TECH_ALIASES.get(topicKey) ?? techByNormalizedName.get(topicKey);
       if (matchedTech) {
         rawItems.push({
           name: matchedTech,

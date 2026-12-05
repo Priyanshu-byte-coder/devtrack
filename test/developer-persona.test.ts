@@ -123,7 +123,9 @@ describe("Developer Persona Utilities", () => {
 
       const result = buildDeveloperPersonaResponse(signals);
       expect(result.persona.key).toBe("night_owl");
-      expect(result.insights.some(i => i.title === "Late-Night Focus")).toBe(true);
+      expect(result.insights.some((i) => i.title === "Late-Night Focus")).toBe(
+        true
+      );
     });
 
     it("should categorize as early_bird when morning commits are highly dominant", () => {
@@ -141,7 +143,9 @@ describe("Developer Persona Utilities", () => {
 
       const result = buildDeveloperPersonaResponse(signals);
       expect(result.persona.key).toBe("early_bird");
-      expect(result.insights.some(i => i.title === "Early Session")).toBe(true);
+      expect(result.insights.some((i) => i.title === "Early Session")).toBe(
+        true
+      );
     });
 
     it("should categorize as refactorer when deletions outnumber additions", () => {
@@ -154,7 +158,9 @@ describe("Developer Persona Utilities", () => {
 
       const result = buildDeveloperPersonaResponse(signals);
       expect(result.persona.key).toBe("refactorer");
-      expect(result.insights.some(i => i.title === "Refactoring Powerhouse")).toBe(true);
+      expect(
+        result.insights.some((i) => i.title === "Refactoring Powerhouse")
+      ).toBe(true);
     });
 
     it("should categorize as marathoner for long active streaks", () => {
@@ -184,7 +190,7 @@ describe("Developer Persona Utilities", () => {
 
       const result = buildDeveloperPersonaResponse(signals);
       expect(result.persona.key).toBe("speed_runner");
-      expect(result.insights.some(i => i.title === "PR Champion")).toBe(true);
+      expect(result.insights.some((i) => i.title === "PR Champion")).toBe(true);
     });
 
     it("should compute momentum builder insights correctly", () => {
@@ -204,7 +210,9 @@ describe("Developer Persona Utilities", () => {
       };
 
       const result = buildDeveloperPersonaResponse(signals);
-      expect(result.insights.some(i => i.title === "Momentum Builder")).toBe(true);
+      expect(result.insights.some((i) => i.title === "Momentum Builder")).toBe(
+        true
+      );
     });
   });
 
@@ -231,8 +239,12 @@ describe("Developer Persona Utilities", () => {
 
     it("calculates consecutive days correctly", () => {
       const today = new Date();
-      const day1 = new Date(today.getTime() - 2 * 86400000).toISOString().slice(0, 10);
-      const day2 = new Date(today.getTime() - 86400000).toISOString().slice(0, 10);
+      const day1 = new Date(today.getTime() - 2 * 86400000)
+        .toISOString()
+        .slice(0, 10);
+      const day2 = new Date(today.getTime() - 86400000)
+        .toISOString()
+        .slice(0, 10);
       const day3 = today.toISOString().slice(0, 10);
 
       const result = calculateStreaks({
@@ -246,8 +258,12 @@ describe("Developer Persona Utilities", () => {
 
     it("handles gaps in commit history", () => {
       const today = new Date();
-      const day1 = new Date(today.getTime() - 4 * 86400000).toISOString().slice(0, 10);
-      const day2 = new Date(today.getTime() - 3 * 86400000).toISOString().slice(0, 10);
+      const day1 = new Date(today.getTime() - 4 * 86400000)
+        .toISOString()
+        .slice(0, 10);
+      const day2 = new Date(today.getTime() - 3 * 86400000)
+        .toISOString()
+        .slice(0, 10);
       const day3 = today.toISOString().slice(0, 10); // gap of 2 days before today
 
       const result = calculateStreaks({
@@ -281,6 +297,20 @@ describe("Developer Persona Utilities", () => {
     it("formats days for values 24 or more", () => {
       expect(formatDurationHours(24)).toBe("1d");
       expect(formatDurationHours(48)).toBe("2d");
+    });
+
+    it("moves up a unit when rounding reaches the boundary", () => {
+      // 59.94 minutes rounds to 60, which is an hour, not "60m".
+      expect(formatDurationHours(0.999)).toBe("1h");
+      expect(formatDurationHours(59.5 / 60)).toBe("1h");
+      // 23.97 hours rounds to 24, which is a day, not "24h".
+      expect(formatDurationHours(23.97)).toBe("1d");
+      expect(formatDurationHours(23.95)).toBe("1d");
+    });
+
+    it("stays in the smaller unit just below the rounding boundary", () => {
+      expect(formatDurationHours(59.4 / 60)).toBe("59m");
+      expect(formatDurationHours(23.94)).toBe("23.9h");
     });
   });
 
@@ -326,7 +356,11 @@ describe("Developer Persona Utilities", () => {
         deletions: 0,
       };
       const summary = calculateStreaks({});
-      const result = buildSmartInsightCandidates(signals, summary, "balanced_builder");
+      const result = buildSmartInsightCandidates(
+        signals,
+        summary,
+        "balanced_builder"
+      );
       expect(result).toEqual([]);
     });
 
@@ -342,7 +376,11 @@ describe("Developer Persona Utilities", () => {
         deletions: 0,
       };
       const summary = calculateStreaks(signals.commitCountsByDate);
-      const result = buildSmartInsightCandidates(signals, summary, "balanced_builder");
+      const result = buildSmartInsightCandidates(
+        signals,
+        summary,
+        "balanced_builder"
+      );
       expect(result.length).toBeGreaterThan(0);
       expect(result[0].title).toBe("Steady Cadence");
     });
