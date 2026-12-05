@@ -985,6 +985,8 @@ export type Database = {
           preferred_locale: string | null;
           public_widgets: Json;
           last_weekly_webhook_at: string | null;
+          ai_summary_lease_token: string | null;
+          ai_summary_lease_until: string | null;
         };
         Insert: {
           id?: string;
@@ -1016,6 +1018,8 @@ export type Database = {
           preferred_locale?: string | null;
           public_widgets?: Json;
           last_weekly_webhook_at?: string | null;
+          ai_summary_lease_token?: string | null;
+          ai_summary_lease_until?: string | null;
         };
         Update: {
           id?: string;
@@ -1047,6 +1051,8 @@ export type Database = {
           preferred_locale?: string | null;
           public_widgets?: Json;
           last_weekly_webhook_at?: string | null;
+          ai_summary_lease_token?: string | null;
+          ai_summary_lease_until?: string | null;
         };
         Relationships: [];
       };
@@ -1197,6 +1203,9 @@ export type Database = {
       claim_cron_job: { Args: { p_name: string; p_token: string }; Returns: Json };
       batch_upsert_sessions: { Args: { sessions: Json }; Returns: undefined };
       respond_to_room_invitation: { Args: { p_invitation_id: string; p_github_id: string; p_accept: boolean }; Returns: Json };
+      claim_weekly_ai_summary: { Args: { p_user_id: string; p_token: string; p_lease_seconds?: number }; Returns: Json };
+      complete_weekly_ai_summary: { Args: { p_user_id: string; p_token: string }; Returns: Json };
+      release_weekly_ai_summary: { Args: { p_user_id: string; p_token: string }; Returns: boolean };
     };
     Enums: Record<never, never>;
     CompositeTypes: Record<never, never>;
