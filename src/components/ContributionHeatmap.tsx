@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useHeatmapTheme } from "@/hooks/useHeatmapTheme";
+import { useMinutesAgo } from "@/hooks/useMinutesAgo";
 import DailyBreakdownSheet from "@/components/DailyBreakdownSheet";
 import { getContributionInsights } from "@/lib/contribution-insights";
 import {
@@ -156,7 +157,7 @@ export default function ContributionHeatmap({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
-  const [minutesAgo, setMinutesAgo] = useState(0);
+  const updatedLabel = useMinutesAgo(lastUpdated);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const handleCloseSheet = useCallback(() => setSelectedDate(null), []);
 
@@ -299,6 +300,7 @@ export default function ContributionHeatmap({
     const params = new URLSearchParams();
     params.set("from", currentFrom);
     params.set("to", currentTo);
+    params.set("timezone", Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
     if (selectedAccount) {
       params.set("accountId", selectedAccount);
     }
@@ -327,7 +329,6 @@ export default function ContributionHeatmap({
         setCommits(contribResult.commits ?? []);
         setReposData(reposResult.repos ?? []);
         setLastUpdated(new Date());
-        setMinutesAgo(0);
       })
       .catch((err) => {
         if (!active) return;
@@ -343,14 +344,6 @@ export default function ContributionHeatmap({
       active = false;
     };
   }, [currentFrom, currentTo, selectedDays, selectedAccount, t]);
-
-  useEffect(() => {
-    if (!lastUpdated) return;
-    const interval = setInterval(() => {
-      setMinutesAgo(Math.floor((Date.now() - lastUpdated.getTime()) / 60000));
-    }, 60000);
-    return () => clearInterval(interval);
-  }, [lastUpdated]);
 
   const { themeConfig, theme, setTheme } = useHeatmapTheme();
 
@@ -911,13 +904,7 @@ export default function ContributionHeatmap({
                 days: displayDays,
               })}
             </p>
-            {lastUpdated && (
-              <p>
-                {minutesAgo === 0
-                  ? t("updatedJustNow")
-                  : t("updatedMinAgo", { minutes: minutesAgo })}
-              </p>
-            )}
+            {updatedLabel && <p>{updatedLabel}</p>}
           </div>
 
           {/* Contribution Insights section */}

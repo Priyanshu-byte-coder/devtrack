@@ -1,22 +1,47 @@
 import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { GUIDES } from "@/content/guides";
+import {
+  JsonLd,
+  breadcrumbJsonLd,
+  collectionPageJsonLd,
+} from "@/lib/seo/json-ld";
+import { pageOpenGraph } from "@/lib/seo/metadata";
+
+const DESCRIPTION =
+  "Short, practical guides: add GitHub stats to your README, keep a GitHub streak, compare two GitHub profiles, and how the DevTrack score works.";
 
 export const metadata: Metadata = {
   title: "GitHub stats guides",
-  description:
-    "Short, practical guides: add GitHub stats to your README, keep a GitHub streak, compare two GitHub profiles, and how the DevTrack score works.",
+  description: DESCRIPTION,
   alternates: { canonical: "/guides" },
-  openGraph: {
+  openGraph: pageOpenGraph({
     title: "DevTrack guides",
     description: "GitHub stats, streaks and profiles, explained.",
     url: "/guides",
-  },
+  }),
 };
 
 export default function GuidesIndex() {
   return (
     <div className="pb-10">
+      <JsonLd
+        data={[
+          collectionPageJsonLd({
+            name: "GitHub stats guides",
+            description: DESCRIPTION,
+            path: "/guides",
+            items: GUIDES.map((g) => ({
+              name: g.title,
+              path: `/guides/${g.slug}`,
+            })),
+          }),
+          breadcrumbJsonLd([
+            { name: "DevTrack", path: "/" },
+            { name: "Guides", path: "/guides" },
+          ]),
+        ]}
+      />
       <p className="font-pixel text-xs uppercase tracking-[0.18em] text-[var(--accent)]">
         Strategy guide
       </p>

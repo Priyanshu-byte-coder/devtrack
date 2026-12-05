@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useCallback } from "react";
 import { QRCodeCanvas } from "qrcode.react";
+import { useTranslations } from "next-intl";
 
 interface ProfileQrModalProps {
   /** The full public profile URL to encode, e.g. https://devtrack.live/u/johndoe */
@@ -41,6 +42,7 @@ export function ProfileQrModal({
   username,
   onClose,
 }: ProfileQrModalProps) {
+  const t = useTranslations("settings.qrModal");
   const qrContainerRef = useRef<HTMLDivElement>(null);
 
   // Close on Escape key
@@ -110,7 +112,7 @@ export function ProfileQrModal({
         {/* Close button */}
         <button
           onClick={onClose}
-          aria-label="Close QR code modal"
+          aria-label={t("closeLabel")}
           className="absolute right-4 top-4 rounded-full p-1.5 text-[var(--muted-foreground)] transition-colors hover:bg-[var(--control)] hover:text-[var(--foreground)]"
         >
           {/* ✕ icon (inline SVG to avoid icon-library coupling) */}
@@ -136,14 +138,17 @@ export function ProfileQrModal({
           id="qr-modal-title"
           className="mb-1 text-lg font-semibold text-[var(--foreground)]"
         >
-          Share Profile
+          {t("title")}
         </h2>
         <p className="mb-6 text-sm text-[var(--muted-foreground)]">
-          Scan to visit&nbsp;
-          <span className="font-medium text-[var(--foreground)]">
-            @{username}
-          </span>
-          &apos;s DevTrack profile
+          {t.rich("scanDescription", {
+            username,
+            handle: (chunks) => (
+              <span className="font-medium text-[var(--foreground)]">
+                {chunks}
+              </span>
+            ),
+          })}
         </p>
 
         {/* QR code — rendered in a white box so it scans on dark themes too */}
@@ -190,7 +195,7 @@ export function ProfileQrModal({
             <polyline points="7 10 12 15 17 10" />
             <line x1="12" y1="15" x2="12" y2="3" />
           </svg>
-          Download QR Code
+          {t("download")}
         </button>
       </div>
     </div>

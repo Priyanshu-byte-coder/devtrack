@@ -126,10 +126,10 @@ export function buildDiffTrendWeeks(
 }
 
 /** The Saturday that ends the week starting on `weekStart`, e.g. "Nov 14". */
-export function weekEndingLabel(weekStart: string): string {
+export function weekEndingLabel(weekStart: string, locale = "en-US"): string {
   const end = new Date(`${weekStart}T00:00:00Z`);
   end.setUTCDate(end.getUTCDate() + 6);
-  return end.toLocaleDateString("en-US", {
+  return end.toLocaleDateString(locale, {
     month: "short",
     day: "numeric",
     timeZone: "UTC",

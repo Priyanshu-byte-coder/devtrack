@@ -15,12 +15,23 @@ export function serializeJsonLd(data: JsonLdValue): string {
   return JSON.stringify(data).replace(/</g, "\\u003c");
 }
 
+/**
+ * An array is written as one block per item rather than a top-level JSON
+ * array. Something built into Safari reads `["@context"]` off each block and
+ * throws on arrays (Sentry DEVTRACK-7); search engines accept either form.
+ */
 export function JsonLd({ data }: { data: JsonLdValue }) {
+  const blocks = Array.isArray(data) ? data : [data];
   return (
-    <script
-      type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: serializeJsonLd(data) }}
-    />
+    <>
+      {blocks.map((block, i) => (
+        <script
+          key={i}
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd(block) }}
+        />
+      ))}
+    </>
   );
 }
 
@@ -74,6 +85,38 @@ export function breadcrumbJsonLd(items: Array<{ name: string; path: string }>) {
       name: item.name,
       item: `${SITE_URL}${item.path}`,
     })),
+  };
+}
+
+/**
+ * A hub page (guides, top developer boards) and the pages it lists, so
+ * search and answer engines read it as an index of those pages.
+ */
+export function collectionPageJsonLd(page: {
+  name: string;
+  description: string;
+  path: string;
+  items: Array<{ name: string; path: string }>;
+}) {
+  const url = `${SITE_URL}${page.path}`;
+  return {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    "@id": url,
+    url,
+    name: page.name,
+    description: page.description,
+    isPartOf: { "@id": `${SITE_URL}/#website` },
+    mainEntity: {
+      "@type": "ItemList",
+      numberOfItems: page.items.length,
+      itemListElement: page.items.map((item, i) => ({
+        "@type": "ListItem",
+        position: i + 1,
+        name: item.name,
+        url: `${SITE_URL}${item.path}`,
+      })),
+    },
   };
 }
 

@@ -32,6 +32,7 @@ describe("isPublicCacheable", () => {
       "/guides",
       "/guides/github-leaderboard",
       "/terms",
+      "/wrapped",
     ])
       expect(isPublicCacheable(req({ pathname })), pathname).toBe(true);
   });

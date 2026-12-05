@@ -121,7 +121,6 @@ describe("code-review-for-beginners guide (#3802)", () => {
     expect(html).toContain("15 XP per review");
   });
 });
-
 describe("github-badges-on-your-website guide (#3803)", () => {
   it("exists and is registered in GUIDES with valid metadata", () => {
     const guide = findGuide("github-badges-on-your-website");

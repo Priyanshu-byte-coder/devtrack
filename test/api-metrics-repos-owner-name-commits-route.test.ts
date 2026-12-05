@@ -1,0 +1,209 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+import { GET } from "@/app/api/metrics/repos/[owner]/[name]/commits/route";
+
+const mocks = vi.hoisted(() => ({
+  getServerSession: vi.fn(),
+  resolveAppUser: vi.fn(),
+  getAccountToken: vi.fn(),
+  githubRequest: vi.fn(),
+  accountRow: vi.fn(),
+}));
+
+vi.mock("@/lib/server-session", () => ({
+  getServerSession: mocks.getServerSession,
+}));
+
+vi.mock("@/lib/auth", () => ({ authOptions: {} }));
+
+vi.mock("@/lib/resolve-user", () => ({
+  resolveAppUser: mocks.resolveAppUser,
+}));
+
+vi.mock("@/lib/github-accounts", () => ({
+  getAccountToken: mocks.getAccountToken,
+}));
+
+vi.mock("@/lib/github-request", () => ({
+  githubRequest: mocks.githubRequest,
+}));
+
+vi.mock("@/lib/github", () => ({ GITHUB_API: "https://api.github.com" }));
+
+// Only the account-login lookup reaches Supabase; the token lookup is mocked
+// through getAccountToken above.
+vi.mock("@/lib/supabase", () => ({
+  supabaseAdmin: {
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          eq: () => ({ single: mocks.accountRow }),
+        }),
+      }),
+    }),
+  },
+}));
+
+const session = {
+  accessToken: "session-token",
+  githubLogin: "octocat",
+  githubId: "gh-1",
+};
+
+const params = { params: Promise.resolve({ owner: "acme", name: "app" }) };
+
+function request(query = "") {
+  return new NextRequest(
+    `http://localhost/api/metrics/repos/acme/app/commits${query}`
+  );
+}
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+function commits(dates: string[]) {
+  return {
+    body: dates.map((date) => ({ commit: { author: { date } } })),
+  };
+}
+
+describe("GET /api/metrics/repos/[owner]/[name]/commits", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.getServerSession.mockResolvedValue(session);
+    mocks.resolveAppUser.mockResolvedValue({ id: "user-1" });
+    mocks.getAccountToken.mockResolvedValue("account-token");
+    mocks.accountRow.mockResolvedValue({
+      data: { github_login: "octocat-work" },
+      error: null,
+    });
+    mocks.githubRequest.mockResolvedValue(json(commits([]).body));
+  });
+
+  it("returns 401 without a session", async () => {
+    mocks.getServerSession.mockResolvedValue(null);
+
+    const res = await GET(request(), params);
+
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: "Unauthorized" });
+    expect(mocks.githubRequest).not.toHaveBeenCalled();
+  });
+
+  it("returns 401 when the session has no GitHub access token", async () => {
+    mocks.getServerSession.mockResolvedValue({
+      ...session,
+      accessToken: undefined,
+    });
+
+    const res = await GET(request(), params);
+
+    expect(res.status).toBe(401);
+    expect(mocks.githubRequest).not.toHaveBeenCalled();
+  });
+
+  it("groups the commit dates into a heatmap", async () => {
+    mocks.githubRequest.mockResolvedValue(
+      json(
+        commits([
+          "2026-11-20T10:00:00Z",
+          "2026-11-20T18:30:00Z",
+          "2026-11-19T09:00:00Z",
+        ]).body
+      )
+    );
+
+    const res = await GET(request(), params);
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body).toEqual({
+      heatmapData: { "2026-11-20": 2, "2026-11-19": 1 },
+      timestamps: [
+        "2026-11-20T10:00:00Z",
+        "2026-11-20T18:30:00Z",
+        "2026-11-19T09:00:00Z",
+      ],
+    });
+  });
+
+  it("asks GitHub for this user's last 90 days in the requested repo", async () => {
+    await GET(request(), params);
+
+    expect(mocks.githubRequest).toHaveBeenCalledTimes(1);
+    const [url, init] = mocks.githubRequest.mock.calls[0];
+    expect(url).toContain("https://api.github.com/repos/acme/app/commits");
+    expect(url).toContain("author=octocat");
+    expect(url).toContain("per_page=100");
+    expect(url).toMatch(/since=\d{4}-\d{2}-\d{2}T/);
+    expect(init).toMatchObject({
+      cache: "no-store",
+      headers: { Authorization: "Bearer session-token" },
+    });
+  });
+
+  it.each([403, 429])(
+    "passes a GitHub %i response through instead of crashing",
+    async (status) => {
+      mocks.githubRequest.mockResolvedValue(
+        json({ message: "API rate limit exceeded" }, status)
+      );
+
+      const res = await GET(request(), params);
+
+      expect(res.status).toBe(status);
+      expect(await res.json()).toEqual({ error: "GitHub API error" });
+    }
+  );
+
+  it("uses the linked account's token and login when accountId is given", async () => {
+    mocks.accountRow.mockResolvedValue({
+      data: { github_login: "octocat-work" },
+      error: null,
+    });
+
+    await GET(request("?accountId=gh-2"), params);
+
+    expect(mocks.resolveAppUser).toHaveBeenCalledWith("gh-1", "octocat");
+    expect(mocks.getAccountToken).toHaveBeenCalledWith("user-1", "gh-2");
+    const [url, init] = mocks.githubRequest.mock.calls[0];
+    expect(url).toContain("author=octocat-work");
+    expect(init).toMatchObject({
+      headers: { Authorization: "Bearer account-token" },
+    });
+  });
+
+  it("still answers when the Supabase login lookup fails", async () => {
+    mocks.accountRow.mockResolvedValue({
+      data: null,
+      error: { message: "connection refused" },
+    });
+
+    const res = await GET(request("?accountId=gh-2"), params);
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ heatmapData: {}, timestamps: [] });
+    // Falls back to the signed-in user's login while keeping the account token.
+    const [url, init] = mocks.githubRequest.mock.calls[0];
+    expect(url).toContain("author=octocat");
+    expect(init).toMatchObject({
+      headers: { Authorization: "Bearer account-token" },
+    });
+  });
+
+  it("ignores the linked-account lookup for combined or own accountId", async () => {
+    await GET(request("?accountId=combined"), params);
+
+    expect(mocks.resolveAppUser).not.toHaveBeenCalled();
+    expect(mocks.getAccountToken).not.toHaveBeenCalled();
+    expect(mocks.accountRow).not.toHaveBeenCalled();
+    const [, init] = mocks.githubRequest.mock.calls[0];
+    expect(init).toMatchObject({
+      headers: { Authorization: "Bearer session-token" },
+    });
+  });
+});

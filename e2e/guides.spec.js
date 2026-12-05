@@ -48,7 +48,6 @@ test("the code review guide is reachable from the guides index", async ({ page }
   );
   await expect(page.getByText("Quick answers")).toBeVisible();
 });
-
 test("the portfolio GitHub badges guide is discoverable and renders", async ({ page }) => {
   await page.goto("/guides");
   await page
