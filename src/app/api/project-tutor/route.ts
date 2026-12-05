@@ -34,30 +34,43 @@ async function callGroq(prompt: string): Promise<string> {
   return data.choices?.[0]?.message?.content ?? "No response generated.";
 }
 
-async function fetchRepoData(owner: string, repo: string) {
-  const token = process.env.GITHUB_TOKEN;
+/** The caller's GitHub token no longer works: they need to sign in again. */
+class GitHubSessionExpiredError extends Error {}
+
+/**
+ * The repository's metadata, README excerpt and languages, or null unless it
+ * is public. Read with the caller's own GitHub token: the server's
+ * GITHUB_TOKEN can read repositories the caller can't, and anyone signed in
+ * could then ask the tutor to repeat a private README. Public only, even when
+ * the caller can read a private one: the README goes to a third-party model.
+ */
+async function fetchRepoData(owner: string, repo: string, token: string) {
   const headers: Record<string, string> = {
     Accept: "application/vnd.github.v3+json",
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    Authorization: `Bearer ${token}`,
   };
 
   const safeOwner = encodeURIComponent(owner);
   const safeRepo = encodeURIComponent(repo);
-  const [repoRes, readmeRes, languagesRes] = await Promise.all([
-    githubRequest(`https://api.github.com/repos/${safeOwner}/${safeRepo}`, {
-      headers,
-    }),
-    githubRequest(
-      `https://api.github.com/repos/${safeOwner}/${safeRepo}/readme`,
-      { headers }
-    ),
-    githubRequest(
-      `https://api.github.com/repos/${safeOwner}/${safeRepo}/languages`,
-      { headers }
-    ),
-  ]);
+  const base = `https://api.github.com/repos/${safeOwner}/${safeRepo}`;
 
-  const repoData = repoRes.ok ? await repoRes.json() : {};
+  // Without the repository there is nothing to analyse, and asking the model
+  // anyway would pay for an invented overview.
+  const repoRes = await githubRequest(base, { headers });
+  if (repoRes.status === 401) throw new GitHubSessionExpiredError();
+  if (repoRes.status >= 500)
+    throw new Error(`GitHub repository fetch failed: ${repoRes.status}`);
+  if (!repoRes.ok) return null;
+  const repoData = await repoRes.json();
+  // "internal" (enterprise) repositories report private: false, so
+  // visibility has to say public too.
+  if (repoData?.private !== false || repoData?.visibility !== "public")
+    return null;
+
+  const [readmeRes, languagesRes] = await Promise.all([
+    githubRequest(`${base}/readme`, { headers }),
+    githubRequest(`${base}/languages`, { headers }),
+  ]);
   const readmeData = readmeRes.ok ? await readmeRes.json() : {};
   const languages = languagesRes.ok ? await languagesRes.json() : {};
 
@@ -73,10 +86,11 @@ async function fetchRepoData(owner: string, repo: string) {
 
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
-  if (!session)
+  if (!session?.accessToken)
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  // Every call is a paid model request: cap it per player.
+  // Most calls are a paid model request (a missing repository still costs
+  // GitHub requests): cap them per player.
   const who = `project-tutor:${session.githubLogin ?? session.user?.email ?? "unknown"}`;
   const limited = getUpstashConfig()
     ? await upstashRateLimitFixedWindow({
@@ -123,10 +137,13 @@ export async function POST(req: NextRequest) {
         { error: "Invalid GitHub URL" },
         { status: 400 }
       );
-    const { repoData, readmeContent, languages } = await fetchRepoData(
-      owner,
-      repo
-    );
+    const found = await fetchRepoData(owner, repo, session.accessToken);
+    if (!found)
+      return NextResponse.json(
+        { error: "Repository not found or not public" },
+        { status: 404 }
+      );
+    const { repoData, readmeContent, languages } = found;
 
     const techStack = Object.keys(languages).join(", ") || "Unknown";
     const description = repoData.description || "No description";
@@ -231,6 +248,8 @@ Give a clear, concise answer focused on interview preparation. Keep it under 200
 
     return NextResponse.json({ error: "Invalid action" }, { status: 400 });
   } catch (error) {
+    if (error instanceof GitHubSessionExpiredError)
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     const githubLimit = githubRateLimitResponse(error);
     if (githubLimit) return githubLimit;
 

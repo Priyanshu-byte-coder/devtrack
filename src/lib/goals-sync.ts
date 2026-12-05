@@ -60,10 +60,11 @@ export async function syncGoalsForUser(
     )
       periodStart = goal.created_at;
     // A rollover must be archived by the goal endpoint before changing its progress.
+    // PostgreSQL and JavaScript can format the same instant differently.
     if (
       goal.recurrence !== "none" &&
       goal.period_start &&
-      goal.period_start < periodStart
+      Date.parse(goal.period_start) < Date.parse(periodStart)
     )
       continue;
     const repo = extractValidRepoFromGoal(goal);
