@@ -204,6 +204,7 @@ export async function GET(request: Request) {
   const commitsArray = Object.entries(commitsByDay)
     .map(([date, count]) => ({ date, count }))
     .sort((a, b) => a.date.localeCompare(b.date));
+  const activeDays90d = commitsArray.filter((d) => d.count > 0).length;
 
   const metrics: DeveloperMetrics = {
     commits: commitsArray,
@@ -215,7 +216,7 @@ export async function GET(request: Request) {
     streak: {
       current: streakRaw.current ?? 0,
       longest: streakRaw.longest ?? 0,
-      activeDays: streakRaw.totalActiveDays ?? 0,
+      activeDays: activeDays90d,
     },
     repos: (reposRaw.repos ?? []).map((r) => ({
       name: r.name,

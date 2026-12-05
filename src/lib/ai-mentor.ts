@@ -35,7 +35,9 @@ export function analyzePatterns(
   const insights: Insight[] = [];
 
   const totalCommits = metrics.commits.reduce((s, d) => s + d.count, 0);
-  const daysWithCommits = metrics.commits.filter(({ count }) => count > 0).length;
+  const daysWithCommits = metrics.commits.filter(
+    ({ count }) => count > 0
+  ).length;
   const avgCommitsPerActiveDay = totalCommits / Math.max(daysWithCommits, 1);
 
   if (avgCommitsPerActiveDay > 8) {
@@ -131,13 +133,43 @@ export interface Trend {
   fromZero?: boolean;
 }
 
-export function computeTrends(metrics: DeveloperMetrics): Trend {
+export function computeTrends(
+  metrics: DeveloperMetrics,
+  now: Date = new Date(),
+  windowDays = 90
+): Trend {
   const commits = metrics.commits;
   if (commits.length === 0) return { direction: "up", percentage: 0 };
 
-  const mid = Math.floor(commits.length / 2);
-  const firstHalf = commits.slice(0, mid).reduce((s, d) => s + d.count, 0);
-  const secondHalf = commits.slice(mid).reduce((s, d) => s + d.count, 0);
+  const hasCalendarDates = commits.every(
+    (d) => typeof d.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d.date)
+  );
+
+  let firstHalf = 0;
+  let secondHalf = 0;
+
+  if (!hasCalendarDates || windowDays < 2) {
+    const mid = Math.floor(commits.length / 2);
+    firstHalf = commits.slice(0, mid).reduce((s, d) => s + d.count, 0);
+    secondHalf = commits.slice(mid).reduce((s, d) => s + d.count, 0);
+  } else {
+    const halfWindow = Math.floor(windowDays / 2);
+    const today = toDateStr(now);
+    const recentStart = toDateStr(
+      new Date(now.getTime() - (halfWindow - 1) * 86_400_000)
+    );
+    const priorStart = toDateStr(
+      new Date(now.getTime() - (windowDays - 1) * 86_400_000)
+    );
+
+    for (const entry of commits) {
+      if (entry.date >= recentStart && entry.date <= today) {
+        secondHalf += entry.count;
+      } else if (entry.date >= priorStart && entry.date < recentStart) {
+        firstHalf += entry.count;
+      }
+    }
+  }
 
   if (firstHalf === 0 && secondHalf > 0) {
     return { direction: "up", percentage: 0, fromZero: true };
