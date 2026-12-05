@@ -236,8 +236,9 @@ export async function GET(request: Request) {
     try {
       const topRepoName = metrics.repos[0]?.name ?? "unknown";
       const totalCommits = metrics.commits.reduce((s, d) => s + d.count, 0);
-      const trendLabel =
-        trend.direction === "up"
+      const trendLabel = trend.fromZero
+        ? "up from zero commits"
+        : trend.direction === "up"
           ? `+${trend.percentage}%`
           : `-${trend.percentage}%`;
 

@@ -51,6 +51,7 @@ interface TimeBlocksResponse {
 
 interface ContributionsApiResponse {
   data?: Record<string, number>;
+  days?: number;
   timeBlocks?: TimeBlocksResponse;
 }
 
@@ -237,6 +238,8 @@ export async function GET(request: Request) {
     // `repos` is only the top 6; totalRepos counts every repo committed to.
     repoCount: reposRaw.totalRepos ?? reposRaw.repos?.length ?? 0,
     commitsByDay: commitsArray,
+    // loadInsightMetrics requests /api/metrics/contributions?days=90
+    windowDays: contributionsRaw.days ?? 90,
   };
 
   const dimensions = computePersonalityDimensions(metrics);
