@@ -3,7 +3,10 @@ import {
   loadInsightMetrics,
   InsightMetricsUnavailableError,
 } from "@/lib/insight-metrics";
-import { groqChatCompletion } from "@/lib/groq";
+import {
+  generateStructuredJSON,
+  hasConfiguredLLMProvider,
+} from "@/lib/llm-client";
 import { NextResponse } from "next/server";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
@@ -69,33 +72,29 @@ interface ReposApiResponse {
   repos?: RepoSummary[];
 }
 
-function parseGroqReport(raw: string): Partial<PersonalityReport> | null {
-  try {
-    // Groq is asked to return raw JSON, but strip code fences defensively
-    // in case the model wraps its answer anyway.
-    const cleaned = raw.replace(/```json|```/g, "").trim();
-    const parsed = JSON.parse(cleaned);
+function validatePersonalityReport(
+  value: unknown
+): Partial<PersonalityReport> | null {
+  if (!value || typeof value !== "object") return null;
+  const parsed = value as Record<string, unknown>;
 
-    if (
-      typeof parsed.archetype !== "string" ||
-      typeof parsed.tagline !== "string" ||
-      typeof parsed.description !== "string" ||
-      !Array.isArray(parsed.strengths) ||
-      typeof parsed.funFact !== "string"
-    ) {
-      return null;
-    }
-
-    return {
-      archetype: parsed.archetype,
-      tagline: parsed.tagline,
-      description: parsed.description,
-      strengths: parsed.strengths.slice(0, 4).map((s: unknown) => String(s)),
-      funFact: parsed.funFact,
-    };
-  } catch {
+  if (
+    typeof parsed.archetype !== "string" ||
+    typeof parsed.tagline !== "string" ||
+    typeof parsed.description !== "string" ||
+    !Array.isArray(parsed.strengths) ||
+    typeof parsed.funFact !== "string"
+  ) {
     return null;
   }
+
+  return {
+    archetype: parsed.archetype,
+    tagline: parsed.tagline,
+    description: parsed.description,
+    strengths: parsed.strengths.slice(0, 4).map((s: unknown) => String(s)),
+    funFact: parsed.funFact,
+  };
 }
 
 export async function GET(request: Request) {
@@ -238,7 +237,7 @@ export async function GET(request: Request) {
     prsMerged: metrics.prsMerged,
   });
 
-  if (process.env.GROQ_API_KEY) {
+  if (hasConfiguredLLMProvider()) {
     try {
       const prompt = personalityReportPrompt({
         workingStyle: dimensions.workingStyle,
@@ -256,31 +255,22 @@ export async function GET(request: Request) {
         repoCount: metrics.repoCount,
       });
 
-      const groqRes = await groqChatCompletion({
-        max_tokens: 400,
+      const { data: parsed } = await generateStructuredJSON({
+        prompt,
+        maxTokens: 400,
         temperature: 0.8,
-        messages: [{ role: "user", content: prompt }],
+        validate: validatePersonalityReport,
       });
 
-      if (groqRes.ok) {
-        const groqData = (await groqRes.json()) as {
-          choices?: Array<{ message?: { content?: string } }>;
-        };
-        const content = groqData.choices?.[0]?.message?.content;
-        const parsed = content ? parseGroqReport(content) : null;
-
-        if (parsed) {
-          report = {
-            ...dimensions,
-            ...parsed,
-            source: "ai",
-          } as PersonalityReport;
-        }
-      } else {
-        console.error("Groq API error", groqRes.status, await groqRes.text());
+      if (parsed) {
+        report = {
+          ...dimensions,
+          ...parsed,
+          source: "ai",
+        } as PersonalityReport;
       }
     } catch (err) {
-      console.error("Groq API error — falling back to rule-based report", err);
+      console.error("LLM error — falling back to rule-based report", err);
     }
   }
 

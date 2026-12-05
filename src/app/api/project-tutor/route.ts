@@ -1,7 +1,10 @@
 import { githubRateLimitResponse } from "@/lib/github-rate-limit";
 import { githubRequest } from "@/lib/github-request";
 import { NextRequest, NextResponse } from "next/server";
-import { groqChatCompletion } from "@/lib/groq";
+import {
+  generateLLMCompletion,
+  hasConfiguredLLMProvider,
+} from "@/lib/llm-client";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import {
@@ -19,19 +22,19 @@ const memoryLimiter = createMemoryFixedWindowRateLimiter({
   maxEntries: 10_000,
 });
 
-async function callGroq(prompt: string): Promise<string> {
-  const apiKey = process.env.GROQ_API_KEY;
-  if (!apiKey) return "AI insights unavailable — GROQ_API_KEY not configured.";
+async function callLLM(prompt: string): Promise<string> {
+  if (!hasConfiguredLLMProvider()) {
+    return "AI insights unavailable — no LLM provider API key configured.";
+  }
 
-  const res = await groqChatCompletion({
-    messages: [{ role: "user", content: prompt }],
-    max_tokens: 1024,
+  const { text } = await generateLLMCompletion({
+    prompt,
+    maxTokens: 1024,
     temperature: 0.7,
   });
 
-  if (!res.ok) throw new Error("Groq API error");
-  const data = await res.json();
-  return data.choices?.[0]?.message?.content ?? "No response generated.";
+  if (!text) throw new Error("All configured LLM providers failed");
+  return text;
 }
 
 async function fetchRepoData(owner: string, repo: string) {
@@ -157,7 +160,7 @@ ${context}
 
 Format your response with clear headings using markdown.`;
 
-      const analysis = await callGroq(prompt);
+      const analysis = await callLLM(prompt);
       return NextResponse.json({
         analysis,
         techStack,
@@ -187,7 +190,7 @@ Format as JSON:
 
 Return ONLY the JSON, no other text.`;
 
-      const raw = await callGroq(prompt);
+      const raw = await callLLM(prompt);
       try {
         const clean = raw.replace(/```json|```/g, "").trim();
         const questions = JSON.parse(clean);
@@ -225,7 +228,7 @@ Student question: ${question}
 
 Give a clear, concise answer focused on interview preparation. Keep it under 200 words.`;
 
-      const answer = await callGroq(prompt);
+      const answer = await callLLM(prompt);
       return NextResponse.json({ answer });
     }
 

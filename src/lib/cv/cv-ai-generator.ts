@@ -1,5 +1,5 @@
 import "server-only";
-import { groqChatCompletion } from "@/lib/groq";
+import { extractJSON, generateLLMCompletion } from "@/lib/llm-client";
 
 import type {
   ContributionClassification,
@@ -31,40 +31,16 @@ const MAX_TOKENS = 2000;
 /* ------------------------------------------------------------------ */
 
 /**
- * Sends a prompt to the Groq API and returns the raw
- * text response. Returns an empty string on any failure so callers can
+ * Sends a prompt through the multi-provider LLM client (Groq -> Gemini -> Anthropic)
+ * and returns the raw text response, or an empty string on failure so callers can
  * safely fall back to rule-based content.
  */
-async function callGroqAPI(prompt: string): Promise<string> {
-  const apiKey = process.env.GROQ_API_KEY;
-  if (!apiKey) {
-    console.warn("GROQ_API_KEY is not set — skipping AI generation");
-    return "";
-  }
-
-  try {
-    const res = await groqChatCompletion({
-      max_tokens: MAX_TOKENS,
-      messages: [{ role: "user", content: prompt }],
-    });
-
-    if (!res.ok) {
-      console.error("Groq API error", res.status, await res.text());
-      return "";
-    }
-
-    const data = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
-    };
-
-    return data.choices?.[0]?.message?.content?.trim() ?? "";
-  } catch (err) {
-    console.error(
-      "Groq API call failed — falling back to rule-based content",
-      err
-    );
-    return "";
-  }
+async function callLLM(prompt: string): Promise<string> {
+  const { text } = await generateLLMCompletion({
+    prompt,
+    maxTokens: MAX_TOKENS,
+  });
+  return text;
 }
 
 /* ------------------------------------------------------------------ */
@@ -76,27 +52,7 @@ async function callGroqAPI(prompt: string): Promise<string> {
  * Returns `null` on failure so callers can fall back.
  */
 export function safeParseJSON<T>(raw: string): T | null {
-  // Strip markdown code fences (```json ... ```) that LLMs sometimes add
-  const cleaned = raw
-    .replace(/^```(?:json)?\s*\n?/i, "")
-    .replace(/\n?```\s*$/i, "")
-    .trim();
-  try {
-    return JSON.parse(cleaned) as T;
-  } catch {
-    // Models often wrap the JSON in a sentence ("Here are the bullets: [...]").
-    // Retry on the outermost array/object in the reply.
-    const start = cleaned.search(/[[{]/);
-    if (start === -1) return null;
-    const close = cleaned[start] === "[" ? "]" : "}";
-    const end = cleaned.lastIndexOf(close);
-    if (end <= start) return null;
-    try {
-      return JSON.parse(cleaned.slice(start, end + 1)) as T;
-    } catch {
-      return null;
-    }
-  }
+  return extractJSON(raw) as T | null;
 }
 
 /** Removes "Here is a summary:" style preambles and wrapping quotes. */
@@ -373,7 +329,7 @@ async function generateBulletPoints(
   role: TargetRole
 ): Promise<ResumeBulletPoint[]> {
   const prompt = cvBulletPointPrompt(classification, role);
-  const raw = await callGroqAPI(prompt);
+  const raw = await callLLM(prompt);
 
   if (!raw) {
     return fallbackBulletPoints(classification, role);
@@ -400,7 +356,7 @@ async function generateProjectDescriptions(
   role: TargetRole
 ): Promise<ProjectDescription[]> {
   const prompt = cvProjectDescriptionPrompt(classification, role);
-  const raw = await callGroqAPI(prompt);
+  const raw = await callLLM(prompt);
 
   if (!raw) {
     return fallbackProjectDescriptions(classification, role);
@@ -429,7 +385,7 @@ async function generateProfessionalSummary(
   role: TargetRole
 ): Promise<string> {
   const prompt = cvProfessionalSummaryPrompt(classification, role);
-  const raw = await callGroqAPI(prompt);
+  const raw = await callLLM(prompt);
 
   if (!raw) {
     return fallbackProfessionalSummary(classification, role);
@@ -454,7 +410,7 @@ async function generateSkillSummary(
   role: TargetRole
 ): Promise<{ summary: string; skills: SkillCategory[] }> {
   const prompt = cvSkillSummaryPrompt(classification, role);
-  const raw = await callGroqAPI(prompt);
+  const raw = await callLLM(prompt);
 
   if (!raw) {
     return fallbackSkillSummary(classification);

@@ -2,7 +2,10 @@ import {
   loadInsightMetrics,
   InsightMetricsUnavailableError,
 } from "@/lib/insight-metrics";
-import { groqChatCompletion } from "@/lib/groq";
+import {
+  generateLLMCompletion,
+  hasConfiguredLLMProvider,
+} from "@/lib/llm-client";
 import { checkAiQuota } from "@/lib/ai-quota";
 import { toDatabaseJson } from "@/lib/database-json";
 import { NextResponse } from "next/server";
@@ -222,7 +225,7 @@ export async function GET(request: Request) {
 
   let aiSummary: string | null = null;
 
-  if (type === "weekly_summary" && process.env.GROQ_API_KEY) {
+  if (type === "weekly_summary" && hasConfiguredLLMProvider()) {
     const quota = await checkAiQuota(session.githubId);
     if (quota) return quota;
     try {
@@ -244,21 +247,14 @@ export async function GET(request: Request) {
         trendLabel,
       });
 
-      const groqRes = await groqChatCompletion(
-        { max_tokens: 300, messages: [{ role: "user", content: prompt }] },
-        { signal: AbortSignal.timeout(15_000) }
-      );
-
-      if (groqRes.ok) {
-        const groqData = (await groqRes.json()) as {
-          choices?: Array<{ message?: { content?: string } }>;
-        };
-        aiSummary = groqData.choices?.[0]?.message?.content ?? null;
-      } else {
-        console.error("Groq API error", groqRes.status, await groqRes.text());
-      }
+      const { text } = await generateLLMCompletion({
+        prompt,
+        maxTokens: 300,
+        timeoutMs: 15_000,
+      });
+      aiSummary = text || null;
     } catch (err) {
-      console.error("Groq API error — falling back to rule-based summary", err);
+      console.error("LLM error — falling back to rule-based summary", err);
     }
   }
 
