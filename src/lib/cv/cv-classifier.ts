@@ -106,6 +106,7 @@ const FRAMEWORK_NAMES = new Set([
   "FastAPI", "Django", "Spring", "NestJS", "Tailwind", "TensorFlow",
   "PyTorch", "scikit-learn", "Keras", "Flutter", "React Native",
   "ASP.NET", "Ionic", "Xamarin", "Helm", "Pulumi",
+  "Pandas", "NumPy", "OpenCV",
 ]);
 
 const TOOL_NAMES = new Set([
