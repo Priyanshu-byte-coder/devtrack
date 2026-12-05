@@ -12,6 +12,7 @@ import { getUserByUsername, supabaseAdmin } from "@/lib/supabase";
 import { resolveServerGitHubToken } from "@/lib/github-app";
 import {
   PROFILE_STATS_QUERY,
+  PROFILE_LANGUAGE_PAGE_QUERY,
   buildProfileStats,
   type ProfileStatsNode,
 } from "@/lib/profile-stats";
@@ -344,7 +345,7 @@ async function fetchStreakFreezes(userId: string): Promise<Set<string>> {
  * Gists, PRs, 30-day commits by day and repository, languages and the
  * year's active days, in one GraphQL request (see lib/profile-stats.ts).
  */
-async function fetchProfileStatsGraphql(login: string, token: string) {
+export async function fetchProfileStatsGraphql(login: string, token: string) {
   const since = new Date(Date.now() - PROFILE_WINDOW_DAYS * 86_400_000);
   since.setUTCHours(0, 0, 0, 0);
   const res = await githubRequest("https://api.github.com/graphql", {
@@ -376,7 +377,52 @@ async function fetchProfileStatsGraphql(login: string, token: string) {
       `Public profile stats unavailable: ${json.errors?.[0]?.message ?? "no user"}`
     );
   }
-  return buildProfileStats(json.data.user, PROFILE_WINDOW_DAYS);
+  const user = json.data.user;
+  const languageNodes = [...user.repositories.nodes];
+  let pageInfo = user.repositories.pageInfo;
+
+  while (pageInfo?.hasNextPage) {
+    if (!pageInfo.endCursor) {
+      throw new Error("Public profile language pagination returned no cursor");
+    }
+    const pageResponse = await githubRequest("https://api.github.com/graphql", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        query: PROFILE_LANGUAGE_PAGE_QUERY,
+        variables: { login, after: pageInfo.endCursor },
+      }),
+    });
+    if (!pageResponse.ok) {
+      throw new Error(
+        `Public profile languages failed: ${pageResponse.status}`
+      );
+    }
+    const pageJson = (await pageResponse.json()) as {
+      data?: {
+        user: {
+          repositories: ProfileStatsNode["repositories"];
+        } | null;
+      };
+      errors?: Array<{ message?: string }>;
+    };
+    const repositories = pageJson.data?.user?.repositories;
+    if (!repositories) {
+      throw new Error(
+        `Public profile languages unavailable: ${pageJson.errors?.[0]?.message ?? "no user"}`
+      );
+    }
+    languageNodes.push(...repositories.nodes);
+    pageInfo = repositories.pageInfo;
+  }
+
+  return buildProfileStats(
+    { ...user, repositories: { ...user.repositories, nodes: languageNodes } },
+    PROFILE_WINDOW_DAYS
+  );
 }
 
 async function fetchPublicWeeklyGoalProgress(
