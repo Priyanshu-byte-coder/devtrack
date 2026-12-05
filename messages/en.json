@@ -418,6 +418,10 @@
     "readTheCode": "read the code"
   },
   "careerIntelligence": {
+    "openSavedResume": {
+      "button": "Open saved résumé",
+      "invalidFile": "Choose a valid résumé JSON file exported from DevTrack."
+    },
     "header": {
       "title": "Resume",
       "description": "Turn your GitHub work into an ATS-friendly resume tailored to a role.",

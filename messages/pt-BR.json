@@ -418,6 +418,10 @@
     "readTheCode": "ler o código"
   },
   "careerIntelligence": {
+    "openSavedResume": {
+      "button": "Abrir currículo salvo",
+      "invalidFile": "Selecione um arquivo JSON de currículo válido exportado do DevTrack."
+    },
     "header": {
       "title": "Currículo",
       "description": "Transforme seu trabalho no GitHub em um currículo compatível com ATS adaptado a uma vaga.",
