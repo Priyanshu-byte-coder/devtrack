@@ -8,6 +8,10 @@ vi.mock("@/lib/metrics-cache", () => ({
   cacheGetMany: vi.fn(async (keys: string[]) =>
     keys.map((key) => cache.get(key) ?? null)
   ),
+  metricsSourceContext: () => undefined,
+  cacheMetricsSource: vi.fn(async (key: string, value: unknown, _ttl: number) => {
+    cache.set(key, value);
+  }),
   cacheSet: vi.fn(async (key: string, value: unknown) => {
     cache.set(key, value);
   }),
@@ -113,8 +117,8 @@ describe("GitHub transport coordination", () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
   it("keeps only ETag responses past their fresh window", async () => {
-    const { cacheSet } = await import("@/lib/metrics-cache");
-    vi.mocked(cacheSet).mockClear();
+    const { cacheMetricsSource } = await import("@/lib/metrics-cache");
+    vi.mocked(cacheMetricsSource).mockClear();
     vi.mocked(fetch)
       .mockResolvedValueOnce(json({ data: { viewer: { login: "a" } } }))
       .mockResolvedValueOnce(json({ login: "a" }, { etag: '"v1"' }));
@@ -125,7 +129,7 @@ describe("GitHub transport coordination", () => {
     });
     await githubRequest("https://api.github.com/user", { headers: token() });
     const ttls = vi
-      .mocked(cacheSet)
+      .mocked(cacheMetricsSource)
       .mock.calls.filter(([key]) => String(key).startsWith("github:response:"))
       .map((call) => call[2]);
     // GraphQL can't be revalidated, so it lives only as long as it is fresh.

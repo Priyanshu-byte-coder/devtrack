@@ -1,4 +1,5 @@
 ﻿import "server-only";
+import { resetLocalTimelineCache, withMetricsCache } from "@/lib/metrics-cache";
 import { githubRequest } from "@/lib/github-request";
 import { GitHubAuthError } from "@/lib/github-fetch";
 import { GitHubRateLimitError } from "@/lib/github-rate-limit";
@@ -219,40 +220,36 @@ async function fetchCommitTimeline(
       };
 }
 
-const timelines = new Map<
-  string,
-  { at: number; result: Promise<SearchResult<TimelineCommit>> }
->();
-const TIMELINE_FRESH_MS = 5 * 60_000;
-// A forced refresh reaches every widget within about a minute; they share one rebuild.
-const TIMELINE_REFRESHED_MS = 60_000;
+const TIMELINE_TTL_SECONDS = 5 * 60;
+// Match the transport's cache budget. Larger timelines still use the worker's L1.
+const MAX_SHARED_TIMELINE_BYTES = 256 * 1024;
 
-function sharedCommitTimeline(
+// Route fixtures replace the GitHub transport between tests.
+export function resetCommitTimelines() {
+  resetLocalTimelineCache();
+}
+
+async function sharedCommitTimeline(
   login: string,
   start: string,
   token: string,
   fresh?: boolean
 ): Promise<SearchResult<TimelineCommit>> {
-  const key = `${token}:${login}:${start}`;
-  const entry = timelines.get(key);
-  if (
-    entry &&
-    Date.now() - entry.at < (fresh ? TIMELINE_REFRESHED_MS : TIMELINE_FRESH_MS)
-  )
-    return entry.result;
-  for (const [k, v] of timelines)
-    if (Date.now() - v.at >= TIMELINE_FRESH_MS) timelines.delete(k);
-  const result = fetchCommitTimeline(login, start, token, fresh);
-  timelines.set(key, { at: Date.now(), result });
-  result.catch(() => {
-    if (timelines.get(key)?.result === result) timelines.delete(key);
-  });
-  return result;
-}
-
-/** Test isolation. */
-export function resetCommitTimelines() {
-  timelines.clear();
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(token)
+  );
+  const credential = Buffer.from(digest).toString("hex");
+  return withMetricsCache(
+    {
+      key: `metrics-timeline:${login}:${credential}:${start}`,
+      bypass: fresh ?? false,
+      ttlSeconds: TIMELINE_TTL_SECONDS,
+      reuseOnBypassSeconds: 60,
+      maxSharedBytes: MAX_SHARED_TIMELINE_BYTES,
+    },
+    () => fetchCommitTimeline(login, start, token, fresh)
+  );
 }
 
 /**
@@ -290,14 +287,20 @@ export async function collectAuthorCommits<T extends AuthorCommitItem>(
         token,
         options.fresh
       )) as unknown as SearchResult<T>)
-    : await collectGitHubSearch<T>(
-        "commits",
-        `author:${author} author-date:>=${start}`,
-        token,
+    : await withMetricsCache(
         {
-          timeoutMs: 25_000,
-          fresh: options.fresh,
-        }
+          key: `metrics-timeline:${author}:anonymous:${start}`,
+          bypass: options.fresh ?? false,
+          reuseOnBypassSeconds: 60,
+          maxSharedBytes: MAX_SHARED_TIMELINE_BYTES,
+          ttlSeconds: (result) => result.complete ? TIMELINE_TTL_SECONDS : 0,
+        },
+        () => collectGitHubSearch<T>(
+          "commits",
+          `author:${author} author-date:>=${start}`,
+          token,
+          { timeoutMs: 25_000, fresh: options.fresh }
+        )
       );
   const sinceMs = Date.parse(`${since}T00:00:00Z`);
   const items = timeline.items.filter(
