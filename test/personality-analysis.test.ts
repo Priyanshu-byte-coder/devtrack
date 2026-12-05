@@ -177,6 +177,18 @@ describe("computePersonalityDimensions", () => {
     expect(dims.perfectionismScore).toBeLessThanOrEqual(100);
   });
 
+  it("scores consistency by active-day rate, independent of commit volume", () => {
+    const oneCommitPerActiveDay = computePersonalityDimensions(
+      makeMetrics({ avgMergeTimeDays: 0, activeDays: 73, totalCommits: 73 })
+    );
+    const tenCommitsPerActiveDay = computePersonalityDimensions(
+      makeMetrics({ avgMergeTimeDays: 0, activeDays: 73, totalCommits: 730 })
+    );
+
+    expect(oneCommitPerActiveDay.perfectionismScore).toBe(8);
+    expect(tenCommitsPerActiveDay.perfectionismScore).toBe(8);
+  });
+
   it("clamps perfectionismScore to 100 even with large avgMergeTimeDays", () => {
     const dims = computePersonalityDimensions(makeMetrics({ avgMergeTimeDays: 100, activeDays: 100 }));
     expect(dims.perfectionismScore).toBeLessThanOrEqual(100);

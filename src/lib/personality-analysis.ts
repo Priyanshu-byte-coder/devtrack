@@ -1,3 +1,5 @@
+import { STREAK_LOOKBACK_DAYS } from "./streak-config";
+
 /**
  * Deterministic scoring for the AI Code Personality Report.
  *
@@ -123,7 +125,7 @@ export function computePersonalityDimensions(
     // cadence both read as "careful", scaled to a 0-100 band. Capped inputs
     // keep one extreme value (e.g. a single 30-day-old PR) from dominating.
     const reviewThoroughness = Math.min(avgMergeTimeDays / 3, 1) * 60; // up to 60 pts
-    const consistency = Math.min(activeDays / Math.max(totalCommits, 1), 1) * 40; // up to 40 pts
+    const consistency = Math.min(activeDays / STREAK_LOOKBACK_DAYS, 1) * 40; // up to 40 pts
     const perfectionismScore = Math.round(reviewThoroughness + consistency);
 
     return {

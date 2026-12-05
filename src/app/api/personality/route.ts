@@ -26,6 +26,12 @@ const PERSONALITY_INSIGHT_TYPE = "personality";
 const PERSONALITY_LIMIT = 5;
 const PERSONALITY_WINDOW_SECONDS = 60 * 60; // 1 hour
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours, matches ai-insights
+// Same budget as /api/ai-insights. Without it a hung Groq request holds the
+// route open until the platform kills it, and the fallback report is never sent.
+const GROQ_TIMEOUT_MS = 15_000;
+// A templated report caused by a failed AI call is cached only briefly, so the
+// AI version shows up on a later visit without the user forcing a refresh.
+const FALLBACK_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
 // In-memory fallback used only when Upstash Redis is not configured.
 const memoryLimiter = createMemoryFixedWindowRateLimiter({
@@ -259,11 +265,14 @@ export async function GET(request: Request) {
         repoCount: metrics.repoCount,
       });
 
-      const groqRes = await groqChatCompletion({
-        max_tokens: 400,
-        temperature: 0.8,
-        messages: [{ role: "user", content: prompt }],
-      });
+      const groqRes = await groqChatCompletion(
+        {
+          max_tokens: 400,
+          temperature: 0.8,
+          messages: [{ role: "user", content: prompt }],
+        },
+        { signal: AbortSignal.timeout(GROQ_TIMEOUT_MS) }
+      );
 
       if (groqRes.ok) {
         const groqData = (await groqRes.json()) as {
@@ -288,7 +297,10 @@ export async function GET(request: Request) {
   }
 
   const now = new Date();
-  const expiresAt = new Date(now.getTime() + CACHE_TTL_MS);
+  const aiFailed = !!process.env.GROQ_API_KEY && report.source !== "ai";
+  const expiresAt = new Date(
+    now.getTime() + (aiFailed ? FALLBACK_CACHE_TTL_MS : CACHE_TTL_MS)
+  );
 
   await supabaseAdmin.from("ai_insights").upsert(
     {
