@@ -145,6 +145,16 @@ function buildKnownRepoSet(
   return s;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function stringArray(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : [];
+}
+
 /**
  * Filters repository analyses to those most relevant for a target role,
  * sorted descending by relevance score.
@@ -191,28 +201,42 @@ function isGrounded(
  * confidence to 0-100.
  */
 function validateBulletPoints(
-  bullets: ResumeBulletPoint[],
+  bullets: unknown[],
   classification: ContributionClassification
 ): ResumeBulletPoint[] {
   const knownTech = buildKnownTechSet(classification);
   const knownRepos = buildKnownRepoSet(classification);
   const facts = buildGroundingFacts(classification);
 
-  return bullets
-    .filter((b) => typeof b.text === "string" && b.text.length > 0)
-    .filter((b) => isGrounded(b.text, facts, "bullet"))
-    .map((b) => ({
-      text: b.text.trim(),
-      // An unknown repo shows as a general contribution rather than being
-      // credited to the user's top repository.
-      repository: knownRepos.has((b.repository ?? "").toLowerCase())
-        ? b.repository
-        : "",
-      confidence: Math.max(0, Math.min(100, Number(b.confidence) || 50)),
-      technologies: (b.technologies ?? []).filter((t) =>
-        knownTech.has(t.toLowerCase())
-      ),
-    }));
+  return bullets.flatMap((candidate) => {
+    if (
+      !isRecord(candidate) ||
+      typeof candidate.text !== "string" ||
+      candidate.text.trim().length === 0 ||
+      !isGrounded(candidate.text, facts, "bullet")
+    ) {
+      return [];
+    }
+
+    const repository =
+      typeof candidate.repository === "string" ? candidate.repository : "";
+
+    return [
+      {
+        text: candidate.text.trim(),
+        // An unknown repo shows as a general contribution rather than being
+        // credited to the user's top repository.
+        repository: knownRepos.has(repository.toLowerCase()) ? repository : "",
+        confidence: Math.max(
+          0,
+          Math.min(100, Number(candidate.confidence) || 50)
+        ),
+        technologies: stringArray(candidate.technologies).filter((technology) =>
+          knownTech.has(technology.toLowerCase())
+        ),
+      },
+    ];
+  });
 }
 
 /**
@@ -220,7 +244,7 @@ function validateBulletPoints(
  * Ensures repository names match real repos and technologies are genuine.
  */
 function validateProjectDescriptions(
-  projects: ProjectDescription[],
+  projects: unknown[],
   classification: ContributionClassification
 ): ProjectDescription[] {
   const knownTech = buildKnownTechSet(classification);
@@ -231,40 +255,49 @@ function validateProjectDescriptions(
     repoMap.set(repo.nameWithOwner.toLowerCase(), repo);
   }
 
-  return projects
-    .filter((p) => {
-      const key = (p.name ?? "").toLowerCase();
-      return (
-        repoMap.has(key) || repoMap.has((p.nameWithOwner ?? "").toLowerCase())
-      );
-    })
-    .map((p) => {
-      const match =
-        repoMap.get(p.name.toLowerCase()) ??
-        repoMap.get((p.nameWithOwner ?? "").toLowerCase())!;
-      return {
+  return projects.flatMap((candidate) => {
+    if (!isRecord(candidate)) {
+      return [];
+    }
+
+    const name = typeof candidate.name === "string" ? candidate.name : "";
+    const nameWithOwner =
+      typeof candidate.nameWithOwner === "string"
+        ? candidate.nameWithOwner
+        : "";
+    const match =
+      repoMap.get(name.toLowerCase()) ??
+      repoMap.get(nameWithOwner.toLowerCase());
+
+    if (!match) {
+      return [];
+    }
+
+    const description =
+      typeof candidate.description === "string"
+        ? candidate.description.trim()
+        : "";
+
+    return [
+      {
         name: match.name,
         nameWithOwner: match.nameWithOwner,
         url: match.url,
         description:
-          typeof p.description === "string" &&
-          p.description.length > 0 &&
-          isGrounded(p.description, facts, "project description")
-            ? p.description.trim()
+          description && isGrounded(description, facts, "project description")
+            ? description
             : (match.description ?? ""),
-        highlights: Array.isArray(p.highlights)
-          ? p.highlights.filter(
-              (h) =>
-                typeof h === "string" &&
-                h.length > 0 &&
-                isGrounded(h, facts, "project highlight")
-            )
-          : [],
-        technologies: (p.technologies ?? []).filter((t) =>
-          knownTech.has(t.toLowerCase())
+        highlights: stringArray(candidate.highlights).filter(
+          (highlight) =>
+            highlight.length > 0 &&
+            isGrounded(highlight, facts, "project highlight")
         ),
-      };
-    });
+        technologies: stringArray(candidate.technologies).filter((technology) =>
+          knownTech.has(technology.toLowerCase())
+        ),
+      },
+    ];
+  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -415,7 +448,7 @@ async function generateBulletPoints(
     return fallbackBulletPoints(classification, role);
   }
 
-  const parsed = safeParseJSON<ResumeBulletPoint[]>(raw);
+  const parsed = safeParseJSON<unknown>(raw);
   if (!parsed || !Array.isArray(parsed) || parsed.length === 0) {
     console.warn("Failed to parse bullet points from AI — using fallback");
     return fallbackBulletPoints(classification, role);
@@ -442,7 +475,7 @@ async function generateProjectDescriptions(
     return fallbackProjectDescriptions(classification, role);
   }
 
-  const parsed = safeParseJSON<ProjectDescription[]>(raw);
+  const parsed = safeParseJSON<unknown>(raw);
   if (!parsed || !Array.isArray(parsed) || parsed.length === 0) {
     console.warn(
       "Failed to parse project descriptions from AI — using fallback"
@@ -499,12 +532,11 @@ async function generateSkillSummary(
     return fallbackSkillSummary(classification);
   }
 
-  const parsed = safeParseJSON<{ summary: string; skills: SkillCategory[] }>(
-    raw
-  );
+  const parsed = safeParseJSON<unknown>(raw);
   if (
-    !parsed ||
+    !isRecord(parsed) ||
     typeof parsed.summary !== "string" ||
+    parsed.summary.trim().length === 0 ||
     !Array.isArray(parsed.skills) ||
     parsed.skills.length === 0
   ) {
@@ -514,12 +546,20 @@ async function generateSkillSummary(
 
   // Filter each category's skills to only include known technologies
   const knownTech = buildKnownTechSet(classification);
-  const validatedSkills: SkillCategory[] = parsed.skills
-    .map((cat) => ({
-      category: cat.category,
-      skills: (cat.skills ?? []).filter((s) => knownTech.has(s.toLowerCase())),
-    }))
-    .filter((cat) => cat.skills.length > 0);
+  const validatedSkills: SkillCategory[] = parsed.skills.flatMap(
+    (candidate) => {
+      if (!isRecord(candidate) || typeof candidate.category !== "string") {
+        return [];
+      }
+
+      const category = candidate.category.trim();
+      const skills = stringArray(candidate.skills).filter((skill) =>
+        knownTech.has(skill.toLowerCase())
+      );
+
+      return category && skills.length > 0 ? [{ category, skills }] : [];
+    }
+  );
 
   if (validatedSkills.length === 0) {
     return fallbackSkillSummary(classification);

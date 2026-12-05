@@ -170,12 +170,16 @@ export function formatDurationHours(hours: number): string {
     return "0h";
   }
 
-  if (hours < 1) {
-    return `${Math.round(hours * 60)}m`;
+  // Round first, then pick the unit, so a value just under a boundary is
+  // shown in the next unit up (59.7 minutes is "1h", not "60m").
+  const minutes = Math.round(hours * 60);
+  if (minutes < 60) {
+    return `${minutes}m`;
   }
 
-  if (hours < 24) {
-    return `${Math.round(hours * 10) / 10}h`;
+  const roundedHours = Math.round(hours * 10) / 10;
+  if (roundedHours < 24) {
+    return `${roundedHours}h`;
   }
 
   return `${Math.round((hours / 24) * 10) / 10}d`;
