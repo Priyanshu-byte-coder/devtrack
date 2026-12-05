@@ -1650,11 +1650,13 @@ Could you please assign this issue to me?`}
           header and an <code>ETag</code>. The streak and monthly-commit badges
           use <code>max-age=300</code> for browser caches and
           <code>s-maxage=3600</code> for shared caches, with
-          <code>stale-while-revalidate=86400</code>. The rank badge uses the
-          shared default of a five-minute browser lifetime and a 30-minute
-          shared-cache lifetime, with the same stale-while-revalidate window.
-          This lets a cache reuse a recent image instead of asking DevTrack to
-          regenerate it for every page view.
+          <code>stale-while-revalidate=86400</code>. The rank badge uses
+          <code>max-age=300</code> for browser caches,
+          <code>s-maxage=1800</code> for shared caches, and
+          <code>stale-while-revalidate=86400</code>. This gives rank images a
+          five-minute browser lifetime and a 30-minute shared-cache lifetime,
+          while allowing a cache to reuse a recent image instead of asking
+          DevTrack to regenerate it for every page view.
         </p>
         <p>
           A cached badge can remain visible while a fresh response is being
