@@ -68,10 +68,13 @@ export function HiScoreBoardSkeleton({ bare = false }: { bare?: boolean }) {
 export default function HiScoreBoard({
   leaders,
   playerCount,
+  unavailable = false,
   bare = false,
 }: {
   leaders: LandingLeader[];
   playerCount: number;
+  /** The scores couldn't be loaded; don't claim the board is empty. */
+  unavailable?: boolean;
   bare?: boolean;
 }) {
   return (
@@ -85,7 +88,18 @@ export default function HiScoreBoard({
         </span>
       </div>
 
-      {leaders.length === 0 ? (
+      {unavailable ? (
+        <p className="py-10 text-center font-pixel text-sm uppercase text-[var(--muted-foreground)]">
+          Scores unavailable.
+          <br />
+          <Link
+            href="/leaderboard"
+            className="text-[var(--accent)] hover:underline focus-visible:underline focus-visible:outline-none"
+          >
+            See the full board
+          </Link>
+        </p>
+      ) : leaders.length === 0 ? (
         <p className="py-10 text-center font-pixel text-sm uppercase text-[var(--muted-foreground)]">
           No players yet.
           <br />
@@ -149,7 +163,9 @@ export default function HiScoreBoard({
 
       <div className="mt-3 flex items-center justify-between gap-3 border-t-4 border-dotted border-[var(--border)] pt-3 font-pixel text-[10px] uppercase tracking-[0.12em]">
         <span className="text-[var(--muted-foreground)]">
-          {playerCount} {playerCount === 1 ? "player" : "players"} ranked
+          {unavailable
+            ? "Try again soon"
+            : `${playerCount} ${playerCount === 1 ? "player" : "players"} ranked`}
         </span>
         <Link
           href="/leaderboard"
