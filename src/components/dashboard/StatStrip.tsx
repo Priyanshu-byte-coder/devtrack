@@ -87,11 +87,12 @@ export default function StatStrip() {
 
   useEffect(() => {
     let cancelled = false;
-    const query = selectedAccount
-      ? `?accountId=${encodeURIComponent(selectedAccount)}`
-      : "";
+    const params = new URLSearchParams({
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+    });
+    if (selectedAccount) params.set("accountId", selectedAccount);
     setFailed(false);
-    fetch(`/api/metrics/weekly-summary${query}`)
+    fetch(`/api/metrics/weekly-summary?${params.toString()}`)
       .then((res) => (res.ok ? res.json() : Promise.reject(res.status)))
       .then((json: unknown) => {
         if (cancelled) return;
