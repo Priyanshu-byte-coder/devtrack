@@ -116,7 +116,7 @@ describe("findUngroundedClaims", () => {
     ["Built over the next 6 months for core services.", ["6"]],
     ["Delivered sprint 50% throughput improvements.", ["50%"]],
     ["Shipped 300 pull requests for enterprise teams.", ["300"]],
-    ["Achieved 300% faster rendering on dashboards.", ["300%"]],
+    ["Saved $300 in hosting costs.", ["$300"]],
     ["Maintained port 8080 requests per second.", ["8080"]],
     ["Built React 500 components for internal tools.", ["500"]],
     ["Authored 0 commits and 0 pull requests.", ["0", "0"]],
@@ -172,5 +172,55 @@ describe("findUngroundedClaims", () => {
         zeroPrFacts
       )
     ).toEqual(["0", "0%", "0", "0"]);
+  });
+
+  it("allows percentages and multipliers quoted from a repo description while rejecting invented ratios, counts, and currency", () => {
+    const ratioFacts = buildGroundingFacts({
+      techStack: { languages: [], frameworks: [], tools: [] },
+      domains: [],
+      primaryDomain: "Backend",
+      repositoryAnalyses: [
+        {
+          name: "bundler",
+          nameWithOwner: "acme/bundler",
+          url: "https://github.com/acme/bundler",
+          description:
+            "CLI tool that cut build time by 60% and made queries 3x faster",
+          detectedDomains: [],
+          languages: ["TypeScript"],
+          topics: [],
+          complexity: "medium",
+          prsMerged: 4,
+          totalAdditions: 400,
+          totalDeletions: 50,
+          relevanceByRole: {},
+        },
+      ],
+      contributionScores: {
+        totalPRsMerged: 4,
+        totalCommits: 30,
+        totalAdditions: 400,
+        totalDeletions: 50,
+        totalReposContributed: 1,
+        totalIssues: 1,
+        totalReviews: 2,
+        avgPRSize: 112,
+        topLanguages: ["TypeScript"],
+      },
+      generatedAt: "2026-12-06T00:00:00.000Z",
+    });
+
+    expect(
+      findUngroundedClaims(
+        "Cut build time by 60% and made queries 3x faster.",
+        ratioFacts
+      )
+    ).toEqual([]);
+    expect(
+      findUngroundedClaims(
+        "Cut build time by 70%, made queries 4x faster, merged 60 pull requests, and saved $60 in CI costs.",
+        ratioFacts
+      )
+    ).toEqual(["70%", "4x", "60", "$60"]);
   });
 });

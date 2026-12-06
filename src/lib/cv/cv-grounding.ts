@@ -24,7 +24,7 @@ export interface GroundingFacts {
   reviews: number[];
   /** No count of repositories above this is true. */
   maxRepos: number;
-  /** Numbers in repo names, descriptions and topics, which the model sees. */
+  /** Numbers in repo descriptions, which the model sees. */
   quoted: number[];
   /** Lowercase tech names: a number after one is a version, not a count. */
   versioned: Set<string>;
@@ -287,7 +287,7 @@ export function findUngroundedClaims(
     const kind = currency || ratio ? "other" : (unit?.kind ?? null);
     if (!kind) continue;
 
-    const allowQuoted = !currency && !ratio;
+    const allowQuoted = !currency;
     if (claims.some((c) => !grounded(kind, c, abbreviated, facts, allowQuoted)))
       ungrounded.push(whole.trim());
   }

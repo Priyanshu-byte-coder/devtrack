@@ -167,7 +167,7 @@ describe("cv resume pipeline (offline)", () => {
                   nameWithOwner: primaryRepo.nameWithOwner,
                   url: primaryRepo.url,
                   description:
-                    "Scaled production traffic by 300% for 5,000 users.",
+                    "Scaled production traffic by 250% for 5,000 users.",
                   highlights: [
                     "Made Docker 10x faster across deployments",
                     "   ",
