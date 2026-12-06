@@ -28,6 +28,8 @@ describe("personality report pipeline (offline)", () => {
           metrics.prsMerged > 0 ? metrics.avgMergeTimeDays : null,
         topRepoName: metrics.topRepoName,
         repoCount: metrics.repoCount,
+        prsReviewed: metrics.prsReviewed ?? 0,
+        changesRequested: metrics.changesRequested ?? 0,
       });
 
       expect(prompt).toContain(dims.workingStyle);
@@ -35,6 +37,9 @@ describe("personality report pipeline (offline)", () => {
       expect(prompt).toContain(dims.collaborationStyle);
       expect(prompt).toContain(`${dims.perfectionismScore}/100`);
       expect(prompt).toContain(metrics.topRepoName);
+      expect(prompt).toContain(
+        `PRs reviewed (30d): ${metrics.prsReviewed ?? 0}`
+      );
 
       if (metrics.prsMerged === 0) {
         expect(prompt).toContain("no PRs merged in the last 30 days");
