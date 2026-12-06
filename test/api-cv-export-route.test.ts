@@ -123,4 +123,55 @@ describe("POST /api/cv/export", () => {
       error: "Invalid format. Must be one of: pdf, markdown, json",
     });
   });
+
+  it("strips unsafe project/website URLs and blank skills before exporting", async () => {
+    const res = await POST(
+      postRequest({
+        format: "json",
+        content: {
+          ...content,
+          profile: {
+            name: "Dev Example",
+            login: "dev",
+            email: "dev@example.com",
+            location: null,
+            website: "javascript:alert(1)",
+          },
+          projectDescriptions: [
+            {
+              name: "unsafe-proj",
+              nameWithOwner: "dev/unsafe-proj",
+              url: "javascript:alert(1)",
+              description: "Desc",
+              highlights: [],
+              technologies: [],
+            },
+            {
+              name: "safe-proj",
+              nameWithOwner: "dev/safe-proj",
+              url: "https://github.com/dev/safe-proj",
+              description: "Desc",
+              highlights: [],
+              technologies: [],
+            },
+          ],
+          skills: [
+            { category: "Languages", skills: ["TypeScript", "", "  "] },
+            { category: "Empty", skills: ["  "] },
+          ],
+        },
+      })
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.profile.website).toBeNull();
+    expect(body.projectDescriptions[0].url).toBe("");
+    expect(body.projectDescriptions[1].url).toBe(
+      "https://github.com/dev/safe-proj"
+    );
+    expect(body.skills).toEqual([
+      { category: "Languages", skills: ["TypeScript"] },
+    ]);
+  });
 });

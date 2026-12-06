@@ -372,3 +372,29 @@ describe("personalityReportPrompt merge time", () => {
     expect(prompt).not.toMatch(/merge time[^\n]*0\.0 days/);
   });
 });
+
+describe("weeklyProductivityPrompt reply language", () => {
+  const params = {
+    activeDays: 5,
+    currentStreak: 7,
+    totalCommits: 42,
+    prsMerged: 3,
+    prsOpen: 1,
+    medianMergeTimeDays: 2.5,
+    topRepoName: "devtrack",
+    trendLabel: "+15%",
+  };
+
+  it("is unchanged for English", () => {
+    expect(weeklyProductivityPrompt({ ...params, locale: "en" })).toBe(
+      weeklyProductivityPrompt(params)
+    );
+  });
+
+  it("asks for the summary in the user's language and keeps the data", () => {
+    const prompt = weeklyProductivityPrompt({ ...params, locale: "hi" });
+    expect(prompt).toContain("Write your entire reply in Hindi (हिन्दी)");
+    expect(prompt).toContain("Top repository: devtrack");
+    expect(prompt).toContain("Total commits (90d): 42");
+  });
+});
