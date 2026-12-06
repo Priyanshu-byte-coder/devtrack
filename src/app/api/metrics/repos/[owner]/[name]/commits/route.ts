@@ -3,6 +3,10 @@ import { getServerSession } from "@/lib/server-session";
 import { NextRequest } from "next/server";
 import { authOptions } from "@/lib/auth";
 import { GITHUB_API } from "@/lib/github";
+import {
+  invalidAccountParamResponse,
+  parseAccountParam,
+} from "@/lib/account-param";
 import { getAccountToken } from "@/lib/github-accounts";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { supabaseAdmin } from "@/lib/supabase";
@@ -21,29 +25,39 @@ export async function GET(
   }
 
   const repoFullName = `${resolvedParams.owner}/${resolvedParams.name}`;
-  const accountId = req.nextUrl.searchParams.get("accountId");
-  
+  const parsed = parseAccountParam(req.nextUrl.searchParams.get("accountId"));
+  if (!parsed) {
+    return invalidAccountParamResponse();
+  }
+
   let token = session.accessToken;
   let authorLogin = session.githubLogin;
 
-  if (accountId && accountId !== "combined" && accountId !== session.githubId) {
-    if (session.githubId) {
-      const userRow = await resolveAppUser(session.githubId, session.githubLogin);
-      if (userRow) {
-        const accountToken = await getAccountToken(userRow.id, accountId);
-        if (accountToken) {
-          token = accountToken;
-          const { data: accountRow } = await supabaseAdmin
-            .from("user_github_accounts")
-            .select("github_login")
-            .eq("user_id", userRow.id)
-            .eq("github_id", accountId)
-            .single();
-          if (accountRow?.github_login) {
-            authorLogin = accountRow.github_login;
-          }
-        }
-      }
+  if (
+    parsed.accountId &&
+    !parsed.isCombined &&
+    parsed.accountId !== session.githubId
+  ) {
+    if (!session.githubId) {
+      return Response.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    const userRow = await resolveAppUser(session.githubId, session.githubLogin);
+    if (!userRow) {
+      return Response.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    const accountToken = await getAccountToken(userRow.id, parsed.accountId);
+    if (!accountToken) {
+      return Response.json({ error: "Account not found" }, { status: 404 });
+    }
+    token = accountToken;
+    const { data: accountRow } = await supabaseAdmin
+      .from("user_github_accounts")
+      .select("github_login")
+      .eq("user_id", userRow.id)
+      .eq("github_id", parsed.accountId)
+      .single();
+    if (accountRow?.github_login) {
+      authorLogin = accountRow.github_login;
     }
   }
 
@@ -67,9 +81,9 @@ export async function GET(
   }
 
   const commits = (await res.json()) as any[];
-  
-  const timestamps = commits.map(c => c.commit.author.date);
-  
+
+  const timestamps = commits.map((c) => c.commit.author.date);
+
   const heatmapData: Record<string, number> = {};
   for (const ts of timestamps) {
     const dateKey = ts.split("T")[0];

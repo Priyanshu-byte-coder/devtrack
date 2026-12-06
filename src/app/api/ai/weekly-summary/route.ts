@@ -36,6 +36,7 @@ import {
   readBoundedText,
   RequestBodyTooLargeError,
 } from "@/lib/request-body";
+import { getAiLocaleFromRequest } from "@/lib/ai-language";
 
 export const dynamic = "force-dynamic";
 
@@ -260,11 +261,14 @@ export async function POST(req: Request): Promise<NextResponse> {
     );
   }
 
-  // 5. Generate AI summary. Release the claim if generation fails so a
-  // temporary provider outage does not consume the user's daily allowance.
+  // 5. Generate AI summary in the language the user picked for the UI.
+  // Release the claim if generation fails so a temporary provider outage
+  // does not consume the user's daily allowance.
   let summary: string | null;
   try {
-    summary = await generateWeeklySummary(validation.metrics);
+    summary = await generateWeeklySummary(validation.metrics, {
+      locale: getAiLocaleFromRequest(req),
+    });
   } catch (error) {
     console.error("[ai/weekly-summary] AI generation failed:", error);
     summary = null;

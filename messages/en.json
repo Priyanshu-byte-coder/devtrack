@@ -441,13 +441,13 @@
       "reviewAndDownload": "Review and download"
     },
     "analysis": {
-      "fetchingRepos": "Fetching your repositories…",
+      "fetchingRepos": "Fetching your public repositories…",
       "readingPrs": "Reading merged pull requests…",
       "detectingTech": "Detecting languages and frameworks…",
       "scoringDomains": "Scoring engineering domains…",
       "durationHint": "Usually 20–60 seconds, depending on how many repositories you have.",
-      "promptTitle": "Scan your repositories and merged pull requests",
-      "promptDescription": "DevTrack reads up to 50 repositories to work out your languages, frameworks and impact. Nothing is posted to GitHub.",
+      "promptTitle": "Scan your public repositories and merged pull requests",
+      "promptDescription": "DevTrack reads up to 50 of your public repositories to work out your languages, frameworks and impact. Private repositories are left out, and nothing is posted to GitHub.",
       "analyzeButton": "Analyze GitHub activity"
     },
     "stats": {
@@ -837,6 +837,7 @@
       "badge": "Code Personality Report",
       "downloadPng": "Download as PNG",
       "downloadAria": "Download personality card as PNG",
+      "downloadFailed": "Failed to download personality card image",
       "generating": "Generating…",
       "traits": {
         "workingStyle": "Working Style",
@@ -884,6 +885,7 @@
     },
     "ready": {
       "regenerate": "Regenerate report",
+      "templateNotice": "This report was written from a template, not by AI.",
       "successToast": "Your code personality report is ready!"
     },
     "errors": {
@@ -1212,6 +1214,8 @@
       "commitsCount": "{count} commits"
     },
     "weeklySummary": {
+      "partialData": "Partial data: {reason}",
+      "partialDataDefaultReason": "Some activity could not be collected.",
       "title": "This Week",
       "summarise": "Summarise",
       "generateAria": "Generate AI summary",
@@ -1555,6 +1559,85 @@
       "title": "Repo analytics",
       "description": "Your repositories by recent activity. Open one for contributors, timeline, health, and languages.",
       "loading": "Loading repositories"
+    },
+    "carousel": {
+      "statRepositories": "Repositories",
+      "statActiveThisWeek": "Active this week",
+      "statCommits30d": "Commits, 30 days",
+      "searchLabel": "Search repositories",
+      "searchPlaceholder": "Search repositories",
+      "languageLabel": "Language",
+      "allLanguages": "All languages",
+      "sortAria": "Sort by",
+      "sortActive": "Active",
+      "sortRecent": "Recent",
+      "emptyTitle": "No repositories found",
+      "emptyDescription": "Try another search or language.",
+      "paginationAria": "Repository pages",
+      "previousPage": "Previous page",
+      "nextPage": "Next page",
+      "pageIndicator": "Page {page} / {total}",
+      "card": {
+        "noLanguage": "No language",
+        "updated": "Updated {when}",
+        "commits30d": "30-day commits",
+        "activityAria": "Commits in the last 7 days: {days}",
+        "dayTitle": "{day}: {count, plural, one {# commit} other {# commits}}",
+        "analytics": "Analytics",
+        "openOnGithubAria": "Open {name} on GitHub"
+      }
+    },
+    "pinned": {
+      "title": "Repository Spotlight 🚀",
+      "failedToLoad": "Failed to load pinned spotlight repositories.",
+      "retry": "Retry",
+      "emptyTitle": "Showcase your best projects!",
+      "emptyDescription": "Pin up to 3 of your flagship repositories in Settings to spotlight them here and on your public profile.",
+      "goToSettings": "Go to Settings",
+      "managePins": "Manage Pins",
+      "byOwner": "by {owner}",
+      "noDescription": "No description provided.",
+      "activity30d": "30d Activity",
+      "commitCount": "{count, plural, one {# commit} other {# commits}}",
+      "sparklineTitle": "Commit activity sparkline (last 30 days)"
+    },
+    "commitSearch": {
+      "placeholder": "Search commits…",
+      "searchAria": "Search commits by message or repository",
+      "collapseAria": "Collapse commit list",
+      "expandAria": "Expand commit list",
+      "commitCount": "{count, plural, one {# commit} other {# commits}}",
+      "showing": "Showing {shown} of {count, plural, one {# commit} other {# commits}}",
+      "showingMatching": "Showing {shown} of {count, plural, one {# commit} other {# commits}} matching “{query}”",
+      "noMatches": "No commits matching “{query}”",
+      "loadMore": "Load more ({count} remaining)"
+    },
+    "activityDrawer": {
+      "closeAria": "Close drawer",
+      "totalCommits": "Total Commits ({days}d)",
+      "mostActiveDay": "Most Active Day",
+      "peakHour": "Peak Hour",
+      "notAvailable": "N/A",
+      "heatmapTitle": "Commit Heatmap (Last {days} Days)",
+      "cellTitle": "{date}: {count, plural, one {# commit} other {# commits}}",
+      "failedToLoad": "Failed to load repository activity."
+    },
+    "contributionDistribution": {
+      "title": "Repository Contribution Distribution",
+      "description": "Repo-wise contribution share based on recent commit activity.",
+      "chartTypeAria": "Chart type",
+      "pie": "Pie",
+      "bar": "Bar",
+      "loading": "Loading repository distribution…",
+      "failedToLoad": "We couldn't load the repository distribution right now. Please try again in a moment.",
+      "empty": "No repository contribution data available yet.",
+      "statRepositories": "Repositories",
+      "statTotalCommits": "Total commits",
+      "statTopRepo": "Top repo",
+      "tooltipCommits": "{count, plural, one {# commit} other {# commits}}",
+      "tooltipShare": "{percentage}% contribution",
+      "listAria": "Commits per repository",
+      "unknownRepository": "Unknown repository"
     }
   },
   "pullRequests": {
@@ -1859,5 +1942,82 @@
     "publishing": "Publishing…",
     "publishSuccess": "Profile published. Welcome to the board!",
     "publishError": "Couldn't publish your profile. Try again in a moment."
+  },
+  "milestonePlanner": {
+    "title": "Milestone Planner",
+    "add": "Add milestone",
+    "name": "Title",
+    "nameExample": "e.g. Reach 500 commits",
+    "category": "Category",
+    "targetDate": "Target date",
+    "targetValue": "Target value",
+    "currentValue": "Current value",
+    "cancel": "Cancel",
+    "saving": "Saving…",
+    "loading": "Loading milestones…",
+    "empty": "No milestones yet. Set a big target and track the climb.",
+    "createError": "Failed to create milestone.",
+    "networkError": "Network error. Please try again.",
+    "limitError": "You have reached the milestone limit.",
+    "invalidDate": "Invalid target date.",
+    "copyTitle": "{title} (Copy)",
+    "progress": "{current}/{target} {unit} · Due {date}",
+    "incrementLabel": "Add {count} to {title}",
+    "hideDetails": "Hide details for {title}",
+    "showDetails": "Show details for {title}",
+    "duplicateLabel": "Duplicate {title}",
+    "duplicate": "Duplicate milestone",
+    "deleteLabel": "Delete {title}",
+    "complete": "{percent} complete",
+    "forecast": "Forecast: {date}",
+    "created": "Created: {date}",
+    "achieved": "Milestone achieved",
+    "categories": {
+      "commits": "Commits",
+      "streak": "Streak Days",
+      "projects": "Projects",
+      "custom": "Custom"
+    },
+    "status": {
+      "completed": "Completed",
+      "on-track": "On track",
+      "at-risk": "At risk",
+      "behind": "Behind"
+    }
+  },
+  "aiMentorWidget": {
+    "title": "AI Mentor",
+    "loading": "Loading AI Mentor insights",
+    "unavailable": "AI insights are unavailable right now. Please try again later.",
+    "empty": "No metrics available yet.",
+    "trend": "Activity trend: <change></change> vs prior period",
+    "trendFromZero": "Activity trend: <change>new</change> (no commits in prior period)",
+    "expand": "Expand AI Mentor",
+    "collapse": "Collapse AI Mentor",
+    "weeklySummary": "Weekly summary · AI",
+    "noInsights": "Keep coding — insights appear once you have more activity data."
+  },
+  "achievementProgress": {
+    "title": "Achievement Progress",
+    "description": "Estimated progress for locked GitHub achievements",
+    "loading": "Loading achievement progress",
+    "loadError": "Achievement progress could not be loaded right now.",
+    "allUnlocked": "All tracked achievements have been unlocked!",
+    "unavailable": "Progress unavailable",
+    "tiers": {
+      "Bronze": "Bronze",
+      "Silver": "Silver",
+      "Gold": "Gold"
+    },
+    "metrics": {
+      "pullShark": {
+        "towardsTier": "{current} / {threshold} merged PRs",
+        "allTiers": "{current, number} merged PRs (all tiers reached)"
+      },
+      "galaxyBrain": {
+        "towardsTier": "{current} / {threshold} accepted answers",
+        "allTiers": "{current, number} accepted answers (all tiers reached)"
+      }
+    }
   }
 }
