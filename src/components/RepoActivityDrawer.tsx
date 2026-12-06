@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import {
   formatHourRange,
@@ -95,6 +95,7 @@ export default function RepoActivityDrawer({
   const [data, setData] = useState<any>(null);
   const { themeConfig } = useHeatmapTheme();
   const { selectedAccount } = useAccount();
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!isOpen || !repoName) return;
@@ -141,7 +142,6 @@ export default function RepoActivityDrawer({
     };
   }, [isOpen, repoName, selectedAccount, onClose]);
 
-  // Trap focus (simple version)
   useEffect(() => {
     if (isOpen) {
       document.body.style.overflow = "hidden";
@@ -150,6 +150,31 @@ export default function RepoActivityDrawer({
     }
     return () => {
       document.body.style.overflow = "unset";
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const opener = document.activeElement;
+    const closeButton = closeButtonRef.current;
+    if (!closeButton) return;
+
+    closeButton.focus();
+
+    function keepFocusInDrawer(event: KeyboardEvent) {
+      if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey)
+        return;
+
+      // Close is currently the drawer's only tabbable control.
+      event.preventDefault();
+      closeButtonRef.current?.focus();
+    }
+
+    window.addEventListener("keydown", keepFocusInDrawer);
+    return () => {
+      window.removeEventListener("keydown", keepFocusInDrawer);
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
     };
   }, [isOpen]);
 
@@ -199,6 +224,7 @@ export default function RepoActivityDrawer({
               {repoName}
             </h2>
             <button
+              ref={closeButtonRef}
               onClick={onClose}
               className="p-2 hover:bg-[var(--card-muted)] rounded-full transition-colors"
               aria-label={t("closeAria")}
