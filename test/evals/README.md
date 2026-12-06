@@ -29,4 +29,9 @@ AI_EVAL_LIVE=1 ANTHROPIC_API_KEY=... GROQ_API_KEY=... pnpm eval:ai  # also grade
 
 - `cases.ts`, `checks.ts`, `checks.test.ts`, `pipeline.test.ts`: offline evals for CV prompt rules, number/entity grounding (including `skillSummary` and repo-metadata resistance), and `generateResumeContent` sanitization.
 
+`project-tutor/`:
+
+- `cases.ts`, `checks.ts`, `checks.test.ts`, `pipeline.test.ts`: offline evals for grounded repo context sanitization, `<repository_context>` / `<student_question>` isolation, strict 3x3 interview question parsing, and repo-specific fallbacks.
+- `live.test.ts`: grades real Groq `analyze`, `questions`, and `chat` output. Skipped unless `AI_EVAL_LIVE=1` and `GROQ_API_KEY` is set.
+
 Limits: the grader cannot tell whether a supported number is attached to the right metric.
