@@ -38,21 +38,23 @@ export async function GET(req: Request) {
   const PAGE_SIZE = 50;
   const twentyHoursAgo = new Date(now.getTime() - 20 * 60 * 60 * 1000).toISOString();
   const nowIso = now.toISOString();
-  let page = 0;
+  // Page by the last id seen, not by offset: every user notified below drops
+  // out of the filter, so an offset would skip that many waiting users (#4172).
+  let lastId: string | null = null;
   let hasMore = true;
 
   while (hasMore) {
     // `.or()` for "not-notified-recently" — either the column is NULL or its
     // timestamp is >20h old. Same idea for the mute check: NULL or already
     // in the past.
-    const { data: users, error } = await supabaseAdmin
+    let query = supabaseAdmin
       .from("users")
       .select("id, github_login, discord_webhook_url, timezone, last_discord_notification_at, discord_muted_until")
       .not("discord_webhook_url", "is", null)
       .or(`last_discord_notification_at.is.null,last_discord_notification_at.lt.${twentyHoursAgo}`)
-      .or(`discord_muted_until.is.null,discord_muted_until.lt.${nowIso}`)
-      .order("id")
-      .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
+      .or(`discord_muted_until.is.null,discord_muted_until.lt.${nowIso}`);
+    if (lastId) query = query.gt("id", lastId);
+    const { data: users, error } = await query.order("id").limit(PAGE_SIZE);
 
     if (error) {
       return NextResponse.json({ error: "Database error" }, { status: 500 });
@@ -147,7 +149,7 @@ export async function GET(req: Request) {
     if (users.length < PAGE_SIZE) {
       hasMore = false;
     } else {
-      page += 1;
+      lastId = users[users.length - 1].id;
     }
   }
 
