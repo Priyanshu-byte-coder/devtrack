@@ -321,6 +321,9 @@ export async function GET(request: Request) {
         .select("id, github_login, email, timezone, last_digest_sent_at")
         .eq("weekly_digest_opt_in", true)
         .not("email", "is", null)
+        // Without an order Postgres may return rows in a different order on
+        // each page, and recordDigestSent rewrites rows mid-run (#4172).
+        .order("id")
         .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
 
       if (error) {
