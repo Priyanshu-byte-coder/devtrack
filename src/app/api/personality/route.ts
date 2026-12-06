@@ -5,6 +5,7 @@ import {
 } from "@/lib/insight-metrics";
 import { groqChatCompletion } from "@/lib/groq";
 import { readGroqReply } from "@/lib/groq-response";
+import { aiMaxTokensFor, getAiLocaleFromRequest } from "@/lib/ai-language";
 import { NextResponse } from "next/server";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
@@ -99,6 +100,7 @@ export async function GET(request: Request) {
   const userId = user.id;
   const { searchParams } = new URL(request.url);
   const forceRefresh = searchParams.get("refresh") === "true";
+  const locale = getAiLocaleFromRequest(request);
 
   // Check the cache before touching the rate-limit counter so repeated
   // reads of an already-generated report never consume quota.
@@ -113,7 +115,18 @@ export async function GET(request: Request) {
       .limit(1)
       .maybeSingle();
 
-    if (cached) {
+    // Reports are written in the user's UI language, so a report cached in
+    // another language (rows from before this field default to "en") is
+    // regenerated rather than served.
+    const cachedLocale =
+      cached?.content &&
+      typeof cached.content === "object" &&
+      !Array.isArray(cached.content) &&
+      typeof (cached.content as { locale?: unknown }).locale === "string"
+        ? (cached.content as { locale: string }).locale
+        : "en";
+
+    if (cached && cachedLocale === locale) {
       return NextResponse.json({ data: cached.content, cached: true });
     }
   }
@@ -218,11 +231,14 @@ export async function GET(request: Request) {
   };
 
   const dimensions = computePersonalityDimensions(metrics);
-  let report: PersonalityReport = buildFallbackReport(dimensions, {
-    topRepoName: metrics.topRepoName,
-    longestStreak: metrics.longestStreak,
-    prsMerged: metrics.prsMerged,
-  });
+  let report: PersonalityReport = {
+    ...buildFallbackReport(dimensions, {
+      topRepoName: metrics.topRepoName,
+      longestStreak: metrics.longestStreak,
+      prsMerged: metrics.prsMerged,
+    }),
+    locale,
+  };
 
   if (process.env.GROQ_API_KEY) {
     try {
@@ -241,11 +257,12 @@ export async function GET(request: Request) {
           metrics.prsMerged > 0 ? metrics.avgMergeTimeDays : null,
         topRepoName: metrics.topRepoName,
         repoCount: metrics.repoCount,
+        locale,
       });
 
       const groqRes = await groqChatCompletion(
         {
-          max_tokens: 400,
+          max_tokens: aiMaxTokensFor(locale, 400),
           temperature: 0.8,
           messages: [{ role: "user", content: prompt }],
         },
@@ -266,6 +283,7 @@ export async function GET(request: Request) {
             ...dimensions,
             ...parsed,
             source: "ai",
+            locale,
           } as PersonalityReport;
         }
       } else {

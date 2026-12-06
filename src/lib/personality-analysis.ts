@@ -1,3 +1,4 @@
+import type { AppLocale } from "@/i18n/config";
 import { STREAK_LOOKBACK_DAYS } from "./streak-config";
 
 /**
@@ -62,6 +63,7 @@ export interface PersonalityReport extends PersonalityDimensions {
   strengths: string[];
   funFact: string;
   source: "ai" | "fallback";
+  locale?: AppLocale;
 }
 
 function pct(part: number, total: number): number {
