@@ -46,6 +46,11 @@ const GITHUB_API = "https://api.github.com";
 
 export type LeaderboardMetric = "streak" | "commits" | "prs";
 export type LeaderboardPeriod = "week" | "month" | "all";
+export const LEADERBOARD_PERIODS: readonly LeaderboardPeriod[] = [
+  "all",
+  "month",
+  "week",
+];
 
 export interface LeaderboardFilters {
   period?: LeaderboardPeriod;
@@ -897,21 +902,41 @@ export async function buildLeaderboard(
   };
 }
 
+async function buildAndCacheLeaderboardPeriod(
+  period: LeaderboardPeriod
+): Promise<LeaderboardPayload> {
+  const payload = await buildLeaderboard({ period });
+  await invalidateLeaderboardCache(period);
+  await cacheSet(getLeaderboardCacheKey(period), payload, CACHE_STALE_SECONDS);
+  setMemoryCachedLeaderboard(payload, period);
+  return payload;
+}
+
 /**
- * Forces a refresh of the leaderboard, caching the newly built payload.
+ * Forces a refresh of the leaderboard, caching the newly built payload(s).
+ * When no `period` is supplied, all periods ("all", "month", "week") are
+ * rebuilt so `revalidateTag("leaderboard")` does not evict unrefreshed periods.
  * @param filters - Filtering options.
  * @returns A promise resolving to the refreshed leaderboard payload.
  */
 export async function refreshLeaderboardCache(
   filters: LeaderboardFilters = {}
 ): Promise<LeaderboardPayload> {
-  const payload = await buildLeaderboard(filters);
-  const period = filters.period ?? DEFAULT_PERIOD;
-  const cacheKey = getLeaderboardCacheKey(period);
-  await cacheSet(cacheKey, payload, CACHE_STALE_SECONDS);
-  setMemoryCachedLeaderboard(payload, period);
+  if (filters.period) {
+    const payload = await buildAndCacheLeaderboardPeriod(filters.period);
+    revalidateTag("leaderboard", { expire: 0 });
+    return payload;
+  }
+
+  let primaryPayload: LeaderboardPayload | null = null;
+  for (const period of LEADERBOARD_PERIODS) {
+    const payload = await buildAndCacheLeaderboardPeriod(period);
+    if (period === DEFAULT_PERIOD) {
+      primaryPayload = payload;
+    }
+  }
   revalidateTag("leaderboard", { expire: 0 });
-  return payload;
+  return primaryPayload!;
 }
 
 /**
@@ -1146,7 +1171,9 @@ export async function filterLeaderboardByLanguage(
   );
 
   const keep = (entries: LeaderboardEntry[]) =>
-    entries.filter((entry) => matching.has(entry.id));
+    entries
+      .filter((entry) => matching.has(entry.id))
+      .map((entry, index) => ({ ...entry, rank: index + 1 }));
   return {
     ...leaderboard,
     leaders: {

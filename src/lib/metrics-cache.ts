@@ -399,11 +399,46 @@ export async function invalidateUserMetricsCache(
  * build refetched everyone from GitHub: slow pages, a burst of Active CPU,
  * and the rate-limit failures that zero players out.
  */
-export async function invalidateLeaderboardCache(): Promise<void> {
-  const prefix = `leaderboard:v1:`;
+async function deleteRedisKeysByPattern(
+  redis: NonNullable<ReturnType<typeof getRedisClient>>,
+  match: string
+): Promise<void> {
+  let cursor = 0;
+  do {
+    const [nextCursor, keys] = await redis.scan(cursor, {
+      match,
+      count: 100,
+    });
+    if (keys.length > 0) {
+      await redis.del(...keys);
+    }
+    cursor = Number(nextCursor);
+  } while (cursor !== 0);
+}
+
+/**
+ * Drops cached leaderboard boards (and any in-flight build locks) while keeping
+ * each player's last good stats (`leaderboard:player:last-good:*`) intact.
+ *
+ * When `period` is supplied, only cached boards/language subkeys and locks
+ * for that period are removed so refreshing one period preserves the others.
+ */
+export async function invalidateLeaderboardCache(
+  period?: string
+): Promise<void> {
+  const boardPattern = period
+    ? `leaderboard:v1:${period}:*`
+    : `leaderboard:v1:*`;
+  const boardPrefix = period ? `leaderboard:v1:${period}:` : `leaderboard:v1:`;
+  const lockPattern = period
+    ? `leaderboard:build-lock:v1:leaderboard:v1:${period}*`
+    : `leaderboard:build-lock:v1:*`;
+  const lockPrefix = period
+    ? `leaderboard:build-lock:v1:leaderboard:v1:${period}`
+    : `leaderboard:build-lock:v1:`;
 
   for (const key of memoryCache.keys()) {
-    if (key.startsWith(prefix)) {
+    if (key.startsWith(boardPrefix) || key.startsWith(lockPrefix)) {
       memoryCache.delete(key);
     }
   }
@@ -412,18 +447,9 @@ export async function invalidateLeaderboardCache(): Promise<void> {
   if (!redis) return;
 
   try {
-    let cursor = 0;
-    do {
-      const [nextCursor, keys] = await redis.scan(cursor, {
-        match: `${prefix}*`,
-        count: 100,
-      });
-      if (keys.length > 0) {
-        await redis.del(...keys);
-      }
-      cursor = Number(nextCursor);
-    } while (cursor !== 0);
-  } catch (e) {
-    // Invalidation failures must not break the settings/webhook response.
+    await deleteRedisKeysByPattern(redis, boardPattern);
+    await deleteRedisKeysByPattern(redis, lockPattern);
+  } catch {
+    // Invalidation failures must not break the settings/webhook/rebuild response.
   }
 }
