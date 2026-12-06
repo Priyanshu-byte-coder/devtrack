@@ -21,12 +21,12 @@ async function getUserMetrics(
   token: string,
   days: number
 ): Promise<MetricsData> {
-  const since = new Date();
-  since.setDate(since.getDate() - days);
-  const sinceStr = since.toISOString().slice(0, 10);
+  const until = new Date();
+  const since = new Date(until.getTime() - days * 24 * 60 * 60 * 1000);
+  const range = `${since.toISOString()}..${until.toISOString()}`;
 
   const commitsRes = await githubRequest(
-    `${GITHUB_API}/search/commits?q=author:${githubLogin}+author-date:>=${sinceStr}&per_page=100`,
+    `${GITHUB_API}/search/commits?q=author:${githubLogin}+author-date:${range}&per_page=100`,
     {
       headers: {
         Authorization: `Bearer ${token}`,
@@ -46,7 +46,7 @@ async function getUserMetrics(
   }
 
   const prsRes = await githubRequest(
-    `${GITHUB_API}/search/issues?q=type:pr+author:${githubLogin}+created:>=${sinceStr}&per_page=100`,
+    `${GITHUB_API}/search/issues?q=type:pr+author:${githubLogin}+created:${range}&per_page=100`,
     {
       headers: {
         Authorization: `Bearer ${token}`,
@@ -56,9 +56,7 @@ async function getUserMetrics(
     }
   );
 
-  const prsData = prsRes.ok
-    ? await prsRes.json()
-    : { items: [] };
+  const prsData = prsRes.ok ? await prsRes.json() : { items: [] };
 
   let prsOpened = 0;
   let prsMerged = 0;
@@ -102,7 +100,11 @@ async function dispatchEventForUser(
 export async function GET(req: Request) {
   const sessionData = await getSessionWithToken();
 
-  if (!sessionData || !sessionData.session.githubId || !sessionData.session.githubLogin) {
+  if (
+    !sessionData ||
+    !sessionData.session.githubId ||
+    !sessionData.session.githubLogin
+  ) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -112,7 +114,8 @@ export async function GET(req: Request) {
   const githubId = session.githubId as string;
 
   const user = await resolveAppUser(githubId, githubLogin);
-  if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
+  if (!user)
+    return NextResponse.json({ error: "User not found" }, { status: 404 });
 
   const { searchParams } = new URL(req.url);
   const period = searchParams.get("period") || "daily";
@@ -169,11 +172,11 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}));
   const { event, userId, githubLogin, accessToken } = body;
 
-  if (!event || !["daily.summary", "weekly.summary", "metrics.updated"].includes(event)) {
-    return NextResponse.json(
-      { error: "Invalid event type" },
-      { status: 400 }
-    );
+  if (
+    !event ||
+    !["daily.summary", "weekly.summary", "metrics.updated"].includes(event)
+  ) {
+    return NextResponse.json({ error: "Invalid event type" }, { status: 400 });
   }
 
   if (!userId || !githubLogin || !accessToken) {

@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { analyzePatterns, computeTrends, DeveloperMetrics } from "../src/lib/ai-mentor";
+import {
+  analyzePatterns,
+  computeTrends,
+  DeveloperMetrics,
+} from "../src/lib/ai-mentor";
 
 describe("ai-mentor utility functions", () => {
   describe("analyzePatterns", () => {
@@ -18,9 +22,7 @@ describe("ai-mentor utility functions", () => {
         longest: 5,
         activeDays: 2,
       },
-      repos: [
-        { name: "repo-a", commits: 5 },
-      ],
+      repos: [{ name: "repo-a", commits: 5 }],
     });
 
     it("should return empty insights with default base metrics", () => {
@@ -45,7 +47,7 @@ describe("ai-mentor utility functions", () => {
         { date: "2026-05-02", count: 0 },
       ];
       metrics.streak.activeDays = 45;
-      
+
       const insights = analyzePatterns(metrics);
       const largeCommits = insights.find((i) => i.id === "large-commits");
       expect(largeCommits?.description).toBe(
@@ -65,7 +67,10 @@ describe("ai-mentor utility functions", () => {
       metrics.commits = commits;
       metrics.streak.activeDays = 22;
 
-      const insights = analyzePatterns(metrics, new Date("2026-05-30T12:00:00Z"));
+      const insights = analyzePatterns(
+        metrics,
+        new Date("2026-05-30T12:00:00Z")
+      );
       expect(insights.some((i) => i.id === "high-consistency")).toBe(true);
       expect(insights.some((i) => i.id === "low-consistency")).toBe(false);
     });
@@ -96,7 +101,10 @@ describe("ai-mentor utility functions", () => {
       }));
       metrics.streak.activeDays = 25;
 
-      const insights = analyzePatterns(metrics, new Date("2026-05-30T12:00:00Z"));
+      const insights = analyzePatterns(
+        metrics,
+        new Date("2026-05-30T12:00:00Z")
+      );
       const low = insights.find((i) => i.id === "low-consistency");
       expect(low?.description).toContain("Only 0 active days");
       expect(insights.some((i) => i.id === "high-consistency")).toBe(false);
@@ -146,6 +154,9 @@ describe("ai-mentor utility functions", () => {
   });
 
   describe("computeTrends", () => {
+    // 45 days after May 1, so the trend splits at May 1
+    const now = new Date("2026-06-15T12:00:00Z");
+
     it("should return upward trend with zero percentage for empty commits list", () => {
       const metrics: DeveloperMetrics = {
         commits: [],
@@ -168,9 +179,9 @@ describe("ai-mentor utility functions", () => {
         streak: { current: 0, longest: 0, activeDays: 0 },
         repos: [],
       };
-      // mid = 1, firstHalf = commits[0].count = 2, secondHalf = commits[1].count = 4
+      // split is May 1: firstHalf = May 1 = 2, secondHalf = May 2 = 4
       // trendPercent = (4 - 2) / 2 * 100 = 100%
-      const trend = computeTrends(metrics);
+      const trend = computeTrends(metrics, now);
       expect(trend.direction).toBe("up");
       expect(trend.percentage).toBe(100);
     });
@@ -187,11 +198,11 @@ describe("ai-mentor utility functions", () => {
       };
       // firstHalf = 5, secondHalf = 1
       // trendPercent = (1 - 5) / 5 * 100 = -80%
-      const trend = computeTrends(metrics);
+      const trend = computeTrends(metrics, now);
       expect(trend.direction).toBe("down");
       expect(trend.percentage).toBe(80);
     });
-      it("flags a trend that starts from zero instead of reporting +0%", () => {
+    it("flags a trend that starts from zero instead of reporting +0%", () => {
       const metrics: DeveloperMetrics = {
         commits: [
           { date: "2026-05-01", count: 0 },
@@ -203,10 +214,38 @@ describe("ai-mentor utility functions", () => {
         streak: { current: 0, longest: 0, activeDays: 0 },
         repos: [],
       };
-      expect(computeTrends(metrics)).toEqual({
+      expect(computeTrends(metrics, now)).toEqual({
         direction: "up",
         percentage: 0,
         fromZero: true,
+      });
+    });
+
+    it("splits the 90 days by date, not by entries", () => {
+      const commits: { date: string; count: number }[] = [];
+      // 20 coding days in April, before the split
+      for (let day = 1; day <= 20; day++) {
+        commits.push({
+          date: `2026-04-${String(day).padStart(2, "0")}`,
+          count: 1,
+        });
+      }
+      // and only 2 after it
+      commits.push(
+        { date: "2026-06-10", count: 1 },
+        { date: "2026-06-14", count: 1 }
+      );
+      const metrics: DeveloperMetrics = {
+        commits,
+        prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
+        streak: { current: 0, longest: 0, activeDays: 0 },
+        repos: [],
+      };
+
+      // 20 commits, then 2: a 90% drop. Splitting the entries in half said 0%.
+      expect(computeTrends(metrics, now)).toEqual({
+        direction: "down",
+        percentage: 90,
       });
     });
 

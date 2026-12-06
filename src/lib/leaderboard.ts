@@ -46,6 +46,11 @@ const GITHUB_API = "https://api.github.com";
 
 export type LeaderboardMetric = "streak" | "commits" | "prs";
 export type LeaderboardPeriod = "week" | "month" | "all";
+export const LEADERBOARD_PERIODS: readonly LeaderboardPeriod[] = [
+  "all",
+  "month",
+  "week",
+];
 
 export interface LeaderboardFilters {
   period?: LeaderboardPeriod;
@@ -347,6 +352,13 @@ query LeaderboardStats($login: String!, $yearAgo: DateTime!, $from: DateTime!) {
     year: contributionsCollection(from: $yearAgo) {
       contributionYears
       contributionCalendar { weeks { contributionDays { date contributionCount } } }
+      commitContributionsByRepository(maxRepositories: 10) {
+        repository { nameWithOwner }
+        contributions(first: 100, orderBy: { field: OCCURRED_AT, direction: DESC }) {
+          totalCount
+          nodes { occurredAt commitCount }
+        }
+      }
     }
     period: contributionsCollection(from: $from) {
       totalCommitContributions
@@ -363,6 +375,43 @@ type Totals = {
   totalPullRequestReviewContributions?: number;
   totalRepositoriesWithContributedCommits?: number;
 };
+
+export type RepoCommitContributions = {
+  repository: { nameWithOwner: string };
+  contributions: {
+    totalCount: number;
+    nodes: Array<{ occurredAt: string; commitCount: number }>;
+  };
+};
+
+/**
+ * Commits to the player's profile README (`login/login`), per day.
+ *
+ * That repo is a showcase page, and "auto-update my README" workflows commit
+ * to it on a schedule. On the live board a 366-day streak was nothing but
+ * README commits, so they don't count as coding: not as commits, not as a
+ * repository, and a day with only README commits doesn't keep a streak alive.
+ *
+ * Read from the same request as the calendar (no extra API call). GitHub
+ * lists the repositories with the most commits first, so a scheduled README
+ * job is always among the ten; only the newest 100 README days are seen,
+ * which covers every week and month board.
+ */
+export function profileReadmeCommits(
+  login: string,
+  repos: RepoCommitContributions[] | undefined
+): Map<string, number> {
+  const byDay = new Map<string, number>();
+  const readme = `${login}/${login}`.toLowerCase();
+  const entry = repos?.find(
+    (r) => r.repository.nameWithOwner.toLowerCase() === readme
+  );
+  for (const node of entry?.contributions.nodes ?? []) {
+    const day = node.occurredAt.slice(0, 10);
+    byDay.set(day, (byDay.get(day) ?? 0) + node.commitCount);
+  }
+  return byDay;
+}
 
 async function githubGraphQLData<T>(
   query: string,
@@ -413,6 +462,7 @@ async function fetchUserStats(
             }>;
           }>;
         };
+        commitContributionsByRepository?: RepoCommitContributions[];
       };
       period: Totals;
     } | null;
@@ -427,9 +477,14 @@ async function fetchUserStats(
   );
   if (!data?.user) return null;
 
+  const readmeByDay = profileReadmeCommits(
+    username,
+    data.user.year.commitContributionsByRepository
+  );
+  // A day counts when there was more than README commits on it.
   const activeDays = data.user.year.contributionCalendar.weeks
     .flatMap((week) => week.contributionDays)
-    .filter((day) => day.contributionCount > 0)
+    .filter((day) => day.contributionCount > (readmeByDay.get(day.date) ?? 0))
     .map((day) => day.date);
   const activeDaysInPeriod = periodStart
     ? activeDays.filter((date) => date >= periodStart).length
@@ -441,7 +496,20 @@ async function fetchUserStats(
   let reviews = data.user.period.totalPullRequestReviewContributions ?? 0;
   // Repositories over the last year, even for all time: summing per-year
   // counts would count the same repository once per year.
-  const repos = data.user.period.totalRepositoriesWithContributedCommits ?? 0;
+  let repos = data.user.period.totalRepositoriesWithContributedCommits ?? 0;
+
+  // Week and month boards drop README commits and the README repo itself.
+  // All time keeps GitHub's lifetime totals: XP is built from them and must
+  // never go down.
+  if (periodStart) {
+    let readmeCommits = 0;
+    for (const [day, count] of readmeByDay)
+      if (day >= periodStart) readmeCommits += count;
+    if (readmeCommits > 0) {
+      commits = Math.max(0, commits - readmeCommits);
+      repos = Math.max(0, repos - 1);
+    }
+  }
 
   // All time: GitHub reports contributions per calendar year.
   if (!periodStart) {
@@ -756,21 +824,41 @@ export async function buildLeaderboard(
   };
 }
 
+async function buildAndCacheLeaderboardPeriod(
+  period: LeaderboardPeriod
+): Promise<LeaderboardPayload> {
+  const payload = await buildLeaderboard({ period });
+  await invalidateLeaderboardCache(period);
+  await cacheSet(getLeaderboardCacheKey(period), payload, CACHE_STALE_SECONDS);
+  setMemoryCachedLeaderboard(payload, period);
+  return payload;
+}
+
 /**
- * Forces a refresh of the leaderboard, caching the newly built payload.
+ * Forces a refresh of the leaderboard, caching the newly built payload(s).
+ * When no `period` is supplied, all periods ("all", "month", "week") are
+ * rebuilt so `revalidateTag("leaderboard")` does not evict unrefreshed periods.
  * @param filters - Filtering options.
  * @returns A promise resolving to the refreshed leaderboard payload.
  */
 export async function refreshLeaderboardCache(
   filters: LeaderboardFilters = {}
 ): Promise<LeaderboardPayload> {
-  const payload = await buildLeaderboard(filters);
-  const period = filters.period ?? DEFAULT_PERIOD;
-  const cacheKey = getLeaderboardCacheKey(period);
-  await cacheSet(cacheKey, payload, CACHE_STALE_SECONDS);
-  setMemoryCachedLeaderboard(payload, period);
+  if (filters.period) {
+    const payload = await buildAndCacheLeaderboardPeriod(filters.period);
+    revalidateTag("leaderboard", { expire: 0 });
+    return payload;
+  }
+
+  let primaryPayload: LeaderboardPayload | null = null;
+  for (const period of LEADERBOARD_PERIODS) {
+    const payload = await buildAndCacheLeaderboardPeriod(period);
+    if (period === DEFAULT_PERIOD) {
+      primaryPayload = payload;
+    }
+  }
   revalidateTag("leaderboard", { expire: 0 });
-  return payload;
+  return primaryPayload!;
 }
 
 /**
@@ -1005,7 +1093,9 @@ export async function filterLeaderboardByLanguage(
   );
 
   const keep = (entries: LeaderboardEntry[]) =>
-    entries.filter((entry) => matching.has(entry.id));
+    entries
+      .filter((entry) => matching.has(entry.id))
+      .map((entry, index) => ({ ...entry, rank: index + 1 }));
   return {
     ...leaderboard,
     leaders: {

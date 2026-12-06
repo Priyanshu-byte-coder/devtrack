@@ -35,7 +35,9 @@ export function analyzePatterns(
   const insights: Insight[] = [];
 
   const totalCommits = metrics.commits.reduce((s, d) => s + d.count, 0);
-  const daysWithCommits = metrics.commits.filter(({ count }) => count > 0).length;
+  const daysWithCommits = metrics.commits.filter(
+    ({ count }) => count > 0
+  ).length;
   const avgCommitsPerActiveDay = totalCommits / Math.max(daysWithCommits, 1);
 
   if (avgCommitsPerActiveDay > 8) {
@@ -131,13 +133,22 @@ export interface Trend {
   fromZero?: boolean;
 }
 
-export function computeTrends(metrics: DeveloperMetrics): Trend {
+export function computeTrends(
+  metrics: DeveloperMetrics,
+  now: Date = new Date()
+): Trend {
   const commits = metrics.commits;
   if (commits.length === 0) return { direction: "up", percentage: 0 };
 
-  const mid = Math.floor(commits.length / 2);
-  const firstHalf = commits.slice(0, mid).reduce((s, d) => s + d.count, 0);
-  const secondHalf = commits.slice(mid).reduce((s, d) => s + d.count, 0);
+  // commits only holds days that had commits, so split the 90 days at a date
+  // (45 days ago) rather than halfway through the entries.
+  const split = toDateStr(new Date(now.getTime() - 45 * 86_400_000));
+  const firstHalf = commits
+    .filter((d) => d.date <= split)
+    .reduce((s, d) => s + d.count, 0);
+  const secondHalf = commits
+    .filter((d) => d.date > split)
+    .reduce((s, d) => s + d.count, 0);
 
   if (firstHalf === 0 && secondHalf > 0) {
     return { direction: "up", percentage: 0, fromZero: true };

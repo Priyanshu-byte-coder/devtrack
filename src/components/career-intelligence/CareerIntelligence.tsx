@@ -104,6 +104,9 @@ export default function CareerIntelligence() {
   const [resumeContent, setResumeContent] = useState<ResumeContent | null>(
     null
   );
+  const [draftsByRole, setDraftsByRole] = useState<
+    Record<string, ResumeContent>
+  >({});
   const [error, setError] = useState<string | null>(null);
   const progressTimer = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -132,6 +135,7 @@ export default function CareerIntelligence() {
   }, []);
 
   const startProgress = () => {
+    stopProgress();
     setProgressValue(0);
     setProgressKey(ANALYSIS_STEP_KEYS[0].key);
     let value = 0;
@@ -149,26 +153,61 @@ export default function CareerIntelligence() {
     progressTimer.current = null;
   };
 
-  const handleAnalyze = async () => {
+  const handleRoleSelect = (role: TargetRole) => {
+    setSelectedRole(role);
+    const savedDraft = draftsByRole[role] ?? null;
+    setResumeContent(savedDraft);
+    setStep((currentStep) => {
+      if (currentStep === "analyzing" || currentStep === "generating") {
+        return currentStep;
+      }
+      return savedDraft ? "generated" : "analyzed";
+    });
+  };
+
+  const handleResumeContentChange = (updated: ResumeContent) => {
+    setResumeContent(updated);
+    const key = selectedRole ?? updated.role;
+    setDraftsByRole((prev) => ({
+      ...prev,
+      [key]: updated,
+      ...(updated.role !== key ? { [updated.role]: updated } : {}),
+    }));
+  };
+
+  const handleAnalyze = async (forceRefresh = false) => {
+    const previousStep = step;
+    const hadAnalysis = Boolean(analysis);
     setStep("analyzing");
     setError(null);
     startProgress();
 
     try {
-      const res = await fetch("/api/cv/analyze", { method: "POST" });
+      const endpoint = forceRefresh
+        ? "/api/cv/analyze?refresh=true"
+        : "/api/cv/analyze";
+      const res = await fetch(endpoint, {
+        method: "POST",
+        ...(forceRefresh ? { cache: "no-store" as const } : {}),
+      });
       if (!res.ok) {
         throw new Error(await readError(res, t("errors.analyzeFailed"), t));
       }
       const data = (await res.json()) as {
         analysis: ContributionClassification;
+        cached?: boolean;
       };
       stopProgress();
       setProgressValue(100);
       setAnalysis(data.analysis);
+      if (forceRefresh || hadAnalysis || data.cached === false) {
+        setDraftsByRole({});
+        setResumeContent(null);
+      }
       setStep("analyzed");
     } catch (err) {
       stopProgress();
-      setStep("idle");
+      setStep(hadAnalysis ? previousStep : "idle");
       const message = err instanceof Error ? err.message : String(err);
       setError(message);
       toast.error(message);
@@ -181,6 +220,7 @@ export default function CareerIntelligence() {
       return;
     }
 
+    const targetRole = selectedRole;
     setStep("generating");
     setError(null);
 
@@ -188,21 +228,25 @@ export default function CareerIntelligence() {
       const res = await fetch("/api/cv/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ role: selectedRole, regenerate, analysis }),
+        body: JSON.stringify({ role: targetRole, regenerate, analysis }),
       });
       if (!res.ok) {
         throw new Error(await readError(res, t("errors.generateFailed"), t));
       }
       const data = (await res.json()) as { content: ResumeContent };
+      setDraftsByRole((prev) => ({ ...prev, [targetRole]: data.content }));
       setResumeContent(data.content);
       setStep("generated");
       requestAnimationFrame(() =>
         document
           .getElementById("resume-preview")
-          ?.scrollIntoView({ behavior: "smooth", block: "start" })
+          ?.scrollIntoView?.({ behavior: "smooth", block: "start" })
       );
     } catch (err) {
-      setStep(resumeContent ? "generated" : "analyzed");
+      const existingDraft =
+        draftsByRole[targetRole] ??
+        (resumeContent?.role === targetRole ? resumeContent : null);
+      setStep(existingDraft ? "generated" : "analyzed");
       const message = err instanceof Error ? err.message : String(err);
       setError(message);
       toast.error(message);
@@ -245,7 +289,11 @@ export default function CareerIntelligence() {
   };
 
   const hasResume =
-    Boolean(resumeContent) && (step === "generated" || step === "exporting");
+    Boolean(resumeContent) &&
+    (resumeContent?.role === selectedRole ||
+      (selectedRole !== null &&
+        draftsByRole[selectedRole] === resumeContent)) &&
+    (step === "generated" || step === "exporting");
   const busy = step === "analyzing" || step === "generating";
 
   return (
@@ -258,7 +306,7 @@ export default function CareerIntelligence() {
             <Button
               variant="ghost"
               size="sm"
-              onClick={handleAnalyze}
+              onClick={() => handleAnalyze(true)}
               title={t("header.reScanTooltip")}
             >
               <ScanSearch aria-hidden="true" />
@@ -326,7 +374,7 @@ export default function CareerIntelligence() {
                   {t("analysis.promptDescription")}
                 </p>
               </div>
-              <Button onClick={handleAnalyze}>
+              <Button onClick={() => handleAnalyze(false)}>
                 <ScanSearch aria-hidden="true" />
                 {t("analysis.analyzeButton")}
               </Button>
@@ -350,7 +398,7 @@ export default function CareerIntelligence() {
               </p>
               <RoleSelector
                 selectedRole={selectedRole}
-                onRoleSelect={setSelectedRole}
+                onRoleSelect={handleRoleSelect}
                 disabled={step === "generating"}
               />
               <div className="mt-5 flex flex-wrap items-center gap-3">
@@ -407,7 +455,7 @@ export default function CareerIntelligence() {
             </div>
             <ResumePreview
               content={resumeContent}
-              onContentChange={setResumeContent}
+              onContentChange={handleResumeContentChange}
             />
           </section>
         )}
