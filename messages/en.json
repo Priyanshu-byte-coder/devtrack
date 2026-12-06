@@ -1421,6 +1421,7 @@
       "closePanel": "Close panel",
       "footer": "Score based on activity in the last 30 days. Updates on page refresh.",
       "fullAnalysis": "Full Analysis →",
+      "notMeasured": "Not measured",
       "dimensions": {
         "commits": {
           "label": "Commit Activity",
