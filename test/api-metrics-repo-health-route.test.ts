@@ -16,6 +16,7 @@ vi.mock("@/lib/auth", () => ({ authOptions: {} }));
 vi.mock("@/lib/github-search", () => ({
   collectAuthorCommits: mocks.collectAuthorCommits,
   requireUnthrottled: (result: unknown) => result,
+  scopeCommits: <T>(items: T[]) => items,
   resetCommitTimelines: vi.fn(),
 }));
 
