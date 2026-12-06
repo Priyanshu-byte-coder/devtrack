@@ -29,12 +29,23 @@ import {
 import GuestProfileView from "@/components/profile/GuestProfileView";
 import GitHubBusy from "@/components/GitHubBusy";
 import { isGitHubBusyError } from "@/lib/github-busy";
-import { getProgressForLogin } from "@/lib/gamification/queries";
+import {
+  getProgressForLogin,
+  getScoreHistoryForLogin,
+  type BadgeBoardPeriod,
+} from "@/lib/gamification/queries";
 import { getRankRow } from "@/lib/gamification/live-rank";
 import RankMovementBadge from "@/components/gamification/RankMovementBadge";
+import ScoreHistoryCard from "@/components/gamification/ScoreHistoryCard";
 import PlayerCard, { type HudStat } from "@/components/profile/PlayerCard";
 import { rankMovement } from "@/lib/gamification/ranking";
 import { JsonLd, breadcrumbJsonLd, profilePageJsonLd } from "@/lib/seo/json-ld";
+
+function isScoreHistoryPeriod(
+  value: string | string[] | undefined
+): value is BadgeBoardPeriod {
+  return value === "week" || value === "month" || value === "all";
+}
 
 // Extend tracking structures to forward gamification flags seamlessly downstream
 interface ExtendedPublicProfileData extends PublicProfileData {
@@ -232,10 +243,15 @@ async function GuestProfilePage({ guest }: { guest: GuestProfile }) {
 
 export default async function PublicProfilePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ username: string }>;
+  searchParams: Promise<{ scorePeriod?: string | string[] }>;
 }) {
-  const { username } = await params;
+  const [{ username }, query] = await Promise.all([params, searchParams]);
+  const scorePeriod = isScoreHistoryPeriod(query.scorePeriod)
+    ? query.scorePeriod
+    : "all";
   let lookup: Awaited<ReturnType<typeof getProfileForPage>>;
   try {
     lookup = await getProfileForPage(username);
@@ -258,12 +274,14 @@ export default async function PublicProfilePage({
     return <GuestProfilePage guest={lookup.profile} />;
   }
 
-  const [profile, loggedInUsername, progress, globalRank] = await Promise.all([
-    loadProfile(username),
-    getLoggedInGitHubUsername(),
-    getProgressForLogin(username),
-    getRankRow(username, "all"),
-  ]);
+  const [profile, loggedInUsername, progress, globalRank, scoreHistory] =
+    await Promise.all([
+      loadProfile(username),
+      getLoggedInGitHubUsername(),
+      getProgressForLogin(username),
+      getRankRow(username, "all"),
+      getScoreHistoryForLogin(username, scorePeriod),
+    ]);
   const profileUrl = getProfileUrl(username);
 
   if (!profile) notFound();
@@ -478,6 +496,14 @@ export default async function PublicProfilePage({
             }
           />
         </div>
+
+        {scoreHistory !== null && (
+          <ScoreHistoryCard
+            login={profile.username}
+            period={scorePeriod}
+            points={scoreHistory}
+          />
+        )}
 
         {/* Row 1: Contribution graph + Streak (gated by public_widgets) */}
         {(showContributions || showStreak) && (

@@ -1,27 +1,37 @@
-﻿import "server-only";
+import "server-only";
 import { dateDiffDays } from "@/lib/date-utils";
-import { collectAuthorCommits, collectGitHubSearch } from "@/lib/github-search";
+import { STREAK_LOOKBACK_DAYS } from "@/lib/streak-config";
+import {
+  type AuthorCommitItem,
+  collectAuthorCommits,
+  collectGitHubSearch,
+  scopeCommits,
+} from "@/lib/github-search";
 import {
   metricsCacheKey,
   withMetricsCache,
   METRICS_CACHE_TTL_SECONDS,
 } from "@/lib/metrics-cache";
+
 export type ActiveDates = Set<string> & {
   complete: boolean;
   partialReason?: string;
 };
+
 /** Commit-based streaks use the same 365-day window, timezone and completeness contract everywhere. */
 export async function fetchCommitStreakDates(
   login: string,
   token: string | undefined,
   context: { bypass: boolean; userId: string },
   timeZone = "UTC",
-  visibility: "all" | "public" = "all"
+  visibility: "all" | "public" = "all",
+  orgName?: string | null
 ): Promise<ActiveDates> {
   const key = metricsCacheKey(context.userId, "streak", {
     githubLogin: login,
     timeZone,
     visibility,
+    ...(orgName ? { orgName } : {}),
   });
   const result = await withMetricsCache(
     {
@@ -31,18 +41,26 @@ export async function fetchCommitStreakDates(
     },
     async () => {
       const since = new Date();
-      since.setUTCDate(since.getUTCDate() - 365);
+      since.setUTCDate(since.getUTCDate() - STREAK_LOOKBACK_DAYS);
       const sinceStr = since.toISOString().slice(0, 10);
       const search =
         visibility === "public"
-          ? await collectGitHubSearch<{ commit: { author: { date: string } } }>(
-              "commits",
-              `author:${login} author-date:>=${sinceStr} is:public`,
-              token
-            )
-          : await collectAuthorCommits(login, sinceStr, token, {
-              fresh: context.bypass,
-            });
+          ? await collectGitHubSearch<{
+            commit: { author: { date: string } };
+            repository?: { full_name: string };
+          }>(
+            "commits",
+            `author:${login} author-date:>=${sinceStr} is:public`,
+            token
+          )
+          : await collectAuthorCommits<
+            AuthorCommitItem & { repository?: { full_name: string } }
+          >(login, sinceStr, token, {
+            fresh: context.bypass,
+          });
+      const items = orgName
+        ? scopeCommits(search.items, { org: orgName })
+        : search.items;
       const dates = new Set<string>();
       const formatter = new Intl.DateTimeFormat("en-CA", {
         timeZone,
@@ -50,7 +68,7 @@ export async function fetchCommitStreakDates(
         month: "2-digit",
         day: "2-digit",
       });
-      for (const item of search.items)
+      for (const item of items)
         dates.add(formatter.format(new Date(item.commit.author.date)));
       return {
         dates: [...dates],

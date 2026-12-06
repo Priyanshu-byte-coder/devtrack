@@ -1,47 +1,24 @@
 import { fetchCommitStreakDates as fetchActiveDates } from "@/lib/streak-data";
+import { STREAK_LOOKBACK_DAYS } from "@/lib/streak-config";
 import { githubRateLimitResponse } from "@/lib/github-rate-limit";
 import { githubRequest } from "@/lib/github-request";
 import { getServerSession } from "@/lib/server-session";
 import { NextRequest } from "next/server";
 import { authOptions } from "@/lib/auth";
-import { getAccountToken, getAllAccounts } from "@/lib/github-accounts";
-import { GITHUB_API } from "@/lib/github";
-import {
-  isMetricsCacheBypassed,
-  METRICS_CACHE_TTL_SECONDS,
-  metricsCacheKey,
-  withMetricsCache,
-} from "@/lib/metrics-cache";
+import { getAllAccounts } from "@/lib/github-accounts";
+import { isMetricsCacheBypassed } from "@/lib/metrics-cache";
 import { supabaseAdmin } from "@/lib/supabase";
+import {
+  invalidAccountParamResponse,
+  parseAccountParam,
+} from "@/lib/account-param";
+import { resolveGitHubAccountCredentials } from "@/lib/resolve-metrics-account";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { calculateStreakFromDates } from "@/lib/streak";
 import { resolveStreakTimeZone } from "@/lib/streak-timezone";
-import { dispatchToAllWebhooks } from "@/lib/webhooks";
+import { checkAndRecordMilestone } from "@/lib/streak-milestone";
 
 export const dynamic = "force-dynamic";
-
-const STREAK_LOOKBACK_DAYS = 365;
-
-async function checkAndRecordMilestone(
-  userId: string,
-  currentStreak: number
-): Promise<void> {
-  if (currentStreak < 7 || currentStreak % 7 !== 0) return;
-
-  const { error } = await supabaseAdmin
-    .from("streak_milestones")
-    .upsert(
-      { user_id: userId, streak_count: currentStreak },
-      { onConflict: "user_id,streak_count" }
-    );
-
-  if (!error) {
-    dispatchToAllWebhooks(userId, "streak.milestone", {
-      streakCount: currentStreak,
-      achievedAt: new Date().toISOString(),
-    }).catch(() => {});
-  }
-}
 
 export async function GET(req: NextRequest) {
   // Session contains the GitHub OAuth token issued at sign-in.
@@ -52,7 +29,10 @@ export async function GET(req: NextRequest) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const accountId = req.nextUrl.searchParams.get("accountId");
+  const parsed = parseAccountParam(req.nextUrl.searchParams.get("accountId"));
+  if (!parsed) {
+    return invalidAccountParamResponse();
+  }
   const bypass = isMetricsCacheBypassed(req);
   let appUserId: string | null = null;
 
@@ -61,7 +41,7 @@ export async function GET(req: NextRequest) {
 
   // accountId param requires a resolved app user — without one we can't look
   // up linked accounts or streak freezes stored in Supabase.
-  if (accountId && !appUserId) {
+  if ((parsed.isCombined || parsed.accountId) && !appUserId) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -109,7 +89,7 @@ export async function GET(req: NextRequest) {
   }
 
   // No accountId = use the primary signed-in GitHub account.
-  if (!accountId) {
+  if (!parsed.isCombined && !parsed.accountId) {
     try {
       const activeDates = await fetchActiveDates(
         session.githubLogin,
@@ -117,15 +97,24 @@ export async function GET(req: NextRequest) {
         { bypass, userId: session.githubId },
         timeZone
       );
-      const streakData = calculateStreakFromDates(activeDates, freezeDates, timeZone);
+      const streakData = calculateStreakFromDates(
+        activeDates,
+        freezeDates,
+        timeZone
+      );
 
       if (appUserId && activeDates.complete && streakData.current > 0) {
         checkAndRecordMilestone(appUserId, streakData.current).catch(() => {});
       }
 
-      return Response.json({ ...streakData, complete: activeDates.complete, partialReason: activeDates.partialReason });
+      return Response.json({
+        ...streakData,
+        complete: activeDates.complete,
+        partialReason: activeDates.partialReason,
+      });
     } catch (error) {
-      const limited = githubRateLimitResponse(error); if(limited) return limited;
+      const limited = githubRateLimitResponse(error);
+      if (limited) return limited;
       // fetchActiveDates throws on GitHub API errors (rate limit, network failure).
       // Return 502 so the client shows an error state rather than a false 0-day streak.
       return Response.json({ error: "GitHub API error" }, { status: 502 });
@@ -136,7 +125,7 @@ export async function GET(req: NextRequest) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  if (accountId === "combined") {
+  if (parsed.isCombined) {
     const accounts = await getAllAccounts(
       {
         token: session.accessToken,
@@ -151,10 +140,15 @@ export async function GET(req: NextRequest) {
     // one account's rate limit error doesn't block the other accounts from loading.
     const dateResults = await Promise.allSettled(
       accounts.map((account) =>
-        fetchActiveDates(account.githubLogin, account.token, {
-          bypass,
-          userId: account.githubId,
-        }, timeZone)
+        fetchActiveDates(
+          account.githubLogin,
+          account.token,
+          {
+            bypass,
+            userId: account.githubId,
+          },
+          timeZone
+        )
       )
     );
 
@@ -167,66 +161,82 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    const failed = dateResults.find(result=>result.status==='rejected');
-    if(failed?.status==='rejected') {
-      const limited=githubRateLimitResponse(failed.reason);if(limited) return limited;
-      return Response.json({error:'One or more accounts failed'}, {status:502});
+    const failed = dateResults.find((result) => result.status === "rejected");
+    if (failed?.status === "rejected") {
+      const limited = githubRateLimitResponse(failed.reason);
+      if (limited) return limited;
+      return Response.json(
+        { error: "One or more accounts failed" },
+        { status: 502 }
+      );
     }
-    const complete=dateResults.every(result=>result.status==='fulfilled' && result.value.complete);
-    const streakData = calculateStreakFromDates(unifiedDates, freezeDates, timeZone);
+    const complete = dateResults.every(
+      (result) => result.status === "fulfilled" && result.value.complete
+    );
+    const streakData = calculateStreakFromDates(
+      unifiedDates,
+      freezeDates,
+      timeZone
+    );
 
     if (complete && streakData.current > 0) {
       checkAndRecordMilestone(appUserId, streakData.current).catch(() => {});
     }
 
-    return Response.json({...streakData,complete});
+    return Response.json({ ...streakData, complete });
   }
 
-  // Single specific account — resolve its token and login from Supabase.
-  let resolvedToken = session.accessToken;
-  let resolvedLogin = session.githubLogin;
-
-  if (accountId !== session.githubId) {
-    const accountToken = await getAccountToken(appUserId, accountId);
-
-    if (!accountToken) {
-      return Response.json({ error: "Account not found" }, { status: 404 });
+  // Single specific account (optionally scoped to an organization) — resolve credentials.
+  const targetAccountId = parsed.accountId!;
+  const resolved = await resolveGitHubAccountCredentials(
+    appUserId,
+    targetAccountId,
+    {
+      token: session.accessToken,
+      githubLogin: session.githubLogin,
+      githubId: session.githubId,
     }
+  );
 
-    const { data: accountRow } = await supabaseAdmin
-      .from("user_github_accounts")
-      .select("github_login")
-      .eq("user_id", appUserId)
-      .eq("github_id", accountId)
-      .single();
-
-    if (!accountRow?.github_login) {
-      return Response.json({ error: "Account not found" }, { status: 404 });
-    }
-
-    resolvedToken = accountToken;
-    resolvedLogin = accountRow.github_login;
+  if (!resolved) {
+    return Response.json({ error: "Account not found" }, { status: 404 });
   }
 
   try {
     const activeDates = await fetchActiveDates(
-      resolvedLogin,
-      resolvedToken,
+      resolved.githubLogin,
+      resolved.token,
       {
         bypass,
-        userId: accountId,
+        userId: resolved.githubId,
       },
+      timeZone,
+      "all",
+      parsed.orgName
+    );
+    const streakData = calculateStreakFromDates(
+      activeDates,
+      freezeDates,
       timeZone
     );
-    const streakData = calculateStreakFromDates(activeDates, freezeDates, timeZone);
 
-    if (activeDates.complete && accountId === session.githubId && streakData.current > 0) {
+    if (
+      activeDates.complete &&
+      !parsed.orgName &&
+      resolved.githubId === session.githubId &&
+      streakData.current > 0
+    ) {
       checkAndRecordMilestone(appUserId, streakData.current).catch(() => {});
     }
 
-    return Response.json({...streakData,complete:activeDates.complete,partialReason:activeDates.partialReason});
-  } catch(error) {
-    const limited=githubRateLimitResponse(error);if(limited) return limited;
+    return Response.json({
+      ...streakData,
+      complete: activeDates.complete,
+      partialReason: activeDates.partialReason,
+    });
+  } catch (error) {
+    const limited = githubRateLimitResponse(error);
+    if (limited) return limited;
     return Response.json({ error: "GitHub API error" }, { status: 502 });
   }
 }

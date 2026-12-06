@@ -343,4 +343,141 @@ describe("generateWeeklySummary — src/lib/anthropic.ts", () => {
 
     expect(result).toBeNull();
   });
+
+  // ── Reply language ──────────────────────────────────────────────────────────
+
+  it("keeps the English system prompt and token budget when no locale is given", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test-key");
+    messagesCreate.mockResolvedValue({
+      content: [{ type: "text", text: "Summary." }],
+    });
+
+    const { generateWeeklySummary } = await import("@/lib/anthropic");
+    await generateWeeklySummary(VALID_METRICS);
+    await generateWeeklySummary(VALID_METRICS, { locale: "en" });
+
+    const [withoutLocale, withEnglish] = messagesCreate.mock.calls.map(
+      (call) => call[0]
+    );
+    expect(withEnglish.system).toBe(withoutLocale.system);
+    expect(withEnglish.max_tokens).toBe(withoutLocale.max_tokens);
+    expect(withoutLocale.system).not.toMatch(/Write your entire reply in/);
+  });
+
+  it("asks for the reply in the user's language and raises the token budget", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test-key");
+    messagesCreate.mockResolvedValue({
+      content: [{ type: "text", text: "सारांश।" }],
+    });
+
+    const { generateWeeklySummary } = await import("@/lib/anthropic");
+    await generateWeeklySummary(VALID_METRICS);
+    const result = await generateWeeklySummary(VALID_METRICS, {
+      locale: "hi",
+    });
+
+    const [english, hindi] = messagesCreate.mock.calls.map((call) => call[0]);
+    expect(result).toBe("सारांश।");
+    expect(hindi.system).toContain(english.system);
+    expect(hindi.system).toMatch(/Write your entire reply in Hindi \(हिन्दी\)/);
+    expect(hindi.max_tokens).toBeGreaterThan(english.max_tokens);
+    // Metrics stay in the JSON user message; only the instructions change.
+    expect(hindi.messages).toEqual(english.messages);
+  });
+});
+
+// ── Real SDK error shapes ─────────────────────────────────────────────────────
+//
+// The hand-built errors above carry a numeric `status`. Connection failures,
+// timeouts and aborts from the real SDK do not: they are APIError subclasses
+// with `status: undefined` and `name: "Error"`. These tests use the actual SDK
+// classes so the retry policy is checked against what production throws.
+
+describe("isRetryable — real @anthropic-ai/sdk errors", () => {
+  beforeEach(() => {
+    vi.resetModules();
+  });
+
+  async function load() {
+    const sdk = await vi.importActual<typeof import("@anthropic-ai/sdk")>(
+      "@anthropic-ai/sdk"
+    );
+    const { isRetryable } = await import("@/lib/anthropic");
+    return { sdk, isRetryable };
+  }
+
+  it("retries network failures (APIConnectionError)", async () => {
+    const { sdk, isRetryable } = await load();
+    const err = new sdk.APIConnectionError({ message: "fetch failed" });
+    expect(err.name).not.toBe("AbortError");
+    expect(isRetryable(err)).toBe(true);
+  });
+
+  it("retries request timeouts (APIConnectionTimeoutError)", async () => {
+    const { sdk, isRetryable } = await load();
+    expect(isRetryable(new sdk.APIConnectionTimeoutError())).toBe(true);
+  });
+
+  it("retries when our per-attempt timeout aborts the request (APIUserAbortError)", async () => {
+    const { sdk, isRetryable } = await load();
+    expect(isRetryable(new sdk.APIUserAbortError())).toBe(true);
+  });
+
+  it.each([408, 409, 429, 500, 502, 503, 504, 529])(
+    "retries HTTP %i",
+    async (status) => {
+      const { sdk, isRetryable } = await load();
+      expect(
+        isRetryable(sdk.APIError.generate(status, {}, "err", new Headers()))
+      ).toBe(true);
+    }
+  );
+
+  it.each([400, 401, 403, 404, 422])(
+    "does not retry HTTP %i",
+    async (status) => {
+      const { sdk, isRetryable } = await load();
+      expect(
+        isRetryable(sdk.APIError.generate(status, {}, "err", new Headers()))
+      ).toBe(false);
+    }
+  );
+
+  it("does not retry plain programming errors", async () => {
+    const { isRetryable } = await load();
+    expect(isRetryable(new TypeError("x is undefined"))).toBe(false);
+    expect(isRetryable("not an error")).toBe(false);
+  });
+});
+
+describe("generateWeeklySummary — retries real SDK connection errors", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("recovers after a transient connection error", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test-key");
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const sdk = await vi.importActual<typeof import("@anthropic-ai/sdk")>(
+      "@anthropic-ai/sdk"
+    );
+    messagesCreate
+      .mockRejectedValueOnce(new sdk.APIConnectionError({ message: "ECONNRESET" }))
+      .mockResolvedValueOnce({
+        content: [{ type: "text", text: "Recovered." }],
+      });
+
+    const { generateWeeklySummary } = await import("@/lib/anthropic");
+    const result = await generateWeeklySummary(VALID_METRICS);
+
+    expect(result).toBe("Recovered.");
+    expect(messagesCreate).toHaveBeenCalledTimes(2);
+  });
 });

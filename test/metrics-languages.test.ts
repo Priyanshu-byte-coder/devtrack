@@ -3,7 +3,7 @@ import { GET } from "@/app/api/metrics/languages/route";
 import { NextRequest } from "next/server";
 import { getServerSession } from "@/lib/server-session";
 import { resolveAppUser } from "@/lib/resolve-user";
-import { getAccountToken } from "@/lib/github-accounts";
+import { getAccountToken, getAllAccounts } from "@/lib/github-accounts";
 
 // Mock next-auth
 vi.mock("@/lib/server-session", () => ({
@@ -18,6 +18,7 @@ vi.mock("@/lib/resolve-user", () => ({
 // Mock github-accounts
 vi.mock("@/lib/github-accounts", () => ({
   getAccountToken: vi.fn(),
+  getAllAccounts: vi.fn(),
 }));
 
 // Mock Supabase
@@ -475,5 +476,70 @@ describe("Language Metrics Endpoint", () => {
 
     expect(res.status).toBe(404);
     expect(data.error).toBe("Account not found");
+  });
+
+  it("merges byte counts across accounts for accountId=combined", async () => {
+    (resolveAppUser as any).mockResolvedValue({ id: "app-user-123" });
+    (getAllAccounts as any).mockResolvedValue([
+      { githubId: "user-123", githubLogin: "test-user", token: "test-token" },
+      { githubId: "user-456", githubLogin: "work-user", token: "work-token" },
+    ]);
+
+    fetchMock.mockImplementation(async (input: string | URL | Request) => {
+      const url = decodeURIComponent(
+        String(input instanceof Request ? input.url : input)
+      );
+      if (url.includes("/search/commits") && url.includes("author:test-user")) {
+        return {
+          ok: true,
+          json: async () => ({
+            total_count: 1,
+            items: [
+              {
+                repository: { full_name: "test-user/app" },
+                commit: { author: { date: new Date().toISOString() } },
+              },
+            ],
+          }),
+        };
+      }
+      if (url.includes("/search/commits") && url.includes("author:work-user")) {
+        return {
+          ok: true,
+          json: async () => ({
+            total_count: 1,
+            items: [
+              {
+                repository: { full_name: "acme/service" },
+                commit: { author: { date: new Date().toISOString() } },
+              },
+            ],
+          }),
+        };
+      }
+      if (url.includes("/repos/test-user/app/languages")) {
+        return { ok: true, json: async () => ({ TypeScript: 3000 }) };
+      }
+      if (url.includes("/repos/acme/service/languages")) {
+        return {
+          ok: true,
+          json: async () => ({ TypeScript: 1000, Go: 6000 }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    const req = new NextRequest(
+      "http://localhost/api/metrics/languages?accountId=combined"
+    );
+    const res = await GET(req);
+    const data = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(data.isComplete).toBe(true);
+    expect(data.languages).toEqual([
+      { name: "Go", bytes: 6000, percentage: 60 },
+      { name: "TypeScript", bytes: 4000, percentage: 40 },
+    ]);
   });
 });
