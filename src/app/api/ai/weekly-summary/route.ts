@@ -32,10 +32,7 @@ import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { generateWeeklySummary, type WeeklyMetrics } from "@/lib/anthropic";
-import {
-  readBoundedText,
-  RequestBodyTooLargeError,
-} from "@/lib/request-body";
+import { readBoundedText, RequestBodyTooLargeError } from "@/lib/request-body";
 import { getAiLocaleFromRequest } from "@/lib/ai-language";
 
 export const dynamic = "force-dynamic";
@@ -116,10 +113,25 @@ function validateBody(body: unknown): ValidationResult | ValidationError {
     return { valid: false, message: "Invalid activeDays fields" };
   }
 
+  // daysIntoWeek (optional; older clients don't send it)
+  const daysIntoWeek = b.daysIntoWeek;
+  if (
+    daysIntoWeek !== undefined &&
+    (!isNonNegativeInt(daysIntoWeek) || daysIntoWeek < 1 || daysIntoWeek > 7)
+  ) {
+    return {
+      valid: false,
+      message: "Invalid daysIntoWeek: must be an integer from 1 to 7",
+    };
+  }
+
   // topRepo (nullable string)
   const topRepo = b.topRepo;
   if (topRepo !== null && typeof topRepo !== "string") {
-    return { valid: false, message: "Invalid topRepo: must be a string or null" };
+    return {
+      valid: false,
+      message: "Invalid topRepo: must be a string or null",
+    };
   }
 
   return {
@@ -150,6 +162,9 @@ function validateBody(body: unknown): ValidationResult | ValidationError {
         thisWeek: activeDays.thisWeek as number,
         lastWeek: activeDays.lastWeek as number,
       },
+      ...(daysIntoWeek !== undefined
+        ? { daysIntoWeek: daysIntoWeek as number }
+        : {}),
     },
   };
 }

@@ -42,6 +42,9 @@ const SYSTEM_PROMPT =
   "You are DevTrack's weekly coding insight engine. " +
   "Given a JSON snapshot of a developer's activity for the current week, " +
   "write a brief 2–3 sentence summary. " +
+  "The week may not be over: days_into_week says how many of its days have " +
+  "started, and every last_week figure covers last week only up to the same " +
+  "point, so compare them directly and don't treat a short week as a slowdown. " +
   "Be positive but strictly factual — never fabricate achievements or numbers " +
   "that are not present in the supplied data. " +
   "Address the developer as 'you'. " +
@@ -63,6 +66,8 @@ export interface WeeklyMetrics {
   streak: number;
   topRepo: string | null;
   activeDays: { thisWeek: number; lastWeek: number };
+  /** Days of this week so far, 1 (Monday) to 7. Absent from older clients. */
+  daysIntoWeek?: number;
 }
 
 // ── Client factory ───────────────────────────────────────────────────────────
@@ -95,6 +100,9 @@ function buildUserMessage(metrics: WeeklyMetrics): string {
       active_days_last_week: metrics.activeDays.lastWeek,
       current_streak_days: metrics.streak,
       top_repository: metrics.topRepo ?? "none",
+      ...(metrics.daysIntoWeek !== undefined
+        ? { days_into_week: metrics.daysIntoWeek }
+        : {}),
     },
     null,
     2
@@ -229,9 +237,6 @@ export async function generateWeeklySummary(
     }
   }
 
-  console.error(
-    `[anthropic] All ${attempts} attempts failed:`,
-    lastError
-  );
+  console.error(`[anthropic] All ${attempts} attempts failed:`, lastError);
   return null;
 }
