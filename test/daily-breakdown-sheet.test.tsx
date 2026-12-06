@@ -14,6 +14,7 @@ function renderSheet(accountId: string | null) {
       <DailyBreakdownSheet
         date="2026-12-01"
         accountId={accountId}
+        timezone="Asia/Kolkata"
         onClose={vi.fn()}
         heatmapData={{ "2026-12-01": 2 }}
       />
@@ -41,6 +42,7 @@ describe("DailyBreakdownSheet account scope", () => {
     const requestUrl = new URL(fetchMock.mock.calls[0][0], "http://localhost");
     expect(requestUrl.pathname).toBe("/api/metrics/contributions/daily");
     expect(requestUrl.searchParams.get("date")).toBe("2026-12-01");
+    expect(requestUrl.searchParams.get("timezone")).toBe("Asia/Kolkata");
     expect(requestUrl.searchParams.get("accountId")).toBe("gh-work");
   });
 
@@ -56,6 +58,7 @@ describe("DailyBreakdownSheet account scope", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     const requestUrl = new URL(fetchMock.mock.calls[0][0], "http://localhost");
     expect(requestUrl.searchParams.get("date")).toBe("2026-12-01");
+    expect(requestUrl.searchParams.get("timezone")).toBe("Asia/Kolkata");
     expect(requestUrl.searchParams.has("accountId")).toBe(false);
   });
 });

@@ -71,6 +71,16 @@ const classification: ContributionClassification = {
   generatedAt: "2026-01-01T00:00:00.000Z",
 };
 
+const trackerClassification: ContributionClassification = {
+  ...classification,
+  repositoryAnalyses: ["dev", "team"].map((owner) => ({
+    ...classification.repositoryAnalyses[0],
+    name: "tracker",
+    nameWithOwner: `${owner}/tracker`,
+    url: `https://github.com/${owner}/tracker`,
+  })),
+};
+
 function modelReply(content: string): Response {
   return new Response(JSON.stringify({ choices: [{ message: { content } }] }), {
     status: 200,
@@ -82,6 +92,18 @@ function queueModelReplies(...contents: string[]) {
   for (const content of contents) {
     mocks.groqChatCompletion.mockResolvedValueOnce(modelReply(content));
   }
+}
+
+function queueProjectReply(projects: object[]) {
+  queueModelReplies(
+    JSON.stringify([{ text: "Built a typed API" }]),
+    JSON.stringify(projects),
+    "A full-stack engineer with experience building reliable TypeScript applications.",
+    JSON.stringify({
+      summary: "Experienced with typed web application development.",
+      skills: [{ category: "Languages", skills: ["TypeScript"] }],
+    })
+  );
 }
 
 beforeEach(() => {
@@ -164,6 +186,127 @@ describe("generateResumeContent", () => {
       const init = call[1] as { signal?: AbortSignal } | undefined;
       expect(init?.signal).toBeInstanceOf(AbortSignal);
     }
+  });
+
+  it("uses the full repository name when two repositories share a short name", async () => {
+    queueProjectReply([
+      {
+        name: "tracker",
+        nameWithOwner: "dev/tracker",
+        description: "Tracks work for the dev team",
+      },
+    ]);
+
+    const result = await generateResumeContent(trackerClassification, role);
+
+    expect(result.projectDescriptions).toMatchObject([
+      {
+        nameWithOwner: "dev/tracker",
+        url: "https://github.com/dev/tracker",
+        description: "Tracks work for the dev team",
+      },
+    ]);
+  });
+
+  it("matches a full repository name in the name field case-insensitively", async () => {
+    queueProjectReply([
+      { name: "DeV/TrAcKeR", description: "Tracks work for the dev team" },
+    ]);
+
+    const result = await generateResumeContent(trackerClassification, role);
+
+    expect(result.projectDescriptions).toMatchObject([
+      {
+        nameWithOwner: "dev/tracker",
+        url: "https://github.com/dev/tracker",
+        description: "Tracks work for the dev team",
+      },
+    ]);
+  });
+
+  it("accepts a case-insensitive short name when duplicate records identify the same repository", async () => {
+    const [repo] = classification.repositoryAnalyses;
+    queueProjectReply([
+      { name: "DeMo", description: "A generated demo description" },
+    ]);
+
+    const result = await generateResumeContent(
+      {
+        ...classification,
+        repositoryAnalyses: [{ ...repo, nameWithOwner: "OWNER/DEMO" }, repo],
+      },
+      role
+    );
+
+    expect(result.projectDescriptions).toMatchObject([
+      {
+        nameWithOwner: "owner/demo",
+        url: "https://github.com/owner/demo",
+        description: "A generated demo description",
+      },
+    ]);
+  });
+
+  it.each([
+    ["ambiguous short name", { name: "tracker" }],
+    [
+      "unknown full name in nameWithOwner",
+      { name: "demo", nameWithOwner: "other/demo" },
+    ],
+    [
+      "unknown full name in name",
+      { name: "other/demo", nameWithOwner: "demo" },
+    ],
+  ])("rejects a project with an %s", async (_reason, invalidProject) => {
+    queueProjectReply([
+      {
+        ...invalidProject,
+        description: "A description for an unverified repository",
+      },
+      {
+        nameWithOwner: "DEV/TRACKER",
+        description: "Tracks work for the dev team",
+      },
+    ]);
+
+    const result = await generateResumeContent(
+      {
+        ...classification,
+        repositoryAnalyses: [
+          ...trackerClassification.repositoryAnalyses,
+          ...classification.repositoryAnalyses,
+        ],
+      },
+      role
+    );
+
+    expect(result.projectDescriptions).toMatchObject([
+      {
+        nameWithOwner: "dev/tracker",
+        url: "https://github.com/dev/tracker",
+        description: "Tracks work for the dev team",
+      },
+    ]);
+  });
+
+  it("uses repository descriptions when no generated project can be validated", async () => {
+    queueProjectReply([
+      {
+        name: "demo",
+        nameWithOwner: "other/demo",
+        description: "An unrelated demo",
+      },
+    ]);
+
+    const result = await generateResumeContent(classification, role);
+
+    expect(result.projectDescriptions).toMatchObject([
+      {
+        nameWithOwner: "owner/demo",
+        url: "https://github.com/owner/demo",
+        description: "A sample project",
+      },
+    ]);
   });
 
   it("safely filters malformed nested fields in model output", async () => {
@@ -286,6 +429,48 @@ describe("generateResumeContent", () => {
     expect(result.source).toBe("fallback");
     expect(result.professionalSummary).not.toContain("Proficient in .");
     expect(mocks.groqChatCompletion).not.toHaveBeenCalled();
+  });
+
+  it("writes whole sentences in the fallback when a repo has no languages and counts are 1", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubEnv("GROQ_API_KEY", "");
+
+    const sparse: ContributionClassification = {
+      ...classification,
+      repositoryAnalyses: [
+        {
+          ...classification.repositoryAnalyses[0],
+          description: null,
+          languages: [],
+          prsMerged: 0,
+        },
+      ],
+      contributionScores: {
+        ...classification.contributionScores,
+        totalPRsMerged: 1,
+        totalCommits: 1,
+        totalReposContributed: 1,
+      },
+    };
+
+    const result = await generateResumeContent(sparse, role);
+    const text = [
+      result.professionalSummary,
+      ...result.bulletPoints.map((b) => b.text),
+      ...result.projectDescriptions.map((p) => p.description),
+    ].join("\n");
+
+    expect(text).not.toMatch(/using [,.]/);
+    expect(text).not.toMatch(/\b1 (commits|pull requests|merged pull requests|repositories)\b/);
+    expect(result.bulletPoints[0].text).toBe(
+      "Developed features for demo, contributing 350 lines of code."
+    );
+    expect(result.projectDescriptions[0].description).toBe(
+      "A medium-complexity project."
+    );
+    expect(result.professionalSummary).toContain(
+      "Contributed 1 commit and 1 merged pull request across 1 repository."
+    );
   });
 
   it("marks source='fallback' when one Groq call times out and the other three succeed", async () => {

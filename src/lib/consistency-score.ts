@@ -97,14 +97,13 @@ function computeMonthlyTrend(
   return trend;
 }
 
-function computeLongestGap(sortedDates: string[]): number {
-  if (sortedDates.length < 2) {
-    return 0;
-  }
+function computeLongestGap(sortedDates: string[], today: string): number {
+  // Today closes the last gap, so days idle since the last commit count too.
+  const dates = [...sortedDates, today];
 
   let longestGap = 0;
-  for (let i = 1; i < sortedDates.length; i += 1) {
-    const gap = dateDiffDays(sortedDates[i - 1], sortedDates[i]) - 1;
+  for (let i = 1; i < dates.length; i += 1) {
+    const gap = dateDiffDays(dates[i - 1], dates[i]) - 1;
     longestGap = Math.max(longestGap, Math.max(0, gap));
   }
 
@@ -144,7 +143,7 @@ export function calculateConsistencyScore(
 
   const weeklyConsistency = computeWeeklyConsistency(activeDates, today);
   const monthlyTrend = computeMonthlyTrend(activeDates, today);
-  const longestGap = computeLongestGap(sortedDates);
+  const longestGap = computeLongestGap(sortedDates, today);
 
   const streak = calculateStreakFromDates(activeDates, new Set(), timeZone);
   const streakQuality =
@@ -154,7 +153,8 @@ export function calculateConsistencyScore(
 
   const weeklyPoints = (weeklyConsistency / 100) * 40;
   const streakPoints = streakQuality * 30;
-  const gapPoints = 20 - Math.min(20, longestGap / 7);
+  const gapPoints =
+    sortedDates.length > 0 ? 20 - Math.min(20, longestGap / 7) : 0;
 
   let recentPoints = 0;
   if (hasActivityInLastNDays(activeDates, 7, today)) {
