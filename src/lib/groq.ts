@@ -6,6 +6,9 @@ export const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
  * Preferred first, then fallbacks. Groq retires models and keys can be
  * restricted per project; a hard-coded model that the key cannot use made
  * every AI feature fail with `model_not_found`. Override with GROQ_MODEL.
+ *
+ * Groq also sets rate limits per model, so when one model returns 429 the
+ * next one usually still has quota left.
  */
 const CANDIDATE_MODELS = [
   "llama-3.3-70b-versatile",
@@ -15,11 +18,28 @@ const CANDIDATE_MODELS = [
 
 let workingModel: string | null = null;
 
+const MODEL_UNAVAILABLE =
+  /model_not_found|model_decommissioned|does not exist|model_permission_blocked/;
+
 type ChatRequest = {
   messages: Array<{ role: "system" | "user" | "assistant"; content: string }>;
   max_tokens?: number;
   temperature?: number;
+  reasoning_effort?: "low" | "medium" | "high";
 };
+
+/**
+ * gpt-oss models reason before they answer, and Groq counts the reasoning
+ * tokens against max_tokens. At the default effort they can use the whole
+ * budget and return empty or cut-off content, so they default to low effort.
+ */
+function buildRequestBody(model: string, request: ChatRequest) {
+  const body = { model, ...request };
+  if (model.startsWith("openai/gpt-oss") && !body.reasoning_effort) {
+    body.reasoning_effort = "low";
+  }
+  return body;
+}
 
 function candidates(): string[] {
   const preferred = [process.env.GROQ_MODEL, workingModel, ...CANDIDATE_MODELS];
@@ -27,21 +47,28 @@ function candidates(): string[] {
 }
 
 async function isModelUnavailable(res: Response): Promise<boolean> {
-  if (res.status !== 404 && res.status !== 400) return false;
+  // 400/404: the model was retired or the name is wrong.
+  // 403: the org or project blocked this model in its Groq settings
+  // (model_permission_blocked_org / model_permission_blocked_project).
+  // Other 403s, like a network block, stay errors.
+  if (res.status !== 404 && res.status !== 400 && res.status !== 403) {
+    return false;
+  }
   const body = await res.clone().text();
-  return /model_not_found|model_decommissioned|does not exist/.test(body);
+  return MODEL_UNAVAILABLE.test(body);
 }
 
 /**
  * POSTs a chat completion, moving to the next candidate model when Groq says
- * the model is unavailable. Returns the final Response (ok or not) so callers
- * keep their own error handling and fallbacks.
+ * the model is unavailable or rate limited. Returns the final Response (ok or
+ * not) so callers keep their own error handling and fallbacks.
  */
 export async function groqChatCompletion(
   request: ChatRequest,
   init: { signal?: AbortSignal } = {}
 ): Promise<Response> {
   let last: Response | null = null;
+  let rateLimited = false;
   for (const model of candidates()) {
     const res = await fetch(GROQ_API_URL, {
       method: "POST",
@@ -50,14 +77,21 @@ export async function groqChatCompletion(
         "Content-Type": "application/json",
         Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
       },
-      body: JSON.stringify({ model, ...request }),
+      body: JSON.stringify(buildRequestBody(model, request)),
     });
     if (await isModelUnavailable(res)) {
       last = res;
       if (workingModel === model) workingModel = null;
       continue;
     }
-    if (res.ok) workingModel = model;
+    if (res.status === 429) {
+      // A rate limit is temporary: try the next model for this request, but
+      // keep the preferred model first for later requests.
+      last = res;
+      rateLimited = true;
+      continue;
+    }
+    if (res.ok && !rateLimited) workingModel = model;
     return res;
   }
   return last ?? new Response(null, { status: 503 });
