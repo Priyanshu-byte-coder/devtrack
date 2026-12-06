@@ -9,6 +9,12 @@ import { decryptToken } from "@/lib/crypto";
 import { JiraIssue, calculateMetrics } from "@/lib/jira-utils";
 
 export const dynamic = "force-dynamic";
+
+// Jira can stall a response just as easily as any other outbound host. Every
+// other outbound call in the repo already caps itself (the AI routes use 15 s,
+// the webhook helpers use 10 s). Match the webhook budget here.
+const JIRA_TIMEOUT_MS = 10_000;
+
 interface JiraCredentials {
   id: string;
   jira_domain: string;
@@ -70,6 +76,7 @@ async function fetchJiraIssues(
   const response = await fetch(searchUrl, {
     headers,
     cache: "no-store",
+    signal: AbortSignal.timeout(JIRA_TIMEOUT_MS),
   });
 
   if (!response.ok) {

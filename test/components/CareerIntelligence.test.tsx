@@ -1,0 +1,417 @@
+import React from "react";
+import "@testing-library/jest-dom/vitest";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import en from "../../messages/en.json";
+import type {
+  ContributionClassification,
+  ResumeContent,
+} from "@/types/cv-types";
+
+const toastMocks = vi.hoisted(() => ({
+  error: vi.fn(),
+  success: vi.fn(),
+}));
+
+vi.mock("sonner", () => ({
+  toast: toastMocks,
+}));
+
+import CareerIntelligence from "@/components/career-intelligence/CareerIntelligence";
+
+function renderPage() {
+  return render(
+    <NextIntlClientProvider locale="en" messages={en}>
+      <CareerIntelligence />
+    </NextIntlClientProvider>
+  );
+}
+
+function jsonResponse(status: number, body: unknown) {
+  return Promise.resolve(
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { "Content-Type": "application/json" },
+    })
+  );
+}
+
+function makeAnalysis(
+  generatedAt: string,
+  totalPRsMerged: number,
+  repoName = "devtrack"
+): ContributionClassification {
+  return {
+    techStack: {
+      languages: [
+        {
+          name: "TypeScript",
+          confidence: "high",
+          source: "language",
+          occurrences: 5,
+        },
+      ],
+      frameworks: [],
+      tools: [],
+    },
+    domains: [
+      {
+        domain: "Frontend",
+        score: 88,
+        evidence: [`Merged ${totalPRsMerged} PRs in ${repoName}`],
+      },
+    ],
+    primaryDomain: "Frontend",
+    repositoryAnalyses: [
+      {
+        name: repoName,
+        nameWithOwner: `owner/${repoName}`,
+        url: `https://github.com/owner/${repoName}`,
+        description: "Developer analytics dashboard",
+        detectedDomains: ["Frontend"],
+        languages: ["TypeScript"],
+        topics: ["react"],
+        complexity: "high",
+        prsMerged: totalPRsMerged,
+        totalAdditions: 500,
+        totalDeletions: 120,
+        relevanceByRole: {
+          "Frontend Developer": 92,
+          "Backend Developer": 75,
+        },
+      },
+    ],
+    contributionScores: {
+      totalPRsMerged,
+      totalCommits: 24,
+      totalAdditions: 500,
+      totalDeletions: 120,
+      totalReposContributed: 1,
+      totalIssues: 3,
+      totalReviews: 4,
+      avgPRSize: 100,
+      topLanguages: ["TypeScript"],
+    },
+    generatedAt,
+  };
+}
+
+function makeResume(
+  role: string,
+  summary: string,
+  generatedAt: string
+): ResumeContent {
+  return {
+    role,
+    profile: {
+      name: "Naman Example",
+      login: "naman",
+      email: "naman@example.com",
+      location: "Remote",
+      website: null,
+    },
+    professionalSummary: summary,
+    bulletPoints: [
+      {
+        text: `Built ${role} features with full test coverage.`,
+        repository: "devtrack",
+        confidence: 90,
+        technologies: ["TypeScript", "React"],
+      },
+    ],
+    projectDescriptions: [
+      {
+        name: "devtrack",
+        nameWithOwner: "owner/devtrack",
+        url: "https://github.com/owner/devtrack",
+        description: "Open-source developer analytics app.",
+        highlights: ["Merged pull requests"],
+        technologies: ["TypeScript", "React"],
+      },
+    ],
+    skillSummary: "TypeScript, React, Next.js",
+    skills: [
+      { category: "Languages", skills: ["TypeScript", "React", "Next.js"] },
+    ],
+    generatedAt,
+  };
+}
+
+describe("CareerIntelligence", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("loads without ?refresh=true on initial scan after empty cache restore", async () => {
+    const firstScan = makeAnalysis("2026-12-04T10:00:00.000Z", 12, "alpha-app");
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (
+        url === "/api/cv/analyze" &&
+        (!init?.method || init.method === "GET")
+      ) {
+        return jsonResponse(200, { analysis: null });
+      }
+      if (url === "/api/cv/analyze" && init?.method === "POST") {
+        return jsonResponse(200, { analysis: firstScan, cached: false });
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderPage();
+
+    const analyzeBtn = await screen.findByRole("button", {
+      name: "Analyze GitHub activity",
+    });
+    fireEvent.click(analyzeBtn);
+
+    await screen.findByText("alpha-app");
+    expect(
+      screen.getByRole("button", { name: "Re-scan GitHub" })
+    ).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith("/api/cv/analyze", {
+      method: "POST",
+    });
+  });
+
+  it("forces cache bypass on Re-scan GitHub, clears stale drafts, and sends the updated analysis when regenerating", async () => {
+    const analysisV1 = makeAnalysis("2026-12-04T10:00:00.000Z", 11, "old-repo");
+    const analysisV2 = makeAnalysis(
+      "2026-12-04T12:00:00.000Z",
+      27,
+      "fresh-repo"
+    );
+    const resumeV1 = makeResume(
+      "Frontend Developer",
+      "Stale v1 summary before re-scan.",
+      "2026-12-04T10:05:00.000Z"
+    );
+    const resumeV2 = makeResume(
+      "Frontend Developer",
+      "Fresh v2 summary after re-scan.",
+      "2026-12-04T12:05:00.000Z"
+    );
+
+    let generateCalls = 0;
+    const generateBodies: Array<Record<string, unknown>> = [];
+
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (
+        url === "/api/cv/analyze" &&
+        (!init?.method || init.method === "GET")
+      ) {
+        return jsonResponse(200, { analysis: analysisV1, cached: true });
+      }
+      if (url === "/api/cv/analyze?refresh=true" && init?.method === "POST") {
+        return jsonResponse(200, { analysis: analysisV2, cached: false });
+      }
+      if (url === "/api/cv/generate" && init?.method === "POST") {
+        generateCalls += 1;
+        generateBodies.push(JSON.parse(String(init.body)));
+        return jsonResponse(200, {
+          content: generateCalls === 1 ? resumeV1 : resumeV2,
+          cached: false,
+        });
+      }
+      throw new Error(`Unexpected fetch: ${init?.method ?? "GET"} ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderPage();
+
+    await screen.findByText("old-repo");
+    fireEvent.click(
+      screen.getByRole("button", { name: /Frontend Developer/i })
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Generate resume" }));
+
+    await screen.findByText(/Stale v1 summary before re-scan\./);
+
+    fireEvent.click(screen.getByRole("button", { name: "Re-scan GitHub" }));
+
+    await screen.findByText("fresh-repo");
+    expect(
+      screen.queryByText(/Stale v1 summary before re-scan\./)
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Download PDF" })
+    ).not.toBeInTheDocument();
+
+    expect(fetchMock).toHaveBeenCalledWith("/api/cv/analyze?refresh=true", {
+      method: "POST",
+      cache: "no-store",
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Generate resume" }));
+    await screen.findByText(/Fresh v2 summary after re-scan\./);
+
+    expect(generateBodies[1]?.analysis).toEqual(analysisV2);
+  });
+
+  it("preserves previously loaded analysis and generated resume when Re-scan GitHub fails", async () => {
+    const analysisV1 = makeAnalysis(
+      "2026-12-04T10:00:00.000Z",
+      15,
+      "stable-repo"
+    );
+    const resumeV1 = makeResume(
+      "Frontend Developer",
+      "Existing draft that should survive failed rescan.",
+      "2026-12-04T10:10:00.000Z"
+    );
+
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (
+        url === "/api/cv/analyze" &&
+        (!init?.method || init.method === "GET")
+      ) {
+        return jsonResponse(200, { analysis: analysisV1, cached: true });
+      }
+      if (url === "/api/cv/generate" && init?.method === "POST") {
+        return jsonResponse(200, { content: resumeV1, cached: true });
+      }
+      if (url === "/api/cv/analyze?refresh=true" && init?.method === "POST") {
+        return jsonResponse(429, { error: "Try again later" });
+      }
+      throw new Error(`Unexpected fetch: ${init?.method ?? "GET"} ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderPage();
+
+    await screen.findByText("stable-repo");
+    fireEvent.click(
+      screen.getByRole("button", { name: /Frontend Developer/i })
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Generate resume" }));
+
+    await screen.findByText(
+      /Existing draft that should survive failed rescan\./
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Re-scan GitHub" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toBeInTheDocument();
+    });
+
+    expect(toastMocks.error).toHaveBeenCalled();
+    expect(screen.getByText("stable-repo")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Existing draft that should survive failed rescan\./)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Re-scan GitHub" })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Analyze GitHub activity" })
+    ).not.toBeInTheDocument();
+  });
+
+  it("hides mismatched previews when switching roles and restores edited drafts per role", async () => {
+    const analysis = makeAnalysis(
+      "2026-12-04T10:00:00.000Z",
+      20,
+      "multi-role-repo"
+    );
+    const frontendResume = makeResume(
+      "Frontend Developer",
+      "Initial Frontend summary.",
+      "2026-12-04T10:05:00.000Z"
+    );
+    const backendResume = makeResume(
+      "Backend Developer",
+      "Initial Backend summary.",
+      "2026-12-04T10:06:00.000Z"
+    );
+
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (
+        url === "/api/cv/analyze" &&
+        (!init?.method || init.method === "GET")
+      ) {
+        return jsonResponse(200, { analysis, cached: true });
+      }
+      if (url === "/api/cv/generate" && init?.method === "POST") {
+        const body = JSON.parse(String(init.body)) as { role: string };
+        return jsonResponse(200, {
+          content:
+            body.role === "Frontend Developer" ? frontendResume : backendResume,
+          cached: false,
+        });
+      }
+      throw new Error(`Unexpected fetch: ${init?.method ?? "GET"} ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderPage();
+
+    await screen.findByText("multi-role-repo");
+
+    // Generate Frontend Developer resume and edit its summary
+    fireEvent.click(
+      screen.getByRole("button", { name: /Frontend Developer/i })
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Generate resume" }));
+    await screen.findByText(/Initial Frontend summary\./);
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit Content" }));
+    const summaryInput = screen.getByLabelText("Professional Summary");
+    fireEvent.change(summaryInput, {
+      target: { value: "Customized Frontend summary." },
+    });
+
+    // Switch to Backend Developer: Frontend preview must disappear immediately
+    fireEvent.click(screen.getByRole("button", { name: /Backend Developer/i }));
+    expect(
+      screen.queryByText(/Customized Frontend summary\./)
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Download PDF" })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Generate resume" })
+    ).toBeInTheDocument();
+
+    // Generate Backend Developer resume
+    fireEvent.click(screen.getByRole("button", { name: "Generate resume" }));
+    await screen.findByText(/Initial Backend summary\./);
+
+    const generateCallsBeforeSwitchBack = fetchMock.mock.calls.filter(
+      ([url]) => url === "/api/cv/generate"
+    ).length;
+    expect(generateCallsBeforeSwitchBack).toBe(2);
+
+    // Switch back to Frontend Developer: edited draft restores without re-fetching
+    fireEvent.click(
+      screen.getByRole("button", { name: /Frontend Developer/i })
+    );
+    expect(
+      screen.queryByText(/Initial Backend summary\./)
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/Customized Frontend summary\./)
+    ).toBeInTheDocument();
+
+    const generateCallsAfterSwitchBack = fetchMock.mock.calls.filter(
+      ([url]) => url === "/api/cv/generate"
+    ).length;
+    expect(generateCallsAfterSwitchBack).toBe(2);
+  });
+});
