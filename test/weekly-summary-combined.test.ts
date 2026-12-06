@@ -141,6 +141,7 @@ describe("GET /api/metrics/weekly-summary?accountId=combined", () => {
           ok: true,
           status: 200,
           json: async () => ({
+            total_count: 1,
             items: [
               {
                 created_at: "2026-06-15T10:00:00Z",
@@ -155,7 +156,7 @@ describe("GET /api/metrics/weekly-summary?accountId=combined", () => {
       return {
         ok: true,
         status: 200,
-        json: async () => ({ items: [] }),
+        json: async () => ({ total_count: 0, items: [] }),
       } as any;
     });
 
@@ -180,6 +181,19 @@ describe("GET /api/metrics/weekly-summary?accountId=combined", () => {
     expect(data.activeDays.thisWeek).toBe(1);
     expect(data.activeDays.lastWeek).toBe(2);
     expect(data.activeDates.thisWeek).toEqual(["2026-06-15"]);
+    expect(data.complete).toBe(true);
+
+    const issueSearches = mockFetch.mock.calls
+      .map(([url]) => decodeURIComponent(String(url)))
+      .filter(
+        (url) => url.includes("search/issues") && url.includes("type:issue")
+      );
+    expect(
+      issueSearches.some((url) => url.includes("created:>=2026-06-03"))
+    ).toBe(true);
+    expect(
+      issueSearches.some((url) => url.includes("closed:>=2026-06-03"))
+    ).toBe(true);
   });
 
   it("takes the top repository from the combined breakdown", async () => {
@@ -205,7 +219,10 @@ describe("GET /api/metrics/weekly-summary?accountId=combined", () => {
       const url = decodeURIComponent(String(rawUrl));
       let items: unknown[] = [];
       // The primary account is busier overall but spread over four repos.
-      if (url.includes("search/commits") && url.includes("author:primary-login"))
+      if (
+        url.includes("search/commits") &&
+        url.includes("author:primary-login")
+      )
         items = [
           commit("2026-06-17T08:00:00Z", "org/a4"),
           commit("2026-06-16T10:00:00Z", "org/a3"),

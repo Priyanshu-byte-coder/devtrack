@@ -127,4 +127,79 @@ describe("ShortcutsModal Accessibility", () => {
 
     document.body.removeChild(outsideElement);
   });
+
+  it("displays Option + T on macOS and Alt + T on other platforms", () => {
+    const originalUA = navigator.userAgent;
+    Object.defineProperty(navigator, "userAgent", {
+      value: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      configurable: true,
+    });
+
+    const { unmount } = renderWithIntl(
+      <ShortcutsModal isOpen={true} onClose={onCloseMock} />
+    );
+    expect(screen.getByText("Option + T")).toBeInTheDocument();
+    unmount();
+
+    Object.defineProperty(navigator, "userAgent", {
+      value: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+      configurable: true,
+    });
+    renderWithIntl(<ShortcutsModal isOpen={true} onClose={onCloseMock} />);
+    expect(screen.getByText("Alt + T")).toBeInTheDocument();
+
+    Object.defineProperty(navigator, "userAgent", {
+      value: originalUA,
+      configurable: true,
+    });
+  });
+
+  it("ignores outside mousedown on the anchor trigger button", () => {
+    const anchor = document.createElement("button");
+    document.body.appendChild(anchor);
+    const anchorRef = { current: anchor };
+
+    renderWithIntl(
+      <ShortcutsModal
+        isOpen={true}
+        onClose={onCloseMock}
+        anchorRef={anchorRef}
+      />
+    );
+
+    fireEvent.mouseDown(anchor);
+    expect(onCloseMock).not.toHaveBeenCalled();
+
+    document.body.removeChild(anchor);
+  });
+
+  it("falls back to default position when anchor has a zero-sized rect", () => {
+    const anchor = document.createElement("button");
+    anchor.getBoundingClientRect = () =>
+      ({
+        top: 0,
+        bottom: 0,
+        left: 0,
+        right: 0,
+        width: 0,
+        height: 0,
+        x: 0,
+        y: 0,
+        toJSON: () => {},
+      }) as DOMRect;
+    document.body.appendChild(anchor);
+
+    renderWithIntl(
+      <ShortcutsModal
+        isOpen={true}
+        onClose={onCloseMock}
+        anchorRef={{ current: anchor }}
+      />
+    );
+
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveStyle({ top: "64px", right: "16px" });
+
+    document.body.removeChild(anchor);
+  });
 });

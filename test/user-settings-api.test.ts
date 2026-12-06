@@ -320,6 +320,44 @@ describe("User Settings API Endpoints", () => {
       expect(await res.json()).toEqual({ error: "Maximum 3 pins allowed" });
     });
 
+    it("refuses pins that aren't owner/name before saving", async () => {
+      for (const pins of [
+        ["repo-1"],
+        ["owner/repo/extra"],
+        ["../installation/repositories"],
+        ["owner/.."],
+        ["owner/repo%2F..%2Fx"],
+        [42],
+      ]) {
+        const req = new NextRequest("http://localhost/api/user/settings", {
+          method: "PATCH",
+          body: JSON.stringify({ pinned_repos: pins }),
+        });
+        const res = await PATCH(req);
+        expect(res.status, JSON.stringify(pins)).toBe(400);
+        expect(await res.json()).toEqual({
+          error: "Pinned repositories must be owner/name",
+        });
+      }
+      expect(mockUpdate).not.toHaveBeenCalled();
+    });
+
+    it("saves each pin once", async () => {
+      const req = new NextRequest("http://localhost/api/user/settings", {
+        method: "PATCH",
+        body: JSON.stringify({
+          pinned_repos: [
+            "test-user/a.b_c-d",
+            "test-user/a.b_c-d",
+            "Test-User/A.B_C-D",
+          ],
+        }),
+      });
+      const res = await PATCH(req);
+      expect(res.status).toBe(200);
+      expect((await res.json()).pinned_repos).toEqual(["test-user/a.b_c-d"]);
+    });
+
     it("ignores null settings values (treated as field omission) and does not update database", async () => {
       const req = new NextRequest("http://localhost/api/user/settings", {
         method: "PATCH",
@@ -361,7 +399,7 @@ describe("User Settings API Endpoints", () => {
         method: "PATCH",
         body: JSON.stringify({
           is_public: false,
-          pinned_repos: ["repo-2", "repo-3"],
+          pinned_repos: ["test-user/repo-2", "test-user/repo-3"],
         }),
       });
       const res = await PATCH(req);
@@ -374,7 +412,7 @@ describe("User Settings API Endpoints", () => {
         show_weekly_goals: false,
         leaderboard_opt_in: true,
         weekly_digest_opt_in: false,
-        pinned_repos: ["repo-2", "repo-3"],
+        pinned_repos: ["test-user/repo-2", "test-user/repo-3"],
         has_wakatime_key: true,
         discord_webhook_url: null,
         webhook_url: null,
@@ -388,7 +426,7 @@ describe("User Settings API Endpoints", () => {
       expect(mockUpdate).toHaveBeenCalledWith({
         is_public: false,
         public_since: null,
-        pinned_repos: ["repo-2", "repo-3"],
+        pinned_repos: ["test-user/repo-2", "test-user/repo-3"],
       });
     });
 
@@ -403,6 +441,18 @@ describe("User Settings API Endpoints", () => {
       expect(await res.json()).toMatchObject({ preferred_locale: "es" });
       expect(res.headers.get("set-cookie")).toContain("devtrack-locale=es");
       expect(mockUpdate).toHaveBeenCalledWith({ preferred_locale: "es" });
+    });
+
+    it("persists pt-BR and sets the locale cookie", async () => {
+      const req = new NextRequest("http://localhost/api/user/settings", {
+        method: "PATCH",
+        body: JSON.stringify({ preferred_locale: "pt-BR" }),
+      });
+      const res = await PATCH(req);
+
+      expect(res.status).toBe(200);
+      expect(res.headers.get("set-cookie")).toContain("devtrack-locale=pt-BR");
+      expect(mockUpdate).toHaveBeenCalledWith({ preferred_locale: "pt-BR" });
     });
 
     it("rejects unsupported locales", async () => {

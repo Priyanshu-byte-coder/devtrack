@@ -24,9 +24,15 @@ beforeEach(() => {
   vi.stubEnv("GEMINI_API_KEY", "dummy");
   mocks.session.mockResolvedValue({ githubId: "101" });
   mocks.quota.mockResolvedValue(null);
-  mocks.generate.mockResolvedValue({ response: { text: () => "Hello" } });
+  mocks.generate.mockResolvedValue({
+    response: { candidates: [{ finishReason: "STOP" }], text: () => "Hello" },
+  });
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 it("rejects anonymous generation before touching the provider or quota", async () => {
   mocks.session.mockResolvedValue(null);
   expect((await POST(request({ mode: "hype", stats: {} }))).status).toBe(401);
@@ -71,7 +77,125 @@ it("sets a provider deadline for authorized input", async () => {
     (await POST(request({ mode: "hype", stats: { commits: 2 } }))).status
   ).toBe(200);
   expect(mocks.quota).toHaveBeenCalledWith("101");
-  expect(mocks.generate).toHaveBeenCalledWith(expect.any(String), {
+  expect(mocks.generate).toHaveBeenCalledExactlyOnceWith(expect.any(String), {
     timeout: 15000,
   });
+});
+
+it("returns trimmed text for a completed reply", async () => {
+  mocks.generate.mockResolvedValueOnce({
+    response: {
+      candidates: [{ finishReason: "STOP" }],
+      text: () => "  Nice work! \n",
+    },
+  });
+
+  const response = await POST(request({ mode: "hype", stats: {} }));
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ message: "Nice work!" });
+  expect(mocks.generate).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  { label: "MAX_TOKENS", candidates: [{ finishReason: "MAX_TOKENS" }] },
+  { label: "no candidates", candidates: [] },
+  { label: "missing finishReason", candidates: [{}] },
+  { label: "an unknown finishReason", candidates: [{ finishReason: "OTHER" }] },
+])("rejects incomplete replies with $label", async ({ candidates }) => {
+  const partial = "Unfinished reply";
+  const text = vi.fn(() => partial);
+  mocks.generate.mockResolvedValueOnce({ response: { candidates, text } });
+
+  const response = await POST(request({ mode: "hype", stats: {} }));
+  const body = await response.text();
+
+  expect(response.status).toBe(502);
+  expect(body).not.toContain(partial);
+  expect(JSON.parse(body)).toEqual({
+    error: "AI provider returned an incomplete response",
+  });
+  expect(text).not.toHaveBeenCalled();
+  expect(mocks.generate).toHaveBeenCalledTimes(1);
+});
+
+it("rejects a completed reply with only whitespace", async () => {
+  mocks.generate.mockResolvedValueOnce({
+    response: { candidates: [{ finishReason: "STOP" }], text: () => " \n\t" },
+  });
+
+  const response = await POST(request({ mode: "roast", stats: {} }));
+
+  expect(response.status).toBe(502);
+  expect(await response.json()).toEqual({
+    error: "AI provider returned an incomplete response",
+  });
+  expect(mocks.generate).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  {
+    label: "prompt feedback",
+    metadata: {
+      promptFeedback: { blockReason: "SAFETY" },
+      candidates: [{ finishReason: "STOP" }],
+    },
+  },
+  ...["SAFETY", "RECITATION", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII"].map(
+    (finishReason) => ({
+      label: finishReason,
+      metadata: { candidates: [{ finishReason }] },
+    })
+  ),
+])("returns 422 for a block indicated by $label", async ({ metadata }) => {
+  const text = vi.fn();
+  mocks.generate.mockResolvedValueOnce({ response: { ...metadata, text } });
+
+  const response = await POST(request({ mode: "hype", stats: {} }));
+
+  expect(response.status).toBe(422);
+  expect(await response.json()).toEqual({
+    error: "Request was blocked by the AI provider",
+  });
+  expect(text).not.toHaveBeenCalled();
+  expect(mocks.generate).toHaveBeenCalledTimes(1);
+});
+
+it("does not log details from a provider exception", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  mocks.generate.mockRejectedValueOnce(new Error("Sensitive provider details"));
+
+  const response = await POST(request({ mode: "hype", stats: {} }));
+
+  expect(response.status).toBe(500);
+  expect(log).toHaveBeenCalledExactlyOnceWith("Gemini API Error");
+  expect(mocks.generate).toHaveBeenCalledTimes(1);
+});
+
+it("rejects a raw MAX_TOKENS payload through the real Gemini SDK", async () => {
+  vi.doUnmock("@google/generative-ai");
+  vi.resetModules();
+  const partial = "Unfinished reply from the SDK";
+  const fetch = vi.fn(async () =>
+    Response.json({
+      candidates: [
+        {
+          finishReason: "MAX_TOKENS",
+          content: { role: "model", parts: [{ text: partial }] },
+        },
+      ],
+    })
+  );
+  vi.stubGlobal("fetch", fetch);
+  const { POST: postWithRealSdk } = await import("@/app/api/ai/roast/route");
+
+  const response = await postWithRealSdk(request({ mode: "hype", stats: {} }));
+  const body = await response.text();
+
+  expect(response.status).toBe(502);
+  expect(body).not.toContain(partial);
+  expect(JSON.parse(body)).toEqual({
+    error: "AI provider returned an incomplete response",
+  });
+  expect(fetch).toHaveBeenCalledTimes(1);
 });

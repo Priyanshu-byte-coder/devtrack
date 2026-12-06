@@ -213,4 +213,25 @@ describe("LanguageBreakdown", () => {
     expect(screen.queryByText("HTML")).not.toBeInTheDocument();
     expect(screen.queryByText("Shell")).not.toBeInTheDocument();
   });
+
+  it("renders organization and combined language data selected via AccountToggle", async () => {
+    fetchMock.mockImplementation(() =>
+      reply(200, {
+        languages: [{ name: "Rust", bytes: 2000, percentage: 100 }],
+      })
+    );
+
+    const view = renderWidget("org:111:acme-org");
+    await waitFor(() => expect(screen.getByText("Rust")).toBeInTheDocument());
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/metrics/languages?accountId=org%3A111%3Aacme-org"
+    );
+
+    view.unmount();
+    renderWidget("combined");
+    await waitFor(() => expect(screen.getByText("Rust")).toBeInTheDocument());
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/metrics/languages?accountId=combined"
+    );
+  });
 });
