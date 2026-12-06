@@ -16,6 +16,11 @@ interface Questions {
   advanced: string[];
 }
 
+type QuestionState =
+  | { status: "idle" | "loading" }
+  | { status: "ready"; questions: Questions }
+  | { status: "error"; message: string };
+
 type Tab = "analysis" | "questions" | "chat";
 
 const TAB_CONFIG: { id: Tab; icon: typeof FileText }[] = [
@@ -58,7 +63,10 @@ export default function ProjectTutorClient() {
   const [analyzedRepo, setAnalyzedRepo] = useState("");
   const [loading, setLoading] = useState(false);
   const [analysis, setAnalysis] = useState("");
-  const [questions, setQuestions] = useState<Questions | null>(null);
+  const [questionState, setQuestionState] = useState<QuestionState>({
+    status: "idle",
+  });
+  const questionsRequest = useRef<AbortController | null>(null);
   const [chatInput, setChatInput] = useState("");
   const [chatHistory, setChatHistory] = useState<
     { role: "user" | "ai"; text: string }[]
@@ -68,11 +76,17 @@ export default function ProjectTutorClient() {
   const [error, setError] = useState("");
   const [activeTab, setActiveTab] = useState<Tab>("analysis");
 
-  useEffect(() => () => chatRequest.current?.abort(), []);
+  useEffect(
+    () => () => {
+      questionsRequest.current?.abort();
+      chatRequest.current?.abort();
+    },
+    []
+  );
 
   const getTranslatedError = (
     serverMessage: string,
-    fallbackKey: "analyzeFailed" | "chatFailed"
+    fallbackKey: "analyzeFailed" | "questionsFailed" | "chatFailed"
   ) => {
     switch (serverMessage) {
       case "Unauthorized":
@@ -124,42 +138,62 @@ export default function ProjectTutorClient() {
     setLoading(true);
     setError("");
     setAnalysis("");
-    setQuestions(null);
+    setAnalyzedRepo("");
+    setActiveTab("analysis");
+    questionsRequest.current?.abort();
+    questionsRequest.current = null;
+    setQuestionState({ status: "idle" });
     chatRequest.current?.abort();
     chatRequest.current = null;
     setChatLoading(false);
     setChatInput("");
     setChatHistory([]);
 
-    const [overview, interviewQuestions] = await Promise.allSettled([
-      postTutor({ repoUrl: url, action: "analyze" }),
-      postTutor({ repoUrl: url, action: "questions" }),
-    ]);
-    const nextQuestions =
-      interviewQuestions.status === "fulfilled"
-        ? (interviewQuestions.value?.questions ?? null)
-        : null;
-
-    setAnalysis(
-      overview.status === "fulfilled" ? (overview.value?.analysis ?? "") : ""
-    );
-    setQuestions(nextQuestions);
-    setAnalyzedRepo(url);
-    setActiveTab(
-      overview.status === "rejected" && nextQuestions ? "questions" : "analysis"
-    );
-
-    const failure = [overview, interviewQuestions].find(
-      (result) => result.status === "rejected"
-    );
-    if (failure) {
+    try {
+      const overview = await postTutor({ repoUrl: url, action: "analyze" });
+      setAnalysis(overview.analysis ?? "");
+      setAnalyzedRepo(url);
+    } catch (err) {
       setError(
-        failure.reason instanceof Error
-          ? getTranslatedError(failure.reason.message, "analyzeFailed")
+        err instanceof Error
+          ? getTranslatedError(err.message, "analyzeFailed")
           : t("errors.analyzeFailed")
       );
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
+  };
+
+  const handleGenerateQuestions = async () => {
+    if (!analyzedRepo || questionsRequest.current) return;
+    const request = new AbortController();
+    questionsRequest.current = request;
+    setQuestionState({ status: "loading" });
+
+    try {
+      const data = await postTutor(
+        { repoUrl: analyzedRepo, action: "questions" },
+        request.signal
+      );
+      if (request.signal.aborted) return;
+      const result = data.questions as Questions | null | undefined;
+      if (!result || !LEVEL_CONFIG.some(({ id }) => result[id]?.length)) {
+        setQuestionState({ status: "error", message: t("questions.empty") });
+        return;
+      }
+      setQuestionState({ status: "ready", questions: result });
+    } catch (err) {
+      if (request.signal.aborted) return;
+      setQuestionState({
+        status: "error",
+        message:
+          err instanceof Error
+            ? getTranslatedError(err.message, "questionsFailed")
+            : t("errors.questionsFailed"),
+      });
+    } finally {
+      if (questionsRequest.current === request) questionsRequest.current = null;
+    }
   };
 
   const handleChat = async () => {
@@ -201,7 +235,12 @@ export default function ProjectTutorClient() {
     }
   };
 
-  const hasResults = Boolean(analysis || questions);
+  const hasResults = Boolean(analyzedRepo);
+  const questionButtonLabels = {
+    idle: t("questions.generate"),
+    loading: t("questions.generating"),
+    error: t("questions.retry"),
+  };
 
   return (
     <div className="max-w-4xl">
@@ -301,7 +340,7 @@ export default function ProjectTutorClient() {
 
           {activeTab === "questions" && (
             <div className="grid gap-4">
-              {questions ? (
+              {questionState.status === "ready" ? (
                 LEVEL_CONFIG.map(({ id, dot }) => (
                   <section key={id} className="px-frame bg-[var(--card)] p-5">
                     <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-[var(--foreground)]">
@@ -312,16 +351,36 @@ export default function ProjectTutorClient() {
                       {getLevelLabel(id)}
                     </h2>
                     <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed text-[var(--card-foreground)]">
-                      {(questions[id] ?? []).map((q, i) => (
+                      {(questionState.questions[id] ?? []).map((q, i) => (
                         <li key={i}>{q}</li>
                       ))}
                     </ol>
                   </section>
                 ))
               ) : (
-                <p className="text-sm text-[var(--muted-foreground)]">
-                  {t("questions.empty")}
-                </p>
+                <div className="px-frame bg-[var(--card)] p-5">
+                  {questionState.status === "error" ? (
+                    <p
+                      role="alert"
+                      className="mb-3 text-sm text-[var(--destructive)]"
+                    >
+                      {questionState.message}
+                    </p>
+                  ) : (
+                    <p className="mb-3 text-sm text-[var(--muted-foreground)]">
+                      {t("questions.onDemand")}
+                    </p>
+                  )}
+                  <Button
+                    type="button"
+                    disabled={questionState.status === "loading"}
+                    onClick={() => void handleGenerateQuestions()}
+                  >
+                    <span aria-live="polite">
+                      {questionButtonLabels[questionState.status]}
+                    </span>
+                  </Button>
+                </div>
               )}
             </div>
           )}
