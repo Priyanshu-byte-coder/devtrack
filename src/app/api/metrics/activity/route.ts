@@ -2,7 +2,12 @@ import { githubRateLimitResponse } from "@/lib/github-rate-limit";
 import { githubRequest } from "@/lib/github-request";
 import { getSessionWithToken } from "@/lib/get-session-token";
 import { NextRequest } from "next/server";
-import { getAccountToken, getAllAccounts } from "@/lib/github-accounts";
+import {
+  invalidAccountParamResponse,
+  matchesOrgPrefix,
+  parseAccountParam,
+} from "@/lib/account-param";
+import { getAllAccounts } from "@/lib/github-accounts";
 import { GITHUB_API, fetchUserEvents } from "@/lib/github";
 import { githubGraphQL } from "@/lib/github-fetch";
 import {
@@ -11,7 +16,7 @@ import {
   metricsCacheKey,
   withMetricsCache,
 } from "@/lib/metrics-cache";
-import { supabaseAdmin } from "@/lib/supabase";
+import { resolveGitHubAccountCredentials } from "@/lib/resolve-metrics-account";
 import { resolveAppUser } from "@/lib/resolve-user";
 import {
   type ActivityItem,
@@ -162,7 +167,10 @@ export async function GET(req: NextRequest) {
   const session = sessionData.session;
   const accessToken = sessionData.accessToken;
   const githubLogin: string = session.githubLogin!;
-  const accountId = req.nextUrl.searchParams.get("accountId");
+  const parsed = parseAccountParam(req.nextUrl.searchParams.get("accountId"));
+  if (!parsed) {
+    return invalidAccountParamResponse();
+  }
   const limitParam = req.nextUrl.searchParams.get("limit");
   const offsetParam = req.nextUrl.searchParams.get("offset");
 
@@ -177,7 +185,10 @@ export async function GET(req: NextRequest) {
   const cacheKey = metricsCacheKey(
     session.githubId ?? githubLogin,
     "activity",
-    { accountId: accountId || undefined }
+    {
+      accountId: parsed.isCombined ? "combined" : parsed.accountId || undefined,
+      ...(parsed.orgName ? { orgName: parsed.orgName } : {}),
+    }
   );
 
   try {
@@ -188,7 +199,7 @@ export async function GET(req: NextRequest) {
         ttlSeconds: METRICS_CACHE_TTL_SECONDS.activity,
       },
       async () => {
-        if (!accountId) {
+        if (!parsed.isCombined && !parsed.accountId) {
           const items = await fetchFormattedActivityWithFallback(
             accessToken,
             githubLogin
@@ -206,7 +217,7 @@ export async function GET(req: NextRequest) {
           throw new Error("Unauthorized");
         }
 
-        if (accountId === "combined") {
+        if (parsed.isCombined) {
           const accounts = await getAllAccounts(
             {
               token: accessToken,
@@ -241,12 +252,10 @@ export async function GET(req: NextRequest) {
             ).values()
           );
 
-          const merged = uniqueActivities
-            .sort(
-              (a, b) =>
-                new Date(b.createdAt).getTime() -
-                new Date(a.createdAt).getTime()
-            );
+          const merged = uniqueActivities.sort(
+            (a, b) =>
+              new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+          );
 
           if (merged.length === 0 && results.length > 0) {
             const allFailed = results.every(
@@ -260,36 +269,28 @@ export async function GET(req: NextRequest) {
           return { items: merged };
         }
 
-        if (accountId === session.githubId) {
-          const items = await fetchFormattedActivityWithFallback(
-            accessToken,
-            githubLogin
-          );
-          return { items };
-        }
+        const resolved = await resolveGitHubAccountCredentials(
+          userRow.id,
+          parsed.accountId!,
+          {
+            token: accessToken,
+            githubLogin,
+            githubId: session.githubId,
+          }
+        );
 
-        const token = await getAccountToken(userRow.id, accountId);
-
-        if (!token) {
-          throw new Error("Account not found");
-        }
-
-        const { data: accountRow } = await supabaseAdmin
-          .from("user_github_accounts")
-          .select("github_login")
-          .eq("user_id", userRow.id)
-          .eq("github_id", accountId)
-          .single();
-
-        if (!accountRow?.github_login) {
+        if (!resolved) {
           throw new Error("Account not found");
         }
 
         const items = await fetchFormattedActivityWithFallback(
-          token,
-          accountRow.github_login
+          resolved.token,
+          resolved.githubLogin
         );
-        return { items };
+        const filteredItems = parsed.orgName
+          ? items.filter((item) => matchesOrgPrefix(item.repo, parsed.orgName!))
+          : items;
+        return { items: filteredItems };
       }
     );
 
