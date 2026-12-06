@@ -1084,6 +1084,7 @@ export default function ContributionHeatmap({
       )}
       <DailyBreakdownSheet
         date={selectedDate}
+        accountId={selectedAccount}
         onClose={handleCloseSheet}
         heatmapData={filteredData}
         selectedRepo={selectedRepo}
