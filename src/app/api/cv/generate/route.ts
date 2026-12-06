@@ -1,4 +1,5 @@
 import { toDatabaseJson } from "@/lib/database-json";
+import { checkAiQuota } from "@/lib/ai-quota";
 import { githubRequest } from "@/lib/github-request";
 import { NextResponse } from "next/server";
 import { getServerSession, type ServerSession } from "@/lib/server-session";
@@ -115,7 +116,7 @@ export async function POST(request: Request) {
     /* ── 3. Load cached analysis ─────────────────────────────── */
     const { data: analysisRow } = await supabaseAdmin
       .from("cv_analyses")
-      .select("analysis_data")
+      .select("analysis_data, generated_at")
       .eq("user_id", appUser.id)
       .order("generated_at", { ascending: false })
       .limit(1)
@@ -138,17 +139,40 @@ export async function POST(request: Request) {
       );
     }
 
+    const dbAnalysisAt = Date.parse(
+      (analysisRow as { generated_at?: string | null } | null)?.generated_at ??
+        ""
+    );
+    const clientAnalysisAt = isClassification(body.analysis)
+      ? Date.parse(body.analysis.generatedAt ?? "")
+      : NaN;
+    const latestAnalysisAt =
+      Number.isFinite(dbAnalysisAt) && Number.isFinite(clientAnalysisAt)
+        ? Math.max(dbAnalysisAt, clientAnalysisAt)
+        : Number.isFinite(dbAnalysisAt)
+          ? dbAnalysisAt
+          : clientAnalysisAt;
+
     /* ── 4. Check for cached generation for this role ────────── */
     const { data: cachedContent } = await supabaseAdmin
       .from("cv_generated_content")
-      .select("content")
+      .select("content, generated_at")
       .eq("user_id", appUser.id)
       .eq("role", role)
       .gte("expires_at", new Date().toISOString())
       .limit(1)
       .maybeSingle();
 
-    if (cachedContent && !regenerate) {
+    const cachedGeneratedAt = Date.parse(
+      (cachedContent as { generated_at?: string | null } | null)
+        ?.generated_at ?? ""
+    );
+    const isStaleAgainstAnalysis =
+      Number.isFinite(latestAnalysisAt) &&
+      Number.isFinite(cachedGeneratedAt) &&
+      cachedGeneratedAt < latestAnalysisAt;
+
+    if (cachedContent && !regenerate && !isStaleAgainstAnalysis) {
       const cached = cachedContent.content as unknown as ResumeContent;
       const response: CVGenerateResponse = {
         content: cached.profile
@@ -177,7 +201,12 @@ export async function POST(request: Request) {
       );
     }
 
-    /* ── 6. Generate resume content ──────────────────────────── */
+    /* ── 6. Shared AI quota & generate resume content ─────────── */
+    if (process.env.GROQ_API_KEY) {
+      const quota = await checkAiQuota(session.githubId);
+      if (quota) return quota;
+    }
+
     const { generateResumeContent } = await import("@/lib/cv/cv-ai-generator");
 
     const [generated, profile] = await Promise.all([
@@ -186,30 +215,32 @@ export async function POST(request: Request) {
     ]);
     const content: ResumeContent = { ...generated, profile };
 
-    /* ── 7. Cache in Supabase ────────────────────────────────── */
-    const now = new Date();
-    const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    /* ── 7. Cache in Supabase (skip 24h cache on fallback) ──── */
+    if (generated.source !== "fallback") {
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
 
-    const { error: cacheError } = await supabaseAdmin
-      .from("cv_generated_content")
-      .upsert(
-        {
-          user_id: appUser.id,
-          role,
-          content: toDatabaseJson(content),
-          generated_at: now.toISOString(),
-          expires_at: expiresAt.toISOString(),
-        },
-        { onConflict: "user_id,role" }
-      );
-    if (cacheError) {
-      // The resume is already generated, so still return it. Log the failure
-      // as an error: without the cache every view is a new AI call.
-      console.error(
-        "CV generate: Supabase cache upsert failed:",
-        cacheError.code,
-        cacheError.message
-      );
+      const { error: cacheError } = await supabaseAdmin
+        .from("cv_generated_content")
+        .upsert(
+          {
+            user_id: appUser.id,
+            role,
+            content: toDatabaseJson(content),
+            generated_at: now.toISOString(),
+            expires_at: expiresAt.toISOString(),
+          },
+          { onConflict: "user_id,role" }
+        );
+      if (cacheError) {
+        // The resume is already generated, so still return it. Log the failure
+        // as an error: without the cache every view is a new AI call.
+        console.error(
+          "CV generate: Supabase cache upsert failed:",
+          cacheError.code,
+          cacheError.message
+        );
+      }
     }
 
     /* ── 8. Respond ──────────────────────────────────────────── */
