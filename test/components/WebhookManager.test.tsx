@@ -228,7 +228,15 @@ describe("WebhookManager", () => {
         screen.getByText("https://discord.com/api/webhooks/123/xyz")
       ).toBeInTheDocument();
       expect(screen.getByTitle("Send test payload")).toBeInTheDocument();
-      expect(screen.getByTitle("Delete webhook")).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Disable webhook" })
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "View details" })
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Delete webhook" })
+      ).toBeInTheDocument();
     });
   });
 
