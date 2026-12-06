@@ -1,3 +1,6 @@
+import type { AppLocale } from "@/i18n/config";
+import { aiLanguageInstruction } from "@/lib/ai-language";
+
 export interface WeeklyProductivityPromptParams {
   activeDays: number;
   currentStreak: number;
@@ -11,6 +14,8 @@ export interface WeeklyProductivityPromptParams {
   medianMergeTimeDays: number | null;
   topRepoName: string;
   trendLabel: string;
+  /** UI locale; the summary is written in this language. Defaults to English. */
+  locale?: AppLocale;
 }
 
 export function weeklyProductivityPrompt(
@@ -21,6 +26,10 @@ export function weeklyProductivityPrompt(
     params.medianMergeTimeDays === null
       ? "no PRs merged"
       : `${params.medianMergeTimeDays.toFixed(1)} days`;
+
+  const languageInstruction = params.locale
+    ? aiLanguageInstruction(params.locale)
+    : "";
 
   return `You are a senior engineering mentor reviewing a developer's recent GitHub activity.
 
@@ -33,7 +42,9 @@ Here is their data:
 - Top repository: ${params.topRepoName}
 - Activity trend: ${params.trendLabel} vs prior period
 
-Write a warm, concise 3-sentence summary. Start with a highlight, add one observation, end with one actionable tip. Use only the figures above, for the periods they state. Address the developer as "you". No bullet points.`;
+Write a warm, concise 3-sentence summary. Start with a highlight, add one observation, end with one actionable tip. Use only the figures above, for the periods they state. Address the developer as "you". No bullet points.${
+    languageInstruction ? ` ${languageInstruction}` : ""
+  }`;
 }
 
 export interface PersonalityReportPromptParams {
