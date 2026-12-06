@@ -241,6 +241,69 @@ describe("computePersonalityDimensions", () => {
     expect(tenCommitsPerActiveDay.perfectionismScore).toBe(8);
   });
 
+  it("does not score review thoroughness from how long the user's own PRs wait to merge", () => {
+    const dims = computePersonalityDimensions(
+      makeMetrics({ avgMergeTimeDays: 3, activeDays: 73 })
+    );
+
+    // Only the consistency half: 73 / 365 * 40 = 8.
+    expect(dims.perfectionismScore).toBe(8);
+    expect(
+      buildFallbackReport(dims, {
+        topRepoName: "my-repo",
+        longestStreak: 10,
+        prsMerged: 3,
+      }).strengths
+    ).not.toContain("Careful, thorough reviewer");
+  });
+
+  it("treats missing review counts as no reviews", () => {
+    const dims = computePersonalityDimensions(makeMetrics({ activeDays: 0 }));
+    expect(dims.perfectionismScore).toBe(0);
+  });
+
+  it("gives 40 points for reviewing 10 of other people's PRs with approvals only", () => {
+    const dims = computePersonalityDimensions(
+      makeMetrics({ activeDays: 0, prsReviewed: 10, changesRequested: 0 })
+    );
+    expect(dims.perfectionismScore).toBe(40);
+  });
+
+  it("adds up to 20 points for reviews that request changes", () => {
+    const score = (changesRequested: number) =>
+      computePersonalityDimensions(
+        makeMetrics({ activeDays: 0, prsReviewed: 10, changesRequested })
+      ).perfectionismScore;
+
+    expect(score(5)).toBe(50);
+    expect(score(10)).toBe(60);
+    // More change requests than reviewed PRs (several rounds) still caps at 60.
+    expect(score(25)).toBe(60);
+  });
+
+  it("scales review points by volume, so one review earns little", () => {
+    const dims = computePersonalityDimensions(
+      makeMetrics({ activeDays: 0, prsReviewed: 1, changesRequested: 1 })
+    );
+    expect(dims.perfectionismScore).toBe(6);
+  });
+
+  it("calls a regular, critical reviewer a careful, thorough reviewer", () => {
+    const dims = computePersonalityDimensions(
+      makeMetrics({ activeDays: 146, prsReviewed: 12, changesRequested: 6 })
+    );
+
+    // 40 * 1 + 20 * 0.5 = 50 for reviews, 146 / 365 * 40 = 16 for consistency.
+    expect(dims.perfectionismScore).toBe(66);
+    expect(
+      buildFallbackReport(dims, {
+        topRepoName: "my-repo",
+        longestStreak: 10,
+        prsMerged: 3,
+      }).strengths
+    ).toContain("Careful, thorough reviewer");
+  });
+
   it("clamps perfectionismScore to 100 even with large avgMergeTimeDays", () => {
     const dims = computePersonalityDimensions(
       makeMetrics({ avgMergeTimeDays: 100, activeDays: 100 })

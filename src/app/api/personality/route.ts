@@ -61,6 +61,9 @@ interface PRsApiResponse {
   open?: number;
   merged?: number;
   avgReviewHours?: number;
+  summary?: {
+    reviews?: { prsReviewed?: number; changesRequested?: number };
+  };
 }
 
 interface StreakApiResponse {
@@ -208,6 +211,8 @@ export async function GET(request: Request) {
     prsMerged: prsRaw.merged ?? 0,
     prsOpen: prsRaw.open ?? 0,
     avgMergeTimeDays: (prsRaw.avgReviewHours ?? 0) / 24,
+    prsReviewed: prsRaw.summary?.reviews?.prsReviewed ?? 0,
+    changesRequested: prsRaw.summary?.reviews?.changesRequested ?? 0,
     topRepoName: reposRaw.repos?.[0]?.name ?? "your top repo",
     // `repos` is only the top 6; totalRepos counts every repo committed to.
     repoCount: reposRaw.totalRepos ?? reposRaw.repos?.length ?? 0,
@@ -232,6 +237,8 @@ export async function GET(request: Request) {
         commitPattern: dimensions.commitPattern,
         collaborationStyle: dimensions.collaborationStyle,
         perfectionismScore: dimensions.perfectionismScore,
+        prsReviewed: metrics.prsReviewed ?? 0,
+        changesRequested: metrics.changesRequested ?? 0,
         nightCommitPct: dimensions.nightCommitPct,
         morningCommitPct: dimensions.morningCommitPct,
         totalCommits: metrics.totalCommits,
