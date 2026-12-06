@@ -16,6 +16,8 @@ export interface DeveloperMetrics {
   };
 
   repos: { name: string; commits: number }[];
+  // Commits across every repo; `repos` may hold only the top few.
+  totalRepoCommits?: number;
 }
 
 export interface Insight {
@@ -33,17 +35,19 @@ export function analyzePatterns(
   const insights: Insight[] = [];
 
   const totalCommits = metrics.commits.reduce((s, d) => s + d.count, 0);
-  const avgCommitsPerActiveDay =
-    totalCommits / Math.max(metrics.streak.activeDays, 1);
+  const daysWithCommits = metrics.commits.filter(
+    ({ count }) => count > 0
+  ).length;
+  const avgCommitsPerActiveDay = totalCommits / Math.max(daysWithCommits, 1);
 
   if (avgCommitsPerActiveDay > 8) {
     insights.push({
       id: "large-commits",
       type: "recommendation",
-      title: "Consider smaller, more focused commits",
-      description: `You're averaging ${avgCommitsPerActiveDay.toFixed(
+      title: "High commit frequency",
+      description: `On days you commit, you average ${avgCommitsPerActiveDay.toFixed(
         1
-      )} commits per active day. Splitting large changesets into atomic commits makes code review easier and history cleaner.`,
+      )} commits.`,
       severity: "neutral",
     });
   }
@@ -75,7 +79,9 @@ export function analyzePatterns(
 
   if (metrics.repos.length > 0) {
     const topRepo = metrics.repos[0];
-    const repoTotal = metrics.repos.reduce((s, r) => s + r.commits, 0);
+    const repoTotal =
+      metrics.totalRepoCommits ??
+      metrics.repos.reduce((s, r) => s + r.commits, 0);
     const concentration =
       repoTotal > 0 ? (topRepo.commits / repoTotal) * 100 : 0;
 
@@ -116,16 +122,37 @@ export function analyzePatterns(
   return insights;
 }
 
-export function computeTrends(metrics: DeveloperMetrics): {
+export interface Trend {
   direction: "up" | "down";
   percentage: number;
-} {
+  /**
+   * True when the prior period had no commits but the recent one does. A
+   * percentage change from zero is undefined, so callers should say "new
+   * activity" rather than showing `percentage` (which is 0 in this case).
+   */
+  fromZero?: boolean;
+}
+
+export function computeTrends(
+  metrics: DeveloperMetrics,
+  now: Date = new Date()
+): Trend {
   const commits = metrics.commits;
   if (commits.length === 0) return { direction: "up", percentage: 0 };
 
-  const mid = Math.floor(commits.length / 2);
-  const firstHalf = commits.slice(0, mid).reduce((s, d) => s + d.count, 0);
-  const secondHalf = commits.slice(mid).reduce((s, d) => s + d.count, 0);
+  // commits only holds days that had commits, so split the 90 days at a date
+  // (45 days ago) rather than halfway through the entries.
+  const split = toDateStr(new Date(now.getTime() - 45 * 86_400_000));
+  const firstHalf = commits
+    .filter((d) => d.date <= split)
+    .reduce((s, d) => s + d.count, 0);
+  const secondHalf = commits
+    .filter((d) => d.date > split)
+    .reduce((s, d) => s + d.count, 0);
+
+  if (firstHalf === 0 && secondHalf > 0) {
+    return { direction: "up", percentage: 0, fromZero: true };
+  }
   const trendPercent =
     firstHalf > 0 ? ((secondHalf - firstHalf) / firstHalf) * 100 : 0;
 

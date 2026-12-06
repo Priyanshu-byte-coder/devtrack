@@ -1,4 +1,5 @@
 import { toDatabaseJson } from "@/lib/database-json";
+import { checkAiQuota } from "@/lib/ai-quota";
 import { githubRequest } from "@/lib/github-request";
 import { NextResponse } from "next/server";
 import { getServerSession, type ServerSession } from "@/lib/server-session";
@@ -177,7 +178,12 @@ export async function POST(request: Request) {
       );
     }
 
-    /* ── 6. Generate resume content ──────────────────────────── */
+    /* ── 6. Shared AI quota & generate resume content ─────────── */
+    if (process.env.GROQ_API_KEY) {
+      const quota = await checkAiQuota(session.githubId);
+      if (quota) return quota;
+    }
+
     const { generateResumeContent } = await import("@/lib/cv/cv-ai-generator");
 
     const [generated, profile] = await Promise.all([

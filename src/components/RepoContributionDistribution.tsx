@@ -133,7 +133,7 @@ function ChartTooltip({
   const repo = payload[0].payload;
 
   return (
-    <div className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 text-sm shadow-lg">
+    <div className="border-2 border-[var(--border)] bg-[var(--card)] p-3 text-sm">
       <p className="font-medium text-[var(--card-foreground)]">{repo.name}</p>
       <p className="text-[var(--muted-foreground)]">{repo.commits} commits</p>
       <p className="text-[var(--muted-foreground)]">
@@ -270,7 +270,7 @@ export default function RepoContributionDistribution({
       </div>
 
       {loading ? (
-        <div className="flex h-72 items-center justify-center rounded-xl border border-dashed border-[var(--border)] text-sm text-[var(--muted-foreground)]">
+        <div className="flex h-72 items-center justify-center border-2 border-dashed border-[var(--border)] text-sm text-[var(--muted-foreground)]">
           Loading repository distribution…
         </div>
       ) : error ? (
@@ -278,7 +278,7 @@ export default function RepoContributionDistribution({
           {error}
         </div>
       ) : data.length === 0 ? (
-        <div className="flex h-72 items-center justify-center rounded-xl border border-dashed border-[var(--border)] text-sm text-[var(--muted-foreground)]">
+        <div className="flex h-72 items-center justify-center border-2 border-dashed border-[var(--border)] text-sm text-[var(--muted-foreground)]">
           No repository contribution data available yet.
         </div>
       ) : (
@@ -345,7 +345,7 @@ export default function RepoContributionDistribution({
                   />
                   <YAxis allowDecimals={false} />
                   <Tooltip content={<ChartTooltip />} />
-                  <Bar dataKey="commits" radius={[6, 6, 0, 0]}>
+                  <Bar dataKey="commits">
                     {data.map((_, index) => (
                       <Cell
                         key={`bar-${index}`}
@@ -366,7 +366,7 @@ export default function RepoContributionDistribution({
                 >
                   <span
                     aria-hidden="true"
-                    className="h-3 w-3 shrink-0 rounded-sm"
+                    className="h-3 w-3 shrink-0"
                     style={{
                       backgroundColor:
                         activeColors[index % activeColors.length],

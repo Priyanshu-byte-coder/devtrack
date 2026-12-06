@@ -50,9 +50,7 @@ export default function PersonalityReport() {
 
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        throw new Error(
-          body.error || t("errors.generateFailed")
-        );
+        throw new Error(body.error || t("errors.generateFailed"));
       }
 
       const json = await res.json();
@@ -110,9 +108,7 @@ export default function PersonalityReport() {
           <div className="py-12 flex flex-col items-center justify-center gap-4">
             <div className="h-10 w-10 animate-spin rounded-full border-4 border-violet-500 border-t-transparent" />
             <div className="text-center space-y-1">
-              <p className="text-sm font-bold">
-                {t("loading.title")}
-              </p>
+              <p className="text-sm font-bold">{t("loading.title")}</p>
               <p className="text-xs text-[var(--muted-foreground)]">
                 {t("loading.subtitle")}
               </p>
@@ -133,7 +129,12 @@ export default function PersonalityReport() {
             <PersonalityRadar report={report} />
           </Card>
 
-          <div className="flex justify-center">
+          <div className="flex flex-col items-center gap-2">
+            {report.source === "fallback" && (
+              <p className="text-xs text-[var(--muted-foreground)]">
+                {t("ready.templateNotice")}
+              </p>
+            )}
             <button
               type="button"
               onClick={() => fetchReport(true)}

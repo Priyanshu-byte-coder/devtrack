@@ -60,6 +60,12 @@ export interface RepositoryData {
   topics: string[];
   pullRequests: PullRequestData[];
   commits: CommitData[];
+  /**
+   * Total commits on the default branch. Commits carry no line stats (GitHub
+   * times out computing them in bulk), so this is the size signal for
+   * repositories without merged pull requests. Optional for older cached data.
+   */
+  commitCount?: number;
 }
 
 export interface PullRequestData {
