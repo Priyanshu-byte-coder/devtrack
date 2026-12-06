@@ -57,6 +57,8 @@ interface ContributionResponse {
   data: Record<string, number>;
   commits: CommitItem[];
   timeBlocks: TimeBlocks;
+  /** Commits at 05:00–08:59 and 21:00–04:59 (the Personality Report's "before 9am" / "after 9pm"). */
+  edgeHours?: { before9am: number; after9pm: number };
   sources?: {
     github: Record<string, number>;
     gitlab?: Record<string, number>;
@@ -180,6 +182,7 @@ async function fetchContributionsForAccount(
         evening: 0,
         night: 0,
       };
+      const edgeHours = { before9am: 0, after9pm: 0 };
       for (const item of allItems) {
         const date = getDateInTimezone(item.commit.author.date, timezone);
         commitsByDay[date] = (commitsByDay[date] ?? 0) + 1;
@@ -196,6 +199,8 @@ async function fetchContributionsForAccount(
         else if (hour >= 12 && hour < 18) timeBlocks.afternoon++;
         else if (hour >= 18 && hour < 22) timeBlocks.evening++;
         else timeBlocks.night++;
+        if (hour >= 5 && hour < 9) edgeHours.before9am++;
+        else if (hour >= 21 || hour < 5) edgeHours.after9pm++;
       }
 
       return {
@@ -204,6 +209,7 @@ async function fetchContributionsForAccount(
         data: commitsByDay,
         commits: commitItems,
         timeBlocks,
+        edgeHours,
         complete: search.complete,
         sampledCommits: search.items.length,
         partialReason: search.partialReason,
@@ -543,6 +549,11 @@ export async function GET(req: NextRequest) {
         afternoon: a.timeBlocks.afternoon + b.timeBlocks.afternoon,
         evening: a.timeBlocks.evening + b.timeBlocks.evening,
         night: a.timeBlocks.night + b.timeBlocks.night,
+      },
+      edgeHours: {
+        before9am:
+          (a.edgeHours?.before9am ?? 0) + (b.edgeHours?.before9am ?? 0),
+        after9pm: (a.edgeHours?.after9pm ?? 0) + (b.edgeHours?.after9pm ?? 0),
       },
     }));
 
