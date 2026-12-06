@@ -224,6 +224,22 @@
       "bestThisFar": "Best this far: {tier}",
       "bestRank": "best rank #{rank}"
     },
+    "nextTier": {
+      "title": "Next tier quest",
+      "pointsTo": "{points} pts to {tier}",
+      "progressLabel": "Progress to {tier}",
+      "anyOne": "Any one of these gets you there this season:",
+      "levers": {
+        "prs": "{count, plural, one {pull request} other {pull requests}}",
+        "reviews": "{count, plural, one {code review} other {code reviews}}",
+        "days": "{count, plural, one {day in a row} other {days in a row}}",
+        "commits": "{count, plural, one {commit} other {commits}}",
+        "repos": "{count, plural, one {new repository} other {new repositories}}"
+      },
+      "outOfReach": "{tier} is out of reach this season. The board starts fresh on the 1st.",
+      "topTierTitle": "You're {tier}",
+      "topTierDescription": "That's the top tier. Keep your score above {score} to hold it this season."
+    },
     "streakTracker": {
       "title": "Commit Streaks",
       "currentStreak": "Current Streak",
