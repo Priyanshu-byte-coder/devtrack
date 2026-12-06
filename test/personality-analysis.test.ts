@@ -396,6 +396,17 @@ describe("buildFallbackReport", () => {
     expect(report.strengths.length).toBeGreaterThanOrEqual(3);
   });
 
+  it("does not name a repository in the description when there is none", () => {
+    const dims = computePersonalityDimensions(makeMetrics());
+    const report = buildFallbackReport(dims, {
+      topRepoName: null,
+      longestStreak: 4,
+      prsMerged: 0,
+    });
+    expect(report.description).toContain("shows real follow-through.");
+    expect(report.description).not.toMatch(/follow-through on/);
+  });
+
   it("funFact mentions the merged PR count", () => {
     const dims = computePersonalityDimensions(makeMetrics({ prsMerged: 12 }));
     const report = buildFallbackReport(dims, {
