@@ -1,6 +1,10 @@
 import { githubRateLimitResponse } from "@/lib/github-rate-limit";
 import { githubRequest } from "@/lib/github-request";
 import {
+  languageSharesByCommits,
+  type RepoLanguages,
+} from "@/lib/language-shares";
+import {
   collectAuthorCommits,
   requireUnthrottled,
   scopeCommits,
@@ -33,24 +37,15 @@ type FailedRepo = {
 };
 
 type AccountLanguageTotals = {
-  langTotals: Record<string, number>;
+  repoLanguages: RepoLanguages[];
   failedRepos: FailedRepo[];
 };
 
 function buildLanguagesResponse(
-  langTotals: Record<string, number>,
+  repoLanguages: RepoLanguages[],
   failedRepos: FailedRepo[]
 ) {
-  const totalBytes = Object.values(langTotals).reduce((s, b) => s + b, 0);
-  const languages = Object.entries(langTotals)
-    .map(([name, bytes]) => ({
-      name,
-      bytes,
-      percentage:
-        totalBytes > 0 ? Math.round((bytes / totalBytes) * 1000) / 10 : 0,
-    }))
-    .sort((a, b) => b.percentage - a.percentage)
-    .slice(0, 6);
+  const languages = languageSharesByCommits(repoLanguages).slice(0, 6);
 
   return {
     languages,
@@ -75,6 +70,9 @@ async function fetchAccountLanguageTotals(
     accountId: cacheAccountId || undefined,
     days,
     ...(orgName ? { orgName } : {}),
+    // Entries cached before shares were weighted by commits hold a different
+    // shape, so they must not be read back.
+    weighting: "commits",
   });
 
   return withMetricsCache(
@@ -98,11 +96,17 @@ async function fetchAccountLanguageTotals(
       const scopedItems = orgName
         ? scopeCommits(items, { org: orgName })
         : items;
-      const repoNames = Array.from(
-        new Set(scopedItems.map((i) => i.repository.full_name))
-      );
-      const topRepoNames = repoNames.slice(0, 20);
-      const langTotals: Record<string, number> = {};
+      // The user's commits per repository: languages are weighted by these,
+      // and the 20 repositories with the most commits are the ones read.
+      const commitsByRepo = new Map<string, number>();
+      for (const item of scopedItems) {
+        const name = item.repository.full_name;
+        commitsByRepo.set(name, (commitsByRepo.get(name) ?? 0) + 1);
+      }
+      const topRepoNames = [...commitsByRepo.keys()]
+        .sort((a, b) => commitsByRepo.get(b)! - commitsByRepo.get(a)!)
+        .slice(0, 20);
+      const repoLanguages: RepoLanguages[] = [];
       const failedRepos: FailedRepo[] = [];
 
       await Promise.all(
@@ -138,9 +142,10 @@ async function fetchAccountLanguageTotals(
                 return await res.json();
               }
             );
-            for (const [lang, bytes] of Object.entries(langs)) {
-              langTotals[lang] = (langTotals[lang] ?? 0) + (bytes as number);
-            }
+            repoLanguages.push({
+              commits: commitsByRepo.get(repoName) ?? 0,
+              languages: langs as Record<string, number>,
+            });
           } catch (e) {
             const errorMessage =
               e instanceof Error ? e.message : "Unknown error";
@@ -156,7 +161,7 @@ async function fetchAccountLanguageTotals(
         })
       );
 
-      return { langTotals, failedRepos };
+      return { repoLanguages, failedRepos };
     }
   );
 }
@@ -234,16 +239,16 @@ export async function GET(req: NextRequest) {
             throw rejected?.reason ?? new Error("GitHub API error");
           }
 
-          const combinedTotals: Record<string, number> = {};
+          // Each account's commits are added up, so a repository both
+          // accounts committed to counts once per commit, not once per account.
+          const combinedRepos: RepoLanguages[] = [];
           const combinedFailed: FailedRepo[] = [];
           for (const entry of fulfilled) {
-            for (const [lang, bytes] of Object.entries(entry.langTotals)) {
-              combinedTotals[lang] = (combinedTotals[lang] ?? 0) + bytes;
-            }
+            combinedRepos.push(...entry.repoLanguages);
             combinedFailed.push(...entry.failedRepos);
           }
 
-          return buildLanguagesResponse(combinedTotals, combinedFailed);
+          return buildLanguagesResponse(combinedRepos, combinedFailed);
         }
       );
       return Response.json(data);
@@ -300,7 +305,7 @@ export async function GET(req: NextRequest) {
       parsed.accountId
     );
     return Response.json(
-      buildLanguagesResponse(totals.langTotals, totals.failedRepos)
+      buildLanguagesResponse(totals.repoLanguages, totals.failedRepos)
     );
   } catch (e) {
     const githubLimit = githubRateLimitResponse(e);
