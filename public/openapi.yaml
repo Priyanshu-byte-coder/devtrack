@@ -353,6 +353,18 @@ paths:
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
       security:
         - cronAuth: []
+  /api/cron/open-source:
+    get:
+      operationId: get_api_cron_open_source
+      summary: GET /api/cron/open-source
+      tags:
+        - cron
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security:
+        - cronAuth: []
   /api/cron/sync:
     get:
       operationId: get_api_cron_sync

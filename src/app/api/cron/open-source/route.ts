@@ -1,0 +1,40 @@
+/**
+ * Daily open-source contributions sync: collects merged PRs into 1,000+ star
+ * public repositories for a bounded batch of public members.
+ *
+ * Triggered once a day by .github/workflows/hourly-jobs.yml.
+ */
+
+import { validateCronRequest } from "@/lib/cron-auth";
+import { claimCronBatch } from "@/lib/cron-batch";
+import { syncAllMembersOpenSourceContributions } from "@/lib/open-source-contributions";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 300;
+
+export async function GET(req: Request) {
+  const denied = validateCronRequest(req);
+  if (denied) return denied;
+
+  let batch: Awaited<ReturnType<typeof claimCronBatch>>;
+  try {
+    batch = await claimCronBatch("open-source");
+  } catch {
+    return Response.json({ error: "Cron state unavailable" }, { status: 503 });
+  }
+  if (!batch) {
+    return Response.json({ skipped: true, reason: "Job already running" });
+  }
+
+  try {
+    const summary = await syncAllMembersOpenSourceContributions();
+    await batch.finish(null);
+    return Response.json(summary);
+  } catch (error) {
+    console.error("[cron/open-source] failed:", error);
+    return Response.json(
+      { error: "Open-source sync failed" },
+      { status: 500 }
+    );
+  }
+}

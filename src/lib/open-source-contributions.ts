@@ -352,23 +352,56 @@ export async function syncOpenSourceContributionsForUser(
   return rows.length;
 }
 
+const DEFAULT_SYNC_BATCH_SIZE = 25;
+
 export async function syncAllMembersOpenSourceContributions(
-  now: Date = new Date()
+  now: Date = new Date(),
+  batchSize: number = DEFAULT_SYNC_BATCH_SIZE
 ): Promise<{ syncedUsers: number; failedUsers: number }> {
   const usersTable = supabaseAdmin.from("users");
   if (typeof usersTable?.select !== "function") {
     return { syncedUsers: 0, failedUsers: 0 };
   }
-  const { data: users, error } = await usersTable.select("id, github_login");
+  const { data: users, error } = await usersTable
+    .select("id, github_login")
+    .eq("is_public", true);
   if (error || !users) {
     console.error("[open-source-sync] failed to list users:", error?.message);
     return { syncedUsers: 0, failedUsers: 0 };
   }
 
+  // Find each member's latest synced_at so never-synced members run first,
+  // followed by the oldest synced_at.
+  const lastSyncedByUser = new Map<string, string>();
+  const contribTable = supabaseAdmin.from("open_source_contributions");
+  if (typeof contribTable?.select === "function") {
+    const { data: syncRows } = await contribTable.select(
+      "user_id, synced_at"
+    );
+    for (const row of syncRows ?? []) {
+      const prev = lastSyncedByUser.get(row.user_id);
+      if (!prev || row.synced_at > prev) {
+        lastSyncedByUser.set(row.user_id, row.synced_at);
+      }
+    }
+  }
+
+  const orderedUsers = [...users]
+    .filter((u) => Boolean(u.github_login))
+    .sort((a, b) => {
+      const aSync = lastSyncedByUser.get(a.id);
+      const bSync = lastSyncedByUser.get(b.id);
+      if (!aSync && !bSync) return 0;
+      if (!aSync) return -1;
+      if (!bSync) return 1;
+      return aSync.localeCompare(bSync);
+    })
+    .slice(0, batchSize);
+
   let syncedUsers = 0;
   let failedUsers = 0;
 
-  for (const user of users) {
+  for (const user of orderedUsers) {
     if (!user.github_login) continue;
     try {
       const token = await resolveServerGitHubToken();
