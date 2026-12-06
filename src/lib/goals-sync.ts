@@ -13,15 +13,198 @@ const UNITS = [
   "issues_opened",
   "open_source_prs",
 ];
+/** Builds the GitHub search query that counts a goal's progress between two instants. */
+function goalProgressQuery(
+  unit: string,
+  login: string,
+  repo: string | null,
+  from: string,
+  to: string
+) {
+  const range = `${from}..${to}`;
+  const qualifiers: Record<string, string> = {
+    commits: `author:${login} author-date:${range}`,
+    prs: `author:${login} type:pr is:merged merged:${range}`,
+    reviews: `reviewed-by:${login} type:pr updated:${range}`,
+    issues_closed: `assignee:${login} type:issue state:closed closed:${range}`,
+    issues_opened: `author:${login} type:issue created:${range}`,
+    open_source_prs: `author:${login} type:pr is:merged merged:${range} -user:${login}`,
+  };
+  return qualifiers[unit] + (repo ? ` repo:${repo}` : "");
+}
+
+async function searchGoalCount(
+  unit: string,
+  query: string,
+  token: string,
+  signal: AbortSignal
+) {
+  const params = new URLSearchParams({ q: query, per_page: "1" });
+  const response = await githubRequest(
+    `https://api.github.com/search/${unit === "commits" ? "commits" : "issues"}?${params}`,
+    {
+      headers: { Authorization: `Bearer ${token}` },
+      signal,
+    }
+  );
+  if (!response.ok) {
+    throwIfGitHubRateLimited(response);
+    throw new Error("GitHub API error");
+  }
+  const result = (await response.json()) as {
+    total_count?: number;
+    incomplete_results?: boolean;
+  };
+  if (
+    result.incomplete_results ||
+    !Number.isSafeInteger(result.total_count) ||
+    result.total_count! < 0
+  ) {
+    throw new Error("GitHub returned incomplete goal counts");
+  }
+  return result.total_count!;
+}
+
+function currentPeriodStart(recurrence: string, now: Date) {
+  if (recurrence === "monthly")
+    return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const monday = new Date(now);
+  monday.setUTCDate(now.getUTCDate() - ((now.getUTCDay() + 6) % 7));
+  monday.setUTCHours(0, 0, 0, 0);
+  return monday;
+}
+
+/** The first instant of the period after the one that contains `start`. */
+function nextPeriodStart(recurrence: string, start: Date) {
+  if (recurrence === "monthly")
+    return new Date(
+      Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1)
+    );
+  const monday = currentPeriodStart("weekly", start);
+  monday.setUTCDate(monday.getUTCDate() + 7);
+  return monday;
+}
+
+/** A goal left idle longer than this keeps the old single-row archive. */
+const MAX_ARCHIVED_PERIODS = 12;
+
+/**
+ * Archives every finished period of a rolled-over weekly or monthly goal using
+ * the real GitHub total for that period, not the last value a sync happened to
+ * store. Each period gets its own history row that ends with that period.
+ *
+ * Goals that cannot be recounted (GitHub unreachable, unsupported unit, too
+ * many missed periods) are left untouched, so the endpoint and the scheduled
+ * rollover still archive them the way they always did.
+ */
+export async function archiveFinishedGoalPeriods(
+  userId: string,
+  login: string,
+  token: string
+) {
+  const now = new Date();
+  const { data: goals, error } = await supabaseAdmin
+    .from("goals")
+    .select(
+      "id,unit,repo,period_start,recurrence,target,current,goal_reset_version"
+    )
+    .eq("user_id", userId)
+    .in("recurrence", ["weekly", "monthly"])
+    .in("unit", UNITS)
+    .limit(100);
+  if (error) throw new GoalDatabaseError("Failed to fetch goals");
+
+  const deadline = AbortSignal.timeout(20_000);
+  const counts = new Map<string, number>();
+  let archived = 0;
+  for (const goal of goals ?? []) {
+    if (!goal.period_start) continue;
+    const storedStart = new Date(goal.period_start);
+    const newStart = currentPeriodStart(goal.recurrence, now);
+    if (!(storedStart.getTime() < newStart.getTime())) continue;
+
+    const periods: { start: Date; end: Date }[] = [];
+    for (
+      let start = storedStart;
+      start.getTime() < newStart.getTime();
+      start = nextPeriodStart(goal.recurrence, start)
+    ) {
+      const next = nextPeriodStart(goal.recurrence, start);
+      periods.push({ start, end: new Date(next.getTime() - 1) });
+      if (periods.length > MAX_ARCHIVED_PERIODS) break;
+    }
+    if (periods.length > MAX_ARCHIVED_PERIODS) continue;
+
+    const repo = extractValidRepoFromGoal(goal);
+    const rows: {
+      goal_id: string;
+      user_id: string;
+      period_start: string;
+      period_end: string;
+      target: number;
+      achieved: number;
+      completed: boolean;
+    }[] = [];
+    try {
+      for (const period of periods) {
+        const query = goalProgressQuery(
+          goal.unit,
+          login,
+          repo,
+          period.start.toISOString(),
+          period.end.toISOString()
+        );
+        let count = counts.get(query);
+        if (count === undefined) {
+          count = await searchGoalCount(goal.unit, query, token, deadline);
+          counts.set(query, count);
+        }
+        rows.push({
+          goal_id: goal.id,
+          user_id: userId,
+          period_start: period.start.toISOString(),
+          period_end: period.end.toISOString(),
+          target: goal.target,
+          achieved: count,
+          completed: count >= goal.target,
+        });
+      }
+    } catch {
+      continue;
+    }
+
+    const { error: historyError } = await supabaseAdmin
+      .from("goal_history")
+      .insert(rows);
+    // 23505: another request already archived these periods.
+    if (historyError && historyError.code !== "23505") continue;
+
+    const oldVersion = goal.goal_reset_version ?? 0;
+    const { data: updated, error: updateError } = await supabaseAdmin
+      .from("goals")
+      .update({
+        current: 0,
+        period_start: newStart.toISOString(),
+        goal_reset_version: oldVersion + 1,
+        week_start: newStart.toISOString().split("T")[0],
+      })
+      .eq("id", goal.id)
+      .eq("user_id", userId)
+      .eq("goal_reset_version", oldVersion)
+      .lt("period_start", newStart.toISOString())
+      .select("id");
+    if (!updateError && updated?.length) archived++;
+  }
+  return { archived };
+}
+
 export async function syncGoalsForUser(
   userId: string,
   login: string,
   token: string
 ) {
   const now = new Date();
-  const monday = new Date(now);
-  monday.setUTCDate(now.getUTCDate() - ((now.getUTCDay() + 6) % 7));
-  monday.setUTCHours(0, 0, 0, 0);
+  const monday = currentPeriodStart("weekly", now);
   const end = now.toISOString();
   const { data: goals, error } = await supabaseAdmin
     .from("goals")
@@ -68,42 +251,10 @@ export async function syncGoalsForUser(
     )
       continue;
     const repo = extractValidRepoFromGoal(goal);
-    const range = `${periodStart}..${end}`;
-    const qualifiers: Record<string, string> = {
-      commits: `author:${login} author-date:${range}`,
-      prs: `author:${login} type:pr is:merged merged:${range}`,
-      reviews: `reviewed-by:${login} type:pr updated:${range}`,
-      issues_closed: `assignee:${login} type:issue state:closed closed:${range}`,
-      issues_opened: `author:${login} type:issue created:${range}`,
-      open_source_prs: `author:${login} type:pr is:merged merged:${range} -user:${login}`,
-    };
-    const query = qualifiers[goal.unit] + (repo ? ` repo:${repo}` : "");
+    const query = goalProgressQuery(goal.unit, login, repo, periodStart, end);
     let count = counts.get(query);
     if (count === undefined) {
-      const params = new URLSearchParams({ q: query, per_page: "1" });
-      const response = await githubRequest(
-        `https://api.github.com/search/${goal.unit === "commits" ? "commits" : "issues"}?${params}`,
-        {
-          headers: { Authorization: `Bearer ${token}` },
-          signal: deadline,
-        }
-      );
-      if (!response.ok) {
-        throwIfGitHubRateLimited(response);
-        throw new Error("GitHub API error");
-      }
-      const result = (await response.json()) as {
-        total_count?: number;
-        incomplete_results?: boolean;
-      };
-      if (
-        result.incomplete_results ||
-        !Number.isSafeInteger(result.total_count) ||
-        result.total_count! < 0
-      ) {
-        throw new Error("GitHub returned incomplete goal counts");
-      }
-      count = result.total_count!;
+      count = await searchGoalCount(goal.unit, query, token, deadline);
       counts.set(query, count);
     }
     updates.push({
