@@ -19,8 +19,9 @@ const rateLimited = () =>
   );
 const ok = () =>
   new Response(JSON.stringify({ choices: [{ message: { content: "hi" } }] }));
-const modelOf = (call: unknown[]) =>
-  JSON.parse(String((call[1] as RequestInit).body)).model;
+const bodyOf = (call: unknown[]) =>
+  JSON.parse(String((call[1] as RequestInit).body));
+const modelOf = (call: unknown[]) => bodyOf(call).model;
 
 describe("groqChatCompletion", () => {
   beforeEach(() => {
@@ -98,6 +99,38 @@ describe("groqChatCompletion", () => {
     });
     expect(res.status).toBe(401);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks gpt-oss models for low reasoning effort so reasoning can't use up max_tokens", async () => {
+    process.env.GROQ_MODEL = "openai/gpt-oss-120b";
+    fetchMock.mockResolvedValue(ok());
+    const { groqChatCompletion } = await import("@/lib/groq");
+
+    await groqChatCompletion({ messages: [{ role: "user", content: "x" }] });
+    expect(bodyOf(fetchMock.mock.calls[0]).reasoning_effort).toBe("low");
+  });
+
+  it("keeps a reasoning effort the caller chose", async () => {
+    process.env.GROQ_MODEL = "openai/gpt-oss-120b";
+    fetchMock.mockResolvedValue(ok());
+    const { groqChatCompletion } = await import("@/lib/groq");
+
+    await groqChatCompletion({
+      messages: [{ role: "user", content: "x" }],
+      reasoning_effort: "high",
+    });
+    expect(bodyOf(fetchMock.mock.calls[0]).reasoning_effort).toBe("high");
+  });
+
+  it("doesn't send reasoning_effort to models that don't take it", async () => {
+    process.env.GROQ_MODEL = "llama-3.3-70b-versatile";
+    fetchMock.mockResolvedValue(ok());
+    const { groqChatCompletion } = await import("@/lib/groq");
+
+    await groqChatCompletion({ messages: [{ role: "user", content: "x" }] });
+    expect(bodyOf(fetchMock.mock.calls[0])).not.toHaveProperty(
+      "reasoning_effort"
+    );
   });
 
   it("tries GROQ_MODEL first", async () => {

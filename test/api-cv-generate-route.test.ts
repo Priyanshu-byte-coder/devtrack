@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextResponse } from "next/server";
 import type {
   ContributionClassification,
   ResumeContent,
@@ -7,6 +8,7 @@ import type {
 const mocks = vi.hoisted(() => ({
   getServerSession: vi.fn(),
   githubRequest: vi.fn(),
+  checkAiQuota: vi.fn(),
   generateResumeContent: vi.fn(),
   analysisResult: vi.fn(),
   cachedContentResult: vi.fn(),
@@ -22,6 +24,9 @@ vi.mock("@/lib/server-session", () => ({
 vi.mock("@/lib/auth", () => ({ authOptions: {} }));
 vi.mock("@/lib/github-request", () => ({
   githubRequest: mocks.githubRequest,
+}));
+vi.mock("@/lib/ai-quota", () => ({
+  checkAiQuota: mocks.checkAiQuota,
 }));
 vi.mock("@/lib/cv/cv-ai-generator", () => ({
   generateResumeContent: mocks.generateResumeContent,
@@ -92,8 +97,11 @@ let counter = 0;
 let userId = "";
 
 describe("POST /api/cv/generate", () => {
+  const originalGroqKey = process.env.GROQ_API_KEY;
+
   beforeEach(() => {
     vi.clearAllMocks();
+    delete process.env.GROQ_API_KEY;
     counter += 1;
     // Unique user per test so the in-memory fallback limiter never interferes.
     userId = `gh-${counter}`;
@@ -101,6 +109,7 @@ describe("POST /api/cv/generate", () => {
       githubId: userId,
       githubLogin: "alice",
     });
+    mocks.checkAiQuota.mockResolvedValue(null);
     mocks.analysisResult.mockReturnValue({
       data: { analysis_data: analysis },
       error: null,
@@ -114,6 +123,14 @@ describe("POST /api/cv/generate", () => {
     });
     mocks.upstashLimit.mockResolvedValue({ allowed: true });
     mocks.generateResumeContent.mockResolvedValue(content);
+  });
+
+  afterEach(() => {
+    if (originalGroqKey === undefined) {
+      delete process.env.GROQ_API_KEY;
+    } else {
+      process.env.GROQ_API_KEY = originalGroqKey;
+    }
   });
 
   it("returns 401 without a session", async () => {
@@ -165,6 +182,23 @@ describe("POST /api/cv/generate", () => {
       limit: 5,
       windowSeconds: 3600,
     });
+    expect(mocks.generateResumeContent).not.toHaveBeenCalled();
+  });
+
+  it("enforces checkAiQuota when GROQ_API_KEY is configured", async () => {
+    process.env.GROQ_API_KEY = "test-groq-key";
+    mocks.checkAiQuota.mockResolvedValueOnce(
+      NextResponse.json(
+        { error: "AI usage limit reached. Please try again later." },
+        { status: 429, headers: { "Retry-After": "120" } }
+      )
+    );
+
+    const res = await POST(request({ role: ROLE }));
+
+    expect(res.status).toBe(429);
+    expect(res.headers.get("Retry-After")).toBe("120");
+    expect(mocks.checkAiQuota).toHaveBeenCalledWith(userId);
     expect(mocks.generateResumeContent).not.toHaveBeenCalled();
   });
 
