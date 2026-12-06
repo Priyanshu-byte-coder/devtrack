@@ -30,35 +30,86 @@ import type {
 /** Technologies mapped to each engineering domain. */
 const DOMAIN_TECH_MAP: Record<EngineeringDomain, string[]> = {
   Frontend: [
-    "React", "Vue", "Angular", "TypeScript", "CSS", "Tailwind",
-    "Next.js", "Svelte", "HTML", "SCSS", "Sass", "Webpack", "Vite",
+    "React",
+    "Vue",
+    "Angular",
+    "TypeScript",
+    "CSS",
+    "Tailwind",
+    "Next.js",
+    "Svelte",
+    "HTML",
+    "SCSS",
+    "Sass",
+    "Webpack",
+    "Vite",
   ],
   Backend: [
-    "Node.js", "Python", "Go", "Java", "Ruby", "Express", "FastAPI",
-    "Django", "Spring", "Rust", "C#", "ASP.NET", "NestJS", "Elixir",
+    "Node.js",
+    "Python",
+    "Go",
+    "Java",
+    "Ruby",
+    "Express",
+    "FastAPI",
+    "Django",
+    "Spring",
+    "Rust",
+    "C#",
+    "ASP.NET",
+    "NestJS",
+    "Elixir",
   ],
   AI_ML: [
-    "TensorFlow", "PyTorch", "scikit-learn", "Pandas", "NumPy",
-    "Jupyter", "Keras", "Hugging Face", "OpenCV", "ONNX", "MLflow",
+    "TensorFlow",
+    "PyTorch",
+    "scikit-learn",
+    "Pandas",
+    "NumPy",
+    "Jupyter",
+    "Keras",
+    "Hugging Face",
+    "OpenCV",
+    "ONNX",
+    "MLflow",
   ],
   DevOps: [
-    "Docker", "Kubernetes", "Terraform", "AWS", "GCP", "Azure",
-    "Jenkins", "Ansible", "Helm", "Pulumi", "GitHub Actions",
+    "Docker",
+    "Kubernetes",
+    "Terraform",
+    "AWS",
+    "GCP",
+    "Azure",
+    "Jenkins",
+    "Ansible",
+    "Helm",
+    "Pulumi",
+    "GitHub Actions",
   ],
   DataScience: [
-    "R", "Pandas", "NumPy", "Matplotlib", "Jupyter", "SQL",
-    "Tableau", "Seaborn", "Plotly", "dbt",
+    "R",
+    "Pandas",
+    "NumPy",
+    "Matplotlib",
+    "Jupyter",
+    "SQL",
+    "Tableau",
+    "Seaborn",
+    "Plotly",
+    "dbt",
   ],
-  Security: [
-    "OAuth", "JWT", "OpenSSL", "Vault", "SAST", "DAST",
-  ],
+  Security: ["OAuth", "JWT", "OpenSSL", "Vault", "SAST", "DAST"],
   Mobile: [
-    "Swift", "Kotlin", "React Native", "Flutter", "Dart",
-    "Objective-C", "Xamarin", "Ionic",
+    "Swift",
+    "Kotlin",
+    "React Native",
+    "Flutter",
+    "Dart",
+    "Objective-C",
+    "Xamarin",
+    "Ionic",
   ],
-  Systems: [
-    "C", "C++", "Rust", "Assembly", "LLVM",
-  ],
+  Systems: ["C", "C++", "Rust", "Assembly", "LLVM"],
   FullStack: [], // Synthetic — derived from Frontend + Backend scores
 };
 
@@ -66,62 +117,169 @@ const DOMAIN_TECH_MAP: Record<EngineeringDomain, string[]> = {
  *  commit messages, topics, or repo descriptions. */
 const DOMAIN_KEYWORD_MAP: Record<EngineeringDomain, string[]> = {
   Frontend: [
-    "component", "ui", "responsive", "frontend", "layout", "design",
-    "css", "tailwind", "react", "vue", "angular", "svelte", "markup",
+    "component",
+    "ui",
+    "responsive",
+    "frontend",
+    "layout",
+    "design",
+    "css",
+    "tailwind",
+    "react",
+    "vue",
+    "angular",
+    "svelte",
+    "markup",
   ],
   Backend: [
-    "api", "endpoint", "middleware", "authentication", "server",
-    "database", "rest", "graphql", "grpc", "microservice",
+    "api",
+    "endpoint",
+    "middleware",
+    "authentication",
+    "server",
+    "database",
+    "rest",
+    "graphql",
+    "grpc",
+    "microservice",
   ],
   AI_ML: [
-    "model", "training", "inference", "nlp", "recommendation",
-    "neural", "prediction", "deep learning", "machine learning",
-    "llm", "transformer", "fine-tune",
+    "model",
+    "training",
+    "inference",
+    "nlp",
+    "recommendation",
+    "neural",
+    "prediction",
+    "deep learning",
+    "machine learning",
+    "llm",
+    "transformer",
+    "fine-tune",
   ],
   DevOps: [
-    "deploy", "ci/cd", "pipeline", "infrastructure", "monitoring",
-    "docker", "kubernetes", "terraform", "helm", "iac",
+    "deploy",
+    "ci/cd",
+    "pipeline",
+    "infrastructure",
+    "monitoring",
+    "docker",
+    "kubernetes",
+    "terraform",
+    "helm",
+    "iac",
   ],
   DataScience: [
-    "analytics", "preprocessing", "visualization", "statistical",
-    "dataset", "data analysis", "etl", "dashboard",
+    "analytics",
+    "preprocessing",
+    "visualization",
+    "statistical",
+    "dataset",
+    "data analysis",
+    "etl",
+    "dashboard",
   ],
   Security: [
-    "oauth", "jwt", "encryption", "authentication", "vulnerability",
-    "cors", "csrf", "security", "xss", "penetration", "audit",
+    "oauth",
+    "jwt",
+    "encryption",
+    "authentication",
+    "vulnerability",
+    "cors",
+    "csrf",
+    "security",
+    "xss",
+    "penetration",
+    "audit",
   ],
   Mobile: [
-    "ios", "android", "mobile", "app", "swift", "kotlin", "flutter",
+    "ios",
+    "android",
+    "mobile",
+    "app",
+    "swift",
+    "kotlin",
+    "flutter",
     "react native",
   ],
-  Systems: [
-    "kernel", "driver", "embedded", "firmware", "low-level", "syscall",
-  ],
+  Systems: ["kernel", "driver", "embedded", "firmware", "low-level", "syscall"],
   FullStack: [],
 };
 
 /** Classify a technology name into language / framework / tool. */
 const FRAMEWORK_NAMES = new Set([
-  "React", "Vue", "Angular", "Svelte", "Next.js", "Express",
-  "FastAPI", "Django", "Spring", "NestJS", "Tailwind", "TensorFlow",
-  "PyTorch", "scikit-learn", "Keras", "Flutter", "React Native",
-  "ASP.NET", "Ionic", "Xamarin", "Helm", "Pulumi",
+  "React",
+  "Vue",
+  "Angular",
+  "Svelte",
+  "Next.js",
+  "Express",
+  "FastAPI",
+  "Django",
+  "Spring",
+  "NestJS",
+  "Tailwind",
+  "TensorFlow",
+  "PyTorch",
+  "scikit-learn",
+  "Keras",
+  "Flutter",
+  "React Native",
+  "ASP.NET",
+  "Ionic",
+  "Xamarin",
+  "Helm",
+  "Pulumi",
 ]);
 
 const TOOL_NAMES = new Set([
-  "Docker", "Kubernetes", "Terraform", "AWS", "GCP", "Azure",
-  "Jenkins", "Ansible", "GitHub Actions", "Webpack", "Vite",
-  "Jupyter", "Tableau", "MLflow", "dbt", "Vault", "OpenSSL",
-  "Plotly", "Seaborn",
+  "Docker",
+  "Kubernetes",
+  "Terraform",
+  "AWS",
+  "GCP",
+  "Azure",
+  "Jenkins",
+  "Ansible",
+  "GitHub Actions",
+  "Webpack",
+  "Vite",
+  "Jupyter",
+  "Tableau",
+  "MLflow",
+  "dbt",
+  "Vault",
+  "OpenSSL",
+  "Plotly",
+  "Seaborn",
 ]);
 
 /* ------------------------------------------------------------------ */
 /*  Helpers                                                            */
 /* ------------------------------------------------------------------ */
 
-/** Case-insensitive check whether `text` contains `keyword`. */
+const keywordRegexCache = new Map<string, RegExp>();
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Case-insensitive token-boundary check whether `text` contains `keyword`.
+ * Prevents short names like "R", "C", "Go", "Java", or "ui" from matching
+ * inside unrelated words (e.g. "refactor", "config", "JavaScript", "build").
+ */
 function containsKeyword(text: string, keyword: string): boolean {
-  return text.toLowerCase().includes(keyword.toLowerCase());
+  const key = keyword.toLowerCase();
+  let pattern = keywordRegexCache.get(key);
+  if (!pattern) {
+    pattern = new RegExp(
+      `(?<![a-z0-9_])${escapeRegExp(key)}(?![a-z0-9_+#])`,
+      "i"
+    );
+    keywordRegexCache.set(key, pattern);
+  }
+  return pattern.test(text);
 }
 
 /** Deduplicate tech items by name, summing occurrences and keeping the
@@ -353,7 +511,8 @@ export function mapToDomains(
     // Popularity bonus — repos whose text matches domain keywords
     let popularityBonus = 0;
     for (const { text, stars, forks } of repoTexts) {
-      const matches = domainKeywords.some((kw) => containsKeyword(text, kw)) ||
+      const matches =
+        domainKeywords.some((kw) => containsKeyword(text, kw)) ||
         domainTechs.some((t) => containsKeyword(text, t));
       if (matches) {
         popularityBonus += Math.min(stars + forks, 10);
@@ -472,7 +631,9 @@ export function scoreContributions(
  * @returns Repository analysis with detected domains and relevance scores
  */
 export function analyzeRepository(repo: RepositoryData): RepositoryAnalysis {
-  const prsMerged = repo.pullRequests.filter((p) => p.state === "MERGED").length;
+  const prsMerged = repo.pullRequests.filter(
+    (p) => p.state === "MERGED"
+  ).length;
 
   let totalAdditions = 0;
   let totalDeletions = 0;
@@ -648,8 +809,7 @@ export function filterByRole(
   const filteredRepos = [...classification.repositoryAnalyses]
     .filter((r) => (r.relevanceByRole[role] ?? 0) > 0)
     .sort(
-      (a, b) =>
-        (b.relevanceByRole[role] ?? 0) - (a.relevanceByRole[role] ?? 0)
+      (a, b) => (b.relevanceByRole[role] ?? 0) - (a.relevanceByRole[role] ?? 0)
     );
 
   return {
