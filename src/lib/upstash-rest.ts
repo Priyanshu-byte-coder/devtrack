@@ -81,7 +81,8 @@ export async function upstashTryAcquireLock(options: {
   // The lock value is an ownership token — whoever holds it may release the
   // lock, so it must not be guessable from the clock. Math.random() is not.
   // Web Crypto rather than node:crypto so this stays usable from the edge runtime.
-  const value = options.value ?? `${Date.now()}:${globalThis.crypto.randomUUID()}`;
+  const value =
+    options.value ?? `${Date.now()}:${globalThis.crypto.randomUUID()}`;
   const results = await upstashPipeline([
     ["SET", options.key, value, "NX", "EX", options.ttlSeconds],
   ]);
@@ -90,3 +91,25 @@ export async function upstashTryAcquireLock(options: {
   return results[0]?.result === "OK";
 }
 
+const RELEASE_LOCK_LUA =
+  "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end";
+
+/**
+ * Releases an Upstash distributed lock. When `value` is provided, only deletes
+ * the key if the stored token still matches so an expired lock cannot evict a
+ * newer holder.
+ */
+export async function upstashReleaseLock(options: {
+  key: string;
+  value?: string;
+}): Promise<boolean> {
+  try {
+    const command: Array<string | number> = options.value
+      ? ["EVAL", RELEASE_LOCK_LUA, 1, options.key, options.value]
+      : ["DEL", options.key];
+    const results = await upstashPipeline([command]);
+    return Number(results[0]?.result ?? 0) === 1;
+  } catch {
+    return false;
+  }
+}

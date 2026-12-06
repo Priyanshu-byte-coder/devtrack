@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   detectTechnologies,
+  mentionsTech,
   mapToDomains,
   scoreContributions,
   analyzeRepository,
@@ -314,11 +315,93 @@ describe("detectTechnologies", () => {
 
     expect(standaloneNames).toContain("React");
     expect(standaloneNames).toContain("CSS");
-    expect(standaloneNames).toContain("C");
-    expect(standaloneNames).toContain("R");
-    expect(standaloneNames).toContain("Go");
+    // C, R and Go are too ambiguous in free text; they count only when
+    // GitHub's linguist reports them (see "does not invent C, R, Rust...").
+    expect(standaloneNames).not.toContain("C");
+    expect(standaloneNames).not.toContain("R");
+    expect(standaloneNames).not.toContain("Go");
     expect(standaloneNames).toContain("Express");
     expect(standaloneNames).toContain("Next.js");
+  });
+});
+
+describe("detectTechnologies: false skills", () => {
+  it("ignores every signal from forked repositories", () => {
+    const fork = makeRepo({
+      isForked: true,
+      languages: ["R", "Python"],
+      languageShares: { R: 0.6, Python: 0.4 },
+      commits: [makeCommit({ message: "Port model to Kubernetes" })],
+    });
+    const result = detectTechnologies([fork]);
+    expect(result).toEqual(emptyTechStack);
+  });
+
+  it("drops languages under the minimum byte share", () => {
+    const repo = makeRepo({
+      languages: ["Python", "Batchfile", "R"],
+      languageShares: { Python: 0.97, Batchfile: 0.022, R: 0.00002 },
+    });
+    const names = detectTechnologies([repo]).languages.map((t) => t.name);
+    expect(names).toEqual(["Python"]);
+  });
+
+  it("sets language confidence from byte share", () => {
+    const repo = makeRepo({
+      languages: ["Java", "HTML", "CSS"],
+      languageShares: { Java: 0.8, HTML: 0.15, CSS: 0.05 },
+    });
+    const byName = Object.fromEntries(
+      detectTechnologies([repo]).languages.map((t) => [t.name, t.confidence])
+    );
+    expect(byName).toEqual({ Java: "high", HTML: "medium", CSS: "low" });
+  });
+
+  it("does not invent C, R, Rust or SQL from ordinary words", () => {
+    const repo = makeRepo({
+      commits: [
+        makeCommit({
+          message: "Increase trust score; read records from MySQL",
+        }),
+      ],
+      pullRequests: [
+        makePR({ title: "Refactor scraper", body: "Go to the docs" }),
+      ],
+    });
+    const names = detectTechnologies([repo]).languages.map((t) => t.name);
+    expect(names).not.toEqual(expect.arrayContaining(["C"]));
+    expect(names).not.toContain("R");
+    expect(names).not.toContain("Rust");
+    expect(names).not.toContain("SQL");
+    expect(names).not.toContain("Go");
+  });
+
+  it("files libraries such as Pandas outside the languages bucket", () => {
+    const repo = makeRepo({ topics: ["pandas", "numpy"] });
+    const result = detectTechnologies([repo]);
+    expect(result.languages).toEqual([]);
+    expect(result.frameworks.map((t) => t.name).sort()).toEqual([
+      "NumPy",
+      "Pandas",
+    ]);
+  });
+});
+
+describe("mentionsTech", () => {
+  it("matches whole words only", () => {
+    expect(mentionsTech("Rewrite in Rust", "Rust")).toBe(true);
+    expect(mentionsTech("build trust", "Rust")).toBe(false);
+    expect(mentionsTech("use MySQL", "SQL")).toBe(false);
+    expect(mentionsTech("plain SQL query", "SQL")).toBe(true);
+    expect(mentionsTech("JavaScript only", "Java")).toBe(false);
+    expect(mentionsTech("port to C++", "C++")).toBe(true);
+    expect(mentionsTech("upgrade Next.js", "Next.js")).toBe(true);
+  });
+
+  it("never matches single-letter or common-word languages in text", () => {
+    expect(mentionsTech("Written in C", "C")).toBe(false);
+    expect(mentionsTech("R analysis", "R")).toBe(false);
+    expect(mentionsTech("Go service", "Go")).toBe(false);
   });
 });
 
