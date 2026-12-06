@@ -11,7 +11,8 @@ DevTrack turns GitHub activity into a game: a score, tiers, XP and levels, a glo
 - 50+ React components, organized into feature subdirectories under `src/components/`
 - Supabase PostgreSQL for user records, goals, notifications, caching, and rooms
 - Optional Upstash Redis for distributed caching across instances
-- Optional Groq API for AI features (personality report, project tutor, weekly roast)
+- Optional Groq API for AI features (personality report, project tutor)
+- Optional Gemini API for the AI roast/hype endpoint
 - Optional Anthropic API for AI-generated weekly summaries and insights
 - A gamification layer (`src/lib/gamification/`) with a daily cron that snapshots ranks and progress
 

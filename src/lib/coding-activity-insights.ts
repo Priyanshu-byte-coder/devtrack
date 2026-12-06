@@ -73,13 +73,25 @@ export function getHourInTimeZone(date: Date, timeZone: string): number {
     return 0;
   }
 
-  return Number(
+  // `hour12: false` is not the same thing as "hours 0-23": depending on the
+  // ICU build it resolves to the h24 cycle, which formats local midnight as
+  // "24". Node 20 does that, Node 22 does not, so the same commit landed in
+  // bucket 24 on one runtime and bucket 0 on another. Ask for h23 explicitly
+  // and fold a stray 24 back to 0, so the result is always an index into a
+  // 24-slot hour array.
+  const hour = Number(
     new Intl.DateTimeFormat("en-US", {
       hour: "numeric",
-      hour12: false,
+      hourCycle: "h23",
       timeZone,
     }).format(date)
   );
+
+  if (!Number.isFinite(hour)) {
+    return 0;
+  }
+
+  return ((hour % 24) + 24) % 24;
 }
 
 function getDayNameInTimeZone(date: Date, timeZone: string): string {

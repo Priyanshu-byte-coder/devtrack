@@ -20,9 +20,15 @@ function getParam(req: NextRequest, key: string, fallback: string) {
   return value && value.trim().length > 0 ? value.slice(0, 80) : fallback;
 }
 
-/** Digits only, so a crafted URL can't draw arbitrary text in the pixel font. */
+/**
+ * Digits only, so a crafted URL can't draw arbitrary text in the pixel font.
+ * Null when the link doesn't carry the stat: `Number(null)` and `Number("")`
+ * are 0, which would draw a made-up zero instead of leaving the stat out.
+ */
 function getCount(req: NextRequest, key: string): string | null {
-  const value = Number(req.nextUrl.searchParams.get(key));
+  const raw = req.nextUrl.searchParams.get(key);
+  if (raw === null || raw.trim() === "") return null;
+  const value = Number(raw);
   return Number.isFinite(value) && value >= 0
     ? fmt.format(Math.floor(value))
     : null;

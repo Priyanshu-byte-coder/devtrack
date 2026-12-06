@@ -41,6 +41,8 @@ interface RepoResponse {
   days: number;
   complete?: boolean;
   sampledCommits?: number;
+  // Every repo committed to in the window; `repos` holds only the top 6.
+  totalRepos?: number;
   partialReason?: string;
 }
 
@@ -221,6 +223,7 @@ async function fetchReposForAccount(
         days,
         complete: search.complete,
         sampledCommits: search.items.length,
+        totalRepos: Object.keys(repoMap).length,
         partialReason: search.partialReason,
       };
     }
