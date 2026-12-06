@@ -33,6 +33,7 @@ const DOMAIN_TECH_MAP: Record<EngineeringDomain, string[]> = {
     "React",
     "Vue",
     "Angular",
+    "JavaScript",
     "TypeScript",
     "CSS",
     "Tailwind",
@@ -268,9 +269,33 @@ const TOOL_NAMES = new Set([
 /*  Helpers                                                            */
 /* ------------------------------------------------------------------ */
 
-/** Case-insensitive check whether `text` contains `keyword`. */
+const keywordRegexCache = new Map<string, RegExp>();
+
+/**
+ * Compile and cache a token-boundary regex for a technology or domain keyword.
+ * Prevents short tokens ("C", "R", "Go", "Java", "ui", "app") from matching
+ * as substrings inside unrelated words (e.g. "refactor", "JavaScript", "MongoDB")
+ * or inside compound language names ("C++", "C#", "Objective-C").
+ */
+function getKeywordRegex(keyword: string): RegExp {
+  const key = keyword.toLowerCase();
+  let cached = keywordRegexCache.get(key);
+  if (!cached) {
+    const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const boundaryChars = key.length === 1 ? "a-z0-9_+#-" : "a-z0-9_+#";
+    cached = new RegExp(
+      `(?<![${boundaryChars}])${escaped}(?![${boundaryChars}])`,
+      "i"
+    );
+    keywordRegexCache.set(key, cached);
+  }
+  return cached;
+}
+
+/** Case-insensitive, token-boundary check whether `text` contains `keyword`. */
 function containsKeyword(text: string, keyword: string): boolean {
-  return text.toLowerCase().includes(keyword.toLowerCase());
+  if (!keyword) return false;
+  return getKeywordRegex(keyword).test(text);
 }
 
 /** Names too short or too common to find reliably in free text ("C" is in
@@ -292,8 +317,7 @@ const TEXT_AMBIGUOUS_TECH = new Set([
  */
 export function mentionsTech(text: string, tech: string): boolean {
   if (TEXT_AMBIGUOUS_TECH.has(tech.toLowerCase())) return false;
-  const escaped = tech.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(?<!\\w)${escaped}(?![\\w+#])`, "i").test(text);
+  return containsKeyword(text, tech);
 }
 
 /** Below this share of a repo's bytes a language is noise (a build script,
@@ -345,6 +369,35 @@ function categorizeTech(name: string): "languages" | "frameworks" | "tools" {
   return "languages";
 }
 
+/**
+ * Normalise a technology name or GitHub topic for comparison.
+ *
+ * GitHub topics are lowercase and punctuation-free (`nextjs`, `nodejs`,
+ * `github-actions`), while linguist and this module use canonical names
+ * (`Next.js`, `Node.js`, `GitHub Actions`). Stripping separators makes both
+ * sides comparable without matching partial words ("nextjs-tutorial" stays
+ * "nextjstutorial", not "nextjs").
+ */
+function normalizeTechName(value: string): string {
+  return value.toLowerCase().replace(/[.\-_\s]/g, "");
+}
+
+/**
+ * Topic spellings that do not normalise to the canonical technology name.
+ * Keys are already normalised with `normalizeTechName`. A Map is used so a
+ * repository topic named `constructor` cannot hit `Object.prototype`.
+ */
+const TOPIC_TECH_ALIASES = new Map<string, string>([
+  ["reactjs", "React"],
+  ["vuejs", "Vue"],
+  ["angularjs", "Angular"],
+  ["tailwindcss", "Tailwind"],
+  ["node", "Node.js"],
+  ["cpp", "C++"],
+  ["cplusplus", "C++"],
+  ["csharp", "C#"],
+]);
+
 /** Concatenate all searchable text for a repository (description, PR
  *  titles, PR bodies, commit messages, topics). */
 function gatherRepoText(repo: RepositoryData): string {
@@ -385,6 +438,16 @@ export function detectTechnologies(repos: RepositoryData[]): TechStack {
   const allTechNames: string[] = Object.values(DOMAIN_TECH_MAP).flat();
   const uniqueTechNames = [...new Set(allTechNames)];
 
+  // Topics are compared with both sides normalised, since GitHub stores them
+  // as lowercase, punctuation-free slugs (`nextjs`, `nodejs`).
+  const techByNormalizedName = new Map<string, string>();
+  for (const tech of uniqueTechNames) {
+    const key = normalizeTechName(tech);
+    if (!techByNormalizedName.has(key)) {
+      techByNormalizedName.set(key, tech);
+    }
+  }
+
   for (const repo of ownRepos(repos)) {
     // Signal 1: Languages from GitHub linguist, weighted by byte share
     for (const lang of repo.languages) {
@@ -400,9 +463,9 @@ export function detectTechnologies(repos: RepositoryData[]): TechStack {
 
     // Signal 2: Topics
     for (const topic of repo.topics) {
-      const matchedTech = uniqueTechNames.find(
-        (t) => t.toLowerCase() === topic.toLowerCase()
-      );
+      const topicKey = normalizeTechName(topic);
+      const matchedTech =
+        TOPIC_TECH_ALIASES.get(topicKey) ?? techByNormalizedName.get(topicKey);
       if (matchedTech) {
         rawItems.push({
           name: matchedTech,
@@ -657,14 +720,21 @@ export function scoreContributions(
 /*  analyzeRepository                                                  */
 /* ------------------------------------------------------------------ */
 
+/** Commit-count bands for repositories whose commits carry no line stats. */
+const MEDIUM_COMPLEXITY_COMMITS = 40;
+const HIGH_COMPLEXITY_COMMITS = 150;
+
 /**
  * Produce a per-repository analysis summary.
  *
- * Complexity is heuristically classified based on the total lines changed
- * and number of PRs:
- * - **high**: > 5000 lines changed OR > 10 merged PRs
- * - **medium**: > 1000 lines changed OR > 3 merged PRs
+ * Complexity is heuristically classified based on lines changed, merged PRs
+ * and default-branch commits:
+ * - **high**: > 5000 lines changed OR > 10 merged PRs OR > 150 commits
+ * - **medium**: > 1000 lines changed OR > 3 merged PRs OR > 40 commits
  * - **low**: everything else
+ *
+ * Commits are fetched without line stats (their additions/deletions are 0),
+ * so for repositories without merged PRs the commit count is the size signal.
  *
  * @param repo - Single repository data
  * @returns Repository analysis with detected domains and relevance scores
@@ -689,9 +759,18 @@ export function analyzeRepository(repo: RepositoryData): RepositoryAnalysis {
 
   // Determine complexity
   let complexity: "low" | "medium" | "high";
-  if (totalLines > 5000 || prsMerged > 10) {
+  const commitCount = repo.commitCount ?? repo.commits.length;
+  if (
+    totalLines > 5000 ||
+    prsMerged > 10 ||
+    commitCount > HIGH_COMPLEXITY_COMMITS
+  ) {
     complexity = "high";
-  } else if (totalLines > 1000 || prsMerged > 3) {
+  } else if (
+    totalLines > 1000 ||
+    prsMerged > 3 ||
+    commitCount > MEDIUM_COMPLEXITY_COMMITS
+  ) {
     complexity = "medium";
   } else {
     complexity = "low";

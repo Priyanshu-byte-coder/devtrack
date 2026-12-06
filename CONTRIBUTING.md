@@ -105,19 +105,7 @@ Before setting up DevTrack locally, make sure you have configured the following:
 
    ```
 
-1. **Fork the Repo:** Click the "Fork" button at the top-right of the [DevTrack repository](https://github.com/Priyanshu-byte-coder/devtrack).
-1. **Clone Your Fork:**
-   ```bash
-   git clone https://github.com/<your-username>/devtrack.git
-   cd devtrack
-   ```
-1. **Configure Upstream Remote:**
-
-   ```bash
-   git remote add upstream https://github.com/Priyanshu-byte-coder/devtrack.git
-   ```
-
-1. Configure:
+2. Configure:
 
    **Application Name**
 
@@ -137,9 +125,9 @@ Before setting up DevTrack locally, make sure you have configured the following:
    http://localhost:3000/api/auth/callback/github
    ```
 
-1. Register the application.
+3. Register the application.
 
-1. Copy the **Client ID** and generate a new **Client Secret**.
+4. Copy the **Client ID** and generate a new **Client Secret**.
 
 ---
 
@@ -924,3 +912,4 @@ Closes #1944
 - Do not mix unrelated changes
 - Rebase before pushing if needed
 - Rebase before push if needed
+

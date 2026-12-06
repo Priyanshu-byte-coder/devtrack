@@ -58,12 +58,13 @@ interface GQLRepositoryNode {
   stargazerCount: number;
   forkCount: number;
   isFork: boolean;
+  visibility: "PUBLIC" | "PRIVATE" | "INTERNAL";
   languages: { totalSize: number; edges: GQLLanguageEdge[] };
   repositoryTopics: { nodes: GQLTopicNode[] };
   pullRequests: { nodes: GQLPullRequestNode[] };
   defaultBranchRef: {
     target: {
-      history: { nodes: GQLCommitNode[] };
+      history: { totalCount?: number; nodes: GQLCommitNode[] };
     };
   } | null;
 }
@@ -103,6 +104,12 @@ const REPO_PAGE_SIZE = 10;
  * repositories in one request did, as did per-commit diff stats, so
  * repositories are paged and commits carry no diff stats.
  *
+ * Only public repositories are requested. The query runs with the user's
+ * OAuth token (`repo` scope), so without the filter it also returns their
+ * private and employer-organization repositories. Their names, descriptions,
+ * PR text and commit messages would then be sent to the model and printed on
+ * a résumé the user shares with others.
+ *
  * Note: The `history` fragment omits the `author` filter because the
  * viewer's node-ID is not readily available in a single-shot query.
  * Commits are scoped per-repo and limited to 30, so the noise is minimal.
@@ -116,6 +123,7 @@ query CvContributions($login: String!, $first: Int!, $after: String) {
     repositories(
       first: $first
       after: $after
+      privacy: PUBLIC
       orderBy: { field: PUSHED_AT, direction: DESC }
       ownerAffiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER]
     ) {
@@ -128,6 +136,7 @@ query CvContributions($login: String!, $first: Int!, $after: String) {
         stargazerCount
         forkCount
         isFork
+        visibility
         languages(first: 10, orderBy: { field: SIZE, direction: DESC }) {
           totalSize
           edges { size node { name } }
@@ -156,6 +165,7 @@ query CvContributions($login: String!, $first: Int!, $after: String) {
           target {
             ... on Commit {
               history(first: 30) {
+                totalCount
                 nodes {
                   message
                   committedDate
@@ -232,6 +242,8 @@ function mapRepository(repo: GQLRepositoryNode): RepositoryData {
     topics: repo.repositoryTopics.nodes.map((t) => t.topic.name),
     pullRequests: repo.pullRequests.nodes.map(mapPullRequest),
     commits,
+    commitCount:
+      repo.defaultBranchRef?.target?.history?.totalCount ?? commits.length,
   };
 }
 
@@ -255,7 +267,7 @@ function mapContributionStats(
 /**
  * Fetch comprehensive GitHub contribution data for a user.
  *
- * Uses a single GraphQL call to retrieve the user's top 50 repositories
+ * Uses a single GraphQL call to retrieve the user's top 50 public repositories
  * (by most-recent push), their languages, topics, merged pull requests,
  * recent commit history, and global contribution statistics.
  *
@@ -290,7 +302,14 @@ export async function fetchContributionData(
       );
       data ??= page;
       if (!page?.user) break;
-      repositoryNodes.push(...(page.user.repositories?.nodes ?? []));
+      // The query already asks for public repositories only; check each node
+      // as well, so an internal or private repository never reaches the model
+      // even if GitHub returns one.
+      repositoryNodes.push(
+        ...(page.user.repositories?.nodes ?? []).filter(
+          (repo) => repo?.visibility === "PUBLIC"
+        )
+      );
       const info = page.user.repositories?.pageInfo;
       if (!info?.hasNextPage || !info.endCursor) break;
       after = info.endCursor;
