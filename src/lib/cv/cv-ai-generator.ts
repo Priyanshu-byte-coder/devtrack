@@ -1,5 +1,6 @@
 import "server-only";
 import { groqChatCompletion } from "@/lib/groq";
+import { rankRepositoriesForRole } from "@/lib/cv/cv-repository-ranking";
 
 import type {
   ContributionClassification,
@@ -19,6 +20,11 @@ import {
   cvSkillSummaryPrompt,
   domainLabel,
 } from "@/lib/cv/cv-prompts";
+import {
+  buildGroundingFacts,
+  findUngroundedClaims,
+  type GroundingFacts,
+} from "@/lib/cv/cv-grounding";
 
 /* ------------------------------------------------------------------ */
 /*  Constants                                                          */
@@ -122,6 +128,11 @@ export function cleanPlainText(raw: string): string {
 /*  Utility helpers                                                    */
 /* ------------------------------------------------------------------ */
 
+/** "1 commit", "2 commits"; pass the plural when it isn't word + "s". */
+function count(n: number, word: string, plural = `${word}s`): string {
+  return `${n} ${n === 1 ? word : plural}`;
+}
+
 /** Collect all known tech names from the classification into a Set. */
 function buildKnownTechSet(
   classification: ContributionClassification
@@ -157,31 +168,33 @@ function stringArray(value: unknown): string[] {
     : [];
 }
 
-/**
- * Filters repository analyses to those most relevant for a target role,
- * sorted descending by relevance score.
- */
-function filterReposForRole(
-  classification: ContributionClassification,
-  role: TargetRole
-): RepositoryAnalysis[] {
-  return [...classification.repositoryAnalyses]
-    .map((repo) => ({
-      repo,
-      score: repo.relevanceByRole[role] ?? 0,
-    }))
-    .sort((a, b) => b.score - a.score)
-    .map(({ repo }) => repo);
-}
-
 /* ------------------------------------------------------------------ */
 /*  Hallucination-prevention validators                                */
 /* ------------------------------------------------------------------ */
 
 /**
+ * True when every number in `text` traces back to the user's data. Lines
+ * that fail are dropped: a resume is exported and sent to employers, so an
+ * invented "40%" or "10,000 users" is worse than a shorter list.
+ */
+function isGrounded(
+  text: string,
+  facts: GroundingFacts,
+  section: string
+): boolean {
+  const ungrounded = findUngroundedClaims(text, facts);
+  if (ungrounded.length === 0) return true;
+  console.warn(
+    `Dropped AI ${section} with numbers not in the data: ${ungrounded.join(", ")}`
+  );
+  return false;
+}
+
+/**
  * Validates bullet points against the actual classification data.
- * Strips any technologies that don't appear in the real tech stack and
- * clamps confidence to 0-100.
+ * Strips any technologies that don't appear in the real tech stack, drops
+ * bullets that state numbers the data doesn't support, and clamps
+ * confidence to 0-100.
  */
 function validateBulletPoints(
   bullets: unknown[],
@@ -189,12 +202,14 @@ function validateBulletPoints(
 ): ResumeBulletPoint[] {
   const knownTech = buildKnownTechSet(classification);
   const knownRepos = buildKnownRepoSet(classification);
+  const facts = buildGroundingFacts(classification);
 
   return bullets.flatMap((candidate) => {
     if (
       !isRecord(candidate) ||
       typeof candidate.text !== "string" ||
-      candidate.text.trim().length === 0
+      candidate.text.trim().length === 0 ||
+      !isGrounded(candidate.text, facts, "bullet")
     ) {
       return [];
     }
@@ -205,9 +220,9 @@ function validateBulletPoints(
     return [
       {
         text: candidate.text.trim(),
-        repository: knownRepos.has(repository.toLowerCase())
-          ? repository
-          : (classification.repositoryAnalyses[0]?.name ?? "unknown"),
+        // An unknown repo shows as a general contribution rather than being
+        // credited to the user's top repository.
+        repository: knownRepos.has(repository.toLowerCase()) ? repository : "",
         confidence: Math.max(
           0,
           Math.min(100, Number(candidate.confidence) || 50)
@@ -230,6 +245,7 @@ function validateProjectDescriptions(
   classification: ContributionClassification
 ): ProjectDescription[] {
   const knownTech = buildKnownTechSet(classification);
+  const facts = buildGroundingFacts(classification);
   const listedRepos = new Set<string>();
   const repoMap = new Map<string, RepositoryAnalysis>();
   for (const repo of classification.repositoryAnalyses) {
@@ -267,9 +283,14 @@ function validateProjectDescriptions(
         name: match.name,
         nameWithOwner: match.nameWithOwner,
         url: match.url,
-        description: description || (match.description ?? ""),
+        description:
+          description && isGrounded(description, facts, "project description")
+            ? description
+            : (match.description ?? ""),
         highlights: stringArray(candidate.highlights).filter(
-          (highlight) => highlight.length > 0
+          (highlight) =>
+            highlight.length > 0 &&
+            isGrounded(highlight, facts, "project highlight")
         ),
         technologies: stringArray(candidate.technologies).filter((technology) =>
           knownTech.has(technology.toLowerCase())
@@ -290,7 +311,10 @@ function fallbackBulletPoints(
   classification: ContributionClassification,
   role: TargetRole
 ): ResumeBulletPoint[] {
-  const repos = filterReposForRole(classification, role).slice(0, 6);
+  const repos = rankRepositoriesForRole(
+    classification.repositoryAnalyses,
+    role
+  ).slice(0, 6);
   const { contributionScores } = classification;
 
   const bullets: ResumeBulletPoint[] = [];
@@ -309,7 +333,7 @@ function fallbackBulletPoints(
       });
     } else if (adds > 0) {
       bullets.push({
-        text: `Developed features for ${repo.name} using ${langs}, contributing ${adds.toLocaleString()} lines of code.`,
+        text: `Developed features for ${repo.name}${langs ? ` using ${langs}` : ""}, contributing ${adds.toLocaleString()} lines of code.`,
         repository: repo.name,
         confidence: 80,
         technologies: repo.languages.slice(0, 3),
@@ -324,7 +348,7 @@ function fallbackBulletPoints(
         ? ` with an average size of ${contributionScores.avgPRSize.toLocaleString()} changed lines`
         : "";
     bullets.push({
-      text: `Merged ${contributionScores.totalPRsMerged} pull requests across ${contributionScores.totalReposContributed} repositories${avgSize}.`,
+      text: `Merged ${count(contributionScores.totalPRsMerged, "pull request")} across ${count(contributionScores.totalReposContributed, "repository", "repositories")}${avgSize}.`,
       repository: repos[0]?.name ?? "various",
       confidence: 95,
       technologies: contributionScores.topLanguages.slice(0, 3),
@@ -339,26 +363,31 @@ function fallbackProjectDescriptions(
   classification: ContributionClassification,
   role: TargetRole
 ): ProjectDescription[] {
-  return filterReposForRole(classification, role)
+  return rankRepositoriesForRole(classification.repositoryAnalyses, role)
     .slice(0, 4)
-    .map((repo) => ({
-      name: repo.name,
-      nameWithOwner: repo.nameWithOwner,
-      url: repo.url,
-      description:
-        repo.description ??
-        `A ${repo.complexity}-complexity project using ${repo.languages.slice(0, 3).join(", ")}.`,
-      highlights: [
-        repo.prsMerged > 0 ? `${repo.prsMerged} pull requests merged` : null,
-        repo.totalAdditions > 0
-          ? `${repo.totalAdditions.toLocaleString()} lines added`
-          : null,
-        repo.topics.length > 0
-          ? `Topics: ${repo.topics.slice(0, 4).join(", ")}`
-          : null,
-      ].filter((h): h is string => h !== null),
-      technologies: repo.languages.slice(0, 5),
-    }));
+    .map((repo) => {
+      const langs = repo.languages.slice(0, 3).join(", ");
+      return {
+        name: repo.name,
+        nameWithOwner: repo.nameWithOwner,
+        url: repo.url,
+        description:
+          repo.description ??
+          `A ${repo.complexity}-complexity project${langs ? ` using ${langs}` : ""}.`,
+        highlights: [
+          repo.prsMerged > 0
+            ? `${count(repo.prsMerged, "pull request")} merged`
+            : null,
+          repo.totalAdditions > 0
+            ? `${repo.totalAdditions.toLocaleString()} lines added`
+            : null,
+          repo.topics.length > 0
+            ? `Topics: ${repo.topics.slice(0, 4).join(", ")}`
+            : null,
+        ].filter((h): h is string => h !== null),
+        technologies: repo.languages.slice(0, 5),
+      };
+    });
 }
 
 /** Generates a simple professional summary from classification data. */
@@ -370,8 +399,8 @@ function fallbackProfessionalSummary(
   const topLangs = contributionScores.topLanguages.slice(0, 3).join(", ");
   return (
     `${role} with hands-on ${domainLabel(primaryDomain)} engineering experience. ` +
-    `Contributed ${contributionScores.totalCommits} commits and ${contributionScores.totalPRsMerged} merged pull requests ` +
-    `across ${contributionScores.totalReposContributed} repositories.` +
+    `Contributed ${count(contributionScores.totalCommits, "commit")} and ${count(contributionScores.totalPRsMerged, "merged pull request")} ` +
+    `across ${count(contributionScores.totalReposContributed, "repository", "repositories")}.` +
     (topLangs ? ` Proficient in ${topLangs}.` : "")
   );
 }
@@ -511,7 +540,10 @@ async function generateProfessionalSummary(
   // The professional summary is plain text — no JSON parsing needed.
   // Basic sanity check: must be at least 50 characters.
   const summary = cleanPlainText(raw);
-  if (summary.length < 50) {
+  if (
+    summary.length < 50 ||
+    !isGrounded(summary, buildGroundingFacts(classification), "summary")
+  ) {
     return {
       data: fallbackProfessionalSummary(classification, role),
       usedFallback: true,

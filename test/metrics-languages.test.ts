@@ -477,8 +477,101 @@ describe("Language Metrics Endpoint", () => {
     expect(res.status).toBe(404);
     expect(data.error).toBe("Account not found");
   });
+  describe("weighting by the user's commits", () => {
+    const commit = (repo: string) => ({
+      repository: { full_name: repo },
+      commit: { author: { date: new Date().toISOString() } },
+    });
+    const respond = (
+      items: ReturnType<typeof commit>[],
+      languages: Record<string, Record<string, number>>
+    ) =>
+      fetchMock.mockImplementation(async (input: string | URL | Request) => {
+        const url = String(input instanceof Request ? input.url : input);
+        if (url.includes("/search/commits"))
+          return {
+            ok: true,
+            json: async () => ({ total_count: items.length, items }),
+          };
+        const repo = Object.keys(languages).find((name) =>
+          url.includes(`/repos/${name}/languages`)
+        );
+        return { ok: true, json: async () => (repo ? languages[repo] : {}) };
+      });
 
-  it("merges byte counts across accounts for accountId=combined", async () => {
+    it("ranks languages by commits, not by repository size", async () => {
+      // One commit to this 4.7 MB TypeScript repository and three to a 20 KB
+      // Python one. Summing bytes put TypeScript first at 92.6%.
+      respond(
+        [
+          commit("Priyanshu-byte-coder/devtrack"),
+          commit("alice/budget-bot"),
+          commit("alice/budget-bot"),
+          commit("alice/budget-bot"),
+        ],
+        {
+          "Priyanshu-byte-coder/devtrack": {
+            TypeScript: 4_705_089,
+            JavaScript: 197_391,
+            PLpgSQL: 96_616,
+            CSS: 59_845,
+            Dockerfile: 2_926,
+            Python: 2_840,
+            HTML: 2_340,
+            Shell: 73,
+          },
+          "alice/budget-bot": { Python: 20_000 },
+        }
+      );
+
+      const res = await GET(
+        new NextRequest("http://localhost/api/metrics/languages")
+      );
+      const data = await res.json();
+
+      expect(data.languages.slice(0, 3)).toEqual([
+        { name: "Python", bytes: 22_840, percentage: 75 },
+        { name: "TypeScript", bytes: 4_705_089, percentage: 23.2 },
+        { name: "JavaScript", bytes: 197_391, percentage: 1 },
+      ]);
+    });
+
+    it("reads the 20 repositories with the most commits", async () => {
+      // Search returns newest first. The repository with most commits was
+      // last touched before 20 others and used to be left out.
+      const recent = Array.from({ length: 20 }, (_, i) =>
+        commit(`alice/recent-${i}`)
+      );
+      const main = Array.from({ length: 30 }, () =>
+        commit("alice/main-project")
+      );
+      respond([...recent, ...main], {
+        "alice/main-project": { Rust: 5_000 },
+        ...Object.fromEntries(
+          Array.from({ length: 20 }, (_, i) => [
+            `alice/recent-${i}`,
+            { Go: 1_000 },
+          ])
+        ),
+      });
+
+      const res = await GET(
+        new NextRequest("http://localhost/api/metrics/languages")
+      );
+      const data = await res.json();
+
+      const requested = fetchMock.mock.calls
+        .map(([input]) => String(input))
+        .filter((url) => url.includes("/languages"));
+      expect(requested).toHaveLength(20);
+      expect(requested.some((url) => url.includes("alice/main-project"))).toBe(
+        true
+      );
+      expect(data.languages[0]).toMatchObject({ name: "Rust" });
+    });
+  });
+
+  it("adds up commit shares across accounts for accountId=combined", async () => {
     (resolveAppUser as any).mockResolvedValue({ id: "app-user-123" });
     (getAllAccounts as any).mockResolvedValue([
       { githubId: "user-123", githubLogin: "test-user", token: "test-token" },
@@ -537,9 +630,11 @@ describe("Language Metrics Endpoint", () => {
 
     expect(res.status).toBe(200);
     expect(data.isComplete).toBe(true);
+    // One commit to each repository: the TypeScript one counts fully, the
+    // other splits 1,000 : 6,000 between TypeScript and Go.
     expect(data.languages).toEqual([
-      { name: "Go", bytes: 6000, percentage: 60 },
-      { name: "TypeScript", bytes: 4000, percentage: 40 },
+      { name: "TypeScript", bytes: 4000, percentage: 57.1 },
+      { name: "Go", bytes: 6000, percentage: 42.9 },
     ]);
   });
 });
