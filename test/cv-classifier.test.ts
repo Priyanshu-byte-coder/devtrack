@@ -797,6 +797,179 @@ describe("analyzeRepository", () => {
       100
     );
   });
+
+  it("extracts contributionHighlights from merged PR titles prioritised by diff size", () => {
+    const repo = makeRepo({
+      pullRequests: [
+        makePR({
+          state: "MERGED",
+          title: "Add pagination to notifications feed",
+          additions: 40,
+          deletions: 10,
+        }),
+        makePR({
+          state: "OPEN",
+          title: "Draft WIP notification redesign",
+          additions: 500,
+          deletions: 200,
+        }),
+        makePR({
+          state: "MERGED",
+          title: "Implement Redis rate limiter for API routes",
+          additions: 300,
+          deletions: 50,
+        }),
+        makePR({
+          state: "CLOSED",
+          title: "Abandoned experiment",
+          additions: 100,
+          deletions: 0,
+        }),
+      ],
+    });
+
+    const result = analyzeRepository(repo);
+    expect(result.contributionHighlights).toEqual([
+      "Implement Redis rate limiter for API routes",
+      "Add pagination to notifications feed",
+    ]);
+  });
+
+  it("extracts first-line commit summaries when PRs are absent", () => {
+    const repo = makeRepo({
+      commits: [
+        makeCommit({
+          message:
+            "feat(auth): support PKCE flow for OAuth\n\nDetailed body explaining edge cases\nCo-authored-by: Bob <bob@example.com>",
+        }),
+        makeCommit({
+          message: "fix(cache): avoid stale read after invalidation",
+        }),
+      ],
+    });
+
+    const result = analyzeRepository(repo);
+    expect(result.contributionHighlights).toEqual([
+      "feat(auth): support PKCE flow for OAuth",
+      "fix(cache): avoid stale read after invalidation",
+    ]);
+  });
+
+  it("filters merge-generated messages, trivial entries, and empty values", () => {
+    const repo = makeRepo({
+      pullRequests: [
+        makePR({ state: "MERGED", title: "   " }),
+        makePR({ state: "MERGED", title: "WIP" }),
+        makePR({
+          state: "MERGED",
+          title: "Merge pull request #42 from user/branch",
+        }),
+        makePR({ state: "MERGED", title: "Build webhook retry queue" }),
+      ],
+      commits: [
+        makeCommit({ message: "Merge branch 'main' into feature/webhooks" }),
+        makeCommit({ message: "Merge remote-tracking branch 'origin/main'" }),
+        makeCommit({ message: "fix: typo" }),
+        makeCommit({ message: "update" }),
+        makeCommit({ message: "Initial commit" }),
+        makeCommit({ message: "Update README.md" }),
+        makeCommit({ message: "Add dead-letter queue metrics" }),
+      ],
+    });
+
+    const result = analyzeRepository(repo);
+    expect(result.contributionHighlights).toEqual([
+      "Build webhook retry queue",
+      "Add dead-letter queue metrics",
+    ]);
+  });
+
+  it("deduplicates contributionHighlights case-insensitively across PRs and commits", () => {
+    const repo = makeRepo({
+      pullRequests: [
+        makePR({
+          state: "MERGED",
+          title: "Add GraphQL caching layer",
+          additions: 120,
+        }),
+        makePR({
+          state: "MERGED",
+          title: "  add   graphql caching layer ",
+          additions: 80,
+        }),
+      ],
+      commits: [
+        makeCommit({ message: "ADD GRAPHQL CACHING LAYER" }),
+        makeCommit({ message: "Add unit tests for cache invalidation" }),
+        makeCommit({ message: "add unit tests for cache invalidation" }),
+      ],
+    });
+
+    const result = analyzeRepository(repo);
+    expect(result.contributionHighlights).toEqual([
+      "Add GraphQL caching layer",
+      "Add unit tests for cache invalidation",
+    ]);
+  });
+
+  it("enforces highlight item-count and character-budget limits", () => {
+    const longTitle = "A".repeat(150);
+    const repo = makeRepo({
+      pullRequests: [
+        makePR({ state: "MERGED", title: `${longTitle} 1`, additions: 700 }),
+        makePR({
+          state: "MERGED",
+          title: `${"B".repeat(130)} 2`,
+          additions: 600,
+        }),
+        makePR({
+          state: "MERGED",
+          title: `${"C".repeat(130)} 3`,
+          additions: 500,
+        }),
+        makePR({
+          state: "MERGED",
+          title: `${"D".repeat(130)} 4`,
+          additions: 400,
+        }),
+        makePR({
+          state: "MERGED",
+          title: `${"E".repeat(130)} 5`,
+          additions: 300,
+        }),
+        makePR({
+          state: "MERGED",
+          title: `${"F".repeat(130)} 6`,
+          additions: 200,
+        }),
+      ],
+    });
+
+    const result = analyzeRepository(repo);
+    const highlights = result.contributionHighlights ?? [];
+    expect(highlights.length).toBeLessThanOrEqual(5);
+    expect(highlights.length).toBe(3);
+    for (const h of highlights) {
+      expect(h.length).toBeLessThanOrEqual(120);
+      expect(h.endsWith("...")).toBe(true);
+    }
+    const totalChars = highlights.reduce((sum, h) => sum + h.length, 0);
+    expect(totalChars).toBeLessThanOrEqual(400);
+
+    const manyShortRepo = makeRepo({
+      commits: Array.from({ length: 10 }, (_, i) =>
+        makeCommit({ message: `Implement feature module ${i + 1}` })
+      ),
+    });
+    const shortHighlights =
+      analyzeRepository(manyShortRepo).contributionHighlights ?? [];
+    expect(shortHighlights).toHaveLength(5);
+  });
+
+  it("returns empty contributionHighlights when PR and commit data are empty", () => {
+    const result = analyzeRepository(makeRepo());
+    expect(result.contributionHighlights).toEqual([]);
+  });
 });
 
 /* ------------------------------------------------------------------ */
