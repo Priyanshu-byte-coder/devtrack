@@ -55,7 +55,10 @@ describe("safeHttpUrl", () => {
     expect(safeHttpUrl("https://github.com/ada/app")).toBe(
       "https://github.com/ada/app"
     );
-    expect(safeHttpUrl("http://example.com")).toBe("http://example.com");
+    expect(safeHttpUrl("http://example.com")).toBe("http://example.com/");
+    expect(safeHttpUrl("https://example.com/?q=<script>")).toBe(
+      "https://example.com/?q=%3Cscript%3E"
+    );
     expect(safeHttpUrl("/dashboard")).toBeUndefined();
     expect(safeHttpUrl("mailto:ada@example.com")).toBeUndefined();
     expect(safeHttpUrl("javascript:alert(1)")).toBeUndefined();
@@ -66,7 +69,7 @@ describe("safeHttpUrl", () => {
   it("upgrades bare domains only when allowBareDomain is enabled", () => {
     expect(safeHttpUrl("ada.dev")).toBeUndefined();
     expect(safeHttpUrl("ada.dev", { allowBareDomain: true })).toBe(
-      "https://ada.dev"
+      "https://ada.dev/"
     );
     expect(
       safeHttpUrl("javascript:alert(1)", { allowBareDomain: true })

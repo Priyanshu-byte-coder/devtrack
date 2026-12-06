@@ -502,9 +502,15 @@ export default function ResumePreview({
                         ) : (
                           (() => {
                             const safeUrl = safeHttpUrl(proj.url);
-                            return safeUrl ? (
+                            const safeHref =
+                              safeUrl &&
+                              (safeUrl.startsWith("https://") ||
+                                safeUrl.startsWith("http://"))
+                                ? safeUrl
+                                : undefined;
+                            return safeHref ? (
                               <a
-                                href={safeUrl}
+                                href={safeHref}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="text-base font-bold text-[var(--foreground)] hover:text-[var(--accent)] transition-colors"

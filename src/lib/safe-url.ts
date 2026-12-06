@@ -82,5 +82,12 @@ export function safeHttpUrl(
     return undefined;
   }
 
-  return candidate;
+  // Return the canonicalized URL string rather than the raw input so
+  // meta-characters (<, >, ", `) in path/query/hash are percent-encoded.
+  const href = parsed.href;
+  if (!href.startsWith("http://") && !href.startsWith("https://")) {
+    return undefined;
+  }
+
+  return href;
 }
