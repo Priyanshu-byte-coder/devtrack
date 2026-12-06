@@ -2,7 +2,7 @@
 import { claimCronBatch } from "@/lib/cron-batch";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { decryptToken } from "@/lib/crypto";
-import { syncGoalsForUser } from "@/lib/goals-sync";
+import { archiveFinishedGoalPeriods, syncGoalsForUser } from "@/lib/goals-sync";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 export async function GET(req: Request) {
@@ -31,6 +31,12 @@ export async function GET(req: Request) {
         if (!token || !row.users?.github_login) failed++;
         else {
           try {
+            // Count finished periods exactly before the SQL rollover archives stale values.
+            await archiveFinishedGoalPeriods(
+              row.user_id,
+              row.users.github_login,
+              token
+            ).catch(() => {});
             const { error: rolloverError } = await supabaseAdmin.rpc(
               "rollover_goals",
               { p_user_id: row.user_id, p_now: new Date().toISOString() }
