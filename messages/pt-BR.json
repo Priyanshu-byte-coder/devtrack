@@ -837,6 +837,7 @@
       "badge": "Relatório de Personalidade de Código",
       "downloadPng": "Baixar como PNG",
       "downloadAria": "Baixar cartão de personalidade como PNG",
+      "downloadFailed": "Não foi possível baixar a imagem do cartão de personalidade",
       "generating": "Gerando…",
       "traits": {
         "workingStyle": "Estilo de trabalho",
@@ -1559,6 +1560,85 @@
       "title": "Análise de repos",
       "description": "Seus repositórios por atividade recente. Abra um para ver colaboradores, linha do tempo, saúde e linguagens.",
       "loading": "Carregando repositórios"
+    },
+    "carousel": {
+      "statRepositories": "Repositórios",
+      "statActiveThisWeek": "Ativos nesta semana",
+      "statCommits30d": "Commits, 30 dias",
+      "searchLabel": "Pesquisar repositórios",
+      "searchPlaceholder": "Pesquisar repositórios",
+      "languageLabel": "Linguagem",
+      "allLanguages": "Todas as linguagens",
+      "sortAria": "Ordenar por",
+      "sortActive": "Ativos",
+      "sortRecent": "Recentes",
+      "emptyTitle": "Nenhum repositório encontrado",
+      "emptyDescription": "Tente outra pesquisa ou linguagem.",
+      "paginationAria": "Páginas de repositórios",
+      "previousPage": "Página anterior",
+      "nextPage": "Próxima página",
+      "pageIndicator": "Página {page} / {total}",
+      "card": {
+        "noLanguage": "Sem linguagem",
+        "updated": "Atualizado {when}",
+        "commits30d": "Commits em 30 dias",
+        "activityAria": "Commits nos últimos 7 dias: {days}",
+        "dayTitle": "{day}: {count, plural, one {# commit} other {# commits}}",
+        "analytics": "Análises",
+        "openOnGithubAria": "Abrir {name} no GitHub"
+      }
+    },
+    "pinned": {
+      "title": "Repositórios em destaque 🚀",
+      "failedToLoad": "Não foi possível carregar os repositórios em destaque.",
+      "retry": "Tentar novamente",
+      "emptyTitle": "Mostre seus melhores projetos!",
+      "emptyDescription": "Fixe até 3 dos seus principais repositórios em Configurações para destacá-los aqui e no seu perfil público.",
+      "goToSettings": "Ir para Configurações",
+      "managePins": "Gerenciar fixados",
+      "byOwner": "por {owner}",
+      "noDescription": "Nenhuma descrição fornecida.",
+      "activity30d": "Atividade em 30 dias",
+      "commitCount": "{count, plural, one {# commit} other {# commits}}",
+      "sparklineTitle": "Minigráfico de atividade de commits (últimos 30 dias)"
+    },
+    "commitSearch": {
+      "placeholder": "Pesquisar commits…",
+      "searchAria": "Pesquisar commits por mensagem ou repositório",
+      "collapseAria": "Recolher a lista de commits",
+      "expandAria": "Expandir a lista de commits",
+      "commitCount": "{count, plural, one {# commit} other {# commits}}",
+      "showing": "Mostrando {shown} de {count, plural, one {# commit} other {# commits}}",
+      "showingMatching": "Mostrando {shown} de {count, plural, one {# commit} other {# commits}} correspondentes a “{query}”",
+      "noMatches": "Nenhum commit corresponde a “{query}”",
+      "loadMore": "Carregar mais ({count} restantes)"
+    },
+    "activityDrawer": {
+      "closeAria": "Fechar painel",
+      "totalCommits": "Total de commits ({days} dias)",
+      "mostActiveDay": "Dia mais ativo",
+      "peakHour": "Horário de pico",
+      "notAvailable": "N/D",
+      "heatmapTitle": "Mapa de calor de commits (últimos {days} dias)",
+      "cellTitle": "{date}: {count, plural, one {# commit} other {# commits}}",
+      "failedToLoad": "Não foi possível carregar a atividade do repositório."
+    },
+    "contributionDistribution": {
+      "title": "Distribuição de contribuições por repositório",
+      "description": "Participação de cada repositório nas contribuições, com base na atividade recente de commits.",
+      "chartTypeAria": "Tipo de gráfico",
+      "pie": "Pizza",
+      "bar": "Barras",
+      "loading": "Carregando a distribuição de repositórios…",
+      "failedToLoad": "Não foi possível carregar a distribuição de repositórios agora. Tente novamente em um momento.",
+      "empty": "Ainda não há dados de contribuição por repositório.",
+      "statRepositories": "Repositórios",
+      "statTotalCommits": "Total de commits",
+      "statTopRepo": "Principal repositório",
+      "tooltipCommits": "{count, plural, one {# commit} other {# commits}}",
+      "tooltipShare": "{percentage}% de contribuição",
+      "listAria": "Commits por repositório",
+      "unknownRepository": "Repositório desconhecido"
     }
   },
   "pullRequests": {
