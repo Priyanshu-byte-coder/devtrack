@@ -259,6 +259,97 @@ describe("RepoActivityDrawer", () => {
     });
   });
 
+  it("clears previous repo data when switching to a repo whose fetch fails", async () => {
+    const { rerender } = renderWithAccount(
+      <RepoActivityDrawer
+        repoName="owner/good-repo"
+        isOpen={true}
+        onClose={onClose}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("42")).toBeInTheDocument();
+    });
+
+    fetchMock.mockImplementationOnce(() => reply(500, {}));
+    rerender(
+      <AccountContext.Provider
+        value={{ selectedAccount: null, setSelectedAccount: vi.fn() }}
+      >
+        <RepoActivityDrawer
+          repoName="owner/failing-repo"
+          isOpen={true}
+          onClose={onClose}
+        />
+      </AccountContext.Provider>
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Failed to load repository activity.")
+      ).toBeInTheDocument();
+    });
+    expect(screen.queryByText("42")).not.toBeInTheDocument();
+  });
+
+  it("URL-encodes selectedAccount in the commits request", async () => {
+    renderWithAccount(
+      <RepoActivityDrawer
+        repoName="owner/my-repo"
+        isOpen={true}
+        onClose={onClose}
+      />,
+      "org:my org"
+    );
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/metrics/repos/owner/my-repo/commits?accountId=org%3Amy%20org"
+      );
+    });
+  });
+
+  it("keeps keyboard focus in the drawer and restores it on Escape", async () => {
+    function Harness() {
+      const [open, setOpen] = React.useState(false);
+
+      return (
+        <>
+          <button onClick={() => setOpen(true)}>
+            Open repository activity
+          </button>
+          <button>Outside action</button>
+          <RepoActivityDrawer
+            repoName="owner/my-repo"
+            isOpen={open}
+            onClose={() => setOpen(false)}
+          />
+        </>
+      );
+    }
+
+    renderWithAccount(<Harness />);
+    const opener = screen.getByRole("button", {
+      name: "Open repository activity",
+    });
+    opener.focus();
+    fireEvent.click(opener);
+
+    const close = screen.getByRole("button", { name: "Close drawer" });
+    expect(close).toHaveFocus();
+    expect(fireEvent.keyDown(close, { key: "Tab" })).toBe(false);
+    expect(fireEvent.keyDown(close, { key: "Tab", shiftKey: true })).toBe(
+      false
+    );
+    expect(close).toHaveFocus();
+
+    await screen.findByText("42");
+    fireEvent.keyDown(close, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(opener).toHaveFocus();
+  });
+
   it("calls onClose on close button, backdrop click, and Escape key, and restores overflow on unmount", async () => {
     const { container, unmount } = renderWithAccount(
       <RepoActivityDrawer

@@ -24,6 +24,10 @@ vi.mock("@/lib/metrics-cache", () => ({
 vi.mock("@/lib/repo-health", () => ({
   computeHealthScore: mocks.computeHealthScore,
 }));
+// isSafeUrl resolves api.github.com over real DNS; its own tests cover it.
+vi.mock("@/lib/ssrf-protection", () => ({
+  isSafeUrl: vi.fn().mockResolvedValue(true),
+}));
 
 vi.stubGlobal("fetch", mocks.fetch);
 

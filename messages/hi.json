@@ -374,12 +374,12 @@
   "auth": {
     "signInFailed": "साइन-इन विफल रहा",
     "githubError": "GitHub साइन-इन विफल रहा। यह आमतौर पर गलत OAuth क्रेडेंशियल्स या बेमेल कॉलबैक URL के कारण होता है। अपनी GitHub OAuth App सेटिंग्स जांचें और पुनः प्रयास करें।",
-    "oauthCallbackError": "The OAuth callback could not be completed. Please try signing in again.",
-    "oauthSigninError": "Could not start the GitHub sign-in flow. Please try again.",
-    "configurationError": "There is a server configuration error. Please contact the site administrator.",
-    "accessDeniedError": "Access was denied. You may have cancelled the GitHub authorization.",
-    "verificationError": "The sign-in link has expired or has already been used.",
-    "defaultError": "An unexpected authentication error occurred. Please try again.",
+    "oauthCallbackError": "OAuth कॉलबैक पूरा नहीं हो सका। कृपया फिर से साइन इन करने का प्रयास करें।",
+    "oauthSigninError": "GitHub साइन-इन प्रक्रिया शुरू नहीं हो सकी। कृपया पुनः प्रयास करें।",
+    "configurationError": "सर्वर कॉन्फ़िगरेशन में त्रुटि है। कृपया साइट एडमिनिस्ट्रेटर से संपर्क करें।",
+    "accessDeniedError": "पहुँच अस्वीकृत की गई। हो सकता है आपने GitHub प्राधिकरण रद्द कर दिया हो।",
+    "verificationError": "साइन-इन लिंक की समय-सीमा समाप्त हो गई है या वह पहले ही उपयोग किया जा चुका है।",
+    "defaultError": "एक अप्रत्याशित प्रमाणीकरण त्रुटि हुई। कृपया पुनः प्रयास करें।",
     "welcome": "WELCOME",
     "back": "BACK.",
     "tagline": "अपनी स्ट्रीक, PR गति और कोडिंग प्रगति को ट्रैक करें।",
@@ -415,7 +415,10 @@
     "howBullet2": "अनुमति देने से पहले GitHub साफ़ दिखाता है कि DevTrack किस चीज़ तक पहुँच सकता है, और आप अपनी GitHub सेटिंग्स से इसे कभी भी हटा सकते हैं।",
     "howBullet3": "नए खिलाड़ियों को एक सार्वजनिक प्रोफ़ाइल और लीडरबोर्ड पर स्थान मिलता है; आप सेटिंग्स में दोनों को कभी भी छिपा सकते हैं।",
     "howBullet4Prefix": "मुफ़्त और ओपन सोर्स (MIT):",
-    "readTheCode": "कोड पढ़ें"
+    "readTheCode": "कोड पढ़ें",
+    "demoModeHeading": "डेमो मोड: साइन-इन बंद है",
+    "demoModeSignInOff": "pnpm dev:demo बिना GitHub OAuth ऐप के चलता है, इसलिए साइन-इन करने पर GitHub 404 दिखेगा। सैंपल डेटा पर सार्वजनिक पेज देखें, या OAuth सेट करने और pnpm dev चलाने के लिए DEVELOPMENT.md देखें।",
+    "demoModeExplore": "लीडरबोर्ड देखें"
   },
   "careerIntelligence": {
     "header": {
@@ -837,6 +840,7 @@
       "badge": "कोड पर्सनालिटी रिपोर्ट",
       "downloadPng": "PNG के रूप में डाउनलोड करें",
       "downloadAria": "पर्सनालिटी कार्ड को PNG के रूप में डाउनलोड करें",
+      "downloadFailed": "पर्सनालिटी कार्ड की छवि डाउनलोड नहीं हो सकी",
       "generating": "तैयार किया जा रहा है…",
       "traits": {
         "workingStyle": "कार्य शैली",
@@ -1417,6 +1421,7 @@
       "closePanel": "पैनल बंद करें",
       "footer": "स्कोर पिछले 30 दिनों की गतिविधि पर आधारित है। पेज रीफ़्रेश करने पर अपडेट होता है।",
       "fullAnalysis": "पूरा विश्लेषण →",
+      "notMeasured": "मापा नहीं गया",
       "dimensions": {
         "commits": {
           "label": "कमिट गतिविधि",
@@ -2018,5 +2023,13 @@
         "allTiers": "{current, number} स्वीकृत उत्तर (सभी स्तर पूरे)"
       }
     }
+  },
+  "languageShares": {
+    "infoLabel": "भाषाएँ कैसे गिनी जाती हैं",
+    "title": "यह कैसे गिना जाता है",
+    "body": "हर रिपॉजिटरी में आपके कमिट उसकी भाषाओं में उनके आकार के हिसाब से बाँटे जाते हैं (GitHub की बाइट गिनती से), फिर जोड़े जाते हैं। जिस बड़ी रिपॉजिटरी में आपने एक बार काम किया, वह आपके अपने प्रोजेक्ट्स पर भारी नहीं पड़ती।",
+    "example": "10 कमिट × 80% TypeScript\n= TypeScript के लिए 8",
+    "scopeRecent": "पिछले 90 दिनों में जिन रिपॉजिटरी में आपने कमिट किए।",
+    "scopeYear": "{year} में आपकी सबसे ज़्यादा कमिट वाली 10 रिपॉजिटरी।"
   }
 }
