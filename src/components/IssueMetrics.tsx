@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import { useAccount } from "@/components/AccountContext";
 import { SkeletonBlock } from "./WidgetSkeleton";
 
@@ -15,6 +16,9 @@ interface IssueData {
 
 export default function IssueMetrics() {
   const { selectedAccount } = useAccount();
+  const t = useTranslations("pullRequests");
+  const locale = useLocale();
+  const numberFormat = new Intl.NumberFormat(locale);
   const [metrics, setMetrics] = useState<IssueData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -32,23 +36,15 @@ export default function IssueMetrics() {
       .then(async (r) => {
         // A rate-limited or failed response is JSON too; rendering it showed
         // "undefined" and "NaN fewer than last month".
-        if (r.status === 429)
-          throw new Error(
-            "GitHub is rate limiting your account right now. Try again in a few minutes."
-          );
+        if (r.status === 429) throw new Error(t("errors.rateLimited"));
         const data = (await r.json()) as Partial<IssueData>;
         if (!r.ok || typeof data.opened !== "number") throw new Error();
         return data as IssueData;
       })
       .then((data) => setMetrics(data))
-      .catch((e: Error) =>
-        setError(
-          e.message ||
-            "We couldn't load your Issues analytics right now. Please try again in a moment."
-        )
-      )
+      .catch((e: Error) => setError(e.message || t("issueAnalytics.loadError")))
       .finally(() => setLoading(false));
-  }, [selectedAccount]);
+  }, [selectedAccount, t]);
 
   useEffect(() => {
     fetchMetrics();
@@ -56,16 +52,26 @@ export default function IssueMetrics() {
 
   const stats = metrics
     ? [
-        { label: "Opened (30d)", value: metrics.opened, color: "#6ba8ff" },
-        { label: "Closed (30d)", value: metrics.closed, color: "#34d399" },
         {
-          label: "Still open",
-          value: metrics.currentlyOpen,
+          label: t("issueAnalytics.tiles.opened"),
+          value: numberFormat.format(metrics.opened),
+          color: "#6ba8ff",
+        },
+        {
+          label: t("issueAnalytics.tiles.closed"),
+          value: numberFormat.format(metrics.closed),
+          color: "#34d399",
+        },
+        {
+          label: t("issueAnalytics.tiles.stillOpen"),
+          value: numberFormat.format(metrics.currentlyOpen),
           color: "#fb923c",
         },
         {
-          label: "Avg close time",
-          value: `${metrics.avgCloseTimeDays ?? 0}d`,
+          label: t("issueAnalytics.tiles.avgCloseTime"),
+          value: t("units.daysShort", {
+            count: numberFormat.format(metrics.avgCloseTimeDays ?? 0),
+          }),
           color: "#c77dff",
         },
       ]
@@ -74,8 +80,12 @@ export default function IssueMetrics() {
   const trendLabel =
     metrics && Number.isFinite(metrics.trend) && metrics.trend !== 0
       ? metrics.trend > 0
-        ? `↑ ${metrics.trend} more than last month`
-        : `↓ ${Math.abs(metrics.trend)} fewer than last month`
+        ? t("issueAnalytics.trendMore", {
+            count: numberFormat.format(metrics.trend),
+          })
+        : t("issueAnalytics.trendFewer", {
+            count: numberFormat.format(Math.abs(metrics.trend)),
+          })
       : null;
 
   const trendColor =
@@ -94,7 +104,7 @@ export default function IssueMetrics() {
   return (
     <div className="px-frame bg-[var(--card)] p-6">
       <h2 className="mb-4 font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-        Issue Analytics
+        {t("issueAnalytics.title")}
       </h2>
 
       {loading ? (
@@ -104,7 +114,7 @@ export default function IssueMetrics() {
           aria-busy="true"
           className="grid grid-cols-2 gap-3 sm:grid-cols-4"
         >
-          <span className="sr-only">Loading issue analytics</span>
+          <span className="sr-only">{t("issueAnalytics.loading")}</span>
           {[1, 2, 3, 4].map((i) => (
             <SkeletonBlock key={i} className="h-24" />
           ))}
@@ -117,7 +127,7 @@ export default function IssueMetrics() {
             onClick={fetchMetrics}
             className="mt-3 rounded-md border border-destructive/30 px-3 py-1.5 text-xs font-medium text-[var(--destructive)] transition-colors hover:bg-destructive/10"
           >
-            Try again
+            {t("errors.tryAgain")}
           </button>
         </div>
       ) : hasNoIssueData ? (
@@ -129,7 +139,7 @@ export default function IssueMetrics() {
           </h3>
 
           <p className="mt-2 max-w-sm text-sm text-[var(--muted-foreground)]">
-            Open or manage GitHub Issues to see issue analytics and trends here.
+            {t("issueAnalytics.emptyText")}
           </p>
 
           <a
@@ -138,7 +148,7 @@ export default function IssueMetrics() {
             rel="noopener noreferrer"
             className="mt-4 inline-flex rounded-md border border-[var(--border)] px-4 py-2 text-sm font-medium hover:bg-[var(--control)]"
           >
-            Explore Issues
+            {t("issueAnalytics.exploreIssues")}
           </a>
         </div>
       ) : (
@@ -164,7 +174,7 @@ export default function IssueMetrics() {
           </div>
           <div className="flex items-center justify-between gap-3 border border-dashed border-[var(--border)] px-4 py-3 text-sm">
             <span className="shrink-0 font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]">
-              Most active repo
+              {t("issueAnalytics.mostActiveRepo")}
             </span>
             <span
               className="min-w-0 truncate font-medium text-[var(--card-foreground)]"

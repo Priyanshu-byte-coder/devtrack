@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { useTranslations } from "next-intl";
 
 type FormValues = {
   name: string;
@@ -20,28 +21,29 @@ const initialValues: FormValues = {
   website: "",
 };
 
-function validate(values: FormValues): FieldErrors {
+function validate(values: FormValues, t: (key: string) => string): FieldErrors {
   const nextErrors: FieldErrors = {};
   const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
   if (!values.name.trim()) {
-    nextErrors.name = "Name is required.";
+    nextErrors.name = t("validation.nameRequired");
   }
 
   if (!values.email.trim()) {
-    nextErrors.email = "Email is required.";
+    nextErrors.email = t("validation.emailRequired");
   } else if (!emailPattern.test(values.email.trim())) {
-    nextErrors.email = "Enter a valid email address.";
+    nextErrors.email = t("validation.emailInvalid");
   }
 
   if (!values.message.trim()) {
-    nextErrors.message = "Message is required.";
+    nextErrors.message = t("validation.messageRequired");
   }
 
   return nextErrors;
 }
 
 export default function ContactForm() {
+  const t = useTranslations("contact.form");
   const nameId = useId();
   const emailId = useId();
   const messageId = useId();
@@ -55,11 +57,11 @@ export default function ContactForm() {
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    const nextErrors = validate(values);
+    const nextErrors = validate(values, t);
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
       setStatus("error");
-      setFeedback("Please fix the highlighted fields and try again.");
+      setFeedback(t("validation.fixHighlightedFields"));
       return;
     }
 
@@ -74,19 +76,21 @@ export default function ContactForm() {
         body: JSON.stringify(values),
       });
 
-      const data = (await response.json().catch(() => ({}))) as { error?: string };
+      const data = (await response.json().catch(() => ({}))) as {
+        error?: string;
+      };
 
       if (!response.ok) {
-        throw new Error(data.error || "We could not submit your message right now.");
+        throw new Error(data.error || t("errorFallback"));
       }
 
       setStatus("success");
-      setFeedback("Thanks. Your message has been received.");
+      setFeedback(t("successMessage"));
       setValues(initialValues);
     } catch (error) {
       setStatus("error");
       setFeedback(
-        error instanceof Error ? error.message : "We could not submit your message right now. Please try again."
+        error instanceof Error ? error.message : t("errorRetryFallback")
       );
     }
   }
@@ -109,19 +113,24 @@ export default function ContactForm() {
   }
 
   const isSubmitting = status === "submitting";
-  const statusTone = status === "error" ? "destructive" : status === "success" ? "success" : "";
+  const statusTone =
+    status === "error" ? "destructive" : status === "success" ? "success" : "";
 
   return (
-    <form className="rounded-3xl border border-white/10 bg-[#111b2f]/95 p-6 shadow-[0_18px_35px_-24px_rgba(2,6,23,0.85)] sm:p-8" onSubmit={handleSubmit} noValidate>
+    <form
+      className="rounded-3xl border border-white/10 bg-[#111b2f]/95 p-6 shadow-[0_18px_35px_-24px_rgba(2,6,23,0.85)] sm:p-8"
+      onSubmit={handleSubmit}
+      noValidate
+    >
       <div className="space-y-2">
         <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#60a5fa]">
-          Contact form
+          {t("eyebrow")}
         </p>
         <h2 className="text-2xl font-semibold text-[#f8fafc] sm:text-3xl">
-          Send a message
+          {t("heading")}
         </h2>
         <p className="max-w-xl text-sm leading-6 text-[#94a3b8]">
-          Share feedback, ask a question, or report something that needs attention.
+          {t("description")}
         </p>
       </div>
 
@@ -136,13 +145,13 @@ export default function ContactForm() {
               : "border-white/10 bg-[#0f172a] text-[#94a3b8]"
         }`}
       >
-        {feedback || "All fields are required before sending."}
+        {feedback || t("allFieldsRequired")}
       </div>
 
       <div className="mt-6 grid gap-5">
         {/* Honeypot field - completely hidden from human users */}
         <div style={{ display: "none" }} aria-hidden="true">
-          <label htmlFor="website">Website</label>
+          <label htmlFor="website">{t("websiteLabel")}</label>
           <input
             id="website"
             name="website"
@@ -155,8 +164,11 @@ export default function ContactForm() {
         </div>
 
         <div>
-          <label htmlFor={nameId} className="mb-2 block text-sm font-medium text-[#e5eefc]">
-            Name
+          <label
+            htmlFor={nameId}
+            className="mb-2 block text-sm font-medium text-[#e5eefc]"
+          >
+            {t("nameLabel")}
           </label>
           <input
             id={nameId}
@@ -169,7 +181,7 @@ export default function ContactForm() {
             aria-invalid={Boolean(errors.name)}
             aria-describedby={errors.name ? `${nameId}-error` : undefined}
             className="w-full rounded-2xl border border-white/10 bg-[#0f172a] px-4 py-3 text-[#f8fafc] transition-colors placeholder:text-[#64748b] hover:border-[#2563eb]/50 focus:border-[#60a5fa] focus:bg-[#111b2f] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-            placeholder="Your name"
+            placeholder={t("namePlaceholder")}
           />
           {errors.name ? (
             <p id={`${nameId}-error`} className="mt-2 text-sm text-[#fca5a5]">
@@ -179,8 +191,11 @@ export default function ContactForm() {
         </div>
 
         <div>
-          <label htmlFor={emailId} className="mb-2 block text-sm font-medium text-[#e5eefc]">
-            Email
+          <label
+            htmlFor={emailId}
+            className="mb-2 block text-sm font-medium text-[#e5eefc]"
+          >
+            {t("emailLabel")}
           </label>
           <input
             id={emailId}
@@ -193,7 +208,7 @@ export default function ContactForm() {
             aria-invalid={Boolean(errors.email)}
             aria-describedby={errors.email ? `${emailId}-error` : undefined}
             className="w-full rounded-2xl border border-white/10 bg-[#0f172a] px-4 py-3 text-[#f8fafc] transition-colors placeholder:text-[#64748b] hover:border-[#2563eb]/50 focus:border-[#60a5fa] focus:bg-[#111b2f] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-            placeholder="you@example.com"
+            placeholder={t("emailPlaceholder")}
           />
           {errors.email ? (
             <p id={`${emailId}-error`} className="mt-2 text-sm text-[#fca5a5]">
@@ -203,8 +218,11 @@ export default function ContactForm() {
         </div>
 
         <div>
-          <label htmlFor={messageId} className="mb-2 block text-sm font-medium text-[#e5eefc]">
-            Message
+          <label
+            htmlFor={messageId}
+            className="mb-2 block text-sm font-medium text-[#e5eefc]"
+          >
+            {t("messageLabel")}
           </label>
           <textarea
             id={messageId}
@@ -216,10 +234,13 @@ export default function ContactForm() {
             aria-invalid={Boolean(errors.message)}
             aria-describedby={errors.message ? `${messageId}-error` : undefined}
             className="w-full rounded-2xl border border-white/10 bg-[#0f172a] px-4 py-3 text-[#f8fafc] transition-colors placeholder:text-[#64748b] hover:border-[#2563eb]/50 focus:border-[#60a5fa] focus:bg-[#111b2f] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-            placeholder="Tell us what you need help with"
+            placeholder={t("messagePlaceholder")}
           />
           {errors.message ? (
-            <p id={`${messageId}-error`} className="mt-2 text-sm text-[#fca5a5]">
+            <p
+              id={`${messageId}-error`}
+              className="mt-2 text-sm text-[#fca5a5]"
+            >
               {errors.message}
             </p>
           ) : null}
@@ -227,15 +248,13 @@ export default function ContactForm() {
       </div>
 
       <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-[#94a3b8]">
-          We will only use this to respond to your request.
-        </p>
+        <p className="text-sm text-[#94a3b8]">{t("privacyNote")}</p>
         <button
           type="submit"
           disabled={isSubmitting}
           className="inline-flex items-center justify-center rounded-2xl border border-[#3b82f6]/60 bg-[#3b82f6] px-5 py-3 text-sm font-semibold text-white shadow-[0_12px_30px_-20px_rgba(59,130,246,0.8)] transition hover:bg-[#60a5fa] disabled:cursor-not-allowed disabled:opacity-70"
         >
-          {isSubmitting ? "Sending…" : "Send message"}
+          {isSubmitting ? t("submittingButton") : t("submitButton")}
         </button>
       </div>
     </form>

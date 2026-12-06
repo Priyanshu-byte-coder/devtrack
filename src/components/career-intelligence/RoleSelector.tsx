@@ -1,7 +1,7 @@
 "use client";
 
 import { buttonVariants } from "@/components/ui/button";
-import React, { useState } from "react";
+import React, { useId, useState } from "react";
 import {
   Brain,
   Layout,
@@ -84,6 +84,8 @@ export default function RoleSelector({
   disabled = false,
 }: RoleSelectorProps) {
   const t = useTranslations("careerIntelligence");
+  const customRoleInputId = useId();
+  const customRoleDescriptionId = useId();
   const [customRoleText, setCustomRoleText] = useState("");
   const [_isCustomSelected, setIsCustomSelected] = useState(false);
 
@@ -168,10 +170,16 @@ export default function RoleSelector({
             <Plus className="h-4 w-4" />
           </div>
           <div>
-            <h4 className="text-sm font-medium text-[var(--foreground)]">
+            <label
+              htmlFor={customRoleInputId}
+              className="block text-sm font-medium text-[var(--foreground)]"
+            >
               {t("roles.custom.title")}
-            </h4>
-            <p className="text-xs text-[var(--muted-foreground)]">
+            </label>
+            <p
+              id={customRoleDescriptionId}
+              className="text-xs text-[var(--muted-foreground)]"
+            >
               {t("roles.custom.description")}
             </p>
           </div>
@@ -179,6 +187,8 @@ export default function RoleSelector({
 
         <form onSubmit={handleCustomSubmit} className="flex gap-2">
           <input
+            id={customRoleInputId}
+            aria-describedby={customRoleDescriptionId}
             type="text"
             disabled={disabled}
             value={customRoleText}

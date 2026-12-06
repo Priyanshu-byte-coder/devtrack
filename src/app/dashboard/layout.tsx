@@ -1,6 +1,7 @@
 "use client";
 
 import { useSession, signOut } from "next-auth/react";
+import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -28,20 +29,19 @@ function TokenRevokedBanner({
 }: {
   onReauthenticate: () => void;
 }) {
+  const t = useTranslations("dashboard.layoutBanners");
+
   return (
-    <div className="fixed top-0 left-0 right-0 z-50 flex items-center justify-between gap-4 bg-red-600 px-6 py-3 text-white shadow-lg">
+    <div className="fixed top-0 left-0 right-0 z-50 flex items-center justify-between gap-4 bg-destructive px-6 py-3 text-destructive-foreground shadow-lg">
       <div className="flex items-center gap-3">
         <span className="text-xl">⚠️</span>
-        <p className="text-sm font-medium">
-          Your GitHub session has expired. Please sign out and sign back in to
-          refresh your data.
-        </p>
+        <p className="text-sm font-medium">{t("tokenRevokedMessage")}</p>
       </div>
       <button
         onClick={onReauthenticate}
-        className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-red-600 hover:bg-red-50 transition-colors"
+        className="rounded-lg bg-card px-4 py-2 text-sm font-semibold text-destructive hover:bg-destructive-muted transition-colors"
       >
-        Re-authenticate
+        {t("reauthenticate")}
       </button>
     </div>
   );
@@ -49,6 +49,7 @@ function TokenRevokedBanner({
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const t = useTranslations("dashboard.layoutBanners");
   // The dashboard page redirects signed-out visitors on the server. Client-side
   // "unauthenticated" can also mean a session request failed under load, so it
   // is not treated as a sign-out here; confirmed expiry is handled on 401 below.
@@ -84,10 +85,10 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
                 })
               : null;
 
-            toast.error("GitHub API rate limit reached", {
+            toast.error(t("rateLimitTitle"), {
               description: resetAt
-                ? `Data will refresh at ${resetAt}.`
-                : "Please try again later.",
+                ? t("rateLimitResetDescription", { resetAt })
+                : t("rateLimitRetryDescription"),
             });
           }
         } catch {
@@ -102,7 +103,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
         const sessionStillActive = await hasActiveSession(originalFetch);
 
         if (!sessionStillActive) {
-          toast.error("Session expired. Please sign in again.");
+          toast.error(t("sessionExpired"));
           await signOut({ redirect: false });
           router.push("/auth/signin");
         }
@@ -116,7 +117,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
     return () => {
       window.fetch = originalFetch;
     };
-  }, [router]);
+  }, [router, t]);
 
   const handleReauthenticate = async () => {
     setShowTokenBanner(false);

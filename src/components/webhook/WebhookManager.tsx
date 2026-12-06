@@ -1,7 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import ConfirmModal from "@/components/ConfirmModal";
+import { useTranslations } from "next-intl";
 import { CopyFeedback } from "@/components/ui/copy-feedback";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 
@@ -24,61 +26,6 @@ interface WebhookDelivery {
   delivered_at: string;
 }
 
-/**
- * All available webhook events.
- */
-const AVAILABLE_EVENTS = [
-  {
-    value: "streak.milestone_reached",
-    label: "Streak Milestone Reached",
-    group: "Activity Alerts",
-    description:
-      "Fired when a user hits a streak milestone (7, 30, 100 days, etc.)",
-  },
-  {
-    value: "goal.completed",
-    label: "Goal Completed",
-    group: "Activity Alerts",
-    description: "Fired when a weekly coding goal is marked complete",
-  },
-  {
-    value: "weekly_summary.ready",
-    label: "Weekly Summary Ready",
-    group: "Activity Alerts",
-    description: "Fired when the weekly coding summary is generated",
-  },
-  {
-    value: "goal.created",
-    label: "Goal Created",
-    group: "Goals",
-    description: "Fired when a new goal is created",
-  },
-  {
-    value: "streak.milestone",
-    label: "Streak Milestone (legacy)",
-    group: "Streaks",
-    description: "Legacy streak milestone event",
-  },
-  {
-    value: "daily.summary",
-    label: "Daily Summary",
-    group: "Summaries",
-    description: "Daily activity summary dispatch",
-  },
-  {
-    value: "weekly.summary",
-    label: "Weekly Summary (legacy)",
-    group: "Summaries",
-    description: "Legacy weekly summary event",
-  },
-  {
-    value: "metrics.updated",
-    label: "Metrics Updated",
-    group: "Metrics",
-    description: "Fired when metrics are refreshed",
-  },
-];
-
 const CONTENT_TYPES = [
   { value: "application/json", label: "application/json (default)" },
   {
@@ -88,6 +35,7 @@ const CONTENT_TYPES = [
 ];
 
 export default function WebhookManager() {
+  const t = useTranslations("settings.webhooks");
   const [webhooks, setWebhooks] = useState<WebhookConfig[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreateForm, setShowCreateForm] = useState(false);
@@ -114,6 +62,62 @@ export default function WebhookManager() {
     success: boolean;
     message: string;
   } | null>(null);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [pendingRotateId, setPendingRotateId] = useState<string | null>(null);
+
+  const availableEvents = useMemo(
+    () => [
+      {
+        value: "streak.milestone_reached",
+        label: t("events.streakMilestoneReached.label"),
+        group: "Activity Alerts",
+        description: t("events.streakMilestoneReached.description"),
+      },
+      {
+        value: "goal.completed",
+        label: t("events.goalCompleted.label"),
+        group: "Activity Alerts",
+        description: t("events.goalCompleted.description"),
+      },
+      {
+        value: "weekly_summary.ready",
+        label: t("events.weeklySummaryReady.label"),
+        group: "Activity Alerts",
+        description: t("events.weeklySummaryReady.description"),
+      },
+      {
+        value: "goal.created",
+        label: t("events.goalCreated.label"),
+        group: "Goals",
+        description: t("events.goalCreated.description"),
+      },
+      {
+        value: "streak.milestone",
+        label: t("events.streakMilestoneLegacy.label"),
+        group: "Streaks",
+        description: t("events.streakMilestoneLegacy.description"),
+      },
+      {
+        value: "daily.summary",
+        label: t("events.dailySummary.label"),
+        group: "Summaries",
+        description: t("events.dailySummary.description"),
+      },
+      {
+        value: "weekly.summary",
+        label: t("events.weeklySummaryLegacy.label"),
+        group: "Summaries",
+        description: t("events.weeklySummaryLegacy.description"),
+      },
+      {
+        value: "metrics.updated",
+        label: t("events.metricsUpdated.label"),
+        group: "Metrics",
+        description: t("events.metricsUpdated.description"),
+      },
+    ],
+    [t]
+  );
 
   const loadWebhooks = useCallback(async () => {
     try {
@@ -155,7 +159,7 @@ export default function WebhookManager() {
       const data = await res.json();
 
       if (!res.ok) {
-        throw new Error(data.error || "Failed to create webhook");
+        throw new Error(data.error || t("createFailed"));
       }
 
       setNewSecret(data.secretKey);
@@ -167,18 +171,14 @@ export default function WebhookManager() {
       setShowCreateForm(false);
       await loadWebhooks();
     } catch (err) {
-      setCreatingError(
-        err instanceof Error ? err.message : "Failed to create webhook"
-      );
+      setCreatingError(err instanceof Error ? err.message : t("createFailed"));
     } finally {
       setCreating(false);
     }
   }
 
   async function handleDelete(id: string) {
-    if (!confirm("Are you sure you want to delete this webhook?")) {
-      return;
-    }
+    setPendingDeleteId(null);
 
     try {
       await fetch(`/api/webhooks/custom/${id}`, { method: "DELETE" });
@@ -224,7 +224,7 @@ export default function WebhookManager() {
       const res = await fetch(`/api/webhooks/custom/${id}`);
       if (res.ok) {
         const data = await res.json();
-        setWebhookDetails(data);
+        setWebhookDetails({ config: data.webhook, deliveries: data.recentDeliveries ?? [] });
       }
     } catch {
       setWebhookDetails(null);
@@ -246,7 +246,7 @@ export default function WebhookManager() {
       setTestResult({
         success: data.success,
         message: data.success
-          ? "Test delivery successful"
+          ? t("testSuccess")
           : data.error || `Failed (HTTP ${data.statusCode})`,
       });
 
@@ -256,7 +256,7 @@ export default function WebhookManager() {
     } catch {
       setTestResult({
         success: false,
-        message: "Failed to send test",
+        message: t("testFailed"),
       });
     } finally {
       setTestingId(null);
@@ -264,11 +264,7 @@ export default function WebhookManager() {
   }
 
   async function handleRotateSecret(id: string) {
-    if (
-      !confirm("Rotate secret key? Your endpoint will need to use the new key.")
-    ) {
-      return;
-    }
+    setPendingRotateId(null);
 
     try {
       const res = await fetch(`/api/webhooks/custom/${id}/rotate-secret`, {
@@ -297,7 +293,7 @@ export default function WebhookManager() {
 
   async function copySecret(secret: string) {
     if (!(await copyText(secret))) {
-      toast.error("Failed to copy the secret. Select it and copy it manually.");
+      toast.error(t("copySecretFailed"));
     }
   }
 
@@ -313,7 +309,7 @@ export default function WebhookManager() {
 
   function getEventLabel(eventValue: string): string {
     return (
-      AVAILABLE_EVENTS.find((e) => e.value === eventValue)?.label || eventValue
+      availableEvents.find((e) => e.value === eventValue)?.label || eventValue
     );
   }
 
@@ -333,10 +329,10 @@ export default function WebhookManager() {
     );
   }
 
-  const activityAlertEvents = AVAILABLE_EVENTS.filter(
+  const activityAlertEvents = availableEvents.filter(
     (e) => e.group === "Activity Alerts"
   );
-  const otherEvents = AVAILABLE_EVENTS.filter(
+  const otherEvents = availableEvents.filter(
     (e) => e.group !== "Activity Alerts"
   );
 
@@ -345,10 +341,10 @@ export default function WebhookManager() {
       <div className="flex items-center justify-between mb-6">
         <div>
           <h2 className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-            Outbound Webhooks
+            {t("title")}
           </h2>
           <p className="mt-1 text-sm text-[var(--muted-foreground)]">
-            Receive HTTP POST requests when DevTrack activity events occur
+            {t("description")}
           </p>
         </div>
 
@@ -360,20 +356,21 @@ export default function WebhookManager() {
           }}
           className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white transition hover:opacity-90"
         >
-          {showCreateForm ? "Cancel" : "Add Webhook"}
+          {showCreateForm ? t("cancel") : t("addWebhook")}
         </button>
       </div>
 
       {newSecret && (
         <div className="mb-6 rounded-lg border border-success/30 bg-success/10 p-4">
           <p className="text-sm font-semibold text-[var(--success)]">
-            Webhook Created!
+            {t("createdTitle")}
           </p>
           <p className="mt-2 text-sm text-[var(--muted-foreground)]">
-            Save this secret token — it will not be shown again. Use it to
-            verify the{" "}
-            <code className="font-mono text-xs">X-Webhook-Signature</code>{" "}
-            header (HMAC-SHA256) on your endpoint.
+            {t.rich("createdHint", {
+              code: (chunks) => (
+                <code className="font-mono text-xs">{chunks}</code>
+              ),
+            })}
           </p>
           <div className="mt-2 flex items-center gap-2">
             <code className="flex-1 block rounded bg-[var(--control)] p-2 font-mono text-xs break-all">
@@ -384,7 +381,7 @@ export default function WebhookManager() {
               onClick={() => copySecret(newSecret)}
               className="flex-shrink-0 rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-medium text-[var(--foreground)] hover:bg-accent/10 transition-colors"
             >
-              <CopyFeedback copied={isCopied()} label="Copy" />
+              <CopyFeedback copied={isCopied()} label={t("copy")} />
             </button>
           </div>
         </div>
@@ -400,7 +397,7 @@ export default function WebhookManager() {
               htmlFor="webhook-name"
               className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--muted-foreground)]"
             >
-              Name
+              {t("nameLabel")}
             </label>
             <input
               id="webhook-name"
@@ -409,7 +406,7 @@ export default function WebhookManager() {
               autoComplete="off"
               value={formName}
               onChange={(e) => setFormName(e.target.value)}
-              placeholder="My Dashboard Integration"
+              placeholder={t("namePlaceholder")}
               required
               disabled={creating}
               className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--foreground)] outline-none transition focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus:border-[var(--accent)]"
@@ -421,7 +418,7 @@ export default function WebhookManager() {
               htmlFor="webhook-url"
               className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--muted-foreground)]"
             >
-              Payload URL
+              {t("urlLabel")}
             </label>
             <input
               id="webhook-url"
@@ -444,7 +441,7 @@ export default function WebhookManager() {
               htmlFor="webhook-content-type"
               className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--muted-foreground)]"
             >
-              Content-Type
+              {t("contentTypeLabel")}
             </label>
             <select
               id="webhook-content-type"
@@ -467,10 +464,13 @@ export default function WebhookManager() {
               htmlFor="webhook-secret-token"
               className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--muted-foreground)]"
             >
-              Secret Token{" "}
-              <span className="normal-case font-normal text-[var(--muted-foreground)]">
-                (optional — leave blank to auto-generate)
-              </span>
+              {t.rich("secretTokenLabel", {
+                optional: (chunks) => (
+                  <span className="normal-case font-normal text-[var(--muted-foreground)]">
+                    {chunks}
+                  </span>
+                ),
+              })}
             </label>
             <input
               id="webhook-secret-token"
@@ -480,26 +480,26 @@ export default function WebhookManager() {
               spellCheck={false}
               value={formSecretToken}
               onChange={(e) => setFormSecretToken(e.target.value)}
-              placeholder="my-shared-secret"
+              placeholder={t("secretTokenPlaceholder")}
               disabled={creating}
               className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--foreground)] outline-none transition focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus:border-[var(--accent)] font-mono"
             />
             <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-              DevTrack signs payloads with HMAC-SHA256. The signature is sent in
-              the <code className="font-mono">X-Webhook-Signature</code> header
-              as <code className="font-mono">sha256=&lt;hex&gt;</code>.
+              {t.rich("secretTokenHint", {
+                code: (chunks) => <code className="font-mono">{chunks}</code>,
+              })}
             </p>
           </div>
 
           <div>
             <label className="mb-2 block text-xs font-medium uppercase tracking-wide text-[var(--muted-foreground)]">
-              Which events trigger this webhook?
+              {t("eventsLabel")}
             </label>
 
             <div className="mb-3">
               <p className="mb-2 text-xs font-semibold text-[var(--accent)] uppercase tracking-wide flex items-center gap-1">
                 <span>🔔</span>
-                <span>Activity Alerts</span>
+                <span>{t("activityAlerts")}</span>
               </p>
               <div className="space-y-1">
                 {activityAlertEvents.map((event) => (
@@ -557,7 +557,7 @@ export default function WebhookManager() {
 
             <div>
               <p className="mb-2 text-xs font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">
-                Other Events
+                {t("otherEvents")}
               </p>
               <div className="grid grid-cols-2 gap-2">
                 {otherEvents.map((event) => (
@@ -618,16 +618,14 @@ export default function WebhookManager() {
             disabled={creating || formEvents.length === 0}
             className="w-full rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-60 disabled:cursor-not-allowed"
           >
-            {creating ? "Creating…" : "Create Webhook"}
+            {creating ? t("creating") : t("createWebhook")}
           </button>
         </form>
       )}
 
       {webhooks.length === 0 ? (
         <div className="border border-[var(--border)] bg-[var(--control)] p-6 text-center">
-          <p className="text-sm text-[var(--muted-foreground)]">
-            No webhooks configured yet
-          </p>
+          <p className="text-sm text-[var(--muted-foreground)]">{t("empty")}</p>
         </div>
       ) : (
         <div className="space-y-3">
@@ -644,7 +642,7 @@ export default function WebhookManager() {
                     </h3>
                     {!webhook.is_enabled && (
                       <span className="text-xs px-2 py-0.5 rounded-full bg-muted-foreground/20 text-[var(--muted-foreground)]">
-                        Disabled
+                        {t("disabled")}
                       </span>
                     )}
                   </div>
@@ -670,7 +668,14 @@ export default function WebhookManager() {
                     }
                     className="p-2 rounded-lg border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors"
                     title={
-                      webhook.is_enabled ? "Disable webhook" : "Enable webhook"
+                      webhook.is_enabled
+                        ? t("disableWebhook")
+                        : t("enableWebhook")
+                    }
+                    aria-label={
+                      webhook.is_enabled
+                        ? t("disableWebhook")
+                        : t("enableWebhook")
                     }
                   >
                     {webhook.is_enabled ? (
@@ -706,7 +711,8 @@ export default function WebhookManager() {
                   <button
                     onClick={() => viewDetails(webhook.id)}
                     className="p-2 rounded-lg border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors"
-                    title="View details"
+                    title={t("viewDetails")}
+                    aria-label={t("viewDetails")}
                   >
                     <svg
                       className="h-4 w-4"
@@ -732,14 +738,15 @@ export default function WebhookManager() {
                     onClick={() => handleTest(webhook.id)}
                     disabled={testingId === webhook.id}
                     className="px-3 py-1.5 rounded-lg border border-[var(--border)] text-xs font-medium text-[var(--foreground)] hover:bg-accent/10 transition-colors disabled:opacity-60"
-                    title="Send test payload"
+                    title={t("sendTestPayload")}
                   >
-                    {testingId === webhook.id ? "Testing…" : "Test"}
+                    {testingId === webhook.id ? t("testing") : t("test")}
                   </button>
                   <button
-                    onClick={() => handleDelete(webhook.id)}
+                    onClick={() => setPendingDeleteId(webhook.id)}
                     className="p-2 rounded-lg border border-destructive/30 text-[var(--destructive)] hover:bg-destructive/10 transition-colors"
-                    title="Delete webhook"
+                    title={t("deleteWebhook")}
+                    aria-label={t("deleteWebhook")}
                   >
                     <svg
                       className="h-4 w-4"
@@ -783,7 +790,7 @@ export default function WebhookManager() {
       {selectedWebhook && webhookDetails && !detailsLoading && (
         <div className="mt-6 rounded-lg border border-[var(--border)] p-4">
           <h3 className="font-semibold text-[var(--card-foreground)] mb-4">
-            Webhook Details: {webhookDetails.config.name}
+            {t("detailsTitle", { name: webhookDetails.config.name })}
           </h3>
 
           <div className="flex gap-2 mb-4">
@@ -792,20 +799,20 @@ export default function WebhookManager() {
               disabled={testingId === selectedWebhook}
               className="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-sm font-medium text-white hover:opacity-90 disabled:opacity-60 transition-opacity"
             >
-              {testingId === selectedWebhook ? "Sending…" : "Send Test"}
+              {testingId === selectedWebhook ? t("sending") : t("sendTest")}
             </button>
             <button
-              onClick={() => handleRotateSecret(selectedWebhook)}
+              onClick={() => setPendingRotateId(selectedWebhook)}
               className="px-3 py-1.5 rounded-lg border border-[var(--border)] text-sm font-medium text-[var(--foreground)] hover:bg-[var(--control)] transition-colors"
             >
-              Rotate Secret
+              {t("rotateSecret")}
             </button>
           </div>
 
           {webhookDetails.deliveries.length > 0 ? (
             <div>
               <h4 className="text-sm font-medium text-[var(--muted-foreground)] mb-2">
-                Recent Deliveries
+                {t("recentDeliveries")}
               </h4>
               <div className="space-y-2 max-h-64 overflow-y-auto">
                 {webhookDetails.deliveries.map((delivery) => (
@@ -824,7 +831,7 @@ export default function WebhookManager() {
                       {getEventLabel(delivery.event)}
                     </span>
                     <span className="text-[var(--muted-foreground)] text-xs">
-                      {delivery.status_code || "Error"}
+                      {delivery.status_code || t("deliveryError")}
                     </span>
                     <span className="text-[var(--muted-foreground)] text-xs">
                       {formatDate(delivery.delivered_at)}
@@ -835,11 +842,30 @@ export default function WebhookManager() {
             </div>
           ) : (
             <p className="text-sm text-[var(--muted-foreground)]">
-              No deliveries yet
+              {t("noDeliveries")}
             </p>
           )}
         </div>
       )}
+      <ConfirmModal
+        isOpen={pendingDeleteId !== null}
+        title="Delete Webhook"
+        message="Are you sure you want to delete this webhook? This action cannot be undone."
+        confirmLabel="Delete Webhook"
+        cancelLabel="Keep Webhook"
+        confirmVariant="destructive"
+        onConfirm={() => { if (pendingDeleteId) handleDelete(pendingDeleteId); }}
+        onCancel={() => setPendingDeleteId(null)}
+      />
+      <ConfirmModal
+        isOpen={pendingRotateId !== null}
+        title="Rotate Secret Key"
+        message="Your endpoint will need to use the new key."
+        confirmLabel="Rotate Secret"
+        cancelLabel="Cancel"
+        onConfirm={() => { if (pendingRotateId) handleRotateSecret(pendingRotateId); }}
+        onCancel={() => setPendingRotateId(null)}
+      />
     </div>
   );
 }

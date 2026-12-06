@@ -89,10 +89,14 @@ const CACHEABLE_PATHS: RegExp[] = [
   /^\/$/,
   /^\/leaderboard$/,
   /^\/top(?:\/[^/]+)?$/,
+  // Country boards sit a level below the language boards (/top/<language>).
+  /^\/top\/country\/[^/]+$/,
   /^\/u\/[^/]+$/,
   /^\/compare(?:\/[^/]+)?$/,
   /^\/guides(?:\/[^/]+)?$/,
   /^\/(?:terms|privacy-policy|sponsor|api-docs|guidelines)$/,
+  // Signed-out Year in Code is the public landing; signed in, the recap.
+  /^\/wrapped$/,
 ];
 
 // NextAuth splits large sessions into `<name>.0`, `<name>.1`, ...

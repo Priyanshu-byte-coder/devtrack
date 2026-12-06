@@ -4,6 +4,7 @@ import Link from "@/components/Link";
 import { useEffect, useState } from "react";
 import { useAccount } from "@/components/AccountContext";
 import { AlertTriangle, X } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
 
 interface StreakAtRiskBannerProps {
   lastCommitDate?: string | null;
@@ -28,6 +29,9 @@ export default function StreakAtRiskBanner({
   hasStreakFreeze,
 }: StreakAtRiskBannerProps) {
   const { selectedAccount } = useAccount();
+  const t = useTranslations("activity");
+  const locale = useLocale();
+  const numberFormat = new Intl.NumberFormat(locale);
 
   const [dismissed, setDismissed] = useState(false);
   const [dismissalChecked, setDismissalChecked] = useState(false);
@@ -58,7 +62,10 @@ export default function StreakAtRiskBanner({
           : "/api/metrics/streak";
 
       fetch(url)
-        .then((r) => r.json())
+        .then((r) => {
+          if (!r.ok) throw new Error("Failed to fetch streak");
+          return r.json();
+        })
         .then((data) => {
           setLastCommitDate(data.lastCommitDate ?? null);
           setCurrentStreak(data.current);
@@ -74,7 +81,10 @@ export default function StreakAtRiskBanner({
   useEffect(() => {
     if (hasStreakFreeze === undefined) {
       fetch("/api/streak/freeze")
-        .then((r) => r.json())
+        .then((r) => {
+          if (!r.ok) throw new Error("Failed to fetch streak freeze");
+          return r.json();
+        })
         .then((data) => {
           setHasStreakFreezeState(data.hasFreeze);
         })
@@ -133,7 +143,7 @@ export default function StreakAtRiskBanner({
     <div
       role="status"
       aria-live="polite"
-      className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl border border-warning/40 bg-[color-mix(in_srgb,var(--warning)_12%,var(--card))] p-4 text-[var(--warning)] shadow-lg animate-in fade-in slide-in-from-bottom-4"
+      className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-2 border-[var(--warning)] bg-[color-mix(in_srgb,var(--warning)_12%,var(--card))] p-4 text-[var(--warning)] motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-4"
     >
       <div className="flex items-start sm:items-center gap-3">
         <AlertTriangle
@@ -142,11 +152,11 @@ export default function StreakAtRiskBanner({
           aria-hidden="true"
         />
         <div>
-          <p className="font-semibold">
-            No commit yet today — your streak is at risk!
-          </p>
+          <p className="font-semibold">{t("streakAtRisk.title")}</p>
           <p className="text-sm opacity-90">
-            You have a {currentStreak} day streak. Don&apos;t break it!
+            {t("streakAtRisk.description", {
+              streak: numberFormat.format(currentStreak ?? 0),
+            })}
           </p>
         </div>
       </div>
@@ -154,15 +164,15 @@ export default function StreakAtRiskBanner({
       <div className="flex items-center gap-3 self-end sm:self-auto">
         <Link
           href="/dashboard/activity#streaks"
-          className="inline-flex items-center justify-center rounded-lg bg-warning/20 px-3.5 py-1.5 text-xs font-semibold hover:bg-warning/30 transition-[background-color,transform] active:scale-[0.98]"
+          className="inline-flex items-center justify-center border-2 border-[var(--warning)] bg-warning/20 px-3.5 py-1.5 text-xs font-semibold hover:bg-warning/30 transition-colors active:translate-y-0.5"
         >
-          View streak
+          {t("streakAtRisk.viewStreak")}
         </Link>
 
         <button
           onClick={handleDismiss}
-          className="rounded-lg p-1.5 opacity-70 hover:bg-warning/20 hover:opacity-100 transition-[background-color,opacity]"
-          aria-label="Dismiss banner"
+          className="border border-warning/40 p-1.5 opacity-80 hover:bg-warning/20 hover:opacity-100 transition-colors active:translate-y-0.5"
+          aria-label={t("streakAtRisk.dismiss")}
         >
           <X size={18} aria-hidden="true" />
         </button>

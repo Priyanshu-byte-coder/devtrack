@@ -1,6 +1,14 @@
-"use client";
-import SwaggerUI from "swagger-ui-react";
-import "swagger-ui-react/swagger-ui.css";
+import type { Metadata } from "next";
+import ApiDocsClient from "@/components/ApiDocsClient";
+
+// A client page can't export metadata, so this page used to show the home
+// page's title and description, with no canonical.
+export const metadata: Metadata = {
+  title: "API docs",
+  description:
+    "Reference for the DevTrack API: README badges, the leaderboard, GitHub metrics, goals and more, with an interactive explorer built from the OpenAPI spec.",
+  alternates: { canonical: "/api-docs" },
+};
 
 export default function ApiDocsPage() {
   return (
@@ -12,9 +20,8 @@ export default function ApiDocsPage() {
         <p className="text-[var(--muted-foreground)] mb-6">
           Interactive documentation for all DevTrack API endpoints.
         </p>
-        <SwaggerUI url="/openapi.yaml" />
+        <ApiDocsClient />
       </div>
     </main>
   );
 }
-

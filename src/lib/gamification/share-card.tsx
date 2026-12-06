@@ -80,7 +80,15 @@ const GEM = [
   "...X...",
 ];
 
-function Gem({ px, body, shine }: { px: number; body: string; shine: string }) {
+export function Gem({
+  px,
+  body,
+  shine,
+}: {
+  px: number;
+  body: string;
+  shine: string;
+}) {
   let bodyPath = "";
   let shinePath = "";
   GEM.forEach((row, y) =>
@@ -344,7 +352,7 @@ function RankedPanel({
   );
 }
 
-const LADDER = [
+export const LADDER = [
   "bronze",
   "silver",
   "gold",

@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
+import { useTranslations } from "next-intl";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { toast } from "sonner";
@@ -280,6 +281,7 @@ function addFooter(doc: jsPDF, generatedAt: string) {
 }
 
 export default function ExportButton() {
+  const t = useTranslations("settings.export");
   const { data: session } = useSession();
   const [isExportingCSV, setIsExportingCSV] = useState(false);
   const [isExportingPDF, setIsExportingPDF] = useState(false);
@@ -295,19 +297,18 @@ export default function ExportButton() {
       cache: "no-store",
     };
 
-    const [prRes, goalsRes, contribRes, dbExportRes] = await Promise.all([
+    const [prRes, goalsRes, contribRes] = await Promise.all([
       fetch(`/api/metrics/prs`, fetchOptions),
       fetch(`/api/goals`, fetchOptions),
       fetch(`/api/metrics/contributions?days=365`, fetchOptions),
-      fetch(`/api/user/data-export`, fetchOptions),
     ]);
 
     const prData: PRData | null = prRes.ok ? await prRes.json() : null;
     const goalsData = goalsRes.ok ? await goalsRes.json() : { goals: [] };
+
     const contribDataRaw = contribRes.ok
       ? await contribRes.json()
       : { data: {} };
-    const dbExportData = dbExportRes.ok ? await dbExportRes.json() : null;
 
     const contribData: DayData[] = Object.entries(contribDataRaw.data ?? {})
       .sort(([a], [b]) => a.localeCompare(b))
@@ -317,7 +318,6 @@ export default function ExportButton() {
       prData,
       contribData,
       goalsData: goalsData?.goals as Goal[],
-      dbExportData,
     };
   };
 
@@ -437,11 +437,11 @@ export default function ExportButton() {
       ]);
 
       downloadFile(csv, "dashboard-metrics.csv", "text/csv");
-      toast.success("CSV exported successfully.");
+      toast.success(t("csvSuccess"));
     } catch (error) {
       console.error("CSV export failed:", error);
 
-      toast.error("Failed to export CSV. Please try again.");
+      toast.error(t("csvError"));
     } finally {
       setIsExportingCSV(false);
     }
@@ -717,11 +717,11 @@ export default function ExportButton() {
       doc.save(
         `devtrack-export-${reportName || "metrics"}-${new Date().toISOString().slice(0, 10)}.pdf`
       );
-      toast.success("PDF exported successfully.");
+      toast.success(t("pdfSuccess"));
     } catch (error) {
       console.error("PDF export failed:", error);
 
-      toast.error("Failed to export PDF. Please try again.");
+      toast.error(t("pdfError"));
     } finally {
       setIsExportingPDF(false);
     }
@@ -730,8 +730,14 @@ export default function ExportButton() {
   const exportJSON = async () => {
     setIsExportingJSON(true);
     try {
-      const { prData, goalsData, contribData, dbExportData } =
-        await fetchData();
+      const { prData, goalsData, contribData } = await fetchData();
+
+      const dbExportRes = await fetch("/api/user/data-export", {
+        cache: "no-store",
+      });
+
+      const dbExportData = dbExportRes.ok ? await dbExportRes.json() : null;
+
       const generatedAt = formatGeneratedTimestamp();
 
       const jsonData = {
@@ -760,11 +766,11 @@ export default function ExportButton() {
         `devtrack-export-${reportName || "metrics"}-${new Date().toISOString().slice(0, 10)}.json`,
         "application/json"
       );
-      toast.success("JSON exported successfully.");
+      toast.success(t("jsonSuccess"));
     } catch (error) {
       console.error("JSON export failed:", error);
 
-      toast.error("Failed to export JSON. Please try again.");
+      toast.error(t("jsonError"));
     } finally {
       setIsExportingJSON(false);
     }
@@ -797,7 +803,7 @@ export default function ExportButton() {
             d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
           />
         </svg>
-        {busy ? "Exporting…" : "Export"}
+        {busy ? t("exporting") : t("button")}
         <svg
           aria-hidden="true"
           className="h-3.5 w-3.5 transition-transform group-open:rotate-180"
@@ -823,10 +829,12 @@ export default function ExportButton() {
               void run();
             }}
             disabled={pending}
-            aria-label={`Export dashboard metrics as ${label}`}
+            aria-label={t("ariaLabel", { format: label })}
             className="px-4 py-2 text-left text-sm text-[var(--card-foreground)] transition-colors hover:bg-[var(--card-muted)] disabled:opacity-50"
           >
-            {pending ? `Exporting ${label}…` : `Export ${label}`}
+            {pending
+              ? t("exportingFormat", { format: label })
+              : t("exportFormat", { format: label })}
           </button>
         ))}
       </div>

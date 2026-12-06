@@ -3,6 +3,9 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import DiffTrendChart from "../../src/components/DiffTrendChart";
+import { NextIntlClientProvider } from "next-intl";
+import enMessages from "../../messages/en.json";
+import esMessages from "../../messages/es.json";
 
 function reply(status: number, body: unknown) {
   return Promise.resolve(
@@ -20,6 +23,14 @@ const trend = {
     { weekStart: "2026-11-08", additions: 300, deletions: 100 },
   ],
 };
+
+function renderWithIntl(locale = "en", messages = enMessages) {
+  return render(
+    <NextIntlClientProvider locale={locale} messages={messages}>
+      <DiffTrendChart />
+    </NextIntlClientProvider>
+  );
+}
 
 describe("DiffTrendChart", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
@@ -48,7 +59,7 @@ describe("DiffTrendChart", () => {
 
   it("shows totals and the repositories counted", async () => {
     fetchMock.mockReturnValue(reply(200, trend));
-    render(<DiffTrendChart />);
+    renderWithIntl();
 
     expect(await screen.findByText("+1.5K")).toBeInTheDocument();
     expect(screen.getByText("−400")).toBeInTheDocument();
@@ -63,7 +74,7 @@ describe("DiffTrendChart", () => {
     fetchMock
       .mockReturnValueOnce(reply(202, { computing: true }))
       .mockReturnValueOnce(reply(200, trend));
-    render(<DiffTrendChart />);
+    renderWithIntl();
 
     expect(await screen.findByText(/Computing stats/)).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -76,7 +87,7 @@ describe("DiffTrendChart", () => {
 
   it("explains a rate limit and offers a retry", async () => {
     fetchMock.mockReturnValue(reply(429, { error: "rate limited" }));
-    render(<DiffTrendChart />);
+    renderWithIntl();
 
     expect(
       await screen.findByText(/GitHub is rate limiting your account/)
@@ -93,7 +104,7 @@ describe("DiffTrendChart", () => {
         weeks: [{ weekStart: "2026-11-08", additions: 0, deletions: 0 }],
       })
     );
-    render(<DiffTrendChart />);
+    renderWithIntl();
 
     expect(
       await screen.findByText("No line changes in the last 12 weeks.")
@@ -111,7 +122,7 @@ describe("DiffTrendChart", () => {
         ],
       })
     );
-    render(<DiffTrendChart />);
+    renderWithIntl();
 
     expect(
       await screen.findByText(
@@ -127,9 +138,17 @@ describe("DiffTrendChart", () => {
 
   it("does not show a computing note when all repositories are ready", async () => {
     fetchMock.mockReturnValue(reply(200, trend));
-    render(<DiffTrendChart />);
+    renderWithIntl();
 
     expect(await screen.findByText("+1.5K")).toBeInTheDocument();
     expect(screen.queryByText(/Still computing stats/)).not.toBeInTheDocument();
+  });
+  it("shows Spanish text when the locale is Spanish", async () => {
+    fetchMock.mockReturnValue(reply(200, trend));
+    renderWithIntl("es", esMessages);
+    expect(await screen.findByText("Líneas cambiadas")).toBeInTheDocument();
+    expect(screen.getByText("Agregadas")).toBeInTheDocument();
+    expect(screen.getByText("Eliminadas")).toBeInTheDocument();
+    expect(screen.getByText("Neto")).toBeInTheDocument();
   });
 });
