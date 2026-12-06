@@ -71,7 +71,7 @@ describe("calculateStreakFromDates", () => {
     ]);
     const freezeDates = new Set(["2026-05-04"]);
     const result = calculateStreakFromDates(activeDates, freezeDates);
-    expect(result.totalActiveDays).toBe(5);
+    expect(result.totalActiveDays).toBe(4);
   });
 
   it("calculateStreak: handles empty active dates with valid freeze dates", () => {
@@ -79,7 +79,7 @@ describe("calculateStreakFromDates", () => {
     const result = calculateStreakFromDates(new Set(), freezeDates);
     expect(result.current).toBe(0);
     expect(result.longest).toBe(2);
-    expect(result.totalActiveDays).toBe(2);
+    expect(result.totalActiveDays).toBe(0);
   });
 
   it("calculateStreak: returns ongoing streak starting today date", () => {
@@ -93,5 +93,34 @@ describe("calculateStreakFromDates", () => {
     const result = calculateStreakFromDates(activeDates, new Set());
     expect(result.longest).toBe(2);
     expect(result.totalActiveDays).toBe(3);
+  });
+
+  it("calculateStreak: a freeze-only history has no active days and no last commit", () => {
+    const result = calculateStreakFromDates(
+      new Set(),
+      new Set(["2026-05-01", "2026-05-02", "2026-05-03"])
+    );
+    expect(result.totalActiveDays).toBe(0);
+    expect(result.lastCommitDate).toBeNull();
+    expect(result.longest).toBe(3);
+  });
+
+  it("calculateStreak: a freeze-only day is not an active day or the last commit", () => {
+    const result = calculateStreakFromDates(
+      new Set(["2026-05-21", "2026-05-22"]),
+      new Set(["2026-05-23"])
+    );
+    expect(result.totalActiveDays).toBe(2);
+    expect(result.lastCommitDate).toBe("2026-05-22");
+    expect(result.current).toBe(3);
+  });
+
+  it("calculateStreak: a day with a commit and a freeze counts once", () => {
+    const result = calculateStreakFromDates(
+      new Set(["2026-05-22", "2026-05-23"]),
+      new Set(["2026-05-23"])
+    );
+    expect(result.totalActiveDays).toBe(2);
+    expect(result.lastCommitDate).toBe("2026-05-23");
   });
 });

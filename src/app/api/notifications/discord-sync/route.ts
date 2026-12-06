@@ -133,7 +133,12 @@ export async function GET(req: Request) {
           todayStr = toDateStr(now);
         }
 
-        if (streakData.lastCommitDate !== todayStr && streakData.current > 0) {
+        // A freeze covers the day like a commit for these alerts.
+        const coveredToday =
+          streakData.lastCommitDate === todayStr ||
+          !!streakData.freezeDates?.includes(todayStr);
+
+        if (!coveredToday && streakData.current > 0) {
           await sendStreakAtRisk(
             user.discord_webhook_url,
             user.github_login,
@@ -142,7 +147,7 @@ export async function GET(req: Request) {
           sentSomething = true;
         }
 
-        if (streakData.lastCommitDate === todayStr) {
+        if (coveredToday) {
           const milestones = [7, 14, 30, 100];
           if (milestones.includes(streakData.current)) {
             await sendMilestoneReached(

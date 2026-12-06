@@ -89,13 +89,13 @@ describe("calculateStreakFromDates", () => {
     expect(result.totalActiveDays).toBe(5);
   });
 
-  it("freeze dates are included in totalActiveDays and contribute to longest streak", () => {
+  it("freeze dates contribute to longest streak but not to totalActiveDays", () => {
     const active = new Set(["2026-06-20", "2026-06-21"]);
     const freeze = new Set(["2026-06-22"]); // freeze bridges the gap
     const result = calculateStreakFromDates(active, freeze, "UTC");
     expect(result.current).toBe(0); // last active is 2 days ago (yesterday = 23rd), so not alive
     expect(result.longest).toBe(3); // freeze fills the gap making longest = 3
-    expect(result.totalActiveDays).toBe(3);
+    expect(result.totalActiveDays).toBe(2);
     expect(result.freezeDates).toEqual(["2026-06-22"]);
   });
   it("streak is alive when timezone is Asia/Kolkata and last date is today", () => {
@@ -124,7 +124,7 @@ describe("calculateStreakFromDates", () => {
     ]);
     const freeze = new Set(["2026-05-01"]);
     const result = calculateStreakFromDates(active, freeze, "UTC");
-    expect(result.totalActiveDays).toBe(5);
+    expect(result.totalActiveDays).toBe(4);
     expect(result.activeDays90d).toBe(3);
   });
 });

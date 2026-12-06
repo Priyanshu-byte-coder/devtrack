@@ -44,6 +44,7 @@ export interface StreakData {
   longest: number;
   lastCommitDate: string | null;
   totalActiveDays: number;
+  freezeDates?: string[];
   complete?: boolean;
   partialReason?: string;
 }

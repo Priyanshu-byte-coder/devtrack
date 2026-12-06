@@ -66,6 +66,8 @@ export function calculateStreakFromDates(
     ...Array.from(freezeDates),
   ]);
   const commitDays = Array.from(combinedDates).sort();
+  // Freezes bridge the streak but aren't commits.
+  const activeDays = Array.from(activeDates).sort();
 
   if (commitDays.length === 0) {
     return {
@@ -119,8 +121,8 @@ export function calculateStreakFromDates(
   return {
     current: currentStreak,
     longest: longestStreak,
-    lastCommitDate: commitDays[commitDays.length - 1],
-    totalActiveDays: commitDays.length,
+    lastCommitDate: activeDays[activeDays.length - 1] ?? null,
+    totalActiveDays: activeDays.length,
     activeDays90d,
     freezeDates: Array.from(freezeDates),
   };
