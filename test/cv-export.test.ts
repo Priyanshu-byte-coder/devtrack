@@ -86,6 +86,55 @@ describe("resumeToMarkdown", () => {
     );
     expect(md.startsWith("# ada\n")).toBe(true);
   });
+
+  it("omits unsafe javascript/data project and website links", () => {
+    const md = resumeToMarkdown(
+      makeContent({
+        profile: {
+          name: "Ada Lovelace",
+          login: "ada",
+          email: "ada@example.com",
+          location: null,
+          website: "javascript:alert(1)",
+        },
+        projectDescriptions: [
+          {
+            name: "evil-app",
+            nameWithOwner: "ada/evil-app",
+            url: "javascript:alert(1)",
+            description: "Desc",
+            highlights: [],
+            technologies: [],
+          },
+          {
+            name: "data-app",
+            nameWithOwner: "ada/data-app",
+            url: "data:text/html,<script>alert(1)</script>",
+            description: "Desc",
+            highlights: [],
+            technologies: [],
+          },
+        ],
+      })
+    );
+    expect(md).not.toContain("javascript:");
+    expect(md).not.toContain("data:text/html");
+    expect(md).toContain("### evil-app\n");
+    expect(md).toContain("### data-app\n");
+  });
+
+  it("drops blank skill entries and skips empty skill categories", () => {
+    const md = resumeToMarkdown(
+      makeContent({
+        skills: [
+          { category: "Languages", skills: ["TypeScript", "", "  ", "Go"] },
+          { category: "Empty", skills: ["", "   "] },
+        ],
+      })
+    );
+    expect(md).toContain("- **Languages:** TypeScript, Go");
+    expect(md).not.toContain("Empty");
+  });
 });
 
 describe("resumeFileSlug", () => {
@@ -114,6 +163,35 @@ describe("resumeToPdf", () => {
     );
     const pages = buf.toString("latin1").match(/\/Type \/Page\b/g) ?? [];
     expect(pages.length).toBeGreaterThan(1);
+  });
+
+  it("skips unsafe javascript: project links in PDF exports", async () => {
+    const buf = Buffer.from(
+      await resumeToPdf(
+        makeContent({
+          profile: {
+            name: "Ada Lovelace",
+            login: "ada",
+            email: "ada@example.com",
+            location: "London",
+            website: "javascript:alert(1)",
+          },
+          projectDescriptions: [
+            {
+              name: "unsafe-app",
+              nameWithOwner: "ada/unsafe-app",
+              url: "javascript:alert(1)",
+              description: "An app.",
+              highlights: [],
+              technologies: [],
+            },
+          ],
+          skills: [{ category: "Empty", skills: ["", "  "] }],
+        })
+      )
+    );
+    expect(buf.subarray(0, 4).toString()).toBe("%PDF");
+    expect(buf.toString("latin1")).not.toContain("javascript:alert(1)");
   });
 });
 

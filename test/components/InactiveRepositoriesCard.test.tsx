@@ -249,4 +249,29 @@ describe("InactiveRepositoriesCard", () => {
       screen.getByText("¡Bien! No hay repositorios inactivos en este período.")
     ).toBeInTheDocument();
   });
+
+  it("requests org-scoped inactive repositories when an organization is selected", async () => {
+    fetchMock.mockReturnValue(
+      response(200, {
+        repos: [
+          {
+            name: "acme-org/legacy-service",
+            lastActiveAt: "2026-10-01T00:00:00.000Z",
+            inactiveDays: 61,
+            visibility: "private",
+            url: "https://github.com/acme-org/legacy-service",
+          },
+        ],
+      })
+    );
+
+    renderCard("org:111:acme-org");
+
+    expect(
+      await screen.findByRole("link", { name: /acme-org\/legacy-service/ })
+    ).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/metrics/inactive-repos?days=30&accountId=org%3A111%3Aacme-org"
+    );
+  });
 });

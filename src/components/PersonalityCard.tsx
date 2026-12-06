@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState } from "react";
 import { toPng } from "html-to-image";
 import { useTranslations } from "next-intl";
+import { toast } from "sonner";
 import {
   Download,
   Sparkles,
@@ -46,10 +47,11 @@ export default function PersonalityCard({ report, username }: Props) {
       link.click();
     } catch (err) {
       console.error("[PersonalityCard] Failed to generate image:", err);
+      toast.error(t("card.downloadFailed"));
     } finally {
       setDownloading(false);
     }
-  }, [username]);
+  }, [username, t]);
 
   const WorkingStyleIcon = WORKING_STYLE_ICON[report.workingStyle] ?? Clock;
 
@@ -99,15 +101,17 @@ export default function PersonalityCard({ report, username }: Props) {
             <TraitBox
               icon={Users}
               label={t("card.traits.collaboration")}
-              value={t(`enums.collaborationStyle.${report.collaborationStyle}` as any)}
+              value={t(
+                `enums.collaborationStyle.${report.collaborationStyle}` as any
+              )}
             />
           </div>
 
           {report.strengths.length > 0 && (
             <div className="flex flex-wrap gap-2">
-              {report.strengths.map((s) => (
+              {report.strengths.map((s, idx) => (
                 <span
-                  key={s}
+                  key={`${s}-${idx}`}
                   className="rounded-full bg-[var(--control)] px-3 py-1 text-xs font-medium text-[var(--card-foreground)]"
                 >
                   {s}
