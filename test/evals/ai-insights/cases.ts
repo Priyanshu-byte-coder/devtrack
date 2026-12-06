@@ -21,7 +21,7 @@ export function buildMentorPromptParams(
   now: Date = MENTOR_NOW
 ): WeeklyProductivityPromptParams {
   const trend = computeTrends(metrics, now);
-  const topRepoName = metrics.repos[0]?.name ?? "unknown";
+  const topRepoName = metrics.repos[0]?.name ?? null;
   const totalCommits = metrics.commits.reduce((s, d) => s + d.count, 0);
   const trendLabel = trend.fromZero
     ? "up from zero commits"
