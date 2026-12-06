@@ -229,6 +229,48 @@ describe("ProductiveHoursWidget", () => {
     expect(lastCallUrl).toContain("to=2026-01-31");
   });
 
+  it("lets the custom range end on the local today when UTC is still on yesterday", async () => {
+    // 01:30 on May 31 in India is still May 30 in UTC.
+    process.env.TZ = "Asia/Kolkata";
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-05-30T20:00:00Z"));
+
+    try {
+      fetchMock.mockReturnValue(reply(200, mockSuccessData));
+
+      renderWithIntl(<ProductiveHoursWidget />);
+
+      await screen.findByText("58 commits analysed.");
+
+      fireEvent.click(screen.getByRole("button", { name: "Custom…" }));
+
+      const startInput = screen.getByLabelText("Start date");
+      const endInput = screen.getByLabelText("End date");
+      expect(startInput).toHaveAttribute("max", "2026-05-31");
+      expect(endInput).toHaveAttribute("max", "2026-05-31");
+
+      // Picking a start date fills the end date with today.
+      fireEvent.change(startInput, { target: { value: "2026-05-31" } });
+      expect(endInput).toHaveValue("2026-05-31");
+
+      fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+      expect(
+        screen.queryByText("End date can't be in the future.")
+      ).not.toBeInTheDocument();
+      await waitFor(() => {
+        expect(screen.queryByText("Custom range")).not.toBeInTheDocument();
+      });
+      const lastCallUrl = fetchMock.mock.calls[
+        fetchMock.mock.calls.length - 1
+      ][0] as string;
+      expect(lastCallUrl).toContain("to=2026-05-31");
+    } finally {
+      vi.useRealTimers();
+      process.env.TZ = "UTC";
+    }
+  });
+
   it("allows switching heatmap themes without errors", async () => {
     fetchMock.mockReturnValue(reply(200, mockSuccessData));
 
