@@ -229,7 +229,7 @@ export async function GET(request: Request) {
     avgMergeTimeDays: (prsRaw.avgReviewHours ?? 0) / 24,
     prsReviewed: prsRaw.summary?.reviews?.prsReviewed ?? 0,
     changesRequested: prsRaw.summary?.reviews?.changesRequested ?? 0,
-    topRepoName: reposRaw.repos?.[0]?.name ?? "your top repo",
+    topRepoName: reposRaw.repos?.[0]?.name ?? null,
     // `repos` is only the top 6; totalRepos counts every repo committed to.
     repoCount: reposRaw.totalRepos ?? reposRaw.repos?.length ?? 0,
     // Repos the user doesn't own; their own repos say nothing about collaboration.
