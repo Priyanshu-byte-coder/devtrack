@@ -31,15 +31,62 @@ interface SearchCommitsResponse {
   }>;
 }
 
+function authorDateRange(date: string, timezone: string): string | null {
+  const midnight = new Date(`${date}T00:00:00Z`);
+  const timestamp = midnight.getTime();
+  if (
+    !Number.isFinite(timestamp) ||
+    midnight.toISOString().slice(0, 10) !== date
+  ) {
+    throw new RangeError("Invalid date");
+  }
+  if (timezone === "UTC") return date;
+
+  const formatter = new Intl.DateTimeFormat("en-CA", {
+    timeZone: timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+
+  // Find when each local date starts instead of assuming two midnights are
+  // 24 hours apart. On a skipped midnight, this finds the first valid instant.
+  const second = 1_000;
+  const daySeconds = 86_400;
+  const firstSecondOf = (utcMidnight: number, localDate: string) => {
+    let low = utcMidnight / second - daySeconds;
+    let high = utcMidnight / second + daySeconds;
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      if (formatter.format(mid * second) < localDate) low = mid + 1;
+      else high = mid;
+    }
+    return low;
+  };
+
+  const nextMidnight = timestamp + daySeconds * second;
+  const nextDate = new Date(nextMidnight).toISOString().slice(0, 10);
+  const start = firstSecondOf(timestamp, date);
+  const end = firstSecondOf(nextMidnight, nextDate) - 1;
+  if (start > end) return null; // The entire civil day was skipped.
+  const isoSecond = (epochSecond: number) =>
+    new Date(epochSecond * second).toISOString().replace(".000Z", "Z");
+  return `${isoSecond(start)}..${isoSecond(end)}`;
+}
+
 async function fetchDailyRepoCommits(
   account: Pick<LinkedAccount, "githubId" | "githubLogin" | "token">,
   date: string,
+  timezone: string,
+  range: string | null,
   orgName: string | null,
   bypass: boolean,
   cacheUserId: string
 ): Promise<RepoCommit[]> {
+  if (range === null) return [];
   const key = metricsCacheKey(cacheUserId, "contributions", {
     date,
+    timezone,
     accountId: account.githubId,
     orgName: orgName ?? undefined,
   });
@@ -48,7 +95,7 @@ async function fetchDailyRepoCommits(
     { bypass, key, ttlSeconds: METRICS_CACHE_TTL_SECONDS.contributions },
     async () => {
       const query = new URLSearchParams({
-        q: `author:${account.githubLogin} author-date:${date}`,
+        q: `author:${account.githubLogin} author-date:${range}`,
         per_page: "100",
       });
       const searchRes = await githubRequest(
@@ -122,6 +169,14 @@ export async function GET(req: NextRequest) {
     return Response.json({ error: "Missing or invalid date" }, { status: 400 });
   }
 
+  const timezone = req.nextUrl.searchParams.get("timezone") ?? "UTC";
+  let range: string | null;
+  try {
+    range = authorDateRange(date, timezone);
+  } catch {
+    return Response.json({ error: "Invalid date or timezone" }, { status: 400 });
+  }
+
   const bypass = isMetricsCacheBypassed(req);
   const requestedAccountId = req.nextUrl.searchParams.get("accountId");
   let targetAccountId = requestedAccountId;
@@ -175,7 +230,15 @@ export async function GET(req: NextRequest) {
       try {
         const groups = await Promise.all(
           accounts.map((account) =>
-            fetchDailyRepoCommits(account, date, null, bypass, cacheUserId)
+            fetchDailyRepoCommits(
+              account,
+              date,
+              timezone,
+              range,
+              null,
+              bypass,
+              cacheUserId
+            )
           )
         );
         return Response.json({ date, repos: mergeDailyRepoCommits(groups) });
@@ -221,6 +284,8 @@ export async function GET(req: NextRequest) {
     const repos = await fetchDailyRepoCommits(
       selectedAccount,
       date,
+      timezone,
+      range,
       orgName,
       bypass,
       cacheUserId
