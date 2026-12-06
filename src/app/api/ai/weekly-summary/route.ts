@@ -32,10 +32,7 @@ import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { generateWeeklySummary, type WeeklyMetrics } from "@/lib/anthropic";
-import {
-  readBoundedText,
-  RequestBodyTooLargeError,
-} from "@/lib/request-body";
+import { readBoundedText, RequestBodyTooLargeError } from "@/lib/request-body";
 import { getAiLocaleFromRequest } from "@/lib/ai-language";
 
 export const dynamic = "force-dynamic";
@@ -119,7 +116,10 @@ function validateBody(body: unknown): ValidationResult | ValidationError {
   // topRepo (nullable string)
   const topRepo = b.topRepo;
   if (topRepo !== null && typeof topRepo !== "string") {
-    return { valid: false, message: "Invalid topRepo: must be a string or null" };
+    return {
+      valid: false,
+      message: "Invalid topRepo: must be a string or null",
+    };
   }
 
   return {
@@ -155,6 +155,53 @@ function validateBody(body: unknown): ValidationResult | ValidationError {
 }
 
 // ── Route handler ────────────────────────────────────────────────────────────
+
+function getCooldown(timestamp: string | null, now = Date.now()) {
+  if (timestamp === null) return { eligible: true, rateLimitReset: null };
+  if (typeof timestamp !== "string") return null;
+  const reset = new Date(Date.parse(timestamp) + RATE_LIMIT_MS);
+  if (!Number.isFinite(reset.getTime())) return null;
+  return reset.getTime() <= now
+    ? { eligible: true, rateLimitReset: null }
+    : { eligible: false, rateLimitReset: reset.toISOString() };
+}
+
+export async function GET(): Promise<NextResponse> {
+  const headers = { "Cache-Control": "private, no-store" };
+  try {
+    const session = await getServerSession(authOptions);
+    if (!session?.githubId) {
+      return NextResponse.json(
+        { error: "Unauthorized" },
+        { status: 401, headers }
+      );
+    }
+
+    // The POST user resolver can provision missing users. A status check only
+    // reads the same user row via the GitHub ID from the authenticated session.
+    const { data, error } = await supabaseAdmin
+      .from("users")
+      .select("last_ai_summary_at")
+      .eq("github_id", session.githubId)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) {
+      return NextResponse.json(
+        { error: "User not found" },
+        { status: 404, headers }
+      );
+    }
+    const cooldown = getCooldown(data.last_ai_summary_at);
+    if (!cooldown) throw new Error("Invalid quota timestamp");
+    return NextResponse.json(cooldown, { headers });
+  } catch (error) {
+    console.error("[ai/weekly-summary] Failed to check availability:", error);
+    return NextResponse.json(
+      { error: "Internal server error" },
+      { status: 500, headers }
+    );
+  }
+}
 
 export async function POST(req: Request): Promise<NextResponse> {
   // 1. Authentication
@@ -232,7 +279,8 @@ export async function POST(req: Request): Promise<NextResponse> {
       .eq("id", user.id)
       .single();
 
-    if (userError || !userRow?.last_ai_summary_at) {
+    const cooldown = userRow && getCooldown(userRow.last_ai_summary_at);
+    if (userError || !cooldown) {
       console.error(
         "[ai/weekly-summary] Failed to fetch rate-limit timestamp:",
         userError
@@ -243,16 +291,24 @@ export async function POST(req: Request): Promise<NextResponse> {
       );
     }
 
-    const lastAt = new Date(userRow.last_ai_summary_at).getTime();
-    const resetAt = new Date(lastAt + RATE_LIMIT_MS);
+    if (cooldown.rateLimitReset === null) {
+      return NextResponse.json(
+        {
+          error: "Generation availability changed. Please try again.",
+          code: "WEEKLY_SUMMARY_CLAIM_CHANGED",
+        },
+        { status: 409 }
+      );
+    }
+
     const retryAfterSeconds = Math.max(
       1,
-      Math.ceil((resetAt.getTime() - Date.now()) / 1000)
+      Math.ceil((Date.parse(cooldown.rateLimitReset) - Date.now()) / 1000)
     );
     return NextResponse.json(
       {
         error: "Rate limit exceeded: one AI summary per 24 hours",
-        rateLimitReset: resetAt.toISOString(),
+        rateLimitReset: cooldown.rateLimitReset,
       },
       {
         status: 429,

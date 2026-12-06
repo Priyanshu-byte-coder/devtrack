@@ -41,6 +41,7 @@ const mocks = vi.hoisted(() => ({
   getServerSession: vi.fn(),
   resolveAppUser: vi.fn(),
   supabaseSelect: vi.fn(),
+  supabaseUpdate: vi.fn(),
   supabaseUpdateEq: vi.fn(),
   supabaseUpdateEqAgain: vi.fn(),
   supabaseUpdateOr: vi.fn(),
@@ -49,7 +50,9 @@ const mocks = vi.hoisted(() => ({
   generateWeeklySummary: vi.fn(),
 }));
 
-vi.mock("@/lib/server-session", () => ({ getServerSession: mocks.getServerSession }));
+vi.mock("@/lib/server-session", () => ({
+  getServerSession: mocks.getServerSession,
+}));
 vi.mock("@/lib/auth", () => ({ authOptions: {} }));
 vi.mock("@/lib/resolve-user", () => ({
   resolveAppUser: mocks.resolveAppUser,
@@ -58,7 +61,7 @@ vi.mock("@/lib/supabase", () => ({
   supabaseAdmin: {
     from: vi.fn(() => ({
       select: mocks.supabaseSelect,
-      update: vi.fn(() => ({ eq: mocks.supabaseUpdateEq })),
+      update: mocks.supabaseUpdate,
     })),
   },
 }));
@@ -71,6 +74,24 @@ function makeClaimUnavailable() {
     data: null,
     error: null,
   });
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+const GET_TIME = "2026-01-01T00:00:00.000Z";
+
+function stubAvailability(result: { data: unknown; error: unknown }) {
+  const eq = vi.fn().mockReturnValue({
+    maybeSingle: vi.fn().mockResolvedValue(result),
+  });
+  mocks.supabaseSelect.mockReturnValue({ eq });
+  return eq;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -94,6 +115,7 @@ describe("POST /api/ai/weekly-summary", () => {
         }),
       }),
     });
+    mocks.supabaseUpdate.mockReturnValue({ eq: mocks.supabaseUpdateEq });
     mocks.supabaseUpdateEq.mockImplementation(() => ({
       or: mocks.supabaseUpdateOr,
       eq: mocks.supabaseUpdateEqAgain,
@@ -115,6 +137,109 @@ describe("POST /api/ai/weekly-summary", () => {
   });
 
   // ── Authentication ──────────────────────────────────────────────────────────
+
+  describe("GET /api/ai/weekly-summary", () => {
+    it("requires authentication before reading quota", async () => {
+      mocks.getServerSession.mockResolvedValueOnce(null);
+      const { GET } = await import("@/app/api/ai/weekly-summary/route");
+      const response = await GET();
+      expect(response.status).toBe(401);
+      expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(mocks.supabaseSelect).not.toHaveBeenCalled();
+    });
+
+    it("fails closed when session lookup throws", async () => {
+      mocks.getServerSession.mockRejectedValueOnce(new Error("session error"));
+      const { GET } = await import("@/app/api/ai/weekly-summary/route");
+      const response = await GET();
+      expect(response.status).toBe(500);
+      expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(mocks.supabaseSelect).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [null, true, null],
+      ["2025-12-31T23:00:00.000Z", false, "2026-01-01T23:00:00.000Z"],
+      ["2025-12-31T00:00:00.000Z", true, null],
+    ])(
+      "reports the current window for %s without side effects",
+      async (timestamp, eligible, rateLimitReset) => {
+        vi.setSystemTime(new Date(GET_TIME));
+        const eq = stubAvailability({
+          data: { last_ai_summary_at: timestamp },
+          error: null,
+        });
+        try {
+          const { GET } = await import("@/app/api/ai/weekly-summary/route");
+          const response = await GET();
+          expect(response.status).toBe(200);
+          expect(await response.json()).toEqual({ eligible, rateLimitReset });
+          expect(response.headers.get("Cache-Control")).toBe(
+            "private, no-store"
+          );
+          expect(eq).toHaveBeenCalledExactlyOnceWith("github_id", "gh-123");
+          expect(mocks.supabaseUpdateEq).not.toHaveBeenCalled();
+          expect(mocks.resolveAppUser).not.toHaveBeenCalled();
+          expect(mocks.generateWeeklySummary).not.toHaveBeenCalled();
+        } finally {
+          vi.useRealTimers();
+        }
+      }
+    );
+
+    it.each([
+      [null, { message: "database failure" }, 500],
+      [null, null, 404],
+      [{ last_ai_summary_at: "invalid" }, null, 500],
+      [{}, null, 500],
+    ])(
+      "fails closed for unexpected state %j, error %j",
+      async (data, error, status) => {
+        stubAvailability({ data, error });
+        const { GET } = await import("@/app/api/ai/weekly-summary/route");
+        const response = await GET();
+        expect(response.status).toBe(status);
+        expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+        expect(await response.json()).not.toHaveProperty("eligible");
+        expect(mocks.supabaseUpdateEq).not.toHaveBeenCalled();
+        expect(mocks.generateWeeklySummary).not.toHaveBeenCalled();
+      }
+    );
+
+    it("isolates users and still requires atomic admission after an eligible observation", async () => {
+      vi.setSystemTime(new Date(GET_TIME));
+      try {
+        const { GET, POST } = await import("@/app/api/ai/weekly-summary/route");
+        const eq = vi.fn((_column, id) => ({
+          maybeSingle: async () => ({
+            data: { last_ai_summary_at: id === "gh-123" ? null : GET_TIME },
+            error: null,
+          }),
+          single: async () => ({
+            data: { last_ai_summary_at: GET_TIME },
+            error: null,
+          }),
+        }));
+        mocks.supabaseSelect.mockReturnValue({ eq });
+        expect(await (await GET()).json()).toMatchObject({ eligible: true });
+        mocks.getServerSession.mockResolvedValueOnce({
+          githubId: "gh-456",
+          githubLogin: "bob",
+        });
+        expect(await (await GET()).json()).toMatchObject({ eligible: false });
+        expect(eq).toHaveBeenNthCalledWith(1, "github_id", "gh-123");
+        expect(eq).toHaveBeenNthCalledWith(2, "github_id", "gh-456");
+
+        // Another POST claims the window after the first observation.
+        makeClaimUnavailable();
+        expect((await POST(makePostRequest(VALID_METRICS))).status).toBe(429);
+        expect(mocks.supabaseUpdateMaybeSingle).toHaveBeenCalledTimes(1);
+        expect(mocks.generateWeeklySummary).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
 
   it("returns 401 when no session exists", async () => {
     mocks.getServerSession.mockResolvedValue(null);
@@ -323,18 +448,14 @@ describe("POST /api/ai/weekly-summary", () => {
 
   it("returns 400 when streak is a float", async () => {
     const { POST } = await import("@/app/api/ai/weekly-summary/route");
-    const res = await POST(
-      makePostRequest({ ...VALID_METRICS, streak: 7.5 })
-    );
+    const res = await POST(makePostRequest({ ...VALID_METRICS, streak: 7.5 }));
 
     expect(res.status).toBe(400);
   });
 
   it("returns 400 when topRepo is a number instead of string or null", async () => {
     const { POST } = await import("@/app/api/ai/weekly-summary/route");
-    const res = await POST(
-      makePostRequest({ ...VALID_METRICS, topRepo: 42 })
-    );
+    const res = await POST(makePostRequest({ ...VALID_METRICS, topRepo: 42 }));
 
     expect(res.status).toBe(400);
   });
@@ -473,7 +594,9 @@ describe("POST /api/ai/weekly-summary", () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-super-secret");
     makeClaimUnavailable();
 
-    const tenHoursAgo = new Date(Date.now() - 10 * 60 * 60 * 1000).toISOString();
+    const tenHoursAgo = new Date(
+      Date.now() - 10 * 60 * 60 * 1000
+    ).toISOString();
     mocks.supabaseSelect.mockReturnValue({
       eq: vi.fn().mockReturnValue({
         single: vi.fn().mockResolvedValue({
@@ -502,11 +625,15 @@ describe("POST /api/ai/weekly-summary", () => {
           data: { last_ai_summary_at: "2026-01-01T00:00:00.000Z" },
           error: null,
         }),
+        maybeSingle: vi.fn().mockResolvedValue({
+          data: { last_ai_summary_at: "2026-01-01T00:00:00.000Z" },
+          error: null,
+        }),
       }),
     });
 
     try {
-      const { POST } = await import("@/app/api/ai/weekly-summary/route");
+      const { GET, POST } = await import("@/app/api/ai/weekly-summary/route");
       const responses = await Promise.all([
         POST(makePostRequest(VALID_METRICS)),
         POST(makePostRequest(VALID_METRICS)),
@@ -515,7 +642,156 @@ describe("POST /api/ai/weekly-summary", () => {
       expect(responses.map((response) => response.status).sort()).toEqual([
         200, 429,
       ]);
+      expect(await (await GET()).json()).toEqual({
+        eligible: false,
+        rateLimitReset: "2026-01-02T00:00:00.000Z",
+      });
+      expect(mocks.supabaseUpdateEqAgain).not.toHaveBeenCalled();
       expect(mocks.generateWeeklySummary).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps a denied claim with a failed quota lookup an error", async () => {
+    makeClaimUnavailable();
+    mocks.supabaseSelect.mockReturnValue({
+      eq: vi.fn().mockReturnValue({
+        single: vi
+          .fn()
+          .mockResolvedValue({ data: null, error: { message: "failed" } }),
+      }),
+    });
+    const { POST } = await import("@/app/api/ai/weekly-summary/route");
+    const response = await POST(makePostRequest(VALID_METRICS));
+    expect(response.status).toBe(500);
+    expect(mocks.generateWeeklySummary).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "denial before release",
+    "release before read",
+    "replacement before read",
+    "late release after replacement",
+  ])("handles a concurrent failed generation: %s", async (scenario) => {
+    const now = "2026-01-01T00:00:00.000Z";
+    vi.setSystemTime(new Date(now));
+    const provider = deferred<null>();
+    const providerStarted = deferred<void>();
+    const reading = deferred<void>();
+    const letReadFinish = deferred<void>();
+    let timestamp: string | null = null;
+    mocks.supabaseUpdate.mockImplementation(
+      ({
+        last_ai_summary_at: next,
+      }: {
+        last_ai_summary_at: string | null;
+      }) => ({
+        eq: (column: string, userId: string) => {
+          expect([column, userId]).toEqual(["id", "user-uuid-abc"]);
+          return {
+            or: (predicate: string) => {
+              const prefix =
+                "last_ai_summary_at.is.null,last_ai_summary_at.lte.";
+              expect(predicate.startsWith(prefix)).toBe(true);
+              const cutoff = Date.parse(predicate.slice(prefix.length));
+              expect(cutoff).toBe(Date.now() - 86_400_000);
+              return {
+                select: () => ({
+                  maybeSingle: async () => {
+                    if (timestamp !== null && Date.parse(timestamp) > cutoff) {
+                      return { data: null, error: null };
+                    }
+                    timestamp = next;
+                    return { data: { id: userId }, error: null };
+                  },
+                }),
+              };
+            },
+            eq: async (releaseColumn: string, claimedAt: string) => {
+              expect(releaseColumn).toBe("last_ai_summary_at");
+              if (timestamp === claimedAt) timestamp = next;
+              return { error: null };
+            },
+          };
+        },
+      })
+    );
+    mocks.supabaseSelect.mockReturnValue({
+      eq: vi.fn().mockReturnValue({
+        single: async () => {
+          reading.resolve();
+          if (scenario !== "denial before release") await letReadFinish.promise;
+          return { data: { last_ai_summary_at: timestamp }, error: null };
+        },
+        maybeSingle: async () => ({
+          data: { last_ai_summary_at: timestamp },
+          error: null,
+        }),
+      }),
+    });
+    mocks.generateWeeklySummary
+      .mockImplementationOnce(() => {
+        providerStarted.resolve();
+        return provider.promise;
+      })
+      .mockResolvedValue("Replacement summary");
+
+    try {
+      const { GET, POST } = await import("@/app/api/ai/weekly-summary/route");
+      const first = POST(makePostRequest(VALID_METRICS));
+      await providerStarted.promise;
+
+      if (scenario === "late release after replacement") {
+        // At the exact cutoff a new claim can replace the old timestamp.
+        vi.setSystemTime(new Date("2026-01-02T00:00:00.000Z"));
+        const replacement = await POST(makePostRequest(VALID_METRICS));
+        expect(replacement.status).toBe(200);
+        provider.resolve(null);
+        expect((await first).status).toBe(503);
+        expect(timestamp).toBe("2026-01-02T00:00:00.000Z");
+        expect(mocks.generateWeeklySummary).toHaveBeenCalledTimes(2);
+        return;
+      }
+
+      const second = POST(makePostRequest(VALID_METRICS));
+      await reading.promise;
+
+      if (scenario === "denial before release") {
+        const denied = await second;
+        expect(denied.status).toBe(429);
+        expect(denied.headers.get("Retry-After")).toBe("86400");
+        expect(await (await GET()).json()).toMatchObject({ eligible: false });
+      }
+      provider.resolve(null);
+      expect((await first).status).toBe(503);
+      expect(timestamp).toBeNull();
+      expect(await (await GET()).json()).toEqual({
+        eligible: true,
+        rateLimitReset: null,
+      });
+      expect(mocks.generateWeeklySummary).toHaveBeenCalledTimes(1);
+
+      if (scenario === "replacement before read") {
+        vi.setSystemTime(new Date("2026-01-01T00:00:01.000Z"));
+        const replacement = await POST(makePostRequest(VALID_METRICS));
+        expect(replacement.status).toBe(200);
+        letReadFinish.resolve();
+        const denied = await second;
+        expect(denied.status).toBe(429);
+        expect(await denied.json()).toMatchObject({
+          rateLimitReset: "2026-01-02T00:00:01.000Z",
+        });
+        expect(timestamp).toBe("2026-01-01T00:00:01.000Z");
+        expect(mocks.generateWeeklySummary).toHaveBeenCalledTimes(2);
+      } else if (scenario === "release before read") {
+        letReadFinish.resolve();
+        const recovered = await second;
+        expect(recovered.status).toBe(409);
+        expect(await recovered.json()).toMatchObject({
+          code: "WEEKLY_SUMMARY_CLAIM_CHANGED",
+        });
+      }
     } finally {
       vi.useRealTimers();
     }

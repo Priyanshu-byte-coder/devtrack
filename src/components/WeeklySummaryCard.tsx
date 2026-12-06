@@ -1,7 +1,13 @@
 "use client";
 
 import { ChevronDown, Download, Sparkles } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { useAccount } from "@/components/AccountContext";
@@ -13,6 +19,15 @@ import {
   storeAiSummary,
 } from "@/lib/weekly-ai-summary-storage";
 import { SkeletonBlock } from "./WidgetSkeleton";
+
+const useBrowserLayoutEffect =
+  typeof window === "undefined" ? useEffect : useLayoutEffect;
+const AVAILABILITY_TIMEOUT_MS = 10_000;
+
+interface AvailabilityRequest {
+  controller: AbortController;
+  deadline: ReturnType<typeof setTimeout>;
+}
 
 interface WeeklySummaryData {
   commits: {
@@ -63,8 +78,33 @@ export default function WeeklySummaryCard() {
     rateLimitReset: null,
   });
   const { copy, isCopied } = useCopyToClipboard();
-  const { data: session } = useSession();
+  const { data: session, status: sessionStatus } = useSession();
   const githubLogin = session?.githubLogin ?? null;
+  const githubId = session?.githubId ?? null;
+  const availabilityRequest = useRef<AvailabilityRequest | null>(null);
+  const [availabilityCheck, setAvailabilityCheck] = useState<
+    "idle" | "pending" | "failed"
+  >("idle");
+
+  const cancelAvailabilityCheck = useCallback(() => {
+    const request = availabilityRequest.current;
+    if (!request) return;
+    availabilityRequest.current = null;
+    clearTimeout(request.deadline);
+    request.controller.abort();
+  }, []);
+
+  // Invalidate at commit, before a response can update the new context.
+  useBrowserLayoutEffect(() => {
+    setAvailabilityCheck("idle");
+    return cancelAvailabilityCheck;
+  }, [
+    githubId,
+    githubLogin,
+    sessionStatus,
+    selectedAccount,
+    cancelAvailabilityCheck,
+  ]);
 
   // The API allows one summary per 24 hours and does not return it again, so
   // bring back the one generated earlier instead of only showing the notice
@@ -190,6 +230,8 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
   const handleGenerateSummary = useCallback(() => {
     if (!summary || ai.loading) return;
 
+    cancelAvailabilityCheck();
+    setAvailabilityCheck("idle");
     setAi((prev) => ({ ...prev, loading: true, error: null }));
 
     fetch("/api/ai/weekly-summary", {
@@ -205,6 +247,14 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
     })
       .then(async (r) => {
         const body = await r.json();
+        if (r.status === 409 && body.code === "WEEKLY_SUMMARY_CLAIM_CHANGED") {
+          setAi((prev) => ({
+            ...prev,
+            loading: false,
+            error: t("claimChanged"),
+          }));
+          return;
+        }
         if (r.status === 429) {
           const resetDate = body.rateLimitReset
             ? new Date(body.rateLimitReset)
@@ -246,7 +296,55 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
           error: "Could not reach the summary service. Please try again.",
         }));
       });
-  }, [summary, ai.loading, githubLogin]);
+  }, [summary, ai.loading, githubLogin, cancelAvailabilityCheck, t]);
+
+  const handleCheckAvailability = async () => {
+    if (availabilityRequest.current || ai.loading) return;
+
+    const request: AvailabilityRequest = {
+      controller: new AbortController(),
+      deadline: setTimeout(() => {
+        if (availabilityRequest.current !== request) return;
+        // Recover even when the transport never settles after abort.
+        cancelAvailabilityCheck();
+        setAvailabilityCheck("failed");
+      }, AVAILABILITY_TIMEOUT_MS),
+    };
+    availabilityRequest.current = request;
+    setAvailabilityCheck("pending");
+    try {
+      const response = await fetch("/api/ai/weekly-summary", {
+        cache: "no-store",
+        signal: request.controller.signal,
+      });
+      if (availabilityRequest.current !== request) return;
+      if (!response.ok) throw new Error("Availability check failed");
+      const body = await response.json();
+      if (availabilityRequest.current !== request) return;
+
+      if (body?.eligible === true && body.rateLimitReset === null) {
+        setAi((prev) => ({ ...prev, rateLimitReset: null }));
+      } else if (
+        body?.eligible === false &&
+        typeof body.rateLimitReset === "string" &&
+        Date.parse(body.rateLimitReset) > Date.now()
+      ) {
+        const reset = new Date(body.rateLimitReset);
+        setAi((prev) => ({ ...prev, rateLimitReset: reset }));
+      } else {
+        throw new Error("Invalid availability response");
+      }
+      setAvailabilityCheck("idle");
+    } catch {
+      if (availabilityRequest.current === request)
+        setAvailabilityCheck("failed");
+    } finally {
+      if (availabilityRequest.current === request) {
+        clearTimeout(request.deadline);
+        availabilityRequest.current = null;
+      }
+    }
+  };
 
   const handleCopy = useCallback(async () => {
     if (!ai.text) return;
@@ -277,7 +375,7 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
         <div className="flex items-center gap-2">
           {summary &&
             !loading &&
-            !ai.text &&
+            (!ai.text || ai.rateLimitReset === null) &&
             !ai.loading &&
             !rateLimitMessage && (
               <button
@@ -385,7 +483,19 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
 
             {rateLimitMessage && !ai.loading && (
               <div className="border border-[var(--border)] bg-[var(--control)] p-4 text-sm text-[var(--muted-foreground)]">
-                {rateLimitMessage}
+                <div>{rateLimitMessage}</div>
+                <button
+                  type="button"
+                  onClick={handleCheckAvailability}
+                  disabled={availabilityCheck === "pending"}
+                  className="mt-2 rounded px-1.5 py-0.5 text-xs font-medium underline underline-offset-2 hover:text-[var(--card-foreground)] disabled:opacity-50"
+                >
+                  {t("checkAvailability")}
+                </button>
+                <div role="status" aria-live="polite">
+                  {availabilityCheck === "pending" && t("checkingAvailability")}
+                  {availabilityCheck === "failed" && t("availabilityError")}
+                </div>
               </div>
             )}
 

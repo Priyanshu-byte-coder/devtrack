@@ -1,6 +1,7 @@
 import React from "react";
 import "@testing-library/jest-dom/vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -11,14 +12,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../../messages/en.json";
 import WeeklySummaryCard from "@/components/WeeklySummaryCard";
+import { AccountContext } from "@/components/AccountContext";
 import { signIn, signOut } from "next-auth/react";
 
 function renderWithIntl(ui: React.ReactElement) {
-  return render(
-    <NextIntlClientProvider locale="en" messages={en}>
-      {ui}
-    </NextIntlClientProvider>
-  );
+  return render(ui, {
+    wrapper: ({ children }) => (
+      <NextIntlClientProvider locale="en" messages={en}>
+        {children}
+      </NextIntlClientProvider>
+    ),
+  });
 }
 
 const sessionMock = vi.hoisted(() => ({ githubLogin: "alice" }));
@@ -44,6 +48,14 @@ function reply(status: number, body: unknown) {
       headers: { "content-type": "application/json" },
     })
   );
+}
+
+function deferredResponse() {
+  let resolve!: (response: Response) => void;
+  const promise = new Promise<Response>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
 }
 
 const mockSummaryData = {
@@ -120,6 +132,7 @@ describe("WeeklySummaryCard", () => {
 
   afterEach(() => {
     cleanup();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -310,6 +323,372 @@ describe("WeeklySummaryCard", () => {
     expect(await screen.findByText("AI model unavailable")).toBeInTheDocument();
   });
 
+  it("offers recovery after the server releases a concurrent claim", async () => {
+    const reset = new Date(Date.now() + 86_400_000).toISOString();
+    fetchMock
+      .mockImplementationOnce(() => reply(200, mockSummaryData))
+      .mockImplementationOnce(() => reply(429, { rateLimitReset: reset }))
+      .mockImplementationOnce(() =>
+        reply(200, { eligible: true, rateLimitReset: null })
+      )
+      .mockImplementationOnce(() =>
+        reply(200, { summary: AI_SUMMARY_TEXT, rateLimitReset: reset })
+      );
+
+    renderWithIntl(<WeeklySummaryCard />);
+    const generate = await screen.findByRole("button", {
+      name: "Generate AI summary",
+    });
+    fireEvent.click(generate);
+    const check = await screen.findByRole("button", {
+      name: "Check availability",
+    });
+    expect(generate).not.toBeInTheDocument();
+    fireEvent.click(check);
+    const retry = await screen.findByRole("button", {
+      name: "Generate AI summary",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock).toHaveBeenNthCalledWith(3, "/api/ai/weekly-summary", {
+      cache: "no-store",
+      signal: expect.any(AbortSignal),
+    });
+    fireEvent.click(retry);
+    expect(await screen.findByText(AI_SUMMARY_TEXT)).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it("restores the availability action when a check never settles", async () => {
+    const reset = new Date(Date.now() + 86_400_000).toISOString();
+    const stalled = deferredResponse();
+    const retry = deferredResponse();
+    fetchMock
+      .mockImplementationOnce(() => reply(200, mockSummaryData))
+      .mockImplementationOnce(() => reply(429, { rateLimitReset: reset }))
+      .mockReturnValueOnce(stalled.promise)
+      .mockReturnValueOnce(retry.promise);
+
+    renderWithIntl(<WeeklySummaryCard />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Generate AI summary" })
+    );
+    const check = await screen.findByRole("button", {
+      name: "Check availability",
+    });
+    vi.useFakeTimers();
+    fireEvent.click(check);
+    expect(check).toBeDisabled();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+
+    expect(check).toBeEnabled();
+    expect(
+      screen.getByText("Could not check availability. Please try again.")
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Generate AI summary" })
+    ).not.toBeInTheDocument();
+    expect(fetchMock.mock.calls[2][1].signal.aborted).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    fireEvent.click(check);
+    expect(check).toBeDisabled();
+    await act(async () => {
+      stalled.resolve(
+        await reply(200, { eligible: true, rateLimitReset: null })
+      );
+    });
+    expect(check).toBeDisabled();
+    expect(screen.getByText("Checking availability…")).toBeInTheDocument();
+    expect(vi.getTimerCount()).toBe(1);
+
+    await act(async () => {
+      retry.resolve(await reply(200, { eligible: true, rateLimitReset: null }));
+    });
+    expect(
+      screen.getByRole("button", { name: "Generate AI summary" })
+    ).toBeEnabled();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it("bounds a stalled response body in Strict Mode and preserves the saved summary", async () => {
+    const reset = new Date(Date.now() + 86_400_000).toISOString();
+    const stored = JSON.stringify({
+      text: AI_SUMMARY_TEXT,
+      rateLimitReset: reset,
+    });
+    window.localStorage.setItem(storedSummaryKey("alice"), stored);
+    const body = deferredResponse();
+    const response = await reply(200, {});
+    const readBody = vi
+      .spyOn(response, "json")
+      .mockReturnValue(body.promise.then((result) => result.json()));
+
+    renderWithIntl(
+      <React.StrictMode>
+        <WeeklySummaryCard />
+      </React.StrictMode>
+    );
+    const check = await screen.findByRole("button", {
+      name: "Check availability",
+    });
+    fetchMock.mockResolvedValueOnce(response);
+    vi.useFakeTimers();
+    await act(async () => {
+      fireEvent.click(check);
+    });
+    expect(readBody).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(vi.getTimerCount()).toBe(0);
+    expect(check).toBeEnabled();
+    expect(
+      screen.getByText("Could not check availability. Please try again.")
+    ).toBeInTheDocument();
+    expect(screen.getByText(AI_SUMMARY_TEXT)).toBeInTheDocument();
+    expect(window.localStorage.getItem(storedSummaryKey("alice"))).toBe(stored);
+
+    // Record a newer blocked result, then let the old body deliver eligibility.
+    fetchMock.mockImplementationOnce(() =>
+      reply(200, { eligible: false, rateLimitReset: reset })
+    );
+    await act(async () => {
+      fireEvent.click(check);
+    });
+    await act(async () => {
+      body.resolve(await reply(200, { eligible: true, rateLimitReset: null }));
+    });
+    expect(check).toBeEnabled();
+    expect(
+      screen.queryByRole("button", { name: "Generate AI summary" })
+    ).not.toBeInTheDocument();
+    expect(screen.getByText(AI_SUMMARY_TEXT)).toBeInTheDocument();
+  });
+
+  it("keeps the successful summary and cooldown when the server is still blocked", async () => {
+    vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
+    const reset = "2026-01-02T00:00:00.000Z";
+    window.localStorage.setItem(
+      storedSummaryKey("alice"),
+      JSON.stringify({ text: AI_SUMMARY_TEXT, rateLimitReset: reset })
+    );
+    const stored = window.localStorage.getItem(storedSummaryKey("alice"));
+    const checkResponse = deferredResponse();
+    fetchMock
+      .mockImplementationOnce(() => reply(200, mockSummaryData))
+      .mockReturnValueOnce(checkResponse.promise);
+
+    renderWithIntl(<WeeklySummaryCard />);
+    const check = await screen.findByRole("button", {
+      name: "Check availability",
+    });
+    vi.useFakeTimers();
+    fireEvent.click(check);
+    fireEvent.click(check);
+    expect(check).toBeDisabled();
+    expect(screen.getByText("Checking availability…")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      checkResponse.resolve(
+        await reply(200, { eligible: false, rateLimitReset: reset })
+      );
+    });
+    expect(check).toBeEnabled();
+    expect(vi.getTimerCount()).toBe(0);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(
+      screen.queryByText("Could not check availability. Please try again.")
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Generate AI summary" })
+    ).not.toBeInTheDocument();
+    expect(screen.getByText(AI_SUMMARY_TEXT)).toBeInTheDocument();
+    expect(window.localStorage.getItem(storedSummaryKey("alice"))).toBe(stored);
+  });
+
+  it.each(["network", "unauthorized", "database", "invalid"])(
+    "preserves the cooldown after a %s availability failure",
+    async (failure) => {
+      const reset = new Date(Date.now() + 86_400_000).toISOString();
+      fetchMock
+        .mockImplementationOnce(() => reply(200, mockSummaryData))
+        .mockImplementationOnce(() => reply(429, { rateLimitReset: reset }))
+        .mockImplementationOnce(() => {
+          if (failure === "network")
+            return Promise.reject(new Error("offline"));
+          if (failure === "invalid") return reply(200, { eligible: true });
+          return reply(failure === "unauthorized" ? 401 : 500, {
+            eligible: true,
+            rateLimitReset: null,
+          });
+        });
+
+      renderWithIntl(<WeeklySummaryCard />);
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Generate AI summary" })
+      );
+      const check = await screen.findByRole("button", {
+        name: "Check availability",
+      });
+      vi.useFakeTimers();
+      await act(async () => {
+        fireEvent.click(check);
+      });
+      expect(
+        screen.getByText("Could not check availability. Please try again.")
+      ).toBeInTheDocument();
+      expect(vi.getTimerCount()).toBe(0);
+      expect(
+        screen.getByRole("button", { name: "Check availability" })
+      ).toBeEnabled();
+      expect(
+        screen.queryByRole("button", { name: "Generate AI summary" })
+      ).not.toBeInTheDocument();
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    }
+  );
+
+  it("ignores an older availability response after a newer generation creates a cooldown", async () => {
+    vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
+    const checkResponse = deferredResponse();
+    fetchMock
+      .mockImplementationOnce(() => reply(200, mockSummaryData))
+      .mockImplementationOnce(() =>
+        reply(429, { rateLimitReset: "2026-01-01T00:01:00.000Z" })
+      )
+      .mockReturnValueOnce(checkResponse.promise)
+      .mockImplementationOnce(() =>
+        reply(200, {
+          summary: AI_SUMMARY_TEXT,
+          rateLimitReset: "2026-01-02T00:01:00.000Z",
+        })
+      );
+
+    const view = renderWithIntl(<WeeklySummaryCard />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Generate AI summary" })
+    );
+    const check = await screen.findByRole("button", {
+      name: "Check availability",
+    });
+    vi.useFakeTimers();
+    const scheduleDeadline = vi.spyOn(globalThis, "setTimeout");
+    const clearDeadline = vi.spyOn(globalThis, "clearTimeout");
+    fireEvent.click(check);
+    const deadlineIndex = scheduleDeadline.mock.calls.findIndex(
+      ([, delay]) => delay === 10_000
+    );
+    expect(deadlineIndex).toBeGreaterThanOrEqual(0);
+    const deadline = scheduleDeadline.mock.results[deadlineIndex].value;
+    vi.setSystemTime(new Date("2026-01-01T00:01:00.000Z"));
+    view.rerender(<WeeklySummaryCard />);
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Generate AI summary" })
+      );
+    });
+    expect(clearDeadline).toHaveBeenCalledWith(deadline);
+    expect(fetchMock.mock.calls[2][1].signal.aborted).toBe(true);
+    scheduleDeadline.mockRestore();
+    clearDeadline.mockRestore();
+    expect(screen.getByText(AI_SUMMARY_TEXT)).toBeInTheDocument();
+    await act(async () => {
+      checkResponse.resolve(
+        await reply(200, { eligible: true, rateLimitReset: null })
+      );
+    });
+    expect(
+      screen.getByRole("button", { name: "Check availability" })
+    ).toBeEnabled();
+    expect(
+      screen.queryByRole("button", { name: "Generate AI summary" })
+    ).not.toBeInTheDocument();
+  });
+
+  it.each(["session", "linked account", "unmount"])(
+    "invalidates checks on %s changes",
+    async (reason) => {
+      const reset = new Date(Date.now() + 86_400_000).toISOString();
+      const checkResponse = deferredResponse();
+      fetchMock
+        .mockImplementationOnce(() => reply(200, mockSummaryData))
+        .mockImplementationOnce(() => reply(429, { rateLimitReset: reset }))
+        .mockReturnValueOnce(checkResponse.promise);
+      const card = (account: string | null) => (
+        <AccountContext.Provider
+          value={{ selectedAccount: account, setSelectedAccount: vi.fn() }}
+        >
+          <WeeklySummaryCard />
+        </AccountContext.Provider>
+      );
+      const view = renderWithIntl(card(null));
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Generate AI summary" })
+      );
+      const check = await screen.findByRole("button", {
+        name: "Check availability",
+      });
+      vi.useFakeTimers();
+      fireEvent.click(check);
+      expect(vi.getTimerCount()).toBe(1);
+      const signal = fetchMock.mock.calls[2][1].signal as AbortSignal;
+
+      if (reason === "session") {
+        sessionMock.githubLogin = "bob";
+        view.rerender(card(null));
+      } else if (reason === "linked account") {
+        view.rerender(card("linked"));
+        view.rerender(card(null));
+      } else {
+        view.unmount();
+      }
+      expect(signal.aborted).toBe(true);
+      expect(vi.getTimerCount()).toBe(0);
+      await act(async () => {
+        checkResponse.resolve(
+          await reply(200, { eligible: true, rateLimitReset: null })
+        );
+      });
+      if (reason !== "unmount") {
+        expect(
+          screen.getByRole("button", { name: "Check availability" })
+        ).toBeEnabled();
+        expect(
+          screen.queryByRole("button", { name: "Generate AI summary" })
+        ).not.toBeInTheDocument();
+      }
+    }
+  );
+
+  it("offers an explicit retry when a denied claim has already released", async () => {
+    fetchMock
+      .mockImplementationOnce(() => reply(200, mockSummaryData))
+      .mockImplementationOnce(() =>
+        reply(409, { code: "WEEKLY_SUMMARY_CLAIM_CHANGED" })
+      );
+    renderWithIntl(<WeeklySummaryCard />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Generate AI summary" })
+    );
+    expect(
+      await screen.findByText(
+        "Availability changed while requesting a summary. Please try again."
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Generate AI summary" })
+    ).toBeEnabled();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("handles HTTP 429 rate limit response with reset timer message", async () => {
     const futureReset = new Date(Date.now() + 3_600_000 * 2).toISOString();
     fetchMock.mockImplementation(
@@ -335,7 +714,7 @@ describe("WeeklySummaryCard", () => {
 
     expect(
       await screen.findByText(
-        /Summary already generated today\. Next available in/i
+        /AI summary generation is unavailable\. Try again in/i
       )
     ).toBeInTheDocument();
   });

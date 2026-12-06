@@ -168,6 +168,52 @@ paths:
           description: AI provider is not configured (GEMINI_API_KEY missing)
       operationId: post_api_ai_roast
   /api/ai/weekly-summary:
+    get:
+      tags:
+        - AI
+      summary: Check weekly AI summary availability
+      description: Checks the signed-in user's shared 24-hour generation window. This read-only observation does not reserve quota or guarantee that a later POST will be admitted. Responses are private and must not be cached.
+      security:
+        - cookieAuth: []
+      operationId: get_api_ai_weekly_summary
+      responses:
+        '200':
+          description: Current generation eligibility. A blocked window may reflect an in-progress claim or a completed generation.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: private, no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [eligible, rateLimitReset]
+                properties:
+                  eligible:
+                    type: boolean
+                  rateLimitReset:
+                    type: [string, 'null']
+                    format: date-time
+                    description: Null when eligible, otherwise the end of the current window.
+        '401':
+          description: No authenticated GitHub session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: The authenticated user has no application user record.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: The application could not reliably read the quota state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
     post:
       tags:
         - AI
@@ -189,6 +235,39 @@ paths:
                 type: object
         '401':
           description: Unauthorized
+        '409':
+          description: Admission was denied, then the window became available. The user may explicitly retry. No generation or reservation was made by this request.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error, code]
+                properties:
+                  error:
+                    type: string
+                  code:
+                    type: string
+                    enum: [WEEKLY_SUMMARY_CLAIM_CHANGED]
+        '429':
+          description: The current generation window blocks this request.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds until the observed window resets.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error, rateLimitReset]
+                properties:
+                  error:
+                    type: string
+                  rateLimitReset:
+                    type: string
+                    format: date-time
+        '500':
+          description: Quota state could not be read or updated reliably.
       operationId: post_api_ai_weekly_summary
   /api/auth/{nextauth}:
     get:
