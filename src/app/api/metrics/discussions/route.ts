@@ -4,6 +4,10 @@ import { getServerSession } from "@/lib/server-session";
 import { NextRequest } from "next/server";
 import { authOptions } from "@/lib/auth";
 import {
+  invalidAccountParamResponse,
+  parseAccountParam,
+} from "@/lib/account-param";
+import {
   getAccountToken,
   getAllAccounts,
   mergeMetrics,
@@ -130,11 +134,14 @@ export async function GET(req: NextRequest) {
     return githubAuthErrorResponse();
   }
 
-  const accountId = req.nextUrl.searchParams.get("accountId");
+  const parsed = parseAccountParam(req.nextUrl.searchParams.get("accountId"));
+  if (!parsed) {
+    return invalidAccountParamResponse();
+  }
   const bypass = isMetricsCacheBypassed(req);
   const days = 30;
 
-  if (!accountId) {
+  if (!parsed.isCombined && !parsed.accountId) {
     try {
       const result = await fetchDiscussionsMetrics(session.accessToken, days, {
         bypass,
@@ -149,19 +156,13 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  let targetAccountId = accountId;
-  if (accountId.startsWith("org:")) {
-    const parts = accountId.split(":");
-    targetAccountId = parts[1];
-  }
-
   if (!session.githubId || !session.githubLogin) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const userRow = await resolveAppUser(session.githubId, session.githubLogin);
 
-  if (targetAccountId === "combined") {
+  if (parsed.isCombined) {
     if (!userRow) {
       return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -192,6 +193,7 @@ export async function GET(req: NextRequest) {
     return Response.json(formatDiscussionsMetrics(merged));
   }
 
+  const targetAccountId = parsed.accountId!;
   let token: string | null = null;
   if (!userRow) {
     token = session.accessToken;
@@ -209,7 +211,10 @@ export async function GET(req: NextRequest) {
   try {
     const result = await fetchDiscussionsMetrics(token, days, {
       bypass,
-      userId: targetAccountId === session.githubId ? session.githubId : targetAccountId,
+      userId:
+        targetAccountId === session.githubId
+          ? session.githubId
+          : targetAccountId,
     });
     return Response.json(formatDiscussionsMetrics(result));
   } catch (e) {

@@ -373,6 +373,34 @@ describe("POST /api/ai/weekly-summary", () => {
     expect(body.rateLimitReset).toBeTruthy();
   });
 
+  it("generates the summary in the language the user picked for the UI", async () => {
+    const { POST } = await import("@/app/api/ai/weekly-summary/route");
+    const req = new Request("http://localhost/api/ai/weekly-summary", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        cookie: "devtrack-locale=es",
+      },
+      body: JSON.stringify(VALID_METRICS),
+    });
+
+    const res = await POST(req);
+
+    expect(res.status).toBe(200);
+    expect(mocks.generateWeeklySummary).toHaveBeenCalledWith(VALID_METRICS, {
+      locale: "es",
+    });
+  });
+
+  it("generates the summary in English when no language is set", async () => {
+    const { POST } = await import("@/app/api/ai/weekly-summary/route");
+    await POST(makePostRequest(VALID_METRICS));
+
+    expect(mocks.generateWeeklySummary).toHaveBeenCalledWith(VALID_METRICS, {
+      locale: "en",
+    });
+  });
+
   it("rateLimitReset is approximately 24 hours in the future", async () => {
     const { POST } = await import("@/app/api/ai/weekly-summary/route");
     const before = Date.now();
