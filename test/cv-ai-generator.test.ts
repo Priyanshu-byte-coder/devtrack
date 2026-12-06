@@ -162,7 +162,7 @@ describe("generateResumeContent", () => {
       JSON.stringify([
         {
           text: "  Built a typed API  ",
-          repository: 12,
+          repository: "demo",
           confidence: {},
           technologies: [null, {}, "TypeScript"],
         },
@@ -318,5 +318,165 @@ describe("generateResumeContent", () => {
     expect(result.bulletPoints[0].text).toBe("Built a typed API");
     expect(result.projectDescriptions).toHaveLength(1);
     expect(result.skillSummary).toBe("Strong TypeScript skills.");
+  });
+
+  it("drops bullets referencing unknown repositories instead of crediting the top repo", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    queueModelReplies(
+      JSON.stringify([
+        {
+          text: "Built a dashboard",
+          repository: "repo-name",
+          confidence: 95,
+          technologies: ["TypeScript"],
+        },
+        {
+          text: "Refactored API",
+          repository: "owner/unknown-repo",
+          confidence: 90,
+          technologies: ["TypeScript"],
+        },
+      ]),
+      JSON.stringify([
+        {
+          name: "demo",
+          description: "A role-relevant project",
+          highlights: ["Shipped API improvements"],
+          technologies: ["TypeScript"],
+        },
+      ]),
+      "A full-stack engineer with experience building reliable TypeScript applications.",
+      JSON.stringify({
+        summary: "Experienced with typed web application development.",
+        skills: [{ category: "Languages", skills: ["TypeScript"] }],
+      })
+    );
+
+    const result = await generateResumeContent(classification, role);
+
+    expect(result.source).toBe("fallback");
+    expect(result.bulletPoints.every((b) => b.repository === "demo")).toBe(
+      true
+    );
+    expect(result.bulletPoints[0].text).not.toBe("Built a dashboard");
+  });
+
+  it("strips bullets, project highlights/descriptions, and summaries with fabricated numbers", async () => {
+    queueModelReplies(
+      JSON.stringify([
+        {
+          text: "Cut page load time by 40% for 10,000 users",
+          repository: "demo",
+          confidence: 95,
+          technologies: ["TypeScript"],
+        },
+        {
+          text: "Merged 4 pull requests and added 1,200 lines of code",
+          repository: "demo",
+          confidence: 95,
+          technologies: ["TypeScript"],
+        },
+        {
+          text: "Merged 3 pull requests in demo, adding 350 lines of TypeScript",
+          repository: "demo",
+          confidence: 92,
+          technologies: ["TypeScript"],
+        },
+      ]),
+      JSON.stringify([
+        {
+          name: "demo",
+          description:
+            "Served 10,000 daily active users with high reliability.",
+          highlights: [
+            "Reduced latency by 45%",
+            "Merged 3 pull requests adding 350 lines",
+            "Served thousands of users",
+          ],
+          technologies: ["TypeScript"],
+        },
+      ]),
+      "Full-stack engineer with 5+ years of experience building TypeScript applications.",
+      JSON.stringify({
+        summary: "Over 7 years of experience in TypeScript development.",
+        skills: [{ category: "Languages", skills: ["TypeScript"] }],
+      })
+    );
+
+    const result = await generateResumeContent(classification, role);
+
+    expect(result.source).toBe("fallback");
+    expect(result.bulletPoints).toEqual([
+      {
+        text: "Merged 3 pull requests in demo, adding 350 lines of TypeScript",
+        repository: "demo",
+        confidence: 92,
+        technologies: ["TypeScript"],
+      },
+    ]);
+    expect(result.projectDescriptions[0].description).toBe("A sample project");
+    expect(result.projectDescriptions[0].highlights).toEqual([
+      "Merged 3 pull requests adding 350 lines",
+    ]);
+    expect(result.professionalSummary).not.toContain("5+");
+    expect(result.professionalSummary).toContain("3 merged pull requests");
+    expect(result.skillSummary).not.toContain("7 years");
+  });
+
+  it("allows digits inside known repo names, tech names, and alphanumeric tokens like i18n", async () => {
+    const numberedClassification: ContributionClassification = {
+      ...classification,
+      techStack: {
+        ...classification.techStack,
+        languages: [
+          {
+            name: "Python 3",
+            confidence: "high",
+            source: "language",
+            occurrences: 1,
+          },
+        ],
+      },
+      repositoryAnalyses: [
+        {
+          ...classification.repositoryAnalyses[0],
+          name: "2048-game",
+          nameWithOwner: "owner/2048-game",
+          languages: ["Python 3"],
+        },
+      ],
+    };
+
+    queueModelReplies(
+      JSON.stringify([
+        {
+          text: "Built i18n support in owner/2048-game with Python 3 across 3 merged pull requests",
+          repository: "owner/2048-game",
+          confidence: 95,
+          technologies: ["Python 3"],
+        },
+      ]),
+      JSON.stringify([
+        {
+          name: "2048-game",
+          description: "Built 2048-game using Python 3 with i18n support.",
+          highlights: ["Merged 3 pull requests"],
+          technologies: ["Python 3"],
+        },
+      ]),
+      "Full-stack engineer experienced with Python 3, i18n, and 3 merged pull requests across 1 repository.",
+      JSON.stringify({
+        summary: "Proficient in Python 3 for web application development.",
+        skills: [{ category: "Languages", skills: ["Python 3"] }],
+      })
+    );
+
+    const result = await generateResumeContent(numberedClassification, role);
+
+    expect(result.source).toBe("ai");
+    expect(result.bulletPoints).toHaveLength(1);
+    expect(result.projectDescriptions[0].description).toBe(
+      "Built 2048-game using Python 3 with i18n support."
+    );
   });
 });

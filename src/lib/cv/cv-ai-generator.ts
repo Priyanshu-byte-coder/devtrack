@@ -148,6 +148,158 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+const NUMBER_WORDS = [
+  "two",
+  "three",
+  "four",
+  "five",
+  "six",
+  "seven",
+  "eight",
+  "nine",
+  "ten",
+  "eleven",
+  "twelve",
+] as const;
+
+const NUMBER_WORD_RE = new RegExp(`\\b(${NUMBER_WORDS.join("|")})\\b`, "gi");
+const VAGUE_SCALE_WORD_RE = /\b(hundreds?|thousands?|millions?|billions?)\b/i;
+const DIGIT_NUMBER_RE = /(?<![a-zA-Z\d])\d[\d,]*(?:\.\d+)?/g;
+
+function extractNumericValues(text: string): number[] {
+  const digits = (text.match(DIGIT_NUMBER_RE) ?? []).map((n) =>
+    Number(n.replace(/,/g, ""))
+  );
+  const words = (text.toLowerCase().match(NUMBER_WORD_RE) ?? [])
+    .map((w) => NUMBER_WORDS.indexOf(w as (typeof NUMBER_WORDS)[number]) + 2)
+    .filter((n) => n >= 2);
+  return [...digits, ...words];
+}
+
+/**
+ * Collects every number that legitimately appears in the user's GitHub
+ * contribution classification so AI-generated prose can be checked against it.
+ */
+function buildSupportedNumbers(
+  classification: ContributionClassification,
+  options: { includeSkillMetadata?: boolean } = {}
+): Set<number> {
+  const s = new Set<number>();
+  const add = (n: number) => {
+    if (Number.isFinite(n)) s.add(n);
+  };
+
+  const { contributionScores, repositoryAnalyses, techStack, domains } =
+    classification;
+  add(contributionScores.totalPRsMerged);
+  add(contributionScores.totalCommits);
+  add(contributionScores.totalAdditions);
+  add(contributionScores.totalDeletions);
+  add(contributionScores.totalAdditions + contributionScores.totalDeletions);
+  add(contributionScores.totalReposContributed);
+  add(contributionScores.totalIssues);
+  add(contributionScores.totalReviews);
+  add(contributionScores.avgPRSize);
+
+  for (const repo of repositoryAnalyses) {
+    add(repo.prsMerged);
+    add(repo.totalAdditions);
+    add(repo.totalDeletions);
+    add(repo.totalAdditions + repo.totalDeletions);
+    if (repo.description) {
+      extractNumericValues(repo.description).forEach(add);
+    }
+    if (repo.topics.length > 0) {
+      extractNumericValues(repo.topics.join(" ")).forEach(add);
+    }
+  }
+
+  if (options.includeSkillMetadata) {
+    for (const item of [
+      ...techStack.languages,
+      ...techStack.frameworks,
+      ...techStack.tools,
+    ]) {
+      add(item.occurrences);
+    }
+
+    for (const domain of domains) {
+      add(domain.score);
+    }
+  }
+
+  return s;
+}
+
+/**
+ * Collects repo names, URLs, and tech names that contain digits so version
+ * numbers or numbered repo names (e.g. "Python 3", "2048-game") are not
+ * treated as fabricated metrics.
+ */
+function buildIgnoredIdentifiers(
+  classification: ContributionClassification
+): string[] {
+  const ids = new Set<string>();
+  const addIfHasDigit = (value: string | null | undefined) => {
+    if (value && /\d/.test(value)) {
+      ids.add(value);
+    }
+  };
+
+  for (const repo of classification.repositoryAnalyses) {
+    addIfHasDigit(repo.nameWithOwner);
+    addIfHasDigit(repo.name);
+    addIfHasDigit(repo.url);
+    repo.languages.forEach(addIfHasDigit);
+    repo.topics.forEach(addIfHasDigit);
+  }
+
+  for (const item of [
+    ...classification.techStack.languages,
+    ...classification.techStack.frameworks,
+    ...classification.techStack.tools,
+  ]) {
+    addIfHasDigit(item.name);
+  }
+
+  return [...ids].sort((a, b) => b.length - a.length);
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function stripIgnoredIdentifiers(text: string, ignored: string[]): string {
+  let result = text;
+  for (const id of ignored) {
+    result = result.replace(new RegExp(escapeRegExp(id), "gi"), " ");
+  }
+  return result;
+}
+
+/**
+ * Returns true if `text` contains any numeric claim or vague scale word
+ * (e.g. "40%", "10,000 users", "5+ years", "thousands") not backed by
+ * `supportedNumbers`.
+ */
+export function hasUnsupportedNumbers(
+  text: string,
+  classification: ContributionClassification,
+  supportedNumbers: Set<number> = buildSupportedNumbers(classification),
+  ignoredIdentifiers: string[] = buildIgnoredIdentifiers(classification)
+): boolean {
+  const stripped = stripIgnoredIdentifiers(text, ignoredIdentifiers);
+  if (VAGUE_SCALE_WORD_RE.test(stripped)) {
+    return true;
+  }
+  for (const n of extractNumericValues(stripped)) {
+    if (!supportedNumbers.has(n)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function stringArray(value: unknown): string[] {
   return Array.isArray(value)
     ? value.filter((item): item is string => typeof item === "string")
@@ -186,6 +338,8 @@ function validateBulletPoints(
 ): ResumeBulletPoint[] {
   const knownTech = buildKnownTechSet(classification);
   const knownRepos = buildKnownRepoSet(classification);
+  const supportedNumbers = buildSupportedNumbers(classification);
+  const ignoredIdentifiers = buildIgnoredIdentifiers(classification);
 
   return bullets.flatMap((candidate) => {
     if (
@@ -197,14 +351,29 @@ function validateBulletPoints(
     }
 
     const repository =
-      typeof candidate.repository === "string" ? candidate.repository : "";
+      typeof candidate.repository === "string"
+        ? candidate.repository.trim()
+        : "";
+    if (!knownRepos.has(repository.toLowerCase())) {
+      return [];
+    }
+
+    const text = candidate.text.trim();
+    if (
+      hasUnsupportedNumbers(
+        text,
+        classification,
+        supportedNumbers,
+        ignoredIdentifiers
+      )
+    ) {
+      return [];
+    }
 
     return [
       {
-        text: candidate.text.trim(),
-        repository: knownRepos.has(repository.toLowerCase())
-          ? repository
-          : (classification.repositoryAnalyses[0]?.name ?? "unknown"),
+        text,
+        repository,
         confidence: Math.max(
           0,
           Math.min(100, Number(candidate.confidence) || 50)
@@ -226,6 +395,8 @@ function validateProjectDescriptions(
   classification: ContributionClassification
 ): ProjectDescription[] {
   const knownTech = buildKnownTechSet(classification);
+  const supportedNumbers = buildSupportedNumbers(classification);
+  const ignoredIdentifiers = buildIgnoredIdentifiers(classification);
   const repoMap = new Map<string, RepositoryAnalysis>();
   for (const repo of classification.repositoryAnalyses) {
     repoMap.set(repo.name.toLowerCase(), repo);
@@ -250,19 +421,36 @@ function validateProjectDescriptions(
       return [];
     }
 
-    const description =
+    const rawDescription =
       typeof candidate.description === "string"
         ? candidate.description.trim()
         : "";
+    const description =
+      rawDescription &&
+      !hasUnsupportedNumbers(
+        rawDescription,
+        classification,
+        supportedNumbers,
+        ignoredIdentifiers
+      )
+        ? rawDescription
+        : (match.description ?? "");
 
     return [
       {
         name: match.name,
         nameWithOwner: match.nameWithOwner,
         url: match.url,
-        description: description || (match.description ?? ""),
+        description,
         highlights: stringArray(candidate.highlights).filter(
-          (highlight) => highlight.length > 0
+          (highlight) =>
+            highlight.length > 0 &&
+            !hasUnsupportedNumbers(
+              highlight,
+              classification,
+              supportedNumbers,
+              ignoredIdentifiers
+            )
         ),
         technologies: stringArray(candidate.technologies).filter((technology) =>
           knownTech.has(technology.toLowerCase())
@@ -500,9 +688,9 @@ async function generateProfessionalSummary(
   }
 
   // The professional summary is plain text — no JSON parsing needed.
-  // Basic sanity check: must be at least 50 characters.
+  // Basic sanity check: must be at least 50 characters and contain no fabricated numbers.
   const summary = cleanPlainText(raw);
-  if (summary.length < 50) {
+  if (summary.length < 50 || hasUnsupportedNumbers(summary, classification)) {
     return {
       data: fallbackProfessionalSummary(classification, role),
       usedFallback: true,
@@ -561,8 +749,16 @@ async function generateSkillSummary(
   }
 
   const cleanedSummary = cleanPlainText(parsed.summary);
+  const skillSupportedNumbers = buildSupportedNumbers(classification, {
+    includeSkillMetadata: true,
+  });
   const summary =
-    cleanedSummary.length > 0
+    cleanedSummary.length > 0 &&
+    !hasUnsupportedNumbers(
+      cleanedSummary,
+      classification,
+      skillSupportedNumbers
+    )
       ? cleanedSummary
       : fallbackSkillSummary(classification).summary;
 
