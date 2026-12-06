@@ -31,7 +31,8 @@ describe("pinned-repos", () => {
       const [repo] = await fetchPinnedRepoDetails(
         "testuser",
         ["test/repo"],
-        "fake-token"
+        "fake-token",
+        "owner"
       );
       expect(repo.sparkline).toHaveLength(30);
       expect(repo.sparkline[0]).toBe(1);
