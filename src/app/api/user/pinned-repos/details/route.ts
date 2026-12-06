@@ -43,12 +43,16 @@ export async function GET() {
     const details = await fetchPinnedRepoDetails(
       session.githubLogin,
       pinnedReposArray,
-      session.accessToken
+      session.accessToken,
+      "owner"
     );
 
     return Response.json({ pinnedRepos: details });
   } catch (err) {
     console.error("Failed to load pinned repos details:", err);
-    return Response.json({ error: "Failed to load pinned repositories" }, { status: 502 });
+    return Response.json(
+      { error: "Failed to load pinned repositories" },
+      { status: 502 }
+    );
   }
 }

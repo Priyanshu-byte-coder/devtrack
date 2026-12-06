@@ -231,9 +231,16 @@ const FRAMEWORK_NAMES = new Set([
   "Xamarin",
   "Helm",
   "Pulumi",
+  // Libraries share this bucket: they are not languages.
   "Pandas",
   "NumPy",
+  "Matplotlib",
+  "Hugging Face",
   "OpenCV",
+  "ONNX",
+  "Node.js",
+  "OAuth",
+  "JWT",
 ]);
 
 const TOOL_NAMES = new Set([
@@ -289,6 +296,47 @@ function getKeywordRegex(keyword: string): RegExp {
 function containsKeyword(text: string, keyword: string): boolean {
   if (!keyword) return false;
   return getKeywordRegex(keyword).test(text);
+}
+
+/** Names too short or too common to find reliably in free text ("C" is in
+ *  almost every sentence, "Go" is an English verb). These count only when
+ *  GitHub's linguist reports them. */
+const TEXT_AMBIGUOUS_TECH = new Set([
+  "c",
+  "r",
+  "go",
+  "swift",
+  "dart",
+  "assembly",
+]);
+
+/**
+ * Whether free text mentions `tech` as a whole word, case-insensitively.
+ * "Rust" does not match "trust", "SQL" does not match "MySQL", and "Java"
+ * does not match "JavaScript".
+ */
+export function mentionsTech(text: string, tech: string): boolean {
+  if (TEXT_AMBIGUOUS_TECH.has(tech.toLowerCase())) return false;
+  return containsKeyword(text, tech);
+}
+
+/** Below this share of a repo's bytes a language is noise (a build script,
+ *  one vendored file) and is not counted as a skill. */
+export const MIN_LANGUAGE_SHARE = 0.05;
+
+/** Confidence for a language from its share of a repo's code. Data without
+ *  shares (fetched before byte counts existed) keeps the old "high". */
+function languageConfidence(share: number | undefined): TechItem["confidence"] {
+  if (share === undefined) return "high";
+  if (share >= 0.3) return "high";
+  if (share >= 0.1) return "medium";
+  return "low";
+}
+
+/** Repositories whose code is the user's own. A fork's languages, commits
+ *  and history are mostly upstream's work. */
+function ownRepos(repos: RepositoryData[]): RepositoryData[] {
+  return repos.filter((r) => !r.isForked);
 }
 
 /** Deduplicate tech items by name, summing occurrences and keeping the
@@ -400,12 +448,14 @@ export function detectTechnologies(repos: RepositoryData[]): TechStack {
     }
   }
 
-  for (const repo of repos) {
-    // Signal 1: Languages from GitHub linguist
+  for (const repo of ownRepos(repos)) {
+    // Signal 1: Languages from GitHub linguist, weighted by byte share
     for (const lang of repo.languages) {
+      const share = repo.languageShares?.[lang];
+      if (share !== undefined && share < MIN_LANGUAGE_SHARE) continue;
       rawItems.push({
         name: lang,
-        confidence: "high",
+        confidence: languageConfidence(share),
         source: "language",
         occurrences: 1,
       });
@@ -429,7 +479,7 @@ export function detectTechnologies(repos: RepositoryData[]): TechStack {
     // Signal 3: PR titles — look for file-extension and tech-name hints
     for (const pr of repo.pullRequests) {
       for (const tech of uniqueTechNames) {
-        if (containsKeyword(pr.title, tech)) {
+        if (mentionsTech(pr.title, tech)) {
           rawItems.push({
             name: tech,
             confidence: "medium",
@@ -442,7 +492,7 @@ export function detectTechnologies(repos: RepositoryData[]): TechStack {
       // Signal 4: PR body mentions
       if (pr.body) {
         for (const tech of uniqueTechNames) {
-          if (containsKeyword(pr.body, tech)) {
+          if (mentionsTech(pr.body, tech)) {
             rawItems.push({
               name: tech,
               confidence: "low",
@@ -457,7 +507,7 @@ export function detectTechnologies(repos: RepositoryData[]): TechStack {
     // Signal 5: Commit messages
     for (const commit of repo.commits) {
       for (const tech of uniqueTechNames) {
-        if (containsKeyword(commit.message, tech)) {
+        if (mentionsTech(commit.message, tech)) {
           rawItems.push({
             name: tech,
             confidence: "low",
@@ -516,7 +566,7 @@ export function mapToDomains(
   const allTechNames = new Set(allItems.map((i) => i.name.toLowerCase()));
 
   // Pre-compute combined repo text for keyword searches
-  const repoTexts = repos.map((r) => ({
+  const repoTexts = ownRepos(repos).map((r) => ({
     text: gatherRepoText(r),
     stars: r.stargazerCount,
     forks: r.forkCount,
@@ -561,7 +611,7 @@ export function mapToDomains(
     for (const { text, stars, forks } of repoTexts) {
       const matches =
         domainKeywords.some((kw) => containsKeyword(text, kw)) ||
-        domainTechs.some((t) => containsKeyword(text, t));
+        domainTechs.some((t) => mentionsTech(text, t));
       if (matches) {
         popularityBonus += Math.min(stars + forks, 10);
       }
@@ -639,8 +689,12 @@ export function scoreContributions(
       totalDeletions += commit.deletions;
     }
 
-    for (const lang of repo.languages) {
-      languageCounts.set(lang, (languageCounts.get(lang) ?? 0) + 1);
+    if (!repo.isForked) {
+      for (const lang of repo.languages) {
+        const share = repo.languageShares?.[lang];
+        if (share !== undefined && share < MIN_LANGUAGE_SHARE) continue;
+        languageCounts.set(lang, (languageCounts.get(lang) ?? 0) + 1);
+      }
     }
   }
 
@@ -669,6 +723,78 @@ export function scoreContributions(
 /** Commit-count bands for repositories whose commits carry no line stats. */
 const MEDIUM_COMPLEXITY_COMMITS = 40;
 const HIGH_COMPLEXITY_COMMITS = 150;
+
+const MAX_CONTRIBUTION_HIGHLIGHTS = 5;
+const MAX_HIGHLIGHT_CHARS = 120;
+const MAX_TOTAL_HIGHLIGHT_CHARS = 400;
+
+const MERGE_MESSAGE_PATTERN =
+  /^(?:auto-?merge\b|merge\s+(?:pull\s+request|branch|remote-tracking\s+branch|tag|pr)\b|merged?\b.*\binto\b|revert\s+"?merge\s+)/i;
+
+const CONVENTIONAL_PREFIX_PATTERN =
+  /^(?:feat|fix|chore|docs|style|refactor|test|ci|build)(?:\([^)]+\))?!?:\s*/i;
+
+const TRIVIAL_MESSAGE_PATTERN =
+  /^(?:wip|tmp|temp|test|testing|tests|fix|fixes|fixed|update|updated|updates|cleanup|clean up|lint|linting|format|formatting|typo|typos|minor|misc|stuff|changes|edits?|nit|nits|oops|save|checkpoint|draft|initial commit|first commit|create readme(?:\.md)?|update readme(?:\.md)?)\.?$/i;
+
+function normalizeContributionLine(raw: string): string {
+  return raw.replace(/\s+/g, " ").trim();
+}
+
+function isMeaningfulContributionText(text: string): boolean {
+  if (text.length < 4) return false;
+  if (MERGE_MESSAGE_PATTERN.test(text)) return false;
+  const withoutPrefix = text.replace(CONVENTIONAL_PREFIX_PATTERN, "").trim();
+  if (withoutPrefix.length < 4) return false;
+  return !TRIVIAL_MESSAGE_PATTERN.test(withoutPrefix);
+}
+
+function boundHighlightText(text: string): string {
+  if (text.length <= MAX_HIGHLIGHT_CHARS) return text;
+  return `${text.slice(0, MAX_HIGHLIGHT_CHARS - 3).trimEnd()}...`;
+}
+
+/**
+ * Extracts bounded, deduplicated work highlights from merged PR titles
+ * (prioritised by lines changed) and first-line commit summaries.
+ */
+function extractContributionHighlights(repo: RepositoryData): string[] {
+  const mergedPrTitles = repo.pullRequests
+    .filter((pr) => pr.state === "MERGED")
+    .sort((a, b) => b.additions + b.deletions - (a.additions + a.deletions))
+    .map((pr) => pr.title);
+
+  const commitSubjects = repo.commits.map(
+    (commit) => commit.message.split(/\r?\n/, 1)[0] ?? ""
+  );
+
+  const highlights: string[] = [];
+  const seen = new Set<string>();
+  let totalChars = 0;
+
+  for (const raw of [...mergedPrTitles, ...commitSubjects]) {
+    if (highlights.length >= MAX_CONTRIBUTION_HIGHLIGHTS) break;
+
+    const normalized = normalizeContributionLine(raw);
+    if (!isMeaningfulContributionText(normalized)) continue;
+
+    const normalizedKey = normalized.toLowerCase();
+    if (seen.has(normalizedKey)) continue;
+
+    const bounded = boundHighlightText(normalized);
+    const boundedKey = bounded.toLowerCase();
+    if (seen.has(boundedKey)) continue;
+
+    if (totalChars + bounded.length > MAX_TOTAL_HIGHLIGHT_CHARS) continue;
+
+    seen.add(normalizedKey);
+    seen.add(boundedKey);
+    highlights.push(bounded);
+    totalChars += bounded.length;
+  }
+
+  return highlights;
+}
 
 /**
  * Produce a per-repository analysis summary.
@@ -777,6 +903,7 @@ export function analyzeRepository(repo: RepositoryData): RepositoryAnalysis {
     totalAdditions,
     totalDeletions,
     relevanceByRole,
+    contributionHighlights: extractContributionHighlights(repo),
   };
 }
 

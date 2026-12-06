@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   detectTechnologies,
+  mentionsTech,
   mapToDomains,
   scoreContributions,
   analyzeRepository,
@@ -141,11 +142,9 @@ describe("detectTechnologies", () => {
     });
 
     const stack = detectTechnologies([repo]);
-    const names = [
-      ...stack.languages,
-      ...stack.frameworks,
-      ...stack.tools,
-    ].map((item) => item.name);
+    const names = [...stack.languages, ...stack.frameworks, ...stack.tools].map(
+      (item) => item.name
+    );
 
     expect(names).toEqual(
       expect.arrayContaining([
@@ -160,11 +159,9 @@ describe("detectTechnologies", () => {
 
   it("maps common topic shorthands for C++ and C#", () => {
     const stack = detectTechnologies([makeRepo({ topics: ["cpp", "csharp"] })]);
-    const names = [
-      ...stack.languages,
-      ...stack.frameworks,
-      ...stack.tools,
-    ].map((item) => item.name);
+    const names = [...stack.languages, ...stack.frameworks, ...stack.tools].map(
+      (item) => item.name
+    );
 
     expect(names).toEqual(expect.arrayContaining(["C++", "C#"]));
   });
@@ -173,11 +170,9 @@ describe("detectTechnologies", () => {
     const stack = detectTechnologies([
       makeRepo({ topics: ["nextjs-tutorial", "my-node-project"] }),
     ]);
-    const names = [
-      ...stack.languages,
-      ...stack.frameworks,
-      ...stack.tools,
-    ].map((item) => item.name);
+    const names = [...stack.languages, ...stack.frameworks, ...stack.tools].map(
+      (item) => item.name
+    );
 
     expect(names).not.toContain("Next.js");
     expect(names).not.toContain("Node.js");
@@ -320,11 +315,93 @@ describe("detectTechnologies", () => {
 
     expect(standaloneNames).toContain("React");
     expect(standaloneNames).toContain("CSS");
-    expect(standaloneNames).toContain("C");
-    expect(standaloneNames).toContain("R");
-    expect(standaloneNames).toContain("Go");
+    // C, R and Go are too ambiguous in free text; they count only when
+    // GitHub's linguist reports them (see "does not invent C, R, Rust...").
+    expect(standaloneNames).not.toContain("C");
+    expect(standaloneNames).not.toContain("R");
+    expect(standaloneNames).not.toContain("Go");
     expect(standaloneNames).toContain("Express");
     expect(standaloneNames).toContain("Next.js");
+  });
+});
+
+describe("detectTechnologies: false skills", () => {
+  it("ignores every signal from forked repositories", () => {
+    const fork = makeRepo({
+      isForked: true,
+      languages: ["R", "Python"],
+      languageShares: { R: 0.6, Python: 0.4 },
+      commits: [makeCommit({ message: "Port model to Kubernetes" })],
+    });
+    const result = detectTechnologies([fork]);
+    expect(result).toEqual(emptyTechStack);
+  });
+
+  it("drops languages under the minimum byte share", () => {
+    const repo = makeRepo({
+      languages: ["Python", "Batchfile", "R"],
+      languageShares: { Python: 0.97, Batchfile: 0.022, R: 0.00002 },
+    });
+    const names = detectTechnologies([repo]).languages.map((t) => t.name);
+    expect(names).toEqual(["Python"]);
+  });
+
+  it("sets language confidence from byte share", () => {
+    const repo = makeRepo({
+      languages: ["Java", "HTML", "CSS"],
+      languageShares: { Java: 0.8, HTML: 0.15, CSS: 0.05 },
+    });
+    const byName = Object.fromEntries(
+      detectTechnologies([repo]).languages.map((t) => [t.name, t.confidence])
+    );
+    expect(byName).toEqual({ Java: "high", HTML: "medium", CSS: "low" });
+  });
+
+  it("does not invent C, R, Rust or SQL from ordinary words", () => {
+    const repo = makeRepo({
+      commits: [
+        makeCommit({
+          message: "Increase trust score; read records from MySQL",
+        }),
+      ],
+      pullRequests: [
+        makePR({ title: "Refactor scraper", body: "Go to the docs" }),
+      ],
+    });
+    const names = detectTechnologies([repo]).languages.map((t) => t.name);
+    expect(names).not.toEqual(expect.arrayContaining(["C"]));
+    expect(names).not.toContain("R");
+    expect(names).not.toContain("Rust");
+    expect(names).not.toContain("SQL");
+    expect(names).not.toContain("Go");
+  });
+
+  it("files libraries such as Pandas outside the languages bucket", () => {
+    const repo = makeRepo({ topics: ["pandas", "numpy"] });
+    const result = detectTechnologies([repo]);
+    expect(result.languages).toEqual([]);
+    expect(result.frameworks.map((t) => t.name).sort()).toEqual([
+      "NumPy",
+      "Pandas",
+    ]);
+  });
+});
+
+describe("mentionsTech", () => {
+  it("matches whole words only", () => {
+    expect(mentionsTech("Rewrite in Rust", "Rust")).toBe(true);
+    expect(mentionsTech("build trust", "Rust")).toBe(false);
+    expect(mentionsTech("use MySQL", "SQL")).toBe(false);
+    expect(mentionsTech("plain SQL query", "SQL")).toBe(true);
+    expect(mentionsTech("JavaScript only", "Java")).toBe(false);
+    expect(mentionsTech("port to C++", "C++")).toBe(true);
+    expect(mentionsTech("upgrade Next.js", "Next.js")).toBe(true);
+  });
+
+  it("never matches single-letter or common-word languages in text", () => {
+    expect(mentionsTech("Written in C", "C")).toBe(false);
+    expect(mentionsTech("R analysis", "R")).toBe(false);
+    expect(mentionsTech("Go service", "Go")).toBe(false);
   });
 });
 
@@ -719,6 +796,179 @@ describe("analyzeRepository", () => {
     expect(result.relevanceByRole["Frontend Developer"]).toBeLessThanOrEqual(
       100
     );
+  });
+
+  it("extracts contributionHighlights from merged PR titles prioritised by diff size", () => {
+    const repo = makeRepo({
+      pullRequests: [
+        makePR({
+          state: "MERGED",
+          title: "Add pagination to notifications feed",
+          additions: 40,
+          deletions: 10,
+        }),
+        makePR({
+          state: "OPEN",
+          title: "Draft WIP notification redesign",
+          additions: 500,
+          deletions: 200,
+        }),
+        makePR({
+          state: "MERGED",
+          title: "Implement Redis rate limiter for API routes",
+          additions: 300,
+          deletions: 50,
+        }),
+        makePR({
+          state: "CLOSED",
+          title: "Abandoned experiment",
+          additions: 100,
+          deletions: 0,
+        }),
+      ],
+    });
+
+    const result = analyzeRepository(repo);
+    expect(result.contributionHighlights).toEqual([
+      "Implement Redis rate limiter for API routes",
+      "Add pagination to notifications feed",
+    ]);
+  });
+
+  it("extracts first-line commit summaries when PRs are absent", () => {
+    const repo = makeRepo({
+      commits: [
+        makeCommit({
+          message:
+            "feat(auth): support PKCE flow for OAuth\n\nDetailed body explaining edge cases\nCo-authored-by: Bob <bob@example.com>",
+        }),
+        makeCommit({
+          message: "fix(cache): avoid stale read after invalidation",
+        }),
+      ],
+    });
+
+    const result = analyzeRepository(repo);
+    expect(result.contributionHighlights).toEqual([
+      "feat(auth): support PKCE flow for OAuth",
+      "fix(cache): avoid stale read after invalidation",
+    ]);
+  });
+
+  it("filters merge-generated messages, trivial entries, and empty values", () => {
+    const repo = makeRepo({
+      pullRequests: [
+        makePR({ state: "MERGED", title: "   " }),
+        makePR({ state: "MERGED", title: "WIP" }),
+        makePR({
+          state: "MERGED",
+          title: "Merge pull request #42 from user/branch",
+        }),
+        makePR({ state: "MERGED", title: "Build webhook retry queue" }),
+      ],
+      commits: [
+        makeCommit({ message: "Merge branch 'main' into feature/webhooks" }),
+        makeCommit({ message: "Merge remote-tracking branch 'origin/main'" }),
+        makeCommit({ message: "fix: typo" }),
+        makeCommit({ message: "update" }),
+        makeCommit({ message: "Initial commit" }),
+        makeCommit({ message: "Update README.md" }),
+        makeCommit({ message: "Add dead-letter queue metrics" }),
+      ],
+    });
+
+    const result = analyzeRepository(repo);
+    expect(result.contributionHighlights).toEqual([
+      "Build webhook retry queue",
+      "Add dead-letter queue metrics",
+    ]);
+  });
+
+  it("deduplicates contributionHighlights case-insensitively across PRs and commits", () => {
+    const repo = makeRepo({
+      pullRequests: [
+        makePR({
+          state: "MERGED",
+          title: "Add GraphQL caching layer",
+          additions: 120,
+        }),
+        makePR({
+          state: "MERGED",
+          title: "  add   graphql caching layer ",
+          additions: 80,
+        }),
+      ],
+      commits: [
+        makeCommit({ message: "ADD GRAPHQL CACHING LAYER" }),
+        makeCommit({ message: "Add unit tests for cache invalidation" }),
+        makeCommit({ message: "add unit tests for cache invalidation" }),
+      ],
+    });
+
+    const result = analyzeRepository(repo);
+    expect(result.contributionHighlights).toEqual([
+      "Add GraphQL caching layer",
+      "Add unit tests for cache invalidation",
+    ]);
+  });
+
+  it("enforces highlight item-count and character-budget limits", () => {
+    const longTitle = "A".repeat(150);
+    const repo = makeRepo({
+      pullRequests: [
+        makePR({ state: "MERGED", title: `${longTitle} 1`, additions: 700 }),
+        makePR({
+          state: "MERGED",
+          title: `${"B".repeat(130)} 2`,
+          additions: 600,
+        }),
+        makePR({
+          state: "MERGED",
+          title: `${"C".repeat(130)} 3`,
+          additions: 500,
+        }),
+        makePR({
+          state: "MERGED",
+          title: `${"D".repeat(130)} 4`,
+          additions: 400,
+        }),
+        makePR({
+          state: "MERGED",
+          title: `${"E".repeat(130)} 5`,
+          additions: 300,
+        }),
+        makePR({
+          state: "MERGED",
+          title: `${"F".repeat(130)} 6`,
+          additions: 200,
+        }),
+      ],
+    });
+
+    const result = analyzeRepository(repo);
+    const highlights = result.contributionHighlights ?? [];
+    expect(highlights.length).toBeLessThanOrEqual(5);
+    expect(highlights.length).toBe(3);
+    for (const h of highlights) {
+      expect(h.length).toBeLessThanOrEqual(120);
+      expect(h.endsWith("...")).toBe(true);
+    }
+    const totalChars = highlights.reduce((sum, h) => sum + h.length, 0);
+    expect(totalChars).toBeLessThanOrEqual(400);
+
+    const manyShortRepo = makeRepo({
+      commits: Array.from({ length: 10 }, (_, i) =>
+        makeCommit({ message: `Implement feature module ${i + 1}` })
+      ),
+    });
+    const shortHighlights =
+      analyzeRepository(manyShortRepo).contributionHighlights ?? [];
+    expect(shortHighlights).toHaveLength(5);
+  });
+
+  it("returns empty contributionHighlights when PR and commit data are empty", () => {
+    const result = analyzeRepository(makeRepo());
+    expect(result.contributionHighlights).toEqual([]);
   });
 });
 
