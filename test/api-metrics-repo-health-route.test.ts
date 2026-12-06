@@ -34,6 +34,13 @@ vi.mock("@/lib/github-rate-limit", () => ({
   githubRateLimitResponse: () => null,
 }));
 
+// This route may read saved organization settings. Keep the API test isolated
+// from Supabase so its result does not depend on database credentials/network.
+vi.mock("@/lib/supabase", () => ({
+  supabaseAdmin: {},
+  isSupabaseAdminAvailable: false,
+}));
+
 const session = {
   accessToken: "test-token",
   githubLogin: "octocat",
