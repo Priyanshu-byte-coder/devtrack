@@ -98,7 +98,9 @@ export function analyzePatterns(
     }
   }
 
-  if (metrics.prs.avgMergeTimeDays > 0 && metrics.prs.avgMergeTimeDays < 2) {
+  // avgMergeTimeDays comes from a median rounded to whole hours, so merges
+  // under 30 minutes read as 0. Whether any PR merged is what makes it valid.
+  if (metrics.prs.merged > 0 && metrics.prs.avgMergeTimeDays < 2) {
     insights.push({
       id: "fast-prs",
       type: "productivity",

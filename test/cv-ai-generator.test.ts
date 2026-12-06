@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ContributionClassification } from "@/types/cv-types";
+import { classifyContributions } from "@/lib/cv/cv-classifier";
+import {
+  cvBulletPointPrompt,
+  cvProjectDescriptionPrompt,
+} from "@/lib/cv/cv-prompts";
+import type {
+  ContributionClassification,
+  RepositoryData,
+} from "@/types/cv-types";
 
 const mocks = vi.hoisted(() => ({
   groqChatCompletion: vi.fn(),
@@ -76,17 +84,18 @@ function queueModelReplies(...contents: string[]) {
   }
 }
 
+beforeEach(() => {
+  mocks.groqChatCompletion.mockReset();
+  vi.stubEnv("GROQ_API_KEY", "test-key");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  mocks.groqChatCompletion.mockReset();
+});
+
 describe("generateResumeContent", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.stubEnv("GROQ_API_KEY", "test-key");
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
-    vi.restoreAllMocks();
-  });
-
   it("safeParseJSON strips markdown fences and prose wrappers", () => {
     expect(safeParseJSON<{ a: number }>('```json\n{"a": 1}\n```')).toEqual({
       a: 1,
@@ -190,7 +199,8 @@ describe("generateResumeContent", () => {
     expect(result.bulletPoints).toEqual([
       {
         text: "Built a typed API",
-        repository: "demo",
+        // An invalid repository isn't credited to the top repo (#4080).
+        repository: "",
         confidence: 50,
         technologies: ["TypeScript"],
       },
@@ -278,6 +288,48 @@ describe("generateResumeContent", () => {
     expect(mocks.groqChatCompletion).not.toHaveBeenCalled();
   });
 
+  it("writes whole sentences in the fallback when a repo has no languages and counts are 1", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubEnv("GROQ_API_KEY", "");
+
+    const sparse: ContributionClassification = {
+      ...classification,
+      repositoryAnalyses: [
+        {
+          ...classification.repositoryAnalyses[0],
+          description: null,
+          languages: [],
+          prsMerged: 0,
+        },
+      ],
+      contributionScores: {
+        ...classification.contributionScores,
+        totalPRsMerged: 1,
+        totalCommits: 1,
+        totalReposContributed: 1,
+      },
+    };
+
+    const result = await generateResumeContent(sparse, role);
+    const text = [
+      result.professionalSummary,
+      ...result.bulletPoints.map((b) => b.text),
+      ...result.projectDescriptions.map((p) => p.description),
+    ].join("\n");
+
+    expect(text).not.toMatch(/using [,.]/);
+    expect(text).not.toMatch(/\b1 (commits|pull requests|merged pull requests|repositories)\b/);
+    expect(result.bulletPoints[0].text).toBe(
+      "Developed features for demo, contributing 350 lines of code."
+    );
+    expect(result.projectDescriptions[0].description).toBe(
+      "A medium-complexity project."
+    );
+    expect(result.professionalSummary).toContain(
+      "Contributed 1 commit and 1 merged pull request across 1 repository."
+    );
+  });
+
   it("marks source='fallback' when one Groq call times out and the other three succeed", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.groqChatCompletion.mockImplementation(
@@ -359,14 +411,7 @@ describe("generateResumeContent with repeated model output", () => {
   }
 
   beforeEach(() => {
-    vi.clearAllMocks();
-    vi.stubEnv("GROQ_API_KEY", "test-key");
     vi.spyOn(console, "warn").mockImplementation(() => {});
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
-    vi.restoreAllMocks();
   });
 
   // Replies are consumed in call order: bullets, projects, summary, skills.
@@ -443,5 +488,144 @@ describe("generateResumeContent with repeated model output", () => {
       { category: "Frontend", skills: ["React"] },
       { category: "Tooling", skills: ["Docker"] },
     ]);
+  });
+});
+
+const cssNames = Array.from(
+  { length: 6 },
+  (_, index) => `css-tutorial-${index + 1}`
+);
+const operatorName = "cluster-autoscaler";
+const expectedOrder = [operatorName, ...cssNames];
+const customRole = "Kubernetes Platform Engineer";
+const presetRole = "DevOps Engineer";
+
+function makeRepository(
+  name: string,
+  languages: string[],
+  topics: string[],
+  description: string
+): RepositoryData {
+  return {
+    name,
+    nameWithOwner: `octocat/${name}`,
+    url: `https://github.com/octocat/${name}`,
+    description,
+    languages,
+    topics,
+    stargazerCount: 0,
+    forkCount: 0,
+    isForked: false,
+    pullRequests: [],
+    commits: [
+      {
+        message: "Update documentation and examples",
+        committedDate: "2026-01-01T00:00:00.000Z",
+        additions: 18,
+        deletions: 0,
+      },
+    ],
+  };
+}
+
+function makeClassification() {
+  return classifyContributions({
+    user: { login: "octocat", avatarUrl: "", bio: null },
+    repositories: [
+      ...cssNames.map((name) =>
+        makeRepository(name, ["CSS"], ["css"], "CSS tutorial")
+      ),
+      makeRepository(
+        operatorName,
+        ["Go"],
+        ["kubernetes"],
+        "Kubernetes operators and Helm deployment"
+      ),
+    ],
+    contributionStats: {
+      totalCommitContributions: 7,
+      totalPullRequestContributions: 0,
+      totalIssueContributions: 0,
+      totalPullRequestReviewContributions: 0,
+      totalContributions: 7,
+    },
+    fetchedAt: "2026-01-01T00:00:00.000Z",
+  });
+}
+
+function bulletEvidence(prompt: string): string[] {
+  return Array.from(
+    prompt.matchAll(/^\d+\. REPOSITORY: octocat\/(\S+)$/gm),
+    (match) => match[1]
+  );
+}
+
+function projectEvidence(prompt: string): string[] {
+  return Array.from(
+    prompt.matchAll(/^\d+\. PROJECT: octocat\/(\S+)$/gm),
+    (match) => match[1]
+  );
+}
+
+describe("CV repository evidence selection", () => {
+  beforeEach(() => {
+    mocks.groqChatCompletion.mockImplementation(async () => modelReply(""));
+  });
+
+  it("places the Kubernetes operator first in the custom-role experience-bullet prompt", () => {
+    expect(
+      bulletEvidence(cvBulletPointPrompt(makeClassification(), customRole))
+    ).toEqual(expectedOrder.slice(0, 5));
+  });
+
+  it("places the Kubernetes operator first in the custom-role project-description prompt", () => {
+    expect(
+      projectEvidence(
+        cvProjectDescriptionPrompt(makeClassification(), customRole)
+      )
+    ).toEqual(expectedOrder.slice(0, 4));
+  });
+
+  it("places the Kubernetes operator first in custom-role fallback bullets", async () => {
+    const content = await generateResumeContent(
+      makeClassification(),
+      customRole
+    );
+
+    expect(mocks.groqChatCompletion).toHaveBeenCalledTimes(4);
+    expect(content.role).toBe(customRole);
+    expect(content.bulletPoints.map((bullet) => bullet.repository)).toEqual(
+      expectedOrder.slice(0, 6)
+    );
+  });
+
+  it("places the Kubernetes operator first in custom-role fallback projects", async () => {
+    const content = await generateResumeContent(
+      makeClassification(),
+      customRole
+    );
+
+    expect(mocks.groqChatCompletion).toHaveBeenCalledTimes(4);
+    expect(content.projectDescriptions.map((project) => project.name)).toEqual(
+      expectedOrder.slice(0, 4)
+    );
+  });
+
+  it("keeps the predefined DevOps ordering across both prompts and fallbacks", async () => {
+    const classification = makeClassification();
+    const content = await generateResumeContent(classification, presetRole);
+
+    expect(
+      bulletEvidence(cvBulletPointPrompt(classification, presetRole))
+    ).toEqual(expectedOrder.slice(0, 5));
+    expect(
+      projectEvidence(cvProjectDescriptionPrompt(classification, presetRole))
+    ).toEqual(expectedOrder.slice(0, 4));
+    expect(content.bulletPoints.map((bullet) => bullet.repository)).toEqual(
+      expectedOrder.slice(0, 6)
+    );
+    expect(content.projectDescriptions.map((project) => project.name)).toEqual(
+      expectedOrder.slice(0, 4)
+    );
   });
 });

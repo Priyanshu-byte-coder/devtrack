@@ -204,4 +204,57 @@ describe("/api/wrapped route", () => {
     });
     expect(body.personality.id).not.toBe("night_architect");
   });
+  it("ranks languages by the user's commits, not by repository size", async () => {
+    // One commit to a 4.7 MB TypeScript repository and 50 to a 20 KB Python
+    // one. Summing bytes put TypeScript on top at 92.6%.
+    const repo = (
+      name: string,
+      commits: number,
+      edges: Array<[string, number]>
+    ) => ({
+      contributions: { totalCount: commits },
+      repository: {
+        nameWithOwner: name,
+        isPrivate: false,
+        languages: {
+          edges: edges.map(([lang, size]) => ({ size, node: { name: lang } })),
+        },
+      },
+    });
+    const collection = summaryResponse.data.user.contributionsCollection;
+    mocks.githubRequest.mockImplementation(async (url: string) => {
+      if (url.includes("/graphql")) {
+        return githubResponse({
+          data: {
+            ...summaryResponse.data,
+            user: {
+              contributionsCollection: {
+                ...collection,
+                commitContributionsByRepository: [
+                  repo("alice/budget-bot", 50, [["Python", 20_000]]),
+                  repo("Priyanshu-byte-coder/devtrack", 1, [
+                    ["TypeScript", 4_705_089],
+                    ["JavaScript", 197_391],
+                    ["PLpgSQL", 96_616],
+                    ["CSS", 59_845],
+                    ["Dockerfile", 2_926],
+                  ]),
+                ],
+              },
+            },
+          },
+        });
+      }
+      return githubResponse({ total_count: 0, items: [] });
+    });
+
+    const response = await GET(createRequest());
+    const body = await response.json();
+
+    expect(body.topLanguages).toEqual([
+      { name: "Python", bytes: 20_000, percentage: 98 },
+      { name: "TypeScript", bytes: 4_705_089, percentage: 1.8 },
+      { name: "JavaScript", bytes: 197_391, percentage: 0.1 },
+    ]);
+  });
 });

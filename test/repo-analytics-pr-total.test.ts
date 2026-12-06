@@ -23,6 +23,10 @@ vi.mock("@/lib/repo-health", () => ({
 vi.mock("@/lib/github-request", () => ({
   githubRequest: mocks.githubRequest,
 }));
+// isSafeUrl resolves api.github.com over real DNS; its own tests cover it.
+vi.mock("@/lib/ssrf-protection", () => ({
+  isSafeUrl: vi.fn().mockResolvedValue(true),
+}));
 
 function json(body: unknown, headers: Record<string, string> = {}) {
   return new Response(JSON.stringify(body), { status: 200, headers });
