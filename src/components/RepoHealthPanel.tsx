@@ -60,12 +60,15 @@ export default function RepoHealthPanel({ health, isOpen, onClose }: Props) {
     Math.round(20 - (s.daysSinceLastCommit / 30) * 20)
   );
 
-  const contributorScore = Math.min(
-    20,
-    Math.round((s.contributorCount / 10) * 20)
-  );
+  const contributorScore =
+    s.contributorCount === null
+      ? null
+      : Math.min(20, Math.round((s.contributorCount / 10) * 20));
 
-  const docsScore = Math.round((s.documentationScore / 100) * 20);
+  const docsScore =
+    s.documentationScore === null
+      ? null
+      : Math.round((s.documentationScore / 100) * 20);
 
   const dimensions = [
     {
@@ -114,18 +117,22 @@ export default function RepoHealthPanel({ health, isOpen, onClose }: Props) {
       label: t("healthPanel.dimensions.contributors.label"),
       score: contributorScore,
       tip:
-        contributorScore < 10
-          ? t("healthPanel.dimensions.contributors.lowTip")
-          : t("healthPanel.dimensions.contributors.goodTip"),
+        contributorScore === null
+          ? null
+          : contributorScore < 10
+            ? t("healthPanel.dimensions.contributors.lowTip")
+            : t("healthPanel.dimensions.contributors.goodTip"),
     },
 
     {
       label: t("healthPanel.dimensions.documentation.label"),
       score: docsScore,
       tip:
-        docsScore < 10
-          ? t("healthPanel.dimensions.documentation.lowTip")
-          : t("healthPanel.dimensions.documentation.goodTip"),
+        docsScore === null
+          ? null
+          : docsScore < 10
+            ? t("healthPanel.dimensions.documentation.lowTip")
+            : t("healthPanel.dimensions.documentation.goodTip"),
     },
   ];
 
@@ -178,11 +185,15 @@ export default function RepoHealthPanel({ health, isOpen, onClose }: Props) {
                   {dim.label}
                 </span>
                 <span className="text-[var(--muted-foreground)] tabular-nums">
-                  {dim.score}/20
+                  {dim.score === null
+                    ? t("healthPanel.notMeasured")
+                    : `${dim.score}/20`}
                 </span>
               </div>
-              <ScoreBar score={dim.score} maxScore={20} />
-              {dim.score < 20 && (
+              {dim.score !== null && (
+                <ScoreBar score={dim.score} maxScore={20} />
+              )}
+              {dim.score !== null && dim.score < 20 && dim.tip && (
                 <p className="mt-1 text-xs text-[var(--muted-foreground)]">
                   {dim.tip}
                 </p>

@@ -216,6 +216,55 @@ describe("InactiveRepositoriesCard", () => {
     });
   });
 
+  it("keeps the newest threshold results when an older request finishes last", async () => {
+    let resolve30DayRequest!: (value: Response) => void;
+    let resolve90DayRequest!: (value: Response) => void;
+    fetchMock
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolve30DayRequest = resolve;
+          })
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolve90DayRequest = resolve;
+          })
+      );
+
+    renderCard();
+    fireEvent.change(
+      screen.getByRole("combobox", { name: "Select inactivity threshold" }),
+      { target: { value: "90" } }
+    );
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await act(async () => {
+      resolve90DayRequest(
+        new Response(JSON.stringify({ repos: [inactiveRepos[1]] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      );
+    });
+    await act(async () => {
+      resolve30DayRequest(
+        new Response(JSON.stringify({ repos: [inactiveRepos[2]] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      );
+    });
+
+    expect(
+      await screen.findByRole("link", { name: /octocat\/internal-tools/ })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /octocat\/old-docs/ })
+    ).not.toBeInTheDocument();
+  });
+
   it("refreshes the list when the user clicks Refresh", async () => {
     fetchMock
       .mockReturnValueOnce(response(200, { repos: [inactiveRepos[0]] }))

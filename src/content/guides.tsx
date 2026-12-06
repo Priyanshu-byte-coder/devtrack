@@ -1,6 +1,13 @@
 import Link from "@/components/Link";
 import type { ReactNode } from "react";
-import { TIER_THRESHOLDS, XP_PER } from "@/lib/gamification/scoring";
+import {
+  SELF_MERGED_PR_CREDIT,
+  TIER_THRESHOLDS,
+  XP_PER,
+} from "@/lib/gamification/scoring";
+
+/** Score v2 credit for a merged PR nobody else merged or approved, in %. */
+const SELF_MERGED_PCT = SELF_MERGED_PR_CREDIT * 100;
 
 /**
  * Guides: short, practical answers to things developers search for. Each one
@@ -997,8 +1004,10 @@ export const GUIDES: Guide[] = [
         <p>
           In DevTrack, pull request activity is a primary signal of real-world
           impact. The <A href="/guides/devtrack-score">DevTrack score</A>{" "}
-          allocates 30% of its weight to Impact—measuring merged pull requests
-          and constructive code reviews across repositories. By focusing on
+          allocates 30% of its weight to Impact—measuring your pull requests and
+          the code reviews you give across repositories. On the weekly and
+          monthly boards only merged pull requests count, and one nobody else
+          merged or approved earns {SELF_MERGED_PCT}% credit. By focusing on
           concise, well-documented contributions that maintainers merge quickly,
           you maximize your productivity velocity, level up faster, and climb
           the public leaderboard.
@@ -1019,8 +1028,8 @@ export const GUIDES: Guide[] = [
         a: "Review the comments carefully, implement the requested adjustments, run local tests to verify nothing broke, push the commit to your branch, and reply politely to confirm the updates are ready.",
       },
       {
-        q: "How does merged PR activity impact my DevTrack score?",
-        a: "Merged pull requests contribute to the Impact dimension, which represents 30% of your overall DevTrack score, as well as providing 50 XP per pull request toward your lifetime level.",
+        q: "How do pull requests affect my DevTrack score?",
+        a: `Pull requests count toward the Impact dimension, which represents 30% of your overall DevTrack score. On the weekly and monthly boards only merged pull requests count: full credit when someone else merged or approved one, ${SELF_MERGED_PCT}% when nobody did. All-time scores and the pull requests board count every pull request you open, and each one earns ${XP_PER.pr} XP toward your lifetime level. Once merged, its commits on the default branch also count toward Volume and Breadth.`,
       },
     ],
   },
@@ -1232,9 +1241,9 @@ Could you please assign this issue to me?`}
             workflows.
           </li>
           <li>
-            <strong>Milestones and XP:</strong> Each merged pull request awards
-            experience points toward leveling up your player card and unlocking
-            community achievement badges.
+            <strong>Milestones and XP:</strong> Each pull request you open
+            awards {XP_PER.pr} XP toward leveling up your player card and
+            unlocking community achievement badges.
           </li>
           <li>
             <strong>Consistency over volume:</strong> Resolving one or two small
@@ -1257,8 +1266,8 @@ Could you please assign this issue to me?`}
         a: "Inspect the README, check package.json or Makefile scripts, and examine recent merged pull requests to mirror the established testing, linting, and branch conventions.",
       },
       {
-        q: "How do merged issues and PRs affect my DevTrack score?",
-        a: "Merged PRs directly increase the Impact dimension (30% of your score), expand repository breadth, and award experience points (XP) to climb the global leaderboard.",
+        q: "How do issues and PRs affect my DevTrack score?",
+        a: `PRs count toward the Impact dimension (30% of your score): on the weekly and monthly boards once merged, at ${SELF_MERGED_PCT}% credit if nobody else merged or approved them, and all-time for every PR you open. Each PR you open also earns ${XP_PER.pr} XP, and once merged, its commits on the default branch count toward Volume and Breadth. Issues you open count as contribution days for Consistency.`,
       },
     ],
   },
@@ -1437,8 +1446,10 @@ Could you please assign this issue to me?`}
         <h2>6. How reviews affect your DevTrack stats</h2>
         <p>
           DevTrack&apos;s score v2 gives the Impact signal 30% of the overall
-          score. Within that signal, pull requests contribute one unit each and
-          reviews contribute half a unit each. This means reviews are
+          score. Within that signal, a pull request contributes one unit and a
+          review half a unit. On the weekly and monthly boards only merged pull
+          requests count, and one nobody else merged or approved contributes{" "}
+          {SELF_MERGED_PCT}% of a unit. This means reviews are
           recognized, but they do not count as much as a pull request in the
           impact calculation. The scoring model also uses period targets and
           cohort-relative scoring, so the exact points shown on a leaderboard

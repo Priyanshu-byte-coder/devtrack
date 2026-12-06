@@ -183,7 +183,8 @@ export async function GET(req: NextRequest) {
       ? await filterLeaderboardByLanguage(baseLeaderboard, language)
       : baseLeaderboard;
 
-    if (!bypass) {
+    // A board missing players GitHub couldn't check isn't kept for 6 hours.
+    if (!bypass && !payload.uncheckedPlayers) {
       await cacheSet(cacheKey, payload, CACHE_STALE_SECONDS);
     }
 
