@@ -1,4 +1,7 @@
-import { githubRateLimitResponse } from "@/lib/github-rate-limit";
+import {
+  githubRateLimitResponse,
+  throwIfGitHubRateLimited,
+} from "@/lib/github-rate-limit";
 import { githubRequest } from "@/lib/github-request";
 import { NextResponse } from "next/server";
 import { getSessionWithToken } from "@/lib/get-session-token";
@@ -16,6 +19,46 @@ interface MetricsData {
   activeDays: number;
 }
 
+// GitHub search returns at most 1000 results, 100 per page.
+const MAX_SEARCH_PAGES = 10;
+
+/**
+ * One page of a GitHub search. A failed or incomplete search throws: the
+ * summary is posted to the user's own webhooks, so sending zeros or a partial
+ * count as if it were real is worse than sending nothing.
+ */
+async function searchPage<T>(
+  path: "commits" | "issues",
+  query: string,
+  token: string,
+  page: number
+): Promise<{ total_count: number; items: T[] }> {
+  const params = new URLSearchParams({
+    q: query,
+    per_page: "100",
+    ...(page > 1 ? { page: String(page) } : {}),
+  });
+  const res = await githubRequest(`${GITHUB_API}/search/${path}?${params}`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/vnd.github+json",
+    },
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    throwIfGitHubRateLimited(res);
+    throw new Error(`GitHub ${path} search failed with ${res.status}`);
+  }
+  const data = (await res.json()) as {
+    total_count?: number;
+    incomplete_results?: boolean;
+    items?: T[];
+  };
+  if (data.incomplete_results || !Array.isArray(data.items))
+    throw new Error(`GitHub ${path} search was incomplete`);
+  return { total_count: data.total_count ?? 0, items: data.items };
+}
+
 async function getUserMetrics(
   githubLogin: string,
   token: string,
@@ -25,42 +68,30 @@ async function getUserMetrics(
   const since = new Date(until.getTime() - days * 24 * 60 * 60 * 1000);
   const range = `${since.toISOString()}..${until.toISOString()}`;
 
-  const commitsRes = await githubRequest(
-    `${GITHUB_API}/search/commits?q=author:${githubLogin}+author-date:${range}&per_page=100`,
-    {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: "application/vnd.github+json",
-      },
-      cache: "no-store",
-    }
-  );
-
-  const commitsData = commitsRes.ok
-    ? await commitsRes.json()
-    : { total_count: 0, items: [] };
-
+  const commitQuery = `author:${githubLogin} author-date:${range}`;
   const activeDaysSet = new Set<string>();
-  for (const item of commitsData.items || []) {
-    activeDaysSet.add(item.commit.author.date.slice(0, 10));
+  let commits = 0;
+  for (let page = 1; page <= MAX_SEARCH_PAGES; page++) {
+    const result = await searchPage<{ commit: { author: { date: string } } }>(
+      "commits",
+      commitQuery,
+      token,
+      page
+    );
+    commits = result.total_count;
+    for (const item of result.items)
+      activeDaysSet.add(item.commit.author.date.slice(0, 10));
+    if (result.items.length < 100 || page * 100 >= commits) break;
   }
 
-  const prsRes = await githubRequest(
-    `${GITHUB_API}/search/issues?q=type:pr+author:${githubLogin}+created:${range}&per_page=100`,
-    {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: "application/vnd.github+json",
-      },
-      cache: "no-store",
-    }
-  );
-
-  const prsData = prsRes.ok ? await prsRes.json() : { items: [] };
+  const prs = await searchPage<{
+    state: string;
+    pull_request?: { merged_at?: string | null };
+  }>("issues", `type:pr author:${githubLogin} created:${range}`, token, 1);
 
   let prsOpened = 0;
   let prsMerged = 0;
-  for (const item of prsData.items || []) {
+  for (const item of prs.items) {
     if (item.state === "closed" && item.pull_request?.merged_at) {
       prsMerged++;
     } else {
@@ -69,7 +100,7 @@ async function getUserMetrics(
   }
 
   return {
-    commits: commitsData.total_count || 0,
+    commits,
     prsOpened,
     prsMerged,
     activeDays: activeDaysSet.size,
