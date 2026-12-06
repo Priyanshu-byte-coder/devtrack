@@ -1,4 +1,5 @@
 import { CV_PREDEFINED_ROLES, DOMAIN_TECH_MAP } from "@/lib/cv/cv-classifier";
+import { escapeRegExp } from "@/lib/escape-regexp";
 import type { RepositoryAnalysis, TargetRole } from "@/types/cv-types";
 
 function normalize(value: string): string {
@@ -38,7 +39,7 @@ const technologyAlternatives = [
   ...technologyAliases.keys(),
 ]
   .sort((a, b) => b.length - a.length)
-  .map((name) => name.replace(/[+]/g, "\\+"))
+  .map(escapeRegExp)
   .join("|");
 const technologyPattern = new RegExp(
   `(?:^| )(${technologyAlternatives})(?= |$)`,

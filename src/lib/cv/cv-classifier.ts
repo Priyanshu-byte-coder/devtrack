@@ -11,6 +11,7 @@
  * @module cv-classifier
  */
 
+import { escapeRegExp } from "@/lib/escape-regexp";
 import type {
   GitHubContributionData,
   RepositoryData,
@@ -294,7 +295,7 @@ function getKeywordRegex(keyword: string): RegExp {
   const key = keyword.toLowerCase();
   let cached = keywordRegexCache.get(key);
   if (!cached) {
-    const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const escaped = escapeRegExp(key);
     const boundaryChars = key.length === 1 ? "a-z0-9_+#-" : "a-z0-9_+#";
     cached = new RegExp(
       `(?<![${boundaryChars}])${escaped}(?![${boundaryChars}])`,

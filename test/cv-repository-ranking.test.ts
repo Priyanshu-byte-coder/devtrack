@@ -64,6 +64,11 @@ describe("rankRepositoriesForRole", () => {
       expected: [operator, goApi],
     },
     {
+      role: "Senior\\(K8s)\\ Developer",
+      input: [goApi, operator],
+      expected: [operator, goApi],
+    },
+    {
       role: "React Frontend Developer",
       input: [goApi, vue, react],
       expected: [react, vue, goApi],
