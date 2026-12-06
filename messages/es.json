@@ -1382,6 +1382,90 @@
     "next": "Siguiente",
     "buttonAria": "Bit, la guía de DevTrack. Consejo sobre {stage}"
   },
+  "questBoard": {
+    "eyebrow": "Tablero de misiones · semana {week}",
+    "title": "Misiones de Bit",
+    "loading": "Bit está leyendo tus pendientes",
+    "error": "Bit no pudo leer tu GitHub ahora mismo.",
+    "rateLimited": "GitHub está limitando las solicitudes de tu cuenta. Vuelve a intentarlo en unos minutos.",
+    "retry": "Reintentar",
+    "lastWeek": "Semana pasada: {completed}/{accepted} superadas",
+    "bit": "Bit",
+    "accept": "Aceptar",
+    "accepting": "Añadiendo…",
+    "accepted": "En tu registro ✓",
+    "acceptAria": "Aceptar misión: {title}",
+    "acceptedAnnouncement": "{title} está en tu registro de misiones.",
+    "full": "Registro de misiones lleno. Completa o elimina una meta para aceptar una misión.",
+    "acceptError": "No se pudo añadir esa misión. Inténtalo de nuevo.",
+    "open": "Abrir en GitHub",
+    "slots": "Espacios del registro de misiones",
+    "slotsFree": "{count, plural, one {# libre} other {# libres}}",
+    "sourceAi": "Escrito por Bit (IA) · cada número viene de tu GitHub",
+    "sourceTemplate": "Misiones de plantilla · cada número viene de tu GitHub",
+    "auto": "auto",
+    "autoTitle": "Se registra automáticamente desde GitHub",
+    "xp": "Vale {xp} XP",
+    "due": "Vence el {day}",
+    "inRepo": "en {repo}",
+    "empty": "No hay misiones esta semana. Bit revisará tus pendientes otra vez el lunes.",
+    "difficulty": {
+      "easy": "Fácil",
+      "normal": "Normal",
+      "stretch": "Reto"
+    },
+    "target": {
+      "commits": "Haz {count, plural, one {# commit} other {# commits}}",
+      "prs": "Fusiona {count, plural, one {# PR} other {# PRs}}",
+      "reviews": "Revisa {count, plural, one {# PR} other {# PRs}}",
+      "issues_closed": "Cierra {count, plural, one {# issue asignado} other {# issues asignados}}",
+      "issues_opened": "Abre {count, plural, one {# issue} other {# issues}}",
+      "open_source_prs": "Fusiona {count, plural, one {# PR de código abierto} other {# PRs de código abierto}}"
+    },
+    "intro": {
+      "reviews": "{count, plural, one {# PR espera} other {# PRs esperan}} tu revisión, {name}. Alguien ahí fuera no para de refrescar sus notificaciones.",
+      "landPr": "Tienes {count, plural, one {# PR abierto} other {# PRs abiertos}} en tus repos, {name}. Vamos a llevar uno hasta la meta.",
+      "issues": "{count, plural, one {Tienes # issue asignado} other {Tienes # issues asignados}} sin cerrar. Hora de cerrar puertas, {name}.",
+      "openSource": "El código abierto te llama, {name}. El repo de otra persona te necesita esta semana.",
+      "steady": "Sin incendios que apagar esta semana, {name}. Mantengamos el ritmo.",
+      "fresh": "¡Nueva partida, {name}! Empieza con poco. Toda racha empieza con un commit.",
+      "empty": "El tablero está vacío esta semana, {name}. Hasta Bit se toma un día libre."
+    },
+    "quests": {
+      "review-queue": {
+        "title": "Vacía la cola de revisiones",
+        "why": "{waiting, plural, one {# PR espera tu revisión.} other {# PRs esperan tu revisión.}}{recent, plural, =0 {} one { Hiciste # revisión en las últimas 4 semanas.} other { Hiciste # revisiones en las últimas 4 semanas.}}"
+      },
+      "land-pr": {
+        "title": "Saca adelante tu PR",
+        "why": "{waiting, plural, one {Tienes # PR abierto en tus repos.} other {Tienes # PRs abiertos en tus repos.}} Lleva uno a la meta antes del domingo."
+      },
+      "close-assigned": {
+        "title": "Cierra el ciclo",
+        "why": "{waiting, plural, one {Tienes # issue asignado sin cerrar.} other {Tienes # issues asignados sin cerrar.}}"
+      },
+      "oss-merge": {
+        "title": "Fusiona en el repo de otra persona",
+        "why": "{recent, plural, =0 {Consigue fusionar un PR fuera de tus propios repos.} one {Fusionaste # PR en repos de otras personas en las últimas 4 semanas. Repite.} other {Fusionaste # PRs en repos de otras personas en las últimas 4 semanas. Repite.}}"
+      },
+      "steady-commits": {
+        "title": "Mantén el ritmo",
+        "why": "Hiciste {recent} commits en las últimas 4 semanas. Un poco más esta semana."
+      },
+      "warm-up": {
+        "title": "Ronda de calentamiento",
+        "why": "Un commit para arrancar la partida."
+      },
+      "first-review": {
+        "title": "Tu primera revisión",
+        "why": "Lee el PR de alguien y deja una revisión. Cuenta."
+      },
+      "report-issue": {
+        "title": "Cazador de bugs",
+        "why": "¿Encontraste algo roto en un proyecto que usas? Abre un issue."
+      }
+    }
+  },
   "repositories": {
     "analyticsSheet": {
       "title": "Analítica del repositorio",

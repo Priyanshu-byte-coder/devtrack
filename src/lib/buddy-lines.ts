@@ -142,6 +142,7 @@ const SCRIPTS: Array<[prefix: string, script: BuddyScript]> = [
       lines: [
         "Quests! Pick a target in commits, PRs or active days and grind.",
         "Goals sync from GitHub on their own. No paperwork, just commits.",
+        "New quests on my board every Monday, picked from your own backlog.",
       ],
     },
   ],
