@@ -68,6 +68,80 @@ const analysis = {
   generatedAt: "2026-11-29T10:00:00.000Z",
 } as unknown as ContributionClassification;
 
+/**
+ * The fallback analysis from issue #4351: it satisfies the route's shallow
+ * shape guard but is empty inside, so a prompt builder throws on it.
+ */
+const malformedAnalysis = {
+  repositoryAnalyses: [],
+  domains: [],
+  techStack: {},
+  contributionScores: {},
+} as unknown as ContributionClassification;
+
+/** Complete client copy of an analysis, as `/api/cv/analyze` hands it over. */
+const validFallbackAnalysis: ContributionClassification = {
+  techStack: {
+    languages: [
+      {
+        name: "TypeScript",
+        confidence: "high",
+        source: "language",
+        occurrences: 5,
+      },
+    ],
+    frameworks: [],
+    tools: [],
+  },
+  domains: [{ domain: "FullStack", score: 80, evidence: ["owner/demo"] }],
+  primaryDomain: "FullStack",
+  repositoryAnalyses: [
+    {
+      name: "demo",
+      nameWithOwner: "owner/demo",
+      url: "https://github.com/owner/demo",
+      description: "A sample project",
+      detectedDomains: ["FullStack"],
+      languages: ["TypeScript"],
+      topics: ["nextjs"],
+      complexity: "medium",
+      prsMerged: 3,
+      totalAdditions: 350,
+      totalDeletions: 40,
+      relevanceByRole: { [ROLE]: 90 },
+    },
+  ],
+  contributionScores: {
+    totalPRsMerged: 3,
+    totalCommits: 12,
+    totalAdditions: 350,
+    totalDeletions: 40,
+    totalReposContributed: 1,
+    totalIssues: 2,
+    totalReviews: 1,
+    avgPRSize: 130,
+    topLanguages: ["TypeScript"],
+  },
+  generatedAt: "2026-11-29T10:00:00.000Z",
+};
+
+/**
+ * Valid for every prompt builder except the last one: `cvSkillSummaryPrompt`
+ * is the only one that reads `techStack.tools`.
+ */
+const breaksLastPromptAnalysis = {
+  ...validFallbackAnalysis,
+  techStack: { languages: [], frameworks: [] },
+} as unknown as ContributionClassification;
+
+/** The four prompts the route hands to the generator. */
+const preparedPrompts = {
+  bulletPoints: expect.stringContaining(ROLE),
+  projectDescriptions: expect.stringContaining(ROLE),
+  professionalSummary: expect.stringContaining(ROLE),
+  skillSummary: expect.stringContaining(ROLE),
+};
+
 const profile = {
   name: null,
   login: "alice",
@@ -226,7 +300,113 @@ describe("POST /api/cv/generate", () => {
     expect(res.status).toBe(200);
     expect(body.cached).toBe(false);
     expect(body.content.professionalSummary).toBe("Summary");
-    expect(mocks.generateResumeContent).toHaveBeenCalledWith(analysis, ROLE);
+    expect(mocks.generateResumeContent).toHaveBeenCalledWith(
+      analysis,
+      ROLE,
+      preparedPrompts
+    );
     expect(mocks.upsert).toHaveBeenCalledTimes(1);
+  });
+
+  // Regression tests for #4351: the client copy of the analysis is untrusted,
+  // so every prompt is built before anything is charged for the generation.
+  describe("client fallback analysis", () => {
+    beforeEach(() => {
+      // No cached cv_analyses row, so the route falls back to the client copy.
+      mocks.analysisResult.mockReturnValue({ data: null, error: null });
+      process.env.GROQ_API_KEY = "test-groq-key";
+    });
+
+    it("rejects the malformed fallback analysis from #4351 without charging", async () => {
+      const res = await POST(
+        request({ role: ROLE, analysis: malformedAnalysis })
+      );
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({
+        error:
+          "That analysis is incomplete. Re-analyze your GitHub activity, then generate the resume.",
+      });
+      expect(mocks.upstashLimit).not.toHaveBeenCalled();
+      expect(mocks.checkAiQuota).not.toHaveBeenCalled();
+      expect(mocks.generateResumeContent).not.toHaveBeenCalled();
+      expect(mocks.upsert).not.toHaveBeenCalled();
+    });
+
+    it("rejects fallback data that only breaks the last prompt builder", async () => {
+      const res = await POST(
+        request({ role: ROLE, analysis: breaksLastPromptAnalysis })
+      );
+
+      expect(res.status).toBe(400);
+      expect(mocks.upstashLimit).not.toHaveBeenCalled();
+      expect(mocks.checkAiQuota).not.toHaveBeenCalled();
+      expect(mocks.generateResumeContent).not.toHaveBeenCalled();
+      expect(mocks.upsert).not.toHaveBeenCalled();
+    });
+
+    it("generates from a valid fallback analysis", async () => {
+      const res = await POST(
+        request({ role: ROLE, analysis: validFallbackAnalysis })
+      );
+
+      expect(res.status).toBe(200);
+      expect((await res.json()).cached).toBe(false);
+      expect(mocks.upstashLimit).toHaveBeenCalledTimes(1);
+      expect(mocks.checkAiQuota).toHaveBeenCalledWith(userId);
+      expect(mocks.generateResumeContent).toHaveBeenCalledWith(
+        validFallbackAnalysis,
+        ROLE,
+        preparedPrompts
+      );
+      expect(mocks.upsert).toHaveBeenCalledTimes(1);
+    });
+
+    it("prefers the cached analysis over malformed fallback data", async () => {
+      mocks.analysisResult.mockReturnValue({
+        data: { analysis_data: analysis },
+        error: null,
+      });
+
+      const res = await POST(
+        request({ role: ROLE, analysis: malformedAnalysis })
+      );
+
+      expect(res.status).toBe(200);
+      expect(mocks.generateResumeContent).toHaveBeenCalledWith(
+        analysis,
+        ROLE,
+        preparedPrompts
+      );
+    });
+
+    it("serves a cached resume without preparing prompts", async () => {
+      mocks.cachedContentResult.mockReturnValue({
+        data: { content },
+        error: null,
+      });
+
+      const res = await POST(
+        request({ role: ROLE, analysis: malformedAnalysis })
+      );
+
+      expect(res.status).toBe(200);
+      expect((await res.json()).cached).toBe(true);
+      expect(mocks.upstashLimit).not.toHaveBeenCalled();
+      expect(mocks.checkAiQuota).not.toHaveBeenCalled();
+      expect(mocks.generateResumeContent).not.toHaveBeenCalled();
+    });
+
+    it("keeps 500 when the cached analysis is the malformed one", async () => {
+      mocks.analysisResult.mockReturnValue({
+        data: { analysis_data: malformedAnalysis },
+        error: null,
+      });
+
+      const res = await POST(request({ role: ROLE }));
+
+      expect(res.status).toBe(500);
+      expect(mocks.generateResumeContent).not.toHaveBeenCalled();
+    });
   });
 });
