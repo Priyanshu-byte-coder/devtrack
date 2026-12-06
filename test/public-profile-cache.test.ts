@@ -176,7 +176,7 @@ describe("public-profile-cache", () => {
       expect(mocks.unstableCacheCalls.length).toBeGreaterThan(0);
       const call = mocks.unstableCacheCalls[0];
 
-      expect(call.keyParts).toEqual(["public-profile-page", "alice"]);
+      expect(call.keyParts).toEqual(["public-profile-page-v2", "alice"]);
       expect(call.options).toEqual({
         revalidate: 7200, // PROFILE_TTL_SECONDS = 2 * 60 * 60 = 7200
         tags: ["public-profile:alice"],
