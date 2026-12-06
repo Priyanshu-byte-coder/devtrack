@@ -415,7 +415,10 @@
     "howBullet2": "GitHub lists exactly what DevTrack can access before you approve, and you can revoke it any time in your GitHub settings.",
     "howBullet3": "New players get a public profile and a spot on the leaderboard; hide both any time in Settings.",
     "howBullet4Prefix": "Free and open source (MIT):",
-    "readTheCode": "read the code"
+    "readTheCode": "read the code",
+    "demoModeHeading": "Demo mode: sign-in is off",
+    "demoModeSignInOff": "pnpm dev:demo runs without a GitHub OAuth app, so signing in would end on a GitHub 404. Explore the public pages on sample data, or follow DEVELOPMENT.md to set up OAuth and run pnpm dev.",
+    "demoModeExplore": "Explore the leaderboard"
   },
   "careerIntelligence": {
     "header": {

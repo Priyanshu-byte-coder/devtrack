@@ -415,7 +415,10 @@
     "howBullet2": "अनुमति देने से पहले GitHub साफ़ दिखाता है कि DevTrack किस चीज़ तक पहुँच सकता है, और आप अपनी GitHub सेटिंग्स से इसे कभी भी हटा सकते हैं।",
     "howBullet3": "नए खिलाड़ियों को एक सार्वजनिक प्रोफ़ाइल और लीडरबोर्ड पर स्थान मिलता है; आप सेटिंग्स में दोनों को कभी भी छिपा सकते हैं।",
     "howBullet4Prefix": "मुफ़्त और ओपन सोर्स (MIT):",
-    "readTheCode": "कोड पढ़ें"
+    "readTheCode": "कोड पढ़ें",
+    "demoModeHeading": "डेमो मोड: साइन-इन बंद है",
+    "demoModeSignInOff": "pnpm dev:demo बिना GitHub OAuth ऐप के चलता है, इसलिए साइन-इन करने पर GitHub 404 दिखेगा। सैंपल डेटा पर सार्वजनिक पेज देखें, या OAuth सेट करने और pnpm dev चलाने के लिए DEVELOPMENT.md देखें।",
+    "demoModeExplore": "लीडरबोर्ड देखें"
   },
   "careerIntelligence": {
     "header": {

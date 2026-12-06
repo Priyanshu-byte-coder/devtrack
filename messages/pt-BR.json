@@ -415,7 +415,10 @@
     "howBullet2": "O GitHub mostra exatamente o que o DevTrack pode acessar antes de você aprovar, e você pode revogar a qualquer momento nas configurações do GitHub.",
     "howBullet3": "Novos jogadores recebem um perfil público e um lugar no ranking; oculte ambos quando quiser nas Configurações.",
     "howBullet4Prefix": "Gratuito e código aberto (MIT):",
-    "readTheCode": "ler o código"
+    "readTheCode": "ler o código",
+    "demoModeHeading": "Modo demo: login desativado",
+    "demoModeSignInOff": "pnpm dev:demo roda sem um app OAuth do GitHub, então entrar terminaria em um erro 404 do GitHub. Explore as páginas públicas com dados de exemplo, ou siga o DEVELOPMENT.md para configurar o OAuth e rodar pnpm dev.",
+    "demoModeExplore": "Explorar o ranking"
   },
   "careerIntelligence": {
     "header": {
