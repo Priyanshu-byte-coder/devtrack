@@ -161,7 +161,10 @@ describe("resumeToPdf", () => {
         })
       )
     );
-    const pdfText = [...buf.toString("latin1").matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)]
+    const streams = buf.toString("latin1").matchAll(
+      /stream\r?\n([\s\S]*?)\r?\nendstream/g
+    );
+    const pdfText = [...streams]
       .flatMap(([, stream]) => {
         try {
           return [inflateSync(Buffer.from(stream, "latin1")).toString("latin1")];
