@@ -394,6 +394,100 @@ describe("ContributionHeatmap", { timeout: 15000 }, () => {
     expect(calls.length).toBeGreaterThan(0);
   });
 
+  it("draws the picked custom range in time zones west of UTC", async () => {
+    // new Date("2026-01-31") is still Jan 30 in Los Angeles, which used to
+    // shift the whole grid back a day there.
+    process.env.TZ = "America/Los_Angeles";
+    try {
+      fetchMock.mockImplementation((input: RequestInfo | URL) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url.includes("from=2026-01-01")) {
+          return reply(200, {
+            days: 31,
+            total: 6,
+            data: { "2025-12-31": 2, "2026-01-31": 4 },
+            commits: [],
+          });
+        }
+        if (url.includes("/api/metrics/contributions")) {
+          return reply(200, mockContributions);
+        }
+        if (url.includes("/api/metrics/repos")) {
+          return reply(200, mockReposData);
+        }
+        return reply(404, {});
+      });
+
+      renderWithIntl(<ContributionHeatmap />);
+      await screen.findByRole("img");
+
+      fireEvent.click(screen.getByRole("button", { name: "Custom…" }));
+      fireEvent.change(screen.getByLabelText("Start date"), {
+        target: { value: "2026-01-01" },
+      });
+      fireEvent.change(screen.getByLabelText("End date"), {
+        target: { value: "2026-01-31" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+      // Jan 31 is in range and counted; Dec 31 is outside it.
+      expect(
+        await screen.findByText("4 commits shown across 31 days.")
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "4 commits on 2026-01-31" })
+      ).toHaveClass("opacity-100");
+      expect(
+        screen.getByRole("button", { name: "2 commits on 2025-12-31" })
+      ).toHaveClass("opacity-40");
+    } finally {
+      process.env.TZ = "UTC";
+    }
+  });
+
+  it("lets the custom range end on the local today when UTC is still on yesterday", async () => {
+    // 01:30 on May 31 in India is still May 30 in UTC.
+    process.env.TZ = "Asia/Kolkata";
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-05-30T20:00:00Z"));
+
+    try {
+      renderWithIntl(<ContributionHeatmap />);
+
+      await screen.findByRole("img");
+
+      fireEvent.click(screen.getByRole("button", { name: "Custom…" }));
+
+      const startInput = screen.getByLabelText("Start date");
+      const endInput = screen.getByLabelText("End date");
+      expect(startInput).toHaveAttribute("max", "2026-05-31");
+      expect(endInput).toHaveAttribute("max", "2026-05-31");
+
+      // Picking a start date fills the end date with today.
+      fireEvent.change(startInput, { target: { value: "2026-05-31" } });
+      expect(endInput).toHaveValue("2026-05-31");
+
+      fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+      expect(
+        screen.queryByText("End date can't be in the future.")
+      ).not.toBeInTheDocument();
+      await waitFor(() => {
+        expect(screen.queryByText("Custom range")).not.toBeInTheDocument();
+      });
+      const calls = fetchMock.mock.calls.filter(
+        ([url]) =>
+          typeof url === "string" &&
+          url.includes("from=2026-05-31") &&
+          url.includes("to=2026-05-31")
+      );
+      expect(calls.length).toBeGreaterThan(0);
+    } finally {
+      vi.useRealTimers();
+      process.env.TZ = "UTC";
+    }
+  });
+
   it("allows switching heatmap theme without errors", async () => {
     renderWithIntl(<ContributionHeatmap />);
 

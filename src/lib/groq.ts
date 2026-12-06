@@ -26,7 +26,21 @@ type ChatRequest = {
   messages: Array<{ role: "system" | "user" | "assistant"; content: string }>;
   max_tokens?: number;
   temperature?: number;
+  reasoning_effort?: "low" | "medium" | "high";
 };
+
+/**
+ * gpt-oss models reason before they answer, and Groq counts the reasoning
+ * tokens against max_tokens. At the default effort they can use the whole
+ * budget and return empty or cut-off content, so they default to low effort.
+ */
+function buildRequestBody(model: string, request: ChatRequest) {
+  const body = { model, ...request };
+  if (model.startsWith("openai/gpt-oss") && !body.reasoning_effort) {
+    body.reasoning_effort = "low";
+  }
+  return body;
+}
 
 function candidates(): string[] {
   const preferred = [process.env.GROQ_MODEL, workingModel, ...CANDIDATE_MODELS];
@@ -65,7 +79,7 @@ export async function groqChatCompletion(
         "Content-Type": "application/json",
         Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
       },
-      body: JSON.stringify({ model, ...request }),
+      body: JSON.stringify(buildRequestBody(model, request)),
     });
     if (await isModelUnavailable(res)) {
       last = res;
