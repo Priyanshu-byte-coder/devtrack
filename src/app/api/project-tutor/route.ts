@@ -12,6 +12,7 @@ import {
   getUpstashConfig,
 } from "@/lib/upstash-rest";
 import { createMemoryFixedWindowRateLimiter } from "@/lib/rate-limit";
+import { cacheGet, cacheSet } from "@/lib/metrics-cache";
 import {
   buildRepoContext,
   buildRepoSpecificFallbackQuestions,
@@ -24,12 +25,21 @@ import {
   type ChatMessage,
   type GroundedCommit,
   type GroundedKeyFile,
+  type GroundedSnapshot,
 } from "@/lib/project-tutor";
 
 const TUTOR_LIMIT = 20;
 const TUTOR_WINDOW_SECONDS = 60 * 60; // 1 hour
 const MAX_BODY_BYTES = 8 * 1024;
 const PROVIDER_TIMEOUT_MS = 25_000;
+/** Grounded snapshots are cached per public repo for an hour. */
+const GROUNDED_CACHE_TTL_SECONDS = 60 * 60;
+/**
+ * A top-level tree larger than this is treated like a truncated one: the
+ * tutor does not need (or want) to page through thousands of entries to
+ * find five key files.
+ */
+const MAX_ROOT_TREE_ENTRIES = 1000;
 
 const TUTOR_UNAVAILABLE = "The tutor is unavailable right now.";
 const REPO_NOT_PUBLIC = "Repository not found or not public";
@@ -91,6 +101,54 @@ function decodeBase64Content(data: unknown, maxChars: number): string {
 }
 
 /**
+ * Cache key for a grounded snapshot. The snapshot is public-repo data,
+ * identical for every user, so it is keyed by owner/repo only — never by
+ * user (metricsCacheKey is per-user and does not apply here).
+ */
+function groundedCacheKey(owner: string, repo: string): string {
+  return `project-tutor:grounded:${owner.toLowerCase()}/${repo.toLowerCase()}`;
+}
+
+type GitHubTreeEntry = {
+  path?: unknown;
+  type?: unknown;
+  sha?: unknown;
+  size?: unknown;
+};
+
+/** The `tree` array of a git-trees response, or null when unusable. */
+function treeEntriesOf(data: unknown): GitHubTreeEntry[] | null {
+  if (!data || typeof data !== "object") return null;
+  const tree = (data as { tree?: unknown }).tree;
+  return Array.isArray(tree) ? (tree as GitHubTreeEntry[]) : null;
+}
+
+/**
+ * A top-level tree is usable for grounding only when GitHub returned it
+ * whole: not flagged `truncated`, and not implausibly large. Anything else
+ * skips tree-derived grounding (the commits section may still be used).
+ */
+function isUsableTree(
+  data: unknown,
+  entries: GitHubTreeEntry[] | null
+): boolean {
+  if (entries === null) return false;
+  if (entries.length > MAX_ROOT_TREE_ENTRIES) return false;
+  return (data as { truncated?: unknown }).truncated !== true;
+}
+
+/** Defensive shape check: a cached value is only trusted if it looks like a snapshot. */
+function isGroundedSnapshot(value: unknown): value is GroundedSnapshot {
+  if (!value || typeof value !== "object") return false;
+  const v = value as Record<string, unknown>;
+  return (
+    Array.isArray(v.fileTree) &&
+    Array.isArray(v.keyFiles) &&
+    Array.isArray(v.recentCommits)
+  );
+}
+
+/**
  * The repository's metadata, README excerpt and languages, or null unless it
  * is public. Read with the caller's own GitHub token: the server's
  * GITHUB_TOKEN can read repositories the caller can't, and anyone signed in
@@ -148,77 +206,134 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
   // Grounding enrichment, after the public-only gate: the file tree, recent
   // commits and the contents of a few key files, so the model describes
   // what is actually in the repo instead of inventing architecture from a
-  // README excerpt. Every call is fail-soft (see fetchJsonSafely) and the
+  // README excerpt.
+  //
+  // Cost, since this runs on every tutor request: the grounded snapshot is
+  // cached per owner/repo for an hour (public-repo data, identical for
+  // every user), so follow-up chat messages and the questions call reuse
+  // it. On a cache hit there are 0 extra GitHub calls; on a cold miss at
+  // most 8 (root tree, src tree, commits, up to 5 file contents). The tree
+  // is fetched top-level only, never recursively, and a truncated or
+  // implausibly large tree skips tree-derived grounding — no multi-MB JSON
+  // is ever parsed. Every call is fail-soft (see fetchJsonSafely) and the
   // values are sanitised in buildRepoContext before they reach the model.
-  const defaultBranch =
-    typeof repoData.default_branch === "string" &&
-    repoData.default_branch.length > 0
-      ? repoData.default_branch
-      : "main";
-  const [treeData, commitsData] = await Promise.all([
-    fetchJsonSafely(
-      `${base}/git/trees/${encodeURIComponent(defaultBranch)}?recursive=1`,
-      headers
-    ),
-    fetchJsonSafely(`${base}/commits?per_page=5`, headers),
-  ]);
-
-  const treeEntries =
-    treeData && typeof treeData === "object"
-      ? (((treeData as { tree?: unknown }).tree as
-          | { path?: unknown; type?: unknown; size?: unknown }[]
-          | undefined) ?? [])
-      : [];
-  const blobs = treeEntries.filter(
-    (e): e is { path: string; type?: unknown; size?: number } =>
-      typeof e.path === "string" && e.type === "blob"
-  );
-  const fileTree = treeEntries
-    .filter(
-      (e): e is { path: string; type?: unknown; size?: number } =>
-        typeof e.path === "string" && e.type !== "tree"
-    )
-    .map((e) => e.path)
-    .slice(0, 80);
-  const keyFilePaths = selectKeyFiles(
-    blobs.map((e) => ({ path: e.path, size: e.size }))
+  const cacheKey = groundedCacheKey(owner, repo);
+  const cachedSnapshot = await cacheGet<GroundedSnapshot>(
+    cacheKey,
+    GROUNDED_CACHE_TTL_SECONDS
   );
 
-  const recentCommits: GroundedCommit[] = Array.isArray(commitsData)
-    ? commitsData
-        .map((c) => {
-          const commit = (c as { commit?: { message?: unknown } }).commit;
-          const sha = (c as { sha?: unknown }).sha;
-          const message =
-            typeof commit?.message === "string"
-              ? commit.message.split("\n")[0].trim()
-              : "";
-          return {
-            message,
-            sha: typeof sha === "string" ? sha.slice(0, 7) : undefined,
-          };
-        })
-        .filter((c) => c.message.length > 0)
-        .slice(0, 5)
-    : [];
+  let fileTree: string[] = [];
+  let keyFiles: GroundedKeyFile[] = [];
+  let recentCommits: GroundedCommit[] = [];
 
-  const keyFiles: GroundedKeyFile[] = [];
-  if (keyFilePaths.length > 0) {
-    const fileDataList = await Promise.all(
-      keyFilePaths.map((path) =>
-        fetchJsonSafely(
-          `${base}/contents/${path
-            .split("/")
-            .map(encodeURIComponent)
-            .join("/")}`,
+  if (isGroundedSnapshot(cachedSnapshot)) {
+    ({ fileTree, keyFiles, recentCommits } = cachedSnapshot);
+  } else {
+    const defaultBranch =
+      typeof repoData.default_branch === "string" &&
+      repoData.default_branch.length > 0
+        ? repoData.default_branch
+        : "main";
+    const [rootTreeData, commitsData] = await Promise.all([
+      fetchJsonSafely(
+        `${base}/git/trees/${encodeURIComponent(defaultBranch)}`,
+        headers
+      ),
+      fetchJsonSafely(`${base}/commits?per_page=5`, headers),
+    ]);
+
+    const rootEntries = treeEntriesOf(rootTreeData);
+    const rootUsable = isUsableTree(rootTreeData, rootEntries);
+
+    // Blobs at the repo root, plus files under src/ (one small, separate
+    // tree fetch by sha — never a recursive listing). If the src-tree
+    // fetch fails, root-level files alone are used.
+    const listedFiles: { path: string; size?: number }[] = [];
+    if (rootUsable && rootEntries) {
+      for (const entry of rootEntries) {
+        if (entry.type === "blob" && typeof entry.path === "string") {
+          listedFiles.push({
+            path: entry.path,
+            size: typeof entry.size === "number" ? entry.size : undefined,
+          });
+        }
+      }
+      const srcEntry = rootEntries.find(
+        (e) =>
+          e.type === "tree" && e.path === "src" && typeof e.sha === "string"
+      );
+      if (srcEntry) {
+        const srcTreeData = await fetchJsonSafely(
+          `${base}/git/trees/${encodeURIComponent(srcEntry.sha as string)}`,
           headers
+        );
+        const srcEntries = treeEntriesOf(srcTreeData);
+        if (srcEntries !== null) {
+          for (const entry of srcEntries) {
+            if (entry.type === "blob" && typeof entry.path === "string") {
+              listedFiles.push({
+                path: `src/${entry.path}`,
+                size:
+                  typeof entry.size === "number" ? entry.size : undefined,
+              });
+            }
+          }
+        }
+      }
+    }
+    fileTree = listedFiles.map((f) => f.path).slice(0, 80);
+    const keyFilePaths = selectKeyFiles(listedFiles);
+
+    recentCommits = Array.isArray(commitsData)
+      ? commitsData
+          .map((c) => {
+            const commit = (c as { commit?: { message?: unknown } }).commit;
+            const sha = (c as { sha?: unknown }).sha;
+            const message =
+              typeof commit?.message === "string"
+                ? commit.message.split("\n")[0].trim()
+                : "";
+            return {
+              message,
+              sha: typeof sha === "string" ? sha.slice(0, 7) : undefined,
+            };
+          })
+          .filter((c) => c.message.length > 0)
+          .slice(0, 5)
+      : [];
+
+    if (keyFilePaths.length > 0) {
+      const fileDataList = await Promise.all(
+        keyFilePaths.map((path) =>
+          fetchJsonSafely(
+            `${base}/contents/${path
+              .split("/")
+              .map(encodeURIComponent)
+              .join("/")}`,
+            headers
+          )
         )
-      )
-    );
-    fileDataList.forEach((data, index) => {
-      const excerpt = decodeBase64Content(data, 1500);
-      if (excerpt) keyFiles.push({ path: keyFilePaths[index], excerpt });
-    });
+      );
+      fileDataList.forEach((data, index) => {
+        const excerpt = decodeBase64Content(data, 1500);
+        if (excerpt) keyFiles.push({ path: keyFilePaths[index], excerpt });
+      });
+    }
+
+    // Never cache an empty or tree-less snapshot: a transient GitHub
+    // failure must not poison the cache for an hour.
+    const hasGrounding =
+      fileTree.length > 0 ||
+      keyFiles.length > 0 ||
+      recentCommits.length > 0;
+    if (rootUsable && hasGrounding) {
+      await cacheSet(
+        cacheKey,
+        { fileTree, keyFiles, recentCommits },
+        GROUNDED_CACHE_TTL_SECONDS
+      );
+    }
   }
 
   return {
@@ -344,24 +459,9 @@ export async function POST(req: NextRequest) {
 
     if (action === "questions") {
       const raw = await callGroq(buildTutorMessages("questions", context), 700);
-      let questions = parseInterviewQuestionsStrict(raw ?? "");
-      if (!questions) {
-        // One repair attempt: ask for the same questions as strict JSON.
-        // The previous reply is not echoed back — it is model output and
-        // could contain text copied from the repository.
-        const repair = await callGroq(
-          [
-            ...buildTutorMessages("questions", context),
-            {
-              role: "user",
-              content:
-                'Your previous reply was not valid JSON in the exact shape { "easy": string[3], "medium": string[3], "advanced": string[3] }. Return ONLY that JSON, no other text.',
-            },
-          ],
-          700
-        );
-        questions = parseInterviewQuestionsStrict(repair ?? "");
-      }
+      // One strict parse; a bad reply goes straight to repo-specific
+      // fallback questions — no second (repair) model call.
+      const questions = parseInterviewQuestionsStrict(raw ?? "");
       // Never fall back to generic questions unrelated to this repo:
       // derive them from the repo's real name, tech stack and top file.
       return NextResponse.json({
