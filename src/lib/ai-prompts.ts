@@ -80,7 +80,7 @@ export function personalityReportPrompt(
   return `You are a witty developer-culture analyst generating a fun, shareable "Code Personality Report" for a software engineer based on their real GitHub activity.
 
 Their computed traits:
-- Working style: ${params.workingStyle} (${params.nightCommitPct}% of commits after 9pm, ${params.morningCommitPct}% before 9am)
+- Working style: ${params.workingStyle} (${params.nightCommitPct}% of commits between 10pm and 6am, ${params.morningCommitPct}% between 6am and noon, in their local time)
 - Commit pattern: ${params.commitPattern}
 - Collaboration style: ${params.collaborationStyle}
 - Perfectionism score: ${params.perfectionismScore}/100 (based on PR review thoroughness and commit frequency)

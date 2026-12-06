@@ -147,7 +147,13 @@ describe("PersonalityReport", () => {
       expect(screen.getByTestId("personality-radar")).toBeInTheDocument();
     });
 
-    expect(fetchMock).toHaveBeenCalledWith("/api/personality");
+    // The component sends the browser time zone so commit hours are
+    // bucketed on the developer's clock.
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/personality?timezone=${encodeURIComponent(
+        Intl.DateTimeFormat().resolvedOptions().timeZone
+      )}`
+    );
     expect(mocks.toastSuccess).toHaveBeenCalledWith(
       "Your code personality report is ready!"
     );
@@ -200,7 +206,11 @@ describe("PersonalityReport", () => {
     expect(mocks.toastError).toHaveBeenCalledWith(
       "Rate limit reached. Try again in 30 min."
     );
-    expect(fetchMock).toHaveBeenLastCalledWith("/api/personality?refresh=true");
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      `/api/personality?timezone=${encodeURIComponent(
+        Intl.DateTimeFormat().resolvedOptions().timeZone
+      )}&refresh=true`
+    );
   });
 
   it("updates the report when Regenerate succeeds", async () => {

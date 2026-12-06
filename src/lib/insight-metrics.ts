@@ -34,15 +34,36 @@ async function readMetric(
   }
   return value;
 }
+export interface InsightMetricsOptions {
+  /**
+   * IANA time zone used to bucket commits into calendar days and hours.
+   * Without it the metric handlers fall back to UTC, which shifts every
+   * time-of-day signal by the caller's UTC offset.
+   */
+  timeZone?: string;
+}
 /** Calls the authenticated metric handlers in-process, using their shared cache and GitHub transport. */
-export async function loadInsightMetrics(request: Request) {
+export async function loadInsightMetrics(
+  request: Request,
+  options: InsightMetricsOptions = {}
+) {
+  const timeZone = options.timeZone
+    ? encodeURIComponent(options.timeZone)
+    : null;
   return Promise.all([
-    readMetric(contributions, request, "/api/metrics/contributions?days=90", [
-      "data",
-      "total",
-    ]),
+    readMetric(
+      contributions,
+      request,
+      `/api/metrics/contributions?days=90${timeZone ? `&timezone=${timeZone}` : ""}`,
+      ["data", "total"]
+    ),
     readMetric(prs, request, "/api/metrics/prs", ["open", "merged"]),
-    readMetric(streak, request, "/api/metrics/streak", ["current", "longest"]),
+    readMetric(
+      streak,
+      request,
+      `/api/metrics/streak${timeZone ? `?timezone=${timeZone}` : ""}`,
+      ["current", "longest"]
+    ),
     readMetric(repos, request, "/api/metrics/repos?days=90", ["repos"]),
   ]);
 }

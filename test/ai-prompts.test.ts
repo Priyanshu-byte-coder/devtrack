@@ -398,3 +398,30 @@ describe("weeklyProductivityPrompt reply language", () => {
     expect(prompt).toContain("Total commits (90d): 42");
   });
 });
+
+describe("personalityReportPrompt", () => {
+  it("describes the night and morning windows the commits are bucketed into", () => {
+    const prompt = personalityReportPrompt({
+      workingStyle: "Night Owl",
+      commitPattern: "Sprinter",
+      collaborationStyle: "Team Player",
+      perfectionismScore: 62,
+      nightCommitPct: 40,
+      morningCommitPct: 10,
+      totalCommits: 120,
+      activeDays: 30,
+      longestStreak: 9,
+      prsMerged: 6,
+      medianMergeTimeDays: 1.5,
+      topRepoName: "devtrack",
+      repoCount: 4,
+    });
+
+    // /api/metrics/contributions counts 22:00-05:59 as night and 06:00-11:59
+    // as morning; the prompt must not tell the model different hours.
+    expect(prompt).toContain("40% of commits between 10pm and 6am");
+    expect(prompt).toContain("10% between 6am and noon");
+    expect(prompt).toContain("in their local time");
+    expect(prompt).not.toMatch(/9pm|9am/);
+  });
+});

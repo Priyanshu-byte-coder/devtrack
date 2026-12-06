@@ -41,9 +41,14 @@ export default function PersonalityReport() {
     setError(null);
 
     try {
-      const res = await fetch(
-        `/api/personality${refresh ? "?refresh=true" : ""}`
-      );
+      // Commit hours are bucketed on the server, so it needs to know which
+      // clock to read them on.
+      const params = new URLSearchParams({
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      });
+      if (refresh) params.set("refresh", "true");
+
+      const res = await fetch(`/api/personality?${params}`);
 
       if (res.status === 429) {
         const retryAfter = res.headers.get("Retry-After");
