@@ -15,6 +15,7 @@ vi.mock("@/lib/metrics-cache", () => ({
   withMetricsCache: vi
     .fn()
     .mockImplementation((_opts: unknown, fn: () => unknown) => fn()),
+  METRICS_CACHE_TTL_SECONDS: { streak: 60 },
 }));
 vi.mock("@/lib/resolve-user", () => ({ resolveAppUser: vi.fn() }));
 vi.mock("@/lib/github-accounts", () => ({

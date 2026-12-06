@@ -1,10 +1,11 @@
 import { Suspense } from "react";
-import { Github, Star } from "lucide-react";
+import { Star } from "lucide-react";
 import { Reveal } from "@/components/motion/Reveal";
 import FallingBlocks from "./FallingBlocks";
+import HeroSignInCta from "./HeroSignInCta";
 import HeroStage from "./ScoreAttack";
 import HiScoreBoard, { HiScoreBoardSkeleton } from "./HiScoreBoard";
-import { REPO_URL, SIGN_IN_HREF, type LandingBoard } from "./types";
+import { REPO_URL, type LandingBoard } from "./types";
 
 const TICKER = [
   "+10 XP per commit",
@@ -84,10 +85,7 @@ export default function Hero({ board }: { board: Promise<LandingBoard> }) {
                 </p>
                 {/* Stacked, full-width buttons on phones: an easy thumb target. */}
                 <div className="-m-1 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-                  <a href={SIGN_IN_HREF} className="px-btn">
-                    <Github className="h-4 w-4" aria-hidden="true" />
-                    Sign in with GitHub
-                  </a>
+                  <HeroSignInCta />
                   <a
                     href={REPO_URL}
                     target="_blank"
