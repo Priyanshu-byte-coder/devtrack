@@ -132,9 +132,15 @@ describe("GET /api/metrics/contributions/daily", () => {
 
       expect(githubRequest).toHaveBeenCalledTimes(1);
       const [url, init] = vi.mocked(githubRequest).mock.calls[0];
-      expect(url).toBe(
-        `https://api.github.com/search/commits?q=author:dev+author-date:${DATE}&per_page=100`
+      // Compare decoded parts, so the test doesn't depend on how the URL is encoded.
+      const parsed = new URL(String(url));
+      expect(parsed.origin + parsed.pathname).toBe(
+        "https://api.github.com/search/commits"
       );
+      expect(parsed.searchParams.get("q")).toBe(
+        `author:dev author-date:${DATE}`
+      );
+      expect(parsed.searchParams.get("per_page")).toBe("100");
       expect(init).toMatchObject({
         headers: {
           Authorization: "Bearer token",
@@ -225,8 +231,11 @@ describe("GET /api/metrics/contributions/daily", () => {
       const other = await (await GET(request("date=2026-11-11"))).json();
 
       expect(githubRequest).toHaveBeenCalledTimes(2);
-      expect(vi.mocked(githubRequest).mock.calls[1][0]).toContain(
-        "author-date:2026-11-11"
+      const secondUrl = new URL(
+        String(vi.mocked(githubRequest).mock.calls[1][0])
+      );
+      expect(secondUrl.searchParams.get("q")).toBe(
+        "author:dev author-date:2026-11-11"
       );
       expect(other.date).toBe("2026-11-11");
     });
