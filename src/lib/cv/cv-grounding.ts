@@ -30,20 +30,32 @@ export interface GroundingFacts {
   versioned: Set<string>;
 }
 
+// artifact nouns that can grammatically follow a version or label
+// ("Vue 3 components", "Next.js 14 App Router pages", "level 2 issues").
+const VERSION_COMPATIBLE_OTHER_RE =
+  /^(?:components?|pages?|screens?|features?|tests?|test cases?|bugs?|issues?|tickets?|files?|modules?|apis?|endpoints?|services?|microservices?|queries)\b/;
+
+// Pure quantity/scale/time nouns that never modify a library version.
+const QUANTITY_OTHER_RE =
+  /^(?:users?|customers?|clients?|people|developers?|engineers?|contributors?|members?|teammates?|stars?|downloads?|installs?|visitors?|requests?|transactions?|records?|ms|milliseconds?|seconds?|minutes?|hours?|days?|weeks?|months?|years?)\b/;
+
 // Units we send numbers for. Anything else ("users", "%", "years") never
 // appears in the data, so it can only be true if the user's own repo text
 // says it.
-const UNITS: Array<[Kind, RegExp]> = [
-  ["prs", /^(?:pull|merge) requests?\b|^prs?\b/],
-  ["lines", /^(?:lines?|loc|sloc|additions?|deletions?)\b/],
-  ["commits", /^commits?\b/],
-  ["repos", /^(?:repositor(?:y|ies)|repos?|projects?|codebases?)\b/],
-  ["reviews", /^(?:code )?reviews?\b/],
-  [
-    "other",
-    /^(?:users?|customers?|clients?|people|developers?|engineers?|contributors?|members?|teammates?|stars?|downloads?|installs?|visitors?|requests?|endpoints?|apis?|services?|microservices?|components?|pages?|screens?|features?|tests?|test cases?|bugs?|issues?|tickets?|files?|modules?|queries|transactions?|records?|ms|milliseconds?|seconds?|minutes?|hours?|days?|weeks?|months?|years?)\b/,
-  ],
+const UNITS: Array<[Kind, RegExp, boolean]> = [
+  ["prs", /^(?:pull|merge) requests?\b|^prs?\b/, false],
+  ["lines", /^(?:lines?|loc|sloc|additions?|deletions?)\b/, false],
+  ["commits", /^commits?\b/, false],
+  ["repos", /^(?:repositor(?:y|ies)|repos?|projects?|codebases?)\b/, false],
+  ["reviews", /^(?:code )?reviews?\b/, false],
+  ["other", VERSION_COMPATIBLE_OTHER_RE, true],
+  ["other", QUANTITY_OTHER_RE, false],
 ];
+
+// Tech names that also appear as everyday lowercase English words ("next 6
+// months", "on the go 5 days"); only treated as tech names when capitalized or
+// punctuated (e.g. "Next", "Next.js", "Go", "C++", "ES6").
+const AMBIGUOUS_TECH = new Set(["c", "es", "go", "next"]);
 
 const COMMON_TECH =
   "angular android bootstrap c c# c++ css django docker ecmascript es express gpt go html http ios java javascript kotlin laravel llama mongodb mysql next next.js node node.js nuxt oauth php postgres postgresql python rails react redis ruby rust spring svelte swift tailwind typescript ubuntu unity vite vue vue.js webpack".split(
@@ -116,9 +128,8 @@ export function buildGroundingFacts(
     commits: [scores.totalCommits],
     reviews: [scores.totalReviews],
     maxRepos: Math.max(scores.totalReposContributed, repos.length),
-    quoted: repos.flatMap((r) =>
-      numbersIn([r.nameWithOwner, r.description ?? "", ...r.topics].join(" "))
-    ),
+    // Quote only prose descriptions (not repo slugs/topics like "top-40" or "port-8080").
+    quoted: repos.flatMap((r) => numbersIn(r.description ?? "")),
     versioned: new Set([
       ...COMMON_TECH,
       ...tech,
@@ -133,14 +144,20 @@ export function buildGroundingFacts(
  * also passes, since abbreviations round, but a plain "47" for 45 doesn't.
  */
 function covers(claim: number, actual: number, abbreviated: boolean): boolean {
-  if (actual <= 0 || claim <= 0) return false;
+  if (actual === 0) return claim === 0 && !abbreviated;
+  if (actual < 0 || claim <= 0) return false;
   if (claim > actual * (abbreviated ? 1.05 : 1)) return false;
   const magnitude = 10 ** Math.floor(Math.log10(actual));
   return claim >= Math.floor(actual / magnitude) * magnitude;
 }
 
+interface UnitMatch {
+  kind: Kind;
+  versionCompatible: boolean;
+}
+
 /** The quantity a number counts, read from the word or two after it. */
-function unitAfter(rest: string): Kind | null {
+function matchUnit(rest: string): UnitMatch | null {
   const words: string[] = [];
   for (const token of rest.trimStart().split(/\s+/).slice(0, 4)) {
     if (/\d/.test(token)) break;
@@ -152,28 +169,69 @@ function unitAfter(rest: string): Kind | null {
   // The unit may follow describing words: "20 new unit tests".
   for (const start of [0, 1, 2]) {
     const phrase = words.slice(start).join(" ");
-    for (const [kind, re] of UNITS) if (re.test(phrase)) return kind;
+    for (const [kind, re, versionCompatible] of UNITS) {
+      if (re.test(phrase)) return { kind, versionCompatible };
+    }
   }
   return null;
 }
 
-function wordBefore(text: string, index: number): string {
+function rawWordBefore(text: string, index: number): string {
   const before = text.slice(0, index).trimEnd().split(/\s+/).pop() ?? "";
-  return before.toLowerCase().replace(/^[^a-z0-9.+#]+|[^a-z0-9.+#]+$/g, "");
+  return before.replace(/^[^a-zA-Z0-9.+#]+|[^a-zA-Z0-9.+#]+$/g, "");
+}
+
+function isVersionOrLabelToken(
+  rawBefore: string,
+  whole: string,
+  digits: string,
+  suffix: string | undefined,
+  pairDigits: string | undefined,
+  ratio: string | undefined,
+  unit: UnitMatch | null,
+  facts: GroundingFacts
+): boolean {
+  // Suffixes ("10k"), ratios ("40%", "10x"), pluses ("5+"), commas ("10,000"),
+  // and slash pairs ("3/5") are quantities, never version numbers or labels.
+  if (
+    suffix ||
+    ratio ||
+    pairDigits ||
+    whole.trimEnd().endsWith("+") ||
+    digits.includes(",")
+  ) {
+    return false;
+  }
+
+  const before = rawBefore.toLowerCase();
+  const isTech =
+    facts.versioned.has(before) &&
+    (!AMBIGUOUS_TECH.has(before) || /[A-Z.#+]/.test(rawBefore));
+  if (!isTech && !LABELS.includes(before)) {
+    return false;
+  }
+
+  if (!unit) return true;
+  if (!unit.versionCompatible) return false;
+  // Unversioned large integers paired with artifact nouns ("React 500 components")
+  // are counts rather than major release numbers.
+  return digits.includes(".") || toNumber(digits) < 50;
 }
 
 function grounded(
   kind: Kind,
   claim: number,
   abbreviated: boolean,
-  facts: GroundingFacts
+  facts: GroundingFacts,
+  allowQuoted: boolean
 ): boolean {
-  if (facts.quoted.some((q) => covers(claim, q, abbreviated))) return true;
   switch (kind) {
     case "repos":
       return Number.isInteger(claim) && claim >= 1 && claim <= facts.maxRepos;
     case "other":
-      return false;
+      return (
+        allowQuoted && facts.quoted.some((q) => covers(claim, q, abbreviated))
+      );
     default:
       return facts[kind].some((actual) => covers(claim, actual, abbreviated));
   }
@@ -194,9 +252,24 @@ export function findUngroundedClaims(
   for (const m of normalized.matchAll(NUMBER)) {
     const [whole, currency, digits, suffix, pairDigits, ratio] = m;
     const index = m.index ?? 0;
-    const before = wordBefore(normalized, index);
-    if (!currency && (facts.versioned.has(before) || LABELS.includes(before)))
+    const unit = matchUnit(normalized.slice(index + whole.length));
+    const rawBefore = rawWordBefore(normalized, index);
+
+    if (
+      !currency &&
+      isVersionOrLabelToken(
+        rawBefore,
+        whole,
+        digits,
+        suffix,
+        pairDigits,
+        ratio,
+        unit,
+        facts
+      )
+    ) {
       continue;
+    }
     // A year ("GSSoC 2024 contributor") names a time, it doesn't count.
     if (
       !currency &&
@@ -211,22 +284,26 @@ export function findUngroundedClaims(
     if (pairDigits) claims.push(toNumber(pairDigits));
 
     // %, x and money are never in the data, whatever word follows.
-    const kind =
-      currency || ratio
-        ? "other"
-        : unitAfter(normalized.slice(index + whole.length));
+    const kind = currency || ratio ? "other" : (unit?.kind ?? null);
     if (!kind) continue;
 
-    if (claims.some((c) => !grounded(kind, c, abbreviated, facts)))
+    const allowQuoted = !currency && !ratio;
+    if (claims.some((c) => !grounded(kind, c, abbreviated, facts, allowQuoted)))
       ungrounded.push(whole.trim());
   }
 
   for (const m of normalized.matchAll(SPELLED_NUMBER)) {
     const index = m.index ?? 0;
-    const kind = unitAfter(normalized.slice(index + m[0].length));
+    const unit = matchUnit(normalized.slice(index + m[0].length));
     if (
-      kind &&
-      !grounded(kind, SPELLED.indexOf(m[1].toLowerCase()) + 1, false, facts)
+      unit &&
+      !grounded(
+        unit.kind,
+        SPELLED.indexOf(m[1].toLowerCase()) + 1,
+        false,
+        facts,
+        true
+      )
     )
       ungrounded.push(m[0]);
   }
