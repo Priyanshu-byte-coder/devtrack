@@ -14,11 +14,9 @@ import type {
 } from "@/types/cv-types";
 
 import {
-  cvBulletPointPrompt,
-  cvProjectDescriptionPrompt,
-  cvProfessionalSummaryPrompt,
-  cvSkillSummaryPrompt,
+  buildResumePrompts,
   domainLabel,
+  type ResumePrompts,
 } from "@/lib/cv/cv-prompts";
 import {
   buildGroundingFacts,
@@ -444,9 +442,9 @@ interface GeneratedSection<T> {
  */
 async function generateBulletPoints(
   classification: ContributionClassification,
-  role: TargetRole
+  role: TargetRole,
+  prompt: string
 ): Promise<GeneratedSection<ResumeBulletPoint[]>> {
-  const prompt = cvBulletPointPrompt(classification, role);
   const raw = await callGroqAPI(prompt);
 
   if (!raw) {
@@ -477,9 +475,9 @@ async function generateBulletPoints(
  */
 async function generateProjectDescriptions(
   classification: ContributionClassification,
-  role: TargetRole
+  role: TargetRole,
+  prompt: string
 ): Promise<GeneratedSection<ProjectDescription[]>> {
-  const prompt = cvProjectDescriptionPrompt(classification, role);
   const raw = await callGroqAPI(prompt);
 
   if (!raw) {
@@ -515,9 +513,9 @@ async function generateProjectDescriptions(
  */
 async function generateProfessionalSummary(
   classification: ContributionClassification,
-  role: TargetRole
+  role: TargetRole,
+  prompt: string
 ): Promise<GeneratedSection<string>> {
-  const prompt = cvProfessionalSummaryPrompt(classification, role);
   const raw = await callGroqAPI(prompt);
 
   if (!raw) {
@@ -549,9 +547,9 @@ async function generateProfessionalSummary(
  */
 async function generateSkillSummary(
   classification: ContributionClassification,
-  role: TargetRole
+  role: TargetRole,
+  prompt: string
 ): Promise<GeneratedSection<{ summary: string; skills: SkillCategory[] }>> {
-  const prompt = cvSkillSummaryPrompt(classification, role);
   const raw = await callGroqAPI(prompt);
 
   if (!raw) {
@@ -617,19 +615,30 @@ async function generateSkillSummary(
  *
  * @param classification - The user's classified GitHub contributions.
  * @param role           - The target job role for the resume.
+ * @param prompts        - Prompts already built for this classification and
+ *                         role; built here when the caller has none.
  * @returns A complete `ResumeContent` ready for rendering or export.
  */
 export async function generateResumeContent(
   classification: ContributionClassification,
-  role: TargetRole
+  role: TargetRole,
+  prompts: ResumePrompts = buildResumePrompts(classification, role)
 ): Promise<ResumeContent> {
   // Run all four generators in parallel for speed
   const [bulletResult, projectResult, summaryResult, skillResult] =
     await Promise.all([
-      generateBulletPoints(classification, role),
-      generateProjectDescriptions(classification, role),
-      generateProfessionalSummary(classification, role),
-      generateSkillSummary(classification, role),
+      generateBulletPoints(classification, role, prompts.bulletPoints),
+      generateProjectDescriptions(
+        classification,
+        role,
+        prompts.projectDescriptions
+      ),
+      generateProfessionalSummary(
+        classification,
+        role,
+        prompts.professionalSummary
+      ),
+      generateSkillSummary(classification, role, prompts.skillSummary),
     ]);
 
   const anyFallback =
