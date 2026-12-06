@@ -259,6 +259,57 @@ describe("RepoActivityDrawer", () => {
     });
   });
 
+  it("clears previous repo data when switching to a repo whose fetch fails", async () => {
+    const { rerender } = renderWithAccount(
+      <RepoActivityDrawer
+        repoName="owner/good-repo"
+        isOpen={true}
+        onClose={onClose}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("42")).toBeInTheDocument();
+    });
+
+    fetchMock.mockImplementationOnce(() => reply(500, {}));
+    rerender(
+      <AccountContext.Provider
+        value={{ selectedAccount: null, setSelectedAccount: vi.fn() }}
+      >
+        <RepoActivityDrawer
+          repoName="owner/failing-repo"
+          isOpen={true}
+          onClose={onClose}
+        />
+      </AccountContext.Provider>
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Failed to load repository activity.")
+      ).toBeInTheDocument();
+    });
+    expect(screen.queryByText("42")).not.toBeInTheDocument();
+  });
+
+  it("URL-encodes selectedAccount in the commits request", async () => {
+    renderWithAccount(
+      <RepoActivityDrawer
+        repoName="owner/my-repo"
+        isOpen={true}
+        onClose={onClose}
+      />,
+      "org:my org"
+    );
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/metrics/repos/owner/my-repo/commits?accountId=org%3Amy%20org"
+      );
+    });
+  });
+
   it("calls onClose on close button, backdrop click, and Escape key, and restores overflow on unmount", async () => {
     const { container, unmount } = renderWithAccount(
       <RepoActivityDrawer
