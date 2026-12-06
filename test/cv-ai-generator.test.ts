@@ -63,11 +63,16 @@ const classification: ContributionClassification = {
   generatedAt: "2026-01-01T00:00:00.000Z",
 };
 
-function modelReply(content: string): Response {
-  return new Response(JSON.stringify({ choices: [{ message: { content } }] }), {
-    status: 200,
-    headers: { "Content-Type": "application/json" },
-  });
+function modelReply(content: string, finishReason = "stop"): Response {
+  return new Response(
+    JSON.stringify({
+      choices: [{ message: { content }, finish_reason: finishReason }],
+    }),
+    {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    }
+  );
 }
 
 function queueModelReplies(...contents: string[]) {
@@ -93,6 +98,11 @@ describe("generateResumeContent", () => {
     });
     expect(
       safeParseJSON<number[]>("Here is the list: [1, 2, 3] done.")
+    ).toEqual([1, 2, 3]);
+    expect(
+      safeParseJSON<number[]>(
+        "Here are the bullets:\n```json\n[1, 2, 3]\n```\n[Note: derived from 2026 commits]"
+      )
     ).toEqual([1, 2, 3]);
     expect(safeParseJSON("not json")).toBeNull();
   });
@@ -318,6 +328,75 @@ describe("generateResumeContent", () => {
     expect(result.bulletPoints[0].text).toBe("Built a typed API");
     expect(result.projectDescriptions).toHaveLength(1);
     expect(result.skillSummary).toBe("Strong TypeScript skills.");
+  });
+
+  it("preserves explicit confidence=0 and ignores non-finite confidence", async () => {
+    queueModelReplies(
+      JSON.stringify([
+        {
+          text: "First bullet",
+          repository: "owner/demo",
+          confidence: 0,
+          technologies: ["TypeScript"],
+        },
+        {
+          text: "Second bullet",
+          repository: "owner/demo",
+          confidence: "",
+          technologies: ["TypeScript"],
+        },
+      ]),
+      "",
+      "",
+      ""
+    );
+
+    const { bulletPoints } = await generateResumeContent(classification, role);
+
+    expect(bulletPoints.map((b) => b.confidence)).toEqual([0, 50]);
+  });
+
+  it("drops unfinished sentences on truncated summaries and falls back on truncated JSON", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const truncatedBullets =
+      '[{"text":"Built a typed API","repository":"owner/demo","confidence":90,"technologies":["TypeScript"]}';
+    const truncatedSummary =
+      "Full Stack Developer experienced in building reliable TypeScript web apps. Currently focused on scaling";
+
+    mocks.groqChatCompletion
+      .mockResolvedValueOnce(modelReply(truncatedBullets, "length"))
+      .mockResolvedValueOnce(modelReply("[]", "length"))
+      .mockResolvedValueOnce(modelReply(truncatedSummary, "length"))
+      .mockResolvedValueOnce(modelReply('{"summary":"ok"', "length"));
+
+    const result = await generateResumeContent(classification, role);
+
+    expect(result.source).toBe("fallback");
+    expect(result.bulletPoints[0].text).toContain("3 merged pull requests");
+    expect(result.professionalSummary).toBe(
+      "Full Stack Developer experienced in building reliable TypeScript web apps."
+    );
+  });
+
+  it("falls back when a truncated summary has fewer than 50 chars of complete sentences", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    mocks.groqChatCompletion
+      .mockResolvedValueOnce(modelReply("", "stop"))
+      .mockResolvedValueOnce(modelReply("", "stop"))
+      .mockResolvedValueOnce(
+        modelReply(
+          "Short intro. And an unfinished second sentence that",
+          "length"
+        )
+      )
+      .mockResolvedValueOnce(modelReply("", "stop"));
+
+    const result = await generateResumeContent(classification, role);
+
+    expect(result.source).toBe("fallback");
+    expect(result.professionalSummary).toContain(role);
+    expect(result.professionalSummary).not.toContain("unfinished");
   });
 });
 

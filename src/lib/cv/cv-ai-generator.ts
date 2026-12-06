@@ -1,5 +1,11 @@
 import "server-only";
 import { groqChatCompletion } from "@/lib/groq";
+import {
+  keepCompleteSentences,
+  readGroqReply,
+  type GroqReply,
+} from "@/lib/groq-response";
+import { extractJson } from "@/lib/llm-json";
 
 import type {
   ContributionClassification,
@@ -35,15 +41,15 @@ const MAX_PROJECT_DESCRIPTIONS = 4;
 /* ------------------------------------------------------------------ */
 
 /**
- * Sends a prompt to the Groq API and returns the raw
- * text response. Returns an empty string on any failure so callers can
+ * Sends a prompt to the Groq API and returns the parsed reply with its
+ * truncation flag. Returns an empty reply on any failure so callers can
  * safely fall back to rule-based content.
  */
-async function callGroqAPI(prompt: string): Promise<string> {
+async function callGroqAPI(prompt: string): Promise<GroqReply> {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) {
     console.warn("GROQ_API_KEY is not set — skipping AI generation");
-    return "";
+    return { content: "", truncated: false };
   }
 
   try {
@@ -57,20 +63,20 @@ async function callGroqAPI(prompt: string): Promise<string> {
 
     if (!res.ok) {
       console.error("Groq API error", res.status, await res.text());
-      return "";
+      return { content: "", truncated: false };
     }
 
-    const data = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
+    const reply = readGroqReply(await res.json(), "cv-generator");
+    return {
+      content: reply.content.trim(),
+      truncated: reply.truncated,
     };
-
-    return data.choices?.[0]?.message?.content?.trim() ?? "";
   } catch (err) {
     console.error(
       "Groq API call failed — falling back to rule-based content",
       err
     );
-    return "";
+    return { content: "", truncated: false };
   }
 }
 
@@ -79,31 +85,12 @@ async function callGroqAPI(prompt: string): Promise<string> {
 /* ------------------------------------------------------------------ */
 
 /**
- * Safely parses a JSON string that may be wrapped in markdown fences.
+ * Safely parses a JSON object or array from an LLM reply that may include
+ * prose preambles, markdown code fences, or trailing commentary.
  * Returns `null` on failure so callers can fall back.
  */
 export function safeParseJSON<T>(raw: string): T | null {
-  // Strip markdown code fences (```json ... ```) that LLMs sometimes add
-  const cleaned = raw
-    .replace(/^```(?:json)?\s*\n?/i, "")
-    .replace(/\n?```\s*$/i, "")
-    .trim();
-  try {
-    return JSON.parse(cleaned) as T;
-  } catch {
-    // Models often wrap the JSON in a sentence ("Here are the bullets: [...]").
-    // Retry on the outermost array/object in the reply.
-    const start = cleaned.search(/[[{]/);
-    if (start === -1) return null;
-    const close = cleaned[start] === "[" ? "]" : "}";
-    const end = cleaned.lastIndexOf(close);
-    if (end <= start) return null;
-    try {
-      return JSON.parse(cleaned.slice(start, end + 1)) as T;
-    } catch {
-      return null;
-    }
-  }
+  return extractJson<T>(raw);
 }
 
 /** Removes "Here is a summary:" style preambles and wrapping quotes. */
@@ -202,16 +189,23 @@ function validateBulletPoints(
     const repository =
       typeof candidate.repository === "string" ? candidate.repository : "";
 
+    const rawConfidence =
+      typeof candidate.confidence === "number" ||
+      (typeof candidate.confidence === "string" &&
+        candidate.confidence.trim() !== "")
+        ? Number(candidate.confidence)
+        : NaN;
+    const confidence = Number.isFinite(rawConfidence)
+      ? Math.max(0, Math.min(100, rawConfidence))
+      : 50;
+
     return [
       {
         text: candidate.text.trim(),
         repository: knownRepos.has(repository.toLowerCase())
           ? repository
           : (classification.repositoryAnalyses[0]?.name ?? "unknown"),
-        confidence: Math.max(
-          0,
-          Math.min(100, Number(candidate.confidence) || 50)
-        ),
+        confidence,
         technologies: stringArray(candidate.technologies).filter((technology) =>
           knownTech.has(technology.toLowerCase())
         ),
@@ -428,16 +422,16 @@ async function generateBulletPoints(
   role: TargetRole
 ): Promise<GeneratedSection<ResumeBulletPoint[]>> {
   const prompt = cvBulletPointPrompt(classification, role);
-  const raw = await callGroqAPI(prompt);
+  const { content, truncated } = await callGroqAPI(prompt);
 
-  if (!raw) {
+  if (!content || truncated) {
     return {
       data: fallbackBulletPoints(classification, role),
       usedFallback: true,
     };
   }
 
-  const parsed = safeParseJSON<unknown>(raw);
+  const parsed = safeParseJSON<unknown>(content);
   if (!parsed || !Array.isArray(parsed) || parsed.length === 0) {
     console.warn("Failed to parse bullet points from AI — using fallback");
     return {
@@ -461,16 +455,16 @@ async function generateProjectDescriptions(
   role: TargetRole
 ): Promise<GeneratedSection<ProjectDescription[]>> {
   const prompt = cvProjectDescriptionPrompt(classification, role);
-  const raw = await callGroqAPI(prompt);
+  const { content, truncated } = await callGroqAPI(prompt);
 
-  if (!raw) {
+  if (!content || truncated) {
     return {
       data: fallbackProjectDescriptions(classification, role),
       usedFallback: true,
     };
   }
 
-  const parsed = safeParseJSON<unknown>(raw);
+  const parsed = safeParseJSON<unknown>(content);
   if (!parsed || !Array.isArray(parsed) || parsed.length === 0) {
     console.warn(
       "Failed to parse project descriptions from AI — using fallback"
@@ -499,9 +493,9 @@ async function generateProfessionalSummary(
   role: TargetRole
 ): Promise<GeneratedSection<string>> {
   const prompt = cvProfessionalSummaryPrompt(classification, role);
-  const raw = await callGroqAPI(prompt);
+  const { content, truncated } = await callGroqAPI(prompt);
 
-  if (!raw) {
+  if (!content) {
     return {
       data: fallbackProfessionalSummary(classification, role),
       usedFallback: true,
@@ -509,8 +503,10 @@ async function generateProfessionalSummary(
   }
 
   // The professional summary is plain text — no JSON parsing needed.
-  // Basic sanity check: must be at least 50 characters.
-  const summary = cleanPlainText(raw);
+  // If Groq stopped at max_tokens, drop the unfinished trailing fragment so
+  // the resume never displays a cut-off sentence, then check length.
+  const cleaned = cleanPlainText(content);
+  const summary = truncated ? keepCompleteSentences(cleaned) : cleaned;
   if (summary.length < 50) {
     return {
       data: fallbackProfessionalSummary(classification, role),
@@ -530,13 +526,13 @@ async function generateSkillSummary(
   role: TargetRole
 ): Promise<GeneratedSection<{ summary: string; skills: SkillCategory[] }>> {
   const prompt = cvSkillSummaryPrompt(classification, role);
-  const raw = await callGroqAPI(prompt);
+  const { content, truncated } = await callGroqAPI(prompt);
 
-  if (!raw) {
+  if (!content || truncated) {
     return { data: fallbackSkillSummary(classification), usedFallback: true };
   }
 
-  const parsed = safeParseJSON<unknown>(raw);
+  const parsed = safeParseJSON<unknown>(content);
   if (
     !isRecord(parsed) ||
     typeof parsed.summary !== "string" ||
