@@ -191,7 +191,10 @@ describe("grounded context in buildRepoContext", () => {
   });
 
   it("keeps the grounded section inside one closed data block", () => {
-    const messages = buildTutorMessages("analyze", buildRepoContext(groundedRepo));
+    const messages = buildTutorMessages(
+      "analyze",
+      buildRepoContext(groundedRepo)
+    );
     const user: string = messages[1].content;
     expect(user.startsWith("<repository_context>")).toBe(true);
     expect(user.trimEnd().endsWith("</repository_context>")).toBe(true);
@@ -384,5 +387,54 @@ describe("buildRepoSpecificFallbackQuestions", () => {
     for (const q of all) {
       expect(q).toContain("demo");
     }
+  });
+});
+
+describe("buildTutorMessages locale instructions", () => {
+  it("keeps the English system prompt unchanged when locale is omitted or en", () => {
+    const omitted = buildTutorMessages("analyze", "Project: demo");
+    const english = buildTutorMessages(
+      "analyze",
+      "Project: demo",
+      undefined,
+      "en"
+    );
+    expect(omitted[0].content).toBe(english[0].content);
+    expect(english[0].content).not.toContain("native script");
+  });
+
+  it("instructs the model in the user's UI language while keeping JSON keys in English", () => {
+    const analyzeMsgs = buildTutorMessages(
+      "analyze",
+      "Project: demo",
+      undefined,
+      "es"
+    );
+    expect(analyzeMsgs[0].content).toContain("Spanish (Español)");
+    expect(analyzeMsgs[1].content).not.toContain("Spanish (Español)");
+
+    const questionMsgs = buildTutorMessages(
+      "questions",
+      "Project: demo",
+      undefined,
+      "hi"
+    );
+    expect(questionMsgs[0].content).toContain("Hindi (हिन्दी)");
+    expect(questionMsgs[0].content).toContain(
+      'Keep the JSON keys ("easy", "medium", "advanced") in English.'
+    );
+
+    const chatMsgs = buildTutorMessages(
+      "chat",
+      "Project: demo",
+      "Why Next.js?",
+      "pt-BR"
+    );
+    expect(chatMsgs[0].content).toContain(
+      "Portuguese (Brazil) (Português (Brasil))"
+    );
+    expect(chatMsgs[1].content).toContain(
+      "<student_question>\nWhy Next.js?\n</student_question>"
+    );
   });
 });

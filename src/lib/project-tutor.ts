@@ -1,3 +1,6 @@
+import type { AppLocale } from "@/i18n/config";
+import { aiLanguageInstruction } from "@/lib/ai-language";
+
 /**
  * Pure helpers for the AI Project Tutor (/api/project-tutor).
  *
@@ -175,7 +178,9 @@ export function buildRepoContext(repo: RepoSnapshot): string {
     .map((p) => clean(String(p), MAX_TREE_ENTRY_CHARS))
     .filter(Boolean);
   if (tree.length > 0) {
-    sections.push(`Repository structure:\n${tree.map((p) => `- ${p}`).join("\n")}`);
+    sections.push(
+      `Repository structure:\n${tree.map((p) => `- ${p}`).join("\n")}`
+    );
   }
 
   const keyFiles = (repo.keyFiles ?? []).slice(0, MAX_KEY_FILES);
@@ -195,7 +200,9 @@ export function buildRepoContext(repo: RepoSnapshot): string {
     .map((c) => clean(String(c.message ?? ""), MAX_TREE_ENTRY_CHARS))
     .filter(Boolean);
   if (commits.length > 0) {
-    sections.push(`Recent commits:\n${commits.map((m) => `- ${m}`).join("\n")}`);
+    sections.push(
+      `Recent commits:\n${commits.map((m) => `- ${m}`).join("\n")}`
+    );
   }
 
   return sections.join("\n").slice(0, MAX_GROUNDED_CONTEXT_CHARS);
@@ -244,14 +251,24 @@ export type ChatMessage = {
 export function buildTutorMessages(
   action: TutorAction,
   repoContext: string,
-  question?: string
+  question?: string,
+  locale?: AppLocale
 ): ChatMessage[] {
+  const languageInstruction = locale ? aiLanguageInstruction(locale) : "";
+  let system = SYSTEM_PROMPTS[action];
+  if (languageInstruction) {
+    system +=
+      action === "questions"
+        ? `\n\n${languageInstruction} Keep the JSON keys ("easy", "medium", "advanced") in English.`
+        : `\n\n${languageInstruction}`;
+  }
+
   let user = `<${CONTEXT_TAG}>\n${repoContext}\n</${CONTEXT_TAG}>`;
   if (action === "chat") {
     user += `\n\n<${QUESTION_TAG}>\n${sanitizeUntrustedText(question ?? "", MAX_QUESTION_CHARS)}\n</${QUESTION_TAG}>`;
   }
   return [
-    { role: "system", content: SYSTEM_PROMPTS[action] },
+    { role: "system", content: system },
     { role: "user", content: user },
   ];
 }
