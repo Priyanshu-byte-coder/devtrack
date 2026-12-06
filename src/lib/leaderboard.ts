@@ -94,6 +94,8 @@ export interface LeaderboardPayload {
   generatedAt: string;
   refreshSeconds: number;
   leaders: Record<LeaderboardMetric, LeaderboardEntry[]>;
+  /** Players a language filter left out because GitHub didn't answer. */
+  uncheckedPlayers?: number;
 }
 
 function validateUserConcurrency(value: string | undefined): number {
@@ -1141,6 +1143,7 @@ export async function filterLeaderboardByLanguage(
   );
 
   const matching = new Set<string>();
+  let unchecked = 0;
   await mapWithConcurrency(
     [...players.values()],
     CACHE_READ_CONCURRENCY,
@@ -1166,7 +1169,9 @@ export async function filterLeaderboardByLanguage(
         )();
         if (writes) matching.add(entry.id);
       } catch {
-        // Counts as no match this time; nothing is cached.
+        // Unknown isn't a match, so they're left out this time, but counted.
+        // Nothing is cached.
+        unchecked += 1;
       }
     }
   );
@@ -1177,6 +1182,7 @@ export async function filterLeaderboardByLanguage(
       .map((entry, index) => ({ ...entry, rank: index + 1 }));
   return {
     ...leaderboard,
+    ...(unchecked > 0 && { uncheckedPlayers: unchecked }),
     leaders: {
       streak: keep(leaderboard.leaders.streak),
       commits: keep(leaderboard.leaders.commits),
