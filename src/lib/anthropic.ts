@@ -20,11 +20,13 @@
 
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
+import type { AppLocale } from "@/i18n/config";
+import { aiLanguageInstruction, aiMaxTokensFor } from "@/lib/ai-language";
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
 const MODEL = "claude-haiku-4-5-20251001";
-const MAX_TOKENS = 150; // sufficient for 2-3 sentences
+const MAX_TOKENS = 150; // sufficient for 2-3 English sentences; scaled per language
 const TEMPERATURE = 0.3; // low variance → more deterministic output
 const TIMEOUT_MS = 30_000;
 // Upper bound for the whole call, retries and back-off included, so a slow
@@ -130,7 +132,8 @@ async function sleep(ms: number): Promise<void> {
 // ── Main export ──────────────────────────────────────────────────────────────
 
 /**
- * Generates a 2–3 sentence weekly coding summary from the supplied metrics.
+ * Generates a 2–3 sentence weekly coding summary from the supplied metrics,
+ * written in `options.locale` when given (English otherwise).
  *
  * Returns the summary string on success, or `null` when:
  *  - ANTHROPIC_API_KEY is not configured
@@ -140,15 +143,27 @@ async function sleep(ms: number): Promise<void> {
  * Callers should display a rule-based fallback message when null is returned.
  */
 export async function generateWeeklySummary(
-  metrics: WeeklyMetrics
+  metrics: WeeklyMetrics,
+  options: { locale?: AppLocale } = {}
 ): Promise<string | null> {
   const client = getClient();
   if (!client) {
-    console.warn("[anthropic] ANTHROPIC_API_KEY is not set — skipping AI generation");
+    console.warn(
+      "[anthropic] ANTHROPIC_API_KEY is not set — skipping AI generation"
+    );
     return null;
   }
 
   const userMessage = buildUserMessage(metrics);
+  const languageInstruction = options.locale
+    ? aiLanguageInstruction(options.locale)
+    : "";
+  const systemPrompt = languageInstruction
+    ? `${SYSTEM_PROMPT} ${languageInstruction}`
+    : SYSTEM_PROMPT;
+  const maxTokens = options.locale
+    ? aiMaxTokensFor(options.locale, MAX_TOKENS)
+    : MAX_TOKENS;
   let lastError: unknown = null;
   let attempts = 0;
   const deadline = Date.now() + TOTAL_BUDGET_MS;
@@ -170,17 +185,26 @@ export async function generateWeeklySummary(
       const response = await client.messages.create(
         {
           model: MODEL,
-          max_tokens: MAX_TOKENS,
+          max_tokens: maxTokens,
           temperature: TEMPERATURE,
-          system: SYSTEM_PROMPT,
+          system: systemPrompt,
           messages: [{ role: "user", content: userMessage }],
         },
         { signal: controller.signal }
       );
 
+      // A reply that hit MAX_TOKENS stops mid-sentence; use the fallback instead.
+      if (response.stop_reason === "max_tokens") {
+        console.warn("[anthropic] Summary truncated at the token limit");
+        return null;
+      }
+
       const block = response.content[0];
       if (block?.type !== "text" || !block.text.trim()) {
-        console.warn("[anthropic] Unexpected response shape:", response.content);
+        console.warn(
+          "[anthropic] Unexpected response shape:",
+          response.content
+        );
         return null;
       }
 

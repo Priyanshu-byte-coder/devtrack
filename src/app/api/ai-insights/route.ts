@@ -3,6 +3,7 @@ import {
   InsightMetricsUnavailableError,
 } from "@/lib/insight-metrics";
 import { groqChatCompletion } from "@/lib/groq";
+import { readGroqText } from "@/lib/groq-response";
 import { checkAiQuota } from "@/lib/ai-quota";
 import { toDatabaseJson } from "@/lib/database-json";
 import { NextResponse } from "next/server";
@@ -11,6 +12,7 @@ import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { weeklyProductivityPrompt } from "@/lib/ai-prompts";
+import { aiMaxTokensFor, getAiLocaleFromRequest } from "@/lib/ai-language";
 import {
   analyzePatterns,
   computeTrends,
@@ -72,6 +74,7 @@ interface RepoSummary {
 
 interface ReposApiResponse {
   repos?: RepoSummary[];
+  sampledCommits?: number;
 }
 
 export async function GET(request: Request) {
@@ -123,7 +126,19 @@ export async function GET(request: Request) {
     .limit(1)
     .maybeSingle();
 
-  if (cached) {
+  // The weekly summary is written in the user's UI language, so a summary
+  // cached in another language (rows from before this field default to "en")
+  // is regenerated rather than served.
+  const locale = getAiLocaleFromRequest(request);
+  const cachedLocale =
+    cached?.content &&
+    typeof cached.content === "object" &&
+    !Array.isArray(cached.content) &&
+    typeof (cached.content as { locale?: unknown }).locale === "string"
+      ? (cached.content as { locale: string }).locale
+      : "en";
+
+  if (cached && (type !== "weekly_summary" || cachedLocale === locale)) {
     return NextResponse.json({ data: cached.content, cached: true });
   }
 
@@ -220,6 +235,7 @@ export async function GET(request: Request) {
       name: r.name,
       commits: r.commits,
     })),
+    totalRepoCommits: reposRaw.sampledCommits,
   };
 
   const insights = analyzePatterns(metrics);
@@ -234,8 +250,9 @@ export async function GET(request: Request) {
     try {
       const topRepoName = metrics.repos[0]?.name ?? "unknown";
       const totalCommits = metrics.commits.reduce((s, d) => s + d.count, 0);
-      const trendLabel =
-        trend.direction === "up"
+      const trendLabel = trend.fromZero
+        ? "up from zero commits"
+        : trend.direction === "up"
           ? `+${trend.percentage}%`
           : `-${trend.percentage}%`;
 
@@ -245,21 +262,23 @@ export async function GET(request: Request) {
         totalCommits,
         prsMerged: metrics.prs.merged,
         prsOpen: metrics.prs.open,
-        avgMergeTimeDays: metrics.prs.avgMergeTimeDays,
+        medianMergeTimeDays:
+          metrics.prs.merged > 0 ? metrics.prs.avgMergeTimeDays : null,
         topRepoName,
         trendLabel,
+        locale,
       });
 
       const groqRes = await groqChatCompletion(
-        { max_tokens: 300, messages: [{ role: "user", content: prompt }] },
+        {
+          max_tokens: aiMaxTokensFor(locale, 300),
+          messages: [{ role: "user", content: prompt }],
+        },
         { signal: AbortSignal.timeout(15_000) }
       );
 
       if (groqRes.ok) {
-        const groqData = (await groqRes.json()) as {
-          choices?: Array<{ message?: { content?: string } }>;
-        };
-        aiSummary = groqData.choices?.[0]?.message?.content?.trim() || null;
+        aiSummary = readGroqText(await groqRes.json(), "ai-insights") || null;
       } else {
         console.error("Groq API error", groqRes.status, await groqRes.text());
       }
@@ -272,6 +291,7 @@ export async function GET(request: Request) {
     insights,
     trend,
     aiSummary,
+    locale,
     generatedAt: new Date().toISOString(),
   };
 

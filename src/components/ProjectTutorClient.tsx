@@ -1,11 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MessageSquare, ListChecks, FileText, Send } from "lucide-react";
 import { useTranslations } from "next-intl";
 import PageHeader from "@/components/shell/PageHeader";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+
+// Same limit the API enforces (MAX_QUESTION_CHARS in lib/project-tutor).
+const MAX_QUESTION_CHARS = 1000;
 
 interface Questions {
   easy: string[];
@@ -27,11 +30,12 @@ const LEVEL_CONFIG: { id: keyof Questions; dot: string }[] = [
   { id: "advanced", dot: "bg-destructive" },
 ];
 
-async function postTutor(body: Record<string, string>) {
+async function postTutor(body: Record<string, string>, signal?: AbortSignal) {
   const res = await fetch("/api/project-tutor", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
+    signal,
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -60,8 +64,11 @@ export default function ProjectTutorClient() {
     { role: "user" | "ai"; text: string }[]
   >([]);
   const [chatLoading, setChatLoading] = useState(false);
+  const chatRequest = useRef<AbortController | null>(null);
   const [error, setError] = useState("");
   const [activeTab, setActiveTab] = useState<Tab>("analysis");
+
+  useEffect(() => () => chatRequest.current?.abort(), []);
 
   const getTranslatedError = (
     serverMessage: string,
@@ -76,6 +83,10 @@ export default function ProjectTutorClient() {
         return t("errors.repoUrlRequired");
       case "Invalid GitHub URL":
         return t("errors.invalidGithubUrl");
+      case "Repository not found or not public":
+        return t("errors.repoNotPublic");
+      case "AI usage limit reached. Please try again later.":
+        return t("errors.rateLimitExceeded");
       case "Something went wrong":
         return t("errors.somethingWentWrong");
       case "The tutor is unavailable right now.":
@@ -114,46 +125,64 @@ export default function ProjectTutorClient() {
     setError("");
     setAnalysis("");
     setQuestions(null);
+    chatRequest.current?.abort();
+    chatRequest.current = null;
+    setChatLoading(false);
+    setChatInput("");
     setChatHistory([]);
 
-    try {
-      const [analysisData, questionsData] = await Promise.all([
-        postTutor({ repoUrl: url, action: "analyze" }),
-        postTutor({ repoUrl: url, action: "questions" }),
-      ]);
-      setAnalysis(analysisData.analysis ?? "");
-      setQuestions(questionsData.questions ?? null);
-      setAnalyzedRepo(url);
-      setActiveTab("analysis");
-    } catch (err) {
+    const [overview, interviewQuestions] = await Promise.allSettled([
+      postTutor({ repoUrl: url, action: "analyze" }),
+      postTutor({ repoUrl: url, action: "questions" }),
+    ]);
+    const nextQuestions =
+      interviewQuestions.status === "fulfilled"
+        ? (interviewQuestions.value?.questions ?? null)
+        : null;
+
+    setAnalysis(
+      overview.status === "fulfilled" ? (overview.value?.analysis ?? "") : ""
+    );
+    setQuestions(nextQuestions);
+    setAnalyzedRepo(url);
+    setActiveTab(
+      overview.status === "rejected" && nextQuestions ? "questions" : "analysis"
+    );
+
+    const failure = [overview, interviewQuestions].find(
+      (result) => result.status === "rejected"
+    );
+    if (failure) {
       setError(
-        err instanceof Error
-          ? getTranslatedError(err.message, "analyzeFailed")
+        failure.reason instanceof Error
+          ? getTranslatedError(failure.reason.message, "analyzeFailed")
           : t("errors.analyzeFailed")
       );
-    } finally {
-      setLoading(false);
     }
+    setLoading(false);
   };
 
   const handleChat = async () => {
     const question = chatInput.trim();
-    if (!question || chatLoading) return;
+    if (!question || chatRequest.current) return;
+    const request = new AbortController();
+    chatRequest.current = request;
     setChatInput("");
     setChatHistory((prev) => [...prev, { role: "user", text: question }]);
     setChatLoading(true);
 
     try {
-      const data = await postTutor({
-        repoUrl: analyzedRepo,
-        action: "chat",
-        question,
-      });
+      const data = await postTutor(
+        { repoUrl: analyzedRepo, action: "chat", question },
+        request.signal
+      );
+      if (request.signal.aborted) return;
       setChatHistory((prev) => [
         ...prev,
         { role: "ai", text: data.answer ?? t("chat.noResponse") },
       ]);
     } catch (err) {
+      if (request.signal.aborted) return;
       setChatHistory((prev) => [
         ...prev,
         {
@@ -165,7 +194,10 @@ export default function ProjectTutorClient() {
         },
       ]);
     } finally {
-      setChatLoading(false);
+      if (!request.signal.aborted) {
+        chatRequest.current = null;
+        setChatLoading(false);
+      }
     }
   };
 
@@ -347,6 +379,7 @@ export default function ProjectTutorClient() {
                   value={chatInput}
                   onChange={(e) => setChatInput(e.target.value)}
                   placeholder={t("chat.questionPlaceholder")}
+                  maxLength={MAX_QUESTION_CHARS}
                   className={inputClass}
                 />
                 <Button

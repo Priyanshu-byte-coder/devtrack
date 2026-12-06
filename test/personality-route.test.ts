@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => {
   class InsightMetricsUnavailableError extends Error {
@@ -173,5 +173,160 @@ describe("GET /api/personality — metric loading", () => {
     expect(res.status).toBe(400);
     expect(mocks.metrics).not.toHaveBeenCalled();
     expect(mocks.upsert).not.toHaveBeenCalled();
+  });
+
+  it("returns the template report when the Groq call throws a non-abort error", async () => {
+    process.env.GROQ_API_KEY = "test-key";
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    mocks.metrics.mockResolvedValue([
+      {
+        data: { "2026-01-01": 3 },
+        timeBlocks: { morning: 1, afternoon: 1, evening: 1, night: 0 },
+      },
+      { open: 0, merged: 2, avgReviewHours: 24 },
+      { current: 1, longest: 3, totalActiveDays: 1 },
+      { repos: [{ name: "devtrack", commits: 3 }] },
+    ]);
+    // groqChatCompletion's fetch rejects, so groqChatCompletion rejects with it.
+    mocks.fetch.mockRejectedValueOnce(new Error("socket hang up"));
+    const { GET } = await import("@/app/api/personality/route");
+    const res = await GET(request());
+    const body = await res.json();
+
+    expect(mocks.fetch).toHaveBeenCalled();
+    expect(res.status).toBe(200);
+    expect(body.data.source).toBe("fallback");
+    consoleError.mockRestore();
+  });
+});
+
+describe("GET /api/personality — AI report", () => {
+  const aiReport = {
+    archetype: "The Midnight Architect",
+    tagline: "Ships while the world sleeps.",
+    description: "You do your best work after dark.",
+    strengths: ["Deep focus", "Fast reviews"],
+    funFact: "Your busiest hour is 1am.",
+  };
+  const groqReply = (content: string) =>
+    Response.json({ choices: [{ message: { content } }] });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.GROQ_API_KEY = "test-key";
+    counter += 1;
+    mocks.getServerSession.mockResolvedValue({
+      githubId: "1",
+      githubLogin: "alice",
+    });
+    mocks.resolveAppUser.mockResolvedValue({ id: `user-${counter}` });
+    mocks.upsert.mockResolvedValue({ error: null });
+    mocks.metrics.mockResolvedValue([
+      { data: { "2026-01-01": 3 }, timeBlocks: { night: 3 } },
+      { open: 0, merged: 2, avgReviewHours: 24 },
+      { current: 1, longest: 4, totalActiveDays: 1 },
+      { repos: [{ name: "devtrack", commits: 3 }] },
+    ]);
+  });
+
+  it("keeps the AI report when the model adds text around the JSON", async () => {
+    mocks.fetch.mockResolvedValue(
+      groqReply(
+        "Sure! Here's the report:\n" +
+          JSON.stringify(aiReport) +
+          "\nHope you like it {:"
+      )
+    );
+    const { GET } = await import("@/app/api/personality/route");
+    const body = await (await GET(request())).json();
+
+    expect(body.data.source).toBe("ai");
+    expect(body.data.archetype).toBe(aiReport.archetype);
+    expect(body.data.workingStyle).toBe("Night Owl");
+  });
+
+  it("falls back to the basic report when the reply has no usable report", async () => {
+    mocks.fetch.mockResolvedValue(groqReply("I'm not able to help with that."));
+    const { GET } = await import("@/app/api/personality/route");
+    const res = await GET(request());
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.data.source).toBe("fallback");
+  });
+});
+
+describe("GET /api/personality — Groq output cut off at max_tokens", () => {
+  const report = {
+    archetype: "The Midnight Soloist",
+    tagline: "You code when the world sleeps.",
+    description: "You thrive after dark.",
+    strengths: ["Focus", "Speed", "Grit"],
+    funFact: "Your best commit landed at 2am.",
+  };
+  const groqReply = (content: string, finish_reason: string) =>
+    Response.json({ choices: [{ message: { content }, finish_reason }] });
+
+  let warn: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    process.env.GROQ_API_KEY = "test-key";
+    counter += 1;
+    mocks.getServerSession.mockResolvedValue({
+      githubId: "1",
+      githubLogin: "alice",
+    });
+    mocks.resolveAppUser.mockResolvedValue({ id: `user-${counter}` });
+    mocks.upsert.mockResolvedValue({ error: null });
+    mocks.metrics.mockResolvedValue([
+      {
+        data: { "2026-01-01": 3 },
+        total: 3,
+        timeBlocks: { morning: 0, afternoon: 0, evening: 1, night: 2 },
+      },
+      { open: 0, merged: 2, avgReviewHours: 24 },
+      { current: 1, longest: 3, totalActiveDays: 1 },
+      { repos: [{ name: "devtrack", commits: 3 }] },
+    ]);
+  });
+
+  afterEach(() => {
+    warn.mockRestore();
+    delete process.env.GROQ_API_KEY;
+  });
+
+  it("uses the AI report when the model finishes normally", async () => {
+    mocks.fetch.mockResolvedValue(groqReply(JSON.stringify(report), "stop"));
+    const { GET } = await import("@/app/api/personality/route");
+    const body = await (await GET(request())).json();
+
+    expect(body.data.source).toBe("ai");
+    expect(body.data.archetype).toBe(report.archetype);
+  });
+
+  it("falls back and logs truncation when the JSON was cut off", async () => {
+    mocks.fetch.mockResolvedValue(
+      groqReply(
+        '{"archetype": "The Midnight Soloist", "description": "You thrive',
+        "length"
+      )
+    );
+    const { GET } = await import("@/app/api/personality/route");
+    const body = await (await GET(request())).json();
+
+    expect(body.data.source).toBe("fallback");
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("max_tokens"));
+  });
+
+  it("falls back when reasoning used the whole budget and content is empty", async () => {
+    mocks.fetch.mockResolvedValue(groqReply("", "length"));
+    const { GET } = await import("@/app/api/personality/route");
+    const body = await (await GET(request())).json();
+
+    expect(body.data.source).toBe("fallback");
   });
 });

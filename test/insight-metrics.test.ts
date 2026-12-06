@@ -1,9 +1,14 @@
-import { beforeEach, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 const metrics = vi.hoisted(() => ({
   contributions: vi.fn(),
   prs: vi.fn(),
   streak: vi.fn(),
   repos: vi.fn(),
+}));
+const consumers = vi.hoisted(() => ({
+  resolveAppUser: vi.fn(),
+  groq: vi.fn(),
+  upsert: vi.fn(),
 }));
 vi.mock("@/app/api/metrics/contributions/route", () => ({
   GET: metrics.contributions,
@@ -11,12 +16,46 @@ vi.mock("@/app/api/metrics/contributions/route", () => ({
 vi.mock("@/app/api/metrics/prs/route", () => ({ GET: metrics.prs }));
 vi.mock("@/app/api/metrics/streak/route", () => ({ GET: metrics.streak }));
 vi.mock("@/app/api/metrics/repos/route", () => ({ GET: metrics.repos }));
+vi.mock("@/lib/server-session", () => ({
+  getServerSession: vi
+    .fn()
+    .mockResolvedValue({ githubId: "1", githubLogin: "alice" }),
+}));
+vi.mock("@/lib/auth", () => ({ authOptions: {} }));
+vi.mock("@/lib/resolve-user", () => ({
+  resolveAppUser: consumers.resolveAppUser,
+}));
+vi.mock("@/lib/groq", () => ({ groqChatCompletion: consumers.groq }));
+vi.mock("@/lib/ai-quota", () => ({
+  checkAiQuota: vi.fn().mockResolvedValue(null),
+}));
+vi.mock("@/lib/upstash-rest", () => ({
+  getUpstashConfig: vi.fn().mockReturnValue(null),
+  upstashRateLimitFixedWindow: vi.fn(),
+}));
+vi.mock("@/lib/supabase", () => {
+  const cacheLookup = {
+    eq: vi.fn().mockReturnThis(),
+    gte: vi.fn().mockReturnThis(),
+    order: vi.fn().mockReturnThis(),
+    limit: vi.fn().mockReturnThis(),
+    maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+  };
+  return {
+    supabaseAdmin: {
+      from: vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnValue(cacheLookup),
+        upsert: consumers.upsert,
+      }),
+    },
+  };
+});
 import {
   loadInsightMetrics,
   InsightMetricsUnavailableError,
 } from "@/lib/insight-metrics";
-const request = () =>
-  new Request("https://devtrack.example/api/ai-insights", {
+const request = (path = "/api/ai-insights") =>
+  new Request(`https://devtrack.example${path}`, {
     headers: { cookie: "next-auth.session-token=dummy" },
   });
 beforeEach(() => {
@@ -46,6 +85,65 @@ it.each([{}, { data: {}, total: 2, complete: false }])(
     );
   }
 );
+const sampledPullRequests = {
+  open: 97,
+  merged: 3,
+  summary: { sampled: true },
+};
+
+it("rejects sampled authored PR metrics even when the counts are present", async () => {
+  metrics.prs.mockResolvedValue(Response.json(sampledPullRequests));
+
+  await expect(loadInsightMetrics(request())).rejects.toMatchObject({
+    response: { status: 503 },
+  });
+});
+
+it.each([
+  ["complete authored metrics", { summary: { sampled: false } }],
+  ["no sampling metadata", {}],
+  [
+    "only reviews sampled",
+    { summary: { sampled: false, reviews: { sampled: true } } },
+  ],
+])("accepts PR metrics with %s", async (_name, metadata) => {
+  const payload = { open: 97, merged: 15, ...metadata };
+  metrics.prs.mockResolvedValue(Response.json(payload));
+
+  const [, prs] = await loadInsightMetrics(request());
+
+  expect(prs).toEqual(payload);
+});
+
+describe("AI consumers of sampled authored PR metrics", () => {
+  beforeEach(() => {
+    vi.stubEnv("GROQ_API_KEY", "test-key");
+    consumers.groq.mockResolvedValue(Response.json({ choices: [] }));
+    consumers.upsert.mockResolvedValue({ error: null });
+    metrics.prs.mockResolvedValue(Response.json(sampledPullRequests));
+  });
+
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ["/api/ai-insights", () => import("@/app/api/ai-insights/route")],
+    ["/api/personality", () => import("@/app/api/personality/route")],
+  ])(
+    "%s rejects sampled metrics without invoking Groq or caching a report",
+    async (path, loadRoute) => {
+      consumers.resolveAppUser.mockResolvedValue({ id: path });
+      const { GET } = await loadRoute();
+
+      const response = await GET(request(path));
+
+      expect(response.status).toBe(503);
+      expect(response.headers.has("Retry-After")).toBe(false);
+      expect(consumers.groq).not.toHaveBeenCalled();
+      expect(consumers.upsert).not.toHaveBeenCalled();
+    }
+  );
+});
+
 it("preserves upstream cooldown metadata", async () => {
   metrics.prs.mockResolvedValue(
     Response.json(
