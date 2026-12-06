@@ -5,6 +5,7 @@ import {
 } from "@/lib/insight-metrics";
 import { groqChatCompletion } from "@/lib/groq";
 import { readGroqReply } from "@/lib/groq-response";
+import { checkAiQuota } from "@/lib/ai-quota";
 import { aiMaxTokensFor, getAiLocaleFromRequest } from "@/lib/ai-language";
 import { NextResponse } from "next/server";
 import { getServerSession } from "@/lib/server-session";
@@ -248,7 +249,7 @@ export async function GET(request: Request) {
     locale,
   };
 
-  if (process.env.GROQ_API_KEY) {
+  if (process.env.GROQ_API_KEY && !(await checkAiQuota(session.githubId))) {
     try {
       const prompt = personalityReportPrompt({
         workingStyle: dimensions.workingStyle,
