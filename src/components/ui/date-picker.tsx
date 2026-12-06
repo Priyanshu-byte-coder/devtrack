@@ -3,7 +3,7 @@
 import { useState, useEffect, useId } from "react";
 import { ChevronLeft, ChevronRight, CalendarDays } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { toDateStr } from "@/lib/date-utils";
+import { getLocalDateString, toDateStr } from "@/lib/date-utils";
 
 interface DatePickerProps {
   value: string;
@@ -19,7 +19,7 @@ interface DatePickerProps {
 export function DatePicker({
   value,
   onChange,
-  max = toDateStr(new Date()),
+  max: maxDate,
   min = "1900-01-01",
   label = "Select date",
   locale = "en-US",
@@ -27,7 +27,9 @@ export function DatePicker({
   disabled = false,
 }: DatePickerProps) {
   const id = useId();
-  const today = toDateStr(new Date());
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const today = getLocalDateString(timezone);
+  const max = maxDate ?? today;
 
   const [open, setOpen] = useState(false);
 
@@ -120,7 +122,7 @@ export function DatePicker({
         id={id}
         type="button"
         disabled={disabled}
-        aria-label={`${label}: ${displayValue}`}
+        aria-label={value ? `${label}: ${displayValue}` : label}
         aria-expanded={open}
         aria-controls={`${id}-calendar`}
         onClick={() => setOpen((current) => !current)}

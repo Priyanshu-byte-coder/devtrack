@@ -192,6 +192,8 @@ export default function ContributionHeatmap({
   const [showPopover, setShowPopover] = useState(false);
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
+  const [appliedFrom, setAppliedFrom] = useState("");
+  const [appliedTo, setAppliedTo] = useState("");
   const [customLabel, setCustomLabel] = useState<string | null>(null);
   const [customError, setCustomError] = useState<string | null>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -245,6 +247,8 @@ export default function ContributionHeatmap({
     setCustomLabel(null);
     setCustomFrom("");
     setCustomTo("");
+    setAppliedFrom("");
+    setAppliedTo("");
     setCustomError(null);
     if (typeof window !== "undefined") {
       try {
@@ -283,12 +287,15 @@ export default function ContributionHeatmap({
         month: "short",
         day: "numeric",
       });
+
+    setAppliedFrom(customFrom);
+    setAppliedTo(customTo);
     setCustomLabel(`${fmt(customFrom)} - ${fmt(customTo)}`);
     setShowPopover(false);
   };
 
   const currentFrom = customLabel
-    ? customFrom
+    ? appliedFrom
     : (() => {
         const endDate = new Date();
         const startDate = new Date(endDate);
@@ -296,7 +303,7 @@ export default function ContributionHeatmap({
         return formatDateKey(startDate);
       })();
 
-  const currentTo = customLabel ? customTo : formatDateKey(new Date());
+  const currentTo = customLabel ? appliedTo : formatDateKey(new Date());
 
   useEffect(() => {
     let active = true;
@@ -357,17 +364,17 @@ export default function ContributionHeatmap({
   const { themeConfig, theme, setTheme } = useHeatmapTheme();
 
   const displayDays = useMemo(() => {
-    if (customLabel && customFrom && customTo) {
+    if (customLabel && appliedFrom && appliedTo) {
       const msPerDay = 1000 * 60 * 60 * 24;
       return (
         Math.ceil(
-          (new Date(customTo).getTime() - new Date(customFrom).getTime()) /
+          (new Date(appliedTo).getTime() - new Date(appliedFrom).getTime()) /
             msPerDay
         ) + 1
       );
     }
     return selectedDays;
-  }, [customLabel, customFrom, customTo, selectedDays]);
+  }, [customLabel, appliedFrom, appliedTo, selectedDays]);
 
   // Extract unique repositories
   const uniqueRepos = useMemo(() => {
@@ -430,10 +437,10 @@ export default function ContributionHeatmap({
       buildHeatmap(
         displayDays,
         filteredData,
-        customLabel ? customFrom : undefined,
-        customLabel ? customTo : undefined
+        customLabel ? appliedFrom : undefined,
+        customLabel ? appliedTo : undefined
       ),
-    [displayDays, filteredData, customLabel, customFrom, customTo]
+    [displayDays, filteredData, customLabel, appliedFrom, appliedTo]
   );
   const weekCount = Math.ceil(cells.length / 7);
   const maxCommits = Math.max(...cells.map((cell) => cell.count), 1);
@@ -610,7 +617,7 @@ export default function ContributionHeatmap({
           </div>
 
           {/* Custom date range popover */}
-          <div className="relative" ref={popoverRef}>
+          <div className="relative w-full sm:w-auto" ref={popoverRef}>
             <button
               onClick={() => setShowPopover((v) => !v)}
               aria-label={
@@ -625,7 +632,7 @@ export default function ContributionHeatmap({
             </button>
 
             {showPopover && (
-              <div className="absolute right-0 top-10 z-50 w-72 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg">
+              <div className="relative z-50 mt-2 w-full rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg sm:absolute sm:right-0 sm:top-10 sm:mt-0 sm:w-72">
                 <p className="text-sm font-medium text-[var(--foreground)] mb-3">
                   {t("customPopoverTitle")}
                 </p>

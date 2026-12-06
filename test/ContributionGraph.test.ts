@@ -92,7 +92,115 @@ describe("ContributionGraph - private data isolation", () => {
     cleanup();
     vi.unstubAllGlobals();
   });
+  it("preserves the applied contribution range until valid draft dates are applied", async () => {
+    renderWithIntl(React.createElement(ContributionGraph));
 
+    await screen.findByText("3 commits");
+
+    function selectDate(label: string, date: string) {
+      const [year, month] = date.split("-");
+
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: new RegExp(`^${label}(?::|$)`),
+        })
+      );
+
+      fireEvent.change(screen.getByRole("combobox", { name: "Year" }), {
+        target: { value: year },
+      });
+
+      fireEvent.change(screen.getByRole("combobox", { name: "Month" }), {
+        target: { value: String(Number(month) - 1) },
+      });
+
+      fireEvent.click(screen.getByRole("button", { name: date }));
+    }
+
+    const contributionRequests = () =>
+      vi
+        .mocked(fetch)
+        .mock.calls.filter(
+          ([url]) =>
+            typeof url === "string" &&
+            url.includes("/api/metrics/contributions?")
+        );
+
+    // Open the custom date range picker.
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Select custom date range",
+      })
+    );
+
+    // Apply a valid date range.
+    selectDate("Start date", "2026-01-01");
+    selectDate("End date", "2026-01-31");
+
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+    await waitFor(() => {
+      expect(
+        contributionRequests().some(
+          ([url]) =>
+            String(url).includes("from=2026-01-01") &&
+            String(url).includes("to=2026-01-31")
+        )
+      ).toBe(true);
+    });
+
+    await screen.findByText("3 commits");
+
+    const requestCount = contributionRequests().length;
+
+    // Reopen the applied custom range.
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /Jan 1.*Jan 31/i,
+      })
+    );
+
+    // Edit draft dates without applying.
+    selectDate("Start date", "2026-06-15");
+    selectDate("End date", "2026-06-01");
+
+    expect(contributionRequests()).toHaveLength(requestCount);
+
+    // Applying invalid dates must not trigger a request.
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+    expect(
+      screen.getByText("Start date must be before end date.")
+    ).toBeTruthy();
+
+    expect(contributionRequests()).toHaveLength(requestCount);
+
+    // Previously applied data must remain visible.
+    expect(screen.getByText("3 commits")).toBeTruthy();
+
+    // Correct the draft dates without applying.
+    selectDate("Start date", "2026-06-01");
+    selectDate("End date", "2026-06-30");
+
+    expect(contributionRequests()).toHaveLength(requestCount);
+
+    // Apply the corrected range.
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+    await waitFor(() => {
+      expect(contributionRequests()).toHaveLength(requestCount + 1);
+
+      expect(
+        contributionRequests().some(
+          ([url]) =>
+            String(url).includes("from=2026-06-01") &&
+            String(url).includes("to=2026-06-30")
+        )
+      ).toBe(true);
+    });
+
+    await screen.findByText("3 commits");
+  });
   it("fetches authenticated metrics without reading or persisting browser data", async () => {
     renderWithIntl(React.createElement(ContributionGraph));
     await waitFor(() => expect(screen.getByText("3 commits")).toBeTruthy());
@@ -232,16 +340,58 @@ describe("ContributionGraph - original logic mapping", () => {
       screen.getByRole("button", { name: "Select custom date range" })
     );
 
-    const startDateInput = screen.getByLabelText("Start date");
-    const endDateInput = screen.getByLabelText("End date");
+    // Open the start date picker.
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /^Start date(?::|$)/i,
+      })
+    );
 
-    expect(startDateInput.getAttribute("max")).toBe("2026-05-31");
-    expect(endDateInput.getAttribute("max")).toBe("2026-05-31");
+    // The local current date must be selectable.
+    const localTodayStart = screen.getByRole("button", {
+      name: "2026-05-31",
+    }) as HTMLButtonElement;
 
-    fireEvent.change(startDateInput, {
-      target: { value: "2026-05-01" },
-    });
+    expect(localTodayStart.disabled).toBe(false);
 
-    expect((endDateInput as HTMLInputElement).value).toBe("2026-05-31");
+    // Future months must not be selectable.
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Next month",
+        }) as HTMLButtonElement
+      ).disabled
+    ).toBe(true);
+
+    // Select the start date.
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "2026-05-01",
+      })
+    );
+
+    // Open the end date picker.
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /^End date(?::|$)/i,
+      })
+    );
+
+    // The end date must default to the local current date.
+    const localTodayEnd = screen.getByRole("button", {
+      name: "2026-05-31",
+    }) as HTMLButtonElement;
+
+    expect(localTodayEnd.disabled).toBe(false);
+    expect(localTodayEnd.getAttribute("aria-pressed")).toBe("true");
+
+    // The end date picker must also prevent future months.
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Next month",
+        }) as HTMLButtonElement
+      ).disabled
+    ).toBe(true);
   });
 });

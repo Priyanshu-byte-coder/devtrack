@@ -19,6 +19,25 @@ function renderWithIntl(ui: React.ReactElement) {
     </NextIntlClientProvider>
   );
 }
+function selectDate(label: string, date: string) {
+  const [year, month] = date.split("-");
+
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: new RegExp(`^${label}(?::|$)`),
+    })
+  );
+
+  fireEvent.change(screen.getByRole("combobox", { name: "Year" }), {
+    target: { value: year },
+  });
+
+  fireEvent.change(screen.getByRole("combobox", { name: "Month" }), {
+    target: { value: String(Number(month) - 1) },
+  });
+
+  fireEvent.click(screen.getByRole("button", { name: date }));
+}
 
 function reply(status: number, body: unknown) {
   return Promise.resolve(
@@ -363,13 +382,11 @@ describe("ContributionHeatmap", { timeout: 15000 }, () => {
 
     expect(screen.getByText("Custom range")).toBeInTheDocument();
 
-    const startInput = screen.getByLabelText("Start date");
-    const endInput = screen.getByLabelText("End date");
     const applyBtn = screen.getByRole("button", { name: "Apply" });
 
     // Invalid: start > end
-    fireEvent.change(startInput, { target: { value: "2026-06-15" } });
-    fireEvent.change(endInput, { target: { value: "2026-06-01" } });
+    selectDate("Start date", "2026-06-15");
+    selectDate("End date", "2026-06-01");
     fireEvent.click(applyBtn);
 
     expect(
@@ -377,8 +394,8 @@ describe("ContributionHeatmap", { timeout: 15000 }, () => {
     ).toBeInTheDocument();
 
     // Valid range
-    fireEvent.change(startInput, { target: { value: "2026-01-01" } });
-    fireEvent.change(endInput, { target: { value: "2026-01-31" } });
+    selectDate("Start date", "2026-01-01");
+    selectDate("End date", "2026-01-31");
     fireEvent.click(applyBtn);
 
     await waitFor(() => {
@@ -392,6 +409,45 @@ describe("ContributionHeatmap", { timeout: 15000 }, () => {
         url.includes("to=2026-01-31")
     );
     expect(calls.length).toBeGreaterThan(0);
+    // Wait for the applied range to finish loading.
+    await waitFor(() => {
+      expect(screen.getByRole("img")).toHaveAttribute(
+        "aria-label",
+        expect.stringContaining("across 31 days")
+      );
+    });
+
+    const previousSummary = screen.getByRole("img").getAttribute("aria-label");
+
+    const requestCount = fetchMock.mock.calls.length;
+
+    // Reopen an already applied custom range.
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /^Custom range:/i,
+      })
+    );
+
+    // Edit the draft dates without applying them.
+    selectDate("Start date", "2026-06-15");
+    selectDate("End date", "2026-06-01");
+
+    expect(fetchMock).toHaveBeenCalledTimes(requestCount);
+
+    // Applying an invalid range must not trigger a request.
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+    expect(
+      screen.getByText("Start date must be before end date.")
+    ).toBeInTheDocument();
+
+    expect(fetchMock).toHaveBeenCalledTimes(requestCount);
+
+    // Previously applied heatmap data must remain unchanged.
+    expect(screen.getByRole("img")).toHaveAttribute(
+      "aria-label",
+      previousSummary
+    );
   });
 
   it("draws the picked custom range in time zones west of UTC", async () => {
@@ -422,14 +478,11 @@ describe("ContributionHeatmap", { timeout: 15000 }, () => {
       await screen.findByRole("img");
 
       fireEvent.click(screen.getByRole("button", { name: "Custom…" }));
-      fireEvent.change(screen.getByLabelText("Start date"), {
-        target: { value: "2026-01-01" },
-      });
-      fireEvent.change(screen.getByLabelText("End date"), {
-        target: { value: "2026-01-31" },
-      });
-      fireEvent.click(screen.getByRole("button", { name: "Apply" }));
 
+      selectDate("Start date", "2026-01-01");
+      selectDate("End date", "2026-01-31");
+
+      fireEvent.click(screen.getByRole("button", { name: "Apply" }));
       // Jan 31 is in range and counted; Dec 31 is outside it.
       expect(
         await screen.findByText("4 commits shown across 31 days.")
@@ -458,14 +511,43 @@ describe("ContributionHeatmap", { timeout: 15000 }, () => {
 
       fireEvent.click(screen.getByRole("button", { name: "Custom…" }));
 
-      const startInput = screen.getByLabelText("Start date");
-      const endInput = screen.getByLabelText("End date");
-      expect(startInput).toHaveAttribute("max", "2026-05-31");
-      expect(endInput).toHaveAttribute("max", "2026-05-31");
+      // Open the start-date calendar.
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: /^Start date(?::|$)/i,
+        })
+      );
 
-      // Picking a start date fills the end date with today.
-      fireEvent.change(startInput, { target: { value: "2026-05-31" } });
-      expect(endInput).toHaveValue("2026-05-31");
+      const localTodayStart = screen.getByRole("button", {
+        name: "2026-05-31",
+      });
+
+      expect(localTodayStart).toBeEnabled();
+      expect(localTodayStart).toHaveAttribute("aria-current", "date");
+
+      expect(screen.getByRole("button", { name: "Next month" })).toBeDisabled();
+
+      // Picking a start date fills the end date with local today.
+      fireEvent.click(localTodayStart);
+
+      // Open the end-date calendar.
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: /^End date(?::|$)/i,
+        })
+      );
+
+      const localTodayEnd = screen.getByRole("button", {
+        name: "2026-05-31",
+      });
+
+      expect(localTodayEnd).toBeEnabled();
+      expect(localTodayEnd).toHaveAttribute("aria-pressed", "true");
+      expect(localTodayEnd).toHaveAttribute("aria-current", "date");
+
+      expect(screen.getByRole("button", { name: "Next month" })).toBeDisabled();
+
+      fireEvent.click(localTodayEnd);
 
       fireEvent.click(screen.getByRole("button", { name: "Apply" }));
 

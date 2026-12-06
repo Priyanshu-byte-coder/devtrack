@@ -19,7 +19,25 @@ function renderWithIntl(ui: React.ReactElement) {
     </NextIntlClientProvider>
   );
 }
+function selectDate(label: string, date: string) {
+  const [year, month] = date.split("-");
 
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: new RegExp(`^${label}(?::|$)`),
+    })
+  );
+
+  fireEvent.change(screen.getByRole("combobox", { name: "Year" }), {
+    target: { value: year },
+  });
+
+  fireEvent.change(screen.getByRole("combobox", { name: "Month" }), {
+    target: { value: String(Number(month) - 1) },
+  });
+
+  fireEvent.click(screen.getByRole("button", { name: date }));
+}
 function reply(status: number, body: unknown) {
   return Promise.resolve(
     new Response(JSON.stringify(body), {
@@ -188,24 +206,24 @@ describe("ProductiveHoursWidget", () => {
   });
 
   it("supports custom date range selection and input validation", async () => {
-    fetchMock.mockReturnValue(reply(200, mockSuccessData));
+    fetchMock.mockImplementation(() => reply(200, mockSuccessData));
 
     renderWithIntl(<ProductiveHoursWidget />);
 
     await screen.findByText("58 commits analysed.");
 
-    const customButton = screen.getByRole("button", { name: "Custom…" });
+    const customButton = screen.getByRole("button", {
+      name: "Custom…",
+    });
     fireEvent.click(customButton);
 
     expect(screen.getByText("Custom range")).toBeInTheDocument();
 
-    const startInput = screen.getByLabelText("Start date");
-    const endInput = screen.getByLabelText("End date");
     const applyButton = screen.getByRole("button", { name: "Apply" });
 
     // Test invalid case: start date > end date
-    fireEvent.change(startInput, { target: { value: "2026-05-20" } });
-    fireEvent.change(endInput, { target: { value: "2026-05-10" } });
+    selectDate("Start date", "2026-05-20");
+    selectDate("End date", "2026-05-10");
     fireEvent.click(applyButton);
 
     expect(
@@ -213,8 +231,8 @@ describe("ProductiveHoursWidget", () => {
     ).toBeInTheDocument();
 
     // Test valid custom range
-    fireEvent.change(startInput, { target: { value: "2026-01-01" } });
-    fireEvent.change(endInput, { target: { value: "2026-01-31" } });
+    selectDate("Start date", "2026-01-01");
+    selectDate("End date", "2026-01-31");
     fireEvent.click(applyButton);
 
     await waitFor(() => {
@@ -225,8 +243,41 @@ describe("ProductiveHoursWidget", () => {
     const lastCallUrl = fetchMock.mock.calls[
       fetchMock.mock.calls.length - 1
     ][0] as string;
+
     expect(lastCallUrl).toContain("from=2026-01-01");
     expect(lastCallUrl).toContain("to=2026-01-31");
+    // Wait for the applied range to finish loading.
+    await screen.findByText("58 commits analysed.");
+
+    const requestCount = fetchMock.mock.calls.length;
+
+    // Reopen the previously applied custom range.
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Jan 1 – Jan 31",
+      })
+    );
+
+    // Edit draft dates without applying them.
+    selectDate("Start date", "2026-05-20");
+    selectDate("End date", "2026-05-10");
+
+    expect(fetchMock).toHaveBeenCalledTimes(requestCount);
+
+    expect(screen.getByText("58 commits analysed.")).toBeInTheDocument();
+
+    // Applying an invalid range must not trigger a request.
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+    expect(
+      screen.getByText("Start date must be before end date.")
+    ).toBeInTheDocument();
+
+    expect(fetchMock).toHaveBeenCalledTimes(requestCount);
+
+    // Previously applied data must remain unchanged.
+    expect(screen.getByText("58 commits analysed.")).toBeInTheDocument();
   });
 
   it("lets the custom range end on the local today when UTC is still on yesterday", async () => {
@@ -236,7 +287,7 @@ describe("ProductiveHoursWidget", () => {
     vi.setSystemTime(new Date("2026-05-30T20:00:00Z"));
 
     try {
-      fetchMock.mockReturnValue(reply(200, mockSuccessData));
+      fetchMock.mockImplementation(() => reply(200, mockSuccessData));
 
       renderWithIntl(<ProductiveHoursWidget />);
 
@@ -244,27 +295,62 @@ describe("ProductiveHoursWidget", () => {
 
       fireEvent.click(screen.getByRole("button", { name: "Custom…" }));
 
-      const startInput = screen.getByLabelText("Start date");
-      const endInput = screen.getByLabelText("End date");
-      expect(startInput).toHaveAttribute("max", "2026-05-31");
-      expect(endInput).toHaveAttribute("max", "2026-05-31");
+      // Open the start-date calendar.
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: /^Start date(?::|$)/i,
+        })
+      );
 
-      // Picking a start date fills the end date with today.
-      fireEvent.change(startInput, { target: { value: "2026-05-31" } });
-      expect(endInput).toHaveValue("2026-05-31");
+      const localTodayStart = screen.getByRole("button", {
+        name: "2026-05-31",
+      });
+
+      expect(localTodayStart).toBeEnabled();
+      expect(localTodayStart).toHaveAttribute("aria-current", "date");
+
+      expect(screen.getByRole("button", { name: "Next month" })).toBeDisabled();
+
+      // Picking a start date fills the end date with local today.
+      fireEvent.click(localTodayStart);
+
+      // Open the end-date calendar.
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: /^End date(?::|$)/i,
+        })
+      );
+
+      const localTodayEnd = screen.getByRole("button", {
+        name: "2026-05-31",
+      });
+
+      expect(localTodayEnd).toBeEnabled();
+      expect(localTodayEnd).toHaveAttribute("aria-pressed", "true");
+      expect(localTodayEnd).toHaveAttribute("aria-current", "date");
+
+      expect(screen.getByRole("button", { name: "Next month" })).toBeDisabled();
+
+      fireEvent.click(localTodayEnd);
 
       fireEvent.click(screen.getByRole("button", { name: "Apply" }));
 
       expect(
         screen.queryByText("End date can't be in the future.")
       ).not.toBeInTheDocument();
+
       await waitFor(() => {
         expect(screen.queryByText("Custom range")).not.toBeInTheDocument();
       });
+
       const lastCallUrl = fetchMock.mock.calls[
         fetchMock.mock.calls.length - 1
       ][0] as string;
+
+      expect(lastCallUrl).toContain("from=2026-05-31");
       expect(lastCallUrl).toContain("to=2026-05-31");
+
+      await screen.findByText("58 commits analysed.");
     } finally {
       vi.useRealTimers();
       process.env.TZ = "UTC";
