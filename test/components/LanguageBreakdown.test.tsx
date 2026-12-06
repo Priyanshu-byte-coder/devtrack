@@ -106,9 +106,11 @@ describe("LanguageBreakdown", () => {
         "false"
       )
     );
-    expect(screen.getByTestId("a11y-state")).toHaveAttribute(
-      "data-summary",
-      "Top language: TypeScript, 100%. 1 language tracked."
+    await waitFor(() =>
+      expect(screen.getByTestId("a11y-state")).toHaveAttribute(
+        "data-summary",
+        "Top language: TypeScript, 100%. 1 language tracked."
+      )
     );
   });
 
@@ -189,10 +191,14 @@ describe("LanguageBreakdown", () => {
       backgroundColor: "#6b7280",
       width: "40%",
     });
-    expect(screen.getByTestId("a11y-state")).toHaveAttribute(
-      "data-summary",
-      "Top language: TypeScript, 60%. 2 languages tracked."
-    );
+    // The summary is published from an effect after the chart renders, so
+    // on a busy CI runner it can lag the chart by a tick.
+    await waitFor(() => {
+      expect(screen.getByTestId("a11y-state")).toHaveAttribute(
+        "data-summary",
+        "Top language: TypeScript, 60%. 2 languages tracked."
+      );
+    });
   });
 
   it("collapses languages below 1% and beyond MAX_DISPLAY (6) into Others", async () => {
