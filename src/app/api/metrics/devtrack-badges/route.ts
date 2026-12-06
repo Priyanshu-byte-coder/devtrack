@@ -36,6 +36,16 @@ const DISCUSSIONS_QUERY = `
   }
 `;
 
+const REVIEWS_QUERY = `
+  query CommunityEngagementReviews($from: DateTime!, $to: DateTime!) {
+    viewer {
+      contributionsCollection(from: $from, to: $to) {
+        totalPullRequestReviewContributions
+      }
+    }
+  }
+`;
+
 function scoreLabel(total: number): CommunityEngagementScore["label"] {
   if (total >= 75) return "Community Champion";
   if (total >= 50) return "Collaborator";
@@ -90,6 +100,45 @@ async function fetchDiscussionCount(
   }
 }
 
+async function fetchReviewCount(
+  token: string,
+  from: string,
+  to: string
+): Promise<number> {
+  try {
+    // PR search's `updated` filter dates the PR, not the user's review.
+    const response = await githubRequest("https://api.github.com/graphql", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ query: REVIEWS_QUERY, variables: { from, to } }),
+      cache: "no-store",
+    });
+    if (!response.ok) return 0;
+
+    const json = (await response.json()) as {
+      data?: {
+        viewer?: {
+          contributionsCollection?: {
+            totalPullRequestReviewContributions?: number | null;
+          } | null;
+        } | null;
+      };
+      errors?: Array<{ message?: string }>;
+    };
+    if (json.errors?.length) return 0;
+
+    return (
+      json.data?.viewer?.contributionsCollection
+        ?.totalPullRequestReviewContributions ?? 0
+    );
+  } catch {
+    return 0;
+  }
+}
+
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
   if (!session?.accessToken || !session.githubLogin) {
@@ -117,12 +166,8 @@ export async function GET(req: NextRequest) {
         Accept: "application/vnd.github+json",
       };
 
-      const [searchResults, discussions] = await Promise.all([
+      const [searchResults, discussions, reviews] = await Promise.all([
         Promise.allSettled([
-          githubRequest(
-            `${GITHUB_API}/search/issues?q=reviewed-by:${session.githubLogin}+type:pr+updated:>=${sinceStr}&per_page=1`,
-            { headers, cache: "no-store" }
-          ),
           githubRequest(
             `${GITHUB_API}/search/issues?q=author:${session.githubLogin}+type:issue+created:>=${sinceStr}&per_page=1`,
             { headers, cache: "no-store" }
@@ -141,15 +186,11 @@ export async function GET(req: NextRequest) {
           ),
         ]),
         fetchDiscussionCount(session.accessToken!, fromIso, toIso),
+        fetchReviewCount(session.accessToken!, fromIso, toIso),
       ]);
 
-      const [
-        reviewsRes,
-        issuesOpenRes,
-        issuesClosedRes,
-        openSourceRes,
-        docsRes,
-      ] = searchResults;
+      const [issuesOpenRes, issuesClosedRes, openSourceRes, docsRes] =
+        searchResults;
 
       const getCount = async (r: PromiseSettledResult<Response>) => {
         if (r.status !== "fulfilled" || !r.value.ok) return 0;
@@ -157,9 +198,8 @@ export async function GET(req: NextRequest) {
         return d.total_count ?? 0;
       };
 
-      const [reviews, issuesOpened, issuesClosed, openSourcePrs, documentationPrs] =
+      const [issuesOpened, issuesClosed, openSourcePrs, documentationPrs] =
         await Promise.all([
-          getCount(reviewsRes),
           getCount(issuesOpenRes),
           getCount(issuesClosedRes),
           getCount(openSourceRes),

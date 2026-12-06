@@ -4,6 +4,7 @@ import {
   detectLocale,
   normalizeLocale,
 } from "@/i18n/detection";
+import { localeMetadata, locales } from "@/i18n/config";
 import { translateMessage } from "@/i18n/translate";
 
 describe("normalizeLocale", () => {
@@ -339,7 +340,7 @@ describe("i18n translation lookup", () => {
     };
 
     const enKeys = getKeys(en).sort();
-    expect(enKeys.length).toBe(197);
+    expect(enKeys.length).toBe(199);
     expect(getKeys(es).sort()).toEqual(enKeys);
     expect(getKeys(hi).sort()).toEqual(enKeys);
     expect(getKeys(ptBR).sort()).toEqual(enKeys);
@@ -727,5 +728,54 @@ describe("pullRequests translations", () => {
     await expect(translateMessage("hi", "pullRequests.heading")).resolves.toBe(
       "आपकी पुल रिक्वेस्ट"
     );
+  });
+});
+
+describe("Portuguese (Brazil) locale", () => {
+  it("is offered in the language picker", () => {
+    expect(locales).toEqual(["en", "es", "hi", "pt-BR"]);
+    expect(localeMetadata["pt-BR"].nativeLabel).toBe("Português (Brasil)");
+  });
+
+  it("keeps the region tag instead of cutting it to pt", () => {
+    expect(normalizeLocale("pt-BR")).toBe("pt-BR");
+    expect(normalizeLocale("pt-br")).toBe("pt-BR");
+    expect(normalizeLocale("PT-BR")).toBe("pt-BR");
+  });
+
+  it("maps other Portuguese tags to pt-BR", () => {
+    expect(normalizeLocale("pt")).toBe("pt-BR");
+    expect(normalizeLocale("pt-PT")).toBe("pt-BR");
+  });
+
+  it("still maps region tags of bare locales to the bare locale", () => {
+    expect(normalizeLocale("en-US")).toBe("en");
+    expect(normalizeLocale("es-MX")).toBe("es");
+    expect(normalizeLocale("hi-IN")).toBe("hi");
+  });
+
+  it("uses pt-BR from a saved preference or cookie", () => {
+    expect(detectLocale({ preferredLocale: "pt-BR" })).toEqual({
+      locale: "pt-BR",
+      source: "preference",
+    });
+    expect(detectLocale({ cookieLocale: "pt-BR" })).toEqual({
+      locale: "pt-BR",
+      source: "cookie",
+    });
+  });
+
+  it("detects pt-BR from Accept-Language", () => {
+    expect(detectBrowserLocale("pt-BR,pt;q=0.9,en;q=0.8")).toBe("pt-BR");
+    expect(detectLocale({ acceptLanguage: "pt-BR" })).toEqual({
+      locale: "pt-BR",
+      source: "browser",
+    });
+  });
+
+  it("loads the Portuguese message bundle", async () => {
+    await expect(
+      translateMessage("pt-BR", "pullRequests.heading")
+    ).resolves.toBe("Suas pull requests");
   });
 });

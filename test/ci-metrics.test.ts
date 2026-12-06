@@ -86,6 +86,54 @@ describe("CI Metrics Route Helpers", () => {
       expect(consoleErrorSpy).not.toHaveBeenCalled();
     });
 
+    it("should only count runs that reached a pass or fail result", async () => {
+      const run = (conclusion: string, name: string, minutes: number) => ({
+        conclusion,
+        name,
+        created_at: "2026-05-20T10:00:00Z",
+        updated_at: `2026-05-20T10:0${minutes}:00Z`,
+      });
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockImplementation((url: string) =>
+          Promise.resolve({
+            ok: true,
+            json: async () =>
+              url.includes("/search/commits")
+                ? {
+                    items: [
+                      {
+                        repository: { full_name: "user/repo-a" },
+                        commit: { author: { date: new Date().toISOString() } },
+                      },
+                    ],
+                    total_count: 1,
+                  }
+                : {
+                    workflow_runs: [
+                      run("success", "Build", 4),
+                      run("failure", "Build", 4),
+                      run("timed_out", "E2E", 6),
+                      run("startup_failure", "E2E", 2),
+                      run("skipped", "Deploy", 0),
+                      run("cancelled", "Deploy", 1),
+                      run("neutral", "Deploy", 1),
+                      run("action_required", "Deploy", 0),
+                      run("stale", "Deploy", 0),
+                    ],
+                  },
+          })
+        )
+      );
+
+      const result = await fetchCIAnalyticsForAccount("fake-token", "user");
+
+      expect(result.totalRuns).toBe(4);
+      expect(result.successRate).toBe(25);
+      expect(result.averageDurationMinutes).toBe(4);
+      expect(result.flakiestWorkflow).toBe("E2E");
+    });
+
     it("should handle partial failures gracefully when some repo fetches throw an error", async () => {
       const mockFetch = vi.fn().mockImplementation((url: string) => {
         if (url.includes("/search/commits")) {
