@@ -173,6 +173,67 @@ function stringArray(value: unknown): string[] {
     : [];
 }
 
+/**
+ * Lower-cased technologies a repository has evidence for. Analyses cached
+ * before `technologies` existed fall back to languages and topics.
+ */
+function repoTechSet(repo: RepositoryAnalysis): Set<string> {
+  return new Set(
+    (repo.technologies ?? [...repo.languages, ...repo.topics]).map((t) =>
+      t.toLowerCase()
+    )
+  );
+}
+
+/**
+ * Resolves a model-supplied repository name. A full owner/name must match
+ * exactly; a short name resolves only when exactly one repository has it.
+ */
+function resolveRepo(
+  classification: ContributionClassification,
+  name: string
+): RepositoryAnalysis | null {
+  const key = name.trim().toLowerCase();
+  if (!key) return null;
+  const repos = classification.repositoryAnalyses;
+  const full = repos.find((r) => r.nameWithOwner.toLowerCase() === key);
+  if (full) return full;
+  if (key.includes("/")) return null;
+  const byName = repos.filter((r) => r.name.toLowerCase() === key);
+  return byName.length === 1 ? byName[0] : null;
+}
+
+/** Keeps technologies detected for the profile AND evidenced in this repository. */
+function filterToRepo(
+  technologies: string[] | undefined,
+  repo: RepositoryAnalysis | null,
+  knownTech: Set<string>
+): string[] {
+  if (!repo) return [];
+  const repoTech = repoTechSet(repo);
+  return (technologies ?? []).filter((t) => {
+    const key = t.toLowerCase();
+    return knownTech.has(key) && repoTech.has(key);
+  });
+}
+
+/**
+ * Filters repository analyses to those most relevant for a target role,
+ * sorted descending by relevance score.
+ */
+function filterReposForRole(
+  classification: ContributionClassification,
+  role: TargetRole
+): RepositoryAnalysis[] {
+  return [...classification.repositoryAnalyses]
+    .map((repo) => ({
+      repo,
+      score: repo.relevanceByRole[role] ?? 0,
+    }))
+    .sort((a, b) => b.score - a.score)
+    .map(({ repo }) => repo);
+}
+
 /* ------------------------------------------------------------------ */
 /*  Hallucination-prevention validators                                */
 /* ------------------------------------------------------------------ */
@@ -232,9 +293,17 @@ function validateBulletPoints(
           0,
           Math.min(100, Number(candidate.confidence) || 50)
         ),
-        technologies: stringArray(candidate.technologies).filter((technology) =>
-          knownTech.has(technology.toLowerCase())
-        ),
+        // A named repository limits the tags to its own evidence. A bullet that
+        // names none is a general contribution, so profile-wide tags apply.
+        technologies: repository.trim()
+          ? filterToRepo(
+              stringArray(candidate.technologies),
+              resolveRepo(classification, repository),
+              knownTech
+            )
+          : stringArray(candidate.technologies).filter((technology) =>
+              knownTech.has(technology.toLowerCase())
+            ),
       },
     ];
   });
@@ -311,8 +380,10 @@ function validateProjectDescriptions(
             highlight.length > 0 &&
             isGrounded(highlight, facts, "project highlight")
         ),
-        technologies: stringArray(candidate.technologies).filter((technology) =>
-          knownTech.has(technology.toLowerCase())
+        technologies: filterToRepo(
+          stringArray(candidate.technologies),
+          match,
+          knownTech
         ),
       },
     ];
