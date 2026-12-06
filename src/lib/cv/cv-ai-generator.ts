@@ -25,6 +25,7 @@ import {
 /* ------------------------------------------------------------------ */
 
 const MAX_TOKENS = 2000;
+const GROQ_TIMEOUT_MS = 15_000;
 
 /* ------------------------------------------------------------------ */
 /*  Groq API helper                                                    */
@@ -43,10 +44,13 @@ async function callGroqAPI(prompt: string): Promise<string> {
   }
 
   try {
-    const res = await groqChatCompletion({
-      max_tokens: MAX_TOKENS,
-      messages: [{ role: "user", content: prompt }],
-    });
+    const res = await groqChatCompletion(
+      {
+        max_tokens: MAX_TOKENS,
+        messages: [{ role: "user", content: prompt }],
+      },
+      { signal: AbortSignal.timeout(GROQ_TIMEOUT_MS) }
+    );
 
     if (!res.ok) {
       console.error("Groq API error", res.status, await res.text());
@@ -140,6 +144,16 @@ function buildKnownRepoSet(
   return s;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function stringArray(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : [];
+}
+
 /**
  * Filters repository analyses to those most relevant for a target role,
  * sorted descending by relevance score.
@@ -167,24 +181,40 @@ function filterReposForRole(
  * clamps confidence to 0-100.
  */
 function validateBulletPoints(
-  bullets: ResumeBulletPoint[],
+  bullets: unknown[],
   classification: ContributionClassification
 ): ResumeBulletPoint[] {
   const knownTech = buildKnownTechSet(classification);
   const knownRepos = buildKnownRepoSet(classification);
 
-  return bullets
-    .filter((b) => typeof b.text === "string" && b.text.length > 0)
-    .map((b) => ({
-      text: b.text.trim(),
-      repository: knownRepos.has((b.repository ?? "").toLowerCase())
-        ? b.repository
-        : (classification.repositoryAnalyses[0]?.name ?? "unknown"),
-      confidence: Math.max(0, Math.min(100, Number(b.confidence) || 50)),
-      technologies: (b.technologies ?? []).filter((t) =>
-        knownTech.has(t.toLowerCase())
-      ),
-    }));
+  return bullets.flatMap((candidate) => {
+    if (
+      !isRecord(candidate) ||
+      typeof candidate.text !== "string" ||
+      candidate.text.trim().length === 0
+    ) {
+      return [];
+    }
+
+    const repository =
+      typeof candidate.repository === "string" ? candidate.repository : "";
+
+    return [
+      {
+        text: candidate.text.trim(),
+        repository: knownRepos.has(repository.toLowerCase())
+          ? repository
+          : (classification.repositoryAnalyses[0]?.name ?? "unknown"),
+        confidence: Math.max(
+          0,
+          Math.min(100, Number(candidate.confidence) || 50)
+        ),
+        technologies: stringArray(candidate.technologies).filter((technology) =>
+          knownTech.has(technology.toLowerCase())
+        ),
+      },
+    ];
+  });
 }
 
 /**
@@ -192,7 +222,7 @@ function validateBulletPoints(
  * Ensures repository names match real repos and technologies are genuine.
  */
 function validateProjectDescriptions(
-  projects: ProjectDescription[],
+  projects: unknown[],
   classification: ContributionClassification
 ): ProjectDescription[] {
   const knownTech = buildKnownTechSet(classification);
@@ -202,33 +232,44 @@ function validateProjectDescriptions(
     repoMap.set(repo.nameWithOwner.toLowerCase(), repo);
   }
 
-  return projects
-    .filter((p) => {
-      const key = (p.name ?? "").toLowerCase();
-      return (
-        repoMap.has(key) || repoMap.has((p.nameWithOwner ?? "").toLowerCase())
-      );
-    })
-    .map((p) => {
-      const match =
-        repoMap.get(p.name.toLowerCase()) ??
-        repoMap.get((p.nameWithOwner ?? "").toLowerCase())!;
-      return {
+  return projects.flatMap((candidate) => {
+    if (!isRecord(candidate)) {
+      return [];
+    }
+
+    const name = typeof candidate.name === "string" ? candidate.name : "";
+    const nameWithOwner =
+      typeof candidate.nameWithOwner === "string"
+        ? candidate.nameWithOwner
+        : "";
+    const match =
+      repoMap.get(name.toLowerCase()) ??
+      repoMap.get(nameWithOwner.toLowerCase());
+
+    if (!match) {
+      return [];
+    }
+
+    const description =
+      typeof candidate.description === "string"
+        ? candidate.description.trim()
+        : "";
+
+    return [
+      {
         name: match.name,
         nameWithOwner: match.nameWithOwner,
         url: match.url,
-        description:
-          typeof p.description === "string" && p.description.length > 0
-            ? p.description.trim()
-            : (match.description ?? ""),
-        highlights: Array.isArray(p.highlights)
-          ? p.highlights.filter((h) => typeof h === "string" && h.length > 0)
-          : [],
-        technologies: (p.technologies ?? []).filter((t) =>
-          knownTech.has(t.toLowerCase())
+        description: description || (match.description ?? ""),
+        highlights: stringArray(candidate.highlights).filter(
+          (highlight) => highlight.length > 0
         ),
-      };
-    });
+        technologies: stringArray(candidate.technologies).filter((technology) =>
+          knownTech.has(technology.toLowerCase())
+        ),
+      },
+    ];
+  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -321,8 +362,8 @@ function fallbackProfessionalSummary(
   return (
     `${role} with hands-on ${domainLabel(primaryDomain)} engineering experience. ` +
     `Contributed ${contributionScores.totalCommits} commits and ${contributionScores.totalPRsMerged} merged pull requests ` +
-    `across ${contributionScores.totalReposContributed} repositories. ` +
-    `Proficient in ${topLangs}.`
+    `across ${contributionScores.totalReposContributed} repositories.` +
+    (topLangs ? ` Proficient in ${topLangs}.` : "")
   );
 }
 
@@ -364,6 +405,11 @@ function fallbackSkillSummary(classification: ContributionClassification): {
 /*  AI-powered generators                                              */
 /* ------------------------------------------------------------------ */
 
+interface GeneratedSection<T> {
+  data: T;
+  usedFallback: boolean;
+}
+
 /**
  * Generates ATS-optimized resume bullet points for the target role
  * using the Groq API.
@@ -371,24 +417,30 @@ function fallbackSkillSummary(classification: ContributionClassification): {
 async function generateBulletPoints(
   classification: ContributionClassification,
   role: TargetRole
-): Promise<ResumeBulletPoint[]> {
+): Promise<GeneratedSection<ResumeBulletPoint[]>> {
   const prompt = cvBulletPointPrompt(classification, role);
   const raw = await callGroqAPI(prompt);
 
   if (!raw) {
-    return fallbackBulletPoints(classification, role);
+    return {
+      data: fallbackBulletPoints(classification, role),
+      usedFallback: true,
+    };
   }
 
-  const parsed = safeParseJSON<ResumeBulletPoint[]>(raw);
+  const parsed = safeParseJSON<unknown>(raw);
   if (!parsed || !Array.isArray(parsed) || parsed.length === 0) {
     console.warn("Failed to parse bullet points from AI — using fallback");
-    return fallbackBulletPoints(classification, role);
+    return {
+      data: fallbackBulletPoints(classification, role),
+      usedFallback: true,
+    };
   }
 
   const validated = validateBulletPoints(parsed, classification);
   return validated.length > 0
-    ? validated
-    : fallbackBulletPoints(classification, role);
+    ? { data: validated, usedFallback: false }
+    : { data: fallbackBulletPoints(classification, role), usedFallback: true };
 }
 
 /**
@@ -398,26 +450,35 @@ async function generateBulletPoints(
 async function generateProjectDescriptions(
   classification: ContributionClassification,
   role: TargetRole
-): Promise<ProjectDescription[]> {
+): Promise<GeneratedSection<ProjectDescription[]>> {
   const prompt = cvProjectDescriptionPrompt(classification, role);
   const raw = await callGroqAPI(prompt);
 
   if (!raw) {
-    return fallbackProjectDescriptions(classification, role);
+    return {
+      data: fallbackProjectDescriptions(classification, role),
+      usedFallback: true,
+    };
   }
 
-  const parsed = safeParseJSON<ProjectDescription[]>(raw);
+  const parsed = safeParseJSON<unknown>(raw);
   if (!parsed || !Array.isArray(parsed) || parsed.length === 0) {
     console.warn(
       "Failed to parse project descriptions from AI — using fallback"
     );
-    return fallbackProjectDescriptions(classification, role);
+    return {
+      data: fallbackProjectDescriptions(classification, role),
+      usedFallback: true,
+    };
   }
 
   const validated = validateProjectDescriptions(parsed, classification);
   return validated.length > 0
-    ? validated
-    : fallbackProjectDescriptions(classification, role);
+    ? { data: validated, usedFallback: false }
+    : {
+        data: fallbackProjectDescriptions(classification, role),
+        usedFallback: true,
+      };
 }
 
 /**
@@ -427,22 +488,28 @@ async function generateProjectDescriptions(
 async function generateProfessionalSummary(
   classification: ContributionClassification,
   role: TargetRole
-): Promise<string> {
+): Promise<GeneratedSection<string>> {
   const prompt = cvProfessionalSummaryPrompt(classification, role);
   const raw = await callGroqAPI(prompt);
 
   if (!raw) {
-    return fallbackProfessionalSummary(classification, role);
+    return {
+      data: fallbackProfessionalSummary(classification, role),
+      usedFallback: true,
+    };
   }
 
   // The professional summary is plain text — no JSON parsing needed.
   // Basic sanity check: must be at least 50 characters.
   const summary = cleanPlainText(raw);
   if (summary.length < 50) {
-    return fallbackProfessionalSummary(classification, role);
+    return {
+      data: fallbackProfessionalSummary(classification, role),
+      usedFallback: true,
+    };
   }
 
-  return summary;
+  return { data: summary, usedFallback: false };
 }
 
 /**
@@ -452,41 +519,54 @@ async function generateProfessionalSummary(
 async function generateSkillSummary(
   classification: ContributionClassification,
   role: TargetRole
-): Promise<{ summary: string; skills: SkillCategory[] }> {
+): Promise<GeneratedSection<{ summary: string; skills: SkillCategory[] }>> {
   const prompt = cvSkillSummaryPrompt(classification, role);
   const raw = await callGroqAPI(prompt);
 
   if (!raw) {
-    return fallbackSkillSummary(classification);
+    return { data: fallbackSkillSummary(classification), usedFallback: true };
   }
 
-  const parsed = safeParseJSON<{ summary: string; skills: SkillCategory[] }>(
-    raw
-  );
+  const parsed = safeParseJSON<unknown>(raw);
   if (
-    !parsed ||
+    !isRecord(parsed) ||
     typeof parsed.summary !== "string" ||
+    parsed.summary.trim().length === 0 ||
     !Array.isArray(parsed.skills) ||
     parsed.skills.length === 0
   ) {
     console.warn("Failed to parse skill summary from AI — using fallback");
-    return fallbackSkillSummary(classification);
+    return { data: fallbackSkillSummary(classification), usedFallback: true };
   }
 
   // Filter each category's skills to only include known technologies
   const knownTech = buildKnownTechSet(classification);
-  const validatedSkills: SkillCategory[] = parsed.skills
-    .map((cat) => ({
-      category: cat.category,
-      skills: (cat.skills ?? []).filter((s) => knownTech.has(s.toLowerCase())),
-    }))
-    .filter((cat) => cat.skills.length > 0);
+  const validatedSkills: SkillCategory[] = parsed.skills.flatMap(
+    (candidate) => {
+      if (!isRecord(candidate) || typeof candidate.category !== "string") {
+        return [];
+      }
+
+      const category = candidate.category.trim();
+      const skills = stringArray(candidate.skills).filter((skill) =>
+        knownTech.has(skill.toLowerCase())
+      );
+
+      return category && skills.length > 0 ? [{ category, skills }] : [];
+    }
+  );
 
   if (validatedSkills.length === 0) {
-    return fallbackSkillSummary(classification);
+    return { data: fallbackSkillSummary(classification), usedFallback: true };
   }
 
-  return { summary: parsed.summary, skills: validatedSkills };
+  const cleanedSummary = cleanPlainText(parsed.summary);
+  const summary =
+    cleanedSummary.length > 0
+      ? cleanedSummary
+      : fallbackSkillSummary(classification).summary;
+
+  return { data: { summary, skills: validatedSkills }, usedFallback: false };
 }
 
 /* ------------------------------------------------------------------ */
@@ -509,7 +589,7 @@ export async function generateResumeContent(
   role: TargetRole
 ): Promise<ResumeContent> {
   // Run all four generators in parallel for speed
-  const [bulletPoints, projectDescriptions, professionalSummary, skillResult] =
+  const [bulletResult, projectResult, summaryResult, skillResult] =
     await Promise.all([
       generateBulletPoints(classification, role),
       generateProjectDescriptions(classification, role),
@@ -517,13 +597,20 @@ export async function generateResumeContent(
       generateSkillSummary(classification, role),
     ]);
 
+  const anyFallback =
+    bulletResult.usedFallback ||
+    projectResult.usedFallback ||
+    summaryResult.usedFallback ||
+    skillResult.usedFallback;
+
   return {
     role,
-    professionalSummary,
-    bulletPoints,
-    projectDescriptions,
-    skillSummary: skillResult.summary,
-    skills: skillResult.skills,
+    professionalSummary: summaryResult.data,
+    bulletPoints: bulletResult.data,
+    projectDescriptions: projectResult.data,
+    skillSummary: skillResult.data.summary,
+    skills: skillResult.data.skills,
     generatedAt: new Date().toISOString(),
+    source: anyFallback ? "fallback" : "ai",
   };
 }
