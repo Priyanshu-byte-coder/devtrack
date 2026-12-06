@@ -412,6 +412,66 @@ describe("ProjectTutorClient", () => {
     ).toBeInTheDocument();
   });
 
+  it.each([
+    {
+      failedAction: "questions",
+      availableTab: "Overview",
+      availableContent: SAMPLE_ANALYSIS,
+    },
+    {
+      failedAction: "analyze",
+      availableTab: "Interview questions",
+      availableContent: SAMPLE_QUESTIONS.easy[0],
+    },
+  ])(
+    "opens $availableTab when the $failedAction request fails",
+    async ({ failedAction, availableTab, availableContent }) => {
+      const repoUrl = "https://github.com/facebook/react";
+      fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
+        const body = JSON.parse(init?.body as string);
+        if (body.action === failedAction) {
+          return mockResponse(
+            { error: "Rate limit exceeded. Try again later." },
+            429
+          );
+        }
+        if (body.action === "analyze")
+          return mockResponse({ analysis: SAMPLE_ANALYSIS });
+        if (body.action === "questions")
+          return mockResponse({ questions: SAMPLE_QUESTIONS });
+        return mockResponse({ answer: "This answer is about React." });
+      });
+
+      renderWithIntl();
+      fireEvent.change(screen.getByLabelText("GitHub repository URL"), {
+        target: { value: repoUrl },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Analyze" }));
+
+      expect(await screen.findByText(availableContent)).toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: availableTab })).toHaveAttribute(
+        "aria-selected",
+        "true"
+      );
+      expect(screen.getByRole("alert")).toHaveTextContent(/rate limit/i);
+
+      fireEvent.click(screen.getByRole("tab", { name: "Ask the tutor" }));
+      fireEvent.change(screen.getByPlaceholderText("Ask about this project…"), {
+        target: { value: "How is it structured?" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+      expect(
+        await screen.findByText("This answer is about React.")
+      ).toBeInTheDocument();
+      const chatRequest = fetchMock.mock.lastCall?.[1] as RequestInit;
+      expect(JSON.parse(chatRequest.body as string)).toMatchObject({
+        action: "chat",
+        repoUrl,
+      });
+    }
+  );
+
   it.each([200, 503])(
     "keeps the new repository's chat isolated when the previous chat returns %i",
     async (status) => {

@@ -412,6 +412,19 @@ export async function DELETE(req: NextRequest) {
   // --- Audit log (before deletion so the row still exists) -------------
   await writeAuditLog(user.id, "delete", req);
 
+  // The stored login, read before the row goes: after a GitHub rename the
+  // session can still carry the old one, and the cached profile lives
+  // under the current name.
+  const storedLogin = await supabaseAdmin
+    .from("users")
+    .select("github_login")
+    .eq("id", user.id)
+    .maybeSingle()
+    .then(
+      ({ data }) => data?.github_login,
+      () => null
+    );
+
   // One database transaction checks stable ownership and cascades the whole deletion.
   try {
     const { data, error } = await supabaseAdmin.rpc("delete_app_user", {
@@ -442,9 +455,14 @@ export async function DELETE(req: NextRequest) {
   } catch (err) {
     console.error("[account-deletion] Failed to clear leaderboard cache:", err);
   }
-  if (session.githubLogin) {
+  const logins = new Set(
+    [storedLogin, session.githubLogin]
+      .filter((login): login is string => Boolean(login))
+      .map((login) => login.toLowerCase())
+  );
+  for (const login of logins) {
     try {
-      invalidatePublicProfile(session.githubLogin);
+      invalidatePublicProfile(login);
     } catch (err) {
       console.error(
         "[account-deletion] Failed to invalidate public profile cache:",
