@@ -276,6 +276,7 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
         </h2>
         <div className="flex items-center gap-2">
           {summary &&
+            summary.complete !== false &&
             !loading &&
             !ai.text &&
             !ai.loading &&
