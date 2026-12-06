@@ -15,4 +15,12 @@ AI_EVAL_LIVE=1 ANTHROPIC_API_KEY=... pnpm eval:ai   # also grades the real model
 - `pipeline.test.ts`: the request sent to the model and handling of unusable replies, with the SDK mocked.
 - `live.test.ts`: grades real model output. Skipped unless `AI_EVAL_LIVE=1`.
 
+`personality/`:
+
+- `cases.ts`, `checks.ts`, `checks.test.ts`, `pipeline.test.ts`: offline evals for the Code Personality Report prompt, JSON parser, and deterministic fallback.
+
+`ai-insights/`:
+
+- `cases.ts`, `checks.ts`, `checks.test.ts`, `pipeline.test.ts`: offline evals for the AI Mentor prompt, pattern analysis, and trend calculation.
+
 Limits: the grader cannot tell whether a supported number is attached to the right metric.
