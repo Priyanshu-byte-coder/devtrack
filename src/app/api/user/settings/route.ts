@@ -9,6 +9,7 @@ import { encryptToken } from "@/lib/crypto";
 import { validateTextInput } from "@/lib/sanitize";
 import { clearLeaderboardCache } from "@/lib/leaderboard";
 import { invalidatePublicProfile } from "@/lib/public-profile-tags";
+import { MAX_PINNED_REPOS, isValidRepoFullName } from "@/lib/pinned-repos";
 import { submitToIndexNow } from "@/lib/indexnow";
 import { cacheGet, cacheSet, cacheDelete } from "@/lib/metrics-cache";
 import {
@@ -348,12 +349,26 @@ export async function PATCH(req: NextRequest) {
     pinned_repos !== null &&
     Array.isArray(pinned_repos)
   ) {
-    if (pinned_repos.length > 3)
+    if (pinned_repos.length > MAX_PINNED_REPOS)
       return NextResponse.json(
-        { error: "Maximum 3 pins allowed" },
+        { error: `Maximum ${MAX_PINNED_REPOS} pins allowed` },
         { status: 400 }
       );
-    updates.pinned_repos = pinned_repos;
+    // Pins are looked up on GitHub by name, with the server's credential on
+    // the public profile, so only well-formed "owner/name" values are kept.
+    if (!pinned_repos.every(isValidRepoFullName))
+      return NextResponse.json(
+        { error: "Pinned repositories must be owner/name" },
+        { status: 400 }
+      );
+    // GitHub names are case-insensitive: keep the first spelling of each.
+    const seen = new Set<string>();
+    updates.pinned_repos = pinned_repos.filter((name) => {
+      const key = name.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
   }
 
   if (typeof seen_onboarding === "boolean")

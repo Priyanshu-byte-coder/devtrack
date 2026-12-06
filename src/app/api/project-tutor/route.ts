@@ -5,14 +5,30 @@ import { groqChatCompletion } from "@/lib/groq";
 import { readGroqText } from "@/lib/groq-response";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
+import { checkAiQuota } from "@/lib/ai-quota";
+import { readBoundedText, RequestBodyTooLargeError } from "@/lib/request-body";
 import {
   upstashRateLimitFixedWindow,
   getUpstashConfig,
 } from "@/lib/upstash-rest";
 import { createMemoryFixedWindowRateLimiter } from "@/lib/rate-limit";
+import {
+  buildRepoContext,
+  buildTutorMessages,
+  isTutorAction,
+  MAX_QUESTION_CHARS,
+  parseGitHubRepoUrl,
+  parseInterviewQuestions,
+  type ChatMessage,
+} from "@/lib/project-tutor";
 
 const TUTOR_LIMIT = 20;
 const TUTOR_WINDOW_SECONDS = 60 * 60; // 1 hour
+const MAX_BODY_BYTES = 8 * 1024;
+const PROVIDER_TIMEOUT_MS = 25_000;
+
+const TUTOR_UNAVAILABLE = "The tutor is unavailable right now.";
+const REPO_NOT_PUBLIC = "Repository not found or not public";
 
 // In-memory fallback used only when Upstash Redis is not configured.
 const memoryLimiter = createMemoryFixedWindowRateLimiter({
@@ -20,22 +36,19 @@ const memoryLimiter = createMemoryFixedWindowRateLimiter({
   maxEntries: 10_000,
 });
 
-async function callGroq(prompt: string): Promise<string> {
-  const apiKey = process.env.GROQ_API_KEY;
-  if (!apiKey) return "AI insights unavailable — GROQ_API_KEY not configured.";
-
-  const res = await groqChatCompletion({
-    messages: [{ role: "user", content: prompt }],
-    max_tokens: 1024,
-    temperature: 0.7,
-  });
-
-  if (!res.ok) throw new Error("Groq API error");
-  // A cut-off questions reply stays invalid JSON, so that action still falls
-  // back to its default questions.
-  return (
-    readGroqText(await res.json(), "project-tutor") || "No response generated."
+async function callGroq(
+  messages: ChatMessage[],
+  maxTokens: number
+): Promise<string | null> {
+  const res = await groqChatCompletion(
+    { messages, max_tokens: maxTokens, temperature: 0.7 },
+    { signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS) }
   );
+  if (!res.ok) throw new Error(`Groq API error ${res.status}`);
+  // A reply cut off at max_tokens keeps only its complete sentences; a
+  // cut-off questions reply stays invalid JSON, so that action still falls
+  // back to its default questions.
+  return readGroqText(await res.json(), "project-tutor") || null;
 }
 
 /** The caller's GitHub token no longer works: they need to sign in again. */
@@ -54,9 +67,7 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
     Authorization: `Bearer ${token}`,
   };
 
-  const safeOwner = encodeURIComponent(owner);
-  const safeRepo = encodeURIComponent(repo);
-  const base = `https://api.github.com/repos/${safeOwner}/${safeRepo}`;
+  const base = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
 
   // Without the repository there is nothing to analyse, and asking the model
   // anyway would pay for an invented overview.
@@ -65,7 +76,14 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
   if (repoRes.status >= 500)
     throw new Error(`GitHub repository fetch failed: ${repoRes.status}`);
   if (!repoRes.ok) return null;
-  const repoData = await repoRes.json();
+  const repoData = (await repoRes.json()) as {
+    private?: unknown;
+    visibility?: unknown;
+    name?: string;
+    description?: string | null;
+    topics?: unknown;
+    stargazers_count?: number;
+  } | null;
   // "internal" (enterprise) repositories report private: false, so
   // visibility has to say public too.
   if (repoData?.private !== false || repoData?.visibility !== "public")
@@ -75,23 +93,80 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
     githubRequest(`${base}/readme`, { headers }),
     githubRequest(`${base}/languages`, { headers }),
   ]);
-  const readmeData = readmeRes.ok ? await readmeRes.json() : {};
-  const languages = languagesRes.ok ? await languagesRes.json() : {};
 
-  let readmeContent = "";
-  if (readmeData.content) {
-    readmeContent = Buffer.from(readmeData.content, "base64")
-      .toString("utf-8")
-      .slice(0, 2000);
-  }
+  const readmeData = readmeRes.ok
+    ? ((await readmeRes.json()) as { content?: string })
+    : {};
+  const languages = languagesRes.ok
+    ? ((await languagesRes.json()) as Record<string, number>)
+    : {};
 
-  return { repoData, readmeContent, languages };
+  const readme =
+    typeof readmeData.content === "string"
+      ? Buffer.from(readmeData.content, "base64")
+          .toString("utf-8")
+          .slice(0, 4000)
+      : "";
+
+  return {
+    name: typeof repoData.name === "string" ? repoData.name : repo,
+    description:
+      typeof repoData.description === "string" ? repoData.description : null,
+    topics: Array.isArray(repoData.topics)
+      ? repoData.topics.filter((t): t is string => typeof t === "string")
+      : [],
+    languages: Object.keys(languages),
+    stars:
+      typeof repoData.stargazers_count === "number"
+        ? repoData.stargazers_count
+        : 0,
+    readme,
+  };
 }
 
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
   if (!session?.accessToken)
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  // Validate the request before spending any rate-limit or AI quota on it.
+  let body: unknown;
+  try {
+    body = JSON.parse(await readBoundedText(req, MAX_BODY_BYTES));
+  } catch (error) {
+    return error instanceof RequestBodyTooLargeError
+      ? NextResponse.json({ error: "Request too large" }, { status: 413 })
+      : NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body))
+    return NextResponse.json({ error: "Invalid input" }, { status: 400 });
+
+  const { repoUrl, action, question } = body as Record<string, unknown>;
+
+  if (typeof repoUrl !== "string" || !repoUrl.trim())
+    return NextResponse.json({ error: "repo URL required" }, { status: 400 });
+
+  const target = parseGitHubRepoUrl(repoUrl);
+  if (!target)
+    return NextResponse.json({ error: "Invalid GitHub URL" }, { status: 400 });
+
+  if (!isTutorAction(action))
+    return NextResponse.json({ error: "Invalid action" }, { status: 400 });
+
+  let chatQuestion = "";
+  if (action === "chat") {
+    chatQuestion = typeof question === "string" ? question.trim() : "";
+    if (!chatQuestion)
+      return NextResponse.json({ error: "Question required" }, { status: 400 });
+    if (chatQuestion.length > MAX_QUESTION_CHARS)
+      return NextResponse.json(
+        { error: `Question must be at most ${MAX_QUESTION_CHARS} characters` },
+        { status: 400 }
+      );
+  }
+
+  if (!process.env.GROQ_API_KEY)
+    return NextResponse.json({ error: TUTOR_UNAVAILABLE }, { status: 503 });
 
   // Most calls are a paid model request (a missing repository still costs
   // GitHub requests): cap them per player.
@@ -117,140 +192,52 @@ export async function POST(req: NextRequest) {
     );
 
   try {
-    const { repoUrl, action, question } = await req.json();
+    const repo = await fetchRepoData(
+      target.owner,
+      target.repo,
+      session.accessToken
+    );
+    if (!repo)
+      return NextResponse.json({ error: REPO_NOT_PUBLIC }, { status: 404 });
+    const techStack = repo.languages.join(", ") || "Unknown";
+    const context = buildRepoContext(repo);
 
-    if (!repoUrl)
-      return NextResponse.json({ error: "repo URL required" }, { status: 400 });
-
-    const match = repoUrl.match(/github\.com\/([^/]+)\/([^/]+)/);
-    if (!match)
-      return NextResponse.json(
-        { error: "Invalid GitHub URL" },
-        { status: 400 }
-      );
-
-    const [, owner, repo] = match;
-    // Validate owner and repo are valid GitHub identifiers to prevent path traversal
-    const githubIdentifier =
-      /^[a-zA-Z0-9](?:[a-zA-Z0-9._-]{0,97}[a-zA-Z0-9])?$/;
-    if (
-      !githubIdentifier.test(owner) ||
-      !githubIdentifier.test(repo.replace(/\.git$/, ""))
-    )
-      return NextResponse.json(
-        { error: "Invalid GitHub URL" },
-        { status: 400 }
-      );
-    const found = await fetchRepoData(owner, repo, session.accessToken);
-    if (!found)
-      return NextResponse.json(
-        { error: "Repository not found or not public" },
-        { status: 404 }
-      );
-    const { repoData, readmeContent, languages } = found;
-
-    const techStack = Object.keys(languages).join(", ") || "Unknown";
-    const description = repoData.description || "No description";
-    const repoName = repoData.name || repo;
-    const topics = (repoData.topics || []).join(", ");
-
-    const context = `
-Project: ${repoName}
-Description: ${description}
-Tech Stack: ${techStack}
-Topics: ${topics}
-Stars: ${repoData.stargazers_count ?? 0}
-README (excerpt): ${readmeContent}
-    `.trim();
+    // Every action below is a paid model call: share the durable per-user and
+    // global AI budget used by the other AI routes (fails closed in
+    // production without Redis). Checked after the repository is found, so
+    // a mistyped or private repo does not use up the budget.
+    const quota = await checkAiQuota(
+      session.githubId ??
+        session.githubLogin ??
+        session.user?.email ??
+        "unknown"
+    );
+    if (quota) return quota;
 
     if (action === "analyze") {
-      const prompt = `You are an expert software engineer helping a student prepare for technical interviews.
-
-Analyze this GitHub project and provide:
-1. A brief project summary (2-3 sentences)
-2. Key features (3-5 bullet points)
-3. Tech stack breakdown and why each technology was likely chosen
-4. Potential architectural decisions and tradeoffs
-5. Common challenges in this type of project
-
-Project context:
-${context}
-
-Format your response with clear headings using markdown.`;
-
-      const analysis = await callGroq(prompt);
+      const analysis = await callGroq(
+        buildTutorMessages("analyze", context),
+        1024
+      );
       return NextResponse.json({
-        analysis,
+        analysis: analysis ?? "No response generated.",
         techStack,
-        description: repoData.description,
+        description: repo.description,
       });
     }
 
     if (action === "questions") {
-      const prompt = `You are a senior software engineer conducting technical interviews.
-
-Generate interview questions for this project at three difficulty levels:
-
-Project context:
-${context}
-
-Generate exactly:
-- 3 Easy questions (basic understanding, what/why questions)
-- 3 Medium questions (implementation details, design decisions)
-- 3 Advanced questions (scalability, edge cases, improvements)
-
-Format as JSON:
-{
-  "easy": ["question1", "question2", "question3"],
-  "medium": ["question1", "question2", "question3"],
-  "advanced": ["question1", "question2", "question3"]
-}
-
-Return ONLY the JSON, no other text.`;
-
-      const raw = await callGroq(prompt);
-      try {
-        const clean = raw.replace(/```json|```/g, "").trim();
-        const questions = JSON.parse(clean);
-        return NextResponse.json({ questions });
-      } catch {
-        return NextResponse.json({
-          questions: {
-            easy: [
-              "What is the main purpose of this project?",
-              "What technologies did you use?",
-              "How do you run this project locally?",
-            ],
-            medium: [
-              "How did you structure your codebase?",
-              "What was the most challenging part?",
-              "How did you handle errors?",
-            ],
-            advanced: [
-              "How would you scale this?",
-              "What would you do differently?",
-              "How would you add authentication?",
-            ],
-          },
-        });
-      }
+      const raw = await callGroq(buildTutorMessages("questions", context), 700);
+      return NextResponse.json({
+        questions: parseInterviewQuestions(raw ?? ""),
+      });
     }
 
-    if (action === "chat") {
-      const prompt = `You are an AI tutor helping a student prepare for technical interviews about their project.
-
-Project context:
-${context}
-
-Student question: ${question}
-
-Give a clear, concise answer focused on interview preparation. Keep it under 200 words.`;
-
-      const answer = await callGroq(prompt);
-      return NextResponse.json({ answer });
-    }
-
-    return NextResponse.json({ error: "Invalid action" }, { status: 400 });
+    const answer = await callGroq(
+      buildTutorMessages("chat", context, chatQuestion),
+      400
+    );
+    return NextResponse.json({ answer: answer ?? "No response generated." });
   } catch (error) {
     if (error instanceof GitHubSessionExpiredError)
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
