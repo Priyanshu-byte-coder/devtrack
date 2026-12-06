@@ -11,8 +11,14 @@ const mocks = vi.hoisted(() => ({
   supabaseSelectResult: vi.fn(),
   supabaseUpsertResult: vi.fn(),
   fromMock: vi.fn(),
+  resolveAppUser: vi.fn(),
+  queryBuilder: null as null | Record<string, ReturnType<typeof vi.fn>>,
   upstashConfig: vi.fn(),
   upstashLimit: vi.fn(),
+}));
+
+vi.mock("@/lib/resolve-user", () => ({
+  resolveAppUser: mocks.resolveAppUser,
 }));
 
 vi.mock("@/lib/upstash-rest", () => ({
@@ -51,6 +57,7 @@ vi.mock("@/lib/supabase", () => {
     upsert: vi.fn(async () => mocks.supabaseUpsertResult()),
   };
   mocks.fromMock.mockReturnValue(queryBuilder);
+  mocks.queryBuilder = queryBuilder;
   return {
     supabaseAdmin: {
       from: mocks.fromMock,
@@ -121,6 +128,13 @@ const mockClassification: ContributionClassification = {
   generatedAt: "2026-11-29T10:00:00.000Z",
 };
 
+function postRequest(
+  url = "http://localhost/api/cv/analyze",
+  init?: RequestInit
+) {
+  return new Request(url, { method: "POST", ...init });
+}
+
 describe("GET & POST /api/cv/analyze", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -134,6 +148,8 @@ describe("GET & POST /api/cv/analyze", () => {
       githubLogin: "developer-one",
       accessToken: "gho_test_access_token",
     });
+
+    mocks.resolveAppUser.mockResolvedValue({ id: "app-user-uuid" });
 
     mocks.supabaseSelectResult.mockReturnValue({
       data: null,
@@ -187,7 +203,7 @@ describe("GET & POST /api/cv/analyze", () => {
     it("returns 401 when POST is called without an active session", async () => {
       mocks.getServerSession.mockResolvedValueOnce(null);
 
-      const res = await POST();
+      const res = await POST(postRequest());
       const body = await res.json();
 
       expect(res.status).toBe(401);
@@ -199,7 +215,7 @@ describe("GET & POST /api/cv/analyze", () => {
         githubLogin: "no-id-user",
       });
 
-      const res = await POST();
+      const res = await POST(postRequest());
       const body = await res.json();
 
       expect(res.status).toBe(401);
@@ -214,7 +230,7 @@ describe("GET & POST /api/cv/analyze", () => {
         githubLogin: "cached-dev",
       });
 
-      mocks.supabaseSelectResult.mockReturnValueOnce({
+      mocks.supabaseSelectResult.mockReturnValue({
         data: { analysis_data: mockClassification },
         error: null,
       });
@@ -273,12 +289,12 @@ describe("GET & POST /api/cv/analyze", () => {
         accessToken: "gho_token",
       });
 
-      mocks.supabaseSelectResult.mockReturnValueOnce({
+      mocks.supabaseSelectResult.mockReturnValue({
         data: { analysis_data: mockClassification },
         error: null,
       });
 
-      const res = await POST();
+      const res = await POST(postRequest());
       const body = await res.json();
 
       expect(res.status).toBe(200);
@@ -306,7 +322,7 @@ describe("GET & POST /api/cv/analyze", () => {
         error: { message: "database offline" },
       });
 
-      const res = await POST();
+      const res = await POST(postRequest());
       const body = await res.json();
 
       expect(res.status).toBe(200);
@@ -343,7 +359,7 @@ describe("GET & POST /api/cv/analyze", () => {
         })
       );
 
-      const res = await POST();
+      const res = await POST(postRequest());
       const body = await res.json();
 
       expect(res.status).toBe(200);
@@ -375,7 +391,7 @@ describe("GET & POST /api/cv/analyze", () => {
         })
       );
 
-      const res = await POST();
+      const res = await POST(postRequest());
       const body = await res.json();
 
       expect(res.status).toBe(500);
@@ -401,7 +417,7 @@ describe("GET & POST /api/cv/analyze", () => {
 
       mocks.fetchContributionData.mockRejectedValueOnce(rateLimitError);
 
-      const res = await POST();
+      const res = await POST(postRequest());
       const body = await res.json();
 
       expect(res.status).toBe(429);
@@ -420,7 +436,7 @@ describe("GET & POST /api/cv/analyze", () => {
         new Error("ETIMEDOUT: GitHub connection timeout")
       );
 
-      const res = await POST();
+      const res = await POST(postRequest());
       const body = await res.json();
 
       expect(res.status).toBe(500);
@@ -443,7 +459,7 @@ describe("GET & POST /api/cv/analyze", () => {
           accessToken: "gho_token",
         });
 
-        const res = await POST();
+        const res = await POST(postRequest());
         expect(res.status).toBe(200);
       }
 
@@ -454,7 +470,7 @@ describe("GET & POST /api/cv/analyze", () => {
         accessToken: "gho_token",
       });
 
-      const blockedRes = await POST();
+      const blockedRes = await POST(postRequest());
       const blockedBody = await blockedRes.json();
 
       expect(blockedRes.status).toBe(429);
@@ -477,7 +493,7 @@ describe("GET & POST /api/cv/analyze", () => {
         accessToken: "gho_token",
       });
 
-      const res = await POST();
+      const res = await POST(postRequest());
       const body = await res.json();
 
       expect(res.status).toBe(429);
@@ -503,12 +519,12 @@ describe("GET & POST /api/cv/analyze", () => {
         githubLogin: "cache-hit-dev",
         accessToken: "gho_token",
       });
-      mocks.supabaseSelectResult.mockReturnValueOnce({
+      mocks.supabaseSelectResult.mockReturnValue({
         data: { analysis_data: mockClassification },
         error: null,
       });
 
-      const res = await POST();
+      const res = await POST(postRequest());
 
       expect(res.status).toBe(200);
       expect((await res.json()).cached).toBe(true);
@@ -524,7 +540,7 @@ describe("GET & POST /api/cv/analyze", () => {
         accessToken: "gho_fresh_token",
       });
 
-      const res = await POST();
+      const res = await POST(postRequest());
       const body = await res.json();
 
       expect(res.status).toBe(200);
@@ -553,7 +569,7 @@ describe("GET & POST /api/cv/analyze", () => {
         error: { message: "Disk full / failed to persist cache" },
       });
 
-      const res = await POST();
+      const res = await POST(postRequest());
       const body = await res.json();
 
       expect(res.status).toBe(200);
@@ -561,6 +577,178 @@ describe("GET & POST /api/cv/analyze", () => {
         analysis: mockClassification,
         cached: false,
       });
+    });
+
+    it("bypasses the 24h Supabase cache when ?refresh=true is passed", async () => {
+      mocks.getServerSession.mockResolvedValueOnce({
+        githubId: "gh-refresh-query",
+        githubLogin: "refresh-query-dev",
+        accessToken: "gho_refresh_query",
+      });
+
+      mocks.supabaseSelectResult.mockReturnValue({
+        data: { analysis_data: mockClassification },
+        error: null,
+      });
+
+      const res = await POST(
+        new Request("http://localhost/api/cv/analyze?refresh=true", {
+          method: "POST",
+        })
+      );
+      const body = await res.json();
+
+      expect(res.status).toBe(200);
+      expect(body).toEqual({
+        analysis: mockClassification,
+        cached: false,
+      });
+      expect(mocks.supabaseSelectResult).not.toHaveBeenCalled();
+      expect(mocks.fetchContributionData).toHaveBeenCalledWith(
+        "gho_refresh_query",
+        "refresh-query-dev"
+      );
+      expect(mocks.classifyContributions).toHaveBeenCalled();
+    });
+
+    it("bypasses the 24h Supabase cache when { refresh: true } body is sent", async () => {
+      mocks.getServerSession.mockResolvedValueOnce({
+        githubId: "gh-refresh-body",
+        githubLogin: "refresh-body-dev",
+        accessToken: "gho_refresh_body",
+      });
+
+      mocks.supabaseSelectResult.mockReturnValue({
+        data: { analysis_data: mockClassification },
+        error: null,
+      });
+
+      const res = await POST(
+        new Request("http://localhost/api/cv/analyze", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ refresh: true }),
+        })
+      );
+      const body = await res.json();
+
+      expect(res.status).toBe(200);
+      expect(body).toEqual({
+        analysis: mockClassification,
+        cached: false,
+      });
+      expect(mocks.supabaseSelectResult).not.toHaveBeenCalled();
+      expect(mocks.fetchContributionData).toHaveBeenCalledWith(
+        "gho_refresh_body",
+        "refresh-body-dev"
+      );
+      expect(mocks.classifyContributions).toHaveBeenCalled();
+    });
+  });
+
+  describe("Cache is keyed by users.id, not the GitHub id (#4089)", () => {
+    it("GET reads the cached analysis by users.id", async () => {
+      mocks.getServerSession.mockResolvedValueOnce({
+        githubId: "583231",
+        githubLogin: "octocat",
+        accessToken: "gho_token",
+      });
+      mocks.supabaseSelectResult.mockReturnValue({
+        data: { analysis_data: mockClassification },
+        error: null,
+      });
+
+      const res = await GET();
+
+      expect(res.status).toBe(200);
+      expect(mocks.resolveAppUser).toHaveBeenCalledWith("583231", "octocat");
+      expect(mocks.queryBuilder!.eq).toHaveBeenCalledWith(
+        "user_id",
+        "app-user-uuid"
+      );
+      expect(mocks.queryBuilder!.eq).not.toHaveBeenCalledWith(
+        "user_id",
+        "583231"
+      );
+    });
+
+    it("GET returns 500 when the app user can't be resolved", async () => {
+      mocks.resolveAppUser.mockResolvedValueOnce(null);
+
+      const res = await GET();
+
+      expect(res.status).toBe(500);
+      expect(mocks.fromMock).not.toHaveBeenCalled();
+    });
+
+    it("POST reads and writes the cache with users.id", async () => {
+      mocks.getServerSession.mockResolvedValueOnce({
+        githubId: "583231",
+        githubLogin: "octocat",
+        accessToken: "gho_token",
+      });
+
+      const res = await POST(postRequest());
+
+      expect(res.status).toBe(200);
+      expect(mocks.queryBuilder!.eq).toHaveBeenCalledWith(
+        "user_id",
+        "app-user-uuid"
+      );
+      expect(mocks.queryBuilder!.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({ user_id: "app-user-uuid" }),
+        { onConflict: "user_id" }
+      );
+    });
+
+    it("POST still returns the analysis, uncached, when the app user can't be resolved", async () => {
+      const consoleErrorSpy = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => {});
+      mocks.getServerSession.mockResolvedValueOnce({
+        githubId: "gh-no-app-user",
+        githubLogin: "no-app-user",
+        accessToken: "gho_token",
+      });
+      mocks.resolveAppUser.mockResolvedValueOnce(null);
+
+      const res = await POST(postRequest());
+      const body = await res.json();
+
+      expect(res.status).toBe(200);
+      expect(body).toEqual({ analysis: mockClassification, cached: false });
+      expect(mocks.queryBuilder!.upsert).not.toHaveBeenCalled();
+      expect(consoleErrorSpy).toHaveBeenCalled();
+      consoleErrorSpy.mockRestore();
+    });
+
+    it("POST logs a failed cache write as an error", async () => {
+      const consoleErrorSpy = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => {});
+      mocks.getServerSession.mockResolvedValueOnce({
+        githubId: "gh-fk-fail",
+        githubLogin: "fk-fail",
+        accessToken: "gho_token",
+      });
+      mocks.supabaseUpsertResult.mockReturnValueOnce({
+        data: null,
+        error: {
+          code: "23503",
+          message:
+            'insert or update on table "cv_analyses" violates foreign key constraint "cv_analyses_user_id_fkey"',
+        },
+      });
+
+      const res = await POST(postRequest());
+
+      expect(res.status).toBe(200);
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        "CV analyze: Supabase cache upsert failed:",
+        "23503",
+        expect.stringContaining("cv_analyses_user_id_fkey")
+      );
+      consoleErrorSpy.mockRestore();
     });
   });
 });

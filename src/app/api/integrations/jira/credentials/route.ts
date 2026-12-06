@@ -9,6 +9,10 @@ import { encryptToken } from "@/lib/crypto";
 
 export const dynamic = "force-dynamic";
 
+// Same budget as the sibling Jira route. Without it a slow Atlassian probe
+// held the serverless worker open until the platform killed it.
+const JIRA_TIMEOUT_MS = 10_000;
+
 interface JiraCredentialsInput {
   jiraDomain: string;
   email: string;
@@ -35,14 +39,19 @@ async function testJiraConnection(
     return false;
   }
   const auth = Buffer.from(`${email}:${token}`).toString("base64");
-  const response = await fetch(url, {
-    headers: {
-      Authorization: `Basic ${auth}`,
-      Accept: "application/json",
-    },
-    cache: "no-store",
-  });
-  return response.ok;
+  try {
+    const response = await fetch(url, {
+      headers: {
+        Authorization: `Basic ${auth}`,
+        Accept: "application/json",
+      },
+      cache: "no-store",
+      signal: AbortSignal.timeout(JIRA_TIMEOUT_MS),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
 }
 
 async function requireUser(): Promise<{ user: AppUser } | { error: Response }> {

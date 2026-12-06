@@ -1,15 +1,23 @@
 import { githubRateLimitResponse } from "@/lib/github-rate-limit";
 import { githubGraphQL } from "@/lib/github-fetch";
-import { collectAuthorCommits, requireUnthrottled } from "@/lib/github-search";
+import {
+  collectAuthorCommits,
+  requireUnthrottled,
+  scopeCommits,
+} from "@/lib/github-search";
 import { getServerSession } from "@/lib/server-session";
 import { NextRequest } from "next/server";
 import { authOptions } from "@/lib/auth";
 import { computeHealthScore } from "@/lib/repo-health";
+import { computePrStats, type RepoHealthPrNode } from "@/lib/repo-health-prs";
 import {
   isMetricsCacheBypassed,
   metricsCacheKey,
   withMetricsCache,
 } from "@/lib/metrics-cache";
+import { getAccountToken, getAllAccounts } from "@/lib/github-accounts";
+import { resolveAppUser } from "@/lib/resolve-user";
+import { supabaseAdmin, isSupabaseAdminAvailable } from "@/lib/supabase";
 import type {
   RepoHealthResponse,
   RepoHealthSignals,
@@ -28,10 +36,96 @@ interface RepoListResponse {
   days: number;
 }
 
+/** A GitHub account whose commits count towards the selected view. */
+interface ScopedAccount {
+  token: string;
+  githubLogin: string;
+}
+
+/** A top repo plus the token of the account that can read it. */
+interface ScopedRepo extends RepoSummary {
+  token: string;
+}
+
+/**
+ * Organizations the user switched off in settings. Mirrors
+ * /api/metrics/repos so both routes rank the same top repos.
+ */
+async function loadExcludedOrgs(githubId?: string): Promise<string[]> {
+  if (!isSupabaseAdminAvailable || !githubId) return [];
+  try {
+    const { data: dbUser } = await supabaseAdmin
+      .from("users")
+      .select("organizations_config")
+      .eq("github_id", githubId)
+      .single();
+    const orgsConfig = (dbUser?.organizations_config || {}) as Record<
+      string,
+      boolean
+    >;
+    return Object.entries(orgsConfig)
+      .filter(([, enabled]) => enabled === false)
+      .map(([org]) => org);
+  } catch (err) {
+    console.error("Failed to load excluded orgs config:", err);
+    return [];
+  }
+}
+
+/**
+ * Top 6 repos across the given accounts. For the combined view a repo touched
+ * by several accounts has its commits summed and keeps the token of the
+ * account with the most commits there, so private repos stay readable.
+ */
+async function fetchScopedTopRepos(
+  accounts: ScopedAccount[],
+  days: number,
+  scope: { orgName: string | null; excludedOrgs: string[] }
+): Promise<ScopedRepo[]> {
+  const perAccount = await Promise.all(
+    accounts.map(async (account) => ({
+      token: account.token,
+      repos: (
+        await fetchReposForAccount(
+          account.token,
+          account.githubLogin,
+          days,
+          scope
+        )
+      ).repos,
+    }))
+  );
+
+  const merged = new Map<string, ScopedRepo & { best: number }>();
+  for (const { token, repos } of perAccount) {
+    for (const repo of repos) {
+      const existing = merged.get(repo.name);
+      if (!existing) {
+        merged.set(repo.name, { ...repo, token, best: repo.commits });
+        continue;
+      }
+      existing.commits += repo.commits;
+      if (repo.commits > existing.best) {
+        existing.best = repo.commits;
+        existing.token = token;
+      }
+    }
+  }
+
+  return [...merged.values()]
+    .sort((a, b) => b.commits - a.commits)
+    .slice(0, 6)
+    .map(({ best: _best, ...repo }) => repo);
+}
+
 async function fetchReposForAccount(
   token: string,
   githubLogin: string,
-  days: number
+  days: number,
+  scope: { orgName: string | null; excludedOrgs: string[] } = {
+    orgName: null,
+    excludedOrgs: [],
+  }
 ): Promise<RepoListResponse> {
   const since = new Date(Date.now() - days * 86400000)
     .toISOString()
@@ -44,6 +138,12 @@ async function fetchReposForAccount(
       repository: { full_name: string; html_url: string };
     }>(githubLogin, since, token)
   );
+  // Same scoping as /api/metrics/repos: an org view keeps only that org's
+  // repos, otherwise orgs switched off in settings are dropped.
+  data.items = scopeCommits(data.items, {
+    org: scope.orgName,
+    excludedOrgs: scope.orgName ? [] : scope.excludedOrgs,
+  });
   const repoMap: Record<string, { commits: number; url: string }> = {};
   for (const item of data.items) {
     const name = item.repository.full_name;
@@ -61,9 +161,6 @@ async function fetchReposForAccount(
   };
 }
 
-function hoursBetween(a: string, b: string): number {
-  return (new Date(b).getTime() - new Date(a).getTime()) / 3600000;
-}
 function daysSince(isoDate: string): number {
   return Math.max(
     0,
@@ -76,10 +173,7 @@ const REPO_SIGNALS_QUERY = `
     repository(owner: $owner, name: $name) {
       issues(states: OPEN) { totalCount }
       recentPrs: pullRequests(first: 100, orderBy: { field: CREATED_AT, direction: DESC }) {
-        nodes { createdAt closedAt }
-      }
-      mergedPrs: pullRequests(first: 100, states: MERGED, orderBy: { field: UPDATED_AT, direction: DESC }) {
-        nodes { mergedAt }
+        nodes { createdAt closedAt mergedAt }
       }
       defaultBranchRef {
         target {
@@ -96,8 +190,7 @@ const REPO_SIGNALS_QUERY = `
 interface RepoSignalsData {
   repository: {
     issues: { totalCount: number };
-    recentPrs: { nodes: Array<{ createdAt: string; closedAt: string | null }> };
-    mergedPrs: { nodes: Array<{ mergedAt: string | null }> };
+    recentPrs: { nodes: RepoHealthPrNode[] };
     defaultBranchRef: {
       target: {
         window?: { totalCount: number };
@@ -127,27 +220,19 @@ async function fetchSignalsForRepo(
   );
   if (!repository) throw new Error("Repository not found");
 
-  const opened = repository.recentPrs.nodes.filter(
-    (pr) => Date.parse(pr.createdAt) > sinceMs
+  // Merge rate and open time both use the PRs opened in the window, so the
+  // rate stays within 0–1 (see computePrStats).
+  const { prMergeRate, avgPrOpenTimeHours } = computePrStats(
+    repository.recentPrs.nodes,
+    sinceMs
   );
-  const mergedCount = repository.mergedPrs.nodes.filter(
-    (pr) => pr.mergedAt && Date.parse(pr.mergedAt) > sinceMs
-  ).length;
-  const closedItems = opened.filter((pr) => pr.closedAt);
-  const avgPrOpenTimeHours =
-    closedItems.length > 0
-      ? closedItems.reduce(
-          (sum, pr) => sum + hoursBetween(pr.createdAt, pr.closedAt!),
-          0
-        ) / closedItems.length
-      : 0;
 
   const target = repository.defaultBranchRef?.target;
   const lastCommitDate = target?.latest?.nodes[0]?.committedDate ?? null;
 
   return {
     commitFrequency: target?.window?.totalCount ?? 0,
-    prMergeRate: opened.length > 0 ? mergedCount / opened.length : 0,
+    prMergeRate,
     avgPrOpenTimeHours,
     openIssuesCount: repository.issues.totalCount,
     // 9999 signals "no commits found" — treated as maximum staleness by computeHealthScore.
@@ -175,11 +260,81 @@ export async function GET(req: NextRequest) {
       ? requestedDays
       : 30;
 
+  // Resolve the account selected in AccountToggle the same way
+  // /api/metrics/repos does, so health scores line up with the Top
+  // repositories list they are shown next to.
+  const accountId = req.nextUrl.searchParams.get("accountId");
+  let orgName: string | null = null;
+  let targetAccountId: string | null = accountId;
+  if (accountId?.startsWith("org:")) {
+    const [, orgAccountId, orgLogin] = accountId.split(":");
+    if (!orgAccountId || !orgLogin) {
+      return Response.json({ error: "Invalid accountId" }, { status: 400 });
+    }
+    targetAccountId = orgAccountId;
+    orgName = orgLogin;
+  }
+
+  const primary: ScopedAccount = {
+    token: session.accessToken,
+    githubLogin: session.githubLogin,
+  };
+  let accounts: ScopedAccount[];
+  try {
+    if (!targetAccountId || targetAccountId === session.githubId) {
+      accounts = [primary];
+    } else {
+      if (!session.githubId) {
+        return Response.json({ error: "Unauthorized" }, { status: 401 });
+      }
+      const userRow = await resolveAppUser(
+        session.githubId,
+        session.githubLogin
+      );
+      if (!userRow) {
+        return Response.json({ error: "Unauthorized" }, { status: 401 });
+      }
+      if (targetAccountId === "combined") {
+        accounts = await getAllAccounts(
+          {
+            token: session.accessToken,
+            githubId: session.githubId,
+            githubLogin: session.githubLogin,
+          },
+          userRow.id
+        );
+      } else {
+        const token = await getAccountToken(userRow.id, targetAccountId);
+        const { data: accountRow } = token
+          ? await supabaseAdmin
+              .from("user_github_accounts")
+              .select("github_login")
+              .eq("user_id", userRow.id)
+              .eq("github_id", targetAccountId)
+              .single()
+          : { data: null };
+        if (!token || !accountRow?.github_login) {
+          return Response.json({ error: "Account not found" }, { status: 404 });
+        }
+        accounts = [{ token, githubLogin: accountRow.github_login }];
+      }
+    }
+  } catch (err) {
+    console.error("repo-health: failed to resolve account", err);
+    return Response.json({ error: "GitHub API error" }, { status: 502 });
+  }
+
+  const excludedOrgs = orgName ? [] : await loadExcludedOrgs(session.githubId);
+
   const bypass = isMetricsCacheBypassed(req);
   const key = metricsCacheKey(
     session.githubId ?? session.githubLogin,
     "repo-health" as any,
-    { days }
+    {
+      days,
+      accountId: accountId || undefined,
+      excludedOrgs: excludedOrgs.length > 0 ? excludedOrgs.join(",") : undefined,
+    }
   );
 
   try {
@@ -189,14 +344,12 @@ export async function GET(req: NextRequest) {
     const data = await withMetricsCache(
       { bypass, key, ttlSeconds: 30 * 60 },
       async () => {
-        // Step 1: identify the top 6 repos from the shared commit timeline.
-        const topRepos = (
-          await fetchReposForAccount(
-            session.accessToken!,
-            session.githubLogin!,
-            days
-          )
-        ).repos;
+        // Step 1: identify the top 6 repos for the selected view from the
+        // shared commit timeline.
+        const topRepos = await fetchScopedTopRepos(accounts, days, {
+          orgName,
+          excludedOrgs,
+        });
 
         const scores: RepoHealthScore[] = [];
         for (const repo of topRepos) {
@@ -205,7 +358,7 @@ export async function GET(req: NextRequest) {
             // Individual repo failures are silently skipped — a rate limit on one repo
             // should not prevent health scores for the remaining repos from loading.
             const signals = await fetchSignalsForRepo(
-              session.accessToken!,
+              repo.token,
               repo.name,
               days
             );
