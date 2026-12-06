@@ -29,11 +29,7 @@ vi.mock("sonner", () => ({
   },
 }));
 
-// The card (PNG export) and radar (chart) are not under test here.
-vi.mock("@/components/PersonalityCard", () => ({
-  default: () => null,
-}));
-
+// The radar (chart) is not under test here.
 vi.mock("@/components/PersonalityRadar", () => ({
   default: ({ report }: { report: PersonalityReportData }) => (
     <div data-testid="personality-radar">{report.archetype}</div>
