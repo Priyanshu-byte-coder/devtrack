@@ -43,6 +43,8 @@ export interface WrappedStats {
   personality: WrappedPersonality;
   generatedAt: string;
   partial: boolean;
+  partialReason?: string;
+  sampledMetrics?: string[];
 }
 
 const MONTH_NAMES = [

@@ -887,7 +887,9 @@ export function analyzeRepository(repo: RepositoryData): RepositoryAnalysis {
     url: repo.url,
     description: repo.description,
     detectedDomains,
-    languages: repo.languages,
+    languages: repo.languages.filter(
+      (lang) => (repo.languageShares?.[lang] ?? 1) >= MIN_LANGUAGE_SHARE
+    ),
     topics: repo.topics,
     complexity,
     prsMerged,

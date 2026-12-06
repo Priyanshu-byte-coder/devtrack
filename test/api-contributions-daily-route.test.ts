@@ -115,6 +115,57 @@ describe("GET /api/metrics/contributions/daily", () => {
     expect(mocks.githubRequest).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["Asia/Kolkata", "2026-06-18", "2026-06-17T18:30:00Z..2026-06-18T18:29:59Z"],
+    ["America/New_York", "2026-03-08", "2026-03-08T05:00:00Z..2026-03-09T03:59:59Z"],
+    ["America/New_York", "2026-11-01", "2026-11-01T04:00:00Z..2026-11-02T04:59:59Z"],
+    ["America/Santiago", "2026-09-06", "2026-09-06T04:00:00Z..2026-09-07T02:59:59Z"],
+  ])("uses the local day in %s for %s", async (timezone, date, range) => {
+    const response = await GET(
+      request(`?date=${date}&timezone=${encodeURIComponent(timezone)}`)
+    );
+
+    expect(response.status).toBe(200);
+    const [url] = mocks.githubRequest.mock.calls[0];
+    expect(new URL(url).searchParams.get("q")).toBe(
+      `author:octocat author-date:${range}`
+    );
+    expect(mocks.metricsCacheKey).toHaveBeenCalledWith(
+      "gh-primary",
+      "contributions",
+      expect.objectContaining({ date, timezone })
+    );
+  });
+
+  it("keeps UTC as the default and scopes each time zone's cache entry", async () => {
+    await GET(request("?date=2026-06-18"));
+    const [url] = mocks.githubRequest.mock.calls[0];
+    expect(new URL(url).searchParams.get("q")).toBe(
+      "author:octocat author-date:2026-06-18"
+    );
+    await GET(request("?date=2026-06-18&timezone=Asia%2FKolkata"));
+    const keys = mocks.metricsCacheKey.mock.results.map((result) => result.value);
+    expect(keys[0]).not.toBe(keys[1]);
+  });
+
+  it.each([
+    "?date=2026-06-18&timezone=Not%2FAZone",
+    "?date=2026-02-30",
+  ])("rejects invalid calendar inputs before querying GitHub: %s", async (query) => {
+    const response = await GET(request(query));
+    expect(response.status).toBe(400);
+    expect(mocks.githubRequest).not.toHaveBeenCalled();
+  });
+
+  it("does not query GitHub for a skipped civil day", async () => {
+    const response = await GET(
+      request("?date=2011-12-30&timezone=Pacific%2FApia")
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ date: "2011-12-30", repos: [] });
+    expect(mocks.githubRequest).not.toHaveBeenCalled();
+  });
+
   it("uses the selected linked account's token and login", async () => {
     const response = await GET(request("?date=2026-12-01&accountId=gh-work"));
 
