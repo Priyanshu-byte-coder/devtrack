@@ -231,10 +231,20 @@ function validateProjectDescriptions(
 ): ProjectDescription[] {
   const knownTech = buildKnownTechSet(classification);
   const listedRepos = new Set<string>();
-  const repoMap = new Map<string, RepositoryAnalysis>();
-  for (const repo of classification.repositoryAnalyses) {
-    repoMap.set(repo.name.toLowerCase(), repo);
-    repoMap.set(repo.nameWithOwner.toLowerCase(), repo);
+  const reposByFullName = new Map(
+    classification.repositoryAnalyses.map((repo) => [
+      repo.nameWithOwner.toLowerCase(),
+      repo,
+    ])
+  );
+  const reposByShortName = new Map<string, RepositoryAnalysis | null>();
+  for (const repo of reposByFullName.values()) {
+    const shortName = repo.name.toLowerCase();
+    // A null entry marks a name shared by distinct repositories.
+    reposByShortName.set(
+      shortName,
+      reposByShortName.has(shortName) ? null : repo
+    );
   }
 
   const validated = projects.flatMap((candidate) => {
@@ -242,14 +252,18 @@ function validateProjectDescriptions(
       return [];
     }
 
-    const name = typeof candidate.name === "string" ? candidate.name : "";
+    const name =
+      typeof candidate.name === "string" ? candidate.name.toLowerCase() : "";
     const nameWithOwner =
       typeof candidate.nameWithOwner === "string"
-        ? candidate.nameWithOwner
+        ? candidate.nameWithOwner.toLowerCase()
         : "";
-    const match =
-      repoMap.get(name.toLowerCase()) ??
-      repoMap.get(nameWithOwner.toLowerCase());
+    const lookupName = nameWithOwner.includes("/")
+      ? nameWithOwner
+      : name || nameWithOwner;
+    const match = lookupName.includes("/")
+      ? reposByFullName.get(lookupName)
+      : reposByShortName.get(lookupName);
 
     // The model can describe one repo twice, e.g. by name and by owner/name.
     if (!match || listedRepos.has(match.nameWithOwner)) {
