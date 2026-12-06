@@ -29,6 +29,7 @@ import { resolveAppUser } from "@/lib/resolve-user";
 
 export const dynamic = "force-dynamic";
 const GITHUB_API = "https://api.github.com";
+const MAX_LANGUAGE_REPOSITORIES = 20;
 
 type FailedRepo = {
   name: string;
@@ -39,18 +40,54 @@ type FailedRepo = {
 type AccountLanguageTotals = {
   repoLanguages: RepoLanguages[];
   failedRepos: FailedRepo[];
+  omittedRepositoriesCount: number;
+  commitsIncomplete: boolean;
+  commitsPartialReason?: string;
 };
 
 function buildLanguagesResponse(
   repoLanguages: RepoLanguages[],
-  failedRepos: FailedRepo[]
+  failedRepos: FailedRepo[],
+  options: {
+    omittedRepositoriesCount?: number;
+    commitsIncomplete?: boolean;
+    commitsPartialReason?: string;
+    failedAccountsCount?: number;
+  } = {}
 ) {
+  const {
+    omittedRepositoriesCount = 0,
+    commitsIncomplete = false,
+    commitsPartialReason,
+    failedAccountsCount = 0,
+  } = options;
   const languages = languageSharesByCommits(repoLanguages).slice(0, 6);
+
+  const isComplete =
+    failedRepos.length === 0 &&
+    omittedRepositoriesCount === 0 &&
+    !commitsIncomplete &&
+    failedAccountsCount === 0;
+
+  let partialReason: string | undefined;
+  if (omittedRepositoriesCount > 0) {
+    partialReason = `Language breakdown includes only the top ${MAX_LANGUAGE_REPOSITORIES} repositories (${omittedRepositoriesCount} omitted).`;
+  } else if (commitsIncomplete) {
+    partialReason =
+      commitsPartialReason ??
+      "Commit history was incomplete; some repositories may be omitted.";
+  } else if (failedRepos.length > 0) {
+    partialReason = `Failed to fetch languages for ${failedRepos.length} repository(ies).`;
+  } else if (failedAccountsCount > 0) {
+    partialReason = `Failed to fetch language data for ${failedAccountsCount} linked account(s).`;
+  }
 
   return {
     languages,
-    isComplete: failedRepos.length === 0,
+    isComplete,
     failedRepositoriesCount: failedRepos.length,
+    omittedRepositoriesCount,
+    ...(partialReason && { partialReason }),
     ...(process.env.NODE_ENV === "development" && {
       failedRepositories: failedRepos,
     }),
@@ -85,7 +122,11 @@ async function fetchAccountLanguageTotals(
       const since = new Date();
       since.setUTCDate(since.getUTCDate() - days);
 
-      const { items } = requireUnthrottled(
+      const {
+        items,
+        complete: commitsComplete,
+        partialReason: commitsPartialReason,
+      } = requireUnthrottled(
         await collectAuthorCommits<{
           commit: { author: { date: string } };
           repository: { full_name: string };
@@ -105,7 +146,10 @@ async function fetchAccountLanguageTotals(
       }
       const topRepoNames = [...commitsByRepo.keys()]
         .sort((a, b) => commitsByRepo.get(b)! - commitsByRepo.get(a)!)
-        .slice(0, 20);
+        .slice(0, MAX_LANGUAGE_REPOSITORIES);
+      const omittedRepositoriesCount =
+        commitsByRepo.size - topRepoNames.length;
+      const commitsIncomplete = commitsComplete === false;
       const repoLanguages: RepoLanguages[] = [];
       const failedRepos: FailedRepo[] = [];
 
@@ -161,7 +205,13 @@ async function fetchAccountLanguageTotals(
         })
       );
 
-      return { repoLanguages, failedRepos };
+      return {
+        repoLanguages,
+        failedRepos,
+        omittedRepositoriesCount,
+        commitsIncomplete,
+        commitsPartialReason,
+      };
     }
   );
 }
@@ -243,12 +293,25 @@ export async function GET(req: NextRequest) {
           // accounts committed to counts once per commit, not once per account.
           const combinedRepos: RepoLanguages[] = [];
           const combinedFailed: FailedRepo[] = [];
+          let omittedRepositoriesCount = 0;
+          let commitsIncomplete = false;
+          let commitsPartialReason: string | undefined;
           for (const entry of fulfilled) {
             combinedRepos.push(...entry.repoLanguages);
             combinedFailed.push(...entry.failedRepos);
+            omittedRepositoriesCount += entry.omittedRepositoriesCount;
+            if (entry.commitsIncomplete) {
+              commitsIncomplete = true;
+              commitsPartialReason ??= entry.commitsPartialReason;
+            }
           }
 
-          return buildLanguagesResponse(combinedRepos, combinedFailed);
+          return buildLanguagesResponse(combinedRepos, combinedFailed, {
+            omittedRepositoriesCount,
+            commitsIncomplete,
+            commitsPartialReason,
+            failedAccountsCount: settled.length - fulfilled.length,
+          });
         }
       );
       return Response.json(data);
@@ -305,7 +368,11 @@ export async function GET(req: NextRequest) {
       parsed.accountId
     );
     return Response.json(
-      buildLanguagesResponse(totals.repoLanguages, totals.failedRepos)
+      buildLanguagesResponse(totals.repoLanguages, totals.failedRepos, {
+        omittedRepositoriesCount: totals.omittedRepositoriesCount,
+        commitsIncomplete: totals.commitsIncomplete,
+        commitsPartialReason: totals.commitsPartialReason,
+      })
     );
   } catch (e) {
     const githubLimit = githubRateLimitResponse(e);
