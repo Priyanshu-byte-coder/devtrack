@@ -330,6 +330,7 @@ export async function fetchPublicPullRequests(
 }
 
 const PROFILE_WINDOW_DAYS = 30;
+const MAX_PUBLIC_LANGUAGE_EXTRA_PAGES = 5;
 
 /** Streak freeze days a member has used; they keep a streak alive. */
 async function fetchStreakFreezes(userId: string): Promise<Set<string>> {
@@ -380,43 +381,52 @@ export async function fetchProfileStatsGraphql(login: string, token: string) {
   const user = json.data.user;
   const languageNodes = [...user.repositories.nodes];
   let pageInfo = user.repositories.pageInfo;
+  let extraPagesFetched = 0;
 
-  while (pageInfo?.hasNextPage) {
+  while (
+    pageInfo?.hasNextPage &&
+    extraPagesFetched < MAX_PUBLIC_LANGUAGE_EXTRA_PAGES
+  ) {
     if (!pageInfo.endCursor) {
-      throw new Error("Public profile language pagination returned no cursor");
+      break;
     }
-    const pageResponse = await githubRequest("https://api.github.com/graphql", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        query: PROFILE_LANGUAGE_PAGE_QUERY,
-        variables: { login, after: pageInfo.endCursor },
-      }),
-    });
-    if (!pageResponse.ok) {
-      throw new Error(
-        `Public profile languages failed: ${pageResponse.status}`
+    extraPagesFetched++;
+
+    try {
+      const pageResponse = await githubRequest(
+        "https://api.github.com/graphql",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            query: PROFILE_LANGUAGE_PAGE_QUERY,
+            variables: { login, after: pageInfo.endCursor },
+          }),
+        }
       );
-    }
-    const pageJson = (await pageResponse.json()) as {
-      data?: {
-        user: {
-          repositories: ProfileStatsNode["repositories"];
-        } | null;
+      if (!pageResponse.ok) break;
+
+      const pageJson = (await pageResponse.json()) as {
+        data?: {
+          user: {
+            repositories: ProfileStatsNode["repositories"];
+          } | null;
+        };
+        errors?: Array<{ message?: string }>;
       };
-      errors?: Array<{ message?: string }>;
-    };
-    const repositories = pageJson.data?.user?.repositories;
-    if (!repositories) {
-      throw new Error(
-        `Public profile languages unavailable: ${pageJson.errors?.[0]?.message ?? "no user"}`
-      );
+      const repositories = pageJson.data?.user?.repositories;
+      if (!repositories) break;
+
+      languageNodes.push(...repositories.nodes);
+      pageInfo = repositories.pageInfo;
+    } catch {
+      // A later-page failure should not discard the profile stats or
+      // languages already collected from successful pages.
+      break;
     }
-    languageNodes.push(...repositories.nodes);
-    pageInfo = repositories.pageInfo;
   }
 
   return buildProfileStats(

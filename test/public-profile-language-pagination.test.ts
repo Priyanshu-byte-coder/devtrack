@@ -83,4 +83,93 @@ describe("public profile language pagination", () => {
 
     expect(githubRequestMock).toHaveBeenCalledTimes(1);
   });
+
+  it("caps additional language requests at five pages", async () => {
+    githubRequestMock.mockResolvedValueOnce(
+      response({
+        user: baseUser({
+          nodes: Array.from({ length: 100 }, () => ({
+            primaryLanguage: { name: "TypeScript" },
+          })),
+          pageInfo: { endCursor: "cursor-100", hasNextPage: true },
+        }),
+      })
+    );
+
+    for (let page = 1; page <= 5; page++) {
+      githubRequestMock.mockResolvedValueOnce(
+        response({
+          user: {
+            repositories: {
+              nodes: Array.from({ length: 100 }, () => ({
+                primaryLanguage: { name: "Rust" },
+              })),
+              pageInfo: { endCursor: `cursor-${page * 100 + 100}`, hasNextPage: true },
+            },
+          },
+        })
+      );
+    }
+
+    const stats = await fetchProfileStatsGraphql("alice", "token");
+
+    expect(githubRequestMock).toHaveBeenCalledTimes(6);
+    expect(stats?.topLanguages).toEqual([
+      { name: "Rust", count: 500, percentage: 83.3 },
+      { name: "TypeScript", count: 100, percentage: 16.7 },
+    ]);
+  });
+
+  it("keeps languages from successful pages when a later page fails", async () => {
+    githubRequestMock
+      .mockResolvedValueOnce(
+        response({
+          user: baseUser({
+            nodes: Array.from({ length: 100 }, () => ({
+              primaryLanguage: { name: "TypeScript" },
+            })),
+            pageInfo: { endCursor: "cursor-100", hasNextPage: true },
+          }),
+        })
+      )
+      .mockResolvedValueOnce(
+        response({
+          user: {
+            repositories: {
+              nodes: [{ primaryLanguage: { name: "Rust" } }],
+              pageInfo: { endCursor: "cursor-101", hasNextPage: true },
+            },
+          },
+        })
+      )
+      .mockResolvedValueOnce({ ok: false, status: 503 });
+
+    const stats = await fetchProfileStatsGraphql("alice", "token");
+
+    expect(githubRequestMock).toHaveBeenCalledTimes(3);
+    expect(stats?.topLanguages).toEqual([
+      { name: "TypeScript", count: 100, percentage: 99 },
+      { name: "Rust", count: 1, percentage: 1 },
+    ]);
+  });
+
+  it("keeps languages from successful pages when a later request throws", async () => {
+    githubRequestMock
+      .mockResolvedValueOnce(
+        response({
+          user: baseUser({
+            nodes: [{ primaryLanguage: { name: "Go" } }],
+            pageInfo: { endCursor: "cursor-1", hasNextPage: true },
+          }),
+        })
+      )
+      .mockRejectedValueOnce(new Error("GitHub is unavailable"));
+
+    const stats = await fetchProfileStatsGraphql("alice", "token");
+
+    expect(githubRequestMock).toHaveBeenCalledTimes(2);
+    expect(stats?.topLanguages).toEqual([
+      { name: "Go", count: 1, percentage: 100 },
+    ]);
+  });
 });
