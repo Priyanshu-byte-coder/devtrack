@@ -48,7 +48,7 @@ function contactItems(profile: ResumeProfile | undefined) {
 }
 
 function escapeMarkdownLabel(label: string): string {
-  return label.replace(/([[\]])/g, "\\$1");
+  return label.replace(/([\\[\]])/g, "\\$1");
 }
 
 function encodeMarkdownUrl(url: string): string {
