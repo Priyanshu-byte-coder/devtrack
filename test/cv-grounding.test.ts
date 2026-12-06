@@ -1,0 +1,112 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildGroundingFacts,
+  findUngroundedClaims,
+} from "@/lib/cv/cv-grounding";
+import type { ContributionClassification } from "@/types/cv-types";
+
+const facts = buildGroundingFacts({
+  techStack: {
+    languages: [
+      {
+        name: "TypeScript",
+        confidence: "high",
+        source: "language",
+        occurrences: 1,
+      },
+    ],
+    frameworks: [
+      { name: "Next.js", confidence: "high", source: "topic", occurrences: 1 },
+    ],
+    tools: [],
+  },
+  domains: [],
+  primaryDomain: "Frontend",
+  repositoryAnalyses: [
+    {
+      name: "devtrack",
+      nameWithOwner: "acme/devtrack",
+      url: "https://github.com/acme/devtrack",
+      description: "GitHub stats dashboard used by 300+ developers",
+      detectedDomains: [],
+      languages: ["TypeScript"],
+      topics: ["hacktoberfest-2024"],
+      complexity: "high",
+      prsMerged: 12,
+      totalAdditions: 1234,
+      totalDeletions: 210,
+      relevanceByRole: {},
+    },
+    {
+      name: "pixel-bot",
+      nameWithOwner: "acme/pixel-bot",
+      url: "https://github.com/acme/pixel-bot",
+      description: null,
+      detectedDomains: [],
+      languages: ["Python"],
+      topics: [],
+      complexity: "low",
+      prsMerged: 3,
+      totalAdditions: 450,
+      totalDeletions: 40,
+      relevanceByRole: {},
+    },
+  ],
+  contributionScores: {
+    totalPRsMerged: 15,
+    totalCommits: 230,
+    totalAdditions: 1684,
+    totalDeletions: 250,
+    totalReposContributed: 2,
+    totalIssues: 4,
+    totalReviews: 6,
+    avgPRSize: 129,
+    topLanguages: ["TypeScript"],
+  },
+  generatedAt: "2026-12-01T00:00:00.000Z",
+} satisfies ContributionClassification);
+
+describe("findUngroundedClaims", () => {
+  it.each([
+    "Merged 12 pull requests to devtrack.",
+    "Merged 12 PRs, adding 1,234 lines and 210 deletions.",
+    "Added 1.2K lines of code.",
+    "Added 1,000+ lines of code.",
+    "Shipped +1234/-210 lines across 2 repositories.",
+    "Contributed to two repositories.",
+    "Merged 3 pull requests to a Python Discord bot.",
+    "Authored 230 commits and conducted 6 code reviews.",
+    "Reviewed 6 pull requests.",
+    "Grew the dashboard's audience to 300+ developers.",
+    "Built with React 18 and Next.js 14 App Router pages.",
+    "Created reusable Vue 3 components.",
+    "Migrated scripts to Python 3.11.",
+    "Added OAuth 2.0 sign-in and Web3 wallets.",
+    "Resolved level 2 issues during Hacktoberfest 2024.",
+    "Built a one-click deploy flow, one of the first features.",
+    "Selected as a GSSoC 2024 contributor.",
+    "Merged 10+ pull requests, a lower bound of the real 12.",
+  ])("accepts an honest line: %s", (text) => {
+    expect(findUngroundedClaims(text, facts)).toEqual([]);
+  });
+
+  it.each([
+    ["Cut page load time by 40%.", ["40%"]],
+    ["Cut load time by 40 percent.", ["40 percent"]],
+    ["Made the API 3x faster.", ["3x"]],
+    ["Scaled the dashboard to 10,000 active users.", ["10,000"]],
+    ["Merged 45 pull requests.", ["45"]],
+    ["Merged 16 pull requests.", ["16"]],
+    ["Added 5,000 lines of code.", ["5,000"]],
+    ["Contributed to 3 repositories.", ["3"]],
+    ["Saved $10K in hosting costs.", ["$10K"]],
+    ["Developer with 5+ years of experience.", ["5+"]],
+    ["Has 3-5 years of experience.", ["5"]],
+    ["Led a team of five engineers.", ["five"]],
+    ["Kept a 30-day streak.", ["30"]],
+    ["Wrote 20 new unit tests.", ["20"]],
+    ["Reduced latency to 50ms.", ["50"]],
+  ])("flags an invented number: %s", (text, expected) => {
+    expect(findUngroundedClaims(text, facts)).toEqual(expected);
+  });
+});
