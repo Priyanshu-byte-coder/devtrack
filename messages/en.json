@@ -441,13 +441,13 @@
       "reviewAndDownload": "Review and download"
     },
     "analysis": {
-      "fetchingRepos": "Fetching your repositories…",
+      "fetchingRepos": "Fetching your public repositories…",
       "readingPrs": "Reading merged pull requests…",
       "detectingTech": "Detecting languages and frameworks…",
       "scoringDomains": "Scoring engineering domains…",
       "durationHint": "Usually 20–60 seconds, depending on how many repositories you have.",
-      "promptTitle": "Scan your repositories and merged pull requests",
-      "promptDescription": "DevTrack reads up to 50 repositories to work out your languages, frameworks and impact. Nothing is posted to GitHub.",
+      "promptTitle": "Scan your public repositories and merged pull requests",
+      "promptDescription": "DevTrack reads up to 50 of your public repositories to work out your languages, frameworks and impact. Private repositories are left out, and nothing is posted to GitHub.",
       "analyzeButton": "Analyze GitHub activity"
     },
     "stats": {
@@ -884,6 +884,7 @@
     },
     "ready": {
       "regenerate": "Regenerate report",
+      "templateNotice": "This report was written from a template, not by AI.",
       "successToast": "Your code personality report is ready!"
     },
     "errors": {
@@ -1212,6 +1213,8 @@
       "commitsCount": "{count} commits"
     },
     "weeklySummary": {
+      "partialData": "Partial data: {reason}",
+      "partialDataDefaultReason": "Some activity could not be collected.",
       "title": "This Week",
       "summarise": "Summarise",
       "generateAria": "Generate AI summary",
@@ -1859,5 +1862,82 @@
     "publishing": "Publishing…",
     "publishSuccess": "Profile published. Welcome to the board!",
     "publishError": "Couldn't publish your profile. Try again in a moment."
+  },
+  "milestonePlanner": {
+    "title": "Milestone Planner",
+    "add": "Add milestone",
+    "name": "Title",
+    "nameExample": "e.g. Reach 500 commits",
+    "category": "Category",
+    "targetDate": "Target date",
+    "targetValue": "Target value",
+    "currentValue": "Current value",
+    "cancel": "Cancel",
+    "saving": "Saving…",
+    "loading": "Loading milestones…",
+    "empty": "No milestones yet. Set a big target and track the climb.",
+    "createError": "Failed to create milestone.",
+    "networkError": "Network error. Please try again.",
+    "limitError": "You have reached the milestone limit.",
+    "invalidDate": "Invalid target date.",
+    "copyTitle": "{title} (Copy)",
+    "progress": "{current}/{target} {unit} · Due {date}",
+    "incrementLabel": "Add {count} to {title}",
+    "hideDetails": "Hide details for {title}",
+    "showDetails": "Show details for {title}",
+    "duplicateLabel": "Duplicate {title}",
+    "duplicate": "Duplicate milestone",
+    "deleteLabel": "Delete {title}",
+    "complete": "{percent} complete",
+    "forecast": "Forecast: {date}",
+    "created": "Created: {date}",
+    "achieved": "Milestone achieved",
+    "categories": {
+      "commits": "Commits",
+      "streak": "Streak Days",
+      "projects": "Projects",
+      "custom": "Custom"
+    },
+    "status": {
+      "completed": "Completed",
+      "on-track": "On track",
+      "at-risk": "At risk",
+      "behind": "Behind"
+    }
+  },
+  "aiMentorWidget": {
+    "title": "AI Mentor",
+    "loading": "Loading AI Mentor insights",
+    "unavailable": "AI insights are unavailable right now. Please try again later.",
+    "empty": "No metrics available yet.",
+    "trend": "Activity trend: <change></change> vs prior period",
+    "trendFromZero": "Activity trend: <change>new</change> (no commits in prior period)",
+    "expand": "Expand AI Mentor",
+    "collapse": "Collapse AI Mentor",
+    "weeklySummary": "Weekly summary · AI",
+    "noInsights": "Keep coding — insights appear once you have more activity data."
+  },
+  "achievementProgress": {
+    "title": "Achievement Progress",
+    "description": "Estimated progress for locked GitHub achievements",
+    "loading": "Loading achievement progress",
+    "loadError": "Achievement progress could not be loaded right now.",
+    "allUnlocked": "All tracked achievements have been unlocked!",
+    "unavailable": "Progress unavailable",
+    "tiers": {
+      "Bronze": "Bronze",
+      "Silver": "Silver",
+      "Gold": "Gold"
+    },
+    "metrics": {
+      "pullShark": {
+        "towardsTier": "{current} / {threshold} merged PRs",
+        "allTiers": "{current, number} merged PRs (all tiers reached)"
+      },
+      "galaxyBrain": {
+        "towardsTier": "{current} / {threshold} accepted answers",
+        "allTiers": "{current, number} accepted answers (all tiers reached)"
+      }
+    }
   }
 }
