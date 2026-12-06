@@ -5,6 +5,7 @@ export interface StreakResult {
   longest: number;
   lastCommitDate: string | null;
   totalActiveDays: number;
+  activeDays90d: number;
   freezeDates: string[];
 }
 
@@ -48,6 +49,8 @@ function todayAndYesterday(timeZone: string): {
   };
 }
 
+const ACTIVE_WINDOW_DAYS = 90;
+
 /**
  * Canonical streak calculation shared across all endpoints.
  * Freeze dates count as active days so they do not break the streak.
@@ -70,6 +73,7 @@ export function calculateStreakFromDates(
       longest: 0,
       lastCommitDate: null,
       totalActiveDays: 0,
+      activeDays90d: 0,
       freezeDates: Array.from(freezeDates),
     };
   }
@@ -107,12 +111,17 @@ export function calculateStreakFromDates(
   const lastRun = runs[runs.length - 1];
   const currentStreak =
     lastRun.end === today || lastRun.end === yesterday ? lastRun.length : 0;
+  const activeDays90d = commitDays.filter((day) => {
+    const diff = dateDiffDays(day, today);
+    return diff >= 0 && diff < ACTIVE_WINDOW_DAYS;
+  }).length;
 
   return {
     current: currentStreak,
     longest: longestStreak,
     lastCommitDate: commitDays[commitDays.length - 1],
     totalActiveDays: commitDays.length,
+    activeDays90d,
     freezeDates: Array.from(freezeDates),
   };
 }

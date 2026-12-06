@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => {
   class InsightMetricsUnavailableError extends Error {
@@ -195,6 +195,79 @@ describe("GET /api/personality — AI report", () => {
     const body = await res.json();
 
     expect(res.status).toBe(200);
+    expect(body.data.source).toBe("fallback");
+  });
+});
+
+describe("GET /api/personality — Groq output cut off at max_tokens", () => {
+  const report = {
+    archetype: "The Midnight Soloist",
+    tagline: "You code when the world sleeps.",
+    description: "You thrive after dark.",
+    strengths: ["Focus", "Speed", "Grit"],
+    funFact: "Your best commit landed at 2am.",
+  };
+  const groqReply = (content: string, finish_reason: string) =>
+    Response.json({ choices: [{ message: { content }, finish_reason }] });
+
+  let warn: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    process.env.GROQ_API_KEY = "test-key";
+    counter += 1;
+    mocks.getServerSession.mockResolvedValue({
+      githubId: "1",
+      githubLogin: "alice",
+    });
+    mocks.resolveAppUser.mockResolvedValue({ id: `user-${counter}` });
+    mocks.upsert.mockResolvedValue({ error: null });
+    mocks.metrics.mockResolvedValue([
+      {
+        data: { "2026-01-01": 3 },
+        total: 3,
+        timeBlocks: { morning: 0, afternoon: 0, evening: 1, night: 2 },
+      },
+      { open: 0, merged: 2, avgReviewHours: 24 },
+      { current: 1, longest: 3, totalActiveDays: 1 },
+      { repos: [{ name: "devtrack", commits: 3 }] },
+    ]);
+  });
+
+  afterEach(() => {
+    warn.mockRestore();
+    delete process.env.GROQ_API_KEY;
+  });
+
+  it("uses the AI report when the model finishes normally", async () => {
+    mocks.fetch.mockResolvedValue(groqReply(JSON.stringify(report), "stop"));
+    const { GET } = await import("@/app/api/personality/route");
+    const body = await (await GET(request())).json();
+
+    expect(body.data.source).toBe("ai");
+    expect(body.data.archetype).toBe(report.archetype);
+  });
+
+  it("falls back and logs truncation when the JSON was cut off", async () => {
+    mocks.fetch.mockResolvedValue(
+      groqReply(
+        '{"archetype": "The Midnight Soloist", "description": "You thrive',
+        "length"
+      )
+    );
+    const { GET } = await import("@/app/api/personality/route");
+    const body = await (await GET(request())).json();
+
+    expect(body.data.source).toBe("fallback");
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("max_tokens"));
+  });
+
+  it("falls back when reasoning used the whole budget and content is empty", async () => {
+    mocks.fetch.mockResolvedValue(groqReply("", "length"));
+    const { GET } = await import("@/app/api/personality/route");
+    const body = await (await GET(request())).json();
+
     expect(body.data.source).toBe("fallback");
   });
 });

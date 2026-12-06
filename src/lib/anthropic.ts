@@ -144,7 +144,9 @@ export async function generateWeeklySummary(
 ): Promise<string | null> {
   const client = getClient();
   if (!client) {
-    console.warn("[anthropic] ANTHROPIC_API_KEY is not set — skipping AI generation");
+    console.warn(
+      "[anthropic] ANTHROPIC_API_KEY is not set — skipping AI generation"
+    );
     return null;
   }
 
@@ -178,9 +180,18 @@ export async function generateWeeklySummary(
         { signal: controller.signal }
       );
 
+      // A reply that hit MAX_TOKENS stops mid-sentence; use the fallback instead.
+      if (response.stop_reason === "max_tokens") {
+        console.warn("[anthropic] Summary truncated at the token limit");
+        return null;
+      }
+
       const block = response.content[0];
       if (block?.type !== "text" || !block.text.trim()) {
-        console.warn("[anthropic] Unexpected response shape:", response.content);
+        console.warn(
+          "[anthropic] Unexpected response shape:",
+          response.content
+        );
         return null;
       }
 
