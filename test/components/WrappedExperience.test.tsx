@@ -426,4 +426,39 @@ describe("WrappedExperience Component", () => {
       expect(screen.getByText(`${expectedHiCommits} कमिट`)).toBeInTheDocument();
     });
   });
+  describe("How languages are counted", () => {
+    const info = () =>
+      screen.queryByRole("button", { name: "How languages are counted" });
+
+    it("sits on the languages slide only and names the year it covers", async () => {
+      fetchMock.mockReturnValue(reply(200, mockStats));
+      renderWrapped();
+      await screen.findByText("1,420 commits");
+
+      expect(info()).not.toBeInTheDocument();
+
+      fireEvent.click(
+        screen.getByRole("button", { name: "Go to slide 4: Top 3 languages" })
+      );
+      fireEvent.click(info()!);
+
+      expect(info()).toHaveAttribute("aria-expanded", "true");
+      expect(
+        screen.getByText("Your 10 most-committed repos in 2026.")
+      ).toBeInTheDocument();
+    });
+
+    it("is left out when there are no languages to explain", async () => {
+      fetchMock.mockReturnValue(reply(200, { ...mockStats, topLanguages: [] }));
+      renderWrapped();
+      await screen.findByText("1,420 commits");
+
+      fireEvent.click(
+        screen.getByRole("button", { name: "Go to slide 4: Top 3 languages" })
+      );
+
+      expect(screen.getByText("No clear leader")).toBeInTheDocument();
+      expect(info()).not.toBeInTheDocument();
+    });
+  });
 });
