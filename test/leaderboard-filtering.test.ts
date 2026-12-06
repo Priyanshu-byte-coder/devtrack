@@ -175,5 +175,16 @@ describe("filterLeaderboardByLanguage", () => {
     const result = await filterLeaderboardByLanguage(mockPayload, "go");
 
     expect(result.leaders.commits.map((e) => e.username)).toEqual(["user2"]);
+    expect(
+      result.leaders.streak.map((e) => ({ u: e.username, r: e.rank }))
+    ).toEqual([{ u: "user2", r: 1 }]);
+    expect(
+      result.leaders.commits.map((e) => ({ u: e.username, r: e.rank }))
+    ).toEqual([{ u: "user2", r: 1 }]);
+    expect(
+      result.leaders.prs.map((e) => ({ u: e.username, r: e.rank }))
+    ).toEqual([{ u: "user2", r: 1 }]);
+    // Must not mutate the cached source entries.
+    expect(mockPayload.leaders.commits[1].rank).toBe(2);
   });
 });
