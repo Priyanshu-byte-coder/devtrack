@@ -52,6 +52,10 @@ export interface PersonalityReportPromptParams {
   commitPattern: string;
   collaborationStyle: string;
   perfectionismScore: number;
+  /** Other people's PRs reviewed in the last 30 days. */
+  prsReviewed: number;
+  /** Reviews in the last 30 days that requested changes. */
+  changesRequested: number;
   nightCommitPct: number;
   morningCommitPct: number;
   totalCommits: number;
@@ -62,6 +66,8 @@ export interface PersonalityReportPromptParams {
   medianMergeTimeDays: number | null;
   topRepoName: string;
   repoCount: number;
+  /** UI locale; the report prose is written in this language. Defaults to English. */
+  locale?: AppLocale;
 }
 
 /**
@@ -77,13 +83,17 @@ export function personalityReportPrompt(
       ? "no PRs merged in the last 30 days"
       : `median merge time (30d): ${params.medianMergeTimeDays.toFixed(1)} days`;
 
+  const languageInstruction = params.locale
+    ? aiLanguageInstruction(params.locale)
+    : "";
+
   return `You are a witty developer-culture analyst generating a fun, shareable "Code Personality Report" for a software engineer based on their real GitHub activity.
 
 Their computed traits:
 - Working style: ${params.workingStyle} (${params.nightCommitPct}% of commits after 9pm, ${params.morningCommitPct}% before 9am)
 - Commit pattern: ${params.commitPattern}
 - Collaboration style: ${params.collaborationStyle}
-- Perfectionism score: ${params.perfectionismScore}/100 (based on PR review thoroughness and commit frequency)
+- Perfectionism score: ${params.perfectionismScore}/100 (based on reviewing others' PRs and coding consistency; PRs reviewed (30d): ${params.prsReviewed}, reviews requesting changes (30d): ${params.changesRequested})
 - Total commits (90d): ${params.totalCommits}, active days: ${params.activeDays}, longest streak: ${params.longestStreak}
 - PRs merged (30d): ${params.prsMerged}, ${mergeTime}
 - Top repository: ${params.topRepoName} (active across ${params.repoCount} repos)
@@ -95,5 +105,9 @@ Respond with ONLY valid JSON, no markdown fences, no commentary, matching exactl
   "description": "2-3 sentences, second person ('you'), warm and specific to the data above, no generic filler",
   "strengths": ["short strength phrase", "short strength phrase", "short strength phrase"],
   "funFact": "one playful one-line observation derived from the data"
-}`;
+}${
+    languageInstruction
+      ? `\n\n${languageInstruction} Keep the JSON keys in English.`
+      : ""
+  }`;
 }

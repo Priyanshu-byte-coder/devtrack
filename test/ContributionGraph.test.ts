@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -32,8 +33,12 @@ function renderWithIntl(ui: React.ReactElement) {
 vi.mock("recharts", () => ({
   ResponsiveContainer: ({ children }: any) =>
     require("react").createElement("div", null, children),
-  BarChart: ({ children }: any) =>
-    require("react").createElement("div", null, children),
+  BarChart: ({ children, data }: any) =>
+    require("react").createElement(
+      "div",
+      { "data-chart-data": JSON.stringify(data ?? []) },
+      children
+    ),
   Bar: () => require("react").createElement("div"),
   LineChart: ({ children }: any) =>
     require("react").createElement("div", null, children),
@@ -291,6 +296,164 @@ describe("ContributionGraph - private data isolation", () => {
     expect(screen.queryByText("999 commits")).toBeNull();
     expect(get).not.toHaveBeenCalled();
     expect(set).not.toHaveBeenCalled();
+  });
+
+  it("ignores an older comparison response after switching users", async () => {
+    let resolveAlice!: (response: Response) => void;
+    let resolveBob!: (response: Response) => void;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("username=alice")) {
+          return new Promise<Response>((resolve) => {
+            resolveAlice = resolve;
+          });
+        }
+        if (url.includes("username=bob")) {
+          return new Promise<Response>((resolve) => {
+            resolveBob = resolve;
+          });
+        }
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () =>
+            Promise.resolve(
+              url.includes("/api/metrics/repos") ? { repos: [] } : mockData
+            ),
+        } as Response);
+      })
+    );
+
+    renderWithIntl(React.createElement(ContributionGraph));
+    await waitFor(() => expect(screen.getByText("3 commits")).toBeTruthy());
+
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent("devtrack:compare-user", {
+          detail: { username: "alice" },
+        })
+      );
+    });
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(
+        expect.stringContaining("username=alice")
+      )
+    );
+
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent("devtrack:compare-user", {
+          detail: { username: "bob" },
+        })
+      );
+    });
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(
+        expect.stringContaining("username=bob")
+      )
+    );
+
+    await act(async () => {
+      resolveBob!({
+        ok: true,
+        json: async () => ({ data: { "2026-05-28": 2 } }),
+      } as Response);
+    });
+    await act(async () => {
+      resolveAlice!({
+        ok: true,
+        json: async () => ({ data: { "2026-05-27": 7 } }),
+      } as Response);
+    });
+
+    await waitFor(() => {
+      const chart = document.querySelector("[data-chart-data]");
+      expect(chart?.getAttribute("data-chart-data")).toContain("2026-05-28");
+      expect(chart?.getAttribute("data-chart-data")).not.toContain(
+        "2026-05-27"
+      );
+    });
+  });
+
+  it("ignores a pending response from a cleared comparison after starting another", async () => {
+    let resolveAlice!: (response: Response) => void;
+    let resolveBob!: (response: Response) => void;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("username=alice")) {
+          return new Promise<Response>((resolve) => {
+            resolveAlice = resolve;
+          });
+        }
+        if (url.includes("username=bob")) {
+          return new Promise<Response>((resolve) => {
+            resolveBob = resolve;
+          });
+        }
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () =>
+            Promise.resolve(
+              url.includes("/api/metrics/repos") ? { repos: [] } : mockData
+            ),
+        } as Response);
+      })
+    );
+
+    renderWithIntl(React.createElement(ContributionGraph));
+    await waitFor(() => expect(screen.getByText("3 commits")).toBeTruthy());
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent("devtrack:compare-user", {
+          detail: { username: "alice" },
+        })
+      );
+    });
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(
+        expect.stringContaining("username=alice")
+      )
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /clear comparison/i }));
+    await waitFor(() => expect(screen.getByText("3 commits")).toBeTruthy());
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent("devtrack:compare-user", {
+          detail: { username: "bob" },
+        })
+      );
+    });
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(
+        expect.stringContaining("username=bob")
+      )
+    );
+    await act(async () => {
+      resolveBob!({
+        ok: true,
+        json: async () => ({ data: { "2026-05-28": 2 } }),
+      } as Response);
+    });
+    await act(async () => {
+      resolveAlice!({
+        ok: true,
+        json: async () => ({ data: { "2026-05-27": 7 } }),
+      } as Response);
+    });
+
+    await waitFor(() => {
+      const chart = document.querySelector("[data-chart-data]");
+      expect(chart?.getAttribute("data-chart-data")).toContain("2026-05-28");
+      expect(chart?.getAttribute("data-chart-data")).not.toContain(
+        "2026-05-27"
+      );
+    });
   });
 });
 

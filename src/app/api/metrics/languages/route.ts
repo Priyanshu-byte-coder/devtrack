@@ -1,6 +1,10 @@
 import { githubRateLimitResponse } from "@/lib/github-rate-limit";
 import { githubRequest } from "@/lib/github-request";
 import {
+  languageSharesByCommits,
+  type RepoLanguages,
+} from "@/lib/language-shares";
+import {
   collectAuthorCommits,
   requireUnthrottled,
   scopeCommits,
@@ -25,6 +29,7 @@ import { resolveAppUser } from "@/lib/resolve-user";
 
 export const dynamic = "force-dynamic";
 const GITHUB_API = "https://api.github.com";
+const MAX_LANGUAGE_REPOSITORIES = 20;
 
 type FailedRepo = {
   name: string;
@@ -33,29 +38,56 @@ type FailedRepo = {
 };
 
 type AccountLanguageTotals = {
-  langTotals: Record<string, number>;
+  repoLanguages: RepoLanguages[];
   failedRepos: FailedRepo[];
+  omittedRepositoriesCount: number;
+  commitsIncomplete: boolean;
+  commitsPartialReason?: string;
 };
 
 function buildLanguagesResponse(
-  langTotals: Record<string, number>,
-  failedRepos: FailedRepo[]
+  repoLanguages: RepoLanguages[],
+  failedRepos: FailedRepo[],
+  options: {
+    omittedRepositoriesCount?: number;
+    commitsIncomplete?: boolean;
+    commitsPartialReason?: string;
+    failedAccountsCount?: number;
+  } = {}
 ) {
-  const totalBytes = Object.values(langTotals).reduce((s, b) => s + b, 0);
-  const languages = Object.entries(langTotals)
-    .map(([name, bytes]) => ({
-      name,
-      bytes,
-      percentage:
-        totalBytes > 0 ? Math.round((bytes / totalBytes) * 1000) / 10 : 0,
-    }))
-    .sort((a, b) => b.percentage - a.percentage)
-    .slice(0, 6);
+  const {
+    omittedRepositoriesCount = 0,
+    commitsIncomplete = false,
+    commitsPartialReason,
+    failedAccountsCount = 0,
+  } = options;
+  const languages = languageSharesByCommits(repoLanguages).slice(0, 6);
+
+  const isComplete =
+    failedRepos.length === 0 &&
+    omittedRepositoriesCount === 0 &&
+    !commitsIncomplete &&
+    failedAccountsCount === 0;
+
+  let partialReason: string | undefined;
+  if (omittedRepositoriesCount > 0) {
+    partialReason = `Language breakdown includes only the top ${MAX_LANGUAGE_REPOSITORIES} repositories (${omittedRepositoriesCount} omitted).`;
+  } else if (commitsIncomplete) {
+    partialReason =
+      commitsPartialReason ??
+      "Commit history was incomplete; some repositories may be omitted.";
+  } else if (failedRepos.length > 0) {
+    partialReason = `Failed to fetch languages for ${failedRepos.length} repository(ies).`;
+  } else if (failedAccountsCount > 0) {
+    partialReason = `Failed to fetch language data for ${failedAccountsCount} linked account(s).`;
+  }
 
   return {
     languages,
-    isComplete: failedRepos.length === 0,
+    isComplete,
     failedRepositoriesCount: failedRepos.length,
+    omittedRepositoriesCount,
+    ...(partialReason && { partialReason }),
     ...(process.env.NODE_ENV === "development" && {
       failedRepositories: failedRepos,
     }),
@@ -75,6 +107,9 @@ async function fetchAccountLanguageTotals(
     accountId: cacheAccountId || undefined,
     days,
     ...(orgName ? { orgName } : {}),
+    // Entries cached before shares were weighted by commits hold a different
+    // shape, so they must not be read back.
+    weighting: "commits",
   });
 
   return withMetricsCache(
@@ -87,7 +122,11 @@ async function fetchAccountLanguageTotals(
       const since = new Date();
       since.setUTCDate(since.getUTCDate() - days);
 
-      const { items } = requireUnthrottled(
+      const {
+        items,
+        complete: commitsComplete,
+        partialReason: commitsPartialReason,
+      } = requireUnthrottled(
         await collectAuthorCommits<{
           commit: { author: { date: string } };
           repository: { full_name: string };
@@ -98,11 +137,20 @@ async function fetchAccountLanguageTotals(
       const scopedItems = orgName
         ? scopeCommits(items, { org: orgName })
         : items;
-      const repoNames = Array.from(
-        new Set(scopedItems.map((i) => i.repository.full_name))
-      );
-      const topRepoNames = repoNames.slice(0, 20);
-      const langTotals: Record<string, number> = {};
+      // The user's commits per repository: languages are weighted by these,
+      // and the 20 repositories with the most commits are the ones read.
+      const commitsByRepo = new Map<string, number>();
+      for (const item of scopedItems) {
+        const name = item.repository.full_name;
+        commitsByRepo.set(name, (commitsByRepo.get(name) ?? 0) + 1);
+      }
+      const topRepoNames = [...commitsByRepo.keys()]
+        .sort((a, b) => commitsByRepo.get(b)! - commitsByRepo.get(a)!)
+        .slice(0, MAX_LANGUAGE_REPOSITORIES);
+      const omittedRepositoriesCount =
+        commitsByRepo.size - topRepoNames.length;
+      const commitsIncomplete = commitsComplete === false;
+      const repoLanguages: RepoLanguages[] = [];
       const failedRepos: FailedRepo[] = [];
 
       await Promise.all(
@@ -138,9 +186,10 @@ async function fetchAccountLanguageTotals(
                 return await res.json();
               }
             );
-            for (const [lang, bytes] of Object.entries(langs)) {
-              langTotals[lang] = (langTotals[lang] ?? 0) + (bytes as number);
-            }
+            repoLanguages.push({
+              commits: commitsByRepo.get(repoName) ?? 0,
+              languages: langs as Record<string, number>,
+            });
           } catch (e) {
             const errorMessage =
               e instanceof Error ? e.message : "Unknown error";
@@ -156,7 +205,13 @@ async function fetchAccountLanguageTotals(
         })
       );
 
-      return { langTotals, failedRepos };
+      return {
+        repoLanguages,
+        failedRepos,
+        omittedRepositoriesCount,
+        commitsIncomplete,
+        commitsPartialReason,
+      };
     }
   );
 }
@@ -234,16 +289,29 @@ export async function GET(req: NextRequest) {
             throw rejected?.reason ?? new Error("GitHub API error");
           }
 
-          const combinedTotals: Record<string, number> = {};
+          // Each account's commits are added up, so a repository both
+          // accounts committed to counts once per commit, not once per account.
+          const combinedRepos: RepoLanguages[] = [];
           const combinedFailed: FailedRepo[] = [];
+          let omittedRepositoriesCount = 0;
+          let commitsIncomplete = false;
+          let commitsPartialReason: string | undefined;
           for (const entry of fulfilled) {
-            for (const [lang, bytes] of Object.entries(entry.langTotals)) {
-              combinedTotals[lang] = (combinedTotals[lang] ?? 0) + bytes;
-            }
+            combinedRepos.push(...entry.repoLanguages);
             combinedFailed.push(...entry.failedRepos);
+            omittedRepositoriesCount += entry.omittedRepositoriesCount;
+            if (entry.commitsIncomplete) {
+              commitsIncomplete = true;
+              commitsPartialReason ??= entry.commitsPartialReason;
+            }
           }
 
-          return buildLanguagesResponse(combinedTotals, combinedFailed);
+          return buildLanguagesResponse(combinedRepos, combinedFailed, {
+            omittedRepositoriesCount,
+            commitsIncomplete,
+            commitsPartialReason,
+            failedAccountsCount: settled.length - fulfilled.length,
+          });
         }
       );
       return Response.json(data);
@@ -300,7 +368,11 @@ export async function GET(req: NextRequest) {
       parsed.accountId
     );
     return Response.json(
-      buildLanguagesResponse(totals.langTotals, totals.failedRepos)
+      buildLanguagesResponse(totals.repoLanguages, totals.failedRepos, {
+        omittedRepositoriesCount: totals.omittedRepositoriesCount,
+        commitsIncomplete: totals.commitsIncomplete,
+        commitsPartialReason: totals.commitsPartialReason,
+      })
     );
   } catch (e) {
     const githubLimit = githubRateLimitResponse(e);

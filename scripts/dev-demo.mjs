@@ -18,6 +18,8 @@ const env = {
   PLAYWRIGHT_TEST: "true",
   // Any username works in the lookups, with made-up sample stats.
   DEVTRACK_DEMO: "true",
+  // Swaps the unusable "Sign in with GitHub" buttons for a demo-mode notice.
+  NEXT_PUBLIC_DEVTRACK_DEMO: "true",
   NEXTAUTH_SECRET: "devtrack-demo-secret-not-for-production",
   NEXTAUTH_URL: url,
   NEXT_PUBLIC_APP_URL: url,

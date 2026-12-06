@@ -304,6 +304,7 @@ export default function ContributionHeatmap({
       })();
 
   const currentTo = customLabel ? appliedTo : formatDateKey(new Date());
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
   useEffect(() => {
     let active = true;
@@ -313,10 +314,7 @@ export default function ContributionHeatmap({
     const params = new URLSearchParams();
     params.set("from", currentFrom);
     params.set("to", currentTo);
-    params.set(
-      "timezone",
-      Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
-    );
+    params.set("timezone", timezone);
     if (selectedAccount) {
       params.set("accountId", selectedAccount);
     }
@@ -359,7 +357,7 @@ export default function ContributionHeatmap({
     return () => {
       active = false;
     };
-  }, [currentFrom, currentTo, selectedDays, selectedAccount, t]);
+  }, [currentFrom, currentTo, selectedDays, selectedAccount, t, timezone]);
 
   const { themeConfig, theme, setTheme } = useHeatmapTheme();
 
@@ -1093,6 +1091,7 @@ export default function ContributionHeatmap({
       )}
       <DailyBreakdownSheet
         date={selectedDate}
+        timezone={timezone}
         accountId={selectedAccount}
         onClose={handleCloseSheet}
         heatmapData={filteredData}

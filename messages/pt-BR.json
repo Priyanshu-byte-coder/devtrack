@@ -415,7 +415,10 @@
     "howBullet2": "O GitHub mostra exatamente o que o DevTrack pode acessar antes de você aprovar, e você pode revogar a qualquer momento nas configurações do GitHub.",
     "howBullet3": "Novos jogadores recebem um perfil público e um lugar no ranking; oculte ambos quando quiser nas Configurações.",
     "howBullet4Prefix": "Gratuito e código aberto (MIT):",
-    "readTheCode": "ler o código"
+    "readTheCode": "ler o código",
+    "demoModeHeading": "Modo demo: login desativado",
+    "demoModeSignInOff": "pnpm dev:demo roda sem um app OAuth do GitHub, então entrar terminaria em um erro 404 do GitHub. Explore as páginas públicas com dados de exemplo, ou siga o DEVELOPMENT.md para configurar o OAuth e rodar pnpm dev.",
+    "demoModeExplore": "Explorar o ranking"
   },
   "careerIntelligence": {
     "header": {
@@ -1418,6 +1421,7 @@
       "closePanel": "Fechar painel",
       "footer": "Pontuação baseada na atividade dos últimos 30 dias. Atualiza ao recarregar a página.",
       "fullAnalysis": "Análise completa →",
+      "notMeasured": "Não medido",
       "dimensions": {
         "commits": {
           "label": "Atividade de commits",
@@ -2019,5 +2023,13 @@
         "allTiers": "{current, number} respostas aceitas (todos os níveis atingidos)"
       }
     }
+  },
+  "languageShares": {
+    "infoLabel": "Como as linguagens são contadas",
+    "title": "Como é calculado",
+    "body": "Seus commits em cada repositório são divididos entre as linguagens dele pelo tamanho, usando a contagem de bytes do GitHub, e depois somados. Um repositório enorme em que você mexeu uma vez não pesa mais que seus próprios projetos.",
+    "example": "10 commits × 80% TypeScript\n= 8 para TypeScript",
+    "scopeRecent": "Repositórios com commits seus nos últimos 90 dias.",
+    "scopeYear": "Seus 10 repositórios com mais commits em {year}."
   }
 }

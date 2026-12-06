@@ -60,7 +60,10 @@ export async function GET(req: NextRequest) {
       yesterdayNote: yesterdayData?.note || "",
     });
   } catch {
-    return NextResponse.json({ error: "Something went wrong" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Something went wrong" },
+      { status: 500 }
+    );
   }
 }
 
@@ -71,15 +74,43 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await req.json();
-    const { note } = body;
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid request body" },
+        { status: 400 }
+      );
+    }
+
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json(
+        { error: "Invalid request body" },
+        { status: 400 }
+      );
+    }
+
+    const note = (body as Record<string, unknown>).note;
+    if (note !== undefined && typeof note !== "string") {
+      return NextResponse.json(
+        { error: "Note must be a string" },
+        { status: 400 }
+      );
+    }
 
     if (!note || !note.trim()) {
-      return NextResponse.json({ error: "Note cannot be empty" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Note cannot be empty" },
+        { status: 400 }
+      );
     }
 
     if (note.length > 280) {
-      return NextResponse.json({ error: "Maximum 280 characters allowed" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Maximum 280 characters allowed" },
+        { status: 400 }
+      );
     }
 
     const today = new Date().toISOString().split("T")[0];
@@ -93,11 +124,17 @@ export async function POST(req: NextRequest) {
       .single();
 
     if (error) {
-      return NextResponse.json({ error: "Failed to save note" }, { status: 500 });
+      return NextResponse.json(
+        { error: "Failed to save note" },
+        { status: 500 }
+      );
     }
 
     return NextResponse.json(data);
   } catch {
-    return NextResponse.json({ error: "Something went wrong" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Something went wrong" },
+      { status: 500 }
+    );
   }
 }
