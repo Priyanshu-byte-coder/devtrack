@@ -142,6 +142,23 @@ describe("ai-mentor utility functions", () => {
       expect(fastPrs?.severity).toBe("positive");
     });
 
+    it("should trigger fast-prs when PRs merge in under 30 minutes (median rounds to 0)", () => {
+      const metrics = createBaseMetrics();
+      metrics.prs.avgMergeTimeDays = 0;
+
+      const insights = analyzePatterns(metrics);
+      expect(insights.some((i) => i.id === "fast-prs")).toBe(true);
+    });
+
+    it("should not trigger fast-prs when no PRs were merged", () => {
+      const metrics = createBaseMetrics();
+      metrics.prs.merged = 0;
+      metrics.prs.avgMergeTimeDays = 0;
+
+      const insights = analyzePatterns(metrics);
+      expect(insights.some((i) => i.id === "fast-prs")).toBe(false);
+    });
+
     it("should trigger streak-milestone when current streak >= 7", () => {
       const metrics = createBaseMetrics();
       metrics.streak.current = 10;
