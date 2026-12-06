@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { useLocale, useTranslations } from "next-intl";
 import { CopyFeedback } from "@/components/ui/copy-feedback";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
+import { safeHttpUrl } from "@/lib/safe-url";
 import { cn } from "@/lib/utils";
 import type {
   ResumeContent,
@@ -388,9 +389,9 @@ export default function ResumePreview({
 
                       {/* Badges for bullet technologies */}
                       <div className="flex flex-wrap gap-1">
-                        {bullet.technologies.map((tech) => (
+                        {bullet.technologies.map((tech, techIdx) => (
                           <span
-                            key={tech}
+                            key={`${tech}-${techIdx}`}
                             className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]"
                           >
                             {tech}
@@ -499,14 +500,29 @@ export default function ResumePreview({
                             />
                           </div>
                         ) : (
-                          <a
-                            href={proj.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-base font-bold text-[var(--foreground)] hover:text-[var(--accent)] transition-colors"
-                          >
-                            {proj.name}
-                          </a>
+                          (() => {
+                            const safeUrl = safeHttpUrl(proj.url);
+                            const safeHref =
+                              safeUrl &&
+                              (safeUrl.startsWith("https://") ||
+                                safeUrl.startsWith("http://"))
+                                ? safeUrl
+                                : undefined;
+                            return safeHref ? (
+                              <a
+                                href={safeHref}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-base font-bold text-[var(--foreground)] hover:text-[var(--accent)] transition-colors"
+                              >
+                                {proj.name}
+                              </a>
+                            ) : (
+                              <span className="text-base font-bold text-[var(--foreground)]">
+                                {proj.name}
+                              </span>
+                            );
+                          })()
                         )}
                         <p className="text-[10px] text-[var(--muted-foreground)]">
                           {proj.nameWithOwner}
@@ -556,9 +572,9 @@ export default function ResumePreview({
                       </div>
 
                       <div className="flex flex-wrap gap-1.5 pt-1">
-                        {proj.technologies.map((tech) => (
+                        {proj.technologies.map((tech, techIdx) => (
                           <span
-                            key={tech}
+                            key={`${tech}-${techIdx}`}
                             className="text-[10px] font-mono px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]"
                           >
                             {tech}
@@ -667,6 +683,15 @@ export default function ResumePreview({
                                   e.target.value.split(",").map((s) => s.trim())
                                 )
                               }
+                              onBlur={() =>
+                                updateSkillCategory(
+                                  idx,
+                                  "skills",
+                                  cat.skills
+                                    .map((s) => s.trim())
+                                    .filter(Boolean)
+                                )
+                              }
                               placeholder={t("preview.skills.itemsPlaceholder")}
                               className="flex h-8 w-full rounded-md border border-[var(--border)] bg-[var(--control)] px-3 text-xs text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent)]"
                             />
@@ -677,14 +702,17 @@ export default function ResumePreview({
                               {cat.category}
                             </h5>
                             <div className="flex flex-wrap gap-1.5">
-                              {cat.skills.map((skill) => (
-                                <span
-                                  key={skill}
-                                  className="text-[10px] font-medium text-[var(--foreground)] px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--border)]"
-                                >
-                                  {skill}
-                                </span>
-                              ))}
+                              {cat.skills
+                                .map((s) => s.trim())
+                                .filter(Boolean)
+                                .map((skill, skillIdx) => (
+                                  <span
+                                    key={`${skill}-${skillIdx}`}
+                                    className="text-[10px] font-medium text-[var(--foreground)] px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--border)]"
+                                  >
+                                    {skill}
+                                  </span>
+                                ))}
                             </div>
                           </>
                         )}
