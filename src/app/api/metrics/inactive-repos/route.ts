@@ -1,7 +1,12 @@
 import { githubRateLimitResponse } from "@/lib/github-rate-limit";
 import { getSessionWithToken } from "@/lib/get-session-token";
 import { NextRequest } from "next/server";
-import { getAccountToken, getAllAccounts, mergeMetrics } from "@/lib/github-accounts";
+import {
+  invalidAccountParamResponse,
+  matchesOrgPrefix,
+  parseAccountParam,
+} from "@/lib/account-param";
+import { getAllAccounts, mergeMetrics } from "@/lib/github-accounts";
 import { fetchUserRepos, GitHubAuthError, type GitHubRepo } from "@/lib/github";
 import { githubAuthErrorResponse } from "@/lib/github-fetch";
 import {
@@ -10,9 +15,13 @@ import {
   metricsCacheKey,
   withMetricsCache,
 } from "@/lib/metrics-cache";
+import { resolveGitHubAccountCredentials } from "@/lib/resolve-metrics-account";
 import { resolveAppUser } from "@/lib/resolve-user";
-import { supabaseAdmin } from "@/lib/supabase";
-import type { InactiveRepo, InactiveReposResponse, RepoVisibility } from "@/types/inactive-repos";
+import type {
+  InactiveRepo,
+  InactiveReposResponse,
+  RepoVisibility,
+} from "@/types/inactive-repos";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +33,11 @@ function parseThreshold(value: string | null): number {
 }
 
 function getVisibility(repo: GitHubRepo): RepoVisibility {
-  if (repo.visibility === "public" || repo.visibility === "private" || repo.visibility === "internal") {
+  if (
+    repo.visibility === "public" ||
+    repo.visibility === "private" ||
+    repo.visibility === "internal"
+  ) {
     return repo.visibility;
   }
 
@@ -35,7 +48,10 @@ function getLastActiveAt(repo: GitHubRepo): string | null {
   return repo.pushed_at ?? repo.updated_at ?? null;
 }
 
-function formatInactiveRepo(repo: GitHubRepo, thresholdDays: number): InactiveRepo | null {
+function formatInactiveRepo(
+  repo: GitHubRepo,
+  thresholdDays: number
+): InactiveRepo | null {
   const lastActiveAt = getLastActiveAt(repo);
 
   if (!lastActiveAt) {
@@ -48,7 +64,9 @@ function formatInactiveRepo(repo: GitHubRepo, thresholdDays: number): InactiveRe
     return null;
   }
 
-  const inactiveDays = Math.floor((Date.now() - activityDate.getTime()) / 86400000);
+  const inactiveDays = Math.floor(
+    (Date.now() - activityDate.getTime()) / 86400000
+  );
 
   if (inactiveDays < thresholdDays) {
     return null;
@@ -69,11 +87,16 @@ function sortInactiveRepos(repos: InactiveRepo[]): InactiveRepo[] {
       return b.inactiveDays - a.inactiveDays;
     }
 
-    return new Date(a.lastActiveAt).getTime() - new Date(b.lastActiveAt).getTime();
+    return (
+      new Date(a.lastActiveAt).getTime() - new Date(b.lastActiveAt).getTime()
+    );
   });
 }
 
-function mergeInactiveRepoLists(a: InactiveRepo[], b: InactiveRepo[]): InactiveRepo[] {
+function mergeInactiveRepoLists(
+  a: InactiveRepo[],
+  b: InactiveRepo[]
+): InactiveRepo[] {
   const map = new Map<string, InactiveRepo>();
 
   for (const repo of [...a, ...b]) {
@@ -87,7 +110,11 @@ function mergeInactiveRepoLists(a: InactiveRepo[], b: InactiveRepo[]): InactiveR
     const currentTime = new Date(repo.lastActiveAt).getTime();
     const existingTime = new Date(existing.lastActiveAt).getTime();
 
-    if (repo.inactiveDays > existing.inactiveDays || (repo.inactiveDays === existing.inactiveDays && currentTime < existingTime)) {
+    if (
+      repo.inactiveDays > existing.inactiveDays ||
+      (repo.inactiveDays === existing.inactiveDays &&
+        currentTime < existingTime)
+    ) {
       map.set(repo.name, repo);
     }
   }
@@ -99,11 +126,13 @@ async function fetchInactiveReposForAccount(
   token: string,
   githubLogin: string,
   thresholdDays: number,
-  cacheContext: { bypass: boolean; userId: string }
+  cacheContext: { bypass: boolean; userId: string },
+  orgName?: string | null
 ): Promise<InactiveReposResponse> {
   const key = metricsCacheKey(cacheContext.userId, "inactive-repos", {
     thresholdDays,
     githubLogin,
+    ...(orgName ? { orgName } : {}),
   });
 
   return withMetricsCache(
@@ -114,7 +143,10 @@ async function fetchInactiveReposForAccount(
     },
     async () => {
       const repos = await fetchUserRepos(token);
-      const inactiveRepos = repos
+      const visibleRepos = orgName
+        ? repos.filter((repo) => matchesOrgPrefix(repo.full_name, orgName))
+        : repos;
+      const inactiveRepos = visibleRepos
         .map((repo) => formatInactiveRepo(repo, thresholdDays))
         .filter((repo): repo is InactiveRepo => repo !== null);
 
@@ -129,7 +161,11 @@ async function fetchInactiveReposForAccount(
 export async function GET(req: NextRequest) {
   const sessionData = await getSessionWithToken();
 
-  if (!sessionData || !sessionData.session.githubLogin || !sessionData.session.githubId) {
+  if (
+    !sessionData ||
+    !sessionData.session.githubLogin ||
+    !sessionData.session.githubId
+  ) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -143,10 +179,13 @@ export async function GET(req: NextRequest) {
   }
 
   const thresholdDays = parseThreshold(req.nextUrl.searchParams.get("days"));
-  const accountId = req.nextUrl.searchParams.get("accountId");
+  const parsed = parseAccountParam(req.nextUrl.searchParams.get("accountId"));
+  if (!parsed) {
+    return invalidAccountParamResponse();
+  }
   const bypass = isMetricsCacheBypassed(req);
 
-  if (!accountId) {
+  if (!parsed.isCombined && !parsed.accountId) {
     try {
       const result = await fetchInactiveReposForAccount(
         accessToken,
@@ -157,18 +196,20 @@ export async function GET(req: NextRequest) {
 
       return Response.json(result);
     } catch (e) {
+      const githubLimit = githubRateLimitResponse(e);
+      if (githubLimit) return githubLimit;
       if (e instanceof GitHubAuthError) return githubAuthErrorResponse();
       return Response.json({ error: "GitHub API error" }, { status: 502 });
     }
   }
 
-  const userRow = await resolveAppUser(githubId, githubLogin);
+  if (parsed.isCombined) {
+    const userRow = await resolveAppUser(githubId, githubLogin);
 
-  if (!userRow) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
-  }
+    if (!userRow) {
+      return Response.json({ error: "Unauthorized" }, { status: 401 });
+    }
 
-  if (accountId === "combined") {
     const accounts = await getAllAccounts(
       {
         token: accessToken,
@@ -180,10 +221,15 @@ export async function GET(req: NextRequest) {
 
     const results = await Promise.allSettled(
       accounts.map((account) =>
-        fetchInactiveReposForAccount(account.token, account.githubLogin, thresholdDays, {
-          bypass,
-          userId: account.githubId,
-        })
+        fetchInactiveReposForAccount(
+          account.token,
+          account.githubLogin,
+          thresholdDays,
+          {
+            bypass,
+            userId: account.githubId,
+          }
+        )
       )
     );
 
@@ -199,45 +245,49 @@ export async function GET(req: NextRequest) {
     return Response.json(merged);
   }
 
-  if (accountId === githubId) {
+  const targetAccountId = parsed.accountId!;
+  if (targetAccountId === githubId) {
     try {
       const result = await fetchInactiveReposForAccount(
         accessToken,
         githubLogin,
         thresholdDays,
-        { bypass, userId: githubId }
+        { bypass, userId: githubId },
+        parsed.orgName
       );
 
       return Response.json(result);
     } catch (e) {
+      const githubLimit = githubRateLimitResponse(e);
+      if (githubLimit) return githubLimit;
       if (e instanceof GitHubAuthError) return githubAuthErrorResponse();
       return Response.json({ error: "GitHub API error" }, { status: 502 });
     }
   }
 
-  const accountToken = await getAccountToken(userRow.id, accountId);
+  const userRow = await resolveAppUser(githubId, githubLogin);
 
-  if (!accountToken) {
-    return Response.json({ error: "Account not found" }, { status: 404 });
+  if (!userRow) {
+    return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const { data: accountRow } = await supabaseAdmin
-    .from("user_github_accounts")
-    .select("github_login")
-    .eq("user_id", userRow.id)
-    .eq("github_id", accountId)
-    .single();
+  const resolved = await resolveGitHubAccountCredentials(
+    userRow.id,
+    targetAccountId,
+    { token: accessToken, githubLogin, githubId }
+  );
 
-  if (!accountRow?.github_login) {
+  if (!resolved) {
     return Response.json({ error: "Account not found" }, { status: 404 });
   }
 
   try {
     const result = await fetchInactiveReposForAccount(
-      accountToken,
-      accountRow.github_login,
+      resolved.token,
+      resolved.githubLogin,
       thresholdDays,
-      { bypass, userId: accountId }
+      { bypass, userId: resolved.githubId },
+      parsed.orgName
     );
 
     return Response.json(result);

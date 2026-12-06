@@ -365,6 +365,10 @@
       "edit": "Editar",
       "done": "Feito",
       "clearing": "Limpando…"
+    },
+    "throttleBanner": {
+      "message": "Alguns recursos estão temporariamente indisponíveis devido aos limites de uso. Os dados podem estar desatualizados ou ausentes — isso será recuperado automaticamente.",
+      "dismissAria": "Dispensar"
     }
   },
   "auth": {
@@ -437,13 +441,13 @@
       "reviewAndDownload": "Revisar e baixar"
     },
     "analysis": {
-      "fetchingRepos": "Buscando seus repositórios…",
+      "fetchingRepos": "Buscando seus repositórios públicos…",
       "readingPrs": "Lendo pull requests mesclados…",
       "detectingTech": "Detectando linguagens e frameworks…",
       "scoringDomains": "Pontuando áreas de engenharia…",
       "durationHint": "Geralmente de 20 a 60 segundos, dependendo de quantos repositórios você possui.",
-      "promptTitle": "Analise seus repositórios e pull requests mesclados",
-      "promptDescription": "O DevTrack analisa até 50 repositórios para identificar suas linguagens, frameworks e impacto. Nada é publicado no GitHub.",
+      "promptTitle": "Analise seus repositórios públicos e pull requests mesclados",
+      "promptDescription": "O DevTrack analisa até 50 dos seus repositórios públicos para identificar suas linguagens, frameworks e impacto. Repositórios privados ficam de fora, e nada é publicado no GitHub.",
       "analyzeButton": "Analisar atividade do GitHub"
     },
     "stats": {
@@ -833,6 +837,7 @@
       "badge": "Relatório de Personalidade de Código",
       "downloadPng": "Baixar como PNG",
       "downloadAria": "Baixar cartão de personalidade como PNG",
+      "downloadFailed": "Não foi possível baixar a imagem do cartão de personalidade",
       "generating": "Gerando…",
       "traits": {
         "workingStyle": "Estilo de trabalho",
@@ -880,6 +885,7 @@
     },
     "ready": {
       "regenerate": "Gerar relatório novamente",
+      "templateNotice": "Este relatório foi gerado a partir de um modelo, não por IA.",
       "successToast": "Seu relatório de personalidade de código está pronto!"
     },
     "errors": {
@@ -1101,6 +1107,7 @@
       "rateLimitExceeded": "Limite de taxa excedido. Tente novamente mais tarde.",
       "repoUrlRequired": "URL do repositório obrigatória",
       "invalidGithubUrl": "URL do GitHub inválida",
+      "repoNotPublic": "O tutor só funciona com repositórios públicos, e sua conta do GitHub não vê nenhum nesse endereço.",
       "somethingWentWrong": "Algo deu errado"
     }
   },
@@ -1207,6 +1214,8 @@
       "commitsCount": "{count} commits"
     },
     "weeklySummary": {
+      "partialData": "Dados parciais: {reason}",
+      "partialDataDefaultReason": "Não foi possível coletar parte da atividade.",
       "title": "Esta semana",
       "summarise": "Resumir",
       "generateAria": "Gerar resumo com IA",
@@ -1550,6 +1559,85 @@
       "title": "Análise de repos",
       "description": "Seus repositórios por atividade recente. Abra um para ver colaboradores, linha do tempo, saúde e linguagens.",
       "loading": "Carregando repositórios"
+    },
+    "carousel": {
+      "statRepositories": "Repositórios",
+      "statActiveThisWeek": "Ativos nesta semana",
+      "statCommits30d": "Commits, 30 dias",
+      "searchLabel": "Pesquisar repositórios",
+      "searchPlaceholder": "Pesquisar repositórios",
+      "languageLabel": "Linguagem",
+      "allLanguages": "Todas as linguagens",
+      "sortAria": "Ordenar por",
+      "sortActive": "Ativos",
+      "sortRecent": "Recentes",
+      "emptyTitle": "Nenhum repositório encontrado",
+      "emptyDescription": "Tente outra pesquisa ou linguagem.",
+      "paginationAria": "Páginas de repositórios",
+      "previousPage": "Página anterior",
+      "nextPage": "Próxima página",
+      "pageIndicator": "Página {page} / {total}",
+      "card": {
+        "noLanguage": "Sem linguagem",
+        "updated": "Atualizado {when}",
+        "commits30d": "Commits em 30 dias",
+        "activityAria": "Commits nos últimos 7 dias: {days}",
+        "dayTitle": "{day}: {count, plural, one {# commit} other {# commits}}",
+        "analytics": "Análises",
+        "openOnGithubAria": "Abrir {name} no GitHub"
+      }
+    },
+    "pinned": {
+      "title": "Repositórios em destaque 🚀",
+      "failedToLoad": "Não foi possível carregar os repositórios em destaque.",
+      "retry": "Tentar novamente",
+      "emptyTitle": "Mostre seus melhores projetos!",
+      "emptyDescription": "Fixe até 3 dos seus principais repositórios em Configurações para destacá-los aqui e no seu perfil público.",
+      "goToSettings": "Ir para Configurações",
+      "managePins": "Gerenciar fixados",
+      "byOwner": "por {owner}",
+      "noDescription": "Nenhuma descrição fornecida.",
+      "activity30d": "Atividade em 30 dias",
+      "commitCount": "{count, plural, one {# commit} other {# commits}}",
+      "sparklineTitle": "Minigráfico de atividade de commits (últimos 30 dias)"
+    },
+    "commitSearch": {
+      "placeholder": "Pesquisar commits…",
+      "searchAria": "Pesquisar commits por mensagem ou repositório",
+      "collapseAria": "Recolher a lista de commits",
+      "expandAria": "Expandir a lista de commits",
+      "commitCount": "{count, plural, one {# commit} other {# commits}}",
+      "showing": "Mostrando {shown} de {count, plural, one {# commit} other {# commits}}",
+      "showingMatching": "Mostrando {shown} de {count, plural, one {# commit} other {# commits}} correspondentes a “{query}”",
+      "noMatches": "Nenhum commit corresponde a “{query}”",
+      "loadMore": "Carregar mais ({count} restantes)"
+    },
+    "activityDrawer": {
+      "closeAria": "Fechar painel",
+      "totalCommits": "Total de commits ({days} dias)",
+      "mostActiveDay": "Dia mais ativo",
+      "peakHour": "Horário de pico",
+      "notAvailable": "N/D",
+      "heatmapTitle": "Mapa de calor de commits (últimos {days} dias)",
+      "cellTitle": "{date}: {count, plural, one {# commit} other {# commits}}",
+      "failedToLoad": "Não foi possível carregar a atividade do repositório."
+    },
+    "contributionDistribution": {
+      "title": "Distribuição de contribuições por repositório",
+      "description": "Participação de cada repositório nas contribuições, com base na atividade recente de commits.",
+      "chartTypeAria": "Tipo de gráfico",
+      "pie": "Pizza",
+      "bar": "Barras",
+      "loading": "Carregando a distribuição de repositórios…",
+      "failedToLoad": "Não foi possível carregar a distribuição de repositórios agora. Tente novamente em um momento.",
+      "empty": "Ainda não há dados de contribuição por repositório.",
+      "statRepositories": "Repositórios",
+      "statTotalCommits": "Total de commits",
+      "statTopRepo": "Principal repositório",
+      "tooltipCommits": "{count, plural, one {# commit} other {# commits}}",
+      "tooltipShare": "{percentage}% de contribuição",
+      "listAria": "Commits por repositório",
+      "unknownRepository": "Repositório desconhecido"
     }
   },
   "pullRequests": {
@@ -1839,6 +1927,97 @@
       "successMessage": "Obrigado. Sua mensagem foi recebida.",
       "errorFallback": "Não foi possível enviar sua mensagem agora.",
       "errorRetryFallback": "Não foi possível enviar sua mensagem agora. Tente novamente."
+    }
+  },
+  "claim": {
+    "pageTitle": "Reivindique seu perfil",
+    "eyebrow": "Reivindique seu perfil",
+    "headingWithLogin": "Publicar @{login}",
+    "headingDefault": "Publique seu perfil",
+    "someoneElseNotice": "Você está conectado como @{myLogin}, portanto não pode reivindicar @{wanted}. Em vez disso, você pode publicar seu próprio perfil.",
+    "explanation": "Isso torna seu perfil do DevTrack público e coloca você na classificação, com seu nível, XP e emblemas de README. Você pode torná-lo privado novamente a qualquer momento em Configurações.",
+    "accountNotFound": "Não encontramos sua conta. Tente entrar novamente.",
+    "notNow": "Agora não",
+    "publishButton": "Publicar e entrar na classificação",
+    "publishing": "Publicando…",
+    "publishSuccess": "Perfil publicado. Bem-vindo à classificação!",
+    "publishError": "Não foi possível publicar seu perfil. Tente novamente em instantes."
+  },
+  "milestonePlanner": {
+    "title": "Planejador de metas",
+    "add": "Adicionar meta",
+    "name": "Título",
+    "nameExample": "ex.: chegar a 500 commits",
+    "category": "Categoria",
+    "targetDate": "Data-alvo",
+    "targetValue": "Valor-alvo",
+    "currentValue": "Valor atual",
+    "cancel": "Cancelar",
+    "saving": "Salvando…",
+    "loading": "Carregando metas…",
+    "empty": "Ainda não há metas. Defina um objetivo e acompanhe seu progresso.",
+    "createError": "Não foi possível criar a meta.",
+    "networkError": "Erro de rede. Tente novamente.",
+    "limitError": "Você atingiu o limite de metas.",
+    "invalidDate": "A data-alvo é inválida.",
+    "copyTitle": "{title} (cópia)",
+    "progress": "{current}/{target} {unit} · Prazo: {date}",
+    "incrementLabel": "Adicionar {count} a {title}",
+    "hideDetails": "Ocultar detalhes de {title}",
+    "showDetails": "Mostrar detalhes de {title}",
+    "duplicateLabel": "Duplicar {title}",
+    "duplicate": "Duplicar meta",
+    "deleteLabel": "Excluir {title}",
+    "complete": "{percent} concluído",
+    "forecast": "Previsão: {date}",
+    "created": "Criado em {date}",
+    "achieved": "Meta alcançada",
+    "categories": {
+      "commits": "Commits",
+      "streak": "Dias consecutivos",
+      "projects": "Projetos",
+      "custom": "Personalizado"
+    },
+    "status": {
+      "completed": "Concluído",
+      "on-track": "No ritmo",
+      "at-risk": "Em risco",
+      "behind": "Atrasado"
+    }
+  },
+  "aiMentorWidget": {
+    "title": "Mentor de IA",
+    "loading": "Carregando informações do mentor de IA",
+    "unavailable": "As informações da IA não estão disponíveis agora. Tente novamente mais tarde.",
+    "empty": "Ainda não há métricas disponíveis.",
+    "trend": "Tendência de atividade: <change></change> em relação ao período anterior",
+    "trendFromZero": "Tendência de atividade: <change>nova</change> (nenhum commit no período anterior)",
+    "expand": "Expandir mentor de IA",
+    "collapse": "Recolher mentor de IA",
+    "weeklySummary": "Resumo semanal · IA",
+    "noInsights": "Continue programando. As sugestões aparecem quando houver mais dados de atividade."
+  },
+  "achievementProgress": {
+    "title": "Progresso das conquistas",
+    "description": "Progresso estimado das conquistas do GitHub ainda bloqueadas",
+    "loading": "Carregando o progresso das conquistas",
+    "loadError": "Não foi possível carregar o progresso das conquistas agora.",
+    "allUnlocked": "Todas as conquistas acompanhadas foram desbloqueadas!",
+    "unavailable": "Progresso indisponível",
+    "tiers": {
+      "Bronze": "Bronze",
+      "Silver": "Prata",
+      "Gold": "Ouro"
+    },
+    "metrics": {
+      "pullShark": {
+        "towardsTier": "{current} / {threshold} PRs mesclados",
+        "allTiers": "{current, number} PRs mesclados (todos os níveis atingidos)"
+      },
+      "galaxyBrain": {
+        "towardsTier": "{current} / {threshold} respostas aceitas",
+        "allTiers": "{current, number} respostas aceitas (todos os níveis atingidos)"
+      }
     }
   }
 }

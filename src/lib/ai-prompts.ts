@@ -1,27 +1,50 @@
+import type { AppLocale } from "@/i18n/config";
+import { aiLanguageInstruction } from "@/lib/ai-language";
+
 export interface WeeklyProductivityPromptParams {
   activeDays: number;
   currentStreak: number;
+  /** Commits in the last 90 days. */
   totalCommits: number;
+  /** Pull requests merged in the last 30 days. */
   prsMerged: number;
+  /** Pull requests open now. */
   prsOpen: number;
-  avgMergeTimeDays: number;
+  /** Median days to merge over the last 30 days; null when none were merged. */
+  medianMergeTimeDays: number | null;
   topRepoName: string;
   trendLabel: string;
+  /** UI locale; the summary is written in this language. Defaults to English. */
+  locale?: AppLocale;
 }
 
-export function weeklyProductivityPrompt(params: WeeklyProductivityPromptParams): string {
-  return `You are a senior engineering mentor reviewing a developer's GitHub activity from the past week.
+export function weeklyProductivityPrompt(
+  params: WeeklyProductivityPromptParams
+): string {
+  // Without merged PRs there is no merge time; sending 0 reads as instant merges
+  const mergeTime =
+    params.medianMergeTimeDays === null
+      ? "no PRs merged"
+      : `${params.medianMergeTimeDays.toFixed(1)} days`;
+
+  const languageInstruction = params.locale
+    ? aiLanguageInstruction(params.locale)
+    : "";
+
+  return `You are a senior engineering mentor reviewing a developer's recent GitHub activity.
 
 Here is their data:
 - Active coding days: ${params.activeDays}
 - Current streak: ${params.currentStreak} days
 - Total commits (90d): ${params.totalCommits}
-- PRs merged: ${params.prsMerged}, open: ${params.prsOpen}
-- Avg PR merge time: ${params.avgMergeTimeDays.toFixed(1)} days
+- PRs merged (30d): ${params.prsMerged}, open now: ${params.prsOpen}
+- Median PR merge time (30d): ${mergeTime}
 - Top repository: ${params.topRepoName}
 - Activity trend: ${params.trendLabel} vs prior period
 
-Write a warm, concise 3-sentence weekly summary. Start with a highlight, add one observation, end with one actionable tip. Address the developer as "you". No bullet points.`;
+Write a warm, concise 3-sentence summary. Start with a highlight, add one observation, end with one actionable tip. Use only the figures above, for the periods they state. Address the developer as "you". No bullet points.${
+    languageInstruction ? ` ${languageInstruction}` : ""
+  }`;
 }
 
 export interface PersonalityReportPromptParams {
@@ -35,7 +58,8 @@ export interface PersonalityReportPromptParams {
   activeDays: number;
   longestStreak: number;
   prsMerged: number;
-  avgMergeTimeDays: number;
+  /** Median days to merge over the last 30 days; null when none were merged. */
+  medianMergeTimeDays: number | null;
   topRepoName: string;
   repoCount: number;
 }
@@ -45,7 +69,14 @@ export interface PersonalityReportPromptParams {
  * to return strict JSON so the API route can parse it directly into the
  * PersonalityReport shape without additional text wrangling.
  */
-export function personalityReportPrompt(params: PersonalityReportPromptParams): string {
+export function personalityReportPrompt(
+  params: PersonalityReportPromptParams
+): string {
+  const mergeTime =
+    params.medianMergeTimeDays === null
+      ? "no PRs merged in the last 30 days"
+      : `median merge time (30d): ${params.medianMergeTimeDays.toFixed(1)} days`;
+
   return `You are a witty developer-culture analyst generating a fun, shareable "Code Personality Report" for a software engineer based on their real GitHub activity.
 
 Their computed traits:
@@ -54,7 +85,7 @@ Their computed traits:
 - Collaboration style: ${params.collaborationStyle}
 - Perfectionism score: ${params.perfectionismScore}/100 (based on PR review thoroughness and commit frequency)
 - Total commits (90d): ${params.totalCommits}, active days: ${params.activeDays}, longest streak: ${params.longestStreak}
-- PRs merged: ${params.prsMerged}, avg merge time: ${params.avgMergeTimeDays.toFixed(1)} days
+- PRs merged (30d): ${params.prsMerged}, ${mergeTime}
 - Top repository: ${params.topRepoName} (active across ${params.repoCount} repos)
 
 Respond with ONLY valid JSON, no markdown fences, no commentary, matching exactly this shape:

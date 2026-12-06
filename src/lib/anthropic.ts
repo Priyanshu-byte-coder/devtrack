@@ -20,14 +20,23 @@
 
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
+import type { AppLocale } from "@/i18n/config";
+import { aiLanguageInstruction, aiMaxTokensFor } from "@/lib/ai-language";
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
 const MODEL = "claude-haiku-4-5-20251001";
-const MAX_TOKENS = 150; // sufficient for 2-3 sentences
+const MAX_TOKENS = 150; // sufficient for 2-3 English sentences; scaled per language
 const TEMPERATURE = 0.3; // low variance → more deterministic output
 const TIMEOUT_MS = 30_000;
+// Upper bound for the whole call, retries and back-off included, so a slow
+// upstream cannot hold the request open for 3 × TIMEOUT_MS.
+const TOTAL_BUDGET_MS = 45_000;
 const MAX_RETRIES = 2; // 3 attempts total
+
+// Same set the Anthropic SDK retries by default: request timeout, lock
+// conflict, rate limit, and every 5xx (529 = overloaded).
+const RETRYABLE_STATUSES = new Set([408, 409, 429]);
 
 const SYSTEM_PROMPT =
   "You are DevTrack's weekly coding insight engine. " +
@@ -94,22 +103,26 @@ function buildUserMessage(metrics: WeeklyMetrics): string {
 
 // ── Retry helper ─────────────────────────────────────────────────────────────
 
-function isRetryable(err: unknown): boolean {
-  if (err instanceof Error) {
-    // Duck-type the Anthropic APIError shape: any error with a numeric `status`
-    // property is a structured API response.  Check retryable status codes
-    // without depending on class identity (which is unreliable when the SDK is
-    // mocked in tests with vi.resetModules()).
-    //   529 = Anthropic overloaded
-    //   503 = service unavailable
-    const status = (err as unknown as { status?: unknown }).status;
-    if (typeof status === "number") {
-      return status === 529 || status === 503;
-    }
-    // Network-level abort (ECONNRESET, timeout signal, etc.)
-    return err.name === "AbortError";
+export function isRetryable(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+
+  // Duck-type the Anthropic APIError shape rather than relying on class
+  // identity, which is unreliable when the SDK is mocked in tests with
+  // vi.resetModules().
+  const status = (err as unknown as { status?: unknown }).status;
+  if (typeof status === "number") {
+    return RETRYABLE_STATUSES.has(status) || status >= 500;
   }
-  return false;
+
+  // The SDK reports network failures, request timeouts and aborts as
+  // APIConnectionError / APIConnectionTimeoutError / APIUserAbortError.
+  // These are APIError subclasses whose `status` is set but undefined (no
+  // HTTP response was received) and whose `name` is the generic "Error", so
+  // a name check alone never matches them. Detect them by that shape.
+  if ("status" in err) return true;
+
+  // Raw fetch / DOM aborts that did not go through the SDK.
+  return err.name === "AbortError" || err.name === "TimeoutError";
 }
 
 async function sleep(ms: number): Promise<void> {
@@ -119,7 +132,8 @@ async function sleep(ms: number): Promise<void> {
 // ── Main export ──────────────────────────────────────────────────────────────
 
 /**
- * Generates a 2–3 sentence weekly coding summary from the supplied metrics.
+ * Generates a 2–3 sentence weekly coding summary from the supplied metrics,
+ * written in `options.locale` when given (English otherwise).
  *
  * Returns the summary string on success, or `null` when:
  *  - ANTHROPIC_API_KEY is not configured
@@ -129,41 +143,68 @@ async function sleep(ms: number): Promise<void> {
  * Callers should display a rule-based fallback message when null is returned.
  */
 export async function generateWeeklySummary(
-  metrics: WeeklyMetrics
+  metrics: WeeklyMetrics,
+  options: { locale?: AppLocale } = {}
 ): Promise<string | null> {
   const client = getClient();
   if (!client) {
-    console.warn("[anthropic] ANTHROPIC_API_KEY is not set — skipping AI generation");
+    console.warn(
+      "[anthropic] ANTHROPIC_API_KEY is not set — skipping AI generation"
+    );
     return null;
   }
 
   const userMessage = buildUserMessage(metrics);
+  const languageInstruction = options.locale
+    ? aiLanguageInstruction(options.locale)
+    : "";
+  const systemPrompt = languageInstruction
+    ? `${SYSTEM_PROMPT} ${languageInstruction}`
+    : SYSTEM_PROMPT;
+  const maxTokens = options.locale
+    ? aiMaxTokensFor(options.locale, MAX_TOKENS)
+    : MAX_TOKENS;
   let lastError: unknown = null;
+  let attempts = 0;
+  const deadline = Date.now() + TOTAL_BUDGET_MS;
 
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
     if (attempt > 0) {
       // Exponential back-off: 1 s, 2 s
-      await sleep(1000 * attempt);
+      const backoff = 1000 * attempt;
+      if (Date.now() + backoff >= deadline) break;
+      await sleep(backoff);
     }
 
+    attempts++;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+    const attemptTimeout = Math.min(TIMEOUT_MS, deadline - Date.now());
+    const timer = setTimeout(() => controller.abort(), attemptTimeout);
 
     try {
       const response = await client.messages.create(
         {
           model: MODEL,
-          max_tokens: MAX_TOKENS,
+          max_tokens: maxTokens,
           temperature: TEMPERATURE,
-          system: SYSTEM_PROMPT,
+          system: systemPrompt,
           messages: [{ role: "user", content: userMessage }],
         },
         { signal: controller.signal }
       );
 
+      // A reply that hit MAX_TOKENS stops mid-sentence; use the fallback instead.
+      if (response.stop_reason === "max_tokens") {
+        console.warn("[anthropic] Summary truncated at the token limit");
+        return null;
+      }
+
       const block = response.content[0];
       if (block?.type !== "text" || !block.text.trim()) {
-        console.warn("[anthropic] Unexpected response shape:", response.content);
+        console.warn(
+          "[anthropic] Unexpected response shape:",
+          response.content
+        );
         return null;
       }
 
@@ -189,7 +230,7 @@ export async function generateWeeklySummary(
   }
 
   console.error(
-    `[anthropic] All ${MAX_RETRIES + 1} attempts failed:`,
+    `[anthropic] All ${attempts} attempts failed:`,
     lastError
   );
   return null;

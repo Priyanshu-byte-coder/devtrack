@@ -1,6 +1,7 @@
 import React from "react";
 import "@testing-library/jest-dom/vitest";
 import {
+  act,
   render,
   screen,
   fireEvent,
@@ -205,6 +206,23 @@ describe("ProjectTutorClient", () => {
     );
   });
 
+  it("explains a repository that isn't public in the user's language", async () => {
+    fetchMock.mockImplementation(() =>
+      mockResponse({ error: "Repository not found or not public" }, 404)
+    );
+
+    renderWithIntl(<ProjectTutorClient />);
+
+    fireEvent.change(screen.getByLabelText("GitHub repository URL"), {
+      target: { value: "https://github.com/acme/secret" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Analyze" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The tutor works with public repositories only, and there isn't one your GitHub account can see at that address."
+    );
+  });
+
   it("displays fallback error message when error response lacks specific text", async () => {
     fetchMock.mockImplementation(() =>
       Promise.resolve(new Response("Internal Server Error", { status: 500 }))
@@ -393,6 +411,123 @@ describe("ProjectTutorClient", () => {
       screen.getByText("No overview was generated for this repository.")
     ).toBeInTheDocument();
   });
+
+  it.each([
+    {
+      failedAction: "questions",
+      availableTab: "Overview",
+      availableContent: SAMPLE_ANALYSIS,
+    },
+    {
+      failedAction: "analyze",
+      availableTab: "Interview questions",
+      availableContent: SAMPLE_QUESTIONS.easy[0],
+    },
+  ])(
+    "opens $availableTab when the $failedAction request fails",
+    async ({ failedAction, availableTab, availableContent }) => {
+      const repoUrl = "https://github.com/facebook/react";
+      fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
+        const body = JSON.parse(init?.body as string);
+        if (body.action === failedAction) {
+          return mockResponse(
+            { error: "Rate limit exceeded. Try again later." },
+            429
+          );
+        }
+        if (body.action === "analyze")
+          return mockResponse({ analysis: SAMPLE_ANALYSIS });
+        if (body.action === "questions")
+          return mockResponse({ questions: SAMPLE_QUESTIONS });
+        return mockResponse({ answer: "This answer is about React." });
+      });
+
+      renderWithIntl();
+      fireEvent.change(screen.getByLabelText("GitHub repository URL"), {
+        target: { value: repoUrl },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Analyze" }));
+
+      expect(await screen.findByText(availableContent)).toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: availableTab })).toHaveAttribute(
+        "aria-selected",
+        "true"
+      );
+      expect(screen.getByRole("alert")).toHaveTextContent(/rate limit/i);
+
+      fireEvent.click(screen.getByRole("tab", { name: "Ask the tutor" }));
+      fireEvent.change(screen.getByPlaceholderText("Ask about this project…"), {
+        target: { value: "How is it structured?" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+      expect(
+        await screen.findByText("This answer is about React.")
+      ).toBeInTheDocument();
+      const chatRequest = fetchMock.mock.lastCall?.[1] as RequestInit;
+      expect(JSON.parse(chatRequest.body as string)).toMatchObject({
+        action: "chat",
+        repoUrl,
+      });
+    }
+  );
+
+  it.each([200, 503])(
+    "keeps the new repository's chat isolated when the previous chat returns %i",
+    async (status) => {
+      const first = "https://github.com/example/first";
+      const second = "https://github.com/example/second";
+      const oldReply = Promise.withResolvers<Response>();
+      const newReply = Promise.withResolvers<Response>();
+      fetchMock.mockImplementation((_url: string, init: RequestInit) => {
+        const { action, repoUrl } = JSON.parse(init.body as string);
+        if (action === "chat") {
+          return repoUrl === first ? oldReply.promise : newReply.promise;
+        }
+        return mockResponse(
+          action === "analyze"
+            ? { analysis: repoUrl }
+            : { questions: SAMPLE_QUESTIONS }
+        );
+      });
+      renderWithIntl();
+
+      async function askIn(repoUrl: string, question: string) {
+        fireEvent.change(screen.getByLabelText("GitHub repository URL"), {
+          target: { value: repoUrl },
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Analyze" }));
+        await screen.findByText(repoUrl);
+        fireEvent.click(screen.getByRole("tab", { name: "Ask the tutor" }));
+        fireEvent.change(screen.getByLabelText("Your question"), {
+          target: { value: question },
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      }
+
+      await askIn(first, "How does the first project work?");
+      await askIn(second, "How does the second project work?");
+      // Complete the old request while the new repository is waiting for its answer.
+      await act(async () => {
+        oldReply.resolve(
+          await mockResponse(
+            status === 200
+              ? { answer: "First project answer" }
+              : { error: "First project error" },
+            status
+          )
+        );
+      });
+      expect(
+        screen.queryByText(/First project (answer|error)/)
+      ).not.toBeInTheDocument();
+      expect(screen.getByText("Thinking…")).toBeInTheDocument();
+      newReply.resolve(await mockResponse({ answer: "Second project answer" }));
+      expect(
+        await screen.findByText("Second project answer")
+      ).toBeInTheDocument();
+    }
+  );
 
   it("supports interactive chat with the project tutor", async () => {
     fetchMock.mockImplementation((_url: string, init?: RequestInit) => {

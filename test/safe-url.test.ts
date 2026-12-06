@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { safeExternalHref } from "../src/lib/safe-url";
+import { safeExternalHref, safeHttpUrl } from "../src/lib/safe-url";
 
 describe("safeExternalHref", () => {
   it("allows http and https URLs", () => {
@@ -10,7 +10,9 @@ describe("safeExternalHref", () => {
   });
 
   it("allows mailto links", () => {
-    expect(safeExternalHref("mailto:hello@example.com")).toBe("mailto:hello@example.com");
+    expect(safeExternalHref("mailto:hello@example.com")).toBe(
+      "mailto:hello@example.com"
+    );
   });
 
   it("rejects javascript: URIs", () => {
@@ -23,13 +25,17 @@ describe("safeExternalHref", () => {
   });
 
   it("rejects data: and vbscript: URIs", () => {
-    expect(safeExternalHref("data:text/html,<script>alert(1)</script>")).toBeUndefined();
+    expect(
+      safeExternalHref("data:text/html,<script>alert(1)</script>")
+    ).toBeUndefined();
     expect(safeExternalHref("vbscript:msgbox(1)")).toBeUndefined();
   });
 
   it("allows relative and protocol-relative URLs", () => {
     expect(safeExternalHref("/dashboard")).toBe("/dashboard");
-    expect(safeExternalHref("//cdn.example.com/a.png")).toBe("//cdn.example.com/a.png");
+    expect(safeExternalHref("//cdn.example.com/a.png")).toBe(
+      "//cdn.example.com/a.png"
+    );
   });
 
   it("returns undefined for empty, blank and nullish input", () => {
@@ -41,5 +47,32 @@ describe("safeExternalHref", () => {
 
   it("returns undefined for strings that are not URLs at all", () => {
     expect(safeExternalHref("not a url")).toBeUndefined();
+  });
+});
+
+describe("safeHttpUrl", () => {
+  it("allows http/https URLs and rejects relative, mailto, or dangerous schemes", () => {
+    expect(safeHttpUrl("https://github.com/ada/app")).toBe(
+      "https://github.com/ada/app"
+    );
+    expect(safeHttpUrl("http://example.com")).toBe("http://example.com/");
+    expect(safeHttpUrl("https://example.com/?q=<script>")).toBe(
+      "https://example.com/?q=%3Cscript%3E"
+    );
+    expect(safeHttpUrl("/dashboard")).toBeUndefined();
+    expect(safeHttpUrl("mailto:ada@example.com")).toBeUndefined();
+    expect(safeHttpUrl("javascript:alert(1)")).toBeUndefined();
+    expect(safeHttpUrl("data:text/html,<script>1</script>")).toBeUndefined();
+    expect(safeHttpUrl("https://example.com/a b")).toBeUndefined();
+  });
+
+  it("upgrades bare domains only when allowBareDomain is enabled", () => {
+    expect(safeHttpUrl("ada.dev")).toBeUndefined();
+    expect(safeHttpUrl("ada.dev", { allowBareDomain: true })).toBe(
+      "https://ada.dev/"
+    );
+    expect(
+      safeHttpUrl("javascript:alert(1)", { allowBareDomain: true })
+    ).toBeUndefined();
   });
 });

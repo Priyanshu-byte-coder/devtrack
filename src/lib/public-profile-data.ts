@@ -12,6 +12,7 @@ import { getUserByUsername, supabaseAdmin } from "@/lib/supabase";
 import { resolveServerGitHubToken } from "@/lib/github-app";
 import {
   PROFILE_STATS_QUERY,
+  PROFILE_LANGUAGE_PAGE_QUERY,
   buildProfileStats,
   type ProfileStatsNode,
 } from "@/lib/profile-stats";
@@ -329,6 +330,7 @@ export async function fetchPublicPullRequests(
 }
 
 const PROFILE_WINDOW_DAYS = 30;
+const MAX_PUBLIC_LANGUAGE_EXTRA_PAGES = 5;
 
 /** Streak freeze days a member has used; they keep a streak alive. */
 async function fetchStreakFreezes(userId: string): Promise<Set<string>> {
@@ -344,7 +346,7 @@ async function fetchStreakFreezes(userId: string): Promise<Set<string>> {
  * Gists, PRs, 30-day commits by day and repository, languages and the
  * year's active days, in one GraphQL request (see lib/profile-stats.ts).
  */
-async function fetchProfileStatsGraphql(login: string, token: string) {
+export async function fetchProfileStatsGraphql(login: string, token: string) {
   const since = new Date(Date.now() - PROFILE_WINDOW_DAYS * 86_400_000);
   since.setUTCHours(0, 0, 0, 0);
   const res = await githubRequest("https://api.github.com/graphql", {
@@ -361,14 +363,76 @@ async function fetchProfileStatsGraphql(login: string, token: string) {
   if (!res.ok) throw new Error(`Public profile stats failed: ${res.status}`);
   const json = (await res.json()) as {
     data?: { user: ProfileStatsNode | null };
-    errors?: Array<{ message?: string }>;
+    errors?: Array<{ type?: string; message?: string }>;
   };
   if (!json.data?.user) {
+    // A member who deleted or renamed their GitHub account comes back as
+    // `user: null` with only NOT_FOUND errors: no profile, not an outage.
+    if (
+      json.errors?.length &&
+      json.errors.every((e) => e.type === "NOT_FOUND")
+    ) {
+      return null;
+    }
     throw new Error(
       `Public profile stats unavailable: ${json.errors?.[0]?.message ?? "no user"}`
     );
   }
-  return buildProfileStats(json.data.user, PROFILE_WINDOW_DAYS);
+  const user = json.data.user;
+  const languageNodes = [...user.repositories.nodes];
+  let pageInfo = user.repositories.pageInfo;
+  let extraPagesFetched = 0;
+
+  while (
+    pageInfo?.hasNextPage &&
+    extraPagesFetched < MAX_PUBLIC_LANGUAGE_EXTRA_PAGES
+  ) {
+    if (!pageInfo.endCursor) {
+      break;
+    }
+    extraPagesFetched++;
+
+    try {
+      const pageResponse = await githubRequest(
+        "https://api.github.com/graphql",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            query: PROFILE_LANGUAGE_PAGE_QUERY,
+            variables: { login, after: pageInfo.endCursor },
+          }),
+        }
+      );
+      if (!pageResponse.ok) break;
+
+      const pageJson = (await pageResponse.json()) as {
+        data?: {
+          user: {
+            repositories: ProfileStatsNode["repositories"];
+          } | null;
+        };
+        errors?: Array<{ message?: string }>;
+      };
+      const repositories = pageJson.data?.user?.repositories;
+      if (!repositories) break;
+
+      languageNodes.push(...repositories.nodes);
+      pageInfo = repositories.pageInfo;
+    } catch {
+      // A later-page failure should not discard the profile stats or
+      // languages already collected from successful pages.
+      break;
+    }
+  }
+
+  return buildProfileStats(
+    { ...user, repositories: { ...user.repositories, nodes: languageNodes } },
+    PROFILE_WINDOW_DAYS
+  );
 }
 
 async function fetchPublicWeeklyGoalProgress(
@@ -454,18 +518,21 @@ export async function fetchPublicProfile(
         fetchStreakFreezes(user.id),
         // GraphQL's gists field refuses GitHub App tokens; REST doesn't.
         fetchPublicGists(user.github_login, githubToken).catch(() => 0),
-      ]).then(([stats, freezes, publicGists]) => ({
-        publicGists,
-        hasSponsorsListing: stats.hasSponsorsListing,
-        repos: stats.repos,
-        contributions: stats.contributions,
-        streak: {
-          ...calculateStreakFromDates(stats.activeDates, freezes, timeZone),
-          complete: true,
-        } as StreakData,
-        topLanguages: stats.topLanguages,
-        pullRequests: stats.pullRequests,
-      }))
+      ]).then(
+        ([stats, freezes, publicGists]) =>
+          stats && {
+            publicGists,
+            hasSponsorsListing: stats.hasSponsorsListing,
+            repos: stats.repos,
+            contributions: stats.contributions,
+            streak: {
+              ...calculateStreakFromDates(stats.activeDates, freezes, timeZone),
+              complete: true,
+            } as StreakData,
+            topLanguages: stats.topLanguages,
+            pullRequests: stats.pullRequests,
+          }
+      )
     : Promise.all([
         fetchPublicGists(user.github_login).catch(() => 0),
         fetchPublicTopRepos(user.github_login, undefined, PROFILE_WINDOW_DAYS),
@@ -496,27 +563,35 @@ export async function fetchPublicProfile(
         })
       );
 
-  const [
-    { publicGists, hasSponsorsListing, repos, contributions, streak, topLanguages, pullRequests },
-    achievementsCache,
-    spotlight,
-    weeklyGoalProgress,
-  ] = await Promise.all([
-    statsPromise,
-    options.includeAchievements
-      ? syncGitHubAchievementsForUser({
-          userId: user.id,
-          githubLogin: user.github_login,
-          token: githubToken,
-        })
-      : Promise.resolve({ achievements: [], syncedAt: null, error: null }),
-    fetchPinnedRepoDetails(
-      user.github_login,
-      user.pinned_repos || [],
-      githubToken || ""
-    ),
-    fetchPublicWeeklyGoalProgress(user.id, user.show_weekly_goals ?? false),
-  ]);
+  const [stats, achievementsCache, spotlight, weeklyGoalProgress] =
+    await Promise.all([
+      statsPromise,
+      options.includeAchievements
+        ? syncGitHubAchievementsForUser({
+            userId: user.id,
+            githubLogin: user.github_login,
+            token: githubToken,
+          })
+        : Promise.resolve({ achievements: [], syncedAt: null, error: null }),
+      fetchPinnedRepoDetails(
+        user.github_login,
+        user.pinned_repos || [],
+        githubToken || "",
+        "public"
+      ),
+      fetchPublicWeeklyGoalProgress(user.id, user.show_weekly_goals ?? false),
+    ]);
+  // The GitHub account behind this member is gone.
+  if (!stats) return null;
+  const {
+    publicGists,
+    hasSponsorsListing,
+    repos,
+    contributions,
+    streak,
+    topLanguages,
+    pullRequests,
+  } = stats;
 
   // Fetch streak milestones for contribution highlights on public profile
   const { data: streakMilestones } = await supabaseAdmin

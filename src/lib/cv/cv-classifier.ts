@@ -33,6 +33,7 @@ export const DOMAIN_TECH_MAP: Record<EngineeringDomain, string[]> = {
     "React",
     "Vue",
     "Angular",
+    "JavaScript",
     "TypeScript",
     "CSS",
     "Tailwind",
@@ -243,6 +244,16 @@ const FRAMEWORK_NAMES = new Set([
   "Xamarin",
   "Helm",
   "Pulumi",
+  // Libraries share this bucket: they are not languages.
+  "Pandas",
+  "NumPy",
+  "Matplotlib",
+  "Hugging Face",
+  "OpenCV",
+  "ONNX",
+  "Node.js",
+  "OAuth",
+  "JWT",
 ]);
 
 const TOOL_NAMES = new Set([
@@ -271,9 +282,74 @@ const TOOL_NAMES = new Set([
 /*  Helpers                                                            */
 /* ------------------------------------------------------------------ */
 
-/** Case-insensitive check whether `text` contains `keyword`. */
+const keywordRegexCache = new Map<string, RegExp>();
+
+/**
+ * Compile and cache a token-boundary regex for a technology or domain keyword.
+ * Prevents short tokens ("C", "R", "Go", "Java", "ui", "app") from matching
+ * as substrings inside unrelated words (e.g. "refactor", "JavaScript", "MongoDB")
+ * or inside compound language names ("C++", "C#", "Objective-C").
+ */
+function getKeywordRegex(keyword: string): RegExp {
+  const key = keyword.toLowerCase();
+  let cached = keywordRegexCache.get(key);
+  if (!cached) {
+    const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const boundaryChars = key.length === 1 ? "a-z0-9_+#-" : "a-z0-9_+#";
+    cached = new RegExp(
+      `(?<![${boundaryChars}])${escaped}(?![${boundaryChars}])`,
+      "i"
+    );
+    keywordRegexCache.set(key, cached);
+  }
+  return cached;
+}
+
+/** Case-insensitive, token-boundary check whether `text` contains `keyword`. */
 function containsKeyword(text: string, keyword: string): boolean {
-  return text.toLowerCase().includes(keyword.toLowerCase());
+  if (!keyword) return false;
+  return getKeywordRegex(keyword).test(text);
+}
+
+/** Names too short or too common to find reliably in free text ("C" is in
+ *  almost every sentence, "Go" is an English verb). These count only when
+ *  GitHub's linguist reports them. */
+const TEXT_AMBIGUOUS_TECH = new Set([
+  "c",
+  "r",
+  "go",
+  "swift",
+  "dart",
+  "assembly",
+]);
+
+/**
+ * Whether free text mentions `tech` as a whole word, case-insensitively.
+ * "Rust" does not match "trust", "SQL" does not match "MySQL", and "Java"
+ * does not match "JavaScript".
+ */
+export function mentionsTech(text: string, tech: string): boolean {
+  if (TEXT_AMBIGUOUS_TECH.has(tech.toLowerCase())) return false;
+  return containsKeyword(text, tech);
+}
+
+/** Below this share of a repo's bytes a language is noise (a build script,
+ *  one vendored file) and is not counted as a skill. */
+export const MIN_LANGUAGE_SHARE = 0.05;
+
+/** Confidence for a language from its share of a repo's code. Data without
+ *  shares (fetched before byte counts existed) keeps the old "high". */
+function languageConfidence(share: number | undefined): TechItem["confidence"] {
+  if (share === undefined) return "high";
+  if (share >= 0.3) return "high";
+  if (share >= 0.1) return "medium";
+  return "low";
+}
+
+/** Repositories whose code is the user's own. A fork's languages, commits
+ *  and history are mostly upstream's work. */
+function ownRepos(repos: RepositoryData[]): RepositoryData[] {
+  return repos.filter((r) => !r.isForked);
 }
 
 /** Deduplicate tech items by name, summing occurrences and keeping the
@@ -305,6 +381,35 @@ function categorizeTech(name: string): "languages" | "frameworks" | "tools" {
   if (TOOL_NAMES.has(name)) return "tools";
   return "languages";
 }
+
+/**
+ * Normalise a technology name or GitHub topic for comparison.
+ *
+ * GitHub topics are lowercase and punctuation-free (`nextjs`, `nodejs`,
+ * `github-actions`), while linguist and this module use canonical names
+ * (`Next.js`, `Node.js`, `GitHub Actions`). Stripping separators makes both
+ * sides comparable without matching partial words ("nextjs-tutorial" stays
+ * "nextjstutorial", not "nextjs").
+ */
+function normalizeTechName(value: string): string {
+  return value.toLowerCase().replace(/[.\-_\s]/g, "");
+}
+
+/**
+ * Topic spellings that do not normalise to the canonical technology name.
+ * Keys are already normalised with `normalizeTechName`. A Map is used so a
+ * repository topic named `constructor` cannot hit `Object.prototype`.
+ */
+const TOPIC_TECH_ALIASES = new Map<string, string>([
+  ["reactjs", "React"],
+  ["vuejs", "Vue"],
+  ["angularjs", "Angular"],
+  ["tailwindcss", "Tailwind"],
+  ["node", "Node.js"],
+  ["cpp", "C++"],
+  ["cplusplus", "C++"],
+  ["csharp", "C#"],
+]);
 
 /** Concatenate all searchable text for a repository (description, PR
  *  titles, PR bodies, commit messages, topics). */
@@ -346,12 +451,24 @@ export function detectTechnologies(repos: RepositoryData[]): TechStack {
   const allTechNames: string[] = Object.values(DOMAIN_TECH_MAP).flat();
   const uniqueTechNames = [...new Set(allTechNames)];
 
-  for (const repo of repos) {
-    // Signal 1: Languages from GitHub linguist
+  // Topics are compared with both sides normalised, since GitHub stores them
+  // as lowercase, punctuation-free slugs (`nextjs`, `nodejs`).
+  const techByNormalizedName = new Map<string, string>();
+  for (const tech of uniqueTechNames) {
+    const key = normalizeTechName(tech);
+    if (!techByNormalizedName.has(key)) {
+      techByNormalizedName.set(key, tech);
+    }
+  }
+
+  for (const repo of ownRepos(repos)) {
+    // Signal 1: Languages from GitHub linguist, weighted by byte share
     for (const lang of repo.languages) {
+      const share = repo.languageShares?.[lang];
+      if (share !== undefined && share < MIN_LANGUAGE_SHARE) continue;
       rawItems.push({
         name: lang,
-        confidence: "high",
+        confidence: languageConfidence(share),
         source: "language",
         occurrences: 1,
       });
@@ -359,9 +476,9 @@ export function detectTechnologies(repos: RepositoryData[]): TechStack {
 
     // Signal 2: Topics
     for (const topic of repo.topics) {
-      const matchedTech = uniqueTechNames.find(
-        (t) => t.toLowerCase() === topic.toLowerCase()
-      );
+      const topicKey = normalizeTechName(topic);
+      const matchedTech =
+        TOPIC_TECH_ALIASES.get(topicKey) ?? techByNormalizedName.get(topicKey);
       if (matchedTech) {
         rawItems.push({
           name: matchedTech,
@@ -375,7 +492,7 @@ export function detectTechnologies(repos: RepositoryData[]): TechStack {
     // Signal 3: PR titles — look for file-extension and tech-name hints
     for (const pr of repo.pullRequests) {
       for (const tech of uniqueTechNames) {
-        if (containsKeyword(pr.title, tech)) {
+        if (mentionsTech(pr.title, tech)) {
           rawItems.push({
             name: tech,
             confidence: "medium",
@@ -388,7 +505,7 @@ export function detectTechnologies(repos: RepositoryData[]): TechStack {
       // Signal 4: PR body mentions
       if (pr.body) {
         for (const tech of uniqueTechNames) {
-          if (containsKeyword(pr.body, tech)) {
+          if (mentionsTech(pr.body, tech)) {
             rawItems.push({
               name: tech,
               confidence: "low",
@@ -403,7 +520,7 @@ export function detectTechnologies(repos: RepositoryData[]): TechStack {
     // Signal 5: Commit messages
     for (const commit of repo.commits) {
       for (const tech of uniqueTechNames) {
-        if (containsKeyword(commit.message, tech)) {
+        if (mentionsTech(commit.message, tech)) {
           rawItems.push({
             name: tech,
             confidence: "low",
@@ -462,7 +579,7 @@ export function mapToDomains(
   const allTechNames = new Set(allItems.map((i) => i.name.toLowerCase()));
 
   // Pre-compute combined repo text for keyword searches
-  const repoTexts = repos.map((r) => ({
+  const repoTexts = ownRepos(repos).map((r) => ({
     text: gatherRepoText(r),
     stars: r.stargazerCount,
     forks: r.forkCount,
@@ -507,7 +624,7 @@ export function mapToDomains(
     for (const { text, stars, forks } of repoTexts) {
       const matches =
         domainKeywords.some((kw) => containsKeyword(text, kw)) ||
-        domainTechs.some((t) => containsKeyword(text, t));
+        domainTechs.some((t) => mentionsTech(text, t));
       if (matches) {
         popularityBonus += Math.min(stars + forks, 10);
       }
@@ -585,8 +702,12 @@ export function scoreContributions(
       totalDeletions += commit.deletions;
     }
 
-    for (const lang of repo.languages) {
-      languageCounts.set(lang, (languageCounts.get(lang) ?? 0) + 1);
+    if (!repo.isForked) {
+      for (const lang of repo.languages) {
+        const share = repo.languageShares?.[lang];
+        if (share !== undefined && share < MIN_LANGUAGE_SHARE) continue;
+        languageCounts.set(lang, (languageCounts.get(lang) ?? 0) + 1);
+      }
     }
   }
 
@@ -612,14 +733,93 @@ export function scoreContributions(
 /*  analyzeRepository                                                  */
 /* ------------------------------------------------------------------ */
 
+/** Commit-count bands for repositories whose commits carry no line stats. */
+const MEDIUM_COMPLEXITY_COMMITS = 40;
+const HIGH_COMPLEXITY_COMMITS = 150;
+
+const MAX_CONTRIBUTION_HIGHLIGHTS = 5;
+const MAX_HIGHLIGHT_CHARS = 120;
+const MAX_TOTAL_HIGHLIGHT_CHARS = 400;
+
+const MERGE_MESSAGE_PATTERN =
+  /^(?:auto-?merge\b|merge\s+(?:pull\s+request|branch|remote-tracking\s+branch|tag|pr)\b|merged?\b.*\binto\b|revert\s+"?merge\s+)/i;
+
+const CONVENTIONAL_PREFIX_PATTERN =
+  /^(?:feat|fix|chore|docs|style|refactor|test|ci|build)(?:\([^)]+\))?!?:\s*/i;
+
+const TRIVIAL_MESSAGE_PATTERN =
+  /^(?:wip|tmp|temp|test|testing|tests|fix|fixes|fixed|update|updated|updates|cleanup|clean up|lint|linting|format|formatting|typo|typos|minor|misc|stuff|changes|edits?|nit|nits|oops|save|checkpoint|draft|initial commit|first commit|create readme(?:\.md)?|update readme(?:\.md)?)\.?$/i;
+
+function normalizeContributionLine(raw: string): string {
+  return raw.replace(/\s+/g, " ").trim();
+}
+
+function isMeaningfulContributionText(text: string): boolean {
+  if (text.length < 4) return false;
+  if (MERGE_MESSAGE_PATTERN.test(text)) return false;
+  const withoutPrefix = text.replace(CONVENTIONAL_PREFIX_PATTERN, "").trim();
+  if (withoutPrefix.length < 4) return false;
+  return !TRIVIAL_MESSAGE_PATTERN.test(withoutPrefix);
+}
+
+function boundHighlightText(text: string): string {
+  if (text.length <= MAX_HIGHLIGHT_CHARS) return text;
+  return `${text.slice(0, MAX_HIGHLIGHT_CHARS - 3).trimEnd()}...`;
+}
+
+/**
+ * Extracts bounded, deduplicated work highlights from merged PR titles
+ * (prioritised by lines changed) and first-line commit summaries.
+ */
+function extractContributionHighlights(repo: RepositoryData): string[] {
+  const mergedPrTitles = repo.pullRequests
+    .filter((pr) => pr.state === "MERGED")
+    .sort((a, b) => b.additions + b.deletions - (a.additions + a.deletions))
+    .map((pr) => pr.title);
+
+  const commitSubjects = repo.commits.map(
+    (commit) => commit.message.split(/\r?\n/, 1)[0] ?? ""
+  );
+
+  const highlights: string[] = [];
+  const seen = new Set<string>();
+  let totalChars = 0;
+
+  for (const raw of [...mergedPrTitles, ...commitSubjects]) {
+    if (highlights.length >= MAX_CONTRIBUTION_HIGHLIGHTS) break;
+
+    const normalized = normalizeContributionLine(raw);
+    if (!isMeaningfulContributionText(normalized)) continue;
+
+    const normalizedKey = normalized.toLowerCase();
+    if (seen.has(normalizedKey)) continue;
+
+    const bounded = boundHighlightText(normalized);
+    const boundedKey = bounded.toLowerCase();
+    if (seen.has(boundedKey)) continue;
+
+    if (totalChars + bounded.length > MAX_TOTAL_HIGHLIGHT_CHARS) continue;
+
+    seen.add(normalizedKey);
+    seen.add(boundedKey);
+    highlights.push(bounded);
+    totalChars += bounded.length;
+  }
+
+  return highlights;
+}
+
 /**
  * Produce a per-repository analysis summary.
  *
- * Complexity is heuristically classified based on the total lines changed
- * and number of PRs:
- * - **high**: > 5000 lines changed OR > 10 merged PRs
- * - **medium**: > 1000 lines changed OR > 3 merged PRs
+ * Complexity is heuristically classified based on lines changed, merged PRs
+ * and default-branch commits:
+ * - **high**: > 5000 lines changed OR > 10 merged PRs OR > 150 commits
+ * - **medium**: > 1000 lines changed OR > 3 merged PRs OR > 40 commits
  * - **low**: everything else
+ *
+ * Commits are fetched without line stats (their additions/deletions are 0),
+ * so for repositories without merged PRs the commit count is the size signal.
  *
  * @param repo - Single repository data
  * @returns Repository analysis with detected domains and relevance scores
@@ -644,9 +844,18 @@ export function analyzeRepository(repo: RepositoryData): RepositoryAnalysis {
 
   // Determine complexity
   let complexity: "low" | "medium" | "high";
-  if (totalLines > 5000 || prsMerged > 10) {
+  const commitCount = repo.commitCount ?? repo.commits.length;
+  if (
+    totalLines > 5000 ||
+    prsMerged > 10 ||
+    commitCount > HIGH_COMPLEXITY_COMMITS
+  ) {
     complexity = "high";
-  } else if (totalLines > 1000 || prsMerged > 3) {
+  } else if (
+    totalLines > 1000 ||
+    prsMerged > 3 ||
+    commitCount > MEDIUM_COMPLEXITY_COMMITS
+  ) {
     complexity = "medium";
   } else {
     complexity = "low";
@@ -684,6 +893,7 @@ export function analyzeRepository(repo: RepositoryData): RepositoryAnalysis {
     totalAdditions,
     totalDeletions,
     relevanceByRole,
+    contributionHighlights: extractContributionHighlights(repo),
   };
 }
 

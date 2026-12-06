@@ -23,12 +23,14 @@ vi.mock("@/lib/metrics-cache", () => ({
 
 vi.stubGlobal("fetch", mocks.fetch);
 
-function makeRequest(days?: string): NextRequest {
-  const url =
-    days === undefined
-      ? "http://localhost/api/metrics/contributions/hourly"
-      : `http://localhost/api/metrics/contributions/hourly?days=${encodeURIComponent(days)}`;
-  return new NextRequest(url);
+function makeRequest(days?: string, timeZone?: string): NextRequest {
+  const params = new URLSearchParams();
+  if (days !== undefined) params.set("days", days);
+  if (timeZone !== undefined) params.set("timeZone", timeZone);
+  const query = params.toString();
+  return new NextRequest(
+    `http://localhost/api/metrics/contributions/hourly${query ? `?${query}` : ""}`
+  );
 }
 
 function authedSession() {
@@ -81,5 +83,63 @@ describe("GET /api/metrics/contributions/hourly — days validation", () => {
     const match = fetchUrl.match(/author-date:>=(\d{4}-\d{2}-\d{2})/);
     expect(match).not.toBeNull();
     expect(new Date(match![1]).toString()).not.toBe("Invalid Date");
+  });
+});
+
+describe("GET /api/metrics/contributions/hourly — time zone", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    authedSession();
+    mocks.withMetricsCache.mockImplementation(async (_opts, fn) => fn());
+    mocks.fetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        total_count: 2,
+        items: [
+          { commit: { author: { date: "2026-11-30T23:30:00.000Z" } } },
+          { commit: { author: { date: "2026-11-30T14:10:00.000Z" } } },
+        ],
+      }),
+    });
+  });
+
+  it("buckets hours in UTC when no timeZone is given", async () => {
+    const res = await GET(makeRequest());
+    const body = await res.json();
+
+    expect(body.timeZone).toBe("UTC");
+    expect(body.hours[23].commits).toBe(1);
+    expect(body.hours[14].commits).toBe(1);
+  });
+
+  it("buckets hours on the viewer's clock when timeZone is given", async () => {
+    const res = await GET(makeRequest(undefined, "Asia/Kolkata"));
+    const body = await res.json();
+
+    expect(body.timeZone).toBe("Asia/Kolkata");
+    expect(body.hours[5].commits).toBe(1); // 23:30 UTC → 05:00 IST
+    expect(body.hours[19].commits).toBe(1); // 14:10 UTC → 19:40 IST
+    expect(body.hours[23].commits).toBe(0);
+  });
+
+  it("falls back to UTC for an invalid timeZone", async () => {
+    const res = await GET(makeRequest("30", "Nowhere/Land"));
+    const body = await res.json();
+
+    expect(body.timeZone).toBe("UTC");
+    expect(body.hours[23].commits).toBe(1);
+  });
+
+  it("includes the time zone in the cache key", async () => {
+    await GET(makeRequest("30", "Asia/Kolkata"));
+
+    expect(mocks.metricsCacheKey).toHaveBeenCalledWith(
+      "12345",
+      "contributions",
+      {
+        days: 30,
+        timeZone: "Asia/Kolkata",
+      }
+    );
   });
 });

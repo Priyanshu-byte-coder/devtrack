@@ -1,17 +1,19 @@
+const HTML_ENTITY_MAP: Record<string, string> = {
+  "&lt;": "<",
+  "&gt;": ">",
+  "&amp;": "&",
+  "&quot;": '"',
+  "&#x27;": "'",
+  "&#39;": "'",
+};
+
 export function stripHtml(value: string): string {
   let text = value.normalize("NFKC");
   // Decode entities first so entity-encoded tags are also stripped below
-  text = text.replace(/&(?:lt|gt|amp|quot|#x27|#39);/gi, (m) => {
-    const map: Record<string, string> = {
-      "&lt;": "<",
-      "&gt;": ">",
-      "&amp;": "&",
-      "&quot;": '"',
-      "&#x27;": "'",
-      "&#39;": "'",
-    };
-    return map[m] ?? m;
-  });
+  text = text.replace(
+    /&(?:lt|gt|amp|quot|#x27|#39);/gi,
+    (m) => HTML_ENTITY_MAP[m.toLowerCase()] ?? m
+  );
   // Strip tags iteratively until stable — prevents nested/split tag bypass
   let prev: string;
   do {
@@ -40,7 +42,11 @@ export function validateTextInput(
     return { ok: false, value: "", error: `${field} must not be empty` };
   }
   if (stripped.length > maxLen) {
-    return { ok: false, value: "", error: `${field} must be ${maxLen} characters or fewer` };
+    return {
+      ok: false,
+      value: "",
+      error: `${field} must be ${maxLen} characters or fewer`,
+    };
   }
   return { ok: true, value: stripped };
 }
