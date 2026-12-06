@@ -199,7 +199,8 @@ describe("generateResumeContent", () => {
     expect(result.bulletPoints).toEqual([
       {
         text: "Built a typed API",
-        repository: "demo",
+        // An invalid repository isn't credited to the top repo (#4080).
+        repository: "",
         confidence: 50,
         technologies: ["TypeScript"],
       },
