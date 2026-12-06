@@ -494,6 +494,11 @@
       "generateResume": "Generate resume",
       "writingResume": "Writing your resume…",
       "regenerate": "Regenerate",
+      "replaceDraft": {
+        "title": "Replace edited draft?",
+        "message": "Your manual edits will be replaced once the new résumé is ready.",
+        "confirm": "Replace draft"
+      },
       "generatingDraftHint": "Drafting each section from your real contribution data…",
       "preset": {
         "machineLearningEngineer": {
