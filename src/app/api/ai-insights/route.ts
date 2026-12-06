@@ -3,6 +3,7 @@ import {
   InsightMetricsUnavailableError,
 } from "@/lib/insight-metrics";
 import { groqChatCompletion } from "@/lib/groq";
+import { readGroqText } from "@/lib/groq-response";
 import { checkAiQuota } from "@/lib/ai-quota";
 import { toDatabaseJson } from "@/lib/database-json";
 import { NextResponse } from "next/server";
@@ -10,7 +11,14 @@ import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
+import {
+  invalidAccountParamResponse,
+  parseAccountParam,
+} from "@/lib/account-param";
+import { getAccountToken } from "@/lib/github-accounts";
+import { cacheGet, cacheSet, metricsCacheKey } from "@/lib/metrics-cache";
 import { weeklyProductivityPrompt } from "@/lib/ai-prompts";
+import { aiMaxTokensFor, getAiLocaleFromRequest } from "@/lib/ai-language";
 import {
   analyzePatterns,
   computeTrends,
@@ -24,6 +32,11 @@ import { createMemoryFixedWindowRateLimiter } from "@/lib/rate-limit";
 
 const AI_INSIGHTS_LIMIT = 5;
 const AI_INSIGHTS_WINDOW_SECONDS = 60 * 60; // 1 hour
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+// When the AI summary was attempted but failed (timeout, rate limit, bad
+// response), cache the rule-based result only briefly so the user gets the
+// AI summary on a later visit instead of being stuck without it for a day.
+const FALLBACK_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
 // In-memory fallback used only when Upstash Redis is not configured.
 const memoryLimiter = createMemoryFixedWindowRateLimiter({
@@ -67,6 +80,7 @@ interface RepoSummary {
 
 interface ReposApiResponse {
   repos?: RepoSummary[];
+  sampledCommits?: number;
 }
 
 export async function GET(request: Request) {
@@ -105,21 +119,77 @@ export async function GET(request: Request) {
   }
 
   const type = rawType as InsightType;
+  const parsedAccount = parseAccountParam(searchParams.get("accountId"));
+  if (!parsedAccount) {
+    return invalidAccountParamResponse();
+  }
+
+  const targetAccountId = parsedAccount.accountId?.trim() || null;
+  if (targetAccountId && /[\s/?#]/.test(targetAccountId)) {
+    return invalidAccountParamResponse();
+  }
+
+  // Validate ownership of any linked single-account scope before reading cache
+  // or touching rate limits so unowned/revoked accounts cannot read stale cache.
+  if (targetAccountId && targetAccountId !== session.githubId) {
+    const accountToken = await getAccountToken(userId, targetAccountId);
+    if (!accountToken) {
+      return NextResponse.json({ error: "Account not found" }, { status: 404 });
+    }
+  }
+
+  const scopedAccountId = parsedAccount.isCombined
+    ? "combined"
+    : parsedAccount.orgName && targetAccountId
+      ? `org:${targetAccountId}:${parsedAccount.orgName}`
+      : targetAccountId && targetAccountId !== session.githubId
+        ? targetAccountId
+        : null;
+
+  // The weekly summary is written in the user's UI language, so a summary
+  // cached in another language (rows from before this field default to "en")
+  // is regenerated rather than served.
+  const locale = getAiLocaleFromRequest(request);
+  const scopedCacheKey = scopedAccountId
+    ? metricsCacheKey(userId, "insights", {
+        type,
+        accountId: scopedAccountId,
+        ...(type === "weekly_summary" ? { locale } : {}),
+      })
+    : null;
 
   // Check the cache before touching the rate-limit counter so that repeated
   // reads of already-generated insights never consume quota.
-  const { data: cached } = await supabaseAdmin
-    .from("ai_insights")
-    .select("*")
-    .eq("user_id", userId)
-    .eq("insight_type", type)
-    .gte("expires_at", new Date().toISOString())
-    .order("generated_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  // Primary (unscoped) insights use Supabase `ai_insights` (keyed uniquely on
+  // `(user_id, insight_type)`), while linked/combined/org views use isolated
+  // per-scope `metrics-cache` entries so accounts never overwrite or leak.
+  if (scopedCacheKey) {
+    const cachedScoped = await cacheGet<unknown>(scopedCacheKey);
+    if (cachedScoped) {
+      return NextResponse.json({ data: cachedScoped, cached: true });
+    }
+  } else {
+    const { data: cached } = await supabaseAdmin
+      .from("ai_insights")
+      .select("*")
+      .eq("user_id", userId)
+      .eq("insight_type", type)
+      .gte("expires_at", new Date().toISOString())
+      .order("generated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
 
-  if (cached) {
-    return NextResponse.json({ data: cached.content, cached: true });
+    const cachedLocale =
+      cached?.content &&
+      typeof cached.content === "object" &&
+      !Array.isArray(cached.content) &&
+      typeof (cached.content as { locale?: unknown }).locale === "string"
+        ? (cached.content as { locale: string }).locale
+        : "en";
+
+    if (cached && (type !== "weekly_summary" || cachedLocale === locale)) {
+      return NextResponse.json({ data: cached.content, cached: true });
+    }
   }
 
   // No valid cache — enforce the rate limit only when a fresh generation is needed.
@@ -168,18 +238,32 @@ export async function GET(request: Request) {
   try {
     loaded = await loadInsightMetrics(request);
   } catch (error) {
+    const upstreamStatus =
+      error instanceof InsightMetricsUnavailableError
+        ? error.response?.status
+        : undefined;
     const status =
-      error instanceof InsightMetricsUnavailableError &&
-      error.response.status === 429
-        ? 429
+      upstreamStatus === 400 ||
+      upstreamStatus === 401 ||
+      upstreamStatus === 404 ||
+      upstreamStatus === 429
+        ? upstreamStatus
         : 503;
     const retryAfter =
       error instanceof InsightMetricsUnavailableError
-        ? error.response.headers.get("retry-after")
+        ? (error.response?.headers?.get("retry-after") ?? null)
         : null;
+    const errorMessage =
+      status === 404
+        ? "Account not found"
+        : status === 401
+          ? "Unauthorized"
+          : status === 400
+            ? "Invalid organization account ID"
+            : "Complete metrics are unavailable; insights were not generated";
     return NextResponse.json(
       {
-        error: "Complete metrics are unavailable; insights were not generated",
+        error: errorMessage,
       },
       {
         status,
@@ -215,21 +299,24 @@ export async function GET(request: Request) {
       name: r.name,
       commits: r.commits,
     })),
+    totalRepoCommits: reposRaw.sampledCommits,
   };
 
   const insights = analyzePatterns(metrics);
   const trend = computeTrends(metrics);
 
   let aiSummary: string | null = null;
+  const aiAttempted = type === "weekly_summary" && !!process.env.GROQ_API_KEY;
 
-  if (type === "weekly_summary" && process.env.GROQ_API_KEY) {
+  if (aiAttempted) {
     const quota = await checkAiQuota(session.githubId);
     if (quota) return quota;
     try {
       const topRepoName = metrics.repos[0]?.name ?? "unknown";
       const totalCommits = metrics.commits.reduce((s, d) => s + d.count, 0);
-      const trendLabel =
-        trend.direction === "up"
+      const trendLabel = trend.fromZero
+        ? "up from zero commits"
+        : trend.direction === "up"
           ? `+${trend.percentage}%`
           : `-${trend.percentage}%`;
 
@@ -239,21 +326,23 @@ export async function GET(request: Request) {
         totalCommits,
         prsMerged: metrics.prs.merged,
         prsOpen: metrics.prs.open,
-        avgMergeTimeDays: metrics.prs.avgMergeTimeDays,
+        medianMergeTimeDays:
+          metrics.prs.merged > 0 ? metrics.prs.avgMergeTimeDays : null,
         topRepoName,
         trendLabel,
+        locale,
       });
 
       const groqRes = await groqChatCompletion(
-        { max_tokens: 300, messages: [{ role: "user", content: prompt }] },
+        {
+          max_tokens: aiMaxTokensFor(locale, 300),
+          messages: [{ role: "user", content: prompt }],
+        },
         { signal: AbortSignal.timeout(15_000) }
       );
 
       if (groqRes.ok) {
-        const groqData = (await groqRes.json()) as {
-          choices?: Array<{ message?: { content?: string } }>;
-        };
-        aiSummary = groqData.choices?.[0]?.message?.content ?? null;
+        aiSummary = readGroqText(await groqRes.json(), "ai-insights") || null;
       } else {
         console.error("Groq API error", groqRes.status, await groqRes.text());
       }
@@ -266,22 +355,29 @@ export async function GET(request: Request) {
     insights,
     trend,
     aiSummary,
+    locale,
     generatedAt: new Date().toISOString(),
   };
 
-  const now = new Date();
-  const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+  const ttl = aiAttempted && !aiSummary ? FALLBACK_CACHE_TTL_MS : CACHE_TTL_MS;
 
-  await supabaseAdmin.from("ai_insights").upsert(
-    {
-      user_id: userId,
-      insight_type: type,
-      content: toDatabaseJson(payload),
-      generated_at: now.toISOString(),
-      expires_at: expiresAt.toISOString(),
-    },
-    { onConflict: "user_id,insight_type" }
-  );
+  if (scopedCacheKey) {
+    await cacheSet(scopedCacheKey, payload, Math.ceil(ttl / 1000));
+  } else {
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + ttl);
+
+    await supabaseAdmin.from("ai_insights").upsert(
+      {
+        user_id: userId,
+        insight_type: type,
+        content: toDatabaseJson(payload),
+        generated_at: now.toISOString(),
+        expires_at: expiresAt.toISOString(),
+      },
+      { onConflict: "user_id,insight_type" }
+    );
+  }
 
   return NextResponse.json({ data: payload, cached: false });
 }

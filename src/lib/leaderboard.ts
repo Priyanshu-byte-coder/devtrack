@@ -2,6 +2,7 @@ import { githubRequest } from "@/lib/github-request";
 import { supabaseAdmin } from "@/lib/supabase";
 import { decryptToken } from "@/lib/crypto";
 import { dateDiffDays, toDateStr } from "@/lib/date-utils";
+import { legacyLeaderboardScore } from "@/lib/gamification/ranking";
 import {
   cacheGet,
   cacheGetMany,
@@ -46,6 +47,11 @@ const GITHUB_API = "https://api.github.com";
 
 export type LeaderboardMetric = "streak" | "commits" | "prs";
 export type LeaderboardPeriod = "week" | "month" | "all";
+export const LEADERBOARD_PERIODS: readonly LeaderboardPeriod[] = [
+  "all",
+  "month",
+  "week",
+];
 
 export interface LeaderboardFilters {
   period?: LeaderboardPeriod;
@@ -88,6 +94,8 @@ export interface LeaderboardPayload {
   generatedAt: string;
   refreshSeconds: number;
   leaders: Record<LeaderboardMetric, LeaderboardEntry[]>;
+  /** Players a language filter left out because GitHub didn't answer. */
+  uncheckedPlayers?: number;
 }
 
 function validateUserConcurrency(value: string | undefined): number {
@@ -331,7 +339,7 @@ function getPeriodSince(period: LeaderboardPeriod): string | undefined {
   return toDateStr(new Date(Date.now() - days * 86400000));
 }
 
-export type UserStats = {
+export type UserStats = Pick<ActivityStats, "mergedPrs" | "selfMergedPrs"> & {
   streak: number;
   commits: number;
   prs: number;
@@ -341,18 +349,39 @@ export type UserStats = {
   repos: number;
 };
 
+/**
+ * Week and month also ask for each PR's outcome: who merged it and who
+ * approved it. Only the newest 100 PRs of the period are read, so merged PRs
+ * are missed only behind 100 newer ones, and the impact target is far lower.
+ */
 const CONTRIBUTIONS_QUERY = `
-query LeaderboardStats($login: String!, $yearAgo: DateTime!, $from: DateTime!) {
+query LeaderboardStats($login: String!, $yearAgo: DateTime!, $from: DateTime!, $prOutcomes: Boolean!) {
   user(login: $login) {
     year: contributionsCollection(from: $yearAgo) {
       contributionYears
       contributionCalendar { weeks { contributionDays { date contributionCount } } }
+      commitContributionsByRepository(maxRepositories: 10) {
+        repository { nameWithOwner }
+        contributions(first: 100, orderBy: { field: OCCURRED_AT, direction: DESC }) {
+          totalCount
+          nodes { occurredAt commitCount }
+        }
+      }
     }
     period: contributionsCollection(from: $from) {
       totalCommitContributions
       totalPullRequestContributions
       totalPullRequestReviewContributions
       totalRepositoriesWithContributedCommits
+      pullRequestContributions(first: 100) @include(if: $prOutcomes) {
+        nodes {
+          pullRequest {
+            merged
+            mergedBy { __typename login }
+            reviews(states: APPROVED, first: 5) { nodes { author { __typename login } } }
+          }
+        }
+      }
     }
   }
 }`;
@@ -362,7 +391,89 @@ type Totals = {
   totalPullRequestContributions: number;
   totalPullRequestReviewContributions?: number;
   totalRepositoriesWithContributedCommits?: number;
+  pullRequestContributions?: {
+    nodes: Array<{
+      pullRequest: {
+        merged: boolean;
+        mergedBy: GitHubActor | null;
+        // GitHub's schema lets the connection, its list and its items be null.
+        reviews: {
+          nodes: Array<{ author: GitHubActor | null } | null> | null;
+        } | null;
+      };
+    }>;
+  };
 };
+
+type GitHubActor = { __typename: string; login: string };
+
+/**
+ * Merged PRs, split by whether another person accepted them: merged or
+ * approved by a user other than the author. Bots don't count, since anyone can
+ * point a merge bot or an approving workflow at their own repository, and
+ * checking people rather than the repository owner also covers organizations
+ * the author controls. Only the first 5 approvals are read; a person's
+ * approval behind 5 bot ones is missed and the PR gets the reduced credit.
+ */
+function countMergedPrs(
+  username: string,
+  contributions: NonNullable<Totals["pullRequestContributions"]>
+): Pick<UserStats, "mergedPrs" | "selfMergedPrs"> {
+  const isOtherPerson = (actor: GitHubActor | null) =>
+    actor?.__typename === "User" &&
+    actor.login.toLowerCase() !== username.toLowerCase();
+  let mergedPrs = 0;
+  let selfMergedPrs = 0;
+  for (const { pullRequest } of contributions.nodes) {
+    if (!pullRequest.merged) continue;
+    if (
+      isOtherPerson(pullRequest.mergedBy) ||
+      pullRequest.reviews?.nodes?.some((review) =>
+        isOtherPerson(review?.author ?? null)
+      )
+    )
+      mergedPrs++;
+    else selfMergedPrs++;
+  }
+  return { mergedPrs, selfMergedPrs };
+}
+
+export type RepoCommitContributions = {
+  repository: { nameWithOwner: string };
+  contributions: {
+    totalCount: number;
+    nodes: Array<{ occurredAt: string; commitCount: number }>;
+  };
+};
+
+/**
+ * Commits to the player's profile README (`login/login`), per day.
+ *
+ * That repo is a showcase page, and "auto-update my README" workflows commit
+ * to it on a schedule. On the live board a 366-day streak was nothing but
+ * README commits, so they don't count as coding: not as commits, not as a
+ * repository, and a day with only README commits doesn't keep a streak alive.
+ *
+ * Read from the same request as the calendar (no extra API call). GitHub
+ * lists the repositories with the most commits first, so a scheduled README
+ * job is always among the ten; only the newest 100 README days are seen,
+ * which covers every week and month board.
+ */
+export function profileReadmeCommits(
+  login: string,
+  repos: RepoCommitContributions[] | undefined
+): Map<string, number> {
+  const byDay = new Map<string, number>();
+  const readme = `${login}/${login}`.toLowerCase();
+  const entry = repos?.find(
+    (r) => r.repository.nameWithOwner.toLowerCase() === readme
+  );
+  for (const node of entry?.contributions.nodes ?? []) {
+    const day = node.occurredAt.slice(0, 10);
+    byDay.set(day, (byDay.get(day) ?? 0) + node.commitCount);
+  }
+  return byDay;
+}
 
 async function githubGraphQLData<T>(
   query: string,
@@ -413,6 +524,7 @@ async function fetchUserStats(
             }>;
           }>;
         };
+        commitContributionsByRepository?: RepoCommitContributions[];
       };
       period: Totals;
     } | null;
@@ -422,14 +534,21 @@ async function fetchUserStats(
       login: username,
       yearAgo,
       from: periodStart ? `${periodStart}T00:00:00Z` : yearAgo,
+      // All time sums per-year totals, so it keeps counting opened PRs.
+      prOutcomes: Boolean(periodStart),
     },
     token
   );
   if (!data?.user) return null;
 
+  const readmeByDay = profileReadmeCommits(
+    username,
+    data.user.year.commitContributionsByRepository
+  );
+  // A day counts when there was more than README commits on it.
   const activeDays = data.user.year.contributionCalendar.weeks
     .flatMap((week) => week.contributionDays)
-    .filter((day) => day.contributionCount > 0)
+    .filter((day) => day.contributionCount > (readmeByDay.get(day.date) ?? 0))
     .map((day) => day.date);
   const activeDaysInPeriod = periodStart
     ? activeDays.filter((date) => date >= periodStart).length
@@ -441,7 +560,26 @@ async function fetchUserStats(
   let reviews = data.user.period.totalPullRequestReviewContributions ?? 0;
   // Repositories over the last year, even for all time: summing per-year
   // counts would count the same repository once per year.
-  const repos = data.user.period.totalRepositoriesWithContributedCommits ?? 0;
+  let repos = data.user.period.totalRepositoriesWithContributedCommits ?? 0;
+
+  // Week and month boards drop README commits and the README repo itself.
+  // All time keeps GitHub's lifetime totals: XP is built from them and must
+  // never go down.
+  if (periodStart) {
+    let readmeCommits = 0;
+    for (const [day, count] of readmeByDay)
+      if (day >= periodStart) readmeCommits += count;
+    if (readmeCommits > 0) {
+      commits = Math.max(0, commits - readmeCommits);
+      repos = Math.max(0, repos - 1);
+    }
+  }
+
+  const prContributions = data.user.period.pullRequestContributions;
+  // Only present for week and month: the query asks for it with `prOutcomes`.
+  const merged = prContributions
+    ? countMergedPrs(username, prContributions)
+    : {};
 
   // All time: GitHub reports contributions per calendar year.
   if (!periodStart) {
@@ -482,6 +620,7 @@ async function fetchUserStats(
     activeDays: activeDaysInPeriod,
     reviews,
     repos,
+    ...merged,
   };
 }
 
@@ -681,6 +820,11 @@ export async function buildLeaderboard(
     // Redis down: each player reads (and falls back) on its own.
   }
 
+  // Merged-PR counts feed score v2 only, so they stay out of the leaderboard entries.
+  const mergedById = new Map<
+    string,
+    Pick<UserStats, "mergedPrs" | "selfMergedPrs">
+  >();
   const rows = await mapWithConcurrency(
     safeUsers,
     CACHE_READ_CONCURRENCY,
@@ -696,7 +840,11 @@ export async function buildLeaderboard(
         savedStats.get(user.id)
       );
       const { streak, commits, prs, activeDays, reviews, repos } = stats;
-      const score = streak * 5 + commits + prs * 3;
+      const score = legacyLeaderboardScore(stats);
+      mergedById.set(user.id, {
+        mergedPrs: stats.mergedPrs,
+        selfMergedPrs: stats.selfMergedPrs,
+      });
 
       return {
         id: user.id,
@@ -724,6 +872,7 @@ export async function buildLeaderboard(
     prs: row.prs,
     reviews: row.reviews ?? 0,
     repos: row.repos ?? 0,
+    ...mergedById.get(row.id),
   }));
   const scoresV2 = scoreCohort(cohort, period);
   rows.forEach((row, i) => {
@@ -756,21 +905,41 @@ export async function buildLeaderboard(
   };
 }
 
+async function buildAndCacheLeaderboardPeriod(
+  period: LeaderboardPeriod
+): Promise<LeaderboardPayload> {
+  const payload = await buildLeaderboard({ period });
+  await invalidateLeaderboardCache(period);
+  await cacheSet(getLeaderboardCacheKey(period), payload, CACHE_STALE_SECONDS);
+  setMemoryCachedLeaderboard(payload, period);
+  return payload;
+}
+
 /**
- * Forces a refresh of the leaderboard, caching the newly built payload.
+ * Forces a refresh of the leaderboard, caching the newly built payload(s).
+ * When no `period` is supplied, all periods ("all", "month", "week") are
+ * rebuilt so `revalidateTag("leaderboard")` does not evict unrefreshed periods.
  * @param filters - Filtering options.
  * @returns A promise resolving to the refreshed leaderboard payload.
  */
 export async function refreshLeaderboardCache(
   filters: LeaderboardFilters = {}
 ): Promise<LeaderboardPayload> {
-  const payload = await buildLeaderboard(filters);
-  const period = filters.period ?? DEFAULT_PERIOD;
-  const cacheKey = getLeaderboardCacheKey(period);
-  await cacheSet(cacheKey, payload, CACHE_STALE_SECONDS);
-  setMemoryCachedLeaderboard(payload, period);
+  if (filters.period) {
+    const payload = await buildAndCacheLeaderboardPeriod(filters.period);
+    revalidateTag("leaderboard", { expire: 0 });
+    return payload;
+  }
+
+  let primaryPayload: LeaderboardPayload | null = null;
+  for (const period of LEADERBOARD_PERIODS) {
+    const payload = await buildAndCacheLeaderboardPeriod(period);
+    if (period === DEFAULT_PERIOD) {
+      primaryPayload = payload;
+    }
+  }
   revalidateTag("leaderboard", { expire: 0 });
-  return payload;
+  return primaryPayload!;
 }
 
 /**
@@ -974,6 +1143,7 @@ export async function filterLeaderboardByLanguage(
   );
 
   const matching = new Set<string>();
+  let unchecked = 0;
   await mapWithConcurrency(
     [...players.values()],
     CACHE_READ_CONCURRENCY,
@@ -999,15 +1169,20 @@ export async function filterLeaderboardByLanguage(
         )();
         if (writes) matching.add(entry.id);
       } catch {
-        // Counts as no match this time; nothing is cached.
+        // Unknown isn't a match, so they're left out this time, but counted.
+        // Nothing is cached.
+        unchecked += 1;
       }
     }
   );
 
   const keep = (entries: LeaderboardEntry[]) =>
-    entries.filter((entry) => matching.has(entry.id));
+    entries
+      .filter((entry) => matching.has(entry.id))
+      .map((entry, index) => ({ ...entry, rank: index + 1 }));
   return {
     ...leaderboard,
+    ...(unchecked > 0 && { uncheckedPlayers: unchecked }),
     leaders: {
       streak: keep(leaderboard.leaders.streak),
       commits: keep(leaderboard.leaders.commits),

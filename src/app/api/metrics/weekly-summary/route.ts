@@ -1,21 +1,30 @@
 import { githubRateLimitResponse } from "@/lib/github-rate-limit";
-import { githubRequest } from "@/lib/github-request";
-import { collectAuthorCommits, requireUnthrottled } from "@/lib/github-search";
+import {
+  collectAuthorCommits,
+  collectGitHubSearch,
+  requireUnthrottled,
+  scopeCommits,
+} from "@/lib/github-search";
 import { getServerSession } from "@/lib/server-session";
 import { NextRequest } from "next/server";
 import { authOptions } from "@/lib/auth";
-import { GITHUB_API } from "@/lib/github";
 import { GitHubAuthError, githubAuthErrorResponse } from "@/lib/github-fetch";
 import {
   isMetricsCacheBypassed,
   metricsCacheKey,
   withMetricsCache,
 } from "@/lib/metrics-cache";
+import {
+  invalidAccountParamResponse,
+  parseAccountParam,
+} from "@/lib/account-param";
 import { getAccountToken, getAllAccounts } from "@/lib/github-accounts";
-import { supabaseAdmin } from "@/lib/supabase";
+import { resolveGitHubAccountCredentials } from "@/lib/resolve-metrics-account";
 import { resolveAppUser } from "@/lib/resolve-user";
-import { calculateStreak } from "@/lib/streak";
+import { calculateStreakFromDates } from "@/lib/streak";
+import { fetchCommitStreakDates, loadStreakSettings } from "@/lib/streak-data";
 import { toDateStr } from "@/lib/date-utils";
+import { countWeeklyIssueActivity } from "@/lib/weekly-summary-issues";
 
 export const dynamic = "force-dynamic";
 
@@ -32,32 +41,48 @@ function getCurrentWeekStartUtc(): Date {
   return currentWeekStart;
 }
 
-function calculateCurrentStreak(activeDates: Set<string>): number {
-  const { currentStreak } = calculateStreak(
-    Array.from(activeDates).map((day) => new Date(day))
+/**
+ * The current streak as /api/metrics/streak counts it: a year of commits in the
+ * user's calendar timezone plus their streak freezes, with one set of active
+ * days across every account in view, scoped to an organization when one is
+ * selected. Null when the browser timezone is invalid.
+ */
+async function currentStreak(
+  req: NextRequest,
+  accounts: { githubLogin: string; token: string; userId: string }[],
+  appUserId: string | null,
+  bypass: boolean,
+  orgName?: string | null
+): Promise<number | null> {
+  const settings = await loadStreakSettings(
+    appUserId,
+    req.nextUrl.searchParams.get("timezone")
   );
-  return currentStreak;
-}
+  if (!settings) return null;
 
-async function fetchActiveDates(
-  githubLogin: string,
-  token: string,
-  bypass: boolean
-): Promise<Set<string>> {
-  const since = new Date();
-  since.setDate(since.getDate() - 90);
-  const { items } = requireUnthrottled(
-    await collectAuthorCommits(
-      githubLogin,
-      since.toISOString().slice(0, 10),
-      token,
-      {
-        fresh: bypass,
-      }
+  const results = await Promise.allSettled(
+    accounts.map((account) =>
+      fetchCommitStreakDates(
+        account.githubLogin,
+        account.token,
+        { bypass, userId: account.userId },
+        settings.timeZone,
+        "all",
+        orgName
+      )
     )
   );
-  // Set deduplicates — multiple commits on the same day count as one active day.
-  return new Set(items.map((item) => item.commit.author.date.slice(0, 10)));
+  const loaded = results.flatMap((result) =>
+    result.status === "fulfilled" ? [result.value] : []
+  );
+  if (loaded.length === 0) throw (results[0] as PromiseRejectedResult).reason;
+
+  const activeDates = new Set(loaded.flatMap((dates) => [...dates]));
+  return calculateStreakFromDates(
+    activeDates,
+    settings.freezeDates,
+    settings.timeZone
+  ).current;
 }
 
 interface WeeklySummaryData {
@@ -79,20 +104,31 @@ interface WeeklySummaryData {
     thisWeek: number;
     lastWeek: number;
   };
-  streak: number;
+  activeDates: {
+    thisWeek: string[];
+    lastWeek: string[];
+  };
   topRepo: string | null;
   repoBreakdown: { repoName: string; commits: number }[];
   dailyCommits: { date: string; commits: number }[];
   mostActiveDay: string | null;
+  /** False when any total below was counted from only part of the data. */
+  complete: boolean;
+  partialReason?: string;
 }
 
 async function fetchWeeklySummaryForAccount(
   token: string,
   githubLogin: string,
   userId: string,
-  bypass: boolean
+  bypass: boolean,
+  orgName?: string | null
 ): Promise<WeeklySummaryData> {
-  const key = metricsCacheKey(userId, "weekly-summary" as any);
+  // Bump v whenever the shape of the cached summary changes.
+  const key = metricsCacheKey(userId, "weekly-summary", {
+    v: 2,
+    ...(orgName ? { orgName } : {}),
+  });
 
   return withMetricsCache({ bypass, key, ttlSeconds: 5 * 60 }, async () => {
     const currentWeekStart = getCurrentWeekStartUtc();
@@ -109,6 +145,9 @@ async function fetchWeeklySummaryForAccount(
         repository: { full_name: string };
       }>(githubLogin, fourteenDaysAgoStr, token, { fresh: bypass })
     );
+    const commitItems = orgName
+      ? scopeCommits(commitsData.items, { org: orgName })
+      : commitsData.items;
 
     let commitsThisWeek = 0;
     let commitsPrevWeek = 0;
@@ -123,7 +162,7 @@ async function fetchWeeklySummaryForAccount(
     sevenDaysAgo.setUTCHours(0, 0, 0, 0);
 
     // Partition commits into this week vs last week using UTC week boundaries.
-    for (const item of commitsData.items) {
+    for (const item of commitItems) {
       const commitDate = new Date(item.commit.author.date);
       const dateStr = item.commit.author.date.slice(0, 10);
 
@@ -153,101 +192,88 @@ async function fetchWeeklySummaryForAccount(
       }
     });
 
-    // Search API call 2 of 3 — fetches PRs opened in the past 14 days.
-    const prsRes = await githubRequest(
-      `${GITHUB_API}/search/issues?q=type:pr+author:@me+created:>=${fourteenDaysAgoStr}&per_page=100`,
-      {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: "application/vnd.github+json",
-        },
-        cache: "no-store",
-      }
-    );
+    const orgQualifier = orgName ? ` org:${orgName}` : "";
 
-    if (!prsRes.ok) {
-      if (prsRes.status === 401) throw new GitHubAuthError();
-      throw new Error("GitHub API error");
-    }
-
-    const prsData = (await prsRes.json()) as {
-      items: Array<{
+    // Every page of PRs updated in the past 14 days, which covers both the
+    // ones opened and the ones merged in either week.
+    const prsData = requireUnthrottled(
+      await collectGitHubSearch<{
         created_at: string;
         state: string;
         pull_request?: { merged_at: string | null };
-      }>;
-    };
+      }>(
+        "issues",
+        `type:pr author:@me${orgQualifier} updated:>=${fourteenDaysAgoStr}`,
+        token,
+        {
+          fresh: bypass,
+        }
+      )
+    );
 
     let prsOpenedThisWeek = 0;
     let prsMergedThisWeek = 0;
     let prsOpenedLastWeek = 0;
     let prsMergedLastWeek = 0;
 
-    // Partition PRs into this week vs last week, same boundary logic as commits.
+    // Same boundary logic as commits: a PR counts as opened in the week it
+    // was created and as merged in the week it was merged.
+    const weekOf = (timestamp: string | null | undefined) => {
+      if (!timestamp) return null;
+      const at = new Date(timestamp);
+      if (at >= currentWeekStart) return "this";
+      if (at >= prevWeekStart && at <= prevWeekEnd) return "last";
+      return null;
+    };
     for (const item of prsData.items) {
-      const createdAt = new Date(item.created_at);
-      if (Number.isNaN(createdAt.getTime())) continue;
-      if (createdAt >= currentWeekStart) {
-        prsOpenedThisWeek++;
-        if (item.pull_request?.merged_at != null) {
-          prsMergedThisWeek++;
-        }
-      } else if (createdAt >= prevWeekStart && createdAt <= prevWeekEnd) {
-        prsOpenedLastWeek++;
-        if (item.pull_request?.merged_at != null) {
-          prsMergedLastWeek++;
-        }
-      }
+      const opened = weekOf(item.created_at);
+      if (opened === "this") prsOpenedThisWeek++;
+      else if (opened === "last") prsOpenedLastWeek++;
+
+      const merged = weekOf(item.pull_request?.merged_at);
+      if (merged === "this") prsMergedThisWeek++;
+      else if (merged === "last") prsMergedLastWeek++;
     }
 
-    const streakDates = await fetchActiveDates(githubLogin, token, bypass);
     const commitDelta = commitsThisWeek - commitsPrevWeek;
 
-    // Search API call 4 - fetches Issues opened in the past 14 days
-    const issuesRes = await githubRequest(
-      `${GITHUB_API}/search/issues?q=type:issue+author:@me+created:>=${fourteenDaysAgoStr}&per_page=100`,
-      {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: "application/vnd.github+json",
-        },
-        cache: "no-store",
-      }
-    );
-
-    if (!issuesRes.ok) {
-      if (issuesRes.status === 401) throw new GitHubAuthError();
-      throw new Error("GitHub API error");
-    }
-
-    const issuesData = (await issuesRes.json()) as {
-      items: Array<{
+    // Every page of issues opened in the past 14 days.
+    const issuesData = requireUnthrottled(
+      await collectGitHubSearch<{
         created_at: string;
         state: string;
         state_reason?: string | null;
-      }>;
-    };
+      }>(
+        "issues",
+        `type:issue author:@me${orgQualifier} created:>=${fourteenDaysAgoStr}`,
+        token,
+        { fresh: bypass }
+      )
+    );
 
-    let issuesOpenedThisWeek = 0;
-    let issuesClosedThisWeek = 0;
-    let issuesOpenedLastWeek = 0;
-    let issuesClosedLastWeek = 0;
+    // Opening and closing dates are independent events, so fetch closures by
+    // closed date instead of assuming they happened in the creation week.
+    const closedIssuesData = requireUnthrottled(
+      await collectGitHubSearch<{
+        created_at: string;
+        closed_at?: string | null;
+        state: string;
+        state_reason?: string | null;
+      }>(
+        "issues",
+        `type:issue author:@me${orgQualifier} closed:>=${fourteenDaysAgoStr}`,
+        token,
+        { fresh: bypass }
+      )
+    );
 
-    for (const item of issuesData.items) {
-      const createdAt = new Date(item.created_at);
-      if (Number.isNaN(createdAt.getTime())) continue;
-
-      const isClosed =
-        item.state === "closed" && item.state_reason === "completed";
-
-      if (createdAt >= currentWeekStart) {
-        issuesOpenedThisWeek++;
-        if (isClosed) issuesClosedThisWeek++;
-      } else if (createdAt >= prevWeekStart && createdAt <= prevWeekEnd) {
-        issuesOpenedLastWeek++;
-        if (isClosed) issuesClosedLastWeek++;
-      }
-    }
+    const issueCounts = countWeeklyIssueActivity(
+      issuesData.items,
+      closedIssuesData.items,
+      currentWeekStart,
+      prevWeekStart,
+      prevWeekEnd
+    );
 
     const repoBreakdown = Array.from(repoCounts.entries())
       .map(([repoName, commits]) => ({ repoName, commits }))
@@ -281,25 +307,29 @@ async function fetchWeeklySummaryForAccount(
         thisWeek: { opened: prsOpenedThisWeek, merged: prsMergedThisWeek },
         lastWeek: { opened: prsOpenedLastWeek, merged: prsMergedLastWeek },
       },
-      issues: {
-        thisWeek: {
-          opened: issuesOpenedThisWeek,
-          closed: issuesClosedThisWeek,
-        },
-        lastWeek: {
-          opened: issuesOpenedLastWeek,
-          closed: issuesClosedLastWeek,
-        },
-      },
+      issues: issueCounts,
       activeDays: {
         thisWeek: activeDaysThisWeek.size,
         lastWeek: activeDaysLastWeek.size,
       },
-      streak: calculateCurrentStreak(streakDates),
+      activeDates: {
+        thisWeek: [...activeDaysThisWeek].sort(),
+        lastWeek: [...activeDaysLastWeek].sort(),
+      },
       topRepo,
       repoBreakdown,
       dailyCommits,
       mostActiveDay,
+      complete:
+        commitsData.complete &&
+        prsData.complete &&
+        issuesData.complete &&
+        closedIssuesData.complete,
+      partialReason:
+        commitsData.partialReason ??
+        prsData.partialReason ??
+        issuesData.partialReason ??
+        closedIssuesData.partialReason,
     };
   });
 }
@@ -315,11 +345,14 @@ export async function GET(req: NextRequest) {
     return githubAuthErrorResponse();
   }
 
-  const accountId = req.nextUrl.searchParams.get("accountId");
+  const parsed = parseAccountParam(req.nextUrl.searchParams.get("accountId"));
+  if (!parsed) {
+    return invalidAccountParamResponse();
+  }
   const bypass = isMetricsCacheBypassed(req);
 
   // If combined account view is requested
-  if (accountId === "combined") {
+  if (parsed.isCombined) {
     if (!session.githubId) {
       return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -332,19 +365,18 @@ export async function GET(req: NextRequest) {
       const combinedKey = metricsCacheKey(userRow.id, "weekly-summary", {
         accountId: "combined",
       });
+      const accounts = await getAllAccounts(
+        {
+          token: session.accessToken!,
+          githubId: session.githubId!,
+          githubLogin: session.githubLogin!,
+        },
+        userRow.id
+      );
 
       const data = await withMetricsCache(
         { bypass, key: combinedKey, ttlSeconds: 5 * 60 },
         async () => {
-          const accounts = await getAllAccounts(
-            {
-              token: session.accessToken!,
-              githubId: session.githubId!,
-              githubLogin: session.githubLogin!,
-            },
-            userRow.id
-          );
-
           const summaryPromises = accounts.map(async (acc) => {
             const token =
               acc.githubId === session.githubId
@@ -372,6 +404,8 @@ export async function GET(req: NextRequest) {
               "No account weekly summaries were successfully fetched"
             );
           }
+
+          const allAccountsLoaded = results.length === accounts.length;
 
           // Merge the summaries
           const commitsCurrent = results.reduce(
@@ -418,26 +452,13 @@ export async function GET(req: NextRequest) {
             0
           );
 
-          const activeDaysThisWeek = Math.min(
-            7,
-            results.reduce((sum, r) => sum + r.activeDays.thisWeek, 0)
-          );
-          const activeDaysLastWeek = Math.min(
-            7,
-            results.reduce((sum, r) => sum + r.activeDays.lastWeek, 0)
-          );
-
-          const maxStreak = Math.max(...results.map((r) => r.streak));
-
-          // Find the top repository by commits count
-          let topRepo: string | null = null;
-          let highestCommits = -1;
-          for (const res of results) {
-            if (res.topRepo && res.commits.current > highestCommits) {
-              topRepo = res.topRepo;
-              highestCommits = res.commits.current;
-            }
-          }
+          // A day two accounts both committed on is still one active day.
+          const activeDatesThisWeek = [
+            ...new Set(results.flatMap((r) => r.activeDates.thisWeek)),
+          ].sort();
+          const activeDatesLastWeek = [
+            ...new Set(results.flatMap((r) => r.activeDates.lastWeek)),
+          ].sort();
 
           const repoBreakdownMap = new Map<string, number>();
           for (const res of results) {
@@ -506,19 +527,39 @@ export async function GET(req: NextRequest) {
               },
             },
             activeDays: {
-              thisWeek: activeDaysThisWeek,
-              lastWeek: activeDaysLastWeek,
+              thisWeek: activeDatesThisWeek.length,
+              lastWeek: activeDatesLastWeek.length,
             },
-            streak: maxStreak,
-            topRepo,
+            activeDates: {
+              thisWeek: activeDatesThisWeek,
+              lastWeek: activeDatesLastWeek,
+            },
+            topRepo: combinedRepoBreakdown[0]?.repoName ?? null,
             repoBreakdown: combinedRepoBreakdown,
             dailyCommits: combinedDailyCommits,
             mostActiveDay,
+            complete: allAccountsLoaded && results.every((r) => r.complete),
+            partialReason: allAccountsLoaded
+              ? results.find((r) => r.partialReason)?.partialReason
+              : "Some linked accounts could not be loaded",
           };
         }
       );
 
-      return Response.json(data);
+      const streak = await currentStreak(
+        req,
+        accounts.map((acc) => ({
+          githubLogin: acc.githubLogin,
+          token: acc.token,
+          userId: acc.githubId,
+        })),
+        userRow.id,
+        bypass
+      );
+      if (streak === null) {
+        return Response.json({ error: "Invalid timezone" }, { status: 400 });
+      }
+      return Response.json({ ...data, streak });
     } catch (e) {
       const githubLimit = githubRateLimitResponse(e);
       if (githubLimit) return githubLimit;
@@ -530,8 +571,9 @@ export async function GET(req: NextRequest) {
   let token = session.accessToken;
   let githubLogin = session.githubLogin;
   let userId = session.githubId ?? session.githubLogin;
+  let appUserId: string | null = null;
 
-  if (accountId && accountId !== session.githubId) {
+  if (parsed.accountId && parsed.accountId !== session.githubId) {
     if (!session.githubId) {
       return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -539,22 +581,24 @@ export async function GET(req: NextRequest) {
     if (!userRow) {
       return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
-    const accountToken = await getAccountToken(userRow.id, accountId);
-    if (!accountToken) {
+    const resolved = await resolveGitHubAccountCredentials(
+      userRow.id,
+      parsed.accountId,
+      {
+        token: session.accessToken,
+        githubLogin: session.githubLogin,
+        githubId: session.githubId,
+      }
+    );
+    if (!resolved) {
       return Response.json({ error: "Account not found" }, { status: 404 });
     }
-    const { data: accountRow } = await supabaseAdmin
-      .from("user_github_accounts")
-      .select("github_login")
-      .eq("user_id", userRow.id)
-      .eq("github_id", accountId)
-      .single();
-    if (!accountRow?.github_login) {
-      return Response.json({ error: "Account not found" }, { status: 404 });
-    }
-    token = accountToken;
-    githubLogin = accountRow.github_login;
-    userId = accountId;
+    token = resolved.token;
+    githubLogin = resolved.githubLogin;
+    userId = resolved.githubId;
+    appUserId = userRow.id;
+  } else if (parsed.accountId) {
+    userId = parsed.accountId;
   }
 
   try {
@@ -562,9 +606,27 @@ export async function GET(req: NextRequest) {
       token,
       githubLogin,
       userId,
-      bypass
+      bypass,
+      parsed.orgName
     );
-    return Response.json(data);
+    if (!appUserId && session.githubId) {
+      const userRow = await resolveAppUser(
+        session.githubId,
+        session.githubLogin
+      );
+      appUserId = userRow?.id ?? null;
+    }
+    const streak = await currentStreak(
+      req,
+      [{ githubLogin, token, userId }],
+      appUserId,
+      bypass,
+      parsed.orgName
+    );
+    if (streak === null) {
+      return Response.json({ error: "Invalid timezone" }, { status: 400 });
+    }
+    return Response.json({ ...data, streak });
   } catch (e) {
     const githubLimit = githubRateLimitResponse(e);
     if (githubLimit) return githubLimit;

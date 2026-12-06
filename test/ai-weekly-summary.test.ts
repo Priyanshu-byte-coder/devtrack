@@ -42,6 +42,10 @@ const mocks = vi.hoisted(() => ({
   resolveAppUser: vi.fn(),
   supabaseSelect: vi.fn(),
   supabaseUpdateEq: vi.fn(),
+  supabaseUpdateEqAgain: vi.fn(),
+  supabaseUpdateOr: vi.fn(),
+  supabaseUpdateSelect: vi.fn(),
+  supabaseUpdateMaybeSingle: vi.fn(),
   generateWeeklySummary: vi.fn(),
 }));
 
@@ -61,6 +65,13 @@ vi.mock("@/lib/supabase", () => ({
 vi.mock("@/lib/anthropic", () => ({
   generateWeeklySummary: mocks.generateWeeklySummary,
 }));
+
+function makeClaimUnavailable() {
+  mocks.supabaseUpdateMaybeSingle.mockResolvedValue({
+    data: null,
+    error: null,
+  });
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -83,7 +94,21 @@ describe("POST /api/ai/weekly-summary", () => {
         }),
       }),
     });
-    mocks.supabaseUpdateEq.mockResolvedValue({ error: null });
+    mocks.supabaseUpdateEq.mockImplementation(() => ({
+      or: mocks.supabaseUpdateOr,
+      eq: mocks.supabaseUpdateEqAgain,
+    }));
+    mocks.supabaseUpdateEqAgain.mockResolvedValue({ error: null });
+    mocks.supabaseUpdateOr.mockReturnValue({
+      select: mocks.supabaseUpdateSelect,
+    });
+    mocks.supabaseUpdateSelect.mockReturnValue({
+      maybeSingle: mocks.supabaseUpdateMaybeSingle,
+    });
+    mocks.supabaseUpdateMaybeSingle.mockResolvedValue({
+      data: { id: "user-uuid-abc" },
+      error: null,
+    });
     mocks.generateWeeklySummary.mockResolvedValue(
       "Great week! You merged 2 pull requests and maintained a 7-day streak."
     );
@@ -125,6 +150,7 @@ describe("POST /api/ai/weekly-summary", () => {
   // ── Rate limiting ───────────────────────────────────────────────────────────
 
   it("returns 429 when last_ai_summary_at is within 24 hours", async () => {
+    makeClaimUnavailable();
     const elevenHoursAgo = new Date(
       Date.now() - 11 * 60 * 60 * 1000
     ).toISOString();
@@ -179,19 +205,28 @@ describe("POST /api/ai/weekly-summary", () => {
     const { POST } = await import("@/app/api/ai/weekly-summary/route");
     await POST(makePostRequest(VALID_METRICS));
 
-    expect(mocks.supabaseUpdateEq).toHaveBeenCalled();
+    expect(mocks.supabaseUpdateEq).toHaveBeenCalledWith("id", "user-uuid-abc");
+    expect(mocks.supabaseUpdateOr).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /^last_ai_summary_at\.is\.null,last_ai_summary_at\.lte\./
+      )
+    );
   });
 
-  it("does NOT update last_ai_summary_at when AI returns null (503)", async () => {
+  it("releases the claimed window when AI returns null (503)", async () => {
     mocks.generateWeeklySummary.mockResolvedValue(null);
 
     const { POST } = await import("@/app/api/ai/weekly-summary/route");
     await POST(makePostRequest(VALID_METRICS));
 
-    expect(mocks.supabaseUpdateEq).not.toHaveBeenCalled();
+    expect(mocks.supabaseUpdateEqAgain).toHaveBeenCalledWith(
+      "last_ai_summary_at",
+      expect.any(String)
+    );
   });
 
   it("Retry-After for an 11-hour-old request is approximately 46800 seconds", async () => {
+    makeClaimUnavailable();
     const elevenHoursAgo = new Date(
       Date.now() - 11 * 60 * 60 * 1000
     ).toISOString();
@@ -215,6 +250,17 @@ describe("POST /api/ai/weekly-summary", () => {
   });
 
   // ── Input validation ────────────────────────────────────────────────────────
+
+  it("rejects oversized request bodies before claiming quota or calling AI", async () => {
+    const { POST } = await import("@/app/api/ai/weekly-summary/route");
+    const res = await POST(
+      makePostRequest({ ...VALID_METRICS, topRepo: "x".repeat(9000) })
+    );
+
+    expect(res.status).toBe(413);
+    expect(mocks.supabaseUpdateEq).not.toHaveBeenCalled();
+    expect(mocks.generateWeeklySummary).not.toHaveBeenCalled();
+  });
 
   it("returns 400 for a non-JSON body", async () => {
     const req = new Request("http://localhost/api/ai/weekly-summary", {
@@ -327,6 +373,34 @@ describe("POST /api/ai/weekly-summary", () => {
     expect(body.rateLimitReset).toBeTruthy();
   });
 
+  it("generates the summary in the language the user picked for the UI", async () => {
+    const { POST } = await import("@/app/api/ai/weekly-summary/route");
+    const req = new Request("http://localhost/api/ai/weekly-summary", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        cookie: "devtrack-locale=es",
+      },
+      body: JSON.stringify(VALID_METRICS),
+    });
+
+    const res = await POST(req);
+
+    expect(res.status).toBe(200);
+    expect(mocks.generateWeeklySummary).toHaveBeenCalledWith(VALID_METRICS, {
+      locale: "es",
+    });
+  });
+
+  it("generates the summary in English when no language is set", async () => {
+    const { POST } = await import("@/app/api/ai/weekly-summary/route");
+    await POST(makePostRequest(VALID_METRICS));
+
+    expect(mocks.generateWeeklySummary).toHaveBeenCalledWith(VALID_METRICS, {
+      locale: "en",
+    });
+  });
+
   it("rateLimitReset is approximately 24 hours in the future", async () => {
     const { POST } = await import("@/app/api/ai/weekly-summary/route");
     const before = Date.now();
@@ -354,6 +428,7 @@ describe("POST /api/ai/weekly-summary", () => {
   });
 
   it("returns 500 when Supabase fails to read the user row", async () => {
+    makeClaimUnavailable();
     mocks.supabaseSelect.mockReturnValue({
       eq: vi.fn().mockReturnValue({
         single: vi.fn().mockResolvedValue({
@@ -369,17 +444,17 @@ describe("POST /api/ai/weekly-summary", () => {
     expect(res.status).toBe(500);
   });
 
-  it("still returns 200 when last_ai_summary_at update fails (non-fatal)", async () => {
-    mocks.supabaseUpdateEq.mockResolvedValue({
+  it("returns 500 without calling AI when the atomic rate-limit claim fails", async () => {
+    mocks.supabaseUpdateMaybeSingle.mockResolvedValue({
+      data: null,
       error: { message: "write failed" },
     });
 
     const { POST } = await import("@/app/api/ai/weekly-summary/route");
     const res = await POST(makePostRequest(VALID_METRICS));
 
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.summary).toBeTruthy();
+    expect(res.status).toBe(500);
+    expect(mocks.generateWeeklySummary).not.toHaveBeenCalled();
   });
 
   // ── Security ────────────────────────────────────────────────────────────────
@@ -396,6 +471,7 @@ describe("POST /api/ai/weekly-summary", () => {
 
   it("never includes ANTHROPIC_API_KEY in the 429 response body", async () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-super-secret");
+    makeClaimUnavailable();
 
     const tenHoursAgo = new Date(Date.now() - 10 * 60 * 60 * 1000).toISOString();
     mocks.supabaseSelect.mockReturnValue({
@@ -412,6 +488,37 @@ describe("POST /api/ai/weekly-summary", () => {
     const text = await res.text();
 
     expect(text).not.toContain("sk-ant-super-secret");
+  });
+
+  it("allows only one concurrent request to claim the generation window", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
+    mocks.supabaseUpdateMaybeSingle
+      .mockResolvedValueOnce({ data: { id: "user-uuid-abc" }, error: null })
+      .mockResolvedValueOnce({ data: null, error: null });
+    mocks.supabaseSelect.mockReturnValue({
+      eq: vi.fn().mockReturnValue({
+        single: vi.fn().mockResolvedValue({
+          data: { last_ai_summary_at: "2026-01-01T00:00:00.000Z" },
+          error: null,
+        }),
+      }),
+    });
+
+    try {
+      const { POST } = await import("@/app/api/ai/weekly-summary/route");
+      const responses = await Promise.all([
+        POST(makePostRequest(VALID_METRICS)),
+        POST(makePostRequest(VALID_METRICS)),
+      ]);
+
+      expect(responses.map((response) => response.status).sort()).toEqual([
+        200, 429,
+      ]);
+      expect(mocks.generateWeeklySummary).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

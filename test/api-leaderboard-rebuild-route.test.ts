@@ -5,20 +5,28 @@ import { POST } from "@/app/api/leaderboard/rebuild/route";
 const mocks = vi.hoisted(() => ({
   buildLeaderboard: vi.fn(),
   cacheSet: vi.fn(),
+  invalidateLeaderboardCache: vi.fn(),
+  revalidateTag: vi.fn(),
   setMemoryCachedLeaderboard: vi.fn(),
   supabaseUpsert: vi.fn(),
   supabaseFrom: vi.fn(),
 }));
 
+vi.mock("next/cache", () => ({
+  revalidateTag: mocks.revalidateTag,
+}));
+
 vi.mock("@/lib/leaderboard", () => ({
   buildLeaderboard: mocks.buildLeaderboard,
+  getLeaderboardCacheKey: (period = "month") => `leaderboard:v1:${period}`,
+  LEADERBOARD_PERIODS: ["all", "month", "week"],
   setMemoryCachedLeaderboard: mocks.setMemoryCachedLeaderboard,
   CACHE_STALE_SECONDS: 300,
-  LEADERBOARD_CACHE_KEY: "leaderboard:global",
 }));
 
 vi.mock("@/lib/metrics-cache", () => ({
   cacheSet: mocks.cacheSet,
+  invalidateLeaderboardCache: mocks.invalidateLeaderboardCache,
 }));
 
 vi.mock("@/lib/database-json", () => ({
@@ -76,6 +84,7 @@ describe("POST /api/leaderboard/rebuild", () => {
     mocks.supabaseUpsert.mockResolvedValue({ data: null, error: null });
     mocks.buildLeaderboard.mockResolvedValue(mockPayload);
     mocks.cacheSet.mockResolvedValue(undefined);
+    mocks.invalidateLeaderboardCache.mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -125,7 +134,7 @@ describe("POST /api/leaderboard/rebuild", () => {
   });
 
   describe("Successful rebuild flow", () => {
-    it("successfully rebuilds leaderboard, updates in-memory and redis cache, and persists to Supabase", async () => {
+    it("rebuilds all periods, updates period keys in memory/redis/Supabase, and revalidates tag", async () => {
       const req = createRequest({ token: TEST_SECRET });
       const res = await POST(req);
 
@@ -136,25 +145,36 @@ describe("POST /api/leaderboard/rebuild", () => {
         generatedAt: "2026-11-29T00:00:00.000Z",
       });
 
-      expect(mocks.buildLeaderboard).toHaveBeenCalledTimes(1);
-      expect(mocks.cacheSet).toHaveBeenCalledWith(
-        "leaderboard:global",
-        mockPayload,
-        300
-      );
-      expect(mocks.setMemoryCachedLeaderboard).toHaveBeenCalledWith(
-        mockPayload
-      );
+      expect(mocks.buildLeaderboard).toHaveBeenCalledTimes(3);
+      expect(mocks.buildLeaderboard).toHaveBeenCalledWith({ period: "all" });
+      expect(mocks.buildLeaderboard).toHaveBeenCalledWith({ period: "month" });
+      expect(mocks.buildLeaderboard).toHaveBeenCalledWith({ period: "week" });
 
-      expect(mocks.supabaseFrom).toHaveBeenCalledWith("leaderboard_cache");
-      expect(mocks.supabaseUpsert).toHaveBeenCalledWith(
-        expect.objectContaining({
-          key: "leaderboard:global",
-          payload: mockPayload,
-          building_until: null,
-        }),
-        { onConflict: "key" }
-      );
+      for (const period of ["all", "month", "week"]) {
+        const expectedKey = `leaderboard:v1:${period}`;
+        expect(mocks.invalidateLeaderboardCache).toHaveBeenCalledWith(period);
+        expect(mocks.cacheSet).toHaveBeenCalledWith(
+          expectedKey,
+          mockPayload,
+          300
+        );
+        expect(mocks.setMemoryCachedLeaderboard).toHaveBeenCalledWith(
+          mockPayload,
+          period
+        );
+        expect(mocks.supabaseUpsert).toHaveBeenCalledWith(
+          expect.objectContaining({
+            key: expectedKey,
+            payload: mockPayload,
+            building_until: null,
+          }),
+          { onConflict: "key" }
+        );
+      }
+
+      expect(mocks.revalidateTag).toHaveBeenCalledWith("leaderboard", {
+        expire: 0,
+      });
     });
   });
 

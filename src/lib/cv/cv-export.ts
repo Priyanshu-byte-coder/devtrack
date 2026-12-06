@@ -1,4 +1,5 @@
 import type { ResumeContent, ResumeProfile } from "@/types/cv-types";
+import { safeHttpUrl } from "@/lib/safe-url";
 
 /* ------------------------------------------------------------------ */
 /*  Shared helpers                                                     */
@@ -20,23 +21,38 @@ function stripProtocol(url: string): string {
   return url.replace(/^https?:\/\//, "").replace(/\/$/, "");
 }
 
-function contactItems(profile: ResumeProfile | undefined) {
+export function contactItems(profile: ResumeProfile | undefined) {
   const items: { label: string; url?: string }[] = [];
   if (!profile) return items;
-  if (profile.email)
-    items.push({ label: profile.email, url: `mailto:${profile.email}` });
+  if (profile.email) {
+    const email = profile.email.trim();
+    if (email && !/[\s<>()]/.test(email) && email.includes("@")) {
+      items.push({ label: email, url: `mailto:${email}` });
+    }
+  }
   if (profile.login) {
-    const url = `https://github.com/${profile.login}`;
-    items.push({ label: stripProtocol(url), url });
+    const login = profile.login.trim();
+    if (login && !/[\s<>()]/.test(login)) {
+      const url = `https://github.com/${encodeURIComponent(login)}`;
+      items.push({ label: `github.com/${login}`, url });
+    }
   }
   if (profile.website) {
-    const url = /^https?:\/\//.test(profile.website)
-      ? profile.website
-      : `https://${profile.website}`;
-    items.push({ label: stripProtocol(profile.website), url });
+    const url = safeHttpUrl(profile.website, { allowBareDomain: true });
+    if (url) {
+      items.push({ label: stripProtocol(url), url });
+    }
   }
   if (profile.location) items.push({ label: profile.location });
   return items;
+}
+
+function escapeMarkdownLabel(label: string): string {
+  return label.replace(/([\\[\]])/g, "\\$1");
+}
+
+function encodeMarkdownUrl(url: string): string {
+  return url.replace(/\(/g, "%28").replace(/\)/g, "%29");
 }
 
 /* ------------------------------------------------------------------ */
@@ -46,7 +62,11 @@ function contactItems(profile: ResumeProfile | undefined) {
 export function resumeToMarkdown(content: ResumeContent): string {
   const lines: string[] = [];
   const contact = contactItems(content.profile)
-    .map((c) => (c.url ? `[${c.label}](${c.url})` : c.label))
+    .map((c) =>
+      c.url
+        ? `[${escapeMarkdownLabel(c.label)}](${encodeMarkdownUrl(c.url)})`
+        : c.label
+    )
     .join(" · ");
 
   lines.push(`# ${displayName(content.profile)}`);
@@ -59,10 +79,17 @@ export function resumeToMarkdown(content: ResumeContent): string {
   lines.push(content.professionalSummary);
   lines.push("");
 
-  if (content.skills.length > 0) {
+  const skillLines = content.skills
+    .map((cat) => ({
+      category: cat.category,
+      skills: cat.skills.map((s) => s.trim()).filter(Boolean),
+    }))
+    .filter((cat) => cat.skills.length > 0);
+
+  if (skillLines.length > 0) {
     lines.push("## Technical Skills");
     lines.push("");
-    for (const cat of content.skills) {
+    for (const cat of skillLines) {
       lines.push(`- **${cat.category}:** ${cat.skills.join(", ")}`);
     }
     lines.push("");
@@ -79,7 +106,12 @@ export function resumeToMarkdown(content: ResumeContent): string {
     lines.push("## Projects");
     lines.push("");
     for (const proj of content.projectDescriptions) {
-      lines.push(`### [${proj.name}](${proj.url})`);
+      const safeUrl = safeHttpUrl(proj.url);
+      lines.push(
+        safeUrl
+          ? `### [${escapeMarkdownLabel(proj.name)}](${encodeMarkdownUrl(safeUrl)})`
+          : `### ${proj.name}`
+      );
       if (proj.technologies.length > 0) {
         lines.push(`_${proj.technologies.join(" · ")}_`);
       }
@@ -107,6 +139,7 @@ export function resumeToMarkdown(content: ResumeContent): string {
  */
 export function toPdfSafeText(text: string): string {
   return text
+    .normalize("NFC")
     .replace(/[‐‑‒−]/g, "-")
     .replace(/[→⟶⇒]/g, "->")
     .replace(/[←⇐]/g, "<-")
@@ -272,19 +305,26 @@ export async function resumeToPdf(
   }
 
   /* ── Skills ─────────────────────────────────────────────────── */
-  if (content.skills.length > 0) {
+  const pdfSkills = content.skills
+    .map((cat) => ({
+      category: cat.category,
+      skills: cat.skills.map((s) => s.trim()).filter(Boolean),
+    }))
+    .filter((cat) => cat.skills.length > 0);
+
+  if (pdfSkills.length > 0) {
     section("Technical Skills");
     const labelW =
       Math.min(
         42,
         Math.max(
-          ...content.skills.map((c) => {
+          ...pdfSkills.map((c) => {
             setFont(9.5, "bold", INK);
             return doc.getTextWidth(toPdfSafeText(c.category) + ":");
           })
         )
       ) + 3;
-    for (const cat of content.skills) {
+    for (const cat of pdfSkills) {
       const label = toPdfSafeText(cat.category) + ":";
       const values = toPdfSafeText(cat.skills.join(", "));
       setFont(9.5, "normal");
@@ -325,13 +365,14 @@ export async function resumeToPdf(
       doc.text(title, marginX, baseline);
       const titleW = doc.getTextWidth(title);
 
-      if (proj.url) {
+      const safeUrl = safeHttpUrl(proj.url);
+      if (safeUrl) {
         setFont(8.5, "normal", MUTED);
-        const link = toPdfSafeText(stripProtocol(proj.url));
+        const link = toPdfSafeText(stripProtocol(safeUrl));
         const linkW = doc.getTextWidth(link);
         if (marginX + titleW + 6 + linkW <= pageW - marginX) {
           doc.textWithLink(link, pageW - marginX - linkW, baseline, {
-            url: proj.url,
+            url: safeUrl,
           });
         }
       }
