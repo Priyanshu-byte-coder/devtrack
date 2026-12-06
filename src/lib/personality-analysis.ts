@@ -20,6 +20,8 @@ export interface PersonalityTimeBlocks {
 
 export interface PersonalityInputMetrics {
   timeBlocks: PersonalityTimeBlocks;
+  /** Commits at 05:00–08:59 and 21:00–04:59, the ranges the prompt names. Absent in older cached responses. */
+  edgeHours?: { before9am: number; after9pm: number };
   totalCommits: number;
   activeDays: number;
   longestStreak: number;
@@ -115,12 +117,16 @@ export function computePersonalityDimensions(
     timeBlocks.evening +
     timeBlocks.night;
 
-  const nightCommitPct = pct(timeBlocks.night, totalTimedCommits);
-  const morningCommitPct = pct(timeBlocks.morning, totalTimedCommits);
+  // The prompt and labels promise "after 9pm" / "before 9am", which the 6/12/18/22
+  // blocks do not measure, so prefer edgeHours when the contributions route sent it.
+  const nightCount = metrics.edgeHours?.after9pm ?? timeBlocks.night;
+  const morningCount = metrics.edgeHours?.before9am ?? timeBlocks.morning;
+  const nightCommitPct = pct(nightCount, totalTimedCommits);
+  const morningCommitPct = pct(morningCount, totalTimedCommits);
 
   let workingStyle: WorkingStyle = "9-to-5 Developer";
   // When both shares pass the threshold, the larger one decides (a tie stays Night Owl).
-  if (nightCommitPct >= 35 && timeBlocks.night >= timeBlocks.morning) {
+  if (nightCommitPct >= 35 && nightCount >= morningCount) {
     workingStyle = "Night Owl";
   } else if (morningCommitPct >= 35) {
     workingStyle = "Early Bird";

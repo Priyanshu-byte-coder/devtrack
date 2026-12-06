@@ -120,7 +120,8 @@ function setupSupabaseMocks({
   const updateChain = {
     update: vi.fn().mockReturnThis(),
     eq: vi.fn().mockReturnThis(),
-    then: (resolve: (value: unknown)=>unknown) => Promise.resolve({data:null,error:updateError}).then(resolve),
+    then: (resolve: (value: unknown) => unknown) =>
+      Promise.resolve({ data: null, error: updateError }).then(resolve),
     in: vi.fn().mockResolvedValue({ data: null, error: updateError }),
   };
 
@@ -393,7 +394,10 @@ describe("POST /api/goals/sync", () => {
     it("updates all PR goals with the fetched PR count", async () => {
       vi.mocked(getServerSession).mockResolvedValue(mockSession as any);
       const { updateChain } = setupSupabaseMocks({
-        goals: [makePRGoal({ id: "pr-goal-1" }), makePRGoal({ id: "pr-goal-2" })],
+        goals: [
+          makePRGoal({ id: "pr-goal-1" }),
+          makePRGoal({ id: "pr-goal-2" }),
+        ],
       });
 
       vi.mocked(global.fetch).mockResolvedValue(
@@ -454,7 +458,9 @@ describe("POST /api/goals/sync", () => {
       setupSupabaseMocks({ goals: [makeCommitGoal()] });
 
       // A future Unix timestamp (year 2099)
-      const futureReset = Math.floor(new Date("2099-01-01T10:30:00Z").getTime() / 1000);
+      const futureReset = Math.floor(
+        new Date("2099-01-01T10:30:00Z").getTime() / 1000
+      );
 
       vi.mocked(global.fetch).mockResolvedValue(
         makeGitHubRateLimitResponse(futureReset) as any
@@ -502,35 +508,56 @@ describe("POST /api/goals/sync", () => {
       expect(res.status).toBe(502);
     });
   });
- // ── Supabase errors ─────────────────────────────────────────────────────
- describe("Supabase failure handling", () => {
-  it("returns 500 when fetching goals from Supabase fails", async () => {
-    vi.mocked(getServerSession).mockResolvedValue(mockSession as any);
-    setupSupabaseMocks({
-      goalsError: { message: "DB connection failed" },
-      goals: null as any,
+  // ── Supabase errors ─────────────────────────────────────────────────────
+  describe("Supabase failure handling", () => {
+    it("returns 500 when fetching goals from Supabase fails", async () => {
+      vi.mocked(getServerSession).mockResolvedValue(mockSession as any);
+      setupSupabaseMocks({
+        goalsError: { message: "DB connection failed" },
+        goals: null as any,
+      });
+
+      const res = await POST();
+      const body = await res.json();
+
+      expect(res.status).toBe(500);
+      expect(body.error).toBe("Failed to fetch goals");
     });
 
-    const res = await POST();
-    const body = await res.json();
-
-    expect(res.status).toBe(500);
-    expect(body.error).toBe("Failed to fetch goals");
+    it("returns 500 when a progress write fails", async () => {
+      vi.mocked(getServerSession).mockResolvedValue(mockSession as any);
+      setupSupabaseMocks({ updateError: { message: "DB write failed" } });
+      vi.mocked(global.fetch).mockResolvedValue(
+        makeGitHubCommitsResponse(1, 5) as any
+      );
+      const res = await POST();
+      expect(res.status).toBe(500);
+      expect((await res.json()).error).toBe("Failed to update goals");
+    });
+    it("checks failures for review goals as well as commit goals", async () => {
+      vi.mocked(getServerSession).mockResolvedValue(mockSession as any);
+      setupSupabaseMocks({
+        goals: [makeCommitGoal({ unit: "reviews" })],
+        updateError: { message: "DB write failed" },
+      });
+      vi.mocked(global.fetch).mockResolvedValue({
+        ok: true,
+        status: 200,
+        headers: new Headers(),
+        json: async () => ({
+          data: {
+            user: {
+              contributionsCollection: {
+                totalPullRequestReviewContributions: 3,
+                pullRequestReviewContributionsByRepository: [],
+              },
+            },
+          },
+        }),
+      } as any);
+      expect((await POST()).status).toBe(500);
+    });
   });
-
-  it("returns 500 when a progress write fails",async()=>{
-    vi.mocked(getServerSession).mockResolvedValue(mockSession as any);
-    setupSupabaseMocks({updateError:{message:'DB write failed'}});
-    vi.mocked(global.fetch).mockResolvedValue(makeGitHubCommitsResponse(1,5) as any);
-    const res=await POST();expect(res.status).toBe(500);expect((await res.json()).error).toBe('Failed to update goals');
-  });
-  it("checks failures for review goals as well as commit goals",async()=>{
-    vi.mocked(getServerSession).mockResolvedValue(mockSession as any);
-    setupSupabaseMocks({goals:[makeCommitGoal({unit:'reviews'})],updateError:{message:'DB write failed'}});
-    vi.mocked(global.fetch).mockResolvedValue(makeGitHubPRsResponse(3) as any);
-    expect((await POST()).status).toBe(500);
-  });
-});
 
   // ── Date range ────────────────────────────────────────────────────────────
 
@@ -564,33 +591,51 @@ describe("POST /api/goals/sync", () => {
 
       await POST();
 
-      const fetchOptions = vi.mocked(global.fetch).mock.calls[0][1] as RequestInit;
-      expect((fetchOptions.headers as Record<string, string>)["Authorization"]).toBe(
-        `Bearer ${mockSession.accessToken}`
-      );
+      const fetchOptions = vi.mocked(global.fetch).mock
+        .calls[0][1] as RequestInit;
+      expect(
+        (fetchOptions.headers as Record<string, string>)["Authorization"]
+      ).toBe(`Bearer ${mockSession.accessToken}`);
     });
   });
 
   // ── Pagination ────────────────────────────────────────────────────────────
 
   describe("count requests", () => {
-    it("uses total_count beyond the Search pagination ceiling in one request", async()=>{
+    it("uses total_count beyond the Search pagination ceiling in one request", async () => {
       vi.mocked(getServerSession).mockResolvedValue(mockSession as any);
-      const {updateChain}=setupSupabaseMocks({goals:[makeCommitGoal()]});
-      vi.mocked(global.fetch).mockResolvedValue(makeGitHubCommitsResponse(1,2500) as any);
-      const res=await POST();expect(res.status).toBe(200);expect(fetch).toHaveBeenCalledTimes(1);
-      expect(updateChain.update).toHaveBeenCalledWith(expect.objectContaining({current:2500}));
+      const { updateChain } = setupSupabaseMocks({ goals: [makeCommitGoal()] });
+      vi.mocked(global.fetch).mockResolvedValue(
+        makeGitHubCommitsResponse(1, 2500) as any
+      );
+      const res = await POST();
+      expect(res.status).toBe(200);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(updateChain.update).toHaveBeenCalledWith(
+        expect.objectContaining({ current: 2500 })
+      );
     });
-    it("shares identical counts across goals",async()=>{
+    it("shares identical counts across goals", async () => {
       vi.mocked(getServerSession).mockResolvedValue(mockSession as any);
-      const {updateChain}=setupSupabaseMocks({goals:[makeCommitGoal({id:'one'}),makeCommitGoal({id:'two'})]});
-      vi.mocked(global.fetch).mockResolvedValue(makeGitHubCommitsResponse(1,150) as any);
-      expect((await POST()).status).toBe(200);expect(fetch).toHaveBeenCalledTimes(1);expect(updateChain.update).toHaveBeenCalledTimes(2);
+      const { updateChain } = setupSupabaseMocks({
+        goals: [makeCommitGoal({ id: "one" }), makeCommitGoal({ id: "two" })],
+      });
+      vi.mocked(global.fetch).mockResolvedValue(
+        makeGitHubCommitsResponse(1, 150) as any
+      );
+      expect((await POST()).status).toBe(200);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(updateChain.update).toHaveBeenCalledTimes(2);
     });
-    it("never writes incomplete search counts",async()=>{
+    it("never writes incomplete search counts", async () => {
       vi.mocked(getServerSession).mockResolvedValue(mockSession as any);
-      const {updateChain}=setupSupabaseMocks();vi.mocked(global.fetch).mockResolvedValue({ok:true,json:async()=>({total_count:30,incomplete_results:true})} as any);
-      expect((await POST()).status).toBe(502);expect(updateChain.update).not.toHaveBeenCalled();
+      const { updateChain } = setupSupabaseMocks();
+      vi.mocked(global.fetch).mockResolvedValue({
+        ok: true,
+        json: async () => ({ total_count: 30, incomplete_results: true }),
+      } as any);
+      expect((await POST()).status).toBe(502);
+      expect(updateChain.update).not.toHaveBeenCalled();
     });
   });
 
@@ -605,7 +650,7 @@ describe("POST /api/goals/sync", () => {
 
       vi.mocked(global.fetch)
         .mockResolvedValueOnce(makeGitHubCommitsResponse(6) as any) // commits
-        .mockResolvedValueOnce(makeGitHubPRsResponse(2) as any);    // prs
+        .mockResolvedValueOnce(makeGitHubPRsResponse(2) as any); // prs
 
       const res = await POST();
       const body = await res.json();
