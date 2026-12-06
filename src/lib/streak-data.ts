@@ -12,6 +12,8 @@ import {
   withMetricsCache,
   METRICS_CACHE_TTL_SECONDS,
 } from "@/lib/metrics-cache";
+import { resolveStreakTimeZone } from "@/lib/streak-timezone";
+import { supabaseAdmin } from "@/lib/supabase";
 
 export type ActiveDates = Set<string> & {
   complete: boolean;
@@ -46,18 +48,18 @@ export async function fetchCommitStreakDates(
       const search =
         visibility === "public"
           ? await collectGitHubSearch<{
-            commit: { author: { date: string } };
-            repository?: { full_name: string };
-          }>(
-            "commits",
-            `author:${login} author-date:>=${sinceStr} is:public`,
-            token
-          )
+              commit: { author: { date: string } };
+              repository?: { full_name: string };
+            }>(
+              "commits",
+              `author:${login} author-date:>=${sinceStr} is:public`,
+              token
+            )
           : await collectAuthorCommits<
-            AuthorCommitItem & { repository?: { full_name: string } }
-          >(login, sinceStr, token, {
-            fresh: context.bypass,
-          });
+              AuthorCommitItem & { repository?: { full_name: string } }
+            >(login, sinceStr, token, {
+              fresh: context.bypass,
+            });
       const items = orgName
         ? scopeCommits(search.items, { org: orgName })
         : search.items;
@@ -81,6 +83,47 @@ export async function fetchCommitStreakDates(
     complete: result.complete,
     partialReason: result.partialReason,
   });
+}
+
+export type StreakSettings = { freezeDates: Set<string>; timeZone: string };
+
+/**
+ * The freezes and calendar timezone a user's streak is counted with: the saved
+ * timezone preference, else the browser's, else UTC. Null when the browser
+ * timezone is invalid.
+ */
+export async function loadStreakSettings(
+  appUserId: string | null,
+  browserTimeZone: string | null
+): Promise<StreakSettings | null> {
+  const freezeDates = new Set<string>();
+  let savedTimeZone: string | null = null;
+  if (appUserId) {
+    const since = new Date();
+    since.setDate(since.getDate() - STREAK_LOOKBACK_DAYS);
+    const { data: freezes } = await supabaseAdmin
+      .from("streak_freezes")
+      .select("freeze_date")
+      .eq("user_id", appUserId)
+      .gte("freeze_date", since.toISOString().slice(0, 10));
+    if (Array.isArray(freezes))
+      for (const row of freezes) freezeDates.add(row.freeze_date);
+
+    const { data: user } = await supabaseAdmin
+      .from("users")
+      .select("timezone")
+      .eq("id", appUserId)
+      .single();
+    savedTimeZone = user?.timezone ?? null;
+  }
+  try {
+    return {
+      freezeDates,
+      timeZone: resolveStreakTimeZone(savedTimeZone, browserTimeZone),
+    };
+  } catch {
+    return null;
+  }
 }
 
 export type StreakCoverage = "exact" | "lower-bound" | "unknown";

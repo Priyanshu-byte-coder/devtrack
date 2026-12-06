@@ -52,6 +52,10 @@ export interface PersonalityReportPromptParams {
   commitPattern: string;
   collaborationStyle: string;
   perfectionismScore: number;
+  /** Other people's PRs reviewed in the last 30 days. */
+  prsReviewed: number;
+  /** Reviews in the last 30 days that requested changes. */
+  changesRequested: number;
   nightCommitPct: number;
   morningCommitPct: number;
   totalCommits: number;
@@ -83,7 +87,7 @@ Their computed traits:
 - Working style: ${params.workingStyle} (${params.nightCommitPct}% of commits after 9pm, ${params.morningCommitPct}% before 9am)
 - Commit pattern: ${params.commitPattern}
 - Collaboration style: ${params.collaborationStyle}
-- Perfectionism score: ${params.perfectionismScore}/100 (based on PR review thoroughness and commit frequency)
+- Perfectionism score: ${params.perfectionismScore}/100 (based on reviewing others' PRs and coding consistency; PRs reviewed (30d): ${params.prsReviewed}, reviews requesting changes (30d): ${params.changesRequested})
 - Total commits (90d): ${params.totalCommits}, active days: ${params.activeDays}, longest streak: ${params.longestStreak}
 - PRs merged (30d): ${params.prsMerged}, ${mergeTime}
 - Top repository: ${params.topRepoName} (active across ${params.repoCount} repos)
