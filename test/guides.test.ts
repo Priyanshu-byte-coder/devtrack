@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { findGuide, GUIDES } from "@/content/guides";
 import { renderToStaticMarkup } from "react-dom/server";
 import { FAQ } from "@/content/faq";
-import { XP_PER } from "@/lib/gamification/scoring";
+import { SELF_MERGED_PR_CREDIT, XP_PER } from "@/lib/gamification/scoring";
 
 describe("pull-request-checklist guide (#3801)", () => {
   it("exists and is registered in GUIDES list", () => {
@@ -208,6 +208,33 @@ describe("XP values quoted in the guides and FAQ", () => {
       }
     }
     expect(wrong).toEqual([]);
+  });
+
+  // Score v2 (#4197): on the week and month boards Impact counts merged PRs
+  // only, and ones nobody else merged or approved get SELF_MERGED_PR_CREDIT.
+  // All time and the PRs board still count every PR opened.
+  it("quotes the self-merged PR credit from scoring.ts", () => {
+    const quoted = guideTexts().flatMap(({ where, text }) =>
+      [...text.matchAll(/(\d+)% (?:credit|of a unit)/g)].map((m) => ({
+        where,
+        value: Number(m[1]),
+      }))
+    );
+    expect(quoted.length).toBeGreaterThan(0);
+    for (const { where, value } of quoted)
+      expect({ where, value }).toEqual({
+        where,
+        value: SELF_MERGED_PR_CREDIT * 100,
+      });
+  });
+
+  it("does not say every pull request opened counts toward Impact", () => {
+    const claims = guideTexts().filter(({ text }) =>
+      /(?:every|each) (?:pull request|PR) you open counts toward (?:the )?Impact|pull requests contribute one unit each/i.test(
+        text
+      )
+    );
+    expect(claims.map((c) => c.where)).toEqual([]);
   });
 
   it("does not say pull requests must be merged to earn XP", () => {
