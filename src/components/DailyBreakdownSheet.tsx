@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 
 interface DailyBreakdownSheetProps {
   date: string | null;
+  timezone?: string;
   accountId?: string | null;
   onClose: () => void;
   heatmapData?: Record<string, number>;
@@ -21,6 +22,7 @@ interface RepoCommit {
 
 export default function DailyBreakdownSheet({
   date,
+  timezone = "UTC",
   accountId,
   onClose,
   heatmapData,
@@ -44,7 +46,7 @@ export default function DailyBreakdownSheet({
       return;
     }
     setLoading(true);
-    const params = new URLSearchParams({ date });
+    const params = new URLSearchParams({ date, timezone });
     if (accountId) params.set("accountId", accountId);
 
     fetch(`/api/metrics/contributions/daily?${params.toString()}`)
@@ -57,7 +59,7 @@ export default function DailyBreakdownSheet({
       })
       .catch(() => setRawCommits([]))
       .finally(() => setLoading(false));
-  }, [date, heatmapData, accountId]);
+  }, [date, heatmapData, accountId, timezone]);
 
   const commits = useMemo(() => {
     const repoLangsMap = new Map<string, string[]>();

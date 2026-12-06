@@ -43,6 +43,8 @@ export interface WrappedStats {
   personality: WrappedPersonality;
   generatedAt: string;
   partial: boolean;
+  partialReason?: string;
+  sampledMetrics?: string[];
 }
 
 const MONTH_NAMES = [
@@ -165,26 +167,6 @@ export function getPeakCodingHour(hours: number[]) {
     label: formatHour(bestHour),
     commits,
   };
-}
-
-export function calculateLanguagePercentages(
-  langTotals: Record<string, number>,
-  limit = 3
-): WrappedLanguage[] {
-  const totalBytes = Object.values(langTotals).reduce(
-    (sum, bytes) => sum + bytes,
-    0
-  );
-
-  return Object.entries(langTotals)
-    .map(([name, bytes]) => ({
-      name,
-      bytes,
-      percentage:
-        totalBytes > 0 ? Math.round((bytes / totalBytes) * 1000) / 10 : 0,
-    }))
-    .sort((a, b) => b.bytes - a.bytes)
-    .slice(0, limit);
 }
 
 function formatHour(hour: number) {

@@ -13,6 +13,10 @@ import {
   type ActivityStats,
   type Tier,
 } from "@/lib/gamification/scoring";
+import {
+  compareScoreV2Rank,
+  legacyLeaderboardScore,
+} from "@/lib/gamification/ranking";
 import { calculateStreakFromDates } from "@/lib/streak";
 
 export interface GuestRepo {
@@ -214,8 +218,9 @@ export function estimateGuestRank(
     (e) => e.username.toLowerCase() !== profile.login.toLowerCase()
   );
 
+  const guestStats = guestActivityStats(profile);
   const cohort: ActivityStats[] = [
-    guestActivityStats(profile),
+    guestStats,
     ...others.map((e) => ({
       activeDays: e.activeDays ?? 0,
       streak: e.streak,
@@ -226,7 +231,18 @@ export function estimateGuestRank(
     })),
   ];
   const [guestScore, ...otherScores] = scoreCohort(cohort, "all");
-  const ahead = otherScores.filter((s) => s > guestScore).length;
+  const guestRankKeys = {
+    scoreV2: guestScore,
+    score: legacyLeaderboardScore(guestStats),
+    username: profile.login,
+  };
+  const ahead = others.filter(
+    (entry, index) =>
+      compareScoreV2Rank(
+        { ...entry, scoreV2: otherScores[index] },
+        guestRankKeys
+      ) < 0
+  ).length;
 
   return {
     rank: ahead + 1,

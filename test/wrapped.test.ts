@@ -6,7 +6,6 @@ import {
   getMostContributedRepo,
   getPeakCodingHour,
   getCommitLocalHour,
-  calculateLanguagePercentages,
   calculatePersonality,
 } from "@/lib/wrapped";
 import { calculateStreak } from "@/lib/streak";
@@ -250,58 +249,6 @@ describe("wrapped", () => {
       expect(getCommitLocalHour("2024-03-04")).toBeNull();
       expect(getCommitLocalHour("not a date")).toBeNull();
       expect(getCommitLocalHour("2024-03-04T24:00:00Z")).toBeNull();
-    });
-  });
-
-  describe("calculateLanguagePercentages", () => {
-    it("handles empty totals", () => {
-      const result = calculateLanguagePercentages({});
-      expect(result).toEqual([]);
-    });
-
-    it("returns single language with 100%", () => {
-      const result = calculateLanguagePercentages({ TypeScript: 5000 });
-      expect(result).toEqual([
-        { name: "TypeScript", bytes: 5000, percentage: 100 },
-      ]);
-    });
-
-    it("sorts by bytes descending", () => {
-      const result = calculateLanguagePercentages({
-        Python: 100,
-        TypeScript: 500,
-        Rust: 300,
-      });
-      expect(result.map((l) => l.name)).toEqual([
-        "TypeScript",
-        "Rust",
-        "Python",
-      ]);
-    });
-
-    it("respects limit parameter", () => {
-      const result = calculateLanguagePercentages(
-        { TypeScript: 500, Python: 300, Rust: 200, Go: 100 },
-        2
-      );
-      expect(result).toHaveLength(2);
-      expect(result[0].name).toBe("TypeScript");
-      expect(result[1].name).toBe("Python");
-    });
-
-    it("returns 0 percentage for zero total bytes", () => {
-      const result = calculateLanguagePercentages({ TypeScript: 0 });
-      expect(result[0].percentage).toBe(0);
-    });
-
-    it("calculates percentages correctly", () => {
-      const result = calculateLanguagePercentages({
-        TypeScript: 600,
-        Python: 400,
-      });
-      // 600/1000 = 60%, 400/1000 = 40%
-      expect(result[0].percentage).toBe(60);
-      expect(result[1].percentage).toBe(40);
     });
   });
 

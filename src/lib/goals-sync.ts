@@ -13,6 +13,108 @@ const UNITS = [
   "issues_opened",
   "open_source_prs",
 ];
+const MAX_CONTRIBUTIONS_WINDOW_MS = 365 * 86_400_000;
+const REVIEW_GOAL_QUERY = `
+  query ReviewGoalCount($login: String!, $from: DateTime!, $to: DateTime!) {
+    user(login: $login) {
+      contributionsCollection(from: $from, to: $to) {
+        totalPullRequestReviewContributions
+        pullRequestReviewContributionsByRepository(maxRepositories: 100) {
+          repository { nameWithOwner }
+          contributions { totalCount }
+        }
+      }
+    }
+  }
+`;
+
+type ReviewGoalResponse = {
+  data?: {
+    user?: {
+      contributionsCollection?: {
+        totalPullRequestReviewContributions?: number;
+        pullRequestReviewContributionsByRepository?: Array<{
+          repository: { nameWithOwner: string };
+          contributions: { totalCount: number };
+        }>;
+      } | null;
+    } | null;
+  };
+  errors?: unknown[];
+};
+
+async function fetchReviewGoalCount(
+  login: string,
+  periodStart: string,
+  end: string,
+  repo: string | null,
+  token: string,
+  signal: AbortSignal
+): Promise<number> {
+  const startMs = Date.parse(periodStart);
+  const endMs = Date.parse(end);
+  if (
+    !Number.isFinite(startMs) ||
+    !Number.isFinite(endMs) ||
+    startMs >= endMs
+  ) {
+    return 0;
+  }
+
+  let total = 0;
+  for (let cursorMs = startMs; cursorMs < endMs;) {
+    const nextMs = Math.min(endMs, cursorMs + MAX_CONTRIBUTIONS_WINDOW_MS);
+    const response = await githubRequest("https://api.github.com/graphql", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        query: REVIEW_GOAL_QUERY,
+        variables: {
+          login,
+          from: new Date(cursorMs).toISOString(),
+          to: new Date(nextMs).toISOString(),
+        },
+      }),
+      signal,
+    });
+    if (!response.ok) {
+      throwIfGitHubRateLimited(response);
+      throw new Error("GitHub API error");
+    }
+
+    const result = (await response.json()) as ReviewGoalResponse;
+    const collection = result.data?.user?.contributionsCollection;
+    if (result.errors?.length || !collection) {
+      throw new Error("GitHub returned incomplete goal counts");
+    }
+
+    if (repo) {
+      const entries =
+        collection.pullRequestReviewContributionsByRepository ?? [];
+      const match = entries.find(
+        (entry) =>
+          entry.repository.nameWithOwner.toLowerCase() === repo.toLowerCase()
+      );
+      if (!match && entries.length >= 100) {
+        throw new Error("GitHub returned incomplete goal counts");
+      }
+      total += match?.contributions.totalCount ?? 0;
+    } else {
+      const count = collection.totalPullRequestReviewContributions;
+      if (!Number.isSafeInteger(count) || count! < 0) {
+        throw new Error("GitHub returned incomplete goal counts");
+      }
+      total += count!;
+    }
+
+    cursorMs = nextMs;
+  }
+
+  return total;
+}
 export async function syncGoalsForUser(
   userId: string,
   login: string,
@@ -69,10 +171,35 @@ export async function syncGoalsForUser(
       continue;
     const repo = extractValidRepoFromGoal(goal);
     const range = `${periodStart}..${end}`;
+    if (goal.unit === "reviews") {
+      const queryKey = `reviews:${range}${repo ? ` repo:${repo}` : ""}`;
+      let count = counts.get(queryKey);
+      if (count === undefined) {
+        count = await fetchReviewGoalCount(
+          login,
+          periodStart,
+          end,
+          repo,
+          token,
+          deadline
+        );
+        counts.set(queryKey, count);
+      }
+      updates.push({
+        id: goal.id,
+        count,
+        target: goal.target,
+        current: goal.current,
+        title: goal.title,
+        unit: goal.unit,
+        recurrence: goal.recurrence,
+      });
+      continue;
+    }
+
     const qualifiers: Record<string, string> = {
       commits: `author:${login} author-date:${range}`,
       prs: `author:${login} type:pr is:merged merged:${range}`,
-      reviews: `reviewed-by:${login} type:pr updated:${range}`,
       issues_closed: `assignee:${login} type:issue state:closed closed:${range}`,
       issues_opened: `author:${login} type:issue created:${range}`,
       open_source_prs: `author:${login} type:pr is:merged merged:${range} -user:${login}`,

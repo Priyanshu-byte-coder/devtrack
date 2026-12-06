@@ -647,6 +647,22 @@ describe("scoreContributions", () => {
 /* ------------------------------------------------------------------ */
 
 describe("analyzeRepository", () => {
+  it("drops languages below the minimum share", () => {
+    const repo = makeRepo({
+      languages: ["TypeScript", "CSS", "Shell", "Dockerfile"],
+      languageShares: {
+        TypeScript: 0.89,
+        CSS: 0.08,
+        Shell: 0.02,
+        Dockerfile: 0.01,
+      },
+    });
+    expect(analyzeRepository(repo).languages).toEqual(["TypeScript", "CSS"]);
+    expect(
+      analyzeRepository(makeRepo({ languages: ["Go"] })).languages
+    ).toEqual(["Go"]);
+  });
+
   it("classifies complexity as low for small repos", () => {
     const repo = makeRepo({
       pullRequests: [makePR({ state: "MERGED", additions: 50, deletions: 20 })],
