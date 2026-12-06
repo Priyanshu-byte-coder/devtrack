@@ -13,6 +13,7 @@
 
 import type { ContributionClassification, TargetRole } from "@/types/cv-types";
 import { domainLabel } from "@/lib/cv/domain-labels";
+import { rankRepositoriesForRole } from "@/lib/cv/cv-repository-ranking";
 
 export { domainLabel };
 
@@ -78,12 +79,10 @@ export function cvBulletPointPrompt(
   classification: ContributionClassification,
   role: TargetRole
 ): string {
-  // Sort repositories by relevance to the target role
-  const relevantRepos = [...classification.repositoryAnalyses]
-    .sort(
-      (a, b) => (b.relevanceByRole[role] ?? 0) - (a.relevanceByRole[role] ?? 0)
-    )
-    .slice(0, 5); // Take top 5 repos
+  const relevantRepos = rankRepositoriesForRole(
+    classification.repositoryAnalyses,
+    role
+  ).slice(0, 5);
 
   let repoDataString = "";
   relevantRepos.forEach((repo, idx) => {
@@ -139,12 +138,10 @@ export function cvProjectDescriptionPrompt(
   classification: ContributionClassification,
   role: TargetRole
 ): string {
-  // Sort repositories by relevance to the target role
-  const relevantRepos = [...classification.repositoryAnalyses]
-    .sort(
-      (a, b) => (b.relevanceByRole[role] ?? 0) - (a.relevanceByRole[role] ?? 0)
-    )
-    .slice(0, 4); // Take top 4 repos
+  const relevantRepos = rankRepositoriesForRole(
+    classification.repositoryAnalyses,
+    role
+  ).slice(0, 4);
 
   let repoDataString = "";
   relevantRepos.forEach((repo, idx) => {
