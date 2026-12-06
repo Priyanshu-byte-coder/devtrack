@@ -21,10 +21,21 @@ function renderWithIntl(ui: React.ReactElement) {
   );
 }
 
+const sessionMock = vi.hoisted(() => ({ githubLogin: "alice" }));
+
 vi.mock("next-auth/react", () => ({
   signOut: vi.fn().mockResolvedValue(undefined),
   signIn: vi.fn().mockResolvedValue(undefined),
+  useSession: () => ({
+    data: { githubLogin: sessionMock.githubLogin },
+    status: "authenticated",
+  }),
 }));
+
+const AI_SUMMARY_TEXT =
+  "Solid weekly velocity with 14 commits and 5 merged PRs.";
+const storedSummaryKey = (login: string) =>
+  `devtrack:weekly-ai-summary:${login}`;
 
 function reply(status: number, body: unknown) {
   return Promise.resolve(
@@ -86,6 +97,8 @@ describe("WeeklySummaryCard", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    window.localStorage.clear();
+    sessionMock.githubLogin = "alice";
     fetchMock = vi
       .fn()
       .mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
@@ -455,6 +468,87 @@ describe("WeeklySummaryCard", () => {
       expect(signIn).toHaveBeenCalledWith("github", {
         callbackUrl: "/dashboard",
       });
+    });
+  });
+
+  describe("AI summary after a reload", () => {
+    const aiPosts = () =>
+      fetchMock.mock.calls.filter(
+        ([url, init]) =>
+          typeof url === "string" &&
+          url.includes("/api/ai/weekly-summary") &&
+          init?.method === "POST"
+      );
+
+    it("keeps the generated summary when the card is mounted again", async () => {
+      const rateLimitReset = new Date(
+        Date.now() + 24 * 3_600_000
+      ).toISOString();
+      fetchMock.mockImplementation(
+        (input: RequestInfo | URL, init?: RequestInit) => {
+          const url = typeof input === "string" ? input : input.toString();
+          const method = init?.method ?? "GET";
+          if (url.includes("/api/metrics/weekly-summary") && method === "GET") {
+            return reply(200, mockSummaryData);
+          }
+          if (url.includes("/api/ai/weekly-summary") && method === "POST") {
+            return reply(200, { summary: AI_SUMMARY_TEXT, rateLimitReset });
+          }
+          return reply(404, {});
+        }
+      );
+
+      const first = renderWithIntl(<WeeklySummaryCard />);
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Generate AI summary" })
+      );
+      expect(await screen.findByText(AI_SUMMARY_TEXT)).toBeInTheDocument();
+
+      // A reload: the component state is gone, the server would answer 429.
+      first.unmount();
+      renderWithIntl(<WeeklySummaryCard />);
+
+      expect(await screen.findByText(AI_SUMMARY_TEXT)).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Generate AI summary" })
+      ).not.toBeInTheDocument();
+      expect(aiPosts()).toHaveLength(1);
+    });
+
+    it("drops a stored summary once a new one can be generated", async () => {
+      window.localStorage.setItem(
+        storedSummaryKey("alice"),
+        JSON.stringify({
+          text: AI_SUMMARY_TEXT,
+          rateLimitReset: new Date(Date.now() - 60_000).toISOString(),
+        })
+      );
+
+      renderWithIntl(<WeeklySummaryCard />);
+
+      expect(
+        await screen.findByRole("button", { name: "Generate AI summary" })
+      ).toBeInTheDocument();
+      expect(screen.queryByText(AI_SUMMARY_TEXT)).not.toBeInTheDocument();
+      expect(window.localStorage.getItem(storedSummaryKey("alice"))).toBeNull();
+    });
+
+    it("does not show a summary stored for another account", async () => {
+      window.localStorage.setItem(
+        storedSummaryKey("alice"),
+        JSON.stringify({
+          text: AI_SUMMARY_TEXT,
+          rateLimitReset: new Date(Date.now() + 3_600_000).toISOString(),
+        })
+      );
+      sessionMock.githubLogin = "bob";
+
+      renderWithIntl(<WeeklySummaryCard />);
+
+      expect(
+        await screen.findByRole("button", { name: "Generate AI summary" })
+      ).toBeInTheDocument();
+      expect(screen.queryByText(AI_SUMMARY_TEXT)).not.toBeInTheDocument();
     });
   });
 });
