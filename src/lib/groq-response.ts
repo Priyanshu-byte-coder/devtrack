@@ -46,13 +46,14 @@ export function readGroqText(data: unknown, feature: string): string {
 }
 
 /**
- * Drops an unfinished last sentence. A sentence ends at `.`, `!` or `?`
- * (optionally followed by closing quotes or brackets) before whitespace or
- * the end of the text, so a decimal such as "1.6" doesn't end one.
+ * Drops an unfinished last sentence. A sentence ends at `.`, `!`, `?`, or
+ * Devanagari danda (`।`, `॥`) (optionally followed by closing quotes or
+ * brackets) before whitespace or the end of the text, so a decimal such as
+ * "1.6" doesn't end one.
  */
 export function keepCompleteSentences(text: string): string {
   let end = 0;
-  for (const match of text.matchAll(/[.!?]["'”’)\]]*(?=\s|$)/g)) {
+  for (const match of text.matchAll(/[.!?।॥]["'”’)\]]*(?=\s|$)/g)) {
     end = match.index + match[0].length;
   }
   return text.slice(0, end).trim();

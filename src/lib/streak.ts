@@ -111,7 +111,8 @@ export function calculateStreakFromDates(
   const lastRun = runs[runs.length - 1];
   const currentStreak =
     lastRun.end === today || lastRun.end === yesterday ? lastRun.length : 0;
-  const activeDays90d = commitDays.filter((day) => {
+  const actualActiveDays = Array.from(activeDates).sort();
+  const activeDays90d = actualActiveDays.filter((day) => {
     const diff = dateDiffDays(day, today);
     return diff >= 0 && diff < ACTIVE_WINDOW_DAYS;
   }).length;
@@ -119,8 +120,11 @@ export function calculateStreakFromDates(
   return {
     current: currentStreak,
     longest: longestStreak,
-    lastCommitDate: commitDays[commitDays.length - 1],
-    totalActiveDays: commitDays.length,
+    lastCommitDate:
+      actualActiveDays.length > 0
+        ? actualActiveDays[actualActiveDays.length - 1]
+        : null,
+    totalActiveDays: actualActiveDays.length,
     activeDays90d,
     freezeDates: Array.from(freezeDates),
   };

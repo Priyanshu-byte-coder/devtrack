@@ -43,6 +43,8 @@ interface RepoResponse {
   sampledCommits?: number;
   // Every repo committed to in the window; `repos` holds only the top 6.
   totalRepos?: number;
+  // Repos in that count owned by another user or an organization.
+  externalRepos?: number;
   partialReason?: string;
 }
 
@@ -79,6 +81,16 @@ function mergeRepoCommits(
       languages,
     }))
     .sort((x, y) => y.commits - x.commits);
+}
+
+/**
+ * Counts repositories (`owner/name`) that the user doesn't own. GitHub logins
+ * are case-insensitive.
+ */
+function countExternalRepos(repoNames: string[], githubLogin: string): number {
+  const login = githubLogin.toLowerCase();
+  return repoNames.filter((name) => name.split("/")[0].toLowerCase() !== login)
+    .length;
 }
 
 async function fetchRepoLanguages(
@@ -224,6 +236,7 @@ async function fetchReposForAccount(
         complete: search.complete,
         sampledCommits: search.items.length,
         totalRepos: Object.keys(repoMap).length,
+        externalRepos: countExternalRepos(Object.keys(repoMap), githubLogin),
         partialReason: search.partialReason,
       };
     }

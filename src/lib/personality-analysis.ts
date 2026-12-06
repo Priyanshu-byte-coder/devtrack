@@ -12,58 +12,79 @@ import { STREAK_LOOKBACK_DAYS } from "./streak-config";
  */
 
 export interface PersonalityTimeBlocks {
-    morning: number;
-    afternoon: number;
-    evening: number;
-    night: number;
+  morning: number;
+  afternoon: number;
+  evening: number;
+  night: number;
 }
 
 export interface PersonalityInputMetrics {
-    timeBlocks: PersonalityTimeBlocks;
-    totalCommits: number;
-    activeDays: number;
-    longestStreak: number;
-    currentStreak: number;
-    prsMerged: number;
-    prsOpen: number;
-    avgMergeTimeDays: number;
-    topRepoName: string;
-    repoCount: number;
-    commitsByDay: { date: string; count: number }[];
-    /**
-     * Number of days the commitsByDay window covers. The contributions API
-     * only returns days that have commits, so days missing from
-     * commitsByDay are treated as zero-commit days. Defaults to
-     * commitsByDay.length (no padding).
-     */
-    windowDays?: number;
+  timeBlocks: PersonalityTimeBlocks;
+  /** Commits at 05:00–08:59 and 21:00–04:59, the ranges the prompt names. Absent in older cached responses. */
+  edgeHours?: { before9am: number; after9pm: number };
+  totalCommits: number;
+  activeDays: number;
+  longestStreak: number;
+  currentStreak: number;
+  prsMerged: number;
+  prsOpen: number;
+  avgMergeTimeDays: number;
+  topRepoName: string;
+  repoCount: number;
+  /**
+   * Repos in repoCount owned by another user or an organization. Committing
+   * to your own repos is not collaboration, so only these count towards it.
+   * Defaults to 0.
+   */
+  externalRepoCount?: number;
+  /**
+   * Other people's pull requests the user reviewed in the PR window (30
+   * days). Reviews on the user's own PRs, such as replies to review
+   * comments, don't count. Defaults to 0.
+   */
+  prsReviewed?: number;
+  /**
+   * Reviews in which the user requested changes. GitHub doesn't allow this
+   * on your own PR, so these are always reviews of someone else's work.
+   * Defaults to 0.
+   */
+  changesRequested?: number;
+  commitsByDay: { date: string; count: number }[];
+  /**
+   * Number of days the commitsByDay window covers. The contributions API
+   * only returns days that have commits, so days missing from
+   * commitsByDay are treated as zero-commit days. Defaults to
+   * commitsByDay.length (no padding).
+   */
+  windowDays?: number;
 }
 
 export type WorkingStyle = "Night Owl" | "Early Bird" | "9-to-5 Developer";
 export type CommitPattern = "Sprinter" | "Marathoner";
-export type CollaborationStyle = "Solo Coder" | "Team Player" | "Open Source Hero";
+export type CollaborationStyle =
+  "Solo Coder" | "Team Player" | "Open Source Hero";
 
 export interface PersonalityDimensions {
-    workingStyle: WorkingStyle;
-    commitPattern: CommitPattern;
-    collaborationStyle: CollaborationStyle;
-    perfectionismScore: number; // 0-100
-    nightCommitPct: number; // 0-100
-    morningCommitPct: number; // 0-100
+  workingStyle: WorkingStyle;
+  commitPattern: CommitPattern;
+  collaborationStyle: CollaborationStyle;
+  perfectionismScore: number; // 0-100
+  nightCommitPct: number; // 0-100
+  morningCommitPct: number; // 0-100
 }
 
 export interface PersonalityReport extends PersonalityDimensions {
-    archetype: string;
-    tagline: string;
-    description: string;
-    strengths: string[];
-    funFact: string;
-    source: "ai" | "fallback";
+  archetype: string;
+  tagline: string;
+  description: string;
+  strengths: string[];
+  funFact: string;
+  source: "ai" | "fallback";
 }
 
 function pct(part: number, total: number): number {
-    if (total <= 0) return 0;
-    return Math.round((part / total) * 100);
+  if (total <= 0) return 0;
+  return Math.round((part / total) * 100);
 }
 
 /**
@@ -72,86 +93,115 @@ function pct(part: number, total: number): number {
  * a few huge days (Sprinter), a low one means steady daily output (Marathoner).
  */
 function commitBurstiness(
-    commitsByDay: { count: number }[],
-    windowDays: number = commitsByDay.length
+  commitsByDay: { count: number }[],
+  windowDays: number = commitsByDay.length
 ): number {
-    const counts = commitsByDay.map((d) => d.count);
-    // commitsByDay is sparse (only days with commits), so every day in the
-    // window that is missing from it counts as a zero-commit day.
-    const n = Math.max(windowDays, counts.length);
-    if (n === 0) return 0;
+  const counts = commitsByDay.map((d) => d.count);
+  // commitsByDay is sparse (only days with commits), so every day in the
+  // window that is missing from it counts as a zero-commit day.
+  const n = Math.max(windowDays, counts.length);
+  if (n === 0) return 0;
 
-    const mean = counts.reduce((s, c) => s + c, 0) / n;
-    if (mean === 0) return 0;
+  const mean = counts.reduce((s, c) => s + c, 0) / n;
+  if (mean === 0) return 0;
 
-    const zeroDays = n - counts.length;
-    const variance =
-        (counts.reduce((s, c) => s + (c - mean) ** 2, 0) + zeroDays * mean ** 2) / n;
-    const stdDev = Math.sqrt(variance);
+  const zeroDays = n - counts.length;
+  const variance =
+    (counts.reduce((s, c) => s + (c - mean) ** 2, 0) + zeroDays * mean ** 2) /
+    n;
+  const stdDev = Math.sqrt(variance);
 
-    return stdDev / mean; // coefficient of variation
+  return stdDev / mean; // coefficient of variation
 }
+
+/** Repos owned by others a user must commit to for "Open Source Hero". */
+const OPEN_SOURCE_HERO_EXTERNAL_REPOS = 3;
+
+/** Other people's PRs reviewed in 30 days for the full review volume. */
+const REVIEWED_PRS_FOR_FULL_SCORE = 10;
 
 export function computePersonalityDimensions(
-    metrics: PersonalityInputMetrics
+  metrics: PersonalityInputMetrics
 ): PersonalityDimensions {
-    const { timeBlocks, prsMerged, avgMergeTimeDays, repoCount, activeDays, totalCommits } =
-        metrics;
+  const { timeBlocks, prsMerged, activeDays, totalCommits } = metrics;
 
-    const totalTimedCommits =
-        timeBlocks.morning + timeBlocks.afternoon + timeBlocks.evening + timeBlocks.night;
+  const totalTimedCommits =
+    timeBlocks.morning +
+    timeBlocks.afternoon +
+    timeBlocks.evening +
+    timeBlocks.night;
 
-    const nightCommitPct = pct(timeBlocks.night, totalTimedCommits);
-    const morningCommitPct = pct(timeBlocks.morning, totalTimedCommits);
+  // The prompt and labels promise "after 9pm" / "before 9am", which the 6/12/18/22
+  // blocks do not measure, so prefer edgeHours when the contributions route sent it.
+  const nightCount = metrics.edgeHours?.after9pm ?? timeBlocks.night;
+  const morningCount = metrics.edgeHours?.before9am ?? timeBlocks.morning;
+  const nightCommitPct = pct(nightCount, totalTimedCommits);
+  const morningCommitPct = pct(morningCount, totalTimedCommits);
 
-    let workingStyle: WorkingStyle = "9-to-5 Developer";
-    // When both shares pass the threshold, the larger one decides (a tie stays Night Owl).
-    if (nightCommitPct >= 35 && timeBlocks.night >= timeBlocks.morning) {
-        workingStyle = "Night Owl";
-    } else if (morningCommitPct >= 35) {
-        workingStyle = "Early Bird";
-    }
+  let workingStyle: WorkingStyle = "9-to-5 Developer";
+  // When both shares pass the threshold, the larger one decides (a tie stays Night Owl).
+  if (nightCommitPct >= 35 && nightCount >= morningCount) {
+    workingStyle = "Night Owl";
+  } else if (morningCommitPct >= 35) {
+    workingStyle = "Early Bird";
+  }
 
-    const burstiness = commitBurstiness(metrics.commitsByDay, metrics.windowDays);
-    const commitPattern: CommitPattern = burstiness >= 1.1 ? "Sprinter" : "Marathoner";
+  const burstiness = commitBurstiness(metrics.commitsByDay, metrics.windowDays);
+  const commitPattern: CommitPattern =
+    burstiness >= 1.1 ? "Sprinter" : "Marathoner";
 
-    let collaborationStyle: CollaborationStyle = "Solo Coder";
-    if (repoCount >= 8 || prsMerged >= 15) {
-        collaborationStyle = "Open Source Hero";
-    } else if (prsMerged >= 4) {
-        collaborationStyle = "Team Player";
-    }
+  // Only repos owned by others count: committing to many of your own repos
+  // says nothing about working with other people.
+  const externalRepoCount = metrics.externalRepoCount ?? 0;
+  let collaborationStyle: CollaborationStyle = "Solo Coder";
+  if (externalRepoCount >= OPEN_SOURCE_HERO_EXTERNAL_REPOS || prsMerged >= 15) {
+    collaborationStyle = "Open Source Hero";
+  } else if (externalRepoCount >= 1 || prsMerged >= 4) {
+    collaborationStyle = "Team Player";
+  }
 
-    // Perfectionism proxy: thorough (slower) PR turnaround + consistent daily
-    // cadence both read as "careful", scaled to a 0-100 band. Capped inputs
-    // keep one extreme value (e.g. a single 30-day-old PR) from dominating.
-    const reviewThoroughness = Math.min(avgMergeTimeDays / 3, 1) * 60; // up to 60 pts
-    const consistency = Math.min(activeDays / STREAK_LOOKBACK_DAYS, 1) * 40; // up to 40 pts
-    const perfectionismScore = Math.round(reviewThoroughness + consistency);
+  // Perfectionism proxy: reviewing other people's work carefully + a
+  // consistent daily cadence, scaled to a 0-100 band. The review half used to
+  // come from how long the user's own PRs took to merge, which is mostly time
+  // spent waiting for someone else and says nothing about how they review.
+  const prsReviewed = Math.max(metrics.prsReviewed ?? 0, 0);
+  const reviewVolume = Math.min(prsReviewed / REVIEWED_PRS_FOR_FULL_SCORE, 1);
+  // Share of reviewed PRs where the user asked for changes rather than only
+  // approving; scaled by volume so one review can't earn the bonus.
+  const changesRequestedShare =
+    prsReviewed > 0
+      ? Math.min(Math.max(metrics.changesRequested ?? 0, 0) / prsReviewed, 1)
+      : 0;
+  const reviewThoroughness = reviewVolume * (40 + 20 * changesRequestedShare); // up to 60 pts
+  const consistency = Math.min(activeDays / STREAK_LOOKBACK_DAYS, 1) * 40; // up to 40 pts
+  const perfectionismScore = Math.round(reviewThoroughness + consistency);
 
-    return {
-        workingStyle,
-        commitPattern,
-        collaborationStyle,
-        perfectionismScore: Math.max(0, Math.min(100, perfectionismScore)),
-        nightCommitPct,
-        morningCommitPct,
-    };
+  return {
+    workingStyle,
+    commitPattern,
+    collaborationStyle,
+    perfectionismScore: Math.max(0, Math.min(100, perfectionismScore)),
+    nightCommitPct,
+    morningCommitPct,
+  };
 }
 
-const ARCHETYPE_BY_STYLE: Record<WorkingStyle, Record<CommitPattern, string>> = {
-    "Night Owl": {
-        Sprinter: "The Midnight Architect",
-        Marathoner: "The Nocturnal Craftsman",
-    },
-    "Early Bird": {
-        Sprinter: "The Dawn Raider",
-        Marathoner: "The Sunrise Strategist",
-    },
-    "9-to-5 Developer": {
-        Sprinter: "The Deadline Sprinter",
-        Marathoner: "The Steady Builder",
-    },
+const ARCHETYPE_BY_STYLE: Record<
+  WorkingStyle,
+  Record<CommitPattern, string>
+> = {
+  "Night Owl": {
+    Sprinter: "The Midnight Architect",
+    Marathoner: "The Nocturnal Craftsman",
+  },
+  "Early Bird": {
+    Sprinter: "The Dawn Raider",
+    Marathoner: "The Sunrise Strategist",
+  },
+  "9-to-5 Developer": {
+    Sprinter: "The Deadline Sprinter",
+    Marathoner: "The Steady Builder",
+  },
 };
 
 /**
@@ -160,33 +210,42 @@ const ARCHETYPE_BY_STYLE: Record<WorkingStyle, Record<CommitPattern, string>> = 
  * is templated instead of generated — so the report is never empty.
  */
 export function buildFallbackReport(
-    dims: PersonalityDimensions,
-    metrics: Pick<PersonalityInputMetrics, "topRepoName" | "longestStreak" | "prsMerged">
+  dims: PersonalityDimensions,
+  metrics: Pick<
+    PersonalityInputMetrics,
+    "topRepoName" | "longestStreak" | "prsMerged"
+  >
 ): PersonalityReport {
-    const archetype = ARCHETYPE_BY_STYLE[dims.workingStyle][dims.commitPattern];
-    const { longestStreak, prsMerged } = metrics;
+  const archetype = ARCHETYPE_BY_STYLE[dims.workingStyle][dims.commitPattern];
+  const { longestStreak, prsMerged } = metrics;
 
-    const streakClause =
-        longestStreak > 0
-            ? `, and your longest streak of ${longestStreak} ${longestStreak === 1 ? "day" : "days"} shows real follow-through on ${metrics.topRepoName}`
-            : "";
+  const streakClause =
+    longestStreak > 0
+      ? `, and your longest streak of ${longestStreak} ${longestStreak === 1 ? "day" : "days"} shows real follow-through on ${metrics.topRepoName}`
+      : "";
 
-    const funFact =
-        prsMerged > 0
-            ? `${prsMerged} merged ${prsMerged === 1 ? "PR" : "PRs"} and counting — your commit history tells a clearer story than your resume.`
-            : "Your first merged PR is still ahead of you — your commit history already tells a clearer story than your resume.";
+  const funFact =
+    prsMerged > 0
+      ? `${prsMerged} merged ${prsMerged === 1 ? "PR" : "PRs"} and counting — your commit history tells a clearer story than your resume.`
+      : "Your first merged PR is still ahead of you — your commit history already tells a clearer story than your resume.";
 
-    return {
-        ...dims,
-        archetype,
-        tagline: `${dims.workingStyle} energy meets ${dims.commitPattern.toLowerCase()} habits.`,
-        description: `You do most of your best work as a ${dims.workingStyle.toLowerCase()}, with a ${dims.commitPattern.toLowerCase()} commit rhythm. Your collaboration style leans toward "${dims.collaborationStyle}"${streakClause}.`,
-        strengths: [
-            dims.commitPattern === "Sprinter" ? "Fast under pressure" : "Reliable, steady output",
-            dims.collaborationStyle === "Solo Coder" ? "Deep focus work" : "Strong collaborator",
-            dims.perfectionismScore >= 50 ? "Careful, thorough reviewer" : "Ships quickly",
-        ],
-        funFact,
-        source: "fallback",
-    };
+  return {
+    ...dims,
+    archetype,
+    tagline: `${dims.workingStyle} energy meets ${dims.commitPattern.toLowerCase()} habits.`,
+    description: `You do most of your best work as a ${dims.workingStyle.toLowerCase()}, with a ${dims.commitPattern.toLowerCase()} commit rhythm. Your collaboration style leans toward "${dims.collaborationStyle}"${streakClause}.`,
+    strengths: [
+      dims.commitPattern === "Sprinter"
+        ? "Fast under pressure"
+        : "Reliable, steady output",
+      dims.collaborationStyle === "Solo Coder"
+        ? "Deep focus work"
+        : "Strong collaborator",
+      dims.perfectionismScore >= 50
+        ? "Careful, thorough reviewer"
+        : "Ships quickly",
+    ],
+    funFact,
+    source: "fallback",
+  };
 }

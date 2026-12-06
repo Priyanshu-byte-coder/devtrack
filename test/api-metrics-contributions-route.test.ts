@@ -125,3 +125,67 @@ describe("GET /api/metrics/contributions — linked account date bounds", () => 
     expect(body.total).toBe(1);
   });
 });
+
+describe("GET /api/metrics/contributions — edgeHours", () => {
+  it("counts before-9am (05–08) and after-9pm (21–04) commits without changing timeBlocks", async () => {
+    vi.clearAllMocks();
+    mocks.getServerSession.mockResolvedValue(SESSION);
+    mocks.resolveAppUser.mockResolvedValue(USER);
+    mocks.supabaseFrom.mockImplementation(() => {
+      const chain = {
+        eq: () => chain,
+        single: vi
+          .fn()
+          .mockResolvedValue({
+            data: { organizations_config: {} },
+            error: null,
+          }),
+      };
+      return { select: () => chain };
+    });
+    const commit = (sha: string, hour: string) => ({
+      sha,
+      html_url: `https://github.com/alice/app/commit/${sha}`,
+      commit: { author: { date: `2026-10-05T${hour}:30:00Z` }, message: sha },
+      repository: { full_name: "alice/app" },
+    });
+    mocks.fetchFn.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        total_count: 4,
+        items: [
+          commit("c05", "05"),
+          commit("c09", "09"),
+          commit("c21", "21"),
+          commit("c03", "03"),
+        ],
+      }),
+    });
+
+    const { GET } = await import("@/app/api/metrics/contributions/route");
+    const res = await GET(
+      makeRequest(
+        "http://localhost/api/metrics/contributions?from=2026-10-01&to=2026-10-10&timezone=UTC"
+      )
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      edgeHours?: { before9am: number; after9pm: number };
+      timeBlocks: {
+        morning: number;
+        afternoon: number;
+        evening: number;
+        night: number;
+      };
+    };
+
+    expect(body.edgeHours).toEqual({ before9am: 1, after9pm: 2 });
+    // Existing buckets keep their 6/12/18/22 boundaries for other consumers.
+    expect(body.timeBlocks).toEqual({
+      morning: 1,
+      afternoon: 0,
+      evening: 1,
+      night: 2,
+    });
+  });
+});

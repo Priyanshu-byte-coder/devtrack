@@ -1,5 +1,7 @@
 import "server-only";
 import { groqChatCompletion } from "@/lib/groq";
+import { keepCompleteSentences, readGroqReply } from "@/lib/groq-response";
+import { rankRepositoriesForRole } from "@/lib/cv/cv-repository-ranking";
 
 import type {
   ContributionClassification,
@@ -40,11 +42,14 @@ const MAX_PROJECT_DESCRIPTIONS = 4;
 /* ------------------------------------------------------------------ */
 
 /**
- * Sends a prompt to the Groq API and returns the raw
- * text response. Returns an empty string on any failure so callers can
- * safely fall back to rule-based content.
+ * Sends a prompt to the Groq API and returns the raw text response.
+ * Returns an empty string on any failure (or when a JSON response is cut off
+ * at max_tokens) so callers can safely fall back to rule-based content.
  */
-async function callGroqAPI(prompt: string): Promise<string> {
+async function callGroqAPI(
+  prompt: string,
+  options: { plainText?: boolean } = {}
+): Promise<string> {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) {
     console.warn("GROQ_API_KEY is not set — skipping AI generation");
@@ -65,11 +70,12 @@ async function callGroqAPI(prompt: string): Promise<string> {
       return "";
     }
 
-    const data = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
-    };
+    const { content, truncated } = readGroqReply(await res.json(), "cv");
+    if (truncated) {
+      return options.plainText ? keepCompleteSentences(content) : "";
+    }
 
-    return data.choices?.[0]?.message?.content?.trim() ?? "";
+    return content.trim();
   } catch (err) {
     console.error(
       "Groq API call failed — falling back to rule-based content",
@@ -127,6 +133,11 @@ export function cleanPlainText(raw: string): string {
 /*  Utility helpers                                                    */
 /* ------------------------------------------------------------------ */
 
+/** "1 commit", "2 commits"; pass the plural when it isn't word + "s". */
+function count(n: number, word: string, plural = `${word}s`): string {
+  return `${n} ${n === 1 ? word : plural}`;
+}
+
 /** Collect all known tech names from the classification into a Set. */
 function buildKnownTechSet(
   classification: ContributionClassification
@@ -160,23 +171,6 @@ function stringArray(value: unknown): string[] {
   return Array.isArray(value)
     ? value.filter((item): item is string => typeof item === "string")
     : [];
-}
-
-/**
- * Filters repository analyses to those most relevant for a target role,
- * sorted descending by relevance score.
- */
-function filterReposForRole(
-  classification: ContributionClassification,
-  role: TargetRole
-): RepositoryAnalysis[] {
-  return [...classification.repositoryAnalyses]
-    .map((repo) => ({
-      repo,
-      score: repo.relevanceByRole[role] ?? 0,
-    }))
-    .sort((a, b) => b.score - a.score)
-    .map(({ repo }) => repo);
 }
 
 /* ------------------------------------------------------------------ */
@@ -258,10 +252,20 @@ function validateProjectDescriptions(
   const knownTech = buildKnownTechSet(classification);
   const facts = buildGroundingFacts(classification);
   const listedRepos = new Set<string>();
-  const repoMap = new Map<string, RepositoryAnalysis>();
-  for (const repo of classification.repositoryAnalyses) {
-    repoMap.set(repo.name.toLowerCase(), repo);
-    repoMap.set(repo.nameWithOwner.toLowerCase(), repo);
+  const reposByFullName = new Map(
+    classification.repositoryAnalyses.map((repo) => [
+      repo.nameWithOwner.toLowerCase(),
+      repo,
+    ])
+  );
+  const reposByShortName = new Map<string, RepositoryAnalysis | null>();
+  for (const repo of reposByFullName.values()) {
+    const shortName = repo.name.toLowerCase();
+    // A null entry marks a name shared by distinct repositories.
+    reposByShortName.set(
+      shortName,
+      reposByShortName.has(shortName) ? null : repo
+    );
   }
 
   const validated = projects.flatMap((candidate) => {
@@ -269,14 +273,18 @@ function validateProjectDescriptions(
       return [];
     }
 
-    const name = typeof candidate.name === "string" ? candidate.name : "";
+    const name =
+      typeof candidate.name === "string" ? candidate.name.toLowerCase() : "";
     const nameWithOwner =
       typeof candidate.nameWithOwner === "string"
-        ? candidate.nameWithOwner
+        ? candidate.nameWithOwner.toLowerCase()
         : "";
-    const match =
-      repoMap.get(name.toLowerCase()) ??
-      repoMap.get(nameWithOwner.toLowerCase());
+    const lookupName = nameWithOwner.includes("/")
+      ? nameWithOwner
+      : name || nameWithOwner;
+    const match = lookupName.includes("/")
+      ? reposByFullName.get(lookupName)
+      : reposByShortName.get(lookupName);
 
     // The model can describe one repo twice, e.g. by name and by owner/name.
     if (!match || listedRepos.has(match.nameWithOwner)) {
@@ -322,7 +330,10 @@ function fallbackBulletPoints(
   classification: ContributionClassification,
   role: TargetRole
 ): ResumeBulletPoint[] {
-  const repos = filterReposForRole(classification, role).slice(0, 6);
+  const repos = rankRepositoriesForRole(
+    classification.repositoryAnalyses,
+    role
+  ).slice(0, 6);
   const { contributionScores } = classification;
 
   const bullets: ResumeBulletPoint[] = [];
@@ -341,7 +352,7 @@ function fallbackBulletPoints(
       });
     } else if (adds > 0) {
       bullets.push({
-        text: `Developed features for ${repo.name} using ${langs}, contributing ${adds.toLocaleString()} lines of code.`,
+        text: `Developed features for ${repo.name}${langs ? ` using ${langs}` : ""}, contributing ${adds.toLocaleString()} lines of code.`,
         repository: repo.name,
         confidence: 80,
         technologies: repo.languages.slice(0, 3),
@@ -356,7 +367,7 @@ function fallbackBulletPoints(
         ? ` with an average size of ${contributionScores.avgPRSize.toLocaleString()} changed lines`
         : "";
     bullets.push({
-      text: `Merged ${contributionScores.totalPRsMerged} pull requests across ${contributionScores.totalReposContributed} repositories${avgSize}.`,
+      text: `Merged ${count(contributionScores.totalPRsMerged, "pull request")} across ${count(contributionScores.totalReposContributed, "repository", "repositories")}${avgSize}.`,
       repository: repos[0]?.name ?? "various",
       confidence: 95,
       technologies: contributionScores.topLanguages.slice(0, 3),
@@ -371,26 +382,31 @@ function fallbackProjectDescriptions(
   classification: ContributionClassification,
   role: TargetRole
 ): ProjectDescription[] {
-  return filterReposForRole(classification, role)
+  return rankRepositoriesForRole(classification.repositoryAnalyses, role)
     .slice(0, 4)
-    .map((repo) => ({
-      name: repo.name,
-      nameWithOwner: repo.nameWithOwner,
-      url: repo.url,
-      description:
-        repo.description ??
-        `A ${repo.complexity}-complexity project using ${repo.languages.slice(0, 3).join(", ")}.`,
-      highlights: [
-        repo.prsMerged > 0 ? `${repo.prsMerged} pull requests merged` : null,
-        repo.totalAdditions > 0
-          ? `${repo.totalAdditions.toLocaleString()} lines added`
-          : null,
-        repo.topics.length > 0
-          ? `Topics: ${repo.topics.slice(0, 4).join(", ")}`
-          : null,
-      ].filter((h): h is string => h !== null),
-      technologies: repo.languages.slice(0, 5),
-    }));
+    .map((repo) => {
+      const langs = repo.languages.slice(0, 3).join(", ");
+      return {
+        name: repo.name,
+        nameWithOwner: repo.nameWithOwner,
+        url: repo.url,
+        description:
+          repo.description ??
+          `A ${repo.complexity}-complexity project${langs ? ` using ${langs}` : ""}.`,
+        highlights: [
+          repo.prsMerged > 0
+            ? `${count(repo.prsMerged, "pull request")} merged`
+            : null,
+          repo.totalAdditions > 0
+            ? `${repo.totalAdditions.toLocaleString()} lines added`
+            : null,
+          repo.topics.length > 0
+            ? `Topics: ${repo.topics.slice(0, 4).join(", ")}`
+            : null,
+        ].filter((h): h is string => h !== null),
+        technologies: repo.languages.slice(0, 5),
+      };
+    });
 }
 
 /** Generates a simple professional summary from classification data. */
@@ -402,8 +418,8 @@ function fallbackProfessionalSummary(
   const topLangs = contributionScores.topLanguages.slice(0, 3).join(", ");
   return (
     `${role} with hands-on ${domainLabel(primaryDomain)} engineering experience. ` +
-    `Contributed ${contributionScores.totalCommits} commits and ${contributionScores.totalPRsMerged} merged pull requests ` +
-    `across ${contributionScores.totalReposContributed} repositories.` +
+    `Contributed ${count(contributionScores.totalCommits, "commit")} and ${count(contributionScores.totalPRsMerged, "merged pull request")} ` +
+    `across ${count(contributionScores.totalReposContributed, "repository", "repositories")}.` +
     (topLangs ? ` Proficient in ${topLangs}.` : "")
   );
 }
@@ -531,7 +547,7 @@ async function generateProfessionalSummary(
   role: TargetRole
 ): Promise<GeneratedSection<string>> {
   const prompt = cvProfessionalSummaryPrompt(classification, role);
-  const raw = await callGroqAPI(prompt);
+  const raw = await callGroqAPI(prompt, { plainText: true });
 
   if (!raw) {
     return {
