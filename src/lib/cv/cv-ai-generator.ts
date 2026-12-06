@@ -307,11 +307,12 @@ function fallbackBulletPoints(
         confidence: 90,
         technologies: repo.languages.slice(0, 3),
       });
-    } else if (adds > 0) {
+    } else if (repo.contributionHighlights?.length) {
+      // Commits carry no line counts, so commit-only repos never had adds > 0
       bullets.push({
-        text: `Developed features for ${repo.name} using ${langs}, contributing ${adds.toLocaleString()} lines of code.`,
+        text: `Developed features for ${repo.name}${langs ? ` using ${langs}` : ""}.`,
         repository: repo.name,
-        confidence: 80,
+        confidence: 70,
         technologies: repo.languages.slice(0, 3),
       });
     }
@@ -361,17 +362,28 @@ function fallbackProjectDescriptions(
     }));
 }
 
+function plural(n: number, one: string, many = `${one}s`): string {
+  return `${n.toLocaleString()} ${n === 1 ? one : many}`;
+}
+
 /** Generates a simple professional summary from classification data. */
 function fallbackProfessionalSummary(
   classification: ContributionClassification,
   role: TargetRole
 ): string {
   const { contributionScores, primaryDomain } = classification;
+  const { totalCommits, totalPRsMerged, totalReposContributed } =
+    contributionScores;
   const topLangs = contributionScores.topLanguages.slice(0, 3).join(", ");
+  const counts = [
+    totalCommits > 0 && plural(totalCommits, "commit"),
+    totalPRsMerged > 0 && plural(totalPRsMerged, "merged pull request"),
+  ].filter(Boolean);
   return (
-    `${role} with hands-on ${domainLabel(primaryDomain)} engineering experience. ` +
-    `Contributed ${contributionScores.totalCommits} commits and ${contributionScores.totalPRsMerged} merged pull requests ` +
-    `across ${contributionScores.totalReposContributed} repositories.` +
+    `${role} with hands-on ${domainLabel(primaryDomain)} engineering experience.` +
+    (counts.length && totalReposContributed > 0
+      ? ` Contributed ${counts.join(" and ")} across ${plural(totalReposContributed, "repository", "repositories")}.`
+      : "") +
     (topLangs ? ` Proficient in ${topLangs}.` : "")
   );
 }

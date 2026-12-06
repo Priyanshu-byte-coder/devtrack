@@ -278,6 +278,41 @@ describe("generateResumeContent", () => {
     expect(mocks.groqChatCompletion).not.toHaveBeenCalled();
   });
 
+  it("writes fallback bullets and summary for a developer with no merged PRs", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubEnv("GROQ_API_KEY", "");
+
+    const commitOnly: ContributionClassification = {
+      ...classification,
+      repositoryAnalyses: [
+        {
+          ...classification.repositoryAnalyses[0],
+          prsMerged: 0,
+          totalAdditions: 0,
+          totalDeletions: 0,
+          contributionHighlights: ["Add offline sync for notes"],
+        },
+      ],
+      contributionScores: {
+        ...classification.contributionScores,
+        totalPRsMerged: 0,
+        totalAdditions: 0,
+        totalDeletions: 0,
+        avgPRSize: 0,
+      },
+    };
+
+    const result = await generateResumeContent(commitOnly, role);
+
+    expect(result.bulletPoints.map((b) => b.text)).toEqual([
+      "Developed features for demo using TypeScript.",
+    ]);
+    expect(result.professionalSummary).toContain(
+      "Contributed 12 commits across 1 repository."
+    );
+    expect(result.professionalSummary).not.toContain("0 merged");
+  });
+
   it("marks source='fallback' when one Groq call times out and the other three succeed", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.groqChatCompletion.mockImplementation(
