@@ -223,6 +223,34 @@ describe("estimateGuestRank", () => {
     expect(weak.xp).toBe(0);
   });
 
+  it("orders tied guests by legacy score, then by username", () => {
+    const profile = guest({
+      login: "m-guest",
+      activeDays: 20,
+      streak: { current: 1, longest: 1 },
+      lifetime: { commits: 100, prs: 10, reviews: 5 },
+      reposContributed: 1,
+    });
+    const guestLegacyScore = 135;
+    const tied = (name: string, score: number) => ({
+      ...entry(name, name, 1),
+      score,
+    });
+
+    const estimate = estimateGuestRank(profile, [
+      tied("z-higher", guestLegacyScore + 1),
+      tied("a-equal", guestLegacyScore),
+      tied("z-equal", guestLegacyScore),
+      tied("a-lower", guestLegacyScore - 1),
+    ]);
+
+    expect(estimateGuestRank(profile, [tied("z-higher", 136)]).rank).toBe(2);
+    expect(estimateGuestRank(profile, [tied("a-equal", 135)]).rank).toBe(2);
+    expect(estimateGuestRank(profile, [tied("z-equal", 135)]).rank).toBe(1);
+    expect(estimateGuestRank(profile, [tied("a-lower", 134)]).rank).toBe(1);
+    expect(estimate).toMatchObject({ rank: 3, total: 5 });
+  });
+
   it("dedupes metric boards and skips the guest's own stale entry", () => {
     const est = estimateGuestRank(guest(), [
       ...board,

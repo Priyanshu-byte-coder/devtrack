@@ -1,5 +1,7 @@
-import { fetchCommitStreakDates as fetchActiveDates } from "@/lib/streak-data";
-import { STREAK_LOOKBACK_DAYS } from "@/lib/streak-config";
+import {
+  fetchCommitStreakDates as fetchActiveDates,
+  loadStreakSettings,
+} from "@/lib/streak-data";
 import { githubRateLimitResponse } from "@/lib/github-rate-limit";
 import { githubRequest } from "@/lib/github-request";
 import { getServerSession } from "@/lib/server-session";
@@ -7,7 +9,6 @@ import { NextRequest } from "next/server";
 import { authOptions } from "@/lib/auth";
 import { getAllAccounts } from "@/lib/github-accounts";
 import { isMetricsCacheBypassed } from "@/lib/metrics-cache";
-import { supabaseAdmin } from "@/lib/supabase";
 import {
   invalidAccountParamResponse,
   parseAccountParam,
@@ -15,7 +16,6 @@ import {
 import { resolveGitHubAccountCredentials } from "@/lib/resolve-metrics-account";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { calculateStreakFromDates } from "@/lib/streak";
-import { resolveStreakTimeZone } from "@/lib/streak-timezone";
 import { checkAndRecordMilestone } from "@/lib/streak-milestone";
 
 export const dynamic = "force-dynamic";
@@ -45,48 +45,14 @@ export async function GET(req: NextRequest) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  // Fetch streak freeze dates from Supabase for the past STREAK_LOOKBACK_DAYS.
-  // These are merged with commit dates so a freeze day doesn't break the streak.
-  // Only fetched when the user has a Supabase row (appUserId is non-null).
-  const since = new Date();
-  since.setDate(since.getDate() - STREAK_LOOKBACK_DAYS);
-  const sinceStr = since.toISOString().slice(0, 10);
-
-  const freezeDates = new Set<string>();
-  if (appUserId) {
-    const { data: freezes } = await supabaseAdmin
-      .from("streak_freezes")
-      .select("freeze_date")
-      .eq("user_id", appUserId)
-      .gte("freeze_date", sinceStr);
-
-    if (Array.isArray(freezes)) {
-      for (const row of freezes) {
-        freezeDates.add(row.freeze_date);
-      }
-    }
-  }
-
-  // Keep the saved account preference authoritative. The browser timezone is
-  // only a fallback for accounts that still have the default UTC preference.
-  const requestedTimeZone = req.nextUrl.searchParams.get("timezone");
-  const { data: timezoneRow } = appUserId
-    ? await supabaseAdmin
-        .from("users")
-        .select("timezone")
-        .eq("id", appUserId)
-        .single()
-    : { data: null };
-
-  let timeZone = "UTC";
-  try {
-    timeZone = resolveStreakTimeZone(
-      timezoneRow?.timezone ?? null,
-      requestedTimeZone
-    );
-  } catch {
+  const settings = await loadStreakSettings(
+    appUserId,
+    req.nextUrl.searchParams.get("timezone")
+  );
+  if (!settings) {
     return Response.json({ error: "Invalid timezone" }, { status: 400 });
   }
+  const { freezeDates, timeZone } = settings;
 
   // No accountId = use the primary signed-in GitHub account.
   if (!parsed.isCombined && !parsed.accountId) {
