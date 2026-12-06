@@ -161,7 +161,7 @@ describe("resumeToPdf", () => {
         })
       )
     );
-    const pdfText = [...buf.toString("latin1").matchAll(/stream\\r?\\n([\\s\\S]*?)\\r?\\nendstream/g)]
+    const pdfText = [...buf.toString("latin1").matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)]
       .flatMap(([, stream]) => {
         try {
           return [inflateSync(Buffer.from(stream, "latin1")).toString("latin1")];
@@ -169,9 +169,9 @@ describe("resumeToPdf", () => {
           return [];
         }
       })
-      .join("\\n");
+      .join("\n");
 
-    expect(pdfText).toMatch(/\\(dhruvdesai793\\)\\s*Tj/);
+    expect(pdfText).toMatch(/\(dhruvdesai793\)\s*Tj/);
   });
 
   it("renders a PDF document", async () => {
