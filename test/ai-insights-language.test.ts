@@ -119,6 +119,28 @@ describe("GET /api/ai-insights — reply language", () => {
     expect(mocks.groq.mock.calls[0][0].max_tokens).toBe(300);
   });
 
+  it("uses activeDays90d in the AI Mentor prompt, not the 365-day total", async () => {
+    mocks.metrics.mockResolvedValue([
+      { data: { "2026-12-01": 3 }, total: 3 },
+      { open: 1, merged: 2, avgReviewHours: 30 },
+      {
+        current: 2,
+        longest: 5,
+        totalActiveDays: 200,
+        activeDays90d: 40,
+      },
+      { repos: [{ name: "devtrack", commits: 3 }] },
+    ]);
+    stubCache(null);
+    groqReplies("Nice week.");
+    const { GET } = await import("@/app/api/ai-insights/route");
+
+    await GET(request("weekly_summary"));
+
+    expect(sentPrompt()).toContain("Active coding days (90d): 40");
+    expect(sentPrompt()).not.toContain("Active coding days (90d): 200");
+  });
+
   it("regenerates instead of serving a summary cached in another language", async () => {
     stubCache({ aiSummary: "Nice week.", locale: "en", insights: [] });
     groqReplies("बढ़िया हफ़्ता।");

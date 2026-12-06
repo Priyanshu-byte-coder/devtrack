@@ -8,7 +8,9 @@ const mocks = vi.hoisted(() => ({
   groq: vi.fn(),
 }));
 
-vi.mock("@/lib/server-session", () => ({ getServerSession: mocks.getServerSession }));
+vi.mock("@/lib/server-session", () => ({
+  getServerSession: mocks.getServerSession,
+}));
 vi.mock("@/lib/auth", () => ({ authOptions: {} }));
 vi.mock("@/lib/resolve-user", () => ({ resolveAppUser: mocks.resolveAppUser }));
 vi.mock("@/lib/groq", () => ({ groqChatCompletion: mocks.groq }));
@@ -39,7 +41,10 @@ const AI_REPORT = JSON.stringify({
 });
 
 function ttl(): number {
-  const row = mocks.upsert.mock.calls[0][0] as { generated_at: string; expires_at: string };
+  const row = mocks.upsert.mock.calls[0][0] as {
+    generated_at: string;
+    expires_at: string;
+  };
   return Date.parse(row.expires_at) - Date.parse(row.generated_at);
 }
 
@@ -54,11 +59,17 @@ describe("GET /api/personality — Groq failure handling", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.stubEnv("GROQ_API_KEY", "test-key");
     n += 1;
-    mocks.getServerSession.mockResolvedValue({ githubId: "1", githubLogin: "a" });
+    mocks.getServerSession.mockResolvedValue({
+      githubId: "1",
+      githubLogin: "a",
+    });
     mocks.resolveAppUser.mockResolvedValue({ id: `groq-timeout-user-${n}` });
     mocks.upsert.mockResolvedValue({ error: null });
     mocks.metrics.mockResolvedValue([
-      { data: { "2026-11-01": 3 }, timeBlocks: { morning: 1, afternoon: 1, evening: 1, night: 0 } },
+      {
+        data: { "2026-11-01": 3 },
+        timeBlocks: { morning: 1, afternoon: 1, evening: 1, night: 0 },
+      },
       { open: 0, merged: 2, avgReviewHours: 10 },
       { current: 1, longest: 4, totalActiveDays: 10 },
       { repos: [{ name: "me/repo", commits: 3 }] },
@@ -75,8 +86,33 @@ describe("GET /api/personality — Groq failure handling", () => {
       Response.json({ choices: [{ message: { content: AI_REPORT } }] })
     );
     await run();
-    const init = mocks.groq.mock.calls[0][1] as { signal?: AbortSignal } | undefined;
+    const init = mocks.groq.mock.calls[0][1] as
+      { signal?: AbortSignal } | undefined;
     expect(init?.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("sends the 90-day active day count to Groq, not the 365-day total", async () => {
+    mocks.metrics.mockResolvedValue([
+      {
+        data: { "2026-11-01": 3 },
+        timeBlocks: { morning: 1, afternoon: 1, evening: 1, night: 0 },
+      },
+      { open: 0, merged: 2, avgReviewHours: 10 },
+      {
+        current: 1,
+        longest: 4,
+        totalActiveDays: 180,
+        activeDays90d: 35,
+      },
+      { repos: [{ name: "me/repo", commits: 3 }] },
+    ]);
+    mocks.groq.mockResolvedValue(
+      Response.json({ choices: [{ message: { content: AI_REPORT } }] })
+    );
+    await run();
+    const prompt = mocks.groq.mock.calls[0][0].messages[0].content as string;
+    expect(prompt).toContain("active days (90d): 35");
+    expect(prompt).not.toContain("active days (90d): 180");
   });
 
   it("returns the fallback report when Groq hangs past the timeout", async () => {
@@ -86,7 +122,9 @@ describe("GET /api/personality — Groq failure handling", () => {
     mocks.groq.mockImplementation(
       (_req: unknown, init?: { signal?: AbortSignal }) =>
         new Promise((_resolve, reject) => {
-          init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+          init?.signal?.addEventListener("abort", () =>
+            reject(init.signal?.reason)
+          );
         })
     );
 

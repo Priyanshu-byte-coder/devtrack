@@ -67,6 +67,8 @@ interface StreakApiResponse {
   current?: number;
   longest?: number;
   totalActiveDays?: number;
+  /** Distinct days with commits in the last 90 days. */
+  activeDays90d?: number;
 }
 
 interface RepoSummary {
@@ -193,6 +195,11 @@ export async function GET(request: Request) {
     .sort((a, b) => a.date.localeCompare(b.date));
   const totalCommits = commitsArray.reduce((s, d) => s + d.count, 0);
 
+  // Perfectionism consistency is scored over the streak lookback (~365d).
+  // The Groq prompt pairs active days with 90d commits, so it gets the 90d count.
+  const activeDays365 = streakRaw.totalActiveDays ?? 0;
+  const activeDays90 = streakRaw.activeDays90d ?? activeDays365;
+
   const metrics: PersonalityInputMetrics = {
     timeBlocks: {
       morning: contributionsRaw.timeBlocks?.morning ?? 0,
@@ -201,7 +208,7 @@ export async function GET(request: Request) {
       night: contributionsRaw.timeBlocks?.night ?? 0,
     },
     totalCommits,
-    activeDays: streakRaw.totalActiveDays ?? 0,
+    activeDays: activeDays365,
     longestStreak: streakRaw.longest ?? 0,
     currentStreak: streakRaw.current ?? 0,
     prsMerged: prsRaw.merged ?? 0,
@@ -232,7 +239,7 @@ export async function GET(request: Request) {
         nightCommitPct: dimensions.nightCommitPct,
         morningCommitPct: dimensions.morningCommitPct,
         totalCommits: metrics.totalCommits,
-        activeDays: metrics.activeDays,
+        activeDays: activeDays90,
         longestStreak: metrics.longestStreak,
         prsMerged: metrics.prsMerged,
         medianMergeTimeDays:

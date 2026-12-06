@@ -2,6 +2,7 @@ import type { AppLocale } from "@/i18n/config";
 import { aiLanguageInstruction } from "@/lib/ai-language";
 
 export interface WeeklyProductivityPromptParams {
+  /** Distinct days with commits in the last 90 days. */
   activeDays: number;
   currentStreak: number;
   /** Commits in the last 90 days. */
@@ -34,7 +35,7 @@ export function weeklyProductivityPrompt(
   return `You are a senior engineering mentor reviewing a developer's recent GitHub activity.
 
 Here is their data:
-- Active coding days: ${params.activeDays}
+- Active coding days (90d): ${params.activeDays}
 - Current streak: ${params.currentStreak} days
 - Total commits (90d): ${params.totalCommits}
 - PRs merged (30d): ${params.prsMerged}, open now: ${params.prsOpen}
@@ -54,7 +55,9 @@ export interface PersonalityReportPromptParams {
   perfectionismScore: number;
   nightCommitPct: number;
   morningCommitPct: number;
+  /** Commits in the last 90 days. */
   totalCommits: number;
+  /** Distinct days with commits in the last 90 days. */
   activeDays: number;
   longestStreak: number;
   prsMerged: number;
@@ -84,7 +87,7 @@ Their computed traits:
 - Commit pattern: ${params.commitPattern}
 - Collaboration style: ${params.collaborationStyle}
 - Perfectionism score: ${params.perfectionismScore}/100 (based on PR review thoroughness and commit frequency)
-- Total commits (90d): ${params.totalCommits}, active days: ${params.activeDays}, longest streak: ${params.longestStreak}
+- Total commits (90d): ${params.totalCommits}, active days (90d): ${params.activeDays}, longest streak: ${params.longestStreak}
 - PRs merged (30d): ${params.prsMerged}, ${mergeTime}
 - Top repository: ${params.topRepoName} (active across ${params.repoCount} repos)
 

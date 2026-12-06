@@ -17,7 +17,7 @@ describe("weeklyProductivityPrompt", () => {
       trendLabel: "+15%",
     });
 
-    expect(prompt).toContain("Active coding days: 5");
+    expect(prompt).toContain("Active coding days (90d): 5");
     expect(prompt).toContain("Current streak: 7 days");
     expect(prompt).toContain("Total commits (90d): 42");
     expect(prompt).toContain("PRs merged (30d): 3, open now: 1");
@@ -40,7 +40,7 @@ describe("weeklyProductivityPrompt", () => {
       trendLabel: "0%",
     });
 
-    expect(prompt).toContain("Active coding days: 0");
+    expect(prompt).toContain("Active coding days (90d): 0");
     expect(prompt).toContain("Current streak: 0 days");
     expect(prompt).toContain("PRs merged (30d): 0, open now: 0");
     expect(prompt).toMatch(/Median PR merge time \(30d\): 1\.0 days/);
@@ -60,7 +60,7 @@ describe("weeklyProductivityPrompt", () => {
     });
 
     expect(prompt).toContain("Total commits (90d): 0");
-    expect(prompt).toContain("Active coding days: 3");
+    expect(prompt).toContain("Active coding days (90d): 3");
     expect(prompt).toContain("PRs merged (30d): 1, open now: 2");
     expect(prompt).toContain("Activity trend: -50% vs prior period");
   });
@@ -146,7 +146,7 @@ describe("weeklyProductivityPrompt", () => {
     });
 
     expect(prompt).toContain("Current streak: -1 days");
-    expect(prompt).toContain("Active coding days: 1");
+    expect(prompt).toContain("Active coding days (90d): 1");
   });
 
   // Edge case: Empty string for topRepoName
@@ -198,7 +198,7 @@ describe("weeklyProductivityPrompt", () => {
       trendLabel: "0%",
     });
 
-    expect(prompt).toContain("Active coding days: 0");
+    expect(prompt).toContain("Active coding days (90d): 0");
     expect(prompt).toContain("Current streak: 0 days");
     expect(prompt).toContain("Total commits (90d): 0");
     expect(prompt).toContain("PRs merged (30d): 0, open now: 0");
@@ -286,7 +286,7 @@ describe("weeklyProductivityPrompt", () => {
 
     expect(prompt).toContain("You are a senior engineering mentor");
     expect(prompt).toContain("Here is their data:");
-    expect(prompt).toContain("Active coding days:");
+    expect(prompt).toContain("Active coding days (90d):");
     expect(prompt).toContain("Current streak:");
     expect(prompt).toContain("Total commits (90d):");
     expect(prompt).toContain("PRs merged (30d):");
@@ -370,6 +370,18 @@ describe("personalityReportPrompt merge time", () => {
       "PRs merged (30d): 0, no PRs merged in the last 30 days"
     );
     expect(prompt).not.toMatch(/merge time[^\n]*0\.0 days/);
+  });
+
+  it("labels active days as a 90-day window to match total commits", () => {
+    const prompt = personalityReportPrompt({
+      ...base,
+      prsMerged: 2,
+      medianMergeTimeDays: 1,
+      activeDays: 40,
+      totalCommits: 120,
+    });
+
+    expect(prompt).toContain("Total commits (90d): 120, active days (90d): 40");
   });
 });
 

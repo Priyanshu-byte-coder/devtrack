@@ -65,6 +65,8 @@ interface StreakApiResponse {
   current?: number;
   longest?: number;
   totalActiveDays?: number;
+  /** Distinct days with commits in the last 90 days. Prefer this over totalActiveDays for 90d prompts. */
+  activeDays90d?: number;
 }
 
 interface RepoSummary {
@@ -229,7 +231,9 @@ export async function GET(request: Request) {
     streak: {
       current: streakRaw.current ?? 0,
       longest: streakRaw.longest ?? 0,
-      activeDays: streakRaw.totalActiveDays ?? 0,
+      // Match the 90d commit window in weeklyProductivityPrompt. totalActiveDays
+      // covers the full streak lookback (~365d) and inflated the AI summary.
+      activeDays: streakRaw.activeDays90d ?? streakRaw.totalActiveDays ?? 0,
     },
     repos: (reposRaw.repos ?? []).map((r) => ({
       name: r.name,
