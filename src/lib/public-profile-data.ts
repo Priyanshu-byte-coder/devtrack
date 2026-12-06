@@ -576,7 +576,8 @@ export async function fetchPublicProfile(
       fetchPinnedRepoDetails(
         user.github_login,
         user.pinned_repos || [],
-        githubToken || ""
+        githubToken || "",
+        "public"
       ),
       fetchPublicWeeklyGoalProgress(user.id, user.show_weekly_goals ?? false),
     ]);
