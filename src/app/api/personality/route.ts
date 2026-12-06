@@ -5,6 +5,7 @@ import {
 } from "@/lib/insight-metrics";
 import { groqChatCompletion } from "@/lib/groq";
 import { readGroqReply } from "@/lib/groq-response";
+import { checkAiQuota } from "@/lib/ai-quota";
 import { NextResponse } from "next/server";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
@@ -67,6 +68,7 @@ interface StreakApiResponse {
   current?: number;
   longest?: number;
   totalActiveDays?: number;
+  activeDays90d?: number;
 }
 
 interface RepoSummary {
@@ -223,54 +225,66 @@ export async function GET(request: Request) {
   });
 
   if (process.env.GROQ_API_KEY) {
-    try {
-      const prompt = personalityReportPrompt({
-        workingStyle: dimensions.workingStyle,
-        commitPattern: dimensions.commitPattern,
-        collaborationStyle: dimensions.collaborationStyle,
-        perfectionismScore: dimensions.perfectionismScore,
-        nightCommitPct: dimensions.nightCommitPct,
-        morningCommitPct: dimensions.morningCommitPct,
-        totalCommits: metrics.totalCommits,
-        activeDays: metrics.activeDays,
-        longestStreak: metrics.longestStreak,
-        prsMerged: metrics.prsMerged,
-        medianMergeTimeDays:
-          metrics.prsMerged > 0 ? metrics.avgMergeTimeDays : null,
-        topRepoName: metrics.topRepoName,
-        repoCount: metrics.repoCount,
-      });
-
-      const groqRes = await groqChatCompletion(
-        {
-          max_tokens: 400,
-          temperature: 0.8,
-          messages: [{ role: "user", content: prompt }],
-        },
-        { signal: AbortSignal.timeout(GROQ_TIMEOUT_MS) }
+    const quota = await checkAiQuota(session.githubId);
+    if (quota) {
+      // Keep the deterministic template report (short fallback cache) when the
+      // shared AI budget is exhausted or storage is unavailable.
+      console.warn(
+        `[personality] AI quota check returned ${quota.status} — falling back to rule-based report`
       );
+    } else {
+      try {
+        const prompt = personalityReportPrompt({
+          workingStyle: dimensions.workingStyle,
+          commitPattern: dimensions.commitPattern,
+          collaborationStyle: dimensions.collaborationStyle,
+          perfectionismScore: dimensions.perfectionismScore,
+          nightCommitPct: dimensions.nightCommitPct,
+          morningCommitPct: dimensions.morningCommitPct,
+          totalCommits: metrics.totalCommits,
+          activeDays: streakRaw.activeDays90d ?? metrics.activeDays,
+          longestStreak: metrics.longestStreak,
+          prsMerged: metrics.prsMerged,
+          medianMergeTimeDays:
+            metrics.prsMerged > 0 ? metrics.avgMergeTimeDays : null,
+          topRepoName: metrics.topRepoName,
+          repoCount: metrics.repoCount,
+        });
 
-      if (groqRes.ok) {
-        const { content, truncated } = readGroqReply(
-          await groqRes.json(),
-          "personality"
+        const groqRes = await groqChatCompletion(
+          {
+            max_tokens: 400,
+            temperature: 0.8,
+            messages: [{ role: "user", content: prompt }],
+          },
+          { signal: AbortSignal.timeout(GROQ_TIMEOUT_MS) }
         );
-        // Cut-off JSON can't be parsed; keep the rule-based report instead.
-        const parsed =
-          content && !truncated ? parsePersonalityAiReport(content) : null;
 
-        if (parsed) {
-          report = {
-            ...dimensions,
-            ...parsed,
-            source: "ai",
-          } as PersonalityReport;
+        if (groqRes.ok) {
+          const { content, truncated } = readGroqReply(
+            await groqRes.json(),
+            "personality"
+          );
+          // Cut-off JSON can't be parsed; keep the rule-based report instead.
+          const parsed =
+            content && !truncated ? parsePersonalityAiReport(content) : null;
+
+          if (parsed) {
+            report = {
+              ...dimensions,
+              ...parsed,
+              source: "ai",
+            } as PersonalityReport;
+          }
+        } else {
+          console.error("Groq API error", groqRes.status, await groqRes.text());
         }
-      } else {
-        console.error("Groq API error", groqRes.status, await groqRes.text());
+      } catch (err) {
+        console.error(
+          "Groq API error — falling back to rule-based report",
+          err
+        );
       }
-    } catch (err) {
-      console.error("Groq API error — falling back to rule-based report", err);
     }
   }
 
@@ -280,16 +294,45 @@ export async function GET(request: Request) {
     now.getTime() + (aiFailed ? FALLBACK_CACHE_TTL_MS : CACHE_TTL_MS)
   );
 
-  await supabaseAdmin.from("ai_insights").upsert(
-    {
-      user_id: userId,
-      insight_type: PERSONALITY_INSIGHT_TYPE,
-      content: toDatabaseJson(report),
-      generated_at: now.toISOString(),
-      expires_at: expiresAt.toISOString(),
-    },
-    { onConflict: "user_id,insight_type" }
-  );
+  // Preserve an existing unexpired AI report if a manual ?refresh=true fails
+  // (e.g., quota exhausted or Groq timed out) rather than replacing it with
+  // a short-lived template fallback.
+  let shouldCache = true;
+  if (forceRefresh && aiFailed) {
+    const { data: existing } = await supabaseAdmin
+      .from("ai_insights")
+      .select("content")
+      .eq("user_id", userId)
+      .eq("insight_type", PERSONALITY_INSIGHT_TYPE)
+      .gte("expires_at", now.toISOString())
+      .order("generated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    const existingSource =
+      existing?.content &&
+      typeof existing.content === "object" &&
+      !Array.isArray(existing.content)
+        ? (existing.content as { source?: unknown }).source
+        : undefined;
+
+    if (existingSource === "ai") {
+      shouldCache = false;
+    }
+  }
+
+  if (shouldCache) {
+    await supabaseAdmin.from("ai_insights").upsert(
+      {
+        user_id: userId,
+        insight_type: PERSONALITY_INSIGHT_TYPE,
+        content: toDatabaseJson(report),
+        generated_at: now.toISOString(),
+        expires_at: expiresAt.toISOString(),
+      },
+      { onConflict: "user_id,insight_type" }
+    );
+  }
 
   return NextResponse.json({ data: report, cached: false });
 }

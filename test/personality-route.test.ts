@@ -21,6 +21,9 @@ vi.mock("@/lib/server-session", () => ({
 }));
 vi.mock("@/lib/auth", () => ({ authOptions: {} }));
 vi.mock("@/lib/resolve-user", () => ({ resolveAppUser: mocks.resolveAppUser }));
+vi.mock("@/lib/ai-quota", () => ({
+  checkAiQuota: vi.fn(async () => null),
+}));
 vi.mock("@/lib/insight-metrics", () => ({
   loadInsightMetrics: mocks.metrics,
   InsightMetricsUnavailableError: mocks.InsightMetricsUnavailableError,
