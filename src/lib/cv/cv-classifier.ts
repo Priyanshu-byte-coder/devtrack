@@ -670,6 +670,78 @@ export function scoreContributions(
 const MEDIUM_COMPLEXITY_COMMITS = 40;
 const HIGH_COMPLEXITY_COMMITS = 150;
 
+const MAX_CONTRIBUTION_HIGHLIGHTS = 5;
+const MAX_HIGHLIGHT_CHARS = 120;
+const MAX_TOTAL_HIGHLIGHT_CHARS = 400;
+
+const MERGE_MESSAGE_PATTERN =
+  /^(?:auto-?merge\b|merge\s+(?:pull\s+request|branch|remote-tracking\s+branch|tag|pr)\b|merged?\b.*\binto\b|revert\s+"?merge\s+)/i;
+
+const CONVENTIONAL_PREFIX_PATTERN =
+  /^(?:feat|fix|chore|docs|style|refactor|test|ci|build)(?:\([^)]+\))?!?:\s*/i;
+
+const TRIVIAL_MESSAGE_PATTERN =
+  /^(?:wip|tmp|temp|test|testing|tests|fix|fixes|fixed|update|updated|updates|cleanup|clean up|lint|linting|format|formatting|typo|typos|minor|misc|stuff|changes|edits?|nit|nits|oops|save|checkpoint|draft|initial commit|first commit|create readme(?:\.md)?|update readme(?:\.md)?)\.?$/i;
+
+function normalizeContributionLine(raw: string): string {
+  return raw.replace(/\s+/g, " ").trim();
+}
+
+function isMeaningfulContributionText(text: string): boolean {
+  if (text.length < 4) return false;
+  if (MERGE_MESSAGE_PATTERN.test(text)) return false;
+  const withoutPrefix = text.replace(CONVENTIONAL_PREFIX_PATTERN, "").trim();
+  if (withoutPrefix.length < 4) return false;
+  return !TRIVIAL_MESSAGE_PATTERN.test(withoutPrefix);
+}
+
+function boundHighlightText(text: string): string {
+  if (text.length <= MAX_HIGHLIGHT_CHARS) return text;
+  return `${text.slice(0, MAX_HIGHLIGHT_CHARS - 3).trimEnd()}...`;
+}
+
+/**
+ * Extracts bounded, deduplicated work highlights from merged PR titles
+ * (prioritised by lines changed) and first-line commit summaries.
+ */
+function extractContributionHighlights(repo: RepositoryData): string[] {
+  const mergedPrTitles = repo.pullRequests
+    .filter((pr) => pr.state === "MERGED")
+    .sort((a, b) => b.additions + b.deletions - (a.additions + a.deletions))
+    .map((pr) => pr.title);
+
+  const commitSubjects = repo.commits.map(
+    (commit) => commit.message.split(/\r?\n/, 1)[0] ?? ""
+  );
+
+  const highlights: string[] = [];
+  const seen = new Set<string>();
+  let totalChars = 0;
+
+  for (const raw of [...mergedPrTitles, ...commitSubjects]) {
+    if (highlights.length >= MAX_CONTRIBUTION_HIGHLIGHTS) break;
+
+    const normalized = normalizeContributionLine(raw);
+    if (!isMeaningfulContributionText(normalized)) continue;
+
+    const normalizedKey = normalized.toLowerCase();
+    if (seen.has(normalizedKey)) continue;
+
+    const bounded = boundHighlightText(normalized);
+    const boundedKey = bounded.toLowerCase();
+    if (seen.has(boundedKey)) continue;
+
+    if (totalChars + bounded.length > MAX_TOTAL_HIGHLIGHT_CHARS) continue;
+
+    seen.add(normalizedKey);
+    seen.add(boundedKey);
+    highlights.push(bounded);
+    totalChars += bounded.length;
+  }
+
+  return highlights;
+}
+
 /**
  * Produce a per-repository analysis summary.
  *
@@ -777,6 +849,7 @@ export function analyzeRepository(repo: RepositoryData): RepositoryAnalysis {
     totalAdditions,
     totalDeletions,
     relevanceByRole,
+    contributionHighlights: extractContributionHighlights(repo),
   };
 }
 

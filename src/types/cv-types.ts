@@ -140,6 +140,8 @@ export interface RepositoryAnalysis {
   totalAdditions: number;
   totalDeletions: number;
   relevanceByRole: Record<string, number>; // role -> 0-100 score
+  /** Bounded summaries of merged PR titles and commit subjects for grounding. */
+  contributionHighlights?: string[];
 }
 
 export interface ContributionScores {
