@@ -7,6 +7,10 @@ import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { checkCvRateLimit } from "@/lib/cv/cv-rate-limit";
+import {
+  isClassification,
+  validateClassification,
+} from "@/lib/cv/cv-analysis-validation";
 import type {
   ContributionClassification,
   CVGenerateRequest,
@@ -19,17 +23,6 @@ export const dynamic = "force-dynamic";
 
 /** Fresh generations allowed per user per hour (shared limiter, see checkCvRateLimit). */
 const MAX_REQUESTS = process.env.NODE_ENV === "development" ? 100 : 5;
-
-function isClassification(value: unknown): value is ContributionClassification {
-  const v = value as ContributionClassification | null | undefined;
-  return (
-    !!v &&
-    Array.isArray(v.repositoryAnalyses) &&
-    Array.isArray(v.domains) &&
-    !!v.techStack &&
-    !!v.contributionScores
-  );
-}
 
 /** Contact header for the resume; never fails the generation. */
 async function fetchResumeProfile(
@@ -122,14 +115,18 @@ export async function POST(request: Request) {
       .limit(1)
       .maybeSingle();
 
-    // If the analysis could not be cached (the cache write is non-fatal),
-    // fall back to the copy the client already holds.
-    const analysis =
-      (analysisRow?.analysis_data as unknown as
-        ContributionClassification | undefined) ??
-      (isClassification(body.analysis) ? body.analysis : null);
+    const cachedAnalysis = analysisRow?.analysis_data as unknown as
+      ContributionClassification | undefined;
 
-    if (!analysis) {
+    // If the analysis could not be cached (the cache write is non-fatal),
+    // fall back to the copy the client already holds. That copy is request
+    // input, so validate it at every depth the generator reads before
+    // spending a generation on it. A cached row is trusted and used as-is.
+    let analysis: ContributionClassification;
+
+    if (cachedAnalysis) {
+      analysis = cachedAnalysis;
+    } else if (body.analysis === undefined || body.analysis === null) {
       return NextResponse.json(
         {
           error:
@@ -137,6 +134,17 @@ export async function POST(request: Request) {
         },
         { status: 404 }
       );
+    } else {
+      const validated = validateClassification(body.analysis);
+      if (!validated.ok) {
+        return NextResponse.json(
+          {
+            error: `Invalid analysis: ${validated.path} ${validated.reason}`,
+          },
+          { status: 400 }
+        );
+      }
+      analysis = validated.value;
     }
 
     const dbAnalysisAt = Date.parse(
