@@ -637,4 +637,38 @@ describe("Language Metrics Endpoint", () => {
       { name: "Go", bytes: 6000, percentage: 42.9 },
     ]);
   });
+
+  it("marks response incomplete when more than 20 repositories are present", async () => {
+    const items = Array.from({ length: 25 }, (_, i) => ({
+      repository: { full_name: `user/repo-${i + 1}` },
+      commit: { author: { date: new Date().toISOString() } },
+    }));
+
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        total_count: 25,
+        items,
+      }),
+    });
+
+    for (let i = 0; i < 20; i++) {
+      fetchMock.mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ TypeScript: 1000 }),
+      });
+    }
+
+    const req = new NextRequest("http://localhost/api/metrics/languages");
+    const res = await GET(req);
+    const data = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(data.isComplete).toBe(false);
+    expect(data.omittedRepositoriesCount).toBe(5);
+    expect(data.failedRepositoriesCount).toBe(0);
+    expect(data.partialReason).toContain("20");
+    expect(data.partialReason).toContain("5");
+    expect(fetchMock).toHaveBeenCalledTimes(21);
+  });
 });
