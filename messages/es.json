@@ -1675,6 +1675,18 @@
       "lines": "Líneas",
       "linesRemoved": "{count} eliminadas"
     },
+    "insights": {
+      "title": "Información sobre el tamaño de los PR",
+      "medianSize": "Tamaño mediano de PR",
+      "changedLines": "Líneas añadidas y eliminadas en PR fusionados",
+      "largePRs": "PR grandes",
+      "largeShare": "{share}% de los PR fusionados",
+      "smallMergeTime": "Tiempo de fusión de PR pequeños",
+      "largeMergeTime": "Tiempo de fusión de PR grandes",
+      "smallThreshold": "400 líneas modificadas o menos",
+      "largeThreshold": "Más de 400 líneas modificadas",
+      "comparisonHint": "La comparación del tiempo de fusión requiere al menos 3 PR fusionados con tiempos válidos en cada grupo de tamaño."
+    },
     "filters": {
       "all": "Todos",
       "open": "Abiertos",

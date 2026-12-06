@@ -71,12 +71,14 @@ describe("summarizePullRequests", () => {
     closedAt: "2026-10-21T00:00:00Z",
     reviewer: ["alice", "2026-10-20T06:00:00Z"],
   });
+
   const closed = pr(2, {
     state: "CLOSED",
     createdAt: "2026-10-27T00:00:00Z",
     closedAt: "2026-10-28T00:00:00Z",
     repository: { nameWithOwner: "me/lib" },
   });
+
   const open = pr(3, {
     createdAt: "2026-10-01T00:00:00Z",
     isDraft: true,
@@ -178,6 +180,7 @@ describe("summarizePullRequests", () => {
       url: "https://github.com/o/x/pull/1",
       author: { login: "alice" },
     };
+
     const reviews = summarizePullRequests(
       [
         raw({
@@ -201,6 +204,7 @@ describe("summarizePullRequests", () => {
       "30d",
       NOW
     ).reviews;
+
     expect(reviews).toMatchObject({ total: 5, prsReviewed: 1, sampled: false });
     expect(reviews.participationRate).toBeCloseTo(1 / 3);
   });
@@ -222,6 +226,7 @@ describe("summarizePullRequests", () => {
       "30d",
       NOW
     ).reviews;
+
     expect(reviews.prsReviewed).toBe(1);
     expect(reviews.participationRate).toBe(1);
   });
@@ -242,6 +247,7 @@ describe("summarizePullRequests", () => {
       "7d",
       NOW
     ).reviews;
+
     expect(reviews.prsReviewed).toBe(1);
     expect(reviews.participationRate).toBeNull();
   });
@@ -252,6 +258,7 @@ describe("summarizePullRequests", () => {
       "90d",
       NOW
     ).reviews;
+
     expect(reviews.sampled).toBe(true);
   });
 
@@ -276,6 +283,110 @@ describe("summarizePullRequests", () => {
     ).toBe(true);
   });
 
+  it("returns empty PR size insights when there are no merged PRs", () => {
+    const result = summarizePullRequests(
+      [raw({ inRange: [open, closed] })],
+      "30d",
+      NOW
+    );
+
+    expect(result).toMatchObject({
+      medianPRSize: null,
+      largePRCount: 0,
+      largePRShare: null,
+      smallPRMedianHours: null,
+      largePRMedianHours: null,
+    });
+  });
+
+  it("calculates median merged PR size and large PR share", () => {
+    const sizes = [100, 200, 500, 600];
+
+    const prs = sizes.map((size, index) =>
+      pr(index + 10, {
+        state: "MERGED",
+        mergedAt: "2026-10-21T00:00:00Z",
+        additions: size,
+        deletions: 0,
+      })
+    );
+
+    const result = summarizePullRequests(
+      [raw({ inRange: prs, inRangeTotal: prs.length })],
+      "30d",
+      NOW
+    );
+
+    expect(result.medianPRSize).toBe(350);
+    expect(result.largePRCount).toBe(2);
+    expect(result.largePRShare).toBe(0.5);
+  });
+
+  it("treats exactly 400 changed lines as a small PR", () => {
+    const createdAt = "2026-10-20T00:00:00Z";
+    const createdTime = new Date(createdAt).getTime();
+
+    const makeMergedPR = (number: number, size: number, hours: number) =>
+      pr(number, {
+        state: "MERGED",
+        createdAt,
+        mergedAt: new Date(createdTime + hours * 60 * 60 * 1000).toISOString(),
+        additions: size,
+        deletions: 0,
+      });
+
+    const prs = [
+      makeMergedPR(10, 100, 24),
+      makeMergedPR(11, 200, 48),
+      makeMergedPR(12, 400, 72),
+      makeMergedPR(13, 401, 96),
+      makeMergedPR(14, 500, 120),
+      makeMergedPR(15, 600, 144),
+    ];
+
+    const result = summarizePullRequests(
+      [raw({ inRange: prs, inRangeTotal: prs.length })],
+      "30d",
+      NOW
+    );
+
+    expect(result.largePRCount).toBe(3);
+    expect(result.largePRShare).toBe(0.5);
+    expect(result.smallPRMedianHours).toBe(48);
+    expect(result.largePRMedianHours).toBe(120);
+  });
+
+  it("hides merge-time comparison when either group has fewer than three PRs", () => {
+    const createdAt = "2026-10-20T00:00:00Z";
+    const createdTime = new Date(createdAt).getTime();
+
+    const makeMergedPR = (number: number, size: number) =>
+      pr(number, {
+        state: "MERGED",
+        createdAt,
+        mergedAt: new Date(createdTime + 24 * 60 * 60 * 1000).toISOString(),
+        additions: size,
+        deletions: 0,
+      });
+
+    const prs = [
+      makeMergedPR(10, 100),
+      makeMergedPR(11, 200),
+      makeMergedPR(12, 401),
+      makeMergedPR(13, 500),
+      makeMergedPR(14, 600),
+    ];
+
+    const result = summarizePullRequests(
+      [raw({ inRange: prs, inRangeTotal: prs.length })],
+      "30d",
+      NOW
+    );
+
+    expect(result.smallPRMedianHours).toBeNull();
+    expect(result.largePRMedianHours).toBeNull();
+  });
+
   it("dedupes PRs seen through several linked accounts", () => {
     const both = summarizePullRequests(
       [
@@ -285,6 +396,7 @@ describe("summarizePullRequests", () => {
       "30d",
       NOW
     );
+
     expect(both.opened).toBe(1);
   });
 });
@@ -306,6 +418,7 @@ describe("helpers", () => {
     expect(pullRequestQueries("me", "2026-10-01", { org: "acme" }).open).toBe(
       "is:pr author:me is:open org:acme sort:created-asc"
     );
+
     expect(
       pullRequestQueries("me", "2026-10-01", { excludedOrgs: ["a", "b"] })
         .inRange
