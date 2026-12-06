@@ -144,7 +144,12 @@ export default function PersonalityReport() {
             <PersonalityRadar report={report} />
           </Card>
 
-          <div className="flex justify-center">
+          <div className="flex flex-col items-center gap-2">
+            {report.source === "fallback" && (
+              <p className="text-xs text-[var(--muted-foreground)]">
+                {t("ready.templateNotice")}
+              </p>
+            )}
             <button
               type="button"
               disabled={regenerating}

@@ -29,6 +29,11 @@ vi.mock("sonner", () => ({
   },
 }));
 
+// The card (PNG export) and radar (chart) are not under test here.
+vi.mock("@/components/PersonalityCard", () => ({
+  default: () => null,
+}));
+
 vi.mock("@/components/PersonalityRadar", () => ({
   default: ({ report }: { report: PersonalityReportData }) => (
     <div data-testid="personality-radar">{report.archetype}</div>
@@ -62,6 +67,58 @@ const refreshedReport: PersonalityReportData = {
   ...initialReport,
   archetype: "The Nocturnal Craftsman",
 };
+
+const NOTICE = "This report was written from a template, not by AI.";
+
+function report(
+  source: PersonalityReportData["source"]
+): PersonalityReportData {
+  return {
+    workingStyle: "Night Owl",
+    commitPattern: "Sprinter",
+    collaborationStyle: "Team Player",
+    perfectionismScore: 50,
+    nightCommitPct: 40,
+    morningCommitPct: 10,
+    archetype: "The Midnight Architect",
+    tagline: "Night Owl energy meets sprinter habits.",
+    description: "A description.",
+    strengths: ["Fast under pressure"],
+    funFact: "A fun fact.",
+    source,
+  };
+}
+
+async function generate(source: PersonalityReportData["source"]) {
+  vi.mocked(fetch).mockResolvedValue(
+    Response.json({ data: report(source), cached: false })
+  );
+  renderWithIntl(<PersonalityReport />);
+  fireEvent.click(screen.getByRole("button", { name: /generate/i }));
+  await screen.findByRole("button", { name: /regenerate report/i });
+}
+
+describe("PersonalityReport template notice", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubGlobal("fetch", vi.fn());
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("shows the notice when the report came from the template", async () => {
+    await generate("fallback");
+    expect(screen.getByText(NOTICE)).toBeInTheDocument();
+  });
+
+  it("hides the notice when the report was written by AI", async () => {
+    await generate("ai");
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+  });
+});
 
 describe("PersonalityReport", () => {
   beforeEach(() => {

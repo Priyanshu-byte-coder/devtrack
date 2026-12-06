@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { weeklyProductivityPrompt } from "@/lib/ai-prompts";
+import {
+  personalityReportPrompt,
+  weeklyProductivityPrompt,
+} from "@/lib/ai-prompts";
 
 describe("weeklyProductivityPrompt", () => {
   it("generates a prompt correctly with the provided metrics", () => {
@@ -9,7 +12,7 @@ describe("weeklyProductivityPrompt", () => {
       totalCommits: 42,
       prsMerged: 3,
       prsOpen: 1,
-      avgMergeTimeDays: 2.5,
+      medianMergeTimeDays: 2.5,
       topRepoName: "devtrack",
       trendLabel: "+15%",
     });
@@ -17,11 +20,11 @@ describe("weeklyProductivityPrompt", () => {
     expect(prompt).toContain("Active coding days: 5");
     expect(prompt).toContain("Current streak: 7 days");
     expect(prompt).toContain("Total commits (90d): 42");
-    expect(prompt).toContain("PRs merged: 3, open: 1");
-    expect(prompt).toContain("Avg PR merge time: 2.5 days");
+    expect(prompt).toContain("PRs merged (30d): 3, open now: 1");
+    expect(prompt).toContain("Median PR merge time (30d): 2.5 days");
     expect(prompt).toContain("Top repository: devtrack");
     expect(prompt).toContain("Activity trend: +15% vs prior period");
-    expect(prompt).toContain("Write a warm, concise 3-sentence weekly summary.");
+    expect(prompt).toContain("Write a warm, concise 3-sentence summary.");
   });
 
   // Edge case: Zero values
@@ -32,15 +35,15 @@ describe("weeklyProductivityPrompt", () => {
       totalCommits: 10,
       prsMerged: 0,
       prsOpen: 0,
-      avgMergeTimeDays: 1.0,
+      medianMergeTimeDays: 1.0,
       topRepoName: "repo",
       trendLabel: "0%",
     });
 
     expect(prompt).toContain("Active coding days: 0");
     expect(prompt).toContain("Current streak: 0 days");
-    expect(prompt).toContain("PRs merged: 0, open: 0");
-    expect(prompt).toMatch(/Avg PR merge time: 1\.0 days/);
+    expect(prompt).toContain("PRs merged (30d): 0, open now: 0");
+    expect(prompt).toMatch(/Median PR merge time \(30d\): 1\.0 days/);
     expect(prompt).toContain("Activity trend: 0% vs prior period");
   });
 
@@ -51,14 +54,14 @@ describe("weeklyProductivityPrompt", () => {
       totalCommits: 0,
       prsMerged: 1,
       prsOpen: 2,
-      avgMergeTimeDays: 0.5,
+      medianMergeTimeDays: 0.5,
       topRepoName: "my-repo",
       trendLabel: "-50%",
     });
 
     expect(prompt).toContain("Total commits (90d): 0");
     expect(prompt).toContain("Active coding days: 3");
-    expect(prompt).toContain("PRs merged: 1, open: 2");
+    expect(prompt).toContain("PRs merged (30d): 1, open now: 2");
     expect(prompt).toContain("Activity trend: -50% vs prior period");
   });
 
@@ -69,30 +72,30 @@ describe("weeklyProductivityPrompt", () => {
       totalCommits: 5,
       prsMerged: 0,
       prsOpen: 3,
-      avgMergeTimeDays: 10.0,
+      medianMergeTimeDays: null,
       topRepoName: "project",
       trendLabel: "-10%",
     });
 
-    expect(prompt).toContain("PRs merged: 0, open: 3");
+    expect(prompt).toContain("PRs merged (30d): 0, open now: 3");
     expect(prompt).toContain("Total commits (90d): 5");
   });
 
-  // Edge case: Zero avgMergeTimeDays
-  it("handles zero average merge time days", () => {
+  // Edge case: Zero median merge time
+  it("handles zero median merge time days", () => {
     const prompt = weeklyProductivityPrompt({
       activeDays: 7,
       currentStreak: 5,
       totalCommits: 50,
       prsMerged: 5,
       prsOpen: 0,
-      avgMergeTimeDays: 0,
+      medianMergeTimeDays: 0,
       topRepoName: "fast-repo",
       trendLabel: "+100%",
     });
 
-    expect(prompt).toContain("Avg PR merge time: 0.0 days");
-    expect(prompt).toContain("PRs merged: 5, open: 0");
+    expect(prompt).toContain("Median PR merge time (30d): 0.0 days");
+    expect(prompt).toContain("PRs merged (30d): 5, open now: 0");
   });
 
   // Edge case: Large numbers
@@ -103,30 +106,30 @@ describe("weeklyProductivityPrompt", () => {
       totalCommits: 99999,
       prsMerged: 999,
       prsOpen: 100,
-      avgMergeTimeDays: 50.0,
+      medianMergeTimeDays: 50.0,
       topRepoName: "large-project",
       trendLabel: "+500%",
     });
 
     expect(prompt).toContain("Total commits (90d): 99999");
     expect(prompt).toContain("Current streak: 365 days");
-    expect(prompt).toContain("PRs merged: 999, open: 100");
+    expect(prompt).toContain("PRs merged (30d): 999, open now: 100");
     expect(prompt).toContain("Activity trend: +500% vs prior period");
   });
 
-  it("handles large average merge time", () => {
+  it("handles large median merge time", () => {
     const prompt = weeklyProductivityPrompt({
       activeDays: 5,
       currentStreak: 10,
       totalCommits: 100,
       prsMerged: 2,
       prsOpen: 5,
-      avgMergeTimeDays: 365.5,
+      medianMergeTimeDays: 365.5,
       topRepoName: "slow-repo",
       trendLabel: "-25%",
     });
 
-    expect(prompt).toContain("Avg PR merge time: 365.5 days");
+    expect(prompt).toContain("Median PR merge time (30d): 365.5 days");
   });
 
   // Edge case: Negative streak values
@@ -137,7 +140,7 @@ describe("weeklyProductivityPrompt", () => {
       totalCommits: 3,
       prsMerged: 0,
       prsOpen: 1,
-      avgMergeTimeDays: 2.0,
+      medianMergeTimeDays: 2.0,
       topRepoName: "test-repo",
       trendLabel: "-100%",
     });
@@ -154,7 +157,7 @@ describe("weeklyProductivityPrompt", () => {
       totalCommits: 25,
       prsMerged: 2,
       prsOpen: 1,
-      avgMergeTimeDays: 1.5,
+      medianMergeTimeDays: 1.5,
       topRepoName: "",
       trendLabel: "+20%",
     });
@@ -165,14 +168,15 @@ describe("weeklyProductivityPrompt", () => {
 
   // Edge case: Very long trendLabel
   it("handles very long trend label string", () => {
-    const longTrend = "Exceptional growth exceeding all expectations with remarkable improvements across all metrics";
+    const longTrend =
+      "Exceptional growth exceeding all expectations with remarkable improvements across all metrics";
     const prompt = weeklyProductivityPrompt({
       activeDays: 6,
       currentStreak: 15,
       totalCommits: 150,
       prsMerged: 8,
       prsOpen: 2,
-      avgMergeTimeDays: 1.2,
+      medianMergeTimeDays: 1.2,
       topRepoName: "awesome-project",
       trendLabel: longTrend,
     });
@@ -189,7 +193,7 @@ describe("weeklyProductivityPrompt", () => {
       totalCommits: 0,
       prsMerged: 0,
       prsOpen: 0,
-      avgMergeTimeDays: 0,
+      medianMergeTimeDays: 0,
       topRepoName: "",
       trendLabel: "0%",
     });
@@ -197,42 +201,42 @@ describe("weeklyProductivityPrompt", () => {
     expect(prompt).toContain("Active coding days: 0");
     expect(prompt).toContain("Current streak: 0 days");
     expect(prompt).toContain("Total commits (90d): 0");
-    expect(prompt).toContain("PRs merged: 0, open: 0");
-    expect(prompt).toContain("Avg PR merge time: 0.0 days");
+    expect(prompt).toContain("PRs merged (30d): 0, open now: 0");
+    expect(prompt).toContain("Median PR merge time (30d): 0.0 days");
     expect(prompt).toContain("Top repository: ");
     expect(prompt).toContain("Activity trend: 0% vs prior period");
   });
 
-  // Edge case: Decimal precision for avgMergeTimeDays
-  it("correctly formats decimal values for average merge time", () => {
+  // Edge case: Decimal precision for the median merge time
+  it("correctly formats decimal values for the median merge time", () => {
     const prompt = weeklyProductivityPrompt({
       activeDays: 5,
       currentStreak: 4,
       totalCommits: 30,
       prsMerged: 2,
       prsOpen: 1,
-      avgMergeTimeDays: 3.456789,
+      medianMergeTimeDays: 3.456789,
       topRepoName: "precision-test",
       trendLabel: "+5%",
     });
 
-    expect(prompt).toContain("Avg PR merge time: 3.5 days");
+    expect(prompt).toContain("Median PR merge time (30d): 3.5 days");
   });
 
   // Edge case: Very small decimal values
-  it("handles very small decimal average merge time", () => {
+  it("handles very small decimal median merge time", () => {
     const prompt = weeklyProductivityPrompt({
       activeDays: 7,
       currentStreak: 7,
       totalCommits: 70,
       prsMerged: 10,
       prsOpen: 0,
-      avgMergeTimeDays: 0.1,
+      medianMergeTimeDays: 0.1,
       topRepoName: "fast-merge-repo",
       trendLabel: "+30%",
     });
 
-    expect(prompt).toContain("Avg PR merge time: 0.1 days");
+    expect(prompt).toContain("Median PR merge time (30d): 0.1 days");
   });
 
   // Edge case: Negative trend label (valid business scenario)
@@ -243,7 +247,7 @@ describe("weeklyProductivityPrompt", () => {
       totalCommits: 15,
       prsMerged: 1,
       prsOpen: 2,
-      avgMergeTimeDays: 3.0,
+      medianMergeTimeDays: 3.0,
       topRepoName: "declining-project",
       trendLabel: "-75%",
     });
@@ -259,7 +263,7 @@ describe("weeklyProductivityPrompt", () => {
       totalCommits: 1,
       prsMerged: 1,
       prsOpen: 0,
-      avgMergeTimeDays: 0.1,
+      medianMergeTimeDays: 0.1,
       topRepoName: "a",
       trendLabel: "+1%",
     });
@@ -275,7 +279,7 @@ describe("weeklyProductivityPrompt", () => {
       totalCommits: 999999,
       prsMerged: 0,
       prsOpen: 0,
-      avgMergeTimeDays: 0.001,
+      medianMergeTimeDays: 0.001,
       topRepoName: "",
       trendLabel: "EXTREME_VOLATILITY",
     });
@@ -285,10 +289,86 @@ describe("weeklyProductivityPrompt", () => {
     expect(prompt).toContain("Active coding days:");
     expect(prompt).toContain("Current streak:");
     expect(prompt).toContain("Total commits (90d):");
-    expect(prompt).toContain("PRs merged:");
-    expect(prompt).toContain("Avg PR merge time:");
+    expect(prompt).toContain("PRs merged (30d):");
+    expect(prompt).toContain("Median PR merge time (30d):");
     expect(prompt).toContain("Top repository:");
     expect(prompt).toContain("Activity trend:");
-    expect(prompt).toContain("Write a warm, concise 3-sentence weekly summary");
+    expect(prompt).toContain("Write a warm, concise 3-sentence summary");
+  });
+
+  it("says no PRs were merged instead of a 0.0-day merge time", () => {
+    const prompt = weeklyProductivityPrompt({
+      activeDays: 12,
+      currentStreak: 2,
+      totalCommits: 40,
+      prsMerged: 0,
+      prsOpen: 2,
+      medianMergeTimeDays: null,
+      topRepoName: "repo",
+      trendLabel: "+5%",
+    });
+
+    expect(prompt).toContain("Median PR merge time (30d): no PRs merged");
+    expect(prompt).not.toMatch(/merge time[^\n]*\d+\.\d days/);
+  });
+
+  it("states the period of every count instead of calling it the past week", () => {
+    const prompt = weeklyProductivityPrompt({
+      activeDays: 30,
+      currentStreak: 4,
+      totalCommits: 120,
+      prsMerged: 3,
+      prsOpen: 1,
+      medianMergeTimeDays: 1.5,
+      topRepoName: "repo",
+      trendLabel: "+5%",
+    });
+
+    expect(prompt).not.toMatch(/past week/i);
+    expect(prompt).not.toMatch(/weekly/i);
+    expect(prompt).toContain(
+      "Use only the figures above, for the periods they state."
+    );
+  });
+});
+
+describe("personalityReportPrompt merge time", () => {
+  const base = {
+    workingStyle: "Night Owl",
+    commitPattern: "Steady",
+    collaborationStyle: "Solo",
+    perfectionismScore: 40,
+    nightCommitPct: 60,
+    morningCommitPct: 10,
+    totalCommits: 80,
+    activeDays: 20,
+    longestStreak: 6,
+    topRepoName: "repo",
+    repoCount: 3,
+  };
+
+  it("gives the 30-day median when PRs were merged", () => {
+    const prompt = personalityReportPrompt({
+      ...base,
+      prsMerged: 4,
+      medianMergeTimeDays: 1.25,
+    });
+
+    expect(prompt).toContain(
+      "PRs merged (30d): 4, median merge time (30d): 1.3 days"
+    );
+  });
+
+  it("says no PRs were merged instead of a 0.0-day merge time", () => {
+    const prompt = personalityReportPrompt({
+      ...base,
+      prsMerged: 0,
+      medianMergeTimeDays: null,
+    });
+
+    expect(prompt).toContain(
+      "PRs merged (30d): 0, no PRs merged in the last 30 days"
+    );
+    expect(prompt).not.toMatch(/merge time[^\n]*0\.0 days/);
   });
 });
