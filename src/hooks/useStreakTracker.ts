@@ -22,9 +22,43 @@ import {
 } from "lucide-react";
 import ConfirmModal from "@/components/ConfirmModal";
 import { SkeletonBlock } from "@/components/WidgetSkeleton";
+import { dateDiffDays } from "@/lib/date-utils";
 
 const DATA_WINDOW_DAYS = 90;
 const dataWindowLabel = `Last ${DATA_WINDOW_DAYS} days`;
+
+function countActiveDaysInWindow(
+  contributionMap: Record<string, number> | undefined,
+  freezeDates: string[],
+  windowDays: number
+): number {
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+
+  const activeSet = new Set<string>();
+  if (contributionMap) {
+    for (const [date, count] of Object.entries(contributionMap)) {
+      if (count > 0) activeSet.add(date);
+    }
+  }
+  for (const date of freezeDates) {
+    activeSet.add(date);
+  }
+
+  let count = 0;
+  for (const date of activeSet) {
+    const diff = dateDiffDays(date, today);
+    if (diff >= 0 && diff < windowDays) {
+      count += 1;
+    }
+  }
+  return count;
+}
 
 function buildStreakUrl(accountId: string | null): string {
   const params = new URLSearchParams({
@@ -43,6 +77,7 @@ interface StreakData {
   longest: number;
   lastCommitDate: string | null;
   totalActiveDays: number;
+  activeDays90d?: number;
   freezeDates: string[];
 }
 
@@ -82,9 +117,20 @@ export function useStreakTracker() {
 
   const containerRef = useRef<HTMLDivElement>(null);
 
+  const activeDaysInWindow =
+    typeof data?.activeDays90d === "number"
+      ? data.activeDays90d
+      : data
+        ? countActiveDaysInWindow(
+            contributionData?.data,
+            freezeDates,
+            DATA_WINDOW_DAYS
+          )
+        : 0;
+
   const animatedCurrent = useCountUp(data?.current ?? 0);
   const animatedLongest = useCountUp(data?.longest ?? 0);
-  const animatedActiveDays = useCountUp(data?.totalActiveDays ?? 0);
+  const animatedActiveDays = useCountUp(activeDaysInWindow);
 
   const handleDownload = useCallback(async () => {
     if (!containerRef.current) return;
@@ -110,7 +156,8 @@ export function useStreakTracker() {
     setError(null);
 
     try {
-      const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+      const timezone =
+        Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
       const streakUrl = buildStreakUrl(selectedAccount);
       const contributionUrl =
         selectedAccount !== null

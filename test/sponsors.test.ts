@@ -57,6 +57,34 @@ describe("GitHub Sponsors Sync & Calculation", () => {
       expect(res?.sponsors[0].login).toBe("user1");
     });
 
+    it("fills missing cache data with six distinct calendar months at month-end", async () => {
+      vi.useFakeTimers();
+      try {
+        vi.setSystemTime(new Date(2026, 2, 31, 12));
+        mockSingle.mockResolvedValueOnce({
+          data: {
+            mrr: 0,
+            active_count: 0,
+            growth_trend: 0,
+            sparkline_data: null,
+            sponsors_json: [],
+            synced_at: null,
+          },
+          error: null,
+        });
+
+        const result = await getCachedSponsorMetrics("user-uuid-123");
+        expect(result?.sparklineData).toEqual(
+          ["Oct", "Nov", "Dec", "Jan", "Feb", "Mar"].map((month) => ({
+            month,
+            count: 0,
+          }))
+        );
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("returns null if no cached metrics exist", async () => {
       mockSingle.mockResolvedValueOnce({ data: null, error: { code: "PGRST116" } });
       const res = await getCachedSponsorMetrics("user-uuid-123");
@@ -84,6 +112,52 @@ describe("GitHub Sponsors Sync & Calculation", () => {
       expect(res.mrr).toBe(150);
       expect(res.activeCount).toBe(6);
       expect(mockGithubGraphQL).not.toHaveBeenCalled();
+    });
+
+    it("counts a sponsor created at the end of February in the February bucket", async () => {
+      vi.useFakeTimers();
+      try {
+        vi.setSystemTime(new Date(2026, 2, 31, 12));
+        mockSingle.mockResolvedValueOnce({ data: null, error: { code: "PGRST116" } });
+        mockGithubGraphQL.mockResolvedValueOnce({
+          viewer: {
+            sponsorshipsAsMaintainer: {
+              pageInfo: { hasNextPage: false, endCursor: null },
+              nodes: [
+                {
+                  createdAt: new Date(2026, 1, 28, 23, 59, 59, 999).toISOString(),
+                  isActive: true,
+                  privacyLevel: "PUBLIC",
+                  sponsorEntity: { login: "feb-sponsor" },
+                },
+                {
+                  createdAt: new Date(2026, 2, 1).toISOString(),
+                  isActive: true,
+                  privacyLevel: "PUBLIC",
+                  sponsorEntity: { login: "mar-sponsor" },
+                },
+              ],
+            },
+          },
+        });
+
+        const result = await syncSponsorMetricsForUser({
+          userId: "user-uuid-123",
+          token: "github-token-abc",
+          force: true,
+        });
+
+        expect(result.sparklineData).toEqual([
+          { month: "Oct", count: 0 },
+          { month: "Nov", count: 0 },
+          { month: "Dec", count: 0 },
+          { month: "Jan", count: 0 },
+          { month: "Feb", count: 1 },
+          { month: "Mar", count: 2 },
+        ]);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it("fetches, processes, and caches sponsors when force-synced or cache is stale", async () => {
