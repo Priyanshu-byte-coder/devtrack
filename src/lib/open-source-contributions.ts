@@ -356,71 +356,67 @@ const DEFAULT_SYNC_BATCH_SIZE = 25;
 
 export async function syncAllMembersOpenSourceContributions(
   now: Date = new Date(),
-  batchSize: number = DEFAULT_SYNC_BATCH_SIZE
-): Promise<{ syncedUsers: number; failedUsers: number }> {
+  batchSize: number = DEFAULT_SYNC_BATCH_SIZE,
+  cursor: string | null = null
+): Promise<{
+  syncedUsers: number;
+  failedUsers: number;
+  nextCursor: string | null;
+}> {
   const usersTable = supabaseAdmin.from("users");
   if (typeof usersTable?.select !== "function") {
-    return { syncedUsers: 0, failedUsers: 0 };
+    return { syncedUsers: 0, failedUsers: 0, nextCursor: null };
   }
-  const { data: users, error } = await usersTable
+
+  let query = usersTable
     .select("id, github_login")
-    .eq("is_public", true);
+    .eq("is_public", true)
+    .order("id", { ascending: true })
+    .limit(batchSize);
+  if (cursor) {
+    query = query.gt("id", cursor);
+  }
+
+  const { data: users, error } = await query;
   if (error || !users) {
     console.error("[open-source-sync] failed to list users:", error?.message);
-    return { syncedUsers: 0, failedUsers: 0 };
+    return { syncedUsers: 0, failedUsers: 0, nextCursor: cursor };
   }
-
-  // Find each member's latest synced_at so never-synced members run first,
-  // followed by the oldest synced_at.
-  const lastSyncedByUser = new Map<string, string>();
-  const contribTable = supabaseAdmin.from("open_source_contributions");
-  if (typeof contribTable?.select === "function") {
-    const { data: syncRows } = await contribTable.select(
-      "user_id, synced_at"
-    );
-    for (const row of syncRows ?? []) {
-      const prev = lastSyncedByUser.get(row.user_id);
-      if (!prev || row.synced_at > prev) {
-        lastSyncedByUser.set(row.user_id, row.synced_at);
-      }
-    }
-  }
-
-  const orderedUsers = [...users]
-    .filter((u) => Boolean(u.github_login))
-    .sort((a, b) => {
-      const aSync = lastSyncedByUser.get(a.id);
-      const bSync = lastSyncedByUser.get(b.id);
-      if (!aSync && !bSync) return 0;
-      if (!aSync) return -1;
-      if (!bSync) return 1;
-      return aSync.localeCompare(bSync);
-    })
-    .slice(0, batchSize);
 
   let syncedUsers = 0;
   let failedUsers = 0;
+  let lastId: string | null = null;
+  let hitRateLimit = false;
 
-  for (const user of orderedUsers) {
-    if (!user.github_login) continue;
+  for (const user of users) {
+    if (!user.github_login) {
+      lastId = user.id;
+      continue;
+    }
     try {
       const token = await resolveServerGitHubToken();
-      if (!token) continue;
+      if (!token) {
+        lastId = user.id;
+        continue;
+      }
       await syncOpenSourceContributionsForUser(
         { id: user.id, github_login: user.github_login },
         token,
         now
       );
       syncedUsers += 1;
+      lastId = user.id;
     } catch (err) {
       if (err instanceof GitHubRateLimitError) {
         console.warn(
           "[open-source-sync] rate limited, stopping batch early:",
           err.message
         );
+        hitRateLimit = true;
         break;
       }
       failedUsers += 1;
+      lastId = user.id;
       console.error(
         `[open-source-sync] failed for user ${user.github_login}:`,
         err
@@ -428,7 +424,10 @@ export async function syncAllMembersOpenSourceContributions(
     }
   }
 
-  return { syncedUsers, failedUsers };
+  const reachedEnd = !hitRateLimit && users.length < batchSize;
+  const nextCursor = reachedEnd ? null : (lastId ?? cursor);
+
+  return { syncedUsers, failedUsers, nextCursor };
 }
 
 export async function getOpenSourceContributionsForUser(login: string): Promise<{

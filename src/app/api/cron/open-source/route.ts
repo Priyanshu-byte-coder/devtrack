@@ -27,8 +27,12 @@ export async function GET(req: Request) {
   }
 
   try {
-    const summary = await syncAllMembersOpenSourceContributions();
-    await batch.finish(null);
+    const summary = await syncAllMembersOpenSourceContributions(
+      new Date(),
+      undefined,
+      batch.cursor
+    );
+    await batch.finish(summary.nextCursor);
     return Response.json(summary);
   } catch (error) {
     console.error("[cron/open-source] failed:", error);
