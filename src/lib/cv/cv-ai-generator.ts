@@ -1,5 +1,6 @@
 import "server-only";
 import { groqChatCompletion } from "@/lib/groq";
+import { keepCompleteSentences, readGroqReply } from "@/lib/groq-response";
 import { rankRepositoriesForRole } from "@/lib/cv/cv-repository-ranking";
 
 import type {
@@ -39,11 +40,14 @@ const MAX_PROJECT_DESCRIPTIONS = 4;
 /* ------------------------------------------------------------------ */
 
 /**
- * Sends a prompt to the Groq API and returns the raw
- * text response. Returns an empty string on any failure so callers can
- * safely fall back to rule-based content.
+ * Sends a prompt to the Groq API and returns the raw text response.
+ * Returns an empty string on any failure (or when a JSON response is cut off
+ * at max_tokens) so callers can safely fall back to rule-based content.
  */
-async function callGroqAPI(prompt: string): Promise<string> {
+async function callGroqAPI(
+  prompt: string,
+  options: { plainText?: boolean } = {}
+): Promise<string> {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) {
     console.warn("GROQ_API_KEY is not set — skipping AI generation");
@@ -64,11 +68,12 @@ async function callGroqAPI(prompt: string): Promise<string> {
       return "";
     }
 
-    const data = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
-    };
+    const { content, truncated } = readGroqReply(await res.json(), "cv");
+    if (truncated) {
+      return options.plainText ? keepCompleteSentences(content) : "";
+    }
 
-    return data.choices?.[0]?.message?.content?.trim() ?? "";
+    return content.trim();
   } catch (err) {
     console.error(
       "Groq API call failed — falling back to rule-based content",
@@ -540,7 +545,7 @@ async function generateProfessionalSummary(
   role: TargetRole,
   prompt: string
 ): Promise<GeneratedSection<string>> {
-  const raw = await callGroqAPI(prompt);
+  const raw = await callGroqAPI(prompt, { plainText: true });
 
   if (!raw) {
     return {
