@@ -1,4 +1,4 @@
-﻿import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { GET } from "@/app/api/wrapped/route";
 import { GitHubRateLimitError } from "@/lib/github-rate-limit";
@@ -256,5 +256,53 @@ describe("/api/wrapped route", () => {
       { name: "TypeScript", bytes: 4_705_089, percentage: 1.8 },
       { name: "JavaScript", bytes: 197_391, percentage: 0.1 },
     ]);
+  });
+
+  it("marks past years partial and identifies sampled repo metrics when >10 repositories exist", async () => {
+    mocks.githubRequest.mockImplementation(async (url: string) => {
+      if (url.includes("/graphql")) {
+        return githubResponse({
+          data: {
+            user: {
+              contributionsCollection: {
+                ...summaryResponse.data.user.contributionsCollection,
+                totalRepositoriesWithContributedCommits: 15,
+              },
+            },
+            merged: summaryResponse.data.merged,
+          },
+        });
+      }
+      return githubResponse({ total_count: 0, items: [] });
+    });
+
+    const response = await GET(createRequest("/api/wrapped?year=2024"));
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.partial).toBe(true);
+    expect(body.sampledMetrics).toEqual([
+      "topLanguages",
+      "mostContributedRepo",
+    ]);
+    expect(body.partialReason).toContain("topLanguages");
+  });
+
+  it("marks past years partial and identifies peakCodingHour when commit hours are sampled", async () => {
+    mocks.githubRequest.mockImplementation(async (url: string) => {
+      if (url.includes("/graphql")) {
+        return githubResponse(summaryResponse);
+      }
+      return githubResponse({
+        total_count: 250,
+        items: [{ commit: { author: { date: "2024-01-01T14:31:54.000Z" } } }],
+      });
+    });
+
+    const response = await GET(createRequest("/api/wrapped?year=2024"));
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.partial).toBe(true);
+    expect(body.sampledMetrics).toEqual(["peakCodingHour"]);
+    expect(body.partialReason).toContain("peakCodingHour");
   });
 });

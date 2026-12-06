@@ -55,6 +55,7 @@ interface ContributionsApiResponse {
   data?: Record<string, number>;
   days?: number;
   timeBlocks?: TimeBlocksResponse;
+  edgeHours?: { before9am: number; after9pm: number };
 }
 
 interface PRsApiResponse {
@@ -200,6 +201,7 @@ export async function GET(request: Request) {
       evening: contributionsRaw.timeBlocks?.evening ?? 0,
       night: contributionsRaw.timeBlocks?.night ?? 0,
     },
+    edgeHours: contributionsRaw.edgeHours,
     totalCommits,
     activeDays: streakRaw.totalActiveDays ?? 0,
     longestStreak: streakRaw.longest ?? 0,
