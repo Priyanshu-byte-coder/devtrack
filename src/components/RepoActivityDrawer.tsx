@@ -210,7 +210,7 @@ export default function RepoActivityDrawer({
         aria-hidden="true"
       />
       <div
-        className="fixed inset-y-0 right-0 w-full max-w-md bg-[var(--card)] z-[110] shadow-xl border-l border-[var(--border)] overflow-y-auto transform transition-transform"
+        className="fixed inset-y-0 right-0 w-full max-w-md bg-[var(--card)] z-[110] border-l-2 border-[var(--border)] overflow-y-auto transform transition-transform"
         role="dialog"
         aria-modal="true"
         aria-labelledby="drawer-title"
@@ -249,30 +249,30 @@ export default function RepoActivityDrawer({
 
           {loading ? (
             <div className="space-y-4 animate-pulse">
-              <div className="h-24 bg-[var(--card-muted)] rounded-xl" />
-              <div className="h-40 bg-[var(--card-muted)] rounded-xl" />
+              <div className="h-24 bg-[var(--card-muted)] border-2 border-[var(--border)]" />
+              <div className="h-40 bg-[var(--card-muted)] border-2 border-[var(--border)]" />
             </div>
           ) : data ? (
             <div className="space-y-6">
               <div className="grid grid-cols-2 gap-4">
-                <div className="bg-[var(--control)] p-4 rounded-xl border border-[var(--border)]">
-                  <div className="text-sm text-[var(--muted-foreground)] mb-1">
+                <div className="bg-[var(--control)] p-4 border-2 border-[var(--border)]">
+                  <div className="font-pixel text-xs uppercase tracking-[0.08em] text-[var(--muted-foreground)] mb-1">
                     {t("totalCommits", { days: DATA_WINDOW_DAYS })}
                   </div>
                   <div className="text-2xl font-bold text-[var(--card-foreground)]">
                     {data.summary.totalActivities}
                   </div>
                 </div>
-                <div className="bg-[var(--control)] p-4 rounded-xl border border-[var(--border)]">
-                  <div className="text-sm text-[var(--muted-foreground)] mb-1">
+                <div className="bg-[var(--control)] p-4 border-2 border-[var(--border)]">
+                  <div className="font-pixel text-xs uppercase tracking-[0.08em] text-[var(--muted-foreground)] mb-1">
                     {t("mostActiveDay")}
                   </div>
                   <div className="text-lg font-bold text-[var(--card-foreground)]">
                     {mostActiveDay || t("notAvailable")}
                   </div>
                 </div>
-                <div className="bg-[var(--control)] p-4 rounded-xl border border-[var(--border)] col-span-2">
-                  <div className="text-sm text-[var(--muted-foreground)] mb-1">
+                <div className="bg-[var(--control)] p-4 border-2 border-[var(--border)] col-span-2">
+                  <div className="font-pixel text-xs uppercase tracking-[0.08em] text-[var(--muted-foreground)] mb-1">
                     {t("peakHour")}
                   </div>
                   <div className="text-lg font-bold text-[var(--card-foreground)]">
