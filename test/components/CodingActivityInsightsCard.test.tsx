@@ -394,4 +394,33 @@ describe("CodingActivityInsightsCard", () => {
     const callUrl = fetchMock.mock.calls[0][0] as string;
     expect(callUrl).toContain("accountId=github-acc-999");
   });
+  it("appends refresh=true when the refresh button is clicked", async () => {
+    fetchMock.mockImplementation(async () =>
+      createJsonResponse(200, realisticInsightFixture)
+    );
+
+    renderWithIntl(
+      <AccountProvider>
+        <CodingActivityInsightsCard />
+      </AccountProvider>
+    );
+
+    expect(
+      await screen.findByText("Coding Activity Insights")
+    ).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0] as string).not.toContain("refresh=true");
+
+    const refreshBtn = screen.getByRole("button", {
+      name: "Refresh coding activity insights",
+    });
+    await act(async () => {
+      fireEvent.click(refreshBtn);
+    });
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+    expect(fetchMock.mock.calls[1][0] as string).toContain("refresh=true");
+  });
 });

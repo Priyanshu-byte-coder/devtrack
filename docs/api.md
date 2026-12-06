@@ -219,13 +219,13 @@ See [BADGE_API.md](../BADGE_API.md) for embedding, caching and rate limits.
 
 ### AI Features
 
-| Method   | Route                    | Description                                                |
-| -------- | ------------------------ | ---------------------------------------------------------- |
-| POST     | `/api/personality`       | Generate AI Code Personality Report                        |
-| POST     | `/api/ai/roast`          | AI roast or hype of coding style (requires `GROQ_API_KEY`) |
-| POST     | `/api/ai/weekly-summary` | AI-generated weekly summary (Groq or Anthropic)            |
-| GET/POST | `/api/ai-insights`       | General AI insights                                        |
-| POST     | `/api/project-tutor`     | AI Project Tutor powered by Groq                           |
+| Method   | Route                    | Description                                                  |
+| -------- | ------------------------ | ------------------------------------------------------------ |
+| POST     | `/api/personality`       | Generate AI Code Personality Report                          |
+| POST     | `/api/ai/roast`          | AI roast or hype of coding style (requires `GEMINI_API_KEY`) |
+| POST     | `/api/ai/weekly-summary` | AI-generated weekly summary (Groq or Anthropic)              |
+| GET/POST | `/api/ai-insights`       | General AI insights                                          |
+| POST     | `/api/project-tutor`     | AI Project Tutor powered by Groq                             |
 
 #### POST /api/personality
 
