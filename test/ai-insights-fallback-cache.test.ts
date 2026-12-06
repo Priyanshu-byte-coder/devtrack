@@ -8,11 +8,17 @@ const mocks = vi.hoisted(() => ({
   groq: vi.fn(),
 }));
 
-vi.mock("@/lib/server-session", () => ({ getServerSession: mocks.getServerSession }));
+vi.mock("@/lib/server-session", () => ({
+  getServerSession: mocks.getServerSession,
+}));
 vi.mock("@/lib/auth", () => ({ authOptions: {} }));
 vi.mock("@/lib/resolve-user", () => ({ resolveAppUser: mocks.resolveAppUser }));
-vi.mock("@/lib/supabase", () => ({ supabaseAdmin: { from: mocks.supabaseFrom } }));
-vi.mock("@/lib/ai-prompts", () => ({ weeklyProductivityPrompt: () => "prompt" }));
+vi.mock("@/lib/supabase", () => ({
+  supabaseAdmin: { from: mocks.supabaseFrom },
+}));
+vi.mock("@/lib/ai-prompts", () => ({
+  weeklyProductivityPrompt: () => "prompt",
+}));
 vi.mock("@/lib/ai-quota", () => ({ checkAiQuota: async () => null }));
 vi.mock("@/lib/groq", () => ({ groqChatCompletion: mocks.groq }));
 vi.mock("@/lib/insight-metrics", () => ({
@@ -37,7 +43,10 @@ function cacheMiss() {
 }
 
 function ttlOf(upsert: ReturnType<typeof vi.fn>): number {
-  const row = upsert.mock.calls[0][0] as { generated_at: string; expires_at: string };
+  const row = upsert.mock.calls[0][0] as {
+    generated_at: string;
+    expires_at: string;
+  };
   return Date.parse(row.expires_at) - Date.parse(row.generated_at);
 }
 
@@ -50,7 +59,11 @@ describe("GET /api/ai-insights — caching when the AI summary fails", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.spyOn(console, "error").mockImplementation(() => {});
-    mocks.getServerSession.mockResolvedValue({ githubId: "1", githubLogin: "a" });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    mocks.getServerSession.mockResolvedValue({
+      githubId: "1",
+      githubLogin: "a",
+    });
     n += 1;
     mocks.resolveAppUser.mockResolvedValue({ id: `fallback-cache-user-${n}` });
     mocks.metrics.mockResolvedValue([
@@ -69,12 +82,34 @@ describe("GET /api/ai-insights — caching when the AI summary fails", () => {
 
   it("caches a successful AI summary for 24 hours", async () => {
     const upsert = cacheMiss();
+    const validSummary =
+      "You had 0 commits over the last 90 days. Try making one small commit today to get your streak started.";
     mocks.groq.mockResolvedValue(
-      Response.json({ choices: [{ message: { content: "Nice week." } }] })
+      Response.json({ choices: [{ message: { content: validSummary } }] })
     );
     const body = await (await run()).json();
-    expect(body.data.aiSummary).toBe("Nice week.");
+    expect(body.data.aiSummary).toBe(validSummary);
     expect(ttlOf(upsert)).toBe(DAY);
+  });
+
+  it("caches only briefly when the validator rejects an ungrounded AI summary", async () => {
+    const upsert = cacheMiss();
+    mocks.groq.mockResolvedValue(
+      Response.json({
+        choices: [
+          {
+            message: {
+              content:
+                "You made 999 commits over the last 90 days. Keep up the great momentum!",
+            },
+          },
+        ],
+      })
+    );
+    const body = await (await run()).json();
+    expect(body.data.aiSummary).toBeNull();
+    expect(ttlOf(upsert)).toBeLessThanOrEqual(15 * 60 * 1000);
+    expect(console.warn).toHaveBeenCalled();
   });
 
   it("caches only briefly when Groq returns an error", async () => {

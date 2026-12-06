@@ -90,15 +90,23 @@ describe("GET /api/ai-insights — Groq summary cut off at max_tokens", () => {
   });
 
   it("drops the unfinished sentence instead of showing and caching it", async () => {
+    mocks.metrics.mockResolvedValueOnce([
+      { data: {}, total: 0 },
+      { open: 0, merged: 0 },
+      { current: 6, longest: 6, totalActiveDays: 6 },
+      { repos: [] },
+    ]);
     const summary = await summaryFor(
-      "Great work keeping a 6-day streak. Your trend is up, and the quick 1.6",
+      "You kept a 6-day streak. Your activity trend is up 5%! Keep pushing with a quick 1.6",
       "length"
     );
-    expect(summary).toBe("Great work keeping a 6-day streak.");
+    expect(summary).toBe(
+      "You kept a 6-day streak. Your activity trend is up 5%!"
+    );
     expect(mocks.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
         content: expect.objectContaining({
-          aiSummary: "Great work keeping a 6-day streak.",
+          aiSummary: "You kept a 6-day streak. Your activity trend is up 5%!",
         }),
       }),
       expect.any(Object)

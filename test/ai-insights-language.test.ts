@@ -93,14 +93,15 @@ describe("GET /api/ai-insights — reply language", () => {
 
   it("asks Groq for a Hindi summary with a larger token budget and stores the locale", async () => {
     const { upsert } = stubCache(null);
-    groqReplies("इस हफ़्ते आपने 3 कमिट किए।");
+    const hindiSummary = "इस हफ़्ते आपने 3 कमिट किए। आपकी स्ट्रीक 2 दिन की है।";
+    groqReplies(hindiSummary);
     const { GET } = await import("@/app/api/ai-insights/route");
 
     const res = await GET(hindiRequest());
     const body = await res.json();
 
     expect(res.status).toBe(200);
-    expect(body.data.aiSummary).toBe("इस हफ़्ते आपने 3 कमिट किए।");
+    expect(body.data.aiSummary).toBe(hindiSummary);
     expect(body.data.locale).toBe("hi");
     expect(sentPrompt()).toContain("Write your entire reply in Hindi (हिन्दी)");
     expect(mocks.groq.mock.calls[0][0].max_tokens).toBeGreaterThan(300);
@@ -109,7 +110,9 @@ describe("GET /api/ai-insights — reply language", () => {
 
   it("keeps the English prompt and budget for English users", async () => {
     stubCache(null);
-    groqReplies("Nice week.");
+    groqReplies(
+      "You made 3 commits over the last 90 days. Keep building on your 2-day streak."
+    );
     const { GET } = await import("@/app/api/ai-insights/route");
 
     const res = await GET(request("weekly_summary"));
@@ -121,13 +124,14 @@ describe("GET /api/ai-insights — reply language", () => {
 
   it("regenerates instead of serving a summary cached in another language", async () => {
     stubCache({ aiSummary: "Nice week.", locale: "en", insights: [] });
-    groqReplies("बढ़िया हफ़्ता।");
+    const hindiSummary = "बढ़िया हफ़्ता रहा। आपने 3 कमिट किए हैं।";
+    groqReplies(hindiSummary);
     const { GET } = await import("@/app/api/ai-insights/route");
 
     const body = await (await GET(hindiRequest())).json();
 
     expect(body.cached).toBe(false);
-    expect(body.data.aiSummary).toBe("बढ़िया हफ़्ता।");
+    expect(body.data.aiSummary).toBe(hindiSummary);
     expect(mocks.groq).toHaveBeenCalledTimes(1);
   });
 
@@ -140,7 +144,7 @@ describe("GET /api/ai-insights — reply language", () => {
     expect(english).toEqual({ data: legacy, cached: true });
 
     stubCache(legacy);
-    groqReplies("बढ़िया हफ़्ता।");
+    groqReplies("बढ़िया हफ़्ता रहा। आपने 3 कमिट किए हैं।");
     const hindi = await (await GET(hindiRequest())).json();
     expect(hindi.cached).toBe(false);
   });

@@ -11,7 +11,11 @@ import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
-import { weeklyProductivityPrompt } from "@/lib/ai-prompts";
+import {
+  weeklyProductivityPrompt,
+  type WeeklyProductivityPromptParams,
+} from "@/lib/ai-prompts";
+import { validateAiInsightsSummary } from "@/lib/ai-insights-validation";
 import { aiMaxTokensFor, getAiLocaleFromRequest } from "@/lib/ai-language";
 import {
   analyzePatterns,
@@ -256,7 +260,7 @@ export async function GET(request: Request) {
           ? `+${trend.percentage}%`
           : `-${trend.percentage}%`;
 
-      const prompt = weeklyProductivityPrompt({
+      const promptParams: WeeklyProductivityPromptParams = {
         activeDays: metrics.streak.activeDays,
         currentStreak: metrics.streak.current,
         totalCommits,
@@ -267,7 +271,8 @@ export async function GET(request: Request) {
         topRepoName,
         trendLabel,
         locale,
-      });
+      };
+      const prompt = weeklyProductivityPrompt(promptParams);
 
       const groqRes = await groqChatCompletion(
         {
@@ -278,7 +283,23 @@ export async function GET(request: Request) {
       );
 
       if (groqRes.ok) {
-        aiSummary = readGroqText(await groqRes.json(), "ai-insights") || null;
+        const candidate = readGroqText(await groqRes.json(), "ai-insights");
+        if (candidate) {
+          const validation = validateAiInsightsSummary(candidate, promptParams);
+          if (validation.valid) {
+            aiSummary = candidate;
+          } else {
+            const safeReasons = validation.reasons.map((reason) =>
+              reason.startsWith("unknown repository:")
+                ? "unknown repository"
+                : reason
+            );
+            console.warn(
+              "[ai-insights] rejected ungrounded AI summary:",
+              safeReasons.join("; ")
+            );
+          }
+        }
       } else {
         console.error("Groq API error", groqRes.status, await groqRes.text());
       }
