@@ -1,5 +1,6 @@
 ﻿import "server-only";
 import { dateDiffDays } from "@/lib/date-utils";
+import { STREAK_LOOKBACK_DAYS } from "@/lib/streak-config";
 import { collectAuthorCommits, collectGitHubSearch } from "@/lib/github-search";
 import {
   metricsCacheKey,
@@ -31,7 +32,7 @@ export async function fetchCommitStreakDates(
     },
     async () => {
       const since = new Date();
-      since.setUTCDate(since.getUTCDate() - 365);
+      since.setUTCDate(since.getUTCDate() - STREAK_LOOKBACK_DAYS);
       const sinceStr = since.toISOString().slice(0, 10);
       const search =
         visibility === "public"
