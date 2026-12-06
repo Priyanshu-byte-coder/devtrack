@@ -212,9 +212,33 @@ describe("computePersonalityDimensions", () => {
     );
   });
 
-  it("classifies as Open Source Hero when repoCount >= 8", () => {
-    const dims = computePersonalityDimensions(makeMetrics({ repoCount: 10 }));
+  it("classifies as Open Source Hero when committing to 3+ repos owned by others", () => {
+    const dims = computePersonalityDimensions(
+      makeMetrics({ repoCount: 5, externalRepoCount: 3 })
+    );
     expect(dims.collaborationStyle).toBe("Open Source Hero");
+  });
+
+  it("does not count the user's own repos as collaboration", () => {
+    // 16 active repos, all their own, and 2 merged PRs: a solo developer.
+    const dims = computePersonalityDimensions(
+      makeMetrics({ repoCount: 16, externalRepoCount: 0, prsMerged: 2 })
+    );
+    expect(dims.collaborationStyle).toBe("Solo Coder");
+  });
+
+  it("treats a missing externalRepoCount as no external repos", () => {
+    const dims = computePersonalityDimensions(
+      makeMetrics({ repoCount: 16, prsMerged: 2 })
+    );
+    expect(dims.collaborationStyle).toBe("Solo Coder");
+  });
+
+  it("classifies as Team Player when committing to a repo owned by someone else", () => {
+    const dims = computePersonalityDimensions(
+      makeMetrics({ repoCount: 16, externalRepoCount: 1, prsMerged: 2 })
+    );
+    expect(dims.collaborationStyle).toBe("Team Player");
   });
 
   it("classifies as Open Source Hero when prsMerged >= 15", () => {

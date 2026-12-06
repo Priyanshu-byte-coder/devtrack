@@ -31,6 +31,12 @@ export interface PersonalityInputMetrics {
   avgMergeTimeDays: number;
   topRepoName: string;
   repoCount: number;
+  /**
+   * Repos in repoCount owned by another user or an organization. Committing
+   * to your own repos is not collaboration, so only these count towards it.
+   * Defaults to 0.
+   */
+  externalRepoCount?: number;
   commitsByDay: { date: string; count: number }[];
   /**
    * Number of days the commitsByDay window covers. The contributions API
@@ -96,17 +102,14 @@ function commitBurstiness(
   return stdDev / mean; // coefficient of variation
 }
 
+/** Repos owned by others a user must commit to for "Open Source Hero". */
+const OPEN_SOURCE_HERO_EXTERNAL_REPOS = 3;
+
 export function computePersonalityDimensions(
   metrics: PersonalityInputMetrics
 ): PersonalityDimensions {
-  const {
-    timeBlocks,
-    prsMerged,
-    avgMergeTimeDays,
-    repoCount,
-    activeDays,
-    totalCommits,
-  } = metrics;
+  const { timeBlocks, prsMerged, avgMergeTimeDays, activeDays, totalCommits } =
+    metrics;
 
   const totalTimedCommits =
     timeBlocks.morning +
@@ -133,10 +136,13 @@ export function computePersonalityDimensions(
   const commitPattern: CommitPattern =
     burstiness >= 1.1 ? "Sprinter" : "Marathoner";
 
+  // Only repos owned by others count: committing to many of your own repos
+  // says nothing about working with other people.
+  const externalRepoCount = metrics.externalRepoCount ?? 0;
   let collaborationStyle: CollaborationStyle = "Solo Coder";
-  if (repoCount >= 8 || prsMerged >= 15) {
+  if (externalRepoCount >= OPEN_SOURCE_HERO_EXTERNAL_REPOS || prsMerged >= 15) {
     collaborationStyle = "Open Source Hero";
-  } else if (prsMerged >= 4) {
+  } else if (externalRepoCount >= 1 || prsMerged >= 4) {
     collaborationStyle = "Team Player";
   }
 

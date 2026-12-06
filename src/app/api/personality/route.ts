@@ -78,6 +78,7 @@ interface RepoSummary {
 interface ReposApiResponse {
   repos?: RepoSummary[];
   totalRepos?: number;
+  externalRepos?: number;
 }
 
 export async function GET(request: Request) {
@@ -212,6 +213,8 @@ export async function GET(request: Request) {
     topRepoName: reposRaw.repos?.[0]?.name ?? "your top repo",
     // `repos` is only the top 6; totalRepos counts every repo committed to.
     repoCount: reposRaw.totalRepos ?? reposRaw.repos?.length ?? 0,
+    // Repos the user doesn't own; their own repos say nothing about collaboration.
+    externalRepoCount: reposRaw.externalRepos ?? 0,
     commitsByDay: commitsArray,
     // loadInsightMetrics requests /api/metrics/contributions?days=90
     windowDays: contributionsRaw.days ?? 90,
