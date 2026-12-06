@@ -281,11 +281,111 @@ async function checkGamification() {
   }
 }
 
+// These statements are the exact predicate the weekly-summary route sends
+// through PostgREST. PGlite runs them in a single session, so this verifies
+// the SQL cost-cutoff/rollback semantics and the 24-hour boundary — not
+// multi-connection interleaving. The concurrency guarantee itself comes from
+// PostgreSQL's row lock + EvalPlanQual recheck under READ COMMITTED.
+async function checkAiSummaryQuota() {
+  const db = await createTestDatabase();
+  try {
+    await applySchema(db);
+    const CLAIM = `UPDATE users SET last_ai_summary_at = $2::timestamptz
+      WHERE id = $1 AND (last_ai_summary_at IS NULL OR last_ai_summary_at <= $3::timestamptz)
+      RETURNING last_ai_summary_at`;
+    const RELEASE = `UPDATE users SET last_ai_summary_at = $2::timestamptz
+      WHERE id = $1 AND last_ai_summary_at = $3::timestamptz
+      RETURNING last_ai_summary_at`;
+    const cutoff = (at) =>
+      new Date(new Date(at).getTime() - 86400000).toISOString();
+    const claim = (at) => db.query(CLAIM, ["q1", at, cutoff(at)]);
+    const release = (previous, held) =>
+      db.query(RELEASE, ["q1", previous, held]);
+    const stored = async () => {
+      const value = (
+        await db.query("SELECT last_ai_summary_at FROM users WHERE id='q1'")
+      ).rows[0].last_ai_summary_at;
+      return value == null ? null : new Date(value).toISOString();
+    };
+
+    await db.exec(
+      "INSERT INTO users(id,github_id,github_login) VALUES ('q1','9001','quota')"
+    );
+    assert.equal(await stored(), null);
+
+    // 1. The first claim on NULL wins and stores its own timestamp.
+    assert.equal((await claim("2026-12-05T12:00:00Z")).rows.length, 1);
+    assert.equal(await stored(), "2026-12-05T12:00:00.000Z");
+
+    // 2. A competing claim inside the window changes zero rows.
+    assert.equal((await claim("2026-12-05T12:00:01Z")).rows.length, 0);
+    assert.equal(await stored(), "2026-12-05T12:00:00.000Z");
+
+    // 3. Rollback restores the replaced value, and only while the claim is held.
+    assert.equal((await release(null, "2026-12-05T12:00:00Z")).rows.length, 1);
+    assert.equal(await stored(), null);
+    assert.equal(
+      (await release(null, "2026-12-05T12:00:00Z")).rows.length,
+      0,
+      "A repeated rollback must not release quota a second time"
+    );
+
+    // 4. Exactly 24 hours is available (inclusive cutoff); 1 ms inside is not.
+    await db.exec(
+      "UPDATE users SET last_ai_summary_at='2026-12-04T12:00:00Z' WHERE id='q1'"
+    );
+    assert.equal(
+      (await claim("2026-12-05T12:00:00Z")).rows.length,
+      1,
+      "Exactly 24 hours old must be claimable"
+    );
+    await db.exec(
+      "UPDATE users SET last_ai_summary_at='2026-12-04T12:00:00.001Z' WHERE id='q1'"
+    );
+    assert.equal(
+      (await claim("2026-12-05T12:00:00Z")).rows.length,
+      0,
+      "One millisecond inside the window must not be claimable"
+    );
+
+    // 5. A rollback cannot overwrite a newer successful claim.
+    await db.exec(
+      "UPDATE users SET last_ai_summary_at='2026-12-01T09:00:00Z' WHERE id='q1'"
+    );
+    assert.equal((await claim("2026-12-05T12:00:00Z")).rows.length, 1);
+    assert.equal(
+      (await release("2026-12-01T09:00:00Z", "2026-12-05T12:00:00Z")).rows
+        .length,
+      1
+    );
+    assert.equal(await stored(), "2026-12-01T09:00:00.000Z");
+
+    assert.equal((await claim("2026-12-05T12:00:00Z")).rows.length, 1);
+    await db.exec(
+      "UPDATE users SET last_ai_summary_at='2026-12-06T12:00:00Z' WHERE id='q1'"
+    );
+    assert.equal(
+      (await release("2026-12-01T09:00:00Z", "2026-12-05T12:00:00Z")).rows
+        .length,
+      0,
+      "A superseded rollback must not match a newer claim"
+    );
+    assert.equal(await stored(), "2026-12-06T12:00:00.000Z");
+
+    console.log(
+      "AI summary quota checks passed: conditional claim, inclusive 24-hour boundary, compare-and-swap rollback."
+    );
+  } finally {
+    await db.close();
+  }
+}
+
 module.exports = { createTestDatabase, applySchema, laterMigrations };
 if (require.main === module)
   main()
     .then(checkLegacyUpgrade)
     .then(checkGamification)
+    .then(checkAiSummaryQuota)
     .catch((error) => {
       console.error(error);
       process.exitCode = 1;

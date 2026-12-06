@@ -18,9 +18,12 @@
  *
  * Rate limit
  * ----------
- * Maximum one generated summary per user per 24-hour rolling window.
- * The timestamp of the last generation is stored in users.last_ai_summary_at
- * and updated atomically after a successful generation.  A 429 response
+ * Maximum one generated summary per user per 24-hour rolling window, including
+ * concurrent requests.  The window is claimed with a single conditional UPDATE
+ * (see src/lib/ai-summary-quota.ts) *before* the AI call, so exactly one
+ * concurrent request can win.  The claim stores its own timestamp in
+ * users.last_ai_summary_at; a failed generation releases it with a
+ * compare-and-swap that cannot overwrite a newer claim.  A 429 response
  * includes a Retry-After header (seconds until the window resets) and a
  * human-readable rateLimitReset field in the body.
  */
@@ -31,12 +34,18 @@ import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { generateWeeklySummary, type WeeklyMetrics } from "@/lib/anthropic";
+import {
+  claimWeeklySummaryQuota,
+  releaseWeeklySummaryQuota,
+  WEEKLY_SUMMARY_RATE_LIMIT_MS,
+  type WeeklySummaryClaim,
+} from "@/lib/ai-summary-quota";
 
 export const dynamic = "force-dynamic";
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
-const RATE_LIMIT_MS = 24 * 60 * 60 * 1000; // 24 hours in milliseconds
+const RATE_LIMIT_MS = WEEKLY_SUMMARY_RATE_LIMIT_MS;
 const MAX_REPO_NAME_LENGTH = 200; // guard against oversized string inputs
 
 // ── Input validation ─────────────────────────────────────────────────────────
@@ -112,7 +121,10 @@ function validateBody(body: unknown): ValidationResult | ValidationError {
   // topRepo (nullable string)
   const topRepo = b.topRepo;
   if (topRepo !== null && typeof topRepo !== "string") {
-    return { valid: false, message: "Invalid topRepo: must be a string or null" };
+    return {
+      valid: false,
+      message: "Invalid topRepo: must be a string or null",
+    };
   }
 
   return {
@@ -147,6 +159,56 @@ function validateBody(body: unknown): ValidationResult | ValidationError {
   };
 }
 
+// ── Rate-limit response + claim release ──────────────────────────────────────
+
+/**
+ * The single 429 shape used by every rate-limit path, so a claim lost to a
+ * concurrent request looks identical to the cheap pre-check rejection.
+ */
+function rateLimitedResponse(lastAtMs: number): NextResponse {
+  const elapsed = Date.now() - lastAtMs;
+  const resetAt = new Date(lastAtMs + RATE_LIMIT_MS);
+  const retryAfterSeconds = Math.max(
+    1,
+    Math.ceil((RATE_LIMIT_MS - elapsed) / 1000)
+  );
+  return NextResponse.json(
+    {
+      error: "Rate limit exceeded: one AI summary per 24 hours",
+      rateLimitReset: resetAt.toISOString(),
+    },
+    {
+      status: 429,
+      headers: { "Retry-After": String(retryAfterSeconds) },
+    }
+  );
+}
+
+/**
+ * Best-effort rollback of a claim this request won. Swallows every failure so
+ * it can never mask the generation error the caller is about to report.
+ */
+async function releaseClaim(
+  userId: string,
+  claim: WeeklySummaryClaim
+): Promise<void> {
+  try {
+    const result = await releaseWeeklySummaryQuota(userId, claim);
+    if (!result.ok) {
+      console.error(
+        "[ai/weekly-summary] Failed to release quota claim:",
+        result.error
+      );
+    } else if (!result.released) {
+      console.warn(
+        "[ai/weekly-summary] Quota claim was superseded; left the newer claim in place"
+      );
+    }
+  } catch (error) {
+    console.error("[ai/weekly-summary] Failed to release quota claim:", error);
+  }
+}
+
 // ── Route handler ────────────────────────────────────────────────────────────
 
 export async function POST(req: Request): Promise<NextResponse> {
@@ -162,7 +224,9 @@ export async function POST(req: Request): Promise<NextResponse> {
     return NextResponse.json({ error: "User not found" }, { status: 404 });
   }
 
-  // 3. Rate limit check — read last_ai_summary_at from users table
+  // 3. Quota pre-check — a cheap fast path that keeps the existing
+  //    "429 before 400" precedence and avoids validating a rejected request.
+  //    It is NOT authoritative; the atomic claim below decides.
   const { data: userRow, error: userError } = await supabaseAdmin
     .from("users")
     .select("last_ai_summary_at")
@@ -179,20 +243,8 @@ export async function POST(req: Request): Promise<NextResponse> {
 
   if (userRow?.last_ai_summary_at) {
     const lastAt = new Date(userRow.last_ai_summary_at).getTime();
-    const elapsed = Date.now() - lastAt;
-    if (elapsed < RATE_LIMIT_MS) {
-      const resetAt = new Date(lastAt + RATE_LIMIT_MS);
-      const retryAfterSeconds = Math.ceil((RATE_LIMIT_MS - elapsed) / 1000);
-      return NextResponse.json(
-        {
-          error: "Rate limit exceeded: one AI summary per 24 hours",
-          rateLimitReset: resetAt.toISOString(),
-        },
-        {
-          status: 429,
-          headers: { "Retry-After": String(retryAfterSeconds) },
-        }
-      );
+    if (Date.now() - lastAt < RATE_LIMIT_MS) {
+      return rateLimitedResponse(lastAt);
     }
   }
 
@@ -212,10 +264,58 @@ export async function POST(req: Request): Promise<NextResponse> {
     return NextResponse.json({ error: validation.message }, { status: 400 });
   }
 
-  // 5. Generate AI summary
-  const summary = await generateWeeklySummary(validation.metrics);
+  // 5. Atomically claim the 24-hour window. Only the request that wins this
+  //    conditional UPDATE may call the AI service.
+  const claim = await claimWeeklySummaryQuota(
+    user.id,
+    userRow?.last_ai_summary_at ?? null
+  );
+
+  if (claim.status === "error") {
+    // Fail closed: a quota we cannot record must not be spent on an AI call.
+    console.error("[ai/weekly-summary] Failed to claim quota:", claim.error);
+    return NextResponse.json(
+      { error: "Internal server error" },
+      { status: 500 }
+    );
+  }
+
+  if (claim.status === "rate_limited") {
+    // A concurrent request claimed the window after the pre-check. Re-read the
+    // authoritative timestamp so Retry-After stays accurate; if that read
+    // fails, fall back to a full window (an upper bound, never too early).
+    const { data: currentRow, error: rereadError } = await supabaseAdmin
+      .from("users")
+      .select("last_ai_summary_at")
+      .eq("id", user.id)
+      .single();
+
+    if (rereadError) {
+      console.error(
+        "[ai/weekly-summary] Failed to re-read quota after claim loss:",
+        rereadError
+      );
+    }
+
+    const lastAt = currentRow?.last_ai_summary_at
+      ? new Date(currentRow.last_ai_summary_at).getTime()
+      : Date.now();
+
+    return rateLimitedResponse(lastAt);
+  }
+
+  // 6. Generate AI summary. The claim is released if generation does not
+  //    produce a summary, restoring the quota this request consumed.
+  let summary: string | null;
+  try {
+    summary = await generateWeeklySummary(validation.metrics);
+  } catch (error) {
+    await releaseClaim(user.id, claim);
+    throw error;
+  }
 
   if (!summary) {
+    await releaseClaim(user.id, claim);
     // Anthropic unavailable — return a clear, non-blocking error so the UI
     // can show a helpful message without crashing.
     return NextResponse.json(
@@ -224,22 +324,10 @@ export async function POST(req: Request): Promise<NextResponse> {
     );
   }
 
-  // 6. Persist rate-limit timestamp (fire-and-forget; non-fatal on failure)
+  // 7. The claim timestamp is the stored quota; the window resets 24 h after
+  //    the moment it was taken.
   const now = new Date().toISOString();
-  const { error: updateError } = await supabaseAdmin
-    .from("users")
-    .update({ last_ai_summary_at: now })
-    .eq("id", user.id);
-
-  if (updateError) {
-    // Not fatal — the summary is returned regardless.
-    console.error(
-      "[ai/weekly-summary] Failed to update last_ai_summary_at:",
-      updateError
-    );
-  }
-
-  const resetAt = new Date(Date.now() + RATE_LIMIT_MS);
+  const resetAt = new Date(new Date(claim.claimedAt).getTime() + RATE_LIMIT_MS);
 
   return NextResponse.json({
     summary,
