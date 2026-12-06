@@ -14,7 +14,7 @@ import { Flame, Swords, UserRound } from "lucide-react";
 import TierBadge from "@/components/gamification/TierBadge";
 import LevelChip from "@/components/gamification/LevelChip";
 import { AnimatedNumber } from "@/components/motion/AnimatedNumber";
-import { normalizeGitHubUsername } from "@/lib/validate-github-username";
+import { parseGitHubLookup } from "@/lib/parse-github-lookup";
 import { TIER_STYLE } from "@/lib/gamification/tier-palette";
 import type { Tier } from "@/lib/gamification/scoring";
 import type { ScorePreview } from "@/lib/score-preview";
@@ -86,7 +86,7 @@ export default function HeroStage({
 
   async function play(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const login = normalizeGitHubUsername(value.replace(/^@/, ""));
+    const login = parseGitHubLookup(value);
     if (!login) {
       setState({ kind: "error", message: ERRORS.invalid });
       return;
