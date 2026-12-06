@@ -209,7 +209,7 @@ export default function ConsistencyScoreWidget() {
     },
     {
       label: t("longestGap"),
-      value: t("daysUnit", { count: data.longestGap }),
+      value: t("days", { count: data.longestGap }),
     },
     {
       label: t("recentActivity"),
@@ -277,8 +277,8 @@ export default function ConsistencyScoreWidget() {
                 color: "var(--card-foreground)",
               }}
               formatter={(value: any) => [
-                t("daysUnit", { count: Number(value) }),
-                t("activeDaysTooltip"),
+                t("days", { count: Number(value) }),
+                t("activeDays"),
               ]}
             />
             <Bar
