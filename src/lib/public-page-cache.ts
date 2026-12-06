@@ -89,6 +89,8 @@ const CACHEABLE_PATHS: RegExp[] = [
   /^\/$/,
   /^\/leaderboard$/,
   /^\/top(?:\/[^/]+)?$/,
+  // Country boards sit a level below the language boards (/top/<language>).
+  /^\/top\/country\/[^/]+$/,
   /^\/u\/[^/]+$/,
   /^\/compare(?:\/[^/]+)?$/,
   /^\/guides(?:\/[^/]+)?$/,

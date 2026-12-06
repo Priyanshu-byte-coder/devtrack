@@ -66,10 +66,15 @@ describe("cold leaderboard load", () => {
 });
 
 describe("invalidateLeaderboardCache", () => {
-  it("drops the cached boards but keeps players' saved stats", async () => {
+  it("drops the cached boards and build locks but keeps players' saved stats", async () => {
     process.env.UPSTASH_REDIS_REST_URL = "https://redis.test";
     process.env.UPSTASH_REDIS_REST_TOKEN = "token";
-    mocks.scan.mockResolvedValue(["0", ["leaderboard:v1:week"]]);
+    mocks.scan
+      .mockResolvedValueOnce(["0", ["leaderboard:v1:week"]])
+      .mockResolvedValueOnce([
+        "0",
+        ["leaderboard:build-lock:v1:leaderboard:v1:all"],
+      ]);
 
     await metricsCache.invalidateLeaderboardCache();
 
@@ -77,6 +82,33 @@ describe("invalidateLeaderboardCache", () => {
       match: "leaderboard:v1:*",
       count: 100,
     });
+    expect(mocks.scan).toHaveBeenCalledWith(0, {
+      match: "leaderboard:build-lock:v1:*",
+      count: 100,
+    });
     expect(mocks.del).toHaveBeenCalledWith("leaderboard:v1:week");
+    expect(mocks.del).toHaveBeenCalledWith(
+      "leaderboard:build-lock:v1:leaderboard:v1:all"
+    );
+  });
+
+  it("scopes invalidation to a single period when requested", async () => {
+    process.env.UPSTASH_REDIS_REST_URL = "https://redis.test";
+    process.env.UPSTASH_REDIS_REST_TOKEN = "token";
+    mocks.scan
+      .mockResolvedValueOnce(["0", ["leaderboard:v1:month:typescript"]])
+      .mockResolvedValueOnce(["0", []]);
+
+    await metricsCache.invalidateLeaderboardCache("month");
+
+    expect(mocks.scan).toHaveBeenCalledWith(0, {
+      match: "leaderboard:v1:month:*",
+      count: 100,
+    });
+    expect(mocks.scan).toHaveBeenCalledWith(0, {
+      match: "leaderboard:build-lock:v1:leaderboard:v1:month*",
+      count: 100,
+    });
+    expect(mocks.del).toHaveBeenCalledWith("leaderboard:v1:month:typescript");
   });
 });
