@@ -14,12 +14,16 @@ import {
 import { createMemoryFixedWindowRateLimiter } from "@/lib/rate-limit";
 import {
   buildRepoContext,
+  buildRepoSpecificFallbackQuestions,
   buildTutorMessages,
   isTutorAction,
   MAX_QUESTION_CHARS,
   parseGitHubRepoUrl,
-  parseInterviewQuestions,
+  parseInterviewQuestionsStrict,
+  selectKeyFiles,
   type ChatMessage,
+  type GroundedCommit,
+  type GroundedKeyFile,
 } from "@/lib/project-tutor";
 
 const TUTOR_LIMIT = 20;
@@ -55,6 +59,38 @@ async function callGroq(
 class GitHubSessionExpiredError extends Error {}
 
 /**
+ * A secondary GitHub read (tree, commits, file contents) that must never
+ * break the tutor: a failed or non-OK response omits that section instead
+ * of failing the request. Only the primary reads (repository, README,
+ * languages) fail loudly, so GitHub rate limits keep surfacing as 429s.
+ */
+async function fetchJsonSafely(
+  url: string,
+  headers: Record<string, string>
+): Promise<unknown | null> {
+  try {
+    const res = await githubRequest(url, { headers });
+    if (!res || !res.ok) return null;
+    return (await res.json()) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+function decodeBase64Content(data: unknown, maxChars: number): string {
+  if (!data || typeof data !== "object") return "";
+  const content = (data as { content?: unknown }).content;
+  if (typeof content !== "string" || !content) return "";
+  try {
+    return Buffer.from(content.replace(/\s/g, ""), "base64")
+      .toString("utf-8")
+      .slice(0, maxChars);
+  } catch {
+    return "";
+  }
+}
+
+/**
  * The repository's metadata, README excerpt and languages, or null unless it
  * is public. Read with the caller's own GitHub token: the server's
  * GITHUB_TOKEN can read repositories the caller can't, and anyone signed in
@@ -83,6 +119,7 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
     description?: string | null;
     topics?: unknown;
     stargazers_count?: number;
+    default_branch?: string;
   } | null;
   // "internal" (enterprise) repositories report private: false, so
   // visibility has to say public too.
@@ -108,6 +145,82 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
           .slice(0, 4000)
       : "";
 
+  // Grounding enrichment, after the public-only gate: the file tree, recent
+  // commits and the contents of a few key files, so the model describes
+  // what is actually in the repo instead of inventing architecture from a
+  // README excerpt. Every call is fail-soft (see fetchJsonSafely) and the
+  // values are sanitised in buildRepoContext before they reach the model.
+  const defaultBranch =
+    typeof repoData.default_branch === "string" &&
+    repoData.default_branch.length > 0
+      ? repoData.default_branch
+      : "main";
+  const [treeData, commitsData] = await Promise.all([
+    fetchJsonSafely(
+      `${base}/git/trees/${encodeURIComponent(defaultBranch)}?recursive=1`,
+      headers
+    ),
+    fetchJsonSafely(`${base}/commits?per_page=5`, headers),
+  ]);
+
+  const treeEntries =
+    treeData && typeof treeData === "object"
+      ? (((treeData as { tree?: unknown }).tree as
+          | { path?: unknown; type?: unknown; size?: unknown }[]
+          | undefined) ?? [])
+      : [];
+  const blobs = treeEntries.filter(
+    (e): e is { path: string; type?: unknown; size?: number } =>
+      typeof e.path === "string" && e.type === "blob"
+  );
+  const fileTree = treeEntries
+    .filter(
+      (e): e is { path: string; type?: unknown; size?: number } =>
+        typeof e.path === "string" && e.type !== "tree"
+    )
+    .map((e) => e.path)
+    .slice(0, 80);
+  const keyFilePaths = selectKeyFiles(
+    blobs.map((e) => ({ path: e.path, size: e.size }))
+  );
+
+  const recentCommits: GroundedCommit[] = Array.isArray(commitsData)
+    ? commitsData
+        .map((c) => {
+          const commit = (c as { commit?: { message?: unknown } }).commit;
+          const sha = (c as { sha?: unknown }).sha;
+          const message =
+            typeof commit?.message === "string"
+              ? commit.message.split("\n")[0].trim()
+              : "";
+          return {
+            message,
+            sha: typeof sha === "string" ? sha.slice(0, 7) : undefined,
+          };
+        })
+        .filter((c) => c.message.length > 0)
+        .slice(0, 5)
+    : [];
+
+  const keyFiles: GroundedKeyFile[] = [];
+  if (keyFilePaths.length > 0) {
+    const fileDataList = await Promise.all(
+      keyFilePaths.map((path) =>
+        fetchJsonSafely(
+          `${base}/contents/${path
+            .split("/")
+            .map(encodeURIComponent)
+            .join("/")}`,
+          headers
+        )
+      )
+    );
+    fileDataList.forEach((data, index) => {
+      const excerpt = decodeBase64Content(data, 1500);
+      if (excerpt) keyFiles.push({ path: keyFilePaths[index], excerpt });
+    });
+  }
+
   return {
     name: typeof repoData.name === "string" ? repoData.name : repo,
     description:
@@ -121,6 +234,9 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
         ? repoData.stargazers_count
         : 0,
     readme,
+    fileTree,
+    keyFiles,
+    recentCommits,
   };
 }
 
@@ -228,8 +344,34 @@ export async function POST(req: NextRequest) {
 
     if (action === "questions") {
       const raw = await callGroq(buildTutorMessages("questions", context), 700);
+      let questions = parseInterviewQuestionsStrict(raw ?? "");
+      if (!questions) {
+        // One repair attempt: ask for the same questions as strict JSON.
+        // The previous reply is not echoed back — it is model output and
+        // could contain text copied from the repository.
+        const repair = await callGroq(
+          [
+            ...buildTutorMessages("questions", context),
+            {
+              role: "user",
+              content:
+                'Your previous reply was not valid JSON in the exact shape { "easy": string[3], "medium": string[3], "advanced": string[3] }. Return ONLY that JSON, no other text.',
+            },
+          ],
+          700
+        );
+        questions = parseInterviewQuestionsStrict(repair ?? "");
+      }
+      // Never fall back to generic questions unrelated to this repo:
+      // derive them from the repo's real name, tech stack and top file.
       return NextResponse.json({
-        questions: parseInterviewQuestions(raw ?? ""),
+        questions:
+          questions ??
+          buildRepoSpecificFallbackQuestions(
+            repo.name,
+            repo.languages,
+            repo.keyFiles?.[0]?.path
+          ),
       });
     }
 
