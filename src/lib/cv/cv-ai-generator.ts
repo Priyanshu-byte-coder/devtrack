@@ -1,5 +1,6 @@
 import "server-only";
 import { groqChatCompletion } from "@/lib/groq";
+import { rankRepositoriesForRole } from "@/lib/cv/cv-repository-ranking";
 
 import type {
   ContributionClassification,
@@ -19,6 +20,11 @@ import {
   cvSkillSummaryPrompt,
   domainLabel,
 } from "@/lib/cv/cv-prompts";
+import {
+  buildGroundingFacts,
+  findUngroundedClaims,
+  type GroundingFacts,
+} from "@/lib/cv/cv-grounding";
 
 /* ------------------------------------------------------------------ */
 /*  Constants                                                          */
@@ -162,31 +168,33 @@ function stringArray(value: unknown): string[] {
     : [];
 }
 
-/**
- * Filters repository analyses to those most relevant for a target role,
- * sorted descending by relevance score.
- */
-function filterReposForRole(
-  classification: ContributionClassification,
-  role: TargetRole
-): RepositoryAnalysis[] {
-  return [...classification.repositoryAnalyses]
-    .map((repo) => ({
-      repo,
-      score: repo.relevanceByRole[role] ?? 0,
-    }))
-    .sort((a, b) => b.score - a.score)
-    .map(({ repo }) => repo);
-}
-
 /* ------------------------------------------------------------------ */
 /*  Hallucination-prevention validators                                */
 /* ------------------------------------------------------------------ */
 
 /**
+ * True when every number in `text` traces back to the user's data. Lines
+ * that fail are dropped: a resume is exported and sent to employers, so an
+ * invented "40%" or "10,000 users" is worse than a shorter list.
+ */
+function isGrounded(
+  text: string,
+  facts: GroundingFacts,
+  section: string
+): boolean {
+  const ungrounded = findUngroundedClaims(text, facts);
+  if (ungrounded.length === 0) return true;
+  console.warn(
+    `Dropped AI ${section} with numbers not in the data: ${ungrounded.join(", ")}`
+  );
+  return false;
+}
+
+/**
  * Validates bullet points against the actual classification data.
- * Strips any technologies that don't appear in the real tech stack and
- * clamps confidence to 0-100.
+ * Strips any technologies that don't appear in the real tech stack, drops
+ * bullets that state numbers the data doesn't support, and clamps
+ * confidence to 0-100.
  */
 function validateBulletPoints(
   bullets: unknown[],
@@ -194,12 +202,14 @@ function validateBulletPoints(
 ): ResumeBulletPoint[] {
   const knownTech = buildKnownTechSet(classification);
   const knownRepos = buildKnownRepoSet(classification);
+  const facts = buildGroundingFacts(classification);
 
   return bullets.flatMap((candidate) => {
     if (
       !isRecord(candidate) ||
       typeof candidate.text !== "string" ||
-      candidate.text.trim().length === 0
+      candidate.text.trim().length === 0 ||
+      !isGrounded(candidate.text, facts, "bullet")
     ) {
       return [];
     }
@@ -210,9 +220,9 @@ function validateBulletPoints(
     return [
       {
         text: candidate.text.trim(),
-        repository: knownRepos.has(repository.toLowerCase())
-          ? repository
-          : (classification.repositoryAnalyses[0]?.name ?? "unknown"),
+        // An unknown repo shows as a general contribution rather than being
+        // credited to the user's top repository.
+        repository: knownRepos.has(repository.toLowerCase()) ? repository : "",
         confidence: Math.max(
           0,
           Math.min(100, Number(candidate.confidence) || 50)
@@ -235,6 +245,7 @@ function validateProjectDescriptions(
   classification: ContributionClassification
 ): ProjectDescription[] {
   const knownTech = buildKnownTechSet(classification);
+  const facts = buildGroundingFacts(classification);
   const listedRepos = new Set<string>();
   const repoMap = new Map<string, RepositoryAnalysis>();
   for (const repo of classification.repositoryAnalyses) {
@@ -272,9 +283,14 @@ function validateProjectDescriptions(
         name: match.name,
         nameWithOwner: match.nameWithOwner,
         url: match.url,
-        description: description || (match.description ?? ""),
+        description:
+          description && isGrounded(description, facts, "project description")
+            ? description
+            : (match.description ?? ""),
         highlights: stringArray(candidate.highlights).filter(
-          (highlight) => highlight.length > 0
+          (highlight) =>
+            highlight.length > 0 &&
+            isGrounded(highlight, facts, "project highlight")
         ),
         technologies: stringArray(candidate.technologies).filter((technology) =>
           knownTech.has(technology.toLowerCase())
@@ -295,7 +311,10 @@ function fallbackBulletPoints(
   classification: ContributionClassification,
   role: TargetRole
 ): ResumeBulletPoint[] {
-  const repos = filterReposForRole(classification, role).slice(0, 6);
+  const repos = rankRepositoriesForRole(
+    classification.repositoryAnalyses,
+    role
+  ).slice(0, 6);
   const { contributionScores } = classification;
 
   const bullets: ResumeBulletPoint[] = [];
@@ -344,7 +363,7 @@ function fallbackProjectDescriptions(
   classification: ContributionClassification,
   role: TargetRole
 ): ProjectDescription[] {
-  return filterReposForRole(classification, role)
+  return rankRepositoriesForRole(classification.repositoryAnalyses, role)
     .slice(0, 4)
     .map((repo) => {
       const langs = repo.languages.slice(0, 3).join(", ");
@@ -521,7 +540,10 @@ async function generateProfessionalSummary(
   // The professional summary is plain text — no JSON parsing needed.
   // Basic sanity check: must be at least 50 characters.
   const summary = cleanPlainText(raw);
-  if (summary.length < 50) {
+  if (
+    summary.length < 50 ||
+    !isGrounded(summary, buildGroundingFacts(classification), "summary")
+  ) {
     return {
       data: fallbackProfessionalSummary(classification, role),
       usedFallback: true,

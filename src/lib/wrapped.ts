@@ -167,26 +167,6 @@ export function getPeakCodingHour(hours: number[]) {
   };
 }
 
-export function calculateLanguagePercentages(
-  langTotals: Record<string, number>,
-  limit = 3
-): WrappedLanguage[] {
-  const totalBytes = Object.values(langTotals).reduce(
-    (sum, bytes) => sum + bytes,
-    0
-  );
-
-  return Object.entries(langTotals)
-    .map(([name, bytes]) => ({
-      name,
-      bytes,
-      percentage:
-        totalBytes > 0 ? Math.round((bytes / totalBytes) * 1000) / 10 : 0,
-    }))
-    .sort((a, b) => b.bytes - a.bytes)
-    .slice(0, limit);
-}
-
 function formatHour(hour: number) {
   const normalized = hour % 24;
   const suffix = normalized >= 12 ? "pm" : "am";

@@ -9,8 +9,8 @@ import {
   metricsCacheKey,
   withMetricsCache,
 } from "@/lib/metrics-cache";
+import { languageSharesByCommits } from "@/lib/language-shares";
 import {
-  calculateLanguagePercentages,
   calculateLongestStreak,
   calculatePersonality,
   getCommitLocalHour,
@@ -126,11 +126,16 @@ async function fetchYearSummary(
         contributionsByDate[day.date] = day.contributionCount;
 
   const repos = collection.commitContributionsByRepository;
-  const langTotals: Record<string, number> = {};
-  for (const { repository } of repos)
-    for (const edge of repository.languages.edges)
-      langTotals[edge.node.name] =
-        (langTotals[edge.node.name] ?? 0) + edge.size;
+  // Weighted by the user's commits to each repository, not by how big the
+  // repositories are.
+  const languages = languageSharesByCommits(
+    repos.map(({ contributions, repository }) => ({
+      commits: contributions.totalCount,
+      languages: Object.fromEntries(
+        repository.languages.edges.map((edge) => [edge.node.name, edge.size])
+      ),
+    }))
+  );
 
   // The recap is made to be shared, so it never names a private repository.
   const topPublic = repos
@@ -140,7 +145,7 @@ async function fetchYearSummary(
   return {
     totalCommits: collection.totalCommitContributions,
     contributionsByDate,
-    topLanguages: calculateLanguagePercentages(langTotals, 3),
+    topLanguages: languages.slice(0, 3),
     mostContributedRepo: topPublic
       ? {
           name: topPublic.repository.nameWithOwner,
