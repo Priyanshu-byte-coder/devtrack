@@ -1,11 +1,15 @@
-import { describe, it, expect } from "vitest";
-import type {
-  GitHubEvent,
-  GitHubRepo,
-  GitHubCommitSearchItem,
-  CommitItem,
-  GitHubIssueItem,
-  IssuesMetrics,
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import {
+  combineIssuesMetrics,
+  fetchIssuesMetrics,
+  fetchIssuesMetricsDetails,
+  type GitHubEvent,
+  type GitHubRepo,
+  type GitHubCommitSearchItem,
+  type CommitItem,
+  type GitHubIssueItem,
+  type IssuesMetrics,
+  type IssuesMetricsDetails,
 } from "../src/lib/github";
 
 describe("github types and interfaces", () => {
@@ -35,9 +39,8 @@ describe("github types and interfaces", () => {
         stargazers_count: 100,
         pushed_at: "2024-01-15T10:00:00Z",
         updated_at: "2024-01-15T10:00:00Z",
-	created_at: "2024-01-01T00:00:00Z",
+        created_at: "2024-01-01T00:00:00Z",
         language: "TypeScript",
-
       };
       expect(repo.full_name).toBe("owner/repo");
       expect(repo.visibility).toBe("public");
@@ -53,7 +56,7 @@ describe("github types and interfaces", () => {
         open_issues_count: 0,
         stargazers_count: 0,
         pushed_at: null,
-	created_at: "2024-01-01T00:00:00Z",
+        created_at: "2024-01-01T00:00:00Z",
         language: null,
         updated_at: "2024-01-15T10:00:00Z",
         archived: true,
@@ -140,5 +143,295 @@ describe("github types and interfaces", () => {
       };
       expect(metrics.mostActiveRepo).toBeNull();
     });
+  });
+});
+
+const DAY_MS = 86_400_000;
+
+function makeDetails(
+  overrides: Partial<IssuesMetrics> & {
+    totalCloseTimeMs?: number;
+    closedSampleCount?: number;
+    repoCounts?: Record<string, number>;
+  }
+): IssuesMetricsDetails {
+  const {
+    totalCloseTimeMs = 0,
+    closedSampleCount = overrides.closed ?? 0,
+    repoCounts = {},
+    ...metricOverrides
+  } = overrides;
+  return {
+    metrics: {
+      opened: 0,
+      closed: 0,
+      currentlyOpen: 0,
+      avgCloseTimeDays: 0,
+      trend: 0,
+      mostActiveRepo: null,
+      ...metricOverrides,
+    },
+    totalCloseTimeMs,
+    closedSampleCount,
+    repoCounts,
+  };
+}
+
+describe("combineIssuesMetrics", () => {
+  it("returns null for an empty list", () => {
+    expect(combineIssuesMetrics([])).toBeNull();
+  });
+
+  it("returns exact metrics for a single account", () => {
+    const single = makeDetails({
+      opened: 4,
+      closed: 2,
+      currentlyOpen: 2,
+      avgCloseTimeDays: 3,
+      trend: 1,
+      mostActiveRepo: "devtrack",
+      totalCloseTimeMs: 6 * DAY_MS,
+      closedSampleCount: 2,
+      repoCounts: { devtrack: 4 },
+    });
+
+    expect(combineIssuesMetrics([single])).toEqual(single.metrics);
+  });
+
+  it("returns avgCloseTimeDays 0 without NaN when closedSampleCount is 0", () => {
+    const result = combineIssuesMetrics([
+      makeDetails({
+        opened: 3,
+        closed: 0,
+        currentlyOpen: 3,
+        trend: 2,
+        mostActiveRepo: "alpha",
+        repoCounts: { alpha: 3 },
+      }),
+      makeDetails({
+        opened: 1,
+        closed: 0,
+        currentlyOpen: 1,
+        trend: -1,
+        mostActiveRepo: "beta",
+        repoCounts: { beta: 1 },
+      }),
+    ]);
+
+    expect(result).toEqual({
+      opened: 4,
+      closed: 0,
+      currentlyOpen: 4,
+      avgCloseTimeDays: 0,
+      trend: 1,
+      mostActiveRepo: "alpha",
+    });
+  });
+
+  it("computes weighted avgCloseTimeDays across 3 accounts without rounding drift", () => {
+    // Individual rounded days would be [1, 1, 2] -> mean 1.33 -> 1,
+    // whereas exact raw close durations average (1.2 + 1.4 + 2.4) / 3 = 1.67 -> 2.
+    const result = combineIssuesMetrics([
+      makeDetails({
+        opened: 1,
+        closed: 1,
+        avgCloseTimeDays: 1,
+        totalCloseTimeMs: 1.2 * DAY_MS,
+        closedSampleCount: 1,
+        repoCounts: { r1: 1 },
+      }),
+      makeDetails({
+        opened: 1,
+        closed: 1,
+        avgCloseTimeDays: 1,
+        totalCloseTimeMs: 1.4 * DAY_MS,
+        closedSampleCount: 1,
+        repoCounts: { r2: 1 },
+      }),
+      makeDetails({
+        opened: 1,
+        closed: 1,
+        avgCloseTimeDays: 2,
+        totalCloseTimeMs: 2.4 * DAY_MS,
+        closedSampleCount: 1,
+        repoCounts: { r3: 1 },
+      }),
+    ]);
+
+    expect(result?.avgCloseTimeDays).toBe(2);
+
+    // Pairwise integer rounding would drift [1, 2, 1] -> round(1.5)=2, round(5/3)=2;
+    // direct single-pass sum over raw durations gives round(4/3)=1.
+    const noDrift = combineIssuesMetrics([
+      makeDetails({
+        closed: 1,
+        avgCloseTimeDays: 1,
+        totalCloseTimeMs: 1 * DAY_MS,
+        closedSampleCount: 1,
+      }),
+      makeDetails({
+        closed: 1,
+        avgCloseTimeDays: 2,
+        totalCloseTimeMs: 2 * DAY_MS,
+        closedSampleCount: 1,
+      }),
+      makeDetails({
+        closed: 1,
+        avgCloseTimeDays: 1,
+        totalCloseTimeMs: 1 * DAY_MS,
+        closedSampleCount: 1,
+      }),
+    ]);
+
+    expect(noDrift?.avgCloseTimeDays).toBe(1);
+  });
+
+  it("uses closedSampleCount as the avgCloseTimeDays denominator when closed exceeds sampled items", () => {
+    const result = combineIssuesMetrics([
+      makeDetails({
+        opened: 150,
+        closed: 150,
+        avgCloseTimeDays: 2,
+        totalCloseTimeMs: 4 * DAY_MS,
+        closedSampleCount: 2,
+        repoCounts: { "big-repo": 100 },
+      }),
+      makeDetails({
+        opened: 1,
+        closed: 1,
+        avgCloseTimeDays: 5,
+        totalCloseTimeMs: 5 * DAY_MS,
+        closedSampleCount: 1,
+        repoCounts: { "small-repo": 1 },
+      }),
+    ]);
+
+    // (4 + 5) / (2 + 1) = 3 days (not 9 / 151 = 0)
+    expect(result?.closed).toBe(151);
+    expect(result?.avgCloseTimeDays).toBe(3);
+  });
+
+  it("sums per-repo counts across 3+ accounts for mostActiveRepo", () => {
+    // Account 1 has higher total opened (6) split across repos, while shared-repo
+    // accumulates 2 + 2 + 2 = 6 across all 3 accounts to win overall.
+    const result = combineIssuesMetrics([
+      makeDetails({
+        opened: 6,
+        currentlyOpen: 2,
+        trend: 3,
+        mostActiveRepo: "repo-a",
+        repoCounts: { "repo-a": 4, "shared-repo": 2 },
+      }),
+      makeDetails({
+        opened: 5,
+        currentlyOpen: 1,
+        trend: -2,
+        mostActiveRepo: "repo-b",
+        repoCounts: { "repo-b": 3, "shared-repo": 2 },
+      }),
+      makeDetails({
+        opened: 3,
+        currentlyOpen: 4,
+        trend: 1,
+        mostActiveRepo: "shared-repo",
+        repoCounts: { "shared-repo": 2, "repo-c": 1 },
+      }),
+    ]);
+
+    expect(result).toEqual({
+      opened: 14,
+      closed: 0,
+      currentlyOpen: 7,
+      avgCloseTimeDays: 0,
+      trend: 2,
+      mostActiveRepo: "shared-repo",
+    });
+  });
+
+  it("ignores empty repo keys and returns null when all repoCounts are empty", () => {
+    const result = combineIssuesMetrics([
+      makeDetails({ repoCounts: { "": 5 } }),
+      makeDetails({ repoCounts: {} }),
+    ]);
+
+    expect(result?.mostActiveRepo).toBeNull();
+  });
+});
+
+describe("fetchIssuesMetrics and fetchIssuesMetricsDetails", () => {
+  beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn());
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("includes excludedOrgs filters and returns public-only shape from fetchIssuesMetrics", async () => {
+    const mockFetch = vi.fn().mockImplementation(async (rawUrl: string) => {
+      const url = String(rawUrl);
+      if (url.includes("per_page=100")) {
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                state: "closed",
+                created_at: "2026-11-01T00:00:00Z",
+                closed_at: "2026-11-03T00:00:00Z",
+                repository_url: "https://api.github.com/repos/org/core-app",
+              },
+              {
+                state: "open",
+                created_at: "2026-11-10T00:00:00Z",
+                closed_at: null,
+                repository_url: "https://api.github.com/repos/org/",
+              },
+            ],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      return new Response(JSON.stringify({ total_count: 2 }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const details = await fetchIssuesMetricsDetails("tok-1", "alice", null, [
+      "secret-org",
+    ]);
+    expect(details).toEqual({
+      metrics: {
+        opened: 2,
+        closed: 1,
+        currentlyOpen: 1,
+        avgCloseTimeDays: 2,
+        trend: 0,
+        mostActiveRepo: "core-app",
+      },
+      totalCloseTimeMs: 2 * DAY_MS,
+      closedSampleCount: 1,
+      repoCounts: { "core-app": 1 },
+    });
+
+    const calledUrls = mockFetch.mock.calls.map(([u]) => String(u));
+    expect(calledUrls).toHaveLength(3);
+    for (const url of calledUrls) {
+      expect(url).toContain("+-org:secret-org");
+    }
+
+    const publicMetrics = await fetchIssuesMetrics("tok-1", "alice", null, [
+      "secret-org",
+    ]);
+    expect(Object.keys(publicMetrics).sort()).toEqual([
+      "avgCloseTimeDays",
+      "closed",
+      "currentlyOpen",
+      "mostActiveRepo",
+      "opened",
+      "trend",
+    ]);
   });
 });

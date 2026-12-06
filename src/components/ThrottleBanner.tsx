@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
+import { useTranslations } from "next-intl";
 import { X } from "lucide-react";
 
 const THRESHOLD = 3;
 const WINDOW_MS = 30_000;
 
 export default function ThrottleBanner() {
+  const t = useTranslations("dashboard.throttleBanner");
   const [visible, setVisible] = useState(false);
   const timestamps = useRef<number[]>([]);
 
@@ -41,17 +43,14 @@ export default function ThrottleBanner() {
   return (
     <div
       role="status"
-      className="rounded-xl border border-warning/40 bg-warning/10 px-5 py-3.5 flex items-center justify-between gap-4 shadow-lg"
+      className="border border-warning/40 bg-warning/10 px-5 py-3.5 flex items-center justify-between gap-4"
     >
-      <p className="text-sm text-[var(--card-foreground)]">
-        Some features are temporarily unavailable due to usage limits. Data may
-        be stale or missing — it will recover automatically.
-      </p>
+      <p className="text-sm text-[var(--card-foreground)]">{t("message")}</p>
       <button
         type="button"
         onClick={() => setVisible(false)}
-        className="shrink-0 rounded-lg p-1 text-warning hover:bg-warning/20 transition-colors"
-        aria-label="Dismiss"
+        className="shrink-0 p-1 text-warning hover:bg-warning/20 transition-colors"
+        aria-label={t("dismissAria")}
       >
         <X className="h-4 w-4" />
       </button>
