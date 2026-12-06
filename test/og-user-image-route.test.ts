@@ -42,4 +42,23 @@ describe("profile share card", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("image/png");
   });
+
+  it("tags the card so a settings change purges it at the CDN", async () => {
+    getRankRow.mockResolvedValue(null);
+    getRegistration.mockResolvedValue({ isPublic: true });
+
+    const member = await Image(params("OctoCat"));
+    expect(member.headers.get("vercel-cache-tag")).toBe(
+      "public-profile:octocat"
+    );
+    expect(member.headers.get("netlify-cache-tag")).toBe(
+      "public-profile:octocat"
+    );
+
+    getRegistration.mockResolvedValue(null);
+    const guest = await Image(params("gvanrossum"));
+    expect(guest.headers.get("vercel-cache-tag")).toBe(
+      "public-profile:gvanrossum"
+    );
+  });
 });

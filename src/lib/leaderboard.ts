@@ -352,6 +352,13 @@ query LeaderboardStats($login: String!, $yearAgo: DateTime!, $from: DateTime!, $
     year: contributionsCollection(from: $yearAgo) {
       contributionYears
       contributionCalendar { weeks { contributionDays { date contributionCount } } }
+      commitContributionsByRepository(maxRepositories: 10) {
+        repository { nameWithOwner }
+        contributions(first: 100, orderBy: { field: OCCURRED_AT, direction: DESC }) {
+          totalCount
+          nodes { occurredAt commitCount }
+        }
+      }
     }
     period: contributionsCollection(from: $from) {
       totalCommitContributions
@@ -423,6 +430,43 @@ function countMergedPrs(
   return { mergedPrs, selfMergedPrs };
 }
 
+export type RepoCommitContributions = {
+  repository: { nameWithOwner: string };
+  contributions: {
+    totalCount: number;
+    nodes: Array<{ occurredAt: string; commitCount: number }>;
+  };
+};
+
+/**
+ * Commits to the player's profile README (`login/login`), per day.
+ *
+ * That repo is a showcase page, and "auto-update my README" workflows commit
+ * to it on a schedule. On the live board a 366-day streak was nothing but
+ * README commits, so they don't count as coding: not as commits, not as a
+ * repository, and a day with only README commits doesn't keep a streak alive.
+ *
+ * Read from the same request as the calendar (no extra API call). GitHub
+ * lists the repositories with the most commits first, so a scheduled README
+ * job is always among the ten; only the newest 100 README days are seen,
+ * which covers every week and month board.
+ */
+export function profileReadmeCommits(
+  login: string,
+  repos: RepoCommitContributions[] | undefined
+): Map<string, number> {
+  const byDay = new Map<string, number>();
+  const readme = `${login}/${login}`.toLowerCase();
+  const entry = repos?.find(
+    (r) => r.repository.nameWithOwner.toLowerCase() === readme
+  );
+  for (const node of entry?.contributions.nodes ?? []) {
+    const day = node.occurredAt.slice(0, 10);
+    byDay.set(day, (byDay.get(day) ?? 0) + node.commitCount);
+  }
+  return byDay;
+}
+
 async function githubGraphQLData<T>(
   query: string,
   variables: Record<string, unknown>,
@@ -472,6 +516,7 @@ async function fetchUserStats(
             }>;
           }>;
         };
+        commitContributionsByRepository?: RepoCommitContributions[];
       };
       period: Totals;
     } | null;
@@ -488,9 +533,14 @@ async function fetchUserStats(
   );
   if (!data?.user) return null;
 
+  const readmeByDay = profileReadmeCommits(
+    username,
+    data.user.year.commitContributionsByRepository
+  );
+  // A day counts when there was more than README commits on it.
   const activeDays = data.user.year.contributionCalendar.weeks
     .flatMap((week) => week.contributionDays)
-    .filter((day) => day.contributionCount > 0)
+    .filter((day) => day.contributionCount > (readmeByDay.get(day.date) ?? 0))
     .map((day) => day.date);
   const activeDaysInPeriod = periodStart
     ? activeDays.filter((date) => date >= periodStart).length
@@ -502,7 +552,21 @@ async function fetchUserStats(
   let reviews = data.user.period.totalPullRequestReviewContributions ?? 0;
   // Repositories over the last year, even for all time: summing per-year
   // counts would count the same repository once per year.
-  const repos = data.user.period.totalRepositoriesWithContributedCommits ?? 0;
+  let repos = data.user.period.totalRepositoriesWithContributedCommits ?? 0;
+
+  // Week and month boards drop README commits and the README repo itself.
+  // All time keeps GitHub's lifetime totals: XP is built from them and must
+  // never go down.
+  if (periodStart) {
+    let readmeCommits = 0;
+    for (const [day, count] of readmeByDay)
+      if (day >= periodStart) readmeCommits += count;
+    if (readmeCommits > 0) {
+      commits = Math.max(0, commits - readmeCommits);
+      repos = Math.max(0, repos - 1);
+    }
+  }
+
   const prContributions = data.user.period.pullRequestContributions;
   // Only present for week and month: the query asks for it with `prOutcomes`.
   const merged = prContributions
