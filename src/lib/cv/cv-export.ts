@@ -21,7 +21,7 @@ function stripProtocol(url: string): string {
   return url.replace(/^https?:\/\//, "").replace(/\/$/, "");
 }
 
-function contactItems(profile: ResumeProfile | undefined) {
+export function contactItems(profile: ResumeProfile | undefined) {
   const items: { label: string; url?: string }[] = [];
   if (!profile) return items;
   if (profile.email) {
