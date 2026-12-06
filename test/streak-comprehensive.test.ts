@@ -191,9 +191,7 @@ describe("calculateStreakFromDates", () => {
   });
 
   it("treats Feb 28 → Mar 1 as consecutive in a non-leap year (28-day February)", () => {
-    const result = calculateStreakFromDates(
-      days("2025-02-28", "2025-03-01")
-    );
+    const result = calculateStreakFromDates(days("2025-02-28", "2025-03-01"));
     // Gap of 1 day: Feb has 28 days in 2025, so these ARE consecutive
     expect(result.longest).toBe(2);
   });
@@ -208,9 +206,7 @@ describe("calculateStreakFromDates", () => {
   });
 
   it("handles 29-day February to March transition (leap year)", () => {
-    const result = calculateStreakFromDates(
-      days("2024-02-29", "2024-03-01")
-    );
+    const result = calculateStreakFromDates(days("2024-02-29", "2024-03-01"));
     expect(result.longest).toBe(2);
   });
 

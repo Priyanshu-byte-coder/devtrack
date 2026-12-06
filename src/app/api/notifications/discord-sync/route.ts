@@ -1,7 +1,14 @@
 ﻿import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
-import { sendMilestoneReached, sendStreakAtRisk, sendWeeklySummary } from "@/lib/discord";
-import { fetchPublicStreak, fetchPublicContributions } from "@/lib/public-profile-data";
+import {
+  sendMilestoneReached,
+  sendStreakAtRisk,
+  sendWeeklySummary,
+} from "@/lib/discord";
+import {
+  fetchPublicStreak,
+  fetchPublicContributions,
+} from "@/lib/public-profile-data";
 import { toDateStr } from "@/lib/date-utils";
 import { validateCronRequest } from "@/lib/cron-auth";
 
@@ -36,7 +43,9 @@ export async function GET(req: Request) {
   // into the SQL WHERE clause so we don't fetch rows we'll just skip.
   // See issue #3163.
   const PAGE_SIZE = 50;
-  const twentyHoursAgo = new Date(now.getTime() - 20 * 60 * 60 * 1000).toISOString();
+  const twentyHoursAgo = new Date(
+    now.getTime() - 20 * 60 * 60 * 1000
+  ).toISOString();
   const nowIso = now.toISOString();
   // Page by the last id seen, not by offset: every user notified below drops
   // out of the filter, so an offset would skip that many waiting users (#4172).
@@ -49,9 +58,13 @@ export async function GET(req: Request) {
     // in the past.
     let query = supabaseAdmin
       .from("users")
-      .select("id, github_login, discord_webhook_url, timezone, last_discord_notification_at, discord_muted_until")
+      .select(
+        "id, github_login, discord_webhook_url, timezone, last_discord_notification_at, discord_muted_until"
+      )
       .not("discord_webhook_url", "is", null)
-      .or(`last_discord_notification_at.is.null,last_discord_notification_at.lt.${twentyHoursAgo}`)
+      .or(
+        `last_discord_notification_at.is.null,last_discord_notification_at.lt.${twentyHoursAgo}`
+      )
       .or(`discord_muted_until.is.null,discord_muted_until.lt.${nowIso}`);
     if (lastId) query = query.gt("id", lastId);
     const { data: users, error } = await query.order("id").limit(PAGE_SIZE);
@@ -74,10 +87,15 @@ export async function GET(req: Request) {
       let isSunday = false;
 
       try {
-        const formatter = new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", hour12: false, weekday: "short" });
+        const formatter = new Intl.DateTimeFormat("en-US", {
+          timeZone: tz,
+          hour: "numeric",
+          hour12: false,
+          weekday: "short",
+        });
         const parts = formatter.formatToParts(now);
-        const hourPart = parts.find(p => p.type === "hour")?.value;
-        const weekdayPart = parts.find(p => p.type === "weekday")?.value;
+        const hourPart = parts.find((p) => p.type === "hour")?.value;
+        const weekdayPart = parts.find((p) => p.type === "weekday")?.value;
         localHour = parseInt(hourPart || "0", 10);
 
         // Handle "24" meaning midnight in some Intl implementations
@@ -102,34 +120,56 @@ export async function GET(req: Request) {
         // Determine "today" in the user`s timezone, or UTC if fallback
         let todayStr: string;
         try {
-          const dFmt = new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" });
-          const [{value: mo},,{value: da},,{value: ye}] = dFmt.formatToParts(now);
+          const dFmt = new Intl.DateTimeFormat("en-US", {
+            timeZone: tz,
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+          });
+          const [{ value: mo }, , { value: da }, , { value: ye }] =
+            dFmt.formatToParts(now);
           todayStr = `${ye}-${mo}-${da}`;
         } catch (e) {
           todayStr = toDateStr(now);
         }
 
         if (streakData.lastCommitDate !== todayStr && streakData.current > 0) {
-          await sendStreakAtRisk(user.discord_webhook_url, user.github_login, streakData.current);
+          await sendStreakAtRisk(
+            user.discord_webhook_url,
+            user.github_login,
+            streakData.current
+          );
           sentSomething = true;
         }
 
         if (streakData.lastCommitDate === todayStr) {
           const milestones = [7, 14, 30, 100];
           if (milestones.includes(streakData.current)) {
-            await sendMilestoneReached(user.discord_webhook_url, user.github_login, streakData.current);
+            await sendMilestoneReached(
+              user.discord_webhook_url,
+              user.github_login,
+              streakData.current
+            );
             sentSomething = true;
           }
         }
 
         if (isSunday) {
-          const contribData = await fetchPublicContributions(user.github_login, token, 7);
+          const contribData = await fetchPublicContributions(
+            user.github_login,
+            token,
+            7
+          );
           const stats = {
             commits: contribData.total,
             prs: 0,
             activeDays: Object.keys(contribData.data).length,
           };
-          await sendWeeklySummary(user.discord_webhook_url, user.github_login, stats);
+          await sendWeeklySummary(
+            user.discord_webhook_url,
+            user.github_login,
+            stats
+          );
           sentSomething = true;
         }
 
@@ -141,7 +181,10 @@ export async function GET(req: Request) {
           notificationsSent++;
         }
       } catch (err) {
-        console.error(`Failed to process discord notifications for user ${user.github_login}`, err);
+        console.error(
+          `Failed to process discord notifications for user ${user.github_login}`,
+          err
+        );
       }
     }
 
