@@ -163,6 +163,10 @@ describe("WeeklySummaryCard", () => {
         "Partial data: GitHub search reported incomplete results"
       )
     ).toBeInTheDocument();
+    // An AI summary of undercounted totals would also use up the daily slot
+    expect(
+      screen.queryByRole("button", { name: "Generate AI summary" })
+    ).not.toBeInTheDocument();
   });
 
   it("displays error message on initial summary HTTP failure", async () => {
