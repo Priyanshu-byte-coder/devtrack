@@ -23,4 +23,8 @@ AI_EVAL_LIVE=1 ANTHROPIC_API_KEY=... pnpm eval:ai   # also grades the real model
 
 - `cases.ts`, `checks.ts`, `checks.test.ts`, `pipeline.test.ts`: offline evals for the AI Mentor prompt, pattern analysis, and trend calculation.
 
+`cv/`:
+
+- `cases.ts`, `checks.ts`, `checks.test.ts`, `pipeline.test.ts`: offline evals for CV prompt rules, number/entity grounding (including `skillSummary` and repo-metadata resistance), and `generateResumeContent` sanitization.
+
 Limits: the grader cannot tell whether a supported number is attached to the right metric.

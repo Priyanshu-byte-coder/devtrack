@@ -306,11 +306,13 @@ function validateProjectDescriptions(
           description && isGrounded(description, facts, "project description")
             ? description
             : (match.description ?? ""),
-        highlights: stringArray(candidate.highlights).filter(
-          (highlight) =>
-            highlight.length > 0 &&
-            isGrounded(highlight, facts, "project highlight")
-        ),
+        highlights: stringArray(candidate.highlights)
+          .map((highlight) => highlight.trim())
+          .filter(
+            (highlight) =>
+              highlight.length > 0 &&
+              isGrounded(highlight, facts, "project highlight")
+          ),
         technologies: stringArray(candidate.technologies).filter((technology) =>
           knownTech.has(technology.toLowerCase())
         ),
@@ -625,8 +627,10 @@ async function generateSkillSummary(
   }
 
   const cleanedSummary = cleanPlainText(parsed.summary);
+  const facts = buildGroundingFacts(classification);
   const summary =
-    cleanedSummary.length > 0
+    cleanedSummary.length > 0 &&
+    isGrounded(cleanedSummary, facts, "skill summary")
       ? cleanedSummary
       : fallbackSkillSummary(classification).summary;
 
