@@ -5,6 +5,7 @@ import {
   percentile,
   relativeWeight,
   scoreCohort,
+  SELF_MERGED_PR_CREDIT,
   TIER_THRESHOLDS,
   TIERS,
   tierForScore,
@@ -102,6 +103,34 @@ describe("scoreCohort", () => {
   it("scales targets by period: the same week of work scores lower on the all-time board", () => {
     expect(scoreCohort([steady], "week")[0]).toBeGreaterThan(
       scoreCohort([steady], "all")[0]
+    );
+  });
+});
+
+describe("merged PRs in impact", () => {
+  // One player per cohort, so only the absolute half of the score counts.
+  const score = (stats: ActivityStats) => scoreCohort([stats], "week")[0];
+
+  it("counts merged PRs in place of opened ones when they're known", () => {
+    const opened8 = { ...idle, prs: 8 };
+    expect(score({ ...opened8, mergedPrs: 0, selfMergedPrs: 0 })).toBe(0);
+    expect(score({ ...opened8, mergedPrs: 3, selfMergedPrs: 0 })).toBe(
+      score({ ...idle, prs: 3 })
+    );
+  });
+
+  it("counts a self-merged PR at SELF_MERGED_PR_CREDIT", () => {
+    expect(score({ ...idle, prs: 8, mergedPrs: 0, selfMergedPrs: 8 })).toBe(
+      score({ ...idle, prs: 8 * SELF_MERGED_PR_CREDIT })
+    );
+    expect(
+      score({ ...idle, prs: 4, mergedPrs: 0, selfMergedPrs: 4 })
+    ).toBeLessThan(score({ ...idle, prs: 4, mergedPrs: 4, selfMergedPrs: 0 }));
+  });
+
+  it("falls back to opened PRs when merged counts are missing", () => {
+    expect(score({ ...idle, prs: 5 })).toBe(
+      score({ ...idle, prs: 5, mergedPrs: 5, selfMergedPrs: 0 })
     );
   });
 });

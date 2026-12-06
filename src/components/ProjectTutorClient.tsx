@@ -7,6 +7,9 @@ import PageHeader from "@/components/shell/PageHeader";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+// Same limit the API enforces (MAX_QUESTION_CHARS in lib/project-tutor).
+const MAX_QUESTION_CHARS = 1000;
+
 interface Questions {
   easy: string[];
   medium: string[];
@@ -82,6 +85,8 @@ export default function ProjectTutorClient() {
         return t("errors.invalidGithubUrl");
       case "Repository not found or not public":
         return t("errors.repoNotPublic");
+      case "AI usage limit reached. Please try again later.":
+        return t("errors.rateLimitExceeded");
       case "Something went wrong":
         return t("errors.somethingWentWrong");
       case "The tutor is unavailable right now.":
@@ -374,6 +379,7 @@ export default function ProjectTutorClient() {
                   value={chatInput}
                   onChange={(e) => setChatInput(e.target.value)}
                   placeholder={t("chat.questionPlaceholder")}
+                  maxLength={MAX_QUESTION_CHARS}
                   className={inputClass}
                 />
                 <Button
