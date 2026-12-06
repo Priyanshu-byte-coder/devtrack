@@ -13,6 +13,7 @@ import {
   calculateLanguagePercentages,
   calculateLongestStreak,
   calculatePersonality,
+  getCommitLocalHour,
   getMostProductiveMonth,
   getPeakCodingHour,
   getYearRange,
@@ -150,7 +151,10 @@ async function fetchYearSummary(
   };
 }
 
-/** Hours only come from commit timestamps: one page of the latest commits. */
+/**
+ * Hours only come from commit timestamps: one page of the latest commits,
+ * read on each author's own clock rather than the server's.
+ */
 async function fetchCommitHours(
   token: string,
   githubLogin: string,
@@ -175,9 +179,9 @@ async function fetchCommitHours(
     });
     if (!res.ok) return [];
     const data = (await res.json()) as GitHubSearchResponse;
-    return data.items.map((item) =>
-      new Date(item.commit.author.date).getHours()
-    );
+    return data.items
+      .map((item) => getCommitLocalHour(item.commit.author.date))
+      .filter((hour): hour is number => hour !== null);
   } catch {
     // The coding clock is a nice-to-have; the recap renders without it.
     return [];

@@ -4,6 +4,19 @@ import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { AIMentorWidget } from "@/components/AIMentorWidget";
 import React from "react";
+import { NextIntlClientProvider } from "next-intl";
+import messages from "../messages/en.json";
+
+function renderMentor() {
+  return render(
+    React.createElement(NextIntlClientProvider, {
+      locale: "en",
+      messages,
+      timeZone: "UTC",
+      children: React.createElement(AIMentorWidget),
+    })
+  );
+}
 
 const mockAIData = {
   data: {
@@ -17,7 +30,8 @@ const mockAIData = {
       },
     ],
     trend: { direction: "up", percentage: 25 },
-    aiSummary: "<h3>Weekly Focus</h3><p>Keep up the <strong>great work</strong> in <code>devtrack</code>!</p>",
+    aiSummary:
+      "<h3>Weekly Focus</h3><p>Keep up the <strong>great work</strong> in <code>devtrack</code>!</p>",
     generatedAt: "2026-06-01T07:00:00.000Z",
   },
 };
@@ -42,7 +56,7 @@ describe("AIMentorWidget Component", () => {
   });
 
   it("renders loader initially and then renders insights and trend data", async () => {
-    render(React.createElement(AIMentorWidget));
+    renderMentor();
 
     // Loader status should exist initially
     expect(screen.getByRole("status")).toBeInTheDocument();
@@ -55,12 +69,37 @@ describe("AIMentorWidget Component", () => {
       expect(screen.getByText(/25%/i)).toBeInTheDocument();
       // Insight card
       expect(screen.getByText("High Consistency")).toBeInTheDocument();
-      expect(screen.getByText("You coded 5 days in a row!")).toBeInTheDocument();
+      expect(
+        screen.getByText("You coded 5 days in a row!")
+      ).toBeInTheDocument();
     });
   });
 
+  it("shows 'new' instead of 0% when activity starts from zero", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: () =>
+          Promise.resolve({
+            data: {
+              ...mockAIData.data,
+              trend: { direction: "up", percentage: 0, fromZero: true },
+            },
+          }),
+      } as Response)
+    );
+    renderMentor();
+
+    await waitFor(() => {
+      expect(screen.getByText(/no commits in prior period/i)).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/0%/)).not.toBeInTheDocument();
+  });
+
   it("renders safe HTML formatting post-sanitization", async () => {
-    render(React.createElement(AIMentorWidget));
+    renderMentor();
 
     await waitFor(() => {
       // 1. Check for header element <h3>
@@ -94,17 +133,19 @@ describe("AIMentorWidget Component", () => {
       } as Response)
     );
 
-    render(React.createElement(AIMentorWidget));
+    renderMentor();
 
     await waitFor(() => {
       // The safe elements should still be rendered correctly
-      expect(screen.getByRole("heading", { level: 3 }).textContent).toBe("Safe Advice");
+      expect(screen.getByRole("heading", { level: 3 }).textContent).toBe(
+        "Safe Advice"
+      );
       expect(screen.getByText("Safe text inside strong")).toBeInTheDocument();
 
       // The script tag should be stripped from the DOM
       const aiSummaryContainer = screen.getByText("Safe Advice").parentElement;
       expect(aiSummaryContainer?.innerHTML).not.toContain("<script>");
-      
+
       // The onerror and onclick attribute should be stripped
       const img = aiSummaryContainer?.querySelector("img");
       expect(img).toBeInTheDocument();
@@ -117,7 +158,7 @@ describe("AIMentorWidget Component", () => {
   });
 
   it("toggles collapse and expand states correctly when clicking toggle button", async () => {
-    render(React.createElement(AIMentorWidget));
+    renderMentor();
 
     await waitFor(() => {
       expect(screen.getByText("High Consistency")).toBeInTheDocument();
@@ -154,11 +195,13 @@ describe("AIMentorWidget Component", () => {
       Promise.reject(new Error("Network Error"))
     );
 
-    render(React.createElement(AIMentorWidget));
+    renderMentor();
 
     await waitFor(() => {
       expect(
-        screen.getByText("AI insights are unavailable right now. Please try again later.")
+        screen.getByText(
+          "AI insights are unavailable right now. Please try again later."
+        )
       ).toBeInTheDocument();
     });
   });
