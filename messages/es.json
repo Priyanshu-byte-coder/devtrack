@@ -441,13 +441,13 @@
       "reviewAndDownload": "Revisar y descargar"
     },
     "analysis": {
-      "fetchingRepos": "Obteniendo tus repositorios…",
+      "fetchingRepos": "Obteniendo tus repositorios públicos…",
       "readingPrs": "Leyendo pull requests fusionadas…",
       "detectingTech": "Detectando lenguajes y frameworks…",
       "scoringDomains": "Puntuando dominios de ingeniería…",
       "durationHint": "Normalmente entre 20 y 60 segundos, según la cantidad de repositorios que tengas.",
-      "promptTitle": "Escanea tus repositorios y pull requests fusionadas",
-      "promptDescription": "DevTrack lee hasta 50 repositorios para identificar tus lenguajes, frameworks e impacto. No se publica nada en GitHub.",
+      "promptTitle": "Escanea tus repositorios públicos y pull requests fusionadas",
+      "promptDescription": "DevTrack lee hasta 50 de tus repositorios públicos para identificar tus lenguajes, frameworks e impacto. Los repositorios privados quedan fuera y no se publica nada en GitHub.",
       "analyzeButton": "Analizar actividad de GitHub"
     },
     "stats": {
@@ -1862,5 +1862,82 @@
     "publishing": "Publicando…",
     "publishSuccess": "Perfil publicado. ¡Bienvenido a la clasificación!",
     "publishError": "No se pudo publicar tu perfil. Inténtalo de nuevo en un momento."
+  },
+  "milestonePlanner": {
+    "title": "Planificador de hitos",
+    "add": "Añadir hito",
+    "name": "Título",
+    "nameExample": "p. ej., llegar a 500 commits",
+    "category": "Categoría",
+    "targetDate": "Fecha objetivo",
+    "targetValue": "Valor objetivo",
+    "currentValue": "Valor actual",
+    "cancel": "Cancelar",
+    "saving": "Guardando…",
+    "loading": "Cargando hitos…",
+    "empty": "Todavía no hay hitos. Fija un objetivo y sigue tu progreso.",
+    "createError": "No se pudo crear el hito.",
+    "networkError": "Error de red. Inténtalo de nuevo.",
+    "limitError": "Has alcanzado el límite de hitos.",
+    "invalidDate": "La fecha objetivo no es válida.",
+    "copyTitle": "{title} (copia)",
+    "progress": "{current}/{target} {unit} · Vence el {date}",
+    "incrementLabel": "Sumar {count} a {title}",
+    "hideDetails": "Ocultar detalles de {title}",
+    "showDetails": "Mostrar detalles de {title}",
+    "duplicateLabel": "Duplicar {title}",
+    "duplicate": "Duplicar hito",
+    "deleteLabel": "Eliminar {title}",
+    "complete": "{percent} completado",
+    "forecast": "Previsión: {date}",
+    "created": "Creado el {date}",
+    "achieved": "Hito alcanzado",
+    "categories": {
+      "commits": "Commits",
+      "streak": "Días de racha",
+      "projects": "Proyectos",
+      "custom": "Personalizado"
+    },
+    "status": {
+      "completed": "Completado",
+      "on-track": "En buen camino",
+      "at-risk": "En riesgo",
+      "behind": "Con retraso"
+    }
+  },
+  "aiMentorWidget": {
+    "title": "Mentor de IA",
+    "loading": "Cargando información del mentor de IA",
+    "unavailable": "La información de IA no está disponible por ahora. Inténtalo más tarde.",
+    "empty": "Todavía no hay métricas disponibles.",
+    "trend": "Tendencia de actividad: <change></change> respecto al periodo anterior",
+    "trendFromZero": "Tendencia de actividad: <change>nueva</change> (sin commits en el período anterior)",
+    "expand": "Expandir el mentor de IA",
+    "collapse": "Contraer el mentor de IA",
+    "weeklySummary": "Resumen semanal · IA",
+    "noInsights": "Sigue programando. Verás recomendaciones cuando haya más datos de actividad."
+  },
+  "achievementProgress": {
+    "title": "Progreso de logros",
+    "description": "Progreso estimado de los logros de GitHub aún bloqueados",
+    "loading": "Cargando el progreso de los logros",
+    "loadError": "No se pudo cargar el progreso de los logros.",
+    "allUnlocked": "¡Has desbloqueado todos los logros en seguimiento!",
+    "unavailable": "Progreso no disponible",
+    "tiers": {
+      "Bronze": "Bronce",
+      "Silver": "Plata",
+      "Gold": "Oro"
+    },
+    "metrics": {
+      "pullShark": {
+        "towardsTier": "{current} / {threshold} PR fusionados",
+        "allTiers": "{current, number} PR fusionados (todos los niveles alcanzados)"
+      },
+      "galaxyBrain": {
+        "towardsTier": "{current} / {threshold} respuestas aceptadas",
+        "allTiers": "{current, number} respuestas aceptadas (todos los niveles alcanzados)"
+      }
+    }
   }
 }
