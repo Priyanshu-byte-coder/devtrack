@@ -278,6 +278,48 @@ describe("generateResumeContent", () => {
     expect(mocks.groqChatCompletion).not.toHaveBeenCalled();
   });
 
+  it("writes whole sentences in the fallback when a repo has no languages and counts are 1", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubEnv("GROQ_API_KEY", "");
+
+    const sparse: ContributionClassification = {
+      ...classification,
+      repositoryAnalyses: [
+        {
+          ...classification.repositoryAnalyses[0],
+          description: null,
+          languages: [],
+          prsMerged: 0,
+        },
+      ],
+      contributionScores: {
+        ...classification.contributionScores,
+        totalPRsMerged: 1,
+        totalCommits: 1,
+        totalReposContributed: 1,
+      },
+    };
+
+    const result = await generateResumeContent(sparse, role);
+    const text = [
+      result.professionalSummary,
+      ...result.bulletPoints.map((b) => b.text),
+      ...result.projectDescriptions.map((p) => p.description),
+    ].join("\n");
+
+    expect(text).not.toMatch(/using [,.]/);
+    expect(text).not.toMatch(/\b1 (commits|pull requests|merged pull requests|repositories)\b/);
+    expect(result.bulletPoints[0].text).toBe(
+      "Developed features for demo, contributing 350 lines of code."
+    );
+    expect(result.projectDescriptions[0].description).toBe(
+      "A medium-complexity project."
+    );
+    expect(result.professionalSummary).toContain(
+      "Contributed 1 commit and 1 merged pull request across 1 repository."
+    );
+  });
+
   it("marks source='fallback' when one Groq call times out and the other three succeed", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.groqChatCompletion.mockImplementation(
