@@ -110,6 +110,19 @@ export interface GroundedCommit {
   sha?: string;
 }
 
+/**
+ * The cached grounding for one public repository: the file listing, the
+ * key-file excerpts and the recent commits. Cached per owner/repo for an
+ * hour — this data is identical for every user, so it is never keyed
+ * per-user. Only stored when the tree fetch succeeded and the snapshot is
+ * non-empty, so a transient GitHub failure never poisons the cache.
+ */
+export interface GroundedSnapshot {
+  fileTree: string[];
+  keyFiles: GroundedKeyFile[];
+  recentCommits: GroundedCommit[];
+}
+
 export interface RepoSnapshot {
   name: string;
   description: string | null;
@@ -372,7 +385,7 @@ export function selectKeyFiles(
  * advanced: string[3] }`, with every entry a non-empty string and no
  * duplicated question across the whole set. Markdown fences and a short
  * prose wrapper are tolerated (the outermost `{...}` is parsed) — anything
- * else returns `null` so the caller can retry or fall back. Unlike
+ * else returns `null` so the caller can fall back. Unlike
  * parseInterviewQuestions, this never silently accepts a partial list:
  * the UI promises three questions per level.
  */
