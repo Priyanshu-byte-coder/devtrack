@@ -57,6 +57,26 @@ describe("gradePersonalityReport", () => {
     expect(gradePersonalityReport(json, SAMPLE_PARAMS)).toEqual([]);
   });
 
+  it("allows '9-to-5' references for the 9-to-5 Developer working style", () => {
+    const nightOwlParams: PersonalityReportPromptParams = {
+      ...SAMPLE_PARAMS,
+      morningCommitPct: 4,
+    };
+    const steadyParams: PersonalityReportPromptParams = {
+      ...nightOwlParams,
+      workingStyle: "9-to-5 Developer",
+    };
+    const json = JSON.stringify({
+      ...JSON.parse(GOOD_JSON),
+      description:
+        "You pushed 80 commits across 22 active days with a classic 9-to-5 rhythm. Your 16 merged PRs in devtrack show steady team focus.",
+    });
+    expect(gradePersonalityReport(json, steadyParams)).toEqual([]);
+    expect(gradePersonalityReport(json, nightOwlParams)).toContain(
+      "unsupported number: 5"
+    );
+  });
+
   it.each([
     ["empty response", "   ", "empty response"],
     [
