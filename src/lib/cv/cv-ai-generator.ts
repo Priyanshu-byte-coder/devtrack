@@ -1,5 +1,6 @@
 import "server-only";
 import { groqChatCompletion } from "@/lib/groq";
+import { rankRepositoriesForRole } from "@/lib/cv/cv-repository-ranking";
 
 import type {
   ContributionClassification,
@@ -162,23 +163,6 @@ function stringArray(value: unknown): string[] {
     : [];
 }
 
-/**
- * Filters repository analyses to those most relevant for a target role,
- * sorted descending by relevance score.
- */
-function filterReposForRole(
-  classification: ContributionClassification,
-  role: TargetRole
-): RepositoryAnalysis[] {
-  return [...classification.repositoryAnalyses]
-    .map((repo) => ({
-      repo,
-      score: repo.relevanceByRole[role] ?? 0,
-    }))
-    .sort((a, b) => b.score - a.score)
-    .map(({ repo }) => repo);
-}
-
 /* ------------------------------------------------------------------ */
 /*  Hallucination-prevention validators                                */
 /* ------------------------------------------------------------------ */
@@ -322,7 +306,10 @@ function fallbackBulletPoints(
   classification: ContributionClassification,
   role: TargetRole
 ): ResumeBulletPoint[] {
-  const repos = filterReposForRole(classification, role).slice(0, 6);
+  const repos = rankRepositoriesForRole(
+    classification.repositoryAnalyses,
+    role
+  ).slice(0, 6);
   const { contributionScores } = classification;
 
   const bullets: ResumeBulletPoint[] = [];
@@ -371,7 +358,7 @@ function fallbackProjectDescriptions(
   classification: ContributionClassification,
   role: TargetRole
 ): ProjectDescription[] {
-  return filterReposForRole(classification, role)
+  return rankRepositoriesForRole(classification.repositoryAnalyses, role)
     .slice(0, 4)
     .map((repo) => ({
       name: repo.name,
