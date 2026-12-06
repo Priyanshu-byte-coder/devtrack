@@ -1,4 +1,5 @@
 import { extractValidRepoFromGoal } from "@/lib/goals-sync-utils";
+import { archiveFinishedGoalPeriods } from "@/lib/goals-sync";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
@@ -74,6 +75,17 @@ export async function GET() {
 
   const user = await resolveAppUser(session.githubId, session.githubLogin);
   if (!user) return Response.json({ error: "User not found" }, { status: 404 });
+
+  // Close finished periods with their real GitHub totals before the reset below
+  // archives whatever the last sync stored. Goals it cannot recount fall through
+  // to the reset unchanged.
+  if (session.accessToken && session.githubLogin) {
+    await archiveFinishedGoalPeriods(
+      user.id,
+      session.githubLogin,
+      session.accessToken
+    ).catch((err) => console.warn("[GOAL_ARCHIVE_FAILED]", err));
+  }
 
   // Added .limit() to bound the database payload and the subsequent Promise.all loop
   const { data: goals, error } = await supabaseAdmin
