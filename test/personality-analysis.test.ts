@@ -15,7 +15,9 @@ import {
 } from "../src/lib/personality-analysis";
 import type { PersonalityInputMetrics } from "../src/lib/personality-analysis";
 
-function makeMetrics(overrides: Partial<PersonalityInputMetrics> = {}): PersonalityInputMetrics {
+function makeMetrics(
+  overrides: Partial<PersonalityInputMetrics> = {}
+): PersonalityInputMetrics {
   return {
     timeBlocks: { morning: 0, afternoon: 0, evening: 0, night: 0 },
     totalCommits: 100,
@@ -40,7 +42,7 @@ function makeCommitsByDay(counts: number[]) {
 }
 
 describe("computePersonalityDimensions", () => {
-  it('classifies as Night Owl when night commits >= 35%', () => {
+  it("classifies as Night Owl when night commits >= 35%", () => {
     const metrics = makeMetrics({
       timeBlocks: { morning: 10, afternoon: 10, evening: 10, night: 50 },
     });
@@ -49,7 +51,7 @@ describe("computePersonalityDimensions", () => {
     expect(dims.nightCommitPct).toBe(63);
   });
 
-  it('classifies as Early Bird when morning commits >= 35%', () => {
+  it("classifies as Early Bird when morning commits >= 35%", () => {
     const metrics = makeMetrics({
       timeBlocks: { morning: 50, afternoon: 10, evening: 10, night: 10 },
     });
@@ -74,7 +76,7 @@ describe("computePersonalityDimensions", () => {
     expect(dims.workingStyle).toBe("Night Owl");
   });
 
-  it('defaults to 9-to-5 Developer when no time block dominates', () => {
+  it("defaults to 9-to-5 Developer when no time block dominates", () => {
     const metrics = makeMetrics({
       timeBlocks: { morning: 10, afternoon: 20, evening: 20, night: 10 },
     });
@@ -141,7 +143,9 @@ describe("computePersonalityDimensions", () => {
     const fromSparse = computePersonalityDimensions(
       makeMetrics({ commitsByDay: sparse, windowDays: 10 })
     );
-    const fromDense = computePersonalityDimensions(makeMetrics({ commitsByDay: dense }));
+    const fromDense = computePersonalityDimensions(
+      makeMetrics({ commitsByDay: dense })
+    );
     expect(fromSparse.commitPattern).toBe("Sprinter");
     expect(fromSparse.commitPattern).toBe(fromDense.commitPattern);
   });
@@ -151,7 +155,9 @@ describe("computePersonalityDimensions", () => {
       date: `day-${i}`,
       count: 3,
     }));
-    const dims = computePersonalityDimensions(makeMetrics({ commitsByDay, windowDays: 90 }));
+    const dims = computePersonalityDimensions(
+      makeMetrics({ commitsByDay, windowDays: 90 })
+    );
     expect(dims.commitPattern).toBe("Marathoner");
   });
 
@@ -164,26 +170,56 @@ describe("computePersonalityDimensions", () => {
       ],
       windowDays: 1,
     });
-    expect(computePersonalityDimensions(metrics).commitPattern).toBe("Marathoner");
+    expect(computePersonalityDimensions(metrics).commitPattern).toBe(
+      "Marathoner"
+    );
   });
 
-  it('classifies as Open Source Hero when repoCount >= 8', () => {
-    const dims = computePersonalityDimensions(makeMetrics({ repoCount: 10 }));
+  it("classifies as Open Source Hero when committing to 3+ repos owned by others", () => {
+    const dims = computePersonalityDimensions(
+      makeMetrics({ repoCount: 5, externalRepoCount: 3 })
+    );
     expect(dims.collaborationStyle).toBe("Open Source Hero");
   });
 
-  it('classifies as Open Source Hero when prsMerged >= 15', () => {
+  it("does not count the user's own repos as collaboration", () => {
+    // 16 active repos, all their own, and 2 merged PRs: a solo developer.
+    const dims = computePersonalityDimensions(
+      makeMetrics({ repoCount: 16, externalRepoCount: 0, prsMerged: 2 })
+    );
+    expect(dims.collaborationStyle).toBe("Solo Coder");
+  });
+
+  it("treats a missing externalRepoCount as no external repos", () => {
+    const dims = computePersonalityDimensions(
+      makeMetrics({ repoCount: 16, prsMerged: 2 })
+    );
+    expect(dims.collaborationStyle).toBe("Solo Coder");
+  });
+
+  it("classifies as Team Player when committing to a repo owned by someone else", () => {
+    const dims = computePersonalityDimensions(
+      makeMetrics({ repoCount: 16, externalRepoCount: 1, prsMerged: 2 })
+    );
+    expect(dims.collaborationStyle).toBe("Team Player");
+  });
+
+  it("classifies as Open Source Hero when prsMerged >= 15", () => {
     const dims = computePersonalityDimensions(makeMetrics({ prsMerged: 20 }));
     expect(dims.collaborationStyle).toBe("Open Source Hero");
   });
 
-  it('classifies as Team Player when prsMerged >= 4', () => {
-    const dims = computePersonalityDimensions(makeMetrics({ prsMerged: 5, repoCount: 2 }));
+  it("classifies as Team Player when prsMerged >= 4", () => {
+    const dims = computePersonalityDimensions(
+      makeMetrics({ prsMerged: 5, repoCount: 2 })
+    );
     expect(dims.collaborationStyle).toBe("Team Player");
   });
 
-  it('classifies as Solo Coder otherwise', () => {
-    const dims = computePersonalityDimensions(makeMetrics({ prsMerged: 2, repoCount: 1 }));
+  it("classifies as Solo Coder otherwise", () => {
+    const dims = computePersonalityDimensions(
+      makeMetrics({ prsMerged: 2, repoCount: 1 })
+    );
     expect(dims.collaborationStyle).toBe("Solo Coder");
   });
 
@@ -206,55 +242,88 @@ describe("computePersonalityDimensions", () => {
   });
 
   it("clamps perfectionismScore to 100 even with large avgMergeTimeDays", () => {
-    const dims = computePersonalityDimensions(makeMetrics({ avgMergeTimeDays: 100, activeDays: 100 }));
+    const dims = computePersonalityDimensions(
+      makeMetrics({ avgMergeTimeDays: 100, activeDays: 100 })
+    );
     expect(dims.perfectionismScore).toBeLessThanOrEqual(100);
   });
 });
 
 describe("buildFallbackReport", () => {
   it("includes archetype from ARCHETYPE_BY_STYLE lookup", () => {
-    const dims = computePersonalityDimensions(makeMetrics({
-      timeBlocks: { morning: 0, afternoon: 0, evening: 0, night: 100 },
-      // spread commits over 100 days so CV is low -> Marathoner
-      commitsByDay: Array.from({ length: 100 }, (_, i) => ({ date: `2026-01-${String((i % 28) + 1).padStart(2, "0")}`, count: i < 80 ? 1 : 0 })),
-    }));
-    const report = buildFallbackReport(dims, { topRepoName: "my-repo", longestStreak: 7, prsMerged: 20 });
+    const dims = computePersonalityDimensions(
+      makeMetrics({
+        timeBlocks: { morning: 0, afternoon: 0, evening: 0, night: 100 },
+        // spread commits over 100 days so CV is low -> Marathoner
+        commitsByDay: Array.from({ length: 100 }, (_, i) => ({
+          date: `2026-01-${String((i % 28) + 1).padStart(2, "0")}`,
+          count: i < 80 ? 1 : 0,
+        })),
+      })
+    );
+    const report = buildFallbackReport(dims, {
+      topRepoName: "my-repo",
+      longestStreak: 7,
+      prsMerged: 20,
+    });
     expect(report.archetype).toBe("The Nocturnal Craftsman"); // Night Owl + Marathoner
     expect(report.source).toBe("fallback");
   });
 
   it("includes a tagline mentioning working style and commit pattern", () => {
-    const dims = computePersonalityDimensions(makeMetrics({
-      timeBlocks: { morning: 100, afternoon: 0, evening: 0, night: 0 },
-      commitsByDay: makeCommitsByDay([5, 5, 5]),
-    }));
-    const report = buildFallbackReport(dims, { topRepoName: "test-repo", longestStreak: 3, prsMerged: 1 });
+    const dims = computePersonalityDimensions(
+      makeMetrics({
+        timeBlocks: { morning: 100, afternoon: 0, evening: 0, night: 0 },
+        commitsByDay: makeCommitsByDay([5, 5, 5]),
+      })
+    );
+    const report = buildFallbackReport(dims, {
+      topRepoName: "test-repo",
+      longestStreak: 3,
+      prsMerged: 1,
+    });
     expect(report.tagline).toContain("Early Bird");
     expect(report.tagline).toContain("marathoner");
   });
 
   it("includes at least three strengths", () => {
     const dims = computePersonalityDimensions(makeMetrics({ prsMerged: 20 }));
-    const report = buildFallbackReport(dims, { topRepoName: "repo", longestStreak: 5, prsMerged: 20 });
+    const report = buildFallbackReport(dims, {
+      topRepoName: "repo",
+      longestStreak: 5,
+      prsMerged: 20,
+    });
     expect(report.strengths.length).toBeGreaterThanOrEqual(3);
   });
 
   it("funFact mentions the merged PR count", () => {
     const dims = computePersonalityDimensions(makeMetrics({ prsMerged: 12 }));
-    const report = buildFallbackReport(dims, { topRepoName: "my-repo", longestStreak: 5, prsMerged: 12 });
+    const report = buildFallbackReport(dims, {
+      topRepoName: "my-repo",
+      longestStreak: 5,
+      prsMerged: 12,
+    });
     expect(report.funFact).toContain("12");
   });
 
   it("uses the singular 'day' for a 1-day longest streak", () => {
     const dims = computePersonalityDimensions(makeMetrics());
-    const report = buildFallbackReport(dims, { topRepoName: "my-repo", longestStreak: 1, prsMerged: 3 });
+    const report = buildFallbackReport(dims, {
+      topRepoName: "my-repo",
+      longestStreak: 1,
+      prsMerged: 3,
+    });
     expect(report.description).toContain("longest streak of 1 day shows");
     expect(report.description).not.toContain("1 days");
   });
 
   it("leaves out the streak clause when the longest streak is 0", () => {
     const dims = computePersonalityDimensions(makeMetrics());
-    const report = buildFallbackReport(dims, { topRepoName: "my-repo", longestStreak: 0, prsMerged: 3 });
+    const report = buildFallbackReport(dims, {
+      topRepoName: "my-repo",
+      longestStreak: 0,
+      prsMerged: 3,
+    });
     expect(report.description).not.toContain("0 days");
     expect(report.description).not.toContain("follow-through");
     expect(report.description.endsWith(".")).toBe(true);
@@ -262,13 +331,21 @@ describe("buildFallbackReport", () => {
 
   it("uses the singular 'merged PR' when one PR is merged", () => {
     const dims = computePersonalityDimensions(makeMetrics({ prsMerged: 1 }));
-    const report = buildFallbackReport(dims, { topRepoName: "my-repo", longestStreak: 5, prsMerged: 1 });
+    const report = buildFallbackReport(dims, {
+      topRepoName: "my-repo",
+      longestStreak: 5,
+      prsMerged: 1,
+    });
     expect(report.funFact).toContain("1 merged PR and counting");
   });
 
   it("does not count up from zero merged PRs", () => {
     const dims = computePersonalityDimensions(makeMetrics({ prsMerged: 0 }));
-    const report = buildFallbackReport(dims, { topRepoName: "my-repo", longestStreak: 5, prsMerged: 0 });
+    const report = buildFallbackReport(dims, {
+      topRepoName: "my-repo",
+      longestStreak: 5,
+      prsMerged: 0,
+    });
     expect(report.funFact).not.toContain("0 merged PRs");
     expect(report.funFact).not.toContain("and counting");
   });
