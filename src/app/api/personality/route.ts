@@ -4,6 +4,7 @@ import {
   InsightMetricsUnavailableError,
 } from "@/lib/insight-metrics";
 import { groqChatCompletion } from "@/lib/groq";
+import { readGroqReply } from "@/lib/groq-response";
 import { NextResponse } from "next/server";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
@@ -250,11 +251,13 @@ export async function GET(request: Request) {
       );
 
       if (groqRes.ok) {
-        const groqData = (await groqRes.json()) as {
-          choices?: Array<{ message?: { content?: string } }>;
-        };
-        const content = groqData.choices?.[0]?.message?.content;
-        const parsed = content ? parsePersonalityAiReport(content) : null;
+        const { content, truncated } = readGroqReply(
+          await groqRes.json(),
+          "personality"
+        );
+        // Cut-off JSON can't be parsed; keep the rule-based report instead.
+        const parsed =
+          content && !truncated ? parsePersonalityAiReport(content) : null;
 
         if (parsed) {
           report = {
