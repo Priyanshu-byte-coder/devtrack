@@ -106,8 +106,11 @@ export default function RepoActivityDrawer({
 
     let active = true;
     setLoading(true);
+    setData(null);
 
-    const accountParam = selectedAccount ? `?accountId=${selectedAccount}` : "";
+    const accountParam = selectedAccount
+      ? `?accountId=${encodeURIComponent(selectedAccount)}`
+      : "";
 
     fetch(`/api/metrics/repos/${repoName}/commits${accountParam}`)
       .then((r) => {
@@ -126,7 +129,10 @@ export default function RepoActivityDrawer({
         setLoading(false);
       })
       .catch(() => {
-        if (active) setLoading(false);
+        if (active) {
+          setData(null);
+          setLoading(false);
+        }
       });
 
     return () => {

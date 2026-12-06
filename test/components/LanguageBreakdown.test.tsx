@@ -1,8 +1,16 @@
 import React from "react";
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import LanguageBreakdown from "@/components/LanguageBreakdown";
+import en from "../../messages/en.json";
 import { AccountContext } from "@/components/AccountContext";
 import {
   DashboardWidgetA11yProvider,
@@ -32,14 +40,16 @@ function A11yObserver() {
 
 function renderWidget(selectedAccount: string | null = null) {
   return render(
-    <AccountContext.Provider
-      value={{ selectedAccount, setSelectedAccount: vi.fn() }}
-    >
-      <DashboardWidgetA11yProvider>
-        <LanguageBreakdown />
-        <A11yObserver />
-      </DashboardWidgetA11yProvider>
-    </AccountContext.Provider>
+    <NextIntlClientProvider locale="en" messages={en}>
+      <AccountContext.Provider
+        value={{ selectedAccount, setSelectedAccount: vi.fn() }}
+      >
+        <DashboardWidgetA11yProvider>
+          <LanguageBreakdown />
+          <A11yObserver />
+        </DashboardWidgetA11yProvider>
+      </AccountContext.Provider>
+    </NextIntlClientProvider>
   );
 }
 
@@ -212,6 +222,47 @@ describe("LanguageBreakdown", () => {
     expect(screen.getByTitle("Others 5%")).toBeInTheDocument();
     expect(screen.queryByText("HTML")).not.toBeInTheDocument();
     expect(screen.queryByText("Shell")).not.toBeInTheDocument();
+  });
+  it("explains how the shares are counted behind an (i)", async () => {
+    fetchMock.mockImplementation(() =>
+      reply(200, {
+        languages: [
+          { name: "Python", bytes: 22840, percentage: 98 },
+          { name: "TypeScript", bytes: 4705089, percentage: 1.8 },
+        ],
+      })
+    );
+    renderWidget();
+
+    const info = await screen.findByRole("button", {
+      name: "How languages are counted",
+    });
+    expect(info).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.click(info);
+    expect(info).toHaveAttribute("aria-expanded", "true");
+    expect(
+      screen.getByText(/split across its languages by size/)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Repos you committed to in the last 90 days.")
+    ).toBeInTheDocument();
+    // The heading keeps its own name.
+    expect(
+      screen.getByRole("heading", { name: "Language Breakdown" })
+    ).toBeInTheDocument();
+  });
+
+  it("leaves the (i) out while loading and when there is nothing to explain", async () => {
+    renderWidget();
+
+    expect(
+      screen.queryByRole("button", { name: "How languages are counted" })
+    ).not.toBeInTheDocument();
+    await screen.findByText("No language data available");
+    expect(
+      screen.queryByRole("button", { name: "How languages are counted" })
+    ).not.toBeInTheDocument();
   });
 
   it("renders organization and combined language data selected via AccountToggle", async () => {

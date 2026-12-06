@@ -11,6 +11,7 @@
  * @module cv-classifier
  */
 
+import { escapeRegExp } from "@/lib/escape-regexp";
 import type {
   GitHubContributionData,
   RepositoryData,
@@ -28,7 +29,7 @@ import type {
 /* ------------------------------------------------------------------ */
 
 /** Technologies mapped to each engineering domain. */
-const DOMAIN_TECH_MAP: Record<EngineeringDomain, string[]> = {
+export const DOMAIN_TECH_MAP: Record<EngineeringDomain, string[]> = {
   Frontend: [
     "React",
     "Vue",
@@ -113,6 +114,19 @@ const DOMAIN_TECH_MAP: Record<EngineeringDomain, string[]> = {
   Systems: ["C", "C++", "Rust", "Assembly", "LLVM"],
   FullStack: [], // Synthetic — derived from Frontend + Backend scores
 };
+
+const PREDEFINED_ROLE_DOMAINS: Record<string, EngineeringDomain[]> = {
+  "Machine Learning Engineer": ["AI_ML", "DataScience", "Backend"],
+  "Frontend Developer": ["Frontend"],
+  "Backend Developer": ["Backend"],
+  "Full Stack Developer": ["FullStack", "Frontend", "Backend"],
+  "DevOps Engineer": ["DevOps", "Backend"],
+  "Data Analyst": ["DataScience"],
+  "Mobile Developer": ["Mobile"],
+  "Security Engineer": ["Security", "Backend"],
+};
+
+export const CV_PREDEFINED_ROLES = Object.keys(PREDEFINED_ROLE_DOMAINS);
 
 /** Keyword patterns that signal a domain when found in PR titles,
  *  commit messages, topics, or repo descriptions. */
@@ -281,7 +295,7 @@ function getKeywordRegex(keyword: string): RegExp {
   const key = keyword.toLowerCase();
   let cached = keywordRegexCache.get(key);
   if (!cached) {
-    const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const escaped = escapeRegExp(key);
     const boundaryChars = key.length === 1 ? "a-z0-9_+#-" : "a-z0-9_+#";
     cached = new RegExp(
       `(?<![${boundaryChars}])${escaped}(?![${boundaryChars}])`,
@@ -856,31 +870,8 @@ export function analyzeRepository(repo: RepositoryData): RepositoryAnalysis {
     .map((d) => d.domain);
 
   // Compute relevance for common roles
-  const roles = [
-    "Machine Learning Engineer",
-    "Frontend Developer",
-    "Backend Developer",
-    "Full Stack Developer",
-    "DevOps Engineer",
-    "Data Analyst",
-    "Mobile Developer",
-    "Security Engineer",
-  ];
-
-  const roleDomainMap: Record<string, EngineeringDomain[]> = {
-    "Machine Learning Engineer": ["AI_ML", "DataScience", "Backend"],
-    "Frontend Developer": ["Frontend"],
-    "Backend Developer": ["Backend"],
-    "Full Stack Developer": ["FullStack", "Frontend", "Backend"],
-    "DevOps Engineer": ["DevOps", "Backend"],
-    "Data Analyst": ["DataScience"],
-    "Mobile Developer": ["Mobile"],
-    "Security Engineer": ["Security", "Backend"],
-  };
-
   const relevanceByRole: Record<string, number> = {};
-  for (const role of roles) {
-    const targetDomains = roleDomainMap[role] ?? [];
+  for (const [role, targetDomains] of Object.entries(PREDEFINED_ROLE_DOMAINS)) {
     let relevance = 0;
     for (const ds of singleRepoDomains) {
       if (targetDomains.includes(ds.domain)) {
