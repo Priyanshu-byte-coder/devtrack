@@ -365,6 +365,10 @@
       "edit": "Edit",
       "done": "Done",
       "clearing": "Clearing…"
+    },
+    "throttleBanner": {
+      "message": "Some features are temporarily unavailable due to usage limits. Data may be stale or missing — it will recover automatically.",
+      "dismissAria": "Dismiss"
     }
   },
   "auth": {
@@ -437,13 +441,13 @@
       "reviewAndDownload": "Review and download"
     },
     "analysis": {
-      "fetchingRepos": "Fetching your repositories…",
+      "fetchingRepos": "Fetching your public repositories…",
       "readingPrs": "Reading merged pull requests…",
       "detectingTech": "Detecting languages and frameworks…",
       "scoringDomains": "Scoring engineering domains…",
       "durationHint": "Usually 20–60 seconds, depending on how many repositories you have.",
-      "promptTitle": "Scan your repositories and merged pull requests",
-      "promptDescription": "DevTrack reads up to 50 repositories to work out your languages, frameworks and impact. Nothing is posted to GitHub.",
+      "promptTitle": "Scan your public repositories and merged pull requests",
+      "promptDescription": "DevTrack reads up to 50 of your public repositories to work out your languages, frameworks and impact. Private repositories are left out, and nothing is posted to GitHub.",
       "analyzeButton": "Analyze GitHub activity"
     },
     "stats": {
@@ -880,6 +884,7 @@
     },
     "ready": {
       "regenerate": "Regenerate report",
+      "templateNotice": "This report was written from a template, not by AI.",
       "successToast": "Your code personality report is ready!"
     },
     "errors": {
@@ -1101,7 +1106,7 @@
       "rateLimitExceeded": "Rate limit exceeded. Try again later.",
       "repoUrlRequired": "repo URL required",
       "invalidGithubUrl": "Invalid GitHub URL",
-      "repoNotFound": "Repository not found or not public.",
+      "repoNotPublic": "The tutor works with public repositories only, and there isn't one your GitHub account can see at that address.",
       "somethingWentWrong": "Something went wrong"
     }
   },
@@ -1208,6 +1213,8 @@
       "commitsCount": "{count} commits"
     },
     "weeklySummary": {
+      "partialData": "Partial data: {reason}",
+      "partialDataDefaultReason": "Some activity could not be collected.",
       "title": "This Week",
       "summarise": "Summarise",
       "generateAria": "Generate AI summary",
@@ -1840,6 +1847,97 @@
       "successMessage": "Thanks. Your message has been received.",
       "errorFallback": "We could not submit your message right now.",
       "errorRetryFallback": "We could not submit your message right now. Please try again."
+    }
+  },
+  "claim": {
+    "pageTitle": "Claim your profile",
+    "eyebrow": "Claim your profile",
+    "headingWithLogin": "Publish @{login}",
+    "headingDefault": "Publish your profile",
+    "someoneElseNotice": "You're signed in as @{myLogin}, so you can't claim @{wanted}. You can publish your own profile instead.",
+    "explanation": "This makes your DevTrack profile public and puts you on the leaderboard, with your tier, XP and README badges. You can make it private again any time in Settings.",
+    "accountNotFound": "We couldn't find your account. Try signing in again.",
+    "notNow": "Not now",
+    "publishButton": "Publish and join the leaderboard",
+    "publishing": "Publishing…",
+    "publishSuccess": "Profile published. Welcome to the board!",
+    "publishError": "Couldn't publish your profile. Try again in a moment."
+  },
+  "milestonePlanner": {
+    "title": "Milestone Planner",
+    "add": "Add milestone",
+    "name": "Title",
+    "nameExample": "e.g. Reach 500 commits",
+    "category": "Category",
+    "targetDate": "Target date",
+    "targetValue": "Target value",
+    "currentValue": "Current value",
+    "cancel": "Cancel",
+    "saving": "Saving…",
+    "loading": "Loading milestones…",
+    "empty": "No milestones yet. Set a big target and track the climb.",
+    "createError": "Failed to create milestone.",
+    "networkError": "Network error. Please try again.",
+    "limitError": "You have reached the milestone limit.",
+    "invalidDate": "Invalid target date.",
+    "copyTitle": "{title} (Copy)",
+    "progress": "{current}/{target} {unit} · Due {date}",
+    "incrementLabel": "Add {count} to {title}",
+    "hideDetails": "Hide details for {title}",
+    "showDetails": "Show details for {title}",
+    "duplicateLabel": "Duplicate {title}",
+    "duplicate": "Duplicate milestone",
+    "deleteLabel": "Delete {title}",
+    "complete": "{percent} complete",
+    "forecast": "Forecast: {date}",
+    "created": "Created: {date}",
+    "achieved": "Milestone achieved",
+    "categories": {
+      "commits": "Commits",
+      "streak": "Streak Days",
+      "projects": "Projects",
+      "custom": "Custom"
+    },
+    "status": {
+      "completed": "Completed",
+      "on-track": "On track",
+      "at-risk": "At risk",
+      "behind": "Behind"
+    }
+  },
+  "aiMentorWidget": {
+    "title": "AI Mentor",
+    "loading": "Loading AI Mentor insights",
+    "unavailable": "AI insights are unavailable right now. Please try again later.",
+    "empty": "No metrics available yet.",
+    "trend": "Activity trend: <change></change> vs prior period",
+    "trendFromZero": "Activity trend: <change>new</change> (no commits in prior period)",
+    "expand": "Expand AI Mentor",
+    "collapse": "Collapse AI Mentor",
+    "weeklySummary": "Weekly summary · AI",
+    "noInsights": "Keep coding — insights appear once you have more activity data."
+  },
+  "achievementProgress": {
+    "title": "Achievement Progress",
+    "description": "Estimated progress for locked GitHub achievements",
+    "loading": "Loading achievement progress",
+    "loadError": "Achievement progress could not be loaded right now.",
+    "allUnlocked": "All tracked achievements have been unlocked!",
+    "unavailable": "Progress unavailable",
+    "tiers": {
+      "Bronze": "Bronze",
+      "Silver": "Silver",
+      "Gold": "Gold"
+    },
+    "metrics": {
+      "pullShark": {
+        "towardsTier": "{current} / {threshold} merged PRs",
+        "allTiers": "{current, number} merged PRs (all tiers reached)"
+      },
+      "galaxyBrain": {
+        "towardsTier": "{current} / {threshold} accepted answers",
+        "allTiers": "{current, number} accepted answers (all tiers reached)"
+      }
     }
   }
 }

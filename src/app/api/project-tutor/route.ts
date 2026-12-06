@@ -2,6 +2,7 @@ import { githubRateLimitResponse } from "@/lib/github-rate-limit";
 import { githubRequest } from "@/lib/github-request";
 import { NextRequest, NextResponse } from "next/server";
 import { groqChatCompletion } from "@/lib/groq";
+import { readGroqText } from "@/lib/groq-response";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import { checkAiQuota } from "@/lib/ai-quota";
@@ -27,15 +28,13 @@ const MAX_BODY_BYTES = 8 * 1024;
 const PROVIDER_TIMEOUT_MS = 25_000;
 
 const TUTOR_UNAVAILABLE = "The tutor is unavailable right now.";
-const REPO_NOT_FOUND = "Repository not found or not public.";
+const REPO_NOT_PUBLIC = "Repository not found or not public";
 
 // In-memory fallback used only when Upstash Redis is not configured.
 const memoryLimiter = createMemoryFixedWindowRateLimiter({
   windowMs: TUTOR_WINDOW_SECONDS * 1000,
   maxEntries: 10_000,
 });
-
-class RepoNotFoundError extends Error {}
 
 async function callGroq(
   messages: ChatMessage[],
@@ -46,39 +45,55 @@ async function callGroq(
     { signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS) }
   );
   if (!res.ok) throw new Error(`Groq API error ${res.status}`);
-  const data = (await res.json()) as {
-    choices?: Array<{ message?: { content?: string } }>;
-  };
-  const content = data.choices?.[0]?.message?.content?.trim();
-  return content || null;
+  // A reply cut off at max_tokens keeps only its complete sentences; a
+  // cut-off questions reply stays invalid JSON, so that action still falls
+  // back to its default questions.
+  return readGroqText(await res.json(), "project-tutor") || null;
 }
 
-async function fetchRepoData(owner: string, repo: string) {
-  const token = process.env.GITHUB_TOKEN;
+/** The caller's GitHub token no longer works: they need to sign in again. */
+class GitHubSessionExpiredError extends Error {}
+
+/**
+ * The repository's metadata, README excerpt and languages, or null unless it
+ * is public. Read with the caller's own GitHub token: the server's
+ * GITHUB_TOKEN can read repositories the caller can't, and anyone signed in
+ * could then ask the tutor to repeat a private README. Public only, even when
+ * the caller can read a private one: the README goes to a third-party model.
+ */
+async function fetchRepoData(owner: string, repo: string, token: string) {
   const headers: Record<string, string> = {
     Accept: "application/vnd.github.v3+json",
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    Authorization: `Bearer ${token}`,
   };
 
   const base = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
-  const [repoRes, readmeRes, languagesRes] = await Promise.all([
-    githubRequest(base, { headers }),
-    githubRequest(`${base}/readme`, { headers }),
-    githubRequest(`${base}/languages`, { headers }),
-  ]);
 
-  // Without the repository itself there is nothing real to analyse; letting
-  // the model continue would only produce an invented overview.
-  if (repoRes.status === 404) throw new RepoNotFoundError();
-  if (!repoRes.ok)
+  // Without the repository there is nothing to analyse, and asking the model
+  // anyway would pay for an invented overview.
+  const repoRes = await githubRequest(base, { headers });
+  if (repoRes.status === 401) throw new GitHubSessionExpiredError();
+  if (repoRes.status >= 500)
     throw new Error(`GitHub repository fetch failed: ${repoRes.status}`);
-
+  if (!repoRes.ok) return null;
   const repoData = (await repoRes.json()) as {
+    private?: unknown;
+    visibility?: unknown;
     name?: string;
     description?: string | null;
     topics?: unknown;
     stargazers_count?: number;
-  };
+  } | null;
+  // "internal" (enterprise) repositories report private: false, so
+  // visibility has to say public too.
+  if (repoData?.private !== false || repoData?.visibility !== "public")
+    return null;
+
+  const [readmeRes, languagesRes] = await Promise.all([
+    githubRequest(`${base}/readme`, { headers }),
+    githubRequest(`${base}/languages`, { headers }),
+  ]);
+
   const readmeData = readmeRes.ok
     ? ((await readmeRes.json()) as { content?: string })
     : {};
@@ -111,7 +126,7 @@ async function fetchRepoData(owner: string, repo: string) {
 
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
-  if (!session)
+  if (!session?.accessToken)
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   // Validate the request before spending any rate-limit or AI quota on it.
@@ -153,7 +168,8 @@ export async function POST(req: NextRequest) {
   if (!process.env.GROQ_API_KEY)
     return NextResponse.json({ error: TUTOR_UNAVAILABLE }, { status: 503 });
 
-  // Tutor-specific limit, kept as before.
+  // Most calls are a paid model request (a missing repository still costs
+  // GitHub requests): cap them per player.
   const who = `project-tutor:${session.githubLogin ?? session.user?.email ?? "unknown"}`;
   const limited = getUpstashConfig()
     ? await upstashRateLimitFixedWindow({
@@ -176,7 +192,13 @@ export async function POST(req: NextRequest) {
     );
 
   try {
-    const repo = await fetchRepoData(target.owner, target.repo);
+    const repo = await fetchRepoData(
+      target.owner,
+      target.repo,
+      session.accessToken
+    );
+    if (!repo)
+      return NextResponse.json({ error: REPO_NOT_PUBLIC }, { status: 404 });
     const techStack = repo.languages.join(", ") || "Unknown";
     const context = buildRepoContext(repo);
 
@@ -217,9 +239,8 @@ export async function POST(req: NextRequest) {
     );
     return NextResponse.json({ answer: answer ?? "No response generated." });
   } catch (error) {
-    if (error instanceof RepoNotFoundError)
-      return NextResponse.json({ error: REPO_NOT_FOUND }, { status: 404 });
-
+    if (error instanceof GitHubSessionExpiredError)
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     const githubLimit = githubRateLimitResponse(error);
     if (githubLimit) return githubLimit;
 
