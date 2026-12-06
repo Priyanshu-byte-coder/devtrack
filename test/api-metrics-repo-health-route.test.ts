@@ -66,7 +66,7 @@ describe("GET /api/metrics/repo-health", () => {
     mocks.githubGraphQL.mockResolvedValue({
       repository: {
         issues: { totalCount: 0 },
-        recentPrs: { nodes: [{ createdAt: now, closedAt: now }] },
+        recentPrs: { nodes: [{ createdAt: now, closedAt: now, mergedAt: now }] },
         mergedPrs: { nodes: [{ mergedAt: now }] },
         defaultBranchRef: {
           target: {
