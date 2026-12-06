@@ -6,6 +6,7 @@ import {
   resumeToMarkdown,
   resumeToPdf,
 } from "@/lib/cv/cv-export";
+import { safeHttpUrl } from "@/lib/safe-url";
 import type { CVExportRequest } from "@/types/cv-types";
 
 export const dynamic = "force-dynamic";
@@ -53,18 +54,32 @@ export async function POST(request: Request) {
 
     // Resumes generated before contact headers existed fall back to the
     // signed-in account so the export is never anonymous.
+    const rawProfile = content.profile ?? {
+      name: session.user?.name ?? null,
+      login: session.githubLogin ?? "",
+      email: session.user?.email ?? null,
+      location: null,
+      website: null,
+    };
+
     const resume = {
       ...content,
       professionalSummary: content.professionalSummary ?? "",
       bulletPoints: content.bulletPoints ?? [],
-      projectDescriptions: content.projectDescriptions ?? [],
-      skills: content.skills ?? [],
-      profile: content.profile ?? {
-        name: session.user?.name ?? null,
-        login: session.githubLogin ?? "",
-        email: session.user?.email ?? null,
-        location: null,
-        website: null,
+      projectDescriptions: (content.projectDescriptions ?? []).map((p) => ({
+        ...p,
+        url: safeHttpUrl(p.url) ?? "",
+      })),
+      skills: (content.skills ?? [])
+        .map((cat) => ({
+          ...cat,
+          skills: (cat.skills ?? []).map((s) => s.trim()).filter(Boolean),
+        }))
+        .filter((cat) => cat.skills.length > 0),
+      profile: {
+        ...rawProfile,
+        website:
+          safeHttpUrl(rawProfile.website, { allowBareDomain: true }) ?? null,
       },
     };
     const slug = resumeFileSlug(resume);
