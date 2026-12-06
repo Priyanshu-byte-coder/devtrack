@@ -27,6 +27,9 @@ import {
 const MAX_TOKENS = 2000;
 const GROQ_TIMEOUT_MS = 15_000;
 
+/** Matches the "max 4" the project prompt asks for and the fallback's limit. */
+const MAX_PROJECT_DESCRIPTIONS = 4;
+
 /* ------------------------------------------------------------------ */
 /*  Groq API helper                                                    */
 /* ------------------------------------------------------------------ */
@@ -219,20 +222,22 @@ function validateBulletPoints(
 
 /**
  * Validates project descriptions against actual classification data.
- * Ensures repository names match real repos and technologies are genuine.
+ * Ensures repository names match real repos and technologies are genuine,
+ * lists each repository once and keeps at most MAX_PROJECT_DESCRIPTIONS.
  */
 function validateProjectDescriptions(
   projects: unknown[],
   classification: ContributionClassification
 ): ProjectDescription[] {
   const knownTech = buildKnownTechSet(classification);
+  const listedRepos = new Set<string>();
   const repoMap = new Map<string, RepositoryAnalysis>();
   for (const repo of classification.repositoryAnalyses) {
     repoMap.set(repo.name.toLowerCase(), repo);
     repoMap.set(repo.nameWithOwner.toLowerCase(), repo);
   }
 
-  return projects.flatMap((candidate) => {
+  const validated = projects.flatMap((candidate) => {
     if (!isRecord(candidate)) {
       return [];
     }
@@ -246,9 +251,11 @@ function validateProjectDescriptions(
       repoMap.get(name.toLowerCase()) ??
       repoMap.get(nameWithOwner.toLowerCase());
 
-    if (!match) {
+    // The model can describe one repo twice, e.g. by name and by owner/name.
+    if (!match || listedRepos.has(match.nameWithOwner)) {
       return [];
     }
+    listedRepos.add(match.nameWithOwner);
 
     const description =
       typeof candidate.description === "string"
@@ -270,6 +277,8 @@ function validateProjectDescriptions(
       },
     ];
   });
+
+  return validated.slice(0, MAX_PROJECT_DESCRIPTIONS);
 }
 
 /* ------------------------------------------------------------------ */
@@ -539,8 +548,9 @@ async function generateSkillSummary(
     return { data: fallbackSkillSummary(classification), usedFallback: true };
   }
 
-  // Filter each category's skills to only include known technologies
+  // Keep only known technologies, each listed once across all categories
   const knownTech = buildKnownTechSet(classification);
+  const listedSkills = new Set<string>();
   const validatedSkills: SkillCategory[] = parsed.skills.flatMap(
     (candidate) => {
       if (!isRecord(candidate) || typeof candidate.category !== "string") {
@@ -548,9 +558,12 @@ async function generateSkillSummary(
       }
 
       const category = candidate.category.trim();
-      const skills = stringArray(candidate.skills).filter((skill) =>
-        knownTech.has(skill.toLowerCase())
-      );
+      const skills = stringArray(candidate.skills).filter((skill) => {
+        const key = skill.toLowerCase();
+        if (!knownTech.has(key) || listedSkills.has(key)) return false;
+        listedSkills.add(key);
+        return true;
+      });
 
       return category && skills.length > 0 ? [{ category, skills }] : [];
     }

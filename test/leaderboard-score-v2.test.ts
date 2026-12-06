@@ -44,9 +44,21 @@ type Profile = {
   prs: number;
   reviews: number;
   repos: number;
+  /** Each PR's outcome in the period; null for one that isn't merged. */
+  outcomes?: Array<Outcome | null>;
 };
 
-function graphqlResponse(profile: Profile) {
+type Actor = { __typename: "User" | "Bot"; login: string };
+type Outcome = {
+  mergedBy: Actor | null;
+  approvedBy?: Actor[];
+  /** GitHub returned no reviews connection at all. */
+  noReviews?: boolean;
+};
+const user = (login: string): Actor => ({ __typename: "User", login });
+const bot = (login: string): Actor => ({ __typename: "Bot", login });
+
+function graphqlResponse(profile: Profile, prOutcomes = false) {
   return {
     ok: true,
     json: async () => ({
@@ -70,6 +82,43 @@ function graphqlResponse(profile: Profile) {
             totalPullRequestContributions: profile.prs,
             totalPullRequestReviewContributions: profile.reviews,
             totalRepositoriesWithContributedCommits: profile.repos,
+            ...(prOutcomes && profile.outcomes
+              ? {
+                  pullRequestContributions: {
+                    nodes: profile.outcomes.map((outcome) => ({
+                      pullRequest: {
+                        merged: outcome !== null,
+                        mergedBy: outcome?.mergedBy ?? null,
+                        reviews: outcome?.noReviews
+                          ? null
+                          : {
+                              nodes: (outcome?.approvedBy ?? []).map(
+                                (author) => ({ author })
+                              ),
+                            },
+                      },
+                    })),
+                  },
+                }
+              : {}),
+          },
+        },
+      },
+    }),
+  };
+}
+
+/** The all-time board's second query: per-year totals. */
+function allTimeResponse(profile: Profile) {
+  return {
+    ok: true,
+    json: async () => ({
+      data: {
+        user: {
+          y2026: {
+            totalCommitContributions: profile.commits,
+            totalPullRequestContributions: profile.prs,
+            totalPullRequestReviewContributions: profile.reviews,
           },
         },
       },
@@ -107,23 +156,9 @@ describe("buildLeaderboard with score v2", () => {
         const { query, variables } = JSON.parse(init.body);
         const profile = profiles[variables.login];
         // The all-time board asks for per-year totals in a second query.
-        if (query.includes("LeaderboardAllTime")) {
-          return {
-            ok: true,
-            json: async () => ({
-              data: {
-                user: {
-                  y2026: {
-                    totalCommitContributions: profile.commits,
-                    totalPullRequestContributions: profile.prs,
-                    totalPullRequestReviewContributions: profile.reviews,
-                  },
-                },
-              },
-            }),
-          };
-        }
-        return graphqlResponse(profile);
+        if (query.includes("LeaderboardAllTime"))
+          return allTimeResponse(profile);
+        return graphqlResponse(profile, variables.prOutcomes);
       }
     );
   });
@@ -211,5 +246,120 @@ describe("buildLeaderboard with score v2", () => {
     // LEADERBOARD_USER_CONCURRENCY defaults to 5.
     expect(peak).toBeLessThanOrEqual(5);
     expect(peak).toBeGreaterThan(1);
+  });
+});
+
+describe("score v2 impact from merged PRs", () => {
+  // Same activity except for what happened to their 8 PRs.
+  const base = {
+    days: Array.from({ length: 5 }, (_, i) => daysAgo(i)),
+    commits: 20,
+    prs: 8,
+    reviews: 0,
+    repos: 3,
+  };
+  const all = (outcome: Outcome | null) => Array(base.prs).fill(outcome);
+  const outcomes: Record<string, Profile> = {
+    // Merged by a maintainer of another project.
+    accepted: { ...base, outcomes: all({ mergedBy: user("maintainer") }) },
+    // Merged by a bot, but a reviewer approved it first.
+    approved: {
+      ...base,
+      outcomes: all({
+        mergedBy: bot("mergify"),
+        approvedBy: [user("reviewer")],
+      }),
+    },
+    // Merged by the player; login case differs from GitHub's.
+    selfmerged: { ...base, outcomes: all({ mergedBy: user("SelfMerged") }) },
+    // Merged by the player's own bot, approved by an Actions workflow.
+    botmerged: {
+      ...base,
+      outcomes: all({
+        mergedBy: bot("mergify"),
+        approvedBy: [bot("github-actions")],
+      }),
+    },
+    // Opened and left open.
+    unmerged: { ...base, outcomes: all(null) },
+    // Bot-merged, and GitHub sent no reviews: reduced credit, refresh kept.
+    noreviews: {
+      ...base,
+      outcomes: all({ mergedBy: bot("mergify"), noReviews: true }),
+    },
+  };
+  // Only joins the all-time test, to show opened PRs still count there.
+  const noPrs: Profile = { ...base, prs: 0 };
+  const calls: Array<{ query: string; prOutcomes: unknown }> = [];
+
+  beforeEach(() => {
+    vi.resetModules();
+    process.env.GITHUB_TOKEN = "test-token";
+    calls.length = 0;
+    mocks.users = Object.keys(outcomes).map((login) => ({
+      id: `u-${login}`,
+      github_login: login,
+      is_sponsor: false,
+    }));
+    mocks.githubRequest.mockImplementation(
+      async (_url: string, init: { body: string }) => {
+        const { query, variables } = JSON.parse(init.body);
+        const profile = outcomes[variables.login] ?? noPrs;
+        if (query.includes("LeaderboardAllTime"))
+          return allTimeResponse(profile);
+        calls.push({ query, prOutcomes: variables.prOutcomes });
+        return graphqlResponse(profile, variables.prOutcomes);
+      }
+    );
+  });
+
+  const scores = async (period: "week" | "month" | "all") => {
+    const { buildLeaderboard } = await import("@/lib/leaderboard");
+    const payload = await buildLeaderboard({ period });
+    return Object.fromEntries(
+      payload.leaders.prs.map((e) => [e.username, e.scoreV2!])
+    );
+  };
+
+  it("asks for each PR's merger and approvals on the week and month boards", async () => {
+    await scores("week");
+    await scores("month");
+    expect(calls).toHaveLength(2 * Object.keys(outcomes).length);
+    for (const call of calls) {
+      expect(call.prOutcomes).toBe(true);
+      expect(call.query).toContain("pullRequestContributions");
+      expect(call.query).toMatch(/mergedBy \{ __typename login \}/);
+      expect(call.query).toContain("reviews(states: APPROVED");
+    }
+  });
+
+  it("gives full credit only to PRs another person merged or approved", async () => {
+    const s = await scores("week");
+    expect(s.approved).toBe(s.accepted);
+    expect(s.botmerged).toBe(s.selfmerged);
+    expect(s.noreviews).toBe(s.selfmerged);
+    expect(s.accepted).toBeGreaterThan(s.selfmerged);
+    expect(s.selfmerged).toBeGreaterThan(s.unmerged);
+  });
+
+  it("keeps the PRs board on opened PRs", async () => {
+    const { buildLeaderboard } = await import("@/lib/leaderboard");
+    const payload = await buildLeaderboard({ period: "month" });
+    for (const entry of payload.leaders.prs) expect(entry.prs).toBe(base.prs);
+  });
+
+  it("leaves the all-time board on opened PRs without asking for outcomes", async () => {
+    mocks.users.push({
+      id: "u-noprs",
+      github_login: "noprs",
+      is_sponsor: false,
+    });
+    const { noprs, ...withPrs } = await scores("all");
+    expect(calls.map((call) => call.prOutcomes)).toEqual(
+      Array(mocks.users.length).fill(false)
+    );
+    // Outcomes are ignored: the same 8 opened PRs score the same, above none.
+    expect(new Set(Object.values(withPrs)).size).toBe(1);
+    expect(noprs).toBeLessThan(withPrs.accepted!);
   });
 });

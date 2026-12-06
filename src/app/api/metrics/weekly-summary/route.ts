@@ -3,6 +3,7 @@ import {
   collectAuthorCommits,
   collectGitHubSearch,
   requireUnthrottled,
+  scopeCommits,
 } from "@/lib/github-search";
 import { getServerSession } from "@/lib/server-session";
 import { NextRequest } from "next/server";
@@ -13,8 +14,12 @@ import {
   metricsCacheKey,
   withMetricsCache,
 } from "@/lib/metrics-cache";
+import {
+  invalidAccountParamResponse,
+  parseAccountParam,
+} from "@/lib/account-param";
 import { getAccountToken, getAllAccounts } from "@/lib/github-accounts";
-import { supabaseAdmin } from "@/lib/supabase";
+import { resolveGitHubAccountCredentials } from "@/lib/resolve-metrics-account";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { calculateStreak } from "@/lib/streak";
 import { toDateStr } from "@/lib/date-utils";
@@ -45,22 +50,24 @@ function calculateCurrentStreak(activeDates: Set<string>): number {
 async function fetchActiveDates(
   githubLogin: string,
   token: string,
-  bypass: boolean
+  bypass: boolean,
+  orgName?: string | null
 ): Promise<Set<string>> {
   const since = new Date();
   since.setDate(since.getDate() - 90);
   const { items } = requireUnthrottled(
-    await collectAuthorCommits(
-      githubLogin,
-      since.toISOString().slice(0, 10),
-      token,
-      {
-        fresh: bypass,
-      }
-    )
+    await collectAuthorCommits<{
+      commit: { author: { date: string } };
+      repository?: { full_name: string };
+    }>(githubLogin, since.toISOString().slice(0, 10), token, {
+      fresh: bypass,
+    })
   );
+  const scopedItems = orgName ? scopeCommits(items, { org: orgName }) : items;
   // Set deduplicates — multiple commits on the same day count as one active day.
-  return new Set(items.map((item) => item.commit.author.date.slice(0, 10)));
+  return new Set(
+    scopedItems.map((item) => item.commit.author.date.slice(0, 10))
+  );
 }
 
 interface WeeklySummaryData {
@@ -96,9 +103,14 @@ async function fetchWeeklySummaryForAccount(
   token: string,
   githubLogin: string,
   userId: string,
-  bypass: boolean
+  bypass: boolean,
+  orgName?: string | null
 ): Promise<WeeklySummaryData> {
-  const key = metricsCacheKey(userId, "weekly-summary" as any);
+  const key = metricsCacheKey(
+    userId,
+    "weekly-summary",
+    orgName ? { orgName } : {}
+  );
 
   return withMetricsCache({ bypass, key, ttlSeconds: 5 * 60 }, async () => {
     const currentWeekStart = getCurrentWeekStartUtc();
@@ -115,6 +127,9 @@ async function fetchWeeklySummaryForAccount(
         repository: { full_name: string };
       }>(githubLogin, fourteenDaysAgoStr, token, { fresh: bypass })
     );
+    const commitItems = orgName
+      ? scopeCommits(commitsData.items, { org: orgName })
+      : commitsData.items;
 
     let commitsThisWeek = 0;
     let commitsPrevWeek = 0;
@@ -129,7 +144,7 @@ async function fetchWeeklySummaryForAccount(
     sevenDaysAgo.setUTCHours(0, 0, 0, 0);
 
     // Partition commits into this week vs last week using UTC week boundaries.
-    for (const item of commitsData.items) {
+    for (const item of commitItems) {
       const commitDate = new Date(item.commit.author.date);
       const dateStr = item.commit.author.date.slice(0, 10);
 
@@ -159,6 +174,8 @@ async function fetchWeeklySummaryForAccount(
       }
     });
 
+    const orgQualifier = orgName ? ` org:${orgName}` : "";
+
     // Every page of PRs opened in the past 14 days.
     const prsData = requireUnthrottled(
       await collectGitHubSearch<{
@@ -167,7 +184,7 @@ async function fetchWeeklySummaryForAccount(
         pull_request?: { merged_at: string | null };
       }>(
         "issues",
-        `type:pr author:@me created:>=${fourteenDaysAgoStr}`,
+        `type:pr author:@me${orgQualifier} created:>=${fourteenDaysAgoStr}`,
         token,
         {
           fresh: bypass,
@@ -197,7 +214,12 @@ async function fetchWeeklySummaryForAccount(
       }
     }
 
-    const streakDates = await fetchActiveDates(githubLogin, token, bypass);
+    const streakDates = await fetchActiveDates(
+      githubLogin,
+      token,
+      bypass,
+      orgName
+    );
     const commitDelta = commitsThisWeek - commitsPrevWeek;
 
     // Every page of issues opened in the past 14 days.
@@ -208,7 +230,7 @@ async function fetchWeeklySummaryForAccount(
         state_reason?: string | null;
       }>(
         "issues",
-        `type:issue author:@me created:>=${fourteenDaysAgoStr}`,
+        `type:issue author:@me${orgQualifier} created:>=${fourteenDaysAgoStr}`,
         token,
         { fresh: bypass }
       )
@@ -224,7 +246,7 @@ async function fetchWeeklySummaryForAccount(
         state_reason?: string | null;
       }>(
         "issues",
-        `type:issue author:@me closed:>=${fourteenDaysAgoStr}`,
+        `type:issue author:@me${orgQualifier} closed:>=${fourteenDaysAgoStr}`,
         token,
         { fresh: bypass }
       )
@@ -305,11 +327,14 @@ export async function GET(req: NextRequest) {
     return githubAuthErrorResponse();
   }
 
-  const accountId = req.nextUrl.searchParams.get("accountId");
+  const parsed = parseAccountParam(req.nextUrl.searchParams.get("accountId"));
+  if (!parsed) {
+    return invalidAccountParamResponse();
+  }
   const bypass = isMetricsCacheBypassed(req);
 
   // If combined account view is requested
-  if (accountId === "combined") {
+  if (parsed.isCombined) {
     if (!session.githubId) {
       return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -527,7 +552,7 @@ export async function GET(req: NextRequest) {
   let githubLogin = session.githubLogin;
   let userId = session.githubId ?? session.githubLogin;
 
-  if (accountId && accountId !== session.githubId) {
+  if (parsed.accountId && parsed.accountId !== session.githubId) {
     if (!session.githubId) {
       return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -535,22 +560,23 @@ export async function GET(req: NextRequest) {
     if (!userRow) {
       return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
-    const accountToken = await getAccountToken(userRow.id, accountId);
-    if (!accountToken) {
+    const resolved = await resolveGitHubAccountCredentials(
+      userRow.id,
+      parsed.accountId,
+      {
+        token: session.accessToken,
+        githubLogin: session.githubLogin,
+        githubId: session.githubId,
+      }
+    );
+    if (!resolved) {
       return Response.json({ error: "Account not found" }, { status: 404 });
     }
-    const { data: accountRow } = await supabaseAdmin
-      .from("user_github_accounts")
-      .select("github_login")
-      .eq("user_id", userRow.id)
-      .eq("github_id", accountId)
-      .single();
-    if (!accountRow?.github_login) {
-      return Response.json({ error: "Account not found" }, { status: 404 });
-    }
-    token = accountToken;
-    githubLogin = accountRow.github_login;
-    userId = accountId;
+    token = resolved.token;
+    githubLogin = resolved.githubLogin;
+    userId = resolved.githubId;
+  } else if (parsed.accountId) {
+    userId = parsed.accountId;
   }
 
   try {
@@ -558,7 +584,8 @@ export async function GET(req: NextRequest) {
       token,
       githubLogin,
       userId,
-      bypass
+      bypass,
+      parsed.orgName
     );
     return Response.json(data);
   } catch (e) {
