@@ -54,7 +54,7 @@ export default function PinnedReposWidget({
           {[1, 2, 3].map((i) => (
             <div
               key={i}
-              className="flex flex-col gap-3 rounded-xl border border-[var(--border)] bg-[var(--card-muted)] p-5"
+              className="flex flex-col gap-3 border-2 border-[var(--border)] bg-[var(--card-muted)] p-5"
             >
               <div className="h-5 w-3/4 bg-[var(--border)] rounded animate-pulse" />
               <div className="h-3 w-1/2 bg-[var(--border)] rounded animate-pulse" />
@@ -76,7 +76,7 @@ export default function PinnedReposWidget({
         <h2 className="mb-4 font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
           {t("pinned.title")}
         </h2>
-        <div className="rounded-xl border border-[var(--destructive-muted-border)] bg-[var(--destructive-muted)] p-4 text-sm text-[var(--destructive)] flex items-center justify-between">
+        <div className="border-2 border-[var(--destructive-muted-border)] bg-[var(--destructive-muted)] p-4 text-sm text-[var(--destructive)] flex items-center justify-between">
           <p>{t("pinned.failedToLoad")}</p>
           {!isPublic && (
             <button
@@ -99,7 +99,7 @@ export default function PinnedReposWidget({
         <h2 className="mb-4 font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
           {t("pinned.title")}
         </h2>
-        <div className="rounded-xl border border-dashed border-[var(--border)] bg-card-muted/50 p-8 text-center">
+        <div className="border-2 border-dashed border-[var(--border)] bg-card-muted/50 p-8 text-center">
           <h3 className="text-sm font-semibold text-[var(--card-foreground)] mb-1">
             {t("pinned.emptyTitle")}
           </h3>
@@ -154,7 +154,7 @@ export default function PinnedReposWidget({
           return (
             <div
               key={repo.name}
-              className="flex flex-col gap-3 rounded-xl border border-[var(--border)] bg-[var(--card-muted)] p-5 transition-[box-shadow,border-color] duration-300 hover:shadow-[var(--shadow-soft)] hover:border-accent/50 group"
+              className="flex flex-col gap-3 border-2 border-[var(--border)] bg-[var(--card-muted)] p-5 transition-[border-color] duration-300 hover:border-accent/50 group"
             >
               <div className="flex items-start justify-between">
                 <div className="min-w-0 flex-1">
@@ -265,7 +265,7 @@ export default function PinnedReposWidget({
                   <span className="flex items-center gap-1">
                     <Star
                       size={12}
-                      className="text-yellow-400 fill-yellow-400"
+                      className="text-[var(--warning)] fill-[var(--warning)]"
                     />
                     {repo.stargazerCount}
                   </span>
