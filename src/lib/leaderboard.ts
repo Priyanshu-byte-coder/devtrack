@@ -2,6 +2,7 @@ import { githubRequest } from "@/lib/github-request";
 import { supabaseAdmin } from "@/lib/supabase";
 import { decryptToken } from "@/lib/crypto";
 import { dateDiffDays, toDateStr } from "@/lib/date-utils";
+import { legacyLeaderboardScore } from "@/lib/gamification/ranking";
 import {
   cacheGet,
   cacheGetMany,
@@ -837,7 +838,7 @@ export async function buildLeaderboard(
         savedStats.get(user.id)
       );
       const { streak, commits, prs, activeDays, reviews, repos } = stats;
-      const score = streak * 5 + commits + prs * 3;
+      const score = legacyLeaderboardScore(stats);
       mergedById.set(user.id, {
         mergedPrs: stats.mergedPrs,
         selfMergedPrs: stats.selfMergedPrs,
