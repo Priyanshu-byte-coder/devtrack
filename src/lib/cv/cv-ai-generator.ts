@@ -416,10 +416,23 @@ function fallbackProfessionalSummary(
 ): string {
   const { contributionScores, primaryDomain } = classification;
   const topLangs = contributionScores.topLanguages.slice(0, 3).join(", ");
+  const contributions = [
+    contributionScores.totalCommits > 0
+      ? count(contributionScores.totalCommits, "commit")
+      : null,
+    contributionScores.totalPRsMerged > 0
+      ? count(contributionScores.totalPRsMerged, "merged pull request")
+      : null,
+  ].filter((part): part is string => part !== null);
+  const activity =
+    contributions.length > 0 && contributionScores.totalReposContributed > 0
+      ? ` Contributed ${contributions.join(" and ")} across ${count(contributionScores.totalReposContributed, "repository", "repositories")}.`
+      : contributions.length > 0
+        ? ` Contributed ${contributions.join(" and ")}.`
+        : "";
   return (
-    `${role} with hands-on ${domainLabel(primaryDomain)} engineering experience. ` +
-    `Contributed ${count(contributionScores.totalCommits, "commit")} and ${count(contributionScores.totalPRsMerged, "merged pull request")} ` +
-    `across ${count(contributionScores.totalReposContributed, "repository", "repositories")}.` +
+    `${role} with hands-on ${domainLabel(primaryDomain)} engineering experience.` +
+    activity +
     (topLangs ? ` Proficient in ${topLangs}.` : "")
   );
 }
@@ -626,7 +639,12 @@ async function generateSkillSummary(
 
   const cleanedSummary = cleanPlainText(parsed.summary);
   const summary =
-    cleanedSummary.length > 0
+    cleanedSummary.length > 0 &&
+    isGrounded(
+      cleanedSummary,
+      buildGroundingFacts(classification),
+      "skill summary"
+    )
       ? cleanedSummary
       : fallbackSkillSummary(classification).summary;
 

@@ -112,6 +112,7 @@ export function buildGroundingFacts(
       scores.totalAdditions,
       scores.totalDeletions,
       scores.totalAdditions + scores.totalDeletions,
+      scores.avgPRSize,
     ],
     commits: [scores.totalCommits],
     reviews: [scores.totalReviews],

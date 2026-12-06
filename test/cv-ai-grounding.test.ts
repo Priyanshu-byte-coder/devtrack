@@ -238,4 +238,36 @@ describe("generateResumeContent: numbers must come from the user's data", () => 
       "230 commits and 15 merged pull requests"
     );
   });
+
+  it("falls back to the rule-based skill summary when it invents experience", async () => {
+    mocks.groqChatCompletion.mockImplementation(
+      async ({ messages }: { messages: Array<{ content: string }> }) => {
+        const prompt = messages[0].content;
+        if (prompt.includes("resume bullet points"))
+          return reply(JSON.stringify(BULLETS));
+        if (prompt.includes("project descriptions"))
+          return reply(JSON.stringify(PROJECTS));
+        if (prompt.includes("professional summary")) return reply(SUMMARY);
+        return reply(
+          JSON.stringify({
+            summary:
+              "5+ years of TypeScript and Python experience serving 10,000 users.",
+            skills: [{ category: "Languages", skills: ["TypeScript"] }],
+          })
+        );
+      }
+    );
+
+    const content = await generateResumeContent(
+      classification,
+      "Frontend Developer"
+    );
+
+    expect(content.skillSummary).not.toContain("5+ years");
+    expect(content.skillSummary).not.toContain("10,000");
+    expect(content.skillSummary).toContain("Technical skills spanning");
+    expect(content.skills).toEqual([
+      { category: "Languages", skills: ["TypeScript"] },
+    ]);
+  });
 });

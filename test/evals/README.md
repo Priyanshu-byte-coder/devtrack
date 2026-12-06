@@ -25,4 +25,9 @@ AI_EVAL_LIVE=1 ANTHROPIC_API_KEY=... GROQ_API_KEY=... pnpm eval:ai  # also grade
 - `cases.ts`, `checks.ts`, `checks.test.ts`, `pipeline.test.ts`: offline evals for the AI Mentor prompt, pattern analysis, and trend calculation.
 - `live.test.ts`: grades real Groq model output. Skipped unless `AI_EVAL_LIVE=1` and `GROQ_API_KEY` is set.
 
+`cv/`:
+
+- `cases.ts`, `checks.ts`, `checks.test.ts`, `pipeline.test.ts`: offline evals for the CV / Resume Generator prompts, numeric grounding checks, and rule-based fallbacks.
+- `live.test.ts`: grades real Groq `generateResumeContent` output. Skipped unless `AI_EVAL_LIVE=1` and `GROQ_API_KEY` is set.
+
 Limits: the grader cannot tell whether a supported number is attached to the right metric.

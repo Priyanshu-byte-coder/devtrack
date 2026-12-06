@@ -480,6 +480,29 @@ describe("generateResumeContent", () => {
     );
   });
 
+  it("omits zero commit or zero merged-PR clauses in fallback professionalSummary", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubEnv("GROQ_API_KEY", "");
+
+    const commitsOnly: ContributionClassification = {
+      ...classification,
+      contributionScores: {
+        ...classification.contributionScores,
+        totalPRsMerged: 0,
+        totalCommits: 12,
+        totalReposContributed: 1,
+        avgPRSize: 0,
+      },
+    };
+
+    const result = await generateResumeContent(commitsOnly, role);
+
+    expect(result.professionalSummary).not.toContain("0 merged pull request");
+    expect(result.professionalSummary).toContain(
+      "Contributed 12 commits across 1 repository."
+    );
+  });
+
   it("marks source='fallback' when one Groq call times out and the other three succeed", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.groqChatCompletion.mockImplementation(

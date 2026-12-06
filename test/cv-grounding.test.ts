@@ -86,6 +86,7 @@ describe("findUngroundedClaims", () => {
     "Built a one-click deploy flow, one of the first features.",
     "Selected as a GSSoC 2024 contributor.",
     "Merged 10+ pull requests, a lower bound of the real 12.",
+    "Merged 15 pull requests with an average size of 129 changed lines.",
   ])("accepts an honest line: %s", (text) => {
     expect(findUngroundedClaims(text, facts)).toEqual([]);
   });
