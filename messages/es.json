@@ -593,6 +593,85 @@
         "addCategory": "Añadir categoría de habilidades",
         "newCategoryTitle": "Nueva categoría"
       }
+    },
+    "jobMatch": {
+      "modeTabsAria": "Elige cómo adaptar tu currículum",
+      "modes": {
+        "pickRole": "Elegir un rol",
+        "matchPosting": "Comparar con una oferta"
+      },
+      "inputLabel": "Pega una descripción de puesto",
+      "loadSample": "Cargar oferta de ejemplo",
+      "inputPlaceholder": "Pega aquí la descripción del puesto, tecnologías y requisitos. DevTrack los comparará con tus repositorios y PR reales de GitHub.",
+      "minCharsHint": "Pega al menos {min} caracteres para analizar ({current}/{min}).",
+      "charCount": "{current} / {max} caracteres",
+      "analyzeButton": "Analizar afinidad",
+      "analyzing": "Comparando con tu GitHub…",
+      "analyzingAria": "Analizando la oferta frente a tu huella de GitHub",
+      "reanalyze": "Volver a analizar",
+      "errors": {
+        "matchFailed": "No se pudo analizar la afinidad con el puesto ahora mismo."
+      },
+      "fitBands": {
+        "strong": "Gran afinidad",
+        "promising": "Afinidad prometedora",
+        "stretch": "Reto alcanzable",
+        "early": "Inicio de ruta"
+      },
+      "priorities": {
+        "must": "Esencial",
+        "nice": "Opcional"
+      },
+      "statuses": {
+        "proven": "Probado",
+        "partial": "Parcial",
+        "gap": "Brecha"
+      },
+      "efforts": {
+        "quick-pr": "PR rápido",
+        "weekend-build": "Proyecto de fin de semana",
+        "multi-day": "Proyecto de varios días"
+      },
+      "hud": {
+        "detectedRole": "Rol objetivo",
+        "mustHaveCoverage": "{proven} de {total} requisitos esenciales probados en GitHub",
+        "scoreBarAria": "Puntuación de afinidad con el puesto",
+        "provenCount": "{count} probados",
+        "partialCount": "{count} parciales",
+        "gapCount": "{count, plural, one {# brecha} other {# brechas}}",
+        "verifiedAi": "Verificado · {kept} viñetas comprobadas en GitHub",
+        "verifiedDeterministic": "Modo plantilla determinista · basado en GitHub",
+        "blockedClaims": "{count} métrica(s) sin respaldo bloqueadas",
+        "cached": "En caché"
+      },
+      "matrix": {
+        "title": "Matriz de evidencia por requisito",
+        "filterAria": "Filtrar requisitos por estado de evidencia",
+        "filters": {
+          "all": "Todos ({count})",
+          "proven": "Probados ({count})",
+          "partial": "Parciales ({count})",
+          "gap": "Brechas ({count})"
+        },
+        "emptyFilter": "No hay requisitos en esta categoría."
+      },
+      "bullets": {
+        "title": "Viñetas verificadas para la oferta",
+        "insertIntoResume": "Insertar en el currículum",
+        "generateForRole": "Usar rol y generar currículum",
+        "proves": "Demuestra: {label}",
+        "copyAria": "Copiar viñeta",
+        "insertedToast": "Se añadieron {count} viñeta(s) verificadas a tu currículum."
+      },
+      "quests": {
+        "title": "Misiones para cerrar brechas",
+        "targetRepo": "Repo sugerido: {repo}"
+      },
+      "pitch": {
+        "title": "Presentación basada en evidencia",
+        "copyAria": "Copiar presentación",
+        "copyLabel": "Copiar"
+      }
     }
   },
   "repoComparison": {

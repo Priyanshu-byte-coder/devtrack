@@ -593,6 +593,85 @@
         "addCategory": "Adicionar categoria de habilidades",
         "newCategoryTitle": "Nova categoria"
       }
+    },
+    "jobMatch": {
+      "modeTabsAria": "Escolha como adaptar seu currículo",
+      "modes": {
+        "pickRole": "Escolher um cargo",
+        "matchPosting": "Comparar com uma vaga"
+      },
+      "inputLabel": "Cole a descrição da vaga",
+      "loadSample": "Carregar vaga de exemplo",
+      "inputPlaceholder": "Cole aqui a descrição do cargo, stack e requisitos. O DevTrack compara tudo com seus repositórios e PRs reais do GitHub.",
+      "minCharsHint": "Cole pelo menos {min} caracteres para analisar ({current}/{min}).",
+      "charCount": "{current} / {max} caracteres",
+      "analyzeButton": "Analisar aderência",
+      "analyzing": "Comparando com seu GitHub…",
+      "analyzingAria": "Analisando a vaga com base no seu histórico do GitHub",
+      "reanalyze": "Reanalisar",
+      "errors": {
+        "matchFailed": "Não foi possível analisar a aderência à vaga agora."
+      },
+      "fitBands": {
+        "strong": "Alta aderência",
+        "promising": "Boa aderência",
+        "stretch": "Desafio alcançável",
+        "early": "Início da trilha"
+      },
+      "priorities": {
+        "must": "Essencial",
+        "nice": "Diferencial"
+      },
+      "statuses": {
+        "proven": "Comprovado",
+        "partial": "Parcial",
+        "gap": "Lacuna"
+      },
+      "efforts": {
+        "quick-pr": "PR rápido",
+        "weekend-build": "Projeto de fim de semana",
+        "multi-day": "Projeto de vários dias"
+      },
+      "hud": {
+        "detectedRole": "Cargo-alvo",
+        "mustHaveCoverage": "{proven} de {total} requisitos essenciais comprovados no GitHub",
+        "scoreBarAria": "Pontuação de aderência à vaga",
+        "provenCount": "{count} comprovados",
+        "partialCount": "{count} parciais",
+        "gapCount": "{count, plural, one {# lacuna} other {# lacunas}}",
+        "verifiedAi": "Verificado · {kept} tópicos comprovados no GitHub",
+        "verifiedDeterministic": "Modo determinístico · baseado no GitHub",
+        "blockedClaims": "{count} métrica(s) sem base bloqueadas",
+        "cached": "Em cache"
+      },
+      "matrix": {
+        "title": "Matriz de evidências por requisito",
+        "filterAria": "Filtrar requisitos por status de evidência",
+        "filters": {
+          "all": "Todos ({count})",
+          "proven": "Comprovados ({count})",
+          "partial": "Parciais ({count})",
+          "gap": "Lacunas ({count})"
+        },
+        "emptyFilter": "Nenhum requisito nesta categoria."
+      },
+      "bullets": {
+        "title": "Tópicos verificados para a vaga",
+        "insertIntoResume": "Inserir no currículo",
+        "generateForRole": "Usar cargo e gerar currículo",
+        "proves": "Comprova: {label}",
+        "copyAria": "Copiar tópico",
+        "insertedToast": "{count} tópico(s) verificado(s) adicionado(s) ao rascunho do currículo."
+      },
+      "quests": {
+        "title": "Missões para fechar lacunas",
+        "targetRepo": "Repositório sugerido: {repo}"
+      },
+      "pitch": {
+        "title": "Apresentação baseada em evidências",
+        "copyAria": "Copiar apresentação",
+        "copyLabel": "Copiar"
+      }
     }
   },
   "repoComparison": {

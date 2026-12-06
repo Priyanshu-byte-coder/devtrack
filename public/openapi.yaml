@@ -441,6 +441,18 @@ paths:
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
       security:
         - cookieAuth: []
+  /api/cv/match-job:
+    post:
+      operationId: post_api_cv_match_job
+      summary: POST /api/cv/match-job
+      tags:
+        - cv
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security:
+        - cookieAuth: []
   /api/daily-focus:
     delete:
       operationId: delete_api_daily_focus

@@ -593,6 +593,85 @@
         "addCategory": "Add Skill Category",
         "newCategoryTitle": "New Category"
       }
+    },
+    "jobMatch": {
+      "modeTabsAria": "Choose how to tailor your resume",
+      "modes": {
+        "pickRole": "Pick a role",
+        "matchPosting": "Match a job posting"
+      },
+      "inputLabel": "Paste a job description",
+      "loadSample": "Load sample posting",
+      "inputPlaceholder": "Paste the role description, tech stack, and requirements here. DevTrack will match them against your real GitHub repos and PRs.",
+      "minCharsHint": "Paste at least {min} characters to analyze ({current}/{min}).",
+      "charCount": "{current} / {max} characters",
+      "analyzeButton": "Analyze job fit",
+      "analyzing": "Matching your GitHub…",
+      "analyzingAria": "Analyzing job description against your GitHub footprint",
+      "reanalyze": "Re-run match",
+      "errors": {
+        "matchFailed": "Could not analyze job fit right now."
+      },
+      "fitBands": {
+        "strong": "Strong fit",
+        "promising": "Promising fit",
+        "stretch": "Stretch fit",
+        "early": "Early match"
+      },
+      "priorities": {
+        "must": "Must-have",
+        "nice": "Nice-to-have"
+      },
+      "statuses": {
+        "proven": "Proven",
+        "partial": "Partial",
+        "gap": "Gap"
+      },
+      "efforts": {
+        "quick-pr": "Quick PR",
+        "weekend-build": "Weekend build",
+        "multi-day": "Multi-day build"
+      },
+      "hud": {
+        "detectedRole": "Target role",
+        "mustHaveCoverage": "{proven} of {total} must-have requirements proven on GitHub",
+        "scoreBarAria": "Job fit score",
+        "provenCount": "{count} proven",
+        "partialCount": "{count} partial",
+        "gapCount": "{count, plural, one {# gap} other {# gaps}}",
+        "verifiedAi": "Grounded · {kept} bullets verified against GitHub",
+        "verifiedDeterministic": "Deterministic template mode · grounded in GitHub",
+        "blockedClaims": "{count} ungrounded metric(s) blocked",
+        "cached": "Cached"
+      },
+      "matrix": {
+        "title": "Requirement evidence matrix",
+        "filterAria": "Filter requirements by evidence status",
+        "filters": {
+          "all": "All ({count})",
+          "proven": "Proven ({count})",
+          "partial": "Partial ({count})",
+          "gap": "Gaps ({count})"
+        },
+        "emptyFilter": "No requirements in this category."
+      },
+      "bullets": {
+        "title": "Verified JD-tailored bullets",
+        "insertIntoResume": "Insert into resume",
+        "generateForRole": "Use role & generate resume",
+        "proves": "Proves: {label}",
+        "copyAria": "Copy tailored bullet",
+        "insertedToast": "Added {count} verified bullet(s) to your resume draft."
+      },
+      "quests": {
+        "title": "Close-the-gap quests",
+        "targetRepo": "Suggested repo: {repo}"
+      },
+      "pitch": {
+        "title": "Grounded application pitch",
+        "copyAria": "Copy application pitch",
+        "copyLabel": "Copy pitch"
+      }
     }
   },
   "repoComparison": {

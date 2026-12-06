@@ -9,6 +9,7 @@ import { Progress } from "@/components/ui/progress";
 import { useLocale, useTranslations } from "next-intl";
 
 import RoleSelector from "./RoleSelector";
+import JobFitPanel from "./JobFitPanel";
 import ContributionAnalysisPanel from "./ContributionAnalysisPanel";
 import ContributionStats from "./ContributionStats";
 import ResumePreview from "./ResumePreview";
@@ -19,6 +20,7 @@ import type {
   ContributionClassification,
   TargetRole,
   ResumeContent,
+  ResumeBulletPoint,
   ExportFormat,
 } from "@/types/cv-types";
 
@@ -101,6 +103,7 @@ export default function CareerIntelligence() {
     null
   );
   const [selectedRole, setSelectedRole] = useState<TargetRole | null>(null);
+  const [targetMode, setTargetMode] = useState<"role" | "job-match">("role");
   const [resumeContent, setResumeContent] = useState<ResumeContent | null>(
     null
   );
@@ -175,8 +178,28 @@ export default function CareerIntelligence() {
     }
   };
 
-  const handleGenerate = async (regenerate = false) => {
-    if (!selectedRole) {
+  const mergeBullets = (
+    incoming: ResumeBulletPoint[],
+    existing: ResumeBulletPoint[]
+  ): ResumeBulletPoint[] => {
+    const seen = new Set<string>();
+    const combined: ResumeBulletPoint[] = [];
+    for (const bullet of [...incoming, ...existing]) {
+      const key = bullet.text.trim().toLowerCase();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      combined.push(bullet);
+    }
+    return combined;
+  };
+
+  const handleGenerate = async (
+    regenerate = false,
+    roleOverride?: TargetRole,
+    verifiedBullets?: ResumeBulletPoint[]
+  ) => {
+    const roleToUse = roleOverride ?? selectedRole;
+    if (!roleToUse) {
       toast.error(t("errors.pickRoleFirst"));
       return;
     }
@@ -188,13 +211,23 @@ export default function CareerIntelligence() {
       const res = await fetch("/api/cv/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ role: selectedRole, regenerate, analysis }),
+        body: JSON.stringify({ role: roleToUse, regenerate, analysis }),
       });
       if (!res.ok) {
         throw new Error(await readError(res, t("errors.generateFailed"), t));
       }
       const data = (await res.json()) as { content: ResumeContent };
-      setResumeContent(data.content);
+      const mergedContent: ResumeContent =
+        verifiedBullets && verifiedBullets.length > 0
+          ? {
+              ...data.content,
+              bulletPoints: mergeBullets(
+                verifiedBullets,
+                data.content.bulletPoints
+              ),
+            }
+          : data.content;
+      setResumeContent(mergedContent);
       setStep("generated");
       requestAnimationFrame(() =>
         document
@@ -207,6 +240,33 @@ export default function CareerIntelligence() {
       setError(message);
       toast.error(message);
     }
+  };
+
+  const handleApplyJobMatch = (
+    role: TargetRole,
+    bullets: ResumeBulletPoint[],
+    shouldGenerate: boolean
+  ) => {
+    setSelectedRole(role);
+    if (shouldGenerate || !resumeContent) {
+      void handleGenerate(false, role, bullets);
+      return;
+    }
+    setResumeContent({
+      ...resumeContent,
+      role,
+      bulletPoints: mergeBullets(bullets, resumeContent.bulletPoints),
+    });
+    toast.success(
+      t("jobMatch.bullets.insertedToast", {
+        count: new Intl.NumberFormat(locale).format(bullets.length),
+      })
+    );
+    requestAnimationFrame(() =>
+      document
+        .getElementById("resume-preview")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" })
+    );
   };
 
   const handleExport = async (format: ExportFormat) => {
@@ -344,43 +404,87 @@ export default function CareerIntelligence() {
                 done={hasResume}
               />
             </div>
-            <div className="px-frame bg-[var(--card)] p-5">
-              <p className="mb-4 text-sm text-[var(--muted-foreground)]">
-                {t("roles.subtitle")}
-              </p>
-              <RoleSelector
-                selectedRole={selectedRole}
-                onRoleSelect={setSelectedRole}
-                disabled={step === "generating"}
-              />
-              <div className="mt-5 flex flex-wrap items-center gap-3">
-                <Button
-                  disabled={!selectedRole || step === "generating"}
-                  onClick={() => handleGenerate(false)}
+            <div className="px-frame bg-[var(--card)] p-5 space-y-5">
+              <div
+                role="tablist"
+                aria-label={t("jobMatch.modeTabsAria")}
+                className="inline-flex border border-[var(--border)] bg-[var(--background)] p-0.5 text-xs"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={targetMode === "role"}
+                  onClick={() => setTargetMode("role")}
+                  className={`px-3 py-1.5 font-medium transition-colors ${
+                    targetMode === "role"
+                      ? "bg-[var(--control)] text-[var(--foreground)]"
+                      : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                  }`}
                 >
-                  <Sparkles aria-hidden="true" />
-                  {step === "generating"
-                    ? t("roles.writingResume")
-                    : t("roles.generateResume")}
-                </Button>
-                {hasResume && resumeContent?.role === selectedRole && (
-                  <Button
-                    variant="outline"
-                    onClick={() => handleGenerate(true)}
-                  >
-                    <RefreshCw aria-hidden="true" />
-                    {t("roles.regenerate")}
-                  </Button>
-                )}
-                {step === "generating" && (
-                  <span
-                    className="text-xs text-[var(--muted-foreground)]"
-                    aria-live="polite"
-                  >
-                    {t("roles.generatingDraftHint")}
-                  </span>
-                )}
+                  {t("jobMatch.modes.pickRole")}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={targetMode === "job-match"}
+                  onClick={() => setTargetMode("job-match")}
+                  className={`px-3 py-1.5 font-medium transition-colors ${
+                    targetMode === "job-match"
+                      ? "bg-[var(--control)] text-[var(--foreground)]"
+                      : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                  }`}
+                >
+                  {t("jobMatch.modes.matchPosting")}
+                </button>
               </div>
+
+              {targetMode === "role" ? (
+                <div>
+                  <p className="mb-4 text-sm text-[var(--muted-foreground)]">
+                    {t("roles.subtitle")}
+                  </p>
+                  <RoleSelector
+                    selectedRole={selectedRole}
+                    onRoleSelect={setSelectedRole}
+                    disabled={step === "generating"}
+                  />
+                  <div className="mt-5 flex flex-wrap items-center gap-3">
+                    <Button
+                      disabled={!selectedRole || step === "generating"}
+                      onClick={() => handleGenerate(false)}
+                    >
+                      <Sparkles aria-hidden="true" />
+                      {step === "generating"
+                        ? t("roles.writingResume")
+                        : t("roles.generateResume")}
+                    </Button>
+                    {hasResume && resumeContent?.role === selectedRole && (
+                      <Button
+                        variant="outline"
+                        onClick={() => handleGenerate(true)}
+                      >
+                        <RefreshCw aria-hidden="true" />
+                        {t("roles.regenerate")}
+                      </Button>
+                    )}
+                    {step === "generating" && (
+                      <span
+                        className="text-xs text-[var(--muted-foreground)]"
+                        aria-live="polite"
+                      >
+                        {t("roles.generatingDraftHint")}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <JobFitPanel
+                  analysis={analysis}
+                  hasResume={hasResume}
+                  disabled={step === "generating"}
+                  onApplyToResume={handleApplyJobMatch}
+                />
+              )}
             </div>
           </section>
         )}
