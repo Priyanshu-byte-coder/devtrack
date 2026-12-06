@@ -1,11 +1,23 @@
 import React from "react";
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CommitSearchPanel from "@/components/CommitSearchPanel";
+import { NextIntlClientProvider } from "next-intl";
+import en from "../../messages/en.json";
+import es from "../../messages/es.json";
 import type { CommitItem } from "@/lib/github";
 
-function makeCommit(index: number, overrides?: Partial<CommitItem>): CommitItem {
+function makeCommit(
+  index: number,
+  overrides?: Partial<CommitItem>
+): CommitItem {
   return {
     sha: `sha-${index}`,
     message: `feat: commit message ${index}`,
@@ -14,6 +26,36 @@ function makeCommit(index: number, overrides?: Partial<CommitItem>): CommitItem 
     url: `https://github.com/owner/repo-${index}/commit/sha-${index}`,
     ...overrides,
   };
+}
+
+function IntlWrapper({
+  children,
+  locale = "en",
+  messages = en,
+}: {
+  children: React.ReactNode;
+  locale?: string;
+  messages?: typeof en;
+}) {
+  return (
+    <NextIntlClientProvider locale={locale} messages={messages}>
+      {children}
+    </NextIntlClientProvider>
+  );
+}
+
+function renderWithIntl(ui: React.ReactElement) {
+  return render(ui, { wrapper: IntlWrapper });
+}
+
+function renderInSpanish(ui: React.ReactElement) {
+  return render(ui, {
+    wrapper: ({ children }) => (
+      <IntlWrapper locale="es" messages={es}>
+        {children}
+      </IntlWrapper>
+    ),
+  });
 }
 
 describe("CommitSearchPanel", () => {
@@ -27,19 +69,23 @@ describe("CommitSearchPanel", () => {
   });
 
   it("renders loading skeleton when loading is true", () => {
-    const { container } = render(<CommitSearchPanel commits={[]} loading={true} />);
+    const { container } = renderWithIntl(
+      <CommitSearchPanel commits={[]} loading={true} />
+    );
     expect(container.querySelector(".animate-pulse")).not.toBeNull();
     expect(screen.queryByRole("search")).toBeNull();
   });
 
   it("returns null when loading is false and commits are empty", () => {
-    const { container } = render(<CommitSearchPanel commits={[]} loading={false} />);
+    const { container } = renderWithIntl(
+      <CommitSearchPanel commits={[]} loading={false} />
+    );
     expect(container.firstChild).toBeNull();
   });
 
   it("renders collapsed by default and toggles commit list visibility", () => {
     const commits = [makeCommit(1)];
-    render(<CommitSearchPanel commits={commits} loading={false} />);
+    renderWithIntl(<CommitSearchPanel commits={commits} loading={false} />);
 
     const toggle = screen.getByRole("button", { name: "Expand commit list" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -48,7 +94,9 @@ describe("CommitSearchPanel", () => {
 
     fireEvent.click(toggle);
 
-    const collapseBtn = screen.getByRole("button", { name: "Collapse commit list" });
+    const collapseBtn = screen.getByRole("button", {
+      name: "Collapse commit list",
+    });
     expect(collapseBtn).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByText("Showing 1 of 1 commit")).toBeInTheDocument();
     const link = screen.getByRole("link", { name: /feat: commit message 1/i });
@@ -59,14 +107,19 @@ describe("CommitSearchPanel", () => {
 
   it("auto-expands on typing, debounces filtering by message or repo, and highlights matches", () => {
     const commits = [
-      makeCommit(1, { message: "fix(auth): handle [edge] case", repo: "acme/web" }),
+      makeCommit(1, {
+        message: "fix(auth): handle [edge] case",
+        repo: "acme/web",
+      }),
       makeCommit(2, { message: "chore: update deps", repo: "acme/api-core" }),
       makeCommit(3, { message: "docs: readme", repo: "other/docs" }),
     ];
 
-    render(<CommitSearchPanel commits={commits} loading={false} />);
+    renderWithIntl(<CommitSearchPanel commits={commits} loading={false} />);
 
-    const input = screen.getByLabelText("Search commits by message or repository");
+    const input = screen.getByLabelText(
+      "Search commits by message or repository"
+    );
     fireEvent.change(input, { target: { value: "[edge]" } });
 
     // Auto-expands immediately on typing
@@ -82,7 +135,7 @@ describe("CommitSearchPanel", () => {
     });
 
     expect(
-      screen.getByText('Showing 1 of 1 commit matching “[edge]”')
+      screen.getByText("Showing 1 of 1 commit matching “[edge]”")
     ).toBeInTheDocument();
     const mark = document.querySelector("mark");
     expect(mark).not.toBeNull();
@@ -99,14 +152,14 @@ describe("CommitSearchPanel", () => {
       vi.advanceTimersByTime(300);
     });
     expect(
-      screen.getByText('Showing 1 of 1 commit matching “API-CORE”')
+      screen.getByText("Showing 1 of 1 commit matching “API-CORE”")
     ).toBeInTheDocument();
     expect(screen.getByText("chore: update deps")).toBeInTheDocument();
   });
 
   it("shows empty search message when no commits match", () => {
     const commits = [makeCommit(1)];
-    render(<CommitSearchPanel commits={commits} loading={false} />);
+    renderWithIntl(<CommitSearchPanel commits={commits} loading={false} />);
 
     fireEvent.change(
       screen.getByLabelText("Search commits by message or repository"),
@@ -117,13 +170,13 @@ describe("CommitSearchPanel", () => {
     });
 
     expect(
-      screen.getByText('No commits matching “nonexistent-xyz”')
+      screen.getByText("No commits matching “nonexistent-xyz”")
     ).toBeInTheDocument();
   });
 
   it("paginates commits in batches of 50 and resets visibleCount on query change", () => {
     const commits = Array.from({ length: 65 }, (_, i) => makeCommit(i + 1));
-    render(<CommitSearchPanel commits={commits} loading={false} />);
+    renderWithIntl(<CommitSearchPanel commits={commits} loading={false} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Expand commit list" }));
     expect(screen.getByText("Showing 50 of 65 commits")).toBeInTheDocument();
@@ -146,10 +199,24 @@ describe("CommitSearchPanel", () => {
     });
 
     expect(
-      screen.getByText('Showing 50 of 65 commits matching “commit message”')
+      screen.getByText("Showing 50 of 65 commits matching “commit message”")
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Load more (15 remaining)" })
     ).toBeInTheDocument();
+  });
+
+  it("shows Spanish text when the locale is Spanish", () => {
+    const commits = [makeCommit(1)];
+    renderInSpanish(<CommitSearchPanel commits={commits} loading={false} />);
+
+    const toggle = screen.getByRole("button", {
+      name: "Expandir la lista de commits",
+    });
+    expect(toggle).toHaveTextContent("1 commit");
+    expect(screen.getByPlaceholderText("Buscar commits…")).toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(screen.getByText("Mostrando 1 de 1 commit")).toBeInTheDocument();
   });
 });
