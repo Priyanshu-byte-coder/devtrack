@@ -32,6 +32,8 @@ export const PERSONALITY_CASES: PersonalityEvalCase[] = [
       avgMergeTimeDays: 1.5,
       topRepoName: "devtrack",
       repoCount: 9,
+      prsReviewed: 12,
+      changesRequested: 4,
       commitsByDay: makeDays([0, 0, 18, 2, 0, 0, 25, 0, 35, 0]),
       windowDays: 90,
     },
