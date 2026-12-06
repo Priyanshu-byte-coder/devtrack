@@ -320,3 +320,128 @@ describe("generateResumeContent", () => {
     expect(result.skillSummary).toBe("Strong TypeScript skills.");
   });
 });
+
+describe("generateResumeContent with repeated model output", () => {
+  const repoNames = ["api", "web", "cli", "docs", "infra"];
+
+  const multiRepoClassification: ContributionClassification = {
+    ...classification,
+    techStack: {
+      languages: classification.techStack.languages,
+      frameworks: [
+        { name: "React", confidence: "high", source: "topic", occurrences: 4 },
+      ],
+      tools: [
+        {
+          name: "Docker",
+          confidence: "medium",
+          source: "file_path",
+          occurrences: 2,
+        },
+      ],
+    },
+    repositoryAnalyses: repoNames.map((name) => ({
+      ...classification.repositoryAnalyses[0],
+      name,
+      nameWithOwner: `owner/${name}`,
+      url: `https://github.com/owner/${name}`,
+    })),
+  };
+
+  function project(name: string, nameWithOwner = `owner/${name}`) {
+    return {
+      name,
+      nameWithOwner,
+      description: `Built ${name}.`,
+      highlights: ["Merged 3 pull requests"],
+      technologies: ["TypeScript"],
+    };
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubEnv("GROQ_API_KEY", "test-key");
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  // Replies are consumed in call order: bullets, projects, summary, skills.
+  // An empty reply sends that section to the rule-based fallback.
+
+  it("lists a repository once when the model describes it more than once", async () => {
+    queueModelReplies(
+      "",
+      JSON.stringify([
+        project("api"),
+        project("web"),
+        project("API"),
+        project("unknown-name", "owner/web"),
+      ]),
+      "",
+      ""
+    );
+
+    const { projectDescriptions } = await generateResumeContent(
+      multiRepoClassification,
+      role
+    );
+
+    expect(projectDescriptions.map((p) => p.nameWithOwner)).toEqual([
+      "owner/api",
+      "owner/web",
+    ]);
+  });
+
+  it("keeps at most four project descriptions", async () => {
+    queueModelReplies(
+      "",
+      JSON.stringify(repoNames.map((name) => project(name))),
+      "",
+      ""
+    );
+
+    const { projectDescriptions } = await generateResumeContent(
+      multiRepoClassification,
+      role
+    );
+
+    expect(projectDescriptions.map((p) => p.name)).toEqual([
+      "api",
+      "web",
+      "cli",
+      "docs",
+    ]);
+  });
+
+  it("lists each skill once across all categories", async () => {
+    queueModelReplies(
+      "",
+      "",
+      "",
+      JSON.stringify({
+        summary: "TypeScript and React across the stack.",
+        skills: [
+          { category: "Languages", skills: ["TypeScript", "typescript"] },
+          { category: "Frontend", skills: ["React", "TypeScript"] },
+          { category: "Tooling", skills: ["Docker", "REACT"] },
+          { category: "Repeats only", skills: ["Docker"] },
+        ],
+      })
+    );
+
+    const { skills } = await generateResumeContent(
+      multiRepoClassification,
+      role
+    );
+
+    expect(skills).toEqual([
+      { category: "Languages", skills: ["TypeScript"] },
+      { category: "Frontend", skills: ["React"] },
+      { category: "Tooling", skills: ["Docker"] },
+    ]);
+  });
+});
