@@ -311,14 +311,20 @@ export default function ContributionGraph() {
   }, []);
 
   useEffect(() => {
+    let active = true;
+
     if (!compareMode || !compareUser) {
       setFriendData([]);
       setCompareError(null);
-      return;
+      setCompareLoading(false);
+      return () => {
+        active = false;
+      };
     }
 
     setCompareLoading(true);
     setCompareError(null);
+    setFriendData([]);
 
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     fetch(
@@ -329,16 +335,22 @@ export default function ContributionGraph() {
         return r.json();
       })
       .then((res: { data: Record<string, number> }) => {
+        if (!active) return;
         const sorted = normalizeContributionData(res.data ?? {});
         setFriendData(sorted);
       })
       .catch(() => {
+        if (!active) return;
         setCompareError(t("commitsChart.friendLoadError"));
         setFriendData([]);
       })
       .finally(() => {
-        setCompareLoading(false);
+        if (active) setCompareLoading(false);
       });
+
+    return () => {
+      active = false;
+    };
   }, [compareMode, compareUser, days, compareRequestId, t]);
 
   useEffect(() => {

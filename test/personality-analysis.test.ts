@@ -42,6 +42,43 @@ function makeCommitsByDay(counts: number[]) {
 }
 
 describe("computePersonalityDimensions", () => {
+  // The prompt says "after 9pm" / "before 9am" (#4356); edgeHours measures exactly that.
+  it("does not label a 9am-noon developer Early Bird when edgeHours is present", () => {
+    // 30 commits at 9-11am land in the 6-12 morning block, but none are before 9am.
+    const dims = computePersonalityDimensions(
+      makeMetrics({
+        timeBlocks: { morning: 30, afternoon: 5, evening: 0, night: 0 },
+        edgeHours: { before9am: 0, after9pm: 0 },
+      })
+    );
+    expect(dims.workingStyle).toBe("9-to-5 Developer");
+    expect(dims.morningCommitPct).toBe(0);
+  });
+
+  it("labels a 9-10pm developer Night Owl when edgeHours is present", () => {
+    // 15 commits at 9pm fall in the 18-22 evening block, not night.
+    const dims = computePersonalityDimensions(
+      makeMetrics({
+        timeBlocks: { morning: 0, afternoon: 15, evening: 15, night: 0 },
+        edgeHours: { before9am: 0, after9pm: 15 },
+      })
+    );
+    expect(dims.workingStyle).toBe("Night Owl");
+    expect(dims.nightCommitPct).toBe(50);
+  });
+
+  it("counts 5am commits as before 9am, not night", () => {
+    const dims = computePersonalityDimensions(
+      makeMetrics({
+        timeBlocks: { morning: 20, afternoon: 5, evening: 0, night: 10 },
+        edgeHours: { before9am: 30, after9pm: 0 },
+      })
+    );
+    expect(dims.workingStyle).toBe("Early Bird");
+    expect(dims.nightCommitPct).toBe(0);
+    expect(dims.morningCommitPct).toBe(86);
+  });
+
   it("classifies as Night Owl when night commits >= 35%", () => {
     const metrics = makeMetrics({
       timeBlocks: { morning: 10, afternoon: 10, evening: 10, night: 50 },

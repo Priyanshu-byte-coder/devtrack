@@ -101,4 +101,29 @@ describe("keepCompleteSentences", () => {
   it("keeps text that already ends with a complete sentence", () => {
     expect(keepCompleteSentences("One. Two? Three!")).toBe("One. Two? Three!");
   });
+
+  it("recognizes Devanagari danda (। and ॥) as sentence boundaries", () => {
+    expect(keepCompleteSentences("आपकी स्ट्रीक 6 दिन की है। इस हफ्ते आपने कई")).toBe(
+      "आपकी स्ट्रीक 6 दिन की है।"
+    );
+
+    expect(keepCompleteSentences("पहला वाक्य। दूसरा वाक्य॥ अधूरा")).toBe(
+      "पहला वाक्य। दूसरा वाक्य॥"
+    );
+
+    expect(keepCompleteSentences("औसत मर्ज समय 1.6 दिन है। इस हफ्ते आपने कई")).toBe(
+      "औसत मर्ज समय 1.6 दिन है।"
+    );
+
+    expect(keepCompleteSentences('आपने कहा "कोड शिप करें।" फिर आपने')).toBe(
+      'आपने कहा "कोड शिप करें।"'
+    );
+
+    expect(
+      readGroqText(
+        completion("आपकी स्ट्रीक 6 दिन की है। इस हफ्ते आपने कई", "length"),
+        "mentor"
+      )
+    ).toBe("आपकी स्ट्रीक 6 दिन की है।");
+  });
 });
