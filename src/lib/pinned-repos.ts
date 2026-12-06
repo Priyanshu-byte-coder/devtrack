@@ -17,9 +17,16 @@ export async function fetchPinnedRepoDetails(
   token: string
 ): Promise<PinnedRepoDetails[]> {
   const GITHUB_API = "https://api.github.com";
-  const since = new Date();
-  since.setDate(since.getDate() - 30);
-  const sinceStr = since.toISOString();
+  // Use the same UTC calendar window for the query and the chart.
+  const firstDay = new Date();
+  firstDay.setUTCHours(0, 0, 0, 0);
+  firstDay.setUTCDate(firstDay.getUTCDate() - 29);
+  const sinceStr = firstDay.toISOString();
+  const dates = Array.from({ length: 30 }, (_, i) => {
+    const day = new Date(firstDay);
+    day.setUTCDate(day.getUTCDate() + i);
+    return day.toISOString().slice(0, 10);
+  });
 
   const results = await Promise.all(
     pinnedRepos.map(async (repoFullName) => {
@@ -58,7 +65,7 @@ export async function fetchPinnedRepoDetails(
         const commitsData = commitsRes.ok ? await commitsRes.json() : [];
         const commitsArray = Array.isArray(commitsData) ? commitsData : [];
 
-        // Count commits by day (local YYYY-MM-DD format)
+        // Count commits by UTC day (YYYY-MM-DD).
         const dailyCounts: Record<string, number> = {};
         for (const item of commitsArray) {
           if (item?.commit?.author?.date) {
@@ -67,14 +74,7 @@ export async function fetchPinnedRepoDetails(
           }
         }
 
-        // Fill in the 30-day sparkline array from 30 days ago to today
-        const sparkline: number[] = [];
-        for (let i = 29; i >= 0; i--) {
-          const d = new Date();
-          d.setDate(d.getDate() - i);
-          const dateStr = d.toISOString().slice(0, 10);
-          sparkline.push(dailyCounts[dateStr] ?? 0);
-        }
+        const sparkline = dates.map((day) => dailyCounts[day] ?? 0);
 
         return {
           name: repoFullName,

@@ -1,4 +1,5 @@
 import { fetchCommitStreakDates as fetchActiveDates } from "@/lib/streak-data";
+import { STREAK_LOOKBACK_DAYS } from "@/lib/streak-config";
 import { githubRateLimitResponse } from "@/lib/github-rate-limit";
 import { githubRequest } from "@/lib/github-request";
 import { getServerSession } from "@/lib/server-session";
@@ -15,32 +16,10 @@ import {
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { calculateStreakFromDates } from "@/lib/streak";
-import { dispatchToAllWebhooks } from "@/lib/webhooks";
+import { resolveStreakTimeZone } from "@/lib/streak-timezone";
+import { checkAndRecordMilestone } from "@/lib/streak-milestone";
 
 export const dynamic = "force-dynamic";
-
-const STREAK_LOOKBACK_DAYS = 365;
-
-async function checkAndRecordMilestone(
-  userId: string,
-  currentStreak: number
-): Promise<void> {
-  if (currentStreak < 7 || currentStreak % 7 !== 0) return;
-
-  const { error } = await supabaseAdmin
-    .from("streak_milestones")
-    .upsert(
-      { user_id: userId, streak_count: currentStreak },
-      { onConflict: "user_id,streak_count" }
-    );
-
-  if (!error) {
-    dispatchToAllWebhooks(userId, "streak.milestone", {
-      streakCount: currentStreak,
-      achievedAt: new Date().toISOString(),
-    }).catch(() => {});
-  }
-}
 
 export async function GET(req: NextRequest) {
   // Session contains the GitHub OAuth token issued at sign-in.
@@ -86,15 +65,25 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  // Resolve the user's timezone (stored on the Supabase users row). Default to UTC.
+  // Keep the saved account preference authoritative. The browser timezone is
+  // only a fallback for accounts that still have the default UTC preference.
+  const requestedTimeZone = req.nextUrl.searchParams.get("timezone");
+  const { data: timezoneRow } = appUserId
+    ? await supabaseAdmin
+        .from("users")
+        .select("timezone")
+        .eq("id", appUserId)
+        .single()
+    : { data: null };
+
   let timeZone = "UTC";
-  if (appUserId) {
-    const { data: userRow } = await supabaseAdmin
-      .from("users")
-      .select("timezone")
-      .eq("id", appUserId)
-      .single();
-    if (userRow?.timezone) timeZone = userRow.timezone;
+  try {
+    timeZone = resolveStreakTimeZone(
+      timezoneRow?.timezone ?? null,
+      requestedTimeZone
+    );
+  } catch {
+    return Response.json({ error: "Invalid timezone" }, { status: 400 });
   }
 
   // No accountId = use the primary signed-in GitHub account.

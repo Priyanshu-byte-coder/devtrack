@@ -18,6 +18,7 @@ import {
 import { getDuelFighter } from "@/lib/duel-data";
 import GitHubBusy from "@/components/GitHubBusy";
 import { isGitHubBusyError } from "@/lib/github-busy";
+import { pageOpenGraph } from "@/lib/seo/metadata";
 
 export const dynamic = "force-dynamic";
 
@@ -54,7 +55,11 @@ export async function generateMetadata({
     // near-duplicates. They exist to be shared, and still pass link equity.
     robots: { index: false, follow: true },
     alternates: { canonical: duelPath(left, right) },
-    openGraph: { title, description, url: duelPath(left, right) },
+    // The segment's opengraph-image draws the duel card.
+    openGraph: pageOpenGraph(
+      { title, description, url: duelPath(left, right) },
+      { image: false }
+    ),
     twitter: { card: "summary_large_image", title, description },
   };
 }

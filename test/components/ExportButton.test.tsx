@@ -8,7 +8,17 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextIntlClientProvider } from "next-intl";
+import messages from "../../messages/en.json";
 import ExportButton from "../../src/components/ExportButton";
+
+function renderWithIntl(ui: React.ReactElement) {
+  return render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      {ui}
+    </NextIntlClientProvider>
+  );
+}
 import { useSession } from "next-auth/react";
 import { toast } from "sonner";
 import jsPDF from "jspdf";
@@ -175,7 +185,7 @@ describe("ExportButton", () => {
 
   describe("Initial rendering and accessibility", () => {
     it("renders the export dropdown trigger in closed state", () => {
-      render(<ExportButton />);
+      renderWithIntl(<ExportButton />);
 
       const summary = screen.getByText("Export");
       expect(summary).toBeInTheDocument();
@@ -186,7 +196,7 @@ describe("ExportButton", () => {
     });
 
     it("displays accessible CSV, PDF, and JSON options when opened", () => {
-      render(<ExportButton />);
+      renderWithIntl(<ExportButton />);
 
       const csvButton = screen.getByRole("button", {
         name: "Export dashboard metrics as CSV",
@@ -209,7 +219,7 @@ describe("ExportButton", () => {
     });
 
     it("removes the open attribute on details when an export option is clicked", async () => {
-      render(<ExportButton />);
+      renderWithIntl(<ExportButton />);
 
       const summary = screen.getByText("Export");
       const details = summary.closest("details")!;
@@ -245,7 +255,7 @@ describe("ExportButton", () => {
         return mockJsonResponse(SAMPLE_DB_EXPORT_DATA);
       });
 
-      render(<ExportButton />);
+      renderWithIntl(<ExportButton />);
 
       const csvButton = screen.getByRole("button", {
         name: "Export dashboard metrics as CSV",
@@ -299,7 +309,7 @@ describe("ExportButton", () => {
         return mockJsonResponse(SAMPLE_DB_EXPORT_DATA);
       });
 
-      render(<ExportButton />);
+      renderWithIntl(<ExportButton />);
 
       const pdfButton = screen.getByRole("button", {
         name: "Export dashboard metrics as PDF",
@@ -343,7 +353,7 @@ describe("ExportButton", () => {
         return mockJsonResponse(SAMPLE_DB_EXPORT_DATA);
       });
 
-      render(<ExportButton />);
+      renderWithIntl(<ExportButton />);
 
       const jsonButton = screen.getByRole("button", {
         name: "Export dashboard metrics as JSON",
@@ -373,7 +383,7 @@ describe("ExportButton", () => {
     it("handles rejected network request during CSV export and displays error toast", async () => {
       fetchMock.mockRejectedValue(new Error("Network connection dropped"));
 
-      render(<ExportButton />);
+      renderWithIntl(<ExportButton />);
 
       const csvButton = screen.getByRole("button", {
         name: "Export dashboard metrics as CSV",
@@ -397,7 +407,7 @@ describe("ExportButton", () => {
         return mockJsonResponse({});
       });
 
-      render(<ExportButton />);
+      renderWithIntl(<ExportButton />);
 
       const pdfButton = screen.getByRole("button", {
         name: "Export dashboard metrics as PDF",
@@ -421,7 +431,7 @@ describe("ExportButton", () => {
         return mockJsonResponse({});
       });
 
-      render(<ExportButton />);
+      renderWithIntl(<ExportButton />);
 
       const jsonButton = screen.getByRole("button", {
         name: "Export dashboard metrics as JSON",
@@ -454,7 +464,7 @@ describe("ExportButton", () => {
         return mockJsonResponse({});
       });
 
-      render(<ExportButton />);
+      renderWithIntl(<ExportButton />);
 
       const csvButton = screen.getByRole("button", {
         name: "Export dashboard metrics as CSV",
@@ -492,7 +502,7 @@ describe("ExportButton", () => {
         return mockJsonResponse({ sections: {} });
       });
 
-      render(<ExportButton />);
+      renderWithIntl(<ExportButton />);
 
       const csvButton = screen.getByRole("button", {
         name: "Export dashboard metrics as CSV",
@@ -533,7 +543,7 @@ describe("ExportButton", () => {
         return mockJsonResponse({});
       });
 
-      render(<ExportButton />);
+      renderWithIntl(<ExportButton />);
 
       const jsonButton = screen.getByRole("button", {
         name: "Export dashboard metrics as JSON",
@@ -558,10 +568,73 @@ describe("ExportButton", () => {
       expect(parsed.databaseRecords).toBeNull();
     });
   });
+  describe("Database export API usage", () => {
+    it("does not call the database export API when exporting CSV", async () => {
+      renderWithIntl(<ExportButton />);
+
+      const csvButton = screen.getByRole("button", {
+        name: "Export dashboard metrics as CSV",
+      });
+
+      fireEvent.click(csvButton);
+
+      await waitFor(() => {
+        expect(toast.success).toHaveBeenCalledWith(
+          "CSV exported successfully."
+        );
+      });
+
+      expect(fetchMock).not.toHaveBeenCalledWith(
+        "/api/user/data-export",
+        expect.anything()
+      );
+    });
+
+    it("does not call the database export API when exporting PDF", async () => {
+      renderWithIntl(<ExportButton />);
+
+      const pdfButton = screen.getByRole("button", {
+        name: "Export dashboard metrics as PDF",
+      });
+
+      fireEvent.click(pdfButton);
+
+      await waitFor(() => {
+        expect(toast.success).toHaveBeenCalledWith(
+          "PDF exported successfully."
+        );
+      });
+
+      expect(fetchMock).not.toHaveBeenCalledWith(
+        "/api/user/data-export",
+        expect.anything()
+      );
+    });
+
+    it("calls the database export API when exporting JSON", async () => {
+      renderWithIntl(<ExportButton />);
+
+      const jsonButton = screen.getByRole("button", {
+        name: "Export dashboard metrics as JSON",
+      });
+
+      fireEvent.click(jsonButton);
+
+      await waitFor(() => {
+        expect(toast.success).toHaveBeenCalledWith(
+          "JSON exported successfully."
+        );
+      });
+
+      expect(fetchMock).toHaveBeenCalledWith("/api/user/data-export", {
+        cache: "no-store",
+      });
+    });
+  });
 
   describe("Successful CSV export", () => {
     it("generates correctly formatted CSV with escaped characters, triggers download and cleanup", async () => {
-      render(<ExportButton />);
+      renderWithIntl(<ExportButton />);
 
       const csvButton = screen.getByRole("button", {
         name: "Export dashboard metrics as CSV",
@@ -604,7 +677,7 @@ describe("ExportButton", () => {
 
   describe("Successful PDF export", () => {
     it("invokes jsPDF document operations, autoTable, and triggers file save", async () => {
-      render(<ExportButton />);
+      renderWithIntl(<ExportButton />);
 
       const pdfButton = screen.getByRole("button", {
         name: "Export dashboard metrics as PDF",
@@ -635,7 +708,7 @@ describe("ExportButton", () => {
 
   describe("Successful JSON export", () => {
     it("generates valid JSON with complete metrics, goals, and database records", async () => {
-      render(<ExportButton />);
+      renderWithIntl(<ExportButton />);
 
       const jsonButton = screen.getByRole("button", {
         name: "Export dashboard metrics as JSON",
@@ -683,7 +756,7 @@ describe("ExportButton", () => {
         status: "authenticated",
       } as any);
 
-      render(<ExportButton />);
+      renderWithIntl(<ExportButton />);
 
       const jsonButton = screen.getByRole("button", {
         name: "Export dashboard metrics as JSON",
@@ -705,7 +778,7 @@ describe("ExportButton", () => {
         status: "unauthenticated",
       } as any);
 
-      render(<ExportButton />);
+      renderWithIntl(<ExportButton />);
 
       const jsonButton = screen.getByRole("button", {
         name: "Export dashboard metrics as JSON",

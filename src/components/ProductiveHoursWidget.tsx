@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useHeatmapTheme } from "@/hooks/useHeatmapTheme";
+import { useMinutesAgo } from "@/hooks/useMinutesAgo";
 import { arcadeTabClass, arcadeTabGroupClass } from "@/components/ui/arcade";
 
 const DEFAULT_DAYS = 90;
@@ -100,7 +101,7 @@ export default function ProductiveHoursWidget() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
-  const [minutesAgo, setMinutesAgo] = useState(0);
+  const updatedLabel = useMinutesAgo(lastUpdated);
 
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const handleClearTooltip = useCallback(() => setTooltip(null), []);
@@ -244,7 +245,6 @@ export default function ProductiveHoursWidget() {
         setPeak(data.peak ?? null);
         setTotal(data.total ?? 0);
         setLastUpdated(new Date());
-        setMinutesAgo(0);
       })
       .catch(() => {
         if (!active) return;
@@ -259,14 +259,6 @@ export default function ProductiveHoursWidget() {
       active = false;
     };
   }, [currentFrom, currentTo, t]);
-
-  useEffect(() => {
-    if (!lastUpdated) return;
-    const id = setInterval(() => {
-      setMinutesAgo(Math.floor((Date.now() - lastUpdated.getTime()) / 60_000));
-    }, 60_000);
-    return () => clearInterval(id);
-  }, [lastUpdated]);
 
   const maxAvg = useMemo(() => Math.max(...grid.map((c) => c.avg), 1), [grid]);
 
@@ -329,8 +321,8 @@ export default function ProductiveHoursWidget() {
           </p>
         </div>
 
-        {/* Controls */}
-        <div className="flex flex-wrap items-center gap-2">
+        {/* On narrow screens the wrapped controls row anchors the popover. */}
+        <div className="relative flex w-full flex-wrap items-center gap-2 sm:w-auto">
           {/* Preset range pills */}
           <div
             className={arcadeTabGroupClass}
@@ -352,7 +344,7 @@ export default function ProductiveHoursWidget() {
             ))}
           </div>
 
-          <div className="relative" ref={popoverRef}>
+          <div className="sm:relative" ref={popoverRef}>
             <button
               onClick={() => setShowPopover((v) => !v)}
               className={arcadeTabClass(Boolean(customLabel))}
@@ -362,7 +354,7 @@ export default function ProductiveHoursWidget() {
             </button>
 
             {showPopover && (
-              <div className="absolute right-0 top-10 z-50 w-72 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg">
+              <div className="absolute left-0 top-full z-50 mt-2 w-72 max-w-full rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg sm:left-auto sm:right-0 sm:top-10 sm:mt-0 sm:max-w-none">
                 <p className="mb-3 text-sm font-medium text-[var(--foreground)]">
                   {t("customPopoverTitle")}
                 </p>
@@ -591,13 +583,7 @@ export default function ProductiveHoursWidget() {
                 </span>
               )}
             </p>
-            {lastUpdated && (
-              <p>
-                {minutesAgo === 0
-                  ? t("updatedJustNow")
-                  : t("updatedMinAgo", { minutes: minutesAgo })}
-              </p>
-            )}
+            {updatedLabel && <p>{updatedLabel}</p>}
           </div>
         </>
       )}

@@ -36,7 +36,7 @@ const RepoHealthRadar = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="h-[230px] w-full animate-pulse rounded-xl bg-[var(--card-muted)]" />
+      <div className="h-[230px] w-full animate-pulse bg-[var(--card-muted)]" />
     ),
   }
 );
@@ -95,7 +95,7 @@ const DetailPanel = memo(function DetailPanel({ health }: DetailPanelProps) {
           href={`https://github.com/${health.repo}`}
           target="_blank"
           rel="noopener noreferrer"
-          className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-xs text-[var(--muted-foreground)] transition hover:border-accent/50 hover:text-[var(--card-foreground)]"
+          className="shrink-0 inline-flex items-center gap-1 border-2 border-[var(--border)] px-2.5 py-1.5 text-xs text-[var(--muted-foreground)] transition hover:border-accent/50 hover:text-[var(--card-foreground)]"
           aria-label={t("detail.openOnGithub", { repo: health.repo })}
         >
           <ExternalLink size={12} aria-hidden="true" />
@@ -106,13 +106,13 @@ const DetailPanel = memo(function DetailPanel({ health }: DetailPanelProps) {
       {/* ── Gauge + Grade card ──────────────────────────────────────── */}
       <div className="grid grid-cols-2 gap-3">
         {/* Gauge */}
-        <div className="flex items-center justify-center px-frame bg-[var(--card)] p-4">
+        <div className="flex items-center justify-center border-2 border-[var(--border)] bg-[var(--card)] p-4">
           <RepoHealthGauge score={health.score} grade={health.grade} />
         </div>
 
         {/* Grade card */}
         <div
-          className={`flex flex-col items-center justify-center rounded-xl border p-4 ${bgClass}`}
+          className={`flex flex-col items-center justify-center border-2 p-4 ${bgClass}`}
           aria-label={t("detail.gradeAria", { letter, label })}
         >
           <span
@@ -133,7 +133,7 @@ const DetailPanel = memo(function DetailPanel({ health }: DetailPanelProps) {
             })}
           </span>
           <span
-            className={`mt-2 inline-block rounded-full px-2 py-0.5 text-[10px] font-medium capitalize ${colorClass} bg-current/10`}
+            className={`mt-2 inline-block border border-current px-2 py-0.5 text-[10px] font-medium capitalize ${colorClass}`}
           >
             {label}
           </span>
@@ -173,16 +173,16 @@ const DetailPanel = memo(function DetailPanel({ health }: DetailPanelProps) {
 
 function CardSkeleton() {
   return (
-    <div className="rounded-xl border border-[var(--border)] p-3 animate-pulse">
+    <div className="border-2 border-[var(--border)] p-3 animate-pulse">
       <div className="flex items-center justify-between gap-2">
-        <div className="h-4 w-32 rounded bg-[var(--card-muted)]" />
-        <div className="h-5 w-8 rounded-full bg-[var(--card-muted)]" />
+        <div className="h-4 w-32 bg-[var(--card-muted)]" />
+        <div className="h-5 w-8 border-2 border-[var(--border)] bg-[var(--card-muted)]" />
       </div>
       <div className="mt-1 flex justify-between">
-        <div className="h-3 w-20 rounded bg-[var(--card-muted)]" />
-        <div className="h-3 w-12 rounded bg-[var(--card-muted)]" />
+        <div className="h-3 w-20 bg-[var(--card-muted)]" />
+        <div className="h-3 w-12 bg-[var(--card-muted)]" />
       </div>
-      <div className="mt-2 h-1 rounded-full bg-[var(--card-muted)]" />
+      <div className="mt-2 h-1 bg-[var(--card-muted)]" />
     </div>
   );
 }
@@ -211,7 +211,10 @@ export default function RepoHealthExplorer() {
         : "";
 
     fetch(`/api/metrics/repo-health?days=${days}${accountParam}`)
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error("Failed to load repo health");
+        return r.json();
+      })
       .then((d: { repos?: RepoHealthScore[]; error?: string }) => {
         if (d.error) throw new Error(d.error);
         const repos = (d.repos ?? []).sort((a, b) => b.score - a.score);
@@ -254,13 +257,13 @@ export default function RepoHealthExplorer() {
   );
 
   return (
-    <div className="min-h-screen bg-[var(--background)] px-4 py-8 text-[var(--foreground)] sm:px-6 lg:px-8 max-w-[1400px] mx-auto">
+    <div className="mx-auto min-h-screen max-w-[1400px] bg-[var(--background)] px-4 py-8 text-[var(--foreground)] sm:px-6 lg:px-8">
       {/* ── Page header ─────────────────────────────────────────────── */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-8">
+      <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
           <Link
             href="/dashboard"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--muted-foreground)] transition hover:text-[var(--card-foreground)] hover:border-accent/40"
+            className="inline-flex items-center gap-1.5 border-2 border-[var(--border)] px-3 py-1.5 text-sm text-[var(--muted-foreground)] transition hover:text-[var(--card-foreground)] hover:border-accent/40"
             aria-label={t("explorer.backToDashboard")}
           >
             <ArrowLeft size={14} aria-hidden="true" />
@@ -287,7 +290,7 @@ export default function RepoHealthExplorer() {
               setDays(Number(e.target.value));
               setSelectedRepo(null);
             }}
-            className="rounded-lg border border-[var(--border)] bg-[var(--control)] px-3 py-1.5 text-sm text-[var(--card-foreground)]"
+            className="border-2 border-[var(--border)] bg-[var(--control)] px-3 py-1.5 text-sm text-[var(--card-foreground)]"
             aria-label={t("explorer.analysisWindow")}
           >
             <option value={7}>{t("explorer.windowOptions.7")}</option>
@@ -302,7 +305,7 @@ export default function RepoHealthExplorer() {
               fetchScores();
             }}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--muted-foreground)] transition hover:text-[var(--card-foreground)] disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 border-2 border-[var(--border)] px-3 py-1.5 text-sm text-[var(--muted-foreground)] transition hover:text-[var(--card-foreground)] disabled:opacity-50"
             aria-label={t("explorer.refreshAria")}
           >
             <RefreshCw
@@ -317,7 +320,7 @@ export default function RepoHealthExplorer() {
 
       {/* ── Error state ─────────────────────────────────────────────── */}
       {error && (
-        <div className="mb-6 rounded-xl border border-destructive/20 bg-destructive/10 p-4">
+        <div className="mb-6 border-2 border-destructive/20 bg-destructive/10 p-4">
           <p className="text-sm text-[var(--destructive)]">{error}</p>
           <button
             type="button"
@@ -333,7 +336,7 @@ export default function RepoHealthExplorer() {
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[280px_1fr]">
         {/* ── Left panel: repo list ──────────────────────────────────── */}
         <aside aria-label={t("explorer.repoListAria")} className="space-y-2">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)] mb-2">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
             {t("explorer.repositories")}
             {!loading && healthScores.length > 0 && (
               <span className="ml-1 text-[var(--card-foreground)]">
@@ -345,7 +348,7 @@ export default function RepoHealthExplorer() {
           {loading ? (
             Array.from({ length: 5 }, (_, i) => <CardSkeleton key={i} />)
           ) : healthScores.length === 0 && !error ? (
-            <div className="rounded-xl border border-[var(--border)] p-6 text-center">
+            <div className="border-2 border-[var(--border)] p-6 text-center">
               <p className="text-sm text-[var(--muted-foreground)]">
                 {t("explorer.noRepos")}
               </p>
@@ -366,19 +369,19 @@ export default function RepoHealthExplorer() {
         <main aria-label={t("explorer.detailAria")}>
           {loading ? (
             <div className="space-y-4">
-              <div className="h-8 w-48 animate-pulse rounded-lg bg-[var(--card-muted)]" />
+              <div className="h-8 w-48 animate-pulse bg-[var(--card-muted)]" />
               <div className="grid grid-cols-2 gap-3">
-                <div className="h-36 animate-pulse rounded-xl bg-[var(--card-muted)]" />
-                <div className="h-36 animate-pulse rounded-xl bg-[var(--card-muted)]" />
+                <div className="h-36 animate-pulse bg-[var(--card-muted)]" />
+                <div className="h-36 animate-pulse bg-[var(--card-muted)]" />
               </div>
-              <div className="h-[230px] animate-pulse rounded-xl bg-[var(--card-muted)]" />
-              <div className="h-48 animate-pulse rounded-xl bg-[var(--card-muted)]" />
-              <div className="h-40 animate-pulse rounded-xl bg-[var(--card-muted)]" />
+              <div className="h-[230px] animate-pulse bg-[var(--card-muted)]" />
+              <div className="h-48 animate-pulse bg-[var(--card-muted)]" />
+              <div className="h-40 animate-pulse bg-[var(--card-muted)]" />
             </div>
           ) : selectedHealth ? (
             <DetailPanel health={selectedHealth} />
           ) : (
-            <div className="flex h-64 flex-col items-center justify-center px-frame bg-[var(--card)] text-center p-8">
+            <div className="flex h-64 flex-col items-center justify-center border-2 border-[var(--border)] bg-[var(--card)] p-8 text-center">
               <div className="mb-3 text-3xl" aria-hidden="true">
                 📊
               </div>

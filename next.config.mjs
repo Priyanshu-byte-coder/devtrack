@@ -7,7 +7,10 @@ const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 const withPWA = withPWAInit({
   dest: "public",
   disable: process.env.NODE_ENV === "development",
-  register: true,
+  // OfflineBanner registers /sw.js itself (with error handling). The plugin's
+  // workbox-window auto-registration assumed register() always returns a
+  // registration and threw an unhandled TypeError when it did not.
+  register: false,
   reloadOnOnline: false,
   fallbacks: {
     document: "/offline.html",
@@ -63,6 +66,42 @@ const withPWA = withPWAInit({
   },
 });
 
+/** The one public host, e.g. devtrack.live. */
+const CANONICAL_HOST = (() => {
+  try {
+    return new URL(process.env.NEXT_PUBLIC_APP_URL ?? "https://devtrack.live")
+      .host;
+  } catch {
+    return "devtrack.live";
+  }
+})();
+
+/** Escapes every regex metacharacter, backslash included. */
+const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * www.devtrack.live answered 200 with a full copy of the site, so links and
+ * crawling were split across two hosts. It now reaches the apex in one 308
+ * hop, path and query kept. Runs before public files, so robots.txt and
+ * sitemap.xml redirect too. (The Vercel dashboard can do the same per
+ * domain; this keeps it true on any host.) The host `value` is a regex.
+ */
+const wwwRedirect = CANONICAL_HOST.startsWith("www.")
+  ? []
+  : [
+      {
+        source: "/:path*",
+        has: [
+          {
+            type: "host",
+            value: escapeRegExp(`www.${CANONICAL_HOST}`),
+          },
+        ],
+        destination: `https://${CANONICAL_HOST}/:path*`,
+        permanent: true,
+      },
+    ];
+
 /** @type {import("next").NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
@@ -92,6 +131,7 @@ const nextConfig = {
   // Query strings are carried over automatically.
   async redirects() {
     return [
+      ...wwwRedirect,
       {
         source: "/settings",
         destination: "/dashboard/settings",
