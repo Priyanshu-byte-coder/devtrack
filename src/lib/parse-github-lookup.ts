@@ -1,6 +1,6 @@
 import { normalizeGitHubUsername } from "./validate-github-username";
 
-/** Parse the friendly landing-page input without relaxing API validation. */
+/** Parse a GitHub username, @mention, or profile link from a form field. */
 export function parseGitHubLookup(value: string): string | null {
   const input = value.trim();
 

@@ -508,6 +508,16 @@ body {
   );
 }
 
+/* For a bright --stat-c, like a tier colour: on light themes the number takes
+   more of the text colour to stay above 4.5:1 on the tile. */
+html:not(.dark) .stat-value-bright {
+  color: color-mix(
+    in srgb,
+    var(--stat-c, var(--accent)) 45%,
+    var(--card-foreground)
+  );
+}
+
 @media (prefers-reduced-motion: reduce) {
   .stat-cell:hover {
     translate: none;

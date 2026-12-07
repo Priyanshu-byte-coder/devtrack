@@ -2,10 +2,10 @@
 
 import { useId, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { normalizeGitHubUsername } from "@/lib/validate-github-username";
 import { duelPath } from "@/lib/duel";
+import { parseGitHubLookup } from "@/lib/parse-github-lookup";
 
-/** Two usernames in, a duel out. */
+/** Start a duel from two GitHub usernames or profile links. */
 export default function RematchForm({
   defaultLeft = "",
   defaultRight = "",
@@ -23,10 +23,10 @@ export default function RematchForm({
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const a = normalizeGitHubUsername(left.replace(/^@/, ""));
-    const b = normalizeGitHubUsername(right.replace(/^@/, ""));
+    const a = parseGitHubLookup(left);
+    const b = parseGitHubLookup(right);
     if (!a || !b) {
-      setError("Enter two valid GitHub usernames.");
+      setError("Enter a GitHub username or profile link for each player.");
       return;
     }
     if (a.toLowerCase() === b.toLowerCase()) {
@@ -92,7 +92,7 @@ export default function RematchForm({
         role={error ? "alert" : undefined}
         className={`mt-2 text-xs ${error ? "text-[var(--destructive)]" : "text-[var(--muted-foreground)]"}`}
       >
-        {error ?? "Any two GitHub users. No sign-up needed."}
+        {error ?? "Enter GitHub usernames or profile links. No sign-up needed."}
       </p>
     </form>
   );
