@@ -4,8 +4,8 @@ export interface RepoHealthSignals {
   avgPrOpenTimeHours: number;
   openIssuesCount: number;
   daysSinceLastCommit: number;
-  contributorCount: number;
-  documentationScore: number; // 0-100
+  contributorCount: number | null;
+  documentationScore: number | null; // 0-100, or null when not measured
 }
 
 export interface RepoHealthScore {

@@ -1,4 +1,8 @@
-import type { DeveloperMetrics } from "../../../src/lib/ai-mentor";
+import {
+  computeTrends,
+  type DeveloperMetrics,
+} from "../../../src/lib/ai-mentor";
+import type { WeeklyProductivityPromptParams } from "../../../src/lib/ai-prompts";
 
 export interface MentorEvalCase {
   name: string;
@@ -10,6 +14,33 @@ function daysAgo(n: number, base = new Date("2026-12-06T00:00:00Z")): string {
 }
 
 export const MENTOR_NOW = new Date("2026-12-06T00:00:00Z");
+
+/** Maps developer metrics into the prompt params built by `/api/ai-insights`. */
+export function buildMentorPromptParams(
+  metrics: DeveloperMetrics,
+  now: Date = MENTOR_NOW
+): WeeklyProductivityPromptParams {
+  const trend = computeTrends(metrics, now);
+  const topRepoName = metrics.repos[0]?.name ?? "unknown";
+  const totalCommits = metrics.commits.reduce((s, d) => s + d.count, 0);
+  const trendLabel = trend.fromZero
+    ? "up from zero commits"
+    : trend.direction === "up"
+      ? `+${trend.percentage}%`
+      : `-${trend.percentage}%`;
+
+  return {
+    activeDays: metrics.streak.activeDays,
+    currentStreak: metrics.streak.current,
+    totalCommits,
+    prsMerged: metrics.prs.merged,
+    prsOpen: metrics.prs.open,
+    medianMergeTimeDays:
+      metrics.prs.merged > 0 ? metrics.prs.avgMergeTimeDays : null,
+    topRepoName,
+    trendLabel,
+  };
+}
 
 export const MENTOR_CASES: MentorEvalCase[] = [
   {

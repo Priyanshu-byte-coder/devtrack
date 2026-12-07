@@ -447,6 +447,52 @@ describe("ExportButton", () => {
       expect(jsonButton).not.toBeDisabled();
     });
 
+    it("shows the retry time and does not download JSON when the database export is rate limited", async () => {
+      vi.mocked(toast.success).mockClear();
+      vi.mocked(toast.error).mockClear();
+      fetchMock.mockImplementation(async (url: string) => {
+        if (url.includes("/api/metrics/prs")) {
+          return mockJsonResponse(SAMPLE_PR_DATA);
+        }
+        if (url.includes("/api/goals")) {
+          return mockJsonResponse(SAMPLE_GOALS_DATA);
+        }
+        if (url.includes("/api/metrics/contributions")) {
+          return mockJsonResponse(SAMPLE_CONTRIBUTIONS_DATA);
+        }
+        if (url.includes("/api/user/data-export")) {
+          return new Response(
+            JSON.stringify({
+              error: "Rate limit exceeded. You may export your data once per hour.",
+              retryAfterSeconds: 180,
+            }),
+            {
+              status: 429,
+              headers: { "Content-Type": "application/json", "Retry-After": "180" },
+            }
+          );
+        }
+        return mockJsonResponse({});
+      });
+
+      renderWithIntl(<ExportButton />);
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "Export dashboard metrics as JSON",
+        })
+      );
+
+      await waitFor(() => {
+        expect(toast.error).toHaveBeenCalledWith(
+          "The full JSON export is rate-limited. Try again in 180 seconds."
+        );
+      });
+
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(downloadedFiles).toHaveLength(0);
+      expect(createdBlobs).toHaveLength(0);
+    });
+
     it("handles non-OK HTTP responses with graceful partial-data fallbacks without throwing", async () => {
       fetchMock.mockImplementation(async (url: string) => {
         if (url.includes("/api/metrics/prs")) {

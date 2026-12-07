@@ -480,6 +480,41 @@ describe("generateResumeContent", () => {
     );
   });
 
+  it("writes fallback bullets and summary for a developer with no merged PRs", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubEnv("GROQ_API_KEY", "");
+
+    const commitOnly: ContributionClassification = {
+      ...classification,
+      repositoryAnalyses: [
+        {
+          ...classification.repositoryAnalyses[0],
+          prsMerged: 0,
+          totalAdditions: 0,
+          totalDeletions: 0,
+          contributionHighlights: ["Add offline sync for notes"],
+        },
+      ],
+      contributionScores: {
+        ...classification.contributionScores,
+        totalPRsMerged: 0,
+        totalAdditions: 0,
+        totalDeletions: 0,
+        avgPRSize: 0,
+      },
+    };
+
+    const result = await generateResumeContent(commitOnly, role);
+
+    expect(result.bulletPoints.map((b) => b.text)).toEqual([
+      "Developed features for demo using TypeScript.",
+    ]);
+    expect(result.professionalSummary).toContain(
+      "Contributed 12 commits across 1 repository."
+    );
+    expect(result.professionalSummary).not.toContain("0 merged");
+  });
+
   it("marks source='fallback' when one Groq call times out and the other three succeed", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.groqChatCompletion.mockImplementation(
@@ -846,5 +881,66 @@ describe("generateResumeContent truncation handling", () => {
     expect(result.source).toBe("fallback");
     expect(result.professionalSummary).toContain(role);
     expect(result.professionalSummary).not.toContain("cut off");
+  });
+});
+
+describe("extractJson and CV validation hardening", () => {
+  beforeEach(() => {
+    mocks.groqChatCompletion.mockReset();
+    vi.stubEnv("GROQ_API_KEY", "test-key");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    mocks.groqChatCompletion.mockReset();
+  });
+
+  it("extracts JSON even when surrounding prose includes brackets or braces", () => {
+    expect(
+      safeParseJSON<{ a: number }>(
+        'Here (note {1}) is the JSON: {"a": 1} followed by {extra}'
+      )
+    ).toEqual({ a: 1 });
+  });
+
+  it("preserves explicit zero confidence and trims/dedupes skills across categories", async () => {
+    queueModelReplies(
+      JSON.stringify([
+        {
+          text: "Built a typed API",
+          repository: "owner/demo",
+          confidence: 0,
+          technologies: ["TypeScript"],
+        },
+      ]),
+      JSON.stringify([
+        {
+          name: "demo",
+          description: "A role-relevant project",
+          highlights: ["Shipped API improvements"],
+          technologies: ["TypeScript"],
+        },
+      ]),
+      "A full-stack engineer with experience building reliable TypeScript applications.",
+      JSON.stringify({
+        summary: "Experienced with typed web application development.",
+        skills: [
+          {
+            category: "Languages",
+            skills: ["  TypeScript  ", "typescript", "Unknown"],
+          },
+          { category: "Primary", skills: ["TypeScript"] },
+        ],
+      })
+    );
+
+    const result = await generateResumeContent(classification, role);
+
+    expect(result.source).toBe("ai");
+    expect(result.bulletPoints[0]?.confidence).toBe(0);
+    expect(result.skills).toEqual([
+      { category: "Languages", skills: ["TypeScript"] },
+    ]);
   });
 });
