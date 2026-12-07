@@ -257,6 +257,30 @@ describe("syncGoalsForUser — src/lib/goals-sync.ts", () => {
       });
     }
 
+    it("syncs and canonicalizes a legacy case-variant activity-derived unit", async () => {
+      const goal: GoalRecord = {
+        id: "goal-case-variant",
+        unit: " Commits ",
+        repo: null,
+        period_start: "2026-05-18T00:00:00.000Z",
+        recurrence: "weekly",
+        created_at: "2026-05-01T00:00:00.000Z",
+      };
+      const { updatePayloads } = createMockSupabaseChain({ goals: [goal] });
+      mocks.githubRequest.mockResolvedValueOnce(mockGitHubSearchResponse(14));
+
+      const result = await syncGoalsForUser(userId, login, token);
+
+      expect(result).toEqual({ updated: 1 });
+      expect(mocks.githubRequest).toHaveBeenCalledTimes(1);
+      expect(mocks.githubRequest.mock.calls[0][0]).toContain("/search/commits?");
+      expect(updatePayloads[0].payload).toEqual({
+        current: 14,
+        last_synced_at: "2026-05-20T12:00:00.000Z",
+        unit: "commits",
+      });
+    });
+
     it("calculates reviews goal from GraphQL review contributions in the goal period", async () => {
       const goal: GoalRecord = {
         id: "goal-reviews-1",
