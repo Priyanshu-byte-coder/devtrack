@@ -90,9 +90,28 @@ interface ContributionData {
 interface FreezeData {
   hasFreeze: boolean;
   freezeDate?: string | null;
+  /** First day (YYYY-MM-DD) a new freeze may be created; null when allowed now. */
+  nextAvailable?: string | null;
 }
 
-export function useStreakTracker() {
+type Translate = (key: string, values?: Record<string, string>) => string;
+
+export interface UseStreakTrackerOptions {
+  /** `useTranslations("dashboard")` from the caller; English fallbacks are used without it. */
+  t?: Translate;
+  locale?: string;
+}
+
+/** Formats a "YYYY-MM-DD" calendar date without shifting it across timezones. */
+export function formatFreezeDate(day: string, locale?: string): string {
+  const [year, month, date] = day.split("-").map(Number);
+  return new Intl.DateTimeFormat(locale, {
+    dateStyle: "medium",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(year, month - 1, date)));
+}
+
+export function useStreakTracker({ t, locale }: UseStreakTrackerOptions = {}) {
   const { selectedAccount } = useAccount();
   const [data, setData] = useState<StreakData | null>(null);
   const [contributionData, setContributionData] =
@@ -249,7 +268,31 @@ export function useStreakTracker() {
     setFreezeLoading(true);
     try {
       const res = await fetch("/api/streak/freeze", { method: "POST" });
-      if (!res.ok) throw new Error("Failed to apply freeze");
+      if (!res.ok) {
+        // Cooldown rejection: show the reason instead of a generic failure.
+        if (res.status === 409) {
+          const body = (await res.json().catch(() => null)) as {
+            code?: string;
+            next_available?: string;
+          } | null;
+          if (body?.code === "freeze_cooldown" && body.next_available) {
+            const date = formatFreezeDate(body.next_available, locale);
+            toast.error(
+              t
+                ? t("streakTracker.freezeCooldownError", { date })
+                : `Streak freezes are limited to one every 7 days. Next one available on ${date}.`
+            );
+            // Use the server's answer directly rather than a cached re-fetch.
+            setFreeze({
+              hasFreeze: false,
+              freezeDate: null,
+              nextAvailable: body.next_available,
+            });
+            return;
+          }
+        }
+        throw new Error("Failed to apply freeze");
+      }
 
       const streakUrl = buildStreakUrl(selectedAccount);
       const [streakRes, freezeRes] = await Promise.all([
