@@ -70,7 +70,10 @@ function stubCronUsers(
   }>
 ) {
   mocks.supabaseFrom.mockReturnValue(
-    supabaseQueryStub({ data: users, error: null })
+    supabaseQueryStub({
+      data: users.map((user) => ({ id: user.github_login, ...user })),
+      error: null,
+    })
   );
 }
 

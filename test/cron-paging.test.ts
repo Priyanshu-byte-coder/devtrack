@@ -42,7 +42,10 @@ vi.mock("@/lib/leaderboard", () => ({
  * reverse id order, so a query that forgets `.order("id")` shows it. Filters
  * it can't read throw, so a route change can't silently slip past them.
  */
-function usersTable(rows: Row[]) {
+function usersTable(
+  rows: Row[],
+  rejectUpdate?: (patch: Record<string, unknown>) => boolean
+) {
   const heap = rows.map((r) => ({ ...r })).reverse();
 
   return () => {
@@ -51,16 +54,20 @@ function usersTable(rows: Row[]) {
     let offset = 0;
     let limit = Infinity;
     let patch: Record<string, unknown> | null = null;
+    let returnUpdated = false;
 
     const run = () => {
       const hits = heap.filter((r) => filters.every((f) => f(r)));
       if (patch) {
+        if (rejectUpdate?.(patch)) {
+          return { data: null, error: { message: "Database write failed" } };
+        }
         for (const r of hits) {
           Object.assign(r, patch);
           heap.splice(heap.indexOf(r), 1);
           heap.push(r);
         }
-        return { data: null, error: null };
+        return { data: returnUpdated ? hits : null, error: null };
       }
       if (byId) hits.sort((a, b) => a.id.localeCompare(b.id));
       return {
@@ -70,7 +77,10 @@ function usersTable(rows: Row[]) {
     };
 
     const q = {
-      select: () => q,
+      select: () => {
+        returnUpdated = patch !== null;
+        return q;
+      },
       update: (p: Record<string, unknown>) => {
         patch = p;
         return q;
@@ -90,10 +100,15 @@ function usersTable(rows: Row[]) {
         return q;
       },
       or: (expr: string) => {
-        const m = /^(\w+)\.is\.null,\1\.lt\.(.+)$/.exec(expr);
+        const m = /^(\w+)\.is\.null,\1\.(lt|lte)\.(.+)$/.exec(expr);
         if (!m) throw new Error(`fake can't read .or(${expr})`);
-        const [, col, cutoff] = m;
-        filters.push((r) => r[col] == null || String(r[col]) < cutoff);
+        const [, col, op, cutoff] = m;
+        filters.push(
+          (r) =>
+            r[col] == null ||
+            String(r[col]) < cutoff ||
+            (op === "lte" && String(r[col]) === cutoff)
+        );
         return q;
       },
       order: (col: string) => {
@@ -199,5 +214,112 @@ describe("GET /api/cron/weekly-digest paging", () => {
       ([, init]) => JSON.parse(init.body).to
     );
     expect(sentTo.sort()).toEqual(all.map((id) => `${id}@example.com`));
+  });
+});
+
+describe("GET /api/cron/weekly-digest delivery claims", () => {
+  const digestRequest = () => cronRequest("/api/cron/weekly-digest");
+  const subscriber = {
+    id: "user-001",
+    github_login: "alice",
+    email: "alice@example.com",
+    weekly_digest_opt_in: true,
+    last_digest_sent_at: null,
+    weekly_digest_claimed_at: null,
+  };
+
+  beforeEach(() => {
+    vi.stubEnv("DIGEST_UNSUBSCRIBE_SECRET", "test-unsubscribe-secret");
+    vi.stubEnv("RESEND_API_KEY", "test-resend-key");
+    vi.stubEnv("GITHUB_TOKEN", "");
+    mocks.from.mockImplementation(usersTable([subscriber]));
+  });
+
+  it("sends only once when two runs read the same eligible subscriber", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response());
+    vi.stubGlobal("fetch", fetchMock);
+    const { GET } = await import("@/app/api/cron/weekly-digest/route");
+
+    const responses = await Promise.all([
+      GET(digestRequest()),
+      GET(digestRequest()),
+    ]);
+    const results = await Promise.all(
+      responses.map((response) => response.json())
+    );
+
+    expect(results.map((result) => result.emailsSent).sort()).toEqual([0, 1]);
+    expect(results.map((result) => result.skippedCount).sort()).toEqual([0, 1]);
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("can retry on the next run after Resend rejects a delivery", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("Invalid recipient", { status: 422 }))
+      .mockResolvedValueOnce(new Response());
+    vi.stubGlobal("fetch", fetchMock);
+    const { GET } = await import("@/app/api/cron/weekly-digest/route");
+
+    const rejected = await GET(digestRequest());
+    expect(await rejected.json()).toMatchObject({
+      emailsFailed: 1,
+      emailsSent: 0,
+    });
+
+    const retried = await GET(digestRequest());
+    expect(await retried.json()).toMatchObject({
+      emailsFailed: 0,
+      emailsSent: 1,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the delivery claimed if the send succeeds but recording it fails", async () => {
+    mocks.from.mockImplementation(
+      usersTable([subscriber], (patch) => Boolean(patch.last_digest_sent_at))
+    );
+    const fetchMock = vi.fn().mockResolvedValue(new Response());
+    vi.stubGlobal("fetch", fetchMock);
+    const { GET } = await import("@/app/api/cron/weekly-digest/route");
+
+    const delivered = await GET(digestRequest());
+    expect(await delivered.json()).toMatchObject({ emailsSent: 1 });
+
+    const rerun = await GET(digestRequest());
+    expect(await rerun.json()).toMatchObject({
+      emailsSent: 0,
+      skippedCount: 1,
+    });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("does not resend while delivery is uncertain and resumes after the cooldown", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-07T09:00:00Z"));
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("Connection closed before response"))
+      .mockResolvedValueOnce(new Response());
+    vi.stubGlobal("fetch", fetchMock);
+    const { GET } = await import("@/app/api/cron/weekly-digest/route");
+
+    const uncertain = await GET(digestRequest());
+    expect(await uncertain.json()).toMatchObject({
+      emailsFailed: 1,
+      emailsSent: 0,
+    });
+
+    const rerun = await GET(digestRequest());
+    expect(await rerun.json()).toMatchObject({
+      emailsSent: 0,
+      skippedCount: 1,
+    });
+    expect(fetchMock).toHaveBeenCalledOnce();
+
+    vi.setSystemTime(new Date("2026-12-13T09:00:00Z"));
+    const nextDigest = await GET(digestRequest());
+    expect(await nextDigest.json()).toMatchObject({ emailsSent: 1 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

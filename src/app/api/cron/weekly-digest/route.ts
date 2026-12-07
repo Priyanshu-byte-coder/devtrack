@@ -13,12 +13,11 @@
  * 2. Fetch opted-in users in paginated batches of PAGE_SIZE (50) to avoid
  *    loading the entire user table into memory and hitting Vercel timeout
  *    limits on large deployments.
- * 3. Skip users whose last digest was sent within the past 6 days
- *    (idempotency guard prevents duplicate sends on re-runs).
+ * 3. Skip users with a recent send or unresolved claim.
  * 4. Fetch weekly metrics via GITHUB_TOKEN when configured; fall back
  *    to sending the email without metrics when the token is absent.
- * 5. Render HTML + plain-text email and POST to Resend.
- * 6. Record the send timestamp (best-effort; failure does not cancel batch).
+ * 5. Render the email and claim the delivery in the database before sending.
+ * 6. Record a successful send or release the claim after a definite rejection.
  * 7. Within each page, process users in bounded parallel sub-batches
  *    (BATCH_SIZE = 5) via Promise.allSettled so one failure never blocks
  *    the rest.
@@ -29,6 +28,7 @@
  *   • Auth errors return the same 401 / 500 shapes as before.
  */
 
+import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
 import {
@@ -44,8 +44,7 @@ import type { DigestMetrics } from "@/lib/weekly-digest";
 
 export const dynamic = "force-dynamic";
 
-// Users who received a digest within the past 6 days are skipped so a
-// duplicate cron trigger does not send two emails in the same week.
+// Recent sends and unresolved claims both count toward the six-day cooldown.
 const DIGEST_COOLDOWN_MS = 6 * 24 * 60 * 60 * 1000;
 
 // Rows fetched per Supabase query — keeps each DB round-trip bounded and
@@ -66,11 +65,12 @@ const RATE_LIMIT_RETRY_MS = 1100;
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 interface UserRow {
-  id?: string;
+  id: string;
   github_login: string;
   email: string;
   timezone?: string | null;
   last_digest_sent_at?: string | null;
+  weekly_digest_claimed_at?: string | null;
 }
 
 interface SendError {
@@ -78,11 +78,8 @@ interface SendError {
   error: string;
 }
 
-type SendResult = {
-  ok: boolean;
-  skipped?: boolean;
-  error?: string;
-};
+type SendResult =
+  { ok: true } | { ok: false; rejected: boolean; error: string };
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -101,25 +98,22 @@ function currentWeekLabel(): string {
 
 /**
  * Send one digest email via Resend.
- * Returns { ok: true } on success, { ok: false, error } on failure.
- * When RESEND_API_KEY is absent the call is skipped rather than failed, so a
- * self-hosted deployment using an external mailer is not reported as broken.
- * Those users are counted under skippedUnconfigured in the response.
+ * A definite rejection can be retried in the next run. A lost response or a
+ * server error leaves delivery uncertain and keeps the cooldown in effect.
  */
-async function sendEmail(params: {
-  to: string;
-  subject: string;
-  html: string;
-  text: string;
-  unsubscribeUrl?: string;
-}): Promise<SendResult> {
-  const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey) {
-    return { ok: true, skipped: true };
-  }
-
+async function sendEmail(
+  params: {
+    to: string;
+    subject: string;
+    html: string;
+    text: string;
+    unsubscribeUrl: string;
+  },
+  apiKey: string
+): Promise<SendResult> {
   const from =
     process.env.RESEND_FROM_EMAIL ?? "DevTrack <digest@devtrack.live>";
+  const idempotencyKey = `weekly-digest/${randomUUID()}`;
 
   try {
     const send = () =>
@@ -128,6 +122,7 @@ async function sendEmail(params: {
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${apiKey}`,
+          "Idempotency-Key": idempotencyKey,
         },
         body: JSON.stringify({
           from,
@@ -137,12 +132,10 @@ async function sendEmail(params: {
           text: params.text,
           // Gmail and Yahoo show their own "Unsubscribe" button for these and
           // treat mail without them as more likely spam.
-          ...(params.unsubscribeUrl && {
-            headers: {
-              "List-Unsubscribe": `<${params.unsubscribeUrl}>`,
-              "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-            },
-          }),
+          headers: {
+            "List-Unsubscribe": `<${params.unsubscribeUrl}>`,
+            "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+          },
         }),
       });
 
@@ -154,29 +147,65 @@ async function sendEmail(params: {
 
     if (!res.ok) {
       const body = await res.text().catch(() => "(no body)");
-      return { ok: false, error: `Resend HTTP ${res.status}: ${body}` };
+      return {
+        ok: false,
+        rejected:
+          res.status >= 400 &&
+          res.status < 500 &&
+          res.status !== 408 &&
+          res.status !== 409,
+        error: `Resend HTTP ${res.status}: ${body}`,
+      };
     }
     return { ok: true };
   } catch (err) {
     return {
       ok: false,
+      rejected: false,
       error: err instanceof Error ? err.message : String(err),
     };
   }
 }
 
-/**
- * Record the digest send timestamp for a user.
- * Best-effort — errors are logged but do not propagate to the caller.
- */
-async function recordDigestSent(userId: string): Promise<void> {
+async function claimDigest(user: UserRow): Promise<string | null> {
+  const now = Date.now();
+  const claimedAt = new Date(now).toISOString();
+  const cutoff = new Date(now - DIGEST_COOLDOWN_MS).toISOString();
+  const { data, error } = await supabaseAdmin
+    .from("users")
+    .update({ weekly_digest_claimed_at: claimedAt })
+    .eq("id", user.id)
+    .eq("weekly_digest_opt_in", true)
+    .eq("email", user.email)
+    .or(`last_digest_sent_at.is.null,last_digest_sent_at.lte.${cutoff}`)
+    .or(
+      `weekly_digest_claimed_at.is.null,weekly_digest_claimed_at.lte.${cutoff}`
+    )
+    .select("id");
+
+  if (error)
+    throw new Error("Failed to claim weekly digest delivery", { cause: error });
+  return data?.length ? claimedAt : null;
+}
+
+async function finishDigestClaim(
+  userId: string,
+  claimedAt: string,
+  sent: boolean
+): Promise<void> {
   try {
-    await supabaseAdmin
+    const { error } = await supabaseAdmin
       .from("users")
-      .update({ last_digest_sent_at: new Date().toISOString() })
-      .eq("id", userId);
+      .update({
+        weekly_digest_claimed_at: null,
+        ...(sent && { last_digest_sent_at: new Date().toISOString() }),
+      })
+      .eq("id", userId)
+      .eq("weekly_digest_claimed_at", claimedAt);
+    if (error) throw error;
   } catch (err) {
-    console.error(`[weekly-digest] Failed to record send for ${userId}:`, err);
+    // The unresolved claim still prevents a duplicate if Resend accepted it.
+    console.error(`[weekly-digest] Failed to finish claim for ${userId}:`, err);
   }
 }
 
@@ -195,11 +224,18 @@ async function processUser(
   error?: string;
 }> {
   // ── Cooldown guard ────────────────────────────────────────────────────────
-  if (user.last_digest_sent_at) {
-    const lastSent = new Date(user.last_digest_sent_at).getTime();
-    if (Date.now() - lastSent < DIGEST_COOLDOWN_MS) {
-      return { status: "skipped_cooldown" };
-    }
+  const cooldownCutoff = Date.now() - DIGEST_COOLDOWN_MS;
+  if (
+    [user.last_digest_sent_at, user.weekly_digest_claimed_at].some(
+      (timestamp) => timestamp && Date.parse(timestamp) > cooldownCutoff
+    )
+  ) {
+    return { status: "skipped_cooldown" };
+  }
+
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) {
+    return { status: "skipped_unconfigured" };
   }
 
   // ── Metric aggregation ────────────────────────────────────────────────────
@@ -226,9 +262,7 @@ async function processUser(
   }
 
   // ── Build unsubscribe URL ─────────────────────────────────────────────────
-  const unsubscribeUrl = user.id
-    ? buildUnsubscribeUrl(user.id)
-    : `${(process.env.NEXTAUTH_URL ?? "").replace(/\/$/, "")}/settings`;
+  const unsubscribeUrl = buildUnsubscribeUrl(user.id);
 
   // ── Render email ──────────────────────────────────────────────────────────
   const emailData = {
@@ -242,32 +276,29 @@ async function processUser(
   const text = buildDigestText(emailData);
 
   // ── Send ──────────────────────────────────────────────────────────────────
-  const result = await sendEmail({
-    to: user.email,
-    subject: `Your weekly coding digest — ${weekLabel}`,
-    html,
-    text,
-    // One-click unsubscribe (RFC 8058) only works with the signed link; the
-    // settings-page fallback can't take a POST.
-    unsubscribeUrl: user.id ? unsubscribeUrl : undefined,
-  });
+  const claimedAt = await claimDigest(user);
+  if (!claimedAt) return { status: "skipped_cooldown" };
+
+  const result = await sendEmail(
+    {
+      to: user.email,
+      subject: `Your weekly coding digest — ${weekLabel}`,
+      html,
+      text,
+      unsubscribeUrl,
+    },
+    apiKey
+  );
 
   if (!result.ok) {
+    if (result.rejected) await finishDigestClaim(user.id, claimedAt, false);
     return {
       status: "failed",
       error: result.error,
     };
   }
 
-  if (result.skipped) {
-    return {
-      status: "skipped_unconfigured",
-    };
-  }
-
-  if (user.id) {
-    await recordDigestSent(user.id);
-  }
+  await finishDigestClaim(user.id, claimedAt, true);
 
   return {
     status: "sent",
@@ -318,11 +349,13 @@ export async function GET(request: Request) {
     while (hasMore && !limitReached) {
       const { data: users, error } = await supabaseAdmin
         .from("users")
-        .select("id, github_login, email, timezone, last_digest_sent_at")
+        .select(
+          "id, github_login, email, timezone, last_digest_sent_at, weekly_digest_claimed_at"
+        )
         .eq("weekly_digest_opt_in", true)
         .not("email", "is", null)
         // Without an order Postgres may return rows in a different order on
-        // each page, and recordDigestSent rewrites rows mid-run (#4172).
+        // each page, and sending digests rewrites rows mid-run (#4172).
         .order("id")
         .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
 
@@ -352,8 +385,8 @@ export async function GET(request: Request) {
               user,
               weekLabel,
               githubToken,
-              user.id ? boardById.get(user.id) : undefined,
-              user.id ? placeById.get(user.id) : undefined
+              boardById.get(user.id),
+              placeById.get(user.id)
             )
           )
         );

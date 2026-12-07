@@ -55,9 +55,14 @@ function makeRequest(authHeader?: string): Request {
 }
 
 /** Configure Supabase to return the given opted-in users. */
-function stubUsers(users: Array<{ github_login: string; email: string }>) {
+function stubUsers(
+  users: Array<{ id?: string; github_login: string; email: string }>
+) {
   mocks.supabaseFrom.mockReturnValue(
-    supabaseQueryStub({ data: users, error: null })
+    supabaseQueryStub({
+      data: users.map((user) => ({ id: user.github_login, ...user })),
+      error: null,
+    })
   );
 }
 
@@ -73,6 +78,7 @@ describe("GET /api/cron/weekly-digest — authentication hardening (#1745)", () 
     vi.clearAllMocks();
     vi.unstubAllEnvs();
     vi.stubEnv("GITHUB_TOKEN", "");
+    vi.stubEnv("DIGEST_UNSUBSCRIBE_SECRET", "test-unsubscribe-secret");
     stubNoUsers();
   });
 
@@ -163,6 +169,26 @@ describe("GET /api/cron/weekly-digest — authentication hardening (#1745)", () 
     expect(body.emailsSent).toBe(2);
     // One POST to Resend for each user
     expect(mocks.resendFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("reuses the delivery key when retrying a rate-limited request", async () => {
+    vi.stubEnv("CRON_SECRET", "s3cr3t");
+    vi.stubEnv("RESEND_API_KEY", "resend-key");
+    stubUsers([{ github_login: "alice", email: "alice@example.com" }]);
+    mocks.resendFetch
+      .mockResolvedValueOnce(new Response(null, { status: 429 }))
+      .mockResolvedValueOnce(new Response());
+
+    const response = await GET(makeRequest("Bearer s3cr3t"));
+
+    expect(await response.json()).toMatchObject({ emailsSent: 1 });
+    expect(mocks.resendFetch).toHaveBeenCalledTimes(2);
+    const [first, retry] = mocks.resendFetch.mock.calls.map(([, options]) => ({
+      key: new Headers(options.headers).get("Idempotency-Key"),
+      body: options.body,
+    }));
+    expect(first.key).toMatch(/^weekly-digest\//);
+    expect(retry).toEqual(first);
   });
 
   it("reports users as skippedUnconfigured when RESEND_API_KEY is absent", async () => {
