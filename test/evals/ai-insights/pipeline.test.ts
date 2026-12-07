@@ -1,7 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { analyzePatterns, computeTrends } from "../../../src/lib/ai-mentor";
-import { weeklyProductivityPrompt } from "../../../src/lib/ai-prompts";
+import {
+  NO_TOP_REPO,
+  weeklyProductivityPrompt,
+} from "../../../src/lib/ai-prompts";
 import { buildMentorPromptParams, MENTOR_CASES, MENTOR_NOW } from "./cases";
 
 describe("ai-insights mentor pipeline (offline)", () => {
@@ -14,7 +17,10 @@ describe("ai-insights mentor pipeline (offline)", () => {
 
       expect(Array.isArray(insights)).toBe(true);
       expect(prompt).toContain(`Total commits (90d): ${params.totalCommits}`);
-      expect(prompt).toContain(`Top repository: ${params.topRepoName}`);
+      expect(prompt).toContain(
+        `Top repository: ${params.topRepoName ?? NO_TOP_REPO}`
+      );
+      expect(prompt).not.toContain("Top repository: unknown");
       expect(prompt).toContain(`Activity trend: ${params.trendLabel}`);
 
       if (metrics.prs.merged === 0) {

@@ -496,6 +496,11 @@
       "generateResume": "Generar currículum",
       "writingResume": "Escribiendo tu currículum…",
       "regenerate": "Regenerar",
+      "replaceDraft": {
+        "title": "¿Reemplazar el borrador editado?",
+        "message": "Si se genera un nuevo currículum, se reemplazarán tus cambios manuales.",
+        "confirm": "Reemplazar borrador"
+      },
       "generatingDraftHint": "Redactando cada sección a partir de tus datos reales de contribución…",
       "preset": {
         "machineLearningEngineer": {
@@ -1172,14 +1177,14 @@
       "allLangs": "Todos los lenguajes",
       "legendLess": "Menos",
       "legendMore": "Más",
-      "commitsSummary": "Mapa de calor de contribuciones que muestra {commits} en {days} días.",
-      "commitsShown": "{commits} commits mostrados en {days} días.",
+      "commitsSummary": "Mapa de calor de contribuciones que muestra {commits, plural, one {# commit} other {# commits}} en {days, plural, one {# día} other {# días}}.",
+      "commitsShown": "Mostrando {commits, plural, one {# commit} other {# commits}} en {days, plural, one {# día} other {# días}}.",
       "updatedJustNow": "Actualizado recién",
       "updatedMinAgo": "Actualizado hace {minutes} min",
       "refreshPrompt": "Intenta actualizar la página.",
       "errorLoading": "No se pudo cargar el mapa de calor de contribuciones.",
       "futureDateAria": "Fecha futura en {date}",
-      "cellAria": "{commits} el {date}",
+      "cellAria": "{commits, plural, one {# commit} other {# commits}} el {date}",
       "days": {
         "sun": "Dom",
         "mon": "Lun",
@@ -1204,7 +1209,7 @@
         "monthlyTrend": "Tendencia mensual",
         "monthlyTrendDesc": "Mes reciente en comparación con el mes anterior",
         "bestMonth": "Mejor mes",
-        "bestMonthDesc": "Mayor total ({commits} commits)",
+        "bestMonthDesc": "Mayor total ({commits, plural, one {# commit} other {# commits}})",
         "trendIncreasing": "En aumento",
         "trendDecreasing": "En descenso",
         "trendStable": "Estable",
