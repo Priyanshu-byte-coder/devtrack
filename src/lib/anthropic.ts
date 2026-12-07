@@ -237,6 +237,9 @@ export async function generateWeeklySummary(
     }
   }
 
-  console.error(`[anthropic] All ${attempts} attempts failed:`, lastError);
+  console.error(
+    `[anthropic] All ${attempts} attempts failed:`,
+    lastError
+  );
   return null;
 }

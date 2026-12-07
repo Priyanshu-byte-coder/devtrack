@@ -32,7 +32,10 @@ import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { generateWeeklySummary, type WeeklyMetrics } from "@/lib/anthropic";
-import { readBoundedText, RequestBodyTooLargeError } from "@/lib/request-body";
+import {
+  readBoundedText,
+  RequestBodyTooLargeError,
+} from "@/lib/request-body";
 import { getAiLocaleFromRequest } from "@/lib/ai-language";
 
 export const dynamic = "force-dynamic";
@@ -128,10 +131,7 @@ function validateBody(body: unknown): ValidationResult | ValidationError {
   // topRepo (nullable string)
   const topRepo = b.topRepo;
   if (topRepo !== null && typeof topRepo !== "string") {
-    return {
-      valid: false,
-      message: "Invalid topRepo: must be a string or null",
-    };
+    return { valid: false, message: "Invalid topRepo: must be a string or null" };
   }
 
   return {

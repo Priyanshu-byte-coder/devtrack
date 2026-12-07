@@ -49,9 +49,7 @@ const mocks = vi.hoisted(() => ({
   generateWeeklySummary: vi.fn(),
 }));
 
-vi.mock("@/lib/server-session", () => ({
-  getServerSession: mocks.getServerSession,
-}));
+vi.mock("@/lib/server-session", () => ({ getServerSession: mocks.getServerSession }));
 vi.mock("@/lib/auth", () => ({ authOptions: {} }));
 vi.mock("@/lib/resolve-user", () => ({
   resolveAppUser: mocks.resolveAppUser,
@@ -325,14 +323,18 @@ describe("POST /api/ai/weekly-summary", () => {
 
   it("returns 400 when streak is a float", async () => {
     const { POST } = await import("@/app/api/ai/weekly-summary/route");
-    const res = await POST(makePostRequest({ ...VALID_METRICS, streak: 7.5 }));
+    const res = await POST(
+      makePostRequest({ ...VALID_METRICS, streak: 7.5 })
+    );
 
     expect(res.status).toBe(400);
   });
 
   it("returns 400 when topRepo is a number instead of string or null", async () => {
     const { POST } = await import("@/app/api/ai/weekly-summary/route");
-    const res = await POST(makePostRequest({ ...VALID_METRICS, topRepo: 42 }));
+    const res = await POST(
+      makePostRequest({ ...VALID_METRICS, topRepo: 42 })
+    );
 
     expect(res.status).toBe(400);
   });
@@ -495,9 +497,7 @@ describe("POST /api/ai/weekly-summary", () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-super-secret");
     makeClaimUnavailable();
 
-    const tenHoursAgo = new Date(
-      Date.now() - 10 * 60 * 60 * 1000
-    ).toISOString();
+    const tenHoursAgo = new Date(Date.now() - 10 * 60 * 60 * 1000).toISOString();
     mocks.supabaseSelect.mockReturnValue({
       eq: vi.fn().mockReturnValue({
         single: vi.fn().mockResolvedValue({

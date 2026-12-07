@@ -429,10 +429,9 @@ describe("isRetryable — real @anthropic-ai/sdk errors", () => {
   });
 
   async function load() {
-    const sdk =
-      await vi.importActual<typeof import("@anthropic-ai/sdk")>(
-        "@anthropic-ai/sdk"
-      );
+    const sdk = await vi.importActual<typeof import("@anthropic-ai/sdk")>(
+      "@anthropic-ai/sdk"
+    );
     const { isRetryable } = await import("@/lib/anthropic");
     return { sdk, isRetryable };
   }
@@ -496,14 +495,11 @@ describe("generateWeeklySummary — retries real SDK connection errors", () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test-key");
     vi.spyOn(console, "warn").mockImplementation(() => {});
 
-    const sdk =
-      await vi.importActual<typeof import("@anthropic-ai/sdk")>(
-        "@anthropic-ai/sdk"
-      );
+    const sdk = await vi.importActual<typeof import("@anthropic-ai/sdk")>(
+      "@anthropic-ai/sdk"
+    );
     messagesCreate
-      .mockRejectedValueOnce(
-        new sdk.APIConnectionError({ message: "ECONNRESET" })
-      )
+      .mockRejectedValueOnce(new sdk.APIConnectionError({ message: "ECONNRESET" }))
       .mockResolvedValueOnce({
         content: [{ type: "text", text: "Recovered." }],
       });
