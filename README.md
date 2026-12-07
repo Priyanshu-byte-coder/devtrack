@@ -145,6 +145,8 @@ The rank badge also takes `&board=month` or `&board=week`. More in [BADGE_API.md
 
 DevTrack is one of the friendliest places to land your first, or fiftieth, open-source pull request.
 
+Before installing dependencies, use Node.js 22.13+ (22.x) and pnpm 11.13.1 via Corepack. See the [contributor setup guide](./CONTRIBUTING.md#prerequisites) for details.
+
 <div align="center">
 
 | 280+ contributors | 1,100+ merged PRs | 430+ forks | 100% open source |

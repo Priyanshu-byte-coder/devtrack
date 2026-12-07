@@ -42,6 +42,18 @@ describe("checkAiQuota with Redis", () => {
     );
   });
 
+  it("passes multi-unit cost to the Redis script when cost > 1", async () => {
+    redisEval.mockResolvedValue([1, 0]);
+    const checkAiQuota = await loadCheckAiQuota();
+    await checkAiQuota("42", 4);
+
+    expect(redisEval).toHaveBeenCalledTimes(1);
+    const [script, keys, args] = redisEval.mock.calls[0];
+    expect(keys).toEqual(["ai:user:42", "ai:global"]);
+    expect(args).toEqual([3600, 10, 500, 4]);
+    expect(script).toContain("INCRBY");
+  });
+
   it("answers 429 with the wait the script reports", async () => {
     redisEval.mockResolvedValue([0, 1234]);
     const checkAiQuota = await loadCheckAiQuota();
@@ -189,5 +201,28 @@ describe("checkAiQuota without Redis", () => {
       for (let i = 0; i < 10; i++)
         expect(await checkAiQuota(`user-${u}`)).toBeNull();
     expect((await checkAiQuota("user-49"))?.status).toBe(429);
+  });
+
+  it("charges multi-unit cost accurately and refunds user bucket on global refusal", async () => {
+    const checkAiQuota = await loadCheckAiQuota();
+
+    // Two 4-call CV generations consume 8 of the user's 10-call allowance.
+    expect(await checkAiQuota("cv-user", 4)).toBeNull();
+    expect(await checkAiQuota("cv-user", 4)).toBeNull();
+    expect((await checkAiQuota("cv-user", 4))?.status).toBe(429);
+    // Two single calls still fit (8 + 2 = 10).
+    expect(await checkAiQuota("cv-user")).toBeNull();
+    expect(await checkAiQuota("cv-user")).toBeNull();
+    expect((await checkAiQuota("cv-user"))?.status).toBe(429);
+
+    // Fill the remaining global budget to 498 (currently 10 used, 490 left).
+    for (let u = 0; u < 48; u++)
+      for (let i = 0; i < 10; i++)
+        expect(await checkAiQuota(`filler-${u}`)).toBeNull();
+    for (let i = 0; i < 8; i++) expect(await checkAiQuota("tail")).toBeNull();
+
+    // A 4-cost request exceeds the 2 remaining global slots -> refused & refunded.
+    expect((await checkAiQuota("fresh-user", 4))?.status).toBe(429);
+    expect(await checkAiQuota("fresh-user", 2)).toBeNull();
   });
 });

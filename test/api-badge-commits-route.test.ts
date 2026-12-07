@@ -52,20 +52,26 @@ describe("GET /api/badge/commits", () => {
     expect(await res.text()).toBe("Rate limit exceeded");
   });
 
-  it("handles a GitHub error / rate-limit response without crashing", async () => {
-    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.mocked(githubRequest).mockResolvedValue(
-      new Response("rate limit exceeded", { status: 403 })
-    );
+  it.each([403, 422, 502])(
+    "shows the short-lived error badge, not 0 commits, when the GitHub search returns %i",
+    async (status) => {
+      const consoleSpy = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => {});
+      vi.mocked(githubRequest).mockResolvedValue(
+        new Response("search failed", { status })
+      );
 
-    const res = await GET(makeRequest("user=octocat"));
-    expect(res.status).toBe(200);
-    expect(res.headers.get("content-type")).toContain("image/svg+xml");
-    const svg = await res.text();
-    expect(svg).toContain("<svg");
-    expect(svg).toContain("0");
-    consoleSpy.mockRestore();
-  });
+      const res = await GET(makeRequest("user=octocat"));
+      expect(res.status).toBe(500);
+      expect(res.headers.get("content-type")).toContain("image/svg+xml");
+      expect(res.headers.get("cache-control")).toBe("public, max-age=60");
+      const svg = await res.text();
+      expect(svg).toContain("unavailable");
+      expect(svg).not.toContain("0 commits");
+      consoleSpy.mockRestore();
+    }
+  );
 
   it("returns 200 SVG badge with commit count on the happy path", async () => {
     vi.mocked(githubRequest).mockResolvedValue(

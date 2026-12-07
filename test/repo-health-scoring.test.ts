@@ -187,3 +187,25 @@ describe('scoreDaysSinceLastCommit', () => {
     expect(scoreDaysSinceLastCommit(-5)).toBe(15);
   });
 });
+
+describe('computeHealthScore without a measured PR turnaround', () => {
+  // No PR merged and none closed: 0/25 merge rate, turnaround unknown.
+  const noClosedPrs: RepoHealthSignals = {
+    commitFrequency: 10,
+    prMergeRate: 0,
+    avgPrOpenTimeHours: null,
+    openIssuesCount: 0,
+    daysSinceLastCommit: 0,
+    contributorCount: 10,
+    documentationScore: 100,
+  };
+
+  it('leaves turnaround out of the score instead of giving it full points', () => {
+    // (20 commits + 0 merge rate + 12 issues + 12 activity + 10 + 10) / 84
+    expect(computeHealthScore('repo', noClosedPrs).score).toBe(76);
+    // Scored as an instant turnaround it was 80/100.
+    expect(
+      computeHealthScore('repo', { ...noClosedPrs, avgPrOpenTimeHours: 0 }).score
+    ).toBe(80);
+  });
+});
