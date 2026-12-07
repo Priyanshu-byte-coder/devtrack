@@ -239,3 +239,41 @@ describe("calculateConsistencyScore gap since the last commit", () => {
     expect(result.longestGap).toBe(0);
   });
 });
+
+describe("calculateConsistencyScore avgDailyCommits", () => {
+  const days = (n: number) => {
+    const out = new Set<string>();
+    const today = new Date();
+    for (let i = 0; i < n; i++) {
+      const d = new Date(today);
+      d.setDate(today.getDate() - i);
+      out.add(d.toISOString().slice(0, 10));
+    }
+    return out;
+  };
+
+  it("divides total commits by active days", () => {
+    expect(
+      calculateConsistencyScore(days(5), "UTC", 10).avgDailyCommits
+    ).toBe(2);
+  });
+
+  it("rounds to one decimal", () => {
+    expect(
+      calculateConsistencyScore(days(3), "UTC", 7).avgDailyCommits
+    ).toBe(2.3);
+  });
+
+  it("returns 0 when there are no active days", () => {
+    expect(
+      calculateConsistencyScore(new Set(), "UTC", 0).avgDailyCommits
+    ).toBe(0);
+  });
+
+  it("keeps the old 1/0 behaviour when no count is supplied", () => {
+    expect(calculateConsistencyScore(days(5), "UTC").avgDailyCommits).toBe(1);
+    expect(
+      calculateConsistencyScore(new Set(), "UTC").avgDailyCommits
+    ).toBe(0);
+  });
+});
