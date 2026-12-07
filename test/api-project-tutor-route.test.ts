@@ -850,6 +850,51 @@ describe("POST /api/project-tutor", () => {
       expect(user).toContain("Add demo feature");
     });
 
+    it.each(["analyze", "questions", "chat"])(
+      "sends bounded source evidence to the model for %s without extra calls",
+      async (action) => {
+        const keyFiles = Array.from({ length: 5 }, (_, i) => ({
+          path: `src/service-${i}.ts`,
+          excerpt: `SOURCE_EVIDENCE_${i}\n`.padEnd(1500, "x"),
+        }));
+        mocks.cacheGet.mockResolvedValue({
+          fileTree: Array.from(
+            { length: 80 },
+            (_, i) => `src/${i}-${"long-name-".repeat(18)}.ts`
+          ),
+          keyFiles,
+          recentCommits: [{ message: "RECENT_COMMIT_EVIDENCE" }],
+        });
+        mockPrimaryGitHubResponses();
+
+        const response = await POST(
+          makeRequest({
+            repoUrl: "https://github.com/acme/demo",
+            action,
+            ...(action === "chat"
+              ? { question: "How is this structured?" }
+              : {}),
+          })
+        );
+
+        expect(response.status).toBe(200);
+        expect(mocks.groqChatCompletion).toHaveBeenCalledTimes(1);
+        expect(mocks.checkAiQuota).toHaveBeenCalledTimes(1);
+        expect(mocks.githubRequest).toHaveBeenCalledTimes(3);
+        expect(mocks.cacheSet).not.toHaveBeenCalled();
+        const [{ messages }] = mocks.groqChatCompletion.mock.calls[0];
+        const context = messages[1].content
+          .split("<repository_context>\n")[1]
+          .split("\n</repository_context>")[0];
+        expect(context.length).toBeLessThanOrEqual(8000);
+        for (let i = 0; i < 5; i++) {
+          expect(context).toContain(`SOURCE_EVIDENCE_${i}`);
+          expect(context).toContain(keyFiles[i].path);
+        }
+        expect(context).toContain("RECENT_COMMIT_EVIDENCE");
+      }
+    );
+
     it("skips tree grounding on a truncated root tree but still uses commits", async () => {
       mockPrimaryGitHubResponses();
       mocks.githubRequest
