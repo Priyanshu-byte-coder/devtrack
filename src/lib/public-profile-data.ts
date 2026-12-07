@@ -16,6 +16,7 @@ import {
   buildProfileStats,
   type ProfileStatsNode,
 } from "@/lib/profile-stats";
+import { findPlaywrightPlayer } from "@/lib/playwright-fixtures";
 
 const GITHUB_API = "https://api.github.com";
 
@@ -472,33 +473,62 @@ export async function fetchPublicProfile(
   username: string,
   options: { includeAchievements?: boolean } = {}
 ): Promise<PublicProfileData | null> {
-  if (
-    process.env.PLAYWRIGHT_TEST === "true" &&
-    username === "playwright-user"
-  ) {
-    return {
-      username: "playwright-user",
-      bio: "Test user for visual regression",
-      isSponsor: false,
-      publicGists: 5,
-      memberSince: "2026-06-01T00:00:00.000Z",
-      repos: [],
-      contributions: { days: 30, total: 10, data: {} },
-      streak: {
-        current: 5,
-        longest: 10,
-        lastCommitDate: "2026-06-01",
-        totalActiveDays: 50,
-      },
-      topLanguages: [{ name: "TypeScript", count: 10, percentage: 100 }],
-      pullRequests: 2,
-      achievements: [],
-      achievementsError: null,
-      spotlightRepos: [],
-      contributionMilestones: [],
-      weeklyGoalProgress: null,
-      publicWidgets: ["streak", "contributions"],
-    };
+  if (process.env.PLAYWRIGHT_TEST === "true") {
+    const fixturePlayer = findPlaywrightPlayer(username);
+    if (fixturePlayer?.username === "playwright-user") {
+      return {
+        username: "playwright-user",
+        bio: "Test user for visual regression",
+        isSponsor: false,
+        publicGists: 5,
+        memberSince: "2026-06-01T00:00:00.000Z",
+        repos: [],
+        contributions: { days: 30, total: 10, data: {} },
+        streak: {
+          current: 5,
+          longest: 10,
+          lastCommitDate: "2026-06-01",
+          totalActiveDays: 50,
+        },
+        topLanguages: [{ name: "TypeScript", count: 10, percentage: 100 }],
+        pullRequests: 2,
+        achievements: [],
+        achievementsError: null,
+        spotlightRepos: [],
+        contributionMilestones: [],
+        weeklyGoalProgress: null,
+        publicWidgets: ["streak", "contributions"],
+      };
+    }
+    if (fixturePlayer) {
+      return {
+        username: fixturePlayer.username,
+        bio: "Demo DevTrack member",
+        isSponsor: fixturePlayer.isSponsor,
+        publicGists: 0,
+        memberSince: "2026-01-01T00:00:00.000Z",
+        repos: [],
+        contributions: {
+          days: 30,
+          total: fixturePlayer.commits,
+          data: {},
+        },
+        streak: {
+          current: fixturePlayer.streak,
+          longest: fixturePlayer.streak,
+          lastCommitDate: "2026-06-01",
+          totalActiveDays: Math.min(365, fixturePlayer.commits),
+        },
+        topLanguages: [{ name: "TypeScript", count: 10, percentage: 100 }],
+        pullRequests: fixturePlayer.prs,
+        achievements: [],
+        achievementsError: null,
+        spotlightRepos: [],
+        contributionMilestones: [],
+        weeklyGoalProgress: null,
+        publicWidgets: ["streak", "contributions", "prs", "languages"],
+      };
+    }
   }
 
   const user = await getUserByUsername(username);

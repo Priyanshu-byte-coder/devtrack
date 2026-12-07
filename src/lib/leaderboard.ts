@@ -24,6 +24,7 @@ import {
   type ActivityStats,
   type Tier,
 } from "@/lib/gamification/scoring";
+import { PLAYWRIGHT_PLAYERS } from "@/lib/playwright-fixtures";
 
 /**
  * How often a board is rebuilt from saved player stats. Each player's GitHub
@@ -1014,30 +1015,20 @@ export const getCachedLeaderboard = (filters: LeaderboardFilters = {}) => {
 function playwrightLeaderboard(): LeaderboardPayload {
   // One of each tier, and movement against the fixture baseline in
   // gamification/queries.ts covering same, up, down and new.
-  const people: Array<[string, number, number, number, boolean, number, Tier]> =
-    [
-      ["playwright-user", 42, 1284, 96, true, 929, "legend"],
-      ["octocat", 31, 980, 74, false, 794, "diamond"],
-      ["a-very-long-github-username-here", 27, 845, 61, false, 710, "platinum"],
-      ["dev-three", 18, 612, 44, false, 512, "gold"],
-      ["dev-four", 12, 403, 29, false, 265, "silver"],
-    ];
-  const entries = people.map(
-    ([username, streak, commits, prs, isSponsor, scoreV2, tier], i) => ({
-      id: `fixture-${i + 1}`,
-      rank: i + 1,
-      username,
-      avatarUrl: `https://avatars.githubusercontent.com/${username}?s=96`,
-      profileUrl: `/u/${username}`,
-      streak,
-      commits,
-      prs,
-      score: 1000 - i * 90,
-      isSponsor,
-      scoreV2,
-      tier,
-    })
-  );
+  const entries = PLAYWRIGHT_PLAYERS.map((player, i) => ({
+    id: player.id,
+    rank: player.rank,
+    username: player.username,
+    avatarUrl: `https://avatars.githubusercontent.com/${player.username}?s=96`,
+    profileUrl: `/u/${player.username}`,
+    streak: player.streak,
+    commits: player.commits,
+    prs: player.prs,
+    score: 1000 - i * 90,
+    isSponsor: player.isSponsor,
+    scoreV2: player.scoreV2,
+    tier: player.tier,
+  }));
   return {
     generatedAt: "2026-01-01T00:00:00.000Z",
     refreshSeconds: 3600,

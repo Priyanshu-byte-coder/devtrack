@@ -10,6 +10,7 @@ import {
   type GuestUserNode,
   type YearTotals,
 } from "@/lib/guest-profile-model";
+import { findPlaywrightPlayer } from "@/lib/playwright-fixtures";
 
 /**
  * Guest stats are public estimates and change slowly. A week matches the page
@@ -270,6 +271,24 @@ export async function getGuestProfile(
         topLanguages: [{ name: "Rust", count: 4, percentage: 100 }],
       };
     }
+    const fixturePlayer = findPlaywrightPlayer(key);
+    if (fixturePlayer) {
+      return {
+        ...playwrightGuest(),
+        login: fixturePlayer.username,
+        name: null,
+        bio: "Demo DevTrack member",
+        streak: {
+          current: fixturePlayer.streak,
+          longest: fixturePlayer.streak,
+        },
+        lifetime: {
+          commits: fixturePlayer.commits,
+          prs: fixturePlayer.prs,
+          reviews: 0,
+        },
+      };
+    }
     if (process.env.DEVTRACK_DEMO === "true") return demoGuest(key);
     return null;
   }
@@ -289,7 +308,7 @@ export type Registration = { isPublic: boolean } | null;
 export async function getRegistration(login: string): Promise<Registration> {
   const key = login.toLowerCase();
   if (process.env.PLAYWRIGHT_TEST === "true") {
-    return key === "playwright-user" ? { isPublic: true } : null;
+    return findPlaywrightPlayer(key) ? { isPublic: true } : null;
   }
   if (!isSupabaseAdminAvailable) throw new Error("Database unavailable");
 

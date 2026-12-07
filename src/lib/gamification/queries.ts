@@ -3,6 +3,10 @@ import { unstable_cache } from "next/cache";
 import { isSupabaseAdminAvailable, supabaseAdmin } from "@/lib/supabase-admin";
 import type { LeaderboardPeriod } from "@/lib/leaderboard";
 import type { Tier } from "@/lib/gamification/scoring";
+import {
+  findPlaywrightPlayer,
+  PLAYWRIGHT_PLAYERS,
+} from "@/lib/playwright-fixtures";
 
 /** Every read below is cached under this tag; the daily cron revalidates it. */
 export const GAMIFICATION_CACHE_TAG = "gamification";
@@ -94,43 +98,18 @@ function toProgress(row: ProgressRow): Progress {
   };
 }
 
-const PLAYWRIGHT_PROGRESS: Record<string, Progress> = {
-  "fixture-1": {
-    xp: 39185,
-    level: 54,
-    tier: "legend",
-    bestTier: "legend",
-    bestRank: 1,
-  },
-  "fixture-2": {
-    xp: 11720,
-    level: 24,
-    tier: "diamond",
-    bestTier: "diamond",
-    bestRank: 2,
-  },
-  "fixture-3": {
-    xp: 8660,
-    level: 20,
-    tier: "platinum",
-    bestTier: "diamond",
-    bestRank: 2,
-  },
-  "fixture-4": {
-    xp: 2460,
-    level: 9,
-    tier: "gold",
-    bestTier: "gold",
-    bestRank: 4,
-  },
-  "fixture-5": {
-    xp: 880,
-    level: 5,
-    tier: "silver",
-    bestTier: "silver",
-    bestRank: 5,
-  },
-};
+const PLAYWRIGHT_PROGRESS: Record<string, Progress> = Object.fromEntries(
+  PLAYWRIGHT_PLAYERS.map((player) => [
+    player.id,
+    {
+      xp: player.xp,
+      level: player.level,
+      tier: player.tier,
+      bestTier: player.bestTier,
+      bestRank: player.bestRank,
+    },
+  ])
+);
 
 /** Progress for many users at once (one query), keyed by user id. */
 export const getProgressByUserIds = (ids: string[]) =>
@@ -158,7 +137,7 @@ export const getProgressByUserIds = (ids: string[]) =>
 export async function getProgressForUser(
   userId: string
 ): Promise<Progress | null> {
-  if (isPlaywright()) return PLAYWRIGHT_PROGRESS["fixture-1"];
+  if (isPlaywright()) return PLAYWRIGHT_PROGRESS[userId] ?? null;
   const map = await getProgressByUserIds([userId]);
   return map[userId] ?? null;
 }
@@ -171,9 +150,8 @@ export const getProgressForLogin = (login: string) =>
   unstable_cache(
     async (): Promise<Progress | null> => {
       if (isPlaywright()) {
-        return login.toLowerCase() === "playwright-user"
-          ? PLAYWRIGHT_PROGRESS["fixture-1"]
-          : null;
+        const player = findPlaywrightPlayer(login);
+        return player ? (PLAYWRIGHT_PROGRESS[player.id] ?? null) : null;
       }
       if (!isSupabaseAdminAvailable) return null;
       try {
@@ -237,12 +215,36 @@ export const getScoreHistoryForLogin = (
   unstable_cache(
     async (): Promise<ScoreHistoryPoint[] | null> => {
       if (isPlaywright()) {
-        if (login.toLowerCase() !== "playwright-user") return null;
-        return [
-          { capturedOn: "2026-11-27", rank: 4, score: 612, tier: "platinum" },
-          { capturedOn: "2026-11-28", rank: 3, score: 619, tier: "platinum" },
-          { capturedOn: "2026-11-29", rank: 1, score: 628, tier: "platinum" },
-        ];
+        const player = findPlaywrightPlayer(login);
+        if (!player) return null;
+        if (player.username === "playwright-user") {
+          return [
+            { capturedOn: "2026-11-27", rank: 4, score: 612, tier: "platinum" },
+            { capturedOn: "2026-11-28", rank: 3, score: 710, tier: "platinum" },
+            {
+              capturedOn: "2026-11-29",
+              rank: player.rank,
+              score: player.scoreV2,
+              tier: player.tier,
+            },
+          ];
+        }
+        const history: ScoreHistoryPoint[] = [];
+        if (player.previousRank !== null) {
+          history.push({
+            capturedOn: "2026-11-28",
+            rank: player.previousRank,
+            score: player.scoreV2,
+            tier: player.tier,
+          });
+        }
+        history.push({
+          capturedOn: "2026-11-29",
+          rank: player.rank,
+          score: player.scoreV2,
+          tier: player.tier,
+        });
+        return history;
       }
       if (!isSupabaseAdminAvailable) return null;
 
@@ -295,19 +297,20 @@ export const getRankBadgeRow = (login: string, board: BadgeBoardPeriod) =>
   unstable_cache(
     async (): Promise<RankBadgeRow | null> => {
       if (isPlaywright()) {
-        return login.toLowerCase() === "playwright-user"
+        const player = findPlaywrightPlayer(login);
+        return player
           ? {
-              rank: 1,
-              total: 5,
-              tier: "legend",
-              scoreV2: 929,
-              previousRank: 3,
-              hasPrevious: true,
-              level: 54,
-              xp: 39185,
-              streak: 42,
-              commits: 1284,
-              prs: 96,
+              rank: player.rank,
+              total: PLAYWRIGHT_PLAYERS.length,
+              tier: player.tier,
+              scoreV2: player.scoreV2,
+              previousRank: player.previousRank,
+              hasPrevious: player.previousRank !== null,
+              level: player.level,
+              xp: player.xp,
+              streak: player.streak,
+              commits: player.commits,
+              prs: player.prs,
             }
           : null;
       }
