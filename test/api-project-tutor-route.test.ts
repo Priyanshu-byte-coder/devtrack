@@ -44,6 +44,12 @@ vi.mock("@/lib/metrics-cache", () => ({
   cacheSet: mocks.cacheSet,
 }));
 
+/** Writes of the repo snapshot (the AI answer cache uses other keys). */
+const snapshotWrites = () =>
+  mocks.cacheSet.mock.calls.filter(([key]) =>
+    String(key).startsWith("project-tutor:grounded:")
+  );
+
 function makeRequest(body: unknown) {
   return new NextRequest("http://localhost/api/project-tutor", {
     method: "POST",
@@ -828,7 +834,10 @@ describe("POST /api/project-tutor", () => {
     }
 
     it("reuses a cached snapshot: 0 extra GitHub calls on a cache hit", async () => {
-      mocks.cacheGet.mockResolvedValue(cachedSnapshot);
+      // Only the repo snapshot is cached; the AI answer is not stored yet.
+      mocks.cacheGet.mockImplementation(async (key: string) =>
+        key.startsWith("project-tutor:grounded:") ? cachedSnapshot : null
+      );
       mockPrimaryGitHubResponses();
 
       const response = await POST(
@@ -841,7 +850,7 @@ describe("POST /api/project-tutor", () => {
       expect(response.status).toBe(200);
       // Only the 3 primary reads; no tree/commits/contents calls at all.
       expect(mocks.githubRequest).toHaveBeenCalledTimes(3);
-      expect(mocks.cacheSet).not.toHaveBeenCalled();
+      expect(snapshotWrites()).toHaveLength(0);
       expect(mocks.groqChatCompletion).toHaveBeenCalledTimes(1);
       const [{ messages }] = mocks.groqChatCompletion.mock.calls[0];
       const user: string = messages[1].content;
@@ -885,7 +894,7 @@ describe("POST /api/project-tutor", () => {
       expect(user).not.toContain("Key files:");
       expect(user).toContain("Add demo feature");
       // A truncated tree must not be cached.
-      expect(mocks.cacheSet).not.toHaveBeenCalled();
+      expect(snapshotWrites()).toHaveLength(0);
     });
 
     it("falls back to root-level files when the src-tree fetch fails", async () => {
@@ -942,7 +951,7 @@ describe("POST /api/project-tutor", () => {
       );
 
       expect(response.status).toBe(200);
-      expect(mocks.cacheSet).not.toHaveBeenCalled();
+      expect(snapshotWrites()).toHaveLength(0);
     });
   });
 

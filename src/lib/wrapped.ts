@@ -179,7 +179,8 @@ function formatHour(hour: number) {
 export function calculatePersonality(
   contributionsByDate: Record<string, number>,
   totalCommits: number,
-  prsMerged: number,
+  /** Pull requests opened in the year, merged or not. */
+  prsOpened: number,
   peakCodingHour: { hour: number | null },
   longestStreak: number,
   activeDays: number
@@ -232,7 +233,7 @@ export function calculatePersonality(
   }
 
   // Silent Architect
-  if (totalCommits > 500 && prsMerged < 5) {
+  if (totalCommits > 500 && prsOpened < 5) {
     return {
       id: "silent_architect",
       name: "Silent Architect",
