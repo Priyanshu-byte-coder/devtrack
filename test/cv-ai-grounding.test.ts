@@ -311,4 +311,103 @@ describe("generateResumeContent: numbers must come from the user's data", () => 
       false
     );
   });
+
+  it("does not prompt single-repo multi-signal tech as multiple repos so AI skillSummary stays grounded", async () => {
+    const singleRepoClassification: ContributionClassification = {
+      ...classification,
+      techStack: {
+        languages: [
+          {
+            name: "TypeScript",
+            confidence: "high",
+            source: "language",
+            occurrences: 12,
+          },
+        ],
+        frameworks: [
+          {
+            name: "React",
+            confidence: "high",
+            source: "pr_content",
+            occurrences: 20,
+          },
+        ],
+        tools: [],
+      },
+      repositoryAnalyses: [classification.repositoryAnalyses[0]],
+      contributionScores: {
+        ...classification.contributionScores,
+        totalPRsMerged: 8,
+        totalAdditions: 1000,
+        totalDeletions: 0,
+        totalReposContributed: 1,
+        avgPRSize: 125,
+      },
+    };
+
+    mocks.groqChatCompletion.mockImplementation(
+      async ({ messages }: { messages: Array<{ content: string }> }) => {
+        const prompt = messages[0].content;
+        if (prompt.includes("resume bullet points")) {
+          return reply(
+            JSON.stringify([
+              {
+                text: "Merged 8 pull requests in TypeScript with an average size of 125 changed lines.",
+                repository: "devtrack",
+                technologies: ["TypeScript"],
+                confidence: 95,
+              },
+            ])
+          );
+        }
+        if (prompt.includes("project descriptions")) {
+          return reply(
+            JSON.stringify([
+              {
+                name: "devtrack",
+                nameWithOwner: "acme/devtrack",
+                url: "https://github.com/acme/devtrack",
+                description: "GitHub stats dashboard used by 300+ developers",
+                highlights: ["Merged 8 pull requests"],
+                technologies: ["TypeScript"],
+              },
+            ])
+          );
+        }
+        if (prompt.includes("professional summary")) {
+          return reply(
+            "Frontend Developer with 230 commits and 8 merged pull requests across 1 repository using TypeScript and React."
+          );
+        }
+
+        // Verify the skill prompt reports true repo count and signal count, never "20 repos".
+        expect(prompt).toContain("- Repositories Contributed: 1");
+        expect(prompt).toContain("React (20 signals)");
+        expect(prompt).not.toContain("20 repos");
+
+        return reply(
+          JSON.stringify({
+            summary:
+              "Frontend specialist with TypeScript and React experience demonstrated across 1 repository.",
+            skills: [
+              { category: "Languages", skills: ["TypeScript"] },
+              { category: "Frameworks", skills: ["React"] },
+            ],
+          })
+        );
+      }
+    );
+
+    const content = await generateResumeContent(
+      singleRepoClassification,
+      "Frontend Developer"
+    );
+
+    expect(content.source).toBe("ai");
+    expect(content.skillSummary).toBe(
+      "Frontend specialist with TypeScript and React experience demonstrated across 1 repository."
+    );
+    expect(content.bulletPoints).toHaveLength(1);
+    expect(content.bulletPoints[0].text).toContain("125 changed lines");
+  });
 });
