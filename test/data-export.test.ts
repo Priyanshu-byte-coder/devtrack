@@ -376,7 +376,7 @@ it("fails explicitly when an export dataset cannot be read", async () => {
     githubLogin: "alice",
   });
   mocks.resolveAppUser.mockResolvedValue({ id: "user-1" });
-  setupSupabase();
+  const { auditInsert } = setupSupabase();
   const original = mocks.supabaseFrom.getMockImplementation()!;
   mocks.supabaseFrom.mockImplementation((table: string) =>
     table === "goals"
@@ -391,4 +391,5 @@ it("fails explicitly when an export dataset cannot be read", async () => {
   expect(await response.json()).toEqual({
     error: "Export data is unavailable",
   });
+  expect(auditInsert).not.toHaveBeenCalled();
 });
