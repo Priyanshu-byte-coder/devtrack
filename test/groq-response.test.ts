@@ -47,6 +47,27 @@ describe("readGroqReply", () => {
     });
   });
 
+  it("drops content_filter replies with a warning instead of returning filtered text", () => {
+    expect(
+      readGroqReply(
+        completion("Unsafe partial text", "content_filter"),
+        "ai-insights"
+      )
+    ).toEqual({
+      content: "",
+      truncated: false,
+    });
+    expect(
+      readGroqText(
+        completion("Unsafe partial text", "content_filter"),
+        "ai-insights"
+      )
+    ).toBe("");
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining("ai-insights reply was blocked by content_filter")
+    );
+  });
+
   it("handles a missing or malformed body", () => {
     for (const data of [
       null,
@@ -125,5 +146,34 @@ describe("keepCompleteSentences", () => {
         "mentor"
       )
     ).toBe("आपकी स्ट्रीक 6 दिन की है।");
+  });
+
+  it("drops dangling numbered list prefixes when cut off mid-item", () => {
+    expect(keepCompleteSentences("1. Auth flow.\n2. Uses Redis for")).toBe(
+      "1. Auth flow."
+    );
+    expect(
+      keepCompleteSentences("9. Built UI.\n10. Added unit tests for")
+    ).toBe("9. Built UI.");
+  });
+
+  it("does not treat abbreviations like e.g. or i.e. as sentence boundaries", () => {
+    expect(keepCompleteSentences("Use fast stores. Try tools e.g. Redis")).toBe(
+      "Use fast stores."
+    );
+    expect(keepCompleteSentences("Cache lookups i.e. fast paths")).toBe("");
+  });
+
+  it("ignores sentence marks inside unclosed markdown code fences while keeping closed fences", () => {
+    expect(
+      keepCompleteSentences(
+        "Intro sentence.\n```ts\n// Step one.\nconst val = a"
+      )
+    ).toBe("Intro sentence.");
+    expect(
+      keepCompleteSentences(
+        "Intro.\n```ts\n// Note.\nconst x = 1;\n```\nSecond sentence. Partial"
+      )
+    ).toBe("Intro.\n```ts\n// Note.\nconst x = 1;\n```\nSecond sentence.");
   });
 });

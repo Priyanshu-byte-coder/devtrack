@@ -17,7 +17,12 @@ const CANDIDATE_MODELS = [
   "llama-3.1-8b-instant",
 ];
 
-let workingModel: string | null = null;
+// Give each non-final candidate a bounded attempt budget so one hung socket
+// cannot burn the entire caller timeout before fallbacks are tried.
+const DEFAULT_ATTEMPT_TIMEOUT_MS = 9_000;
+const MODEL_MEMORY_TTL_MS = 5 * 60 * 1000;
+
+let workingModel: { model: string; expiresAt: number } | null = null;
 
 const MODEL_UNAVAILABLE =
   /model_not_found|model_decommissioned|does not exist|model_permission_blocked/;
@@ -27,6 +32,11 @@ type ChatRequest = {
   max_tokens?: number;
   temperature?: number;
   reasoning_effort?: "low" | "medium" | "high";
+};
+
+type CompletionChoice = {
+  finish_reason?: string | null;
+  message?: { content?: string | null };
 };
 
 /**
@@ -43,8 +53,28 @@ function buildRequestBody(model: string, request: ChatRequest) {
 }
 
 function candidates(): string[] {
-  const preferred = [process.env.GROQ_MODEL, workingModel, ...CANDIDATE_MODELS];
+  const cached =
+    workingModel && workingModel.expiresAt > Date.now()
+      ? workingModel.model
+      : null;
+  if (workingModel && !cached) workingModel = null;
+  const preferred = [process.env.GROQ_MODEL, cached, ...CANDIDATE_MODELS];
   return [...new Set(preferred.filter((m): m is string => Boolean(m)))];
+}
+
+async function isEmptyLengthReply(res: Response): Promise<boolean> {
+  try {
+    const data = (await res.clone().json()) as {
+      choices?: CompletionChoice[];
+    } | null;
+    const choice = data?.choices?.[0];
+    return (
+      choice?.finish_reason === "length" &&
+      !(choice.message?.content ?? "").trim()
+    );
+  } catch {
+    return false;
+  }
 }
 
 async function isModelUnavailable(res: Response): Promise<boolean> {
@@ -67,23 +97,65 @@ async function isModelUnavailable(res: Response): Promise<boolean> {
  */
 export async function groqChatCompletion(
   request: ChatRequest,
-  init: { signal?: AbortSignal } = {}
+  init: { signal?: AbortSignal; attemptTimeoutMs?: number } = {}
 ): Promise<Response> {
   let last: Response | null = null;
   let temporaryFailure = false;
-  for (const model of candidates()) {
-    const res = await fetch(GROQ_API_URL, {
-      method: "POST",
-      signal: init.signal,
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
-      },
-      body: JSON.stringify(buildRequestBody(model, request)),
-    });
+  const modelList = candidates();
+
+  for (let i = 0; i < modelList.length; i++) {
+    const model = modelList[i];
+    const hasMore = i < modelList.length - 1;
+    const rawTimeoutMs =
+      init.attemptTimeoutMs ??
+      (hasMore || !init.signal ? DEFAULT_ATTEMPT_TIMEOUT_MS : undefined);
+    const attemptTimeoutMs =
+      rawTimeoutMs !== undefined &&
+      Number.isFinite(rawTimeoutMs) &&
+      rawTimeoutMs > 0
+        ? rawTimeoutMs
+        : undefined;
+
+    const attemptController = attemptTimeoutMs ? new AbortController() : null;
+    const timer =
+      attemptController && attemptTimeoutMs
+        ? setTimeout(
+            () =>
+              attemptController.abort(
+                new DOMException("Groq attempt timed out", "TimeoutError")
+              ),
+            attemptTimeoutMs
+          )
+        : null;
+
+    const signal =
+      attemptController && init.signal
+        ? AbortSignal.any([init.signal, attemptController.signal])
+        : (init.signal ?? attemptController?.signal);
+
+    let res: Response;
+    try {
+      res = await fetch(GROQ_API_URL, {
+        method: "POST",
+        signal,
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
+        },
+        body: JSON.stringify(buildRequestBody(model, request)),
+      });
+    } catch (err) {
+      if (init.signal?.aborted) throw err;
+      last = last ?? new Response(null, { status: 503 });
+      temporaryFailure = true;
+      continue;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+
     if (await isModelUnavailable(res)) {
       last = res;
-      if (workingModel === model) workingModel = null;
+      if (workingModel?.model === model) workingModel = null;
       continue;
     }
     if (res.status === 429 || res.status >= 500) {
@@ -94,7 +166,14 @@ export async function groqChatCompletion(
       temporaryFailure = true;
       continue;
     }
-    if (res.ok && !temporaryFailure) workingModel = model;
+    if (res.ok && hasMore && (await isEmptyLengthReply(res))) {
+      last = res;
+      temporaryFailure = true;
+      continue;
+    }
+    if (res.ok && !temporaryFailure) {
+      workingModel = { model, expiresAt: Date.now() + MODEL_MEMORY_TTL_MS };
+    }
     return res;
   }
   return last ?? new Response(null, { status: 503 });

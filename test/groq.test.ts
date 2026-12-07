@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const fetchMock = vi.fn();
 vi.stubGlobal("fetch", fetchMock);
@@ -35,6 +35,10 @@ describe("groqChatCompletion", () => {
     vi.resetModules();
     fetchMock.mockReset();
     delete process.env.GROQ_MODEL;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("falls back to the next model when one is unavailable, then remembers it", async () => {
@@ -247,5 +251,133 @@ describe("groqChatCompletion", () => {
       )
     ).rejects.toThrow("timed out");
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("falls back to the next model when fetch rejects with a network error", async () => {
+    fetchMock
+      .mockRejectedValueOnce(new TypeError("fetch failed"))
+      .mockResolvedValue(ok());
+    const { groqChatCompletion } = await import("@/lib/groq");
+
+    const res = await groqChatCompletion({
+      messages: [{ role: "user", content: "x" }],
+    });
+    expect(res.ok).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(modelOf(fetchMock.mock.calls[1])).not.toBe(
+      modelOf(fetchMock.mock.calls[0])
+    );
+
+    // Transient network errors keep the preferred model first on the next call.
+    await groqChatCompletion({ messages: [{ role: "user", content: "y" }] });
+    expect(modelOf(fetchMock.mock.calls[2])).toBe(
+      modelOf(fetchMock.mock.calls[0])
+    );
+  });
+
+  it("returns 503 when every candidate throws a transient network error", async () => {
+    fetchMock.mockRejectedValue(new TypeError("socket hang up"));
+    const { groqChatCompletion } = await import("@/lib/groq");
+
+    const res = await groqChatCompletion({
+      messages: [{ role: "user", content: "x" }],
+    });
+    expect(res.status).toBe(503);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("falls back to the next model when a single attempt stalls past attemptTimeoutMs", async () => {
+    vi.useFakeTimers();
+    const outer = new AbortController();
+    fetchMock
+      .mockImplementationOnce((_url, init: RequestInit) => {
+        return new Promise((_resolve, reject) => {
+          init.signal?.addEventListener("abort", () =>
+            reject(init.signal?.reason)
+          );
+        });
+      })
+      .mockResolvedValueOnce(ok());
+    const { groqChatCompletion } = await import("@/lib/groq");
+
+    const pending = groqChatCompletion(
+      { messages: [{ role: "user", content: "x" }] },
+      { signal: outer.signal, attemptTimeoutMs: 50 }
+    );
+    await vi.advanceTimersByTimeAsync(60);
+
+    const res = await pending;
+    expect(res.ok).toBe(true);
+    expect(outer.signal.aborted).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(modelOf(fetchMock.mock.calls[1])).not.toBe(
+      modelOf(fetchMock.mock.calls[0])
+    );
+  });
+
+  it("stops immediately when the caller's signal aborts during a fetch rejection", async () => {
+    const controller = new AbortController();
+    fetchMock.mockImplementationOnce(async () => {
+      const reason = new DOMException("caller cancelled", "AbortError");
+      controller.abort(reason);
+      throw reason;
+    });
+    const { groqChatCompletion } = await import("@/lib/groq");
+
+    await expect(
+      groqChatCompletion(
+        { messages: [{ role: "user", content: "x" }] },
+        { signal: controller.signal }
+      )
+    ).rejects.toThrow("caller cancelled");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("probes the preferred model again after the unavailable-model cache TTL expires", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-07T00:00:00Z"));
+    fetchMock.mockResolvedValueOnce(notFound()).mockResolvedValue(ok());
+    const { groqChatCompletion } = await import("@/lib/groq");
+
+    await groqChatCompletion({
+      messages: [{ role: "user", content: "first" }],
+    });
+    const primary = modelOf(fetchMock.mock.calls[0]);
+    const fallback = modelOf(fetchMock.mock.calls[1]);
+    expect(fallback).not.toBe(primary);
+
+    await groqChatCompletion({
+      messages: [{ role: "user", content: "during-ttl" }],
+    });
+    expect(modelOf(fetchMock.mock.calls[2])).toBe(fallback);
+
+    await vi.advanceTimersByTimeAsync(11 * 60 * 1000);
+    await groqChatCompletion({
+      messages: [{ role: "user", content: "after-ttl" }],
+    });
+    expect(modelOf(fetchMock.mock.calls[3])).toBe(primary);
+  });
+
+  it("falls back when a reasoning candidate exhausts max_tokens with empty content", async () => {
+    const emptyLengthOk = () =>
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: "" }, finish_reason: "length" }],
+        })
+      );
+    fetchMock
+      .mockResolvedValueOnce(emptyLengthOk())
+      .mockResolvedValueOnce(ok());
+    const { groqChatCompletion } = await import("@/lib/groq");
+
+    const res = await groqChatCompletion({
+      messages: [{ role: "user", content: "x" }],
+      max_tokens: 300,
+    });
+    expect(res.ok).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(await res.json()).toEqual({
+      choices: [{ message: { content: "hi" } }],
+    });
   });
 });

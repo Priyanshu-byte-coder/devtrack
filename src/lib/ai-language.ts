@@ -66,6 +66,7 @@ export function aiLanguageInstruction(locale: AppLocale): string {
 const TOKEN_BUDGET_MULTIPLIER: Partial<Record<AppLocale, number>> = {
   en: 1,
   es: 1.5,
+  "pt-BR": 1.5,
 };
 const FALLBACK_TOKEN_MULTIPLIER = 3;
 

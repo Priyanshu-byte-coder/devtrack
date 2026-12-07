@@ -111,4 +111,18 @@ describe("GET /api/ai-insights — Groq summary cut off at max_tokens", () => {
       await summaryFor("Your trend is up and the quick 1.6", "length")
     ).toBeNull();
   });
+
+  it("drops content_filter replies so filtered partial text is never cached or returned", async () => {
+    expect(
+      await summaryFor("Filtered partial text.", "content_filter")
+    ).toBeNull();
+    expect(mocks.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        content: expect.objectContaining({
+          aiSummary: null,
+        }),
+      }),
+      expect.any(Object)
+    );
+  });
 });

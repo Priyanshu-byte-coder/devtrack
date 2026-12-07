@@ -90,6 +90,8 @@ describe("aiMaxTokensFor", () => {
 
   it("gives other languages a larger budget, rounded up to whole tokens", () => {
     expect(aiMaxTokensFor("es", 150)).toBe(225);
+    expect(aiMaxTokensFor("pt-BR", 150)).toBe(225);
+    expect(aiMaxTokensFor("pt-BR", 300)).toBe(450);
     expect(aiMaxTokensFor("hi", 150)).toBe(450);
     expect(aiMaxTokensFor("es", 101)).toBe(152);
   });
