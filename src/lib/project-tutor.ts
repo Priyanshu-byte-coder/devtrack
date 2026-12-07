@@ -9,6 +9,8 @@
  * obey, and stop that text from closing the block early.
  */
 
+import { extractJson } from "@/lib/llm-json";
+
 export const TUTOR_ACTIONS = ["analyze", "questions", "chat"] as const;
 export type TutorAction = (typeof TUTOR_ACTIONS)[number];
 
@@ -175,7 +177,9 @@ export function buildRepoContext(repo: RepoSnapshot): string {
     .map((p) => clean(String(p), MAX_TREE_ENTRY_CHARS))
     .filter(Boolean);
   if (tree.length > 0) {
-    sections.push(`Repository structure:\n${tree.map((p) => `- ${p}`).join("\n")}`);
+    sections.push(
+      `Repository structure:\n${tree.map((p) => `- ${p}`).join("\n")}`
+    );
   }
 
   const keyFiles = (repo.keyFiles ?? []).slice(0, MAX_KEY_FILES);
@@ -195,7 +199,9 @@ export function buildRepoContext(repo: RepoSnapshot): string {
     .map((c) => clean(String(c.message ?? ""), MAX_TREE_ENTRY_CHARS))
     .filter(Boolean);
   if (commits.length > 0) {
-    sections.push(`Recent commits:\n${commits.map((m) => `- ${m}`).join("\n")}`);
+    sections.push(
+      `Recent commits:\n${commits.map((m) => `- ${m}`).join("\n")}`
+    );
   }
 
   return sections.join("\n").slice(0, MAX_GROUNDED_CONTEXT_CHARS);
@@ -280,6 +286,15 @@ export const FALLBACK_QUESTIONS: InterviewQuestions = {
   ],
 };
 
+function parseQuestionObject(raw: string): Record<string, unknown> | null {
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  const parsed = extractJson<unknown>(raw);
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return null;
+  }
+  return parsed as Record<string, unknown>;
+}
+
 /**
  * Parses the model's interview-question JSON. Models sometimes wrap JSON in
  * prose or code fences, or return the wrong shape; anything that is not three
@@ -287,23 +302,12 @@ export const FALLBACK_QUESTIONS: InterviewQuestions = {
  * receives data it cannot render.
  */
 export function parseInterviewQuestions(raw: string): InterviewQuestions {
-  const start = raw.indexOf("{");
-  const end = raw.lastIndexOf("}");
-  if (start === -1 || end <= start) return FALLBACK_QUESTIONS;
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw.slice(start, end + 1));
-  } catch {
-    return FALLBACK_QUESTIONS;
-  }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return FALLBACK_QUESTIONS;
-  }
+  const record = parseQuestionObject(raw);
+  if (!record) return FALLBACK_QUESTIONS;
 
   const result = {} as InterviewQuestions;
   for (const level of ["easy", "medium", "advanced"] as const) {
-    const list = (parsed as Record<string, unknown>)[level];
+    const list = record[level];
     if (!Array.isArray(list)) return FALLBACK_QUESTIONS;
     const questions = list
       .filter((q): q is string => typeof q === "string")
@@ -384,7 +388,7 @@ export function selectKeyFiles(
  * Accepts only the exact shape `{ easy: string[3], medium: string[3],
  * advanced: string[3] }`, with every entry a non-empty string and no
  * duplicated question across the whole set. Markdown fences and a short
- * prose wrapper are tolerated (the outermost `{...}` is parsed) — anything
+ * prose wrapper are tolerated (the JSON payload is extracted) — anything
  * else returns `null` so the caller can fall back. Unlike
  * parseInterviewQuestions, this never silently accepts a partial list:
  * the UI promises three questions per level.
@@ -392,23 +396,9 @@ export function selectKeyFiles(
 export function parseInterviewQuestionsStrict(
   raw: string
 ): InterviewQuestions | null {
-  if (typeof raw !== "string" || !raw.trim()) return null;
+  const record = parseQuestionObject(raw);
+  if (!record) return null;
 
-  const start = raw.indexOf("{");
-  const end = raw.lastIndexOf("}");
-  if (start === -1 || end <= start) return null;
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw.slice(start, end + 1));
-  } catch {
-    return null;
-  }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return null;
-  }
-
-  const record = parsed as Record<string, unknown>;
   const keys = Object.keys(record);
   if (
     keys.length !== 3 ||
