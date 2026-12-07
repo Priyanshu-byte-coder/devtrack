@@ -157,6 +157,32 @@ describe("GET /api/personality", () => {
 
     expect(body.data.collaborationStyle).toBe("Open Source Hero");
   });
+
+  it("does not count PRs merged into the user's own repos as collaboration", async () => {
+    mocks.metrics.mockResolvedValue([
+      { data: { "2026-11-01": 73 }, timeBlocks: { afternoon: 73 } },
+      {
+        open: 0,
+        merged: 20,
+        avgReviewHours: 2,
+        summary: { mergedExternal: 0 },
+      },
+      { current: 1, longest: 5, totalActiveDays: 30 },
+      {
+        repos: [{ name: "alice/main", commits: 73 }],
+        totalRepos: 1,
+        externalRepos: 0,
+        sampledCommits: 73,
+      },
+    ]);
+    const { GET } = await import("@/app/api/personality/route");
+    const body = await (
+      await GET(new Request("http://localhost/api/personality"))
+    ).json();
+
+    expect(body.data.collaborationStyle).toBe("Solo Coder");
+    expect(body.data.strengths).not.toContain("Strong collaborator");
+  });
 });
 
 describe("GET /api/ai-insights (AI Mentor)", () => {
