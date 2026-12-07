@@ -167,7 +167,8 @@ export async function GET(req: NextRequest) {
           }
 
           for (const dateStr of commitDates) {
-            const dStr = dateStr.slice(0, 10);
+            // The date keeps the offset git recorded; read it in UTC like dayMap.
+            const dStr = new Date(dateStr).toISOString().slice(0, 10);
             if (dayMap[dStr] !== undefined) {
               dayMap[dStr]++;
             }
