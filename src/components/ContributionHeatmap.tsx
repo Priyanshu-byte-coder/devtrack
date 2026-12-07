@@ -78,9 +78,6 @@ const PRESET_RANGES = [
   { label: "1yr", days: 365 },
 ] as const;
 
-// Memoized formatting engine to avoid recreation garbage collection cycles inside render loops
-const monthFormatter = new Intl.DateTimeFormat("en-US", { month: "short" });
-
 function formatDateKey(date: Date) {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -95,10 +92,6 @@ function formatDateKey(date: Date) {
 function parseDateKey(dateKey: string) {
   const [year, month, day] = dateKey.split("-").map(Number);
   return new Date(year, month - 1, day);
-}
-
-function formatCommitCount(count: number) {
-  return `${count} commit${count === 1 ? "" : "s"}`;
 }
 
 function buildHeatmap(
@@ -519,7 +512,7 @@ export default function ContributionHeatmap({
   }, [cells]);
 
   const heatmapSummary = t("commitsSummary", {
-    commits: formatCommitCount(totalCommits),
+    commits: totalCommits,
     days: displayDays,
   });
 
@@ -851,10 +844,13 @@ export default function ContributionHeatmap({
                     day: "numeric",
                   });
                   const accessibleLabel = t("cellAria", {
-                    commits: formatCommitCount(cell.count),
+                    commits: cell.count,
                     date: cell.dateKey,
                   });
-                  const tooltip = `${formatCommitCount(cell.count)} on ${formattedDate}`;
+                  const tooltip = t("cellAria", {
+                    commits: cell.count,
+                    date: formattedDate,
+                  });
 
                   return (
                     <button
