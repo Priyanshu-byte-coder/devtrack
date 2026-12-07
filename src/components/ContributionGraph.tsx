@@ -570,7 +570,7 @@ export default function ContributionGraph() {
           </div>
 
           {/* Custom date range */}
-          <div className="relative" ref={popoverRef}>
+          <div className="relative w-full sm:w-auto" ref={popoverRef}>
             <button
               onClick={() => setShowPopover((v) => !v)}
               aria-label={
@@ -591,7 +591,7 @@ export default function ContributionGraph() {
             </button>
 
             {showPopover && (
-              <div className="absolute right-0 top-10 z-50 w-72 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg">
+              <div className="relative z-50 mt-2 w-full rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg sm:absolute sm:right-0 sm:top-10 sm:mt-0 sm:w-72">
                 <p className="text-sm font-medium text-[var(--foreground)] mb-3">
                   {t("commitsChart.customTitle")}
                 </p>
