@@ -1816,6 +1816,7 @@
       "title": "Analítica de issues",
       "loading": "Cargando la analítica de issues",
       "loadError": "No pudimos cargar tu analítica de Issues en este momento. Inténtalo de nuevo en un momento.",
+      "emptyTitle": "Aún no hay actividad de issues",
       "emptyText": "Abre o gestiona GitHub Issues para ver la analítica y las tendencias de issues aquí.",
       "exploreIssues": "Explorar Issues",
       "tiles": {
