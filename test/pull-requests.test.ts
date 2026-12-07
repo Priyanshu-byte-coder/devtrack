@@ -113,6 +113,25 @@ describe("summarizePullRequests", () => {
     NOW
   );
 
+  it("counts only merged PRs in repos the user doesn't own as external", () => {
+    const own = { state: "MERGED" as const, mergedAt: "2026-10-21T00:00:00Z" };
+    const result = summarizePullRequests(
+      [
+        raw({
+          inRange: [
+            pr(4, { ...own, repository: { nameWithOwner: "Me/notes" } }),
+            pr(5, { ...own, repository: { nameWithOwner: "acme/api" } }),
+            pr(6, { repository: { nameWithOwner: "bob/lib" } }),
+          ],
+          inRangeTotal: 3,
+        }),
+      ],
+      "30d",
+      NOW
+    );
+    expect(result).toMatchObject({ merged: 2, mergedExternal: 1 });
+  });
+
   it("counts outcomes for PRs opened in the range", () => {
     expect(summary).toMatchObject({
       opened: 2,
