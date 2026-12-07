@@ -181,9 +181,6 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    // --- Audit log (before fetch so a crash mid-fetch is still recorded) --
-    await writeAuditLog(user.id, "export", req);
-
     // --- Data collection -------------------------------------------------
     // Every query is scoped to `user.id` which was resolved from the
     // authenticated session — there is no user-supplied target ID, so IDOR
@@ -342,6 +339,7 @@ export async function GET(req: NextRequest) {
       sections: redactedSections,
     };
 
+    let response: NextResponse;
     if (format === "csv") {
       // Flatten goals section to CSV
       const goals = (redactedSections as any)?.goals ?? [];
@@ -362,15 +360,19 @@ export async function GET(req: NextRequest) {
         headers.map((h) => csvCell(g[h])).join(",")
       );
       const csv = [headers.join(","), ...rows].join("\n");
-      return new NextResponse(csv, {
+      response = new NextResponse(csv, {
         headers: {
           "Content-Type": "text/csv",
           "Content-Disposition": `attachment; filename="devtrack-export-${session.githubLogin}.csv"`,
         },
       });
+    } else {
+      response = NextResponse.json(exportPayload);
     }
 
-    return NextResponse.json(exportPayload);
+    // Count only exports whose data was successfully collected and serialized.
+    await writeAuditLog(user.id, "export", req);
+    return response;
   } catch {
     return NextResponse.json(
       { error: "Export data is unavailable" },

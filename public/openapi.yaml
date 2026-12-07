@@ -290,6 +290,17 @@ paths:
           description: User not found
       operationId: get_api_badge_commits
       security: []
+  /api/badge/opensource:
+    get:
+      operationId: get_api_badge_opensource
+      summary: GET /api/badge/opensource
+      tags:
+        - badge
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security: []
   /api/badge/rank:
     get:
       operationId: get_api_badge_rank
@@ -861,7 +872,9 @@ paths:
         - name: timeZone
           in: query
           required: false
-          description: IANA time zone (for example Asia/Kolkata) used to bucket commit times. Unknown values fall back to UTC; the zone used is echoed in the response.
+          description: >-
+            IANA time zone (for example Asia/Kolkata) used to bucket commit times. Unknown values fall back to
+            UTC; the zone used is echoed in the response.
           schema:
             type: string
             default: UTC
@@ -982,7 +995,9 @@ paths:
         - name: timeZone
           in: query
           required: false
-          description: IANA time zone (for example Asia/Kolkata) used to bucket commit times. Unknown values fall back to UTC; the zone used is echoed in the response.
+          description: >-
+            IANA time zone (for example Asia/Kolkata) used to bucket commit times. Unknown values fall back to
+            UTC; the zone used is echoed in the response.
           schema:
             type: string
             default: UTC

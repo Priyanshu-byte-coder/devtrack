@@ -3,6 +3,8 @@ import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
+import { getLocalDateString } from "@/lib/date-utils";
+import { resolveStreakTimeZone } from "@/lib/streak-timezone";
 import {
   cacheDelete,
   isMetricsCacheBypassed,
@@ -12,25 +14,6 @@ import {
 } from "@/lib/metrics-cache";
 
 export const dynamic = "force-dynamic";
-
-// Returns "YYYY-MM-DD" for "now", computed in the given IANA timezone
-// (not UTC). This must match the timezone-bucketing logic used in
-// /api/metrics/streak, otherwise a freeze can land on a different
-// calendar day than the streak calculator expects (issue #2952).
-function todayStr(timeZone: string): string {
-  const parts = new Intl.DateTimeFormat("en", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date());
-
-  const year = parts.find((p) => p.type === "year")?.value;
-  const month = parts.find((p) => p.type === "month")?.value;
-  const day = parts.find((p) => p.type === "day")?.value;
-
-  return `${year}-${month}-${day}`;
-}
 
 // Minimum number of days between two freezes. A freeze counts as an active
 // day, so with a gap of at least a week two freezes can never be consecutive
@@ -45,45 +28,81 @@ function shiftDay(day: string, delta: number): string {
     .slice(0, 10);
 }
 
-// Fetches the user's stored timezone (Supabase `users.timezone`), falling
-// back to UTC if unset. Wrapped in try/catch because Intl.DateTimeFormat
-// throws on an invalid/garbage IANA timezone string, and we'd rather
-// degrade to UTC than 500 the request.
-async function getUserTimeZone(userId: string): Promise<string> {
-  const { data: userRow } = await supabaseAdmin
+type FreezeContext = { userId: string; timeZone: string } | { error: Response };
+
+/**
+ * Authenticates the user and resolves the calendar timezone using the same
+ * precedence as `/api/metrics/streak`: saved non-UTC account preference first,
+ * then the requested browser timezone, falling back to UTC.
+ */
+async function resolveFreezeContext(req: NextRequest): Promise<FreezeContext> {
+  const session = await getServerSession(authOptions);
+  if (!session?.githubId) {
+    return { error: Response.json({ error: "Unauthorized" }, { status: 401 }) };
+  }
+
+  const user = await resolveAppUser(session.githubId, session.githubLogin);
+  if (!user) {
+    return {
+      error: Response.json({ error: "User not found" }, { status: 404 }),
+    };
+  }
+
+  const { data: userRow, error: tzError } = await supabaseAdmin
     .from("users")
     .select("timezone")
-    .eq("id", userId)
+    .eq("id", user.id)
     .single();
 
-  const timeZone = userRow?.timezone || "UTC";
+  if (tzError) {
+    return {
+      error: Response.json(
+        { error: "Failed to resolve timezone" },
+        { status: 500 }
+      ),
+    };
+  }
+
+  const requestedTimeZone =
+    req.nextUrl?.searchParams.get("timezone") ??
+    new URL(req.url).searchParams.get("timezone");
 
   try {
-    // Cheap validity check: throws RangeError on bad IANA names.
-    new Intl.DateTimeFormat("en", { timeZone });
-    return timeZone;
+    const timeZone = resolveStreakTimeZone(
+      userRow?.timezone ?? null,
+      requestedTimeZone
+    );
+    return { userId: user.id, timeZone };
   } catch {
-    return "UTC";
+    return {
+      error: Response.json({ error: "Invalid timezone" }, { status: 400 }),
+    };
   }
+}
+
+async function invalidateFreezeCache(
+  userId: string,
+  timeZone: string
+): Promise<void> {
+  const keys = [metricsCacheKey(userId, "streak_freeze", { timeZone })];
+  if (timeZone !== "UTC") {
+    keys.push(metricsCacheKey(userId, "streak_freeze", { timeZone: "UTC" }));
+  }
+  await Promise.all(keys.map((key) => cacheDelete(key)));
 }
 
 // GET /api/streak/freeze
 // Returns whether the user currently has an unused freeze available.
 export async function GET(req: NextRequest) {
-  const session = await getServerSession(authOptions);
-  if (!session?.githubId) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const user = await resolveAppUser(session.githubId, session.githubLogin);
-  if (!user) return Response.json({ error: "User not found" }, { status: 404 });
-
-  const timeZone = await getUserTimeZone(user.id);
+  const ctx = await resolveFreezeContext(req);
+  if ("error" in ctx) return ctx.error;
 
   // timeZone is included in the cache key so users in different timezones
   // (or a user whose timezone setting changes) don't read a stale
   // "hasFreeze" computed against the wrong calendar day.
-  const cacheKey = metricsCacheKey(user.id, "streak_freeze", { timeZone });
+  const cacheKey = metricsCacheKey(ctx.userId, "streak_freeze", {
+    timeZone: ctx.timeZone,
+  });
   const bypass = isMetricsCacheBypassed(req);
 
   const status = await withMetricsCache(
@@ -92,14 +111,14 @@ export async function GET(req: NextRequest) {
       key: cacheKey,
       ttlSeconds: METRICS_CACHE_TTL_SECONDS.streak,
     },
-    async () => getFreezeStatus(user.id, timeZone)
+    async () => getFreezeStatus(ctx.userId, ctx.timeZone)
   );
 
   return Response.json(status);
 }
 
 async function getFreezeStatus(userId: string, timeZone: string) {
-  const today = todayStr(timeZone);
+  const today = getLocalDateString(timeZone);
 
   const { data: pending } = await supabaseAdmin
     .from("streak_freezes")
@@ -136,24 +155,18 @@ async function getFreezeStatus(userId: string, timeZone: string) {
 // POST /api/streak/freeze
 // Inserts a freeze for today (in the user's local timezone). Fails if the
 // user already holds an unused freeze.
-export async function POST() {
-  const session = await getServerSession(authOptions);
-  if (!session?.githubId) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
-  }
+export async function POST(req: NextRequest) {
+  const ctx = await resolveFreezeContext(req);
+  if ("error" in ctx) return ctx.error;
 
-  const user = await resolveAppUser(session.githubId, session.githubLogin);
-  if (!user) return Response.json({ error: "User not found" }, { status: 404 });
-
-  const timeZone = await getUserTimeZone(user.id);
-  const today = todayStr(timeZone);
+  const today = getLocalDateString(ctx.timeZone);
 
   // Look up today's freeze first so a repeat request for the same day stays
   // idempotent (200 already_existed) instead of tripping the stockpile limit.
   const { data: existing } = await supabaseAdmin
     .from("streak_freezes")
     .select("id")
-    .eq("user_id", user.id)
+    .eq("user_id", ctx.userId)
     .eq("freeze_date", today)
     .maybeSingle();
 
@@ -161,7 +174,7 @@ export async function POST() {
   const { count } = await supabaseAdmin
     .from("streak_freezes")
     .select("*", { count: "exact", head: true })
-    .eq("user_id", user.id)
+    .eq("user_id", ctx.userId)
     .gte("freeze_date", today);
 
   const MAX_PENDING_FREEZES = 1;
@@ -179,7 +192,7 @@ export async function POST() {
   const { data: recent, error: recentError } = await supabaseAdmin
     .from("streak_freezes")
     .select("freeze_date")
-    .eq("user_id", user.id)
+    .eq("user_id", ctx.userId)
     .gte("freeze_date", shiftDay(today, -(FREEZE_COOLDOWN_DAYS - 1)))
     .lt("freeze_date", today)
     .order("freeze_date", { ascending: false })
@@ -203,7 +216,7 @@ export async function POST() {
   const { data: freeze, error } = await supabaseAdmin
     .from("streak_freezes")
     .upsert(
-      { user_id: user.id, freeze_date: today },
+      { user_id: ctx.userId, freeze_date: today },
       { onConflict: "user_id,freeze_date" }
     )
     .select()
@@ -215,7 +228,7 @@ export async function POST() {
 
   // GET /api/streak/freeze is cached for a couple of minutes; drop the entry so
   // the client sees the new freeze and cooldown straight away.
-  await cacheDelete(metricsCacheKey(user.id, "streak_freeze", { timeZone }));
+  await invalidateFreezeCache(ctx.userId, ctx.timeZone);
 
   const alreadyExisted = existing !== null;
   const statusCode = alreadyExisted ? 200 : 201;
@@ -228,27 +241,20 @@ export async function POST() {
 
 // DELETE /api/streak/freeze
 // Removes today's (local-timezone) active freeze for the authenticated user.
-export async function DELETE() {
-  const session = await getServerSession(authOptions);
-  if (!session?.githubId) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const user = await resolveAppUser(session.githubId, session.githubLogin);
-  if (!user) return Response.json({ error: "User not found" }, { status: 404 });
-
-  const timeZone = await getUserTimeZone(user.id);
+export async function DELETE(req: NextRequest) {
+  const ctx = await resolveFreezeContext(req);
+  if ("error" in ctx) return ctx.error;
 
   const { error } = await supabaseAdmin
     .from("streak_freezes")
     .delete()
-    .eq("user_id", user.id)
-    .eq("freeze_date", todayStr(timeZone));
+    .eq("user_id", ctx.userId)
+    .eq("freeze_date", getLocalDateString(ctx.timeZone));
 
   if (error)
     return Response.json({ error: "Failed to cancel freeze" }, { status: 500 });
 
-  await cacheDelete(metricsCacheKey(user.id, "streak_freeze", { timeZone }));
+  await invalidateFreezeCache(ctx.userId, ctx.timeZone);
 
   return Response.json({ success: true });
 }

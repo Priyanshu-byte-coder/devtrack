@@ -7,8 +7,11 @@ export interface RepoHealthPrNode {
 export interface RepoHealthPrStats {
   /** Share of PRs opened in the window that have merged; always within 0–1. */
   prMergeRate: number;
-  /** Mean hours from open to close for PRs opened and closed in the window. */
-  avgPrOpenTimeHours: number;
+  /**
+   * Mean hours from open to close for PRs opened and closed in the window;
+   * null when none has closed, so it isn't scored as an instant turnaround.
+   */
+  avgPrOpenTimeHours: number | null;
 }
 
 function hoursBetween(a: string, b: string): number {
@@ -34,7 +37,7 @@ export function computePrStats(
           (sum, pr) => sum + hoursBetween(pr.createdAt, pr.closedAt!),
           0
         ) / closed.length
-      : 0;
+      : null;
 
   return {
     prMergeRate: opened.length > 0 ? mergedCount / opened.length : 0,

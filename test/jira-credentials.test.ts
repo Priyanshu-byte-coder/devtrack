@@ -21,7 +21,7 @@
  *   - Decryption failures are handled gracefully
  */
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 // ─── hoisted mocks ──────────────────────────────────────────────────────────
@@ -230,7 +230,8 @@ describe("POST /api/integrations/jira/credentials — encryption at rest (#1797)
       upsert: vi.fn().mockResolvedValue({ error: null }),
     });
 
-    const { POST } = await import("@/app/api/integrations/jira/credentials/route");
+    const { POST } =
+      await import("@/app/api/integrations/jira/credentials/route");
     await POST(
       credentialsPostRequest({
         jiraDomain: "mycompany.atlassian.net",
@@ -239,18 +240,24 @@ describe("POST /api/integrations/jira/credentials — encryption at rest (#1797)
       })
     );
 
-    const init = mocks.externalFetch.mock.calls[0][1] as { signal?: AbortSignal };
+    const init = mocks.externalFetch.mock.calls[0][1] as {
+      signal?: AbortSignal;
+    };
     expect(init.signal).toBeInstanceOf(AbortSignal);
   });
 
   it("treats a stalled Jira as a connection failure instead of hanging", async () => {
     mocks.externalFetch.mockRejectedValue(
-      new DOMException("The operation was aborted due to timeout", "TimeoutError")
+      new DOMException(
+        "The operation was aborted due to timeout",
+        "TimeoutError"
+      )
     );
     const upsertMock = vi.fn().mockResolvedValue({ error: null });
     mocks.supabaseFrom.mockReturnValue({ upsert: upsertMock });
 
-    const { POST } = await import("@/app/api/integrations/jira/credentials/route");
+    const { POST } =
+      await import("@/app/api/integrations/jira/credentials/route");
     const res = await POST(
       credentialsPostRequest({
         jiraDomain: "mycompany.atlassian.net",
@@ -507,7 +514,251 @@ describe("GET /api/integrations/jira — decryption and Jira API usage", () => {
     const { GET } = await import("@/app/api/integrations/jira/route");
     await GET(jiraDataGetRequest());
 
-    const init = mocks.externalFetch.mock.calls[0][1] as { signal?: AbortSignal };
+    const init = mocks.externalFetch.mock.calls[0][1] as {
+      signal?: AbortSignal;
+    };
     expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+});
+// ─── failure handling and request validation (#4576) ────────────────────────
+
+const loadRoute = () => import("@/app/api/integrations/jira/credentials/route");
+
+const VALID_BODY = {
+  jiraDomain: "mycompany.atlassian.net",
+  email: "alice@example.com",
+  apiToken: PLAINTEXT_TOKEN,
+};
+
+function rawPostRequest(raw: string): NextRequest {
+  return new NextRequest("http://localhost/api/integrations/jira/credentials", {
+    method: "POST",
+    body: raw,
+  });
+}
+
+/** Supabase's `delete().eq()` chain resolves to `{ error }`, it does not throw. */
+function mockDelete(result: () => Promise<unknown>, eqCalls: 1 | 2) {
+  const tail = vi.fn().mockImplementation(result);
+  const chain = eqCalls === 1 ? { eq: tail } : { eq: () => ({ eq: tail }) };
+  mocks.supabaseFrom.mockReturnValue({
+    delete: vi.fn().mockReturnValue(chain),
+  });
+}
+
+describe("POST /api/integrations/jira/credentials — database failures (#4576)", () => {
+  let errorSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    authedSession();
+    mocks.isSafeUrl.mockResolvedValue(true);
+    mocks.encryptToken.mockReturnValue({
+      encrypted: ENCRYPTED_TOKEN,
+      iv: ENCRYPTED_IV,
+    });
+    mocks.externalFetch.mockResolvedValue({ ok: true });
+  });
+
+  afterEach(() => {
+    errorSpy.mockRestore();
+  });
+
+  it("returns 500, not success, when the credential write returns an error", async () => {
+    const upsertMock = vi
+      .fn()
+      .mockResolvedValue({ error: { message: "db down: secret detail" } });
+    mocks.supabaseFrom.mockReturnValue({ upsert: upsertMock });
+
+    const { POST } = await loadRoute();
+    const res = await POST(credentialsPostRequest(VALID_BODY));
+
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.success).toBeUndefined();
+    expect(typeof body.error).toBe("string");
+    // The database message is logged, never returned to the client
+    expect(JSON.stringify(body)).not.toContain("secret detail");
+  });
+
+  it("returns 500, not an unhandled throw, when the credential write rejects", async () => {
+    mocks.supabaseFrom.mockReturnValue({
+      upsert: vi.fn().mockRejectedValue(new Error("connection reset")),
+    });
+
+    const { POST } = await loadRoute();
+    const res = await POST(credentialsPostRequest(VALID_BODY));
+
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.success).toBeUndefined();
+    expect(JSON.stringify(body)).not.toContain("connection reset");
+  });
+
+  it("still returns success when the write succeeds", async () => {
+    mocks.supabaseFrom.mockReturnValue({
+      upsert: vi.fn().mockResolvedValue({ error: null }),
+    });
+
+    const { POST } = await loadRoute();
+    const res = await POST(credentialsPostRequest(VALID_BODY));
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ success: true });
+  });
+});
+
+describe("POST /api/integrations/jira/credentials — request validation (#4576)", () => {
+  const upsertMock = vi.fn();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    authedSession();
+    mocks.isSafeUrl.mockResolvedValue(true);
+    mocks.encryptToken.mockReturnValue({
+      encrypted: ENCRYPTED_TOKEN,
+      iv: ENCRYPTED_IV,
+    });
+    mocks.externalFetch.mockResolvedValue({ ok: true });
+    upsertMock.mockResolvedValue({ error: null });
+    mocks.supabaseFrom.mockReturnValue({ upsert: upsertMock });
+  });
+
+  /** A rejected request must never reach Jira, the encryptor or the database. */
+  function expectNothingHappened() {
+    expect(mocks.externalFetch).not.toHaveBeenCalled();
+    expect(mocks.encryptToken).not.toHaveBeenCalled();
+    expect(upsertMock).not.toHaveBeenCalled();
+  }
+
+  it("returns 400 for malformed JSON", async () => {
+    const { POST } = await loadRoute();
+    const res = await POST(rawPostRequest("{not json"));
+    expect(res.status).toBe(400);
+    expectNothingHappened();
+  });
+
+  it.each([
+    ["null", "null"],
+    ["an array", "[]"],
+    ["a number", "5"],
+    ["a string", '"credentials"'],
+    ["a boolean", "true"],
+  ])("returns 400 when the body is %s", async (_label, raw) => {
+    const { POST } = await loadRoute();
+    const res = await POST(rawPostRequest(raw));
+    expect(res.status).toBe(400);
+    expectNothingHappened();
+  });
+
+  it.each([
+    ["jiraDomain is an array", { jiraDomain: ["mycompany.atlassian.net"] }],
+    ["jiraDomain is an object", { jiraDomain: { host: "x.atlassian.net" } }],
+    ["jiraDomain is a number", { jiraDomain: 5 }],
+    ["email is an array", { email: ["alice@example.com"] }],
+    ["email is an object", { email: { address: "alice@example.com" } }],
+    ["email is a number", { email: 5 }],
+    ["apiToken is a number", { apiToken: 123 }],
+    ["apiToken is an array", { apiToken: [PLAINTEXT_TOKEN] }],
+    ["apiToken is an object", { apiToken: { value: PLAINTEXT_TOKEN } }],
+    ["projectKey is an array", { projectKey: ["PROJ"] }],
+    ["projectKey is an object", { projectKey: { key: "PROJ" } }],
+    ["projectKey is a number", { projectKey: 5 }],
+    ["projectKey is true", { projectKey: true }],
+  ])("returns 400 when %s", async (_label, patch) => {
+    const { POST } = await loadRoute();
+    const res = await POST(credentialsPostRequest({ ...VALID_BODY, ...patch }));
+    expect(res.status).toBe(400);
+    expectNothingHappened();
+  });
+
+  it("stores a valid project key", async () => {
+    const { POST } = await loadRoute();
+    const res = await POST(
+      credentialsPostRequest({ ...VALID_BODY, projectKey: "PROJ" })
+    );
+    expect(res.status).toBe(200);
+    expect(upsertMock).toHaveBeenCalledWith(
+      expect.objectContaining({ project_key: "PROJ" }),
+      expect.any(Object)
+    );
+  });
+
+  it.each([
+    ["omitted", {}],
+    ["null", { projectKey: null }],
+    ["an empty string", { projectKey: "" }],
+  ])("still accepts a project key that is %s", async (_label, patch) => {
+    const { POST } = await loadRoute();
+    const res = await POST(credentialsPostRequest({ ...VALID_BODY, ...patch }));
+    expect(res.status).toBe(200);
+    expect(upsertMock).toHaveBeenCalledWith(
+      expect.objectContaining({ project_key: null }),
+      expect.any(Object)
+    );
+  });
+});
+
+describe("DELETE /api/integrations/jira/credentials — database failures (#4576)", () => {
+  let errorSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    authedSession();
+  });
+
+  afterEach(() => {
+    errorSpy.mockRestore();
+  });
+
+  it.each([
+    ["one credential", "cred-1", 2],
+    ["all credentials", undefined, 1],
+  ] as const)(
+    "returns 500, not success, when deleting %s returns an error",
+    async (_label, id, eqCalls) => {
+      mockDelete(
+        () => Promise.resolve({ error: { message: "db down: secret detail" } }),
+        eqCalls
+      );
+
+      const { DELETE } = await loadRoute();
+      const res = await DELETE(credentialsDeleteRequest(id));
+
+      expect(res.status).toBe(500);
+      const body = await res.json();
+      expect(body.success).toBeUndefined();
+      expect(JSON.stringify(body)).not.toContain("secret detail");
+    }
+  );
+
+  it.each([
+    ["one credential", "cred-1", 2],
+    ["all credentials", undefined, 1],
+  ] as const)(
+    "returns 500, not an unhandled throw, when deleting %s rejects",
+    async (_label, id, eqCalls) => {
+      mockDelete(() => Promise.reject(new Error("connection reset")), eqCalls);
+
+      const { DELETE } = await loadRoute();
+      const res = await DELETE(credentialsDeleteRequest(id));
+
+      expect(res.status).toBe(500);
+      expect(JSON.stringify(await res.json())).not.toContain(
+        "connection reset"
+      );
+    }
+  );
+
+  it("still returns success when the delete works", async () => {
+    mockDelete(() => Promise.resolve({ error: null }), 2);
+
+    const { DELETE } = await loadRoute();
+    const res = await DELETE(credentialsDeleteRequest("cred-1"));
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ success: true });
   });
 });

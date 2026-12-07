@@ -11,9 +11,7 @@ vi.mock("@/lib/open-source-contributions", () => ({
 }));
 
 function makeRequest(login = "octocat") {
-  return new NextRequest(
-    `http://localhost/api/users/${login}/open-source`
-  );
+  return new NextRequest(`http://localhost/api/users/${login}/open-source`);
 }
 
 describe("GET /api/users/[login]/open-source", () => {
@@ -52,6 +50,8 @@ describe("GET /api/users/[login]/open-source", () => {
 
     expect(res.status).toBe(200);
     expect(res.headers.get("Cache-Control")).toContain("s-maxage=300");
+    expect(res.headers.get("Vercel-Cache-Tag")).toBe("public-profile:octocat");
+    expect(res.headers.get("Netlify-Cache-Tag")).toBe("public-profile:octocat");
     expect(await res.json()).toEqual({ owners });
   });
 
@@ -82,6 +82,28 @@ describe("GET /api/users/[login]/open-source", () => {
     });
 
     expect(res.status).toBe(200);
+    expect(res.headers.get("Vercel-Cache-Tag")).toBe(
+      "public-profile:private-member"
+    );
+    expect(res.headers.get("Netlify-Cache-Tag")).toBe(
+      "public-profile:private-member"
+    );
     expect(await res.json()).toEqual({ owners: [] });
+  });
+
+  it("does not create cache tags from invalid GitHub usernames", async () => {
+    mocks.getOpenSourceContributionsForUser.mockResolvedValueOnce({
+      isMember: false,
+      hidden: false,
+      owners: [],
+    });
+
+    const res = await GET(makeRequest("bad,user"), {
+      params: Promise.resolve({ login: "bad,user" }),
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Vercel-Cache-Tag")).toBeNull();
+    expect(res.headers.get("Netlify-Cache-Tag")).toBeNull();
   });
 });

@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import messages from "../../messages/en.json";
 import ExportButton from "../../src/components/ExportButton";
+import { AccountContext } from "../../src/components/AccountContext";
 
 function renderWithIntl(ui: React.ReactElement) {
   return render(
@@ -790,6 +791,72 @@ describe("ExportButton", () => {
       expect(parsed.databaseRecords).toEqual(SAMPLE_DB_EXPORT_DATA.sections);
 
       expect(URL.revokeObjectURL).toHaveBeenCalledWith(downloadedFiles[0].url);
+    });
+  });
+
+  describe("Selected account", () => {
+    beforeEach(() => {
+      vi.mocked(toast.success).mockClear();
+    });
+
+    function renderWithAccount(selectedAccount: string | null) {
+      return renderWithIntl(
+        <AccountContext.Provider
+          value={{ selectedAccount, setSelectedAccount: () => {} }}
+        >
+          <ExportButton />
+        </AccountContext.Provider>
+      );
+    }
+
+    function requestedUrls() {
+      return fetchMock.mock.calls.map(([url]) => url as string);
+    }
+
+    it.each([
+      ["CSV", "CSV exported successfully."],
+      ["PDF", "PDF exported successfully."],
+      ["JSON", "JSON exported successfully."],
+    ])(
+      "exports the selected account's metrics as %s",
+      async (format, successMessage) => {
+        renderWithAccount("org:42:acme");
+
+        fireEvent.click(
+          screen.getByRole("button", {
+            name: `Export dashboard metrics as ${format}`,
+          })
+        );
+
+        await waitFor(() => {
+          expect(toast.success).toHaveBeenCalledWith(successMessage);
+        });
+
+        const urls = requestedUrls();
+        expect(urls).toContain("/api/metrics/prs?accountId=org%3A42%3Aacme");
+        expect(urls).toContain(
+          "/api/metrics/contributions?days=365&accountId=org%3A42%3Aacme"
+        );
+        expect(urls).toContain("/api/goals");
+      }
+    );
+
+    it("keeps the default requests when no account is selected", async () => {
+      renderWithAccount(null);
+
+      fireEvent.click(
+        screen.getByRole("button", { name: "Export dashboard metrics as CSV" })
+      );
+
+      await waitFor(() => {
+        expect(toast.success).toHaveBeenCalledWith(
+          "CSV exported successfully."
+        );
+      });
+
+      const urls = requestedUrls();
+      expect(urls).toContain("/api/metrics/prs");
+      expect(urls).toContain("/api/metrics/contributions?days=365");
     });
   });
 
