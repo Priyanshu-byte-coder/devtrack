@@ -140,6 +140,19 @@ describe("parseInterviewQuestions", () => {
     });
   });
 
+  it("keeps the questions when trailing commentary contains braces", () => {
+    const raw = `${JSON.stringify({
+      easy: ["e"],
+      medium: ["m"],
+      advanced: ["a"],
+    })}\nTweak the {difficulty} if needed.`;
+    expect(parseInterviewQuestions(raw)).toEqual({
+      easy: ["e"],
+      medium: ["m"],
+      advanced: ["a"],
+    });
+  });
+
   it.each([
     "",
     "not json",
@@ -276,6 +289,18 @@ describe("parseInterviewQuestionsStrict", () => {
   it("accepts JSON wrapped in a short prose sentence", () => {
     const wrapped = `Here are the questions: ${JSON.stringify(valid)}`;
     expect(parseInterviewQuestionsStrict(wrapped)).toEqual(valid);
+  });
+
+  // Slicing from the first "{" to the last "}" breaks as soon as the prose
+  // around the JSON contains a brace of its own.
+  it("accepts JSON followed by commentary that contains braces", () => {
+    const reply = `${JSON.stringify(valid)}\n\nWant me to go deeper on {topic}?`;
+    expect(parseInterviewQuestionsStrict(reply)).toEqual(valid);
+  });
+
+  it("accepts JSON after a preamble that contains braces", () => {
+    const reply = `Questions for {owner/repo}:\n${JSON.stringify(valid)}`;
+    expect(parseInterviewQuestionsStrict(reply)).toEqual(valid);
   });
 
   it("rejects malformed JSON", () => {
