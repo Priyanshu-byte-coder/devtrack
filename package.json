@@ -108,7 +108,7 @@
     "web-tree-sitter": "^0.27.2"
   },
   "engines": {
-    "node": ">=22.12 <23"
+    "node": ">=22.13 <23"
   },
   "optionalDependencies": {
     "@esbuild/linux-x64": "^0.28.2",

@@ -259,21 +259,79 @@ describe("POST /api/cv/generate", () => {
     expect(mocks.generateResumeContent).not.toHaveBeenCalled();
   });
 
-  it("enforces checkAiQuota when GROQ_API_KEY is configured", async () => {
+  it("charges checkAiQuota for 4 Groq calls when GROQ_API_KEY is configured", async () => {
     process.env.GROQ_API_KEY = "test-groq-key";
-    mocks.checkAiQuota.mockResolvedValueOnce(
-      NextResponse.json(
-        { error: "AI usage limit reached. Please try again later." },
-        { status: 429, headers: { "Retry-After": "120" } }
-      )
-    );
 
     const res = await POST(request({ role: ROLE }));
 
-    expect(res.status).toBe(429);
-    expect(res.headers.get("Retry-After")).toBe("120");
-    expect(mocks.checkAiQuota).toHaveBeenCalledWith(userId);
-    expect(mocks.generateResumeContent).not.toHaveBeenCalled();
+    expect(res.status).toBe(200);
+    expect(mocks.checkAiQuota).toHaveBeenCalledTimes(1);
+    expect(mocks.checkAiQuota).toHaveBeenCalledWith(userId, 4);
+    expect(mocks.generateResumeContent).toHaveBeenCalledWith(
+      analysis,
+      ROLE,
+      preparedPrompts
+    );
+  });
+
+  it.each([
+    [
+      "429 quota exhausted",
+      () =>
+        NextResponse.json(
+          { error: "AI usage limit reached. Please try again later." },
+          { status: 429, headers: { "Retry-After": "120" } }
+        ),
+    ],
+    [
+      "503 quota storage unavailable",
+      () =>
+        NextResponse.json(
+          { error: "AI quota storage is unavailable" },
+          { status: 503 }
+        ),
+    ],
+  ])(
+    "serves the rule-based fallback without caching when checkAiQuota returns %s",
+    async (_label, buildQuotaResponse) => {
+      process.env.GROQ_API_KEY = "test-groq-key";
+      mocks.checkAiQuota.mockResolvedValueOnce(buildQuotaResponse());
+      mocks.generateResumeContent.mockResolvedValueOnce({
+        ...content,
+        source: "fallback",
+      });
+
+      const res = await POST(request({ role: ROLE }));
+      const body = await res.json();
+
+      expect(res.status).toBe(200);
+      expect(body.cached).toBe(false);
+      expect(body.content.source).toBe("fallback");
+      expect(mocks.checkAiQuota).toHaveBeenCalledWith(userId, 4);
+      expect(mocks.generateResumeContent).toHaveBeenCalledWith(
+        analysis,
+        ROLE,
+        preparedPrompts,
+        {
+          useAi: false,
+        }
+      );
+      expect(mocks.upsert).not.toHaveBeenCalled();
+    }
+  );
+
+  it("does not charge checkAiQuota when GROQ_API_KEY is not configured", async () => {
+    delete process.env.GROQ_API_KEY;
+
+    const res = await POST(request({ role: ROLE }));
+
+    expect(res.status).toBe(200);
+    expect(mocks.checkAiQuota).not.toHaveBeenCalled();
+    expect(mocks.generateResumeContent).toHaveBeenCalledWith(
+      analysis,
+      ROLE,
+      preparedPrompts
+    );
   });
 
   it("falls back to the in-memory limiter when Upstash is not configured", async () => {
@@ -353,7 +411,7 @@ describe("POST /api/cv/generate", () => {
       expect(res.status).toBe(200);
       expect((await res.json()).cached).toBe(false);
       expect(mocks.upstashLimit).toHaveBeenCalledTimes(1);
-      expect(mocks.checkAiQuota).toHaveBeenCalledWith(userId);
+      expect(mocks.checkAiQuota).toHaveBeenCalledWith(userId, 4);
       expect(mocks.generateResumeContent).toHaveBeenCalledWith(
         validFallbackAnalysis,
         ROLE,
