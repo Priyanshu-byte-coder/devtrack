@@ -35,6 +35,40 @@
     "openDashboard": "Abrir painel",
     "compare": "Comparar",
     "dashboard": "Painel",
+    "mobileMenu": {
+      "menuButton": "Menu",
+      "closeButton": "Fechar",
+      "selectStage": "Escolha a fase",
+      "signInWithGitHub": "Entrar com GitHub",
+      "theme": "Tema",
+      "starOnGitHub": "Dê uma estrela no GitHub",
+      "stages": {
+        "leaderboard": {
+          "label": "Classificação",
+          "blurb": "Rankings globais"
+        },
+        "duel": {
+          "label": "Duelo",
+          "blurb": "Você contra um amigo"
+        },
+        "topDevs": {
+          "label": "Top devs",
+          "blurb": "Por linguagem e país"
+        },
+        "guides": {
+          "label": "Guias",
+          "blurb": "Emblemas, sequências, pontuação"
+        },
+        "powerUps": {
+          "label": "Poderes",
+          "blurb": "Tudo o que você ganha"
+        },
+        "yearInCode": {
+          "label": "Ano em código",
+          "blurb": "Seu ano em slides"
+        }
+      }
+    },
     "sections": {
       "play": "Jogar",
       "stats": "Estatísticas",

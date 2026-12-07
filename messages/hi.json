@@ -35,6 +35,40 @@
     "openDashboard": "डैशबोर्ड खोलें",
     "compare": "तुलना करें",
     "dashboard": "डैशबोर्ड",
+    "mobileMenu": {
+      "menuButton": "मेनू",
+      "closeButton": "बंद करें",
+      "selectStage": "स्टेज चुनें",
+      "signInWithGitHub": "गिटहब से साइन इन करें",
+      "theme": "थीम",
+      "starOnGitHub": "गिटहब पर स्टार दें",
+      "stages": {
+        "leaderboard": {
+          "label": "लीडरबोर्ड",
+          "blurb": "वैश्विक रैंक"
+        },
+        "duel": {
+          "label": "मुकाबला",
+          "blurb": "आप बनाम एक मित्र"
+        },
+        "topDevs": {
+          "label": "शीर्ष डेवलपर्स",
+          "blurb": "भाषा और देश के अनुसार"
+        },
+        "guides": {
+          "label": "गाइड",
+          "blurb": "बैज, स्ट्रीक, स्कोर"
+        },
+        "powerUps": {
+          "label": "पावर-अप",
+          "blurb": "आपको मिलने वाली हर चीज़"
+        },
+        "yearInCode": {
+          "label": "ईयर इन कोड",
+          "blurb": "आपका साल स्लाइड्स में"
+        }
+      }
+    },
     "sections": {
       "play": "खेलें",
       "stats": "आंकड़े",
