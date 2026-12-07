@@ -1,5 +1,8 @@
 import { githubRequest } from "@/lib/github-request";
-import { GitHubRateLimitError } from "@/lib/github-rate-limit";
+import {
+  GitHubRateLimitError,
+  throwIfGitHubRateLimited,
+} from "@/lib/github-rate-limit";
 import { resolveServerGitHubToken } from "@/lib/github-app";
 import { getUserByUsername, supabaseAdmin } from "@/lib/supabase";
 
@@ -7,6 +10,9 @@ const GITHUB_API = "https://api.github.com";
 const MIN_STARS = 1000;
 const MAX_SEARCH_RESULTS = 1000;
 const SEARCH_PER_PAGE = 100;
+const MAX_GRAPHQL_REPOS_PER_BATCH = 20;
+const MAX_GRAPHQL_PRS_PER_BATCH = 50;
+const STALE_DELETE_CHUNK_SIZE = 100;
 
 export type OwnerType = "Organization" | "User";
 
@@ -147,9 +153,28 @@ export function groupContributionsByOwner(
   return Array.from(byOwner.values()).sort((a, b) => b.maxStars - a.maxStars);
 }
 
-interface SearchIssueItem {
+interface PrRef {
+  owner: string;
+  name: string;
+  fullName: string;
   number: number;
-  repository_url: string;
+}
+
+interface RepoPrChunk {
+  fullName: string;
+  owner: string;
+  name: string;
+  numbers: number[];
+}
+
+interface GraphQLErrorItem {
+  type?: unknown;
+  path?: unknown;
+  message?: unknown;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function parseRepoFromUrl(repositoryUrl: string): {
@@ -167,13 +192,9 @@ function parseRepoFromUrl(repositoryUrl: string): {
 async function fetchMergedPrRefs(
   login: string,
   token: string
-): Promise<Array<{ owner: string; name: string; fullName: string; number: number }>> {
-  const refs: Array<{
-    owner: string;
-    name: string;
-    fullName: string;
-    number: number;
-  }> = [];
+): Promise<PrRef[]> {
+  const refs: PrRef[] = [];
+  const seen = new Set<string>();
   const q = `type:pr is:merged author:${login} -user:${login}`;
   const maxPages = Math.ceil(MAX_SEARCH_RESULTS / SEARCH_PER_PAGE);
 
@@ -187,24 +208,63 @@ async function fetchMergedPrRefs(
       headers: { Authorization: `Bearer ${token}` },
       cache: "no-store",
     });
-    if (!res.ok) break;
+    if (!res.ok) {
+      throwIfGitHubRateLimited(res);
+      throw new Error(`GitHub Search API error: ${res.status}`);
+    }
 
-    const data = (await res.json()) as {
-      total_count?: number;
-      items?: SearchIssueItem[];
-    };
-    const items = data.items ?? [];
+    const data: unknown = await res.json();
+    if (!isPlainObject(data)) {
+      throw new Error("Invalid GitHub Search response");
+    }
+    const totalCount = data.total_count;
+    const incompleteResults = data.incomplete_results;
+    const items = data.items;
+
+    if (
+      !Array.isArray(items) ||
+      typeof totalCount !== "number" ||
+      !Number.isSafeInteger(totalCount) ||
+      totalCount < 0 ||
+      (incompleteResults !== undefined &&
+        typeof incompleteResults !== "boolean")
+    ) {
+      throw new Error("Invalid GitHub Search response");
+    }
+    if (incompleteResults) {
+      throw new Error("GitHub Search returned incomplete results");
+    }
+    if ((page - 1) * SEARCH_PER_PAGE < totalCount && items.length === 0) {
+      throw new Error(
+        "GitHub Search returned empty items while results remained"
+      );
+    }
+
     for (const item of items) {
+      if (
+        !isPlainObject(item) ||
+        typeof item.number !== "number" ||
+        !Number.isSafeInteger(item.number) ||
+        item.number <= 0 ||
+        typeof item.repository_url !== "string"
+      ) {
+        throw new Error("Invalid GitHub Search item");
+      }
       const parsed = parseRepoFromUrl(item.repository_url);
-      if (parsed) {
+      if (!parsed) {
+        throw new Error("Invalid repository_url in GitHub Search item");
+      }
+      const dedupeKey = `${parsed.fullName.toLowerCase()}#${item.number}`;
+      if (!seen.has(dedupeKey)) {
+        seen.add(dedupeKey);
         refs.push({ ...parsed, number: item.number });
       }
     }
+
     if (
       items.length < SEARCH_PER_PAGE ||
       refs.length >= MAX_SEARCH_RESULTS ||
-      (typeof data.total_count === "number" &&
-        page * SEARCH_PER_PAGE >= data.total_count)
+      page * SEARCH_PER_PAGE >= totalCount
     ) {
       break;
     }
@@ -213,41 +273,117 @@ async function fetchMergedPrRefs(
   return refs;
 }
 
-async function fetchRepoAndPrMetadata(
-  refs: Array<{ owner: string; name: string; fullName: string; number: number }>,
-  token: string
-): Promise<OpenSourcePrInput[]> {
-  if (refs.length === 0) return [];
-
+function buildGraphQLBatches(refs: PrRef[]): RepoPrChunk[][] {
   const byRepo = new Map<
     string,
-    { owner: string; name: string; numbers: number[] }
+    { owner: string; name: string; numbers: number[]; seenNumbers: Set<number> }
   >();
   for (const ref of refs) {
-    const entry = byRepo.get(ref.fullName);
-    if (entry) {
-      entry.numbers.push(ref.number);
-    } else {
-      byRepo.set(ref.fullName, {
+    let entry = byRepo.get(ref.fullName);
+    if (!entry) {
+      entry = {
         owner: ref.owner,
         name: ref.name,
-        numbers: [ref.number],
+        numbers: [],
+        seenNumbers: new Set<number>(),
+      };
+      byRepo.set(ref.fullName, entry);
+    }
+    if (!entry.seenNumbers.has(ref.number)) {
+      entry.seenNumbers.add(ref.number);
+      entry.numbers.push(ref.number);
+    }
+  }
+
+  // Split repositories with many PRs so one repo cannot create an oversized GraphQL query.
+  const chunks: RepoPrChunk[] = [];
+  for (const [fullName, info] of byRepo.entries()) {
+    for (let i = 0; i < info.numbers.length; i += MAX_GRAPHQL_PRS_PER_BATCH) {
+      chunks.push({
+        fullName,
+        owner: info.owner,
+        name: info.name,
+        numbers: info.numbers.slice(i, i + MAX_GRAPHQL_PRS_PER_BATCH),
       });
     }
   }
 
-  const repoEntries = Array.from(byRepo.entries());
-  const repoFields = repoEntries
-    .map(([, info], rIdx) => {
-      const prFields = info.numbers
+  const batches: RepoPrChunk[][] = [];
+  let currentBatch: RepoPrChunk[] = [];
+  let currentPrCount = 0;
+
+  for (const chunk of chunks) {
+    const exceedsRepoLimit = currentBatch.length >= MAX_GRAPHQL_REPOS_PER_BATCH;
+    const exceedsPrLimit =
+      currentBatch.length > 0 &&
+      currentPrCount + chunk.numbers.length > MAX_GRAPHQL_PRS_PER_BATCH;
+    if (exceedsRepoLimit || exceedsPrLimit) {
+      batches.push(currentBatch);
+      currentBatch = [];
+      currentPrCount = 0;
+    }
+    currentBatch.push(chunk);
+    currentPrCount += chunk.numbers.length;
+  }
+  if (currentBatch.length > 0) {
+    batches.push(currentBatch);
+  }
+
+  return batches;
+}
+
+function isScopedNotFoundError(error: unknown): boolean {
+  if (!isPlainObject(error) || error.type !== "NOT_FOUND") return false;
+  const path = error.path;
+  if (!Array.isArray(path) || path.length === 0 || path.length > 2) {
+    return false;
+  }
+  if (!/^r\d+$/.test(String(path[0]))) return false;
+  if (path.length === 2 && !/^pr\d+$/.test(String(path[1]))) return false;
+  return true;
+}
+
+function validateGraphQLErrors(errors: unknown): void {
+  if (errors === undefined) return;
+  if (!Array.isArray(errors)) {
+    throw new Error("Invalid GitHub GraphQL errors field");
+  }
+  if (errors.length === 0) return;
+
+  if (errors.some((err) => isPlainObject(err) && err.type === "RATE_LIMITED")) {
+    throw new GitHubRateLimitError(null, 60);
+  }
+
+  // Deleted, transferred, or private repos/PRs come back as null with scoped NOT_FOUND errors.
+  const fatalErrors = errors.filter((err) => !isScopedNotFoundError(err));
+  if (fatalErrors.length > 0) {
+    const messages = fatalErrors
+      .map((err) => {
+        if (isPlainObject(err) && typeof err.message === "string") {
+          return err.message;
+        }
+        return "Unknown GraphQL error";
+      })
+      .join("; ");
+    throw new Error(`GitHub GraphQL error: ${messages}`);
+  }
+}
+
+async function fetchRepoAndPrMetadataBatch(
+  batch: RepoPrChunk[],
+  token: string
+): Promise<OpenSourcePrInput[]> {
+  const repoFields = batch
+    .map((chunk, rIdx) => {
+      const prFields = chunk.numbers
         .map(
           (num, pIdx) =>
             `pr${pIdx}: pullRequest(number: ${num}) { mergedAt mergedBy { login } }`
         )
         .join(" ");
       return `r${rIdx}: repository(owner: ${JSON.stringify(
-        info.owner
-      )}, name: ${JSON.stringify(info.name)}) {
+        chunk.owner
+      )}, name: ${JSON.stringify(chunk.name)}) {
         isPrivate
         isFork
         isArchived
@@ -268,49 +404,119 @@ async function fetchRepoAndPrMetadata(
     body: JSON.stringify({ query }),
     cache: "no-store",
   });
-  if (!res.ok) return [];
+  if (!res.ok) {
+    throwIfGitHubRateLimited(res);
+    throw new Error(`GitHub GraphQL API error: ${res.status}`);
+  }
 
-  const payload = (await res.json()) as {
-    data?: Record<
-      string,
-      {
-        isPrivate: boolean;
-        isFork: boolean;
-        isArchived: boolean;
-        stargazerCount: number;
-        owner: { login: string; __typename: string };
-        [key: string]: unknown;
-      } | null
-    >;
-  };
+  const payload: unknown = await res.json();
+  if (!isPlainObject(payload)) {
+    throw new Error("Invalid GitHub GraphQL payload");
+  }
+
+  validateGraphQLErrors(payload.errors as GraphQLErrorItem[] | undefined);
+
+  if (!isPlainObject(payload.data)) {
+    throw new Error("Missing data in GitHub GraphQL response");
+  }
 
   const results: OpenSourcePrInput[] = [];
-  repoEntries.forEach(([fullName, info], rIdx) => {
-    const repoNode = payload.data?.[`r${rIdx}`];
-    if (!repoNode) return;
-    const ownerType: OwnerType =
-      repoNode.owner.__typename === "User" ? "User" : "Organization";
+  for (let rIdx = 0; rIdx < batch.length; rIdx++) {
+    const chunk = batch[rIdx];
+    const repoAlias = `r${rIdx}`;
+    if (!Object.prototype.hasOwnProperty.call(payload.data, repoAlias)) {
+      throw new Error(
+        `Missing repository node ${repoAlias} in GitHub GraphQL response`
+      );
+    }
 
-    info.numbers.forEach((_, pIdx) => {
-      const prNode = repoNode[`pr${pIdx}`] as
-        | { mergedAt: string | null; mergedBy: { login: string } | null }
-        | null
-        | undefined;
-      if (!prNode) return;
+    const repoNode = payload.data[repoAlias];
+    if (repoNode === null) continue;
+    if (!isPlainObject(repoNode)) {
+      throw new Error(
+        `Malformed repository node ${repoAlias} in GitHub GraphQL response`
+      );
+    }
+
+    const ownerNode = repoNode.owner;
+    if (
+      typeof repoNode.isPrivate !== "boolean" ||
+      typeof repoNode.isFork !== "boolean" ||
+      typeof repoNode.isArchived !== "boolean" ||
+      typeof repoNode.stargazerCount !== "number" ||
+      !Number.isFinite(repoNode.stargazerCount) ||
+      !isPlainObject(ownerNode) ||
+      typeof ownerNode.login !== "string" ||
+      ownerNode.login.length === 0 ||
+      (ownerNode.__typename !== "Organization" &&
+        ownerNode.__typename !== "User")
+    ) {
+      throw new Error(
+        `Malformed repository node ${repoAlias} in GitHub GraphQL response`
+      );
+    }
+
+    const ownerType: OwnerType =
+      ownerNode.__typename === "User" ? "User" : "Organization";
+
+    for (let pIdx = 0; pIdx < chunk.numbers.length; pIdx++) {
+      const prAlias = `pr${pIdx}`;
+      if (!Object.prototype.hasOwnProperty.call(repoNode, prAlias)) {
+        throw new Error(
+          `Missing PR node ${repoAlias}.${prAlias} in GitHub GraphQL response`
+        );
+      }
+
+      const prNode = repoNode[prAlias];
+      if (prNode === null) continue;
+      if (!isPlainObject(prNode)) {
+        throw new Error(
+          `Malformed PR node ${repoAlias}.${prAlias} in GitHub GraphQL response`
+        );
+      }
+
+      const mergedAt = prNode.mergedAt;
+      const mergedBy = prNode.mergedBy;
+      if (
+        (mergedAt !== null && typeof mergedAt !== "string") ||
+        (mergedBy !== null &&
+          mergedBy !== undefined &&
+          (!isPlainObject(mergedBy) || typeof mergedBy.login !== "string"))
+      ) {
+        throw new Error(
+          `Malformed PR node ${repoAlias}.${prAlias} in GitHub GraphQL response`
+        );
+      }
+
       results.push({
-        owner: repoNode.owner.login,
+        owner: ownerNode.login,
         ownerType,
-        repo: fullName,
+        repo: chunk.fullName,
         stars: repoNode.stargazerCount,
         isPrivate: repoNode.isPrivate,
         isFork: repoNode.isFork,
         isArchived: repoNode.isArchived,
-        mergedAt: prNode.mergedAt,
-        mergedBy: prNode.mergedBy?.login ?? null,
+        mergedAt,
+        mergedBy: isPlainObject(mergedBy) ? (mergedBy.login as string) : null,
       });
-    });
-  });
+    }
+  }
 
+  return results;
+}
+
+async function fetchRepoAndPrMetadata(
+  refs: PrRef[],
+  token: string
+): Promise<OpenSourcePrInput[]> {
+  if (refs.length === 0) return [];
+
+  const batches = buildGraphQLBatches(refs);
+  const results: OpenSourcePrInput[] = [];
+  for (const batch of batches) {
+    const batchResults = await fetchRepoAndPrMetadataBatch(batch, token);
+    results.push(...batchResults);
+  }
   return results;
 }
 
@@ -328,23 +534,54 @@ export async function syncOpenSourceContributionsForUser(
     now
   );
 
-  const { error: deleteErr } = await supabaseAdmin
+  if (rows.length === 0) {
+    const { error: deleteErr } = await supabaseAdmin
+      .from("open_source_contributions")
+      .delete()
+      .eq("user_id", user.id);
+    if (deleteErr) {
+      throw new Error(
+        `Failed to clear open_source_contributions for ${user.id}: ${deleteErr.message}`
+      );
+    }
+    return 0;
+  }
+
+  // Upsert before removing stale rows so a write failure cannot leave stored data empty.
+  const { error: upsertErr } = await supabaseAdmin
     .from("open_source_contributions")
-    .delete()
-    .eq("user_id", user.id);
-  if (deleteErr) {
+    .upsert(rows, { onConflict: "user_id,repo" });
+  if (upsertErr) {
     throw new Error(
-      `Failed to clear open_source_contributions for ${user.id}: ${deleteErr.message}`
+      `Failed to upsert open_source_contributions for ${user.id}: ${upsertErr.message}`
     );
   }
 
-  if (rows.length > 0) {
-    const { error: insertErr } = await supabaseAdmin
+  const { data: existingRows, error: selectErr } = await supabaseAdmin
+    .from("open_source_contributions")
+    .select("repo")
+    .eq("user_id", user.id);
+  if (selectErr) {
+    throw new Error(
+      `Failed to list open_source_contributions for ${user.id}: ${selectErr.message}`
+    );
+  }
+
+  const activeRepos = new Set(rows.map((row) => row.repo));
+  const staleRepos = (existingRows ?? [])
+    .map((row) => row.repo)
+    .filter((repo) => !activeRepos.has(repo));
+
+  for (let i = 0; i < staleRepos.length; i += STALE_DELETE_CHUNK_SIZE) {
+    const chunk = staleRepos.slice(i, i + STALE_DELETE_CHUNK_SIZE);
+    const { error: deleteErr } = await supabaseAdmin
       .from("open_source_contributions")
-      .insert(rows);
-    if (insertErr) {
+      .delete()
+      .eq("user_id", user.id)
+      .in("repo", chunk);
+    if (deleteErr) {
       throw new Error(
-        `Failed to insert open_source_contributions for ${user.id}: ${insertErr.message}`
+        `Failed to delete stale open_source_contributions for ${user.id}: ${deleteErr.message}`
       );
     }
   }
@@ -430,7 +667,9 @@ export async function syncAllMembersOpenSourceContributions(
   return { syncedUsers, failedUsers, nextCursor };
 }
 
-export async function getOpenSourceContributionsForUser(login: string): Promise<{
+export async function getOpenSourceContributionsForUser(
+  login: string
+): Promise<{
   isMember: boolean;
   hidden: boolean;
   owners: OpenSourceOwnerSummary[];
