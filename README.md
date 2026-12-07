@@ -145,7 +145,7 @@ The rank badge also takes `&board=month` or `&board=week`. More in [BADGE_API.md
 
 DevTrack is one of the friendliest places to land your first, or fiftieth, open-source pull request.
 
-Before installing dependencies, use **Node.js 22.13 or newer in the 22.x line** and **pnpm 11.13.1**. Although `package.json` allows Node.js 22.12+, pnpm 11.13.1 requires 22.13+. See the [contributor setup guide](./CONTRIBUTING.md#prerequisites) for details.
+Before installing dependencies, use Node.js 22.13+ (22.x) and pnpm 11.13.1 via Corepack. See the [contributor setup guide](./CONTRIBUTING.md#prerequisites) for details.
 
 <div align="center">
 

@@ -27,10 +27,7 @@ git remote add upstream https://github.com/Priyanshu-byte-coder/devtrack.git
 
 ### 4. Install pnpm
 
-Use **Node.js 22.13 or newer in the 22.x line** and the project's pinned
-**pnpm 11.13.1**. `package.json` allows Node.js 22.12+, but pnpm 11.13.1
-requires Node.js 22.13+, so 22.13 is the effective minimum. `.nvmrc` selects
-the 22.x line.
+Use Node.js 22.13+ (22.x) and pnpm 11.13.1 via Corepack.
 
 Enable Corepack and activate the pinned pnpm version:
 
@@ -96,14 +93,6 @@ http://localhost:3000
 ## Prerequisites
 
 Before setting up DevTrack locally, make sure you have configured the following:
-
-### Node.js
-
-- Use **Node.js 22.13 or newer in the 22.x line**. `package.json` allows `>=22.12 <23`, but the pinned pnpm version requires `>=22.13`.
-
-### pnpm
-
-- Use **pnpm 11.13.1**, as pinned by the `packageManager` field in `package.json`.
 
 ### GitHub OAuth App
 
