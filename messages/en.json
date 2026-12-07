@@ -865,7 +865,9 @@
     "card": {
       "badge": "Code Personality Report",
       "downloadPng": "Download as PNG",
+      "downloadPdf": "Download as PDF",
       "downloadAria": "Download personality card as PNG",
+      "downloadAriaPdf": "Download personality card as PDF",
       "downloadFailed": "Failed to download personality card image",
       "generating": "Generating…",
       "traits": {

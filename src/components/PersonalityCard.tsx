@@ -31,6 +31,7 @@ export default function PersonalityCard({ report, username }: Props) {
   const t = useTranslations("personality");
   const cardRef = useRef<HTMLDivElement>(null);
   const [downloading, setDownloading] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
 
   const handleDownload = useCallback(async () => {
     if (!cardRef.current) return;
@@ -50,6 +51,23 @@ export default function PersonalityCard({ report, username }: Props) {
       toast.error(t("card.downloadFailed"));
     } finally {
       setDownloading(false);
+    }
+  }, [username, t]);
+
+  const handleDownloadPdf = useCallback(async () => {
+    if (!cardRef.current) return;
+    try {
+      setDownloadingPdf(true);
+      exportElementsToPDF([cardRef.current], {
+        pageSize: "A4 portrait",
+        margin: "10mm",
+        documentTitle: `devtrack-personality-${username}.pdf`,
+      });
+    } catch (err) {
+      console.error("[PersonalityCard] Failed to generate pdf:", err);
+      toast.error(t("card.downloadFailed"));
+    } finally {
+      setDownloadingPdf(false);
     }
   }, [username, t]);
 
@@ -147,6 +165,26 @@ export default function PersonalityCard({ report, username }: Props) {
           </>
         )}
       </button>
+
+      <button
+        type="button"
+        onClick={handleDownloadPdf}
+        disabled={downloadingPdf}
+        aria-label={t("card.downloadAriaPdf")}
+        className="inline-flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--card)] px-4 py-2 text-sm font-medium text-[var(--card-foreground)] hover:bg-[var(--control)] transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        {downloadingPdf ? (
+          <>
+            <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+            {t("card.generating")}
+          </>
+        ) : (
+          <>
+            <Download size={16} />
+            {t("card.downloadPdf")}
+          </>
+        )}
+      </button>
     </div>
   );
 }
@@ -173,4 +211,161 @@ function TraitBox({
       </div>
     </div>
   );
+}
+
+export interface ExportPDFOptions {
+  /** CSS @page size value (e.g., 'A4 portrait', 'A4 landscape', 'letter') */
+  pageSize?: string;
+  /** CSS @page margin value (e.g., '10mm', '0.5in', '0') */
+  margin?: string;
+  /** Default filename suggested in the browser's Save as PDF dialog */
+  documentTitle?: string;
+  /** Optional extra CSS rules to inject exclusively for this print job */
+  customStyles?: string;
+}
+
+/**
+ * Asynchronously prints specific DOM elements as a selectable PDF (1 element per page)
+ * without affecting the rest of your app or other print/download buttons.
+ *
+ * Resolves after the print dialog closes and the temporary iframe is cleaned up.
+ */
+export async function exportElementsToPDF(
+  elements: Array<HTMLElement | null | undefined>,
+  options: ExportPDFOptions = {}
+): Promise<void> {
+  const {
+    pageSize = "A4 portrait",
+    margin = "10mm",
+    documentTitle = "Document",
+    customStyles = "",
+  } = options;
+
+  const validElements = elements.filter(
+    (el): el is HTMLElement => el !== null && el !== undefined
+  );
+
+  if (validElements.length === 0) {
+    console.warn("exportElementsToPDF: No valid HTML elements were provided.");
+    return;
+  }
+
+  // 1. Create a hidden iframe
+  const iframe: HTMLIFrameElement = document.createElement("iframe");
+  iframe.style.position = "fixed";
+  iframe.style.right = "0";
+  iframe.style.bottom = "0";
+  iframe.style.width = "0";
+  iframe.style.height = "0";
+  iframe.style.border = "0";
+  document.body.appendChild(iframe);
+
+  const cleanup = (): void => {
+    if (document.body.contains(iframe)) {
+      document.body.removeChild(iframe);
+    }
+  };
+
+  try {
+    const iframeWindow: Window | null = iframe.contentWindow;
+    const doc: Document | undefined = iframeWindow?.document;
+
+    if (!iframeWindow || !doc) {
+      throw new Error("exportElementsToPDF: Unable to access iframe document.");
+    }
+
+    // 2. Copy all existing stylesheets from your main app
+    const styles: string = Array.from(
+      document.querySelectorAll<HTMLLinkElement | HTMLStyleElement>(
+        'link[rel="stylesheet"], style'
+      )
+    )
+      .map((node) => node.outerHTML)
+      .join("\n");
+
+    // 3. Wrap each element in a page-break container
+    const pagesHTML: string = validElements
+      .map((el) => `<div class="custom-pdf-page">${el.outerHTML}</div>`)
+      .join("\n");
+
+    // 4. Write the isolated document and wait for iframe load event
+    await new Promise<void>((resolve, reject) => {
+      iframe.onload = () => resolve();
+      iframe.onerror = () =>
+        reject(new Error("exportElementsToPDF: Failed to load print iframe."));
+
+      doc.open();
+      doc.write(`
+        <!DOCTYPE html>
+        <html>
+          <head>
+            <title>${documentTitle}</title>
+            ${styles}
+            <style>
+              @page {
+                size: ${pageSize};
+                margin: ${margin};
+              }
+              body {
+                margin: 0;
+                padding: 0;
+                background: #fff;
+              }
+              .custom-pdf-page {
+                break-after: page;
+                page-break-after: always;
+              }
+              .custom-pdf-page:last-child {
+                break-after: auto;
+                page-break-after: auto;
+              }
+              ${customStyles}
+            </style>
+          </head>
+          <body>
+            ${pagesHTML}
+          </body>
+        </html>
+      `);
+      doc.close();
+    });
+
+    // 5. Wait for any web fonts and images inside the iframe to finish loading
+    if ("fonts" in doc) {
+      await doc.fonts.ready;
+    }
+
+    const images = Array.from(doc.querySelectorAll("img"));
+    await Promise.all(
+      images.map((img) =>
+        img.complete
+          ? Promise.resolve()
+          : new Promise<void>((resolve) => {
+              img.onload = () => resolve();
+              img.onerror = () => resolve(); // Don't block export if an image fails
+            })
+      )
+    );
+
+    // 6. Trigger print dialog and wait until the user closes/completes it
+    await new Promise<void>((resolve) => {
+      let resolved = false;
+      const done = () => {
+        if (!resolved) {
+          resolved = true;
+          resolve();
+        }
+      };
+
+      iframeWindow.addEventListener("afterprint", done, { once: true });
+      iframeWindow.focus();
+      iframeWindow.print();
+
+      // Fallback in case a browser doesn't fire 'afterprint' reliably
+      setTimeout(done, 1000);
+    });
+  } finally {
+    // 7. Always remove the iframe, even if an error occurred
+    cleanup();
+  }
 }
