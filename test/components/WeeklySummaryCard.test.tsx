@@ -71,6 +71,7 @@ const mockSummaryData = {
   },
   streak: 5,
   topRepo: "owner/cool-repo",
+  daysIntoWeek: 3,
 };
 
 const mockZeroSummaryData = {
@@ -269,6 +270,7 @@ describe("WeeklySummaryCard", () => {
     expect(payload.prs.thisWeek.merged).toBe(5);
     expect(payload.streak).toBe(5);
     expect(payload.topRepo).toBe("owner/cool-repo");
+    expect(payload.daysIntoWeek).toBe(3);
 
     resolveAiPromise!(
       new Response(
