@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { toast } from "sonner";
+import { useAccount } from "@/components/AccountContext";
 
 interface PRData {
   open: number;
@@ -290,6 +291,7 @@ function addFooter(doc: jsPDF, generatedAt: string) {
 export default function ExportButton() {
   const t = useTranslations("settings.export");
   const { data: session } = useSession();
+  const { selectedAccount } = useAccount();
   const [isExportingCSV, setIsExportingCSV] = useState(false);
   const [isExportingPDF, setIsExportingPDF] = useState(false);
   const [isExportingJSON, setIsExportingJSON] = useState(false);
@@ -304,10 +306,22 @@ export default function ExportButton() {
       cache: "no-store",
     };
 
+    // Export the account selected on the dashboard, not always the primary one.
+    const accountParam =
+      selectedAccount !== null
+        ? `accountId=${encodeURIComponent(selectedAccount)}`
+        : "";
+
     const [prRes, goalsRes, contribRes] = await Promise.all([
-      fetch(`/api/metrics/prs`, fetchOptions),
+      fetch(
+        `/api/metrics/prs${accountParam ? `?${accountParam}` : ""}`,
+        fetchOptions
+      ),
       fetch(`/api/goals`, fetchOptions),
-      fetch(`/api/metrics/contributions?days=365`, fetchOptions),
+      fetch(
+        `/api/metrics/contributions?days=365${accountParam ? `&${accountParam}` : ""}`,
+        fetchOptions
+      ),
     ]);
 
     const prData: PRData | null = prRes.ok ? await prRes.json() : null;
