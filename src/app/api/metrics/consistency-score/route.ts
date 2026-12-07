@@ -33,7 +33,7 @@ async function fetchActiveDates(
   cacheContext: { bypass: boolean; userId: string },
   timeZone = "UTC",
   orgName?: string | null
-): Promise<Set<string>> {
+): Promise<{ dates: Set<string>; totalCommits?: number }> {
   const key = metricsCacheKey(cacheContext.userId, "streak", {
     githubLogin,
     // Timezone affects active-date bucketing, so it must be part
@@ -42,7 +42,7 @@ async function fetchActiveDates(
     ...(orgName ? { orgName } : {}),
   });
 
-  const dates = await withMetricsCache(
+  const cached = await withMetricsCache(
     {
       bypass: cacheContext.bypass,
       key,
@@ -82,17 +82,31 @@ async function fetchActiveDates(
         }
       }
 
-      return Array.from(activeDates);
+      return {
+        dates: Array.from(activeDates),
+        totalCommits: scopedItems.length,
+      };
     }
   );
 
-  return new Set(dates);
+  // Entries cached before this change stored a plain date array; treat
+  // those as having no commit count so the lib fallback applies.
+  const cachedValue = cached as unknown;
+  if (Array.isArray(cachedValue)) {
+    return { dates: new Set(cachedValue as string[]) };
+  }
+  const { dates, totalCommits } = cachedValue as {
+    dates: string[];
+    totalCommits?: number;
+  };
+  return { dates: new Set(dates), totalCommits };
 }
 
 async function getConsistencyScoreForDates(
   activeDates: Set<string>,
   timeZone: string,
-  cacheContext: { bypass: boolean; userId: string; accountKey: string }
+  cacheContext: { bypass: boolean; userId: string; accountKey: string },
+  totalCommits?: number
 ) {
   const key = `metrics:${cacheContext.userId}:consistency-score:${cacheContext.accountKey}:${timeZone}`;
   return withMetricsCache(
@@ -101,7 +115,7 @@ async function getConsistencyScoreForDates(
       key,
       ttlSeconds: METRICS_CACHE_TTL_SECONDS.streak,
     },
-    async () => calculateConsistencyScore(activeDates, timeZone)
+    async () => calculateConsistencyScore(activeDates, timeZone, totalCommits)
   );
 }
 
@@ -136,17 +150,22 @@ export async function GET(req: NextRequest) {
 
   if (!parsed.isCombined && !parsed.accountId) {
     try {
-      const activeDates = await fetchActiveDates(
+      const { dates: activeDates, totalCommits } = await fetchActiveDates(
         session.githubLogin,
         session.accessToken,
         { bypass, userId: session.githubId },
         timeZone
       );
-      const result = await getConsistencyScoreForDates(activeDates, timeZone, {
-        bypass,
-        userId: session.githubId,
-        accountKey: "default",
-      });
+      const result = await getConsistencyScoreForDates(
+        activeDates,
+        timeZone,
+        {
+          bypass,
+          userId: session.githubId,
+          accountKey: "default",
+        },
+        totalCommits
+      );
       return Response.json(result);
     } catch (error) {
       const githubLimit = githubRateLimitResponse(error);
@@ -181,9 +200,13 @@ export async function GET(req: NextRequest) {
     );
 
     const unifiedDates = new Set<string>();
+    let totalCommits: number | undefined;
     for (const result of dateResults) {
       if (result.status === "fulfilled") {
-        result.value.forEach((date) => unifiedDates.add(date));
+        result.value.dates.forEach((date) => unifiedDates.add(date));
+        if (result.value.totalCommits !== undefined) {
+          totalCommits = (totalCommits ?? 0) + result.value.totalCommits;
+        }
       }
     }
 
@@ -194,7 +217,8 @@ export async function GET(req: NextRequest) {
         bypass,
         userId: appUserId,
         accountKey: "combined",
-      }
+      },
+      totalCommits
     );
 
     return Response.json(scoreData);
@@ -220,18 +244,23 @@ export async function GET(req: NextRequest) {
     : resolved.githubId;
 
   try {
-    const activeDates = await fetchActiveDates(
+    const { dates: activeDates, totalCommits } = await fetchActiveDates(
       resolved.githubLogin,
       resolved.token,
       { bypass, userId: resolved.githubId },
       timeZone,
       parsed.orgName
     );
-    const result = await getConsistencyScoreForDates(activeDates, timeZone, {
-      bypass,
-      userId: resolved.githubId,
-      accountKey: accountCacheKey,
-    });
+    const result = await getConsistencyScoreForDates(
+      activeDates,
+      timeZone,
+      {
+        bypass,
+        userId: resolved.githubId,
+        accountKey: accountCacheKey,
+      },
+      totalCommits
+    );
     return Response.json(result);
   } catch (error) {
     const githubLimit = githubRateLimitResponse(error);
