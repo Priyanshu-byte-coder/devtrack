@@ -310,44 +310,52 @@ export async function GET(request: Request) {
 
   if (aiAttempted) {
     const quota = await checkAiQuota(session.githubId);
-    if (quota) return quota;
-    try {
-      const topRepoName = metrics.repos[0]?.name ?? "unknown";
-      const totalCommits = metrics.commits.reduce((s, d) => s + d.count, 0);
-      const trendLabel = trend.fromZero
-        ? "up from zero commits"
-        : trend.direction === "up"
-          ? `+${trend.percentage}%`
-          : `-${trend.percentage}%`;
-
-      const prompt = weeklyProductivityPrompt({
-        activeDays: metrics.streak.activeDays,
-        currentStreak: metrics.streak.current,
-        totalCommits,
-        prsMerged: metrics.prs.merged,
-        prsOpen: metrics.prs.open,
-        medianMergeTimeDays:
-          metrics.prs.merged > 0 ? metrics.prs.avgMergeTimeDays : null,
-        topRepoName,
-        trendLabel,
-        locale,
-      });
-
-      const groqRes = await groqChatCompletion(
-        {
-          max_tokens: aiMaxTokensFor(locale, 300),
-          messages: [{ role: "user", content: prompt }],
-        },
-        { signal: AbortSignal.timeout(15_000) }
+    if (quota) {
+      console.warn(
+        `[ai-insights] AI quota check returned ${quota.status} — falling back to rule-based summary`
       );
+    } else {
+      try {
+        const topRepoName = metrics.repos[0]?.name ?? "unknown";
+        const totalCommits = metrics.commits.reduce((s, d) => s + d.count, 0);
+        const trendLabel = trend.fromZero
+          ? "up from zero commits"
+          : trend.direction === "up"
+            ? `+${trend.percentage}%`
+            : `-${trend.percentage}%`;
 
-      if (groqRes.ok) {
-        aiSummary = readGroqText(await groqRes.json(), "ai-insights") || null;
-      } else {
-        console.error("Groq API error", groqRes.status, await groqRes.text());
+        const prompt = weeklyProductivityPrompt({
+          activeDays: metrics.streak.activeDays,
+          currentStreak: metrics.streak.current,
+          totalCommits,
+          prsMerged: metrics.prs.merged,
+          prsOpen: metrics.prs.open,
+          medianMergeTimeDays:
+            metrics.prs.merged > 0 ? metrics.prs.avgMergeTimeDays : null,
+          topRepoName,
+          trendLabel,
+          locale,
+        });
+
+        const groqRes = await groqChatCompletion(
+          {
+            max_tokens: aiMaxTokensFor(locale, 300),
+            messages: [{ role: "user", content: prompt }],
+          },
+          { signal: AbortSignal.timeout(15_000) }
+        );
+
+        if (groqRes.ok) {
+          aiSummary = readGroqText(await groqRes.json(), "ai-insights") || null;
+        } else {
+          console.error("Groq API error", groqRes.status, await groqRes.text());
+        }
+      } catch (err) {
+        console.error(
+          "Groq API error — falling back to rule-based summary",
+          err
+        );
       }
-    } catch (err) {
-      console.error("Groq API error — falling back to rule-based summary", err);
     }
   }
 
