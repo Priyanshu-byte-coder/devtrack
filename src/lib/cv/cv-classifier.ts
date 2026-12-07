@@ -412,6 +412,17 @@ const TOPIC_TECH_ALIASES = new Map<string, string>([
   ["csharp", "C#"],
 ]);
 
+/**
+ * GitHub linguist language names that differ from the canonical technology
+ * name used in `DOMAIN_TECH_MAP`. Without this, a repo that is mostly
+ * notebooks reports "Jupyter Notebook" and never earns AI/ML or data-science
+ * credit, and a "Dockerfile" never counts as Docker.
+ */
+const LINGUIST_TECH_ALIASES = new Map<string, string>([
+  ["Jupyter Notebook", "Jupyter"],
+  ["Dockerfile", "Docker"],
+]);
+
 /** Concatenate all searchable text for a repository (description, PR
  *  titles, PR bodies, commit messages, topics). */
 function gatherRepoText(repo: RepositoryData): string {
@@ -468,7 +479,7 @@ export function detectTechnologies(repos: RepositoryData[]): TechStack {
       const share = repo.languageShares?.[lang];
       if (share !== undefined && share < MIN_LANGUAGE_SHARE) continue;
       rawItems.push({
-        name: lang,
+        name: LINGUIST_TECH_ALIASES.get(lang) ?? lang,
         confidence: languageConfidence(share),
         source: "language",
         occurrences: 1,
@@ -891,6 +902,11 @@ export function analyzeRepository(repo: RepositoryData): RepositoryAnalysis {
       (lang) => (repo.languageShares?.[lang] ?? 1) >= MIN_LANGUAGE_SHARE
     ),
     topics: repo.topics,
+    technologies: [
+      ...singleRepoTech.languages,
+      ...singleRepoTech.frameworks,
+      ...singleRepoTech.tools,
+    ].map((item) => item.name),
     complexity,
     prsMerged,
     totalAdditions,

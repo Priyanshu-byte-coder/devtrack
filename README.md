@@ -58,18 +58,18 @@ Just curious? Try any username in the [score attack](https://devtrack.live), or 
       <br /><sub><b>Hi-score table</b>: overall, streak, commits and PR boards, by language, for the week, month or all time</sub>
     </td>
     <td width="50%" align="center">
-      <img src="./.github/assets/readme/duel.png" alt="A DevTrack duel between torvalds and gaearon, won 5 to 2" width="100%" />
+      <img src="./.github/assets/readme/duel.png" alt="A DevTrack duel between torvalds and gaearon, won 5 to 3" width="100%" />
       <br /><sub><b>Duels</b>: any two GitHub users, eight rounds, one shareable result</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="./.github/assets/readme/player-card.png" alt="A DevTrack player card with global rank, streak, level, an XP bar and a share card" width="100%" />
-      <br /><sub><b>Player cards</b>: rank, tier, level and XP, a 30-day commit chart and a share card</sub>
+      <img src="./.github/assets/readme/player-card.png" alt="A DevTrack player card with global rank, streak, level, an XP bar, a share card and score history" width="100%" />
+      <br /><sub><b>Player cards</b>: rank, tier, level and XP, a share card and your score history</sub>
     </td>
     <td width="50%" align="center">
-      <img src="./.github/assets/readme/dashboard-hq.png" alt="The DevTrack dashboard HQ with a weekly HUD, a season rank card and the arcade menu" width="100%" />
-      <br /><sub><b>HQ</b>: your week as a game HUD, your season rank, and everything else one click away</sub>
+      <img src="./.github/assets/readme/dashboard-hq.png" alt="The DevTrack dashboard HQ with a weekly HUD, a season rank card, Today's focus and the next tier quest" width="100%" />
+      <br /><sub><b>HQ</b>: your week as a game HUD, your season rank, what it takes to reach the next tier, and everything else one click away</sub>
     </td>
   </tr>
   <tr>
@@ -144,6 +144,8 @@ The rank badge also takes `&board=month` or `&board=week`. More in [BADGE_API.md
 ## For contributors
 
 DevTrack is one of the friendliest places to land your first, or fiftieth, open-source pull request.
+
+Before installing dependencies, use Node.js 22.13+ (22.x) and pnpm 11.13.1 via Corepack. See the [contributor setup guide](./CONTRIBUTING.md#prerequisites) for details.
 
 <div align="center">
 
@@ -315,6 +317,8 @@ MIT, see [LICENSE](./LICENSE). The hosted service at devtrack.live has its own [
 | --------------- | ---------------------------------------------------------------- | -------------------- |
 | Priyanshu Doshi | [@Priyanshu-byte-coder](https://github.com/Priyanshu-byte-coder) | Founder & maintainer |
 | Saahil Doshi    | [@Legit-Ox](https://github.com/Legit-Ox)                         | Maintainer           |
+| Kuldeep         | [@Kuldeeep18](https://github.com/Kuldeeep18)                     | Maintainer           |
+| Neev Modh       | [@neevmodh](https://github.com/neevmodh)                         | Maintainer           |
 
 ## Contributors
 

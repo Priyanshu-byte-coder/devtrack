@@ -248,4 +248,88 @@ describe("groqChatCompletion", () => {
     ).rejects.toThrow("timed out");
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+
+  it("falls back to the next model on a transient network error", async () => {
+    fetchMock
+      .mockRejectedValueOnce(new TypeError("fetch failed"))
+      .mockResolvedValue(ok());
+    const { groqChatCompletion } = await import("@/lib/groq");
+
+    const res = await groqChatCompletion({
+      messages: [{ role: "user", content: "x" }],
+    });
+    expect(res.ok).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(modelOf(fetchMock.mock.calls[1])).not.toBe(
+      modelOf(fetchMock.mock.calls[0])
+    );
+  });
+
+  it("keeps the preferred model first after a transient network error", async () => {
+    fetchMock
+      .mockRejectedValueOnce(new Error("socket hang up"))
+      .mockResolvedValue(ok());
+    const { groqChatCompletion } = await import("@/lib/groq");
+
+    await groqChatCompletion({ messages: [{ role: "user", content: "x" }] });
+    await groqChatCompletion({ messages: [{ role: "user", content: "y" }] });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(modelOf(fetchMock.mock.calls[2])).toBe(
+      modelOf(fetchMock.mock.calls[0])
+    );
+  });
+
+  it("throws the last network error after trying each model once when all reject", async () => {
+    fetchMock
+      .mockRejectedValueOnce(new Error("net-1"))
+      .mockRejectedValueOnce(new Error("net-2"))
+      .mockRejectedValueOnce(new Error("net-3"));
+    const { groqChatCompletion } = await import("@/lib/groq");
+
+    await expect(
+      groqChatCompletion({ messages: [{ role: "user", content: "x" }] })
+    ).rejects.toThrow("net-3");
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(new Set(fetchMock.mock.calls.map(modelOf)).size).toBe(3);
+  });
+
+  it("stops immediately when the caller's signal aborts during fetch", async () => {
+    const controller = new AbortController();
+    fetchMock.mockImplementationOnce(async () => {
+      controller.abort(new DOMException("aborted", "AbortError"));
+      throw controller.signal.reason;
+    });
+    const { groqChatCompletion } = await import("@/lib/groq");
+
+    await expect(
+      groqChatCompletion(
+        { messages: [{ role: "user", content: "x" }] },
+        { signal: controller.signal }
+      )
+    ).rejects.toThrow("aborted");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("surfaces the final failure cleanly across mixed response and network errors", async () => {
+    fetchMock
+      .mockResolvedValueOnce(notFound())
+      .mockRejectedValueOnce(new Error("socket hang up"))
+      .mockRejectedValueOnce(new Error("network down"));
+    const { groqChatCompletion } = await import("@/lib/groq");
+
+    await expect(
+      groqChatCompletion({ messages: [{ role: "user", content: "x" }] })
+    ).rejects.toThrow("network down");
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    fetchMock.mockReset();
+    fetchMock
+      .mockRejectedValueOnce(new Error("socket hang up"))
+      .mockResolvedValue(rateLimited());
+    const res = await groqChatCompletion({
+      messages: [{ role: "user", content: "y" }],
+    });
+    expect(res.status).toBe(429);
+    expect(res.headers.get("retry-after")).toBe("7");
+  });
 });
