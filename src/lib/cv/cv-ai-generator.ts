@@ -1,6 +1,7 @@
 import "server-only";
 import { groqChatCompletion } from "@/lib/groq";
 import { keepCompleteSentences, readGroqReply } from "@/lib/groq-response";
+import { extractJson } from "@/lib/llm-json";
 import { rankRepositoriesForRole } from "@/lib/cv/cv-repository-ranking";
 
 import type {
@@ -90,31 +91,11 @@ async function callGroqAPI(
 /* ------------------------------------------------------------------ */
 
 /**
- * Safely parses a JSON string that may be wrapped in markdown fences.
- * Returns `null` on failure so callers can fall back.
+ * Safely parses a JSON string that may be wrapped in markdown fences or
+ * conversational prose. Returns `null` on failure so callers can fall back.
  */
 export function safeParseJSON<T>(raw: string): T | null {
-  // Strip markdown code fences (```json ... ```) that LLMs sometimes add
-  const cleaned = raw
-    .replace(/^```(?:json)?\s*\n?/i, "")
-    .replace(/\n?```\s*$/i, "")
-    .trim();
-  try {
-    return JSON.parse(cleaned) as T;
-  } catch {
-    // Models often wrap the JSON in a sentence ("Here are the bullets: [...]").
-    // Retry on the outermost array/object in the reply.
-    const start = cleaned.search(/[[{]/);
-    if (start === -1) return null;
-    const close = cleaned[start] === "[" ? "]" : "}";
-    const end = cleaned.lastIndexOf(close);
-    if (end <= start) return null;
-    try {
-      return JSON.parse(cleaned.slice(start, end + 1)) as T;
-    } catch {
-      return null;
-    }
-  }
+  return extractJson<T>(raw);
 }
 
 /** Removes "Here is a summary:" style preambles and wrapping quotes. */
@@ -222,16 +203,22 @@ function validateBulletPoints(
     const repository =
       typeof candidate.repository === "string" ? candidate.repository : "";
 
+    const rawConfidence = candidate.confidence;
+    const hasNumericConfidence =
+      (typeof rawConfidence === "number" ||
+        (typeof rawConfidence === "string" && rawConfidence.trim() !== "")) &&
+      Number.isFinite(Number(rawConfidence));
+    const confidence = hasNumericConfidence
+      ? Math.max(0, Math.min(100, Number(rawConfidence)))
+      : 50;
+
     return [
       {
         text: candidate.text.trim(),
         // An unknown repo shows as a general contribution rather than being
         // credited to the user's top repository.
         repository: knownRepos.has(repository.toLowerCase()) ? repository : "",
-        confidence: Math.max(
-          0,
-          Math.min(100, Number(candidate.confidence) || 50)
-        ),
+        confidence,
         technologies: stringArray(candidate.technologies).filter((technology) =>
           knownTech.has(technology.toLowerCase())
         ),
@@ -624,11 +611,14 @@ async function generateSkillSummary(
       }
 
       const category = candidate.category.trim();
-      const skills = stringArray(candidate.skills).filter((skill) => {
-        const key = skill.toLowerCase();
-        if (!knownTech.has(key) || listedSkills.has(key)) return false;
+      const skills = stringArray(candidate.skills).flatMap((rawSkill) => {
+        const trimmed = rawSkill.trim();
+        const key = trimmed.toLowerCase();
+        if (!trimmed || !knownTech.has(key) || listedSkills.has(key)) {
+          return [];
+        }
         listedSkills.add(key);
-        return true;
+        return [trimmed];
       });
 
       return category && skills.length > 0 ? [{ category, skills }] : [];

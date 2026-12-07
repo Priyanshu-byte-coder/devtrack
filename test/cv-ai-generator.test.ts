@@ -883,3 +883,64 @@ describe("generateResumeContent truncation handling", () => {
     expect(result.professionalSummary).not.toContain("cut off");
   });
 });
+
+describe("extractJson and CV validation hardening", () => {
+  beforeEach(() => {
+    mocks.groqChatCompletion.mockReset();
+    vi.stubEnv("GROQ_API_KEY", "test-key");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    mocks.groqChatCompletion.mockReset();
+  });
+
+  it("extracts JSON even when surrounding prose includes brackets or braces", () => {
+    expect(
+      safeParseJSON<{ a: number }>(
+        'Here (note {1}) is the JSON: {"a": 1} followed by {extra}'
+      )
+    ).toEqual({ a: 1 });
+  });
+
+  it("preserves explicit zero confidence and trims/dedupes skills across categories", async () => {
+    queueModelReplies(
+      JSON.stringify([
+        {
+          text: "Built a typed API",
+          repository: "owner/demo",
+          confidence: 0,
+          technologies: ["TypeScript"],
+        },
+      ]),
+      JSON.stringify([
+        {
+          name: "demo",
+          description: "A role-relevant project",
+          highlights: ["Shipped API improvements"],
+          technologies: ["TypeScript"],
+        },
+      ]),
+      "A full-stack engineer with experience building reliable TypeScript applications.",
+      JSON.stringify({
+        summary: "Experienced with typed web application development.",
+        skills: [
+          {
+            category: "Languages",
+            skills: ["  TypeScript  ", "typescript", "Unknown"],
+          },
+          { category: "Primary", skills: ["TypeScript"] },
+        ],
+      })
+    );
+
+    const result = await generateResumeContent(classification, role);
+
+    expect(result.source).toBe("ai");
+    expect(result.bulletPoints[0]?.confidence).toBe(0);
+    expect(result.skills).toEqual([
+      { category: "Languages", skills: ["TypeScript"] },
+    ]);
+  });
+});
