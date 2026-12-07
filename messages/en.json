@@ -267,9 +267,11 @@
       "cancelFreeze": "Cancel freeze",
       "streakFreezeTitle": "Streak Freeze",
       "freezesAvailable": "❄️ {count} available",
-      "streakFreezeHelpTooltip": "A streak freeze protects your streak for one missed day. You can only use one freeze at a time.",
+      "streakFreezeHelpTooltip": "A streak freeze protects your streak for one missed day. You can use one freeze every 7 days.",
       "freezing": "Freezing…",
       "freezeStreakButton": "Freeze Streak",
+      "freezeCooldownNote": "Next freeze available on {date}",
+      "freezeCooldownError": "Streak freezes are limited to one every 7 days. Your next freeze is available on {date}.",
       "freezeModalTitle": "❄️ Use a Streak Freeze?",
       "freezeModalMessage": "This will consume 1 of your available freezes. Your streak will be protected for today.",
       "freezeModalConfirm": "Yes, Freeze",
@@ -717,7 +719,9 @@
       "pdfSuccess": "PDF exported successfully.",
       "pdfError": "Failed to export PDF. Please try again.",
       "jsonSuccess": "JSON exported successfully.",
-      "jsonError": "Failed to export JSON. Please try again."
+      "jsonError": "Failed to export JSON. Please try again.",
+      "jsonRateLimited": "The full JSON export is rate-limited. Try again later.",
+      "jsonRateLimitedWithRetry": "The full JSON export is rate-limited. Try again in {seconds} seconds."
     },
     "share": {
       "shareYourCard": "Share your card",

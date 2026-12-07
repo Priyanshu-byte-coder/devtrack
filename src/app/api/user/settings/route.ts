@@ -49,6 +49,34 @@ function sanitizePublicWidgets(input: unknown): WidgetKey[] {
   );
 }
 
+function failedSettingsResult(userId: string, error: unknown) {
+  return {
+    data: { id: userId, github_login: "" },
+    error,
+    hasLeaderboardOptIn: false,
+    hasPinnedRepos: false,
+    hasWakatimeKey: false,
+    hasWeeklyDigestOptIn: false,
+    hasDiscordSettings: false,
+    hasBio: false,
+    hasWebhookUrl: false,
+    hasDiscordMutedUntil: false,
+    hasPublicWidgets: false,
+    hasPreferredLocale: false,
+    leaderboard_opt_in: false,
+    weekly_digest_opt_in: false,
+    pinned_repos: [] as string[],
+    wakatime_api_key_encrypted: null,
+    wakatime_api_key_iv: null,
+    discord_webhook_url: null,
+    timezone: "UTC",
+    webhook_url: null,
+    discord_muted_until: null,
+    public_widgets: ["streak", "contributions"] as WidgetKey[],
+    preferred_locale: defaultLocale,
+  };
+}
+
 async function fetchUserSettings(userId: string) {
   const res1 = await supabaseAdmin
     .from("users")
@@ -85,6 +113,10 @@ async function fetchUserSettings(userId: string) {
       public_widgets: sanitizePublicWidgets((res1.data as any).public_widgets),
       preferred_locale: (res1.data as any).preferred_locale || defaultLocale,
     };
+  }
+
+  if (res1.error.code !== "42703") {
+    return failedSettingsResult(userId, res1.error);
   }
 
   const res2 = await supabaseAdmin
@@ -124,6 +156,10 @@ async function fetchUserSettings(userId: string) {
     };
   }
 
+  if (res2.error.code !== "42703") {
+    return failedSettingsResult(userId, res2.error);
+  }
+
   const res3 = await supabaseAdmin
     .from("users")
     .select(
@@ -161,31 +197,7 @@ async function fetchUserSettings(userId: string) {
     };
   }
 
-  return {
-    data: { id: userId, github_login: "" },
-    error: null,
-    hasLeaderboardOptIn: false,
-    hasPinnedRepos: false,
-    hasWakatimeKey: false,
-    hasWeeklyDigestOptIn: false,
-    hasDiscordSettings: false,
-    hasBio: false,
-    hasWebhookUrl: false,
-    hasDiscordMutedUntil: false,
-    hasPublicWidgets: false,
-    hasPreferredLocale: false,
-    leaderboard_opt_in: false,
-    weekly_digest_opt_in: false,
-    pinned_repos: [] as string[],
-    wakatime_api_key_encrypted: null,
-    wakatime_api_key_iv: null,
-    discord_webhook_url: null,
-    timezone: "UTC",
-    webhook_url: null,
-    discord_muted_until: null,
-    public_widgets: ["streak", "contributions"] as WidgetKey[],
-    preferred_locale: defaultLocale,
-  };
+  return failedSettingsResult(userId, res3.error);
 }
 
 export async function GET(req: NextRequest) {
@@ -215,6 +227,15 @@ export async function GET(req: NextRequest) {
   }
 
   const result = await fetchUserSettings(user.id);
+
+  if (result.error) {
+    logError(result.error, {
+      endpoint: "/api/user/settings",
+      operation: "fetch user settings",
+      userId: user.id,
+    });
+    return settingsResponse({ error: "Failed to fetch user settings" }, 500);
+  }
 
   const responseData = {
     id: user.id,
@@ -263,6 +284,10 @@ export async function PATCH(req: NextRequest) {
     );
   }
 
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+  }
+
   const {
     is_public,
     show_weekly_goals,
@@ -281,6 +306,18 @@ export async function PATCH(req: NextRequest) {
   } = body;
 
   const settingsResult = await fetchUserSettings(user.id);
+  if (settingsResult.error) {
+    logError(settingsResult.error, {
+      endpoint: "/api/user/settings",
+      operation: "fetch settings before update",
+      userId: user.id,
+    });
+    return NextResponse.json(
+      { error: "Failed to fetch user settings" },
+      { status: 500 }
+    );
+  }
+
   const {
     hasLeaderboardOptIn,
     hasPinnedRepos,

@@ -521,7 +521,9 @@ describe("POST /api/project-tutor", () => {
           })
         )
         .mockResolvedValueOnce(
-          jsonResponse({ content: Buffer.from("# Demo README").toString("base64") })
+          jsonResponse({
+            content: Buffer.from("# Demo README").toString("base64"),
+          })
         )
         .mockResolvedValueOnce(jsonResponse({ TypeScript: 1 }))
         .mockResolvedValueOnce(
@@ -657,7 +659,11 @@ describe("POST /api/project-tutor", () => {
       // No repair call: one Groq call, then the repo-specific fallback —
       // never the generic list, which says nothing about this repository.
       expect(mocks.groqChatCompletion).toHaveBeenCalledTimes(1);
-      const all = [...questions.easy, ...questions.medium, ...questions.advanced];
+      const all = [
+        ...questions.easy,
+        ...questions.medium,
+        ...questions.advanced,
+      ];
       expect(all).toHaveLength(9);
       for (const q of all) {
         expect(q).toContain("demo");
@@ -928,6 +934,63 @@ describe("POST /api/project-tutor", () => {
 
       expect(response.status).toBe(401);
       expect(mocks.githubRequest).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("validation and questions JSON extraction", () => {
+    it.each([
+      ["array", ["not-an-object"]],
+      ["primitive string", "hello"],
+      ["null", null],
+    ])("rejects a non-object JSON body (%s)", async (_, body) => {
+      const response = await POST(makeRequest(body));
+
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: "Invalid input" });
+      expect(mocks.githubRequest).not.toHaveBeenCalled();
+      expect(mocks.checkAiQuota).not.toHaveBeenCalled();
+    });
+
+    it("parses interview questions when prose around the JSON contains braces", async () => {
+      const expected = {
+        easy: [
+          "What does demo do?",
+          "How do you run demo?",
+          "Why use Next.js?",
+        ],
+        medium: [
+          "How is src/index.ts structured?",
+          "How are API routes validated?",
+          "How is state cached?",
+        ],
+        advanced: [
+          "How would you scale demo?",
+          "What failure modes exist?",
+          "How would you isolate quotas?",
+        ],
+      };
+      mockSuccessfulGitHubResponses();
+      mocks.groqChatCompletion.mockResolvedValueOnce(
+        jsonResponse({
+          choices: [
+            {
+              message: {
+                content: `Here are questions for {demo}:\n\`\`\`json\n${JSON.stringify(expected)}\n\`\`\`\nNote: {ready for follow-up}`,
+              },
+            },
+          ],
+        })
+      );
+
+      const response = await POST(
+        makeRequest({
+          repoUrl: "https://github.com/acme/demo.git?tab=readme#top",
+          action: "questions",
+        })
+      );
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ questions: expected });
     });
   });
 });
