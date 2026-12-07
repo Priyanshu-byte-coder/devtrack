@@ -72,7 +72,7 @@ describe("StreakTracker - useStreakTracker Hook & Utils", () => {
             json: () => Promise.resolve(mockContributionData),
           } as Response);
         }
-        if (url === "/api/streak/freeze") {
+        if (url.startsWith("/api/streak/freeze")) {
           return Promise.resolve({
             ok: true,
             status: 200,
@@ -119,6 +119,7 @@ describe("StreakTracker - useStreakTracker Hook & Utils", () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
@@ -146,7 +147,10 @@ describe("StreakTracker - useStreakTracker Hook & Utils", () => {
     expect(fetchSpy).toHaveBeenCalledWith(
       `/api/metrics/contributions?days=365&accountId=test-account&timezone=${encodeURIComponent(timezone)}`
     );
-    expect(fetchSpy).toHaveBeenCalledWith("/api/streak/freeze");
+    const freezeUrl = `/api/streak/freeze?${new URLSearchParams({
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+    }).toString()}`;
+    expect(fetchSpy).toHaveBeenCalledWith(freezeUrl);
   });
 
   it("handles pipeline fetch failures gracefully", async () => {
@@ -199,7 +203,10 @@ describe("StreakTracker - useStreakTracker Hook & Utils", () => {
       await result.current.handleApplyFreeze();
     });
 
-    expect(fetchSpy).toHaveBeenCalledWith("/api/streak/freeze", {
+    const freezeUrl = `/api/streak/freeze?${new URLSearchParams({
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+    }).toString()}`;
+    expect(fetchSpy).toHaveBeenCalledWith(freezeUrl, {
       method: "POST",
     });
     expect(result.current.freeze).toEqual(mockFreezeData);
@@ -223,10 +230,127 @@ describe("StreakTracker - useStreakTracker Hook & Utils", () => {
       await result.current.handleCancelFreeze();
     });
 
-    expect(fetchSpy).toHaveBeenCalledWith("/api/streak/freeze", {
+    const freezeUrl = `/api/streak/freeze?${new URLSearchParams({
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+    }).toString()}`;
+    expect(fetchSpy).toHaveBeenCalledWith(freezeUrl, {
       method: "DELETE",
     });
     expect(result.current.confirmCancel).toBe(false);
+  });
+
+  it("encodes non-UTC browser timezone on streak and freeze requests", async () => {
+    const origResolved = Intl.DateTimeFormat.prototype.resolvedOptions;
+    vi.spyOn(
+      Intl.DateTimeFormat.prototype,
+      "resolvedOptions"
+    ).mockImplementation(function (this: Intl.DateTimeFormat) {
+      return { ...origResolved.call(this), timeZone: "America/Los_Angeles" };
+    });
+
+    const fetchSpy = vi.spyOn(global, "fetch");
+    const { result } = renderHook(() => useStreakTracker());
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      "/api/streak/freeze?timezone=America%2FLos_Angeles"
+    );
+
+    await act(async () => {
+      await result.current.handleApplyFreeze();
+    });
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      "/api/streak/freeze?timezone=America%2FLos_Angeles",
+      { method: "POST" }
+    );
+  });
+
+  it("updates freezeDates state after applying and cancelling a streak freeze", async () => {
+    let freezeDatesState: string[] = [];
+    let hasFreeze = false;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+        if (url.startsWith("/api/streak/freeze") && init?.method === "POST") {
+          hasFreeze = true;
+          freezeDatesState = ["2026-12-04"];
+          return Promise.resolve({
+            ok: true,
+            status: 201,
+            json: () => Promise.resolve({}),
+          } as Response);
+        }
+        if (url.startsWith("/api/streak/freeze") && init?.method === "DELETE") {
+          hasFreeze = false;
+          freezeDatesState = [];
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: () => Promise.resolve({ success: true }),
+          } as Response);
+        }
+        if (url.startsWith("/api/streak/freeze")) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: () =>
+              Promise.resolve({
+                hasFreeze,
+                freezeDate: hasFreeze ? "2026-12-04" : null,
+                nextAvailable: hasFreeze ? "2026-12-11" : null,
+              }),
+          } as Response);
+        }
+        if (url.includes("/api/metrics/streak")) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: () =>
+              Promise.resolve({
+                ...mockStreakData,
+                freezeDates: freezeDatesState,
+              }),
+          } as Response);
+        }
+        if (url.includes("/api/metrics/contributions")) {
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: () => Promise.resolve(mockContributionData),
+          } as Response);
+        }
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve({}),
+        } as Response);
+      })
+    );
+
+    const { result } = renderHook(() => useStreakTracker());
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(result.current.freezeDates).toEqual([]);
+
+    await act(async () => {
+      await result.current.handleApplyFreeze();
+    });
+    expect(result.current.freezeDates).toEqual(["2026-12-04"]);
+
+    act(() => {
+      result.current.setConfirmCancel(true);
+    });
+    await act(async () => {
+      await result.current.handleCancelFreeze();
+    });
+    expect(result.current.freezeDates).toEqual([]);
   });
 
   it("calculates milestone banner celebrations and dismissals", async () => {

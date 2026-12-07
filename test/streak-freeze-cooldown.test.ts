@@ -114,17 +114,26 @@ describe("POST /api/streak/freeze cooldown", () => {
   });
   afterEach(() => vi.useRealTimers());
 
+  const get = async () =>
+    (
+      await GET(new Request("http://localhost/api/streak/freeze") as never)
+    ).json();
+  const post = () =>
+    POST(new Request("http://localhost/api/streak/freeze") as never);
+  const del = () =>
+    DELETE(new Request("http://localhost/api/streak/freeze") as never);
+
   it("accepts the first freeze", async () => {
     setDay(1);
-    const res = await POST();
+    const res = await post();
     expect(res.status).toBe(201);
   });
 
   it("rejects a freeze the day after one, and says when the next is allowed", async () => {
     setDay(1);
-    await POST();
+    await post();
     setDay(2);
-    const res = await POST();
+    const res = await post();
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({
       code: "freeze_cooldown",
@@ -135,22 +144,22 @@ describe("POST /api/streak/freeze cooldown", () => {
 
   it("rejects a freeze six days after one", async () => {
     setDay(1);
-    await POST();
+    await post();
     setDay(7);
-    expect((await POST()).status).toBe(409);
+    expect((await post()).status).toBe(409);
   });
 
   it("allows a freeze seven days after one", async () => {
     setDay(1);
-    await POST();
+    await post();
     setDay(8);
-    expect((await POST()).status).toBe(201);
+    expect((await post()).status).toBe(201);
   });
 
   it("keeps a repeat request on the same day idempotent, without a new freeze", async () => {
     setDay(1);
-    await POST();
-    const res = await POST();
+    await post();
+    const res = await post();
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ already_existed: true });
     expect(rows).toHaveLength(1);
@@ -158,25 +167,25 @@ describe("POST /api/streak/freeze cooldown", () => {
 
   it("lets a user cancel today's freeze and apply it again", async () => {
     setDay(1);
-    await POST();
-    await DELETE();
+    await post();
+    await del();
     expect(rows).toHaveLength(0);
-    expect((await POST()).status).toBe(201);
+    expect((await post()).status).toBe(201);
   });
 
   it("counts the cooldown across a month boundary", async () => {
     vi.setSystemTime(new Date("2026-10-30T12:00:00Z"));
-    await POST();
+    await post();
     vi.setSystemTime(new Date("2026-11-05T12:00:00Z"));
-    expect((await POST()).status).toBe(409);
+    expect((await post()).status).toBe(409);
     vi.setSystemTime(new Date("2026-11-06T12:00:00Z"));
-    expect((await POST()).status).toBe(201);
+    expect((await post()).status).toBe(201);
   });
 
   it("cannot be used every day to hold a streak with no commits", async () => {
     for (let day = 1; day <= 30; day++) {
       setDay(day);
-      await POST();
+      await post();
     }
 
     // One freeze per week: days 1, 8, 15, 22 and 29.
@@ -208,6 +217,10 @@ describe("GET /api/streak/freeze cooldown status", () => {
     (
       await GET(new Request("http://localhost/api/streak/freeze") as never)
     ).json();
+  const post = () =>
+    POST(new Request("http://localhost/api/streak/freeze") as never);
+  const del = () =>
+    DELETE(new Request("http://localhost/api/streak/freeze") as never);
 
   it("reports no cooldown for a user who never froze", async () => {
     setDay(1);
@@ -220,7 +233,7 @@ describe("GET /api/streak/freeze cooldown status", () => {
 
   it("reports the next available date while today's freeze is active", async () => {
     setDay(1);
-    await POST();
+    await post();
     expect(await get()).toEqual({
       hasFreeze: true,
       freezeDate: "2026-11-01",
@@ -230,7 +243,7 @@ describe("GET /api/streak/freeze cooldown status", () => {
 
   it("keeps reporting the cooldown after the freeze day has passed", async () => {
     setDay(1);
-    await POST();
+    await post();
     setDay(4);
     expect(await get()).toEqual({
       hasFreeze: false,
@@ -241,7 +254,7 @@ describe("GET /api/streak/freeze cooldown status", () => {
 
   it("clears the cooldown on the day a new freeze is allowed", async () => {
     setDay(1);
-    await POST();
+    await post();
     setDay(8);
     expect(await get()).toMatchObject({ nextAvailable: null });
   });
@@ -249,22 +262,22 @@ describe("GET /api/streak/freeze cooldown status", () => {
   it("drops the cached status when a freeze is applied or cancelled", async () => {
     cacheDelete.mockClear();
     setDay(1);
-    await POST();
+    await post();
     expect(cacheDelete).toHaveBeenCalledTimes(1);
-    await DELETE();
+    await del();
     expect(cacheDelete).toHaveBeenCalledTimes(2);
     // A rejected attempt changes nothing, so the cache is left alone.
-    await POST();
+    await post();
     cacheDelete.mockClear();
     setDay(2);
-    await POST();
+    await post();
     expect(cacheDelete).not.toHaveBeenCalled();
   });
 
   it("clears the cooldown again once the freeze is cancelled", async () => {
     setDay(1);
-    await POST();
-    await DELETE();
+    await post();
+    await del();
     expect(await get()).toMatchObject({
       hasFreeze: false,
       nextAvailable: null,
