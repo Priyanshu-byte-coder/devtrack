@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { GET } from "@/app/api/metrics/repo-explorer/route";
 
@@ -169,5 +169,44 @@ describe("GET /api/metrics/repo-explorer account scope", () => {
   it("rejects malformed organization scopes and unlinked account IDs", async () => {
     expect((await GET(request("org::acme"))).status).toBe(400);
     expect((await GET(request("gh-not-linked"))).status).toBe(404);
+  });
+});
+
+describe("GET /api/metrics/repo-explorer activity", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-06-17T20:00:00Z"));
+    mocks.getSessionWithToken.mockResolvedValue({
+      session: { githubId: primary.githubId, githubLogin: primary.githubLogin },
+      accessToken: primary.token,
+    });
+    mocks.resolveAppUser.mockResolvedValue({ id: "user-1" });
+    mocks.getAllAccounts.mockResolvedValue([primary]);
+    mocks.fetchUserRepos.mockResolvedValue([repo(1, "primary/only")]);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("puts a commit on its UTC day, not the author's local date", async () => {
+    // Commit search keeps the author's offset: this is today (2026-06-17) in
+    // UTC, though the local date is already 2026-06-18.
+    mocks.collectAuthorCommits.mockResolvedValue({
+      items: [
+        {
+          commit: { author: { date: "2026-06-18T01:00:00+05:30" } },
+          repository: { full_name: "primary/only" },
+        },
+      ],
+      total: 1,
+      complete: true,
+    });
+
+    const body = await (await GET(request())).json();
+    const activity = body.repos[0].activity7d;
+
+    expect(activity.at(-1).commits).toBe(1);
   });
 });

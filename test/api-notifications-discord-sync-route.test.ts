@@ -1,0 +1,131 @@
+/**
+ * The Sunday weekly summary sent by /api/notifications/discord-sync (#4543).
+ */
+
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  from: vi.fn(),
+  fetchPublicStreak: vi.fn(),
+  fetchPublicContributions: vi.fn(),
+  fetchWeeklyMergedPrs: vi.fn(),
+  sendWeeklySummary: vi.fn(),
+}));
+
+vi.mock("@/lib/supabase", () => ({
+  supabaseAdmin: { from: mocks.from },
+}));
+
+vi.mock("@/lib/public-profile-data", () => ({
+  fetchPublicStreak: mocks.fetchPublicStreak,
+  fetchPublicContributions: mocks.fetchPublicContributions,
+}));
+
+vi.mock("@/lib/weekly-digest", () => ({
+  fetchWeeklyMergedPrs: mocks.fetchWeeklyMergedPrs,
+}));
+
+vi.mock("@/lib/discord", () => ({
+  sendStreakAtRisk: vi.fn(),
+  sendMilestoneReached: vi.fn(),
+  sendWeeklySummary: mocks.sendWeeklySummary,
+}));
+
+const user = {
+  id: "u1",
+  github_login: "octocat",
+  discord_webhook_url: "https://discord.com/api/webhooks/1/token",
+  timezone: "UTC",
+  last_discord_notification_at: null,
+  discord_muted_until: null,
+};
+
+/** One page holding `user`; updates resolve without error. */
+function usersQuery() {
+  const query = {
+    select: () => query,
+    not: () => query,
+    or: () => query,
+    gt: () => query,
+    order: () => query,
+    limit: () => Promise.resolve({ data: [user], error: null }),
+    update: () => ({ eq: () => Promise.resolve({ error: null }) }),
+  };
+  return query;
+}
+
+const cronRequest = () =>
+  new Request("http://localhost/api/notifications/discord-sync", {
+    headers: { authorization: "Bearer secret" },
+  });
+
+/** Contributions on each of the 8 dates a 7-day search can return. */
+const eightDays = {
+  total: 16,
+  data: Object.fromEntries(
+    [
+      "2026-11-29",
+      "2026-11-30",
+      "2026-12-01",
+      "2026-12-02",
+      "2026-12-03",
+      "2026-12-04",
+      "2026-12-05",
+      "2026-12-06",
+    ].map((date) => [date, 2])
+  ),
+};
+
+beforeEach(() => {
+  vi.resetModules();
+  vi.clearAllMocks();
+  vi.stubEnv("CRON_SECRET", "secret");
+  vi.stubEnv("GITHUB_TOKEN", "gh-token");
+  // Sunday 6 December 2026, 20:00 UTC: the weekly summary is due.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-06T20:00:00Z"));
+  mocks.from.mockImplementation(usersQuery);
+  mocks.fetchPublicStreak.mockResolvedValue({
+    current: 0,
+    lastCommitDate: "2026-12-06",
+  });
+  mocks.fetchPublicContributions.mockResolvedValue(eightDays);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
+
+describe("GET /api/notifications/discord-sync weekly summary", () => {
+  it("sends the PRs merged this week and at most 7 active days", async () => {
+    mocks.fetchWeeklyMergedPrs.mockResolvedValue(3);
+
+    const { GET } = await import("@/app/api/notifications/discord-sync/route");
+    const res = await GET(cronRequest());
+
+    expect(res.status).toBe(200);
+    expect(mocks.fetchWeeklyMergedPrs).toHaveBeenCalledWith(
+      "octocat",
+      "gh-token"
+    );
+    expect(mocks.sendWeeklySummary).toHaveBeenCalledWith(
+      user.discord_webhook_url,
+      "octocat",
+      { commits: 16, prs: 3, activeDays: 7 }
+    );
+  });
+
+  it("still sends the summary, without a PR count, when the PR search fails", async () => {
+    mocks.fetchWeeklyMergedPrs.mockRejectedValue(new Error("rate limited"));
+
+    const { GET } = await import("@/app/api/notifications/discord-sync/route");
+    await GET(cronRequest());
+
+    expect(mocks.sendWeeklySummary).toHaveBeenCalledWith(
+      user.discord_webhook_url,
+      "octocat",
+      { commits: 16, prs: null, activeDays: 7 }
+    );
+  });
+});

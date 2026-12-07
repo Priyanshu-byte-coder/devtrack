@@ -50,9 +50,10 @@ export default function RepoHealthPanel({ health, isOpen, onClose }: Props) {
 
   const commitScore = Math.min(20, Math.round((s.commitFrequency / 10) * 20));
   const prScore = Math.min(20, Math.round(s.prMergeRate * 25));
+  // No closed PR means no turnaround: shown as not measured, not as 20/20.
   const prTimeScore =
-    s.avgPrOpenTimeHours === 0
-      ? 20
+    s.avgPrOpenTimeHours === null
+      ? null
       : Math.max(0, Math.round(20 - (s.avgPrOpenTimeHours / 168) * 20));
   const issueScore = Math.max(0, Math.round(20 - s.openIssuesCount * 2));
   const recencyScore = Math.max(
@@ -91,9 +92,11 @@ export default function RepoHealthPanel({ health, isOpen, onClose }: Props) {
       label: tHealth("breakdown.metrics.prTurnaround.label"),
       score: prTimeScore,
       tip:
-        prTimeScore < 10
-          ? t("healthPanel.dimensions.prTime.lowTip")
-          : t("healthPanel.dimensions.prTime.goodTip"),
+        prTimeScore === null
+          ? null
+          : prTimeScore < 10
+            ? t("healthPanel.dimensions.prTime.lowTip")
+            : t("healthPanel.dimensions.prTime.goodTip"),
     },
     {
       label: t("healthPanel.dimensions.issues.label"),

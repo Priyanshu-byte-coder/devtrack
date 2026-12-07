@@ -1,3 +1,6 @@
+import type { AppLocale } from "@/i18n/config";
+import { aiLanguageInstruction } from "@/lib/ai-language";
+
 /**
  * Pure helpers for the AI Project Tutor (/api/project-tutor).
  *
@@ -250,14 +253,24 @@ export type ChatMessage = {
 export function buildTutorMessages(
   action: TutorAction,
   repoContext: string,
-  question?: string
+  question?: string,
+  locale?: AppLocale
 ): ChatMessage[] {
+  const languageInstruction = locale ? aiLanguageInstruction(locale) : "";
+  let system = SYSTEM_PROMPTS[action];
+  if (languageInstruction) {
+    system +=
+      action === "questions"
+        ? `\n\n${languageInstruction} Keep the JSON keys ("easy", "medium", "advanced") in English.`
+        : `\n\n${languageInstruction}`;
+  }
+
   let user = `<${CONTEXT_TAG}>\n${repoContext}\n</${CONTEXT_TAG}>`;
   if (action === "chat") {
     user += `\n\n<${QUESTION_TAG}>\n${sanitizeUntrustedText(question ?? "", MAX_QUESTION_CHARS)}\n</${QUESTION_TAG}>`;
   }
   return [
-    { role: "system", content: SYSTEM_PROMPTS[action] },
+    { role: "system", content: system },
     { role: "user", content: user },
   ];
 }
@@ -337,14 +350,23 @@ function isCodeFile(path: string): boolean {
   return [...CODE_EXTENSIONS].some((ext) => path.endsWith(ext));
 }
 
+// Directories whose contents are installed, generated or vendored. Matched
+// at any depth: monorepos keep them under packages/*/ and apps/*/ too.
+const SKIPPED_DIRECTORIES = new Set([
+  "node_modules",
+  "dist",
+  ".next",
+  "vendor",
+]);
+
 function isSkippablePath(path: string): boolean {
+  const segments = path.split("/");
   return (
-    path.startsWith("node_modules/") ||
-    path.startsWith("dist/") ||
-    path.startsWith(".next/") ||
+    segments.slice(0, -1).some((dir) => SKIPPED_DIRECTORIES.has(dir)) ||
     path.endsWith(".lock") ||
     path.endsWith(".min.js") ||
-    path.endsWith(".map")
+    path.endsWith(".map") ||
+    path.endsWith(".d.ts")
   );
 }
 
