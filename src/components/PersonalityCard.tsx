@@ -225,12 +225,90 @@ export interface ExportPDFOptions {
 }
 
 /**
- * Asynchronously prints specific DOM elements as a selectable PDF (1 element per page)
- * without affecting the rest of your app or other print/download buttons.
- *
- * Resolves after the print dialog closes and the temporary iframe is cleaned up.
+ * Reconstructs the target element wrapped inside its exact ancestor chain
+ * (excluding sibling elements) so all inherited and nested CSS selectors still apply.
  */
-export async function exportElementsToPDF(
+function cloneWithAncestorHierarchy(element: HTMLElement): string {
+  let currentNode: HTMLElement = element.cloneNode(true) as HTMLElement;
+  let parent: HTMLElement | null = element.parentElement;
+
+  while (
+    parent &&
+    parent !== document.body &&
+    parent !== document.documentElement
+  ) {
+    // Shallow clone preserves the parent's tag, classes, IDs, and inline styles/variables
+    const parentShell = parent.cloneNode(false) as HTMLElement;
+
+    // Neutralize layout constraints on ancestors that could break page sizing or centering
+    parentShell.style.margin = "0";
+    parentShell.style.padding = "0";
+    parentShell.style.width = "auto";
+    parentShell.style.height = "auto";
+    parentShell.style.minHeight = "0";
+    parentShell.style.maxHeight = "none";
+    parentShell.style.position = "static";
+    parentShell.style.transform = "none";
+    parentShell.style.overflow = "visible";
+
+    parentShell.appendChild(currentNode);
+    currentNode = parentShell;
+    parent = parent.parentElement;
+  }
+
+  return currentNode.outerHTML;
+}
+
+/**
+ * Collects all <link> stylesheets, <style> tags, and runtime CSSOM rules
+ * (supports Tailwind, CSS Modules, Styled-Components, Emotion, and Vite dev mode).
+ */
+function collectDocumentStyles(): string {
+  const styleChunks: string[] = [];
+
+  // 1. Copy external stylesheet links so relative assets/fonts resolve cleanly
+  document
+    .querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')
+    .forEach((link) => {
+      styleChunks.push(link.outerHTML);
+    });
+
+  // 2. Read all active CSS rules from style tags & CSS-in-JS sheets
+  Array.from(document.styleSheets).forEach((sheet) => {
+    try {
+      // Skip external sheets already covered by <link> above
+      if (sheet.href) return;
+      const rules = Array.from(sheet.cssRules || [])
+        .map((rule) => rule.cssText)
+        .join("\n");
+      if (rules) {
+        styleChunks.push(`<style>${rules}</style>`);
+      }
+    } catch {
+      // Fallback to raw <style> tag text if CORS blocks cssRules access
+      if (sheet.ownerNode instanceof HTMLStyleElement) {
+        styleChunks.push(sheet.ownerNode.outerHTML);
+      }
+    }
+  });
+
+  return styleChunks.join("\n");
+}
+
+/**
+ * Copies attributes (class, style, data-theme, etc.) from an element onto a target element.
+ */
+function copyAttributes(source: Element, target: Element): void {
+  Array.from(source.attributes).forEach((attr) => {
+    target.setAttribute(attr.name, attr.value);
+  });
+}
+
+/**
+ * Asynchronously prints specific DOM elements as a selectable PDF (1 centered element per page)
+ * while preserving the full page and ancestor style hierarchy.
+ */
+async function exportElementsToPDF(
   elements: Array<HTMLElement | null | undefined>,
   options: ExportPDFOptions = {}
 ): Promise<void> {
@@ -274,21 +352,16 @@ export async function exportElementsToPDF(
       throw new Error("exportElementsToPDF: Unable to access iframe document.");
     }
 
-    // 2. Copy all existing stylesheets from your main app
-    const styles: string = Array.from(
-      document.querySelectorAll<HTMLLinkElement | HTMLStyleElement>(
-        'link[rel="stylesheet"], style'
-      )
-    )
-      .map((node) => node.outerHTML)
-      .join("\n");
-
-    // 3. Wrap each element in a page-break container
+    // 2. Collect full page styles and rebuild each element with its ancestor hierarchy
+    const styles: string = collectDocumentStyles();
     const pagesHTML: string = validElements
-      .map((el) => `<div class="custom-pdf-page">${el.outerHTML}</div>`)
+      .map(
+        (el) =>
+          `<div class="custom-pdf-page">${cloneWithAncestorHierarchy(el)}</div>`
+      )
       .join("\n");
 
-    // 4. Write the isolated document and wait for iframe load event
+    // 3. Write the isolated document into the iframe
     await new Promise<void>((resolve, reject) => {
       iframe.onload = () => resolve();
       iframe.onerror = () =>
@@ -299,6 +372,7 @@ export async function exportElementsToPDF(
         <!DOCTYPE html>
         <html>
           <head>
+            <base href="${document.baseURI}" />
             <title>${documentTitle}</title>
             ${styles}
             <style>
@@ -306,14 +380,26 @@ export async function exportElementsToPDF(
                 size: ${pageSize};
                 margin: ${margin};
               }
-              body {
-                margin: 0;
-                padding: 0;
-                background: #fff;
+              html, body {
+                margin: 0 !important;
+                padding: 0 !important;
+                width: 100% !important;
+                height: auto !important;
+                background: #fff !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
               }
               .custom-pdf-page {
+                width: 100%;
+                height: 100vh;
+                box-sizing: border-box;
+                display: flex;
+                align-items: center;
+                justify-content: center;
                 break-after: page;
                 page-break-after: always;
+                break-inside: avoid;
+                page-break-inside: avoid;
               }
               .custom-pdf-page:last-child {
                 break-after: auto;
@@ -330,7 +416,11 @@ export async function exportElementsToPDF(
       doc.close();
     });
 
-    // 5. Wait for any web fonts and images inside the iframe to finish loading
+    // 4. Copy <html> and <body> classes/themes/CSS variables (e.g., dark mode, font classes)
+    copyAttributes(document.documentElement, doc.documentElement);
+    copyAttributes(document.body, doc.body);
+
+    // 5. Wait for web fonts and images inside the iframe to finish loading
     if ("fonts" in doc) {
       await doc.fonts.ready;
     }
@@ -342,12 +432,12 @@ export async function exportElementsToPDF(
           ? Promise.resolve()
           : new Promise<void>((resolve) => {
               img.onload = () => resolve();
-              img.onerror = () => resolve(); // Don't block export if an image fails
+              img.onerror = () => resolve();
             })
       )
     );
 
-    // 6. Trigger print dialog and wait until the user closes/completes it
+    // 6. Trigger print dialog and wait for completion
     await new Promise<void>((resolve) => {
       let resolved = false;
       const done = () => {
@@ -361,11 +451,9 @@ export async function exportElementsToPDF(
       iframeWindow.focus();
       iframeWindow.print();
 
-      // Fallback in case a browser doesn't fire 'afterprint' reliably
       setTimeout(done, 1000);
     });
   } finally {
-    // 7. Always remove the iframe, even if an error occurred
     cleanup();
   }
 }
