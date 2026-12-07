@@ -35,7 +35,8 @@ export async function GET(req: NextRequest) {
     }
 
     const user = await resolveAppUser(session.githubId, session.githubLogin);
-    if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
+    if (!user)
+      return NextResponse.json({ error: "User not found" }, { status: 404 });
 
     const { searchParams } = new URL(req.url);
     let date = searchParams.get("date");
@@ -45,7 +46,8 @@ export async function GET(req: NextRequest) {
     }
 
     const dateError = validateDate(date);
-    if (dateError) return NextResponse.json({ error: dateError }, { status: 400 });
+    if (dateError)
+      return NextResponse.json({ error: dateError }, { status: 400 });
 
     const { data } = await supabaseAdmin
       .from("daily_focus")
@@ -58,7 +60,10 @@ export async function GET(req: NextRequest) {
       goal: data?.goal_text || "",
     });
   } catch (error) {
-    return NextResponse.json({ error: "Something went wrong" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Something went wrong" },
+      { status: 500 }
+    );
   }
 }
 
@@ -70,18 +75,31 @@ export async function POST(req: NextRequest) {
     }
 
     const user = await resolveAppUser(session.githubId, session.githubLogin);
-    if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
+    if (!user)
+      return NextResponse.json({ error: "User not found" }, { status: 404 });
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json(
+        { error: "Invalid request body" },
+        { status: 400 }
+      );
+    }
     const { goal_text, date } = body;
 
     if (typeof goal_text !== "string" || !goal_text.trim()) {
-      return NextResponse.json({ error: "Goal cannot be empty" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Goal cannot be empty" },
+        { status: 400 }
+      );
     }
 
     const sanitizedGoal = stripHtml(goal_text);
     if (!sanitizedGoal) {
-      return NextResponse.json({ error: "Goal cannot be empty" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Goal cannot be empty" },
+        { status: 400 }
+      );
     }
     if (sanitizedGoal.length > MAX_GOAL_LEN) {
       return NextResponse.json(
@@ -92,7 +110,8 @@ export async function POST(req: NextRequest) {
 
     const targetDate = date || new Date().toISOString().split("T")[0];
     const dateError = validateDate(targetDate);
-    if (dateError) return NextResponse.json({ error: dateError }, { status: 400 });
+    if (dateError)
+      return NextResponse.json({ error: dateError }, { status: 400 });
 
     const { data, error } = await supabaseAdmin
       .from("daily_focus")
@@ -104,12 +123,18 @@ export async function POST(req: NextRequest) {
       .single();
 
     if (error) {
-      return NextResponse.json({ error: "Failed to save goal" }, { status: 500 });
+      return NextResponse.json(
+        { error: "Failed to save goal" },
+        { status: 500 }
+      );
     }
 
     return NextResponse.json(data);
   } catch (error) {
-    return NextResponse.json({ error: "Something went wrong" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Something went wrong" },
+      { status: 500 }
+    );
   }
 }
 
@@ -121,7 +146,8 @@ export async function DELETE(req: NextRequest) {
     }
 
     const user = await resolveAppUser(session.githubId, session.githubLogin);
-    if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
+    if (!user)
+      return NextResponse.json({ error: "User not found" }, { status: 404 });
 
     const { searchParams } = new URL(req.url);
     const date = searchParams.get("date");
@@ -131,7 +157,8 @@ export async function DELETE(req: NextRequest) {
     }
 
     const dateError = validateDate(date);
-    if (dateError) return NextResponse.json({ error: dateError }, { status: 400 });
+    if (dateError)
+      return NextResponse.json({ error: dateError }, { status: 400 });
 
     const { error } = await supabaseAdmin
       .from("daily_focus")
@@ -140,11 +167,17 @@ export async function DELETE(req: NextRequest) {
       .eq("date", date);
 
     if (error) {
-      return NextResponse.json({ error: "Failed to clear goal" }, { status: 500 });
+      return NextResponse.json(
+        { error: "Failed to clear goal" },
+        { status: 500 }
+      );
     }
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    return NextResponse.json({ error: "Something went wrong" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Something went wrong" },
+      { status: 500 }
+    );
   }
 }

@@ -423,11 +423,22 @@ describe("csvCell", () => {
   });
 });
 
-it('fails explicitly when an export dataset cannot be read', async () => {
- mocks.getServerSession.mockResolvedValue({githubId:'101',githubLogin:'alice'});mocks.resolveAppUser.mockResolvedValue({id:'user-1'});setupSupabase();
- const original=mocks.supabaseFrom.getMockImplementation()!;
- mocks.supabaseFrom.mockImplementation((table:string)=>table==='goals'?buildChain({data:null,error:{message:'column mismatch'}}).chain:original(table));
- const {GET}=await import('@/app/api/user/export/route');
- const response=await GET(new NextRequest('http://localhost/api/user/export'));
- expect(response.status).toBe(503);expect(await response.json()).toEqual({error:'Export data is unavailable'});
+it("fails explicitly when an export dataset cannot be read", async () => {
+  mocks.getServerSession.mockResolvedValue({
+    githubId: "101",
+    githubLogin: "alice",
+  });
+  mocks.resolveAppUser.mockResolvedValue({ id: "user-1" });
+  const { auditInsert } = setupSupabase();
+  const original = mocks.supabaseFrom.getMockImplementation()!;
+  mocks.supabaseFrom.mockImplementation((table: string) =>
+    table === "goals"
+      ? buildChain({ data: null, error: { message: "column mismatch" } }).chain
+      : original(table)
+  );
+  const { GET } = await import("@/app/api/user/export/route");
+  const response = await GET(new NextRequest("http://localhost/api/user/export"));
+  expect(response.status).toBe(503);
+  expect(await response.json()).toEqual({ error: "Export data is unavailable" });
+  expect(auditInsert).not.toHaveBeenCalled();
 });
