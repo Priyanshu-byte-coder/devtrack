@@ -241,7 +241,14 @@ export async function fetchIssuesMetricsDetails(
   const now = new Date();
   const thisMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  const lastMonthEnd = new Date(now.getFullYear(), now.getMonth(), 0);
+  // This month is only partly over, so last month is counted up to the same
+  // day and time, or its last second when it's shorter.
+  const lastMonthSoFar = new Date(
+    Math.min(
+      new Date(now).setMonth(now.getMonth() - 1),
+      thisMonthStart.getTime() - 1000
+    )
+  );
   const since30d = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
 
   const authorQ = githubLogin ? githubLogin : "@me";
@@ -289,7 +296,7 @@ export async function fetchIssuesMetricsDetails(
   );
 
   const lastMonthRes = await githubFetch(
-    `https://api.github.com/search/issues?q=${q}+created:${lastMonthStart.toISOString().slice(0, 10)}..${lastMonthEnd.toISOString().slice(0, 10)}&per_page=1`,
+    `https://api.github.com/search/issues?q=${q}+created:${lastMonthStart.toISOString().slice(0, 10)}..${lastMonthSoFar.toISOString().slice(0, 19)}Z&per_page=1`,
     { headers, cache: "no-store" }
   );
 
