@@ -176,6 +176,33 @@ describe("POST /api/goals", () => {
     expect(body.goal.target).toBe(5);
   });
 
+  it("stores case-variant activity-derived units with their canonical value", async () => {
+    const createdGoal = buildGoal({ title: "New goal", target: 5, unit: "commits" });
+    const insert = vi.fn().mockReturnValue({
+      select: vi.fn().mockReturnValue({
+        single: vi.fn().mockResolvedValue({ data: createdGoal, error: null }),
+      }),
+    });
+    mocks.supabaseFrom.mockReturnValue({
+      select: vi.fn()
+        .mockReturnValueOnce({
+          eq: vi.fn().mockReturnValue({
+            ilike: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+            }),
+          }),
+        })
+        .mockReturnValueOnce({
+          eq: vi.fn().mockResolvedValue({ count: 0, error: null }),
+        }),
+      insert,
+    });
+    const [req] = makePostRequest({ title: "New goal", target: 5, unit: " Commits " });
+    const res = await POST(req);
+    expect(res.status).toBe(201);
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ unit: "commits" }));
+  });
+
   it("returns 400 when title is omitted", async () => {
     const [req] = makePostRequest({ target: 10 });
     const res = await POST(req);
