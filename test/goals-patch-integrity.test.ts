@@ -173,6 +173,22 @@ describe("PATCH /api/goals/[id] — progress integrity", () => {
     expect(res.status).toBe(422);
   });
 
+  it("rejects progress updates when an existing activity-derived unit has non-canonical casing", async () => {
+    setupSupabase(buildGoal({ unit: "Commits", current: 0, target: 10 }));
+    const [req, ctx] = makeRequest({ current: 10 });
+    const res = await PATCH(req, ctx);
+    expect(res.status).toBe(422);
+  });
+
+  it("canonicalizes case-variant activity-derived units when updating a goal", async () => {
+    const goal = buildGoal({ unit: "hours", current: 3, target: 10 });
+    const { updateChain } = setupSupabase(goal, { ...goal, unit: "prs", current: 0 });
+    const [req, ctx] = makeRequest({ unit: " PRS " });
+    const res = await PATCH(req, ctx);
+    expect(res.status).toBe(200);
+    expect(updateChain).toHaveBeenCalledWith(expect.objectContaining({ unit: "prs", current: 0 }));
+  });
+
   // ── upper-bound guard ─────────────────────────────────────────────────────
 
   it("rejects current > target for a manual goal", async () => {

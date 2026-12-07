@@ -317,6 +317,8 @@ MIT, see [LICENSE](./LICENSE). The hosted service at devtrack.live has its own [
 | --------------- | ---------------------------------------------------------------- | -------------------- |
 | Priyanshu Doshi | [@Priyanshu-byte-coder](https://github.com/Priyanshu-byte-coder) | Founder & maintainer |
 | Saahil Doshi    | [@Legit-Ox](https://github.com/Legit-Ox)                         | Maintainer           |
+| Kuldeep         | [@Kuldeeep18](https://github.com/Kuldeeep18)                     | Maintainer           |
+| Neev Modh       | [@neevmodh](https://github.com/neevmodh)                         | Maintainer           |
 
 ## Contributors
 
