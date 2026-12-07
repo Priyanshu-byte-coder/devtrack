@@ -1,5 +1,9 @@
-import { describe, it, expect } from "vitest";
-import { analyzePatterns, computeTrends, DeveloperMetrics } from "../src/lib/ai-mentor";
+﻿import { describe, it, expect } from "vitest";
+import {
+  analyzePatterns,
+  computeTrends,
+  DeveloperMetrics,
+} from "../src/lib/ai-mentor";
 
 describe("ai-mentor utility functions", () => {
   describe("analyzePatterns", () => {
@@ -18,19 +22,12 @@ describe("ai-mentor utility functions", () => {
         longest: 5,
         activeDays: 2,
       },
-      repos: [
-        { name: "repo-a", commits: 5 },
-      ],
+      repos: [{ name: "repo-a", commits: 5 }],
     });
 
     it("should return empty insights with default base metrics", () => {
       const metrics = createBaseMetrics();
       const insights = analyzePatterns(metrics);
-      // Average commits = 5 / 2 = 2.5 (<= 8)
-      // Active days last 30 = 2 (< 10) -> warning: low-consistency
-      // Top repo concentration = 100% -> repo-concentration
-      // avgMergeTimeDays = 5 (>= 2)
-      // streak.current = 3 (< 7)
       expect(insights.some((i) => i.id === "low-consistency")).toBe(true);
       expect(insights.some((i) => i.id === "repo-concentration")).toBe(true);
       expect(insights.some((i) => i.id === "large-commits")).toBe(false);
@@ -40,11 +37,9 @@ describe("ai-mentor utility functions", () => {
 
     it("should trigger large-commits insight when average commits per active day > 8", () => {
       const metrics = createBaseMetrics();
-      metrics.commits = [
-        { date: "2026-05-01", count: 18 },
-      ];
+      metrics.commits = [{ date: "2026-05-01", count: 18 }];
       metrics.streak.activeDays = 1;
-      
+
       const insights = analyzePatterns(metrics);
       const largeCommits = insights.find((i) => i.id === "large-commits");
       expect(largeCommits).toBeDefined();
@@ -75,6 +70,22 @@ describe("ai-mentor utility functions", () => {
 
       const insights = analyzePatterns(metrics);
       expect(insights.some((i) => i.id === "repo-concentration")).toBe(true);
+    });
+
+    it("should detect repo-concentration even when repos array is unsorted", () => {
+      const metrics = createBaseMetrics();
+      metrics.repos = [
+        { name: "repo-small", commits: 5 },
+        { name: "repo-dominant", commits: 95 },
+      ];
+
+      const insights = analyzePatterns(metrics);
+      const concentrationInsight = insights.find(
+        (i) => i.id === "repo-concentration"
+      );
+      expect(concentrationInsight).toBeDefined();
+      expect(concentrationInsight?.description).toContain("repo-dominant");
+      expect(concentrationInsight?.description).toContain("95%");
     });
 
     it("should not trigger repo-concentration when concentration <= 80%", () => {
@@ -122,6 +133,36 @@ describe("ai-mentor utility functions", () => {
       expect(trend.percentage).toBe(0);
     });
 
+    it("should return 100% upward trend when first half has zero commits and second half has commits", () => {
+      const metrics: DeveloperMetrics = {
+        commits: [
+          { date: "2026-05-01", count: 0 },
+          { date: "2026-05-02", count: 6 },
+        ],
+        prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
+        streak: { current: 0, longest: 0, activeDays: 0 },
+        repos: [],
+      };
+      const trend = computeTrends(metrics);
+      expect(trend.direction).toBe("up");
+      expect(trend.percentage).toBe(100);
+    });
+
+    it("should return 0% upward trend when both halves have zero commits", () => {
+      const metrics: DeveloperMetrics = {
+        commits: [
+          { date: "2026-05-01", count: 0 },
+          { date: "2026-05-02", count: 0 },
+        ],
+        prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
+        streak: { current: 0, longest: 0, activeDays: 0 },
+        repos: [],
+      };
+      const trend = computeTrends(metrics);
+      expect(trend.direction).toBe("up");
+      expect(trend.percentage).toBe(0);
+    });
+
     it("should compute upward trend percentage correctly", () => {
       const metrics: DeveloperMetrics = {
         commits: [
@@ -132,8 +173,6 @@ describe("ai-mentor utility functions", () => {
         streak: { current: 0, longest: 0, activeDays: 0 },
         repos: [],
       };
-      // mid = 1, firstHalf = commits[0].count = 2, secondHalf = commits[1].count = 4
-      // trendPercent = (4 - 2) / 2 * 100 = 100%
       const trend = computeTrends(metrics);
       expect(trend.direction).toBe("up");
       expect(trend.percentage).toBe(100);
@@ -149,8 +188,6 @@ describe("ai-mentor utility functions", () => {
         streak: { current: 0, longest: 0, activeDays: 0 },
         repos: [],
       };
-      // firstHalf = 5, secondHalf = 1
-      // trendPercent = (1 - 5) / 5 * 100 = -80%
       const trend = computeTrends(metrics);
       expect(trend.direction).toBe("down");
       expect(trend.percentage).toBe(80);

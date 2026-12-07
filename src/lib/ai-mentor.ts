@@ -1,4 +1,4 @@
-export interface DeveloperMetrics {
+﻿export interface DeveloperMetrics {
   commits: { date: string; count: number }[];
 
   prs: {
@@ -65,7 +65,9 @@ export function analyzePatterns(metrics: DeveloperMetrics): Insight[] {
   }
 
   if (metrics.repos.length > 0) {
-    const topRepo = metrics.repos[0];
+    const topRepo = metrics.repos.reduce((max, r) =>
+      r.commits > max.commits ? r : max
+    );
     const repoTotal = metrics.repos.reduce((s, r) => s + r.commits, 0);
     const concentration =
       repoTotal > 0 ? (topRepo.commits / repoTotal) * 100 : 0;
@@ -118,7 +120,11 @@ export function computeTrends(metrics: DeveloperMetrics): {
   const firstHalf = commits.slice(0, mid).reduce((s, d) => s + d.count, 0);
   const secondHalf = commits.slice(mid).reduce((s, d) => s + d.count, 0);
   const trendPercent =
-    firstHalf > 0 ? ((secondHalf - firstHalf) / firstHalf) * 100 : 0;
+    firstHalf > 0
+      ? ((secondHalf - firstHalf) / firstHalf) * 100
+      : secondHalf > 0
+        ? 100
+        : 0;
 
   return {
     direction: trendPercent >= 0 ? "up" : "down",
