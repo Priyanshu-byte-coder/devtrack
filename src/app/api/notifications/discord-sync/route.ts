@@ -3,6 +3,7 @@ import { supabaseAdmin } from "@/lib/supabase";
 import { sendMilestoneReached, sendStreakAtRisk, sendWeeklySummary } from "@/lib/discord";
 import { fetchPublicStreak, fetchPublicContributions } from "@/lib/public-profile-data";
 import { toDateStr } from "@/lib/date-utils";
+import { fetchWeeklyMergedPrs } from "@/lib/weekly-digest";
 import { validateCronRequest } from "@/lib/cron-auth";
 
 export const dynamic = "force-dynamic";
@@ -123,11 +124,19 @@ export async function GET(req: Request) {
         }
 
         if (isSunday) {
-          const contribData = await fetchPublicContributions(user.github_login, token, 7);
+          // A missing PR count is left out of the summary rather than sent as 0.
+          const [contribData, prs] = await Promise.all([
+            fetchPublicContributions(user.github_login, token, 7),
+            token
+              ? fetchWeeklyMergedPrs(user.github_login, token).catch(() => null)
+              : null,
+          ]);
           const stats = {
             commits: contribData.total,
-            prs: 0,
-            activeDays: Object.keys(contribData.data).length,
+            prs,
+            // The 7-day search spans today and the 7 days before it, so it can
+            // hold 8 dates; the summary shows active days out of 7.
+            activeDays: Math.min(Object.keys(contribData.data).length, 7),
           };
           await sendWeeklySummary(user.discord_webhook_url, user.github_login, stats);
           sentSomething = true;

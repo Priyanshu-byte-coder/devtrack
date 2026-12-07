@@ -59,7 +59,11 @@ function jsonResponse(data: unknown, status = 200) {
   });
 }
 
-function mockSuccessfulGitHubResponses() {
+function mockSuccessfulGitHubResponses(
+  // Overrides for the two primary reads that follow the repository read,
+  // so a test can swap in a missing README or an empty language list.
+  overrides: { readme?: Response; languages?: Response } = {}
+) {
   mocks.githubRequest
     .mockResolvedValueOnce(
       jsonResponse({
@@ -72,8 +76,12 @@ function mockSuccessfulGitHubResponses() {
         default_branch: "main",
       })
     )
-    .mockResolvedValueOnce(jsonResponse({ content: "IyBEZW1vIFJFQURNRQ==" }))
-    .mockResolvedValueOnce(jsonResponse({ TypeScript: 1000, CSS: 100 }))
+    .mockResolvedValueOnce(
+      overrides.readme ?? jsonResponse({ content: "IyBEZW1vIFJFQURNRQ==" })
+    )
+    .mockResolvedValueOnce(
+      overrides.languages ?? jsonResponse({ TypeScript: 1000, CSS: 100 })
+    )
     // Grounding enrichment: top-level tree and recent commits (fetched
     // in parallel), then the src/ subtree (fetched by its tree sha), then
     // the contents of the key files selectKeyFiles picks
@@ -442,6 +450,122 @@ describe("POST /api/project-tutor", () => {
       expect(mocks.groqChatCompletion).not.toHaveBeenCalled();
       expect(mocks.checkAiQuota).not.toHaveBeenCalled();
       consoleError.mockRestore();
+    });
+  });
+
+  // The repository read fails loudly on 401 and 5xx. The README and
+  // languages reads are primary too, so a GitHub outage must not reach the
+  // model as "this repo has no README and no languages" — and must not
+  // spend the shared AI budget on analysing that.
+  describe("primary README and language failures", () => {
+    const publicRepo = () =>
+      jsonResponse({
+        name: "demo",
+        description: "Demo repository",
+        private: false,
+        visibility: "public",
+        default_branch: "main",
+      });
+
+    /** The repository read succeeds; one of the two reads issued next fails. */
+    function mockPrimaryReadStatus(
+      which: "readme" | "languages",
+      status: number
+    ) {
+      const failed = jsonResponse({ message: "Bad Gateway" }, status);
+      mocks.githubRequest
+        .mockResolvedValueOnce(publicRepo())
+        .mockResolvedValueOnce(
+          which === "readme" ? failed : jsonResponse({ content: "IyBEZW1v" })
+        )
+        .mockResolvedValueOnce(
+          which === "languages" ? failed : jsonResponse({ TypeScript: 1000 })
+        );
+    }
+
+    const analyzeDemo = () =>
+      POST(
+        makeRequest({
+          repoUrl: "https://github.com/acme/demo",
+          action: "analyze",
+        })
+      );
+
+    it.each(["readme", "languages"] as const)(
+      "doesn't call a GitHub outage on the %s read empty repository data",
+      async (which) => {
+        const consoleError = vi
+          .spyOn(console, "error")
+          .mockImplementation(() => {});
+        mockPrimaryReadStatus(which, 502);
+
+        const response = await analyzeDemo();
+
+        expect(response.status).toBe(500);
+        // Stops at the three primary reads: no grounding enrichment, no
+        // shared AI quota and no model call.
+        expect(mocks.githubRequest).toHaveBeenCalledTimes(3);
+        expect(mocks.checkAiQuota).not.toHaveBeenCalled();
+        expect(mocks.groqChatCompletion).not.toHaveBeenCalled();
+        consoleError.mockRestore();
+      }
+    );
+
+    it.each(["readme", "languages"] as const)(
+      "asks the caller to sign in again when GitHub rejects their token on the %s read",
+      async (which) => {
+        mockPrimaryReadStatus(which, 401);
+
+        const response = await analyzeDemo();
+
+        expect(response.status).toBe(401);
+        expect(await response.json()).toEqual({ error: "Unauthorized" });
+        expect(mocks.checkAiQuota).not.toHaveBeenCalled();
+        expect(mocks.groqChatCompletion).not.toHaveBeenCalled();
+      }
+    );
+
+    it("keeps GitHub's retry information when a primary read is rate limited", async () => {
+      mocks.githubRequest
+        .mockResolvedValueOnce(publicRepo())
+        .mockRejectedValueOnce(
+          new GitHubRateLimitError(new Date(Date.now() + 60_000), 30)
+        );
+
+      const response = await analyzeDemo();
+
+      expect(response.status).toBe(429);
+      expect((await response.json()).error).toBe("GITHUB_RATE_LIMITED");
+      expect(response.headers.get("Retry-After")).toBe("30");
+      expect(mocks.checkAiQuota).not.toHaveBeenCalled();
+      expect(mocks.groqChatCompletion).not.toHaveBeenCalled();
+    });
+
+    it("still analyses a repository that simply has no README", async () => {
+      mockSuccessfulGitHubResponses({
+        readme: jsonResponse({ message: "Not Found" }, 404),
+      });
+
+      const response = await analyzeDemo();
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({
+        analysis: "Project analysis",
+        techStack: "TypeScript, CSS",
+        description: "Demo repository",
+      });
+      const [{ messages }] = mocks.groqChatCompletion.mock.calls[0];
+      expect(messages[1].content).not.toContain("# Demo README");
+    });
+
+    it("still analyses a repository with no detected languages", async () => {
+      mockSuccessfulGitHubResponses({ languages: jsonResponse({}) });
+
+      const response = await analyzeDemo();
+
+      expect(response.status).toBe(200);
+      expect((await response.json()).techStack).toBe("Unknown");
+      expect(mocks.groqChatCompletion).toHaveBeenCalledTimes(1);
     });
   });
 
