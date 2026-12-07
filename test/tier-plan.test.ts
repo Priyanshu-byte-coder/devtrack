@@ -114,6 +114,34 @@ describe("planNextTier", () => {
     }
   });
 
+  it("plans merged pull requests on a board that counts merges", () => {
+    const board = others.map((s, i) => ({
+      ...s,
+      mergedPrs: Math.floor(s.prs / 2),
+      selfMergedPrs: i % 3,
+    }));
+    const me = { ...player, mergedPrs: 1, selfMergedPrs: 1 };
+    const myScore = scoreInCohort(me, board, "month");
+    const plan = planNextTier({
+      stats: me,
+      score: myScore,
+      others: board,
+      period: "month",
+      maxExtraDays: 20,
+    })!;
+    const { amount } = plan.steps.find((s) => s.lever === "prs")!;
+    const threshold = TIER_THRESHOLDS[plan.nextTier];
+    const scoreWith = (stats: ActivityStats) =>
+      scoreCohort([stats, ...board], "month")[0];
+    const merged = (n: number) =>
+      scoreWith({ ...me, prs: me.prs + n, mergedPrs: me.mergedPrs + n });
+
+    expect(merged(amount)).toBeGreaterThanOrEqual(threshold);
+    expect(merged(amount - 1)).toBeLessThan(threshold);
+    // Opening PRs that nobody merges doesn't move the score.
+    expect(scoreWith({ ...me, prs: me.prs + amount })).toBe(myScore);
+  });
+
   it("leaves out more days than the season has left", () => {
     const days = (maxExtraDays: number) =>
       planNextTier({
@@ -197,6 +225,29 @@ describe("activityStatsOf", () => {
       prs: 2,
       reviews: 0,
       repos: 0,
+    });
+  });
+
+  it("carries the merged PR counts the board scores", () => {
+    const entry = {
+      id: "1",
+      rank: 1,
+      username: "octo",
+      avatarUrl: "",
+      profileUrl: "",
+      streak: 4,
+      commits: 12,
+      prs: 5,
+      score: 0,
+      isSponsor: false,
+      mergedPrs: 3,
+      selfMergedPrs: 1,
+    } satisfies LeaderboardEntry;
+
+    expect(activityStatsOf(entry)).toMatchObject({
+      prs: 5,
+      mergedPrs: 3,
+      selfMergedPrs: 1,
     });
   });
 });

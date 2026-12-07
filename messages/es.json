@@ -230,7 +230,7 @@
       "progressLabel": "Progreso hacia {tier}",
       "anyOne": "Con cualquiera de estas lo consigues esta temporada:",
       "levers": {
-        "prs": "{count, plural, one {pull request} other {pull requests}}",
+        "prs": "{count, plural, one {pull request fusionada} other {pull requests fusionadas}}",
         "reviews": "{count, plural, one {revisión de código} other {revisiones de código}}",
         "days": "{count, plural, one {día seguido} other {días seguidos}}",
         "commits": "{count, plural, one {commit} other {commits}}",

@@ -49,6 +49,8 @@ export function activityStatsOf(entry: LeaderboardEntry): ActivityStats {
     prs: entry.prs,
     reviews: entry.reviews ?? 0,
     repos: entry.repos ?? 0,
+    mergedPrs: entry.mergedPrs,
+    selfMergedPrs: entry.selfMergedPrs,
   };
 }
 
@@ -68,7 +70,15 @@ function withMore(
 ): ActivityStats {
   switch (lever) {
     case "prs":
-      return { ...stats, prs: stats.prs + amount };
+      // Where merges are counted, an opened PR only scores once someone else
+      // merges or approves it.
+      return stats.mergedPrs === undefined
+        ? { ...stats, prs: stats.prs + amount }
+        : {
+            ...stats,
+            prs: stats.prs + amount,
+            mergedPrs: stats.mergedPrs + amount,
+          };
     case "reviews":
       return { ...stats, reviews: stats.reviews + amount };
     case "days":

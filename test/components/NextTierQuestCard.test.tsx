@@ -39,7 +39,7 @@ describe("NextTierQuestCard", () => {
 
     const steps = screen.getAllByRole("listitem");
     expect(steps.map((step) => step.textContent)).toEqual([
-      "3pull requests",
+      "3merged pull requests",
       "1day in a row",
       "2new repositories",
     ]);

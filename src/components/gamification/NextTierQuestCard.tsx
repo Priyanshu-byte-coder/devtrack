@@ -78,7 +78,7 @@ export default function NextTierQuestCard({
           <ul className="mt-2 grid grid-cols-2 gap-2">
             {plan.steps.map(({ lever, amount }) => (
               <li key={lever} className="stat-cell p-3">
-                <span className="stat-value block text-lg">
+                <span className="stat-value stat-value-bright block text-lg">
                   {number.format(amount)}
                 </span>
                 <span className="text-xs text-[var(--muted-foreground)]">

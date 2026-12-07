@@ -230,7 +230,7 @@
       "progressLabel": "{tier} की ओर प्रगति",
       "anyOne": "इनमें से कोई भी एक आपको इस सीज़न वहाँ पहुँचा देगा:",
       "levers": {
-        "prs": "{count, plural, one {पुल अनुरोध} other {पुल अनुरोध}}",
+        "prs": "{count, plural, one {मर्ज किया गया पुल अनुरोध} other {मर्ज किए गए पुल अनुरोध}}",
         "reviews": "{count, plural, one {कोड समीक्षा} other {कोड समीक्षाएं}}",
         "days": "{count, plural, one {दिन लगातार} other {दिन लगातार}}",
         "commits": "{count, plural, one {कमिट} other {कमिट्स}}",
