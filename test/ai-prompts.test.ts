@@ -338,6 +338,8 @@ describe("personalityReportPrompt merge time", () => {
     commitPattern: "Steady",
     collaborationStyle: "Solo",
     perfectionismScore: 40,
+    prsReviewed: 0,
+    changesRequested: 0,
     nightCommitPct: 60,
     morningCommitPct: 10,
     totalCommits: 80,
@@ -370,6 +372,33 @@ describe("personalityReportPrompt merge time", () => {
       "PRs merged (30d): 0, no PRs merged in the last 30 days"
     );
     expect(prompt).not.toMatch(/merge time[^\n]*0\.0 days/);
+  });
+});
+
+describe("personalityReportPrompt perfectionism basis", () => {
+  it("says the score comes from reviews given, with the counts", () => {
+    const prompt = personalityReportPrompt({
+      workingStyle: "Night Owl",
+      commitPattern: "Steady",
+      collaborationStyle: "Solo",
+      perfectionismScore: 40,
+      prsReviewed: 7,
+      changesRequested: 2,
+      nightCommitPct: 60,
+      morningCommitPct: 10,
+      totalCommits: 80,
+      activeDays: 20,
+      longestStreak: 6,
+      prsMerged: 0,
+      medianMergeTimeDays: null,
+      topRepoName: "repo",
+      repoCount: 3,
+    });
+
+    expect(prompt).toContain(
+      "Perfectionism score: 40/100 (based on reviewing others' PRs and coding consistency; PRs reviewed (30d): 7, reviews requesting changes (30d): 2)"
+    );
+    expect(prompt).not.toContain("PR review thoroughness");
   });
 });
 

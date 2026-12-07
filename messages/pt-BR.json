@@ -267,9 +267,11 @@
       "cancelFreeze": "Cancelar congelamento",
       "streakFreezeTitle": "Congelamento de Sequência",
       "freezesAvailable": "❄️ {count} disponível",
-      "streakFreezeHelpTooltip": "O congelamento protege sua sequência por um dia sem commits. É possível usar apenas um por vez.",
+      "streakFreezeHelpTooltip": "O congelamento protege sua sequência por um dia sem commits. É possível usar um a cada 7 dias.",
       "freezing": "Congelando…",
       "freezeStreakButton": "Congelar Sequência",
+      "freezeCooldownNote": "Próximo congelamento disponível em {date}",
+      "freezeCooldownError": "Os congelamentos de sequência são limitados a um a cada 7 dias. Seu próximo congelamento estará disponível em {date}.",
       "freezeModalTitle": "❄️ Usar Congelamento de Sequência?",
       "freezeModalMessage": "Isso consumirá 1 dos seus congelamentos disponíveis. Sua sequência estará protegida por hoje.",
       "freezeModalConfirm": "Sim, congelar",
@@ -1421,6 +1423,7 @@
       "closePanel": "Fechar painel",
       "footer": "Pontuação baseada na atividade dos últimos 30 dias. Atualiza ao recarregar a página.",
       "fullAnalysis": "Análise completa →",
+      "notMeasured": "Não medido",
       "dimensions": {
         "commits": {
           "label": "Atividade de commits",
