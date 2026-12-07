@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/lib/supabase";
 import { verifyGitHubSignature } from "@/lib/crypto";
 import { logError } from "@/lib/error-handler";
 import { invalidateUserMetricsCache } from "@/lib/metrics-cache";
+import { getUpstashConfig, upstashPipeline } from "@/lib/upstash-rest";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,8 @@ const SIGNATURE_HEADER = "x-hub-signature-256";
 const GITHUB_EVENT_HEADER = "x-github-event";
 const DELIVERY_HEADER = "x-github-delivery";
 const REPLAY_WINDOW_MS = 5 * 60 * 1000;
+const REPLAY_WINDOW_SECONDS = Math.ceil(REPLAY_WINDOW_MS / 1000);
+const MAX_RECENT_DELIVERIES = 10_000;
 
 const recentDeliveries = new Map<string, number>();
 
@@ -28,11 +31,7 @@ interface GitHubPushPayload {
   };
 }
 
-function isReplayRequest(deliveryId: string | null): boolean {
-  if (!deliveryId) {
-    return true;
-  }
-
+function isMemoryReplay(deliveryId: string): boolean {
   const now = Date.now();
 
   for (const [id, timestamp] of recentDeliveries) {
@@ -45,8 +44,43 @@ function isReplayRequest(deliveryId: string | null): boolean {
     return true;
   }
 
+  if (recentDeliveries.size >= MAX_RECENT_DELIVERIES) {
+    const oldestKey = recentDeliveries.keys().next().value;
+    if (oldestKey !== undefined) {
+      recentDeliveries.delete(oldestKey);
+    }
+  }
+
   recentDeliveries.set(deliveryId, now);
   return false;
+}
+
+async function isReplayRequest(deliveryId: string | null): Promise<boolean> {
+  if (!deliveryId) {
+    return true;
+  }
+
+  if (getUpstashConfig()) {
+    try {
+      const results = await upstashPipeline([
+        [
+          "SET",
+          `webhook:github:delivery:${deliveryId}`,
+          "1",
+          "NX",
+          "EX",
+          REPLAY_WINDOW_SECONDS,
+        ],
+      ]);
+      if (results.length > 0 && !results[0]?.error) {
+        return results[0]?.result !== "OK";
+      }
+    } catch {
+      // Fall back to the bounded in-memory set if Upstash is unreachable.
+    }
+  }
+
+  return isMemoryReplay(deliveryId);
 }
 
 function getPushActor(payload: GitHubPushPayload): string | null {
@@ -111,15 +145,15 @@ export async function POST(req: NextRequest) {
   const signature = req.headers.get(SIGNATURE_HEADER);
   const deliveryId = req.headers.get(DELIVERY_HEADER);
 
-  if (isReplayRequest(deliveryId)) {
+  if (!verifyGitHubSignature(body, signature, secret)) {
+    return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
+  }
+
+  if (await isReplayRequest(deliveryId)) {
     return NextResponse.json(
       { error: "Replay request detected" },
       { status: 401 }
     );
-  }
-
-  if (!verifyGitHubSignature(body, signature, secret)) {
-    return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
   }
 
   const event = req.headers.get(GITHUB_EVENT_HEADER);
