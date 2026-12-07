@@ -206,6 +206,7 @@
     "commitTodayToStart": "शुरू करने के लिए आज कमिट करें",
     "lastWeekEqual": "= पिछला सप्ताह",
     "vsLastWeek": "{count} बनाम पिछला सप्ताह",
+    "partialWeek": "आंशिक डेटा",
     "up": "ऊपर",
     "down": "नीचे",
     "unavailableRightNow": "अभी उपलब्ध नहीं है",
@@ -223,6 +224,22 @@
       "xpAppearsAfterUpdate": "XP अगले दैनिक अपडेट के बाद दिखाई देगा।",
       "bestThisFar": "अब तक का सर्वश्रेष्ठ: {tier}",
       "bestRank": "सर्वश्रेष्ठ रैंक #{rank}"
+    },
+    "nextTier": {
+      "title": "अगले टियर की क्वेस्ट",
+      "pointsTo": "{tier} तक {points} पॉइंट्स",
+      "progressLabel": "{tier} की ओर प्रगति",
+      "anyOne": "इनमें से कोई भी एक आपको इस सीज़न वहाँ पहुँचा देगा:",
+      "levers": {
+        "prs": "{count, plural, one {मर्ज किया गया पुल अनुरोध} other {मर्ज किए गए पुल अनुरोध}}",
+        "reviews": "{count, plural, one {कोड समीक्षा} other {कोड समीक्षाएं}}",
+        "days": "{count, plural, one {दिन लगातार} other {दिन लगातार}}",
+        "commits": "{count, plural, one {कमिट} other {कमिट्स}}",
+        "repos": "{count, plural, one {नई रिपॉजिटरी} other {नई रिपॉजिटरी}}"
+      },
+      "outOfReach": "{tier} इस सीज़न पहुँच से बाहर है। बोर्ड 1 तारीख को फिर से शुरू होता है।",
+      "topTierTitle": "आप {tier} हैं",
+      "topTierDescription": "यह सबसे ऊँचा टियर है। इस सीज़न इसे बनाए रखने के लिए अपना स्कोर {score} से ऊपर रखें।"
     },
     "streakTracker": {
       "title": "कमिट स्ट्रीक्स",
@@ -267,9 +284,11 @@
       "cancelFreeze": "फ्रीज़ रद्द करें",
       "streakFreezeTitle": "स्ट्रीक फ्रीज़",
       "freezesAvailable": "❄️ {count} उपलब्ध",
-      "streakFreezeHelpTooltip": "एक स्ट्रीक फ्रीज़ छूटे हुए एक दिन के लिए आपकी स्ट्रीक की सुरक्षा करता है। आप एक समय में केवल एक फ्रीज़ का उपयोग कर सकते हैं।",
+      "streakFreezeHelpTooltip": "एक स्ट्रीक फ्रीज़ छूटे हुए एक दिन के लिए आपकी स्ट्रीक की सुरक्षा करता है। आप हर 7 दिन में एक फ्रीज़ का उपयोग कर सकते हैं।",
       "freezing": "फ्रीज़ हो रहा है…",
       "freezeStreakButton": "स्ट्रीक फ्रीज़ करें",
+      "freezeCooldownNote": "अगला फ्रीज़ {date} को उपलब्ध होगा",
+      "freezeCooldownError": "स्ट्रीक फ्रीज़ हर 7 दिन में केवल एक तक सीमित हैं। आपका अगला फ्रीज़ {date} को उपलब्ध होगा।",
       "freezeModalTitle": "❄️ स्ट्रीक फ्रीज़ का उपयोग करें?",
       "freezeModalMessage": "यह आपके उपलब्ध फ्रीज़ में से 1 का उपभोग करेगा। आज के लिए आपकी स्ट्रीक सुरक्षित रहेगी।",
       "freezeModalConfirm": "हाँ, फ्रीज़ करें",
@@ -494,6 +513,11 @@
       "generateResume": "बायोडाटा तैयार करें",
       "writingResume": "आपका बायोडाटा लिखा जा रहा है…",
       "regenerate": "पुनः उत्पन्न करें",
+      "replaceDraft": {
+        "title": "संपादित ड्राफ़्ट बदलें?",
+        "message": "नया रिज़्यूमे बन जाने पर आपके किए हुए संपादन हट जाएँगे।",
+        "confirm": "ड्राफ़्ट बदलें"
+      },
       "generatingDraftHint": "आपके वास्तविक योगदान डेटा से प्रत्येक अनुभाग का मसौदा तैयार किया जा रहा है…",
       "preset": {
         "machineLearningEngineer": {
@@ -717,7 +741,9 @@
       "pdfSuccess": "PDF सफलतापूर्वक निर्यात किया गया।",
       "pdfError": "PDF निर्यात करने में विफल। कृपया पुन: प्रयास करें।",
       "jsonSuccess": "JSON सफलतापूर्वक निर्यात किया गया।",
-      "jsonError": "JSON निर्यात करने में विफल। कृपया पुन: प्रयास करें।"
+      "jsonError": "JSON निर्यात करने में विफल। कृपया पुन: प्रयास करें।",
+      "jsonRateLimited": "पूर्ण JSON निर्यात पर अस्थायी सीमा है। कृपया बाद में पुनः प्रयास करें।",
+      "jsonRateLimitedWithRetry": "पूर्ण JSON निर्यात सीमित है। {seconds} सेकंड बाद फिर से प्रयास करें।"
     },
     "share": {
       "shareYourCard": "अपना कार्ड साझा करें",
@@ -1168,14 +1194,14 @@
       "allLangs": "सभी भाषाएं",
       "legendLess": "कम",
       "legendMore": "अधिक",
-      "commitsSummary": "योगदान हीटमैप जो {days} दिनों में {commits} दिखाता है।",
-      "commitsShown": "{days} दिनों में {commits} कमिट दिखाए गए।",
+      "commitsSummary": "योगदान हीटमैप जो {days, plural, one {# दिन} other {# दिनों}} में {commits, plural, one {# कमिट} other {# कमिट}} दिखाता है।",
+      "commitsShown": "{days, plural, one {# दिन} other {# दिनों}} में {commits, plural, one {# कमिट} other {# कमिट}} दिखाए गए।",
       "updatedJustNow": "अभी अपडेट किया गया",
       "updatedMinAgo": "{minutes} मिनट पहले अपडेट किया गया",
       "refreshPrompt": "कृपया रीफ़्रेश करने का प्रयास करें।",
       "errorLoading": "योगदान हीटमैप लोड करने में विफल।",
       "futureDateAria": "{date} को भविष्य की तिथि",
-      "cellAria": "{date} को {commits}",
+      "cellAria": "{date} को {commits, plural, one {# कमिट} other {# कमिट}}",
       "days": {
         "sun": "रवि",
         "mon": "सोम",
@@ -1200,7 +1226,7 @@
         "monthlyTrend": "मासिक रुझान",
         "monthlyTrendDesc": "पिछले महीने की तुलना में हाल का महीना",
         "bestMonth": "सर्वश्रेष्ठ महीना",
-        "bestMonthDesc": "उच्चतम कुल ({commits} कमिट)",
+        "bestMonthDesc": "उच्चतम कुल ({commits, plural, one {# कमिट} other {# कमिट}})",
         "trendIncreasing": "बढ़ रहा है",
         "trendDecreasing": "घट रहा है",
         "trendStable": "स्थिर",

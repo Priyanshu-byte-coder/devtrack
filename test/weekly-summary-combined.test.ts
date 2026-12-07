@@ -103,7 +103,7 @@ describe("GET /api/metrics/weekly-summary?accountId=combined", () => {
                 repository: { full_name: "org/repo-a" },
               }, // Monday (this week)
               {
-                commit: { author: { date: "2026-06-13T12:00:00Z" } },
+                commit: { author: { date: "2026-06-09T12:00:00Z" } },
                 repository: { full_name: "org/repo-a" },
               }, // Saturday (last week)
             ],
@@ -127,7 +127,7 @@ describe("GET /api/metrics/weekly-summary?accountId=combined", () => {
                 repository: { full_name: "org/repo-b" },
               }, // Monday (this week)
               {
-                commit: { author: { date: "2026-06-12T12:00:00Z" } },
+                commit: { author: { date: "2026-06-08T12:00:00Z" } },
                 repository: { full_name: "org/repo-b" },
               }, // Friday (last week)
             ],

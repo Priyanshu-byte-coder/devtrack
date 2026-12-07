@@ -38,8 +38,8 @@ function A11yObserver() {
   );
 }
 
-function renderWidget(selectedAccount: string | null = null) {
-  return render(
+function widgetTree(selectedAccount: string | null) {
+  return (
     <NextIntlClientProvider locale="en" messages={en}>
       <AccountContext.Provider
         value={{ selectedAccount, setSelectedAccount: vi.fn() }}
@@ -51,6 +51,15 @@ function renderWidget(selectedAccount: string | null = null) {
       </AccountContext.Provider>
     </NextIntlClientProvider>
   );
+}
+
+function renderWidget(selectedAccount: string | null = null) {
+  const view = render(widgetTree(selectedAccount));
+  return {
+    ...view,
+    switchAccount: (nextAccount: string | null) =>
+      view.rerender(widgetTree(nextAccount)),
+  };
 }
 
 describe("LanguageBreakdown", () => {
@@ -129,6 +138,79 @@ describe("LanguageBreakdown", () => {
 
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/metrics/languages?accountId=org%2Fuser%2B1"
+    );
+  });
+
+  it("ignores an older account response that finishes after the current one", async () => {
+    const pending: Array<(response: Response) => void> = [];
+    fetchMock.mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          pending.push(resolve);
+        })
+    );
+
+    const view = renderWidget("account-one");
+    await waitFor(() => expect(pending).toHaveLength(1));
+
+    view.switchAccount("account-two");
+    await waitFor(() => expect(pending).toHaveLength(2));
+
+    pending[1](
+      await reply(200, {
+        languages: [{ name: "Rust", bytes: 1000, percentage: 100 }],
+      })
+    );
+    expect(await screen.findByText("Rust")).toBeInTheDocument();
+
+    pending[0](
+      await reply(200, {
+        languages: [{ name: "Go", bytes: 1000, percentage: 100 }],
+      })
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Rust")).toBeInTheDocument();
+      expect(screen.queryByText("Go")).not.toBeInTheDocument();
+    });
+  });
+
+  it("keeps the current request loading when an older request fails", async () => {
+    const pending: Array<{
+      resolve: (response: Response) => void;
+      reject: (reason?: unknown) => void;
+    }> = [];
+    fetchMock.mockImplementation(
+      () =>
+        new Promise<Response>((resolve, reject) => {
+          pending.push({ resolve, reject });
+        })
+    );
+
+    const view = renderWidget("account-one");
+    await waitFor(() => expect(pending).toHaveLength(1));
+
+    view.switchAccount("account-two");
+    await waitFor(() => expect(pending).toHaveLength(2));
+
+    pending[0].reject(new Error("Old request failed"));
+
+    expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
+    expect(
+      screen.queryByText(
+        "Failed to load language statistics. Please try again later."
+      )
+    ).not.toBeInTheDocument();
+
+    pending[1].resolve(
+      await reply(200, {
+        languages: [{ name: "Rust", bytes: 1000, percentage: 100 }],
+      })
+    );
+
+    expect(await screen.findByText("Rust")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole("status")).not.toBeInTheDocument()
     );
   });
 
