@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
 import {
+  cacheDelete,
   isMetricsCacheBypassed,
   METRICS_CACHE_TTL_SECONDS,
   metricsCacheKey,
@@ -29,6 +30,19 @@ function todayStr(timeZone: string): string {
   const day = parts.find((p) => p.type === "day")?.value;
 
   return `${year}-${month}-${day}`;
+}
+
+// Minimum number of days between two freezes. A freeze counts as an active
+// day, so with a gap of at least a week two freezes can never be consecutive
+// days and a freeze can only bridge a single missed day.
+const FREEZE_COOLDOWN_DAYS = 7;
+
+// Adds whole days to a "YYYY-MM-DD" calendar date, ignoring any timezone.
+function shiftDay(day: string, delta: number): string {
+  const [year, month, date] = day.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, date + delta))
+    .toISOString()
+    .slice(0, 10);
 }
 
 // Fetches the user's stored timezone (Supabase `users.timezone`), falling
@@ -96,7 +110,27 @@ async function getFreezeStatus(userId: string, timeZone: string) {
 
   const hasFreeze = Array.isArray(pending) && pending.length > 0;
 
-  return { hasFreeze, freezeDate: hasFreeze ? pending![0].freeze_date : null };
+  // The most recent freeze still inside the cooldown window (today counts,
+  // since a freeze is dated today). While one exists no new freeze can be
+  // created, so tell the client when the next one becomes available.
+  const { data: recent } = await supabaseAdmin
+    .from("streak_freezes")
+    .select("freeze_date")
+    .eq("user_id", userId)
+    .gte("freeze_date", shiftDay(today, -(FREEZE_COOLDOWN_DAYS - 1)))
+    .order("freeze_date", { ascending: false })
+    .limit(1);
+
+  const nextAvailable =
+    Array.isArray(recent) && recent.length > 0
+      ? shiftDay(recent[0].freeze_date, FREEZE_COOLDOWN_DAYS)
+      : null;
+
+  return {
+    hasFreeze,
+    freezeDate: hasFreeze ? pending![0].freeze_date : null,
+    nextAvailable,
+  };
 }
 
 // POST /api/streak/freeze
@@ -114,6 +148,15 @@ export async function POST() {
   const timeZone = await getUserTimeZone(user.id);
   const today = todayStr(timeZone);
 
+  // Look up today's freeze first so a repeat request for the same day stays
+  // idempotent (200 already_existed) instead of tripping the stockpile limit.
+  const { data: existing } = await supabaseAdmin
+    .from("streak_freezes")
+    .select("id")
+    .eq("user_id", user.id)
+    .eq("freeze_date", today)
+    .maybeSingle();
+
   // Prevent users from stockpiling unused freezes
   const { count } = await supabaseAdmin
     .from("streak_freezes")
@@ -123,19 +166,39 @@ export async function POST() {
 
   const MAX_PENDING_FREEZES = 1;
 
-  if (count !== null && count >= MAX_PENDING_FREEZES) {
+  if (!existing && count !== null && count >= MAX_PENDING_FREEZES) {
     return Response.json(
       { error: "You already have a pending freeze." },
       { status: 409 }
     );
   }
 
-  const { data: existing } = await supabaseAdmin
+  // A freeze is always dated today, so it stops being "pending" at midnight
+  // and the check above resets every day. Without a gap between freezes a
+  // user could press the button daily and hold a streak with no commits.
+  const { data: recent, error: recentError } = await supabaseAdmin
     .from("streak_freezes")
-    .select("id")
+    .select("freeze_date")
     .eq("user_id", user.id)
-    .eq("freeze_date", today)
-    .maybeSingle();
+    .gte("freeze_date", shiftDay(today, -(FREEZE_COOLDOWN_DAYS - 1)))
+    .lt("freeze_date", today)
+    .order("freeze_date", { ascending: false })
+    .limit(1);
+
+  if (recentError) {
+    return Response.json({ error: "Failed to apply freeze." }, { status: 500 });
+  }
+
+  if (recent && recent.length > 0) {
+    return Response.json(
+      {
+        error: `Streak freezes are limited to one every ${FREEZE_COOLDOWN_DAYS} days.`,
+        code: "freeze_cooldown",
+        next_available: shiftDay(recent[0].freeze_date, FREEZE_COOLDOWN_DAYS),
+      },
+      { status: 409 }
+    );
+  }
 
   const { data: freeze, error } = await supabaseAdmin
     .from("streak_freezes")
@@ -149,6 +212,10 @@ export async function POST() {
   if (error) {
     return Response.json({ error: "Failed to apply freeze." }, { status: 500 });
   }
+
+  // GET /api/streak/freeze is cached for a couple of minutes; drop the entry so
+  // the client sees the new freeze and cooldown straight away.
+  await cacheDelete(metricsCacheKey(user.id, "streak_freeze", { timeZone }));
 
   const alreadyExisted = existing !== null;
   const statusCode = alreadyExisted ? 200 : 201;
@@ -180,6 +247,8 @@ export async function DELETE() {
 
   if (error)
     return Response.json({ error: "Failed to cancel freeze" }, { status: 500 });
+
+  await cacheDelete(metricsCacheKey(user.id, "streak_freeze", { timeZone }));
 
   return Response.json({ success: true });
 }

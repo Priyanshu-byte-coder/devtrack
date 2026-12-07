@@ -1,13 +1,17 @@
 import { githubRateLimitResponse } from "@/lib/github-rate-limit";
-import { collectAuthorCommits, requireUnthrottled } from "@/lib/github-search";
+import {
+  collectAuthorCommits,
+  requireUnthrottled,
+  scopeCommits,
+} from "@/lib/github-search";
 import { getServerSession } from "@/lib/server-session";
 import { NextRequest } from "next/server";
 import { authOptions } from "@/lib/auth";
 import {
-  getAccountToken,
-  getAllAccounts,
-  mergeMetrics,
-} from "@/lib/github-accounts";
+  invalidAccountParamResponse,
+  parseAccountParam,
+} from "@/lib/account-param";
+import { getAllAccounts, mergeMetrics } from "@/lib/github-accounts";
 import { GitHubCommitSearchItem, GitHubAuthError } from "@/lib/github";
 import { githubAuthErrorResponse } from "@/lib/github-fetch";
 import {
@@ -16,7 +20,7 @@ import {
   metricsCacheKey,
   withMetricsCache,
 } from "@/lib/metrics-cache";
-import { supabaseAdmin } from "@/lib/supabase";
+import { resolveGitHubAccountCredentials } from "@/lib/resolve-metrics-account";
 import { resolveAppUser } from "@/lib/resolve-user";
 
 export const dynamic = "force-dynamic";
@@ -36,6 +40,73 @@ export interface ProductiveHoursResponse {
   timezone: string;
 }
 
+const SHORT_WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+const MS_PER_DAY = 1_000 * 60 * 60 * 24;
+// Matches ProductiveHoursWidget's 2-year custom range cap (diff <= 365 * 2 => 731 inclusive days).
+const MAX_CUSTOM_RANGE_DAYS = 731;
+
+function isValidDateString(value: string): boolean {
+  const match = DATE_PATTERN.exec(value);
+  if (!match) return false;
+  const [, year, month, day] = match;
+  const date = new Date(`${value}T00:00:00Z`);
+  return (
+    date.getUTCFullYear() === Number(year) &&
+    date.getUTCMonth() + 1 === Number(month) &&
+    date.getUTCDate() === Number(day)
+  );
+}
+
+function parseDateRange(
+  searchParams: URLSearchParams
+): { days: number; fromDate?: string; toDate?: string } | { error: string } {
+  const fromParam = searchParams.get("from");
+  const toParam = searchParams.get("to");
+
+  if (Boolean(fromParam) !== Boolean(toParam)) {
+    return { error: "Invalid date range" };
+  }
+
+  if (fromParam && toParam) {
+    if (!isValidDateString(fromParam) || !isValidDateString(toParam)) {
+      return { error: "Invalid date range" };
+    }
+    const days =
+      Math.round(
+        (Date.parse(`${toParam}T00:00:00Z`) -
+          Date.parse(`${fromParam}T00:00:00Z`)) /
+        MS_PER_DAY
+      ) + 1;
+    if (!Number.isFinite(days) || days < 1 || days > MAX_CUSTOM_RANGE_DAYS) {
+      return { error: "Invalid date range" };
+    }
+    return { days, fromDate: fromParam, toDate: toParam };
+  }
+
+  const daysParam = searchParams.get("days");
+  const parsedDays = daysParam ? parseInt(daysParam, 10) : NaN;
+  const days = Number.isNaN(parsedDays)
+    ? 90
+    : Math.max(1, Math.min(365, parsedDays));
+  return { days };
+}
+
+function getDayAndHourInTimeZone(
+  date: Date,
+  formatter: Intl.DateTimeFormat
+): { day: number; hour: number } {
+  const parts = formatter.formatToParts(date);
+  const weekday = parts.find((part) => part.type === "weekday")?.value ?? "Sun";
+  const hourStr = parts.find((part) => part.type === "hour")?.value ?? "0";
+  const day = SHORT_WEEKDAYS.indexOf(weekday);
+  const hour = Number(hourStr) % 24;
+  return {
+    day: day >= 0 ? day : 0,
+    hour: Number.isFinite(hour) ? hour : 0,
+  };
+}
+
 async function fetchProductiveHoursForAccount(
   token: string,
   githubLogin: string,
@@ -43,14 +114,18 @@ async function fetchProductiveHoursForAccount(
   timezone: string,
   cacheContext: { bypass: boolean; userId: string },
   fromDate?: string,
-  repo?: string | null
+  repo?: string | null,
+  toDate?: string,
+  orgName?: string | null
 ): Promise<ProductiveHoursResponse> {
   const key = metricsCacheKey(cacheContext.userId, "productive-hours", {
     days,
     githubLogin,
     timezone,
     from: fromDate ?? undefined,
+    to: toDate ?? undefined,
     repo,
+    ...(orgName ? { orgName } : {}),
   });
 
   return withMetricsCache(
@@ -74,25 +149,30 @@ async function fetchProductiveHoursForAccount(
           }
         )
       );
-      const repoName = repo?.toLowerCase();
-      const allItems = repoName
-        ? result.items.filter(
-            (item) => item.repository?.full_name?.toLowerCase() === repoName
-          )
+      const repoFilter = repo?.trim() || null;
+      const hasScope = Boolean(repoFilter || orgName || toDate);
+      const allItems = hasScope
+        ? scopeCommits(result.items, {
+          repo: repoFilter,
+          org: orgName,
+          until: toDate,
+        })
         : result.items;
-      const totalCount = repoName ? allItems.length : result.total;
+      const totalCount = hasScope ? allItems.length : result.total;
 
+      const formatter = new Intl.DateTimeFormat("en-US", {
+        timeZone: timezone,
+        weekday: "short",
+        hour: "numeric",
+        hourCycle: "h23",
+      });
       const counts: Record<string, number> = {};
 
       for (const item of allItems) {
         const utcDate = new Date(item.commit.author.date);
+        if (Number.isNaN(utcDate.getTime())) continue;
 
-        const localDate = new Date(
-          utcDate.toLocaleString("en-US", { timeZone: timezone })
-        );
-
-        const day = localDate.getDay(); // 0 Sun … 6 Sat
-        const hour = localDate.getHours(); // 0–23
+        const { day, hour } = getDayAndHourInTimeZone(utcDate, formatter); // 0 Sun … 6 Sat, 0–23
         const k = `${day}-${hour}`;
         counts[k] = (counts[k] ?? 0) + 1;
       }
@@ -165,32 +245,20 @@ export async function GET(req: NextRequest) {
 
   const timezone = sanitizeTimezone(searchParams.get("tz") ?? "UTC");
 
-  const fromParam = searchParams.get("from");
-  const toParam = searchParams.get("to");
   const repoParam = searchParams.get("repo");
-
-  let days: number;
-  let fromDate: string | undefined;
-
-  if (fromParam && toParam) {
-    fromDate = fromParam;
-    const msPerDay = 1000 * 60 * 60 * 24;
-    days =
-      Math.ceil(
-        (new Date(toParam).getTime() - new Date(fromParam).getTime()) / msPerDay
-      ) + 1;
-  } else {
-    const daysParam = searchParams.get("days");
-    const parsedDays = daysParam ? parseInt(daysParam, 10) : NaN;
-    days = Number.isNaN(parsedDays)
-      ? 90
-      : Math.max(1, Math.min(365, parsedDays));
+  const range = parseDateRange(searchParams);
+  if ("error" in range) {
+    return Response.json({ error: range.error }, { status: 400 });
   }
+  const { days, fromDate, toDate } = range;
 
-  const accountId = searchParams.get("accountId");
+  const parsed = parseAccountParam(searchParams.get("accountId"));
+  if (!parsed) {
+    return invalidAccountParamResponse();
+  }
   const bypass = isMetricsCacheBypassed(req);
 
-  if (!accountId) {
+  if (!parsed.isCombined && !parsed.accountId) {
     try {
       const result = await fetchProductiveHoursForAccount(
         session.accessToken,
@@ -199,7 +267,8 @@ export async function GET(req: NextRequest) {
         timezone,
         { bypass, userId: session.githubId ?? session.githubLogin },
         fromDate,
-        repoParam
+        repoParam,
+        toDate
       );
       return Response.json(result);
     } catch (e) {
@@ -214,13 +283,12 @@ export async function GET(req: NextRequest) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const userRow = await resolveAppUser(session.githubId, session.githubLogin);
+  if (parsed.isCombined) {
+    const userRow = await resolveAppUser(session.githubId, session.githubLogin);
+    if (!userRow) {
+      return Response.json({ error: "Unauthorized" }, { status: 401 });
+    }
 
-  if (!userRow) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  if (accountId === "combined") {
     const accounts = await getAllAccounts(
       {
         token: session.accessToken,
@@ -239,7 +307,8 @@ export async function GET(req: NextRequest) {
           timezone,
           { bypass, userId: account.githubId },
           fromDate,
-          repoParam
+          repoParam,
+          toDate
         )
       )
     );
@@ -253,7 +322,8 @@ export async function GET(req: NextRequest) {
     return Response.json(merged);
   }
 
-  if (accountId === session.githubId) {
+  const targetAccountId = parsed.accountId!;
+  if (targetAccountId === session.githubId) {
     try {
       const result = await fetchProductiveHoursForAccount(
         session.accessToken,
@@ -262,7 +332,9 @@ export async function GET(req: NextRequest) {
         timezone,
         { bypass, userId: session.githubId },
         fromDate,
-        repoParam
+        repoParam,
+        toDate,
+        parsed.orgName
       );
       return Response.json(result);
     } catch (e) {
@@ -273,32 +345,35 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  const accountToken = await getAccountToken(userRow.id, accountId);
-
-  if (!accountToken) {
-    return Response.json({ error: "Account not found" }, { status: 404 });
+  const userRow = await resolveAppUser(session.githubId, session.githubLogin);
+  if (!userRow) {
+    return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const { data: accountRow } = await supabaseAdmin
-    .from("user_github_accounts")
-    .select("github_login")
-    .eq("user_id", userRow.id)
-    .eq("github_id", accountId)
-    .single();
-
-  if (!accountRow?.github_login) {
+  const resolved = await resolveGitHubAccountCredentials(
+    userRow.id,
+    targetAccountId,
+    {
+      token: session.accessToken,
+      githubLogin: session.githubLogin,
+      githubId: session.githubId,
+    }
+  );
+  if (!resolved) {
     return Response.json({ error: "Account not found" }, { status: 404 });
   }
 
   try {
     const result = await fetchProductiveHoursForAccount(
-      accountToken,
-      accountRow.github_login,
+      resolved.token,
+      resolved.githubLogin,
       days,
       timezone,
-      { bypass, userId: accountId },
+      { bypass, userId: resolved.githubId },
       fromDate,
-      repoParam
+      repoParam,
+      toDate,
+      parsed.orgName
     );
     return Response.json(result);
   } catch (e) {

@@ -46,6 +46,10 @@ const MAX_TARGET = 10_000;
 // Hard cap to prevent storage exhaustion and catastrophic Promise.all execution
 const MAX_GOALS_PER_USER = 5;
 
+function escapeIlikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, (character) => `\\${character}`);
+}
+
 function getPeriodStart(recurrence: Recurrence): string {
   const now = new Date();
   if (recurrence === "weekly") {
@@ -256,7 +260,7 @@ try {
     .from("goals")
     .select("id")
     .eq("user_id", user.id)
-    .ilike("title", sanitizedTitle)
+    .ilike("title", escapeIlikePattern(sanitizedTitle))
     .maybeSingle();
 
   if (existing) {

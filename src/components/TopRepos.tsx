@@ -60,7 +60,7 @@ const RepoItem = memo(
             Math.round(health.signals.prMergeRate * 100)
           ),
           avgPrTime: numberFormat.format(
-            Math.round(health.signals.avgPrOpenTimeHours)
+            Math.round(health.signals.avgPrOpenTimeHours ?? 0)
           ),
           openIssues: numberFormat.format(health.signals.openIssuesCount),
           daysSinceLastCommit: numberFormat.format(

@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { RefreshCw, ScanSearch, Sparkles } from "lucide-react";
+import ConfirmModal from "@/components/ConfirmModal";
 import PageHeader from "@/components/shell/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -21,6 +22,11 @@ import type {
   ResumeContent,
   ExportFormat,
 } from "@/types/cv-types";
+
+type ResumeDraft = {
+  content: ResumeContent;
+  edited: boolean;
+};
 
 const ANALYSIS_STEP_KEYS = [
   { until: 25, key: "fetchingRepos" as const },
@@ -89,6 +95,7 @@ function StepHeading({
 
 export default function CareerIntelligence() {
   const t = useTranslations("careerIntelligence");
+  const tCommon = useTranslations("common");
   const locale = useLocale();
 
   const [step, setStep] = useState<CVFlowStep>("idle");
@@ -101,11 +108,19 @@ export default function CareerIntelligence() {
     null
   );
   const [selectedRole, setSelectedRole] = useState<TargetRole | null>(null);
-  const [resumeContent, setResumeContent] = useState<ResumeContent | null>(
-    null
+  const [draftsByRole, setDraftsByRole] = useState(
+    () => new Map<TargetRole, ResumeDraft>()
   );
+  const [regenerateOnConfirm, setRegenerateOnConfirm] = useState<
+    boolean | null
+  >(null);
   const [error, setError] = useState<string | null>(null);
   const progressTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const selectedDraft = selectedRole
+    ? draftsByRole.get(selectedRole)
+    : undefined;
+  const resumeContent = selectedDraft?.content;
 
   // Pick up a cached analysis (24 h) so returning users skip step 1.
   useEffect(() => {
@@ -132,6 +147,7 @@ export default function CareerIntelligence() {
   }, []);
 
   const startProgress = () => {
+    stopProgress();
     setProgressValue(0);
     setProgressKey(ANALYSIS_STEP_KEYS[0].key);
     let value = 0;
@@ -149,38 +165,86 @@ export default function CareerIntelligence() {
     progressTimer.current = null;
   };
 
-  const handleAnalyze = async () => {
+  const handleRoleSelect = (role: TargetRole) => {
+    setSelectedRole(role);
+    setRegenerateOnConfirm(null);
+    setStep((currentStep) => {
+      if (currentStep === "analyzing" || currentStep === "generating") {
+        return currentStep;
+      }
+      return draftsByRole.has(role) ? "generated" : "analyzed";
+    });
+  };
+
+  const handleResumeContentChange = (updated: ResumeContent) => {
+    const role = selectedRole ?? updated.role;
+    const draft = { content: updated, edited: true };
+    setDraftsByRole((prev) =>
+      new Map(prev).set(role, draft).set(updated.role, draft)
+    );
+  };
+
+  const handleAnalyze = async (forceRefresh = false) => {
+    const previousStep = step;
+    const hadAnalysis = Boolean(analysis);
+    setRegenerateOnConfirm(null);
     setStep("analyzing");
     setError(null);
     startProgress();
 
     try {
-      const res = await fetch("/api/cv/analyze", { method: "POST" });
+      const endpoint = forceRefresh
+        ? "/api/cv/analyze?refresh=true"
+        : "/api/cv/analyze";
+      const res = await fetch(endpoint, {
+        method: "POST",
+        ...(forceRefresh ? { cache: "no-store" as const } : {}),
+      });
       if (!res.ok) {
         throw new Error(await readError(res, t("errors.analyzeFailed"), t));
       }
       const data = (await res.json()) as {
         analysis: ContributionClassification;
+        cached?: boolean;
       };
       stopProgress();
       setProgressValue(100);
       setAnalysis(data.analysis);
-      setStep("analyzed");
+      const invalidateDrafts =
+        forceRefresh || hadAnalysis || data.cached === false;
+      if (invalidateDrafts) {
+        setDraftsByRole(
+          (prev) => new Map([...prev].filter(([, draft]) => draft.edited))
+        );
+      }
+      const keepSelectedDraft =
+        selectedDraft && (!invalidateDrafts || selectedDraft.edited);
+      setStep(keepSelectedDraft ? "generated" : "analyzed");
     } catch (err) {
       stopProgress();
-      setStep("idle");
+      setStep(hadAnalysis ? previousStep : "idle");
       const message = err instanceof Error ? err.message : String(err);
       setError(message);
       toast.error(message);
     }
   };
 
-  const handleGenerate = async (regenerate = false) => {
+  const handleGenerate = (regenerate: boolean) => {
     if (!selectedRole) {
       toast.error(t("errors.pickRoleFirst"));
       return;
     }
+    if (selectedDraft?.edited) {
+      setRegenerateOnConfirm(regenerate);
+      return;
+    }
+    void generateResume(selectedRole, regenerate);
+  };
 
+  const generateResume = async (
+    targetRole: TargetRole,
+    regenerate: boolean
+  ) => {
     setStep("generating");
     setError(null);
 
@@ -188,21 +252,23 @@ export default function CareerIntelligence() {
       const res = await fetch("/api/cv/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ role: selectedRole, regenerate, analysis }),
+        body: JSON.stringify({ role: targetRole, regenerate, analysis }),
       });
       if (!res.ok) {
         throw new Error(await readError(res, t("errors.generateFailed"), t));
       }
       const data = (await res.json()) as { content: ResumeContent };
-      setResumeContent(data.content);
+      setDraftsByRole((prev) =>
+        new Map(prev).set(targetRole, { content: data.content, edited: false })
+      );
       setStep("generated");
       requestAnimationFrame(() =>
         document
           .getElementById("resume-preview")
-          ?.scrollIntoView({ behavior: "smooth", block: "start" })
+          ?.scrollIntoView?.({ behavior: "smooth", block: "start" })
       );
     } catch (err) {
-      setStep(resumeContent ? "generated" : "analyzed");
+      setStep(draftsByRole.has(targetRole) ? "generated" : "analyzed");
       const message = err instanceof Error ? err.message : String(err);
       setError(message);
       toast.error(message);
@@ -258,7 +324,7 @@ export default function CareerIntelligence() {
             <Button
               variant="ghost"
               size="sm"
-              onClick={handleAnalyze}
+              onClick={() => handleAnalyze(true)}
               title={t("header.reScanTooltip")}
             >
               <ScanSearch aria-hidden="true" />
@@ -326,7 +392,7 @@ export default function CareerIntelligence() {
                   {t("analysis.promptDescription")}
                 </p>
               </div>
-              <Button onClick={handleAnalyze}>
+              <Button onClick={() => handleAnalyze(false)}>
                 <ScanSearch aria-hidden="true" />
                 {t("analysis.analyzeButton")}
               </Button>
@@ -350,7 +416,7 @@ export default function CareerIntelligence() {
               </p>
               <RoleSelector
                 selectedRole={selectedRole}
-                onRoleSelect={setSelectedRole}
+                onRoleSelect={handleRoleSelect}
                 disabled={step === "generating"}
               />
               <div className="mt-5 flex flex-wrap items-center gap-3">
@@ -407,11 +473,27 @@ export default function CareerIntelligence() {
             </div>
             <ResumePreview
               content={resumeContent}
-              onContentChange={setResumeContent}
+              onContentChange={handleResumeContentChange}
             />
           </section>
         )}
       </div>
+
+      <ConfirmModal
+        isOpen={regenerateOnConfirm !== null}
+        title={t("roles.replaceDraft.title")}
+        message={t("roles.replaceDraft.message")}
+        confirmLabel={t("roles.replaceDraft.confirm")}
+        cancelLabel={tCommon("cancel")}
+        confirmVariant="destructive"
+        onConfirm={() => {
+          if (selectedRole && regenerateOnConfirm !== null) {
+            setRegenerateOnConfirm(null);
+            void generateResume(selectedRole, regenerateOnConfirm);
+          }
+        }}
+        onCancel={() => setRegenerateOnConfirm(null)}
+      />
     </div>
   );
 }

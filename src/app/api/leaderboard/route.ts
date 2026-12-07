@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { cacheGet, cacheSet, isMetricsCacheBypassed } from "@/lib/metrics-cache";
+import {
+  cacheGet,
+  cacheSet,
+  isMetricsCacheBypassed,
+} from "@/lib/metrics-cache";
 import {
   CACHE_STALE_SECONDS,
   getLeaderboardCacheKey as getBaseLeaderboardCacheKey,
@@ -17,6 +21,7 @@ import {
 import {
   getUpstashConfig,
   upstashRateLimitFixedWindow,
+  upstashReleaseLock,
   upstashTryAcquireLock,
 } from "@/lib/upstash-rest";
 
@@ -30,7 +35,12 @@ const memoryRateLimits = new Map<string, RateLimitEntry>();
 type RateLimitResult = { allowed: boolean; retryAfter?: number };
 
 function getRateLimitKey(req: NextRequest): string {
-  return req.headers.get("cf-connecting-ip") ?? req.headers.get("x-real-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "unknown";
+  return (
+    req.headers.get("cf-connecting-ip") ??
+    req.headers.get("x-real-ip") ??
+    req.headers.get("x-forwarded-for")?.split(",")[0] ??
+    "unknown"
+  );
 }
 
 function checkMemoryRateLimit(ip: string): RateLimitResult {
@@ -114,6 +124,8 @@ export async function GET(req: NextRequest) {
   }
 
   const bypass = isMetricsCacheBypassed(req);
+  let lockKey: string | null = null;
+  let lockToken: string | null = null;
 
   if (!bypass) {
     const cached = await cacheGet<LeaderboardPayload>(cacheKey);
@@ -124,9 +136,12 @@ export async function GET(req: NextRequest) {
     }
 
     if (getUpstashConfig()) {
+      const candidateKey = getLeaderboardBuildLockCacheKey(cacheKey);
+      const candidateToken = globalThis.crypto.randomUUID();
       const locked = await upstashTryAcquireLock({
-        key: getLeaderboardBuildLockCacheKey(cacheKey),
+        key: candidateKey,
         ttlSeconds: 5 * 60,
+        value: candidateToken,
       });
 
       if (!locked) {
@@ -141,6 +156,9 @@ export async function GET(req: NextRequest) {
           { status: 503, headers: { "Retry-After": "5" } }
         );
       }
+
+      lockKey = candidateKey;
+      lockToken = candidateToken;
     }
   }
 
@@ -165,7 +183,8 @@ export async function GET(req: NextRequest) {
       ? await filterLeaderboardByLanguage(baseLeaderboard, language)
       : baseLeaderboard;
 
-    if (!bypass) {
+    // A board missing players GitHub couldn't check isn't kept for 6 hours.
+    if (!bypass && !payload.uncheckedPlayers) {
       await cacheSet(cacheKey, payload, CACHE_STALE_SECONDS);
     }
 
@@ -185,5 +204,9 @@ export async function GET(req: NextRequest) {
       { error: "Failed to build leaderboard" },
       { status: 500 }
     );
+  } finally {
+    if (lockKey && lockToken) {
+      await upstashReleaseLock({ key: lockKey, value: lockToken });
+    }
   }
 }

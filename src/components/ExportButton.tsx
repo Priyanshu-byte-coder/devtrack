@@ -39,6 +39,13 @@ interface GoalStatusSummary {
   notStarted: number;
 }
 
+class JsonExportRateLimitError extends Error {
+  constructor(readonly retryAfterSeconds: number | null) {
+    super("JSON export rate limit exceeded");
+    this.name = "JsonExportRateLimitError";
+  }
+}
+
 function formatDateLabel(dateInput: string): string {
   const parsed = new Date(`${dateInput}T00:00:00`);
 
@@ -297,19 +304,18 @@ export default function ExportButton() {
       cache: "no-store",
     };
 
-    const [prRes, goalsRes, contribRes, dbExportRes] = await Promise.all([
+    const [prRes, goalsRes, contribRes] = await Promise.all([
       fetch(`/api/metrics/prs`, fetchOptions),
       fetch(`/api/goals`, fetchOptions),
       fetch(`/api/metrics/contributions?days=365`, fetchOptions),
-      fetch(`/api/user/data-export`, fetchOptions),
     ]);
 
     const prData: PRData | null = prRes.ok ? await prRes.json() : null;
     const goalsData = goalsRes.ok ? await goalsRes.json() : { goals: [] };
+
     const contribDataRaw = contribRes.ok
       ? await contribRes.json()
       : { data: {} };
-    const dbExportData = dbExportRes.ok ? await dbExportRes.json() : null;
 
     const contribData: DayData[] = Object.entries(contribDataRaw.data ?? {})
       .sort(([a], [b]) => a.localeCompare(b))
@@ -319,7 +325,6 @@ export default function ExportButton() {
       prData,
       contribData,
       goalsData: goalsData?.goals as Goal[],
-      dbExportData,
     };
   };
 
@@ -732,8 +737,34 @@ export default function ExportButton() {
   const exportJSON = async () => {
     setIsExportingJSON(true);
     try {
-      const { prData, goalsData, contribData, dbExportData } =
-        await fetchData();
+      const { prData, goalsData, contribData } = await fetchData();
+
+      const dbExportRes = await fetch("/api/user/data-export", {
+        cache: "no-store",
+      });
+
+      if (dbExportRes.status === 429) {
+        const errorBody: unknown = await dbExportRes.json().catch(() => null);
+        const retryAfterValue =
+          errorBody && typeof errorBody === "object" && "retryAfterSeconds" in errorBody
+            ? (errorBody as { retryAfterSeconds?: unknown }).retryAfterSeconds
+            : null;
+        const retryAfterHeader = dbExportRes.headers.get("Retry-After");
+        const retryAfterCandidate =
+          typeof retryAfterValue === "number"
+            ? retryAfterValue
+            : retryAfterHeader
+              ? Number(retryAfterHeader)
+              : Number.NaN;
+        const retryAfterSeconds =
+          Number.isFinite(retryAfterCandidate) && retryAfterCandidate >= 0
+            ? Math.ceil(retryAfterCandidate)
+            : null;
+        throw new JsonExportRateLimitError(retryAfterSeconds);
+      }
+
+      const dbExportData = dbExportRes.ok ? await dbExportRes.json() : null;
+
       const generatedAt = formatGeneratedTimestamp();
 
       const jsonData = {
@@ -764,9 +795,18 @@ export default function ExportButton() {
       );
       toast.success(t("jsonSuccess"));
     } catch (error) {
-      console.error("JSON export failed:", error);
-
-      toast.error(t("jsonError"));
+      if (error instanceof JsonExportRateLimitError) {
+        toast.error(
+          error.retryAfterSeconds === null
+            ? t("jsonRateLimited")
+            : t("jsonRateLimitedWithRetry", {
+                seconds: error.retryAfterSeconds,
+              })
+        );
+      } else {
+        console.error("JSON export failed:", error);
+        toast.error(t("jsonError"));
+      }
     } finally {
       setIsExportingJSON(false);
     }
