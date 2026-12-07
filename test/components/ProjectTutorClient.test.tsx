@@ -608,6 +608,7 @@ describe("ProjectTutorClient", () => {
           repoUrl: "https://github.com/facebook/react",
           action: "chat",
           question: "How does Fiber pause and resume work?",
+          history: [],
         }),
       })
     );
