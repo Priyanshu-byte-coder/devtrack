@@ -21,6 +21,15 @@ describe("gradeMentorSummary", () => {
     expect(gradeMentorSummary(GOOD, SAMPLE_PARAMS)).toEqual([]);
   });
 
+  it("flags a quoted repository name when the user has no repository activity", () => {
+    const noRepo = { ...SAMPLE_PARAMS, topRepoName: null };
+    const summary =
+      'You made 96 commits across 24 active days. Your work on "unknown" stands out. Keep shipping.';
+    expect(gradeMentorSummary(summary, noRepo)).toContain(
+      "unknown repository: unknown"
+    );
+  });
+
   it("ignores digits inside the repository name", () => {
     const withDigits = { ...SAMPLE_PARAMS, topRepoName: "log4j-2048" };
     const summary =

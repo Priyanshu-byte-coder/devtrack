@@ -22,6 +22,7 @@ function summary(
     range: "30d",
     opened: 4,
     merged: 3,
+    mergedExternal: 0,
     closed: 1,
     stillOpen: 0,
     mergeRate: 0.75,
