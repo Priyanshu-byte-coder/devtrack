@@ -53,6 +53,7 @@ const request = () =>
 describe("GET /api/personality — metric loading", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.fetch.mockReset();
     delete process.env.GROQ_API_KEY;
     counter += 1;
     mocks.getServerSession.mockResolvedValue({
@@ -175,8 +176,8 @@ describe("GET /api/personality — metric loading", () => {
       { current: 1, longest: 3, totalActiveDays: 1 },
       { repos: [{ name: "devtrack", commits: 3 }] },
     ]);
-    // groqChatCompletion's fetch rejects, so groqChatCompletion rejects with it.
-    mocks.fetch.mockRejectedValueOnce(new Error("socket hang up"));
+    // Every candidate model rejects at fetch, so groqChatCompletion rejects with it.
+    mocks.fetch.mockRejectedValue(new Error("socket hang up"));
     const { GET } = await import("@/app/api/personality/route");
     const res = await GET(request());
     const body = await res.json();

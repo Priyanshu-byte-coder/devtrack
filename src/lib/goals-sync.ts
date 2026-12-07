@@ -3,16 +3,9 @@ import "server-only";
 import { githubRequest } from "@/lib/github-request";
 import { supabaseAdmin } from "@/lib/supabase";
 import { extractValidRepoFromGoal } from "@/lib/goals-sync-utils";
+import { isActivityDerivedGoalUnit, normalizeGoalUnit } from "@/lib/goal-units";
 import { dispatchToAllWebhooks } from "@/lib/webhooks";
 export class GoalDatabaseError extends Error {}
-const UNITS = [
-  "commits",
-  "prs",
-  "reviews",
-  "issues_closed",
-  "issues_opened",
-  "open_source_prs",
-];
 const MAX_CONTRIBUTIONS_WINDOW_MS = 365 * 86_400_000;
 const REVIEW_GOAL_QUERY = `
   query ReviewGoalCount($login: String!, $from: DateTime!, $to: DateTime!) {
@@ -131,10 +124,12 @@ export async function syncGoalsForUser(
       "id,unit,repo,period_start,recurrence,created_at,target,current,title"
     )
     .eq("user_id", userId)
-    .in("unit", UNITS)
     .limit(100);
   if (error) throw new GoalDatabaseError("Failed to fetch goals");
-  if (!goals?.length) return { updated: 0, commitCount: 0 };
+  const activityGoals = (goals ?? []).filter((goal) =>
+    isActivityDerivedGoalUnit(goal.unit)
+  );
+  if (!activityGoals.length) return { updated: 0, commitCount: 0 };
   const deadline = AbortSignal.timeout(20_000);
   const counts = new Map<string, number>();
   const updates: {
@@ -146,7 +141,8 @@ export async function syncGoalsForUser(
     unit: string;
     recurrence: string;
   }[] = [];
-  for (const goal of goals) {
+  for (const goal of activityGoals) {
+    const unit = normalizeGoalUnit(goal.unit);
     let periodStart =
       goal.recurrence === "weekly"
         ? monday.toISOString()
@@ -171,7 +167,7 @@ export async function syncGoalsForUser(
       continue;
     const repo = extractValidRepoFromGoal(goal);
     const range = `${periodStart}..${end}`;
-    if (goal.unit === "reviews") {
+    if (unit === "reviews") {
       const queryKey = `reviews:${range}${repo ? ` repo:${repo}` : ""}`;
       let count = counts.get(queryKey);
       if (count === undefined) {
@@ -204,12 +200,12 @@ export async function syncGoalsForUser(
       issues_opened: `author:${login} type:issue created:${range}`,
       open_source_prs: `author:${login} type:pr is:merged merged:${range} -user:${login}`,
     };
-    const query = qualifiers[goal.unit] + (repo ? ` repo:${repo}` : "");
+    const query = qualifiers[unit] + (repo ? ` repo:${repo}` : "");
     let count = counts.get(query);
     if (count === undefined) {
       const params = new URLSearchParams({ q: query, per_page: "1" });
       const response = await githubRequest(
-        `https://api.github.com/search/${goal.unit === "commits" ? "commits" : "issues"}?${params}`,
+        `https://api.github.com/search/${unit === "commits" ? "commits" : "issues"}?${params}`,
         {
           headers: { Authorization: `Bearer ${token}` },
           signal: deadline,
@@ -253,7 +249,13 @@ export async function syncGoalsForUser(
 
     const updateQuery = supabaseAdmin
       .from("goals")
-      .update({ current: update.count, last_synced_at: end })
+      .update({
+        current: update.count,
+        last_synced_at: end,
+        ...(normalizeGoalUnit(update.unit) !== update.unit
+          ? { unit: normalizeGoalUnit(update.unit) }
+          : {}),
+      })
       .eq("id", update.id)
       .eq("user_id", userId);
 

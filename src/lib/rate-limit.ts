@@ -134,21 +134,30 @@ export function createMemoryFixedWindowRateLimiter(options: {
   function check(
     key: string,
     limit: number,
-    now = Date.now()
+    now = Date.now(),
+    cost = 1
   ): MemoryRateLimitResult {
     prune(now);
+    const units = Number.isFinite(cost) ? Math.max(1, Math.floor(cost)) : 1;
 
     const existing = buckets.get(key);
     if (!existing || existing.resetAt <= now) {
-      buckets.set(key, { count: 1, resetAt: now + windowMs });
+      if (units > limit) {
+        return {
+          allowed: false,
+          remaining: 0,
+          reset: Math.ceil((now + windowMs) / 1000),
+        };
+      }
+      buckets.set(key, { count: units, resetAt: now + windowMs });
       return {
         allowed: true,
-        remaining: Math.max(limit - 1, 0),
+        remaining: Math.max(limit - units, 0),
         reset: Math.ceil((now + windowMs) / 1000),
       };
     }
 
-    if (existing.count >= limit) {
+    if (existing.count + units > limit) {
       return {
         allowed: false,
         remaining: 0,
@@ -156,7 +165,7 @@ export function createMemoryFixedWindowRateLimiter(options: {
       };
     }
 
-    existing.count += 1;
+    existing.count += units;
     return {
       allowed: true,
       remaining: Math.max(limit - existing.count, 0),
@@ -164,10 +173,13 @@ export function createMemoryFixedWindowRateLimiter(options: {
     };
   }
 
-  /** Gives back one slot taken by `check`, for a request that was never served. */
-  function refund(key: string) {
+  /** Gives back slots taken by `check`, for a request that was never served. */
+  function refund(key: string, cost = 1) {
+    const units = Number.isFinite(cost) ? Math.max(1, Math.floor(cost)) : 1;
     const bucket = buckets.get(key);
-    if (bucket && bucket.count > 0) bucket.count -= 1;
+    if (bucket && bucket.count > 0) {
+      bucket.count = Math.max(0, bucket.count - units);
+    }
   }
 
   return { check, refund, _unsafeBuckets: buckets };
