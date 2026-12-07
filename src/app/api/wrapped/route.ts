@@ -30,6 +30,7 @@ interface YearQueryResult {
   user: {
     contributionsCollection: {
       totalCommitContributions: number;
+      totalPullRequestContributions?: number;
       totalRepositoriesWithContributedCommits?: number;
       contributionCalendar: {
         weeks: Array<{
@@ -61,6 +62,7 @@ query YearInCode($login: String!, $from: DateTime!, $to: DateTime!, $merged: Str
   user(login: $login) {
     contributionsCollection(from: $from, to: $to) {
       totalCommitContributions
+      totalPullRequestContributions
       totalRepositoriesWithContributedCommits
       contributionCalendar { weeks { contributionDays { date contributionCount } } }
       commitContributionsByRepository(maxRepositories: 10) {
@@ -162,6 +164,8 @@ async function fetchYearSummary(
         }
       : { name: "No public repository", commits: 0 },
     prsMerged: json.data?.merged.issueCount ?? 0,
+    // PRs opened in the year, merged or not.
+    prsOpened: collection.totalPullRequestContributions ?? 0,
     reposSampled,
   };
 }
@@ -223,7 +227,8 @@ export async function GET(req: NextRequest) {
   } = getYearRange(year);
 
   const userId = session.githubId ?? session.githubLogin;
-  const key = metricsCacheKey(userId, "wrapped", { year });
+  // v2: Silent Architect is decided by PRs opened, so cached personas are stale.
+  const key = metricsCacheKey(userId, "wrapped", { year, v: 2 });
 
   try {
     const stats = await withMetricsCache(
@@ -251,8 +256,13 @@ export async function GET(req: NextRequest) {
             endDate
           ),
         ]);
-        const { contributionsByDate, totalCommits, prsMerged, reposSampled } =
-          summary;
+        const {
+          contributionsByDate,
+          totalCommits,
+          prsMerged,
+          prsOpened,
+          reposSampled,
+        } = summary;
         const activeDays = Object.values(contributionsByDate).filter(
           (count) => count > 0
         ).length;
@@ -286,7 +296,7 @@ export async function GET(req: NextRequest) {
           personality: calculatePersonality(
             contributionsByDate,
             totalCommits,
-            prsMerged,
+            prsOpened,
             peakCodingHour,
             longestStreak,
             activeDays
