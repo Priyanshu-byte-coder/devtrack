@@ -241,16 +241,25 @@ describe("computePersonalityDimensions", () => {
     expect(dims.collaborationStyle).toBe("Team Player");
   });
 
-  it("classifies as Open Source Hero when prsMerged >= 15", () => {
-    const dims = computePersonalityDimensions(makeMetrics({ prsMerged: 20 }));
+  it("classifies as Open Source Hero with 15+ PRs merged into repos owned by others", () => {
+    const dims = computePersonalityDimensions(
+      makeMetrics({ prsMerged: 20, externalPrsMerged: 15 })
+    );
     expect(dims.collaborationStyle).toBe("Open Source Hero");
   });
 
-  it("classifies as Team Player when prsMerged >= 4", () => {
+  it("classifies as Team Player with 4+ PRs merged into repos owned by others", () => {
     const dims = computePersonalityDimensions(
-      makeMetrics({ prsMerged: 5, repoCount: 2 })
+      makeMetrics({ prsMerged: 5, externalPrsMerged: 4, repoCount: 2 })
     );
     expect(dims.collaborationStyle).toBe("Team Player");
+  });
+
+  it("does not count PRs merged into the user's own repos as collaboration", () => {
+    const dims = computePersonalityDimensions(
+      makeMetrics({ prsMerged: 20, externalPrsMerged: 0, repoCount: 1 })
+    );
+    expect(dims.collaborationStyle).toBe("Solo Coder");
   });
 
   it("classifies as Solo Coder otherwise", () => {

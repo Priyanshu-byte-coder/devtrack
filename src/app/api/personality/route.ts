@@ -65,6 +65,7 @@ interface PRsApiResponse {
   merged?: number;
   avgReviewHours?: number;
   summary?: {
+    mergedExternal?: number;
     reviews?: { prsReviewed?: number; changesRequested?: number };
   };
 }
@@ -227,6 +228,7 @@ export async function GET(request: Request) {
     prsMerged: prsRaw.merged ?? 0,
     prsOpen: prsRaw.open ?? 0,
     avgMergeTimeDays: (prsRaw.avgReviewHours ?? 0) / 24,
+    externalPrsMerged: prsRaw.summary?.mergedExternal ?? 0,
     prsReviewed: prsRaw.summary?.reviews?.prsReviewed ?? 0,
     changesRequested: prsRaw.summary?.reviews?.changesRequested ?? 0,
     topRepoName: reposRaw.repos?.[0]?.name ?? null,

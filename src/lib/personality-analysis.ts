@@ -39,6 +39,8 @@ export interface PersonalityInputMetrics {
    * Defaults to 0.
    */
   externalRepoCount?: number;
+  /** Merged PRs in repos owned by others, for the same reason. Defaults to 0. */
+  externalPrsMerged?: number;
   /**
    * Other people's pull requests the user reviewed in the PR window (30
    * days). Reviews on the user's own PRs, such as replies to review
@@ -126,7 +128,7 @@ const REVIEWED_PRS_FOR_FULL_SCORE = 10;
 export function computePersonalityDimensions(
   metrics: PersonalityInputMetrics
 ): PersonalityDimensions {
-  const { timeBlocks, prsMerged, activeDays, totalCommits } = metrics;
+  const { timeBlocks, activeDays, totalCommits } = metrics;
 
   const totalTimedCommits =
     timeBlocks.morning +
@@ -156,10 +158,14 @@ export function computePersonalityDimensions(
   // Only repos owned by others count: committing to many of your own repos
   // says nothing about working with other people.
   const externalRepoCount = metrics.externalRepoCount ?? 0;
+  const externalPrsMerged = metrics.externalPrsMerged ?? 0;
   let collaborationStyle: CollaborationStyle = "Solo Coder";
-  if (externalRepoCount >= OPEN_SOURCE_HERO_EXTERNAL_REPOS || prsMerged >= 15) {
+  if (
+    externalRepoCount >= OPEN_SOURCE_HERO_EXTERNAL_REPOS ||
+    externalPrsMerged >= 15
+  ) {
     collaborationStyle = "Open Source Hero";
-  } else if (externalRepoCount >= 1 || prsMerged >= 4) {
+  } else if (externalRepoCount >= 1 || externalPrsMerged >= 4) {
     collaborationStyle = "Team Player";
   }
 
