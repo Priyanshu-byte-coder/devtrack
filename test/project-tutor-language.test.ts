@@ -52,11 +52,15 @@ function makeTutorRequest(
 }
 
 function mockPublicRepo() {
-  mocks.cacheGet.mockResolvedValue({
+  const snapshot = {
     fileTree: ["package.json", "src/index.ts"],
     keyFiles: [{ path: "package.json", excerpt: '{"name":"demo"}' }],
     recentCommits: [{ message: "init" }],
-  });
+  };
+  // Only the repo snapshot is cached; stored AI answers miss.
+  mocks.cacheGet.mockImplementation(async (key: string) =>
+    key.startsWith("project-tutor:grounded:") ? snapshot : null
+  );
   mocks.githubRequest
     .mockResolvedValueOnce(
       jsonResponse({

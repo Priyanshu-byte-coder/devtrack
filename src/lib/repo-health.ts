@@ -65,11 +65,17 @@ export function computeHealthScore(
   const measuredScores = [
     scoreCommitFrequency(signals.commitFrequency) * 0.8,
     scorePrMergeRate(signals.prMergeRate) * 0.8,
-    scoreAvgPrOpenTimeHours(signals.avgPrOpenTimeHours) * 0.8,
     scoreOpenIssuesCount(signals.openIssuesCount) * 0.8,
     scoreDaysSinceLastCommit(signals.daysSinceLastCommit) * 0.8,
   ];
-  let availablePoints = 80;
+  let availablePoints = 64;
+
+  if (signals.avgPrOpenTimeHours !== null) {
+    measuredScores.push(
+      scoreAvgPrOpenTimeHours(signals.avgPrOpenTimeHours) * 0.8
+    );
+    availablePoints += 16;
+  }
 
   if (signals.contributorCount !== null) {
     measuredScores.push(scoreContributorActivity(signals.contributorCount));

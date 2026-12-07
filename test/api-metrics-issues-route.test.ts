@@ -545,4 +545,65 @@ describe("GET /api/metrics/issues", () => {
     expect(headerBypassRes.status).toBe(200);
     expect(mocks.fetchFn).toHaveBeenCalledTimes(18);
   });
+
+  it.each([
+    "org:123",
+    "org:combined:myorg",
+    "org::myorg",
+    "org:123:",
+    "org:123:my/org",
+    "org:123:a:b",
+    " org:123 ",
+  ])("returns 400 for malformed org accountId %s", async (badAccountId) => {
+    const res = await GET(
+      makeRequest(`accountId=${encodeURIComponent(badAccountId)}`)
+    );
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      error: "Invalid organization account ID",
+    });
+    expect(mocks.resolveAppUser).not.toHaveBeenCalled();
+    expect(mocks.getAccountToken).not.toHaveBeenCalled();
+    expect(mocks.fetchFn).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 when a well-formed org accountId targets an unknown account", async () => {
+    mocks.getAccountToken.mockResolvedValueOnce(null);
+
+    const res = await GET(makeRequest("accountId=org:456:myorg"));
+
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: "Account not found" });
+    expect(mocks.getAccountToken).toHaveBeenCalledWith("user-uuid-1", "456");
+    expect(mocks.fetchFn).not.toHaveBeenCalled();
+  });
+
+  it("scopes issues to the specified org for primary and linked org: accountIds", async () => {
+    mockSupabaseConfig(
+      { "excluded-org": false },
+      { linkedLogin: "alice-work" }
+    );
+    installAccountFetchMock({
+      "tok-primary": { items: [], thisMonth: 2, lastMonth: 1 },
+      "tok-linked": { items: [], thisMonth: 3, lastMonth: 0 },
+    });
+
+    const primaryOrgRes = await GET(makeRequest("accountId=org:gh-1:my-org"));
+    expect(primaryOrgRes.status).toBe(200);
+
+    const linkedOrgRes = await GET(makeRequest("accountId=org:gh-2:work-org"));
+    expect(linkedOrgRes.status).toBe(200);
+
+    const calledUrls = mocks.fetchFn.mock.calls.map(([u]) => String(u));
+    expect(calledUrls.slice(0, 3).every((u) => u.includes("+org:my-org"))).toBe(
+      true
+    );
+    expect(
+      calledUrls.slice(0, 3).every((u) => !u.includes("-org:excluded-org"))
+    ).toBe(true);
+    expect(
+      calledUrls.slice(3, 6).every((u) => u.includes("+org:work-org"))
+    ).toBe(true);
+  });
 });

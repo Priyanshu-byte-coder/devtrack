@@ -80,4 +80,14 @@ describe("sendWeeklySummary", () => {
     const result = await sendWeeklySummary("https://discord.com/api/webhooks/1234567890/abc-xyz", "testuser", { commits: 10, prs: 3, activeDays: 5 });
     expect(result).toBe(true);
   });
+
+  it("leaves out the Pull Requests field when the count is unavailable", async () => {
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+    vi.stubGlobal("fetch", mockFetch);
+
+    await sendWeeklySummary("https://discord.com/api/webhooks/1234567890/abc-xyz", "testuser", { commits: 10, prs: null, activeDays: 5 });
+
+    const { fields } = JSON.parse(mockFetch.mock.calls[0][1].body).embeds[0];
+    expect(fields.map((f: { name: string }) => f.name)).toEqual(["Commits", "Active Days"]);
+  });
 });
