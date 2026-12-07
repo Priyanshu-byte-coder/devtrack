@@ -225,6 +225,22 @@
       "bestThisFar": "अब तक का सर्वश्रेष्ठ: {tier}",
       "bestRank": "सर्वश्रेष्ठ रैंक #{rank}"
     },
+    "nextTier": {
+      "title": "अगले टियर की क्वेस्ट",
+      "pointsTo": "{tier} तक {points} पॉइंट्स",
+      "progressLabel": "{tier} की ओर प्रगति",
+      "anyOne": "इनमें से कोई भी एक आपको इस सीज़न वहाँ पहुँचा देगा:",
+      "levers": {
+        "prs": "{count, plural, one {मर्ज किया गया पुल अनुरोध} other {मर्ज किए गए पुल अनुरोध}}",
+        "reviews": "{count, plural, one {कोड समीक्षा} other {कोड समीक्षाएं}}",
+        "days": "{count, plural, one {दिन लगातार} other {दिन लगातार}}",
+        "commits": "{count, plural, one {कमिट} other {कमिट्स}}",
+        "repos": "{count, plural, one {नई रिपॉजिटरी} other {नई रिपॉजिटरी}}"
+      },
+      "outOfReach": "{tier} इस सीज़न पहुँच से बाहर है। बोर्ड 1 तारीख को फिर से शुरू होता है।",
+      "topTierTitle": "आप {tier} हैं",
+      "topTierDescription": "यह सबसे ऊँचा टियर है। इस सीज़न इसे बनाए रखने के लिए अपना स्कोर {score} से ऊपर रखें।"
+    },
     "streakTracker": {
       "title": "कमिट स्ट्रीक्स",
       "currentStreak": "वर्तमान स्ट्रीक",
