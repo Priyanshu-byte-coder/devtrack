@@ -117,6 +117,18 @@ function validateBody(body: unknown): ValidationResult | ValidationError {
     return { valid: false, message: "Invalid activeDays fields" };
   }
 
+  // daysIntoWeek (optional; older clients don't send it)
+  const daysIntoWeek = b.daysIntoWeek;
+  if (
+    daysIntoWeek !== undefined &&
+    (!isNonNegativeInt(daysIntoWeek) || daysIntoWeek < 1 || daysIntoWeek > 7)
+  ) {
+    return {
+      valid: false,
+      message: "Invalid daysIntoWeek: must be an integer from 1 to 7",
+    };
+  }
+
   // topRepo (nullable string)
   const topRepo = b.topRepo;
   if (topRepo !== null && typeof topRepo !== "string") {
@@ -151,6 +163,9 @@ function validateBody(body: unknown): ValidationResult | ValidationError {
         thisWeek: activeDays.thisWeek as number,
         lastWeek: activeDays.lastWeek as number,
       },
+      ...(daysIntoWeek !== undefined
+        ? { daysIntoWeek: daysIntoWeek as number }
+        : {}),
     },
   };
 }
