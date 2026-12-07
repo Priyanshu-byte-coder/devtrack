@@ -108,7 +108,10 @@ export async function GET(req: NextRequest) {
 
     const daySet: Record<string, true> = {};
     for (const item of items) {
-      const dateStr = item.commit.author.date.slice(0, 10);
+      // The date keeps the offset git recorded; read it in UTC like the streak.
+      const dateStr = new Date(item.commit.author.date)
+        .toISOString()
+        .slice(0, 10);
       daySet[dateStr] = true;
       if (dateStr >= since30Str) {
         commits30d++;
