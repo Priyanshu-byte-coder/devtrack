@@ -66,6 +66,15 @@ describe("POST /api/contact", () => {
     expect(await res.json()).toEqual({ error: "Invalid request body" });
   });
 
+  it("returns 400 when the JSON body is null or an array", async () => {
+    for (const raw of ["null", "[]"]) {
+      const res = await POST(makeRequest(null, raw));
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: "Invalid request body" });
+    }
+    expect(checkContactRateLimit).not.toHaveBeenCalled();
+  });
+
   it("returns 400 when required fields are missing or email is invalid", async () => {
     const missingRes = await POST(
       makeRequest({ name: "Ada", email: "", message: "Hello" })

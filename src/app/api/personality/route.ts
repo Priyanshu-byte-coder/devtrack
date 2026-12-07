@@ -4,6 +4,9 @@ import {
   InsightMetricsUnavailableError,
 } from "@/lib/insight-metrics";
 import { groqChatCompletion } from "@/lib/groq";
+import { readGroqReply } from "@/lib/groq-response";
+import { aiMaxTokensFor, getAiLocaleFromRequest } from "@/lib/ai-language";
+import { checkAiQuota } from "@/lib/ai-quota";
 import { NextResponse } from "next/server";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
@@ -16,6 +19,7 @@ import {
   type PersonalityReport,
   type PersonalityInputMetrics,
 } from "@/lib/personality-analysis";
+import { parsePersonalityAiReport } from "@/lib/personality-ai-report";
 import {
   upstashRateLimitFixedWindow,
   getUpstashConfig,
@@ -26,6 +30,12 @@ const PERSONALITY_INSIGHT_TYPE = "personality";
 const PERSONALITY_LIMIT = 5;
 const PERSONALITY_WINDOW_SECONDS = 60 * 60; // 1 hour
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours, matches ai-insights
+// Same budget as /api/ai-insights. Without it a hung Groq request holds the
+// route open until the platform kills it, and the fallback report is never sent.
+const GROQ_TIMEOUT_MS = 15_000;
+// A templated report caused by a failed AI call is cached only briefly, so the
+// AI version shows up on a later visit without the user forcing a refresh.
+const FALLBACK_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
 // In-memory fallback used only when Upstash Redis is not configured.
 const memoryLimiter = createMemoryFixedWindowRateLimiter({
@@ -45,13 +55,19 @@ interface TimeBlocksResponse {
 
 interface ContributionsApiResponse {
   data?: Record<string, number>;
+  days?: number;
   timeBlocks?: TimeBlocksResponse;
+  edgeHours?: { before9am: number; after9pm: number };
 }
 
 interface PRsApiResponse {
   open?: number;
   merged?: number;
   avgReviewHours?: number;
+  summary?: {
+    mergedExternal?: number;
+    reviews?: { prsReviewed?: number; changesRequested?: number };
+  };
 }
 
 interface StreakApiResponse {
@@ -67,35 +83,8 @@ interface RepoSummary {
 
 interface ReposApiResponse {
   repos?: RepoSummary[];
-}
-
-function parseGroqReport(raw: string): Partial<PersonalityReport> | null {
-  try {
-    // Groq is asked to return raw JSON, but strip code fences defensively
-    // in case the model wraps its answer anyway.
-    const cleaned = raw.replace(/```json|```/g, "").trim();
-    const parsed = JSON.parse(cleaned);
-
-    if (
-      typeof parsed.archetype !== "string" ||
-      typeof parsed.tagline !== "string" ||
-      typeof parsed.description !== "string" ||
-      !Array.isArray(parsed.strengths) ||
-      typeof parsed.funFact !== "string"
-    ) {
-      return null;
-    }
-
-    return {
-      archetype: parsed.archetype,
-      tagline: parsed.tagline,
-      description: parsed.description,
-      strengths: parsed.strengths.slice(0, 4).map((s: unknown) => String(s)),
-      funFact: parsed.funFact,
-    };
-  } catch {
-    return null;
-  }
+  totalRepos?: number;
+  externalRepos?: number;
 }
 
 export async function GET(request: Request) {
@@ -117,6 +106,7 @@ export async function GET(request: Request) {
   const userId = user.id;
   const { searchParams } = new URL(request.url);
   const forceRefresh = searchParams.get("refresh") === "true";
+  const locale = getAiLocaleFromRequest(request);
 
   // Check the cache before touching the rate-limit counter so repeated
   // reads of an already-generated report never consume quota.
@@ -131,7 +121,18 @@ export async function GET(request: Request) {
       .limit(1)
       .maybeSingle();
 
-    if (cached) {
+    // Reports are written in the user's UI language, so a report cached in
+    // another language (rows from before this field default to "en") is
+    // regenerated rather than served.
+    const cachedLocale =
+      cached?.content &&
+      typeof cached.content === "object" &&
+      !Array.isArray(cached.content) &&
+      typeof (cached.content as { locale?: unknown }).locale === "string"
+        ? (cached.content as { locale: string }).locale
+        : "en";
+
+    if (cached && cachedLocale === locale) {
       return NextResponse.json({ data: cached.content, cached: true });
     }
   }
@@ -219,6 +220,7 @@ export async function GET(request: Request) {
       evening: contributionsRaw.timeBlocks?.evening ?? 0,
       night: contributionsRaw.timeBlocks?.night ?? 0,
     },
+    edgeHours: contributionsRaw.edgeHours,
     totalCommits,
     activeDays: streakRaw.totalActiveDays ?? 0,
     longestStreak: streakRaw.longest ?? 0,
@@ -226,66 +228,100 @@ export async function GET(request: Request) {
     prsMerged: prsRaw.merged ?? 0,
     prsOpen: prsRaw.open ?? 0,
     avgMergeTimeDays: (prsRaw.avgReviewHours ?? 0) / 24,
-    topRepoName: reposRaw.repos?.[0]?.name ?? "your top repo",
-    repoCount: reposRaw.repos?.length ?? 0,
+    externalPrsMerged: prsRaw.summary?.mergedExternal ?? 0,
+    prsReviewed: prsRaw.summary?.reviews?.prsReviewed ?? 0,
+    changesRequested: prsRaw.summary?.reviews?.changesRequested ?? 0,
+    topRepoName: reposRaw.repos?.[0]?.name ?? null,
+    // `repos` is only the top 6; totalRepos counts every repo committed to.
+    repoCount: reposRaw.totalRepos ?? reposRaw.repos?.length ?? 0,
+    // Repos the user doesn't own; their own repos say nothing about collaboration.
+    externalRepoCount: reposRaw.externalRepos ?? 0,
     commitsByDay: commitsArray,
+    // loadInsightMetrics requests /api/metrics/contributions?days=90
+    windowDays: contributionsRaw.days ?? 90,
   };
 
   const dimensions = computePersonalityDimensions(metrics);
-  let report: PersonalityReport = buildFallbackReport(dimensions, {
-    topRepoName: metrics.topRepoName,
-    longestStreak: metrics.longestStreak,
-    prsMerged: metrics.prsMerged,
-  });
+  let report: PersonalityReport = {
+    ...buildFallbackReport(dimensions, {
+      topRepoName: metrics.topRepoName,
+      longestStreak: metrics.longestStreak,
+      prsMerged: metrics.prsMerged,
+    }),
+    locale,
+  };
 
   if (process.env.GROQ_API_KEY) {
-    try {
-      const prompt = personalityReportPrompt({
-        workingStyle: dimensions.workingStyle,
-        commitPattern: dimensions.commitPattern,
-        collaborationStyle: dimensions.collaborationStyle,
-        perfectionismScore: dimensions.perfectionismScore,
-        nightCommitPct: dimensions.nightCommitPct,
-        morningCommitPct: dimensions.morningCommitPct,
-        totalCommits: metrics.totalCommits,
-        activeDays: metrics.activeDays,
-        longestStreak: metrics.longestStreak,
-        prsMerged: metrics.prsMerged,
-        avgMergeTimeDays: metrics.avgMergeTimeDays,
-        topRepoName: metrics.topRepoName,
-        repoCount: metrics.repoCount,
-      });
+    const quota = await checkAiQuota(session.githubId);
+    if (quota) {
+      console.warn(
+        `[personality] AI quota check returned ${quota.status} — falling back to rule-based report`
+      );
+    } else {
+      try {
+        const prompt = personalityReportPrompt({
+          workingStyle: dimensions.workingStyle,
+          commitPattern: dimensions.commitPattern,
+          collaborationStyle: dimensions.collaborationStyle,
+          perfectionismScore: dimensions.perfectionismScore,
+          prsReviewed: metrics.prsReviewed ?? 0,
+          changesRequested: metrics.changesRequested ?? 0,
+          nightCommitPct: dimensions.nightCommitPct,
+          morningCommitPct: dimensions.morningCommitPct,
+          totalCommits: metrics.totalCommits,
+          activeDays: metrics.activeDays,
+          longestStreak: metrics.longestStreak,
+          prsMerged: metrics.prsMerged,
+          medianMergeTimeDays:
+            metrics.prsMerged > 0 ? metrics.avgMergeTimeDays : null,
+          topRepoName: metrics.topRepoName,
+          repoCount: metrics.repoCount,
+          locale,
+        });
 
-      const groqRes = await groqChatCompletion({
-        max_tokens: 400,
-        temperature: 0.8,
-        messages: [{ role: "user", content: prompt }],
-      });
+        const groqRes = await groqChatCompletion(
+          {
+            max_tokens: aiMaxTokensFor(locale, 400),
+            temperature: 0.8,
+            messages: [{ role: "user", content: prompt }],
+          },
+          { signal: AbortSignal.timeout(GROQ_TIMEOUT_MS) }
+        );
 
-      if (groqRes.ok) {
-        const groqData = (await groqRes.json()) as {
-          choices?: Array<{ message?: { content?: string } }>;
-        };
-        const content = groqData.choices?.[0]?.message?.content;
-        const parsed = content ? parseGroqReport(content) : null;
+        if (groqRes.ok) {
+          const { content, truncated } = readGroqReply(
+            await groqRes.json(),
+            "personality"
+          );
+          // Cut-off JSON can't be parsed; keep the rule-based report instead.
+          const parsed =
+            content && !truncated ? parsePersonalityAiReport(content) : null;
 
-        if (parsed) {
-          report = {
-            ...dimensions,
-            ...parsed,
-            source: "ai",
-          } as PersonalityReport;
+          if (parsed) {
+            report = {
+              ...dimensions,
+              ...parsed,
+              source: "ai",
+              locale,
+            } as PersonalityReport;
+          }
+        } else {
+          console.error("Groq API error", groqRes.status, await groqRes.text());
         }
-      } else {
-        console.error("Groq API error", groqRes.status, await groqRes.text());
+      } catch (err) {
+        console.error(
+          "Groq API error — falling back to rule-based report",
+          err
+        );
       }
-    } catch (err) {
-      console.error("Groq API error — falling back to rule-based report", err);
     }
   }
 
   const now = new Date();
-  const expiresAt = new Date(now.getTime() + CACHE_TTL_MS);
+  const aiFailed = !!process.env.GROQ_API_KEY && report.source !== "ai";
+  const expiresAt = new Date(
+    now.getTime() + (aiFailed ? FALLBACK_CACHE_TTL_MS : CACHE_TTL_MS)
+  );
 
   await supabaseAdmin.from("ai_insights").upsert(
     {

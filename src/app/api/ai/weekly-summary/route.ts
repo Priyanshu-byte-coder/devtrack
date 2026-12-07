@@ -14,13 +14,14 @@
  *   response or client-accessible bundle.
  * - Metrics are validated server-side before the prompt is built.
  * - String fields (topRepo) are truncated to prevent over-long inputs.
- * - Rate limit is enforced server-side via users.last_ai_summary_at.
+ * - Rate limit is claimed atomically via users.last_ai_summary_at before
+ *   calling the model, preventing concurrent requests from bypassing it.
  *
  * Rate limit
  * ----------
  * Maximum one generated summary per user per 24-hour rolling window.
- * The timestamp of the last generation is stored in users.last_ai_summary_at
- * and updated atomically after a successful generation.  A 429 response
+ * The timestamp of the last generation is stored in users.last_ai_summary_at.
+ * A conditional database update claims the window before generation. A 429 response
  * includes a Retry-After header (seconds until the window resets) and a
  * human-readable rateLimitReset field in the body.
  */
@@ -31,6 +32,12 @@ import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { generateWeeklySummary, type WeeklyMetrics } from "@/lib/anthropic";
+import {
+  readBoundedText,
+  RequestBodyTooLargeError,
+} from "@/lib/request-body";
+import { getAiLocaleFromRequest } from "@/lib/ai-language";
+import { checkAiQuota } from "@/lib/ai-quota";
 
 export const dynamic = "force-dynamic";
 
@@ -38,6 +45,7 @@ export const dynamic = "force-dynamic";
 
 const RATE_LIMIT_MS = 24 * 60 * 60 * 1000; // 24 hours in milliseconds
 const MAX_REPO_NAME_LENGTH = 200; // guard against oversized string inputs
+const MAX_REQUEST_BODY_BYTES = 8192;
 
 // ── Input validation ─────────────────────────────────────────────────────────
 
@@ -109,6 +117,18 @@ function validateBody(body: unknown): ValidationResult | ValidationError {
     return { valid: false, message: "Invalid activeDays fields" };
   }
 
+  // daysIntoWeek (optional; older clients don't send it)
+  const daysIntoWeek = b.daysIntoWeek;
+  if (
+    daysIntoWeek !== undefined &&
+    (!isNonNegativeInt(daysIntoWeek) || daysIntoWeek < 1 || daysIntoWeek > 7)
+  ) {
+    return {
+      valid: false,
+      message: "Invalid daysIntoWeek: must be an integer from 1 to 7",
+    };
+  }
+
   // topRepo (nullable string)
   const topRepo = b.topRepo;
   if (topRepo !== null && typeof topRepo !== "string") {
@@ -143,13 +163,33 @@ function validateBody(body: unknown): ValidationResult | ValidationError {
         thisWeek: activeDays.thisWeek as number,
         lastWeek: activeDays.lastWeek as number,
       },
+      ...(daysIntoWeek !== undefined
+        ? { daysIntoWeek: daysIntoWeek as number }
+        : {}),
     },
   };
 }
 
+// Clears our own claim on the 24h window. Matching on the claim timestamp
+// means it never clears a newer claim made by a later request.
+async function releaseClaim(userId: string, generatedAtIso: string) {
+  const { error } = await supabaseAdmin
+    .from("users")
+    .update({ last_ai_summary_at: null })
+    .eq("id", userId)
+    .eq("last_ai_summary_at", generatedAtIso);
+
+  if (error) {
+    console.error(
+      "[ai/weekly-summary] Failed to release generation window:",
+      error
+    );
+  }
+}
+
 // ── Route handler ────────────────────────────────────────────────────────────
 
-export async function POST(req: Request): Promise<NextResponse> {
+export async function POST(req: Request): Promise<Response> {
   // 1. Authentication
   const session = await getServerSession(authOptions);
   if (!session?.githubId) {
@@ -162,44 +202,23 @@ export async function POST(req: Request): Promise<NextResponse> {
     return NextResponse.json({ error: "User not found" }, { status: 404 });
   }
 
-  // 3. Rate limit check — read last_ai_summary_at from users table
-  const { data: userRow, error: userError } = await supabaseAdmin
-    .from("users")
-    .select("last_ai_summary_at")
-    .eq("id", user.id)
-    .single();
-
-  if (userError) {
-    console.error("[ai/weekly-summary] Failed to fetch user row:", userError);
+  // 3. Parse and validate request body before claiming the generation window.
+  let bodyText: string;
+  try {
+    bodyText = await readBoundedText(req, MAX_REQUEST_BODY_BYTES);
+  } catch (error) {
+    if (error instanceof RequestBodyTooLargeError) {
+      return NextResponse.json({ error: "Request too large" }, { status: 413 });
+    }
     return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
+      { error: "Request body must be valid JSON" },
+      { status: 400 }
     );
   }
 
-  if (userRow?.last_ai_summary_at) {
-    const lastAt = new Date(userRow.last_ai_summary_at).getTime();
-    const elapsed = Date.now() - lastAt;
-    if (elapsed < RATE_LIMIT_MS) {
-      const resetAt = new Date(lastAt + RATE_LIMIT_MS);
-      const retryAfterSeconds = Math.ceil((RATE_LIMIT_MS - elapsed) / 1000);
-      return NextResponse.json(
-        {
-          error: "Rate limit exceeded: one AI summary per 24 hours",
-          rateLimitReset: resetAt.toISOString(),
-        },
-        {
-          status: 429,
-          headers: { "Retry-After": String(retryAfterSeconds) },
-        }
-      );
-    }
-  }
-
-  // 4. Parse and validate request body
   let rawBody: unknown;
   try {
-    rawBody = await req.json();
+    rawBody = JSON.parse(bodyText);
   } catch {
     return NextResponse.json(
       { error: "Request body must be valid JSON" },
@@ -212,10 +231,94 @@ export async function POST(req: Request): Promise<NextResponse> {
     return NextResponse.json({ error: validation.message }, { status: 400 });
   }
 
-  // 5. Generate AI summary
-  const summary = await generateWeeklySummary(validation.metrics);
+  // 4. Atomically claim the generation window before making a paid provider
+  // call. Concurrent updates are serialized by the database and only one can
+  // match the old timestamp.
+  const generatedAt = new Date();
+  const generatedAtIso = generatedAt.toISOString();
+  const windowStart = new Date(
+    generatedAt.getTime() - RATE_LIMIT_MS
+  ).toISOString();
+  const { data: claim, error: claimError } = await supabaseAdmin
+    .from("users")
+    .update({ last_ai_summary_at: generatedAtIso })
+    .eq("id", user.id)
+    .or(`last_ai_summary_at.is.null,last_ai_summary_at.lte.${windowStart}`)
+    .select("id")
+    .maybeSingle();
+
+  if (claimError) {
+    console.error(
+      "[ai/weekly-summary] Failed to claim generation window:",
+      claimError
+    );
+    return NextResponse.json(
+      { error: "Internal server error" },
+      { status: 500 }
+    );
+  }
+
+  if (!claim) {
+    const { data: userRow, error: userError } = await supabaseAdmin
+      .from("users")
+      .select("last_ai_summary_at")
+      .eq("id", user.id)
+      .single();
+
+    if (userError || !userRow?.last_ai_summary_at) {
+      console.error(
+        "[ai/weekly-summary] Failed to fetch rate-limit timestamp:",
+        userError
+      );
+      return NextResponse.json(
+        { error: "Internal server error" },
+        { status: 500 }
+      );
+    }
+
+    const lastAt = new Date(userRow.last_ai_summary_at).getTime();
+    const resetAt = new Date(lastAt + RATE_LIMIT_MS);
+    const retryAfterSeconds = Math.max(
+      1,
+      Math.ceil((resetAt.getTime() - Date.now()) / 1000)
+    );
+    return NextResponse.json(
+      {
+        error: "Rate limit exceeded: one AI summary per 24 hours",
+        rateLimitReset: resetAt.toISOString(),
+      },
+      {
+        status: 429,
+        headers: { "Retry-After": String(retryAfterSeconds) },
+      }
+    );
+  }
+
+  // Charge the shared hourly AI quota only after the 24h window is claimed, so
+  // a request the window already refuses never spends the user's hourly budget.
+  // A refused request gives the claim back so it does not use up the 24h window.
+  const quota = await checkAiQuota(session.githubId);
+  if (quota) {
+    await releaseClaim(user.id, generatedAtIso);
+    return quota;
+  }
+
+  // 5. Generate AI summary in the language the user picked for the UI.
+  // Release the claim if generation fails so a temporary provider outage
+  // does not consume the user's daily allowance.
+  let summary: string | null;
+  try {
+    summary = await generateWeeklySummary(validation.metrics, {
+      locale: getAiLocaleFromRequest(req),
+    });
+  } catch (error) {
+    console.error("[ai/weekly-summary] AI generation failed:", error);
+    summary = null;
+  }
 
   if (!summary) {
+    await releaseClaim(user.id, generatedAtIso);
+
     // Anthropic unavailable — return a clear, non-blocking error so the UI
     // can show a helpful message without crashing.
     return NextResponse.json(
@@ -224,26 +327,11 @@ export async function POST(req: Request): Promise<NextResponse> {
     );
   }
 
-  // 6. Persist rate-limit timestamp (fire-and-forget; non-fatal on failure)
-  const now = new Date().toISOString();
-  const { error: updateError } = await supabaseAdmin
-    .from("users")
-    .update({ last_ai_summary_at: now })
-    .eq("id", user.id);
-
-  if (updateError) {
-    // Not fatal — the summary is returned regardless.
-    console.error(
-      "[ai/weekly-summary] Failed to update last_ai_summary_at:",
-      updateError
-    );
-  }
-
-  const resetAt = new Date(Date.now() + RATE_LIMIT_MS);
-
   return NextResponse.json({
     summary,
-    generatedAt: now,
-    rateLimitReset: resetAt.toISOString(),
+    generatedAt: generatedAtIso,
+    rateLimitReset: new Date(
+      generatedAt.getTime() + RATE_LIMIT_MS
+    ).toISOString(),
   });
 }

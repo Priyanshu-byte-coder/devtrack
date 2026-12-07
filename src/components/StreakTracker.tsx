@@ -1,5 +1,5 @@
 "use client";
-import { useStreakTracker } from "@/hooks/useStreakTracker";
+import { formatFreezeDate, useStreakTracker } from "@/hooks/useStreakTracker";
 import SectionHeader from "./SectionHeader";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { useAccount } from "@/components/AccountContext";
@@ -95,7 +95,16 @@ export default function StreakTracker() {
     shouldShowBanner,
     handleDismissBanner,
     handleCopy,
-  } = useStreakTracker();
+  } = useStreakTracker({
+    t: (key, values) => t(key as never, values as never),
+    locale,
+  });
+
+  // A freeze was used recently: the button stays disabled until this date.
+  const freezeNextAvailable = freeze?.nextAvailable ?? null;
+  const freezeNextAvailableLabel = freezeNextAvailable
+    ? formatFreezeDate(freezeNextAvailable, locale)
+    : null;
 
   const { setSummary, setIsUpdating } =
     useDashboardWidgetA11y("streak-tracker");
@@ -139,7 +148,7 @@ export default function StreakTracker() {
             className="grid grid-cols-1 sm:grid-cols-2 gap-4"
           >
             {[1, 2, 3, 4].map((i) => (
-              <SkeletonBlock key={i} className="h-[86.5px] rounded-lg" />
+              <SkeletonBlock key={i} className="h-[86.5px]" />
             ))}
           </div>
           <SkeletonBlock className="mt-3 h-[38px]" />
@@ -344,10 +353,10 @@ export default function StreakTracker() {
             {stats.map((stat) => (
               <div
                 key={stat.label}
-                className={`rounded-lg p-3 text-center ${
+                className={`min-w-0 border-2 p-3 text-center ${
                   stat.highlight
-                    ? "border border-accent/40 bg-[var(--accent-soft)]"
-                    : "bg-[var(--control)]"
+                    ? "border-[var(--accent)] bg-[var(--accent-soft)]"
+                    : "border-[var(--border)] bg-[var(--control)]"
                 }`}
                 aria-label={stat.tooltip}
               >
@@ -358,16 +367,10 @@ export default function StreakTracker() {
                     aria-hidden="true"
                   />
                 </div>
-                <div
-                  className={`text-lg font-bold leading-tight tabular-nums ${
-                    stat.highlight
-                      ? "text-[var(--accent)]"
-                      : "text-[var(--accent)]"
-                  }`}
-                >
+                <div className="stat-value text-base sm:text-lg">
                   {stat.value}
                   {stat.unit && (
-                    <span className="ml-1 text-sm font-normal text-[var(--muted-foreground)]">
+                    <span className="ml-1 font-sans text-sm font-normal text-[var(--muted-foreground)]">
                       {stat.unit}
                     </span>
                   )}
@@ -405,7 +408,7 @@ export default function StreakTracker() {
             ))}
           </div>
           {monthlyTrend.isValid && (
-            <div className="mt-3 flex items-center justify-between rounded-lg border border-[var(--border)] bg-[var(--card)] px-4 py-2.5 text-xs shadow-sm">
+            <div className="mt-3 flex items-center justify-between gap-2 border-2 border-[var(--border)] bg-[var(--card)] px-4 py-2.5 text-xs">
               <span className="text-[var(--muted-foreground)]">
                 {t("streakTracker.thisMonthActiveDays", {
                   count: new Intl.NumberFormat(locale).format(
@@ -419,7 +422,7 @@ export default function StreakTracker() {
             </div>
           )}
           {badge && (
-            <div className="mt-3 flex items-center justify-center gap-2 rounded-lg border border-accent/30 bg-accent/10 px-3 py-2">
+            <div className="mt-3 flex items-center justify-center gap-2 border-2 border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-2">
               <badge.icon
                 size={18}
                 className="text-[var(--accent)] shrink-0"
@@ -520,7 +523,7 @@ export default function StreakTracker() {
           )}
 
           {freeze && freeze.hasFreeze && (
-            <div className="mt-4 flex items-center justify-between rounded-lg border border-accent/30 bg-[var(--accent-soft)] px-4 py-3">
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-2 border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-3">
               <div className="flex items-center gap-2">
                 <CheckCircle
                   size={18}
@@ -540,7 +543,7 @@ export default function StreakTracker() {
                     type="button"
                     onClick={handleCancelFreeze}
                     disabled={cancelling || freezeLoading}
-                    className="rounded-md bg-destructive/10 px-2.5 py-1 text-xs font-medium text-[var(--destructive)] transition hover:bg-destructive/20 disabled:opacity-60 disabled:cursor-not-allowed"
+                    className="border border-[var(--destructive)] bg-destructive/10 px-2.5 py-1 text-xs font-medium text-[var(--destructive)] transition hover:bg-destructive/20 disabled:opacity-60 disabled:cursor-not-allowed"
                   >
                     {cancelling
                       ? t("streakTracker.removingFreeze")
@@ -550,7 +553,7 @@ export default function StreakTracker() {
                     type="button"
                     onClick={() => setConfirmCancel(false)}
                     disabled={cancelling || freezeLoading}
-                    className="rounded-md border border-[var(--border)] px-2.5 py-1 text-xs font-medium text-[var(--muted-foreground)] transition hover:bg-[var(--control)] disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="border border-[var(--border)] px-2.5 py-1 text-xs font-medium text-[var(--muted-foreground)] transition hover:bg-[var(--control)] disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {t("streakTracker.keepFreeze")}
                   </button>
@@ -560,7 +563,7 @@ export default function StreakTracker() {
                   type="button"
                   onClick={handleCancelFreeze}
                   disabled={cancelling || freezeLoading}
-                  className="rounded-md border border-[var(--border)] px-3 py-1 text-xs font-medium text-[var(--muted-foreground)] transition hover:bg-[var(--control)] disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="border border-[var(--border)] px-3 py-1 text-xs font-medium text-[var(--muted-foreground)] transition hover:bg-[var(--control)] disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {t("streakTracker.cancelFreeze")}
                 </button>
@@ -569,43 +572,63 @@ export default function StreakTracker() {
           )}
 
           {freeze && !freeze.hasFreeze && (
-            <div className="mt-4 flex items-center justify-between rounded-lg border border-[var(--border)] bg-[var(--control)] px-4 py-3">
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-2 border-[var(--border)] bg-[var(--control)] px-4 py-3">
               <div className="flex items-center gap-2">
                 <span className="text-sm font-medium text-[var(--foreground)]">
                   {t("streakTracker.streakFreezeTitle")}
                 </span>
                 <span className="text-xs text-[var(--muted-foreground)]">
-                  {t("streakTracker.freezesAvailable", { count: 1 })}
+                  {t("streakTracker.freezesAvailable", {
+                    count: freezeNextAvailable ? 0 : 1,
+                  })}
                 </span>
                 <div className="group relative cursor-help">
                   <span
-                    className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--card-muted)] text-[10px] font-bold text-[var(--muted-foreground)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)] transition-colors"
+                    className="flex h-5 w-5 items-center justify-center border border-[var(--border)] bg-[var(--card-muted)] text-[10px] font-bold text-[var(--muted-foreground)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)] transition-colors"
                     role="img"
                     aria-label={t("streakTracker.streakFreezeHelpTooltip")}
                   >
                     ?
                   </span>
-                  <div className="absolute bottom-full left-1/2 mb-2 -translate-x-1/2 w-64 rounded-lg bg-[var(--foreground)] px-3 py-2 text-xs font-medium leading-relaxed text-[var(--background)] opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity z-20 shadow-lg text-center">
+                  <div className="absolute bottom-full left-1/2 z-20 mb-2 w-64 -translate-x-1/2 bg-[var(--foreground)] px-3 py-2 text-center text-xs font-medium leading-relaxed text-[var(--background)] opacity-0 transition-opacity pointer-events-none group-hover:opacity-100">
                     {t("streakTracker.streakFreezeHelpTooltip")}
                     <div className="absolute top-full left-1/2 h-1 w-1 -translate-x-1/2 border-4 border-t-[var(--foreground)] border-transparent" />
                   </div>
                 </div>
               </div>
-              <button
-                type="button"
-                data-testid="streak-freeze-button"
-                onClick={() => setShowFreezeConfirm(true)}
-                disabled={freezeLoading || freeze?.hasFreeze}
-                className={`rounded-md px-3 py-1 text-xs font-medium transition ${
-                  freezeLoading || freeze?.hasFreeze
-                    ? "cursor-not-allowed opacity-50 bg-[var(--accent)]"
-                    : "bg-[var(--accent)] hover:opacity-90"
-                } text-[var(--accent-foreground)]`}
-              >
-                {freezeLoading
-                  ? t("streakTracker.freezing")
-                  : t("streakTracker.freezeStreakButton")}
-              </button>
+              <div className="flex flex-col items-end gap-1">
+                <button
+                  type="button"
+                  data-testid="streak-freeze-button"
+                  onClick={() => setShowFreezeConfirm(true)}
+                  disabled={
+                    freezeLoading || freeze?.hasFreeze || !!freezeNextAvailable
+                  }
+                  aria-describedby={
+                    freezeNextAvailable ? "streak-freeze-cooldown" : undefined
+                  }
+                  className={`border border-[var(--accent)] px-3 py-1 text-xs font-medium transition ${
+                    freezeLoading || freeze?.hasFreeze || freezeNextAvailable
+                      ? "cursor-not-allowed opacity-50 bg-[var(--accent)]"
+                      : "bg-[var(--accent)] hover:opacity-90"
+                  } text-[var(--accent-foreground)]`}
+                >
+                  {freezeLoading
+                    ? t("streakTracker.freezing")
+                    : t("streakTracker.freezeStreakButton")}
+                </button>
+                {freezeNextAvailableLabel && (
+                  <span
+                    id="streak-freeze-cooldown"
+                    data-testid="streak-freeze-cooldown"
+                    className="text-[11px] text-[var(--muted-foreground)]"
+                  >
+                    {t("streakTracker.freezeCooldownNote", {
+                      date: freezeNextAvailableLabel,
+                    })}
+                  </span>
+                )}
+              </div>
             </div>
           )}
 

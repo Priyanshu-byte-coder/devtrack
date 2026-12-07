@@ -90,7 +90,8 @@ describe("calculateStreakFromDates", () => {
     );
     expect(result.current).toBe(2);
     expect(result.longest).toBe(2);
-    expect(result.totalActiveDays).toBe(2);
+    expect(result.totalActiveDays).toBe(0);
+    expect(result.lastCommitDate).toBeNull();
   });
 
   it("calculates longest streak from history spanning multiple runs", () => {
@@ -191,9 +192,7 @@ describe("calculateStreakFromDates", () => {
   });
 
   it("treats Feb 28 → Mar 1 as consecutive in a non-leap year (28-day February)", () => {
-    const result = calculateStreakFromDates(
-      days("2025-02-28", "2025-03-01")
-    );
+    const result = calculateStreakFromDates(days("2025-02-28", "2025-03-01"));
     // Gap of 1 day: Feb has 28 days in 2025, so these ARE consecutive
     expect(result.longest).toBe(2);
   });
@@ -208,9 +207,7 @@ describe("calculateStreakFromDates", () => {
   });
 
   it("handles 29-day February to March transition (leap year)", () => {
-    const result = calculateStreakFromDates(
-      days("2024-02-29", "2024-03-01")
-    );
+    const result = calculateStreakFromDates(days("2024-02-29", "2024-03-01"));
     expect(result.longest).toBe(2);
   });
 
@@ -237,22 +234,22 @@ describe("calculateStreakFromDates", () => {
 
   // ── Edge cases: overlap and deduplication ───────────────────────────────────
 
-  it("does not double-count dates that appear in both active and freeze sets", () => {
-    // active: 06-13, 06-14; freeze: 06-14, 06-15 → combined unique: 3 days
+  it("does not count freeze-only dates in totalActiveDays even when active and freeze overlap", () => {
+    // active: 06-13, 06-14; freeze: 06-14, 06-15 → streak = 3, actual active = 2
     const result = calculateStreakFromDates(
       days("2026-06-13", "2026-06-14"),
       days("2026-06-14", "2026-06-15")
     );
-    expect(result.totalActiveDays).toBe(3);
+    expect(result.totalActiveDays).toBe(2);
     expect(result.current).toBe(3);
   });
 
-  it("reports lastCommitDate as the chronologically latest date across active and freeze", () => {
+  it("reports lastCommitDate as the latest actual commit date rather than a later freeze date", () => {
     const result = calculateStreakFromDates(
       days("2026-06-13"),
       days("2026-06-15")
     );
-    expect(result.lastCommitDate).toBe("2026-06-15");
+    expect(result.lastCommitDate).toBe("2026-06-13");
   });
 });
 

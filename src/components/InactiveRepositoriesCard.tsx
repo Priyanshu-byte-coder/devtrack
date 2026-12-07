@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useAccount } from "@/components/AccountContext";
 import type { InactiveRepo } from "@/types/inactive-repos";
@@ -35,6 +35,7 @@ export default function InactiveRepositoriesCard() {
   const [repos, setRepos] = useState<InactiveRepo[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const requestIdRef = useRef(0);
 
   const formatVisibility = useCallback(
     (value: InactiveRepo["visibility"]): string => {
@@ -53,6 +54,7 @@ export default function InactiveRepositoriesCard() {
   );
 
   const fetchInactiveRepos = useCallback(() => {
+    const requestId = ++requestIdRef.current;
     setLoading(true);
     setError(null);
 
@@ -70,16 +72,23 @@ export default function InactiveRepositoriesCard() {
         return response.json();
       })
       .then((payload: { repos?: InactiveRepo[] }) => {
+        if (requestId !== requestIdRef.current) return;
         setRepos(payload.repos ?? []);
       })
       .catch(() => {
+        if (requestId !== requestIdRef.current) return;
         setError(t("inactiveRepos.failedToLoad"));
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (requestId === requestIdRef.current) setLoading(false);
+      });
   }, [selectedAccount, thresholdDays, t]);
 
   useEffect(() => {
     fetchInactiveRepos();
+    return () => {
+      requestIdRef.current += 1;
+    };
   }, [fetchInactiveRepos]);
 
   return (

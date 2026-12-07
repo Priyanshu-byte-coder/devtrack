@@ -3,8 +3,17 @@ const DISCORD_WEBHOOK_REGEX =
   /^https:\/\/discord\.com\/api\/webhooks\/\d+\/[\w-]+$/;
 const MAX_RETRIES = 1;
 
+/** Shared check so routes and the sender accept exactly the same URLs. */
+export function isValidDiscordWebhookUrl(
+  webhookUrl: unknown
+): webhookUrl is string {
+  return (
+    typeof webhookUrl === "string" && DISCORD_WEBHOOK_REGEX.test(webhookUrl)
+  );
+}
+
 function validateWebhookUrl(webhookUrl: string) {
-  if (!DISCORD_WEBHOOK_REGEX.test(webhookUrl)) {
+  if (!isValidDiscordWebhookUrl(webhookUrl)) {
     throw new Error("Invalid Discord webhook URL");
   }
 }
@@ -36,7 +45,10 @@ export async function sendDiscordWebhook(
     if (retryCount >= MAX_RETRIES) {
       throw new Error("Discord webhook rate limit exceeded");
     }
-    const retryAfter = Math.min(10, Math.max(1, Number(res.headers.get("retry-after")) || 1));
+    const retryAfter = Math.min(
+      10,
+      Math.max(1, Number(res.headers.get("retry-after")) || 1)
+    );
     await new Promise((resolve) => setTimeout(resolve, retryAfter * 1000));
     return sendDiscordWebhook(webhookUrl, payload, retryCount + 1);
   }
@@ -143,12 +155,13 @@ export async function sendMilestoneReached(
  * @param webhookUrl - The Discord webhook URL.
  * @param username - The GitHub username.
  * @param stats - An object containing the weekly commit, PR, and active days counts.
+ *   A `prs` of null means the count is unavailable, and its field is left out.
  * @returns A promise resolving to true on success.
  */
 export async function sendWeeklySummary(
   webhookUrl: string,
   username: string,
-  stats: { commits: number; prs: number; activeDays: number }
+  stats: { commits: number; prs: number | null; activeDays: number }
 ) {
   const payload = {
     username: "DevTrack Bot",
@@ -163,11 +176,15 @@ export async function sendWeeklySummary(
             value: `${stats.commits}`,
             inline: true,
           },
-          {
-            name: "Pull Requests",
-            value: `${stats.prs}`,
-            inline: true,
-          },
+          ...(stats.prs === null
+            ? []
+            : [
+                {
+                  name: "Pull Requests",
+                  value: `${stats.prs}`,
+                  inline: true,
+                },
+              ]),
           {
             name: "Active Days",
             value: `${stats.activeDays} / 7`,

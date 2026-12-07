@@ -12,6 +12,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { strFromU8, unzipSync } from "fflate";
 
 // ─── Hoisted mocks ────────────────────────────────────────────────────────────
 
@@ -50,7 +51,7 @@ function buildChain(result: unknown) {
     then: (onfulfilled: any) => Promise.resolve(result).then(onfulfilled),
   };
   const resolve = vi.fn().mockResolvedValue(result);
-  const methods = ["select", "eq", "gte", "order", "limit", "maybeSingle", "single"];
+  const methods = ["select", "eq", "gt", "gte", "order", "limit", "maybeSingle", "single"];
   for (const m of methods) {
     chain[m] = m === "maybeSingle" || m === "single" ? resolve : vi.fn().mockReturnValue(chain);
   }
@@ -104,6 +105,54 @@ function setupSupabase(auditRow: unknown = null) {
   });
 
   return { auditInsert, streakMilestonesSelect };
+}
+
+type HistoryRow = { id: string; user_id: string };
+
+function mockHistoryTables(
+  goals: HistoryRow[],
+  snapshots: HistoryRow[],
+  options: { failSnapshotAfter?: string; responseLimit?: number } = {}
+) {
+  const from = mocks.supabaseFrom.getMockImplementation()!;
+  mocks.supabaseFrom.mockImplementation((table: string) => {
+    if (table !== "metric_snapshots" && table !== "goal_history") return from(table);
+
+    let owner: string | undefined;
+    let after: string | undefined;
+    let requestedLimit = 1000;
+    const rows = table === "goal_history" ? goals : snapshots;
+    const query = {
+      eq(column: string, value: string) {
+        expect(column).toBe("user_id");
+        owner = value;
+        return query;
+      },
+      gt(column: string, value: string) {
+        expect(column).toBe("id");
+        after = value;
+        return query;
+      },
+      order() {
+        return query;
+      },
+      limit(size: number) {
+        requestedLimit = size;
+        return query;
+      },
+      then<T>(resolve: (result: { data: HistoryRow[] | null; error: unknown }) => T) {
+        if (table === "metric_snapshots" && after && after === options.failSnapshotAfter) {
+          return Promise.resolve(resolve({ data: null, error: { message: "read failed" } }));
+        }
+        const limit = Math.min(requestedLimit, options.responseLimit ?? requestedLimit);
+        const data = rows
+          .filter((row) => row.user_id === owner && (!after || row.id > after))
+          .slice(0, limit);
+        return Promise.resolve(resolve({ data, error: null }));
+      },
+    };
+    return { select: () => query };
+  });
 }
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
@@ -205,6 +254,65 @@ describe("GET /api/user/export", () => {
     const { GET } = await import("@/app/api/user/export/route");
     const res = await GET(makeRequest());
     expect(res.headers.get("Cache-Control")).toBe("no-store");
+  });
+
+  it("exports past both old limits and uses the same scoped snapshots for both ZIP entries", async () => {
+    setupSupabase();
+    const rows = (n: number) => Array.from({ length: n }, (_, i) => ({
+      id: String(i).padStart(4, "0"),
+      user_id: "user-1",
+    }));
+    const goals = rows(501).map((row) => ({ ...row, period_end: "2026-12-01T00:00:00Z" }));
+    const snapshots = rows(1001).map((row) => ({
+      ...row,
+      snapshot_at: "2026-12-01T00:00:00Z",
+      commits: Number(row.id),
+      prs_open: 0,
+      prs_merged: 0,
+      issues_closed: 0,
+    }));
+    mockHistoryTables(
+      [{ id: "-unrelated", user_id: "user-2" }, ...goals],
+      [{ id: "-unrelated", user_id: "user-2" }, ...snapshots],
+      { responseLimit: 333 }
+    );
+
+    const { GET } = await import("@/app/api/user/export/route");
+    const res = await GET(makeRequest());
+    expect(res.status).toBe(200);
+    const zip = unzipSync(new Uint8Array(await res.arrayBuffer()));
+    const embeddedGoals = JSON.parse(strFromU8(zip["goals.json"])).goalHistory;
+    const embeddedSnapshots = JSON.parse(strFromU8(zip["streaks.json"])).snapshotHistory;
+    const csv = strFromU8(zip["contributions.csv"]).trimEnd().split("\n");
+    expect(embeddedGoals.map((row: HistoryRow) => row.id)).toEqual(goals.map((row) => row.id));
+    expect(embeddedSnapshots.map((row: { commits: number }) => row.commits))
+      .toEqual(snapshots.map((row) => row.commits));
+    expect(embeddedSnapshots[0]).toEqual({ snapshot_at: snapshots[0].snapshot_at, commits: 0 });
+    expect(csv.slice(1).map((line) => Number(line.split(",")[1])))
+      .toEqual(snapshots.map((row) => row.commits));
+  });
+
+  it("fails without a partial ZIP if reading a later page fails", async () => {
+    setupSupabase();
+    const row = { id: "0000", user_id: "user-1", snapshot_at: null, commits: 1 };
+    mockHistoryTables([], [row], { failSnapshotAfter: row.id });
+    const { GET } = await import("@/app/api/user/export/route");
+    const res = await GET(makeRequest());
+    expect(res.status).toBe(503);
+    expect(res.headers.get("Content-Type")).not.toBe("application/zip");
+  });
+
+  it("does not claim success when history exceeds the in-memory export budget", async () => {
+    setupSupabase();
+    const goals = Array.from({ length: 20_001 }, (_, i) => ({
+      id: String(i).padStart(5, "0"),
+      user_id: "user-1",
+    }));
+    mockHistoryTables(goals, []);
+    const { GET } = await import("@/app/api/user/export/route");
+    const res = await GET(makeRequest());
+    expect(res.status).toBe(503);
+    expect(res.headers.get("Content-Type")).not.toBe("application/zip");
   });
 
   // ── Audit logging ───────────────────────────────────────────────────────
@@ -315,11 +423,22 @@ describe("csvCell", () => {
   });
 });
 
-it('fails explicitly when an export dataset cannot be read', async () => {
- mocks.getServerSession.mockResolvedValue({githubId:'101',githubLogin:'alice'});mocks.resolveAppUser.mockResolvedValue({id:'user-1'});setupSupabase();
- const original=mocks.supabaseFrom.getMockImplementation()!;
- mocks.supabaseFrom.mockImplementation((table:string)=>table==='goals'?buildChain({data:null,error:{message:'column mismatch'}}).chain:original(table));
- const {GET}=await import('@/app/api/user/export/route');
- const response=await GET(new NextRequest('http://localhost/api/user/export'));
- expect(response.status).toBe(503);expect(await response.json()).toEqual({error:'Export data is unavailable'});
+it("fails explicitly when an export dataset cannot be read", async () => {
+  mocks.getServerSession.mockResolvedValue({
+    githubId: "101",
+    githubLogin: "alice",
+  });
+  mocks.resolveAppUser.mockResolvedValue({ id: "user-1" });
+  const { auditInsert } = setupSupabase();
+  const original = mocks.supabaseFrom.getMockImplementation()!;
+  mocks.supabaseFrom.mockImplementation((table: string) =>
+    table === "goals"
+      ? buildChain({ data: null, error: { message: "column mismatch" } }).chain
+      : original(table)
+  );
+  const { GET } = await import("@/app/api/user/export/route");
+  const response = await GET(new NextRequest("http://localhost/api/user/export"));
+  expect(response.status).toBe(503);
+  expect(await response.json()).toEqual({ error: "Export data is unavailable" });
+  expect(auditInsert).not.toHaveBeenCalled();
 });

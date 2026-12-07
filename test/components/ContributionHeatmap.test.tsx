@@ -10,11 +10,18 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../../messages/en.json";
+import es from "../../messages/es.json";
+import hi from "../../messages/hi.json";
+import ptBR from "../../messages/pt-BR.json";
 import ContributionHeatmap from "@/components/ContributionHeatmap";
 
-function renderWithIntl(ui: React.ReactElement) {
+function renderWithIntl(
+  ui: React.ReactElement,
+  locale = "en",
+  messages: typeof en = en
+) {
   return render(
-    <NextIntlClientProvider locale="en" messages={en}>
+    <NextIntlClientProvider locale={locale} messages={messages}>
       {ui}
     </NextIntlClientProvider>
   );
@@ -270,6 +277,95 @@ describe("ContributionHeatmap", { timeout: 15000 }, () => {
     ).toBeInTheDocument();
   });
 
+  it("uses singular units for a one-day range with one commit", async () => {
+    const todayKey = formatDate(new Date());
+
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input.toString();
+
+      if (url.includes(`from=${todayKey}&to=${todayKey}`)) {
+        return reply(200, {
+          days: 1,
+          total: 1,
+          data: { [todayKey]: 1 },
+          commits: [],
+        });
+      }
+      if (url.includes("/api/metrics/contributions")) {
+        return reply(200, mockContributions);
+      }
+      if (url.includes("/api/metrics/repos")) {
+        return reply(200, mockReposData);
+      }
+      return reply(404, {});
+    });
+
+    renderWithIntl(<ContributionHeatmap />);
+    await screen.findByRole("img");
+
+    fireEvent.click(screen.getByRole("button", { name: "Custom…" }));
+    fireEvent.change(screen.getByLabelText("Start date"), {
+      target: { value: todayKey },
+    });
+    fireEvent.change(screen.getByLabelText("End date"), {
+      target: { value: todayKey },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+    expect(
+      await screen.findByText("1 commit shown across 1 day.")
+    ).toBeInTheDocument();
+    expect(screen.getByRole("img")).toHaveAttribute(
+      "aria-label",
+      "Contribution heatmap showing 1 commit across 1 day."
+    );
+    expect(
+      screen.getByRole("button", { name: `1 commit on ${todayKey}` })
+    ).toBeInTheDocument();
+    expect(screen.getByText("Highest total (1 commit)")).toBeInTheDocument();
+  });
+
+  it.each([
+    {
+      locale: "es",
+      messages: es,
+      summary:
+        "Mapa de calor de contribuciones que muestra 8 commits en 365 días.",
+      shown: "Mostrando 8 commits en 365 días.",
+      cell: `5 commits el ${dateKey1}`,
+      title: /^5 commits el /,
+    },
+    {
+      locale: "hi",
+      messages: hi,
+      summary: "योगदान हीटमैप जो 365 दिनों में 8 कमिट दिखाता है।",
+      shown: "365 दिनों में 8 कमिट दिखाए गए।",
+      cell: `${dateKey1} को 5 कमिट`,
+      title: /को 5 कमिट$/,
+    },
+    {
+      locale: "pt-BR",
+      messages: ptBR,
+      summary:
+        "Mapa de calor de contribuições mostrando 8 commits em 365 dias.",
+      shown: "Mostrando 8 commits em 365 dias.",
+      cell: `5 commits em ${dateKey1}`,
+      title: /^5 commits em /,
+    },
+  ])(
+    "localizes commit counts, summaries and cell labels in $locale",
+    async ({ locale, messages, summary, shown, cell, title }) => {
+      renderWithIntl(<ContributionHeatmap />, locale, messages);
+
+      const heatmap = await screen.findByRole("img");
+      expect(heatmap).toHaveAttribute("aria-label", summary);
+      expect(screen.getByText(shown)).toBeInTheDocument();
+
+      const cellButton = screen.getByRole("button", { name: cell });
+      expect(cellButton.getAttribute("title")).toMatch(title);
+    }
+  );
+
   it("updates range when preset buttons are clicked and persists to localStorage", async () => {
     renderWithIntl(<ContributionHeatmap />);
 
@@ -392,6 +488,100 @@ describe("ContributionHeatmap", { timeout: 15000 }, () => {
         url.includes("to=2026-01-31")
     );
     expect(calls.length).toBeGreaterThan(0);
+  });
+
+  it("draws the picked custom range in time zones west of UTC", async () => {
+    // new Date("2026-01-31") is still Jan 30 in Los Angeles, which used to
+    // shift the whole grid back a day there.
+    process.env.TZ = "America/Los_Angeles";
+    try {
+      fetchMock.mockImplementation((input: RequestInfo | URL) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url.includes("from=2026-01-01")) {
+          return reply(200, {
+            days: 31,
+            total: 6,
+            data: { "2025-12-31": 2, "2026-01-31": 4 },
+            commits: [],
+          });
+        }
+        if (url.includes("/api/metrics/contributions")) {
+          return reply(200, mockContributions);
+        }
+        if (url.includes("/api/metrics/repos")) {
+          return reply(200, mockReposData);
+        }
+        return reply(404, {});
+      });
+
+      renderWithIntl(<ContributionHeatmap />);
+      await screen.findByRole("img");
+
+      fireEvent.click(screen.getByRole("button", { name: "Custom…" }));
+      fireEvent.change(screen.getByLabelText("Start date"), {
+        target: { value: "2026-01-01" },
+      });
+      fireEvent.change(screen.getByLabelText("End date"), {
+        target: { value: "2026-01-31" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+      // Jan 31 is in range and counted; Dec 31 is outside it.
+      expect(
+        await screen.findByText("4 commits shown across 31 days.")
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "4 commits on 2026-01-31" })
+      ).toHaveClass("opacity-100");
+      expect(
+        screen.getByRole("button", { name: "2 commits on 2025-12-31" })
+      ).toHaveClass("opacity-40");
+    } finally {
+      process.env.TZ = "UTC";
+    }
+  });
+
+  it("lets the custom range end on the local today when UTC is still on yesterday", async () => {
+    // 01:30 on May 31 in India is still May 30 in UTC.
+    process.env.TZ = "Asia/Kolkata";
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-05-30T20:00:00Z"));
+
+    try {
+      renderWithIntl(<ContributionHeatmap />);
+
+      await screen.findByRole("img");
+
+      fireEvent.click(screen.getByRole("button", { name: "Custom…" }));
+
+      const startInput = screen.getByLabelText("Start date");
+      const endInput = screen.getByLabelText("End date");
+      expect(startInput).toHaveAttribute("max", "2026-05-31");
+      expect(endInput).toHaveAttribute("max", "2026-05-31");
+
+      // Picking a start date fills the end date with today.
+      fireEvent.change(startInput, { target: { value: "2026-05-31" } });
+      expect(endInput).toHaveValue("2026-05-31");
+
+      fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+      expect(
+        screen.queryByText("End date can't be in the future.")
+      ).not.toBeInTheDocument();
+      await waitFor(() => {
+        expect(screen.queryByText("Custom range")).not.toBeInTheDocument();
+      });
+      const calls = fetchMock.mock.calls.filter(
+        ([url]) =>
+          typeof url === "string" &&
+          url.includes("from=2026-05-31") &&
+          url.includes("to=2026-05-31")
+      );
+      expect(calls.length).toBeGreaterThan(0);
+    } finally {
+      vi.useRealTimers();
+      process.env.TZ = "UTC";
+    }
   });
 
   it("allows switching heatmap theme without errors", async () => {

@@ -4,9 +4,11 @@ import { useTranslations } from "next-intl";
 import RepoCarousel from "./RepoCarousel";
 import { ExplorerRepoCardData } from "@/lib/repo-analytics-types";
 import { SkeletonBlock } from "@/components/WidgetSkeleton";
+import { useAccount } from "@/components/AccountContext";
 
 export default function RepoAnalyticsExplorer() {
   const t = useTranslations("repositories");
+  const { selectedAccount } = useAccount();
   const [repos, setRepos] = useState<ExplorerRepoCardData[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -14,7 +16,12 @@ export default function RepoAnalyticsExplorer() {
   const fetchRepos = useCallback(() => {
     setLoading(true);
     setError(null);
-    fetch("/api/metrics/repo-explorer")
+    const params = new URLSearchParams();
+    if (selectedAccount !== null) {
+      params.set("accountId", selectedAccount);
+    }
+    const query = params.toString();
+    fetch(`/api/metrics/repo-explorer${query ? `?${query}` : ""}`)
       .then((res) => {
         if (res.status === 429)
           throw new Error(
@@ -29,7 +36,7 @@ export default function RepoAnalyticsExplorer() {
       )
       .catch((err: Error) => setError(err.message))
       .finally(() => setLoading(false));
-  }, []);
+  }, [selectedAccount]);
 
   useEffect(() => {
     fetchRepos();

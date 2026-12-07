@@ -78,9 +78,6 @@ const PRESET_RANGES = [
   { label: "1yr", days: 365 },
 ] as const;
 
-// Memoized formatting engine to avoid recreation garbage collection cycles inside render loops
-const monthFormatter = new Intl.DateTimeFormat("en-US", { month: "short" });
-
 function formatDateKey(date: Date) {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -88,8 +85,13 @@ function formatDateKey(date: Date) {
   return `${year}-${month}-${day}`;
 }
 
-function formatCommitCount(count: number) {
-  return `${count} commit${count === 1 ? "" : "s"}`;
+/**
+ * Local midnight of a "YYYY-MM-DD" key. `new Date("YYYY-MM-DD")` is UTC
+ * midnight, which is still the previous day anywhere west of UTC.
+ */
+function parseDateKey(dateKey: string) {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  return new Date(year, month - 1, day);
 }
 
 function buildHeatmap(
@@ -103,10 +105,9 @@ function buildHeatmap(
 
   if (fromDate && toDate) {
     // Use provided custom date range
-    endDate = new Date(toDate);
+    endDate = parseDateKey(toDate);
     endDate.setHours(23, 59, 59, 999);
-    startDate = new Date(fromDate);
-    startDate.setHours(0, 0, 0, 0);
+    startDate = parseDateKey(fromDate);
   } else {
     // Calculate from N days ago until today
     endDate = new Date();
@@ -247,7 +248,7 @@ export default function ContributionHeatmap({
 
   const handleCustomApply = () => {
     setCustomError(null);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = formatDateKey(new Date());
 
     if (!customFrom || !customTo) {
       setCustomError(t("errors.selectBoth"));
@@ -270,13 +271,11 @@ export default function ContributionHeatmap({
       return;
     }
 
-    const fmt = (d: string) => {
-      const [year, month, day] = d.split("-").map(Number);
-      return new Date(year, month - 1, day).toLocaleDateString(locale, {
+    const fmt = (d: string) =>
+      parseDateKey(d).toLocaleDateString(locale, {
         month: "short",
         day: "numeric",
       });
-    };
     setCustomLabel(`${fmt(customFrom)} - ${fmt(customTo)}`);
     setShowPopover(false);
   };
@@ -291,6 +290,7 @@ export default function ContributionHeatmap({
       })();
 
   const currentTo = customLabel ? customTo : formatDateKey(new Date());
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
   useEffect(() => {
     let active = true;
@@ -300,7 +300,7 @@ export default function ContributionHeatmap({
     const params = new URLSearchParams();
     params.set("from", currentFrom);
     params.set("to", currentTo);
-    params.set("timezone", Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
+    params.set("timezone", timezone);
     if (selectedAccount) {
       params.set("accountId", selectedAccount);
     }
@@ -343,7 +343,7 @@ export default function ContributionHeatmap({
     return () => {
       active = false;
     };
-  }, [currentFrom, currentTo, selectedDays, selectedAccount, t]);
+  }, [currentFrom, currentTo, selectedDays, selectedAccount, t, timezone]);
 
   const { themeConfig, theme, setTheme } = useHeatmapTheme();
 
@@ -512,7 +512,7 @@ export default function ContributionHeatmap({
   }, [cells]);
 
   const heatmapSummary = t("commitsSummary", {
-    commits: formatCommitCount(totalCommits),
+    commits: totalCommits,
     days: displayDays,
   });
 
@@ -571,7 +571,7 @@ export default function ContributionHeatmap({
           <h2 className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
             {t("title")}
           </h2>
-          <p className="text-xs text-[var(--muted-foreground)] dark:text-gray-300">
+          <p className="text-xs text-[var(--muted-foreground)]">
             {customLabel
               ? `${customLabel}`
               : t("subtitle", { days: selectedDays })}
@@ -626,11 +626,11 @@ export default function ContributionHeatmap({
                     <input
                       type="date"
                       value={customFrom}
-                      max={new Date().toISOString().slice(0, 10)}
+                      max={formatDateKey(new Date())}
                       onChange={(e) => {
                         setCustomFrom(e.target.value);
                         if (!customTo) {
-                          setCustomTo(new Date().toISOString().slice(0, 10));
+                          setCustomTo(formatDateKey(new Date()));
                         }
                       }}
                       className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-xs text-[var(--foreground)]"
@@ -641,7 +641,7 @@ export default function ContributionHeatmap({
                     <input
                       type="date"
                       value={customTo}
-                      max={new Date().toISOString().slice(0, 10)}
+                      max={formatDateKey(new Date())}
                       onChange={(e) => setCustomTo(e.target.value)}
                       className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-xs text-[var(--foreground)]"
                     />
@@ -701,7 +701,7 @@ export default function ContributionHeatmap({
 
           {/* Repository and Language Filters */}
           <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border)] pt-2 mt-1 w-full sm:border-t-0 sm:border-l sm:pt-0 sm:mt-0 sm:pl-2 sm:w-auto">
-            <div className="flex items-center gap-1 text-[11px] text-[var(--muted-foreground)] dark:text-gray-300">
+            <div className="flex items-center gap-1 text-[11px] text-[var(--muted-foreground)]">
               <Filter className="h-3 w-3" />
               <span>{t("filterLabel")}</span>
             </div>
@@ -709,7 +709,7 @@ export default function ContributionHeatmap({
             <select
               value={selectedRepo}
               onChange={(e) => setSelectedRepo(e.target.value)}
-              className="rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-0.5 text-xs text-[var(--foreground)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] hover:border-gray-400 dark:hover:border-gray-600 transition-colors max-w-[150px] truncate"
+              className="rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-0.5 text-xs text-[var(--foreground)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] hover:border-muted-foreground transition-colors max-w-[150px] truncate"
               aria-label={t("filterRepoAria")}
             >
               <option value="all">{t("allRepos")}</option>
@@ -723,7 +723,7 @@ export default function ContributionHeatmap({
             <select
               value={selectedLanguage}
               onChange={(e) => setSelectedLanguage(e.target.value)}
-              className="rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-0.5 text-xs text-[var(--foreground)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] hover:border-gray-400 dark:hover:border-gray-600 transition-colors"
+              className="rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-0.5 text-xs text-[var(--foreground)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] hover:border-muted-foreground transition-colors"
               aria-label={t("filterLangAria")}
             >
               <option value="all">{t("allLangs")}</option>
@@ -738,7 +738,7 @@ export default function ContributionHeatmap({
 
         {/* Legend - Less / More */}
         <div className="flex items-center gap-2 text-xs text-[var(--muted-foreground)]">
-          <span className="dark:text-gray-300">{t("legendLess")}</span>
+          <span>{t("legendLess")}</span>
           <div className="flex items-center gap-1">
             {[
               0,
@@ -760,7 +760,7 @@ export default function ContributionHeatmap({
               );
             })}
           </div>
-          <span className="dark:text-gray-300">{t("legendMore")}</span>
+          <span>{t("legendMore")}</span>
         </div>
       </div>
 
@@ -786,7 +786,7 @@ export default function ContributionHeatmap({
             >
               {/* MATHEMATICAL COORDINATE TIMELINE HEADER BANNER CONTAINER */}
               <div
-                className="relative w-full text-[11px] font-semibold text-[var(--foreground)] dark:text-gray-200"
+                className="relative w-full text-[11px] font-semibold text-[var(--foreground)]"
                 style={{ height: `${HEADER_HEIGHT}px` }}
               >
                 {monthMarkers.map((marker, idx) => {
@@ -821,7 +821,7 @@ export default function ContributionHeatmap({
                 {dayLabels.map((label, rowIndex) => (
                   <div
                     key={label}
-                    className="flex items-center justify-end pr-2 text-[10px] text-[var(--muted-foreground)] dark:text-gray-500"
+                    className="flex items-center justify-end pr-2 text-[10px] text-[var(--muted-foreground)]"
                     style={{
                       gridRow: rowIndex + 1,
                       gridColumn: 1,
@@ -844,10 +844,13 @@ export default function ContributionHeatmap({
                     day: "numeric",
                   });
                   const accessibleLabel = t("cellAria", {
-                    commits: formatCommitCount(cell.count),
+                    commits: cell.count,
                     date: cell.dateKey,
                   });
-                  const tooltip = `${formatCommitCount(cell.count)} on ${formattedDate}`;
+                  const tooltip = t("cellAria", {
+                    commits: cell.count,
+                    date: formattedDate,
+                  });
 
                   return (
                     <button
@@ -897,7 +900,7 @@ export default function ContributionHeatmap({
           </div>
 
           {/* Commits shown + Updated timestamp */}
-          <div className="mt-4 flex items-center justify-between gap-4 text-xs text-[var(--muted-foreground)] dark:text-gray-400">
+          <div className="mt-4 flex items-center justify-between gap-4 text-xs text-[var(--muted-foreground)]">
             <p>
               {t("commitsShown", {
                 commits: totalCommits,
@@ -924,10 +927,10 @@ export default function ContributionHeatmap({
                 aria-label={t("insights.panelAria")}
               >
                 {/* Most Productive Weekday */}
-                <div className="stat-cell flex flex-col justify-between p-4 [--stat-c:#6ba8ff]">
+                <div className="stat-cell flex flex-col justify-between p-4 [--stat-c:var(--accent)]">
                   <div className="flex items-center gap-2 mb-2">
                     <Calendar
-                      className="h-4 w-4 text-blue-500"
+                      className="h-4 w-4 text-accent"
                       aria-hidden="true"
                     />
                     <span className="text-xs font-medium text-[var(--muted-foreground)] uppercase tracking-wide">
@@ -935,7 +938,7 @@ export default function ContributionHeatmap({
                     </span>
                   </div>
                   <div>
-                    <span className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)] dark:text-white">
+                    <span className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
                       {localizedWeekday}
                     </span>
                     <p className="text-[11px] text-[var(--muted-foreground)] mt-1">
@@ -945,10 +948,10 @@ export default function ContributionHeatmap({
                 </div>
 
                 {/* Average Weekly Contributions */}
-                <div className="stat-cell flex flex-col justify-between p-4 [--stat-c:#34d399]">
+                <div className="stat-cell flex flex-col justify-between p-4 [--stat-c:var(--success)]">
                   <div className="flex items-center gap-2 mb-2">
                     <BarChart2
-                      className="h-4 w-4 text-green-500"
+                      className="h-4 w-4 text-success"
                       aria-hidden="true"
                     />
                     <span className="text-xs font-medium text-[var(--muted-foreground)] uppercase tracking-wide">
@@ -956,7 +959,7 @@ export default function ContributionHeatmap({
                     </span>
                   </div>
                   <div>
-                    <span className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)] dark:text-white">
+                    <span className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
                       {insights.averageWeeklyContributions.toLocaleString(
                         locale,
                         { minimumFractionDigits: 1, maximumFractionDigits: 1 }
@@ -969,18 +972,15 @@ export default function ContributionHeatmap({
                 </div>
 
                 {/* Longest Contribution Streak */}
-                <div className="stat-cell flex flex-col justify-between p-4 [--stat-c:#fb923c]">
+                <div className="stat-cell flex flex-col justify-between p-4 [--stat-c:var(--warning)]">
                   <div className="flex items-center gap-2 mb-2">
-                    <Zap
-                      className="h-4 w-4 text-amber-500"
-                      aria-hidden="true"
-                    />
+                    <Zap className="h-4 w-4 text-warning" aria-hidden="true" />
                     <span className="text-xs font-medium text-[var(--muted-foreground)] uppercase tracking-wide">
                       {t("insights.longestStreak")}
                     </span>
                   </div>
                   <div>
-                    <span className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)] dark:text-white">
+                    <span className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
                       {insights.longestStreak}{" "}
                       {insights.longestStreak === 1
                         ? t("insights.dayUnit")
@@ -993,10 +993,10 @@ export default function ContributionHeatmap({
                 </div>
 
                 {/* Longest Inactive Period */}
-                <div className="stat-cell flex flex-col justify-between p-4 [--stat-c:#f87171]">
+                <div className="stat-cell flex flex-col justify-between p-4 [--stat-c:var(--destructive)]">
                   <div className="flex items-center gap-2 mb-2">
                     <Clock
-                      className="h-4 w-4 text-red-500"
+                      className="h-4 w-4 text-destructive"
                       aria-hidden="true"
                     />
                     <span className="text-xs font-medium text-[var(--muted-foreground)] uppercase tracking-wide">
@@ -1004,7 +1004,7 @@ export default function ContributionHeatmap({
                     </span>
                   </div>
                   <div>
-                    <span className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)] dark:text-white">
+                    <span className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
                       {insights.longestInactivePeriod}{" "}
                       {insights.longestInactivePeriod === 1
                         ? t("insights.dayUnit")
@@ -1017,10 +1017,10 @@ export default function ContributionHeatmap({
                 </div>
 
                 {/* Monthly Contribution Trends */}
-                <div className="stat-cell flex flex-col justify-between p-4 [--stat-c:#c77dff]">
+                <div className="stat-cell flex flex-col justify-between p-4 [--stat-c:var(--chart-7)]">
                   <div className="flex items-center gap-2 mb-2">
                     <TrendingUp
-                      className="h-4 w-4 text-purple-500"
+                      className="h-4 w-4 text-[var(--chart-7)]"
                       aria-hidden="true"
                     />
                     <span className="text-xs font-medium text-[var(--muted-foreground)] uppercase tracking-wide">
@@ -1031,10 +1031,10 @@ export default function ContributionHeatmap({
                     <span
                       className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium border ${
                         insights.monthlyTrend === "Increasing"
-                          ? "bg-green-500/10 text-green-400 border-green-500/20"
+                          ? "bg-success/10 text-success border-success/20"
                           : insights.monthlyTrend === "Decreasing"
-                            ? "bg-red-500/10 text-red-400 border-red-500/20"
-                            : "bg-blue-500/10 text-blue-400 border-blue-500/20"
+                            ? "bg-destructive/10 text-destructive border-destructive/20"
+                            : "bg-accent/10 text-accent border-accent/20"
                       }`}
                     >
                       {insights.monthlyTrend === "Increasing"
@@ -1050,10 +1050,10 @@ export default function ContributionHeatmap({
                 </div>
 
                 {/* Best Contribution Month */}
-                <div className="stat-cell flex flex-col justify-between p-4 [--stat-c:#f2c14e]">
+                <div className="stat-cell flex flex-col justify-between p-4 [--stat-c:var(--chart-6)]">
                   <div className="flex items-center gap-2 mb-2">
                     <Award
-                      className="h-4 w-4 text-indigo-500"
+                      className="h-4 w-4 text-[var(--chart-6)]"
                       aria-hidden="true"
                     />
                     <span className="text-xs font-medium text-[var(--muted-foreground)] uppercase tracking-wide">
@@ -1061,7 +1061,7 @@ export default function ContributionHeatmap({
                     </span>
                   </div>
                   <div>
-                    <span className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)] dark:text-white truncate block">
+                    <span className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)] truncate block">
                       {localizedBestMonth}
                     </span>
                     <p className="text-[11px] text-[var(--muted-foreground)] mt-1">
@@ -1078,6 +1078,8 @@ export default function ContributionHeatmap({
       )}
       <DailyBreakdownSheet
         date={selectedDate}
+        timezone={timezone}
+        accountId={selectedAccount}
         onClose={handleCloseSheet}
         heatmapData={filteredData}
         selectedRepo={selectedRepo}
