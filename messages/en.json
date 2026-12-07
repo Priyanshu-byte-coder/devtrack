@@ -719,7 +719,9 @@
       "pdfSuccess": "PDF exported successfully.",
       "pdfError": "Failed to export PDF. Please try again.",
       "jsonSuccess": "JSON exported successfully.",
-      "jsonError": "Failed to export JSON. Please try again."
+      "jsonError": "Failed to export JSON. Please try again.",
+      "jsonRateLimited": "The full JSON export is rate-limited. Try again later.",
+      "jsonRateLimitedWithRetry": "The full JSON export is rate-limited. Try again in {seconds} seconds."
     },
     "share": {
       "shareYourCard": "Share your card",

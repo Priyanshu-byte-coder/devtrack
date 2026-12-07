@@ -719,7 +719,9 @@
       "pdfSuccess": "PDF exportado com sucesso.",
       "pdfError": "Falha ao exportar PDF. Tente novamente.",
       "jsonSuccess": "JSON exportado com sucesso.",
-      "jsonError": "Falha ao exportar JSON. Tente novamente."
+      "jsonError": "Falha ao exportar JSON. Tente novamente.",
+      "jsonRateLimited": "A exportação JSON completa está temporariamente limitada. Tente novamente mais tarde.",
+      "jsonRateLimitedWithRetry": "A exportação JSON completa está limitada. Tente novamente em {seconds} segundos."
     },
     "share": {
       "shareYourCard": "Compartilhe seu cartão",
