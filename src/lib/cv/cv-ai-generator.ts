@@ -624,13 +624,32 @@ async function generateSkillSummary(
     return { data: fallbackSkillSummary(classification), usedFallback: true };
   }
 
+  // Same quantity check as bullets and the professional summary. A skills
+  // paragraph that invents years, user counts, or repo totals is replaced;
+  // the validated categories stay, because those were checked separately.
   const cleanedSummary = cleanPlainText(parsed.summary);
-  const summary =
-    cleanedSummary.length > 0
-      ? cleanedSummary
-      : fallbackSkillSummary(classification).summary;
+  const summaryIsGrounded =
+    cleanedSummary.length > 0 &&
+    isGrounded(
+      cleanedSummary,
+      buildGroundingFacts(classification),
+      "skill summary"
+    );
 
-  return { data: { summary, skills: validatedSkills }, usedFallback: false };
+  if (summaryIsGrounded) {
+    return {
+      data: { summary: cleanedSummary, skills: validatedSkills },
+      usedFallback: false,
+    };
+  }
+
+  return {
+    data: {
+      summary: fallbackSkillSummary(classification).summary,
+      skills: validatedSkills,
+    },
+    usedFallback: true,
+  };
 }
 
 /* ------------------------------------------------------------------ */
