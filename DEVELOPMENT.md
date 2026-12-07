@@ -102,9 +102,12 @@ NEXTAUTH_SECRET=generate_with_openssl_rand_base64_32
 GITHUB_ID=Ov23...
 GITHUB_SECRET=your_github_client_secret
 
-# Encryption key — required for OAuth token encryption
+# Encryption key — required for OAuth tokens and integration credentials stored
+# in the database (AES-256-GCM; 32 bytes encoded as 64 hex characters).
 # Generate with: openssl rand -hex 32
 ENCRYPTION_KEY=your_64_hex_char_key
+# Optional comma-separated previous keys used to decrypt data during rotation.
+# ENCRYPTION_KEY_PREVIOUS=old_64_hex_char_key
 
 # Cron secret — required for scheduled cron endpoints
 # Generate with: openssl rand -hex 32
@@ -135,6 +138,15 @@ openssl rand -hex 32      # for ENCRYPTION_KEY and CRON_SECRET
 [Convert]::ToBase64String((1..32 | ForEach-Object { Get-Random -Maximum 256 }))
 -join ((1..32) | ForEach-Object { "{0:x2}" -f (Get-Random -Maximum 256) })
 ```
+
+`ENCRYPTION_KEY` protects stored GitHub OAuth access tokens and other integration
+credentials such as Jira tokens and webhook signing secrets. To rotate it, set
+the new key as `ENCRYPTION_KEY` and add the old key to
+`ENCRYPTION_KEY_PREVIOUS` (a comma-separated list when retaining multiple old
+keys). New values are encrypted with the new key; existing values remain
+readable through the previous-key list. Keep old keys configured as long as
+stored values encrypted with them remain, and never discard the only key that
+can decrypt existing data.
 
 ---
 
@@ -315,11 +327,16 @@ Any trailing slash, different port, or HTTPS vs HTTP mismatch will cause `error=
 
 #### 3. `ENCRYPTION_KEY` not set
 
-The `ENCRYPTION_KEY` is required for OAuth token encryption:
+The `ENCRYPTION_KEY` is required for encrypting stored OAuth tokens and
+integration credentials:
 
 ```env
 ENCRYPTION_KEY=<64 hex chars>   # run: openssl rand -hex 32
 ```
+
+During rotation, also set `ENCRYPTION_KEY_PREVIOUS` to the old 64-character hex
+key (or a comma-separated list of old keys) for as long as existing encrypted
+values encrypted with them remain.
 
 On Windows PowerShell:
 

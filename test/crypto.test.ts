@@ -31,6 +31,21 @@ describe("crypto utilities", () => {
       expect(decryptToken(encrypted, iv)).toBe(plaintext);
     });
 
+    it("decrypts tokens with a previous key during rotation", () => {
+      const previousCipher = encryptToken("stored token");
+      process.env.ENCRYPTION_KEY = "1".repeat(64);
+      process.env.ENCRYPTION_KEY_PREVIOUS = TEST_KEY;
+
+      expect(decryptToken(previousCipher.encrypted, previousCipher.iv)).toBe(
+        "stored token"
+      );
+
+      const currentCipher = encryptToken("new token");
+      expect(decryptToken(currentCipher.encrypted, currentCipher.iv)).toBe(
+        "new token"
+      );
+    });
+
     it("returns null for empty string (cipher limitation)", () => {
       // AES-GCM cipherfinal() fails for empty plaintext in some Node.js versions
       const { encrypted, iv } = encryptToken("x"); // use non-empty
@@ -154,7 +169,9 @@ describe("crypto utilities", () => {
     it("handles empty body", () => {
       // This will only pass if we generate the correct signature for empty string
       // Just verify it doesn't throw
-      expect(() => verifyGitHubSignature("", "sha256=abc", "secret")).not.toThrow();
+      expect(() =>
+        verifyGitHubSignature("", "sha256=abc", "secret")
+      ).not.toThrow();
     });
   });
 });

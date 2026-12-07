@@ -9,10 +9,8 @@ import {
 const ALGORITHM = "aes-256-gcm";
 const IV_LENGTH = 12;
 const AUTH_TAG_LENGTH = 16;
-const KEY_ERROR_MESSAGE =
-  "ENCRYPTION_KEY env var must be a 32-byte hex string";
-const IV_ERROR_MESSAGE =
-  "Encrypted token IV must be a 12-byte hex string";
+const KEY_ERROR_MESSAGE = "ENCRYPTION_KEY env var must be a 32-byte hex string";
+const IV_ERROR_MESSAGE = "Encrypted token IV must be a 12-byte hex string";
 const PAYLOAD_ERROR_MESSAGE =
   "Encrypted token payload must include at least a 16-byte auth tag";
 
@@ -30,6 +28,30 @@ function getEncryptionKey(): Buffer {
   }
 
   return keyBuffer;
+}
+
+function getDecryptionKeys(): Buffer[] {
+  const keys = [getEncryptionKey()];
+  const previousKeys = process.env.ENCRYPTION_KEY_PREVIOUS?.split(",")
+    .map((key) => key.trim())
+    .filter(Boolean);
+
+  for (const key of previousKeys ?? []) {
+    if (!/^[0-9a-fA-F]{64}$/.test(key)) {
+      throw new Error(KEY_ERROR_MESSAGE);
+    }
+
+    const keyBuffer = Buffer.from(key, "hex");
+    if (keyBuffer.length !== 32) {
+      throw new Error(KEY_ERROR_MESSAGE);
+    }
+
+    if (!keys.some((existing) => existing.equals(keyBuffer))) {
+      keys.push(keyBuffer);
+    }
+  }
+
+  return keys;
 }
 
 function assertFixedHex(value: string, expectedChars: number, message: string) {
@@ -81,12 +103,8 @@ export function encryptToken(plaintext: string): {
  * @param iv - The initialization vector used during encryption.
  * @returns The decrypted plaintext string, or null if decryption fails.
  */
-export function decryptToken(
-  encrypted: string,
-  iv: string
-): string | null {
+export function decryptToken(encrypted: string, iv: string): string | null {
   try {
-    const key = getEncryptionKey();
     validateEncryptedTokenPayload(encrypted, iv);
     const encryptedBuffer = Buffer.from(encrypted, "hex");
     const ivBuffer = Buffer.from(iv, "hex");
@@ -108,14 +126,22 @@ export function decryptToken(
       encryptedBuffer.length - AUTH_TAG_LENGTH
     );
 
-    const decipher = createDecipheriv(ALGORITHM, key, ivBuffer);
+    for (const key of getDecryptionKeys()) {
+      try {
+        const decipher = createDecipheriv(ALGORITHM, key, ivBuffer);
+        decipher.setAuthTag(authTag);
+        return Buffer.concat([
+          decipher.update(ciphertext),
+          decipher.final(),
+        ]).toString("utf8");
+      } catch {
+        // A previous key may be needed for data encrypted before rotation.
+      }
+    }
 
-    decipher.setAuthTag(authTag);
-
-    return Buffer.concat([
-      decipher.update(ciphertext),
-      decipher.final(),
-    ]).toString("utf8");
+    throw new Error(
+      "Encrypted token could not be decrypted with configured keys"
+    );
   } catch (error) {
     console.error("Token decryption failed:", error);
     return null;
@@ -167,6 +193,3 @@ export function verifyGitHubSignature(
 
   return safeCompare(signature, getExpectedSignature(secret, body));
 }
-
-
-

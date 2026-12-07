@@ -60,6 +60,7 @@ describe("decryptTokenEdge", () => {
   beforeEach(() => {
     vi.resetModules();
     process.env.ENCRYPTION_KEY = VALID_KEY;
+    delete process.env.ENCRYPTION_KEY_PREVIOUS;
   });
 
   afterEach(() => {
@@ -145,6 +146,18 @@ describe("decryptTokenEdge", () => {
       validCipher.encrypted,
       validCipher.iv
     );
+    expect(result).toBe("my-secret-token");
+  });
+
+  it("decrypts tokens with a previous key during rotation", async () => {
+    process.env.ENCRYPTION_KEY = "b".repeat(64);
+    process.env.ENCRYPTION_KEY_PREVIOUS = VALID_KEY;
+
+    const result = await decryptTokenEdge(
+      validCipher.encrypted,
+      validCipher.iv
+    );
+
     expect(result).toBe("my-secret-token");
   });
 

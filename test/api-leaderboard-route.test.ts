@@ -125,4 +125,38 @@ describe("GET /api/leaderboard distributed build lock", () => {
     expect(mocks.getLeaderboardData).not.toHaveBeenCalled();
     expect(mocks.upstashReleaseLock).not.toHaveBeenCalled();
   });
+
+  it("uses the memory fallback and ignores spoofed forwarding IPs without a trusted proxy", async () => {
+    const originalTrustedProxy = process.env.TRUSTED_PROXY;
+    process.env.TRUSTED_PROXY = "none";
+    mocks.getUpstashConfig.mockReturnValue(null);
+    mocks.getLeaderboardData.mockResolvedValue(boardPayload);
+
+    try {
+      for (let requestNumber = 0; requestNumber < 20; requestNumber += 1) {
+        const res = await GET(
+          new NextRequest("http://localhost/api/leaderboard", {
+            headers: { "x-forwarded-for": `198.51.100.${requestNumber + 1}` },
+          })
+        );
+        expect(res.status).toBe(200);
+      }
+
+      const limited = await GET(
+        new NextRequest("http://localhost/api/leaderboard", {
+          headers: { "x-forwarded-for": "203.0.113.99" },
+        })
+      );
+
+      expect(limited.status).toBe(429);
+      expect(limited.headers.get("retry-after")).toBeTruthy();
+      expect(mocks.upstashRateLimitFixedWindow).not.toHaveBeenCalled();
+    } finally {
+      if (originalTrustedProxy === undefined) {
+        delete process.env.TRUSTED_PROXY;
+      } else {
+        process.env.TRUSTED_PROXY = originalTrustedProxy;
+      }
+    }
+  });
 });

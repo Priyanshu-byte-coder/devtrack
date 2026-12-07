@@ -122,4 +122,15 @@ describe("webhook response shape — no internal data leakage", () => {
     expect(json).not.toHaveProperty("reason");
     expect(json).not.toHaveProperty("userMatched");
   });
+
+  it("rejects webhook requests when no secret is configured", async () => {
+    delete process.env.GITHUB_WEBHOOK_SECRET;
+
+    const res = await POST(createRequest("{}") as any);
+
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({
+      error: "GitHub webhook secret is not configured",
+    });
+  });
 });

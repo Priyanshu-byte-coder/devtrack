@@ -181,7 +181,7 @@ Then pick something small. These are great first changes:
 | Countries and languages | `src/lib/top-developers.ts`         | Add a country or language board                         |
 | Tests                   | `test/`, `e2e/`                     | Cover an untested helper or page                        |
 
-Ready to work on the signed-in dashboard? The full setup (Supabase, GitHub OAuth, every environment variable) is in **[DEVELOPMENT.md](./DEVELOPMENT.md)**.
+Ready to work on the signed-in dashboard? The full setup (Supabase, GitHub OAuth, every environment variable) is in **[DEVELOPMENT.md](./DEVELOPMENT.md)**. The required `ENCRYPTION_KEY` protects stored GitHub OAuth tokens and integration credentials at rest; the guide also covers rotating it without losing access to existing data.
 
 ### How to contribute
 

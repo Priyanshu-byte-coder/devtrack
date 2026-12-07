@@ -8,6 +8,20 @@ export async function decryptTokenEdge(
       throw new Error("ENCRYPTION_KEY env var must be a 32-byte hex string");
     }
 
+    const keyHexes = [
+      keyHex,
+      ...(process.env.ENCRYPTION_KEY_PREVIOUS ?? "")
+        .split(",")
+        .map((key) => key.trim())
+        .filter(Boolean),
+    ];
+    const uniqueKeyHexes = [
+      ...new Set(keyHexes.map((key) => key.toLowerCase())),
+    ];
+    if (uniqueKeyHexes.some((key) => !/^[0-9a-f]{64}$/.test(key))) {
+      throw new Error("ENCRYPTION_KEY_PREVIOUS must contain 32-byte hex keys");
+    }
+
     const hexRegex = /^[0-9a-fA-F]+$/;
     if (!hexRegex.test(encrypted) || encrypted.length % 2 !== 0) {
       throw new Error("Invalid encrypted token hex string");
@@ -28,29 +42,37 @@ export async function decryptTokenEdge(
       return bytes;
     };
 
-    const keyBytes = hexToBytes(keyHex);
     const ivBytes = hexToBytes(iv);
     const encryptedBytes = hexToBytes(encrypted);
 
-    const cryptoKey = await globalThis.crypto.subtle.importKey(
-      "raw",
-      keyBytes,
-      { name: "AES-GCM" },
-      false,
-      ["decrypt"]
-    );
+    for (const candidateKey of uniqueKeyHexes) {
+      try {
+        const cryptoKey = await globalThis.crypto.subtle.importKey(
+          "raw",
+          hexToBytes(candidateKey),
+          { name: "AES-GCM" },
+          false,
+          ["decrypt"]
+        );
+        const decryptedBuffer = await globalThis.crypto.subtle.decrypt(
+          {
+            name: "AES-GCM",
+            iv: ivBytes,
+            tagLength: 128,
+          },
+          cryptoKey,
+          encryptedBytes
+        );
 
-    const decryptedBuffer = await globalThis.crypto.subtle.decrypt(
-      {
-        name: "AES-GCM",
-        iv: ivBytes,
-        tagLength: 128
-      },
-      cryptoKey,
-      encryptedBytes
-    );
+        return new TextDecoder().decode(decryptedBuffer);
+      } catch {
+        // Continue with the remaining keys retained during rotation.
+      }
+    }
 
-    return new TextDecoder().decode(decryptedBuffer);
+    throw new Error(
+      "Encrypted token could not be decrypted with configured keys"
+    );
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";
     console.error("Token decryption on Edge failed:", message);

@@ -15,9 +15,9 @@ import {
   filterLeaderboardByLanguage,
 } from "@/lib/leaderboard";
 import {
-  pruneExpiredRateLimits,
-  type RateLimitEntry,
-} from "@/lib/leaderboard-cache";
+  createMemoryFixedWindowRateLimiter,
+  getClientIp,
+} from "@/lib/rate-limit";
 import {
   getUpstashConfig,
   upstashRateLimitFixedWindow,
@@ -30,37 +30,25 @@ export const dynamic = "force-dynamic";
 const RATE_LIMIT_REQUESTS = 20;
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
 
-const memoryRateLimits = new Map<string, RateLimitEntry>();
+const memoryRateLimiter = createMemoryFixedWindowRateLimiter({
+  windowMs: RATE_LIMIT_WINDOW_MS,
+});
 
 type RateLimitResult = { allowed: boolean; retryAfter?: number };
 
 function getRateLimitKey(req: NextRequest): string {
-  return (
-    req.headers.get("cf-connecting-ip") ??
-    req.headers.get("x-real-ip") ??
-    req.headers.get("x-forwarded-for")?.split(",")[0] ??
-    "unknown"
-  );
+  return getClientIp(req);
 }
 
 function checkMemoryRateLimit(ip: string): RateLimitResult {
-  const now = Date.now();
-  pruneExpiredRateLimits(memoryRateLimits, now);
-  const record = memoryRateLimits.get(ip);
-
-  if (!record || now > record.resetAt) {
-    memoryRateLimits.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
-    return { allowed: true };
-  }
-
-  if (record.count < RATE_LIMIT_REQUESTS) {
-    record.count += 1;
-    return { allowed: true };
-  }
-
+  const result = memoryRateLimiter.check(
+    `leaderboard-rate-limit:${ip}`,
+    RATE_LIMIT_REQUESTS
+  );
+  if (result.allowed) return { allowed: true };
   return {
     allowed: false,
-    retryAfter: Math.ceil((record.resetAt - now) / 1000),
+    retryAfter: Math.max(result.reset - Math.floor(Date.now() / 1000), 1),
   };
 }
 

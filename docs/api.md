@@ -293,6 +293,8 @@ If `GROQ_API_KEY` is not configured, a complete fallback report is returned from
 | POST   | `/api/webhooks/github` | Receive GitHub push events; invalidates the affected user's metrics cache and triggers an SSE push |
 
 The endpoint validates the GitHub webhook signature using `GITHUB_WEBHOOK_SECRET`.
+Requests are rejected with a server error when the secret is not configured;
+unsigned webhook requests are never accepted.
 
 #### Custom Webhooks
 

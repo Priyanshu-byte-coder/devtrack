@@ -527,7 +527,7 @@ export async function syncGitHubAchievementsForUser(options: {
     return {
       achievements: cached?.achievements ?? [],
       syncedAt: cached?.syncedAt ?? null,
-      error: cached?.achievements.length ? message : null,
+      error: message,
     };
   }
 }

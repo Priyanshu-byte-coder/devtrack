@@ -41,10 +41,11 @@ DevTrack uses `@supabase/supabase-js` which relies on the Supabase REST API, so 
 | `NEXTAUTH_SECRET`               | Yes                             | Random 32-byte base64 string                                                     | Run `openssl rand -base64 32`    |
 | `GITHUB_ID`                     | Yes                             | GitHub OAuth Client ID                                                           | `Ov23...`                        |
 | `GITHUB_SECRET`                 | Yes                             | GitHub OAuth Client Secret                                                       | `458e...`                        |
-| `ENCRYPTION_KEY`                | Yes                             | 64 hex chars (32 bytes) for AES-256-GCM OAuth token encryption                   | Run `openssl rand -hex 32`       |
+| `ENCRYPTION_KEY`                | Yes                             | AES-256-GCM key for OAuth and integration credentials                            | Run `openssl rand -hex 32`       |
+| `ENCRYPTION_KEY_PREVIOUS`       | Optional                        | Old decrypt-only keys during rotation (comma-separated)                          | Keep the prior 64-hex key        |
 | `CRON_SECRET`                   | Yes                             | Bearer token for `/api/cron/*` endpoints — required in all environments          | Run `openssl rand -hex 32`       |
 | `GITHUB_TOKEN`                  | Optional                        | GitHub Personal Access Token (increases API rate limits)                         | `ghp_...`                        |
-| `GITHUB_WEBHOOK_SECRET`         | Optional                        | HMAC secret for verifying GitHub push webhook payloads                           | Run `openssl rand -hex 32`       |
+| `GITHUB_WEBHOOK_SECRET`         | Optional                        | HMAC secret for GitHub push webhooks; unset rejects requests                     | Run `openssl rand -hex 32`       |
 | `RESEND_API_KEY`                | Optional                        | Resend API key for contact form and weekly digest emails                         | `re_...`                         |
 | `RESEND_FROM_EMAIL`             | Optional                        | From address for outbound emails                                                 | `DevTrack <noreply@example.com>` |
 | `CONTACT_TO_EMAIL`              | Optional                        | Delivery address for contact form submissions                                    | `you@example.com`                |
@@ -56,6 +57,23 @@ DevTrack uses `@supabase/supabase-js` which relies on the Supabase REST API, so 
 | `LEADERBOARD_REBUILD_TOKEN`     | Optional                        | Auth token for the `/api/leaderboard/rebuild` endpoint                           | Run `openssl rand -hex 32`       |
 | `LEADERBOARD_USER_CONCURRENCY`  | Optional                        | Concurrent user fetches during leaderboard builds (default: `5`)                 | `5`                              |
 | `ALLOWED_ORIGINS`               | Optional                        | Comma-separated extra origins allowed for CSRF validation                        | `https://staging.example.com`    |
+
+`ENCRYPTION_KEY` is a 32-byte AES-256-GCM key that encrypts GitHub OAuth access
+tokens and integration credentials such as Jira tokens and webhook secrets at
+rest. New writes use this active key. During rotation, set the new key as
+`ENCRYPTION_KEY` and keep the old 64-hex key in `ENCRYPTION_KEY_PREVIOUS`
+(comma-separated when retaining multiple keys); decryption tries the active
+key and then each previous key. Keep previous keys for as long as any stored
+values encrypted with them remain. Removing a key before those values are
+migrated or recreated makes them unreadable.
+
+GitHub push webhooks are disabled unless `GITHUB_WEBHOOK_SECRET` is configured;
+unsigned requests are rejected.
+
+The public profile and leaderboard endpoints use an in-memory rate-limit
+fallback when Upstash Redis is not configured. This fallback is per process,
+so separate replicas do not share counters and restarting a process resets
+them; use Redis-backed limits where a shared quota is required.
 
 ---
 
