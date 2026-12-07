@@ -891,6 +891,11 @@ export function analyzeRepository(repo: RepositoryData): RepositoryAnalysis {
       (lang) => (repo.languageShares?.[lang] ?? 1) >= MIN_LANGUAGE_SHARE
     ),
     topics: repo.topics,
+    technologies: [
+      ...singleRepoTech.languages,
+      ...singleRepoTech.frameworks,
+      ...singleRepoTech.tools,
+    ].map((item) => item.name),
     complexity,
     prsMerged,
     totalAdditions,
