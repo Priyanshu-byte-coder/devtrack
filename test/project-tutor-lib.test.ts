@@ -281,6 +281,12 @@ describe("parseInterviewQuestionsStrict", () => {
     expect(parseInterviewQuestionsStrict(wrapped)).toEqual(valid);
   });
 
+  it("extracts JSON when surrounding prose contains extra braces", () => {
+    const wrapped = `Questions for {demo}:\n\`\`\`json\n${JSON.stringify(valid)}\n\`\`\`\nNote: {let me know if you want follow-ups}`;
+    expect(parseInterviewQuestionsStrict(wrapped)).toEqual(valid);
+    expect(parseInterviewQuestions(wrapped)).toEqual(valid);
+  });
+
   it("rejects malformed JSON", () => {
     expect(parseInterviewQuestionsStrict("not json at all")).toBeNull();
     expect(parseInterviewQuestionsStrict('{"easy": [')).toBeNull();

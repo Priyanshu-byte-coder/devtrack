@@ -6,6 +6,7 @@ import {
 import { groqChatCompletion } from "@/lib/groq";
 import { readGroqReply } from "@/lib/groq-response";
 import { aiMaxTokensFor, getAiLocaleFromRequest } from "@/lib/ai-language";
+import { checkAiQuota } from "@/lib/ai-quota";
 import { NextResponse } from "next/server";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
@@ -64,6 +65,7 @@ interface PRsApiResponse {
   merged?: number;
   avgReviewHours?: number;
   summary?: {
+    mergedExternal?: number;
     reviews?: { prsReviewed?: number; changesRequested?: number };
   };
 }
@@ -226,9 +228,10 @@ export async function GET(request: Request) {
     prsMerged: prsRaw.merged ?? 0,
     prsOpen: prsRaw.open ?? 0,
     avgMergeTimeDays: (prsRaw.avgReviewHours ?? 0) / 24,
+    externalPrsMerged: prsRaw.summary?.mergedExternal ?? 0,
     prsReviewed: prsRaw.summary?.reviews?.prsReviewed ?? 0,
     changesRequested: prsRaw.summary?.reviews?.changesRequested ?? 0,
-    topRepoName: reposRaw.repos?.[0]?.name ?? "your top repo",
+    topRepoName: reposRaw.repos?.[0]?.name ?? null,
     // `repos` is only the top 6; totalRepos counts every repo committed to.
     repoCount: reposRaw.totalRepos ?? reposRaw.repos?.length ?? 0,
     // Repos the user doesn't own; their own repos say nothing about collaboration.
@@ -249,58 +252,68 @@ export async function GET(request: Request) {
   };
 
   if (process.env.GROQ_API_KEY) {
-    try {
-      const prompt = personalityReportPrompt({
-        workingStyle: dimensions.workingStyle,
-        commitPattern: dimensions.commitPattern,
-        collaborationStyle: dimensions.collaborationStyle,
-        perfectionismScore: dimensions.perfectionismScore,
-        prsReviewed: metrics.prsReviewed ?? 0,
-        changesRequested: metrics.changesRequested ?? 0,
-        nightCommitPct: dimensions.nightCommitPct,
-        morningCommitPct: dimensions.morningCommitPct,
-        totalCommits: metrics.totalCommits,
-        activeDays: metrics.activeDays,
-        longestStreak: metrics.longestStreak,
-        prsMerged: metrics.prsMerged,
-        medianMergeTimeDays:
-          metrics.prsMerged > 0 ? metrics.avgMergeTimeDays : null,
-        topRepoName: metrics.topRepoName,
-        repoCount: metrics.repoCount,
-        locale,
-      });
-
-      const groqRes = await groqChatCompletion(
-        {
-          max_tokens: aiMaxTokensFor(locale, 400),
-          temperature: 0.8,
-          messages: [{ role: "user", content: prompt }],
-        },
-        { signal: AbortSignal.timeout(GROQ_TIMEOUT_MS) }
+    const quota = await checkAiQuota(session.githubId);
+    if (quota) {
+      console.warn(
+        `[personality] AI quota check returned ${quota.status} — falling back to rule-based report`
       );
+    } else {
+      try {
+        const prompt = personalityReportPrompt({
+          workingStyle: dimensions.workingStyle,
+          commitPattern: dimensions.commitPattern,
+          collaborationStyle: dimensions.collaborationStyle,
+          perfectionismScore: dimensions.perfectionismScore,
+          prsReviewed: metrics.prsReviewed ?? 0,
+          changesRequested: metrics.changesRequested ?? 0,
+          nightCommitPct: dimensions.nightCommitPct,
+          morningCommitPct: dimensions.morningCommitPct,
+          totalCommits: metrics.totalCommits,
+          activeDays: metrics.activeDays,
+          longestStreak: metrics.longestStreak,
+          prsMerged: metrics.prsMerged,
+          medianMergeTimeDays:
+            metrics.prsMerged > 0 ? metrics.avgMergeTimeDays : null,
+          topRepoName: metrics.topRepoName,
+          repoCount: metrics.repoCount,
+          locale,
+        });
 
-      if (groqRes.ok) {
-        const { content, truncated } = readGroqReply(
-          await groqRes.json(),
-          "personality"
+        const groqRes = await groqChatCompletion(
+          {
+            max_tokens: aiMaxTokensFor(locale, 400),
+            temperature: 0.8,
+            messages: [{ role: "user", content: prompt }],
+          },
+          { signal: AbortSignal.timeout(GROQ_TIMEOUT_MS) }
         );
-        // Cut-off JSON can't be parsed; keep the rule-based report instead.
-        const parsed =
-          content && !truncated ? parsePersonalityAiReport(content) : null;
 
-        if (parsed) {
-          report = {
-            ...dimensions,
-            ...parsed,
-            source: "ai",
-            locale,
-          } as PersonalityReport;
+        if (groqRes.ok) {
+          const { content, truncated } = readGroqReply(
+            await groqRes.json(),
+            "personality"
+          );
+          // Cut-off JSON can't be parsed; keep the rule-based report instead.
+          const parsed =
+            content && !truncated ? parsePersonalityAiReport(content) : null;
+
+          if (parsed) {
+            report = {
+              ...dimensions,
+              ...parsed,
+              source: "ai",
+              locale,
+            } as PersonalityReport;
+          }
+        } else {
+          console.error("Groq API error", groqRes.status, await groqRes.text());
         }
-      } else {
-        console.error("Groq API error", groqRes.status, await groqRes.text());
+      } catch (err) {
+        console.error(
+          "Groq API error — falling back to rule-based report",
+          err
+        );
       }
-    } catch (err) {
-      console.error("Groq API error — falling back to rule-based report", err);
     }
   }
 
