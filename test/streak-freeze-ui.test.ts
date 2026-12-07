@@ -24,14 +24,14 @@ function stubFetch(postResponse: { status: number; body: unknown }) {
     "fetch",
     vi.fn(async (url: string, init?: { method?: string }) => {
       calls.push(`${init?.method ?? "GET"} ${url}`);
-      if (url === "/api/streak/freeze" && init?.method === "POST") {
+      if (url.startsWith("/api/streak/freeze") && init?.method === "POST") {
         return {
           ok: postResponse.status < 400,
           status: postResponse.status,
           json: async () => postResponse.body,
         };
       }
-      if (url === "/api/streak/freeze") {
+      if (url.startsWith("/api/streak/freeze")) {
         return {
           ok: true,
           status: 200,
