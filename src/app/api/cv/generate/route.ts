@@ -7,6 +7,7 @@ import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { checkCvRateLimit } from "@/lib/cv/cv-rate-limit";
+import { buildResumePrompts, type ResumePrompts } from "@/lib/cv/cv-prompts";
 import type {
   ContributionClassification,
   CVGenerateRequest,
@@ -124,9 +125,10 @@ export async function POST(request: Request) {
 
     // If the analysis could not be cached (the cache write is non-fatal),
     // fall back to the copy the client already holds.
+    const cachedAnalysis = analysisRow?.analysis_data as unknown as
+      ContributionClassification | undefined;
     const analysis =
-      (analysisRow?.analysis_data as unknown as
-        ContributionClassification | undefined) ??
+      cachedAnalysis ??
       (isClassification(body.analysis) ? body.analysis : null);
 
     if (!analysis) {
@@ -183,7 +185,28 @@ export async function POST(request: Request) {
       return NextResponse.json(response);
     }
 
-    /* ── 5. Rate limiting (only real generations count) ─────── */
+    /* ── 5. Build the prompts before anything is charged ────── */
+    // The client copy of the analysis is only shape-checked, so a prompt
+    // builder can throw on it. Building all four prompts here keeps a
+    // malformed payload from costing the user a generation (#4351).
+    let prompts: ResumePrompts;
+    try {
+      prompts = buildResumePrompts(analysis, role);
+    } catch (err) {
+      // A cached analysis is trusted input: failing on it is a server bug,
+      // so let the outer handler report it as a 500.
+      if (cachedAnalysis) throw err;
+      console.warn("CV generate: unusable client analysis:", err);
+      return NextResponse.json(
+        {
+          error:
+            "That analysis is incomplete. Re-analyze your GitHub activity, then generate the resume.",
+        },
+        { status: 400 }
+      );
+    }
+
+    /* ── 6. Rate limiting (only real generations count) ─────── */
     const retryAfter = await checkCvRateLimit(
       `cv-generate:${userId}`,
       MAX_REQUESTS
@@ -201,7 +224,7 @@ export async function POST(request: Request) {
       );
     }
 
-    /* ── 6. Shared AI quota & generate resume content ─────────── */
+    /* ── 7. Shared AI quota & generate resume content ─────────── */
     if (process.env.GROQ_API_KEY) {
       const quota = await checkAiQuota(session.githubId);
       if (quota) return quota;
@@ -210,12 +233,12 @@ export async function POST(request: Request) {
     const { generateResumeContent } = await import("@/lib/cv/cv-ai-generator");
 
     const [generated, profile] = await Promise.all([
-      generateResumeContent(analysis, role),
+      generateResumeContent(analysis, role, prompts),
       fetchResumeProfile(session),
     ]);
     const content: ResumeContent = { ...generated, profile };
 
-    /* ── 7. Cache in Supabase (skip 24h cache on fallback) ──── */
+    /* ── 8. Cache in Supabase (skip 24h cache on fallback) ──── */
     if (generated.source !== "fallback") {
       const now = new Date();
       const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
@@ -243,7 +266,7 @@ export async function POST(request: Request) {
       }
     }
 
-    /* ── 8. Respond ──────────────────────────────────────────── */
+    /* ── 9. Respond ──────────────────────────────────────────── */
     const response: CVGenerateResponse = { content, cached: false };
     return NextResponse.json(response);
   } catch (err) {
