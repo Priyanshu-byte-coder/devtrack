@@ -20,6 +20,8 @@ export const dynamic = "force-dynamic";
 
 /** Fresh generations allowed per user per hour (shared limiter, see checkCvRateLimit). */
 const MAX_REQUESTS = process.env.NODE_ENV === "development" ? 100 : 5;
+/** `generateResumeContent` fires 4 parallel Groq requests (bullets, projects, summary, skills). */
+const CV_AI_CALL_COUNT = 4;
 
 function isClassification(value: unknown): value is ContributionClassification {
   const v = value as ContributionClassification | null | undefined;
@@ -225,15 +227,18 @@ export async function POST(request: Request) {
     }
 
     /* ── 7. Shared AI quota & generate resume content ─────────── */
+    let quotaDenied = false;
     if (process.env.GROQ_API_KEY) {
-      const quota = await checkAiQuota(session.githubId);
-      if (quota) return quota;
+      const quota = await checkAiQuota(session.githubId, CV_AI_CALL_COUNT);
+      if (quota) quotaDenied = true;
     }
 
     const { generateResumeContent } = await import("@/lib/cv/cv-ai-generator");
 
     const [generated, profile] = await Promise.all([
-      generateResumeContent(analysis, role, prompts),
+      quotaDenied
+        ? generateResumeContent(analysis, role, prompts, { useAi: false })
+        : generateResumeContent(analysis, role, prompts),
       fetchResumeProfile(session),
     ]);
     const content: ResumeContent = { ...generated, profile };

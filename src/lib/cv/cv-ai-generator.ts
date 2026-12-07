@@ -655,13 +655,29 @@ async function generateSkillSummary(
  * @param role           - The target job role for the resume.
  * @param prompts        - Prompts already built for this classification and
  *                         role; built here when the caller has none.
+ * @param options        - Set `useAi: false` to skip Groq and return fallback sections.
  * @returns A complete `ResumeContent` ready for rendering or export.
  */
 export async function generateResumeContent(
   classification: ContributionClassification,
   role: TargetRole,
-  prompts: ResumePrompts = buildResumePrompts(classification, role)
+  prompts: ResumePrompts = buildResumePrompts(classification, role),
+  options: { useAi?: boolean } = {}
 ): Promise<ResumeContent> {
+  if (options.useAi === false) {
+    const skillFallback = fallbackSkillSummary(classification);
+    return {
+      role,
+      professionalSummary: fallbackProfessionalSummary(classification, role),
+      bulletPoints: fallbackBulletPoints(classification, role),
+      projectDescriptions: fallbackProjectDescriptions(classification, role),
+      skillSummary: skillFallback.summary,
+      skills: skillFallback.skills,
+      generatedAt: new Date().toISOString(),
+      source: "fallback",
+    };
+  }
+
   // Run all four generators in parallel for speed
   const [bulletResult, projectResult, summaryResult, skillResult] =
     await Promise.all([
