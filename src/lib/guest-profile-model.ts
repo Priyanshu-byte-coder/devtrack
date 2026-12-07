@@ -16,6 +16,7 @@ import {
 import {
   compareScoreV2Rank,
   legacyLeaderboardScore,
+  rankEntriesByScoreV2,
 } from "@/lib/gamification/ranking";
 import { calculateStreakFromDates } from "@/lib/streak";
 
@@ -212,6 +213,24 @@ export function estimateGuestRank(
   profile: GuestProfile,
   entries: LeaderboardEntry[]
 ): GuestRankEstimate {
+  // A demo profile can share a login with a fixture row, and a cached board
+  // can briefly outlive a registration change. In either case, estimating
+  // from a second set of activity totals would show a different score and
+  // tier for an account that already has an authoritative board entry.
+  const rankedEntries = rankEntriesByScoreV2(entries);
+  const listed = rankedEntries.find(
+    (entry) => entry.username.toLowerCase() === profile.login.toLowerCase()
+  );
+  if (listed) {
+    return {
+      rank: listed.rankV2,
+      total: rankedEntries.length,
+      scoreV2: listed.scoreV2,
+      tier: listed.tier,
+      xp: xpFromTotals(profile.lifetime),
+    };
+  }
+
   const byId = new Map<string, LeaderboardEntry>();
   for (const e of entries) if (!byId.has(e.id)) byId.set(e.id, e);
   const others = [...byId.values()].filter(
