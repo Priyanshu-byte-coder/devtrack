@@ -108,6 +108,33 @@ describe("POST /api/cv/export", () => {
     );
   });
 
+  it("refuses PDF export for Hindi content instead of silently stripping it", async () => {
+    const hindiContent: ResumeContent = { ...content, locale: "hi" };
+    const res = await POST(
+      postRequest({ format: "pdf", content: hindiContent })
+    );
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({
+      error:
+        "PDF export doesn't support Hindi text yet. Use Markdown or JSON export instead.",
+    });
+    expect(resumeToPdf).not.toHaveBeenCalled();
+  });
+
+  it("still allows Markdown and JSON export for Hindi content", async () => {
+    const hindiContent: ResumeContent = { ...content, locale: "hi" };
+
+    const mdRes = await POST(
+      postRequest({ format: "markdown", content: hindiContent })
+    );
+    expect(mdRes.status).toBe(200);
+
+    const jsonRes = await POST(
+      postRequest({ format: "json", content: hindiContent })
+    );
+    expect(jsonRes.status).toBe(200);
+  });
+
   it("returns 400 when format or content is missing", async () => {
     const res = await POST(postRequest({ format: "json" }));
     expect(res.status).toBe(400);

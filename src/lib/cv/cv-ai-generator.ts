@@ -3,6 +3,8 @@ import { groqChatCompletion } from "@/lib/groq";
 import { keepCompleteSentences, readGroqReply } from "@/lib/groq-response";
 import { extractJson } from "@/lib/llm-json";
 import { rankRepositoriesForRole } from "@/lib/cv/cv-repository-ranking";
+import { aiMaxTokensFor } from "@/lib/ai-language";
+import { defaultLocale, type AppLocale } from "@/i18n/config";
 
 import type {
   ContributionClassification,
@@ -25,6 +27,13 @@ import {
   findUngroundedClaims,
   type GroundingFacts,
 } from "@/lib/cv/cv-grounding";
+import {
+  isSupportedFallbackLocale,
+  localizedFallbackBulletPoints,
+  localizedFallbackProjectDescriptions,
+  localizedFallbackProfessionalSummary,
+  localizedFallbackSkillSummary,
+} from "@/lib/cv/cv-fallback-i18n";
 
 /* ------------------------------------------------------------------ */
 /*  Constants                                                          */
@@ -47,7 +56,7 @@ const MAX_PROJECT_DESCRIPTIONS = 4;
  */
 async function callGroqAPI(
   prompt: string,
-  options: { plainText?: boolean } = {}
+  options: { plainText?: boolean; locale?: AppLocale } = {}
 ): Promise<string> {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) {
@@ -58,7 +67,7 @@ async function callGroqAPI(
   try {
     const res = await groqChatCompletion(
       {
-        max_tokens: MAX_TOKENS,
+        max_tokens: aiMaxTokensFor(options.locale ?? defaultLocale, MAX_TOKENS),
         messages: [{ role: "user", content: prompt }],
       },
       { signal: AbortSignal.timeout(GROQ_TIMEOUT_MS) }
@@ -461,6 +470,52 @@ function fallbackSkillSummary(classification: ContributionClassification): {
 }
 
 /* ------------------------------------------------------------------ */
+/*  Locale-aware fallback dispatch                                     */
+/*  English keeps the exact templates above (unchanged output); other  */
+/*  supported locales use the short, label-style templates in          */
+/*  cv-fallback-i18n.ts instead of English prose.                      */
+/* ------------------------------------------------------------------ */
+
+function resolveFallbackBulletPoints(
+  classification: ContributionClassification,
+  role: TargetRole,
+  locale: AppLocale
+): ResumeBulletPoint[] {
+  return isSupportedFallbackLocale(locale)
+    ? localizedFallbackBulletPoints(classification, role, locale)
+    : fallbackBulletPoints(classification, role);
+}
+
+function resolveFallbackProjectDescriptions(
+  classification: ContributionClassification,
+  role: TargetRole,
+  locale: AppLocale
+): ProjectDescription[] {
+  return isSupportedFallbackLocale(locale)
+    ? localizedFallbackProjectDescriptions(classification, role, locale)
+    : fallbackProjectDescriptions(classification, role);
+}
+
+function resolveFallbackProfessionalSummary(
+  classification: ContributionClassification,
+  role: TargetRole,
+  locale: AppLocale
+): string {
+  return isSupportedFallbackLocale(locale)
+    ? localizedFallbackProfessionalSummary(classification, role, locale)
+    : fallbackProfessionalSummary(classification, role);
+}
+
+function resolveFallbackSkillSummary(
+  classification: ContributionClassification,
+  locale: AppLocale
+): { summary: string; skills: SkillCategory[] } {
+  return isSupportedFallbackLocale(locale)
+    ? localizedFallbackSkillSummary(classification, locale)
+    : fallbackSkillSummary(classification);
+}
+
+/* ------------------------------------------------------------------ */
 /*  AI-powered generators                                              */
 /* ------------------------------------------------------------------ */
 
@@ -476,13 +531,14 @@ interface GeneratedSection<T> {
 async function generateBulletPoints(
   classification: ContributionClassification,
   role: TargetRole,
-  prompt: string
+  prompt: string,
+  locale: AppLocale
 ): Promise<GeneratedSection<ResumeBulletPoint[]>> {
-  const raw = await callGroqAPI(prompt);
+  const raw = await callGroqAPI(prompt, { locale });
 
   if (!raw) {
     return {
-      data: fallbackBulletPoints(classification, role),
+      data: resolveFallbackBulletPoints(classification, role, locale),
       usedFallback: true,
     };
   }
@@ -491,7 +547,7 @@ async function generateBulletPoints(
   if (!parsed || !Array.isArray(parsed) || parsed.length === 0) {
     console.warn("Failed to parse bullet points from AI — using fallback");
     return {
-      data: fallbackBulletPoints(classification, role),
+      data: resolveFallbackBulletPoints(classification, role, locale),
       usedFallback: true,
     };
   }
@@ -499,7 +555,10 @@ async function generateBulletPoints(
   const validated = validateBulletPoints(parsed, classification);
   return validated.length > 0
     ? { data: validated, usedFallback: false }
-    : { data: fallbackBulletPoints(classification, role), usedFallback: true };
+    : {
+        data: resolveFallbackBulletPoints(classification, role, locale),
+        usedFallback: true,
+      };
 }
 
 /**
@@ -509,13 +568,14 @@ async function generateBulletPoints(
 async function generateProjectDescriptions(
   classification: ContributionClassification,
   role: TargetRole,
-  prompt: string
+  prompt: string,
+  locale: AppLocale
 ): Promise<GeneratedSection<ProjectDescription[]>> {
-  const raw = await callGroqAPI(prompt);
+  const raw = await callGroqAPI(prompt, { locale });
 
   if (!raw) {
     return {
-      data: fallbackProjectDescriptions(classification, role),
+      data: resolveFallbackProjectDescriptions(classification, role, locale),
       usedFallback: true,
     };
   }
@@ -526,7 +586,7 @@ async function generateProjectDescriptions(
       "Failed to parse project descriptions from AI — using fallback"
     );
     return {
-      data: fallbackProjectDescriptions(classification, role),
+      data: resolveFallbackProjectDescriptions(classification, role, locale),
       usedFallback: true,
     };
   }
@@ -535,7 +595,7 @@ async function generateProjectDescriptions(
   return validated.length > 0
     ? { data: validated, usedFallback: false }
     : {
-        data: fallbackProjectDescriptions(classification, role),
+        data: resolveFallbackProjectDescriptions(classification, role, locale),
         usedFallback: true,
       };
 }
@@ -547,13 +607,14 @@ async function generateProjectDescriptions(
 async function generateProfessionalSummary(
   classification: ContributionClassification,
   role: TargetRole,
-  prompt: string
+  prompt: string,
+  locale: AppLocale
 ): Promise<GeneratedSection<string>> {
-  const raw = await callGroqAPI(prompt, { plainText: true });
+  const raw = await callGroqAPI(prompt, { plainText: true, locale });
 
   if (!raw) {
     return {
-      data: fallbackProfessionalSummary(classification, role),
+      data: resolveFallbackProfessionalSummary(classification, role, locale),
       usedFallback: true,
     };
   }
@@ -566,7 +627,7 @@ async function generateProfessionalSummary(
     !isGrounded(summary, buildGroundingFacts(classification), "summary")
   ) {
     return {
-      data: fallbackProfessionalSummary(classification, role),
+      data: resolveFallbackProfessionalSummary(classification, role, locale),
       usedFallback: true,
     };
   }
@@ -581,12 +642,16 @@ async function generateProfessionalSummary(
 async function generateSkillSummary(
   classification: ContributionClassification,
   role: TargetRole,
-  prompt: string
+  prompt: string,
+  locale: AppLocale
 ): Promise<GeneratedSection<{ summary: string; skills: SkillCategory[] }>> {
-  const raw = await callGroqAPI(prompt);
+  const raw = await callGroqAPI(prompt, { locale });
 
   if (!raw) {
-    return { data: fallbackSkillSummary(classification), usedFallback: true };
+    return {
+      data: resolveFallbackSkillSummary(classification, locale),
+      usedFallback: true,
+    };
   }
 
   const parsed = safeParseJSON<unknown>(raw);
@@ -598,7 +663,10 @@ async function generateSkillSummary(
     parsed.skills.length === 0
   ) {
     console.warn("Failed to parse skill summary from AI — using fallback");
-    return { data: fallbackSkillSummary(classification), usedFallback: true };
+    return {
+      data: resolveFallbackSkillSummary(classification, locale),
+      usedFallback: true,
+    };
   }
 
   // Keep only known technologies, each listed once across all categories
@@ -626,7 +694,10 @@ async function generateSkillSummary(
   );
 
   if (validatedSkills.length === 0) {
-    return { data: fallbackSkillSummary(classification), usedFallback: true };
+    return {
+      data: resolveFallbackSkillSummary(classification, locale),
+      usedFallback: true,
+    };
   }
 
   const cleanedSummary = cleanPlainText(parsed.summary);
@@ -635,7 +706,7 @@ async function generateSkillSummary(
     cleanedSummary.length > 0 &&
     isGrounded(cleanedSummary, facts, "skill summary")
       ? cleanedSummary
-      : fallbackSkillSummary(classification).summary;
+      : resolveFallbackSkillSummary(classification, locale).summary;
 
   return { data: { summary, skills: validatedSkills }, usedFallback: false };
 }
@@ -660,23 +731,26 @@ async function generateSkillSummary(
 export async function generateResumeContent(
   classification: ContributionClassification,
   role: TargetRole,
-  prompts: ResumePrompts = buildResumePrompts(classification, role)
+  prompts: ResumePrompts = buildResumePrompts(classification, role),
+  locale: AppLocale = defaultLocale
 ): Promise<ResumeContent> {
   // Run all four generators in parallel for speed
   const [bulletResult, projectResult, summaryResult, skillResult] =
     await Promise.all([
-      generateBulletPoints(classification, role, prompts.bulletPoints),
+      generateBulletPoints(classification, role, prompts.bulletPoints, locale),
       generateProjectDescriptions(
         classification,
         role,
-        prompts.projectDescriptions
+        prompts.projectDescriptions,
+        locale
       ),
       generateProfessionalSummary(
         classification,
         role,
-        prompts.professionalSummary
+        prompts.professionalSummary,
+        locale
       ),
-      generateSkillSummary(classification, role, prompts.skillSummary),
+      generateSkillSummary(classification, role, prompts.skillSummary, locale),
     ]);
 
   const anyFallback =
@@ -694,5 +768,6 @@ export async function generateResumeContent(
     skills: skillResult.data.skills,
     generatedAt: new Date().toISOString(),
     source: anyFallback ? "fallback" : "ai",
+    locale,
   };
 }

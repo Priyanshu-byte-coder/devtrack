@@ -222,7 +222,8 @@ describe("POST /api/cv/generate cache freshness against analysis timestamp", () 
         projectDescriptions: expect.stringContaining("Frontend Developer"),
         professionalSummary: expect.stringContaining("Frontend Developer"),
         skillSummary: expect.stringContaining("Frontend Developer"),
-      }
+      },
+      "en"
     );
     expect(mocks.contentUpsertResult).toHaveBeenCalledTimes(1);
   });

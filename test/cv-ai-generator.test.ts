@@ -3,6 +3,7 @@ import { classifyContributions } from "@/lib/cv/cv-classifier";
 import {
   cvBulletPointPrompt,
   cvProjectDescriptionPrompt,
+  buildResumePrompts,
 } from "@/lib/cv/cv-prompts";
 import type {
   ContributionClassification,
@@ -513,6 +514,77 @@ describe("generateResumeContent", () => {
       "Contributed 12 commits across 1 repository."
     );
     expect(result.professionalSummary).not.toContain("0 merged");
+  });
+
+  describe("locale", () => {
+    it("defaults to English and stamps the result with locale 'en'", async () => {
+      vi.stubEnv("GROQ_API_KEY", "");
+
+      const result = await generateResumeContent(classification, role);
+
+      expect(result.locale).toBe("en");
+      expect(result.bulletPoints[0].text).toContain("3 merged pull requests");
+    });
+
+    it("writes localized fallback content for a non-English locale when AI is unavailable", async () => {
+      vi.stubEnv("GROQ_API_KEY", "");
+
+      const result = await generateResumeContent(
+        classification,
+        role,
+        undefined,
+        "hi"
+      );
+
+      expect(result.locale).toBe("hi");
+      expect(result.source).toBe("fallback");
+      // Hindi fallback sentences use the danda (।) sentence terminator and
+      // the app's own already-shipped "PR मर्ज किए गए" terminology, not the
+      // English "merged pull requests" prose.
+      expect(result.bulletPoints[0].text).toContain("PR मर्ज किए गए");
+      expect(result.bulletPoints[0].text).toMatch(/।$/);
+      expect(result.professionalSummary).not.toContain("merged pull request");
+      expect(result.skills[0].category).toBe("भाषाएं");
+    });
+
+    it("keeps the exact English fallback templates unchanged for locale 'en'", async () => {
+      vi.stubEnv("GROQ_API_KEY", "");
+
+      const [defaulted, explicitEn] = await Promise.all([
+        generateResumeContent(classification, role),
+        generateResumeContent(classification, role, undefined, "en"),
+      ]);
+
+      expect(explicitEn.bulletPoints).toEqual(defaulted.bulletPoints);
+      expect(explicitEn.professionalSummary).toBe(
+        defaulted.professionalSummary
+      );
+    });
+
+    it("scales the Groq token budget for the requested locale", async () => {
+      queueModelReplies(
+        JSON.stringify([{ text: "Built a typed API" }]),
+        JSON.stringify([{ name: "demo", description: "desc" }]),
+        "Resumen profesional de ejemplo con suficiente longitud para pasar.",
+        JSON.stringify({
+          summary: "Resumen de habilidades técnicas.",
+          skills: [{ category: "Lenguajes", skills: ["TypeScript"] }],
+        })
+      );
+
+      await generateResumeContent(
+        classification,
+        role,
+        buildResumePrompts(classification, role, "es"),
+        "es"
+      );
+
+      const maxTokensUsed = mocks.groqChatCompletion.mock.calls.map(
+        (call) => (call[0] as { max_tokens: number }).max_tokens
+      );
+      // aiMaxTokensFor("es", 2000) = ceil(2000 * 1.5) = 3000, vs 2000 for "en".
+      expect(maxTokensUsed).toEqual([3000, 3000, 3000, 3000]);
+    });
   });
 
   it("marks source='fallback' when one Groq call times out and the other three succeed", async () => {

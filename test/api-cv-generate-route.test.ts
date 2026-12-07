@@ -303,7 +303,8 @@ describe("POST /api/cv/generate", () => {
     expect(mocks.generateResumeContent).toHaveBeenCalledWith(
       analysis,
       ROLE,
-      preparedPrompts
+      preparedPrompts,
+      "en"
     );
     expect(mocks.upsert).toHaveBeenCalledTimes(1);
   });
@@ -357,7 +358,8 @@ describe("POST /api/cv/generate", () => {
       expect(mocks.generateResumeContent).toHaveBeenCalledWith(
         validFallbackAnalysis,
         ROLE,
-        preparedPrompts
+        preparedPrompts,
+        "en"
       );
       expect(mocks.upsert).toHaveBeenCalledTimes(1);
     });
@@ -376,7 +378,8 @@ describe("POST /api/cv/generate", () => {
       expect(mocks.generateResumeContent).toHaveBeenCalledWith(
         analysis,
         ROLE,
-        preparedPrompts
+        preparedPrompts,
+        "en"
       );
     });
 
@@ -406,6 +409,51 @@ describe("POST /api/cv/generate", () => {
       const res = await POST(request({ role: ROLE }));
 
       expect(res.status).toBe(500);
+      expect(mocks.generateResumeContent).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("locale", () => {
+    const requestWithLocale = (body: unknown, locale: string) =>
+      new Request("http://localhost/api/cv/generate", {
+        method: "POST",
+        headers: { cookie: `devtrack-locale=${locale}` },
+        body: JSON.stringify(body),
+      });
+
+    it("regenerates instead of serving a resume cached in a different locale", async () => {
+      mocks.cachedContentResult.mockReturnValue({
+        data: { content: { ...content, locale: "en" } },
+        error: null,
+      });
+      mocks.generateResumeContent.mockResolvedValue({
+        ...content,
+        locale: "hi",
+        source: "ai",
+      });
+
+      const res = await POST(requestWithLocale({ role: ROLE }, "hi"));
+
+      expect(res.status).toBe(200);
+      expect((await res.json()).cached).toBe(false);
+      expect(mocks.generateResumeContent).toHaveBeenCalledWith(
+        analysis,
+        ROLE,
+        preparedPrompts,
+        "hi"
+      );
+    });
+
+    it("serves the cache when the requested locale matches the cached one", async () => {
+      mocks.cachedContentResult.mockReturnValue({
+        data: { content: { ...content, locale: "hi" } },
+        error: null,
+      });
+
+      const res = await POST(requestWithLocale({ role: ROLE }, "hi"));
+
+      expect(res.status).toBe(200);
+      expect((await res.json()).cached).toBe(true);
       expect(mocks.generateResumeContent).not.toHaveBeenCalled();
     });
   });

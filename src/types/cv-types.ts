@@ -3,6 +3,8 @@
  * & Resume/CV Generator feature.
  */
 
+import type { AppLocale } from "@/i18n/config";
+
 /* ------------------------------------------------------------------ */
 /*  Engineering Domains                                                */
 /* ------------------------------------------------------------------ */
@@ -182,6 +184,8 @@ export interface ResumeContent {
   skills: SkillCategory[];
   generatedAt: string;
   source?: "ai" | "fallback";
+  /** UI locale the content was written in. Defaults to "en" for older cached rows. */
+  locale?: AppLocale;
 }
 
 export interface ResumeBulletPoint {

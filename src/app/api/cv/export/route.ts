@@ -52,6 +52,20 @@ export async function POST(request: Request) {
       );
     }
 
+    // jsPDF's built-in "helvetica" font (used by resumeToPdf) only has
+    // Latin-1 glyphs, so toPdfSafeText strips Devanagari text entirely —
+    // producing a PDF with silently missing content. Fail loudly and point
+    // the user at a format that preserves the text instead.
+    if (format === "pdf" && content.locale === "hi") {
+      return NextResponse.json(
+        {
+          error:
+            "PDF export doesn't support Hindi text yet. Use Markdown or JSON export instead.",
+        },
+        { status: 422 }
+      );
+    }
+
     // Resumes generated before contact headers existed fall back to the
     // signed-in account so the export is never anonymous.
     const rawProfile = content.profile ?? {

@@ -8,6 +8,7 @@ import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { checkCvRateLimit } from "@/lib/cv/cv-rate-limit";
 import { buildResumePrompts, type ResumePrompts } from "@/lib/cv/cv-prompts";
+import { getAiLocaleFromRequest } from "@/lib/ai-language";
 import type {
   ContributionClassification,
   CVGenerateRequest,
@@ -106,6 +107,7 @@ export async function POST(request: Request) {
     const body = (await request.json().catch(() => ({}))) as CVGenerateRequest;
     const role = body.role?.trim().slice(0, 80);
     const regenerate = body.regenerate === true;
+    const locale = getAiLocaleFromRequest(request);
 
     if (!role) {
       return NextResponse.json(
@@ -174,12 +176,24 @@ export async function POST(request: Request) {
       Number.isFinite(cachedGeneratedAt) &&
       cachedGeneratedAt < latestAnalysisAt;
 
-    if (cachedContent && !regenerate && !isStaleAgainstAnalysis) {
-      const cached = cachedContent.content as unknown as ResumeContent;
+    // A resume cached in another language (or from before this field
+    // existed, which defaults to "en") is regenerated rather than served,
+    // same rationale as the cachedLocale check in /api/personality.
+    const cachedResume = cachedContent?.content as unknown as
+      ResumeContent | undefined;
+    const cachedLocale = cachedResume?.locale ?? "en";
+
+    if (
+      cachedContent &&
+      cachedResume &&
+      !regenerate &&
+      !isStaleAgainstAnalysis &&
+      cachedLocale === locale
+    ) {
       const response: CVGenerateResponse = {
-        content: cached.profile
-          ? cached
-          : { ...cached, profile: await fetchResumeProfile(session) },
+        content: cachedResume.profile
+          ? cachedResume
+          : { ...cachedResume, profile: await fetchResumeProfile(session) },
         cached: true,
       };
       return NextResponse.json(response);
@@ -191,7 +205,7 @@ export async function POST(request: Request) {
     // malformed payload from costing the user a generation (#4351).
     let prompts: ResumePrompts;
     try {
-      prompts = buildResumePrompts(analysis, role);
+      prompts = buildResumePrompts(analysis, role, locale);
     } catch (err) {
       // A cached analysis is trusted input: failing on it is a server bug,
       // so let the outer handler report it as a 500.
@@ -233,7 +247,7 @@ export async function POST(request: Request) {
     const { generateResumeContent } = await import("@/lib/cv/cv-ai-generator");
 
     const [generated, profile] = await Promise.all([
-      generateResumeContent(analysis, role, prompts),
+      generateResumeContent(analysis, role, prompts, locale),
       fetchResumeProfile(session),
     ]);
     const content: ResumeContent = { ...generated, profile };

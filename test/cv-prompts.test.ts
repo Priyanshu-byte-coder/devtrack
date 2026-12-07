@@ -4,6 +4,7 @@ import {
   cvProjectDescriptionPrompt,
   cvProfessionalSummaryPrompt,
   cvSkillSummaryPrompt,
+  buildResumePrompts,
 } from "../src/lib/cv/cv-prompts";
 import type { ContributionClassification, TechItem } from "@/types/cv-types";
 
@@ -48,6 +49,15 @@ describe("cv-prompts", () => {
       const classification = makeClassification();
       const prompt = cvBulletPointPrompt(classification, ROLE);
       expect(prompt).toContain(ROLE);
+    });
+
+    it("tells the model to keep JSON keys and tech names in English when localized", () => {
+      const classification = makeClassification();
+      const prompt = cvBulletPointPrompt(classification, ROLE, "es");
+      expect(prompt).toContain("Spanish");
+      expect(prompt).toContain(
+        "Keep the JSON keys and all technology/framework/tool names in English"
+      );
     });
 
     it("includes repository names when repos are present", () => {
@@ -515,6 +525,27 @@ describe("cv-prompts", () => {
       expect(prompt).toContain("TypeScript");
       expect(prompt).toContain("Webpack");
     });
+
+    it("asks the model to answer in the requested locale", () => {
+      const classification = makeClassification();
+      const prompt = cvProfessionalSummaryPrompt(classification, ROLE, "hi");
+      expect(prompt).toContain("Hindi");
+      expect(prompt).toContain(
+        "Keep repository names, numbers and technical terms"
+      );
+    });
+
+    it("adds no language instruction for English or when locale is omitted", () => {
+      const classification = makeClassification();
+      const withoutLocale = cvProfessionalSummaryPrompt(classification, ROLE);
+      const withEnglish = cvProfessionalSummaryPrompt(
+        classification,
+        ROLE,
+        "en"
+      );
+      expect(withoutLocale).toBe(withEnglish);
+      expect(withoutLocale).not.toContain("Write your entire reply in");
+    });
   });
 
   describe("cvSkillSummaryPrompt", () => {
@@ -634,6 +665,25 @@ describe("cv-prompts", () => {
       expect(descLine).toBeDefined();
       expect(descLine!.length).toBeLessThan(380);
       expect(descLine).toContain("...");
+    });
+  });
+
+  describe("buildResumePrompts", () => {
+    it("passes the locale through to every section prompt", () => {
+      const classification = makeClassification();
+      const prompts = buildResumePrompts(classification, ROLE, "pt-BR");
+
+      expect(prompts.bulletPoints).toContain("Portuguese (Brazil)");
+      expect(prompts.projectDescriptions).toContain("Portuguese (Brazil)");
+      expect(prompts.professionalSummary).toContain("Portuguese (Brazil)");
+      expect(prompts.skillSummary).toContain("Portuguese (Brazil)");
+    });
+
+    it("matches the no-locale prompts when locale is omitted", () => {
+      const classification = makeClassification();
+      expect(buildResumePrompts(classification, ROLE)).toEqual(
+        buildResumePrompts(classification, ROLE, "en")
+      );
     });
   });
 });
