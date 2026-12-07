@@ -9,6 +9,8 @@
  * obey, and stop that text from closing the block early.
  */
 
+import { extractJson } from "@/lib/llm-json";
+
 export const TUTOR_ACTIONS = ["analyze", "questions", "chat"] as const;
 export type TutorAction = (typeof TUTOR_ACTIONS)[number];
 
@@ -287,16 +289,7 @@ export const FALLBACK_QUESTIONS: InterviewQuestions = {
  * receives data it cannot render.
  */
 export function parseInterviewQuestions(raw: string): InterviewQuestions {
-  const start = raw.indexOf("{");
-  const end = raw.lastIndexOf("}");
-  if (start === -1 || end <= start) return FALLBACK_QUESTIONS;
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw.slice(start, end + 1));
-  } catch {
-    return FALLBACK_QUESTIONS;
-  }
+  const parsed = extractJson(raw);
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     return FALLBACK_QUESTIONS;
   }
@@ -383,9 +376,10 @@ export function selectKeyFiles(
  *
  * Accepts only the exact shape `{ easy: string[3], medium: string[3],
  * advanced: string[3] }`, with every entry a non-empty string and no
- * duplicated question across the whole set. Markdown fences and a short
- * prose wrapper are tolerated (the outermost `{...}` is parsed) — anything
- * else returns `null` so the caller can fall back. Unlike
+ * duplicated question across the whole set. Markdown fences and prose
+ * around the JSON are tolerated (see extractJson), even when that prose
+ * contains braces of its own — anything else returns `null` so the caller
+ * can fall back. Unlike
  * parseInterviewQuestions, this never silently accepts a partial list:
  * the UI promises three questions per level.
  */
@@ -394,16 +388,7 @@ export function parseInterviewQuestionsStrict(
 ): InterviewQuestions | null {
   if (typeof raw !== "string" || !raw.trim()) return null;
 
-  const start = raw.indexOf("{");
-  const end = raw.lastIndexOf("}");
-  if (start === -1 || end <= start) return null;
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw.slice(start, end + 1));
-  } catch {
-    return null;
-  }
+  const parsed = extractJson(raw);
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     return null;
   }
