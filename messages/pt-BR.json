@@ -186,6 +186,7 @@
     "commitTodayToStart": "faça um commit hoje para iniciar",
     "lastWeekEqual": "= semana passada",
     "vsLastWeek": "{count} vs semana passada",
+    "partialWeek": "Dados parciais",
     "up": "acima",
     "down": "abaixo",
     "unavailableRightNow": "Indisponível no momento",

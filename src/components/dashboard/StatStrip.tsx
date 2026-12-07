@@ -16,6 +16,8 @@ type WeeklySummary = {
   prs: { thisWeek: { merged: number }; lastWeek: { merged: number } };
   activeDays: { thisWeek: number; lastWeek: number };
   streak: number;
+  /** False when the weekly totals were counted from only part of the data. */
+  complete?: boolean;
 };
 
 function isWeeklySummary(value: unknown): value is WeeklySummary {
@@ -53,9 +55,7 @@ function Delta({
   );
 
   return (
-    <span
-      className={up ? "text-success" : "text-[var(--muted-foreground)]"}
-    >
+    <span className={up ? "text-success" : "text-[var(--muted-foreground)]"}>
       <span aria-hidden="true">{up ? "▲" : "▼"}</span>
       <span className="sr-only">{up ? t("up") : t("down")}</span>{" "}
       {t("vsLastWeek", { count: formattedDiff })}
@@ -105,6 +105,12 @@ export default function StatStrip() {
     };
   }, [selectedAccount]);
 
+  // Partial totals can't be compared with last week, so the weekly tiles say so
+  // instead of showing a delta. The streak is computed separately.
+  const partial = data?.complete === false && (
+    <span className="text-[var(--muted-foreground)]">{t("partialWeek")}</span>
+  );
+
   const tiles = [
     {
       label: t("streak"),
@@ -124,28 +130,32 @@ export default function StatStrip() {
       icon: GitCommitHorizontal,
       color: "#6ba8ff",
       value: data?.commits.current,
-      note: data ? (
-        <Delta
-          now={data.commits.current}
-          before={data.commits.previous}
-          t={t}
-          locale={locale}
-        />
-      ) : null,
+      note: data
+        ? partial || (
+            <Delta
+              now={data.commits.current}
+              before={data.commits.previous}
+              t={t}
+              locale={locale}
+            />
+          )
+        : null,
     },
     {
       label: t("prsMerged"),
       icon: GitMerge,
       color: "#c77dff",
       value: data?.prs.thisWeek.merged,
-      note: data ? (
-        <Delta
-          now={data.prs.thisWeek.merged}
-          before={data.prs.lastWeek.merged}
-          t={t}
-          locale={locale}
-        />
-      ) : null,
+      note: data
+        ? partial || (
+            <Delta
+              now={data.prs.thisWeek.merged}
+              before={data.prs.lastWeek.merged}
+              t={t}
+              locale={locale}
+            />
+          )
+        : null,
     },
     {
       label: t("activeDays"),
@@ -154,14 +164,16 @@ export default function StatStrip() {
       value: data?.activeDays.thisWeek,
       unit: "/7",
       meter: data?.activeDays.thisWeek,
-      note: data ? (
-        <Delta
-          now={data.activeDays.thisWeek}
-          before={data.activeDays.lastWeek}
-          t={t}
-          locale={locale}
-        />
-      ) : null,
+      note: data
+        ? partial || (
+            <Delta
+              now={data.activeDays.thisWeek}
+              before={data.activeDays.lastWeek}
+              t={t}
+              locale={locale}
+            />
+          )
+        : null,
     },
   ];
 
