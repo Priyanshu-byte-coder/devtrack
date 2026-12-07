@@ -1,4 +1,6 @@
 import { toDatabaseJson } from "@/lib/database-json";
+import { defaultLocale, localeMetadata, type AppLocale } from "@/i18n/config";
+import { getAiLocaleFromRequest } from "@/lib/ai-language";
 import { checkAiQuota } from "@/lib/ai-quota";
 import { githubRequest } from "@/lib/github-request";
 import { NextResponse } from "next/server";
@@ -108,6 +110,7 @@ export async function POST(request: Request) {
     const body = (await request.json().catch(() => ({}))) as CVGenerateRequest;
     const role = body.role?.trim().slice(0, 80);
     const regenerate = body.regenerate === true;
+    const locale = getAiLocaleFromRequest(request);
 
     if (!role) {
       return NextResponse.json(
@@ -176,8 +179,15 @@ export async function POST(request: Request) {
       Number.isFinite(cachedGeneratedAt) &&
       cachedGeneratedAt < latestAnalysisAt;
 
-    if (cachedContent && !regenerate && !isStaleAgainstAnalysis) {
-      const cached = cachedContent.content as unknown as ResumeContent;
+    const cached = cachedContent?.content as
+      | (ResumeContent & { locale?: AppLocale })
+      | undefined;
+    if (
+      cached &&
+      !regenerate &&
+      !isStaleAgainstAnalysis &&
+      (cached.locale ?? defaultLocale) === locale
+    ) {
       const response: CVGenerateResponse = {
         content: cached.profile
           ? cached
@@ -194,6 +204,19 @@ export async function POST(request: Request) {
     let prompts: ResumePrompts;
     try {
       prompts = buildResumePrompts(analysis, role);
+      if (locale !== defaultLocale) {
+        const { label, nativeLabel } = localeMetadata[locale];
+        const instruction =
+          `Write the resume prose in ${label} (${nativeLabel}), using its native script. ` +
+          "Keep the required output format, JSON keys, and fixed category values unchanged. " +
+          "Preserve repository names, technology names, URLs, and numbers exactly as given.";
+        prompts = {
+          bulletPoints: `${prompts.bulletPoints}\n\n${instruction}`,
+          projectDescriptions: `${prompts.projectDescriptions}\n\n${instruction}`,
+          professionalSummary: `${prompts.professionalSummary}\n\n${instruction}`,
+          skillSummary: `${prompts.skillSummary}\n\n${instruction}`,
+        };
+      }
     } catch (err) {
       // A cached analysis is trusted input: failing on it is a server bug,
       // so let the outer handler report it as a 500.
@@ -254,7 +277,7 @@ export async function POST(request: Request) {
           {
             user_id: appUser.id,
             role,
-            content: toDatabaseJson(content),
+            content: toDatabaseJson({ ...content, locale }),
             generated_at: now.toISOString(),
             expires_at: expiresAt.toISOString(),
           },
