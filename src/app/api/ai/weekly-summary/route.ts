@@ -37,6 +37,7 @@ import {
   RequestBodyTooLargeError,
 } from "@/lib/request-body";
 import { getAiLocaleFromRequest } from "@/lib/ai-language";
+import { checkAiQuota } from "@/lib/ai-quota";
 
 export const dynamic = "force-dynamic";
 
@@ -169,9 +170,26 @@ function validateBody(body: unknown): ValidationResult | ValidationError {
   };
 }
 
+// Clears our own claim on the 24h window. Matching on the claim timestamp
+// means it never clears a newer claim made by a later request.
+async function releaseClaim(userId: string, generatedAtIso: string) {
+  const { error } = await supabaseAdmin
+    .from("users")
+    .update({ last_ai_summary_at: null })
+    .eq("id", userId)
+    .eq("last_ai_summary_at", generatedAtIso);
+
+  if (error) {
+    console.error(
+      "[ai/weekly-summary] Failed to release generation window:",
+      error
+    );
+  }
+}
+
 // ── Route handler ────────────────────────────────────────────────────────────
 
-export async function POST(req: Request): Promise<NextResponse> {
+export async function POST(req: Request): Promise<Response> {
   // 1. Authentication
   const session = await getServerSession(authOptions);
   if (!session?.githubId) {
@@ -276,6 +294,15 @@ export async function POST(req: Request): Promise<NextResponse> {
     );
   }
 
+  // Charge the shared hourly AI quota only after the 24h window is claimed, so
+  // a request the window already refuses never spends the user's hourly budget.
+  // A refused request gives the claim back so it does not use up the 24h window.
+  const quota = await checkAiQuota(session.githubId);
+  if (quota) {
+    await releaseClaim(user.id, generatedAtIso);
+    return quota;
+  }
+
   // 5. Generate AI summary in the language the user picked for the UI.
   // Release the claim if generation fails so a temporary provider outage
   // does not consume the user's daily allowance.
@@ -290,18 +317,7 @@ export async function POST(req: Request): Promise<NextResponse> {
   }
 
   if (!summary) {
-    const { error: releaseError } = await supabaseAdmin
-      .from("users")
-      .update({ last_ai_summary_at: null })
-      .eq("id", user.id)
-      .eq("last_ai_summary_at", generatedAtIso);
-
-    if (releaseError) {
-      console.error(
-        "[ai/weekly-summary] Failed to release generation window:",
-        releaseError
-      );
-    }
+    await releaseClaim(user.id, generatedAtIso);
 
     // Anthropic unavailable — return a clear, non-blocking error so the UI
     // can show a helpful message without crashing.

@@ -191,7 +191,10 @@ describe("grounded context in buildRepoContext", () => {
   });
 
   it("keeps the grounded section inside one closed data block", () => {
-    const messages = buildTutorMessages("analyze", buildRepoContext(groundedRepo));
+    const messages = buildTutorMessages(
+      "analyze",
+      buildRepoContext(groundedRepo)
+    );
     const user: string = messages[1].content;
     expect(user.startsWith("<repository_context>")).toBe(true);
     expect(user.trimEnd().endsWith("</repository_context>")).toBe(true);
@@ -276,6 +279,12 @@ describe("parseInterviewQuestionsStrict", () => {
   it("accepts JSON wrapped in a short prose sentence", () => {
     const wrapped = `Here are the questions: ${JSON.stringify(valid)}`;
     expect(parseInterviewQuestionsStrict(wrapped)).toEqual(valid);
+  });
+
+  it("extracts JSON when surrounding prose contains extra braces", () => {
+    const wrapped = `Questions for {demo}:\n\`\`\`json\n${JSON.stringify(valid)}\n\`\`\`\nNote: {let me know if you want follow-ups}`;
+    expect(parseInterviewQuestionsStrict(wrapped)).toEqual(valid);
+    expect(parseInterviewQuestions(wrapped)).toEqual(valid);
   });
 
   it("rejects malformed JSON", () => {
