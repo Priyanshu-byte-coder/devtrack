@@ -1,5 +1,5 @@
 import "./setup";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 const mocks = vi.hoisted(() => ({
@@ -46,7 +46,8 @@ vi.mock("@/lib/metrics-cache", async (importOriginal) => {
 });
 vi.stubGlobal("fetch", mocks.fetchFn);
 
-const RECENT_ISO = new Date(Date.now() - 86_400_000).toISOString();
+const FIXED_NOW = new Date("2026-12-09T12:00:00Z");
+const RECENT_ISO = new Date(FIXED_NOW.getTime() - 86_400_000).toISOString();
 const OLD_INACTIVE_ISO = "2024-01-01T00:00:00Z";
 
 function setupSupabase(linkedLogin: string | null = "alice-work") {
@@ -101,7 +102,7 @@ function setupSupabase(linkedLogin: string | null = "alice-work") {
   });
 }
 
-function setupGitHubFetch() {
+function setupGitHubFetch(recentIso = RECENT_ISO) {
   mocks.fetchFn.mockImplementation(async (input: RequestInfo | URL) => {
     const url = decodeURIComponent(String(input));
 
@@ -135,7 +136,7 @@ function setupGitHubFetch() {
               sha: "org-sha-1",
               html_url: "https://github.com/acme-org/api/commit/org-sha-1",
               commit: {
-                author: { date: RECENT_ISO },
+                author: { date: recentIso },
                 message: "org commit",
               },
               repository: {
@@ -148,7 +149,7 @@ function setupGitHubFetch() {
               sha: "personal-sha-2",
               html_url: "https://github.com/alice/notes/commit/personal-sha-2",
               commit: {
-                author: { date: RECENT_ISO },
+                author: { date: recentIso },
                 message: "personal commit",
               },
               repository: {
@@ -202,7 +203,7 @@ function setupGitHubFetch() {
 
     if (url.includes("/repos/acme-org/api/commits")) {
       return new Response(
-        JSON.stringify([{ commit: { author: { date: RECENT_ISO } } }]),
+        JSON.stringify([{ commit: { author: { date: recentIso } } }]),
         { status: 200, headers: { "content-type": "application/json" } }
       );
     }
@@ -247,14 +248,14 @@ function setupGitHubFetch() {
           {
             id: "evt-1",
             type: "PushEvent",
-            created_at: RECENT_ISO,
+            created_at: recentIso,
             repo: { name: "acme-org/api" },
             payload: { ref: "refs/heads/main", commits: [{ sha: "1" }] },
           },
           {
             id: "evt-2",
             type: "PushEvent",
-            created_at: RECENT_ISO,
+            created_at: recentIso,
             repo: { name: "alice/notes" },
             payload: { ref: "refs/heads/main", commits: [{ sha: "2" }] },
           },
@@ -395,6 +396,8 @@ async function callAffectedRoutes(accountId: string) {
 describe("Metrics routes with AccountToggle org:<githubId>:<orgLogin>", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(FIXED_NOW);
     mocks.cacheKeys.length = 0;
 
     mocks.getServerSession.mockResolvedValue({
@@ -411,6 +414,10 @@ describe("Metrics routes with AccountToggle org:<githubId>:<orgLogin>", () => {
     ]);
     setupSupabase("alice-work");
     setupGitHubFetch();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("returns 200 and scopes data to the selected primary-account org across all routes", async () => {
@@ -491,5 +498,18 @@ describe("Metrics routes with AccountToggle org:<githubId>:<orgLogin>", () => {
       expect(r.status, `${r.name} expected 400, got ${r.status}`).toBe(400);
       expect(r.body).toEqual({ error: "Invalid organization account ID" });
     }
+  });
+
+  it("scopes weekly-summary repoBreakdown on Mondays (UTC) when activity is earlier the same Monday", async () => {
+    vi.setSystemTime(new Date("2026-12-07T12:00:00Z"));
+    setupGitHubFetch("2026-12-07T09:00:00Z");
+
+    const results = await callAffectedRoutes("org:111:acme-org");
+    const weeklySummary = results.find((r) => r.name === "weekly-summary");
+
+    expect(weeklySummary?.status).toBe(200);
+    expect(weeklySummary?.body.repoBreakdown).toEqual([
+      { repoName: "acme-org/api", commits: 1 },
+    ]);
   });
 });
