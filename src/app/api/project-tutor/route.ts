@@ -88,6 +88,21 @@ async function fetchJsonSafely(
   }
 }
 
+/**
+ * A primary GitHub read other than the repository itself (README,
+ * languages). A repository without a README answers 404, and one with no
+ * detected languages answers 200 with `{}`: both are normal and stay empty.
+ * A rejected token or a GitHub outage is not, and has to fail the same way
+ * the repository read does — before any AI quota is spent analysing data
+ * GitHub never actually returned. (Rate limits never reach here: those
+ * throw out of githubRequest and keep surfacing as 429s.)
+ */
+function assertPrimaryReadUsable(res: Response, what: string): void {
+  if (res.status === 401) throw new GitHubSessionExpiredError();
+  if (res.status >= 500)
+    throw new Error(`GitHub ${what} fetch failed: ${res.status}`);
+}
+
 function decodeBase64Content(data: unknown, maxChars: number): string {
   if (!data || typeof data !== "object") return "";
   const content = (data as { content?: unknown }).content;
@@ -189,6 +204,9 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
     githubRequest(`${base}/readme`, { headers }),
     githubRequest(`${base}/languages`, { headers }),
   ]);
+
+  assertPrimaryReadUsable(readmeRes, "README");
+  assertPrimaryReadUsable(languagesRes, "languages");
 
   const readmeData = readmeRes.ok
     ? ((await readmeRes.json()) as { content?: string })

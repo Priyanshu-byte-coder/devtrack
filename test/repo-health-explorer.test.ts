@@ -365,10 +365,9 @@ describe("buildBreakdown", () => {
     }
   });
 
-  it("formats zero PR open time as No PRs", () => {
-    const rows = buildBreakdown({ ...perfectSignals, avgPrOpenTimeHours: 0 });
-    const prRow = rows.find((r) => r.label === "PR Turnaround")!;
-    expect(prRow.rawValue).toBe("No PRs");
+  it("leaves out PR turnaround when no PR has closed", () => {
+    const rows = buildBreakdown({ ...perfectSignals, avgPrOpenTimeHours: null });
+    expect(rows.find((r) => r.label === "PR Turnaround")).toBeUndefined();
   });
 
   it("formats daysSinceLastCommit >= 9999 as Unknown", () => {

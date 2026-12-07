@@ -85,6 +85,13 @@ export interface LeaderboardEntry {
   activeDays?: number;
   reviews?: number;
   repos?: number;
+  /**
+   * Score v2's PR inputs on the week and month boards (see ActivityStats).
+   * Anything that re-scores a player, like the next tier plan, needs them to
+   * agree with scoreV2.
+   */
+  mergedPrs?: number;
+  selfMergedPrs?: number;
   /** Only on the all-time board, where totals are lifetime. */
   xp?: number;
   level?: number;
@@ -820,11 +827,6 @@ export async function buildLeaderboard(
     // Redis down: each player reads (and falls back) on its own.
   }
 
-  // Merged-PR counts feed score v2 only, so they stay out of the leaderboard entries.
-  const mergedById = new Map<
-    string,
-    Pick<UserStats, "mergedPrs" | "selfMergedPrs">
-  >();
   const rows = await mapWithConcurrency(
     safeUsers,
     CACHE_READ_CONCURRENCY,
@@ -839,12 +841,17 @@ export async function buildLeaderboard(
         periodStart,
         savedStats.get(user.id)
       );
-      const { streak, commits, prs, activeDays, reviews, repos } = stats;
+      const {
+        streak,
+        commits,
+        prs,
+        activeDays,
+        reviews,
+        repos,
+        mergedPrs,
+        selfMergedPrs,
+      } = stats;
       const score = legacyLeaderboardScore(stats);
-      mergedById.set(user.id, {
-        mergedPrs: stats.mergedPrs,
-        selfMergedPrs: stats.selfMergedPrs,
-      });
 
       return {
         id: user.id,
@@ -860,6 +867,8 @@ export async function buildLeaderboard(
         activeDays,
         reviews,
         repos,
+        mergedPrs,
+        selfMergedPrs,
       };
     }
   );
@@ -872,7 +881,8 @@ export async function buildLeaderboard(
     prs: row.prs,
     reviews: row.reviews ?? 0,
     repos: row.repos ?? 0,
-    ...mergedById.get(row.id),
+    mergedPrs: row.mergedPrs,
+    selfMergedPrs: row.selfMergedPrs,
   }));
   const scoresV2 = scoreCohort(cohort, period);
   rows.forEach((row, i) => {
