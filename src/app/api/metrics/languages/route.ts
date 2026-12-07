@@ -112,8 +112,24 @@ async function fetchAccountLanguageTotals(
     weighting: "commits",
   });
 
+  class RepoLanguageFetchError extends Error {
+    constructor(
+      public readonly statusCode: number,
+      message: string
+    ) {
+      super(message);
+    }
+  }
+
   return withMetricsCache(
-    { bypass, key, ttlSeconds: METRICS_CACHE_TTL_SECONDS.languages },
+    {
+      bypass,
+      key,
+      ttlSeconds: (fresh) =>
+        fresh.failedRepos.length === 0 && !fresh.commitsIncomplete
+          ? METRICS_CACHE_TTL_SECONDS.languages
+          : 0,
+    },
     async () => {
       const headers = {
         Authorization: `Bearer ${token}`,
@@ -147,8 +163,7 @@ async function fetchAccountLanguageTotals(
       const topRepoNames = [...commitsByRepo.keys()]
         .sort((a, b) => commitsByRepo.get(b)! - commitsByRepo.get(a)!)
         .slice(0, MAX_LANGUAGE_REPOSITORIES);
-      const omittedRepositoriesCount =
-        commitsByRepo.size - topRepoNames.length;
+      const omittedRepositoriesCount = commitsByRepo.size - topRepoNames.length;
       const commitsIncomplete = commitsComplete === false;
       const repoLanguages: RepoLanguages[] = [];
       const failedRepos: FailedRepo[] = [];
@@ -175,12 +190,10 @@ async function fetchAccountLanguageTotals(
                 );
 
                 if (!res.ok) {
-                  failedRepos.push({
-                    name: repoName,
-                    statusCode: res.status,
-                    error: `GitHub API returned ${res.status}`,
-                  });
-                  return {};
+                  throw new RepoLanguageFetchError(
+                    res.status,
+                    `GitHub API returned ${res.status}`
+                  );
                 }
 
                 return await res.json();
@@ -195,6 +208,9 @@ async function fetchAccountLanguageTotals(
               e instanceof Error ? e.message : "Unknown error";
             failedRepos.push({
               name: repoName,
+              ...(e instanceof RepoLanguageFetchError && {
+                statusCode: e.statusCode,
+              }),
               error: errorMessage,
             });
             console.warn(

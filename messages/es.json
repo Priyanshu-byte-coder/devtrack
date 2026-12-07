@@ -225,6 +225,22 @@
       "bestThisFar": "Mejor hasta ahora: {tier}",
       "bestRank": "mejor puesto #{rank}"
     },
+    "nextTier": {
+      "title": "Misión: siguiente nivel",
+      "pointsTo": "{points} pts para {tier}",
+      "progressLabel": "Progreso hacia {tier}",
+      "anyOne": "Con cualquiera de estas lo consigues esta temporada:",
+      "levers": {
+        "prs": "{count, plural, one {pull request fusionada} other {pull requests fusionadas}}",
+        "reviews": "{count, plural, one {revisión de código} other {revisiones de código}}",
+        "days": "{count, plural, one {día seguido} other {días seguidos}}",
+        "commits": "{count, plural, one {commit} other {commits}}",
+        "repos": "{count, plural, one {repositorio nuevo} other {repositorios nuevos}}"
+      },
+      "outOfReach": "{tier} queda fuera de alcance esta temporada. La tabla empieza de cero el día 1.",
+      "topTierTitle": "Eres {tier}",
+      "topTierDescription": "Es el nivel más alto. Mantén tu puntuación por encima de {score} para conservarlo esta temporada."
+    },
     "streakTracker": {
       "title": "Rachas de commits",
       "currentStreak": "Racha actual",
