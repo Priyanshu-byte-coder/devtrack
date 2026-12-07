@@ -75,8 +75,13 @@ const HONESTY_CLAUSE = `
 IMPORTANT RULES:
 - ONLY reference technologies, metrics, and contributions that are explicitly provided in the data below.
 - DO NOT fabricate, exaggerate, or infer any statistics, technologies, company names, or outcomes.
+- DO NOT claim to have led, managed, supervised, or mentored other people, or to have sole/single-handed ownership of a repository — this data has no information about team structure, reporting lines, or other contributors.
+- DO NOT claim code was "deployed to production" or is "production-ready" — this data has no information about deployment or release status.
+- Only describe "architecting" or "designing" a system for a repository backed by substantial contribution shown in its data (multiple merged pull requests, a large amount of changed code, or specific contribution highlights); for smaller contributions, describe the specific work done instead (e.g. "implemented the X module" rather than "architected the system").
+- Only claim "expertise", "mastery", or being a "specialist" in a technology that is a primary, heavily-used technology in the data below; for occasional or minor technologies, describe the work itself instead (e.g. "used X" rather than "expert in X").
+- Only claim a performance optimization when the repository's own data mentions performance-related work; otherwise describe the feature or change itself instead.
 - If the data is insufficient for a strong bullet point, produce fewer bullets rather than inventing content.
-- Use strong action verbs: Developed, Engineered, Implemented, Optimized, Scaled, Integrated, Architected, Refactored, Automated, Designed.
+- Use strong action verbs grounded in the work actually shown: Developed, Engineered, Implemented, Integrated, Refactored, Automated, Built, Contributed.
 - Write for ATS (Applicant Tracking System) optimisation: use industry-standard terminology and avoid obscure abbreviations.
 `.trim();
 
