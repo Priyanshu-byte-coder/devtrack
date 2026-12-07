@@ -206,6 +206,7 @@
     "commitTodayToStart": "शुरू करने के लिए आज कमिट करें",
     "lastWeekEqual": "= पिछला सप्ताह",
     "vsLastWeek": "{count} बनाम पिछला सप्ताह",
+    "partialWeek": "आंशिक डेटा",
     "up": "ऊपर",
     "down": "नीचे",
     "unavailableRightNow": "अभी उपलब्ध नहीं है",

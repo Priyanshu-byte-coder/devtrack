@@ -206,6 +206,7 @@
     "commitTodayToStart": "commit today to start one",
     "lastWeekEqual": "= last week",
     "vsLastWeek": "{count} vs last week",
+    "partialWeek": "Partial data",
     "up": "up",
     "down": "down",
     "unavailableRightNow": "Unavailable right now",
