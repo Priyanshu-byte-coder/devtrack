@@ -164,7 +164,8 @@ async function fetchWeeklySummaryForAccount(
     // Partition commits into this week vs last week using UTC week boundaries.
     for (const item of commitItems) {
       const commitDate = new Date(item.commit.author.date);
-      const dateStr = item.commit.author.date.slice(0, 10);
+      // The date keeps the offset git recorded, so read it in UTC like the bounds.
+      const dateStr = commitDate.toISOString().slice(0, 10);
 
       if (commitDate >= sevenDaysAgo) {
         recent7DaysMap.set(dateStr, (recent7DaysMap.get(dateStr) ?? 0) + 1);
