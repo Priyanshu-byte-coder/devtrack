@@ -801,6 +801,10 @@ describe("POST /api/project-tutor", () => {
       expect(all.join(" ")).toContain("TypeScript");
       expect(all).not.toContain("What technologies did you use?");
       expect(all).not.toContain("How would you scale this?");
+      // The file question names a source file, not the package.json
+      // manifest that selectKeyFiles always lists first.
+      expect(questions.medium[0]).toContain("src/index.ts");
+      expect(all.join(" ")).not.toContain("package.json");
     });
   });
 
@@ -832,6 +836,30 @@ describe("POST /api/project-tutor", () => {
         )
         .mockResolvedValueOnce(jsonResponse({ TypeScript: 1000, CSS: 100 }));
     }
+
+    it("asks about the file tree in fallback questions when package.json is the only key file", async () => {
+      mocks.cacheGet.mockImplementation(async (key: string) =>
+        key.startsWith("project-tutor:grounded:")
+          ? { ...cachedSnapshot, keyFiles: [cachedSnapshot.keyFiles[0]] }
+          : null
+      );
+      mockPrimaryGitHubResponses();
+      mocks.groqChatCompletion.mockResolvedValue(
+        jsonResponse({ choices: [{ message: { content: "not json" } }] })
+      );
+
+      const response = await POST(
+        makeRequest({
+          repoUrl: "https://github.com/acme/demo",
+          action: "questions",
+        })
+      );
+      const { questions } = await response.json();
+
+      expect(questions.medium[0]).toBe(
+        "How is the codebase of demo organised, based on its file tree?"
+      );
+    });
 
     it("reuses a cached snapshot: 0 extra GitHub calls on a cache hit", async () => {
       // Only the repo snapshot is cached; the AI answer is not stored yet.
