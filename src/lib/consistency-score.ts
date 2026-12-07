@@ -136,7 +136,8 @@ function getImprovementTip(score: number): string {
 
 export function calculateConsistencyScore(
   activeDates: Set<string>,
-  timeZone = "UTC"
+  timeZone = "UTC",
+  totalCommits?: number
 ): ConsistencyScoreResult {
   const sortedDates = Array.from(activeDates).sort();
   const today = todayInTimezone(timeZone);
@@ -149,7 +150,18 @@ export function calculateConsistencyScore(
   const streakQuality =
     streak.longest > 0 ? streak.current / streak.longest : 0;
 
-  const avgDailyCommits = sortedDates.length > 0 ? 1 : 0;
+  const activeDays = sortedDates.length;
+  // Average commits on the days the user actually coded. totalCommits is
+  // optional so direct callers keep the previous 1/0 placeholder behaviour
+  // when no count is supplied.
+  const avgDailyCommits =
+    totalCommits === undefined
+      ? activeDays > 0
+        ? 1
+        : 0
+      : activeDays > 0
+        ? Math.round((totalCommits / activeDays) * 10) / 10
+        : 0;
 
   const weeklyPoints = (weeklyConsistency / 100) * 40;
   const streakPoints = streakQuality * 30;
