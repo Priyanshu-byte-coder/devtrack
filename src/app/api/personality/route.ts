@@ -12,6 +12,12 @@ import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
+import {
+  invalidAccountParamResponse,
+  parseAccountParam,
+} from "@/lib/account-param";
+import { getAccountToken } from "@/lib/github-accounts";
+import { cacheGet, cacheSet, metricsCacheKey } from "@/lib/metrics-cache";
 import { personalityReportPrompt } from "@/lib/ai-prompts";
 import {
   computePersonalityDimensions,
@@ -108,32 +114,76 @@ export async function GET(request: Request) {
   const forceRefresh = searchParams.get("refresh") === "true";
   const locale = getAiLocaleFromRequest(request);
 
+  const parsedAccount = parseAccountParam(searchParams.get("accountId"));
+  if (!parsedAccount) {
+    return invalidAccountParamResponse();
+  }
+
+  const targetAccountId = parsedAccount.accountId?.trim() || null;
+  if (targetAccountId && /[\s/?#]/.test(targetAccountId)) {
+    return invalidAccountParamResponse();
+  }
+
+  // Validate ownership of any linked single-account scope before reading cache
+  // or touching rate limits so unowned/revoked accounts cannot read stale cache.
+  if (targetAccountId && targetAccountId !== session.githubId) {
+    const accountToken = await getAccountToken(userId, targetAccountId);
+    if (!accountToken) {
+      return NextResponse.json({ error: "Account not found" }, { status: 404 });
+    }
+  }
+
+  const scopedAccountId = parsedAccount.isCombined
+    ? "combined"
+    : parsedAccount.orgName && targetAccountId
+      ? `org:${targetAccountId}:${parsedAccount.orgName}`
+      : targetAccountId && targetAccountId !== session.githubId
+        ? targetAccountId
+        : null;
+
+  const scopedCacheKey = scopedAccountId
+    ? metricsCacheKey(userId, "personality", {
+        accountId: scopedAccountId,
+        locale,
+      })
+    : null;
+
   // Check the cache before touching the rate-limit counter so repeated
   // reads of an already-generated report never consume quota.
+  // Primary (unscoped) reports use Supabase `ai_insights` (keyed uniquely on
+  // `(user_id, insight_type)`), while linked/combined/org views use isolated
+  // per-scope `metrics-cache` entries so accounts never overwrite or leak.
   if (!forceRefresh) {
-    const { data: cached } = await supabaseAdmin
-      .from("ai_insights")
-      .select("*")
-      .eq("user_id", userId)
-      .eq("insight_type", PERSONALITY_INSIGHT_TYPE)
-      .gte("expires_at", new Date().toISOString())
-      .order("generated_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+    if (scopedCacheKey) {
+      const cachedScoped = await cacheGet<unknown>(scopedCacheKey);
+      if (cachedScoped) {
+        return NextResponse.json({ data: cachedScoped, cached: true });
+      }
+    } else {
+      const { data: cached } = await supabaseAdmin
+        .from("ai_insights")
+        .select("*")
+        .eq("user_id", userId)
+        .eq("insight_type", PERSONALITY_INSIGHT_TYPE)
+        .gte("expires_at", new Date().toISOString())
+        .order("generated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
 
-    // Reports are written in the user's UI language, so a report cached in
-    // another language (rows from before this field default to "en") is
-    // regenerated rather than served.
-    const cachedLocale =
-      cached?.content &&
-      typeof cached.content === "object" &&
-      !Array.isArray(cached.content) &&
-      typeof (cached.content as { locale?: unknown }).locale === "string"
-        ? (cached.content as { locale: string }).locale
-        : "en";
+      // Reports are written in the user's UI language, so a report cached in
+      // another language (rows from before this field default to "en") is
+      // regenerated rather than served.
+      const cachedLocale =
+        cached?.content &&
+        typeof cached.content === "object" &&
+        !Array.isArray(cached.content) &&
+        typeof (cached.content as { locale?: unknown }).locale === "string"
+          ? (cached.content as { locale: string }).locale
+          : "en";
 
-    if (cached && cachedLocale === locale) {
-      return NextResponse.json({ data: cached.content, cached: true });
+      if (cached && cachedLocale === locale) {
+        return NextResponse.json({ data: cached.content, cached: true });
+      }
     }
   }
 
@@ -180,20 +230,31 @@ export async function GET(request: Request) {
   try {
     loaded = await loadInsightMetrics(request);
   } catch (error) {
+    const upstreamStatus =
+      error instanceof InsightMetricsUnavailableError
+        ? error.response?.status
+        : undefined;
     const status =
-      error instanceof InsightMetricsUnavailableError &&
-      error.response.status === 429
-        ? 429
+      upstreamStatus === 400 ||
+      upstreamStatus === 401 ||
+      upstreamStatus === 404 ||
+      upstreamStatus === 429
+        ? upstreamStatus
         : 503;
     const retryAfter =
       error instanceof InsightMetricsUnavailableError
-        ? error.response.headers.get("retry-after")
+        ? (error.response?.headers?.get("retry-after") ?? null)
         : null;
+    const errorMessage =
+      status === 404
+        ? "Account not found"
+        : status === 401
+          ? "Unauthorized"
+          : status === 400
+            ? "Invalid organization account ID"
+            : "Complete metrics are unavailable; personality report was not generated";
     return NextResponse.json(
-      {
-        error:
-          "Complete metrics are unavailable; personality report was not generated",
-      },
+      { error: errorMessage },
       {
         status,
         ...(retryAfter ? { headers: { "Retry-After": retryAfter } } : {}),
@@ -317,22 +378,26 @@ export async function GET(request: Request) {
     }
   }
 
-  const now = new Date();
   const aiFailed = !!process.env.GROQ_API_KEY && report.source !== "ai";
-  const expiresAt = new Date(
-    now.getTime() + (aiFailed ? FALLBACK_CACHE_TTL_MS : CACHE_TTL_MS)
-  );
+  const ttlMs = aiFailed ? FALLBACK_CACHE_TTL_MS : CACHE_TTL_MS;
 
-  await supabaseAdmin.from("ai_insights").upsert(
-    {
-      user_id: userId,
-      insight_type: PERSONALITY_INSIGHT_TYPE,
-      content: toDatabaseJson(report),
-      generated_at: now.toISOString(),
-      expires_at: expiresAt.toISOString(),
-    },
-    { onConflict: "user_id,insight_type" }
-  );
+  if (scopedCacheKey) {
+    await cacheSet(scopedCacheKey, report, Math.ceil(ttlMs / 1000));
+  } else {
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + ttlMs);
+
+    await supabaseAdmin.from("ai_insights").upsert(
+      {
+        user_id: userId,
+        insight_type: PERSONALITY_INSIGHT_TYPE,
+        content: toDatabaseJson(report),
+        generated_at: now.toISOString(),
+        expires_at: expiresAt.toISOString(),
+      },
+      { onConflict: "user_id,insight_type" }
+    );
+  }
 
   return NextResponse.json({ data: report, cached: false });
 }
