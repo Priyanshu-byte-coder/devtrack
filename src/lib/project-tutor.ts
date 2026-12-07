@@ -350,14 +350,23 @@ function isCodeFile(path: string): boolean {
   return [...CODE_EXTENSIONS].some((ext) => path.endsWith(ext));
 }
 
+// Directories whose contents are installed, generated or vendored. Matched
+// at any depth: monorepos keep them under packages/*/ and apps/*/ too.
+const SKIPPED_DIRECTORIES = new Set([
+  "node_modules",
+  "dist",
+  ".next",
+  "vendor",
+]);
+
 function isSkippablePath(path: string): boolean {
+  const segments = path.split("/");
   return (
-    path.startsWith("node_modules/") ||
-    path.startsWith("dist/") ||
-    path.startsWith(".next/") ||
+    segments.slice(0, -1).some((dir) => SKIPPED_DIRECTORIES.has(dir)) ||
     path.endsWith(".lock") ||
     path.endsWith(".min.js") ||
-    path.endsWith(".map")
+    path.endsWith(".map") ||
+    path.endsWith(".d.ts")
   );
 }
 
