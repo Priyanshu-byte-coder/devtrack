@@ -1287,7 +1287,14 @@
       "active": "Active",
       "inactive": "Inactive",
       "days": "{count} days",
-      "activeDays": "Active Days"
+      "activeDays": "Active Days",
+      "tips": {
+        "start": "Try committing at least once every 2-3 days to build consistency",
+        "progress": "You are making progress! Aim for 4+ active days per week",
+        "good": "Good consistency! Try to reduce gaps between coding sessions",
+        "great": "Great work! Maintain your current streak to reach S tier",
+        "top": "Outstanding consistency! You are in the top tier of developers"
+      }
     },
     "productiveHours": {
       "title": "Most Productive Hours",
