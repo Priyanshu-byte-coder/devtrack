@@ -1203,3 +1203,50 @@ describe("filterByRole", () => {
     expect(result.domains).toEqual(classification.domains);
   });
 });
+
+describe("linguist language names", () => {
+  const notebookRepo = makeRepo({
+    languages: ["Jupyter Notebook", "Python"],
+    languageShares: { "Jupyter Notebook": 0.9, Python: 0.1 },
+  });
+
+  it("counts a Jupyter Notebook repo as Jupyter", () => {
+    const result = detectTechnologies([notebookRepo]);
+    const jupyter = result.tools.find((t) => t.name === "Jupyter");
+    expect(jupyter?.confidence).toBe("high");
+    expect(result.languages.map((t) => t.name)).not.toContain(
+      "Jupyter Notebook"
+    );
+  });
+
+  it("gives a notebook repo AI/ML and data-science credit", () => {
+    const domains = mapToDomains(detectTechnologies([notebookRepo]), [
+      notebookRepo,
+    ]);
+    const evidence = (d: string) =>
+      domains.find((s) => s.domain === d)?.evidence ?? [];
+    expect(evidence("AI_ML")).toContain("Tech: Jupyter");
+    expect(evidence("DataScience")).toContain("Tech: Jupyter");
+  });
+
+  it("makes a notebook repo relevant to a Machine Learning Engineer role", () => {
+    const notebooksOnly = makeRepo({
+      languages: ["Jupyter Notebook"],
+      languageShares: { "Jupyter Notebook": 1 },
+    });
+    const analysis = analyzeRepository(notebooksOnly);
+    expect(
+      analysis.relevanceByRole["Machine Learning Engineer"]
+    ).toBeGreaterThan(0);
+  });
+
+  it("counts a Dockerfile as Docker", () => {
+    const repo = makeRepo({
+      languages: ["Go", "Dockerfile"],
+      languageShares: { Go: 0.8, Dockerfile: 0.2 },
+    });
+    const result = detectTechnologies([repo]);
+    expect(result.tools.map((t) => t.name)).toContain("Docker");
+    expect(result.languages.map((t) => t.name)).not.toContain("Dockerfile");
+  });
+});
