@@ -21,6 +21,7 @@ Look anyone up, duel your friends, flex it in your README. Free, open source and
 [![Forks](https://img.shields.io/github/forks/Priyanshu-byte-coder/devtrack?style=flat&color=orange)](https://github.com/Priyanshu-byte-coder/devtrack/network/members)
 [![Contributors](https://img.shields.io/github/contributors/Priyanshu-byte-coder/devtrack?color=brightgreen)](https://github.com/Priyanshu-byte-coder/devtrack/graphs/contributors)
 [![Good First Issues](https://img.shields.io/github/issues/Priyanshu-byte-coder/devtrack/good%20first%20issue?label=good%20first%20issues&color=7057ff)](https://github.com/Priyanshu-byte-coder/devtrack/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
+[![Discord](https://img.shields.io/badge/discord-join_the_server-5865F2?logo=discord&logoColor=white)](https://discord.gg/zpWbS2Aajs)
 [![Sponsor](https://img.shields.io/badge/sponsor-♥-ea4aaa)](https://devtrack.live/sponsor)
 
 <br />
@@ -285,6 +286,7 @@ Then follow **[DEVELOPMENT.md](./DEVELOPMENT.md)** for the database migrations a
 
 ## Community and support
 
+- [Discord](https://discord.gg/zpWbS2Aajs): chat with maintainers and other contributors
 - [GitHub Discussions](https://github.com/Priyanshu-byte-coder/devtrack/discussions): questions, ideas, show what you've built
 - [Issues](https://github.com/Priyanshu-byte-coder/devtrack/issues/new/choose): bug reports and feature requests
 - [Email the maintainer](mailto:doshipriyanshu3@gmail.com): anything else
