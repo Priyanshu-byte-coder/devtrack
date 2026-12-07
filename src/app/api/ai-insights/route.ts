@@ -316,7 +316,7 @@ export async function GET(request: Request) {
       );
     } else {
       try {
-        const topRepoName = metrics.repos[0]?.name ?? "unknown";
+        const topRepoName = metrics.repos[0]?.name ?? null;
         const totalCommits = metrics.commits.reduce((s, d) => s + d.count, 0);
         const trendLabel = trend.fromZero
           ? "up from zero commits"
