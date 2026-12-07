@@ -23,11 +23,13 @@ import {
   MAX_QUESTION_CHARS,
   parseGitHubRepoUrl,
   parseInterviewQuestionsStrict,
+  parseTutorHistory,
   selectKeyFiles,
   type ChatMessage,
   type GroundedCommit,
   type GroundedKeyFile,
   type GroundedSnapshot,
+  type TutorHistoryTurn,
 } from "@/lib/project-tutor";
 
 const TUTOR_LIMIT = 20;
@@ -454,7 +456,10 @@ export async function POST(req: NextRequest) {
   if (!body || typeof body !== "object" || Array.isArray(body))
     return NextResponse.json({ error: "Invalid input" }, { status: 400 });
 
-  const { repoUrl, action, question } = body as Record<string, unknown>;
+  const { repoUrl, action, question, history } = body as Record<
+    string,
+    unknown
+  >;
 
   if (typeof repoUrl !== "string" || !repoUrl.trim())
     return NextResponse.json({ error: "repo URL required" }, { status: 400 });
@@ -467,6 +472,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid action" }, { status: 400 });
 
   let chatQuestion = "";
+  let chatHistory: TutorHistoryTurn[] = [];
   if (action === "chat") {
     chatQuestion = typeof question === "string" ? question.trim() : "";
     if (!chatQuestion)
@@ -476,6 +482,13 @@ export async function POST(req: NextRequest) {
         { error: `Question must be at most ${MAX_QUESTION_CHARS} characters` },
         { status: 400 }
       );
+    const parsedHistory = parseTutorHistory(history);
+    if (parsedHistory === null)
+      return NextResponse.json(
+        { error: "Invalid chat history" },
+        { status: 400 }
+      );
+    chatHistory = parsedHistory;
   }
 
   if (!process.env.GROQ_API_KEY)
@@ -574,7 +587,7 @@ export async function POST(req: NextRequest) {
     const quota = await checkAiQuota(quotaUser);
     if (quota) return quota;
     const answer = await callGroq(
-      buildTutorMessages("chat", context, chatQuestion, locale),
+      buildTutorMessages("chat", context, chatQuestion, locale, chatHistory),
       aiMaxTokensFor(locale, 400)
     );
     return NextResponse.json({ answer: answer ?? "No response generated." });

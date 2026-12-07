@@ -7,8 +7,10 @@ import PageHeader from "@/components/shell/PageHeader";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-// Same limit the API enforces (MAX_QUESTION_CHARS in lib/project-tutor).
+// Same limits enforced by src/lib/project-tutor.
 const MAX_QUESTION_CHARS = 1000;
+const MAX_CHAT_HISTORY_TURNS = 6;
+const MAX_HISTORY_TEXT_CHARS = 600;
 
 interface Questions {
   easy: string[];
@@ -30,7 +32,7 @@ const LEVEL_CONFIG: { id: keyof Questions; dot: string }[] = [
   { id: "advanced", dot: "bg-destructive" },
 ];
 
-async function postTutor(body: Record<string, string>, signal?: AbortSignal) {
+async function postTutor(body: Record<string, unknown>, signal?: AbortSignal) {
   const res = await fetch("/api/project-tutor", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -61,7 +63,7 @@ export default function ProjectTutorClient() {
   const [questions, setQuestions] = useState<Questions | null>(null);
   const [chatInput, setChatInput] = useState("");
   const [chatHistory, setChatHistory] = useState<
-    { role: "user" | "ai"; text: string }[]
+    { role: "user" | "ai"; text: string; isError?: boolean }[]
   >([]);
   const [chatLoading, setChatLoading] = useState(false);
   const chatRequest = useRef<AbortController | null>(null);
@@ -165,6 +167,13 @@ export default function ProjectTutorClient() {
   const handleChat = async () => {
     const question = chatInput.trim();
     if (!question || chatRequest.current) return;
+    const recentHistory = chatHistory
+      .filter((entry) => !entry.isError && entry.text.trim().length > 0)
+      .slice(-MAX_CHAT_HISTORY_TURNS)
+      .map((entry) => ({
+        role: entry.role === "ai" ? ("assistant" as const) : ("user" as const),
+        content: entry.text.slice(0, MAX_HISTORY_TEXT_CHARS),
+      }));
     const request = new AbortController();
     chatRequest.current = request;
     setChatInput("");
@@ -173,13 +182,24 @@ export default function ProjectTutorClient() {
 
     try {
       const data = await postTutor(
-        { repoUrl: analyzedRepo, action: "chat", question },
+        recentHistory.length > 0
+          ? {
+              repoUrl: analyzedRepo,
+              action: "chat",
+              question,
+              history: recentHistory,
+            }
+          : { repoUrl: analyzedRepo, action: "chat", question },
         request.signal
       );
       if (request.signal.aborted) return;
       setChatHistory((prev) => [
         ...prev,
-        { role: "ai", text: data.answer ?? t("chat.noResponse") },
+        {
+          role: "ai",
+          text: data.answer ?? t("chat.noResponse"),
+          ...(data.answer ? {} : { isError: true }),
+        },
       ]);
     } catch (err) {
       if (request.signal.aborted) return;
@@ -191,6 +211,7 @@ export default function ProjectTutorClient() {
             err instanceof Error
               ? getTranslatedError(err.message, "chatFailed")
               : t("errors.chatFailed"),
+          isError: true,
         },
       ]);
     } finally {

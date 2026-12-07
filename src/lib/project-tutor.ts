@@ -18,6 +18,8 @@ export const TUTOR_ACTIONS = ["analyze", "questions", "chat"] as const;
 export type TutorAction = (typeof TUTOR_ACTIONS)[number];
 
 export const MAX_QUESTION_CHARS = 1000;
+export const MAX_CHAT_HISTORY_TURNS = 6;
+export const MAX_HISTORY_TEXT_CHARS = 600;
 const MAX_README_CHARS = 2000;
 const MAX_DESCRIPTION_CHARS = 350;
 const MAX_TOPICS = 20;
@@ -246,15 +248,56 @@ ${UNTRUSTED_DATA_RULES}`,
 };
 
 export type ChatMessage = {
-  role: "system" | "user";
+  role: "system" | "user" | "assistant";
   content: string;
 };
+
+export interface TutorHistoryTurn {
+  role: "user" | "assistant";
+  content: string;
+}
+
+/**
+ * Validates and bounds prior chat turns supplied by the client so follow-up
+ * questions retain conversational context without bypassing input limits or
+ * injecting delimiter tags. Returns null when the payload is malformed.
+ */
+export function parseTutorHistory(raw: unknown): TutorHistoryTurn[] | null {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw) || raw.length > MAX_CHAT_HISTORY_TURNS * 2) {
+    return null;
+  }
+
+  const turns: TutorHistoryTurn[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) {
+      return null;
+    }
+    const { role, content } = item as Record<string, unknown>;
+    if (
+      (role !== "user" && role !== "assistant") ||
+      typeof content !== "string"
+    ) {
+      return null;
+    }
+    if (content.length > MAX_QUESTION_CHARS) {
+      return null;
+    }
+    const cleaned = sanitizeUntrustedText(content, MAX_HISTORY_TEXT_CHARS);
+    if (cleaned) {
+      turns.push({ role, content: cleaned });
+    }
+  }
+
+  return turns.slice(-MAX_CHAT_HISTORY_TURNS);
+}
 
 export function buildTutorMessages(
   action: TutorAction,
   repoContext: string,
   question?: string,
-  locale?: AppLocale
+  locale?: AppLocale,
+  history?: readonly TutorHistoryTurn[]
 ): ChatMessage[] {
   const languageInstruction = locale ? aiLanguageInstruction(locale) : "";
   let system = SYSTEM_PROMPTS[action];
@@ -263,6 +306,42 @@ export function buildTutorMessages(
       action === "questions"
         ? `\n\n${languageInstruction} Keep the JSON keys ("easy", "medium", "advanced") in English.`
         : `\n\n${languageInstruction}`;
+  }
+
+  const sanitizedHistory =
+    action === "chat" && history && history.length > 0
+      ? history
+          .slice(-MAX_CHAT_HISTORY_TURNS)
+          .map((turn) => {
+            const cleaned = sanitizeUntrustedText(
+              turn.content,
+              MAX_HISTORY_TEXT_CHARS
+            );
+            if (!cleaned) return null;
+            return {
+              role: turn.role,
+              content:
+                turn.role === "user"
+                  ? `<${QUESTION_TAG}>\n${cleaned}\n</${QUESTION_TAG}>`
+                  : cleaned,
+            };
+          })
+          .filter((turn): turn is TutorHistoryTurn => turn !== null)
+      : [];
+
+  if (action === "chat" && sanitizedHistory.length > 0) {
+    return [
+      { role: "system", content: system },
+      {
+        role: "user",
+        content: `<${CONTEXT_TAG}>\n${repoContext}\n</${CONTEXT_TAG}>`,
+      },
+      ...sanitizedHistory,
+      {
+        role: "user",
+        content: `<${QUESTION_TAG}>\n${sanitizeUntrustedText(question ?? "", MAX_QUESTION_CHARS)}\n</${QUESTION_TAG}>`,
+      },
+    ];
   }
 
   let user = `<${CONTEXT_TAG}>\n${repoContext}\n</${CONTEXT_TAG}>`;

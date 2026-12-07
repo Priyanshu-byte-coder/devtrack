@@ -687,4 +687,62 @@ describe("ProjectTutorClient", () => {
       expect(screen.getByText("No response.")).toBeInTheDocument();
     });
   });
+
+  it("includes prior non-error turns in follow-up chat requests", async () => {
+    fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
+      const body = JSON.parse((init?.body as string) || "{}");
+      if (body.action === "analyze") {
+        return mockResponse({ analysis: SAMPLE_ANALYSIS });
+      }
+      if (body.action === "questions") {
+        return mockResponse({ questions: SAMPLE_QUESTIONS });
+      }
+      if (body.action === "chat") {
+        if (body.question === "How does auth work?") {
+          return mockResponse({ answer: "It uses NextAuth JWT sessions." });
+        }
+        return mockResponse({ answer: "Use Redis session revocation." });
+      }
+      return mockResponse({});
+    });
+
+    renderWithIntl(<ProjectTutorClient />);
+
+    fireEvent.change(screen.getByLabelText("GitHub repository URL"), {
+      target: { value: "https://github.com/facebook/react" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Analyze" }));
+
+    fireEvent.click(await screen.findByRole("tab", { name: "Ask the tutor" }));
+
+    const chatInput = screen.getByPlaceholderText("Ask about this project…");
+    fireEvent.change(chatInput, { target: { value: "How does auth work?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    expect(
+      await screen.findByText("It uses NextAuth JWT sessions.")
+    ).toBeInTheDocument();
+
+    fireEvent.change(chatInput, {
+      target: { value: "How would you revoke tokens?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    expect(
+      await screen.findByText("Use Redis session revocation.")
+    ).toBeInTheDocument();
+
+    const followUpBody = JSON.parse(
+      (fetchMock.mock.lastCall?.[1] as RequestInit).body as string
+    );
+    expect(followUpBody).toEqual({
+      repoUrl: "https://github.com/facebook/react",
+      action: "chat",
+      question: "How would you revoke tokens?",
+      history: [
+        { role: "user", content: "How does auth work?" },
+        { role: "assistant", content: "It uses NextAuth JWT sessions." },
+      ],
+    });
+  });
 });
