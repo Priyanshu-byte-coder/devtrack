@@ -872,6 +872,12 @@
       "testing": "Testando…",
       "deleteWebhook": "Excluir webhook",
       "confirmDeleteDialog": "Tem certeza de que deseja excluir este webhook?",
+      "deleteDialog": {
+        "title": "Excluir webhook",
+        "message": "Tem certeza de que deseja excluir este webhook? Esta ação não pode ser desfeita.",
+        "confirm": "Excluir webhook",
+        "cancel": "Manter webhook"
+      },
       "testSuccess": "Entrega de teste bem-sucedida",
       "testFailed": "Falha ao enviar teste",
       "detailsTitle": "Detalhes do webhook: {name}",
@@ -879,6 +885,11 @@
       "sending": "Enviando…",
       "rotateSecret": "Girar segredo",
       "confirmRotateSecret": "Girar chave secreta? Seu endpoint precisará usar a nova chave.",
+      "rotateDialog": {
+        "title": "Rotacionar chave secreta",
+        "message": "Seu endpoint precisará usar a nova chave.",
+        "confirm": "Rotacionar segredo"
+      },
       "recentDeliveries": "Entregas recentes",
       "noDeliveries": "Nenhuma entrega ainda",
       "deliveryError": "Erro"
