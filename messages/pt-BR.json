@@ -267,9 +267,11 @@
       "cancelFreeze": "Cancelar congelamento",
       "streakFreezeTitle": "Congelamento de Sequência",
       "freezesAvailable": "❄️ {count} disponível",
-      "streakFreezeHelpTooltip": "O congelamento protege sua sequência por um dia sem commits. É possível usar apenas um por vez.",
+      "streakFreezeHelpTooltip": "O congelamento protege sua sequência por um dia sem commits. É possível usar um a cada 7 dias.",
       "freezing": "Congelando…",
       "freezeStreakButton": "Congelar Sequência",
+      "freezeCooldownNote": "Próximo congelamento disponível em {date}",
+      "freezeCooldownError": "Os congelamentos de sequência são limitados a um a cada 7 dias. Seu próximo congelamento estará disponível em {date}.",
       "freezeModalTitle": "❄️ Usar Congelamento de Sequência?",
       "freezeModalMessage": "Isso consumirá 1 dos seus congelamentos disponíveis. Sua sequência estará protegida por hoje.",
       "freezeModalConfirm": "Sim, congelar",
@@ -494,6 +496,11 @@
       "generateResume": "Gerar currículo",
       "writingResume": "Criando seu currículo…",
       "regenerate": "Regenerar",
+      "replaceDraft": {
+        "title": "Substituir o rascunho editado?",
+        "message": "Se um novo currículo for gerado, suas edições manuais serão substituídas.",
+        "confirm": "Substituir rascunho"
+      },
       "generatingDraftHint": "Escrevendo cada seção com base em seus dados reais de contribuição…",
       "preset": {
         "machineLearningEngineer": {
@@ -717,7 +724,9 @@
       "pdfSuccess": "PDF exportado com sucesso.",
       "pdfError": "Falha ao exportar PDF. Tente novamente.",
       "jsonSuccess": "JSON exportado com sucesso.",
-      "jsonError": "Falha ao exportar JSON. Tente novamente."
+      "jsonError": "Falha ao exportar JSON. Tente novamente.",
+      "jsonRateLimited": "A exportação JSON completa está temporariamente limitada. Tente novamente mais tarde.",
+      "jsonRateLimitedWithRetry": "A exportação JSON completa está limitada. Tente novamente em {seconds} segundos."
     },
     "share": {
       "shareYourCard": "Compartilhe seu cartão",
@@ -1168,14 +1177,14 @@
       "allLangs": "Todas as linguagens",
       "legendLess": "Menos",
       "legendMore": "Mais",
-      "commitsSummary": "Mapa de calor de contribuições mostrando {commits} em {days} dias.",
-      "commitsShown": "{commits} commits mostrados em {days} dias.",
+      "commitsSummary": "Mapa de calor de contribuições mostrando {commits, plural, one {# commit} other {# commits}} em {days, plural, one {# dia} other {# dias}}.",
+      "commitsShown": "Mostrando {commits, plural, one {# commit} other {# commits}} em {days, plural, one {# dia} other {# dias}}.",
       "updatedJustNow": "Atualizado agora mesmo",
       "updatedMinAgo": "Atualizado há {minutes} min",
       "refreshPrompt": "Por favor, tente atualizar a página.",
       "errorLoading": "Falha ao carregar o mapa de calor de contribuições.",
       "futureDateAria": "Data futura em {date}",
-      "cellAria": "{commits} em {date}",
+      "cellAria": "{commits, plural, one {# commit} other {# commits}} em {date}",
       "days": {
         "sun": "Dom",
         "mon": "Seg",
@@ -1200,7 +1209,7 @@
         "monthlyTrend": "Tendência mensal",
         "monthlyTrendDesc": "Mês recente comparado ao mês anterior",
         "bestMonth": "Melhor mês",
-        "bestMonthDesc": "Maior total ({commits} commits)",
+        "bestMonthDesc": "Maior total ({commits, plural, one {# commit} other {# commits}})",
         "trendIncreasing": "Crescente",
         "trendDecreasing": "Decrescente",
         "trendStable": "Estável",
@@ -1421,6 +1430,7 @@
       "closePanel": "Fechar painel",
       "footer": "Pontuação baseada na atividade dos últimos 30 dias. Atualiza ao recarregar a página.",
       "fullAnalysis": "Análise completa →",
+      "notMeasured": "Não medido",
       "dimensions": {
         "commits": {
           "label": "Atividade de commits",

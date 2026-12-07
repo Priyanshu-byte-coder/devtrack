@@ -39,6 +39,10 @@ function supportedNumbers(params: PersonalityReportPromptParams): Set<number> {
     supported.add(Math.round(params.medianMergeTimeDays));
   }
 
+  if (params.workingStyle.includes("9-to-5")) {
+    supported.add(5);
+  }
+
   return supported;
 }
 
