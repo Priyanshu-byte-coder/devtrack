@@ -6,11 +6,15 @@ const mocks = vi.hoisted(() => ({
   upsert: vi.fn(),
   metrics: vi.fn(),
   groq: vi.fn(),
+  quota: vi.fn(),
 }));
 
-vi.mock("@/lib/server-session", () => ({ getServerSession: mocks.getServerSession }));
+vi.mock("@/lib/server-session", () => ({
+  getServerSession: mocks.getServerSession,
+}));
 vi.mock("@/lib/auth", () => ({ authOptions: {} }));
 vi.mock("@/lib/resolve-user", () => ({ resolveAppUser: mocks.resolveAppUser }));
+vi.mock("@/lib/ai-quota", () => ({ checkAiQuota: mocks.quota }));
 vi.mock("@/lib/groq", () => ({ groqChatCompletion: mocks.groq }));
 vi.mock("@/lib/insight-metrics", () => ({
   loadInsightMetrics: mocks.metrics,
@@ -39,7 +43,10 @@ const AI_REPORT = JSON.stringify({
 });
 
 function ttl(): number {
-  const row = mocks.upsert.mock.calls[0][0] as { generated_at: string; expires_at: string };
+  const row = mocks.upsert.mock.calls[0][0] as {
+    generated_at: string;
+    expires_at: string;
+  };
   return Date.parse(row.expires_at) - Date.parse(row.generated_at);
 }
 
@@ -53,12 +60,19 @@ describe("GET /api/personality — Groq failure handling", () => {
     vi.clearAllMocks();
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.stubEnv("GROQ_API_KEY", "test-key");
+    mocks.quota.mockResolvedValue(null);
     n += 1;
-    mocks.getServerSession.mockResolvedValue({ githubId: "1", githubLogin: "a" });
+    mocks.getServerSession.mockResolvedValue({
+      githubId: "1",
+      githubLogin: "a",
+    });
     mocks.resolveAppUser.mockResolvedValue({ id: `groq-timeout-user-${n}` });
     mocks.upsert.mockResolvedValue({ error: null });
     mocks.metrics.mockResolvedValue([
-      { data: { "2026-11-01": 3 }, timeBlocks: { morning: 1, afternoon: 1, evening: 1, night: 0 } },
+      {
+        data: { "2026-11-01": 3 },
+        timeBlocks: { morning: 1, afternoon: 1, evening: 1, night: 0 },
+      },
       { open: 0, merged: 2, avgReviewHours: 10 },
       { current: 1, longest: 4, totalActiveDays: 10 },
       { repos: [{ name: "me/repo", commits: 3 }] },
@@ -75,7 +89,8 @@ describe("GET /api/personality — Groq failure handling", () => {
       Response.json({ choices: [{ message: { content: AI_REPORT } }] })
     );
     await run();
-    const init = mocks.groq.mock.calls[0][1] as { signal?: AbortSignal } | undefined;
+    const init = mocks.groq.mock.calls[0][1] as
+      { signal?: AbortSignal } | undefined;
     expect(init?.signal).toBeInstanceOf(AbortSignal);
   });
 
@@ -86,7 +101,9 @@ describe("GET /api/personality — Groq failure handling", () => {
     mocks.groq.mockImplementation(
       (_req: unknown, init?: { signal?: AbortSignal }) =>
         new Promise((_resolve, reject) => {
-          init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+          init?.signal?.addEventListener("abort", () =>
+            reject(init.signal?.reason)
+          );
         })
     );
 
@@ -117,5 +134,18 @@ describe("GET /api/personality — Groq failure handling", () => {
     await run();
     expect(mocks.groq).not.toHaveBeenCalled();
     expect(ttl()).toBe(DAY);
+  });
+
+  it("checks AI quota and falls back briefly without calling Groq when quota blocks", async () => {
+    mocks.quota.mockResolvedValue(
+      Response.json({ error: "AI usage limit reached" }, { status: 429 })
+    );
+    const res = await run();
+    const body = await res.json();
+    expect(res.status).toBe(200);
+    expect(body.data.source).toBe("fallback");
+    expect(mocks.quota).toHaveBeenCalledWith("1");
+    expect(mocks.groq).not.toHaveBeenCalled();
+    expect(ttl()).toBeLessThanOrEqual(15 * 60 * 1000);
   });
 });
