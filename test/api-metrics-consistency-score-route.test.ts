@@ -175,5 +175,23 @@ describe("GET /api/metrics/consistency-score", () => {
       })
     );
   });
+
+  it("returns the real average daily commits from the fetched commits", async () => {
+    mocks.collectAuthorCommits.mockResolvedValue({
+      items: [
+        { commit: { author: { date: "2026-11-20T10:00:00.000Z" } } },
+        { commit: { author: { date: "2026-11-20T14:00:00.000Z" } } },
+        { commit: { author: { date: "2026-11-21T10:00:00.000Z" } } },
+        { commit: { author: { date: "2026-11-21T16:00:00.000Z" } } },
+      ],
+    });
+
+    const res = await GET(request());
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.avgDailyCommits).toBe(2);
+  });
+
 });
 
