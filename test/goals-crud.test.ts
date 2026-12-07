@@ -225,12 +225,46 @@ describe("POST /api/goals", () => {
         }),
       }),
     });
-    const [req] = makePostRequest({ title: "Read docs", target: 10 });
+    const [req] = makePostRequest({ title: "READ DOCS", target: 10 });
     const res = await POST(req);
     expect(res.status).toBe(400);
     const body = await res.json();
     expect(body.error).toBe("Task with this title already exists");
     expect(body.code).toBe("DUPLICATE_TASK_TITLE");
+  });
+
+  it("treats ILIKE wildcard characters in goal titles literally", async () => {
+    const title = "Coverage 80%_\\done";
+    const ilike = vi.fn().mockReturnValue({
+      maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+    });
+    const select = vi
+      .fn()
+      .mockReturnValueOnce({
+        eq: vi.fn().mockReturnValue({ ilike }),
+      })
+      .mockReturnValueOnce({
+        eq: vi.fn().mockResolvedValue({ count: 0, error: null }),
+      });
+    const createdGoal = buildGoal({ title });
+
+    mocks.supabaseFrom.mockReturnValue({
+      select,
+      insert: vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          single: vi.fn().mockResolvedValue({ data: createdGoal, error: null }),
+        }),
+      }),
+    });
+
+    const [req] = makePostRequest({ title, target: 10 });
+    const res = await POST(req);
+
+    expect(res.status).toBe(201);
+    expect(ilike).toHaveBeenCalledWith(
+      "title",
+      "Coverage 80\\%\\_\\\\done"
+    );
   });
 
   it("returns 400 when the user already has the maximum number of goals", async () => {
