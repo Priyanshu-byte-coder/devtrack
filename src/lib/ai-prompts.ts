@@ -66,6 +66,8 @@ export interface PersonalityReportPromptParams {
   medianMergeTimeDays: number | null;
   topRepoName: string;
   repoCount: number;
+  /** UI locale; the report prose is written in this language. Defaults to English. */
+  locale?: AppLocale;
 }
 
 /**
@@ -80,6 +82,10 @@ export function personalityReportPrompt(
     params.medianMergeTimeDays === null
       ? "no PRs merged in the last 30 days"
       : `median merge time (30d): ${params.medianMergeTimeDays.toFixed(1)} days`;
+
+  const languageInstruction = params.locale
+    ? aiLanguageInstruction(params.locale)
+    : "";
 
   return `You are a witty developer-culture analyst generating a fun, shareable "Code Personality Report" for a software engineer based on their real GitHub activity.
 
@@ -99,5 +105,9 @@ Respond with ONLY valid JSON, no markdown fences, no commentary, matching exactl
   "description": "2-3 sentences, second person ('you'), warm and specific to the data above, no generic filler",
   "strengths": ["short strength phrase", "short strength phrase", "short strength phrase"],
   "funFact": "one playful one-line observation derived from the data"
-}`;
+}${
+    languageInstruction
+      ? `\n\n${languageInstruction} Keep the JSON keys in English.`
+      : ""
+  }`;
 }

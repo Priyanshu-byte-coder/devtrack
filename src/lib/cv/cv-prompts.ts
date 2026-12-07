@@ -342,3 +342,30 @@ Respond ONLY with valid JSON in this exact format:
   ]
 }`;
 }
+
+/** Every prompt `generateResumeContent` needs, built up front. */
+export interface ResumePrompts {
+  bulletPoints: string;
+  projectDescriptions: string;
+  professionalSummary: string;
+  skillSummary: string;
+}
+
+/**
+ * Builds all four section prompts for a classification.
+ *
+ * Throws whatever the individual builders throw on a classification that is
+ * missing a field they read, which lets a caller holding untrusted input
+ * reject it before spending anything on the generation (see #4351).
+ */
+export function buildResumePrompts(
+  classification: ContributionClassification,
+  role: TargetRole
+): ResumePrompts {
+  return {
+    bulletPoints: cvBulletPointPrompt(classification, role),
+    projectDescriptions: cvProjectDescriptionPrompt(classification, role),
+    professionalSummary: cvProfessionalSummaryPrompt(classification, role),
+    skillSummary: cvSkillSummaryPrompt(classification, role),
+  };
+}
