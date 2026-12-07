@@ -173,6 +173,12 @@ describe("/api/wrapped route", () => {
     expect(body).toHaveProperty("personality");
     expect(body).toHaveProperty("generatedAt");
     expect(mocks.githubRequest).toHaveBeenCalledTimes(2);
+    const graphqlCall = mocks.githubRequest.mock.calls.find(([url]) =>
+      String(url).includes("/graphql")
+    )!;
+    expect(JSON.parse(graphqlCall[1].body).query).toContain(
+      "totalPullRequestContributions"
+    );
   });
 
   it("reports the peak coding hour on the author's clock", async () => {
@@ -304,5 +310,37 @@ describe("/api/wrapped route", () => {
     expect(body.partial).toBe(true);
     expect(body.sampledMetrics).toEqual(["peakCodingHour"]);
     expect(body.partialReason).toContain("peakCodingHour");
+  });
+
+  it("decides Silent Architect from PRs opened, not PRs merged", async () => {
+    // 600 commits over 100 days, 40 PRs opened and only 3 of them merged.
+    const days = Array.from({ length: 100 }, (_, i) => ({
+      date: new Date(Date.UTC(2024, 0, 1 + i)).toISOString().slice(0, 10),
+      contributionCount: 6,
+    }));
+    const busyYear = {
+      data: {
+        ...summaryResponse.data,
+        user: {
+          contributionsCollection: {
+            ...summaryResponse.data.user.contributionsCollection,
+            totalCommitContributions: 600,
+            totalPullRequestContributions: 40,
+            contributionCalendar: { weeks: [{ contributionDays: days }] },
+          },
+        },
+        merged: { issueCount: 3 },
+      },
+    };
+    mocks.githubRequest.mockImplementation(async (url: string) =>
+      url.includes("/graphql")
+        ? githubResponse(busyYear)
+        : githubResponse({ total_count: 0, items: [] })
+    );
+
+    const body = await (await GET(createRequest())).json();
+
+    expect(body.prsMerged).toBe(3);
+    expect(body.personality.id).not.toBe("silent_architect");
   });
 });

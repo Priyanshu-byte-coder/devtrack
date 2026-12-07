@@ -258,6 +258,30 @@ describe("selectKeyFiles", () => {
     expect(picked).not.toContain("pnpm-lock.yaml");
     expect(picked).not.toContain("README.md");
   });
+
+  it("skips installed, generated and vendored files at any depth", () => {
+    const picked = selectKeyFiles([
+      { path: "package.json", size: 800 },
+      { path: "packages/web/dist/bundle.js", size: 90000 },
+      { path: "packages/web/node_modules/react/index.js", size: 80000 },
+      { path: "apps/site/.next/server/page.js", size: 70000 },
+      { path: "third_party/vendor/lib.js", size: 60000 },
+      { path: "src/types/api.d.ts", size: 50000 },
+      { path: "packages/web/src/app.ts", size: 400 },
+    ]);
+
+    expect(picked).toEqual(["package.json", "packages/web/src/app.ts"]);
+  });
+
+  it("keeps a source file whose name only looks like a skipped directory", () => {
+    const picked = selectKeyFiles([
+      { path: "src/dist.ts", size: 100 },
+      { path: "lib/distance/index.ts", size: 200 },
+    ]);
+
+    expect(picked).toContain("src/dist.ts");
+    expect(picked).toContain("lib/distance/index.ts");
+  });
 });
 
 describe("parseInterviewQuestionsStrict", () => {

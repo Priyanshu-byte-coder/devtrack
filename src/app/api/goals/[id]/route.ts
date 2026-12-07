@@ -5,14 +5,13 @@ import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { dispatchToAllWebhooks } from "@/lib/webhooks";
+import { isActivityDerivedGoalUnit, normalizeGoalUnit } from "@/lib/goal-units";
 
 export const dynamic = "force-dynamic";
 
 // Goals whose progress is derived from verified GitHub activity.
 // The sync endpoint (/api/goals/sync) is the sole authority for these values;
 // client-supplied progress updates must be rejected to prevent fabrication.
-const ACTIVITY_DERIVED_UNITS = new Set(["commits", "prs", "reviews", "issues_closed", "issues_opened", "open_source_prs"]);
-
 // Canonical recurrence values — must stay in sync with the POST route and
 // the GET period-reset logic, neither of which has a branch for "daily".
 // Accepting "daily" here would write an unrecognised value to the DB that
@@ -78,7 +77,7 @@ export async function PATCH(
     if (typeof unit !== "string" || unit.trim().length === 0) {
       return Response.json({ error: "unit must be a non-empty string" }, { status: 400 });
     }
-    updates.unit = unit.trim();
+    updates.unit = normalizeGoalUnit(unit);
   }
 
   if (repo !== undefined) {
@@ -136,7 +135,11 @@ export async function PATCH(
   // Block manual progress edits for activity-derived goal types.
   // These goals are synced from GitHub and setting current directly would
   // allow goal completion without any corresponding real activity.
-  if (current !== undefined && (ACTIVITY_DERIVED_UNITS.has(existingGoal.unit) || ACTIVITY_DERIVED_UNITS.has(updates.unit ?? existingGoal.unit))) {
+  if (
+    current !== undefined &&
+    (isActivityDerivedGoalUnit(existingGoal.unit) ||
+      isActivityDerivedGoalUnit(updates.unit ?? existingGoal.unit))
+  ) {
     return Response.json(
       {
         error:
