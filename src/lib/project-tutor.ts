@@ -1,3 +1,6 @@
+import type { AppLocale } from "@/i18n/config";
+import { aiLanguageInstruction } from "@/lib/ai-language";
+
 /**
  * Pure helpers for the AI Project Tutor (/api/project-tutor).
  *
@@ -250,14 +253,24 @@ export type ChatMessage = {
 export function buildTutorMessages(
   action: TutorAction,
   repoContext: string,
-  question?: string
+  question?: string,
+  locale?: AppLocale
 ): ChatMessage[] {
+  const languageInstruction = locale ? aiLanguageInstruction(locale) : "";
+  let system = SYSTEM_PROMPTS[action];
+  if (languageInstruction) {
+    system +=
+      action === "questions"
+        ? `\n\n${languageInstruction} Keep the JSON keys ("easy", "medium", "advanced") in English.`
+        : `\n\n${languageInstruction}`;
+  }
+
   let user = `<${CONTEXT_TAG}>\n${repoContext}\n</${CONTEXT_TAG}>`;
   if (action === "chat") {
     user += `\n\n<${QUESTION_TAG}>\n${sanitizeUntrustedText(question ?? "", MAX_QUESTION_CHARS)}\n</${QUESTION_TAG}>`;
   }
   return [
-    { role: "system", content: SYSTEM_PROMPTS[action] },
+    { role: "system", content: system },
     { role: "user", content: user },
   ];
 }

@@ -294,8 +294,8 @@ export async function GET(req: NextRequest) {
       }
     );
 
-    result.items = (result.items || []).slice(offset, offset + limit);
-    return Response.json(result);
+    const items = (result.items || []).slice(offset, offset + limit);
+    return Response.json({ ...result, items });
   } catch (error) {
     const githubLimit = githubRateLimitResponse(error);
     if (githubLimit) return githubLimit;
