@@ -607,8 +607,8 @@ export default function ContributionHeatmap({
             ))}
           </div>
 
-          {/* Custom date range popover */}
-          <div className="relative" ref={popoverRef}>
+          {/* Keep the picker in the card's flow on narrow screens. */}
+          <div className="contents sm:relative sm:block" ref={popoverRef}>
             <button
               onClick={() => setShowPopover((v) => !v)}
               aria-label={
@@ -623,7 +623,7 @@ export default function ContributionHeatmap({
             </button>
 
             {showPopover && (
-              <div className="absolute right-0 top-10 z-50 w-72 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg">
+              <div className="w-full rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg sm:absolute sm:right-0 sm:top-10 sm:z-50 sm:w-72">
                 <p className="text-sm font-medium text-[var(--foreground)] mb-3">
                   {t("customPopoverTitle")}
                 </p>
