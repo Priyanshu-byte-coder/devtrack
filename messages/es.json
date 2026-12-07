@@ -496,6 +496,11 @@
       "generateResume": "Generar currículum",
       "writingResume": "Escribiendo tu currículum…",
       "regenerate": "Regenerar",
+      "replaceDraft": {
+        "title": "¿Reemplazar el borrador editado?",
+        "message": "Si se genera un nuevo currículum, se reemplazarán tus cambios manuales.",
+        "confirm": "Reemplazar borrador"
+      },
       "generatingDraftHint": "Redactando cada sección a partir de tus datos reales de contribución…",
       "preset": {
         "machineLearningEngineer": {
