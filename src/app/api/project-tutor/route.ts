@@ -6,6 +6,7 @@ import { readGroqText } from "@/lib/groq-response";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import { checkAiQuota } from "@/lib/ai-quota";
+import { aiMaxTokensFor, getAiLocaleFromRequest } from "@/lib/ai-language";
 import { readBoundedText, RequestBodyTooLargeError } from "@/lib/request-body";
 import {
   upstashRateLimitFixedWindow,
@@ -85,6 +86,21 @@ async function fetchJsonSafely(
   } catch {
     return null;
   }
+}
+
+/**
+ * A primary GitHub read other than the repository itself (README,
+ * languages). A repository without a README answers 404, and one with no
+ * detected languages answers 200 with `{}`: both are normal and stay empty.
+ * A rejected token or a GitHub outage is not, and has to fail the same way
+ * the repository read does — before any AI quota is spent analysing data
+ * GitHub never actually returned. (Rate limits never reach here: those
+ * throw out of githubRequest and keep surfacing as 429s.)
+ */
+function assertPrimaryReadUsable(res: Response, what: string): void {
+  if (res.status === 401) throw new GitHubSessionExpiredError();
+  if (res.status >= 500)
+    throw new Error(`GitHub ${what} fetch failed: ${res.status}`);
 }
 
 function decodeBase64Content(data: unknown, maxChars: number): string {
@@ -189,6 +205,9 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
     githubRequest(`${base}/languages`, { headers }),
   ]);
 
+  assertPrimaryReadUsable(readmeRes, "README");
+  assertPrimaryReadUsable(languagesRes, "languages");
+
   const readmeData = readmeRes.ok
     ? ((await readmeRes.json()) as { content?: string })
     : {};
@@ -274,8 +293,7 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
             if (entry.type === "blob" && typeof entry.path === "string") {
               listedFiles.push({
                 path: `src/${entry.path}`,
-                size:
-                  typeof entry.size === "number" ? entry.size : undefined,
+                size: typeof entry.size === "number" ? entry.size : undefined,
               });
             }
           }
@@ -324,9 +342,7 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
     // Never cache an empty or tree-less snapshot: a transient GitHub
     // failure must not poison the cache for an hour.
     const hasGrounding =
-      fileTree.length > 0 ||
-      keyFiles.length > 0 ||
-      recentCommits.length > 0;
+      fileTree.length > 0 || keyFiles.length > 0 || recentCommits.length > 0;
     if (rootUsable && hasGrounding) {
       await cacheSet(
         cacheKey,
@@ -445,10 +461,12 @@ export async function POST(req: NextRequest) {
     );
     if (quota) return quota;
 
+    const locale = getAiLocaleFromRequest(req);
+
     if (action === "analyze") {
       const analysis = await callGroq(
-        buildTutorMessages("analyze", context),
-        1024
+        buildTutorMessages("analyze", context, undefined, locale),
+        aiMaxTokensFor(locale, 1024)
       );
       return NextResponse.json({
         analysis: analysis ?? "No response generated.",
@@ -458,7 +476,10 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "questions") {
-      const raw = await callGroq(buildTutorMessages("questions", context), 700);
+      const raw = await callGroq(
+        buildTutorMessages("questions", context, undefined, locale),
+        aiMaxTokensFor(locale, 700)
+      );
       // One strict parse; a bad reply goes straight to repo-specific
       // fallback questions — no second (repair) model call.
       const questions = parseInterviewQuestionsStrict(raw ?? "");
@@ -476,8 +497,8 @@ export async function POST(req: NextRequest) {
     }
 
     const answer = await callGroq(
-      buildTutorMessages("chat", context, chatQuestion),
-      400
+      buildTutorMessages("chat", context, chatQuestion, locale),
+      aiMaxTokensFor(locale, 400)
     );
     return NextResponse.json({ answer: answer ?? "No response generated." });
   } catch (error) {

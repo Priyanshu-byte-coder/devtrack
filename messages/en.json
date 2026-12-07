@@ -206,6 +206,7 @@
     "commitTodayToStart": "commit today to start one",
     "lastWeekEqual": "= last week",
     "vsLastWeek": "{count} vs last week",
+    "partialWeek": "Partial data",
     "up": "up",
     "down": "down",
     "unavailableRightNow": "Unavailable right now",
@@ -267,9 +268,11 @@
       "cancelFreeze": "Cancel freeze",
       "streakFreezeTitle": "Streak Freeze",
       "freezesAvailable": "❄️ {count} available",
-      "streakFreezeHelpTooltip": "A streak freeze protects your streak for one missed day. You can only use one freeze at a time.",
+      "streakFreezeHelpTooltip": "A streak freeze protects your streak for one missed day. You can use one freeze every 7 days.",
       "freezing": "Freezing…",
       "freezeStreakButton": "Freeze Streak",
+      "freezeCooldownNote": "Next freeze available on {date}",
+      "freezeCooldownError": "Streak freezes are limited to one every 7 days. Your next freeze is available on {date}.",
       "freezeModalTitle": "❄️ Use a Streak Freeze?",
       "freezeModalMessage": "This will consume 1 of your available freezes. Your streak will be protected for today.",
       "freezeModalConfirm": "Yes, Freeze",
@@ -494,6 +497,11 @@
       "generateResume": "Generate resume",
       "writingResume": "Writing your resume…",
       "regenerate": "Regenerate",
+      "replaceDraft": {
+        "title": "Replace edited draft?",
+        "message": "Your manual edits will be replaced once the new résumé is ready.",
+        "confirm": "Replace draft"
+      },
       "generatingDraftHint": "Drafting each section from your real contribution data…",
       "preset": {
         "machineLearningEngineer": {
@@ -717,7 +725,9 @@
       "pdfSuccess": "PDF exported successfully.",
       "pdfError": "Failed to export PDF. Please try again.",
       "jsonSuccess": "JSON exported successfully.",
-      "jsonError": "Failed to export JSON. Please try again."
+      "jsonError": "Failed to export JSON. Please try again.",
+      "jsonRateLimited": "The full JSON export is rate-limited. Try again later.",
+      "jsonRateLimitedWithRetry": "The full JSON export is rate-limited. Try again in {seconds} seconds."
     },
     "share": {
       "shareYourCard": "Share your card",
@@ -1168,14 +1178,14 @@
       "allLangs": "All Languages",
       "legendLess": "Less",
       "legendMore": "More",
-      "commitsSummary": "Contribution heatmap showing {commits} across {days} days.",
-      "commitsShown": "{commits} commits shown across {days} days.",
+      "commitsSummary": "Contribution heatmap showing {commits, plural, one {# commit} other {# commits}} across {days, plural, one {# day} other {# days}}.",
+      "commitsShown": "{commits, plural, one {# commit} other {# commits}} shown across {days, plural, one {# day} other {# days}}.",
       "updatedJustNow": "Updated just now",
       "updatedMinAgo": "Updated {minutes} min ago",
       "refreshPrompt": "Please try refreshing.",
       "errorLoading": "Failed to load contribution heatmap.",
       "futureDateAria": "Future date on {date}",
-      "cellAria": "{commits} on {date}",
+      "cellAria": "{commits, plural, one {# commit} other {# commits}} on {date}",
       "days": {
         "sun": "Sun",
         "mon": "Mon",
@@ -1200,7 +1210,7 @@
         "monthlyTrend": "Monthly Trend",
         "monthlyTrendDesc": "Recent month vs preceding month",
         "bestMonth": "Best Month",
-        "bestMonthDesc": "Highest total ({commits} commits)",
+        "bestMonthDesc": "Highest total ({commits, plural, one {# commit} other {# commits}})",
         "trendIncreasing": "Increasing",
         "trendDecreasing": "Decreasing",
         "trendStable": "Stable",

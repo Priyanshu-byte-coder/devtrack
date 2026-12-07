@@ -39,6 +39,13 @@ interface GoalStatusSummary {
   notStarted: number;
 }
 
+class JsonExportRateLimitError extends Error {
+  constructor(readonly retryAfterSeconds: number | null) {
+    super("JSON export rate limit exceeded");
+    this.name = "JsonExportRateLimitError";
+  }
+}
+
 function formatDateLabel(dateInput: string): string {
   const parsed = new Date(`${dateInput}T00:00:00`);
 
@@ -736,6 +743,26 @@ export default function ExportButton() {
         cache: "no-store",
       });
 
+      if (dbExportRes.status === 429) {
+        const errorBody: unknown = await dbExportRes.json().catch(() => null);
+        const retryAfterValue =
+          errorBody && typeof errorBody === "object" && "retryAfterSeconds" in errorBody
+            ? (errorBody as { retryAfterSeconds?: unknown }).retryAfterSeconds
+            : null;
+        const retryAfterHeader = dbExportRes.headers.get("Retry-After");
+        const retryAfterCandidate =
+          typeof retryAfterValue === "number"
+            ? retryAfterValue
+            : retryAfterHeader
+              ? Number(retryAfterHeader)
+              : Number.NaN;
+        const retryAfterSeconds =
+          Number.isFinite(retryAfterCandidate) && retryAfterCandidate >= 0
+            ? Math.ceil(retryAfterCandidate)
+            : null;
+        throw new JsonExportRateLimitError(retryAfterSeconds);
+      }
+
       const dbExportData = dbExportRes.ok ? await dbExportRes.json() : null;
 
       const generatedAt = formatGeneratedTimestamp();
@@ -768,9 +795,18 @@ export default function ExportButton() {
       );
       toast.success(t("jsonSuccess"));
     } catch (error) {
-      console.error("JSON export failed:", error);
-
-      toast.error(t("jsonError"));
+      if (error instanceof JsonExportRateLimitError) {
+        toast.error(
+          error.retryAfterSeconds === null
+            ? t("jsonRateLimited")
+            : t("jsonRateLimitedWithRetry", {
+                seconds: error.retryAfterSeconds,
+              })
+        );
+      } else {
+        console.error("JSON export failed:", error);
+        toast.error(t("jsonError"));
+      }
     } finally {
       setIsExportingJSON(false);
     }
