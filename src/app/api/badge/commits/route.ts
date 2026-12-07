@@ -55,7 +55,8 @@ async function fetchCommitsThisMonth(
       url: url.toString(),
       body: errorBody,
     });
-    return 0;
+    // A failed search is not a zero count; let the route show the error badge.
+    throw new Error(`GitHub commit search failed with ${searchRes.status}`);
   }
 
   const data = (await searchRes.json()) as { total_count: number };

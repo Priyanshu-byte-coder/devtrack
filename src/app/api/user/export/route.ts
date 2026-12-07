@@ -296,9 +296,6 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    // Audit log BEFORE data collection so any crash is still recorded.
-    await writeAuditLog(userId, req);
-
     // Collect all datasets in parallel for speed.
     const [profile, goals, streaks, snapshots] = await Promise.all([
       collectProfile(userId),
@@ -350,7 +347,7 @@ export async function GET(req: NextRequest) {
     const dateSlug = exportedAt.slice(0, 10); // YYYY-MM-DD
     const filename = `devtrack-export-${dateSlug}.zip`;
 
-    return new NextResponse(zip, {
+    const response = new NextResponse(zip, {
       status: 200,
       headers: {
         "Content-Type": "application/zip",
@@ -359,6 +356,10 @@ export async function GET(req: NextRequest) {
         "Cache-Control": "no-store",
       },
     });
+
+    // Count only exports whose datasets and archive were built successfully.
+    await writeAuditLog(userId, req);
+    return response;
   } catch {
     return NextResponse.json(
       { error: "Export data is unavailable" },
