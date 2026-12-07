@@ -31,14 +31,22 @@ export const dynamic = "force-dynamic";
 // Returns the start of the current week (Monday 00:00:00 UTC).
 // All week boundary comparisons use UTC to stay consistent with GitHub's
 // commit timestamps, which are always returned in UTC.
-function getCurrentWeekStartUtc(): Date {
-  const now = new Date();
+function getCurrentWeekStartUtc(now: Date = new Date()): Date {
   const currentWeekStart = new Date(now);
-  const dayOfWeek = currentWeekStart.getUTCDay();
-  const daysSinceMonday = (dayOfWeek + 6) % 7;
-  currentWeekStart.setUTCDate(currentWeekStart.getUTCDate() - daysSinceMonday);
+  currentWeekStart.setUTCDate(
+    currentWeekStart.getUTCDate() - daysSinceMondayUtc(now)
+  );
   currentWeekStart.setUTCHours(0, 0, 0, 0);
   return currentWeekStart;
+}
+
+function daysSinceMondayUtc(now: Date): number {
+  return (now.getUTCDay() + 6) % 7;
+}
+
+/** Days of the current week that have started, 1 (Monday) to 7 (Sunday). */
+function daysIntoWeekUtc(now: Date = new Date()): number {
+  return daysSinceMondayUtc(now) + 1;
 }
 
 /**
@@ -109,6 +117,11 @@ interface WeeklySummaryData {
     lastWeek: string[];
   };
   topRepo: string | null;
+  /**
+   * Days of this week so far (1 = Monday). The lastWeek figures stop at the
+   * same weekday and time last week, so both weeks cover the same span.
+   */
+  daysIntoWeek: number;
   repoBreakdown: { repoName: string; commits: number }[];
   dailyCommits: { date: string; commits: number }[];
   mostActiveDay: string | null;
@@ -126,14 +139,18 @@ async function fetchWeeklySummaryForAccount(
 ): Promise<WeeklySummaryData> {
   // Bump v whenever the shape of the cached summary changes.
   const key = metricsCacheKey(userId, "weekly-summary", {
-    v: 2,
+    v: 3,
     ...(orgName ? { orgName } : {}),
   });
 
   return withMetricsCache({ bypass, key, ttlSeconds: 5 * 60 }, async () => {
-    const currentWeekStart = getCurrentWeekStartUtc();
+    const now = new Date();
+    const currentWeekStart = getCurrentWeekStartUtc(now);
     const prevWeekStart = new Date(currentWeekStart.getTime() - 7 * 86400000);
-    const prevWeekEnd = new Date(currentWeekStart.getTime() - 1);
+    // This week is only partly over, so last week is counted up to the same
+    // weekday and time. Comparing a few hours of Monday with all of last week
+    // reported a drop at the start of every week.
+    const prevWeekEnd = new Date(now.getTime() - 7 * 86400000);
     // Fetch 14 days of data in a single query so both this week and last week
     // are covered with one Search API request instead of two.
     const fourteenDaysAgoStr = toDateStr(new Date(Date.now() - 14 * 86400000));
@@ -317,6 +334,7 @@ async function fetchWeeklySummaryForAccount(
         lastWeek: [...activeDaysLastWeek].sort(),
       },
       topRepo,
+      daysIntoWeek: daysIntoWeekUtc(now),
       repoBreakdown,
       dailyCommits,
       mostActiveDay,
@@ -364,6 +382,7 @@ export async function GET(req: NextRequest) {
     try {
       const combinedKey = metricsCacheKey(userRow.id, "weekly-summary", {
         accountId: "combined",
+        v: 3,
       });
       const accounts = await getAllAccounts(
         {
@@ -535,6 +554,7 @@ export async function GET(req: NextRequest) {
               lastWeek: activeDatesLastWeek,
             },
             topRepo: combinedRepoBreakdown[0]?.repoName ?? null,
+            daysIntoWeek: daysIntoWeekUtc(),
             repoBreakdown: combinedRepoBreakdown,
             dailyCommits: combinedDailyCommits,
             mostActiveDay,
