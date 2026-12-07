@@ -148,4 +148,23 @@ describe("gradeResumeContent", () => {
     expect(failures).toContain("skills unsupported technology: GraphQL");
     expect(failures).toContain("skills duplicate technology: TypeScript");
   });
+
+  it("accepts bullets referencing avgPRSize changed lines", () => {
+    const withAvgSize: ResumeContent = {
+      ...CLEAN_RESUME,
+      bulletPoints: [
+        ...CLEAN_RESUME.bulletPoints,
+        {
+          text: "Merged 16 pull requests across 2 repositories with an average size of 128 changed lines.",
+          repository: "acme/devtrack",
+          confidence: 95,
+          technologies: ["TypeScript"],
+        },
+      ],
+    };
+
+    expect(
+      gradeResumeContent(withAvgSize, PRIMARY_CASE.classification)
+    ).toEqual([]);
+  });
 });
