@@ -11,6 +11,8 @@ import GitHubAchievements from "@/components/GitHubAchievements";
 import ShareProfileSection from "@/components/ShareProfileSection";
 import SponsorBadge from "@/components/SponsorBadge";
 import PinnedReposWidget from "@/components/PinnedReposWidget";
+import OpenSourceLogoWall from "@/components/OpenSourceLogoWall";
+import { getOpenSourceContributionsForUser } from "@/lib/open-source-contributions";
 import { ArrowLeft, Heart, Moon, Sun } from "lucide-react";
 import { authOptions } from "@/lib/auth";
 import { getUserByGithubId } from "@/lib/supabase";
@@ -307,6 +309,10 @@ export default async function PublicProfilePage({
   const showContributions = widgets.includes("contributions");
   const showLanguages = widgets.includes("languages");
   const showPRs = widgets.includes("prs");
+  const showOpenSource = widgets.includes("opensource");
+  const openSource = showOpenSource
+    ? await getOpenSourceContributionsForUser(username)
+    : { isMember: true, hidden: true, owners: [] };
 
   const memberSinceFormatted = profile.memberSince
     ? new Date(profile.memberSince).toLocaleDateString("en-US", {
@@ -544,6 +550,15 @@ export default async function PublicProfilePage({
             />
           </div>
         ) : null}
+
+        {!openSource.hidden && openSource.owners.length > 0 && (
+          <div className="mt-6">
+            <OpenSourceLogoWall
+              owners={openSource.owners}
+              hidden={openSource.hidden}
+            />
+          </div>
+        )}
 
         {/* Weekly Goal Progress */}
         {profile.weeklyGoalProgress && (
