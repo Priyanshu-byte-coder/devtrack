@@ -882,6 +882,22 @@ describe("generateResumeContent truncation handling", () => {
     expect(result.professionalSummary).toContain(role);
     expect(result.professionalSummary).not.toContain("cut off");
   });
+
+  it("skips Groq and returns full rule-based fallbacks when useAi is false", async () => {
+    const result = await generateResumeContent(
+      classification,
+      role,
+      undefined,
+      { useAi: false }
+    );
+
+    expect(mocks.groqChatCompletion).not.toHaveBeenCalled();
+    expect(result.source).toBe("fallback");
+    expect(result.bulletPoints.length).toBeGreaterThan(0);
+    expect(result.projectDescriptions[0].name).toBe("demo");
+    expect(result.professionalSummary).toContain(role);
+    expect(result.skills.length).toBeGreaterThan(0);
+  });
 });
 
 describe("extractJson and CV validation hardening", () => {

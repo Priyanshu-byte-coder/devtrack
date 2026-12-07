@@ -181,10 +181,29 @@ export async function GET(req: NextRequest) {
     );
 
     const unifiedDates = new Set<string>();
+    let fulfilledCount = 0;
+    let firstRejectedReason: unknown = null;
     for (const result of dateResults) {
       if (result.status === "fulfilled") {
+        fulfilledCount += 1;
         result.value.forEach((date) => unifiedDates.add(date));
+      } else {
+        const rateLimited = githubRateLimitResponse(result.reason);
+        if (rateLimited) return rateLimited;
+        if (firstRejectedReason === null) {
+          firstRejectedReason = result.reason;
+        }
       }
+    }
+
+    if (fulfilledCount === 0 && accounts.length > 0) {
+      const rateLimited = githubRateLimitResponse(firstRejectedReason);
+      if (rateLimited) return rateLimited;
+      return Response.json({ error: "GitHub API error" }, { status: 502 });
+    }
+
+    if (fulfilledCount < accounts.length) {
+      return Response.json(calculateConsistencyScore(unifiedDates, timeZone));
     }
 
     const scoreData = await getConsistencyScoreForDates(
@@ -192,7 +211,7 @@ export async function GET(req: NextRequest) {
       timeZone,
       {
         bypass,
-        userId: appUserId,
+        userId: session.githubId,
         accountKey: "combined",
       }
     );
