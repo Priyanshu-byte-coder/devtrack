@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  NO_TOP_REPO,
   personalityReportPrompt,
   weeklyProductivityPrompt,
 } from "@/lib/ai-prompts";
@@ -425,5 +426,47 @@ describe("weeklyProductivityPrompt reply language", () => {
     expect(prompt).toContain("Write your entire reply in Hindi (हिन्दी)");
     expect(prompt).toContain("Top repository: devtrack");
     expect(prompt).toContain("Total commits (90d): 42");
+  });
+});
+
+describe("prompts without repository activity", () => {
+  it("weekly summary says there is no top repository instead of a placeholder name", () => {
+    const prompt = weeklyProductivityPrompt({
+      activeDays: 0,
+      currentStreak: 0,
+      totalCommits: 0,
+      prsMerged: 0,
+      prsOpen: 0,
+      medianMergeTimeDays: null,
+      topRepoName: null,
+      trendLabel: "+0%",
+    });
+
+    expect(prompt).toContain(`Top repository: ${NO_TOP_REPO}`);
+    expect(prompt).not.toContain("Top repository: unknown");
+  });
+
+  it("personality report drops the repo count when there is no top repository", () => {
+    const prompt = personalityReportPrompt({
+      workingStyle: "9-to-5 Developer",
+      commitPattern: "Marathoner",
+      collaborationStyle: "Solo Coder",
+      perfectionismScore: 0,
+      prsReviewed: 0,
+      changesRequested: 0,
+      nightCommitPct: 0,
+      morningCommitPct: 0,
+      totalCommits: 0,
+      activeDays: 0,
+      longestStreak: 0,
+      prsMerged: 0,
+      medianMergeTimeDays: null,
+      topRepoName: null,
+      repoCount: 0,
+    });
+
+    expect(prompt).toContain(`Top repository: ${NO_TOP_REPO}`);
+    expect(prompt).not.toContain("your top repo");
+    expect(prompt).not.toContain("active across 0 repos");
   });
 });
