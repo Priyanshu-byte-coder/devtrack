@@ -364,6 +364,30 @@ describe("POST /api/ai/weekly-summary", () => {
 
   // ── Success path ────────────────────────────────────────────────────────────
 
+  it.each([0, 8, 2.5, "3"])(
+    "returns 400 when daysIntoWeek is %s",
+    async (daysIntoWeek) => {
+      const { POST } = await import("@/app/api/ai/weekly-summary/route");
+      const res = await POST(
+        makePostRequest({ ...VALID_METRICS, daysIntoWeek })
+      );
+
+      expect(res.status).toBe(400);
+      expect(mocks.generateWeeklySummary).not.toHaveBeenCalled();
+    }
+  );
+
+  it("passes daysIntoWeek to the AI so it knows the week is not over", async () => {
+    const { POST } = await import("@/app/api/ai/weekly-summary/route");
+    const metrics = { ...VALID_METRICS, daysIntoWeek: 1 };
+    const res = await POST(makePostRequest(metrics));
+
+    expect(res.status).toBe(200);
+    expect(mocks.generateWeeklySummary).toHaveBeenCalledWith(metrics, {
+      locale: "en",
+    });
+  });
+
   it("returns 200 with summary, generatedAt, and rateLimitReset on success", async () => {
     const { POST } = await import("@/app/api/ai/weekly-summary/route");
     const res = await POST(makePostRequest(VALID_METRICS));
