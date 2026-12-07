@@ -496,6 +496,11 @@
       "generateResume": "Gerar currículo",
       "writingResume": "Criando seu currículo…",
       "regenerate": "Regenerar",
+      "replaceDraft": {
+        "title": "Substituir o rascunho editado?",
+        "message": "Se um novo currículo for gerado, suas edições manuais serão substituídas.",
+        "confirm": "Substituir rascunho"
+      },
       "generatingDraftHint": "Escrevendo cada seção com base em seus dados reais de contribuição…",
       "preset": {
         "machineLearningEngineer": {
@@ -1172,14 +1177,14 @@
       "allLangs": "Todas as linguagens",
       "legendLess": "Menos",
       "legendMore": "Mais",
-      "commitsSummary": "Mapa de calor de contribuições mostrando {commits} em {days} dias.",
-      "commitsShown": "{commits} commits mostrados em {days} dias.",
+      "commitsSummary": "Mapa de calor de contribuições mostrando {commits, plural, one {# commit} other {# commits}} em {days, plural, one {# dia} other {# dias}}.",
+      "commitsShown": "Mostrando {commits, plural, one {# commit} other {# commits}} em {days, plural, one {# dia} other {# dias}}.",
       "updatedJustNow": "Atualizado agora mesmo",
       "updatedMinAgo": "Atualizado há {minutes} min",
       "refreshPrompt": "Por favor, tente atualizar a página.",
       "errorLoading": "Falha ao carregar o mapa de calor de contribuições.",
       "futureDateAria": "Data futura em {date}",
-      "cellAria": "{commits} em {date}",
+      "cellAria": "{commits, plural, one {# commit} other {# commits}} em {date}",
       "days": {
         "sun": "Dom",
         "mon": "Seg",
@@ -1204,7 +1209,7 @@
         "monthlyTrend": "Tendência mensal",
         "monthlyTrendDesc": "Mês recente comparado ao mês anterior",
         "bestMonth": "Melhor mês",
-        "bestMonthDesc": "Maior total ({commits} commits)",
+        "bestMonthDesc": "Maior total ({commits, plural, one {# commit} other {# commits}})",
         "trendIncreasing": "Crescente",
         "trendDecreasing": "Decrescente",
         "trendStable": "Estável",
