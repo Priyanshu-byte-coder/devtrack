@@ -22,9 +22,43 @@ import {
 } from "lucide-react";
 import ConfirmModal from "@/components/ConfirmModal";
 import { SkeletonBlock } from "@/components/WidgetSkeleton";
+import { dateDiffDays } from "@/lib/date-utils";
 
 const DATA_WINDOW_DAYS = 90;
 const dataWindowLabel = `Last ${DATA_WINDOW_DAYS} days`;
+
+function countActiveDaysInWindow(
+  contributionMap: Record<string, number> | undefined,
+  freezeDates: string[],
+  windowDays: number
+): number {
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+
+  const activeSet = new Set<string>();
+  if (contributionMap) {
+    for (const [date, count] of Object.entries(contributionMap)) {
+      if (count > 0) activeSet.add(date);
+    }
+  }
+  for (const date of freezeDates) {
+    activeSet.add(date);
+  }
+
+  let count = 0;
+  for (const date of activeSet) {
+    const diff = dateDiffDays(date, today);
+    if (diff >= 0 && diff < windowDays) {
+      count += 1;
+    }
+  }
+  return count;
+}
 
 function buildStreakUrl(accountId: string | null): string {
   const params = new URLSearchParams({
@@ -43,6 +77,7 @@ interface StreakData {
   longest: number;
   lastCommitDate: string | null;
   totalActiveDays: number;
+  activeDays90d?: number;
   freezeDates: string[];
 }
 
@@ -55,9 +90,28 @@ interface ContributionData {
 interface FreezeData {
   hasFreeze: boolean;
   freezeDate?: string | null;
+  /** First day (YYYY-MM-DD) a new freeze may be created; null when allowed now. */
+  nextAvailable?: string | null;
 }
 
-export function useStreakTracker() {
+type Translate = (key: string, values?: Record<string, string>) => string;
+
+export interface UseStreakTrackerOptions {
+  /** `useTranslations("dashboard")` from the caller; English fallbacks are used without it. */
+  t?: Translate;
+  locale?: string;
+}
+
+/** Formats a "YYYY-MM-DD" calendar date without shifting it across timezones. */
+export function formatFreezeDate(day: string, locale?: string): string {
+  const [year, month, date] = day.split("-").map(Number);
+  return new Intl.DateTimeFormat(locale, {
+    dateStyle: "medium",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(year, month - 1, date)));
+}
+
+export function useStreakTracker({ t, locale }: UseStreakTrackerOptions = {}) {
   const { selectedAccount } = useAccount();
   const [data, setData] = useState<StreakData | null>(null);
   const [contributionData, setContributionData] =
@@ -82,9 +136,20 @@ export function useStreakTracker() {
 
   const containerRef = useRef<HTMLDivElement>(null);
 
+  const activeDaysInWindow =
+    typeof data?.activeDays90d === "number"
+      ? data.activeDays90d
+      : data
+        ? countActiveDaysInWindow(
+            contributionData?.data,
+            freezeDates,
+            DATA_WINDOW_DAYS
+          )
+        : 0;
+
   const animatedCurrent = useCountUp(data?.current ?? 0);
   const animatedLongest = useCountUp(data?.longest ?? 0);
-  const animatedActiveDays = useCountUp(data?.totalActiveDays ?? 0);
+  const animatedActiveDays = useCountUp(activeDaysInWindow);
 
   const handleDownload = useCallback(async () => {
     if (!containerRef.current) return;
@@ -110,7 +175,8 @@ export function useStreakTracker() {
     setError(null);
 
     try {
-      const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+      const timezone =
+        Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
       const streakUrl = buildStreakUrl(selectedAccount);
       const contributionUrl =
         selectedAccount !== null
@@ -202,7 +268,31 @@ export function useStreakTracker() {
     setFreezeLoading(true);
     try {
       const res = await fetch("/api/streak/freeze", { method: "POST" });
-      if (!res.ok) throw new Error("Failed to apply freeze");
+      if (!res.ok) {
+        // Cooldown rejection: show the reason instead of a generic failure.
+        if (res.status === 409) {
+          const body = (await res.json().catch(() => null)) as {
+            code?: string;
+            next_available?: string;
+          } | null;
+          if (body?.code === "freeze_cooldown" && body.next_available) {
+            const date = formatFreezeDate(body.next_available, locale);
+            toast.error(
+              t
+                ? t("streakTracker.freezeCooldownError", { date })
+                : `Streak freezes are limited to one every 7 days. Next one available on ${date}.`
+            );
+            // Use the server's answer directly rather than a cached re-fetch.
+            setFreeze({
+              hasFreeze: false,
+              freezeDate: null,
+              nextAvailable: body.next_available,
+            });
+            return;
+          }
+        }
+        throw new Error("Failed to apply freeze");
+      }
 
       const streakUrl = buildStreakUrl(selectedAccount);
       const [streakRes, freezeRes] = await Promise.all([

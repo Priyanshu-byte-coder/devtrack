@@ -6,7 +6,16 @@
  * only permits the HTTP-verb exports GET/POST/etc. from route files).
  */
 
-export type ActivityType = "push" | "pull_request" | "issue" | "release" | "discussion" | "star" | "review" | "create" | "other";
+export type ActivityType =
+  | "push"
+  | "pull_request"
+  | "issue"
+  | "release"
+  | "discussion"
+  | "star"
+  | "review"
+  | "create"
+  | "other";
 
 export interface ActivityItem {
   id: string;
@@ -81,16 +90,19 @@ export function formatActivity(event: RawEvent): ActivityItem | null {
   }
 
   if (event.type === "PushEvent") {
-    const commitCount = event.payload?.commits?.length ?? 0;
+    const commitCount = event.payload?.commits?.length;
     const rawRef = event.payload?.ref ?? "";
     const branch = rawRef.replace("refs/heads/", "") || "default branch";
-    const plural = commitCount === 1 ? "" : "s";
+    const action =
+      commitCount === undefined
+        ? "Pushed"
+        : `Pushed ${commitCount} commit${commitCount === 1 ? "" : "s"}`;
 
     return {
       id: event.id,
       type: "push",
       createdAt: event.created_at,
-      title: `Pushed ${commitCount} commit${plural} to ${branch}`,
+      title: `${action} to ${branch}`,
       subtitle: repoName,
       repo: repoName,
       url: event.payload?.head

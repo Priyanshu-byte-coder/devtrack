@@ -9,6 +9,7 @@ import { encryptToken } from "@/lib/crypto";
 import { validateTextInput } from "@/lib/sanitize";
 import { clearLeaderboardCache } from "@/lib/leaderboard";
 import { invalidatePublicProfile } from "@/lib/public-profile-tags";
+import { MAX_PINNED_REPOS, isValidRepoFullName } from "@/lib/pinned-repos";
 import { submitToIndexNow } from "@/lib/indexnow";
 import { cacheGet, cacheSet, cacheDelete } from "@/lib/metrics-cache";
 import {
@@ -46,6 +47,34 @@ function sanitizePublicWidgets(input: unknown): WidgetKey[] {
     (w): w is WidgetKey =>
       typeof w === "string" && (VALID_WIDGETS as readonly string[]).includes(w)
   );
+}
+
+function failedSettingsResult(userId: string, error: unknown) {
+  return {
+    data: { id: userId, github_login: "" },
+    error,
+    hasLeaderboardOptIn: false,
+    hasPinnedRepos: false,
+    hasWakatimeKey: false,
+    hasWeeklyDigestOptIn: false,
+    hasDiscordSettings: false,
+    hasBio: false,
+    hasWebhookUrl: false,
+    hasDiscordMutedUntil: false,
+    hasPublicWidgets: false,
+    hasPreferredLocale: false,
+    leaderboard_opt_in: false,
+    weekly_digest_opt_in: false,
+    pinned_repos: [] as string[],
+    wakatime_api_key_encrypted: null,
+    wakatime_api_key_iv: null,
+    discord_webhook_url: null,
+    timezone: "UTC",
+    webhook_url: null,
+    discord_muted_until: null,
+    public_widgets: ["streak", "contributions"] as WidgetKey[],
+    preferred_locale: defaultLocale,
+  };
 }
 
 async function fetchUserSettings(userId: string) {
@@ -86,6 +115,10 @@ async function fetchUserSettings(userId: string) {
     };
   }
 
+  if (res1.error.code !== "42703") {
+    return failedSettingsResult(userId, res1.error);
+  }
+
   const res2 = await supabaseAdmin
     .from("users")
     .select(
@@ -121,6 +154,10 @@ async function fetchUserSettings(userId: string) {
       public_widgets: ["streak", "contributions"] as WidgetKey[],
       preferred_locale: (res2.data as any).preferred_locale || defaultLocale,
     };
+  }
+
+  if (res2.error.code !== "42703") {
+    return failedSettingsResult(userId, res2.error);
   }
 
   const res3 = await supabaseAdmin
@@ -160,31 +197,7 @@ async function fetchUserSettings(userId: string) {
     };
   }
 
-  return {
-    data: { id: userId, github_login: "" },
-    error: null,
-    hasLeaderboardOptIn: false,
-    hasPinnedRepos: false,
-    hasWakatimeKey: false,
-    hasWeeklyDigestOptIn: false,
-    hasDiscordSettings: false,
-    hasBio: false,
-    hasWebhookUrl: false,
-    hasDiscordMutedUntil: false,
-    hasPublicWidgets: false,
-    hasPreferredLocale: false,
-    leaderboard_opt_in: false,
-    weekly_digest_opt_in: false,
-    pinned_repos: [] as string[],
-    wakatime_api_key_encrypted: null,
-    wakatime_api_key_iv: null,
-    discord_webhook_url: null,
-    timezone: "UTC",
-    webhook_url: null,
-    discord_muted_until: null,
-    public_widgets: ["streak", "contributions"] as WidgetKey[],
-    preferred_locale: defaultLocale,
-  };
+  return failedSettingsResult(userId, res3.error);
 }
 
 export async function GET(req: NextRequest) {
@@ -214,6 +227,15 @@ export async function GET(req: NextRequest) {
   }
 
   const result = await fetchUserSettings(user.id);
+
+  if (result.error) {
+    logError(result.error, {
+      endpoint: "/api/user/settings",
+      operation: "fetch user settings",
+      userId: user.id,
+    });
+    return settingsResponse({ error: "Failed to fetch user settings" }, 500);
+  }
 
   const responseData = {
     id: user.id,
@@ -262,6 +284,10 @@ export async function PATCH(req: NextRequest) {
     );
   }
 
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+  }
+
   const {
     is_public,
     show_weekly_goals,
@@ -280,6 +306,18 @@ export async function PATCH(req: NextRequest) {
   } = body;
 
   const settingsResult = await fetchUserSettings(user.id);
+  if (settingsResult.error) {
+    logError(settingsResult.error, {
+      endpoint: "/api/user/settings",
+      operation: "fetch settings before update",
+      userId: user.id,
+    });
+    return NextResponse.json(
+      { error: "Failed to fetch user settings" },
+      { status: 500 }
+    );
+  }
+
   const {
     hasLeaderboardOptIn,
     hasPinnedRepos,
@@ -348,12 +386,26 @@ export async function PATCH(req: NextRequest) {
     pinned_repos !== null &&
     Array.isArray(pinned_repos)
   ) {
-    if (pinned_repos.length > 3)
+    if (pinned_repos.length > MAX_PINNED_REPOS)
       return NextResponse.json(
-        { error: "Maximum 3 pins allowed" },
+        { error: `Maximum ${MAX_PINNED_REPOS} pins allowed` },
         { status: 400 }
       );
-    updates.pinned_repos = pinned_repos;
+    // Pins are looked up on GitHub by name, with the server's credential on
+    // the public profile, so only well-formed "owner/name" values are kept.
+    if (!pinned_repos.every(isValidRepoFullName))
+      return NextResponse.json(
+        { error: "Pinned repositories must be owner/name" },
+        { status: 400 }
+      );
+    // GitHub names are case-insensitive: keep the first spelling of each.
+    const seen = new Set<string>();
+    updates.pinned_repos = pinned_repos.filter((name) => {
+      const key = name.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
   }
 
   if (typeof seen_onboarding === "boolean")
@@ -451,9 +503,11 @@ export async function PATCH(req: NextRequest) {
     }
   }
 
-  // Public profile pages are cached for a few minutes. Any settings write can
-  // change what they show (visibility, hidden widgets, bio, pinned repos), and
-  // making a profile private has to take effect at once.
+  // Public profile pages are cached for hours, in the data cache and at the
+  // CDN. Any settings write can change what they show (visibility, hidden
+  // widgets, bio, pinned repos), and making a profile private has to take
+  // effect at once. The CDN copies carry the same tag (api/public-page), so
+  // this purges them too.
   const profileLogin = settingsResult.data?.github_login || session.githubLogin;
   if (hasUpdates && profileLogin) {
     try {

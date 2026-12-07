@@ -352,42 +352,71 @@ export async function syncOpenSourceContributionsForUser(
   return rows.length;
 }
 
+const DEFAULT_SYNC_BATCH_SIZE = 25;
+
 export async function syncAllMembersOpenSourceContributions(
-  now: Date = new Date()
-): Promise<{ syncedUsers: number; failedUsers: number }> {
+  now: Date = new Date(),
+  batchSize: number = DEFAULT_SYNC_BATCH_SIZE,
+  cursor: string | null = null
+): Promise<{
+  syncedUsers: number;
+  failedUsers: number;
+  nextCursor: string | null;
+}> {
   const usersTable = supabaseAdmin.from("users");
   if (typeof usersTable?.select !== "function") {
-    return { syncedUsers: 0, failedUsers: 0 };
+    return { syncedUsers: 0, failedUsers: 0, nextCursor: null };
   }
-  const { data: users, error } = await usersTable.select("id, github_login");
+
+  let query = usersTable
+    .select("id, github_login")
+    .eq("is_public", true)
+    .order("id", { ascending: true })
+    .limit(batchSize);
+  if (cursor) {
+    query = query.gt("id", cursor);
+  }
+
+  const { data: users, error } = await query;
   if (error || !users) {
     console.error("[open-source-sync] failed to list users:", error?.message);
-    return { syncedUsers: 0, failedUsers: 0 };
+    return { syncedUsers: 0, failedUsers: 0, nextCursor: cursor };
   }
 
   let syncedUsers = 0;
   let failedUsers = 0;
+  let lastId: string | null = null;
+  let hitRateLimit = false;
 
   for (const user of users) {
-    if (!user.github_login) continue;
+    if (!user.github_login) {
+      lastId = user.id;
+      continue;
+    }
     try {
       const token = await resolveServerGitHubToken();
-      if (!token) continue;
+      if (!token) {
+        lastId = user.id;
+        continue;
+      }
       await syncOpenSourceContributionsForUser(
         { id: user.id, github_login: user.github_login },
         token,
         now
       );
       syncedUsers += 1;
+      lastId = user.id;
     } catch (err) {
       if (err instanceof GitHubRateLimitError) {
         console.warn(
           "[open-source-sync] rate limited, stopping batch early:",
           err.message
         );
+        hitRateLimit = true;
         break;
       }
       failedUsers += 1;
+      lastId = user.id;
       console.error(
         `[open-source-sync] failed for user ${user.github_login}:`,
         err
@@ -395,7 +424,10 @@ export async function syncAllMembersOpenSourceContributions(
     }
   }
 
-  return { syncedUsers, failedUsers };
+  const reachedEnd = !hitRateLimit && users.length < batchSize;
+  const nextCursor = reachedEnd ? null : (lastId ?? cursor);
+
+  return { syncedUsers, failedUsers, nextCursor };
 }
 
 export async function getOpenSourceContributionsForUser(login: string): Promise<{

@@ -1,8 +1,16 @@
 import React from "react";
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import LanguageBreakdown from "@/components/LanguageBreakdown";
+import en from "../../messages/en.json";
 import { AccountContext } from "@/components/AccountContext";
 import {
   DashboardWidgetA11yProvider,
@@ -30,17 +38,28 @@ function A11yObserver() {
   );
 }
 
-function renderWidget(selectedAccount: string | null = null) {
-  return render(
-    <AccountContext.Provider
-      value={{ selectedAccount, setSelectedAccount: vi.fn() }}
-    >
-      <DashboardWidgetA11yProvider>
-        <LanguageBreakdown />
-        <A11yObserver />
-      </DashboardWidgetA11yProvider>
-    </AccountContext.Provider>
+function widgetTree(selectedAccount: string | null) {
+  return (
+    <NextIntlClientProvider locale="en" messages={en}>
+      <AccountContext.Provider
+        value={{ selectedAccount, setSelectedAccount: vi.fn() }}
+      >
+        <DashboardWidgetA11yProvider>
+          <LanguageBreakdown />
+          <A11yObserver />
+        </DashboardWidgetA11yProvider>
+      </AccountContext.Provider>
+    </NextIntlClientProvider>
   );
+}
+
+function renderWidget(selectedAccount: string | null = null) {
+  const view = render(widgetTree(selectedAccount));
+  return {
+    ...view,
+    switchAccount: (nextAccount: string | null) =>
+      view.rerender(widgetTree(nextAccount)),
+  };
 }
 
 describe("LanguageBreakdown", () => {
@@ -96,9 +115,11 @@ describe("LanguageBreakdown", () => {
         "false"
       )
     );
-    expect(screen.getByTestId("a11y-state")).toHaveAttribute(
-      "data-summary",
-      "Top language: TypeScript, 100%. 1 language tracked."
+    await waitFor(() =>
+      expect(screen.getByTestId("a11y-state")).toHaveAttribute(
+        "data-summary",
+        "Top language: TypeScript, 100%. 1 language tracked."
+      )
     );
   });
 
@@ -117,6 +138,79 @@ describe("LanguageBreakdown", () => {
 
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/metrics/languages?accountId=org%2Fuser%2B1"
+    );
+  });
+
+  it("ignores an older account response that finishes after the current one", async () => {
+    const pending: Array<(response: Response) => void> = [];
+    fetchMock.mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          pending.push(resolve);
+        })
+    );
+
+    const view = renderWidget("account-one");
+    await waitFor(() => expect(pending).toHaveLength(1));
+
+    view.switchAccount("account-two");
+    await waitFor(() => expect(pending).toHaveLength(2));
+
+    pending[1](
+      await reply(200, {
+        languages: [{ name: "Rust", bytes: 1000, percentage: 100 }],
+      })
+    );
+    expect(await screen.findByText("Rust")).toBeInTheDocument();
+
+    pending[0](
+      await reply(200, {
+        languages: [{ name: "Go", bytes: 1000, percentage: 100 }],
+      })
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Rust")).toBeInTheDocument();
+      expect(screen.queryByText("Go")).not.toBeInTheDocument();
+    });
+  });
+
+  it("keeps the current request loading when an older request fails", async () => {
+    const pending: Array<{
+      resolve: (response: Response) => void;
+      reject: (reason?: unknown) => void;
+    }> = [];
+    fetchMock.mockImplementation(
+      () =>
+        new Promise<Response>((resolve, reject) => {
+          pending.push({ resolve, reject });
+        })
+    );
+
+    const view = renderWidget("account-one");
+    await waitFor(() => expect(pending).toHaveLength(1));
+
+    view.switchAccount("account-two");
+    await waitFor(() => expect(pending).toHaveLength(2));
+
+    pending[0].reject(new Error("Old request failed"));
+
+    expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
+    expect(
+      screen.queryByText(
+        "Failed to load language statistics. Please try again later."
+      )
+    ).not.toBeInTheDocument();
+
+    pending[1].resolve(
+      await reply(200, {
+        languages: [{ name: "Rust", bytes: 1000, percentage: 100 }],
+      })
+    );
+
+    expect(await screen.findByText("Rust")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole("status")).not.toBeInTheDocument()
     );
   });
 
@@ -179,10 +273,14 @@ describe("LanguageBreakdown", () => {
       backgroundColor: "#6b7280",
       width: "40%",
     });
-    expect(screen.getByTestId("a11y-state")).toHaveAttribute(
-      "data-summary",
-      "Top language: TypeScript, 60%. 2 languages tracked."
-    );
+    // The summary is published from an effect after the chart renders, so
+    // on a busy CI runner it can lag the chart by a tick.
+    await waitFor(() => {
+      expect(screen.getByTestId("a11y-state")).toHaveAttribute(
+        "data-summary",
+        "Top language: TypeScript, 60%. 2 languages tracked."
+      );
+    });
   });
 
   it("collapses languages below 1% and beyond MAX_DISPLAY (6) into Others", async () => {
@@ -212,5 +310,67 @@ describe("LanguageBreakdown", () => {
     expect(screen.getByTitle("Others 5%")).toBeInTheDocument();
     expect(screen.queryByText("HTML")).not.toBeInTheDocument();
     expect(screen.queryByText("Shell")).not.toBeInTheDocument();
+  });
+  it("explains how the shares are counted behind an (i)", async () => {
+    fetchMock.mockImplementation(() =>
+      reply(200, {
+        languages: [
+          { name: "Python", bytes: 22840, percentage: 98 },
+          { name: "TypeScript", bytes: 4705089, percentage: 1.8 },
+        ],
+      })
+    );
+    renderWidget();
+
+    const info = await screen.findByRole("button", {
+      name: "How languages are counted",
+    });
+    expect(info).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.click(info);
+    expect(info).toHaveAttribute("aria-expanded", "true");
+    expect(
+      screen.getByText(/split across its languages by size/)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Repos you committed to in the last 90 days.")
+    ).toBeInTheDocument();
+    // The heading keeps its own name.
+    expect(
+      screen.getByRole("heading", { name: "Language Breakdown" })
+    ).toBeInTheDocument();
+  });
+
+  it("leaves the (i) out while loading and when there is nothing to explain", async () => {
+    renderWidget();
+
+    expect(
+      screen.queryByRole("button", { name: "How languages are counted" })
+    ).not.toBeInTheDocument();
+    await screen.findByText("No language data available");
+    expect(
+      screen.queryByRole("button", { name: "How languages are counted" })
+    ).not.toBeInTheDocument();
+  });
+
+  it("renders organization and combined language data selected via AccountToggle", async () => {
+    fetchMock.mockImplementation(() =>
+      reply(200, {
+        languages: [{ name: "Rust", bytes: 2000, percentage: 100 }],
+      })
+    );
+
+    const view = renderWidget("org:111:acme-org");
+    await waitFor(() => expect(screen.getByText("Rust")).toBeInTheDocument());
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/metrics/languages?accountId=org%3A111%3Aacme-org"
+    );
+
+    view.unmount();
+    renderWidget("combined");
+    await waitFor(() => expect(screen.getByText("Rust")).toBeInTheDocument());
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/metrics/languages?accountId=combined"
+    );
   });
 });

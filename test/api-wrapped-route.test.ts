@@ -1,4 +1,4 @@
-﻿import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { GET } from "@/app/api/wrapped/route";
 import { GitHubRateLimitError } from "@/lib/github-rate-limit";
@@ -48,9 +48,7 @@ const summaryResponse = {
         contributionCalendar: {
           weeks: [
             {
-              contributionDays: [
-                { date: "2024-01-01", contributionCount: 2 },
-              ],
+              contributionDays: [{ date: "2024-01-01", contributionCount: 2 }],
             },
           ],
         },
@@ -61,9 +59,7 @@ const summaryResponse = {
               nameWithOwner: "alice/demo",
               isPrivate: false,
               languages: {
-                edges: [
-                  { size: 100, node: { name: "TypeScript" } },
-                ],
+                edges: [{ size: 100, node: { name: "TypeScript" } }],
               },
             },
           },
@@ -177,5 +173,136 @@ describe("/api/wrapped route", () => {
     expect(body).toHaveProperty("personality");
     expect(body).toHaveProperty("generatedAt");
     expect(mocks.githubRequest).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports the peak coding hour on the author's clock", async () => {
+    // Afternoon commits from a developer in California. In UTC these land at
+    // 22:xx and 23:xx, which used to make them a "Night Architect".
+    mocks.githubRequest.mockImplementation(async (url: string) => {
+      if (url.includes("/graphql")) {
+        return githubResponse(summaryResponse);
+      }
+
+      return githubResponse({
+        total_count: 3,
+        items: [
+          "2024-01-01T14:31:54.000-08:00",
+          "2024-01-01T15:05:12.000-08:00",
+          "2024-01-01T14:02:40.000-08:00",
+        ].map((date) => ({ commit: { author: { date } } })),
+      });
+    });
+
+    const response = await GET(createRequest());
+
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.peakCodingHour).toEqual({
+      hour: 14,
+      label: "2pm",
+      commits: 2,
+    });
+    expect(body.personality.id).not.toBe("night_architect");
+  });
+  it("ranks languages by the user's commits, not by repository size", async () => {
+    // One commit to a 4.7 MB TypeScript repository and 50 to a 20 KB Python
+    // one. Summing bytes put TypeScript on top at 92.6%.
+    const repo = (
+      name: string,
+      commits: number,
+      edges: Array<[string, number]>
+    ) => ({
+      contributions: { totalCount: commits },
+      repository: {
+        nameWithOwner: name,
+        isPrivate: false,
+        languages: {
+          edges: edges.map(([lang, size]) => ({ size, node: { name: lang } })),
+        },
+      },
+    });
+    const collection = summaryResponse.data.user.contributionsCollection;
+    mocks.githubRequest.mockImplementation(async (url: string) => {
+      if (url.includes("/graphql")) {
+        return githubResponse({
+          data: {
+            ...summaryResponse.data,
+            user: {
+              contributionsCollection: {
+                ...collection,
+                commitContributionsByRepository: [
+                  repo("alice/budget-bot", 50, [["Python", 20_000]]),
+                  repo("Priyanshu-byte-coder/devtrack", 1, [
+                    ["TypeScript", 4_705_089],
+                    ["JavaScript", 197_391],
+                    ["PLpgSQL", 96_616],
+                    ["CSS", 59_845],
+                    ["Dockerfile", 2_926],
+                  ]),
+                ],
+              },
+            },
+          },
+        });
+      }
+      return githubResponse({ total_count: 0, items: [] });
+    });
+
+    const response = await GET(createRequest());
+    const body = await response.json();
+
+    expect(body.topLanguages).toEqual([
+      { name: "Python", bytes: 20_000, percentage: 98 },
+      { name: "TypeScript", bytes: 4_705_089, percentage: 1.8 },
+      { name: "JavaScript", bytes: 197_391, percentage: 0.1 },
+    ]);
+  });
+
+  it("marks past years partial and identifies sampled repo metrics when >10 repositories exist", async () => {
+    mocks.githubRequest.mockImplementation(async (url: string) => {
+      if (url.includes("/graphql")) {
+        return githubResponse({
+          data: {
+            user: {
+              contributionsCollection: {
+                ...summaryResponse.data.user.contributionsCollection,
+                totalRepositoriesWithContributedCommits: 15,
+              },
+            },
+            merged: summaryResponse.data.merged,
+          },
+        });
+      }
+      return githubResponse({ total_count: 0, items: [] });
+    });
+
+    const response = await GET(createRequest("/api/wrapped?year=2024"));
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.partial).toBe(true);
+    expect(body.sampledMetrics).toEqual([
+      "topLanguages",
+      "mostContributedRepo",
+    ]);
+    expect(body.partialReason).toContain("topLanguages");
+  });
+
+  it("marks past years partial and identifies peakCodingHour when commit hours are sampled", async () => {
+    mocks.githubRequest.mockImplementation(async (url: string) => {
+      if (url.includes("/graphql")) {
+        return githubResponse(summaryResponse);
+      }
+      return githubResponse({
+        total_count: 250,
+        items: [{ commit: { author: { date: "2024-01-01T14:31:54.000Z" } } }],
+      });
+    });
+
+    const response = await GET(createRequest("/api/wrapped?year=2024"));
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.partial).toBe(true);
+    expect(body.sampledMetrics).toEqual(["peakCodingHour"]);
+    expect(body.partialReason).toContain("peakCodingHour");
   });
 });

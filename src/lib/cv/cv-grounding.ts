@@ -1,0 +1,312 @@
+/**
+ * cv-grounding.ts
+ *
+ * The CV prompts tell the model to use only the numbers we give it, but a
+ * prompt is a request, not a guarantee. This checks the text that ends up
+ * on the resume: every number the AI attaches to a quantity ("12 pull
+ * requests", "40%", "3x", "10,000 users", "5+ years") has to trace back to
+ * the user's GitHub data, or the caller drops that line.
+ *
+ * Only quantities are checked. Version numbers ("React 18", "Python 3.11")
+ * and labels ("level 2") are left alone, so honest lines aren't dropped.
+ *
+ * @module cv-grounding
+ */
+
+import type { ContributionClassification } from "@/types/cv-types";
+
+type Kind = "prs" | "lines" | "commits" | "repos" | "reviews" | "other";
+
+export interface GroundingFacts {
+  prs: number[];
+  lines: number[];
+  commits: number[];
+  reviews: number[];
+  /** No count of repositories above this is true. */
+  maxRepos: number;
+  /** Numbers in repo descriptions, which the model sees. */
+  quoted: number[];
+  /** Lowercase tech names: a number after one is a version, not a count. */
+  versioned: Set<string>;
+}
+
+// artifact nouns that can grammatically follow a version or label
+// ("Vue 3 components", "Next.js 14 App Router pages", "level 2 issues").
+const VERSION_COMPATIBLE_OTHER_RE =
+  /^(?:components?|pages?|screens?|features?|tests?|test cases?|bugs?|issues?|tickets?|files?|modules?|apis?|endpoints?|services?|microservices?|queries)\b/;
+
+// Pure quantity/scale/time nouns that never modify a library version.
+const QUANTITY_OTHER_RE =
+  /^(?:users?|customers?|clients?|people|developers?|engineers?|contributors?|members?|teammates?|stars?|downloads?|installs?|visitors?|requests?|transactions?|records?|ms|milliseconds?|seconds?|minutes?|hours?|days?|weeks?|months?|years?)\b/;
+
+// Units we send numbers for. Anything else ("users", "%", "years") never
+// appears in the data, so it can only be true if the user's own repo text
+// says it.
+const UNITS: Array<[Kind, RegExp, boolean]> = [
+  ["prs", /^(?:pull|merge) requests?\b|^prs?\b/, false],
+  ["lines", /^(?:lines?|loc|sloc|additions?|deletions?)\b/, false],
+  ["commits", /^commits?\b/, false],
+  ["repos", /^(?:repositor(?:y|ies)|repos?|projects?|codebases?)\b/, false],
+  ["reviews", /^(?:code )?reviews?\b/, false],
+  ["other", VERSION_COMPATIBLE_OTHER_RE, true],
+  ["other", QUANTITY_OTHER_RE, false],
+];
+
+// Tech names that also appear as everyday lowercase English words ("next 6
+// months", "on the go 5 days"); only treated as tech names when capitalized or
+// punctuated (e.g. "Next", "Next.js", "Go", "C++", "ES6").
+const AMBIGUOUS_TECH = new Set(["c", "es", "go", "next"]);
+
+const COMMON_TECH =
+  "angular android bootstrap c c# c++ css django docker ecmascript es express gpt go html http ios java javascript kotlin laravel llama mongodb mysql next next.js node node.js nuxt oauth php postgres postgresql python rails react redis ruby rust spring svelte swift tailwind typescript ubuntu unity vite vue vue.js webpack".split(
+    " "
+  );
+
+// "version 2", "level 2": the number names something, it doesn't count it.
+const LABELS =
+  "v version level tier phase step stage sprint week day part round gen generation milestone".split(
+    " "
+  );
+
+// one..twenty, valued by position.
+const SPELLED =
+  "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(
+    " "
+  );
+
+const NUMBER =
+  /(?<![\w.#/])([$₹€£])?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)([km](?![a-z]))?\+?(?:\s*\/\s*-?(\d{1,3}(?:,\d{3})+|\d+))?(\s*(?:%|percent\b)|[x×](?![\w]))?/gi;
+const SPELLED_NUMBER = new RegExp(`\\b(${SPELLED.join("|")})\\b`, "gi");
+
+function toNumber(digits: string, suffix = ""): number {
+  const n = Number(digits.replace(/,/g, ""));
+  const s = suffix.toLowerCase();
+  return s === "k" ? n * 1_000 : s === "m" ? n * 1_000_000 : n;
+}
+
+function numbersIn(text: string): number[] {
+  return [...text.matchAll(/(\d[\d,]*(?:\.\d+)?)\s*([km](?![a-z]))?/gi)].map(
+    (m) => toNumber(m[1], m[2])
+  );
+}
+
+/** Collects what the prompts tell the model, so its claims can be checked. */
+export function buildGroundingFacts(
+  classification: ContributionClassification
+): GroundingFacts {
+  const repos = classification.repositoryAnalyses;
+  const scores = classification.contributionScores;
+  const sum = (pick: (r: (typeof repos)[number]) => number) =>
+    repos.reduce((total, r) => total + pick(r), 0);
+
+  const tech = [
+    ...classification.techStack.languages,
+    ...classification.techStack.frameworks,
+    ...classification.techStack.tools,
+  ].map((t) => t.name.toLowerCase());
+
+  return {
+    prs: [
+      ...repos.map((r) => r.prsMerged),
+      sum((r) => r.prsMerged),
+      scores.totalPRsMerged,
+      // "Reviewed 6 pull requests" counts reviews.
+      scores.totalReviews,
+    ],
+    lines: [
+      ...repos.flatMap((r) => [
+        r.totalAdditions,
+        r.totalDeletions,
+        r.totalAdditions + r.totalDeletions,
+      ]),
+      sum((r) => r.totalAdditions),
+      sum((r) => r.totalDeletions),
+      scores.totalAdditions,
+      scores.totalDeletions,
+      scores.totalAdditions + scores.totalDeletions,
+    ],
+    commits: [scores.totalCommits],
+    reviews: [scores.totalReviews],
+    maxRepos: Math.max(scores.totalReposContributed, repos.length),
+    // Quote only prose descriptions (not repo slugs/topics like "top-40" or "port-8080").
+    quoted: repos.flatMap((r) => numbersIn(r.description ?? "")),
+    versioned: new Set([
+      ...COMMON_TECH,
+      ...tech,
+      ...repos.flatMap((r) => r.languages.map((l) => l.toLowerCase())),
+    ]),
+  };
+}
+
+/**
+ * True when `claim` is an honest way to write `actual`: exact, or rounded
+ * down to its leading digit ("1,000+" or "1.2K" for 1,234). "1.3K" for 1,250
+ * also passes, since abbreviations round, but a plain "47" for 45 doesn't.
+ */
+function covers(claim: number, actual: number, abbreviated: boolean): boolean {
+  if (actual === 0) return claim === 0 && !abbreviated;
+  if (actual < 0 || claim <= 0) return false;
+  if (claim > actual * (abbreviated ? 1.05 : 1)) return false;
+  const magnitude = 10 ** Math.floor(Math.log10(actual));
+  return claim >= Math.floor(actual / magnitude) * magnitude;
+}
+
+interface UnitMatch {
+  kind: Kind;
+  versionCompatible: boolean;
+}
+
+/** The quantity a number counts, read from the word or two after it. */
+function matchUnit(rest: string): UnitMatch | null {
+  const words: string[] = [];
+  for (const token of rest.trimStart().split(/\s+/).slice(0, 4)) {
+    if (/\d/.test(token)) break;
+    const word = token.toLowerCase().replace(/[^a-z'’-]+$/, "");
+    if (!word) break;
+    words.push(word);
+    if (word !== token.toLowerCase()) break; // punctuation ends the phrase
+  }
+  // The unit may follow describing words: "20 new unit tests".
+  for (const start of [0, 1, 2]) {
+    const phrase = words.slice(start).join(" ");
+    for (const [kind, re, versionCompatible] of UNITS) {
+      if (re.test(phrase)) return { kind, versionCompatible };
+    }
+  }
+  return null;
+}
+
+function rawWordBefore(text: string, index: number): string {
+  const before = text.slice(0, index).trimEnd().split(/\s+/).pop() ?? "";
+  return before.replace(/^[^a-zA-Z0-9.+#]+|[^a-zA-Z0-9.+#]+$/g, "");
+}
+
+function isVersionOrLabelToken(
+  rawBefore: string,
+  whole: string,
+  digits: string,
+  suffix: string | undefined,
+  pairDigits: string | undefined,
+  ratio: string | undefined,
+  unit: UnitMatch | null,
+  facts: GroundingFacts
+): boolean {
+  // Suffixes ("10k"), ratios ("40%", "10x"), pluses ("5+"), commas ("10,000"),
+  // and slash pairs ("3/5") are quantities, never version numbers or labels.
+  if (
+    suffix ||
+    ratio ||
+    pairDigits ||
+    whole.trimEnd().endsWith("+") ||
+    digits.includes(",")
+  ) {
+    return false;
+  }
+
+  const before = rawBefore.toLowerCase();
+  const isTech =
+    facts.versioned.has(before) &&
+    (!AMBIGUOUS_TECH.has(before) || /[A-Z.#+]/.test(rawBefore));
+  if (!isTech && !LABELS.includes(before)) {
+    return false;
+  }
+
+  if (!unit) return true;
+  if (!unit.versionCompatible) return false;
+  // Unversioned large integers paired with artifact nouns ("React 500 components")
+  // are counts rather than major release numbers.
+  return digits.includes(".") || toNumber(digits) < 50;
+}
+
+function grounded(
+  kind: Kind,
+  claim: number,
+  abbreviated: boolean,
+  facts: GroundingFacts,
+  allowQuoted: boolean
+): boolean {
+  switch (kind) {
+    case "repos":
+      return Number.isInteger(claim) && claim >= 1 && claim <= facts.maxRepos;
+    case "other":
+      return (
+        allowQuoted && facts.quoted.some((q) => covers(claim, q, abbreviated))
+      );
+    default:
+      return facts[kind].some((actual) => covers(claim, actual, abbreviated));
+  }
+}
+
+/**
+ * Returns the quantities in `text` that the data doesn't support, such as
+ * "40%" or "10,000 users". An empty array means every number checks out.
+ */
+export function findUngroundedClaims(
+  text: string,
+  facts: GroundingFacts
+): string[] {
+  // "30-day", "5-person": read the hyphen as a space.
+  const normalized = text.replace(/(\d)-(?=[a-z])/gi, "$1 ");
+  const ungrounded: string[] = [];
+
+  for (const m of normalized.matchAll(NUMBER)) {
+    const [whole, currency, digits, suffix, pairDigits, ratio] = m;
+    const index = m.index ?? 0;
+    const unit = matchUnit(normalized.slice(index + whole.length));
+    const rawBefore = rawWordBefore(normalized, index);
+
+    if (
+      !currency &&
+      isVersionOrLabelToken(
+        rawBefore,
+        whole,
+        digits,
+        suffix,
+        pairDigits,
+        ratio,
+        unit,
+        facts
+      )
+    ) {
+      continue;
+    }
+    // A year ("GSSoC 2024 contributor") names a time, it doesn't count.
+    if (
+      !currency &&
+      !suffix &&
+      !ratio &&
+      /^(?:19[89]\d|20[0-4]\d)$/.test(digits)
+    )
+      continue;
+
+    const abbreviated = Boolean(suffix);
+    const claims = [toNumber(digits, suffix)];
+    if (pairDigits) claims.push(toNumber(pairDigits));
+
+    // %, x and money are never in the data, whatever word follows.
+    const kind = currency || ratio ? "other" : (unit?.kind ?? null);
+    if (!kind) continue;
+
+    const allowQuoted = !currency;
+    if (claims.some((c) => !grounded(kind, c, abbreviated, facts, allowQuoted)))
+      ungrounded.push(whole.trim());
+  }
+
+  for (const m of normalized.matchAll(SPELLED_NUMBER)) {
+    const index = m.index ?? 0;
+    const unit = matchUnit(normalized.slice(index + m[0].length));
+    if (
+      unit &&
+      !grounded(
+        unit.kind,
+        SPELLED.indexOf(m[1].toLowerCase()) + 1,
+        false,
+        facts,
+        true
+      )
+    )
+      ungrounded.push(m[0]);
+  }
+
+  return ungrounded;
+}

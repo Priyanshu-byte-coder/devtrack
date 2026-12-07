@@ -150,6 +150,49 @@ async function collectProfile(userId: string) {
   });
 }
 
+const HISTORY_PAGE_SIZE = 500;
+// The ZIP is built in memory. If history exceeds this bound, fail the export
+// instead of returning an archive that silently omits rows.
+const MAX_HISTORY_ROWS = 20_000;
+const MAX_HISTORY_PAGES = 100;
+
+async function readHistory<T extends { id: string }>(
+  readPage: (
+    after: string | undefined,
+    limit: number
+  ) => PromiseLike<{ data: T[] | null; error: unknown }>
+): Promise<T[]> {
+  const rows: T[] = [];
+  let after: string | undefined;
+
+  for (let page = 0; page < MAX_HISTORY_PAGES; page++) {
+    // Request one row beyond the budget so an export exactly at the limit
+    // can still succeed. Check for an empty page, not a short page, since
+    // a self-hosted PostgREST instance can cap the size of each response.
+    const limit = Math.min(HISTORY_PAGE_SIZE, MAX_HISTORY_ROWS + 1 - rows.length);
+    const { data } = checkedExportQuery(await readPage(after, limit));
+    if (!data?.length) return rows;
+
+    const lastId = data[data.length - 1].id;
+    if (lastId === after || rows.length + data.length > MAX_HISTORY_ROWS) {
+      break;
+    }
+
+    rows.push(...data);
+    after = lastId;
+  }
+
+  throw new Error("Export history exceeds the supported pagination budget");
+}
+
+function descendingTimestamp(a: string | null, b: string | null): number {
+  if (a === b) return 0;
+  // Match the former Postgres DESC default for a nullable timestamp.
+  if (a === null) return -1;
+  if (b === null) return 1;
+  return Date.parse(b) - Date.parse(a);
+}
+
 /** Goals: current goals + historical periods for recurring goals. */
 async function collectGoals(userId: string) {
   const { data: goals } = checkedExportQuery(
@@ -162,23 +205,18 @@ async function collectGoals(userId: string) {
       .order("created_at", { ascending: false })
   );
 
-  // goal_history may not exist in all environments — fail gracefully.
-  let history: unknown[] = [];
-  try {
-    const { data: h } = checkedExportQuery(
-      await supabaseAdmin
-        .from("goal_history")
-        .select(
-          "id, goal_id, period_start, period_end, target, achieved, completed, created_at"
-        )
-        .eq("user_id", userId)
-        .order("period_end", { ascending: false })
-        .limit(500)
-    );
-    history = h ?? [];
-  } catch (error) {
-    throw error;
-  }
+  const history = await readHistory((after, limit) => {
+    const query = supabaseAdmin
+      .from("goal_history")
+      .select(
+        "id, goal_id, period_start, period_end, target, achieved, completed, created_at"
+      )
+      .eq("user_id", userId)
+      .order("id")
+      .limit(limit);
+    return after === undefined ? query : query.gt("id", after);
+  });
+  history.sort((a, b) => descendingTimestamp(a.period_end, b.period_end));
 
   return { goals: goals ?? [], goalHistory: history };
 }
@@ -201,40 +239,25 @@ async function collectStreaks(userId: string) {
       .order("achieved_at", { ascending: false })
   );
 
-  const { data: snapshots } = checkedExportQuery(
-    await supabaseAdmin
-      .from("metric_snapshots")
-      .select("snapshot_at, commits")
-      .eq("user_id", userId)
-      .order("snapshot_at", { ascending: false })
-      .limit(1000)
-  );
-
   return {
     freezes: freezes ?? [],
     milestones: milestones ?? [],
-    snapshotHistory: snapshots ?? [],
   };
 }
 
-/** Contributions: metric snapshots flattened for CSV output. */
-async function collectContributions(userId: string) {
-  const { data: snapshots } = checkedExportQuery(
-    await supabaseAdmin
+/** Read once so both files in the archive describe the same snapshots. */
+async function collectSnapshots(userId: string) {
+  const snapshots = await readHistory((after, limit) => {
+    const query = supabaseAdmin
       .from("metric_snapshots")
-      .select("snapshot_at, commits, prs_open, prs_merged, issues_closed")
+      .select("id, snapshot_at, commits, prs_open, prs_merged, issues_closed")
       .eq("user_id", userId)
-      .order("snapshot_at", { ascending: false })
-      .limit(1000)
-  );
-
-  return (snapshots ?? []).map((s) => ({
-    snapshot_at: s.snapshot_at as string,
-    commits: s.commits,
-    prs_open: s.prs_open,
-    prs_merged: s.prs_merged,
-    issues_closed: s.issues_closed,
-  }));
+      .order("id")
+      .limit(limit);
+    return after === undefined ? query : query.gt("id", after);
+  });
+  snapshots.sort((a, b) => descendingTimestamp(a.snapshot_at, b.snapshot_at));
+  return snapshots;
 }
 
 // ---------------------------------------------------------------------------
@@ -273,16 +296,22 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    // Audit log BEFORE data collection so any crash is still recorded.
-    await writeAuditLog(userId, req);
-
     // Collect all datasets in parallel for speed.
-    const [profile, goals, streaks, contributionRows] = await Promise.all([
+    const [profile, goals, streaks, snapshots] = await Promise.all([
       collectProfile(userId),
       collectGoals(userId),
       collectStreaks(userId),
-      collectContributions(userId),
+      collectSnapshots(userId),
     ]);
+
+    const snapshotHistory = snapshots.map(({ snapshot_at, commits }) => ({ snapshot_at, commits }));
+    const contributionRows = snapshots.map(({ snapshot_at, commits, prs_open, prs_merged, issues_closed }) => ({
+      snapshot_at,
+      commits,
+      prs_open,
+      prs_merged,
+      issues_closed,
+    }));
 
     const exportedAt = new Date().toISOString();
 
@@ -308,7 +337,7 @@ export async function GET(req: NextRequest) {
         "metadata.json": enc(JSON.stringify(metadata, null, 2)),
         "profile.json": enc(JSON.stringify(profile, null, 2)),
         "goals.json": enc(JSON.stringify(goals, null, 2)),
-        "streaks.json": enc(JSON.stringify(streaks, null, 2)),
+        "streaks.json": enc(JSON.stringify({ ...streaks, snapshotHistory }, null, 2)),
         "contributions.csv": enc(toCsv(contributionRows)),
       },
       // Level 6 is a good balance between speed and compression ratio.
@@ -318,7 +347,7 @@ export async function GET(req: NextRequest) {
     const dateSlug = exportedAt.slice(0, 10); // YYYY-MM-DD
     const filename = `devtrack-export-${dateSlug}.zip`;
 
-    return new NextResponse(zip, {
+    const response = new NextResponse(zip, {
       status: 200,
       headers: {
         "Content-Type": "application/zip",
@@ -327,6 +356,10 @@ export async function GET(req: NextRequest) {
         "Cache-Control": "no-store",
       },
     });
+
+    // Count only exports whose datasets and archive were built successfully.
+    await writeAuditLog(userId, req);
+    return response;
   } catch {
     return NextResponse.json(
       { error: "Export data is unavailable" },

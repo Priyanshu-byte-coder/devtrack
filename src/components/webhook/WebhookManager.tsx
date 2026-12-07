@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import ConfirmModal from "@/components/ConfirmModal";
 import { useTranslations } from "next-intl";
 import { CopyFeedback } from "@/components/ui/copy-feedback";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
@@ -61,6 +62,8 @@ export default function WebhookManager() {
     success: boolean;
     message: string;
   } | null>(null);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [pendingRotateId, setPendingRotateId] = useState<string | null>(null);
 
   const availableEvents = useMemo(
     () => [
@@ -175,9 +178,7 @@ export default function WebhookManager() {
   }
 
   async function handleDelete(id: string) {
-    if (!confirm(t("confirmDeleteDialog"))) {
-      return;
-    }
+    setPendingDeleteId(null);
 
     try {
       await fetch(`/api/webhooks/custom/${id}`, { method: "DELETE" });
@@ -223,7 +224,7 @@ export default function WebhookManager() {
       const res = await fetch(`/api/webhooks/custom/${id}`);
       if (res.ok) {
         const data = await res.json();
-        setWebhookDetails(data);
+        setWebhookDetails({ config: data.webhook, deliveries: data.recentDeliveries ?? [] });
       }
     } catch {
       setWebhookDetails(null);
@@ -263,9 +264,7 @@ export default function WebhookManager() {
   }
 
   async function handleRotateSecret(id: string) {
-    if (!confirm(t("confirmRotateSecret"))) {
-      return;
-    }
+    setPendingRotateId(null);
 
     try {
       const res = await fetch(`/api/webhooks/custom/${id}/rotate-secret`, {
@@ -673,6 +672,11 @@ export default function WebhookManager() {
                         ? t("disableWebhook")
                         : t("enableWebhook")
                     }
+                    aria-label={
+                      webhook.is_enabled
+                        ? t("disableWebhook")
+                        : t("enableWebhook")
+                    }
                   >
                     {webhook.is_enabled ? (
                       <svg
@@ -708,6 +712,7 @@ export default function WebhookManager() {
                     onClick={() => viewDetails(webhook.id)}
                     className="p-2 rounded-lg border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors"
                     title={t("viewDetails")}
+                    aria-label={t("viewDetails")}
                   >
                     <svg
                       className="h-4 w-4"
@@ -738,9 +743,10 @@ export default function WebhookManager() {
                     {testingId === webhook.id ? t("testing") : t("test")}
                   </button>
                   <button
-                    onClick={() => handleDelete(webhook.id)}
+                    onClick={() => setPendingDeleteId(webhook.id)}
                     className="p-2 rounded-lg border border-destructive/30 text-[var(--destructive)] hover:bg-destructive/10 transition-colors"
                     title={t("deleteWebhook")}
+                    aria-label={t("deleteWebhook")}
                   >
                     <svg
                       className="h-4 w-4"
@@ -796,7 +802,7 @@ export default function WebhookManager() {
               {testingId === selectedWebhook ? t("sending") : t("sendTest")}
             </button>
             <button
-              onClick={() => handleRotateSecret(selectedWebhook)}
+              onClick={() => setPendingRotateId(selectedWebhook)}
               className="px-3 py-1.5 rounded-lg border border-[var(--border)] text-sm font-medium text-[var(--foreground)] hover:bg-[var(--control)] transition-colors"
             >
               {t("rotateSecret")}
@@ -841,6 +847,25 @@ export default function WebhookManager() {
           )}
         </div>
       )}
+      <ConfirmModal
+        isOpen={pendingDeleteId !== null}
+        title="Delete Webhook"
+        message="Are you sure you want to delete this webhook? This action cannot be undone."
+        confirmLabel="Delete Webhook"
+        cancelLabel="Keep Webhook"
+        confirmVariant="destructive"
+        onConfirm={() => { if (pendingDeleteId) handleDelete(pendingDeleteId); }}
+        onCancel={() => setPendingDeleteId(null)}
+      />
+      <ConfirmModal
+        isOpen={pendingRotateId !== null}
+        title="Rotate Secret Key"
+        message="Your endpoint will need to use the new key."
+        confirmLabel="Rotate Secret"
+        cancelLabel="Cancel"
+        onConfirm={() => { if (pendingRotateId) handleRotateSecret(pendingRotateId); }}
+        onCancel={() => setPendingRotateId(null)}
+      />
     </div>
   );
 }

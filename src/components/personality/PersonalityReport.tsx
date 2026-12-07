@@ -23,13 +23,21 @@ export default function PersonalityReport() {
   const t = useTranslations("personality");
   const { data: session } = useSession();
   const [step, setStep] = useState<Step>("idle");
+  const [regenerating, setRegenerating] = useState(false);
   const [report, setReport] = useState<PersonalityReportData | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const username = session?.githubLogin ?? "you";
 
   async function fetchReport(refresh = false) {
-    setStep("loading");
+    if (step === "loading" || regenerating) return;
+
+    const hasExistingReport = report !== null;
+    if (hasExistingReport) {
+      setRegenerating(true);
+    } else {
+      setStep("loading");
+    }
     setError(null);
 
     try {
@@ -50,9 +58,7 @@ export default function PersonalityReport() {
 
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        throw new Error(
-          body.error || t("errors.generateFailed")
-        );
+        throw new Error(body.error || t("errors.generateFailed"));
       }
 
       const json = await res.json();
@@ -62,8 +68,12 @@ export default function PersonalityReport() {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       setError(message);
-      setStep("idle");
+      if (!hasExistingReport) {
+        setStep("idle");
+      }
       toast.error(message);
+    } finally {
+      setRegenerating(false);
     }
   }
 
@@ -74,8 +84,11 @@ export default function PersonalityReport() {
         description={t("header.description")}
       />
 
-      {error && step === "idle" && (
-        <div className="p-4 rounded-xl border border-rose-500/20 bg-rose-500/5 text-rose-400 text-sm flex gap-3 items-center">
+      {error && step !== "loading" && (
+        <div
+          role="alert"
+          className="p-4 rounded-xl border border-rose-500/20 bg-rose-500/5 text-rose-400 text-sm flex gap-3 items-center"
+        >
           <span className="font-semibold">{t("errors.errorPrefix")}</span>
           <span>{error}</span>
         </div>
@@ -110,9 +123,7 @@ export default function PersonalityReport() {
           <div className="py-12 flex flex-col items-center justify-center gap-4">
             <div className="h-10 w-10 animate-spin rounded-full border-4 border-violet-500 border-t-transparent" />
             <div className="text-center space-y-1">
-              <p className="text-sm font-bold">
-                {t("loading.title")}
-              </p>
+              <p className="text-sm font-bold">{t("loading.title")}</p>
               <p className="text-xs text-[var(--muted-foreground)]">
                 {t("loading.subtitle")}
               </p>
@@ -133,14 +144,22 @@ export default function PersonalityReport() {
             <PersonalityRadar report={report} />
           </Card>
 
-          <div className="flex justify-center">
+          <div className="flex flex-col items-center gap-2">
+            {report.source === "fallback" && (
+              <p className="text-xs text-[var(--muted-foreground)]">
+                {t("ready.templateNotice")}
+              </p>
+            )}
             <button
               type="button"
+              disabled={regenerating}
               onClick={() => fetchReport(true)}
-              className="inline-flex items-center gap-2 text-sm font-medium text-[var(--muted-foreground)] hover:text-[var(--card-foreground)] transition-colors"
+              className="inline-flex items-center gap-2 text-sm font-medium text-[var(--muted-foreground)] hover:text-[var(--card-foreground)] transition-colors disabled:cursor-not-allowed disabled:opacity-60"
             >
-              <RefreshCw className="h-3.5 w-3.5" />
-              {t("ready.regenerate")}
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${regenerating ? "animate-spin" : ""}`}
+              />
+              {regenerating ? t("loading.title") : t("ready.regenerate")}
             </button>
           </div>
         </div>

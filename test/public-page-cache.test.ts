@@ -1,8 +1,11 @@
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   PUBLIC_CACHE_PARAM,
   PUBLIC_CDN_CACHE_CONTROL,
   cdnCacheControlFor,
+  isCacheablePath,
   isPublicCacheable,
   type PublicCacheRequest,
 } from "@/lib/public-page-cache";
@@ -19,6 +22,25 @@ function req(overrides: Partial<PublicCacheRequest> = {}): PublicCacheRequest {
   };
 }
 
+/** Every page route under src/app/top, with each [param] segment filled in. */
+function topBoardRoutes(
+  dir = join(__dirname, "..", "src", "app", "top"),
+  route = "/top"
+): string[] {
+  const routes: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isFile() && /^page\.[jt]sx?$/.test(entry.name))
+      routes.push(route);
+    if (entry.isDirectory()) {
+      const segment = /^\[.+\]$/.test(entry.name) ? "example" : entry.name;
+      routes.push(
+        ...topBoardRoutes(join(dir, entry.name), `${route}/${segment}`)
+      );
+    }
+  }
+  return routes;
+}
+
 describe("isPublicCacheable", () => {
   it("caches signed-out views of public pages", () => {
     for (const pathname of [
@@ -26,6 +48,7 @@ describe("isPublicCacheable", () => {
       "/leaderboard",
       "/top",
       "/top/rust",
+      "/top/country/india",
       "/u/octocat",
       "/compare",
       "/compare/a-vs-b",
@@ -94,6 +117,20 @@ describe("isPublicCacheable", () => {
   });
 });
 
+describe("isCacheablePath", () => {
+  it("covers every /top board, however deep its route sits", () => {
+    const routes = topBoardRoutes();
+    expect(routes).toContain("/top/country/example");
+    for (const pathname of routes)
+      expect(isCacheablePath(pathname), pathname).toBe(true);
+  });
+
+  it("doesn't reach below a board", () => {
+    for (const pathname of ["/top/rust/extra", "/top/country/india/extra"])
+      expect(isCacheablePath(pathname), pathname).toBe(false);
+  });
+});
+
 describe("cdnCacheControlFor", () => {
   it("keeps pages for as long as their data stays the same", () => {
     expect(cdnCacheControlFor("/terms")).toContain("s-maxage=86400");
@@ -102,6 +139,9 @@ describe("cdnCacheControlFor", () => {
     );
     expect(cdnCacheControlFor("/u/octocat")).toContain("s-maxage=21600");
     expect(cdnCacheControlFor("/top/rust")).toContain("s-maxage=21600");
+    expect(cdnCacheControlFor("/top/country/india")).toContain(
+      "s-maxage=21600"
+    );
     expect(cdnCacheControlFor("/leaderboard")).toBe(PUBLIC_CDN_CACHE_CONTROL);
     expect(cdnCacheControlFor("/")).toBe(PUBLIC_CDN_CACHE_CONTROL);
   });

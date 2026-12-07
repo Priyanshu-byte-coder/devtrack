@@ -194,26 +194,77 @@ describe("User Settings API Endpoints", () => {
       });
     });
 
-    it("degrades to safe defaults when every settings column query fails", async () => {
-      // fetchUserSettings tries three progressively smaller column sets so a
-      // self-hosted deployment on an older migration still works. When all
-      // three fail it returns defaults rather than an error.
-      // Once per column-set attempt, so the override cannot leak into the next
-      // test the way a plain mockResolvedValue would.
-      const dbError = { data: null, error: { message: "DB Error" } };
+    it("falls back to older settings columns only when a column is missing", async () => {
       mockSingle
-        .mockResolvedValueOnce(dbError)
-        .mockResolvedValueOnce(dbError)
-        .mockResolvedValueOnce(dbError);
+        .mockResolvedValueOnce({
+          data: null,
+          error: { code: "42703", message: "column is missing" },
+        })
+        .mockResolvedValueOnce({
+          data: {
+            id: "user-uuid-123",
+            github_login: "test-user",
+            is_public: true,
+            public_since: null,
+            show_weekly_goals: false,
+            leaderboard_opt_in: true,
+            pinned_repos: ["repo-1"],
+            wakatime_api_key_encrypted: "encrypted-key",
+            wakatime_api_key_iv: "iv",
+            webhook_url: null,
+            preferred_locale: "en",
+          },
+          error: null,
+        });
 
       const req = new NextRequest("http://localhost/api/user/settings");
       const res = await GET(req);
 
       expect(res.status).toBe(200);
-      const body = await res.json();
-      expect(body.is_public).toBe(false);
-      expect(body.leaderboard_opt_in).toBe(false);
-      expect(body.pinned_repos).toEqual([]);
+      expect((await res.json()).public_widgets).toEqual([
+        "streak",
+        "contributions",
+      ]);
+      expect(mockSingle).toHaveBeenCalledTimes(2);
+      expect(mockCacheSet).toHaveBeenCalledOnce();
+    });
+
+    it("returns 500 and does not cache when a settings query fails", async () => {
+      mockSingle.mockResolvedValueOnce({
+        data: null,
+        error: { code: "08006", message: "connection dropped" },
+      });
+
+      const req = new NextRequest("http://localhost/api/user/settings");
+      const res = await GET(req);
+
+      expect(res.status).toBe(500);
+      expect(await res.json()).toEqual({
+        error: "Failed to fetch user settings",
+      });
+      expect(mockSingle).toHaveBeenCalledOnce();
+      expect(mockCacheSet).not.toHaveBeenCalled();
+    });
+
+    it("returns 500 and does not cache when every supported column set is missing columns", async () => {
+      const missingColumn = {
+        data: null,
+        error: { code: "42703", message: "column is missing" },
+      };
+      mockSingle
+        .mockResolvedValueOnce(missingColumn)
+        .mockResolvedValueOnce(missingColumn)
+        .mockResolvedValueOnce(missingColumn);
+
+      const req = new NextRequest("http://localhost/api/user/settings");
+      const res = await GET(req);
+
+      expect(res.status).toBe(500);
+      expect(await res.json()).toEqual({
+        error: "Failed to fetch user settings",
+      });
+      expect(mockSingle).toHaveBeenCalledTimes(3);
+      expect(mockCacheSet).not.toHaveBeenCalled();
     });
 
     it("successfully retrieves user settings", async () => {
@@ -283,6 +334,42 @@ describe("User Settings API Endpoints", () => {
       expect(await res.json()).toEqual({ error: "User not found" });
     });
 
+    it("returns 400 when the PATCH body is not a JSON object", async () => {
+      for (const body of ["null", "[]"]) {
+        const req = new NextRequest("http://localhost/api/user/settings", {
+          method: "PATCH",
+          body,
+        });
+        const res = await PATCH(req);
+
+        expect(res.status).toBe(400);
+        expect(await res.json()).toEqual({ error: "Invalid request body" });
+      }
+
+      expect(mockSingle).not.toHaveBeenCalled();
+      expect(mockUpdate).not.toHaveBeenCalled();
+    });
+
+    it("returns 500 without updating when settings cannot be fetched", async () => {
+      mockSingle.mockResolvedValueOnce({
+        data: null,
+        error: { code: "08006", message: "connection dropped" },
+      });
+
+      const req = new NextRequest("http://localhost/api/user/settings", {
+        method: "PATCH",
+        body: JSON.stringify({ is_public: false }),
+      });
+      const res = await PATCH(req);
+
+      expect(res.status).toBe(500);
+      expect(await res.json()).toEqual({
+        error: "Failed to fetch user settings",
+      });
+      expect(mockSingle).toHaveBeenCalledOnce();
+      expect(mockUpdate).not.toHaveBeenCalled();
+    });
+
     it("returns 400 when request body is invalid JSON", async () => {
       const req = new NextRequest("http://localhost/api/user/settings", {
         method: "PATCH",
@@ -318,6 +405,44 @@ describe("User Settings API Endpoints", () => {
       const res = await PATCH(req);
       expect(res.status).toBe(400);
       expect(await res.json()).toEqual({ error: "Maximum 3 pins allowed" });
+    });
+
+    it("refuses pins that aren't owner/name before saving", async () => {
+      for (const pins of [
+        ["repo-1"],
+        ["owner/repo/extra"],
+        ["../installation/repositories"],
+        ["owner/.."],
+        ["owner/repo%2F..%2Fx"],
+        [42],
+      ]) {
+        const req = new NextRequest("http://localhost/api/user/settings", {
+          method: "PATCH",
+          body: JSON.stringify({ pinned_repos: pins }),
+        });
+        const res = await PATCH(req);
+        expect(res.status, JSON.stringify(pins)).toBe(400);
+        expect(await res.json()).toEqual({
+          error: "Pinned repositories must be owner/name",
+        });
+      }
+      expect(mockUpdate).not.toHaveBeenCalled();
+    });
+
+    it("saves each pin once", async () => {
+      const req = new NextRequest("http://localhost/api/user/settings", {
+        method: "PATCH",
+        body: JSON.stringify({
+          pinned_repos: [
+            "test-user/a.b_c-d",
+            "test-user/a.b_c-d",
+            "Test-User/A.B_C-D",
+          ],
+        }),
+      });
+      const res = await PATCH(req);
+      expect(res.status).toBe(200);
+      expect((await res.json()).pinned_repos).toEqual(["test-user/a.b_c-d"]);
     });
 
     it("ignores null settings values (treated as field omission) and does not update database", async () => {
@@ -361,7 +486,7 @@ describe("User Settings API Endpoints", () => {
         method: "PATCH",
         body: JSON.stringify({
           is_public: false,
-          pinned_repos: ["repo-2", "repo-3"],
+          pinned_repos: ["test-user/repo-2", "test-user/repo-3"],
         }),
       });
       const res = await PATCH(req);
@@ -374,7 +499,7 @@ describe("User Settings API Endpoints", () => {
         show_weekly_goals: false,
         leaderboard_opt_in: true,
         weekly_digest_opt_in: false,
-        pinned_repos: ["repo-2", "repo-3"],
+        pinned_repos: ["test-user/repo-2", "test-user/repo-3"],
         has_wakatime_key: true,
         discord_webhook_url: null,
         webhook_url: null,
@@ -388,7 +513,7 @@ describe("User Settings API Endpoints", () => {
       expect(mockUpdate).toHaveBeenCalledWith({
         is_public: false,
         public_since: null,
-        pinned_repos: ["repo-2", "repo-3"],
+        pinned_repos: ["test-user/repo-2", "test-user/repo-3"],
       });
     });
 
@@ -403,6 +528,18 @@ describe("User Settings API Endpoints", () => {
       expect(await res.json()).toMatchObject({ preferred_locale: "es" });
       expect(res.headers.get("set-cookie")).toContain("devtrack-locale=es");
       expect(mockUpdate).toHaveBeenCalledWith({ preferred_locale: "es" });
+    });
+
+    it("persists pt-BR and sets the locale cookie", async () => {
+      const req = new NextRequest("http://localhost/api/user/settings", {
+        method: "PATCH",
+        body: JSON.stringify({ preferred_locale: "pt-BR" }),
+      });
+      const res = await PATCH(req);
+
+      expect(res.status).toBe(200);
+      expect(res.headers.get("set-cookie")).toContain("devtrack-locale=pt-BR");
+      expect(mockUpdate).toHaveBeenCalledWith({ preferred_locale: "pt-BR" });
     });
 
     it("rejects unsupported locales", async () => {

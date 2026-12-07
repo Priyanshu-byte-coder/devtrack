@@ -3,7 +3,7 @@ import { GET } from "@/app/api/metrics/languages/route";
 import { NextRequest } from "next/server";
 import { getServerSession } from "@/lib/server-session";
 import { resolveAppUser } from "@/lib/resolve-user";
-import { getAccountToken } from "@/lib/github-accounts";
+import { getAccountToken, getAllAccounts } from "@/lib/github-accounts";
 
 // Mock next-auth
 vi.mock("@/lib/server-session", () => ({
@@ -18,6 +18,7 @@ vi.mock("@/lib/resolve-user", () => ({
 // Mock github-accounts
 vi.mock("@/lib/github-accounts", () => ({
   getAccountToken: vi.fn(),
+  getAllAccounts: vi.fn(),
 }));
 
 // Mock Supabase
@@ -475,5 +476,199 @@ describe("Language Metrics Endpoint", () => {
 
     expect(res.status).toBe(404);
     expect(data.error).toBe("Account not found");
+  });
+  describe("weighting by the user's commits", () => {
+    const commit = (repo: string) => ({
+      repository: { full_name: repo },
+      commit: { author: { date: new Date().toISOString() } },
+    });
+    const respond = (
+      items: ReturnType<typeof commit>[],
+      languages: Record<string, Record<string, number>>
+    ) =>
+      fetchMock.mockImplementation(async (input: string | URL | Request) => {
+        const url = String(input instanceof Request ? input.url : input);
+        if (url.includes("/search/commits"))
+          return {
+            ok: true,
+            json: async () => ({ total_count: items.length, items }),
+          };
+        const repo = Object.keys(languages).find((name) =>
+          url.includes(`/repos/${name}/languages`)
+        );
+        return { ok: true, json: async () => (repo ? languages[repo] : {}) };
+      });
+
+    it("ranks languages by commits, not by repository size", async () => {
+      // One commit to this 4.7 MB TypeScript repository and three to a 20 KB
+      // Python one. Summing bytes put TypeScript first at 92.6%.
+      respond(
+        [
+          commit("Priyanshu-byte-coder/devtrack"),
+          commit("alice/budget-bot"),
+          commit("alice/budget-bot"),
+          commit("alice/budget-bot"),
+        ],
+        {
+          "Priyanshu-byte-coder/devtrack": {
+            TypeScript: 4_705_089,
+            JavaScript: 197_391,
+            PLpgSQL: 96_616,
+            CSS: 59_845,
+            Dockerfile: 2_926,
+            Python: 2_840,
+            HTML: 2_340,
+            Shell: 73,
+          },
+          "alice/budget-bot": { Python: 20_000 },
+        }
+      );
+
+      const res = await GET(
+        new NextRequest("http://localhost/api/metrics/languages")
+      );
+      const data = await res.json();
+
+      expect(data.languages.slice(0, 3)).toEqual([
+        { name: "Python", bytes: 22_840, percentage: 75 },
+        { name: "TypeScript", bytes: 4_705_089, percentage: 23.2 },
+        { name: "JavaScript", bytes: 197_391, percentage: 1 },
+      ]);
+    });
+
+    it("reads the 20 repositories with the most commits", async () => {
+      // Search returns newest first. The repository with most commits was
+      // last touched before 20 others and used to be left out.
+      const recent = Array.from({ length: 20 }, (_, i) =>
+        commit(`alice/recent-${i}`)
+      );
+      const main = Array.from({ length: 30 }, () =>
+        commit("alice/main-project")
+      );
+      respond([...recent, ...main], {
+        "alice/main-project": { Rust: 5_000 },
+        ...Object.fromEntries(
+          Array.from({ length: 20 }, (_, i) => [
+            `alice/recent-${i}`,
+            { Go: 1_000 },
+          ])
+        ),
+      });
+
+      const res = await GET(
+        new NextRequest("http://localhost/api/metrics/languages")
+      );
+      const data = await res.json();
+
+      const requested = fetchMock.mock.calls
+        .map(([input]) => String(input))
+        .filter((url) => url.includes("/languages"));
+      expect(requested).toHaveLength(20);
+      expect(requested.some((url) => url.includes("alice/main-project"))).toBe(
+        true
+      );
+      expect(data.languages[0]).toMatchObject({ name: "Rust" });
+    });
+  });
+
+  it("adds up commit shares across accounts for accountId=combined", async () => {
+    (resolveAppUser as any).mockResolvedValue({ id: "app-user-123" });
+    (getAllAccounts as any).mockResolvedValue([
+      { githubId: "user-123", githubLogin: "test-user", token: "test-token" },
+      { githubId: "user-456", githubLogin: "work-user", token: "work-token" },
+    ]);
+
+    fetchMock.mockImplementation(async (input: string | URL | Request) => {
+      const url = decodeURIComponent(
+        String(input instanceof Request ? input.url : input)
+      );
+      if (url.includes("/search/commits") && url.includes("author:test-user")) {
+        return {
+          ok: true,
+          json: async () => ({
+            total_count: 1,
+            items: [
+              {
+                repository: { full_name: "test-user/app" },
+                commit: { author: { date: new Date().toISOString() } },
+              },
+            ],
+          }),
+        };
+      }
+      if (url.includes("/search/commits") && url.includes("author:work-user")) {
+        return {
+          ok: true,
+          json: async () => ({
+            total_count: 1,
+            items: [
+              {
+                repository: { full_name: "acme/service" },
+                commit: { author: { date: new Date().toISOString() } },
+              },
+            ],
+          }),
+        };
+      }
+      if (url.includes("/repos/test-user/app/languages")) {
+        return { ok: true, json: async () => ({ TypeScript: 3000 }) };
+      }
+      if (url.includes("/repos/acme/service/languages")) {
+        return {
+          ok: true,
+          json: async () => ({ TypeScript: 1000, Go: 6000 }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    const req = new NextRequest(
+      "http://localhost/api/metrics/languages?accountId=combined"
+    );
+    const res = await GET(req);
+    const data = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(data.isComplete).toBe(true);
+    // One commit to each repository: the TypeScript one counts fully, the
+    // other splits 1,000 : 6,000 between TypeScript and Go.
+    expect(data.languages).toEqual([
+      { name: "TypeScript", bytes: 4000, percentage: 57.1 },
+      { name: "Go", bytes: 6000, percentage: 42.9 },
+    ]);
+  });
+
+  it("marks response incomplete when more than 20 repositories are present", async () => {
+    const items = Array.from({ length: 25 }, (_, i) => ({
+      repository: { full_name: `user/repo-${i + 1}` },
+      commit: { author: { date: new Date().toISOString() } },
+    }));
+
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        total_count: 25,
+        items,
+      }),
+    });
+
+    for (let i = 0; i < 20; i++) {
+      fetchMock.mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ TypeScript: 1000 }),
+      });
+    }
+
+    const req = new NextRequest("http://localhost/api/metrics/languages");
+    const res = await GET(req);
+    const data = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(data.isComplete).toBe(false);
+    expect(data.omittedRepositoriesCount).toBe(5);
+    expect(data.failedRepositoriesCount).toBe(0);
+    expect(data.partialReason).toContain("20");
+    expect(data.partialReason).toContain("5");
+    expect(fetchMock).toHaveBeenCalledTimes(21);
   });
 });
