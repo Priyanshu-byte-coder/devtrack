@@ -91,4 +91,18 @@ describe("extractJson", () => {
       ).toEqual({ n: [1], o: { b: 2 } });
     });
   });
+
+  it("keeps code fences that appear inside string values", () => {
+    expect(
+      extractJson('{"tip": "Wrap code in ```ts fences in your README"}')
+    ).toEqual({ tip: "Wrap code in ```ts fences in your README" });
+  });
+
+  it("keeps fences inside strings when the reply is itself fenced", () => {
+    const raw =
+      '```json\n{"steps": ["Run ```bash\\nnpm test\\n``` first"]}\n```';
+    expect(extractJson(raw)).toEqual({
+      steps: ["Run ```bash\nnpm test\n``` first"],
+    });
+  });
 });
