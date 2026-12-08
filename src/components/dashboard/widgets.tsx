@@ -245,9 +245,14 @@ export const DiffTrend = slot(
 );
 
 // Goals
-export const GoalTracker = slot("goal-tracker", "Goal Tracker", () => (
-  <GoalTrackerWidget />
-));
+export const GoalTracker = slot(
+  "goal-tracker",
+  "Goal Tracker",
+  () => <GoalTrackerWidget />,
+  false,
+  "widgets.goalTracker",
+  "goals"
+);
 export const MilestonePlanner = slot(
   "milestone-planner",
   "Milestone Planner",
@@ -260,7 +265,9 @@ export const DailyNote = slot(
   "daily-note",
   "Daily Note",
   () => <DailyNoteWidget />,
-  true
+  true,
+  "widgets.dailyNote",
+  "goals"
 );
 export const Achievements = slot(
   "achievements",
