@@ -866,14 +866,19 @@ describe("POST /api/project-tutor", () => {
           path: `src/service-${i}.ts`,
           excerpt: `SOURCE_EVIDENCE_${i}\n`.padEnd(1500, "x"),
         }));
-        mocks.cacheGet.mockResolvedValue({
+        const snapshot = {
           fileTree: Array.from(
             { length: 80 },
             (_, i) => `src/${i}-${"long-name-".repeat(18)}.ts`
           ),
           keyFiles,
           recentCommits: [{ message: "RECENT_COMMIT_EVIDENCE" }],
-        });
+        };
+        // Only the repository snapshot is cached; the AI answer must miss
+        // so this regression exercises the request sent to the model.
+        mocks.cacheGet.mockImplementation(async (key: string) =>
+          key.startsWith("project-tutor:grounded:") ? snapshot : null
+        );
         mockPrimaryGitHubResponses();
 
         const response = await POST(
@@ -890,7 +895,7 @@ describe("POST /api/project-tutor", () => {
         expect(mocks.groqChatCompletion).toHaveBeenCalledTimes(1);
         expect(mocks.checkAiQuota).toHaveBeenCalledTimes(1);
         expect(mocks.githubRequest).toHaveBeenCalledTimes(3);
-        expect(mocks.cacheSet).not.toHaveBeenCalled();
+        expect(snapshotWrites()).toHaveLength(0);
         const [{ messages }] = mocks.groqChatCompletion.mock.calls[0];
         const context = messages[1].content
           .split("<repository_context>\n")[1]
