@@ -41,15 +41,18 @@ function stubFetch(freeze: Record<string, unknown>, post?: Response) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: { method?: string }) => {
-      if (url === "/api/streak/freeze" && init?.method === "POST" && post) {
+      if (
+        url.startsWith("/api/streak/freeze") &&
+        init?.method === "POST" &&
+        post
+      ) {
         return post;
       }
-      const body =
-        url === "/api/streak/freeze"
-          ? freeze
-          : url.includes("/api/metrics/streak")
-            ? streak
-            : { days: 365, total: 3, data: { "2026-11-01": 3 } };
+      const body = url.startsWith("/api/streak/freeze")
+        ? freeze
+        : url.includes("/api/metrics/streak")
+          ? streak
+          : { days: 365, total: 3, data: { "2026-11-01": 3 } };
       return new Response(JSON.stringify(body), { status: 200 });
     })
   );

@@ -1,7 +1,4 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "@/lib/server-session";
-import { authOptions } from "@/lib/auth";
-import { resolveAppUser } from "@/lib/resolve-user";
 import { dispatchToAllWebhooks } from "@/lib/webhooks";
 
 export const dynamic = "force-dynamic";
@@ -43,45 +40,5 @@ export async function POST(req: Request) {
   }
 }
 
-export async function GET(req: Request) {
-  const session = await getServerSession(authOptions);
-  if (!session?.accessToken || !session.githubId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const user = await resolveAppUser(session.githubId, session.githubLogin);
-  if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
-
-  const { searchParams } = new URL(req.url);
-  const metricsData = searchParams.get("metrics");
-
-  let parsedMetrics = {};
-  if (metricsData) {
-    try {
-      parsedMetrics = JSON.parse(metricsData);
-    } catch {
-      return NextResponse.json(
-        { error: "Invalid metrics JSON" },
-        { status: 400 }
-      );
-    }
-  }
-
-  try {
-    await dispatchToAllWebhooks(user.id, "metrics.updated", {
-      timestamp: new Date().toISOString(),
-      metrics: parsedMetrics,
-    });
-
-    return NextResponse.json({
-      success: true,
-      event: "metrics.updated",
-    });
-  } catch (err) {
-    console.error("Failed to dispatch metrics.updated:", err);
-    return NextResponse.json(
-      { error: "Failed to dispatch" },
-      { status: 500 }
-    );
-  }
-}
+// No GET handler on purpose: a link opened by a signed-in user must not be
+// able to fire their webhooks (GET requests carry the SameSite=Lax cookie).

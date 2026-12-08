@@ -27,12 +27,16 @@ import { dateDiffDays } from "@/lib/date-utils";
 const DATA_WINDOW_DAYS = 90;
 const dataWindowLabel = `Last ${DATA_WINDOW_DAYS} days`;
 
+function getBrowserTimeZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+}
+
 function countActiveDaysInWindow(
   contributionMap: Record<string, number> | undefined,
   freezeDates: string[],
   windowDays: number
 ): number {
-  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  const timeZone = getBrowserTimeZone();
   const today = new Intl.DateTimeFormat("en-CA", {
     timeZone,
     year: "numeric",
@@ -62,10 +66,17 @@ function countActiveDaysInWindow(
 
 function buildStreakUrl(accountId: string | null): string {
   const params = new URLSearchParams({
-    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+    timezone: getBrowserTimeZone(),
   });
   if (accountId !== null) params.set("accountId", accountId);
   return `/api/metrics/streak?${params.toString()}`;
+}
+
+function buildFreezeUrl(): string {
+  const params = new URLSearchParams({
+    timezone: getBrowserTimeZone(),
+  });
+  return `/api/streak/freeze?${params.toString()}`;
 }
 
 const STREAK_MILESTONES = [7, 30, 50, 100, 200, 365];
@@ -175,8 +186,7 @@ export function useStreakTracker({ t, locale }: UseStreakTrackerOptions = {}) {
     setError(null);
 
     try {
-      const timezone =
-        Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+      const timezone = getBrowserTimeZone();
       const streakUrl = buildStreakUrl(selectedAccount);
       const contributionUrl =
         selectedAccount !== null
@@ -211,7 +221,7 @@ export function useStreakTracker({ t, locale }: UseStreakTrackerOptions = {}) {
 
   const fetchFreeze = useCallback(() => {
     setFreezeLoading(true);
-    fetch("/api/streak/freeze")
+    fetch(buildFreezeUrl())
       .then((r) => r.json())
       .then((d: FreezeData) => setFreeze(d))
       .catch((err) => {
@@ -264,10 +274,26 @@ export function useStreakTracker({ t, locale }: UseStreakTrackerOptions = {}) {
     return () => clearInterval(interval);
   }, [lastUpdated]);
 
+  async function refreshAfterFreezeMutation(freezeUrl: string) {
+    const streakUrl = buildStreakUrl(selectedAccount);
+    const [streakRes, freezeRes] = await Promise.all([
+      fetch(streakUrl),
+      fetch(freezeUrl),
+    ]);
+    const [streakData, freezeData] = await Promise.all([
+      streakRes.json() as Promise<StreakData>,
+      freezeRes.json() as Promise<FreezeData>,
+    ]);
+    setData(streakData);
+    setFreeze(freezeData);
+    setFreezeDates(streakData.freezeDates || []);
+  }
+
   async function handleApplyFreeze() {
     setFreezeLoading(true);
     try {
-      const res = await fetch("/api/streak/freeze", { method: "POST" });
+      const freezeUrl = buildFreezeUrl();
+      const res = await fetch(freezeUrl, { method: "POST" });
       if (!res.ok) {
         // Cooldown rejection: show the reason instead of a generic failure.
         if (res.status === 409) {
@@ -294,17 +320,7 @@ export function useStreakTracker({ t, locale }: UseStreakTrackerOptions = {}) {
         throw new Error("Failed to apply freeze");
       }
 
-      const streakUrl = buildStreakUrl(selectedAccount);
-      const [streakRes, freezeRes] = await Promise.all([
-        fetch(streakUrl),
-        fetch("/api/streak/freeze"),
-      ]);
-      const [streakData, freezeData] = await Promise.all([
-        streakRes.json() as Promise<StreakData>,
-        freezeRes.json() as Promise<FreezeData>,
-      ]);
-      setData(streakData);
-      setFreeze(freezeData);
+      await refreshAfterFreezeMutation(freezeUrl);
       toast.success("Streak freeze activated for today!");
     } catch (err) {
       console.error("Failed to apply streak freeze:", err);
@@ -323,22 +339,12 @@ export function useStreakTracker({ t, locale }: UseStreakTrackerOptions = {}) {
 
     setCancelling(true);
     try {
-      const res = await fetch("/api/streak/freeze", { method: "DELETE" });
+      const freezeUrl = buildFreezeUrl();
+      const res = await fetch(freezeUrl, { method: "DELETE" });
       if (!res.ok) throw new Error("Failed to cancel freeze");
 
       setConfirmCancel(false);
-
-      const streakUrl = buildStreakUrl(selectedAccount);
-      const [streakRes, freezeRes] = await Promise.all([
-        fetch(streakUrl),
-        fetch("/api/streak/freeze"),
-      ]);
-      const [streakData, freezeData] = await Promise.all([
-        streakRes.json() as Promise<StreakData>,
-        freezeRes.json() as Promise<FreezeData>,
-      ]);
-      setData(streakData);
-      setFreeze(freezeData);
+      await refreshAfterFreezeMutation(freezeUrl);
     } catch (err) {
       console.error("Failed to cancel streak freeze:", err);
       toast.error("Failed to cancel streak freeze.");

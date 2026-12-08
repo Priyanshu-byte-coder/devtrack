@@ -570,6 +570,30 @@ describe("cv-prompts", () => {
       expect(typeof result).toBe("string");
       expect(result).toContain("TARGET ROLE");
     });
+
+    it("labels technology occurrences as signals rather than repos and includes repository count", () => {
+      const classification = makeClassification({
+        techStack: {
+          languages: [
+            makeTechItem("TypeScript", { occurrences: 12 }),
+            makeTechItem("Python", { occurrences: 1 }),
+          ],
+          frameworks: [makeTechItem("React", { occurrences: 20 })],
+          tools: [makeTechItem("Vitest", { occurrences: 4 })],
+        },
+        contributionScores: {
+          ...makeClassification().contributionScores,
+          totalReposContributed: 1,
+        },
+      });
+      const result = cvSkillSummaryPrompt(classification, ROLE);
+      expect(result).toContain("- Repositories Contributed: 1");
+      expect(result).toContain("TypeScript (12 signals)");
+      expect(result).toContain("Python (1 signal)");
+      expect(result).toContain("React (20 signals)");
+      expect(result).toContain("Vitest (4 signals)");
+      expect(result).not.toMatch(/\(\d+\s+repos\)/);
+    });
   });
 
   describe("prompt sanitization", () => {
