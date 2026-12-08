@@ -13,6 +13,9 @@ const DELIVERY_HEADER = "x-github-delivery";
 const REPLAY_WINDOW_MS = 5 * 60 * 1000;
 
 const recentDeliveries = new Map<string, number>();
+// GitHub delivery IDs are GUIDs; cap both so the map can't grow without bound.
+const MAX_DELIVERY_ID_LENGTH = 64;
+const MAX_TRACKED_DELIVERIES = 5_000;
 
 interface GitHubPushPayload {
   after?: string;
@@ -29,7 +32,7 @@ interface GitHubPushPayload {
 }
 
 function isReplayRequest(deliveryId: string | null): boolean {
-  if (!deliveryId) {
+  if (!deliveryId || deliveryId.length > MAX_DELIVERY_ID_LENGTH) {
     return true;
   }
 
@@ -45,6 +48,12 @@ function isReplayRequest(deliveryId: string | null): boolean {
     return true;
   }
 
+  // Maps keep insertion order, so the first key is the oldest delivery.
+  while (recentDeliveries.size >= MAX_TRACKED_DELIVERIES) {
+    const oldest = recentDeliveries.keys().next().value;
+    if (oldest === undefined) break;
+    recentDeliveries.delete(oldest);
+  }
   recentDeliveries.set(deliveryId, now);
   return false;
 }
@@ -111,15 +120,17 @@ export async function POST(req: NextRequest) {
   const signature = req.headers.get(SIGNATURE_HEADER);
   const deliveryId = req.headers.get(DELIVERY_HEADER);
 
+  // Signature first: unsigned requests must not be recorded as deliveries,
+  // or anyone could fill the replay map (and block a real delivery's ID).
+  if (!verifyGitHubSignature(body, signature, secret)) {
+    return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
+  }
+
   if (isReplayRequest(deliveryId)) {
     return NextResponse.json(
       { error: "Replay request detected" },
       { status: 401 }
     );
-  }
-
-  if (!verifyGitHubSignature(body, signature, secret)) {
-    return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
   }
 
   const event = req.headers.get(GITHUB_EVENT_HEADER);
