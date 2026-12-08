@@ -83,15 +83,34 @@ type Generated<T> = T | null | ShowOnce<T>;
 // Identical requests that arrive together (a double-click, two tabs) share
 // one provider call instead of each paying for it.
 const flights = new Map<string, Promise<unknown>>();
+// Serializes cold-miss admission (flight lookup, cache re-check, allowCall,
+// and flight registration) per key so concurrent callers never double-charge
+// quota during an asynchronous cache read or quota check.
+const admissions = new Map<string, Promise<void>>();
 
-/**
- * Runs `generate` once per key at a time and stores what it returns.
- * Return null from `generate` for anything that must not be reused (a failed
- * call, empty or unparseable output); null is never stored. Return
- * showOnce(value) to hand a value to every waiting caller without storing it.
- * Errors are passed to every waiting caller and nothing is stored.
- */
-export async function generateAndCache<T>(
+async function withAdmissionLock<R>(
+  key: string,
+  fn: () => Promise<R>
+): Promise<R> {
+  const prev = admissions.get(key) ?? Promise.resolve();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const tail = prev.then(() => gate);
+  admissions.set(key, tail);
+  await prev;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (admissions.get(key) === tail) {
+      admissions.delete(key);
+    }
+  }
+}
+
+function startFlight<T>(
   key: string,
   generate: () => Promise<Generated<T>>
 ): Promise<T | null> {
@@ -105,11 +124,25 @@ export async function generateAndCache<T>(
     return out;
   })();
   flights.set(key, work);
-  try {
-    return await work;
-  } finally {
+  const cleanup = () => {
     if (flights.get(key) === work) flights.delete(key);
-  }
+  };
+  void work.then(cleanup, cleanup);
+  return work;
+}
+
+/**
+ * Runs `generate` once per key at a time and stores what it returns.
+ * Return null from `generate` for anything that must not be reused (a failed
+ * call, empty or unparseable output); null is never stored. Return
+ * showOnce(value) to hand a value to every waiting caller without storing it.
+ * Errors are passed to every waiting caller and nothing is stored.
+ */
+export async function generateAndCache<T>(
+  key: string,
+  generate: () => Promise<Generated<T>>
+): Promise<T | null> {
+  return startFlight(key, generate);
 }
 
 export interface CachedAnswer<T> {
@@ -125,7 +158,7 @@ export interface CachedAnswer<T> {
  * `refresh` skips the read, for an explicit "regenerate", and still stores
  * the new answer so the next identical request reuses it.
  * `allowCall` runs only when a provider call is needed (the AI quota check),
- * so a stored answer never uses up quota.
+ * so a stored or in-flight answer never uses up extra quota.
  */
 export async function getOrGenerate<T>(options: {
   key: string;
@@ -134,11 +167,54 @@ export async function getOrGenerate<T>(options: {
   allowCall?: () => Promise<boolean>;
 }): Promise<CachedAnswer<T>> {
   if (!options.refresh) {
+    const existing = flights.get(options.key);
+    if (existing) {
+      return {
+        value: await (existing as Promise<T | null>),
+        cached: false,
+        refused: false,
+      };
+    }
     const hit = await readAiCache<T>(options.key);
     if (hit !== null) return { value: hit, cached: true, refused: false };
   }
-  if (options.allowCall && !(await options.allowCall()))
+
+  const outcome = await withAdmissionLock(
+    options.key,
+    async (): Promise<
+      | { kind: "cached"; value: T }
+      | { kind: "refused" }
+      | { kind: "flight"; work: Promise<T | null> }
+    > => {
+      const existing = flights.get(options.key);
+      if (existing) {
+        return { kind: "flight", work: existing as Promise<T | null> };
+      }
+      if (!options.refresh) {
+        const hit = await readAiCache<T>(options.key);
+        if (hit !== null) {
+          return { kind: "cached", value: hit };
+        }
+      }
+      if (options.allowCall && !(await options.allowCall())) {
+        return { kind: "refused" };
+      }
+      return {
+        kind: "flight",
+        work: startFlight(options.key, options.generate),
+      };
+    }
+  );
+
+  if (outcome.kind === "cached") {
+    return { value: outcome.value, cached: true, refused: false };
+  }
+  if (outcome.kind === "refused") {
     return { value: null, cached: false, refused: true };
-  const value = await generateAndCache(options.key, options.generate);
-  return { value, cached: false, refused: false };
+  }
+  return {
+    value: await outcome.work,
+    cached: false,
+    refused: false,
+  };
 }

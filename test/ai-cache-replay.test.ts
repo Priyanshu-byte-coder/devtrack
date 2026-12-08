@@ -226,6 +226,7 @@ describe("Project Tutor", () => {
     ]);
 
     expect(groqCalls()).toBe(2);
+    expect(mocks.quota).toHaveBeenCalledTimes(2);
   });
 
   it("a new star doesn't miss the cache, an edited README does (before: 6 calls)", async () => {
@@ -292,6 +293,7 @@ describe("Project Tutor", () => {
     expect(a.analysis).toBe("A solid library.");
     expect(b.analysis).toBe("A solid library.");
     expect(groqCalls()).toBe(1);
+    expect(mocks.quota).toHaveBeenCalledTimes(1);
 
     const { analysis } = await openRepo("bob", "acme/popular");
     expect(analysis).toBe("An answer.");

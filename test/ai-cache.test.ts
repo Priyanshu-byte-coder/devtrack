@@ -169,6 +169,180 @@ describe("getOrGenerate", () => {
     expect(await readAiCache("k9")).toBeNull();
   });
 
+  it("calls allowCall once when concurrent requests coalesce onto one flight", async () => {
+    let releaseAllow!: (ok: boolean) => void;
+    let releaseGen!: (value: string) => void;
+    const allowCall = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          releaseAllow = resolve;
+        })
+    );
+    const generate = vi.fn(
+      () =>
+        new Promise<string>((resolve) => {
+          releaseGen = resolve;
+        })
+    );
+
+    const reqA = getOrGenerate({ key: "k10", generate, allowCall });
+    const reqB = getOrGenerate({ key: "k10", generate, allowCall });
+    const reqC = getOrGenerate({ key: "k10", generate, allowCall });
+
+    await vi.waitFor(() => expect(allowCall).toHaveBeenCalledTimes(1));
+    releaseAllow(true);
+
+    await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
+    releaseGen("shared-answer");
+
+    const [a, b, c] = await Promise.all([reqA, reqB, reqC]);
+    expect(a).toEqual({
+      value: "shared-answer",
+      cached: false,
+      refused: false,
+    });
+    expect(b).toEqual({
+      value: "shared-answer",
+      cached: false,
+      refused: false,
+    });
+    expect(c).toEqual({
+      value: "shared-answer",
+      cached: false,
+      refused: false,
+    });
+    expect(allowCall).toHaveBeenCalledTimes(1);
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not refuse a concurrent caller joining an already-admitted flight", async () => {
+    let releaseGen!: (value: string) => void;
+    const allowFirst = vi.fn(async () => true);
+    const allowSecond = vi.fn(async () => false);
+    const generate = vi.fn(
+      () =>
+        new Promise<string>((resolve) => {
+          releaseGen = resolve;
+        })
+    );
+
+    const first = getOrGenerate({
+      key: "k11",
+      generate,
+      allowCall: allowFirst,
+    });
+    await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
+
+    const second = getOrGenerate({
+      key: "k11",
+      generate,
+      allowCall: allowSecond,
+    });
+    releaseGen("coalesced");
+
+    expect(await first).toEqual({
+      value: "coalesced",
+      cached: false,
+      refused: false,
+    });
+    expect(await second).toEqual({
+      value: "coalesced",
+      cached: false,
+      refused: false,
+    });
+    expect(allowFirst).toHaveBeenCalledTimes(1);
+    expect(allowSecond).not.toHaveBeenCalled();
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not poison the key when allowCall refuses the first request", async () => {
+    let releaseAllow!: (ok: boolean) => void;
+    const allowFirst = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          releaseAllow = resolve;
+        })
+    );
+    const allowSecond = vi.fn(async () => true);
+    const generate = vi.fn(async () => "recovered");
+
+    const first = getOrGenerate({
+      key: "k12",
+      generate,
+      allowCall: allowFirst,
+    });
+    const second = getOrGenerate({
+      key: "k12",
+      generate,
+      allowCall: allowSecond,
+    });
+
+    await vi.waitFor(() => expect(allowFirst).toHaveBeenCalledTimes(1));
+    releaseAllow(false);
+
+    expect(await first).toEqual({ value: null, cached: false, refused: true });
+    expect(await second).toEqual({
+      value: "recovered",
+      cached: false,
+      refused: false,
+    });
+    expect(allowSecond).toHaveBeenCalledTimes(1);
+    expect(generate).toHaveBeenCalledTimes(1);
+
+    const third = await getOrGenerate({
+      key: "k12",
+      generate,
+      allowCall: allowSecond,
+    });
+    expect(third).toEqual({
+      value: "recovered",
+      cached: true,
+      refused: false,
+    });
+    expect(allowSecond).toHaveBeenCalledTimes(1);
+  });
+
+  it("cleans up flights after rejected, null, and showOnce generations", async () => {
+    let rejectFirst!: (err: Error) => void;
+    const generate = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<string>((_resolve, reject) => {
+            rejectFirst = reject;
+          })
+      )
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(showOnce("once."))
+      .mockResolvedValueOnce("final");
+    const allowCall = vi.fn(async () => true);
+
+    const a = getOrGenerate({ key: "k13", generate, allowCall });
+    const b = getOrGenerate({ key: "k13", generate, allowCall });
+    await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
+    rejectFirst(new Error("boom"));
+    await expect(a).rejects.toThrow("boom");
+    await expect(b).rejects.toThrow("boom");
+
+    expect(await getOrGenerate({ key: "k13", generate, allowCall })).toEqual({
+      value: null,
+      cached: false,
+      refused: false,
+    });
+    expect(await getOrGenerate({ key: "k13", generate, allowCall })).toEqual({
+      value: "once.",
+      cached: false,
+      refused: false,
+    });
+    expect(await getOrGenerate({ key: "k13", generate, allowCall })).toEqual({
+      value: "final",
+      cached: false,
+      refused: false,
+    });
+    expect(allowCall).toHaveBeenCalledTimes(4);
+    expect(generate).toHaveBeenCalledTimes(4);
+  });
+
   it("generateAndCache stores structured values as they are", async () => {
     const report = { archetype: "Night Owl", strengths: ["focus"] };
     await generateAndCache("k6", async () => report);
