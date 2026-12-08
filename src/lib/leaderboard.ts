@@ -1125,7 +1125,9 @@ export async function fetchLanguageRepositories(
 ): Promise<string[] | null> {
   const LANGUAGE_REPO_LIMIT = 8;
   const query = new URLSearchParams({
-    q: `user:${username} language:${language}`,
+    // is:public: the search may run with the player's own token, which can see
+    // their private repositories. The public board must only reflect public ones.
+    q: `user:${username} language:${language} is:public`,
     per_page: String(LANGUAGE_REPO_LIMIT),
     sort: "updated",
     order: "desc",
@@ -1202,7 +1204,8 @@ export async function filterLeaderboardByLanguage(
                 return repos.length > 0;
               }),
             [
-              "leaderboard-language",
+              // v2: answers are public-only from here on (see fetchLanguageRepositories).
+              "leaderboard-language-v2",
               entry.username.toLowerCase(),
               normalizedLanguage,
             ],
