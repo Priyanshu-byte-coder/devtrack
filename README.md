@@ -286,6 +286,7 @@ Then follow **[DEVELOPMENT.md](./DEVELOPMENT.md)** for the database migrations a
 
 ## Community and support
 
+- [Discord](https://discord.gg/zpWbS2Aajs): chat with maintainers and other contributors
 - [GitHub Discussions](https://github.com/Priyanshu-byte-coder/devtrack/discussions): questions, ideas, show what you've built
 - [Issues](https://github.com/Priyanshu-byte-coder/devtrack/issues/new/choose): bug reports and feature requests
 - [Email the maintainer](mailto:doshipriyanshu3@gmail.com): anything else
