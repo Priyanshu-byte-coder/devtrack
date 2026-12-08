@@ -408,3 +408,47 @@ describe("ContributionGraph - original logic mapping", () => {
     expect((endDateInput as HTMLInputElement).value).toBe("2026-05-31");
   });
 });
+
+describe("ContributionGraph - repository filter follows the account switcher", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((url: string) =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () =>
+            Promise.resolve(
+              String(url).startsWith("/api/metrics/repos")
+                ? { repos: [{ name: "mock-org/linked-app" }] }
+                : mockData
+            ),
+        } as Response)
+      )
+    );
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("lists the selected account's repositories", async () => {
+    renderWithIntl(React.createElement(ContributionGraph));
+
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(
+        "/api/metrics/repos?days=90&accountId=mock-account"
+      )
+    );
+    expect(
+      await screen.findByRole("option", { name: "linked-app" })
+    ).toBeTruthy();
+    expect(
+      (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.some(
+        ([url]) => url === "/api/metrics/repos?days=90"
+      )
+    ).toBe(false);
+  });
+});
