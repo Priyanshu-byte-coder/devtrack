@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { parseLeaderboardLanguage } from "@/lib/leaderboard-languages";
 import Link from "@/components/Link";
 import Image from "next/image";
 import { Fragment, Suspense } from "react";
@@ -650,7 +651,8 @@ export default async function LeaderboardPage({
   const view: LeaderboardView =
     resolvedSearchParams.view === "following" ? "following" : "everyone";
   const filters: LeaderboardFiltersState = {
-    lang: resolvedSearchParams.lang,
+    // Unsupported values are ignored: see parseLeaderboardLanguage.
+    lang: parseLeaderboardLanguage(resolvedSearchParams.lang) ?? undefined,
     period,
     view,
   };

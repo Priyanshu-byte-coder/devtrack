@@ -1,4 +1,5 @@
 import { githubRequest } from "@/lib/github-request";
+import { parseLeaderboardLanguage } from "@/lib/leaderboard-languages";
 import { supabaseAdmin } from "@/lib/supabase";
 import { decryptToken } from "@/lib/crypto";
 import { dateDiffDays, toDateStr } from "@/lib/date-utils";
@@ -1147,7 +1148,9 @@ export async function filterLeaderboardByLanguage(
   leaderboard: LeaderboardPayload,
   language: string
 ): Promise<LeaderboardPayload> {
-  const normalizedLanguage = language.trim().toLowerCase();
+  // Only listed languages: the value goes into a GitHub search run with each
+  // player's own token, so free text would add search qualifiers.
+  const normalizedLanguage = parseLeaderboardLanguage(language);
   if (!normalizedLanguage) {
     return leaderboard;
   }
