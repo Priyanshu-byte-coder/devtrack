@@ -3,7 +3,7 @@
  *
  * Coverage:
  *   - Unsubscribe token generation and verification
- *   - Unsubscribe API endpoint (GET /api/unsubscribe)
+ *   - Unsubscribe API endpoint (GET confirmation page, POST opt-out)
  *   - Digest email template rendering (HTML + text)
  *   - Weekly digest cron endpoint — new behaviours on top of the auth
  *     regression tests that already live in weekly-digest-cron-auth.test.ts:
@@ -221,45 +221,36 @@ describe("GET /api/unsubscribe", () => {
     expect(res.status).toBe(403);
   });
 
-  it("returns HTML confirmation on successful unsubscribe", async () => {
+  it("shows a confirmation page with a POST form for a valid link", async () => {
     const { generateUnsubscribeToken } = await import("@/lib/weekly-digest");
     const { GET } = await import("@/app/api/unsubscribe/route");
     const uid = "00000000-0000-0000-0000-000000000004";
     const token = generateUnsubscribeToken(uid);
-    stubUnsubUpdate();
 
     const res = await GET(makeUnsubRequest({ uid, token }));
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toMatch(/text\/html/i);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("referrer-policy")).toBe("no-referrer");
     const html = await res.text();
-    expect(html).toContain("unsubscribed");
+    expect(html).toContain('<form method="POST"');
+    expect(html).toContain(
+      `action="/api/unsubscribe?uid=${uid}&amp;token=${token}"`
+    );
+    expect(html).toContain('name="confirm" value="1"');
+    expect(html).not.toContain("You have been unsubscribed");
   });
 
-  it("sets weekly_digest_opt_in to false in the database", async () => {
+  it("does not opt the user out, so link scanners can't unsubscribe anyone", async () => {
     const { generateUnsubscribeToken } = await import("@/lib/weekly-digest");
     const { GET } = await import("@/app/api/unsubscribe/route");
     const uid = "00000000-0000-0000-0000-000000000005";
-    const token = generateUnsubscribeToken(uid);
+    stubUnsubUpdate();
 
-    const eqFn = vi.fn().mockResolvedValue({ error: null });
-    const updFn = vi.fn().mockReturnValue({ eq: eqFn });
-    mocks.supabaseFrom.mockReturnValue({ update: updFn });
+    await GET(makeUnsubRequest({ uid, token: generateUnsubscribeToken(uid) }));
+    await GET(makeUnsubRequest({ uid, token: generateUnsubscribeToken(uid) }));
 
-    await GET(makeUnsubRequest({ uid, token }));
-
-    expect(updFn).toHaveBeenCalledWith({ weekly_digest_opt_in: false });
-    expect(eqFn).toHaveBeenCalledWith("id", uid);
-  });
-
-  it("returns 500 when the database update fails", async () => {
-    const { generateUnsubscribeToken } = await import("@/lib/weekly-digest");
-    const { GET } = await import("@/app/api/unsubscribe/route");
-    const uid = "00000000-0000-0000-0000-000000000006";
-    const token = generateUnsubscribeToken(uid);
-    stubUnsubUpdateError();
-
-    const res = await GET(makeUnsubRequest({ uid, token }));
-    expect(res.status).toBe(500);
+    expect(mocks.supabaseFrom).not.toHaveBeenCalled();
   });
 });
 
@@ -301,6 +292,72 @@ describe("POST /api/unsubscribe", () => {
     expect(await res.text()).toBe("");
     expect(updFn).toHaveBeenCalledWith({ weekly_digest_opt_in: false });
     expect(eqFn).toHaveBeenCalledWith("id", uid);
+  });
+
+  function confirmForm(params: Record<string, string>): Request {
+    const url = new URL("http://localhost/api/unsubscribe");
+    Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
+    return new Request(url.toString(), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Accept: "text/html",
+      },
+      body: "confirm=1",
+    });
+  }
+
+  it("opts the user out from the confirmation page and shows a confirmation", async () => {
+    const { generateUnsubscribeToken } = await import("@/lib/weekly-digest");
+    const { POST } = await import("@/app/api/unsubscribe/route");
+    const uid = "00000000-0000-0000-0000-00000000000a";
+    const eqFn = vi.fn().mockResolvedValue({ error: null });
+    const updFn = vi.fn().mockReturnValue({ eq: eqFn });
+    mocks.supabaseFrom.mockReturnValue({ update: updFn });
+
+    const res = await POST(
+      confirmForm({ uid, token: generateUnsubscribeToken(uid) })
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toMatch(/text\/html/i);
+    expect(await res.text()).toContain("You have been unsubscribed");
+    expect(updFn).toHaveBeenCalledWith({ weekly_digest_opt_in: false });
+    expect(eqFn).toHaveBeenCalledWith("id", uid);
+  });
+
+  it("answers an empty 200 to a POST with no body", async () => {
+    const { generateUnsubscribeToken } = await import("@/lib/weekly-digest");
+    const { POST } = await import("@/app/api/unsubscribe/route");
+    const uid = "00000000-0000-0000-0000-00000000000b";
+    stubUnsubUpdate();
+    const url = new URL("http://localhost/api/unsubscribe");
+    url.searchParams.set("uid", uid);
+    url.searchParams.set("token", generateUnsubscribeToken(uid));
+
+    const res = await POST(new Request(url.toString(), { method: "POST" }));
+
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("");
+  });
+
+  it("returns 500 when the database update fails", async () => {
+    const { generateUnsubscribeToken } = await import("@/lib/weekly-digest");
+    const { POST } = await import("@/app/api/unsubscribe/route");
+    const uid = "00000000-0000-0000-0000-000000000006";
+    stubUnsubUpdateError();
+
+    const res = await POST(
+      confirmForm({ uid, token: generateUnsubscribeToken(uid) })
+    );
+    expect(res.status).toBe(500);
+  });
+
+  it("returns 400 for a malformed uid without touching the database", async () => {
+    const { POST } = await import("@/app/api/unsubscribe/route");
+    const res = await POST(oneClick({ uid: "not-a-uuid", token: "abc" }));
+    expect(res.status).toBe(400);
+    expect(mocks.supabaseFrom).not.toHaveBeenCalled();
   });
 
   it("rejects a token signed for someone else", async () => {
