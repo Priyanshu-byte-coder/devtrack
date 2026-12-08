@@ -8,6 +8,7 @@ import { Reveal } from "@/components/motion/Reveal";
 import { stagger } from "@/lib/motion";
 import LeaderboardFilters from "@/components/leaderboard/LeaderboardFilters";
 import LeaderboardSkeleton from "@/app/leaderboard/LeaderboardSkeleton";
+import LeaderboardFreshness from "@/components/leaderboard/LeaderboardFreshness";
 import SponsorBadge from "@/components/SponsorBadge";
 import { arcadeTabClass, arcadeTabGroupClass } from "@/components/ui/arcade";
 import Podium, {
@@ -495,15 +496,10 @@ async function LeaderboardTable({
             </p>
           )}
 
-          <p className="mt-3 text-right font-pixel text-[10px] uppercase tracking-[0.12em] text-[var(--muted-foreground)]">
-            Updated{" "}
-            {new Date(leaderboard.generatedAt).toLocaleString("en-US", {
-              timeZone: "UTC",
-              dateStyle: "medium",
-              timeStyle: "short",
-            })}{" "}
-            UTC
-          </p>
+          <LeaderboardFreshness
+            generatedAt={leaderboard.generatedAt}
+            isDemo={process.env.PLAYWRIGHT_TEST === "true"}
+          />
         </>
       )}
 

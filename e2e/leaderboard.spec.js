@@ -8,6 +8,15 @@ test("the podium shows the top three in rank order", async ({ page }) => {
   await expect(podium).toContainText("1st place");
 });
 
+test("demo leaderboard identifies its fixture as sample data", async ({
+  page,
+}) => {
+  await page.goto("/leaderboard");
+
+  await expect(page.getByText("Sample data · demo mode")).toBeVisible();
+  await expect(page.getByText(/Updated Jan 1, 2026/)).toHaveCount(0);
+});
+
 test("biggest climbers are listed from the daily snapshot", async ({
   page,
 }) => {
