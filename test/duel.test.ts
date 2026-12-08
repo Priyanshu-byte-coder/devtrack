@@ -96,6 +96,22 @@ describe("duel URLs", () => {
     ]);
   });
 
+  it("keeps a -vs- inside player 1's login on the left side", () => {
+    // The form entered "Me-vs-You" and "octocat"; the separator is the last
+    // "-vs-", not the first.
+    expect(
+      parseDuelSlug("me-vs-you-vs-octocat", isValidGitHubUsername)
+    ).toEqual(["me-vs-you", "octocat"]);
+  });
+
+  it("round-trips a duel path whose left login contains -vs-", () => {
+    const slug = duelPath("Me-vs-You", "octocat").replace("/compare/", "");
+    expect(parseDuelSlug(slug, isValidGitHubUsername)).toEqual([
+      "me-vs-you",
+      "octocat",
+    ]);
+  });
+
   it("rejects the same login twice and junk", () => {
     expect(parseDuelSlug("a-vs-A", isValidGitHubUsername)).toBeNull();
     expect(parseDuelSlug("nope", isValidGitHubUsername)).toBeNull();

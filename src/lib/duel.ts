@@ -128,7 +128,9 @@ export function parseDuelSlug(
     return null;
   }
   const parts = decoded.split("-vs-");
-  for (let i = 1; i < parts.length; i++) {
+  // Try the last separator first: the form builds the slug from two entered
+  // names, so a "-vs-" inside Player 1's login belongs to the left side.
+  for (let i = parts.length - 1; i >= 1; i--) {
     const left = parts.slice(0, i).join("-vs-");
     const right = parts.slice(i).join("-vs-");
     if (
