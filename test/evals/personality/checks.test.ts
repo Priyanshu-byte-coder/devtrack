@@ -49,6 +49,14 @@ describe("gradePersonalityReport", () => {
     expect(gradePersonalityReport(json, withDigits)).toEqual([]);
   });
 
+  it("accepts the 365-day period the prompt states", () => {
+    const json = JSON.stringify({
+      ...JSON.parse(GOOD_JSON),
+      funFact: "You coded on 22 of the last 365 days.",
+    });
+    expect(gradePersonalityReport(json, SAMPLE_PARAMS)).toEqual([]);
+  });
+
   it("accepts the review counts the prompt gives", () => {
     const json = JSON.stringify({
       ...JSON.parse(GOOD_JSON),
