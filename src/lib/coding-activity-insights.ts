@@ -105,6 +105,31 @@ function getDayNameInTimeZone(date: Date, timeZone: string): string {
   return DAY_NAMES.includes(dayPart) ? dayPart : "Sunday";
 }
 
+function getDateKeyInTimeZone(date: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+function utcDayIndexForDateKey(dateKey: string): number {
+  return Math.floor(Date.parse(`${dateKey}T00:00:00Z`) / 86400000);
+}
+
+function dateKeyForUtcDayIndex(utcDayIndex: number): string {
+  return new Date(utcDayIndex * 86400000).toISOString().slice(0, 10);
+}
+
+function countObservedDaySpan(dailyCounts: Map<string, number>): number {
+  if (dailyCounts.size === 0) {
+    return 1;
+  }
+  const dayIndexes = [...dailyCounts.keys()].map(utcDayIndexForDateKey);
+  return Math.max(...dayIndexes) - Math.min(...dayIndexes) + 1;
+}
+
 function normalizeOffsetLabel(value: string): string {
   const normalized = value.replace(/^GMT/, "UTC");
   return /^UTC[+-]/.test(normalized)
@@ -172,8 +197,14 @@ function calculateConsistencyScore(
   return Math.round((activeDays / 7) * 100);
 }
 
-function calculateAverageDailyCommits(totalActivities: number): number {
-  return Number((totalActivities / 7).toFixed(1));
+function calculateAverageDailyCommits(
+  totalActivities: number,
+  observedDaySpan: number
+): number {
+  if (observedDaySpan <= 0) {
+    return 0;
+  }
+  return Number((totalActivities / observedDaySpan).toFixed(1));
 }
 
 function determineProductivityLevel(score: number): string {
@@ -236,17 +267,29 @@ function generateSummary(
   return summary;
 }
 
-function calculateWeeklyTrend(dayCounts: CodingActivityInsightDayCount[]): {
+function calculateWeeklyTrend(
+  dailyCounts: Map<string, number>,
+  timeZone: string,
+  now: Date = new Date()
+): {
   direction: "up" | "down" | "stable";
   percentage: number;
 } {
-  const firstHalfDays = dayCounts.slice(0, 3);
-  const firstHalfSum = firstHalfDays.reduce((sum, day) => sum + day.count, 0);
-  const firstHalf = firstHalfSum / firstHalfDays.length;
+  const todayIndex = utcDayIndexForDateKey(
+    getDateKeyInTimeZone(now, timeZone)
+  );
 
-  const secondHalfDays = dayCounts.slice(3);
-  const secondHalfSum = secondHalfDays.reduce((sum, day) => sum + day.count, 0);
-  const secondHalf = secondHalfSum / secondHalfDays.length;
+  let last7Days = 0;
+  let previous7Days = 0;
+  for (let offset = 0; offset < 7; offset += 1) {
+    last7Days +=
+      dailyCounts.get(dateKeyForUtcDayIndex(todayIndex - offset)) ?? 0;
+    previous7Days +=
+      dailyCounts.get(dateKeyForUtcDayIndex(todayIndex - 7 - offset)) ?? 0;
+  }
+
+  const firstHalf = previous7Days / 7;
+  const secondHalf = last7Days / 7;
 
   if (firstHalf === secondHalf) {
     return {
@@ -280,13 +323,16 @@ function calculateWeeklyTrend(dayCounts: CodingActivityInsightDayCount[]): {
 
 export function summarizeCodingActivity(
   timestamps: string[],
-  timeZone: string
+  timeZone: string,
+  now: Date = new Date()
 ): CodingActivityInsight {
   const hourlyCounts = Array.from({ length: 24 }, (_, hour) => ({
     hour,
     count: 0,
   }));
   const dayCounts = DAY_NAMES.map((day) => ({ day, count: 0 }));
+
+  const dailyCounts = new Map<string, number>();
 
   let totalActivities = 0;
 
@@ -305,6 +351,9 @@ export function summarizeCodingActivity(
     if (dayIndex >= 0) {
       dayCounts[dayIndex].count += 1;
     }
+
+    const dateKey = getDateKeyInTimeZone(date, timeZone);
+    dailyCounts.set(dateKey, (dailyCounts.get(dateKey) ?? 0) + 1);
   }
 
   const mostActiveHour = pickHighestCount(hourlyCounts) ?? hourlyCounts[0];
@@ -314,7 +363,10 @@ export function summarizeCodingActivity(
 
   const consistencyScore = calculateConsistencyScore(dayCounts);
 
-  const averageDailyCommits = calculateAverageDailyCommits(totalActivities);
+  const averageDailyCommits = calculateAverageDailyCommits(
+    totalActivities,
+    countObservedDaySpan(dailyCounts)
+  );
 
   const productivityLevel = determineProductivityLevel(consistencyScore);
 
@@ -323,7 +375,7 @@ export function summarizeCodingActivity(
     averageDailyCommits
   );
 
-  const weeklyTrend = calculateWeeklyTrend(dayCounts);
+  const weeklyTrend = calculateWeeklyTrend(dailyCounts, timeZone, now);
 
   const summary = generateSummary(
     mostActiveDay && mostActiveDay.count > 0

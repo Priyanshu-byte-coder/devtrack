@@ -79,3 +79,76 @@ describe("summarizeCodingActivity", () => {
     );
   });
 });
+
+describe("summarizeCodingActivity metrics", () => {
+  const NOW = new Date("2026-12-05T12:00:00Z");
+
+  function timestampsForDays(dayOffsets: number[], hour = 10): string[] {
+    return dayOffsets.map(
+      (offset) =>
+        new Date(NOW.getTime() - offset * 86400000)
+          .toISOString()
+          .replace(/T\d{2}/, `T${String(hour).padStart(2, "0")}`)
+    );
+  }
+
+  it("averages over the observed day span, not a fixed 7 days", () => {
+    // 14 commits over the last 14 days: span is 14 days, so average is 1.
+    const timestamps = timestampsForDays(
+      Array.from({ length: 14 }, (_, i) => i)
+    );
+    const insight = summarizeCodingActivity(timestamps, "UTC", NOW);
+    expect(insight.averageDailyCommits).toBe(1);
+  });
+
+  it("does not inflate the average for a 90-day window", () => {
+    // 9 commits spread over the last 89 days (one every 10 days).
+    const timestamps = timestampsForDays([0, 10, 20, 30, 40, 50, 60, 70, 80]);
+    const insight = summarizeCodingActivity(timestamps, "UTC", NOW);
+    // span = 81 days (day 0 through day 80 inclusive), 9 / 81 = 0.1
+    expect(insight.averageDailyCommits).toBe(0.1);
+  });
+
+  it("counts a single active day as a 1-day span", () => {
+    const timestamps = [
+      ...timestampsForDays([0], 9),
+      ...timestampsForDays([0], 10),
+      ...timestampsForDays([0], 11),
+    ];
+    const insight = summarizeCodingActivity(timestamps, "UTC", NOW);
+    expect(insight.averageDailyCommits).toBe(3);
+  });
+
+  it("reports an up trend when recent 7 days beat the previous 7", () => {
+    const timestamps = [
+      ...timestampsForDays([0, 1, 2, 3, 4, 5, 6]),
+      ...timestampsForDays([8, 9]),
+    ];
+    const insight = summarizeCodingActivity(timestamps, "UTC", NOW);
+    expect(insight.weeklyTrend?.direction).toBe("up");
+  });
+
+  it("reports a down trend when previous 7 days beat the recent 7", () => {
+    const timestamps = [
+      ...timestampsForDays([0]),
+      ...timestampsForDays([7, 8, 9, 10, 11, 12, 13]),
+    ];
+    const insight = summarizeCodingActivity(timestamps, "UTC", NOW);
+    expect(insight.weeklyTrend?.direction).toBe("down");
+  });
+
+  it("reports a stable trend for equal 7-day totals", () => {
+    const timestamps = [
+      ...timestampsForDays([0, 1, 2]),
+      ...timestampsForDays([7, 8, 9]),
+    ];
+    const insight = summarizeCodingActivity(timestamps, "UTC", NOW);
+    expect(insight.weeklyTrend).toEqual({ direction: "stable", percentage: 0 });
+  });
+
+  it("returns zero average and stable trend with no timestamps", () => {
+    const insight = summarizeCodingActivity([], "UTC", NOW);
+    expect(insight.averageDailyCommits).toBe(0);
+    expect(insight.weeklyTrend).toEqual({ direction: "stable", percentage: 0 });
+  });
+});
