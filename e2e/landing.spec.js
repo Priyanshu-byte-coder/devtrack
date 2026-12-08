@@ -55,6 +55,15 @@ test("[Landing E2E] hi-score table links to the top players", async ({
   ).toHaveAttribute("href", "/leaderboard");
 });
 
+test("[Landing E2E] demo hi-score table labels fixture rankings", async ({
+  page,
+}) => {
+  await page.goto("/");
+
+  await expect(page.getByText("Sample data · demo mode")).toBeVisible();
+  await expect(page.getByText("Global · live")).toHaveCount(0);
+});
+
 test("[Landing E2E] looking up a developer opens their profile", async ({
   page,
 }) => {

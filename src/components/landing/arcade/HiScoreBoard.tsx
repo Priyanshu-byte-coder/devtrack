@@ -2,6 +2,7 @@ import Link from "@/components/Link";
 import { RevealGroup, RevealItem } from "@/components/motion/Reveal";
 import { PixelGem } from "@/components/gamification/TierBadge";
 import { TIER_STYLE } from "@/lib/gamification/tier-palette";
+import { isDemoMode } from "@/lib/demo-mode";
 import type { LandingLeader } from "./types";
 
 const PLACE = ["1ST", "2ND", "3RD", "4TH", "5TH"];
@@ -10,6 +11,11 @@ const PLACE = ["1ST", "2ND", "3RD", "4TH", "5TH"];
 const PLACE_COLOR = ["#f2c14e", "#a9b4c4", "#d9955c"].map(
   (c) => `color-mix(in srgb, ${c} 55%, var(--card-foreground))`
 );
+
+const boardStatus = () =>
+  isDemoMode() || process.env.PLAYWRIGHT_TEST === "true"
+    ? "Sample data · demo mode"
+    : "Global · live";
 
 /**
  * Stands in while the board loads: the same frame and row heights, so the
@@ -29,7 +35,7 @@ export function HiScoreBoardSkeleton({ bare = false }: { bare?: boolean }) {
           Hi-scores
         </h2>
         <span className="font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--accent)]">
-          Global · live
+          {boardStatus()}
         </span>
       </div>
       <ol className="mt-3 space-y-1" aria-label="Loading the top five">
@@ -64,7 +70,7 @@ export function HiScoreBoardSkeleton({ bare = false }: { bare?: boolean }) {
   );
 }
 
-/** The live top five, styled as an arcade cabinet's high-score table. */
+/** The top five, styled as an arcade cabinet's high-score table. */
 export default function HiScoreBoard({
   leaders,
   playerCount,
@@ -84,7 +90,7 @@ export default function HiScoreBoard({
           Hi-scores
         </h2>
         <span className="font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--accent)]">
-          Global · live
+          {boardStatus()}
         </span>
       </div>
 
