@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useHeatmapTheme } from "@/hooks/useHeatmapTheme";
 import { useMinutesAgo } from "@/hooks/useMinutesAgo";
-import { arcadeTabClass, arcadeTabGroupClass } from "@/components/ui/arcade";
+import { arcadeTabClass, arcadeToggleBarClass } from "@/components/ui/arcade";
 
 const DEFAULT_DAYS = 90;
 
@@ -322,16 +322,17 @@ export default function ProductiveHoursWidget() {
         </div>
 
         {/* Controls */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-3 sm:gap-4">
           {/* Preset range pills */}
           <div
-            className={arcadeTabGroupClass}
+            className={arcadeToggleBarClass}
             role="group"
             aria-label={t("rangeGroupAria")}
           >
             {PRESET_RANGES.map((r) => (
               <button
                 key={r.days}
+                type="button"
                 onClick={() => handleRangeChange(r.days)}
                 aria-label={t("showRangeAria", { days: r.days })}
                 aria-pressed={selectedDays === r.days && !customLabel}
@@ -344,8 +345,9 @@ export default function ProductiveHoursWidget() {
             ))}
           </div>
 
-          <div className="relative" ref={popoverRef}>
+          <div className={`relative ${arcadeToggleBarClass}`} ref={popoverRef}>
             <button
+              type="button"
               onClick={() => setShowPopover((v) => !v)}
               className={arcadeTabClass(Boolean(customLabel))}
               aria-label={customLabel ?? t("customButton")}
@@ -354,7 +356,7 @@ export default function ProductiveHoursWidget() {
             </button>
 
             {showPopover && (
-              <div className="absolute right-0 top-10 z-50 w-72 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg">
+              <div className="absolute left-0 top-full z-50 mt-1.5 w-72 max-w-[calc(100vw-3rem)] rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg sm:left-auto sm:right-0">
                 <p className="mb-3 text-sm font-medium text-[var(--foreground)]">
                   {t("customPopoverTitle")}
                 </p>
@@ -400,42 +402,54 @@ export default function ProductiveHoursWidget() {
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => setTheme("default")}
-            style={
-              theme === "default"
-                ? { backgroundColor: themeConfig.accent, color: "#fff" }
-                : undefined
-            }
-            className="px-2 py-1 font-pixel text-[10px] uppercase tracking-[0.08em] text-[var(--muted-foreground)]"
+          <div
+            className={arcadeToggleBarClass}
+            role="group"
+            aria-label="Heatmap theme"
           >
-            {t("themeDefault")}
-          </button>
-          <button
-            type="button"
-            onClick={() => setTheme("colour-blind-friendly")}
-            style={
-              theme === "colour-blind-friendly"
-                ? { backgroundColor: themeConfig.accent, color: "#fff" }
-                : undefined
-            }
-            className="px-2 py-1 font-pixel text-[10px] uppercase tracking-[0.08em] text-[var(--muted-foreground)]"
-          >
-            {t("themeColourBlind")}
-          </button>
-          <button
-            type="button"
-            onClick={() => setTheme("theme")}
-            style={
-              theme === "theme"
-                ? { backgroundColor: themeConfig.accent, color: "var(--card)" }
-                : undefined
-            }
-            className="px-2 py-1 font-pixel text-[10px] uppercase tracking-[0.08em] text-[var(--muted-foreground)]"
-          >
-            {t("themeCustom")}
-          </button>
+            <button
+              type="button"
+              onClick={() => setTheme("default")}
+              aria-pressed={theme === "default"}
+              style={
+                theme === "default"
+                  ? { backgroundColor: themeConfig.accent, color: "#fff" }
+                  : undefined
+              }
+              className="m-1 px-2.5 py-1.5 font-pixel text-[10px] uppercase tracking-[0.08em] text-[var(--muted-foreground)] transition-colors hover:bg-[var(--control)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+            >
+              {t("themeDefault")}
+            </button>
+            <button
+              type="button"
+              onClick={() => setTheme("colour-blind-friendly")}
+              aria-pressed={theme === "colour-blind-friendly"}
+              style={
+                theme === "colour-blind-friendly"
+                  ? { backgroundColor: themeConfig.accent, color: "#fff" }
+                  : undefined
+              }
+              className="m-1 px-2.5 py-1.5 font-pixel text-[10px] uppercase tracking-[0.08em] text-[var(--muted-foreground)] transition-colors hover:bg-[var(--control)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+            >
+              {t("themeColourBlind")}
+            </button>
+            <button
+              type="button"
+              onClick={() => setTheme("theme")}
+              aria-pressed={theme === "theme"}
+              style={
+                theme === "theme"
+                  ? {
+                      backgroundColor: themeConfig.accent,
+                      color: "var(--card)",
+                    }
+                  : undefined
+              }
+              className="m-1 px-2.5 py-1.5 font-pixel text-[10px] uppercase tracking-[0.08em] text-[var(--muted-foreground)] transition-colors hover:bg-[var(--control)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+            >
+              {t("themeCustom")}
+            </button>
+          </div>
         </div>
 
         <div className="flex items-center gap-2 text-xs text-[var(--muted-foreground)]">

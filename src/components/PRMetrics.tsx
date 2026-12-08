@@ -16,7 +16,7 @@ import { SkeletonBlock } from "./WidgetSkeleton";
 import { safeExternalHref } from "@/lib/safe-url";
 import {
   arcadeTabClass,
-  arcadeTabGroupClass,
+  arcadeToggleBarClass,
   hudLabelClass,
 } from "@/components/ui/arcade";
 import type { PullRequestRange, PullRequestSummary } from "@/lib/pull-requests";
@@ -86,7 +86,7 @@ function Panel({
 }) {
   return (
     <section className="min-w-0 bg-[var(--control)] p-4">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <h3 className={hudLabelClass}>{title}</h3>
         {aside}
       </div>
@@ -134,13 +134,20 @@ export function WeeklyChart({
   const locale = useLocale();
   const numberFormat = new Intl.NumberFormat(locale);
   const filterLabel =
-    filter === "open" ? t("filters.open") :
-    filter === "merged" ? t("filters.merged") : t("filters.all");
+    filter === "open"
+      ? t("filters.open")
+      : filter === "merged"
+        ? t("filters.merged")
+        : t("filters.all");
   const describeCounts = (week: PullRequestSummary["weeks"][number]) =>
     filter === "open"
-      ? t("chart.weekCounts.opened", { opened: numberFormat.format(week.opened) })
+      ? t("chart.weekCounts.opened", {
+          opened: numberFormat.format(week.opened),
+        })
       : filter === "merged"
-        ? t("chart.weekCounts.merged", { merged: numberFormat.format(week.merged) })
+        ? t("chart.weekCounts.merged", {
+            merged: numberFormat.format(week.merged),
+          })
         : t("chart.weekCounts.all", {
             opened: numberFormat.format(week.opened),
             merged: numberFormat.format(week.merged),
@@ -178,10 +185,14 @@ export function WeeklyChart({
         role="img"
         aria-label={t("accessibility.weeklyChart", {
           filter: filterLabel,
-          weeks: weeks.map((w) => t("chart.weekTitle", {
-            date: weekLabel(w.weekStart, locale),
-            summary: describeCounts(w),
-          })).join("; "),
+          weeks: weeks
+            .map((w) =>
+              t("chart.weekTitle", {
+                date: weekLabel(w.weekStart, locale),
+                summary: describeCounts(w),
+              })
+            )
+            .join("; "),
         })}
       >
         {weeks.map((w) => (
@@ -219,7 +230,9 @@ export function WeeklyChart({
             className="min-w-0 flex-1 truncate text-center text-[10px] text-[var(--muted-foreground)]"
           >
             {/* Every label on short ranges; every other one on 90 days. */}
-            {weeks.length <= 6 || i % 2 === 0 ? weekLabel(w.weekStart, locale) : ""}
+            {weeks.length <= 6 || i % 2 === 0
+              ? weekLabel(w.weekStart, locale)
+              : ""}
           </div>
         ))}
       </div>
@@ -274,22 +287,19 @@ export default function PRMetrics() {
         headers: refresh ? { "x-devtrack-cache-bypass": "1" } : undefined,
       })
         .then(async (r) => {
-          if (r.status === 429)
-            throw new Error(
-                t("errors.rateLimited")
-            );
+          if (r.status === 429) throw new Error(t("errors.rateLimited"));
           if (!r.ok) throw new Error(t("errors.loadFailed"));
           return r.json();
         })
         .then((data: { summary?: PullRequestSummary }) => {
-          if (!data.summary)
-            throw new Error(t("errors.loadFailed"));
+          if (!data.summary) throw new Error(t("errors.loadFailed"));
           setSummary(data.summary);
         })
         .catch((e: Error) => {
           const message = e.message;
           setError(
-            message === t("errors.rateLimited") || message === t("errors.loadFailed")
+            message === t("errors.rateLimited") ||
+              message === t("errors.loadFailed")
               ? message
               : t("errors.loadFailed")
           );
@@ -322,9 +332,9 @@ export default function PRMetrics() {
             {t("summaryDescription", { range: rangeLabel })}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-3 sm:gap-4">
           <div
-            className={arcadeTabGroupClass}
+            className={arcadeToggleBarClass}
             role="group"
             aria-label={t("accessibility.timeRange")}
           >
@@ -345,7 +355,7 @@ export default function PRMetrics() {
             onClick={() => load(true)}
             disabled={loading}
             aria-label={t("accessibility.refresh")}
-            className="p-2 text-[var(--muted-foreground)] hover:bg-[var(--control)] hover:text-[var(--foreground)] disabled:opacity-50"
+            className="border border-[var(--border)] bg-[var(--background)] p-2.5 text-[var(--muted-foreground)] transition-colors hover:bg-[var(--control)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-50"
           >
             <RefreshCw
               className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
@@ -438,7 +448,7 @@ export default function PRMetrics() {
             title={t("chart.weeklyActivity")}
             aside={
               <div
-                className={arcadeTabGroupClass}
+                className={arcadeToggleBarClass}
                 role="group"
                 aria-label={t("accessibility.filterStatus")}
               >
@@ -537,11 +547,16 @@ export default function PRMetrics() {
                               }}
                               title={
                                 stale
-                                  ? t("open.staleTitle", { days: numberFormat.format(staleDays) })
+                                  ? t("open.staleTitle", {
+                                      days: numberFormat.format(staleDays),
+                                    })
                                   : undefined
                               }
                             >
-                              {t("units.daysShort", { count: numberFormat.format(p.ageDays) })}{stale ? " ⚠" : ""}
+                              {t("units.daysShort", {
+                                count: numberFormat.format(p.ageDays),
+                              })}
+                              {stale ? " ⚠" : ""}
                             </span>
                           </a>
                         </li>
@@ -576,7 +591,8 @@ export default function PRMetrics() {
                               {p.title}
                             </span>
                             <span className="block truncate text-[11px] text-[var(--muted-foreground)]">
-                              {p.repo} #{p.number} · {timeAgo(p.mergedAt, locale)}
+                              {p.repo} #{p.number} ·{" "}
+                              {timeAgo(p.mergedAt, locale)}
                             </span>
                           </span>
                           <span
@@ -636,9 +652,7 @@ export default function PRMetrics() {
               )}
             </Panel>
 
-            <Panel
-              title={t("reviews.title", { range: rangeLabel })}
-            >
+            <Panel title={t("reviews.title", { range: rangeLabel })}>
               {s.reviews.total === 0 ? (
                 <Empty>{t("reviews.empty")}</Empty>
               ) : (
@@ -685,7 +699,8 @@ export default function PRMetrics() {
                         )}
                         {s.reviews.sampled
                           ? ` (${t("reviews.latestSampled")})`
-                          : ""}.
+                          : ""}
+                        .
                       </>
                     )}
                   </p>

@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { useAccount } from "@/components/AccountContext";
 import { SkeletonBlock } from "./WidgetSkeleton";
-import { arcadeTabClass, arcadeTabGroupClass } from "@/components/ui/arcade";
+import { arcadeTabClass, arcadeToggleBarClass } from "@/components/ui/arcade";
 
 interface ContributionHeatmapProps {
   days?: number;
@@ -300,7 +300,10 @@ export default function ContributionHeatmap({
     const params = new URLSearchParams();
     params.set("from", currentFrom);
     params.set("to", currentTo);
-    params.set("timezone", Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
+    params.set(
+      "timezone",
+      Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
+    );
     if (selectedAccount) {
       params.set("accountId", selectedAccount);
     }
@@ -578,16 +581,17 @@ export default function ContributionHeatmap({
           </p>
         </div>
 
-        <div className="flex w-full flex-wrap items-center gap-2">
+        <div className="flex w-full flex-wrap items-center gap-3 sm:gap-4">
           {/* Range buttons */}
           <div
-            className={arcadeTabGroupClass}
+            className={arcadeToggleBarClass}
             role="group"
             aria-label={t("rangeGroupAria")}
           >
             {PRESET_RANGES.map((r) => (
               <button
                 key={r.days}
+                type="button"
                 onClick={() => handleRangeChange(r.days)}
                 aria-label={t("showRangeAria", { days: r.days })}
                 aria-pressed={selectedDays === r.days && !customLabel}
@@ -601,8 +605,9 @@ export default function ContributionHeatmap({
           </div>
 
           {/* Custom date range popover */}
-          <div className="relative" ref={popoverRef}>
+          <div className={`relative ${arcadeToggleBarClass}`} ref={popoverRef}>
             <button
+              type="button"
               onClick={() => setShowPopover((v) => !v)}
               aria-label={
                 customLabel
@@ -616,7 +621,7 @@ export default function ContributionHeatmap({
             </button>
 
             {showPopover && (
-              <div className="absolute right-0 top-10 z-50 w-72 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg">
+              <div className="absolute left-0 top-full z-50 mt-1.5 w-72 max-w-[calc(100vw-3rem)] rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg sm:left-auto sm:right-0">
                 <p className="text-sm font-medium text-[var(--foreground)] mb-3">
                   {t("customPopoverTitle")}
                 </p>
@@ -662,45 +667,57 @@ export default function ContributionHeatmap({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => setTheme("default")}
-            style={
-              theme === "default"
-                ? { backgroundColor: themeConfig.accent, color: "#fff" }
-                : undefined
-            }
-            className="px-2 py-1 font-pixel text-[10px] uppercase tracking-[0.08em] text-[var(--muted-foreground)]"
+          <div
+            className={arcadeToggleBarClass}
+            role="group"
+            aria-label="Heatmap theme"
           >
-            {t("themeDefault")}
-          </button>
-          <button
-            type="button"
-            onClick={() => setTheme("colour-blind-friendly")}
-            style={
-              theme === "colour-blind-friendly"
-                ? { backgroundColor: themeConfig.accent, color: "#fff" }
-                : undefined
-            }
-            className="px-2 py-1 font-pixel text-[10px] uppercase tracking-[0.08em] text-[var(--muted-foreground)]"
-          >
-            {t("themeColourBlind")}
-          </button>
-          <button
-            type="button"
-            onClick={() => setTheme("theme")}
-            style={
-              theme === "theme"
-                ? { backgroundColor: themeConfig.accent, color: "var(--card)" }
-                : undefined
-            }
-            className="px-2 py-1 font-pixel text-[10px] uppercase tracking-[0.08em] text-[var(--muted-foreground)]"
-          >
-            {t("themeCustom")}
-          </button>
+            <button
+              type="button"
+              onClick={() => setTheme("default")}
+              aria-pressed={theme === "default"}
+              style={
+                theme === "default"
+                  ? { backgroundColor: themeConfig.accent, color: "#fff" }
+                  : undefined
+              }
+              className="m-1 px-2.5 py-1.5 font-pixel text-[10px] uppercase tracking-[0.08em] text-[var(--muted-foreground)] transition-colors hover:bg-[var(--control)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+            >
+              {t("themeDefault")}
+            </button>
+            <button
+              type="button"
+              onClick={() => setTheme("colour-blind-friendly")}
+              aria-pressed={theme === "colour-blind-friendly"}
+              style={
+                theme === "colour-blind-friendly"
+                  ? { backgroundColor: themeConfig.accent, color: "#fff" }
+                  : undefined
+              }
+              className="m-1 px-2.5 py-1.5 font-pixel text-[10px] uppercase tracking-[0.08em] text-[var(--muted-foreground)] transition-colors hover:bg-[var(--control)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+            >
+              {t("themeColourBlind")}
+            </button>
+            <button
+              type="button"
+              onClick={() => setTheme("theme")}
+              aria-pressed={theme === "theme"}
+              style={
+                theme === "theme"
+                  ? {
+                      backgroundColor: themeConfig.accent,
+                      color: "var(--card)",
+                    }
+                  : undefined
+              }
+              className="m-1 px-2.5 py-1.5 font-pixel text-[10px] uppercase tracking-[0.08em] text-[var(--muted-foreground)] transition-colors hover:bg-[var(--control)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+            >
+              {t("themeCustom")}
+            </button>
+          </div>
 
           {/* Repository and Language Filters */}
-          <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border)] pt-2 mt-1 w-full sm:border-t-0 sm:border-l sm:pt-0 sm:mt-0 sm:pl-2 sm:w-auto">
+          <div className="flex flex-wrap items-center gap-2.5 border-t border-[var(--border)] pt-2 mt-1 w-full sm:border-t-0 sm:border-l sm:pt-0 sm:mt-0 sm:pl-4 sm:w-auto">
             <div className="flex items-center gap-1 text-[11px] text-[var(--muted-foreground)] dark:text-gray-300">
               <Filter className="h-3 w-3" />
               <span>{t("filterLabel")}</span>
