@@ -38,6 +38,7 @@ import {
 } from "@/lib/weekly-digest";
 import type { DigestBoardEntry } from "@/lib/weekly-digest";
 import { getLeaderboardData } from "@/lib/leaderboard";
+import { rankEntriesByScoreV2 } from "@/lib/gamification/ranking";
 import { buildDigestHtml, buildDigestText } from "@/lib/digest-email";
 import { validateCronRequest } from "@/lib/cron-auth";
 import type { DigestMetrics } from "@/lib/weekly-digest";
@@ -295,12 +296,11 @@ export async function GET(request: Request) {
     const boardById = new Map<string, DigestBoardEntry>(
       (weekBoard?.leaders.commits ?? []).map((e) => [e.id, e])
     );
-    // The site ranks the board by score; the email shows the same place.
-    const byScore = [...(weekBoard?.leaders.commits ?? [])].sort(
-      (a, b) => (b.scoreV2 ?? 0) - (a.scoreV2 ?? 0)
-    );
+    // Rank the way the site does (ties broken by legacy score, then username),
+    // so the email shows the same place as the leaderboard.
+    const ranked = rankEntriesByScoreV2(weekBoard?.leaders.commits ?? []);
     const placeById = new Map(
-      byScore.map((e, i) => [e.id, { rank: i + 1, players: byScore.length }])
+      ranked.map((e) => [e.id, { rank: e.rankV2, players: ranked.length }])
     );
 
     let totalUsersProcessed = 0;
