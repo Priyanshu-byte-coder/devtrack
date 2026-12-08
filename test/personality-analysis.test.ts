@@ -212,21 +212,54 @@ describe("computePersonalityDimensions", () => {
     );
   });
 
-  it("classifies as Open Source Hero when repoCount >= 8", () => {
-    const dims = computePersonalityDimensions(makeMetrics({ repoCount: 10 }));
-    expect(dims.collaborationStyle).toBe("Open Source Hero");
-  });
-
-  it("classifies as Open Source Hero when prsMerged >= 15", () => {
-    const dims = computePersonalityDimensions(makeMetrics({ prsMerged: 20 }));
-    expect(dims.collaborationStyle).toBe("Open Source Hero");
-  });
-
-  it("classifies as Team Player when prsMerged >= 4", () => {
+  it("classifies as Open Source Hero when committing to 3+ repos owned by others", () => {
     const dims = computePersonalityDimensions(
-      makeMetrics({ prsMerged: 5, repoCount: 2 })
+      makeMetrics({ repoCount: 5, externalRepoCount: 3 })
+    );
+    expect(dims.collaborationStyle).toBe("Open Source Hero");
+  });
+
+  it("does not count the user's own repos as collaboration", () => {
+    // 16 active repos, all their own, and 2 merged PRs: a solo developer.
+    const dims = computePersonalityDimensions(
+      makeMetrics({ repoCount: 16, externalRepoCount: 0, prsMerged: 2 })
+    );
+    expect(dims.collaborationStyle).toBe("Solo Coder");
+  });
+
+  it("treats a missing externalRepoCount as no external repos", () => {
+    const dims = computePersonalityDimensions(
+      makeMetrics({ repoCount: 16, prsMerged: 2 })
+    );
+    expect(dims.collaborationStyle).toBe("Solo Coder");
+  });
+
+  it("classifies as Team Player when committing to a repo owned by someone else", () => {
+    const dims = computePersonalityDimensions(
+      makeMetrics({ repoCount: 16, externalRepoCount: 1, prsMerged: 2 })
     );
     expect(dims.collaborationStyle).toBe("Team Player");
+  });
+
+  it("classifies as Open Source Hero with 15+ PRs merged into repos owned by others", () => {
+    const dims = computePersonalityDimensions(
+      makeMetrics({ prsMerged: 20, externalPrsMerged: 15 })
+    );
+    expect(dims.collaborationStyle).toBe("Open Source Hero");
+  });
+
+  it("classifies as Team Player with 4+ PRs merged into repos owned by others", () => {
+    const dims = computePersonalityDimensions(
+      makeMetrics({ prsMerged: 5, externalPrsMerged: 4, repoCount: 2 })
+    );
+    expect(dims.collaborationStyle).toBe("Team Player");
+  });
+
+  it("does not count PRs merged into the user's own repos as collaboration", () => {
+    const dims = computePersonalityDimensions(
+      makeMetrics({ prsMerged: 20, externalPrsMerged: 0, repoCount: 1 })
+    );
+    expect(dims.collaborationStyle).toBe("Solo Coder");
   });
 
   it("classifies as Solo Coder otherwise", () => {
@@ -252,6 +285,69 @@ describe("computePersonalityDimensions", () => {
 
     expect(oneCommitPerActiveDay.perfectionismScore).toBe(8);
     expect(tenCommitsPerActiveDay.perfectionismScore).toBe(8);
+  });
+
+  it("does not score review thoroughness from how long the user's own PRs wait to merge", () => {
+    const dims = computePersonalityDimensions(
+      makeMetrics({ avgMergeTimeDays: 3, activeDays: 73 })
+    );
+
+    // Only the consistency half: 73 / 365 * 40 = 8.
+    expect(dims.perfectionismScore).toBe(8);
+    expect(
+      buildFallbackReport(dims, {
+        topRepoName: "my-repo",
+        longestStreak: 10,
+        prsMerged: 3,
+      }).strengths
+    ).not.toContain("Careful, thorough reviewer");
+  });
+
+  it("treats missing review counts as no reviews", () => {
+    const dims = computePersonalityDimensions(makeMetrics({ activeDays: 0 }));
+    expect(dims.perfectionismScore).toBe(0);
+  });
+
+  it("gives 40 points for reviewing 10 of other people's PRs with approvals only", () => {
+    const dims = computePersonalityDimensions(
+      makeMetrics({ activeDays: 0, prsReviewed: 10, changesRequested: 0 })
+    );
+    expect(dims.perfectionismScore).toBe(40);
+  });
+
+  it("adds up to 20 points for reviews that request changes", () => {
+    const score = (changesRequested: number) =>
+      computePersonalityDimensions(
+        makeMetrics({ activeDays: 0, prsReviewed: 10, changesRequested })
+      ).perfectionismScore;
+
+    expect(score(5)).toBe(50);
+    expect(score(10)).toBe(60);
+    // More change requests than reviewed PRs (several rounds) still caps at 60.
+    expect(score(25)).toBe(60);
+  });
+
+  it("scales review points by volume, so one review earns little", () => {
+    const dims = computePersonalityDimensions(
+      makeMetrics({ activeDays: 0, prsReviewed: 1, changesRequested: 1 })
+    );
+    expect(dims.perfectionismScore).toBe(6);
+  });
+
+  it("calls a regular, critical reviewer a careful, thorough reviewer", () => {
+    const dims = computePersonalityDimensions(
+      makeMetrics({ activeDays: 146, prsReviewed: 12, changesRequested: 6 })
+    );
+
+    // 40 * 1 + 20 * 0.5 = 50 for reviews, 146 / 365 * 40 = 16 for consistency.
+    expect(dims.perfectionismScore).toBe(66);
+    expect(
+      buildFallbackReport(dims, {
+        topRepoName: "my-repo",
+        longestStreak: 10,
+        prsMerged: 3,
+      }).strengths
+    ).toContain("Careful, thorough reviewer");
   });
 
   it("clamps perfectionismScore to 100 even with large avgMergeTimeDays", () => {
@@ -307,6 +403,17 @@ describe("buildFallbackReport", () => {
       prsMerged: 20,
     });
     expect(report.strengths.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("does not name a repository in the description when there is none", () => {
+    const dims = computePersonalityDimensions(makeMetrics());
+    const report = buildFallbackReport(dims, {
+      topRepoName: null,
+      longestStreak: 4,
+      prsMerged: 0,
+    });
+    expect(report.description).toContain("shows real follow-through.");
+    expect(report.description).not.toMatch(/follow-through on/);
   });
 
   it("funFact mentions the merged PR count", () => {

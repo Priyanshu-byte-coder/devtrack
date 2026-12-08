@@ -82,6 +82,31 @@ describe("GET /api/metrics/repos", () => {
     expect(body.totalRepos).toBe(12);
     expect(body.sampledCommits).toBe(73);
   });
+
+  it("counts the repos the user doesn't own, ignoring login case", async () => {
+    const commit = (fullName: string) => ({
+      repository: { full_name: fullName, html_url: "", description: null },
+      commit: { author: { date: "2026-11-01" } },
+    });
+    const search = await import("@/lib/github-search");
+    vi.mocked(search.collectAuthorCommits).mockResolvedValueOnce({
+      items: [
+        commit("alice/app"),
+        commit("Alice/notes"),
+        commit("bob/lib"),
+        commit("bob/lib"),
+        commit("acme-org/api"),
+      ],
+      complete: true,
+    } as unknown as Awaited<ReturnType<typeof search.collectAuthorCommits>>);
+    const { GET } = await import("@/app/api/metrics/repos/route");
+    const body = await (
+      await GET(new NextRequest("http://localhost/api/metrics/repos?days=90"))
+    ).json();
+
+    expect(body.totalRepos).toBe(4);
+    expect(body.externalRepos).toBe(2);
+  });
 });
 
 describe("GET /api/personality", () => {
@@ -89,7 +114,7 @@ describe("GET /api/personality", () => {
     delete process.env.GROQ_API_KEY;
   });
 
-  it("counts every repo the user committed to, not just the top 6", async () => {
+  it("bases collaboration on repos owned by others, not on the user's own", async () => {
     const top6 = [
       { name: "alice/main", commits: 40 },
       ...Array.from({ length: 5 }, (_, i) => ({
@@ -101,15 +126,62 @@ describe("GET /api/personality", () => {
       { data: { "2026-11-01": 73 }, timeBlocks: { afternoon: 73 } },
       { open: 0, merged: 0, avgReviewHours: 0 },
       { current: 1, longest: 5, totalActiveDays: 30 },
-      { repos: top6, totalRepos: 12, sampledCommits: 73 },
+      { repos: top6, totalRepos: 12, externalRepos: 0, sampledCommits: 73 },
     ]);
     const { GET } = await import("@/app/api/personality/route");
     const body = await (
       await GET(new Request("http://localhost/api/personality"))
     ).json();
 
-    // 8+ repos makes an Open Source Hero; with only 6 counted it was "Solo Coder".
+    // 12 repos, all alice's own, and no merged PRs: not a collaborator.
+    expect(body.data.collaborationStyle).toBe("Solo Coder");
+    expect(body.data.strengths).not.toContain("Strong collaborator");
+  });
+
+  it("makes an Open Source Hero of someone committing to 3+ repos owned by others", async () => {
+    mocks.metrics.mockResolvedValue([
+      { data: { "2026-11-01": 73 }, timeBlocks: { afternoon: 73 } },
+      { open: 0, merged: 0, avgReviewHours: 0 },
+      { current: 1, longest: 5, totalActiveDays: 30 },
+      {
+        repos: [{ name: "alice/main", commits: 40 }],
+        totalRepos: 12,
+        externalRepos: 3,
+        sampledCommits: 73,
+      },
+    ]);
+    const { GET } = await import("@/app/api/personality/route");
+    const body = await (
+      await GET(new Request("http://localhost/api/personality"))
+    ).json();
+
     expect(body.data.collaborationStyle).toBe("Open Source Hero");
+  });
+
+  it("does not count PRs merged into the user's own repos as collaboration", async () => {
+    mocks.metrics.mockResolvedValue([
+      { data: { "2026-11-01": 73 }, timeBlocks: { afternoon: 73 } },
+      {
+        open: 0,
+        merged: 20,
+        avgReviewHours: 2,
+        summary: { mergedExternal: 0 },
+      },
+      { current: 1, longest: 5, totalActiveDays: 30 },
+      {
+        repos: [{ name: "alice/main", commits: 73 }],
+        totalRepos: 1,
+        externalRepos: 0,
+        sampledCommits: 73,
+      },
+    ]);
+    const { GET } = await import("@/app/api/personality/route");
+    const body = await (
+      await GET(new Request("http://localhost/api/personality"))
+    ).json();
+
+    expect(body.data.collaborationStyle).toBe("Solo Coder");
+    expect(body.data.strengths).not.toContain("Strong collaborator");
   });
 });
 

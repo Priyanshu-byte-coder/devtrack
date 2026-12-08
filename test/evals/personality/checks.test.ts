@@ -16,6 +16,8 @@ const SAMPLE_PARAMS: PersonalityReportPromptParams = {
   medianMergeTimeDays: 1.5,
   topRepoName: "devtrack",
   repoCount: 9,
+  prsReviewed: 12,
+  changesRequested: 4,
 };
 
 const GOOD_JSON = JSON.stringify({
@@ -45,6 +47,34 @@ describe("gradePersonalityReport", () => {
       funFact: "log4j-2048 was your main focus across 9 repos.",
     });
     expect(gradePersonalityReport(json, withDigits)).toEqual([]);
+  });
+
+  it("accepts the review counts the prompt gives", () => {
+    const json = JSON.stringify({
+      ...JSON.parse(GOOD_JSON),
+      funFact: "You reviewed 12 PRs and asked for changes on 4 of them.",
+    });
+    expect(gradePersonalityReport(json, SAMPLE_PARAMS)).toEqual([]);
+  });
+
+  it("allows '9-to-5' references for the 9-to-5 Developer working style", () => {
+    const nightOwlParams: PersonalityReportPromptParams = {
+      ...SAMPLE_PARAMS,
+      morningCommitPct: 4,
+    };
+    const steadyParams: PersonalityReportPromptParams = {
+      ...nightOwlParams,
+      workingStyle: "9-to-5 Developer",
+    };
+    const json = JSON.stringify({
+      ...JSON.parse(GOOD_JSON),
+      description:
+        "You pushed 80 commits across 22 active days with a classic 9-to-5 rhythm. Your 16 merged PRs in devtrack show steady team focus.",
+    });
+    expect(gradePersonalityReport(json, steadyParams)).toEqual([]);
+    expect(gradePersonalityReport(json, nightOwlParams)).toContain(
+      "unsupported number: 5"
+    );
   });
 
   it.each([

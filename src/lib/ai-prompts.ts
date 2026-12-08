@@ -1,6 +1,14 @@
 import type { AppLocale } from "@/i18n/config";
 import { aiLanguageInstruction } from "@/lib/ai-language";
 
+/**
+ * Shown instead of a repository name when the user has no repository activity
+ * in the window. Sending a placeholder such as "unknown" reads to the model as
+ * a real repo name, and it then praises the user's work on "unknown".
+ */
+export const NO_TOP_REPO =
+  "none (no repository activity in the last 90 days; do not name a repository)";
+
 export interface WeeklyProductivityPromptParams {
   activeDays: number;
   currentStreak: number;
@@ -12,7 +20,8 @@ export interface WeeklyProductivityPromptParams {
   prsOpen: number;
   /** Median days to merge over the last 30 days; null when none were merged. */
   medianMergeTimeDays: number | null;
-  topRepoName: string;
+  /** Repo with the most commits in the last 90 days; null when there is none. */
+  topRepoName: string | null;
   trendLabel: string;
   /** UI locale; the summary is written in this language. Defaults to English. */
   locale?: AppLocale;
@@ -39,7 +48,7 @@ Here is their data:
 - Total commits (90d): ${params.totalCommits}
 - PRs merged (30d): ${params.prsMerged}, open now: ${params.prsOpen}
 - Median PR merge time (30d): ${mergeTime}
-- Top repository: ${params.topRepoName}
+- Top repository: ${params.topRepoName ?? NO_TOP_REPO}
 - Activity trend: ${params.trendLabel} vs prior period
 
 Write a warm, concise 3-sentence summary. Start with a highlight, add one observation, end with one actionable tip. Use only the figures above, for the periods they state. Address the developer as "you". No bullet points.${
@@ -52,6 +61,10 @@ export interface PersonalityReportPromptParams {
   commitPattern: string;
   collaborationStyle: string;
   perfectionismScore: number;
+  /** Other people's PRs reviewed in the last 30 days. */
+  prsReviewed: number;
+  /** Reviews in the last 30 days that requested changes. */
+  changesRequested: number;
   nightCommitPct: number;
   morningCommitPct: number;
   totalCommits: number;
@@ -60,8 +73,11 @@ export interface PersonalityReportPromptParams {
   prsMerged: number;
   /** Median days to merge over the last 30 days; null when none were merged. */
   medianMergeTimeDays: number | null;
-  topRepoName: string;
+  /** Repo with the most commits in the last 90 days; null when there is none. */
+  topRepoName: string | null;
   repoCount: number;
+  /** UI locale; the report prose is written in this language. Defaults to English. */
+  locale?: AppLocale;
 }
 
 /**
@@ -77,16 +93,24 @@ export function personalityReportPrompt(
       ? "no PRs merged in the last 30 days"
       : `median merge time (30d): ${params.medianMergeTimeDays.toFixed(1)} days`;
 
+  const languageInstruction = params.locale
+    ? aiLanguageInstruction(params.locale)
+    : "";
+
   return `You are a witty developer-culture analyst generating a fun, shareable "Code Personality Report" for a software engineer based on their real GitHub activity.
 
 Their computed traits:
 - Working style: ${params.workingStyle} (${params.nightCommitPct}% of commits between 10pm and 6am, ${params.morningCommitPct}% between 6am and noon, in their local time)
 - Commit pattern: ${params.commitPattern}
 - Collaboration style: ${params.collaborationStyle}
-- Perfectionism score: ${params.perfectionismScore}/100 (based on PR review thoroughness and commit frequency)
+- Perfectionism score: ${params.perfectionismScore}/100 (based on reviewing others' PRs and coding consistency; PRs reviewed (30d): ${params.prsReviewed}, reviews requesting changes (30d): ${params.changesRequested})
 - Total commits (90d): ${params.totalCommits}, active days: ${params.activeDays}, longest streak: ${params.longestStreak}
 - PRs merged (30d): ${params.prsMerged}, ${mergeTime}
-- Top repository: ${params.topRepoName} (active across ${params.repoCount} repos)
+- ${
+    params.topRepoName === null
+      ? `Top repository: ${NO_TOP_REPO}`
+      : `Top repository: ${params.topRepoName} (active across ${params.repoCount} repos)`
+  }
 
 Respond with ONLY valid JSON, no markdown fences, no commentary, matching exactly this shape:
 {
@@ -95,5 +119,9 @@ Respond with ONLY valid JSON, no markdown fences, no commentary, matching exactl
   "description": "2-3 sentences, second person ('you'), warm and specific to the data above, no generic filler",
   "strengths": ["short strength phrase", "short strength phrase", "short strength phrase"],
   "funFact": "one playful one-line observation derived from the data"
-}`;
+}${
+    languageInstruction
+      ? `\n\n${languageInstruction} Keep the JSON keys in English.`
+      : ""
+  }`;
 }

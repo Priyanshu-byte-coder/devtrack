@@ -27,11 +27,17 @@ git remote add upstream https://github.com/Priyanshu-byte-coder/devtrack.git
 
 ### 4. Install pnpm
 
-We use **pnpm** for this project. If you don't have it installed:
+Use Node.js 22.13+ (22.x) and pnpm 11.13.1 via Corepack.
+
+Enable Corepack and activate the pinned pnpm version:
 
 ```bash
-npm install -g pnpm
+corepack enable
+corepack prepare pnpm@11.13.1 --activate
+pnpm --version
 ```
+
+The last command should print `11.13.1`.
 
 ### 5. Install Dependencies
 
@@ -87,14 +93,6 @@ http://localhost:3000
 ## Prerequisites
 
 Before setting up DevTrack locally, make sure you have configured the following:
-
-### Node.js
-
-- Version **20 or higher** is required.
-
-### pnpm
-
-- Version **9 or higher** is required.
 
 ### GitHub OAuth App
 
@@ -609,7 +607,7 @@ Maintainers and WOCS mentors set the level from the work actually done, so a PR 
 - Work on one or two issues at a time (5 at most) and release any you can't finish with `/unassign`. The [7-day auto-unassign](#guidelines) still applies.
 - One branch per issue, never commit to `main`, and keep each PR to its issue.
 - Only merged PRs count. Filler or point-farming PRs are closed without review.
-- Questions about points or the program: the [Code Social Discord](https://discord.gg/MSTNyRSPYW) (`#wocs-help`) or `codesocialcommunity@gmail.com`. Questions about DevTrack itself: the issue, or [Discussions](https://github.com/Priyanshu-byte-coder/devtrack/discussions).
+- Questions about points or the program: the [Code Social Discord](https://discord.gg/MSTNyRSPYW) (`#wocs-help`) or `codesocialcommunity@gmail.com`. Questions about DevTrack itself: the issue, the [DevTrack Discord](https://discord.gg/zpWbS2Aajs), or [Discussions](https://github.com/Priyanshu-byte-coder/devtrack/discussions).
 
 ---
 
@@ -912,4 +910,3 @@ Closes #1944
 - Do not mix unrelated changes
 - Rebase before pushing if needed
 - Rebase before push if needed
-

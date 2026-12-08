@@ -139,9 +139,17 @@ describe("buildBreakdown", () => {
     expect(rows[3].rawValue).toBe("1 open issue");
   });
 
-  it("renders 'No PRs' when avgPrOpenTimeHours is 0", () => {
-    const rows = buildBreakdown({ ...BEST_SIGNALS, avgPrOpenTimeHours: 0 });
-    expect(rows[2].rawValue).toBe("No PRs");
+  it("leaves PR turnaround out of every view when no PR has closed", () => {
+    const signals = { ...BEST_SIGNALS, avgPrOpenTimeHours: null };
+    expect(buildBreakdown(signals).map((r) => r.key)).not.toContain(
+      "prTurnaround"
+    );
+    expect(buildRadarData(signals).map((d) => d.metric)).not.toContain(
+      "PR Speed"
+    );
+    expect(
+      generateInsights(signals).some((i) => i.metricKey === "prTurnaround")
+    ).toBe(false);
   });
 
   it("renders the PR turnaround as '<n>h avg' for non-zero hours", () => {

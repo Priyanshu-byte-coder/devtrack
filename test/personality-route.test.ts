@@ -65,6 +65,7 @@ const completeMetrics = [
 describe("GET /api/personality — metric loading", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.fetch.mockReset();
     delete process.env.GROQ_API_KEY;
     counter += 1;
     mocks.getServerSession.mockResolvedValue({
@@ -97,6 +98,51 @@ describe("GET /api/personality — metric loading", () => {
     expect(mocks.metrics).toHaveBeenCalledTimes(1);
     expect(mocks.fetch).not.toHaveBeenCalled();
     expect(mocks.upsert).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not call someone a thorough reviewer because their own PRs merge slowly", async () => {
+    mocks.metrics.mockResolvedValue([
+      {
+        data: { "2026-01-01": 3 },
+        timeBlocks: { morning: 1, afternoon: 1, evening: 1, night: 0 },
+      },
+      // PRs take 3 days to merge, and the user reviewed nothing.
+      {
+        open: 0,
+        merged: 4,
+        avgReviewHours: 72,
+        summary: { reviews: { prsReviewed: 0, changesRequested: 0 } },
+      },
+      { current: 1, longest: 3, totalActiveDays: 30 },
+      { repos: [{ name: "devtrack", commits: 3 }] },
+    ]);
+    const { GET } = await import("@/app/api/personality/route");
+    const body = await (await GET(request())).json();
+
+    expect(body.data.perfectionismScore).toBe(3);
+    expect(body.data.strengths).not.toContain("Careful, thorough reviewer");
+  });
+
+  it("scores the reviews the user gave from the PR metrics", async () => {
+    mocks.metrics.mockResolvedValue([
+      {
+        data: { "2026-01-01": 3 },
+        timeBlocks: { morning: 1, afternoon: 1, evening: 1, night: 0 },
+      },
+      {
+        open: 0,
+        merged: 1,
+        avgReviewHours: 2,
+        summary: { reviews: { prsReviewed: 12, changesRequested: 6 } },
+      },
+      { current: 1, longest: 3, totalActiveDays: 146 },
+      { repos: [{ name: "devtrack", commits: 3 }] },
+    ]);
+    const { GET } = await import("@/app/api/personality/route");
+    const body = await (await GET(request())).json();
+
+    expect(body.data.perfectionismScore).toBe(66);
+    expect(body.data.strengths).toContain("Careful, thorough reviewer");
   });
 
   it("returns 503 and caches nothing when metrics are unavailable", async () => {
@@ -189,8 +235,8 @@ describe("GET /api/personality — metric loading", () => {
       { current: 1, longest: 3, totalActiveDays: 1 },
       { repos: [{ name: "devtrack", commits: 3 }] },
     ]);
-    // groqChatCompletion's fetch rejects, so groqChatCompletion rejects with it.
-    mocks.fetch.mockRejectedValueOnce(new Error("socket hang up"));
+    // Every candidate model rejects at fetch, so groqChatCompletion rejects with it.
+    mocks.fetch.mockRejectedValue(new Error("socket hang up"));
     const { GET } = await import("@/app/api/personality/route");
     const res = await GET(request());
     const body = await res.json();

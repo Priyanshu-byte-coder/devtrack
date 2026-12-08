@@ -1,8 +1,42 @@
-import type { PersonalityInputMetrics } from "../../../src/lib/personality-analysis";
+import type { PersonalityReportPromptParams } from "../../../src/lib/ai-prompts";
+import {
+  computePersonalityDimensions,
+  type PersonalityDimensions,
+  type PersonalityInputMetrics,
+} from "../../../src/lib/personality-analysis";
 
 export interface PersonalityEvalCase {
   name: string;
   metrics: PersonalityInputMetrics;
+}
+
+/** Maps raw metrics into the prompt params built by `/api/personality`. */
+export function buildPersonalityPromptInput(metrics: PersonalityInputMetrics): {
+  dimensions: PersonalityDimensions;
+  params: PersonalityReportPromptParams;
+} {
+  const dimensions = computePersonalityDimensions(metrics);
+  return {
+    dimensions,
+    params: {
+      workingStyle: dimensions.workingStyle,
+      commitPattern: dimensions.commitPattern,
+      collaborationStyle: dimensions.collaborationStyle,
+      perfectionismScore: dimensions.perfectionismScore,
+      nightCommitPct: dimensions.nightCommitPct,
+      morningCommitPct: dimensions.morningCommitPct,
+      totalCommits: metrics.totalCommits,
+      activeDays: metrics.activeDays,
+      longestStreak: metrics.longestStreak,
+      prsMerged: metrics.prsMerged,
+      medianMergeTimeDays:
+        metrics.prsMerged > 0 ? metrics.avgMergeTimeDays : null,
+      topRepoName: metrics.topRepoName,
+      repoCount: metrics.repoCount,
+      prsReviewed: metrics.prsReviewed ?? 0,
+      changesRequested: metrics.changesRequested ?? 0,
+    },
+  };
 }
 
 function makeDays(
@@ -32,6 +66,8 @@ export const PERSONALITY_CASES: PersonalityEvalCase[] = [
       avgMergeTimeDays: 1.5,
       topRepoName: "devtrack",
       repoCount: 9,
+      prsReviewed: 12,
+      changesRequested: 4,
       commitsByDay: makeDays([0, 0, 18, 2, 0, 0, 25, 0, 35, 0]),
       windowDays: 90,
     },

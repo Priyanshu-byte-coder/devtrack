@@ -476,6 +476,16 @@ export async function fetchPublicProfile(
     process.env.PLAYWRIGHT_TEST === "true" &&
     username === "playwright-user"
   ) {
+    const today = new Date();
+    const activeDays = Array.from({ length: 5 }, (_, index) => {
+      const date = new Date(today);
+      date.setUTCDate(date.getUTCDate() - (4 - index));
+      return date.toISOString().slice(0, 10);
+    });
+    const contributionData = Object.fromEntries(
+      activeDays.map((date) => [date, 2])
+    );
+
     return {
       username: "playwright-user",
       bio: "Test user for visual regression",
@@ -483,11 +493,11 @@ export async function fetchPublicProfile(
       publicGists: 5,
       memberSince: "2026-06-01T00:00:00.000Z",
       repos: [],
-      contributions: { days: 30, total: 10, data: {} },
+      contributions: { days: 30, total: 10, data: contributionData },
       streak: {
         current: 5,
         longest: 10,
-        lastCommitDate: "2026-06-01",
+        lastCommitDate: activeDays.at(-1) ?? null,
         totalActiveDays: 50,
       },
       topLanguages: [{ name: "TypeScript", count: 10, percentage: 100 }],

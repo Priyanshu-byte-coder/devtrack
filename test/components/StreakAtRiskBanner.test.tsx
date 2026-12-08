@@ -1,6 +1,12 @@
 import React from "react";
 import "@testing-library/jest-dom/vitest";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import {
+  render,
+  screen,
+  fireEvent,
+  cleanup,
+  act,
+} from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import StreakAtRiskBanner from "../../src/components/StreakAtRiskBanner";
 import { NextIntlClientProvider } from "next-intl";
@@ -35,6 +41,7 @@ describe("StreakAtRiskBanner", () => {
 
   afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
     vi.useRealTimers();
   });
@@ -139,5 +146,51 @@ describe("StreakAtRiskBanner", () => {
     expect(
       screen.getByRole("button", { name: "Descartar aviso" })
     ).toBeInTheDocument();
+  });
+
+  it("includes browser timezone when fetching streak and freeze fallback data", async () => {
+    const OriginalDateTimeFormat = Intl.DateTimeFormat;
+    vi.spyOn(Intl, "DateTimeFormat").mockImplementation((...args) => {
+      const instance = new OriginalDateTimeFormat(...args);
+      if (args.length === 0) {
+        vi.spyOn(instance, "resolvedOptions").mockReturnValue({
+          ...instance.resolvedOptions(),
+          timeZone: "America/Los_Angeles",
+        });
+      }
+      return instance;
+    });
+
+    const fetchMock = vi.fn().mockImplementation((url: string) => {
+      if (url.includes("/api/metrics/streak")) {
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({ lastCommitDate: "2026-11-24", current: 5 }),
+        } as Response);
+      }
+      return Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve({ hasFreeze: false }),
+      } as Response);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <NextIntlClientProvider locale="en" messages={enMessages}>
+        <StreakAtRiskBanner />
+      </NextIntlClientProvider>
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(screen.getByRole("status")).toBeInTheDocument();
+
+    const expectedTz = "timezone=America%2FLos_Angeles";
+    expect(fetchMock).toHaveBeenCalledWith(`/api/metrics/streak?${expectedTz}`);
+    expect(fetchMock).toHaveBeenCalledWith(`/api/streak/freeze?${expectedTz}`);
   });
 });

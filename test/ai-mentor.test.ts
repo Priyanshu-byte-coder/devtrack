@@ -266,6 +266,26 @@ describe("ai-mentor utility functions", () => {
       });
     });
 
+    it("compares two 45-day periods when the source includes a 91st date", () => {
+      const commits = Array.from({ length: 91 }, (_, daysAgo) => ({
+        date: new Date(now.getTime() - daysAgo * 86_400_000)
+          .toISOString()
+          .slice(0, 10),
+        count: 1,
+      }));
+      const metrics: DeveloperMetrics = {
+        commits,
+        prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
+        streak: { current: 0, longest: 0, activeDays: 0 },
+        repos: [],
+      };
+
+      expect(computeTrends(metrics, now)).toEqual({
+        direction: "up",
+        percentage: 0,
+      });
+    });
+
     it("does not flag fromZero when both periods are empty", () => {
       const metrics: DeveloperMetrics = {
         commits: [

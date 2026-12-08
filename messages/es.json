@@ -206,6 +206,7 @@
     "commitTodayToStart": "haz un commit hoy para empezar una",
     "lastWeekEqual": "= la semana pasada",
     "vsLastWeek": "{count} vs la semana pasada",
+    "partialWeek": "Datos parciales",
     "up": "arriba",
     "down": "abajo",
     "unavailableRightNow": "No disponible ahora mismo",
@@ -223,6 +224,22 @@
       "xpAppearsAfterUpdate": "La XP aparecerá tras la próxima actualización diaria.",
       "bestThisFar": "Mejor hasta ahora: {tier}",
       "bestRank": "mejor puesto #{rank}"
+    },
+    "nextTier": {
+      "title": "Misión: siguiente nivel",
+      "pointsTo": "{points} pts para {tier}",
+      "progressLabel": "Progreso hacia {tier}",
+      "anyOne": "Con cualquiera de estas lo consigues esta temporada:",
+      "levers": {
+        "prs": "{count, plural, one {pull request fusionada} other {pull requests fusionadas}}",
+        "reviews": "{count, plural, one {revisión de código} other {revisiones de código}}",
+        "days": "{count, plural, one {día seguido} other {días seguidos}}",
+        "commits": "{count, plural, one {commit} other {commits}}",
+        "repos": "{count, plural, one {repositorio nuevo} other {repositorios nuevos}}"
+      },
+      "outOfReach": "{tier} queda fuera de alcance esta temporada. La tabla empieza de cero el día 1.",
+      "topTierTitle": "Eres {tier}",
+      "topTierDescription": "Es el nivel más alto. Mantén tu puntuación por encima de {score} para conservarlo esta temporada."
     },
     "streakTracker": {
       "title": "Rachas de commits",
@@ -267,9 +284,11 @@
       "cancelFreeze": "Cancelar congelación",
       "streakFreezeTitle": "Congelación de racha",
       "freezesAvailable": "❄️ {count} disponible",
-      "streakFreezeHelpTooltip": "Una congelación protege tu racha durante un día sin actividad. Solo puedes usar una congelación a la vez.",
+      "streakFreezeHelpTooltip": "Una congelación protege tu racha durante un día sin actividad. Puedes usar una congelación cada 7 días.",
       "freezing": "Congelando…",
       "freezeStreakButton": "Congelar racha",
+      "freezeCooldownNote": "Próxima congelación disponible el {date}",
+      "freezeCooldownError": "Las congelaciones de racha se limitan a una cada 7 días. Tu próxima congelación estará disponible el {date}.",
       "freezeModalTitle": "❄️ ¿Usar una congelación de racha?",
       "freezeModalMessage": "Esto consumirá 1 de tus congelaciones disponibles. Tu racha estará protegida durante el día de hoy.",
       "freezeModalConfirm": "Sí, congelar",
@@ -494,6 +513,11 @@
       "generateResume": "Generar currículum",
       "writingResume": "Escribiendo tu currículum…",
       "regenerate": "Regenerar",
+      "replaceDraft": {
+        "title": "¿Reemplazar el borrador editado?",
+        "message": "Si se genera un nuevo currículum, se reemplazarán tus cambios manuales.",
+        "confirm": "Reemplazar borrador"
+      },
       "generatingDraftHint": "Redactando cada sección a partir de tus datos reales de contribución…",
       "preset": {
         "machineLearningEngineer": {
@@ -717,7 +741,9 @@
       "pdfSuccess": "PDF exportado con éxito.",
       "pdfError": "Error al exportar PDF. Inténtalo de nuevo.",
       "jsonSuccess": "JSON exportado con éxito.",
-      "jsonError": "Error al exportar JSON. Inténtalo de nuevo."
+      "jsonError": "Error al exportar JSON. Inténtalo de nuevo.",
+      "jsonRateLimited": "La exportación JSON completa está limitada temporalmente. Inténtalo de nuevo más tarde.",
+      "jsonRateLimitedWithRetry": "La exportación JSON completa está limitada. Inténtalo de nuevo en {seconds} segundos."
     },
     "share": {
       "shareYourCard": "Comparte tu tarjeta",
@@ -1168,14 +1194,14 @@
       "allLangs": "Todos los lenguajes",
       "legendLess": "Menos",
       "legendMore": "Más",
-      "commitsSummary": "Mapa de calor de contribuciones que muestra {commits} en {days} días.",
-      "commitsShown": "{commits} commits mostrados en {days} días.",
+      "commitsSummary": "Mapa de calor de contribuciones que muestra {commits, plural, one {# commit} other {# commits}} en {days, plural, one {# día} other {# días}}.",
+      "commitsShown": "Mostrando {commits, plural, one {# commit} other {# commits}} en {days, plural, one {# día} other {# días}}.",
       "updatedJustNow": "Actualizado recién",
       "updatedMinAgo": "Actualizado hace {minutes} min",
       "refreshPrompt": "Intenta actualizar la página.",
       "errorLoading": "No se pudo cargar el mapa de calor de contribuciones.",
       "futureDateAria": "Fecha futura en {date}",
-      "cellAria": "{commits} el {date}",
+      "cellAria": "{commits, plural, one {# commit} other {# commits}} el {date}",
       "days": {
         "sun": "Dom",
         "mon": "Lun",
@@ -1200,7 +1226,7 @@
         "monthlyTrend": "Tendencia mensual",
         "monthlyTrendDesc": "Mes reciente en comparación con el mes anterior",
         "bestMonth": "Mejor mes",
-        "bestMonthDesc": "Mayor total ({commits} commits)",
+        "bestMonthDesc": "Mayor total ({commits, plural, one {# commit} other {# commits}})",
         "trendIncreasing": "En aumento",
         "trendDecreasing": "En descenso",
         "trendStable": "Estable",
@@ -1421,6 +1447,7 @@
       "closePanel": "Cerrar panel",
       "footer": "Puntuación basada en la actividad de los últimos 30 días. Se actualiza al recargar la página.",
       "fullAnalysis": "Análisis completo →",
+      "notMeasured": "Sin datos",
       "dimensions": {
         "commits": {
           "label": "Actividad de commits",

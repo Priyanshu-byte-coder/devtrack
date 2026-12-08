@@ -1,39 +1,27 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { analyzePatterns, computeTrends } from "../../../src/lib/ai-mentor";
-import { weeklyProductivityPrompt } from "../../../src/lib/ai-prompts";
-import { MENTOR_CASES, MENTOR_NOW } from "./cases";
+import {
+  NO_TOP_REPO,
+  weeklyProductivityPrompt,
+} from "../../../src/lib/ai-prompts";
+import { buildMentorPromptParams, MENTOR_CASES, MENTOR_NOW } from "./cases";
 
 describe("ai-insights mentor pipeline (offline)", () => {
   it.each(MENTOR_CASES)(
     "analyzes patterns, trends, and builds prompt for: $name",
     ({ metrics }) => {
       const insights = analyzePatterns(metrics, MENTOR_NOW);
-      const trend = computeTrends(metrics, MENTOR_NOW);
-      const topRepoName = metrics.repos[0]?.name ?? "unknown";
-      const totalCommits = metrics.commits.reduce((s, d) => s + d.count, 0);
-      const trendLabel = trend.fromZero
-        ? "up from zero commits"
-        : trend.direction === "up"
-          ? `+${trend.percentage}%`
-          : `-${trend.percentage}%`;
-
-      const prompt = weeklyProductivityPrompt({
-        activeDays: metrics.streak.activeDays,
-        currentStreak: metrics.streak.current,
-        totalCommits,
-        prsMerged: metrics.prs.merged,
-        prsOpen: metrics.prs.open,
-        medianMergeTimeDays:
-          metrics.prs.merged > 0 ? metrics.prs.avgMergeTimeDays : null,
-        topRepoName,
-        trendLabel,
-      });
+      const params = buildMentorPromptParams(metrics, MENTOR_NOW);
+      const prompt = weeklyProductivityPrompt(params);
 
       expect(Array.isArray(insights)).toBe(true);
-      expect(prompt).toContain(`Total commits (90d): ${totalCommits}`);
-      expect(prompt).toContain(`Top repository: ${topRepoName}`);
-      expect(prompt).toContain(`Activity trend: ${trendLabel}`);
+      expect(prompt).toContain(`Total commits (90d): ${params.totalCommits}`);
+      expect(prompt).toContain(
+        `Top repository: ${params.topRepoName ?? NO_TOP_REPO}`
+      );
+      expect(prompt).not.toContain("Top repository: unknown");
+      expect(prompt).toContain(`Activity trend: ${params.trendLabel}`);
 
       if (metrics.prs.merged === 0) {
         expect(prompt).toContain("Median PR merge time (30d): no PRs merged");

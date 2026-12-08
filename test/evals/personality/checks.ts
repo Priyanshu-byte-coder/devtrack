@@ -25,6 +25,8 @@ function supportedNumbers(params: PersonalityReportPromptParams): Set<number> {
     params.longestStreak,
     params.prsMerged,
     params.repoCount,
+    params.prsReviewed,
+    params.changesRequested,
     // Prompt period / scale constants (90d, 30d, 100 scale, 9pm/9am)
     90,
     30,
@@ -35,6 +37,10 @@ function supportedNumbers(params: PersonalityReportPromptParams): Set<number> {
   if (params.medianMergeTimeDays !== null) {
     supported.add(Number(params.medianMergeTimeDays.toFixed(1)));
     supported.add(Math.round(params.medianMergeTimeDays));
+  }
+
+  if (params.workingStyle.includes("9-to-5")) {
+    supported.add(5);
   }
 
   return supported;

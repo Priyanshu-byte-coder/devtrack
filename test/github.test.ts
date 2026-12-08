@@ -366,6 +366,7 @@ describe("fetchIssuesMetrics and fetchIssuesMetricsDetails", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+    vi.useRealTimers();
   });
 
   it("includes excludedOrgs filters and returns public-only shape from fetchIssuesMetrics", async () => {
@@ -434,4 +435,30 @@ describe("fetchIssuesMetrics and fetchIssuesMetricsDetails", () => {
       "trend",
     ]);
   });
+  it.each([
+    ["2026-12-07T11:00:00Z", "created:2026-11-01..2026-11-07T11:00:00Z"],
+    // November has no 31st, so last month stops at its last second.
+    ["2026-12-31T11:00:00Z", "created:2026-11-01..2026-11-30T23:59:59Z"],
+  ])(
+    "on %s counts last month only up to the same point",
+    async (now, lastMonthRange) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(now));
+      const mockFetch = vi.fn().mockImplementation(
+        async () =>
+          new Response(JSON.stringify({ items: [], total_count: 0 }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          })
+      );
+      vi.stubGlobal("fetch", mockFetch);
+
+      await fetchIssuesMetricsDetails("tok-1", "alice");
+
+      const calledUrls = mockFetch.mock.calls.map(([u]) => String(u));
+      expect(calledUrls).toContainEqual(
+        expect.stringContaining(lastMonthRange)
+      );
+    }
+  );
 });

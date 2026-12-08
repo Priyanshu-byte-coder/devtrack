@@ -178,3 +178,47 @@ it("leaves the time zone off when none is given", async () => {
   expect(contributionsUrl.searchParams.has("timezone")).toBe(false);
   expect(streakUrl.searchParams.has("timezone")).toBe(false);
 });
+
+it.each(["linked-42", "combined", "org:123:acme-corp"])(
+  "forwards accountId=%s to all four metric handlers",
+  async (accountId) => {
+    const req = new Request(
+      `https://devtrack.example/api/ai-insights?type=weekly_summary&accountId=${encodeURIComponent(accountId)}`,
+      { headers: { cookie: "next-auth.session-token=dummy" } }
+    );
+    await loadInsightMetrics(req);
+
+    expect(
+      new URL(metrics.contributions.mock.calls[0][0].url).searchParams.get(
+        "accountId"
+      )
+    ).toBe(accountId);
+    expect(
+      new URL(metrics.prs.mock.calls[0][0].url).searchParams.get("accountId")
+    ).toBe(accountId);
+    expect(
+      new URL(metrics.streak.mock.calls[0][0].url).searchParams.get("accountId")
+    ).toBe(accountId);
+    expect(
+      new URL(metrics.repos.mock.calls[0][0].url).searchParams.get("accountId")
+    ).toBe(accountId);
+  }
+);
+
+it("omits accountId from metric sub-requests when absent or whitespace", async () => {
+  const req = new Request(
+    "https://devtrack.example/api/ai-insights?accountId=%20%20",
+    { headers: { cookie: "next-auth.session-token=dummy" } }
+  );
+  await loadInsightMetrics(req);
+
+  for (const spy of [
+    metrics.contributions,
+    metrics.prs,
+    metrics.streak,
+    metrics.repos,
+  ]) {
+    const subUrl = new URL(spy.mock.calls[0][0].url);
+    expect(subUrl.searchParams.has("accountId")).toBe(false);
+  }
+});

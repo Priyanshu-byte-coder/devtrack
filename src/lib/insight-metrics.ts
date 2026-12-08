@@ -42,28 +42,57 @@ export interface InsightMetricsOptions {
    */
   timeZone?: string;
 }
+
+/** Appends a non-empty `accountId` query param while leaving unscoped paths untouched. */
+function withAccountId(path: string, accountId: string | null): string {
+  if (!accountId) return path;
+  const url = new URL(path, "http://localhost");
+  url.searchParams.set("accountId", accountId);
+  return `${url.pathname}${url.search}`;
+}
+
+/** Appends a non-empty `timezone` query param while leaving other paths untouched. */
+function withTimeZone(path: string, timeZone: string | undefined): string {
+  if (!timeZone) return path;
+  const url = new URL(path, "http://localhost");
+  url.searchParams.set("timezone", timeZone);
+  return `${url.pathname}${url.search}`;
+}
+
 /** Calls the authenticated metric handlers in-process, using their shared cache and GitHub transport. */
 export async function loadInsightMetrics(
   request: Request,
   options: InsightMetricsOptions = {}
 ) {
-  const timeZone = options.timeZone
-    ? encodeURIComponent(options.timeZone)
-    : null;
+  const accountId =
+    new URL(request.url).searchParams.get("accountId")?.trim() || null;
+  const { timeZone } = options;
+
   return Promise.all([
     readMetric(
       contributions,
       request,
-      `/api/metrics/contributions?days=90${timeZone ? `&timezone=${timeZone}` : ""}`,
+      withAccountId(
+        withTimeZone("/api/metrics/contributions?days=90", timeZone),
+        accountId
+      ),
       ["data", "total"]
     ),
-    readMetric(prs, request, "/api/metrics/prs", ["open", "merged"]),
+    readMetric(prs, request, withAccountId("/api/metrics/prs", accountId), [
+      "open",
+      "merged",
+    ]),
     readMetric(
       streak,
       request,
-      `/api/metrics/streak${timeZone ? `?timezone=${timeZone}` : ""}`,
+      withAccountId(withTimeZone("/api/metrics/streak", timeZone), accountId),
       ["current", "longest"]
     ),
-    readMetric(repos, request, "/api/metrics/repos?days=90", ["repos"]),
+    readMetric(
+      repos,
+      request,
+      withAccountId("/api/metrics/repos?days=90", accountId),
+      ["repos"]
+    ),
   ]);
 }
