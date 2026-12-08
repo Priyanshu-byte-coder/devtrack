@@ -8,7 +8,7 @@ database tables, and external services work together.
 ```mermaid
 flowchart LR
   user["User browser"]
-  vercel["Vercel deployment"]
+  host["Netlify deployment"]
 
   subgraph frontend["Next.js App Router frontend"]
     landing["/"]
@@ -75,20 +75,20 @@ flowchart LR
     redis["Upstash Redis optional distributed cache"]
   end
 
-  user --> vercel
-  vercel --> landing
-  vercel --> dashboard
-  vercel --> settings
-  vercel --> publicProfile
-  vercel --> personality
-  vercel --> careerIntel
-  vercel --> repoHealth
-  vercel --> repoComparison
-  vercel --> rooms
-  vercel --> leaderboard
-  vercel --> friendCompare
-  vercel --> projectTutor
-  vercel --> wrapped
+  user --> host
+  host --> landing
+  host --> dashboard
+  host --> settings
+  host --> publicProfile
+  host --> personality
+  host --> careerIntel
+  host --> repoHealth
+  host --> repoComparison
+  host --> rooms
+  host --> leaderboard
+  host --> friendCompare
+  host --> projectTutor
+  host --> wrapped
   dashboard --> widgets
   widgets --> metrics
   widgets --> goals
@@ -360,7 +360,7 @@ Key files in `src/lib/`:
 | `guest-profile.ts`        | Player cards and estimated ranks for any GitHub user (one GraphQL call) |
 | `top-developers.ts`       | Top developers by language and country (cached daily)                   |
 | `indexnow.ts`             | Notifies search engines when a profile goes public                      |
-| `canonical-host.ts`       | Redirects production `*.vercel.app` aliases to the canonical domain     |
+| `canonical-host.ts`       | Redirects `*.netlify.app` and `*.vercel.app` aliases to the domain      |
 | `personality-analysis.ts` | Deterministic personality dimension scoring from GitHub metrics         |
 | `ai-mentor.ts`            | AI mentor prompt orchestration                                          |
 | `ai-prompts.ts`           | Shared prompt templates for Groq/Anthropic calls                        |
@@ -384,7 +384,7 @@ Key files in `src/lib/`:
 | ------------------------ | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | GitHub OAuth             | NextAuth provider in `src/lib/auth.ts`                      | Primary sign-in and access-token source                                                  |
 | GitHub REST/GraphQL APIs | `src/lib/github*.ts`, `/api/metrics/*`, `/api/cron/sync`    | Fetches commits, PRs, repos, achievements, discussions, orgs, and profile data           |
-| Vercel                   | App hosting                                                 | Runs the Next.js frontend and route handlers                                             |
+| Netlify                  | App hosting (Open Source plan)                              | Runs the Next.js frontend and route handlers; GitHub Actions calls the scheduled jobs    |
 | Supabase                 | Database and RLS                                            | Stores users, preferences, linked accounts, goals, notifications, rooms, and cached data |
 | Upstash Redis            | `src/lib/metrics-cache.ts`, `src/lib/redis-cache-helper.ts` | Optional distributed cache for metrics; app degrades gracefully without it               |
 | Discord                  | Notification settings                                       | Optional webhook delivery for reminders and alerts                                       |
