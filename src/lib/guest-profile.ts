@@ -185,6 +185,7 @@ function playwrightGuest(): GuestProfile {
   });
   return {
     login: PLAYWRIGHT_GUEST,
+    isSynthetic: true,
     name: "Playwright Guest",
     bio: "Fixture for a GitHub user who hasn't joined DevTrack",
     githubSince: "2019-04-01T00:00:00Z",

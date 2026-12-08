@@ -29,6 +29,8 @@ export interface GuestRepo {
 
 export interface GuestProfile {
   login: string;
+  /** True when the profile is generated for a local/demo experience. */
+  isSynthetic?: boolean;
   hasSponsorsListing?: boolean;
   name: string | null;
   bio: string | null;
@@ -121,6 +123,7 @@ export function buildGuestProfile(
 
   return {
     login: user.login,
+    isSynthetic: false,
     hasSponsorsListing: Boolean(user.hasSponsorsListing),
     name: user.name?.trim() || null,
     bio: user.bio?.trim() || null,
