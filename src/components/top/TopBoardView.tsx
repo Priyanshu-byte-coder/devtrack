@@ -21,6 +21,8 @@ interface TopBoardViewProps {
   /** Pixel icon or flag shown beside the title. */
   icon?: ReactNode;
   developers: TopDeveloper[];
+  /** Whether rows are coming from the local deterministic demo fixture. */
+  isDemo?: boolean;
   others: {
     heading: string;
     links: Array<{ href: string; label: string; icon?: ReactNode }>;
@@ -37,6 +39,7 @@ export default function TopBoardView({
   intro,
   icon,
   developers,
+  isDemo = false,
   others,
   footer,
 }: TopBoardViewProps) {
@@ -75,6 +78,15 @@ export default function TopBoardView({
       <p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--muted-foreground)]">
         {intro}
       </p>
+      {isDemo && (
+        <p
+          role="note"
+          className="mt-3 border-2 border-[var(--accent)]/40 bg-[var(--card)] px-3 py-2 font-pixel text-[10px] uppercase tracking-[0.12em] text-[var(--accent)]"
+        >
+          Sample data · demo mode. Usernames and follower counts are
+          placeholders, not live GitHub rankings.
+        </p>
+      )}
 
       <ol className="px-frame mt-8 divide-y-2 divide-dashed divide-[var(--border)] bg-[var(--card)]">
         {developers.map((dev, i) => (
@@ -143,22 +155,36 @@ export default function TopBoardView({
           How this list is made
         </h2>
         <p className="mt-3 text-sm leading-6 text-[var(--muted-foreground)]">
-          {kind === "language" ? (
+          {isDemo ? (
             <>
-              It comes from GitHub&apos;s own user search for {crumb}: people
-              whose repositories GitHub matches to {crumb}.
+              This demo uses local sample accounts and placeholder follower
+              counts instead of live GitHub search results. In the live app,
+              this {kind === "language" ? "language" : "location"} list comes
+              from GitHub&apos;s own user search. Live results include only
+              accounts with more than 100 followers, leave out organisations,
+              and show up to 30 of the most-followed users.
             </>
           ) : (
             <>
-              It comes from GitHub&apos;s own user search: people who put{" "}
-              {crumb} in the location on their GitHub profile, so anyone who
-              leaves it blank or writes only a city isn&apos;t matched.
+              {kind === "language" ? (
+                <>
+                  It comes from GitHub&apos;s own user search for {crumb}:
+                  people whose repositories GitHub matches to {crumb}.
+                </>
+              ) : (
+                <>
+                  It comes from GitHub&apos;s own user search: people who put{" "}
+                  {crumb} in the location on their GitHub profile, so anyone who
+                  leaves it blank or writes only a city isn&apos;t matched.
+                </>
+              )}{" "}
+              Only accounts with more than 100 followers count, organisations
+              are left out, and up to 30 of the most followed are shown. The
+              list refreshes daily. Followers measure reach, not skill: open a
+              profile to see the streak, contributions and where they&apos;d
+              rank on DevTrack.
             </>
-          )}{" "}
-          Only accounts with more than 100 followers count, organisations are
-          left out, and up to 30 of the most followed are shown. The list
-          refreshes daily. Followers measure reach, not skill: open a profile to
-          see the streak, contributions and where they&apos;d rank on DevTrack.
+          )}
         </p>
       </section>
 

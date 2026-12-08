@@ -47,6 +47,7 @@ export default async function TopLanguagePage({
   if (!language) notFound();
 
   const developers = await getTopDevelopers(language);
+  const isDemo = process.env.PLAYWRIGHT_TEST === "true";
 
   return (
     <TopBoardView
@@ -55,14 +56,22 @@ export default async function TopLanguagePage({
       path={`/top/${language.slug}`}
       title={`Top ${language.name} developers`}
       intro={
-        <>
-          The most-followed GitHub users who write {language.name}, refreshed
-          daily. Open anyone to see their streak, contributions and where
-          they&apos;d rank on DevTrack, or challenge them to a duel.
-        </>
+        isDemo ? (
+          <>
+            Sample accounts and placeholder follower counts for {language.name}{" "}
+            in demo mode.
+          </>
+        ) : (
+          <>
+            The most-followed GitHub users who write {language.name}, refreshed
+            daily. Open anyone to see their streak, contributions and where
+            they&apos;d rank on DevTrack, or challenge them to a duel.
+          </>
+        )
       }
       icon={<LanguageIcon slug={language.slug} scale={4} />}
       developers={developers}
+      isDemo={isDemo}
       others={{
         heading: "Other languages",
         links: TOP_LANGUAGES.filter((l) => l.slug !== language.slug).map(

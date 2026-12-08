@@ -43,6 +43,7 @@ export default async function TopCountryPage({
 
   const developers = await getTopDevelopers(country);
   const shortName = country.name.replace(/^the /, "");
+  const isDemo = process.env.PLAYWRIGHT_TEST === "true";
 
   return (
     <TopBoardView
@@ -51,15 +52,23 @@ export default async function TopCountryPage({
       path={`/top/country/${country.slug}`}
       title={`Top developers in ${country.name}`}
       intro={
-        <>
-          The most-followed GitHub users who list {country.name} as their
-          location, refreshed daily. Open anyone to see their streak,
-          contributions and where they&apos;d rank on DevTrack, or challenge
-          them to a duel.
-        </>
+        isDemo ? (
+          <>
+            Sample accounts and placeholder follower counts for {country.name}{" "}
+            in demo mode.
+          </>
+        ) : (
+          <>
+            The most-followed GitHub users who list {country.name} as their
+            location, refreshed daily. Open anyone to see their streak,
+            contributions and where they&apos;d rank on DevTrack, or challenge
+            them to a duel.
+          </>
+        )
       }
       icon={<CountryFlag slug={country.slug} scale={4} />}
       developers={developers}
+      isDemo={isDemo}
       others={{
         heading: "Other countries",
         links: TOP_COUNTRIES.filter((c) => c.slug !== country.slug).map(
@@ -83,7 +92,9 @@ export default async function TopCountryPage({
           >
             DevTrack leaderboard
           </Link>
-          . Lists only include people who set a location on GitHub.
+          .
+          {!isDemo &&
+            " Lists only include people who set a location on GitHub."}
         </>
       }
     />

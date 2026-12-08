@@ -26,6 +26,22 @@ test("a language page ranks developers and links to their profiles", async ({
   ).toHaveAttribute("href", "/compare?vs=playwright-user");
 });
 
+test("demo language and country boards label their sample rankings", async ({
+  page,
+}) => {
+  await page.goto("/top/typescript");
+  await expect(page.getByRole("note")).toContainText("Sample data · demo mode");
+  await expect(page.getByRole("note")).toContainText(
+    "placeholder follower counts"
+  );
+
+  await page.goto("/top/country/india");
+  await expect(page.getByRole("note")).toContainText("Sample data · demo mode");
+  await expect(page.getByRole("note")).toContainText(
+    "placeholder follower counts"
+  );
+});
+
 test("unknown languages are not found", async ({ page }) => {
   const res = await page.goto("/top/not-a-language");
   expect(res?.status()).toBe(404);
