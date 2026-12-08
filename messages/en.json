@@ -2077,7 +2077,33 @@
     "expand": "Expand AI Mentor",
     "collapse": "Collapse AI Mentor",
     "weeklySummary": "Weekly summary · AI",
-    "noInsights": "Keep coding — insights appear once you have more activity data."
+    "noInsights": "Keep coding — insights appear once you have more activity data.",
+    "insights": {
+      "large-commits": {
+        "title": "High commit frequency",
+        "description": "On days you commit, you average {avg, number} commits."
+      },
+      "high-consistency": {
+        "title": "Excellent coding consistency",
+        "description": "You coded on {activeDays, number} of the last 30 days. Consistent practice is one of the strongest predictors of long-term skill growth."
+      },
+      "low-consistency": {
+        "title": "Coding consistency needs attention",
+        "description": "Only {activeDays, plural, one {# active day} other {# active days}} in the last month. Even 20–30 minutes daily compounds significantly over time."
+      },
+      "repo-concentration": {
+        "title": "Most activity concentrated in one repo",
+        "description": "{percent, number}% of your commits are in \"{repo}\". Diversifying across projects or open source can broaden your skill set."
+      },
+      "fast-prs": {
+        "title": "Fast PR turnaround",
+        "description": "Your PRs are merging in under 2 days on average — a sign of good scoping and clear commit messages."
+      },
+      "streak-milestone": {
+        "title": "{days, number}-day coding streak 🔥",
+        "description": "You've been coding every day for {days, number} days. Keep the momentum — streaks build habits."
+      }
+    }
   },
   "achievementProgress": {
     "title": "Achievement Progress",
