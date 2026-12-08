@@ -145,6 +145,22 @@ describe("filterLeaderboardByLanguage input", () => {
   });
 });
 
+describe("filterLeaderboardByLanguage searches public repositories only", () => {
+  it("adds is:public, since the search can run with the player's own token", async () => {
+    const urls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        urls.push(decodeURIComponent(String(url)));
+        return match();
+      })
+    );
+    await filterLeaderboardByLanguage(board("alice"), nextLang());
+    expect(urls.length).toBeGreaterThan(0);
+    for (const url of urls) expect(url).toMatch(/is:public/);
+  });
+});
+
 describe("filterLeaderboardByLanguage when GitHub can't answer", () => {
   it("keeps a player whose search finds a repository", async () => {
     github({ alice: match });
