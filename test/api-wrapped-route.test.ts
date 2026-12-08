@@ -99,6 +99,18 @@ describe("/api/wrapped route", () => {
     expect(mocks.githubRequest).not.toHaveBeenCalled();
   });
 
+  it.each(["/api/wrapped", "/api/wrapped?year="])(
+    "defaults the recap to the current year for %s",
+    async (path) => {
+      const response = await GET(createRequest(path));
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        year: new Date().getFullYear(),
+      });
+    }
+  );
+
   it("returns 502 when the GitHub GraphQL request fails", async () => {
     mocks.githubRequest.mockRejectedValue(
       new Error("GitHub API temporarily unavailable")

@@ -84,8 +84,14 @@ const CURRENT_YEAR_TTL_SECONDS = 6 * 60 * 60;
 
 function getRequestedYear(req: NextRequest) {
   const now = new Date();
-  const parsed = Number(req.nextUrl.searchParams.get("year"));
   const currentYear = now.getFullYear();
+  const requested = req.nextUrl.searchParams.get("year");
+
+  if (requested === null || requested.trim() === "") {
+    return currentYear;
+  }
+
+  const parsed = Number(requested);
 
   if (!Number.isInteger(parsed)) {
     return currentYear;
