@@ -23,6 +23,7 @@ export const dynamic = "force-dynamic";
 
 interface GitHubSearchResponse {
   total_count: number;
+  incomplete_results: boolean;
   items: GitHubCommitSearchItem[];
 }
 
@@ -203,7 +204,7 @@ async function fetchCommitHours(
       .filter((hour): hour is number => hour !== null);
     return {
       hours,
-      sampled: data.total_count > data.items.length,
+      sampled: data.incomplete_results || data.total_count > data.items.length,
     };
   } catch {
     // The coding clock is a nice-to-have; the recap renders without it.
