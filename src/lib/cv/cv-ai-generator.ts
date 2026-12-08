@@ -1,4 +1,6 @@
 import "server-only";
+import type { AppLocale } from "@/i18n/config";
+import { aiMaxTokensFor } from "@/lib/ai-language";
 import { groqChatCompletion } from "@/lib/groq";
 import { keepCompleteSentences, readGroqReply } from "@/lib/groq-response";
 import { extractJson } from "@/lib/llm-json";
@@ -47,7 +49,7 @@ const MAX_PROJECT_DESCRIPTIONS = 4;
  */
 async function callGroqAPI(
   prompt: string,
-  options: { plainText?: boolean } = {}
+  options: { plainText?: boolean; maxTokens?: number } = {}
 ): Promise<string> {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) {
@@ -58,7 +60,7 @@ async function callGroqAPI(
   try {
     const res = await groqChatCompletion(
       {
-        max_tokens: MAX_TOKENS,
+        max_tokens: options.maxTokens ?? MAX_TOKENS,
         messages: [{ role: "user", content: prompt }],
       },
       { signal: AbortSignal.timeout(GROQ_TIMEOUT_MS) }
@@ -530,9 +532,10 @@ interface GeneratedSection<T> {
 async function generateBulletPoints(
   classification: ContributionClassification,
   role: TargetRole,
-  prompt: string
+  prompt: string,
+  maxTokens?: number
 ): Promise<GeneratedSection<ResumeBulletPoint[]>> {
-  const raw = await callGroqAPI(prompt);
+  const raw = await callGroqAPI(prompt, { maxTokens });
 
   if (!raw) {
     return {
@@ -563,9 +566,10 @@ async function generateBulletPoints(
 async function generateProjectDescriptions(
   classification: ContributionClassification,
   role: TargetRole,
-  prompt: string
+  prompt: string,
+  maxTokens?: number
 ): Promise<GeneratedSection<ProjectDescription[]>> {
-  const raw = await callGroqAPI(prompt);
+  const raw = await callGroqAPI(prompt, { maxTokens });
 
   if (!raw) {
     return {
@@ -601,9 +605,10 @@ async function generateProjectDescriptions(
 async function generateProfessionalSummary(
   classification: ContributionClassification,
   role: TargetRole,
-  prompt: string
+  prompt: string,
+  maxTokens?: number
 ): Promise<GeneratedSection<string>> {
-  const raw = await callGroqAPI(prompt, { plainText: true });
+  const raw = await callGroqAPI(prompt, { plainText: true, maxTokens });
 
   if (!raw) {
     return {
@@ -635,9 +640,10 @@ async function generateProfessionalSummary(
 async function generateSkillSummary(
   classification: ContributionClassification,
   role: TargetRole,
-  prompt: string
+  prompt: string,
+  maxTokens?: number
 ): Promise<GeneratedSection<{ summary: string; skills: SkillCategory[] }>> {
-  const raw = await callGroqAPI(prompt);
+  const raw = await callGroqAPI(prompt, { maxTokens });
 
   if (!raw) {
     return { data: fallbackSkillSummary(classification), usedFallback: true };
@@ -715,9 +721,10 @@ async function generateSkillSummary(
 export async function generateResumeContent(
   classification: ContributionClassification,
   role: TargetRole,
-  prompts: ResumePrompts = buildResumePrompts(classification, role),
-  options: { useAi?: boolean } = {}
+  prompts?: ResumePrompts,
+  options: { useAi?: boolean; locale?: AppLocale } = {}
 ): Promise<ResumeContent> {
+  const locale = options.locale;
   if (options.useAi === false) {
     const skillFallback = fallbackSkillSummary(classification);
     return {
@@ -729,24 +736,41 @@ export async function generateResumeContent(
       skills: skillFallback.skills,
       generatedAt: new Date().toISOString(),
       source: "fallback",
+      ...(locale ? { locale } : {}),
     };
   }
+
+  const resolvedPrompts =
+    prompts ?? buildResumePrompts(classification, role, locale);
+  const maxTokens = locale ? aiMaxTokensFor(locale, MAX_TOKENS) : MAX_TOKENS;
 
   // Run all four generators in parallel for speed
   const [bulletResult, projectResult, summaryResult, skillResult] =
     await Promise.all([
-      generateBulletPoints(classification, role, prompts.bulletPoints),
+      generateBulletPoints(
+        classification,
+        role,
+        resolvedPrompts.bulletPoints,
+        maxTokens
+      ),
       generateProjectDescriptions(
         classification,
         role,
-        prompts.projectDescriptions
+        resolvedPrompts.projectDescriptions,
+        maxTokens
       ),
       generateProfessionalSummary(
         classification,
         role,
-        prompts.professionalSummary
+        resolvedPrompts.professionalSummary,
+        maxTokens
       ),
-      generateSkillSummary(classification, role, prompts.skillSummary),
+      generateSkillSummary(
+        classification,
+        role,
+        resolvedPrompts.skillSummary,
+        maxTokens
+      ),
     ]);
 
   const anyFallback =
@@ -764,5 +788,6 @@ export async function generateResumeContent(
     skills: skillResult.data.skills,
     generatedAt: new Date().toISOString(),
     source: anyFallback ? "fallback" : "ai",
+    ...(locale ? { locale } : {}),
   };
 }

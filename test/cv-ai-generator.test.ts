@@ -959,4 +959,54 @@ describe("extractJson and CV validation hardening", () => {
       { category: "Languages", skills: ["TypeScript"] },
     ]);
   });
+
+  it("scales Groq max_tokens, injects Hindi prompt instructions, and tags result.locale when locale is 'hi'", async () => {
+    queueProjectReply([
+      {
+        name: "owner/demo",
+        title: "Demo",
+        description: "Built a typed TypeScript API service.",
+        technologies: ["TypeScript"],
+      },
+    ]);
+
+    const result = await generateResumeContent(
+      classification,
+      role,
+      undefined,
+      {
+        locale: "hi",
+      }
+    );
+
+    expect(result.source).toBe("ai");
+    expect(result.locale).toBe("hi");
+    expect(mocks.groqChatCompletion).toHaveBeenCalledTimes(4);
+    for (const call of mocks.groqChatCompletion.mock.calls) {
+      const arg = call[0] as {
+        max_tokens?: number;
+        messages?: Array<{ role: string; content: string }>;
+      };
+      expect(arg.max_tokens).toBe(6000);
+      const combinedMessages =
+        arg.messages?.map((m) => m.content).join("\n") ?? "";
+      expect(combinedMessages).toContain("Hindi (हिन्दी)");
+    }
+  });
+
+  it("preserves locale on template fallback when useAi is false", async () => {
+    const result = await generateResumeContent(
+      classification,
+      role,
+      undefined,
+      {
+        useAi: false,
+        locale: "es",
+      }
+    );
+
+    expect(result.source).toBe("fallback");
+    expect(result.locale).toBe("es");
+    expect(mocks.groqChatCompletion).not.toHaveBeenCalled();
+  });
 });

@@ -1,3 +1,5 @@
+import type { AppLocale } from "@/i18n/config";
+
 /**
  * Type definitions for the AI-Powered Contribution Intelligence
  * & Resume/CV Generator feature.
@@ -184,6 +186,8 @@ export interface ResumeContent {
   skills: SkillCategory[];
   generatedAt: string;
   source?: "ai" | "fallback";
+  /** UI locale the resume prose was written in; absent in older cached rows (English). */
+  locale?: AppLocale;
 }
 
 export interface ResumeBulletPoint {
