@@ -243,6 +243,9 @@ function demoGuest(login: string): GuestProfile {
     bio: "Sample player: demo mode makes up stats for any username",
     followers: pick(3, 900),
     streak: { current: pick(0, longest), longest },
+    // The seeded repository URLs belong to playwright-guest; never attribute
+    // those links to an arbitrary username in demo mode.
+    topRepos: [],
     lifetime: {
       commits: pick(200, 9000),
       prs: pick(10, 700),
