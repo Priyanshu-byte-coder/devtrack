@@ -145,12 +145,16 @@ export function parseDuelSlug(
 export function duelShareText(
   left: DuelFighter,
   right: DuelFighter,
-  result: DuelResult
+  result: DuelResult,
+  isDemo = false
 ): string {
+  const samplePrefix = isDemo
+    ? "Sample demo duel using placeholder stats (not live GitHub data): "
+    : "";
   if (!result.winner) {
-    return `@${left.login} vs @${right.login} on DevTrack: a ${result.wins.left}–${result.wins.right} draw. Who'd win against you?`;
+    return `${samplePrefix}@${left.login} vs @${right.login} on DevTrack: a ${result.wins.left}–${result.wins.right} draw. Who'd win against you?`;
   }
   const [w, l] = result.winner === "left" ? [left, right] : [right, left];
   const score = `${result.wins[result.winner]}–${result.wins[result.winner === "left" ? "right" : "left"]}`;
-  return `@${w.login} beats @${l.login} ${score}${result.flawless ? " (flawless)" : ""} on DevTrack. Who'd win against you?`;
+  return `${samplePrefix}@${w.login} beats @${l.login} ${score}${result.flawless ? " (flawless)" : ""} on DevTrack. Who'd win against you?`;
 }

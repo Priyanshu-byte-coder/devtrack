@@ -24,11 +24,20 @@ export default async function Image({
     ? await Promise.all(parsed.map((l) => getDuelFighter(l).catch(() => null)))
     : [null, null];
   const [left, right] = fighters;
+  const isDemo =
+    process.env.PLAYWRIGHT_TEST === "true" ||
+    process.env.DEVTRACK_DEMO === "true" ||
+    process.env.NEXT_PUBLIC_DEVTRACK_DEMO === "true";
 
   // Unknown or private on either side: the brand card, which confirms nothing.
   const body =
     left && right ? (
-      <DuelCard left={left} right={right} result={scoreDuel(left, right)} />
+      <DuelCard
+        left={left}
+        right={right}
+        result={scoreDuel(left, right)}
+        isDemo={isDemo}
+      />
     ) : (
       <ShareCard data={{ state: "unranked", login: "" }} />
     );

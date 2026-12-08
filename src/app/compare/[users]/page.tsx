@@ -96,7 +96,11 @@ export default async function DuelPage({
 
   const result = scoreDuel(left, right);
   const url = `${BASE_URL}${canonical}`;
-  const shareText = duelShareText(left, right, result);
+  const isDemo =
+    process.env.PLAYWRIGHT_TEST === "true" ||
+    process.env.DEVTRACK_DEMO === "true" ||
+    process.env.NEXT_PUBLIC_DEVTRACK_DEMO === "true";
+  const shareText = duelShareText(left, right, result, isDemo);
   const xHref = `https://x.com/intent/tweet?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(`${url}?utm_source=x&utm_medium=social&utm_campaign=duel`)}`;
   const winner = result.winner
     ? result.winner === "left"
@@ -109,6 +113,15 @@ export default async function DuelPage({
       <p className="font-pixel text-xs uppercase tracking-[0.18em] text-[var(--accent)]">
         Duel
       </p>
+      {isDemo && (
+        <p
+          role="note"
+          className="mt-2 border-2 border-[var(--accent)]/40 bg-[var(--card)] px-3 py-2 font-pixel text-[10px] uppercase tracking-[0.12em] text-[var(--accent)]"
+        >
+          Sample data · demo mode. These stats are local placeholders, not live
+          GitHub activity.
+        </p>
+      )}
       <h1 className="sr-only">
         @{left.login} vs @{right.login}
       </h1>
@@ -159,7 +172,9 @@ export default async function DuelPage({
           <span style={{ color: SIDE_COLOR.right }}>{result.wins.right}</span>
         </p>
         <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-          rounds won · from public GitHub activity
+          {isDemo
+            ? "Sample stats · demo mode"
+            : "rounds won · from public GitHub activity"}
         </p>
       </section>
 

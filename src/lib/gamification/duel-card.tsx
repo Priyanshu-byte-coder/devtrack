@@ -86,10 +86,12 @@ export function DuelCard({
   left,
   right,
   result,
+  isDemo = false,
 }: {
   left: DuelFighter;
   right: DuelFighter;
   result: DuelResult;
+  isDemo?: boolean;
 }) {
   const verdict = result.winner
     ? result.flawless
@@ -145,6 +147,7 @@ export function DuelCard({
           >
             <Pixel text="VS" scale={16} color={WHITE} />
             <Pixel text={verdict} scale={3} color={MUTED} />
+            {isDemo && <Pixel text="SAMPLE DATA" scale={2} color={MUTED} />}
           </div>
           <Side
             fighter={right}

@@ -25,6 +25,23 @@ test("a duel scores two developers round by round", async ({ page }) => {
   );
 });
 
+test("demo duels disclose fixture stats in results and share copy", async ({
+  page,
+}) => {
+  await page.goto("/compare/playwright-user-vs-octocat");
+
+  await expect(page.getByRole("note")).toContainText("Sample data · demo mode");
+  const result = page.getByRole("region", { name: "Result" });
+  await expect(result).toContainText("Sample stats · demo mode");
+  await expect(
+    page.getByText(/not live GitHub data: @playwright-user beats @octocat/)
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Post on X" })).toHaveAttribute(
+    "href",
+    /Sample%20demo%20duel%20using%20placeholder%20stats/
+  );
+});
+
 test("a duel with an unknown player is a no contest", async ({ page }) => {
   await page.goto("/compare/playwright-user-vs-nobody-here-123");
   await expect(page.getByRole("heading", { name: "No contest" })).toBeVisible();

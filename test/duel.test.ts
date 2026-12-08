@@ -111,4 +111,12 @@ describe("duelShareText", () => {
       /^@a beats @b 1–0 \(flawless\)|^@a beats @b 1–0/
     );
   });
+
+  it("labels demo results as placeholder stats", () => {
+    const left = fighter("a", { score: 900 });
+    const right = fighter("b");
+    expect(duelShareText(left, right, scoreDuel(left, right), true)).toContain(
+      "Sample demo duel using placeholder stats (not live GitHub data): @a beats @b"
+    );
+  });
 });
