@@ -1,19 +1,31 @@
 name: Scheduled jobs
 
-# Vercel Hobby only runs crons once a day, so these are triggered from here.
-# Requires repository secrets APP_URL (e.g. https://devtrack.example.com) and CRON_SECRET.
+# Every scheduled job runs from here, whatever hosts the site: the host only
+# serves the routes. Requires repository secrets APP_URL
+# (e.g. https://devtrack.live) and CRON_SECRET.
 #
-# Every run is a function invocation billed as Vercel Active CPU, so jobs run
-# only as often as their data changes:
+# Each call is a function invocation the host bills, so jobs run only as
+# often as their data changes:
 # - goals-sync: every 6 hours. Goal progress also refreshes when a user
 #   presses Sync on the dashboard.
-# - notifications/weekly: once a day. It skips anyone sent in the last 7 days,
-#   so running it hourly only re-checked the same users 23 extra times.
+# - notifications/weekly: once a day. It skips anyone sent in the last 7 days.
+# - weekly-digest: once a day at 09:00 UTC, up to 90 emails per day.
+#
+# Hosts stop a function after about 60 seconds, so batched jobs return
+# hasMore: true when they ran out of time and are called again (up to
+# max_calls times per run) to finish the batch.
 on:
   schedule:
     - cron: "5 0 * * *"
     - cron: "5 6,12,18 * * *"
+    - cron: "0 9 * * *"
+    - cron: "0 20 * * *"
   workflow_dispatch:
+    inputs:
+      only:
+        description: "Run one job by path (e.g. /api/cron/goals-sync). Empty runs every job except emails."
+        required: false
+        default: ""
 
 permissions: {}
 
@@ -31,24 +43,60 @@ jobs:
       matrix:
         include:
           - path: /api/cron/goals-sync
-            daily_only: false
+            schedules: "5 0 * * *|5 6,12,18 * * *"
+            max_calls: 3
+            emails: false
           - path: /api/notifications/weekly
-            daily_only: true
+            schedules: "5 0 * * *"
+            max_calls: 3
+            emails: false
           - path: /api/cron/open-source
-            daily_only: true
+            schedules: "5 0 * * *"
+            max_calls: 1
+            emails: false
+          - path: /api/cron/gamification
+            schedules: "5 0 * * *"
+            max_calls: 1
+            emails: false
+          - path: /api/sponsors/sync
+            schedules: "5 0 * * *"
+            max_calls: 1
+            emails: false
+          - path: /api/cron/weekly-digest
+            schedules: "0 9 * * *"
+            max_calls: 2
+            emails: true
+          - path: /api/notifications/discord-sync
+            schedules: "0 20 * * *"
+            max_calls: 1
+            emails: false
     steps:
       - name: Call ${{ matrix.path }}
-        if: ${{ !matrix.daily_only || github.event_name != 'schedule' || github.event.schedule == '5 0 * * *' }}
+        if: >-
+          ${{
+            (github.event_name == 'schedule' && contains(matrix.schedules, github.event.schedule)) ||
+            (github.event_name == 'workflow_dispatch' && (
+              inputs.only == matrix.path ||
+              (inputs.only == '' && !matrix.emails)
+            ))
+          }}
         env:
           APP_URL: ${{ secrets.APP_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          JOB_PATH: ${{ matrix.path }}
+          MAX_CALLS: ${{ matrix.max_calls }}
         run: |
           if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
             echo "::notice::APP_URL or CRON_SECRET is not configured; skipping."
             exit 0
           fi
-          status=$(curl -sS -o response.json -w '%{http_code}' --max-time 310 \
-            -H "Authorization: Bearer $CRON_SECRET" "${APP_URL%/}${{ matrix.path }}")
-          echo "HTTP $status"
-          head -c 500 response.json; echo
-          test "$status" -lt 400
+          for call in $(seq 1 "$MAX_CALLS"); do
+            status=$(curl -sS -o response.json -w '%{http_code}' --max-time 310 \
+              -H "Authorization: Bearer $CRON_SECRET" "${APP_URL%/}${JOB_PATH}")
+            echo "Call $call: HTTP $status"
+            head -c 500 response.json; echo
+            test "$status" -lt 400
+            if [ "$(jq -r '.hasMore // false' response.json 2>/dev/null)" != "true" ]; then
+              break
+            fi
+          done
