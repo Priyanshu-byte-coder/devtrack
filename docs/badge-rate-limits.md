@@ -177,7 +177,10 @@ DevTrack server load and GitHub API calls:
   every page view — GitHub caches the image.
 - Badge data updates approximately **once per hour**.
 - If you just made commits and the badge hasn't updated, wait up to
-  1 hour or append `?v=2` to bust the cache.
+  1 hour, or append `&v=2` to the image URL inside the Markdown, for
+  example `https://devtrack.live/api/badge/commits?user=YOUR_USERNAME&v=2`.
+  This gives GitHub's image proxy a different URL. DevTrack may still
+  serve cached statistics, so the count can stay the same.
 
 ---
 
@@ -218,7 +221,7 @@ GITHUB_TOKEN=ghp_your_token_here
 | Badge shows `Error`             | GitHub API call failed     | Check `GITHUB_TOKEN` is set; check GitHub status |
 | Badge shows `0` commits/streak  | GitHub rate limited (403)  | Set `GITHUB_TOKEN`; wait for rate limit reset    |
 | HTTP 429 from DevTrack          | >20 req/min from your IP   | Wait for `Retry-After` seconds                   |
-| Badge not updating              | CDN cache still fresh      | Wait 1 hour or append `?v=N` to URL              |
+| Badge not updating              | CDN cache still fresh      | Wait up to 1 hour or add `&v=2` to the image URL |
 | `Invalid GitHub username` (400) | Username failed validation | Check username contains only `[a-zA-Z0-9-]`      |
 
 ---
