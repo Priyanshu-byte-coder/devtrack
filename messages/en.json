@@ -440,6 +440,12 @@
     "demoModeExplore": "Explore the leaderboard"
   },
   "careerIntelligence": {
+    "openSavedResume": {
+      "button": "Open saved résumé",
+      "invalidFile": "Choose a valid résumé JSON file exported from DevTrack.",
+      "replaceTitle": "Replace your edited résumé?",
+      "replaceMessage": "This file will replace the draft you edited for the same role."
+    },
     "header": {
       "title": "Resume",
       "description": "Turn your GitHub work into an ATS-friendly resume tailored to a role.",

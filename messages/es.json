@@ -440,6 +440,12 @@
     "demoModeExplore": "Explorar la clasificación"
   },
   "careerIntelligence": {
+    "openSavedResume": {
+      "button": "Abrir currículum guardado",
+      "invalidFile": "Selecciona un archivo JSON de currículum válido exportado desde DevTrack.",
+      "replaceTitle": "¿Reemplazar tu currículum editado?",
+      "replaceMessage": "Este archivo reemplazará el borrador que editaste para el mismo puesto."
+    },
     "header": {
       "title": "Currículum",
       "description": "Convierte tu trabajo en GitHub en un currículum optimizado para ATS adaptado a un puesto.",
