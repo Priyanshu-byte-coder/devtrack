@@ -219,7 +219,7 @@ Ready to work on the signed-in dashboard? The full setup (Supabase, GitHub OAuth
 | i18n       | next-intl (English, Spanish, Hindi, Portuguese (Brazil))                    |
 | Testing    | Vitest, Playwright (end-to-end and visual regression)                       |
 | Monitoring | Sentry (errors, tracing, session replay)                                    |
-| Deployment | Vercel and Supabase free tiers                                              |
+| Hosting    | Netlify (Open Source plan), Supabase free tier, GitHub Actions for jobs     |
 
 ### Documentation
 
@@ -268,7 +268,7 @@ Not ready to sponsor? **[Star the repository](https://github.com/Priyanshu-byte-
 
 **Deploy in one click.** You'll need a free [Supabase](https://supabase.com) project and a [GitHub OAuth App](https://github.com/settings/applications/new).
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FPriyanshu-byte-coder%2Fdevtrack&project-name=devtrack&repository-name=devtrack&env=NEXT_PUBLIC_SUPABASE_URL,NEXT_PUBLIC_SUPABASE_ANON_KEY,SUPABASE_SERVICE_ROLE_KEY,NEXTAUTH_URL,NEXTAUTH_SECRET,GITHUB_ID,GITHUB_SECRET,ENCRYPTION_KEY&envDescription=Supabase%20keys%2C%20GitHub%20OAuth%20app%20credentials%2C%20and%20a%20NextAuth%20secret&envLink=https%3A%2F%2Fgithub.com%2FPriyanshu-byte-coder%2Fdevtrack%2Fblob%2Fmain%2FDEVELOPMENT.md)
+[![Deploy to Netlify](https://www.netlify.com/img/deploy/button.svg)](https://app.netlify.com/start/deploy?repository=https://github.com/Priyanshu-byte-coder/devtrack) [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FPriyanshu-byte-coder%2Fdevtrack&project-name=devtrack&repository-name=devtrack&env=NEXT_PUBLIC_SUPABASE_URL,NEXT_PUBLIC_SUPABASE_ANON_KEY,SUPABASE_SERVICE_ROLE_KEY,NEXTAUTH_URL,NEXTAUTH_SECRET,GITHUB_ID,GITHUB_SECRET,ENCRYPTION_KEY&envDescription=Supabase%20keys%2C%20GitHub%20OAuth%20app%20credentials%2C%20and%20a%20NextAuth%20secret&envLink=https%3A%2F%2Fgithub.com%2FPriyanshu-byte-coder%2Fdevtrack%2Fblob%2Fmain%2FDEVELOPMENT.md)
 
 **Or run it locally with your own accounts:**
 
@@ -293,7 +293,18 @@ Then follow **[DEVELOPMENT.md](./DEVELOPMENT.md)** for the database migrations a
 
 Everyone is expected to follow the [Code of Conduct](./CODE_OF_CONDUCT.md). Found a security issue? See [SECURITY.md](./SECURITY.md).
 
-DevTrack is built on [Supabase](https://supabase.com), [Vercel](https://vercel.com), [Anthropic](https://anthropic.com), and [Groq](https://groq.com). Error monitoring is provided by [Sentry](https://sentry.io) through its open-source sponsorship.
+## Supported by
+
+DevTrack runs on free plans from companies that back open source.
+
+<p>
+  <a href="https://www.netlify.com"><img src="https://www.netlify.com/img/global/badges/netlify-color-accent.svg" alt="Deploys by Netlify" height="51" /></a>
+</p>
+
+- **[Netlify](https://www.netlify.com)** hosts devtrack.live through the [Netlify Open Source plan](https://www.netlify.com/legal/open-source-policy/).
+- **[Sentry](https://sentry.io)** provides error monitoring through its open-source sponsorship.
+
+DevTrack is also built on [Supabase](https://supabase.com), [Anthropic](https://anthropic.com) and [Groq](https://groq.com).
 
 ## Star history
 
