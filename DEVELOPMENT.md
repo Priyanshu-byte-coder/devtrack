@@ -410,7 +410,7 @@ Use a unique 14-digit migration version after `20261011000000`, update `supabase
 - **Likely Cause:** The **Authorization callback URL** in your GitHub developer settings does not match the URL configured locally.
 - **Solution:** Visit your GitHub account settings, go to **Developer Settings > OAuth Apps**, open your registered application, and verify that the **Authorization callback URL** matches `http://localhost:3000/api/auth/callback/github` exactly.
 
-> **Note:** If you are deploying to a platform like Vercel, also add your production callback URL (e.g., `https://your-app.vercel.app/api/auth/callback/github`) in the same GitHub OAuth App settings. GitHub allows multiple callback URLs.
+> **Note:** If you are deploying to a platform like Netlify or Vercel, also add your production callback URL (e.g., `https://your-app.netlify.app/api/auth/callback/github`) in the same GitHub OAuth App settings. GitHub allows multiple callback URLs.
 
 ### 5. `NEXTAUTH_SECRET` not set or invalid
 
