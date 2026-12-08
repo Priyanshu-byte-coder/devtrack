@@ -65,6 +65,10 @@ All 32 application tables have RLS enabled. NextAuth sessions do not produce Sup
 
 For an existing deployment, follow the [database adoption guide](supabase/README.md), including staging validation and migration-history reconciliation. Historical SQL under `supabase/legacy-migrations` is archival. New installations use the baseline (`supabase/schema.sql`, identical to the first migration) followed by every later migration in `supabase/migrations/`, in version order.
 
+### Optional: use a Neon branch for staging and schema experiments
+
+`pnpm test:db` already runs against an embedded PostgreSQL (PGlite), so you need no external database for the checks. When you want a longer-lived scratch database, for example to try a new migration against a copy of real data before it reaches Supabase, create a branch on [Neon](https://neon.tech). Branches are instant copy-on-write copies, so you can break one and delete it. Follow the Neon steps in the [self-hosting guide](docs/self-hosting.md#recommended-rehearse-schema-changes-on-a-neon-branch). The app itself still runs on Supabase.
+
 ---
 
 ## 3. Create a GitHub OAuth App

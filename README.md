@@ -213,7 +213,7 @@ Ready to work on the signed-in dashboard? The full setup (Supabase, GitHub OAuth
 | Frontend   | Next.js 16 (App Router), React, TypeScript, Tailwind CSS, Motion            |
 | Look       | Arcade pixel design system (Silkscreen, `.px-*` classes), SVG pixel sprites |
 | Auth       | GitHub OAuth via NextAuth.js                                                |
-| Data       | Supabase (PostgreSQL) with Row Level Security; GitHub GraphQL and REST APIs |
+| Data       | Supabase (PostgreSQL) with Row Level Security; GitHub GraphQL and REST APIs; [Neon](https://neon.tech) branches recommended for staging ([guide](./docs/self-hosting.md#recommended-rehearse-schema-changes-on-a-neon-branch)) |
 | Charts     | Recharts                                                                    |
 | AI         | Anthropic Claude and Groq                                                   |
 | i18n       | next-intl (English, Spanish, Hindi, Portuguese (Brazil))                    |

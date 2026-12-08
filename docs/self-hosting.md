@@ -23,6 +23,18 @@ DevTrack uses `@supabase/supabase-js` which relies on the Supabase REST API, so 
 3. Run each later file in `supabase/migrations/` (newer than `20261011000000_canonical_schema.sql`) in filename order, for example `20261102000000_gamification.sql`. These add the leaderboard snapshots, XP and seasons. Details: [database guide](../supabase/README.md).
 4. Go to **Project Settings -> API** to get your URL and Keys.
 
+#### Recommended: rehearse schema changes on a Neon branch
+
+DevTrack's production data layer is Supabase, but the schema itself is plain PostgreSQL. [Neon](https://neon.tech) is a good fit for the **staging step** that the [database adoption guide](../supabase/README.md) asks for before you touch a live installation. Its instant branches and scale-to-zero billing make a throwaway copy cheap:
+
+1. Create a Neon project and a branch for the rehearsal. Restore your snapshot into it, or start empty for a new install.
+2. Create the roles the schema expects: `CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN;`.
+3. Run `supabase/schema.sql` inside one transaction, then each later file in `supabase/migrations/` in version order.
+4. Check constraints, grants and data adoption (see steps 2-4 of the adoption guide), then delete the branch.
+5. Apply the reviewed SQL to your Supabase database.
+
+This does **not** replace Supabase at runtime: the app still talks to the Supabase REST API (see above). Using a plain PostgreSQL host as the live database would need a PostgREST-compatible layer, which is not supported today.
+
 ### 2. GitHub OAuth App Setup
 
 1. Go to [GitHub Developer Settings -> OAuth Apps](https://github.com/settings/applications/new).
