@@ -280,7 +280,7 @@ cp .env.example .env.local   # fill in Supabase + GitHub OAuth credentials
 pnpm dev
 ```
 
-Then follow **[DEVELOPMENT.md](./DEVELOPMENT.md)** for the database migrations and OAuth setup, the **[Docker guide](./docs/docker.md)** for containers, or the **[self-hosting guide](./docs/self-hosting.md)** for production.
+Then follow **[DEVELOPMENT.md](./DEVELOPMENT.md)** for the database migrations and OAuth setup, the **[Docker guide](./docs/docker.md)** for containers, or the **[self-hosting guide](./docs/self-hosting.md)** for production (including rotating `ENCRYPTION_KEY` via `ENCRYPTION_KEY_PREVIOUS`).
 
 ---
 

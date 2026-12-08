@@ -42,6 +42,7 @@ DevTrack uses `@supabase/supabase-js` which relies on the Supabase REST API, so 
 | `GITHUB_ID`                     | Yes                             | GitHub OAuth Client ID                                                           | `Ov23...`                        |
 | `GITHUB_SECRET`                 | Yes                             | GitHub OAuth Client Secret                                                       | `458e...`                        |
 | `ENCRYPTION_KEY`                | Yes                             | 64 hex chars (32 bytes) for AES-256-GCM OAuth token encryption                   | Run `openssl rand -hex 32`       |
+| `ENCRYPTION_KEY_PREVIOUS`       | Optional                        | Previous 64 hex char key tried as a fallback during `ENCRYPTION_KEY` rotation    | Old `ENCRYPTION_KEY` value       |
 | `CRON_SECRET`                   | Yes                             | Bearer token for `/api/cron/*` endpoints — required in all environments          | Run `openssl rand -hex 32`       |
 | `GITHUB_TOKEN`                  | Optional                        | GitHub Personal Access Token (increases API rate limits)                         | `ghp_...`                        |
 | `GITHUB_WEBHOOK_SECRET`         | Optional                        | HMAC secret for verifying GitHub push webhook payloads                           | Run `openssl rand -hex 32`       |
@@ -56,6 +57,15 @@ DevTrack uses `@supabase/supabase-js` which relies on the Supabase REST API, so 
 | `LEADERBOARD_REBUILD_TOKEN`     | Optional                        | Auth token for the `/api/leaderboard/rebuild` endpoint                           | Run `openssl rand -hex 32`       |
 | `LEADERBOARD_USER_CONCURRENCY`  | Optional                        | Concurrent user fetches during leaderboard builds (default: `5`)                 | `5`                              |
 | `ALLOWED_ORIGINS`               | Optional                        | Comma-separated extra origins allowed for CSRF validation                        | `https://staging.example.com`    |
+
+### Rotating `ENCRYPTION_KEY`
+
+To rotate `ENCRYPTION_KEY` without breaking existing stored OAuth or integration credentials:
+
+1. Copy the existing `ENCRYPTION_KEY` value into `ENCRYPTION_KEY_PREVIOUS`.
+2. Generate and set a new 64-hex-character `ENCRYPTION_KEY` (`openssl rand -hex 32`).
+3. Deploy the updated configuration. New credentials are encrypted with `ENCRYPTION_KEY`, while decryption tries `ENCRYPTION_KEY` first and falls back to `ENCRYPTION_KEY_PREVIOUS`.
+4. Remove `ENCRYPTION_KEY_PREVIOUS` once all older credentials have been refreshed or are no longer needed.
 
 ---
 
