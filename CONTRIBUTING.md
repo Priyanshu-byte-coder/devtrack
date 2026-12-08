@@ -8,6 +8,28 @@ Please note that this project is released with a Code of Conduct. By participati
 
 ## ⚡ Quick Start (Setup in < 10 Steps)
 
+### Start with demo mode for public pages
+
+For changes to the landing page, leaderboard, or public profiles, you can run the
+app with sample data. You do not need to create a Supabase project or a GitHub OAuth
+app, or copy `.env.example`.
+
+After cloning your fork, use Node.js 22.13+ (22.x) and the pinned pnpm version:
+
+```bash
+corepack enable
+corepack prepare pnpm@11.13.1 --activate
+pnpm install --frozen-lockfile
+pnpm dev:demo
+```
+
+Open <http://localhost:3000/leaderboard> or
+<http://localhost:3000/u/playwright-user> to check your change with sample data.
+Demo mode does not support signing in. If your change touches the signed-in
+dashboard or real account data, continue with the full setup below.
+
+### Full setup for signed-in features
+
 ### 1. Fork the Repository
 
 Click the **Fork** button at the top-right of the DevTrack repository.
