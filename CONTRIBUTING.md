@@ -797,14 +797,16 @@ DevTrack runs ESLint and formatting checks before commits. See **[docs/HUSKY_TRO
 <details>
 <summary><strong>CI is failing on lint or type-check — how do I fix it locally?</strong></summary>
 
-Run the same checks CI uses:
+Start with these local checks from the repository root:
 
 ```bash
-npm run lint
-npm run type-check
-npm run test
-npm run build
+pnpm run lint
+pnpm run type-check
+pnpm run test:coverage
+pnpm run build
 ```
+
+See the [CI workflow](.github/workflows/ci.yml) for the complete set of checks, including the Node and database test suites.
 
 Fix all reported errors before pushing again.
 </details>
