@@ -141,7 +141,7 @@ DevTrack includes a `render.yaml` Blueprint for easy deployment on Render's free
 - **Database Fetch Errors**:
   Make sure you ran `supabase/schema.sql` and every later migration in `supabase/migrations/`. Without the `users` and `goals` tables the dashboard fails to load; without the gamification migration the leaderboard, rank badges and seasons fail.
 - **Rank badges say "unranked" and nobody moves on the board**:
-  The daily gamification cron (`/api/cron/gamification`, 00:15 UTC in `vercel.json`) writes the rank snapshots. Make sure your scheduler calls it with `Authorization: Bearer <CRON_SECRET>`.
+  The daily gamification job (`/api/cron/gamification`, 00:05 UTC in `.github/workflows/hourly-jobs.yml`) writes the rank snapshots. Make sure your scheduler calls it with `Authorization: Bearer <CRON_SECRET>`.
 - **Cron endpoints return 401**:
   Ensure `CRON_SECRET` is set in your environment. Cron routes require a `Authorization: Bearer <CRON_SECRET>` header and fail closed when the secret is absent.
 - **AI features not available**:
@@ -155,6 +155,6 @@ Use Node 22.12 or newer within the Node 22 release line, and pnpm 11.13.1 as pin
 
 Production builds use Webpack so the PWA plugin generates sw.js. Only static assets are cached. Personalized API responses use NetworkOnly and private, no-store headers.
 
-Apply the [database adoption guide](../supabase/README.md) before deploying the repair branch over an existing installation. After deployment, sign in again to store an encrypted primary token for background goal sync. Configure your scheduler with the paths in vercel.json and `Authorization: Bearer <CRON_SECRET>`. Goal and webhook jobs run hourly to resume persisted cursors. Weekly webhooks skip recipients already delivered to within seven days. Batches report `hasMore`; large installations can run additional authenticated invocations until false. Choose a hosting plan that supports the configured hourly schedules. Leases prevent overlapping batches. A 300-second hosting execution limit is required for these jobs; adapt batch sizes for shorter plans.
+Apply the [database adoption guide](../supabase/README.md) before deploying the repair branch over an existing installation. After deployment, sign in again to store an encrypted primary token for background goal sync. Scheduled jobs run from `.github/workflows/hourly-jobs.yml`, which calls each route with `Authorization: Bearer <CRON_SECRET>` (set the repository secrets `APP_URL` and `CRON_SECRET`, or copy its paths and times into your own scheduler). Batched jobs (goal sync, weekly webhooks, the weekly digest, open-source sync) work for at most 20 seconds, save a cursor and return `hasMore: true`; call them again until it is false. That keeps them under Netlify's 30-second edge timeout and any host's function limit. Weekly webhooks skip recipients already delivered to within seven days. Leases prevent overlapping batches.
 
 Redis coordinates cooldowns between app instances. GitHub quotas remain finite; a rate-limit response includes Retry-After. Clients must wait for that cooldown. Search-based widgets label truncated histories; increasing a token's permissions does not remove GitHub Search's 1,000-result ceiling.
