@@ -11,9 +11,9 @@ name: Scheduled jobs
 # - notifications/weekly: once a day. It skips anyone sent in the last 7 days.
 # - weekly-digest: once a day at 09:00 UTC, up to 90 emails per day.
 #
-# Hosts stop a function after about 60 seconds, so batched jobs return
-# hasMore: true when they ran out of time and are called again (up to
-# max_calls times per run) to finish the batch.
+# Netlify's edge drops a response that sends nothing for 30 seconds, so
+# batched jobs stop after 20, return hasMore: true and are called again (up
+# to max_calls times per run) to finish the batch.
 on:
   schedule:
     - cron: "5 0 * * *"
@@ -44,7 +44,7 @@ jobs:
         include:
           - path: /api/cron/goals-sync
             schedules: "5 0 * * *|5 6,12,18 * * *"
-            max_calls: 3
+            max_calls: 6
             emails: false
           - path: /api/notifications/weekly
             schedules: "5 0 * * *"
@@ -52,7 +52,7 @@ jobs:
             emails: false
           - path: /api/cron/open-source
             schedules: "5 0 * * *"
-            max_calls: 1
+            max_calls: 4
             emails: false
           - path: /api/cron/gamification
             schedules: "5 0 * * *"
@@ -64,7 +64,7 @@ jobs:
             emails: false
           - path: /api/cron/weekly-digest
             schedules: "0 9 * * *"
-            max_calls: 2
+            max_calls: 5
             emails: true
           - path: /api/notifications/discord-sync
             schedules: "0 20 * * *"

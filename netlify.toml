@@ -4,9 +4,9 @@
 # Deploys are manual, like on Vercel: every production deploy costs credits
 # and empties the CDN, so merges are batched and shipped together.
 # Scheduled jobs are not defined here: GitHub Actions calls the cron routes
-# on the production domain (see .github/workflows/hourly-jobs.yml). Netlify
-# stops functions after 60 seconds, so batched jobs stop at 45 and the
-# workflow calls them again while they report hasMore.
+# on the production domain (see .github/workflows/hourly-jobs.yml). Netlify's
+# edge drops a response that sends nothing for 30 seconds, so batched jobs
+# stop at 20 and the workflow calls them again while they report hasMore.
 #
 # Production environment variables (set in the Netlify UI, not here):
 # everything in .env.example's production list, plus
