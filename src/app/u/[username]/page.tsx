@@ -838,42 +838,40 @@ function PublicWeeklyGoalProgress({
 }: {
   progress: { completed: number; total: number; percentage: number };
 }) {
+  const width = Math.max(0, Math.min(progress.percentage, 100));
+  const allDone = progress.total > 0 && progress.completed >= progress.total;
+
   return (
     <div className="px-frame bg-[var(--card)] p-6">
       <h2 className="mb-4 font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
         Weekly Goal Progress
       </h2>
-      <div className="flex items-center gap-4">
-        <div className="relative h-20 w-20">
-          <svg className="h-20 w-20 -rotate-90" viewBox="0 0 72 72">
-            <circle
-              cx="36"
-              cy="36"
-              r="30"
-              fill="none"
-              stroke="var(--control)"
-              strokeWidth="6"
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
+        <span className="shrink-0 font-pixel text-4xl tabular-nums text-[var(--accent)]">
+          {progress.percentage}%
+        </span>
+        <div className="min-w-0 flex-1">
+          {/* Same notched pixel bar as the quest log on /dashboard/goals. */}
+          <div
+            className="relative h-3 overflow-hidden bg-[var(--control)]"
+            role="progressbar"
+            aria-valuenow={progress.completed}
+            aria-valuemin={0}
+            aria-valuemax={progress.total}
+            aria-label={`Weekly goals: ${progress.completed} of ${progress.total} completed`}
+          >
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-10 bg-[repeating-linear-gradient(90deg,transparent_0_10px,var(--card)_10px_12px)]"
             />
-            <circle
-              cx="36"
-              cy="36"
-              r="30"
-              fill="none"
-              stroke="var(--accent)"
-              strokeWidth="6"
-              strokeDasharray={2 * Math.PI * 30}
-              strokeDashoffset={
-                2 * Math.PI * 30 * (1 - progress.percentage / 100)
-              }
-              strokeLinecap="round"
+            <div
+              className={`h-full ${allDone ? "bg-emerald-500" : "bg-[var(--accent)]"}`}
+              style={{ width: `${width}%` }}
             />
-          </svg>
-          <span className="absolute inset-0 flex items-center justify-center text-sm font-bold text-[var(--card-foreground)]">
-            {progress.percentage}%
-          </span>
-        </div>
-        <div className="text-sm text-[var(--muted-foreground)]">
-          {progress.completed} of {progress.total} weekly goals completed
+          </div>
+          <p className="mt-2 text-sm text-[var(--muted-foreground)]">
+            {progress.completed} of {progress.total} weekly goals completed
+          </p>
         </div>
       </div>
     </div>
