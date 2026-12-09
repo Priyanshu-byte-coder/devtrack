@@ -10,6 +10,8 @@ name: Scheduled jobs
 #   presses Sync on the dashboard.
 # - notifications/weekly: once a day. It skips anyone sent in the last 7 days.
 # - weekly-digest: once a day at 09:00 UTC, up to 90 emails per day.
+# - leaderboard-refresh: every 6 hours between the daily gamification run,
+#   which rebuilds the boards itself. Pages serve the saved boards.
 #
 # Netlify's edge drops a response that sends nothing for 30 seconds, so
 # batched jobs stop after 20, return hasMore: true and are called again (up
@@ -57,6 +59,10 @@ jobs:
           - path: /api/cron/gamification
             schedules: "5 0 * * *"
             max_calls: 6
+            emails: false
+          - path: /api/cron/leaderboard-refresh
+            schedules: "5 6,12,18 * * *"
+            max_calls: 4
             emails: false
           - path: /api/sponsors/sync
             schedules: "5 0 * * *"
