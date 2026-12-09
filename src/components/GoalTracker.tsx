@@ -5,6 +5,7 @@ import { useSession } from "next-auth/react";
 import { useDashboardWidgetA11y } from "@/components/dashboard/DashboardWidgetA11yContext";
 import {
   filterGoals,
+  formatGoalWeek,
   shouldShowGoalFilters,
   submitGoalWithRefresh,
   type GoalStatusFilter,
@@ -827,13 +828,7 @@ export default function GoalTracker() {
                       ) : null}
                       {goal.recurrence === "weekly" && goal.week_start && (
                         <span className="text-xs text-[var(--muted-foreground)]">
-                          Week:{" "}
-                          {(() => {
-                            const start = new Date(goal.week_start);
-                            const end = new Date(start);
-                            end.setDate(start.getDate() + 6);
-                            return `${start.toLocaleDateString("en-US", { month: "short", day: "numeric" })} – ${end.toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
-                          })()}
+                          Week: {formatGoalWeek(goal.week_start)}
                         </span>
                       )}
                       {goal.last_period && (

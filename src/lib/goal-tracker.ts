@@ -1,6 +1,18 @@
 type Recurrence = "none" | "weekly" | "monthly";
 export type GoalCategory = "side-project" | "work" | "dsa" | "open-source";
 
+export function formatGoalWeek(weekStart: string): string {
+  const start = new Date(weekStart);
+  const end = new Date(start);
+  end.setUTCDate(end.getUTCDate() + 6);
+  const format = new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+  return `${format.format(start)} – ${format.format(end)}`;
+}
+
 export interface CreateGoalPayload {
   title: string;
   target: number;
@@ -66,7 +78,8 @@ export async function submitGoalWithRefresh({
   } catch (e) {
     return {
       created: true,
-      error: "Goal created, but refreshing goals failed. Please try refreshing.",
+      error:
+        "Goal created, but refreshing goals failed. Please try refreshing.",
     };
   }
 
