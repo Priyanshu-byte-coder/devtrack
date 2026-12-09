@@ -5,6 +5,7 @@ import {
   percentile,
   relativeWeight,
   scoreCohort,
+  scoreInCohort,
   SELF_MERGED_PR_CREDIT,
   TIER_THRESHOLDS,
   TIERS,
@@ -155,6 +156,106 @@ describe("relative weighting", () => {
     expect(absoluteProgress(10, 10)).toBe(1);
     expect(absoluteProgress(1000, 10)).toBe(1);
     expect(absoluteProgress(5, 0)).toBe(0);
+  });
+});
+
+describe("idle users in larger cohorts", () => {
+  const idleWithMerged: ActivityStats = {
+    ...idle,
+    mergedPrs: 0,
+    selfMergedPrs: 0,
+  };
+  const actives: ActivityStats[] = [
+    { activeDays: 5, streak: 5, commits: 30, prs: 3, reviews: 2, repos: 3 },
+    { activeDays: 3, streak: 2, commits: 12, prs: 1, reviews: 0, repos: 1 },
+    { activeDays: 6, streak: 4, commits: 20, prs: 2, reviews: 5, repos: 2 },
+  ];
+  const idleCohort = (n: number, user = idle) =>
+    Array.from({ length: n }, () => user);
+
+  const periods = ["week", "month", "all"] as const;
+  const sizes = [2, 5, 21, 30, 100];
+  it.each(
+    periods.flatMap((period) => sizes.map((size) => [period, size] as const))
+  )(
+    "scores every user in an all-idle cohort 0 (%s, %i users)",
+    (period, size) => {
+      expect(scoreCohort(idleCohort(size), period).every((s) => s === 0)).toBe(
+        true
+      );
+    }
+  );
+
+  // Only a user with no activity in any signal is zeroed: any single signal on
+  // its own still earns a positive score, even among 20 idle peers.
+  it.each([
+    ["active days", { activeDays: 1 }],
+    ["streak", { streak: 1 }],
+    ["commits", { commits: 1 }],
+    ["reviews", { reviews: 1 }],
+    ["repositories", { repos: 1 }],
+    ["a self-merged PR", { mergedPrs: 0, selfMergedPrs: 1 }],
+  ] as const)(
+    "still scores a user whose only activity is %s above 0 among 20 idle users",
+    (_label, activity) => {
+      for (const period of periods) {
+        const [score] = scoreCohort(
+          [{ ...idleWithMerged, ...activity }, ...idleCohort(20)],
+          period
+        );
+        expect(score).toBeGreaterThan(0);
+      }
+    }
+  );
+
+  it("scores an idle user 0 when merged-PR counts are known", () => {
+    for (const score of scoreCohort(idleCohort(30, idleWithMerged), "week")) {
+      expect(score).toBe(0);
+    }
+  });
+
+  it("keeps an entirely idle cohort in the bronze tier", () => {
+    for (const score of scoreCohort(idleCohort(25), "month")) {
+      expect(tierForScore(score)).toBe("bronze");
+    }
+  });
+
+  it("scores idle users 0 next to active users, however many there are", () => {
+    for (const nIdle of [5, 25, 90]) {
+      const scores = scoreCohort([...idleCohort(nIdle), ...actives], "week");
+      for (const score of scores.slice(0, nIdle)) expect(score).toBe(0);
+      for (const score of scores.slice(nIdle)) {
+        expect(score).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("keeps the relative order of active users when idle users are added", () => {
+    const orderOf = (scores: number[]) =>
+      [...scores.keys()].sort((a, b) => scores[b] - scores[a] || a - b);
+    const alone = orderOf(scoreCohort(actives, "week"));
+    for (const nIdle of [5, 20, 100]) {
+      const withIdle = scoreCohort([...actives, ...idleCohort(nIdle)], "week");
+      expect(orderOf(withIdle.slice(0, actives.length))).toEqual(alone);
+    }
+  });
+
+  // Documents current behaviour, not a scoring guarantee: part of a score
+  // compares a user with their peers, so it depends on who else is ranked.
+  // Today idle peers sit below every active user, and adding them does not
+  // lower any active user's score in this sample.
+  it("does not lower these active users' scores when idle users join the cohort", () => {
+    const alone = scoreCohort(actives, "week");
+    for (const nIdle of [5, 20, 100]) {
+      const withIdle = scoreCohort([...actives, ...idleCohort(nIdle)], "week");
+      actives.forEach((_, i) => {
+        expect(withIdle[i]).toBeGreaterThanOrEqual(alone[i]);
+      });
+    }
+  });
+
+  it("scores an idle user 0 through scoreInCohort", () => {
+    expect(scoreInCohort(idle, idleCohort(29), "week")).toBe(0);
   });
 });
 

@@ -1,4 +1,5 @@
 import type { WeeklyProductivityPromptParams } from "../../../src/lib/ai-prompts";
+import { asciiHyphens } from "../text";
 
 const NUMBER_WORDS = [
   "two",
@@ -21,9 +22,10 @@ function supportedNumbers(params: WeeklyProductivityPromptParams): Set<number> {
     params.totalCommits,
     params.prsMerged,
     params.prsOpen,
-    // Prompt period labels (90d, 30d)
+    // Prompt period labels (90d, 30d, 45-day trend periods)
     90,
     30,
+    45,
   ]);
 
   if (params.medianMergeTimeDays !== null) {
@@ -57,7 +59,7 @@ export function gradeMentorSummary(
   params: WeeklyProductivityPromptParams
 ): string[] {
   const failures: string[] = [];
-  const text = summary.trim();
+  const text = asciiHyphens(summary.trim());
   if (!text) return ["empty summary"];
 
   if (!/[.!?]["')]?$/.test(text)) {

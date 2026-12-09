@@ -461,4 +461,39 @@ describe("fetchIssuesMetrics and fetchIssuesMetricsDetails", () => {
       );
     }
   );
+  // The suite pins TZ=UTC, which hides boundaries built in local time: they
+  // only drift once the host is not on UTC.
+  it.each([["Asia/Kolkata"], ["America/New_York"], ["Pacific/Apia"]])(
+    "builds both month windows in UTC on a %s host",
+    async (tz) => {
+      const originalTz = process.env.TZ;
+      process.env.TZ = tz;
+      try {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(new Date("2026-12-31T11:00:00Z"));
+        const mockFetch = vi.fn().mockImplementation(
+          async () =>
+            new Response(JSON.stringify({ items: [], total_count: 0 }), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            })
+        );
+        vi.stubGlobal("fetch", mockFetch);
+
+        await fetchIssuesMetricsDetails("tok-1", "alice");
+
+        const calledUrls = mockFetch.mock.calls.map(([u]) => String(u));
+        expect(calledUrls).toContainEqual(
+          expect.stringContaining("created:>=2026-12-01")
+        );
+        // Ends a second before this month starts, so the windows never overlap
+        // and never leave a gap.
+        expect(calledUrls).toContainEqual(
+          expect.stringContaining("created:2026-11-01..2026-11-30T23:59:59Z")
+        );
+      } finally {
+        process.env.TZ = originalTz;
+      }
+    }
+  );
 });
