@@ -301,11 +301,7 @@ export const FALLBACK_QUESTIONS: InterviewQuestions = {
 
 function parseQuestionObject(raw: string): Record<string, unknown> | null {
   if (typeof raw !== "string" || !raw.trim()) return null;
-  const parsed = extractJson<unknown>(raw);
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return null;
-  }
-  return parsed as Record<string, unknown>;
+  return extractJson<Record<string, unknown>>(raw, { expect: "object" });
 }
 
 /**
