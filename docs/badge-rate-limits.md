@@ -1,9 +1,6 @@
-# Badge API — Rate Limits Reference Manual
+# Badge API: Rate Limits
 
-This document is the authoritative reference for rate limiting behaviour
-across all DevTrack badge endpoints. It is intended for contributors
-who are integrating badges into their READMEs, building tooling around the
-Badge API, or working on badge-related code.
+This page covers rate limiting on the DevTrack badge endpoints: who is limited, which headers come back, and what happens when GitHub's own limits are hit. For embedding badges, see [BADGE_API.md](../BADGE_API.md).
 
 ---
 
@@ -11,12 +8,12 @@ Badge API, or working on badge-related code.
 
 1. [Overview](#overview)
 2. [Rate Limit Policy](#rate-limit-policy)
-3. [Endpoints Covered](#endpoints-covered)
+3. [Endpoints](#endpoints)
 4. [Rate Limit Headers](#rate-limit-headers)
-5. [HTTP 429 Response](#http-429-response)
+5. [HTTP 429 Responses](#http-429-responses)
 6. [GitHub API Rate Limits](#github-api-rate-limits)
 7. [Caching Behaviour](#caching-behaviour)
-8. [Best Practices for Contributors](#best-practices-for-contributors)
+8. [Best Practices](#best-practices)
 9. [Troubleshooting](#troubleshooting)
 10. [Environment Variables](#environment-variables)
 11. [Implementation Reference](#implementation-reference)
@@ -25,89 +22,69 @@ Badge API, or working on badge-related code.
 
 ## Overview
 
-DevTrack badge endpoints are **publicly accessible** — no authentication is
-required to fetch a badge. To protect the service and the GitHub API quota
-from abuse, each badge endpoint enforces two layers of rate limiting:
+Badge endpoints are public: no authentication is needed to fetch a badge. Two kinds of limit apply:
 
-| Layer                         | Enforced by                                              | Limit                                                  |
-| ----------------------------- | -------------------------------------------------------- | ------------------------------------------------------ |
-| **DevTrack badge rate limit** | `checkBadgeRateLimit()` in `src/lib/badge-rate-limit.ts` | 20 requests / minute / IP                              |
-| **GitHub API rate limit**     | GitHub's servers                                         | 60 req/hr (unauthenticated) · 5000 req/hr (with token) |
+| Layer                         | Enforced by                                              | Applies to                                   | Limit                              |
+| ----------------------------- | -------------------------------------------------------- | -------------------------------------------- | ---------------------------------- |
+| **DevTrack badge rate limit** | `checkBadgeRateLimit()` in `src/lib/badge-rate-limit.ts` | streak, commits and open-source badges       | 20 requests / minute / IP, shared  |
+| **GitHub API rate limit**     | GitHub                                                   | streak and commits badges (they call GitHub) | GitHub's search limits (see below) |
+
+The rank badge has no per-IP limit. It reads leaderboard snapshots, not the GitHub API, and every README view arrives from the same few GitHub image-proxy addresses.
 
 ---
 
 ## Rate Limit Policy
 
-### DevTrack Badge Rate Limit
+- **Scope:** per client IP. The IP comes from `getClientIp()` in `src/lib/rate-limit.ts`, which only trusts the forwarding header of the proxy named in `TRUSTED_PROXY`.
+- **Limit:** 20 requests per minute, **shared** by `/api/badge/streak-shield`, `/api/badge/commits` and `/api/badge/opensource` (one counter, key `badge:<ip>`).
+- **Window:** a sliding-window estimate over 60 seconds: the current minute's count plus a weighted share of the previous minute's.
+- **Storage:** in memory, per server instance. Counters are not shared between instances and reset when an instance restarts.
 
-- **Scope:** Per IP address
-- **Window:** 60 seconds (sliding window)
-- **Limit:** **20 requests per minute per IP**
-- **Applies to:** All `/api/badge/*` endpoints
-- **Reset:** Automatically resets after the 60-second window expires
-
-> **Note:** The enforced limit in the source code
-> (`X-RateLimit-Limit: 20`) is **20 requests per minute** — this document
-> and `BADGE_API.md` both reflect the implemented behaviour.
-
-### Why 20 requests/minute?
-
-Each badge request triggers a live GitHub API call. At 20 req/min per IP,
-a single user cannot exhaust the unauthenticated GitHub quota (60 req/hr)
-within a single minute window.
+At 20 requests per minute, one client cannot use up a deployment's GitHub search quota on its own.
 
 ---
 
-## Endpoints Covered
+## Endpoints
 
-### `GET /api/badge/commits`
-
-Returns an SVG badge showing commits made this month.
-
-| Parameter | Required | Description                        |
-| --------- | -------- | ---------------------------------- |
-| `user`    | ✅ Yes   | GitHub username (case-insensitive) |
-
-**Rate limit:** 20 req/min/IP  
-**Cache:** `s-maxage=3600, stale-while-revalidate=86400`
-
----
-
-### `GET /api/badge/streak-shield`
-
-Returns an SVG badge showing the user's current commit streak.
-**Rate limit:** 20 req/min/IP  
-**Cache:** `max-age=3600, public`
+| Endpoint                   | Parameters                                          | DevTrack limit    | Calls GitHub |
+| -------------------------- | --------------------------------------------------- | ----------------- | ------------ |
+| `/api/badge/streak-shield` | `user` (required)                                   | 20/min/IP, shared | Yes          |
+| `/api/badge/commits`       | `user` (required)                                   | 20/min/IP, shared | Yes          |
+| `/api/badge/opensource`    | `user` (required)                                   | 20/min/IP, shared | No           |
+| `/api/badge/rank`          | `user` (required), `board` (`all`, `month`, `week`) | None              | No           |
 
 ---
 
 ## Rate Limit Headers
 
-Every badge response includes the following headers regardless of whether
-the request succeeded or was rate limited:
+Successful streak and commits badges include:
 
-| Header                  | Type             | Description                                          |
-| ----------------------- | ---------------- | ---------------------------------------------------- |
-| `X-RateLimit-Limit`     | `integer`        | Maximum requests allowed per window (20)             |
-| `X-RateLimit-Remaining` | `integer`        | Requests remaining in current window                 |
-| `X-RateLimit-Reset`     | `unix timestamp` | When the current window resets (seconds since epoch) |
+| Header                  | Description                                      |
+| ----------------------- | ------------------------------------------------ |
+| `X-RateLimit-Remaining` | Requests left in the current window              |
+| `X-RateLimit-Reset`     | Unix time (seconds) when the current window ends |
 
-### Example — successful response headers
+Their `429` responses add `X-RateLimit-Limit: 20` and `Retry-After`. The open-source and rank badges send no rate-limit headers, and neither do error badges.
+
+### Example: successful response headers
 
 ```http
 HTTP/1.1 200 OK
-Content-Type: image/svg+xml;charset=utf-8
-Cache-Control: s-maxage=3600, stale-while-revalidate=86400
+Content-Type: image/svg+xml; charset=utf-8
+Cache-Control: public, max-age=300, s-maxage=3600, stale-while-revalidate=86400
+ETag: "..."
 X-Content-Type-Options: nosniff
 X-RateLimit-Remaining: 18
 X-RateLimit-Reset: 1718800260
 ```
 
+A request with a matching `If-None-Match` gets `304 Not Modified`.
+
 ---
 
-## HTTP 429 Response
+## HTTP 429 Responses
 
-When the rate limit is exceeded, the endpoint returns:
+Streak and commits badges, over the DevTrack limit:
 
 ```http
 HTTP/1.1 429 Too Many Requests
@@ -117,7 +94,11 @@ X-RateLimit-Remaining: 0
 X-RateLimit-Reset: 1718800260
 ```
 
-**Body:** Plain text — `Rate limit exceeded`
+Body: plain text, `Rate limit exceeded`.
+
+Open-source badge, over the DevTrack limit: `429` with a JSON body (`{ "error": "Too many badge requests. Please try again later." }`) and no extra headers.
+
+Streak and commits badges, when GitHub rate limits DevTrack: `429` with a JSON body describing GitHub's limit and a `Retry-After` header (see below).
 
 ### How to handle 429 in code
 
@@ -136,126 +117,113 @@ if (res.status === 429) {
 
 ## GitHub API Rate Limits
 
-Badge endpoints call the GitHub Search API internally. GitHub enforces its
-own rate limits on top of DevTrack's limits:
+The streak and commits badges use GitHub's commit search API, authenticated with `GITHUB_TOKEN` when it is set. Search has its own limits, separate from the 5,000 requests per hour of the core REST API: 30 requests per minute with a token, 10 without one.
 
-| Token type                    | Rate limit             |
-| ----------------------------- | ---------------------- |
-| No token (unauthenticated)    | 60 requests / hour     |
-| `GITHUB_TOKEN` set            | 5 000 requests / hour  |
-| GitHub App installation token | 15 000 requests / hour |
+When GitHub reports a rate limit, the badge route returns a JSON `429` with a `Retry-After` header instead of an image (`githubRateLimitResponse()` in `src/lib/github-rate-limit.ts`). Other GitHub failures return the badge's error image with status `500`.
 
-### When GitHub rate limits are hit
-
-If GitHub returns a `403` on the streak endpoint, the badge renders with
-`stale: true` and returns streak data of `0` rather than failing hard.
-The commits endpoint returns `0` commits in this case.
+The streak badge shows a neutral "syncing" badge (cached 5 minutes) when GitHub's search times out partway, rather than a wrong number.
 
 **Signs your deployment is hitting GitHub limits:**
 
-- Badges showing `0` unexpectedly
-- `403` errors in server logs for GitHub API calls
+- Badges failing to load in READMEs, or `429` responses with a JSON body
+- Rate-limit errors for GitHub calls in the server logs
 - High badge traffic without `GITHUB_TOKEN` set
 
 ---
 
 ## Caching Behaviour
 
-DevTrack badge endpoints use aggressive CDN caching to reduce both
-DevTrack server load and GitHub API calls:
+Every badge sends a short `Cache-Control` and an `ETag`, because GitHub's image proxy would otherwise keep a README image for a long time.
 
-| Endpoint                   | `Cache-Control`                                            | Effective cache duration                                      |
-| -------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------- |
-| `/api/badge/commits`       | `max-age=300, s-maxage=3600, stale-while-revalidate=86400` | 5 min in browsers and GitHub's proxy · 1 hour on the CDN      |
-| `/api/badge/streak-shield` | `max-age=300, s-maxage=3600, stale-while-revalidate=86400` | 5 min in browsers and GitHub's proxy · 1 hour on the CDN      |
-| `/api/badge/rank`          | `max-age=300, s-maxage=1800, stale-while-revalidate=86400` | 5 min · 30 min on the CDN; not rate limited (reads snapshots) |
-| Error responses            | `max-age=60` to `max-age=300`                              | 1–5 minutes                                                   |
+| Endpoint                                        | `Cache-Control`                                                    |
+| ----------------------------------------------- | ------------------------------------------------------------------ |
+| `/api/badge/commits`                            | `public, max-age=300, s-maxage=3600, stale-while-revalidate=86400` |
+| `/api/badge/streak-shield`                      | `public, max-age=300, s-maxage=3600, stale-while-revalidate=86400` |
+| `/api/badge/opensource`                         | `public, max-age=300, s-maxage=3600, stale-while-revalidate=86400` |
+| `/api/badge/rank`                               | `public, max-age=300, s-maxage=1800, stale-while-revalidate=86400` |
+| Streak "syncing" badge                          | `public, max-age=300, s-maxage=300`                                |
+| Error badges (status 500)                       | `public, max-age=60`                                               |
+| "invalid user" (400) and "user not found" (404) | `no-store`                                                         |
 
-### What this means for contributors
+`max-age` applies to browsers and GitHub's image proxy; `s-maxage` applies to shared caches such as a CDN.
 
-- Embedding a badge in your README will **not** hit the rate limit on
-  every page view — GitHub caches the image.
-- Badge data updates approximately **once per hour**.
-- If you just made commits and the badge hasn't updated, wait up to
-  1 hour, or append `&v=2` to the image URL inside the Markdown, for
-  example `https://devtrack.live/api/badge/commits?user=YOUR_USERNAME&v=2`.
-  This gives GitHub's image proxy a different URL. DevTrack may still
-  serve cached statistics, so the count can stay the same.
+### What this means
+
+- A badge in a README does not hit the rate limit on every page view: GitHub's proxy caches the image.
+- A new commit shows up on the badge within minutes to about an hour, depending on which cache answers.
+- To see a change sooner, add a throwaway query parameter such as `&v=2` to the URL.
 
 ---
 
-## Best Practices for Contributors
+## Best Practices
 
-### Embedding badges safely
+### Embedding badges
 
 ```markdown
-<!-- ✅ Good — links to your profile -->
-
 [![DevTrack Streak](https://devtrack.live/api/badge/streak-shield?user=YOUR_USERNAME)](https://devtrack.live/u/YOUR_USERNAME)
 [![DevTrack Commits](https://devtrack.live/api/badge/commits?user=YOUR_USERNAME)](https://devtrack.live/u/YOUR_USERNAME)
 ```
 
-### Avoid hammering the API in CI
+### Avoid fetching badges in CI
 
-```yaml
-# ❌ Bad — fetches badge on every CI run
-- run: curl https://devtrack.live/api/badge/commits?user=me
-# ✅ Good — use cached badge URLs from README, don't fetch in CI
-```
+Don't `curl` a badge on every CI run. Put the badge URL in your README and let GitHub's proxy cache it.
 
 ### Self-hosting
 
-If you run your own DevTrack instance, set `GITHUB_TOKEN` to increase
-the GitHub API quota from 60 to 5000 req/hr:
+On your own DevTrack instance, set `GITHUB_TOKEN` so the streak and commits badges use GitHub's authenticated search limit:
 
 ```bash
 GITHUB_TOKEN=ghp_your_token_here
 ```
 
+Set `TRUSTED_PROXY` to match your host (`vercel`, `netlify`, `cloudflare` or `none`). With `none`, forwarding headers are ignored and every visitor shares the `unknown` bucket.
+
 ---
 
 ## Troubleshooting
 
-| Symptom                         | Likely cause               | Fix                                              |
-| ------------------------------- | -------------------------- | ------------------------------------------------ |
-| Badge shows `Error`             | GitHub API call failed     | Check `GITHUB_TOKEN` is set; check GitHub status |
-| Badge shows `0` commits/streak  | GitHub rate limited (403)  | Set `GITHUB_TOKEN`; wait for rate limit reset    |
-| HTTP 429 from DevTrack          | >20 req/min from your IP   | Wait for `Retry-After` seconds                   |
-| Badge not updating              | CDN cache still fresh      | Wait up to 1 hour or add `&v=2` to the image URL |
-| `Invalid GitHub username` (400) | Username failed validation | Check username contains only `[a-zA-Z0-9-]`      |
+| Symptom                                       | Likely cause                                               | Fix                                                     |
+| --------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------- |
+| Badge shows an error state                    | GitHub API call failed                                     | Check `GITHUB_TOKEN`; check GitHub status               |
+| `429` with a JSON body                        | GitHub rate limited the deployment                         | Set `GITHUB_TOKEN`; wait for `Retry-After`              |
+| `429` with plain text                         | More than 20 badge requests/min from one IP                | Wait for `Retry-After` seconds                          |
+| Everyone gets `429` on a self-hosted instance | `TRUSTED_PROXY` unset, so all visitors share one IP bucket | Set `TRUSTED_PROXY` for your host                       |
+| Badge not updating                            | A cache is still fresh                                     | Wait, or add `&v=N` to the URL                          |
+| "invalid user" badge (400)                    | Username failed validation                                 | Check the username (letters, digits and single hyphens) |
+| "user not found" badge (404)                  | Not a DevTrack member (or open-source widget hidden)       | Sign in to DevTrack first                               |
 
 ---
 
 ## Environment Variables
 
-| Variable       | Required    | Description                                                                   |
-| -------------- | ----------- | ----------------------------------------------------------------------------- |
-| `GITHUB_TOKEN` | Recommended | GitHub personal access token. Raises GitHub API limit from 60 to 5000 req/hr. |
+| Variable        | Required    | Description                                                  |
+| --------------- | ----------- | ------------------------------------------------------------ |
+| `GITHUB_TOKEN`  | Recommended | Token for the streak and commits badges' GitHub search calls |
+| `TRUSTED_PROXY` | Recommended | Which proxy's forwarding header to trust for the client IP   |
 
-Set in `.env.local` for local development:
-
-```bash
-GITHUB_TOKEN=ghp_xxxxxxxxxxxxxxxxxxxx
-```
+Set them in `.env.local` for local development.
 
 ---
 
 ## Implementation Reference
 
-| File                                       | Purpose                                                                     |
-| ------------------------------------------ | --------------------------------------------------------------------------- |
-| `src/lib/badge-rate-limit.ts`              | `checkBadgeRateLimit()` and `getBadgeClientIp()` — core rate limiting logic |
-| `src/app/api/badge/commits/route.ts`       | Commits badge endpoint                                                      |
-| `src/app/api/badge/streak-shield/route.ts` | Streak shield badge endpoint                                                |
-| `src/app/api/badge/rank/route.ts`          | Rank badge endpoint (no per-IP limit; reads leaderboard snapshots)          |
-| `src/app/api/badge/badge-utils.ts`         | `generateBadgeSVG()` — SVG generation shared utility                        |
-| `BADGE_API.md`                             | High-level badge API overview (user-facing)                                 |
+| File                                       | Purpose                                                          |
+| ------------------------------------------ | ---------------------------------------------------------------- |
+| `src/lib/badge-rate-limit.ts`              | `checkBadgeRateLimit()` and `getBadgeClientIp()`                 |
+| `src/lib/rate-limit.ts`                    | `getClientIp()` and `TRUSTED_PROXY` handling                     |
+| `src/lib/gamification/badge-response.ts`   | `svgBadgeResponse()`: SVG headers, `ETag` and `304` handling     |
+| `src/lib/badge-validation.ts`              | Username checks and the "invalid user" / "user not found" badges |
+| `src/app/api/badge/commits/route.ts`       | Commits badge                                                    |
+| `src/app/api/badge/streak-shield/route.ts` | Streak badge                                                     |
+| `src/app/api/badge/opensource/route.ts`    | Open-source badge                                                |
+| `src/app/api/badge/rank/route.ts`          | Rank badge (no per-IP limit; reads leaderboard snapshots)        |
+| `src/app/api/badge/badge-utils.ts`         | `generateBadgeSVG()`, used for the flat error badges             |
 
 ---
 
 ## Related Documentation
 
-- [BADGE_API.md](../BADGE_API.md) — User-facing badge documentation
-- [docs/api.md](./api.md) — General API documentation
-- [docs/caching.md](./caching.md) — Caching strategy across DevTrack
-- [CONTRIBUTING.md](../CONTRIBUTING.md) — Contribution guide
+- [BADGE_API.md](../BADGE_API.md): user-facing badge documentation
+- [docs/api.md](./api.md): general API documentation
+- [docs/caching.md](./caching.md): caching across DevTrack
+- [CONTRIBUTING.md](../CONTRIBUTING.md): contribution guide

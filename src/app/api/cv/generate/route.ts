@@ -105,10 +105,11 @@ export async function POST(request: Request) {
     }
 
     /* ── 2. Parse request body ───────────────────────────────── */
-    const body = (await request.json().catch(() => ({}))) as CVGenerateRequest;
-    const role = body.role?.trim().slice(0, 80);
+    const body = ((await request.json().catch(() => ({}))) ??
+      {}) as CVGenerateRequest;
+    const role =
+      typeof body.role === "string" ? body.role.trim().slice(0, 80) : undefined;
     const regenerate = body.regenerate === true;
-
     if (!role) {
       return NextResponse.json(
         { error: "Missing required field: role" },
