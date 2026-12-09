@@ -5,8 +5,53 @@ describe("supabase-admin env validation", () => {
     vi.resetModules();
   });
   afterEach(() => {
+    vi.doUnmock("@supabase/supabase-js");
     vi.unstubAllEnvs();
     vi.resetModules();
+  });
+
+  it("selects public widget preferences when looking up a public user", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://my-project.supabase.co");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "valid-service-role-key");
+
+    const user = {
+      id: "user-1",
+      github_id: "1",
+      github_login: "octocat",
+      bio: null,
+      is_public: true,
+      public_widgets: ["streak", "contributions"],
+      created_at: "2026-01-01T00:00:00.000Z",
+      updated_at: "2026-01-01T00:00:00.000Z",
+    };
+    let query: Record<string, any>;
+    const single = vi
+      .fn()
+      .mockResolvedValueOnce({ data: null, error: { code: "42703" } })
+      .mockResolvedValueOnce({ data: user, error: null });
+    query = {
+      select: vi.fn(() => query),
+      ilike: vi.fn(() => query),
+      eq: vi.fn(() => query),
+      single,
+    };
+    const from = vi.fn(() => query);
+
+    vi.doMock("server-only", () => ({}));
+    vi.doMock("@supabase/supabase-js", () => ({
+      createClient: () => ({ from }),
+    }));
+
+    const { getUserByUsername } = await import("@/lib/supabase-admin");
+    await expect(getUserByUsername("octocat")).resolves.toMatchObject({
+      public_widgets: ["streak", "contributions"],
+    });
+
+    expect(query.select.mock.calls).toHaveLength(2);
+    for (const [columns] of query.select.mock.calls) {
+      expect(columns).toContain("public_widgets");
+    }
+    expect(single).toHaveBeenCalledTimes(2);
   });
 
   describe("getValidatedAdminEnv", () => {
@@ -72,7 +117,10 @@ describe("supabase-admin env validation", () => {
     });
 
     it("treats placeholder anywhere in URL as invalid", async () => {
-      vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://my-placeholder-project.supabase.co");
+      vi.stubEnv(
+        "NEXT_PUBLIC_SUPABASE_URL",
+        "https://my-placeholder-project.supabase.co"
+      );
       vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "valid-key");
 
       const { isSupabaseAdminAvailable } = await import("@/lib/supabase-admin");
@@ -81,7 +129,10 @@ describe("supabase-admin env validation", () => {
 
     it("treats placeholder anywhere in service role key as invalid", async () => {
       vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://my-project.supabase.co");
-      vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.placeholder.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBsYWNlaG9sZGVyIiwicm9sZSI6InNlcnZpY2Vfcm9sZSJ9");
+      vi.stubEnv(
+        "SUPABASE_SERVICE_ROLE_KEY",
+        "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.placeholder.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBsYWNlaG9sZGVyIiwicm9sZSI6InNlcnZpY2Vfcm9sZSJ9"
+      );
 
       const { isSupabaseAdminAvailable } = await import("@/lib/supabase-admin");
       expect(isSupabaseAdminAvailable).toBe(false);

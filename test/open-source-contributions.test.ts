@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   githubRequest: vi.fn(),
+  getUserByUsername: vi.fn(),
   supabaseFrom: vi.fn(),
   resolveServerGitHubToken: vi.fn(),
 }));
@@ -12,7 +13,7 @@ vi.mock("@/lib/github-request", () => ({
 
 vi.mock("@/lib/supabase", () => ({
   supabaseAdmin: { from: mocks.supabaseFrom },
-  getUserByUsername: vi.fn(),
+  getUserByUsername: mocks.getUserByUsername,
 }));
 
 vi.mock("@/lib/github-app", () => ({
@@ -23,6 +24,7 @@ import { GitHubRateLimitError } from "@/lib/github-rate-limit";
 import {
   aggregateOpenSourceContributions,
   groupContributionsByOwner,
+  getOpenSourceContributionsForUser,
   syncAllMembersOpenSourceContributions,
   syncOpenSourceContributionsForUser,
   type OpenSourceContributionRow,
@@ -149,6 +151,70 @@ describe("groupContributionsByOwner", () => {
       maxStars: 125000,
     });
     expect(owners[1].repos).toHaveLength(2);
+  });
+});
+
+describe("getOpenSourceContributionsForUser visibility", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.supabaseFrom.mockReset();
+  });
+
+  it("does not query or return contributions when the widget is absent from public_widgets", async () => {
+    mocks.getUserByUsername.mockResolvedValueOnce({
+      id: "user-1",
+      github_login: "octocat",
+      public_widgets: ["streak", "contributions"],
+    });
+
+    await expect(getOpenSourceContributionsForUser("octocat")).resolves.toEqual(
+      { isMember: true, hidden: true, owners: [] }
+    );
+    expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+  });
+
+  it("honors the legacy object form when the open-source widget is disabled", async () => {
+    mocks.getUserByUsername.mockResolvedValueOnce({
+      id: "user-1",
+      github_login: "octocat",
+      public_widgets: { opensource: false },
+    });
+
+    await expect(getOpenSourceContributionsForUser("octocat")).resolves.toEqual(
+      { isMember: true, hidden: true, owners: [] }
+    );
+    expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+  });
+
+  it("returns contributions when public_widgets includes the open-source widget", async () => {
+    mocks.getUserByUsername.mockResolvedValueOnce({
+      id: "user-1",
+      github_login: "octocat",
+      public_widgets: ["streak", "opensource"],
+    });
+    const rows = [
+      {
+        owner: "pytorch",
+        owner_type: "Organization",
+        repo: "pytorch/pytorch",
+        stars: 85000,
+        merged_prs: 2,
+        first_merged_at: "2026-10-01T00:00:00.000Z",
+        last_merged_at: "2026-11-01T00:00:00.000Z",
+      },
+    ];
+    const order = vi.fn().mockResolvedValue({ data: rows, error: null });
+    const eq = vi.fn(() => ({ order }));
+    const select = vi.fn(() => ({ eq }));
+    mocks.supabaseFrom.mockReturnValueOnce({ select });
+
+    const result = await getOpenSourceContributionsForUser("octocat");
+
+    expect(result).toMatchObject({ isMember: true, hidden: false });
+    expect(result.owners).toHaveLength(1);
+    expect(mocks.supabaseFrom).toHaveBeenCalledWith(
+      "open_source_contributions"
+    );
   });
 });
 
