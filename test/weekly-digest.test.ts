@@ -231,7 +231,9 @@ describe("GET /api/unsubscribe", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toMatch(/text\/html/i);
     expect(res.headers.get("cache-control")).toBe("no-store");
-    expect(res.headers.get("referrer-policy")).toBe("no-referrer");
+    // A page-level no-referrer policy would make the form POST send
+    // `Origin: null`, which the CSRF check rejects.
+    expect(res.headers.get("referrer-policy")).toBeNull();
     const html = await res.text();
     expect(html).toContain('<form method="POST"');
     expect(html).toContain(

@@ -34,9 +34,12 @@ const UUID_RE =
 
 const HTML_HEADERS = {
   "Content-Type": "text/html; charset=utf-8",
-  // The URL carries a signed token: keep it out of caches and Referer headers.
+  // The URL carries a signed token: keep it out of caches. No Referrer-Policy
+  // here: `no-referrer` makes browsers send `Origin: null` with the form POST,
+  // which the proxy's CSRF check rejects. The global
+  // strict-origin-when-cross-origin policy already keeps the token out of
+  // cross-site Referers.
   "Cache-Control": "no-store",
-  "Referrer-Policy": "no-referrer",
   "X-Robots-Tag": "noindex",
 } as const;
 
