@@ -1,4 +1,5 @@
 import { getWeeklyWebhookStats } from "@/lib/weekly-webhook-stats";
+import { CRON_TIME_BUDGET_MS } from "@/lib/cron-time-budget";
 import { claimCronBatch } from "@/lib/cron-batch";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "@/lib/server-session";
@@ -98,7 +99,7 @@ export async function GET(req: NextRequest) {
     const started = Date.now();
     try {
       let hasMore = true;
-      while (Date.now() - started < 240_000 && hasMore) {
+      while (Date.now() - started < CRON_TIME_BUDGET_MS && hasMore) {
         let query = supabaseAdmin
           .from("users")
           .select("id,github_login,webhook_url,last_weekly_webhook_at")
@@ -110,7 +111,7 @@ export async function GET(req: NextRequest) {
         if (error) throw new Error("Recipients unavailable");
         let visited = 0;
         for (const user of data ?? []) {
-          if (Date.now() - started > 240_000) break;
+          if (Date.now() - started > CRON_TIME_BUDGET_MS) break;
           const result = await dispatch(user);
           if (!("skipped" in result)) results.push(result);
           cursor = user.id;
