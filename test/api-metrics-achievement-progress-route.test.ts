@@ -5,6 +5,7 @@ import { getServerSession } from "@/lib/server-session";
 import { githubRequest } from "@/lib/github-request";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { withMetricsCache } from "@/lib/metrics-cache";
+import { syncGitHubAchievementsForUser } from "@/lib/github-achievements";
 
 vi.mock("@/lib/server-session", () => ({
   getServerSession: vi.fn(),
@@ -16,6 +17,10 @@ vi.mock("@/lib/github-request", () => ({
 
 vi.mock("@/lib/resolve-user", () => ({
   resolveAppUser: vi.fn(),
+}));
+
+vi.mock("@/lib/github-achievements", () => ({
+  syncGitHubAchievementsForUser: vi.fn(),
 }));
 
 vi.mock("@/lib/metrics-cache", async (importOriginal) => {
@@ -46,6 +51,11 @@ describe("GET /api/metrics/achievement-progress", () => {
       id: "user_1",
       username: "octocat",
     } as never);
+    vi.mocked(syncGitHubAchievementsForUser).mockResolvedValue({
+      achievements: [],
+      syncedAt: null,
+      error: null,
+    });
   });
 
   it("returns 401 when there is no session", async () => {
@@ -102,5 +112,71 @@ describe("GET /api/metrics/achievement-progress", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(Array.isArray(body)).toBe(true);
+  });
+
+  it("omits achievements already unlocked by the user", async () => {
+    vi.mocked(githubRequest).mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          data: {
+            viewer: {
+              pullRequests: { totalCount: 15 },
+              repositoryDiscussionComments: { totalCount: 3 },
+            },
+          },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      )
+    );
+    vi.mocked(syncGitHubAchievementsForUser).mockResolvedValue({
+      achievements: [
+        {
+          slug: "pull-shark",
+          title: "Pull Shark",
+          description: "Merged pull requests",
+          imageUrl: "https://github.com/images/pull-shark.png",
+          url: "https://github.com/octocat?achievement=pull-shark",
+        },
+      ],
+      syncedAt: "2026-12-09T00:00:00.000Z",
+      error: null,
+    });
+
+    const res = await GET(makeRequest());
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Array<{ slug: string }>;
+    expect(body.map(({ slug }) => slug)).not.toContain("pull-shark");
+    expect(body.map(({ slug }) => slug)).toContain("galaxy-brain");
+    expect(syncGitHubAchievementsForUser).toHaveBeenCalledWith({
+      userId: "user_1",
+      githubLogin: "octocat",
+      token: "gho_test_token",
+    });
+  });
+
+  it("keeps serving progress if achievement sync fails", async () => {
+    vi.mocked(githubRequest).mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          data: {
+            viewer: {
+              pullRequests: { totalCount: 15 },
+              repositoryDiscussionComments: { totalCount: 3 },
+            },
+          },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      )
+    );
+    vi.mocked(syncGitHubAchievementsForUser).mockRejectedValue(
+      new Error("Achievement source unavailable")
+    );
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const res = await GET(makeRequest());
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Array<{ slug: string }>;
+    expect(body.map(({ slug }) => slug)).toContain("pull-shark");
+    consoleSpy.mockRestore();
   });
 });
