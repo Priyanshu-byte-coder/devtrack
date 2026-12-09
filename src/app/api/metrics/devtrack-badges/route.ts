@@ -46,6 +46,54 @@ const REVIEWS_QUERY = `
   }
 `;
 
+interface ClosedIssue {
+  closed_by?: { login?: string } | null;
+}
+
+interface ClosedIssueSearchResult {
+  total_count?: number;
+  items?: ClosedIssue[];
+}
+
+async function countIssuesClosedByUser(
+  firstPage: PromiseSettledResult<Response>,
+  githubLogin: string,
+  since: string,
+  headers: Record<string, string>
+): Promise<number> {
+  if (firstPage.status !== "fulfilled" || !firstPage.value.ok) return 0;
+
+  try {
+    const { total_count = 0, items = [] } =
+      (await firstPage.value.json()) as ClosedIssueSearchResult;
+    if (!Array.isArray(items)) return 0;
+
+    const matchesUser = (issue: ClosedIssue) =>
+      issue.closed_by?.login?.toLowerCase() === githubLogin.toLowerCase();
+    let count = items.filter(matchesUser).length;
+
+    // Search returns at most 100 issues per page and caps results at 1,000.
+    const pageCount = Math.min(Math.ceil(total_count / 100), 10);
+    for (let page = 2; page <= pageCount; page += 1) {
+      const response = await githubRequest(
+        `${GITHUB_API}/search/issues?q=type:issue+state:closed+closed:>=${since}&per_page=100&page=${page}`,
+        { headers, cache: "no-store" }
+      );
+      if (!response.ok) return 0;
+
+      const { items: pageItems = [] } =
+        (await response.json()) as ClosedIssueSearchResult;
+      if (!Array.isArray(pageItems)) return 0;
+      count += pageItems.filter(matchesUser).length;
+    }
+
+    return count;
+  } catch {
+    // Do not publish a partial count if a later search page fails.
+    return 0;
+  }
+}
+
 function scoreLabel(total: number): CommunityEngagementScore["label"] {
   if (total >= 75) return "Community Champion";
   if (total >= 50) return "Collaborator";
@@ -173,7 +221,7 @@ export async function GET(req: NextRequest) {
             { headers, cache: "no-store" }
           ),
           githubRequest(
-            `${GITHUB_API}/search/issues?q=assignee:${session.githubLogin}+type:issue+state:closed+closed:>=${sinceStr}&per_page=1`,
+            `${GITHUB_API}/search/issues?q=type:issue+state:closed+closed:>=${sinceStr}&per_page=100`,
             { headers, cache: "no-store" }
           ),
           githubRequest(
@@ -201,7 +249,12 @@ export async function GET(req: NextRequest) {
       const [issuesOpened, issuesClosed, openSourcePrs, documentationPrs] =
         await Promise.all([
           getCount(issuesOpenRes),
-          getCount(issuesClosedRes),
+          countIssuesClosedByUser(
+            issuesClosedRes,
+            session.githubLogin!,
+            sinceStr,
+            headers
+          ),
           getCount(openSourceRes),
           getCount(docsRes),
         ]);

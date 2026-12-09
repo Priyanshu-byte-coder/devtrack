@@ -26,7 +26,12 @@ const originalFetch = global.fetch;
 function searchResponse(total_count: number) {
   return {
     ok: true,
-    json: async () => ({ total_count }),
+    json: async () => ({
+      total_count,
+      items: Array.from({ length: total_count }, () => ({
+        closed_by: { login: "test-user" },
+      })),
+    }),
   };
 }
 

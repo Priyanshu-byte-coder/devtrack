@@ -83,6 +83,14 @@ describe("Community engagement review activity", () => {
         // The old query counts eight PRs, even if their reviews are all old.
         return Response.json({
           total_count: url.includes("reviewed-by:") ? 8 : 2,
+          ...(url.includes("state:closed")
+            ? {
+                items: [
+                  { closed_by: { login: "test-user" } },
+                  { closed_by: { login: "test-user" } },
+                ],
+              }
+            : {}),
         });
       }
     );
