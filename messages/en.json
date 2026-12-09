@@ -1301,6 +1301,8 @@
       "reconnectButton": "Reconnect GitHub",
       "errorMessage": "We couldn't load your weekly summary right now. Please try again in a moment.",
       "generatingSummary": "Generating summary…",
+      "generateFailed": "Failed to generate summary",
+      "serviceUnreachable": "Could not reach the summary service. Please try again.",
       "copyFailed": "Failed to copy the summary.",
       "aiSummaryHeading": "AI Summary",
       "copyAria": "Copy AI summary to clipboard",
