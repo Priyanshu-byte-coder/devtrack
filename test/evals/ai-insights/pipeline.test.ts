@@ -18,10 +18,15 @@ describe("ai-insights mentor pipeline (offline)", () => {
       expect(Array.isArray(insights)).toBe(true);
       expect(prompt).toContain(`Total commits (90d): ${params.totalCommits}`);
       expect(prompt).toContain(
+        `Active coding days (90d): ${params.activeDays}`
+      );
+      expect(prompt).toContain(
         `Top repository: ${params.topRepoName ?? NO_TOP_REPO}`
       );
       expect(prompt).not.toContain("Top repository: unknown");
-      expect(prompt).toContain(`Activity trend: ${params.trendLabel}`);
+      expect(prompt).toContain(
+        `Activity trend (commits, last 45 days vs the 45 days before): ${params.trendLabel}`
+      );
 
       if (metrics.prs.merged === 0) {
         expect(prompt).toContain("Median PR merge time (30d): no PRs merged");

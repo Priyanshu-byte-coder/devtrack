@@ -41,6 +41,7 @@ import { getLeaderboardData } from "@/lib/leaderboard";
 import { rankEntriesByScoreV2 } from "@/lib/gamification/ranking";
 import { buildDigestHtml, buildDigestText } from "@/lib/digest-email";
 import { validateCronRequest } from "@/lib/cron-auth";
+import { CRON_TIME_BUDGET_MS } from "@/lib/cron-time-budget";
 import type { DigestMetrics } from "@/lib/weekly-digest";
 
 export const dynamic = "force-dynamic";
@@ -309,13 +310,15 @@ export async function GET(request: Request) {
     let skippedCount = 0;
     let skippedUnconfigured = 0;
     let limitReached = false;
+    let timeBudgetReached = false;
+    const started = Date.now();
     const errors: SendError[] = [];
 
     // 2. Page through opted-in users so no single query loads the full table.
     let page = 0;
     let hasMore = true;
 
-    while (hasMore && !limitReached) {
+    while (hasMore && !limitReached && !timeBudgetReached) {
       const { data: users, error } = await supabaseAdmin
         .from("users")
         .select("id, github_login, email, timezone, last_digest_sent_at")
@@ -342,6 +345,12 @@ export async function GET(request: Request) {
       for (let i = 0; i < users.length; i += BATCH_SIZE) {
         if (emailsSent + emailsFailed >= DAILY_SEND_LIMIT) {
           limitReached = true;
+          break;
+        }
+        // Stop before the host's function timeout. Users not reached yet
+        // have no recent last_digest_sent_at, so the next call picks them up.
+        if (Date.now() - started > CRON_TIME_BUDGET_MS) {
+          timeBudgetReached = true;
           break;
         }
         const batch = (users as UserRow[]).slice(i, i + BATCH_SIZE);
@@ -413,6 +422,8 @@ export async function GET(request: Request) {
       skippedCount,
       skippedUnconfigured,
       limitReached,
+      timeBudgetReached,
+      hasMore: timeBudgetReached,
       errors,
     });
   } catch (err) {

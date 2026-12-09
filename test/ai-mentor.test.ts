@@ -132,14 +132,17 @@ describe("ai-mentor utility functions", () => {
       expect(insights.some((i) => i.id === "repo-concentration")).toBe(false);
     });
 
-    it("should trigger fast-prs when avgMergeTimeDays < 2", () => {
+    it("describes fast-prs using the median merge time without attributing a cause", () => {
       const metrics = createBaseMetrics();
-      metrics.prs.avgMergeTimeDays = 1.5;
+      metrics.prs = { merged: 3, open: 0, avgMergeTimeDays: 0.5 };
 
       const insights = analyzePatterns(metrics);
       const fastPrs = insights.find((i) => i.id === "fast-prs");
       expect(fastPrs).toBeDefined();
       expect(fastPrs?.severity).toBe("positive");
+      expect(fastPrs?.description).toBe(
+        "Your PRs have a median merge time under 2 days."
+      );
     });
 
     it("should trigger fast-prs when PRs merge in under 30 minutes (median rounds to 0)", () => {

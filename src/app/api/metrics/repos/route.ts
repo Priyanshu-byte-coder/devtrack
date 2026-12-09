@@ -4,11 +4,7 @@ import { githubRequest } from "@/lib/github-request";
 import { getServerSession } from "@/lib/server-session";
 import { NextRequest } from "next/server";
 import { authOptions } from "@/lib/auth";
-import {
-  getAccountToken,
-  getAllAccounts,
-  mergeMetrics,
-} from "@/lib/github-accounts";
+import { getAccountToken, getAllAccounts } from "@/lib/github-accounts";
 import { GITHUB_API } from "@/lib/github";
 import { GitHubAuthError, githubAuthErrorResponse } from "@/lib/github-fetch";
 import {
@@ -17,81 +13,17 @@ import {
   metricsCacheKey,
   withMetricsCache,
 } from "@/lib/metrics-cache";
+import {
+  type AccountRepoDetails,
+  type RepoLanguage,
+  combineRepoMetrics,
+  countExternalRepos,
+  toPublicRepoResponse,
+} from "@/lib/repo-metrics";
 import { supabaseAdmin, isSupabaseAdminAvailable } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
 
 export const dynamic = "force-dynamic";
-
-interface RepoSummary {
-  name: string;
-  commits: number;
-  description: string | null;
-  url: string;
-  languages?: RepoLanguage[];
-}
-
-interface RepoLanguage {
-  name: string;
-  bytes: number;
-  percentage: number;
-}
-
-interface RepoResponse {
-  repos: RepoSummary[];
-  days: number;
-  complete?: boolean;
-  sampledCommits?: number;
-  // Every repo committed to in the window; `repos` holds only the top 6.
-  totalRepos?: number;
-  // Repos in that count owned by another user or an organization.
-  externalRepos?: number;
-  partialReason?: string;
-}
-
-function mergeRepoCommits(
-  a: Array<RepoSummary>,
-  b: Array<RepoSummary>
-): Array<RepoSummary> {
-  // Merges repo commit counts across multiple GitHub accounts for the "combined" view.
-  // If both accounts committed to the same repo, their counts are summed.
-  const map = new Map<
-    string,
-    {
-      commits: number;
-      description: string | null;
-      url: string;
-      languages?: RepoLanguage[];
-    }
-  >();
-  for (const repo of [...a, ...b]) {
-    const existing = map.get(repo.name);
-    map.set(repo.name, {
-      commits: (existing?.commits ?? 0) + repo.commits,
-      description: existing?.description ?? repo.description,
-      url: existing?.url ?? repo.url,
-      languages: existing?.languages ?? repo.languages,
-    });
-  }
-  return Array.from(map.entries())
-    .map(([name, { commits, description, url, languages }]) => ({
-      name,
-      commits,
-      description,
-      url,
-      languages,
-    }))
-    .sort((x, y) => y.commits - x.commits);
-}
-
-/**
- * Counts repositories (`owner/name`) that the user doesn't own. GitHub logins
- * are case-insensitive.
- */
-function countExternalRepos(repoNames: string[], githubLogin: string): number {
-  const login = githubLogin.toLowerCase();
-  return repoNames.filter((name) => name.split("/")[0].toLowerCase() !== login)
-    .length;
-}
 
 async function fetchRepoLanguages(
   token: string,
@@ -148,14 +80,19 @@ async function fetchReposForAccount(
   cacheContext: { bypass: boolean; userId: string },
   orgName?: string | null,
   excludedOrgs: string[] = []
-): Promise<RepoResponse> {
+): Promise<AccountRepoDetails> {
   // Cache key is scoped per user + githubLogin + days so different time range
   // selections and multi-account views don't return each other's cached results.
+  const normalizedExcludedOrgs = orgName ? [] : [...excludedOrgs].sort();
   const key = metricsCacheKey(cacheContext.userId, "repos", {
+    v: 2,
     days,
     githubLogin,
     orgName: orgName || undefined,
-    excludedOrgs: excludedOrgs.length > 0 ? excludedOrgs.join(",") : undefined,
+    excludedOrgs:
+      normalizedExcludedOrgs.length > 0
+        ? normalizedExcludedOrgs.join(",")
+        : undefined,
   });
 
   // withMetricsCache returns cached results within the TTL window, skipping all
@@ -189,7 +126,7 @@ async function fetchReposForAccount(
       );
       search.items = scopeCommits(search.items, {
         org: orgName,
-        excludedOrgs: orgName ? [] : excludedOrgs,
+        excludedOrgs: normalizedExcludedOrgs,
       });
       const data = { items: search.items };
 
@@ -230,14 +167,17 @@ async function fetchReposForAccount(
         })
       );
 
+      const repoNames = Object.keys(repoMap);
+
       return {
         repos: reposWithLanguages,
         days,
         complete: search.complete,
         sampledCommits: search.items.length,
-        totalRepos: Object.keys(repoMap).length,
-        externalRepos: countExternalRepos(Object.keys(repoMap), githubLogin),
+        totalRepos: repoNames.length,
+        externalRepos: countExternalRepos(repoNames, githubLogin),
         partialReason: search.partialReason,
+        repoNames,
       };
     }
   );
@@ -306,7 +246,7 @@ export async function GET(req: NextRequest) {
         orgName,
         excludedOrgs
       );
-      return Response.json(result);
+      return Response.json(toPublicRepoResponse(result));
     } catch (e) {
       const githubLimit = githubRateLimitResponse(e);
       if (githubLimit) return githubLimit;
@@ -351,12 +291,13 @@ export async function GET(req: NextRequest) {
       )
     );
 
-    // mergeMetrics collects only fulfilled results and merges them via mergeRepoCommits.
+    // Combine fulfilled results while preserving completeness metadata,
+    // sampled commit totals, and deduplicated/multi-owner repo counts.
     // If all accounts fail (e.g. all rate limited), merged will be null → 502.
-    const merged = mergeMetrics(results, (a, b) => ({
-      days: a.days,
-      repos: mergeRepoCommits(a.repos, b.repos),
-    }));
+    const merged = combineRepoMetrics(
+      results,
+      accounts.map((account) => account.githubLogin)
+    );
 
     if (!merged) {
       return Response.json({ error: "GitHub API error" }, { status: 502 });
@@ -376,7 +317,7 @@ export async function GET(req: NextRequest) {
         orgName,
         excludedOrgs
       );
-      return Response.json(result);
+      return Response.json(toPublicRepoResponse(result));
     } catch (e) {
       const githubLimit = githubRateLimitResponse(e);
       if (githubLimit) return githubLimit;
@@ -412,7 +353,7 @@ export async function GET(req: NextRequest) {
       orgName,
       excludedOrgs
     );
-    return Response.json(result);
+    return Response.json(toPublicRepoResponse(result));
   } catch (e) {
     const githubLimit = githubRateLimitResponse(e);
     if (githubLimit) return githubLimit;
