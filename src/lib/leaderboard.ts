@@ -1,4 +1,5 @@
 import { githubRequest } from "@/lib/github-request";
+import { parseLeaderboardLanguage } from "@/lib/leaderboard-languages";
 import { supabaseAdmin } from "@/lib/supabase";
 import { decryptToken } from "@/lib/crypto";
 import { dateDiffDays, toDateStr } from "@/lib/date-utils";
@@ -1124,7 +1125,9 @@ export async function fetchLanguageRepositories(
 ): Promise<string[] | null> {
   const LANGUAGE_REPO_LIMIT = 8;
   const query = new URLSearchParams({
-    q: `user:${username} language:${language}`,
+    // is:public: the search may run with the player's own token, which can see
+    // their private repositories. The public board must only reflect public ones.
+    q: `user:${username} language:${language} is:public`,
     per_page: String(LANGUAGE_REPO_LIMIT),
     sort: "updated",
     order: "desc",
@@ -1147,7 +1150,9 @@ export async function filterLeaderboardByLanguage(
   leaderboard: LeaderboardPayload,
   language: string
 ): Promise<LeaderboardPayload> {
-  const normalizedLanguage = language.trim().toLowerCase();
+  // Only listed languages: the value goes into a GitHub search run with each
+  // player's own token, so free text would add search qualifiers.
+  const normalizedLanguage = parseLeaderboardLanguage(language);
   if (!normalizedLanguage) {
     return leaderboard;
   }
@@ -1199,7 +1204,8 @@ export async function filterLeaderboardByLanguage(
                 return repos.length > 0;
               }),
             [
-              "leaderboard-language",
+              // v2: answers are public-only from here on (see fetchLanguageRepositories).
+              "leaderboard-language-v2",
               entry.username.toLowerCase(),
               normalizedLanguage,
             ],

@@ -64,6 +64,16 @@ export function checkAuthRateLimit(
   ip: string,
   limit: number = AUTH_LIMIT
 ): MemoryRateLimitResult {
+  // Without a trusted proxy every client resolves to "unknown". Counting them
+  // in one bucket would let five requests lock everyone out of signing in,
+  // so skip the limit instead (set TRUSTED_PROXY to enable it).
+  if (ip === "unknown") {
+    return {
+      allowed: true,
+      remaining: limit,
+      reset: Math.ceil((Date.now() + AUTH_WINDOW_MS) / 1000),
+    };
+  }
   return authLimiter.check(`auth:${ip}`, limit);
 }
 

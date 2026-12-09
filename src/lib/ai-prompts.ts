@@ -10,6 +10,7 @@ export const NO_TOP_REPO =
   "none (no repository activity in the last 90 days; do not name a repository)";
 
 export interface WeeklyProductivityPromptParams {
+  /** Days with commits in the last 90 days. */
   activeDays: number;
   currentStreak: number;
   /** Commits in the last 90 days. */
@@ -22,6 +23,7 @@ export interface WeeklyProductivityPromptParams {
   medianMergeTimeDays: number | null;
   /** Repo with the most commits in the last 90 days; null when there is none. */
   topRepoName: string | null;
+  /** Change in commits over the last 45 days against the 45 days before. */
   trendLabel: string;
   /** UI locale; the summary is written in this language. Defaults to English. */
   locale?: AppLocale;
@@ -43,13 +45,13 @@ export function weeklyProductivityPrompt(
   return `You are a senior engineering mentor reviewing a developer's recent GitHub activity.
 
 Here is their data:
-- Active coding days: ${params.activeDays}
+- Active coding days (90d): ${params.activeDays}
 - Current streak: ${params.currentStreak} days
 - Total commits (90d): ${params.totalCommits}
 - PRs merged (30d): ${params.prsMerged}, open now: ${params.prsOpen}
 - Median PR merge time (30d): ${mergeTime}
 - Top repository: ${params.topRepoName ?? NO_TOP_REPO}
-- Activity trend: ${params.trendLabel} vs prior period
+- Activity trend (commits, last 45 days vs the 45 days before): ${params.trendLabel}
 
 Write a warm, concise 3-sentence summary. Start with a highlight, add one observation, end with one actionable tip. Use only the figures above, for the periods they state. Address the developer as "you". No bullet points.${
     languageInstruction ? ` ${languageInstruction}` : ""
@@ -68,7 +70,9 @@ export interface PersonalityReportPromptParams {
   nightCommitPct: number;
   morningCommitPct: number;
   totalCommits: number;
+  /** Days with commits in the last 365 days. */
   activeDays: number;
+  /** Longest streak in the last 365 days. */
   longestStreak: number;
   prsMerged: number;
   /** Median days to merge over the last 30 days; null when none were merged. */
@@ -104,7 +108,7 @@ Their computed traits:
 - Commit pattern: ${params.commitPattern}
 - Collaboration style: ${params.collaborationStyle}
 - Perfectionism score: ${params.perfectionismScore}/100 (based on reviewing others' PRs and coding consistency; PRs reviewed (30d): ${params.prsReviewed}, reviews requesting changes (30d): ${params.changesRequested})
-- Total commits (90d): ${params.totalCommits}, active days: ${params.activeDays}, longest streak: ${params.longestStreak}
+- Total commits (90d): ${params.totalCommits}, active days (365d): ${params.activeDays}, longest streak (365d): ${params.longestStreak}
 - PRs merged (30d): ${params.prsMerged}, ${mergeTime}
 - ${
     params.topRepoName === null
