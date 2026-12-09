@@ -29,6 +29,7 @@ const COMMUNITY_LINKS = [
     label: "Discussions",
     href: "https://github.com/Priyanshu-byte-coder/devtrack/discussions",
   },
+  { label: "Discord", href: "https://discord.gg/zpWbS2Aajs" },
   {
     label: "Issues",
     href: "https://github.com/Priyanshu-byte-coder/devtrack/issues",

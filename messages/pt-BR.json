@@ -1113,6 +1113,10 @@
       "empty": "Nenhuma visão geral foi gerada para este repositório."
     },
     "questions": {
+      "onDemand": "Gere perguntas de prática para este repositório quando quiser.",
+      "generate": "Gerar perguntas",
+      "generating": "Gerando perguntas…",
+      "retry": "Tentar gerar perguntas novamente",
       "levels": {
         "easy": "Aquecimento",
         "medium": "Principal",
@@ -1129,6 +1133,7 @@
       "noResponse": "Sem resposta."
     },
     "errors": {
+      "questionsFailed": "Não foi possível gerar as perguntas de entrevista. Tente novamente.",
       "analyzeFailed": "Falha ao analisar o repositório. Tente novamente.",
       "chatFailed": "Falha ao obter uma resposta. Tente novamente.",
       "tutorUnavailable": "O tutor está indisponível no momento.",

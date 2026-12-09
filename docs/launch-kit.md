@@ -64,7 +64,7 @@ Title: `I turned GitHub activity into an arcade game: score, tiers, seasons and 
 > Code: https://github.com/Priyanshu-byte-coder/devtrack
 
 **r/webdev — Showoff Saturday only.** Lead with the score-attack GIF.
-**r/selfhosted** — lead with the self-hosting angle (Vercel + Supabase free tiers, Docker guide).
+**r/selfhosted** — lead with the self-hosting angle (Netlify + Supabase free tiers, Docker guide).
 
 ---
 
