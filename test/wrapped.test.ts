@@ -253,7 +253,7 @@ describe("wrapped", () => {
   });
 
   describe("calculatePersonality", () => {
-    it("returns Weekend Warrior when >40% commits are on weekends", () => {
+    it("returns Weekend Warrior when >40% of contributions are on weekends", () => {
       const contributions: Record<string, number> = {};
       // Set up enough weekend days with high counts
       for (let i = 0; i < 10; i++) {
