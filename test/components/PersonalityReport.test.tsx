@@ -272,4 +272,76 @@ describe("PersonalityReport", () => {
       screen.getByRole("button", { name: /Generate My Personality Report/i })
     ).toBeInTheDocument();
   });
+
+  it("shows the not-enough-activity state instead of a report", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: null,
+          insufficientActivity: true,
+          minimum: { commits: 10, activeDays: 3 },
+          cached: false,
+        }),
+      } as Response)
+    );
+
+    renderWithIntl(<PersonalityReport />);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Generate My Personality Report/i })
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Not enough activity yet")).toBeInTheDocument();
+    });
+
+    expect(
+      screen.getByText(/at least 10 commits spread over 3 different days/)
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("personality-radar")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(mocks.toastSuccess).not.toHaveBeenCalled();
+    expect(mocks.toastError).not.toHaveBeenCalled();
+  });
+
+  it("replaces a loaded report with the empty state when Regenerate finds too little activity", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ data: initialReport, cached: false }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: null,
+          insufficientActivity: true,
+          minimum: { commits: 10, activeDays: 3 },
+          cached: false,
+        }),
+      } as Response);
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderWithIntl(<PersonalityReport />);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Generate My Personality Report/i })
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("personality-radar")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Regenerate report/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Not enough activity yet")).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId("personality-radar")).not.toBeInTheDocument();
+  });
 });

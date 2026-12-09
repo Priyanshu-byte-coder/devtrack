@@ -17,6 +17,9 @@ import { personalityReportPrompt } from "@/lib/ai-prompts";
 import {
   computePersonalityDimensions,
   buildFallbackReport,
+  hasEnoughActivityForPersonality,
+  MIN_PERSONALITY_ACTIVE_DAYS,
+  MIN_PERSONALITY_COMMITS,
   type PersonalityReport,
   type PersonalityInputMetrics,
 } from "@/lib/personality-analysis";
@@ -241,6 +244,21 @@ export async function GET(request: Request) {
     // loadInsightMetrics requests /api/metrics/contributions?days=90
     windowDays: contributionsRaw.days ?? 90,
   };
+
+  // With no or almost no commits every trait falls back to its default and the
+  // report describes a "Steady Builder" who hasn't committed. Say so instead,
+  // before spending AI quota or storing a report.
+  if (!hasEnoughActivityForPersonality(metrics)) {
+    return NextResponse.json({
+      data: null,
+      insufficientActivity: true,
+      minimum: {
+        commits: MIN_PERSONALITY_COMMITS,
+        activeDays: MIN_PERSONALITY_ACTIVE_DAYS,
+      },
+      cached: false,
+    });
+  }
 
   const dimensions = computePersonalityDimensions(metrics);
   let report: PersonalityReport = {

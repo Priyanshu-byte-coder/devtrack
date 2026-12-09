@@ -98,8 +98,8 @@ describe("GET /api/personality — reply language", () => {
     });
     mocks.metrics.mockResolvedValue([
       {
-        data: { "2026-12-01": 3 },
-        total: 3,
+        data: { "2026-12-01": 3, "2026-12-02": 4, "2026-12-03": 3 },
+        total: 10,
         timeBlocks: { morning: 0, afternoon: 0, evening: 1, night: 2 },
       },
       { open: 1, merged: 2, avgReviewHours: 30 },
