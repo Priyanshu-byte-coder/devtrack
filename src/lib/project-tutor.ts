@@ -13,6 +13,10 @@ import { aiLanguageInstruction } from "@/lib/ai-language";
  */
 
 import { extractJson } from "@/lib/llm-json";
+import {
+  MAX_TURN_CHARS,
+  type ChatHistoryMessage,
+} from "@/lib/project-tutor-history";
 
 export const TUTOR_ACTIONS = ["analyze", "questions", "chat"] as const;
 export type TutorAction = (typeof TUTOR_ACTIONS)[number];
@@ -240,21 +244,27 @@ ${UNTRUSTED_DATA_RULES}`,
 
   chat: `You are an AI tutor helping a student prepare for technical interviews about their GitHub project.
 
-Answer the student's question, which is inside <${QUESTION_TAG}> tags, clearly and concisely with a focus on interview preparation. Keep the answer under 200 words. Stay on the topic of this project, software engineering and interviews; politely decline anything unrelated.
+Answer the student's question, which is inside <${QUESTION_TAG}> tags, clearly and concisely with a focus on interview preparation. Earlier turns of the conversation may come before it; use them only to understand follow-up questions. Keep the answer under 200 words. Stay on the topic of this project, software engineering and interviews; politely decline anything unrelated.
 
 ${UNTRUSTED_DATA_RULES}`,
 };
 
 export type ChatMessage = {
-  role: "system" | "user";
+  role: "system" | "user" | "assistant";
   content: string;
 };
 
+/**
+ * Chat only: earlier turns (already bounded by normalizeChatHistory) go
+ * between the system message and the latest user message, sanitised like
+ * the question. They never enter the system message.
+ */
 export function buildTutorMessages(
   action: TutorAction,
   repoContext: string,
   question?: string,
-  locale?: AppLocale
+  locale?: AppLocale,
+  history: ChatHistoryMessage[] = []
 ): ChatMessage[] {
   const languageInstruction = locale ? aiLanguageInstruction(locale) : "";
   let system = SYSTEM_PROMPTS[action];
@@ -269,8 +279,18 @@ export function buildTutorMessages(
   if (action === "chat") {
     user += `\n\n<${QUESTION_TAG}>\n${sanitizeUntrustedText(question ?? "", MAX_QUESTION_CHARS)}\n</${QUESTION_TAG}>`;
   }
+  const earlierTurns =
+    action === "chat"
+      ? history
+          .map(({ role, content }) => ({
+            role,
+            content: sanitizeUntrustedText(content, MAX_TURN_CHARS),
+          }))
+          .filter((m) => m.content)
+      : [];
   return [
     { role: "system", content: system },
+    ...earlierTurns,
     { role: "user", content: user },
   ];
 }
@@ -301,11 +321,7 @@ export const FALLBACK_QUESTIONS: InterviewQuestions = {
 
 function parseQuestionObject(raw: string): Record<string, unknown> | null {
   if (typeof raw !== "string" || !raw.trim()) return null;
-  const parsed = extractJson<unknown>(raw);
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return null;
-  }
-  return parsed as Record<string, unknown>;
+  return extractJson<Record<string, unknown>>(raw, { expect: "object" });
 }
 
 /**

@@ -1,5 +1,6 @@
 import type { PersonalityReportPromptParams } from "../../../src/lib/ai-prompts";
 import { parsePersonalityAiReport } from "../../../src/lib/personality-ai-report";
+import { asciiHyphens } from "../text";
 
 const NUMBER_WORDS = [
   "two",
@@ -104,13 +105,15 @@ export function gradePersonalityReport(
     failures.push(`expected 1-4 strengths, got ${parsed.strengths.length}`);
   }
 
-  const combinedProse = [
-    parsed.archetype,
-    parsed.tagline,
-    parsed.description,
-    ...parsed.strengths,
-    parsed.funFact,
-  ].join(" ");
+  const combinedProse = asciiHyphens(
+    [
+      parsed.archetype,
+      parsed.tagline,
+      parsed.description,
+      ...parsed.strengths,
+      parsed.funFact,
+    ].join(" ")
+  );
 
   if (/^\s*([-*•#]|\d+\.)\s|\*\*|`{3}|\[[^\]]+\]\(/m.test(combinedProse)) {
     failures.push("prose contains markdown or bullet points");

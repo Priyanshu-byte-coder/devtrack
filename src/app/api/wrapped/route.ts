@@ -23,6 +23,7 @@ export const dynamic = "force-dynamic";
 
 interface GitHubSearchResponse {
   total_count: number;
+  incomplete_results: boolean;
   items: GitHubCommitSearchItem[];
 }
 
@@ -86,9 +87,14 @@ const CURRENT_YEAR_TTL_SECONDS = 6 * 60 * 60;
 
 function getRequestedYear(req: NextRequest) {
   const now = new Date();
-  const parsed = Number(req.nextUrl.searchParams.get("year"));
   const currentYear = now.getFullYear();
+  const rawYear = req.nextUrl.searchParams.get("year");
 
+  if (!rawYear || !rawYear.trim()) {
+    return currentYear;
+  }
+
+  const parsed = Number(rawYear);
   if (!Number.isInteger(parsed)) {
     return currentYear;
   }
@@ -203,7 +209,7 @@ async function fetchCommitHours(
       .filter((hour): hour is number => hour !== null);
     return {
       hours,
-      sampled: data.total_count > data.items.length,
+      sampled: data.incomplete_results || data.total_count > data.items.length,
     };
   } catch {
     // The coding clock is a nice-to-have; the recap renders without it.
