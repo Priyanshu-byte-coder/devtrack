@@ -2226,17 +2226,6 @@ paths:
           description: Unauthorized
       operationId: post_api_webhooks_custom
   /api/webhooks/dispatch/metrics:
-    get:
-      operationId: get_api_webhooks_dispatch_metrics
-      summary: GET /api/webhooks/dispatch/metrics
-      tags:
-        - webhooks
-      responses:
-        '200':
-          description: Successful response. See the route contract for the returned JSON fields.
-      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
-      security:
-        - cookieAuth: []
     post:
       operationId: post_api_webhooks_dispatch_metrics
       summary: POST /api/webhooks/dispatch/metrics
@@ -2246,8 +2235,7 @@ paths:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
-      security:
-        - cookieAuth: []
+      security: []
   /api/webhooks/dispatch:
     get:
       operationId: get_api_webhooks_dispatch

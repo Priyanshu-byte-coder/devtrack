@@ -67,7 +67,10 @@ export const GUEST_PROFILE_MARKER = "data-guest-profile";
  */
 export const BUSY_CDN_CACHE_CONTROL = "public, max-age=0, s-maxage=120";
 
-/** Marker GitHubBusy renders, so the cache route can spot a degraded page. */
+/**
+ * Marker GitHubBusy (and the landing hi-score board when its scores can't
+ * load) renders, so the cache route can spot a degraded page.
+ */
 export const GITHUB_BUSY_MARKER = "data-github-busy";
 
 const STATIC_PATHS: RegExp[] = [
