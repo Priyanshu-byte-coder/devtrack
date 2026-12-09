@@ -1113,6 +1113,10 @@
       "empty": "No overview was generated for this repository."
     },
     "questions": {
+      "onDemand": "Generate practice questions for this repository when you’re ready.",
+      "generate": "Generate questions",
+      "generating": "Generating questions…",
+      "retry": "Retry questions",
       "levels": {
         "easy": "Warm-up",
         "medium": "Core",
@@ -1129,6 +1133,7 @@
       "noResponse": "No response."
     },
     "errors": {
+      "questionsFailed": "Could not generate interview questions. Please try again.",
       "analyzeFailed": "Failed to analyze repository. Please try again.",
       "chatFailed": "Failed to get a response. Please try again.",
       "tutorUnavailable": "The tutor is unavailable right now.",
@@ -1287,7 +1292,14 @@
       "active": "Active",
       "inactive": "Inactive",
       "days": "{count} days",
-      "activeDays": "Active Days"
+      "activeDays": "Active Days",
+      "tips": {
+        "start": "Try committing at least once every 2-3 days to build consistency",
+        "progress": "You are making progress! Aim for 4+ active days per week",
+        "good": "Good consistency! Try to reduce gaps between coding sessions",
+        "great": "Great work! Maintain your current streak to reach S tier",
+        "top": "Outstanding consistency! You are in the top tier of developers"
+      }
     },
     "productiveHours": {
       "title": "Most Productive Hours",

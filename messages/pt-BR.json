@@ -1113,6 +1113,10 @@
       "empty": "Nenhuma visão geral foi gerada para este repositório."
     },
     "questions": {
+      "onDemand": "Gere perguntas de prática para este repositório quando quiser.",
+      "generate": "Gerar perguntas",
+      "generating": "Gerando perguntas…",
+      "retry": "Tentar gerar perguntas novamente",
       "levels": {
         "easy": "Aquecimento",
         "medium": "Principal",
@@ -1129,6 +1133,7 @@
       "noResponse": "Sem resposta."
     },
     "errors": {
+      "questionsFailed": "Não foi possível gerar as perguntas de entrevista. Tente novamente.",
       "analyzeFailed": "Falha ao analisar o repositório. Tente novamente.",
       "chatFailed": "Falha ao obter uma resposta. Tente novamente.",
       "tutorUnavailable": "O tutor está indisponível no momento.",
@@ -1287,7 +1292,14 @@
       "active": "Ativo",
       "inactive": "Inativo",
       "days": "{count} dias",
-      "activeDays": "Dias ativos"
+      "activeDays": "Dias ativos",
+      "tips": {
+        "start": "Tente fazer pelo menos um commit a cada 2-3 dias para ganhar consistência",
+        "progress": "Você está progredindo! Busque 4 ou mais dias ativos por semana",
+        "good": "Boa consistência! Tente reduzir os intervalos entre as sessões de programação",
+        "great": "Ótimo trabalho! Mantenha sua sequência atual para chegar ao nível S",
+        "top": "Consistência excepcional! Você está entre os desenvolvedores do nível mais alto"
+      }
     },
     "productiveHours": {
       "title": "Horas mais produtivas",
