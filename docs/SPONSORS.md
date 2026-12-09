@@ -47,7 +47,7 @@ Live numbers are always on the [sponsor page](https://devtrack.live/sponsor) and
 
 | Area                 | Details                                                           |
 | -------------------- | ----------------------------------------------------------------- |
-| Hosting and database | Vercel and Supabase for devtrack.live, its crons and badges       |
+| Hosting and database | Netlify and Supabase for devtrack.live, its jobs and badges       |
 | AI features          | Anthropic and Groq API costs for insights, resume and personality |
 | Maintainer time      | Reviews, mentoring new contributors, issue triage and releases    |
 
