@@ -65,7 +65,7 @@ To rotate `ENCRYPTION_KEY` without breaking existing stored OAuth or integration
 1. Copy the existing `ENCRYPTION_KEY` value into `ENCRYPTION_KEY_PREVIOUS`.
 2. Generate and set a new 64-hex-character `ENCRYPTION_KEY` (`openssl rand -hex 32`).
 3. Deploy the updated configuration. New credentials are encrypted with `ENCRYPTION_KEY`, while decryption tries `ENCRYPTION_KEY` first and falls back to `ENCRYPTION_KEY_PREVIOUS`.
-4. Remove `ENCRYPTION_KEY_PREVIOUS` once all older credentials have been refreshed or are no longer needed.
+4. Remove `ENCRYPTION_KEY_PREVIOUS` once all older credentials have been refreshed or are no longer needed. Note that stored WakaTime keys are only re-encrypted when the user saves them again, so keep `ENCRYPTION_KEY_PREVIOUS` until then.
 
 ---
 
