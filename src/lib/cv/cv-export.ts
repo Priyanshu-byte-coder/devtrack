@@ -153,6 +153,14 @@ export function toPdfSafeText(text: string): string {
     .trim();
 }
 
+function pdfDisplayName(profile: ResumeProfile | undefined): string {
+  return (
+    toPdfSafeText(profile?.name?.trim() ?? "") ||
+    toPdfSafeText(profile?.login ?? "") ||
+    "Your Name"
+  );
+}
+
 const PT_TO_MM = 25.4 / 72;
 const INK: [number, number, number] = [17, 24, 39];
 const BODY: [number, number, number] = [55, 65, 81];
@@ -167,7 +175,7 @@ export async function resumeToPdf(
   const { jsPDF } = await import("jspdf");
 
   const doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
-  const name = displayName(content.profile);
+  const name = pdfDisplayName(content.profile);
   doc.setProperties({
     title: `${name} — ${content.role} resume`,
     subject: `Resume for ${content.role}`,

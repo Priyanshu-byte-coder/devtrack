@@ -67,6 +67,10 @@ export async function POST(req: NextRequest) {
     return Response.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return Response.json({ error: "Invalid request body" }, { status: 400 });
+  }
+
   const { name, url, events, content_type, secret_token } = body;
 
   const validatedName = validateTextInput(name, "Webhook name", 100);
@@ -78,7 +82,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  if (!url) {
+  if (!url || typeof url !== "string") {
     return Response.json(
       { error: "Invalid webhook URL. Must be a valid HTTP/HTTPS URL." },
       { status: 400 }

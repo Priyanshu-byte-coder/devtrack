@@ -186,6 +186,7 @@
     "commitTodayToStart": "faça um commit hoje para iniciar",
     "lastWeekEqual": "= semana passada",
     "vsLastWeek": "{count} vs semana passada",
+    "partialWeek": "Dados parciais",
     "up": "acima",
     "down": "abaixo",
     "unavailableRightNow": "Indisponível no momento",
@@ -223,6 +224,22 @@
       "xpAppearsAfterUpdate": "O XP aparecerá após a próxima atualização diária.",
       "bestThisFar": "Melhor até agora: {tier}",
       "bestRank": "melhor posição #{rank}"
+    },
+    "nextTier": {
+      "title": "Missão: próximo nível",
+      "pointsTo": "{points} pts para {tier}",
+      "progressLabel": "Progresso até {tier}",
+      "anyOne": "Qualquer uma destas leva você até lá nesta temporada:",
+      "levers": {
+        "prs": "{count, plural, one {pull request mesclado} other {pull requests mesclados}}",
+        "reviews": "{count, plural, one {revisão de código} other {revisões de código}}",
+        "days": "{count, plural, one {dia seguido} other {dias seguidos}}",
+        "commits": "{count, plural, one {commit} other {commits}}",
+        "repos": "{count, plural, one {repositório novo} other {repositórios novos}}"
+      },
+      "outOfReach": "{tier} está fora de alcance nesta temporada. O ranking recomeça do zero no dia 1.",
+      "topTierTitle": "Você é {tier}",
+      "topTierDescription": "Esse é o nível mais alto. Mantenha sua pontuação acima de {score} para continuar nele nesta temporada."
     },
     "streakTracker": {
       "title": "Sequências de Commits",
@@ -267,9 +284,11 @@
       "cancelFreeze": "Cancelar congelamento",
       "streakFreezeTitle": "Congelamento de Sequência",
       "freezesAvailable": "❄️ {count} disponível",
-      "streakFreezeHelpTooltip": "O congelamento protege sua sequência por um dia sem commits. É possível usar apenas um por vez.",
+      "streakFreezeHelpTooltip": "O congelamento protege sua sequência por um dia sem commits. É possível usar um a cada 7 dias.",
       "freezing": "Congelando…",
       "freezeStreakButton": "Congelar Sequência",
+      "freezeCooldownNote": "Próximo congelamento disponível em {date}",
+      "freezeCooldownError": "Os congelamentos de sequência são limitados a um a cada 7 dias. Seu próximo congelamento estará disponível em {date}.",
       "freezeModalTitle": "❄️ Usar Congelamento de Sequência?",
       "freezeModalMessage": "Isso consumirá 1 dos seus congelamentos disponíveis. Sua sequência estará protegida por hoje.",
       "freezeModalConfirm": "Sim, congelar",
@@ -415,7 +434,10 @@
     "howBullet2": "O GitHub mostra exatamente o que o DevTrack pode acessar antes de você aprovar, e você pode revogar a qualquer momento nas configurações do GitHub.",
     "howBullet3": "Novos jogadores recebem um perfil público e um lugar no ranking; oculte ambos quando quiser nas Configurações.",
     "howBullet4Prefix": "Gratuito e código aberto (MIT):",
-    "readTheCode": "ler o código"
+    "readTheCode": "ler o código",
+    "demoModeHeading": "Modo demo: login desativado",
+    "demoModeSignInOff": "pnpm dev:demo roda sem um app OAuth do GitHub, então entrar terminaria em um erro 404 do GitHub. Explore as páginas públicas com dados de exemplo, ou siga o DEVELOPMENT.md para configurar o OAuth e rodar pnpm dev.",
+    "demoModeExplore": "Explorar o ranking"
   },
   "careerIntelligence": {
     "header": {
@@ -491,6 +513,11 @@
       "generateResume": "Gerar currículo",
       "writingResume": "Criando seu currículo…",
       "regenerate": "Regenerar",
+      "replaceDraft": {
+        "title": "Substituir o rascunho editado?",
+        "message": "Se um novo currículo for gerado, suas edições manuais serão substituídas.",
+        "confirm": "Substituir rascunho"
+      },
       "generatingDraftHint": "Escrevendo cada seção com base em seus dados reais de contribuição…",
       "preset": {
         "machineLearningEngineer": {
@@ -714,7 +741,9 @@
       "pdfSuccess": "PDF exportado com sucesso.",
       "pdfError": "Falha ao exportar PDF. Tente novamente.",
       "jsonSuccess": "JSON exportado com sucesso.",
-      "jsonError": "Falha ao exportar JSON. Tente novamente."
+      "jsonError": "Falha ao exportar JSON. Tente novamente.",
+      "jsonRateLimited": "A exportação JSON completa está temporariamente limitada. Tente novamente mais tarde.",
+      "jsonRateLimitedWithRetry": "A exportação JSON completa está limitada. Tente novamente em {seconds} segundos."
     },
     "share": {
       "shareYourCard": "Compartilhe seu cartão",
@@ -1170,14 +1199,14 @@
       "allLangs": "Todas as linguagens",
       "legendLess": "Menos",
       "legendMore": "Mais",
-      "commitsSummary": "Mapa de calor de contribuições mostrando {commits} em {days} dias.",
-      "commitsShown": "{commits} commits mostrados em {days} dias.",
+      "commitsSummary": "Mapa de calor de contribuições mostrando {commits, plural, one {# commit} other {# commits}} em {days, plural, one {# dia} other {# dias}}.",
+      "commitsShown": "Mostrando {commits, plural, one {# commit} other {# commits}} em {days, plural, one {# dia} other {# dias}}.",
       "updatedJustNow": "Atualizado agora mesmo",
       "updatedMinAgo": "Atualizado há {minutes} min",
       "refreshPrompt": "Por favor, tente atualizar a página.",
       "errorLoading": "Falha ao carregar o mapa de calor de contribuições.",
       "futureDateAria": "Data futura em {date}",
-      "cellAria": "{commits} em {date}",
+      "cellAria": "{commits, plural, one {# commit} other {# commits}} em {date}",
       "days": {
         "sun": "Dom",
         "mon": "Seg",
@@ -1202,7 +1231,7 @@
         "monthlyTrend": "Tendência mensal",
         "monthlyTrendDesc": "Mês recente comparado ao mês anterior",
         "bestMonth": "Melhor mês",
-        "bestMonthDesc": "Maior total ({commits} commits)",
+        "bestMonthDesc": "Maior total ({commits, plural, one {# commit} other {# commits}})",
         "trendIncreasing": "Crescente",
         "trendDecreasing": "Decrescente",
         "trendStable": "Estável",
@@ -1423,6 +1452,7 @@
       "closePanel": "Fechar painel",
       "footer": "Pontuação baseada na atividade dos últimos 30 dias. Atualiza ao recarregar a página.",
       "fullAnalysis": "Análise completa →",
+      "notMeasured": "Não medido",
       "dimensions": {
         "commits": {
           "label": "Atividade de commits",

@@ -138,6 +138,8 @@ export interface RepositoryAnalysis {
   detectedDomains: EngineeringDomain[];
   languages: string[];
   topics: string[];
+  /** Technologies detected from this repository's own evidence. Optional: analyses cached before this field existed lack it. */
+  technologies?: string[];
   complexity: "low" | "medium" | "high";
   prsMerged: number;
   totalAdditions: number;

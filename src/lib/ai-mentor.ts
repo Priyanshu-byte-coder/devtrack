@@ -142,14 +142,17 @@ export function computeTrends(
   const commits = metrics.commits;
   if (commits.length === 0) return { direction: "up", percentage: 0 };
 
-  // commits only holds days that had commits, so split the 90 days at a date
-  // (45 days ago) rather than halfway through the entries.
-  const split = toDateStr(new Date(now.getTime() - 45 * 86_400_000));
+  // Compare two 45-day UTC periods ending today. The contributions source can
+  // also include the date 90 days ago, which falls outside both periods.
+  const halfWindowMs = 45 * 86_400_000;
+  const today = toDateStr(now);
+  const split = toDateStr(new Date(now.getTime() - halfWindowMs));
+  const beforeWindow = toDateStr(new Date(now.getTime() - 2 * halfWindowMs));
   const firstHalf = commits
-    .filter((d) => d.date <= split)
+    .filter((d) => d.date > beforeWindow && d.date <= split)
     .reduce((s, d) => s + d.count, 0);
   const secondHalf = commits
-    .filter((d) => d.date > split)
+    .filter((d) => d.date > split && d.date <= today)
     .reduce((s, d) => s + d.count, 0);
 
   if (firstHalf === 0 && secondHalf > 0) {

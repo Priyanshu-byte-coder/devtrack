@@ -127,6 +127,36 @@ function mockGitHubSearchResponse(
   };
 }
 
+function mockGitHubGraphQLReviewResponse({
+  totalPullRequestReviewContributions = 0,
+  byRepo = [] as Array<{ nameWithOwner: string; totalCount: number }>,
+  errors,
+}: {
+  totalPullRequestReviewContributions?: number;
+  byRepo?: Array<{ nameWithOwner: string; totalCount: number }>;
+  errors?: unknown[];
+}) {
+  return {
+    ok: true,
+    status: 200,
+    headers: new Headers(),
+    json: vi.fn().mockResolvedValue({
+      ...(errors ? { errors } : {}),
+      data: {
+        user: {
+          contributionsCollection: {
+            totalPullRequestReviewContributions,
+            pullRequestReviewContributionsByRepository: byRepo.map((r) => ({
+              repository: { nameWithOwner: r.nameWithOwner },
+              contributions: { totalCount: r.totalCount },
+            })),
+          },
+        },
+      },
+    }),
+  };
+}
+
 describe("syncGoalsForUser — src/lib/goals-sync.ts", () => {
   const userId = "user-uuid-123";
   const login = "octocat";
@@ -155,11 +185,6 @@ describe("syncGoalsForUser — src/lib/goals-sync.ts", () => {
         unit: "prs",
         endpoint: "issues",
         queryTokens: ["author:octocat", "type:pr", "is:merged", "merged:"],
-      },
-      {
-        unit: "reviews",
-        endpoint: "issues",
-        queryTokens: ["reviewed-by:octocat", "type:pr", "updated:"],
       },
       {
         unit: "issues_closed",
@@ -231,6 +256,147 @@ describe("syncGoalsForUser — src/lib/goals-sync.ts", () => {
         });
       });
     }
+
+    it("syncs and canonicalizes a legacy case-variant activity-derived unit", async () => {
+      const goal: GoalRecord = {
+        id: "goal-case-variant",
+        unit: " Commits ",
+        repo: null,
+        period_start: "2026-05-18T00:00:00.000Z",
+        recurrence: "weekly",
+        created_at: "2026-05-01T00:00:00.000Z",
+      };
+      const { updatePayloads } = createMockSupabaseChain({ goals: [goal] });
+      mocks.githubRequest.mockResolvedValueOnce(mockGitHubSearchResponse(14));
+
+      const result = await syncGoalsForUser(userId, login, token);
+
+      expect(result).toEqual({ updated: 1 });
+      expect(mocks.githubRequest).toHaveBeenCalledTimes(1);
+      expect(mocks.githubRequest.mock.calls[0][0]).toContain("/search/commits?");
+      expect(updatePayloads[0].payload).toEqual({
+        current: 14,
+        last_synced_at: "2026-05-20T12:00:00.000Z",
+        unit: "commits",
+      });
+    });
+
+    it("calculates reviews goal from GraphQL review contributions in the goal period", async () => {
+      const goal: GoalRecord = {
+        id: "goal-reviews-1",
+        unit: "reviews",
+        repo: null,
+        period_start: "2026-05-18T00:00:00.000Z",
+        recurrence: "weekly",
+        created_at: "2026-05-01T00:00:00.000Z",
+      };
+
+      const { updatePayloads } = createMockSupabaseChain({ goals: [goal] });
+      mocks.githubRequest.mockResolvedValueOnce(
+        mockGitHubGraphQLReviewResponse({
+          totalPullRequestReviewContributions: 9,
+        })
+      );
+
+      const result = await syncGoalsForUser(userId, login, token);
+
+      expect(result).toEqual({ updated: 1 });
+      expect(mocks.githubRequest).toHaveBeenCalledTimes(1);
+
+      const [requestUrl, requestOptions] = mocks.githubRequest.mock.calls[0];
+      expect(requestUrl).toBe("https://api.github.com/graphql");
+      const body = JSON.parse(String(requestOptions.body));
+      expect(body.query).toContain("totalPullRequestReviewContributions");
+      expect(body.variables).toEqual({
+        login,
+        from: "2026-05-18T00:00:00.000Z",
+        to: "2026-05-20T12:00:00.000Z",
+      });
+      expect(updatePayloads[0].payload.current).toBe(9);
+    });
+
+    it("filters reviews goal by repository when goal.repo is set", async () => {
+      const goal: GoalRecord = {
+        id: "goal-reviews-repo",
+        unit: "reviews",
+        repo: "Acme/Web",
+        period_start: "2026-05-01T00:00:00.000Z",
+        recurrence: "monthly",
+        created_at: "2026-04-01T00:00:00.000Z",
+      };
+
+      const { updatePayloads } = createMockSupabaseChain({ goals: [goal] });
+      mocks.githubRequest.mockResolvedValueOnce(
+        mockGitHubGraphQLReviewResponse({
+          totalPullRequestReviewContributions: 12,
+          byRepo: [
+            { nameWithOwner: "acme/web", totalCount: 4 },
+            { nameWithOwner: "other/repo", totalCount: 8 },
+          ],
+        })
+      );
+
+      const result = await syncGoalsForUser(userId, login, token);
+
+      expect(result).toEqual({ updated: 1 });
+      expect(updatePayloads[0].payload.current).toBe(4);
+    });
+
+    it("chunks review goal queries when the goal period exceeds 365 days", async () => {
+      const goal: GoalRecord = {
+        id: "goal-reviews-long",
+        unit: "reviews",
+        repo: null,
+        period_start: "2025-01-01T00:00:00.000Z",
+        recurrence: "none",
+        created_at: "2025-01-01T00:00:00.000Z",
+      };
+
+      const { updatePayloads } = createMockSupabaseChain({ goals: [goal] });
+      mocks.githubRequest
+        .mockResolvedValueOnce(
+          mockGitHubGraphQLReviewResponse({
+            totalPullRequestReviewContributions: 10,
+          })
+        )
+        .mockResolvedValueOnce(
+          mockGitHubGraphQLReviewResponse({
+            totalPullRequestReviewContributions: 5,
+          })
+        );
+
+      const result = await syncGoalsForUser(userId, login, token);
+
+      expect(result).toEqual({ updated: 1 });
+      expect(mocks.githubRequest).toHaveBeenCalledTimes(2);
+      expect(updatePayloads[0].payload.current).toBe(15);
+    });
+
+    it("throws when repo-scoped review contributions are truncated at 100 repositories", async () => {
+      const goal: GoalRecord = {
+        id: "goal-reviews-truncated",
+        unit: "reviews",
+        repo: "acme/missing",
+        period_start: "2026-05-18T00:00:00.000Z",
+        recurrence: "weekly",
+        created_at: "2026-05-01T00:00:00.000Z",
+      };
+
+      createMockSupabaseChain({ goals: [goal] });
+      mocks.githubRequest.mockResolvedValueOnce(
+        mockGitHubGraphQLReviewResponse({
+          totalPullRequestReviewContributions: 150,
+          byRepo: Array.from({ length: 100 }, (_, i) => ({
+            nameWithOwner: `other/repo-${i}`,
+            totalCount: 1,
+          })),
+        })
+      );
+
+      await expect(syncGoalsForUser(userId, login, token)).rejects.toThrow(
+        "GitHub returned incomplete goal counts"
+      );
+    });
 
     it("appends valid repo qualifier when repo is provided and valid", async () => {
       const goal: GoalRecord = {

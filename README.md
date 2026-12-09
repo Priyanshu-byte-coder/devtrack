@@ -22,6 +22,7 @@ Look anyone up, duel your friends, flex it in your README. Free, open source and
 [![Contributors](https://img.shields.io/github/contributors/Priyanshu-byte-coder/devtrack?color=brightgreen)](https://github.com/Priyanshu-byte-coder/devtrack/graphs/contributors)
 [![Good First Issues](https://img.shields.io/github/issues/Priyanshu-byte-coder/devtrack/good%20first%20issue?label=good%20first%20issues&color=7057ff)](https://github.com/Priyanshu-byte-coder/devtrack/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
 [![Sponsor](https://img.shields.io/badge/sponsor-♥-ea4aaa)](https://devtrack.live/sponsor)
+[![Discord](https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/zpWbS2Aajs)
 
 <br />
 
@@ -58,18 +59,18 @@ Just curious? Try any username in the [score attack](https://devtrack.live), or 
       <br /><sub><b>Hi-score table</b>: overall, streak, commits and PR boards, by language, for the week, month or all time</sub>
     </td>
     <td width="50%" align="center">
-      <img src="./.github/assets/readme/duel.png" alt="A DevTrack duel between torvalds and gaearon, won 5 to 2" width="100%" />
+      <img src="./.github/assets/readme/duel.png" alt="A DevTrack duel between torvalds and gaearon, won 5 to 3" width="100%" />
       <br /><sub><b>Duels</b>: any two GitHub users, eight rounds, one shareable result</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="./.github/assets/readme/player-card.png" alt="A DevTrack player card with global rank, streak, level, an XP bar and a share card" width="100%" />
-      <br /><sub><b>Player cards</b>: rank, tier, level and XP, a 30-day commit chart and a share card</sub>
+      <img src="./.github/assets/readme/player-card.png" alt="A DevTrack player card with global rank, streak, level, an XP bar, a share card and score history" width="100%" />
+      <br /><sub><b>Player cards</b>: rank, tier, level and XP, a share card and your score history</sub>
     </td>
     <td width="50%" align="center">
-      <img src="./.github/assets/readme/dashboard-hq.png" alt="The DevTrack dashboard HQ with a weekly HUD, a season rank card and the arcade menu" width="100%" />
-      <br /><sub><b>HQ</b>: your week as a game HUD, your season rank, and everything else one click away</sub>
+      <img src="./.github/assets/readme/dashboard-hq.png" alt="The DevTrack dashboard HQ with a weekly HUD, a season rank card, Today's focus and the next tier quest" width="100%" />
+      <br /><sub><b>HQ</b>: your week as a game HUD, your season rank, what it takes to reach the next tier, and everything else one click away</sub>
     </td>
   </tr>
   <tr>
@@ -145,6 +146,8 @@ The rank badge also takes `&board=month` or `&board=week`. More in [BADGE_API.md
 
 DevTrack is one of the friendliest places to land your first, or fiftieth, open-source pull request.
 
+Before installing dependencies, use Node.js 22.13+ (22.x) and pnpm 11.13.1 via Corepack. See the [contributor setup guide](./CONTRIBUTING.md#prerequisites) for details.
+
 <div align="center">
 
 | 280+ contributors | 1,100+ merged PRs | 430+ forks | 100% open source |
@@ -210,13 +213,13 @@ Ready to work on the signed-in dashboard? The full setup (Supabase, GitHub OAuth
 | Frontend   | Next.js 16 (App Router), React, TypeScript, Tailwind CSS, Motion            |
 | Look       | Arcade pixel design system (Silkscreen, `.px-*` classes), SVG pixel sprites |
 | Auth       | GitHub OAuth via NextAuth.js                                                |
-| Data       | Supabase (PostgreSQL) with Row Level Security; GitHub GraphQL and REST APIs |
+| Data       | Supabase (PostgreSQL) with Row Level Security; GitHub GraphQL and REST APIs; [Neon](https://neon.tech) branches recommended for staging ([guide](./docs/self-hosting.md#recommended-rehearse-schema-changes-on-a-neon-branch)) |
 | Charts     | Recharts                                                                    |
 | AI         | Anthropic Claude and Groq                                                   |
 | i18n       | next-intl (English, Spanish, Hindi, Portuguese (Brazil))                    |
 | Testing    | Vitest, Playwright (end-to-end and visual regression)                       |
 | Monitoring | Sentry (errors, tracing, session replay)                                    |
-| Deployment | Vercel and Supabase free tiers                                              |
+| Hosting    | Netlify (Open Source plan), Supabase free tier, GitHub Actions for jobs     |
 
 ### Documentation
 
@@ -265,7 +268,7 @@ Not ready to sponsor? **[Star the repository](https://github.com/Priyanshu-byte-
 
 **Deploy in one click.** You'll need a free [Supabase](https://supabase.com) project and a [GitHub OAuth App](https://github.com/settings/applications/new).
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FPriyanshu-byte-coder%2Fdevtrack&project-name=devtrack&repository-name=devtrack&env=NEXT_PUBLIC_SUPABASE_URL,NEXT_PUBLIC_SUPABASE_ANON_KEY,SUPABASE_SERVICE_ROLE_KEY,NEXTAUTH_URL,NEXTAUTH_SECRET,GITHUB_ID,GITHUB_SECRET,ENCRYPTION_KEY&envDescription=Supabase%20keys%2C%20GitHub%20OAuth%20app%20credentials%2C%20and%20a%20NextAuth%20secret&envLink=https%3A%2F%2Fgithub.com%2FPriyanshu-byte-coder%2Fdevtrack%2Fblob%2Fmain%2FDEVELOPMENT.md)
+[![Deploy to Netlify](https://www.netlify.com/img/deploy/button.svg)](https://app.netlify.com/start/deploy?repository=https://github.com/Priyanshu-byte-coder/devtrack) [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FPriyanshu-byte-coder%2Fdevtrack&project-name=devtrack&repository-name=devtrack&env=NEXT_PUBLIC_SUPABASE_URL,NEXT_PUBLIC_SUPABASE_ANON_KEY,SUPABASE_SERVICE_ROLE_KEY,NEXTAUTH_URL,NEXTAUTH_SECRET,GITHUB_ID,GITHUB_SECRET,ENCRYPTION_KEY&envDescription=Supabase%20keys%2C%20GitHub%20OAuth%20app%20credentials%2C%20and%20a%20NextAuth%20secret&envLink=https%3A%2F%2Fgithub.com%2FPriyanshu-byte-coder%2Fdevtrack%2Fblob%2Fmain%2FDEVELOPMENT.md)
 
 **Or run it locally with your own accounts:**
 
@@ -283,13 +286,25 @@ Then follow **[DEVELOPMENT.md](./DEVELOPMENT.md)** for the database migrations a
 
 ## Community and support
 
+- [Discord](https://discord.gg/zpWbS2Aajs): chat with maintainers and other contributors
 - [GitHub Discussions](https://github.com/Priyanshu-byte-coder/devtrack/discussions): questions, ideas, show what you've built
 - [Issues](https://github.com/Priyanshu-byte-coder/devtrack/issues/new/choose): bug reports and feature requests
 - [Email the maintainer](mailto:doshipriyanshu3@gmail.com): anything else
 
 Everyone is expected to follow the [Code of Conduct](./CODE_OF_CONDUCT.md). Found a security issue? See [SECURITY.md](./SECURITY.md).
 
-DevTrack is built on [Supabase](https://supabase.com), [Vercel](https://vercel.com), [Anthropic](https://anthropic.com), and [Groq](https://groq.com). Error monitoring is provided by [Sentry](https://sentry.io) through its open-source sponsorship.
+## Supported by
+
+DevTrack runs on free plans from companies that back open source.
+
+<p>
+  <a href="https://www.netlify.com"><img src="https://www.netlify.com/img/global/badges/netlify-color-accent.svg" alt="Deploys by Netlify" height="51" /></a>
+</p>
+
+- **[Netlify](https://www.netlify.com)** hosts devtrack.live through the [Netlify Open Source plan](https://www.netlify.com/legal/open-source-policy/).
+- **[Sentry](https://sentry.io)** provides error monitoring through its open-source sponsorship.
+
+DevTrack is also built on [Supabase](https://supabase.com), [Anthropic](https://anthropic.com) and [Groq](https://groq.com).
 
 ## Star history
 
@@ -315,6 +330,8 @@ MIT, see [LICENSE](./LICENSE). The hosted service at devtrack.live has its own [
 | --------------- | ---------------------------------------------------------------- | -------------------- |
 | Priyanshu Doshi | [@Priyanshu-byte-coder](https://github.com/Priyanshu-byte-coder) | Founder & maintainer |
 | Saahil Doshi    | [@Legit-Ox](https://github.com/Legit-Ox)                         | Maintainer           |
+| Kuldeep         | [@Kuldeeep18](https://github.com/Kuldeeep18)                     | Maintainer           |
+| Neev Modh       | [@neevmodh](https://github.com/neevmodh)                         | Maintainer           |
 
 ## Contributors
 

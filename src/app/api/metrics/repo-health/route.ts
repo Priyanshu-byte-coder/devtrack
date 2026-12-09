@@ -237,8 +237,10 @@ async function fetchSignalsForRepo(
     openIssuesCount: repository.issues.totalCount,
     // 9999 signals "no commits found" — treated as maximum staleness by computeHealthScore.
     daysSinceLastCommit: lastCommitDate ? daysSince(lastCommitDate) : 9999,
-    contributorCount: 0,
-    documentationScore: 0,
+    // These signals are not collected yet. Keep them distinct from a real zero
+    // so they are not presented or scored as measured values.
+    contributorCount: null,
+    documentationScore: null,
   };
 }
 
