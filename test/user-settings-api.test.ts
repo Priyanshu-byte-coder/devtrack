@@ -517,6 +517,54 @@ describe("User Settings API Endpoints", () => {
       });
     });
 
+    it("echoes cleared fields as null instead of the pre-update value", async () => {
+      // Regression: `updates.x ?? stored.x` echoed the stale value for cleared fields.
+      mockSingle.mockResolvedValue({
+        data: {
+          id: "user-uuid-123",
+          github_login: "test-user",
+          is_public: true,
+          public_since: "2026-01-01T00:00:00.000Z",
+          show_weekly_goals: false,
+          leaderboard_opt_in: true,
+          pinned_repos: [],
+          wakatime_api_key_encrypted: "encrypted-key",
+          wakatime_api_key_iv: "iv",
+          weekly_digest_opt_in: false,
+          discord_webhook_url: "https://discord.com/api/webhooks/stale",
+          webhook_url: "https://example.com/stale-hook",
+          timezone: "UTC",
+          preferred_locale: "en",
+        },
+        error: null,
+      });
+
+      const req = new NextRequest("http://localhost/api/user/settings", {
+        method: "PATCH",
+        body: JSON.stringify({
+          is_public: false,
+          webhook_url: null,
+          discord_webhook_url: null,
+        }),
+      });
+      const res = await PATCH(req);
+      expect(res.status).toBe(200);
+
+      expect(await res.json()).toMatchObject({
+        is_public: false,
+        public_since: null,
+        webhook_url: null,
+        discord_webhook_url: null,
+      });
+
+      expect(mockUpdate).toHaveBeenCalledWith({
+        is_public: false,
+        public_since: null,
+        webhook_url: null,
+        discord_webhook_url: null,
+      });
+    });
+
     it("persists preferred locale and sets the locale cookie", async () => {
       const req = new NextRequest("http://localhost/api/user/settings", {
         method: "PATCH",
