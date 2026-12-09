@@ -26,12 +26,7 @@ const originalFetch = global.fetch;
 function searchResponse(total_count: number) {
   return {
     ok: true,
-    json: async () => ({
-      total_count,
-      items: Array.from({ length: total_count }, () => ({
-        closed_by: { login: "test-user" },
-      })),
-    }),
+    json: async () => ({ total_count }),
   };
 }
 
@@ -116,7 +111,7 @@ describe("Community engagement score (devtrack-badges)", () => {
 
     expect(data.breakdown.discussions).toEqual({ count: 0, points: 0 });
     // Four search endpoints return count 2; the GraphQL fixture has no reviews:
-    // issuesOpened 4, issuesClosed 6, openSource 10, docs 10 = 30
+    // issuesOpened 4, assigned issues closed 6, openSource 10, docs 10 = 30
     expect(data.total).toBe(30);
   });
 

@@ -21,22 +21,6 @@ vi.mock("@/lib/metrics-cache", () => ({
 
 import { GET } from "@/app/api/metrics/devtrack-badges/route";
 
-type Issue = {
-  closed_by: { login: string } | null;
-  assignee: { login: string } | null;
-};
-
-function issue(closedBy: string, assignee: string): Issue {
-  return {
-    closed_by: { login: closedBy },
-    assignee: { login: assignee },
-  };
-}
-
-function searchResponse(total_count: number, items: Issue[] = []) {
-  return Response.json({ total_count, items });
-}
-
 async function score() {
   const response = await GET(
     new NextRequest("http://localhost/api/metrics/devtrack-badges")
@@ -45,9 +29,7 @@ async function score() {
   return response.json();
 }
 
-describe("community engagement closed issue attribution", () => {
-  let closedIssueResponse: (url: string) => Response;
-
+describe("community engagement assigned issue closures", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -58,7 +40,6 @@ describe("community engagement closed issue attribution", () => {
       githubLogin: "test-user",
       githubId: "user-123",
     });
-    closedIssueResponse = () => searchResponse(0);
 
     mockGithubRequest.mockImplementation(async (url: string) => {
       if (url === "https://api.github.com/graphql") {
@@ -74,66 +55,53 @@ describe("community engagement closed issue attribution", () => {
           },
         });
       }
-      if (url.includes("state:closed")) return closedIssueResponse(url);
-      return searchResponse(0);
+      const total_count = url.includes("assignee:test-user") ? 2 : 0;
+      return Response.json({ total_count });
     });
   });
 
   afterEach(() => vi.useRealTimers());
 
-  it("counts issues the user closed regardless of assignee", async () => {
-    closedIssueResponse = () =>
-      searchResponse(2, [
-        issue("test-user", "someone-else"),
-        issue("someone-else", "test-user"),
-      ]);
-
+  it("labels the assignee-based count accurately and keeps it bounded", async () => {
     const data = await score();
-    const closedIssuesCall = mockGithubRequest.mock.calls.find(([url]) =>
-      String(url).includes("state:closed")
+    const issueSearchCalls = mockGithubRequest.mock.calls
+      .map(([url]) => String(url))
+      .filter((url) => url.includes("/search/issues"));
+    const closedIssueCall = issueSearchCalls.find((url) =>
+      url.includes("state:closed")
     );
 
-    expect(data.breakdown.issuesClosed).toEqual({ count: 1, points: 3 });
-    expect(closedIssuesCall?.[0]).toContain("closed:>=2026-11-05");
-    expect(closedIssuesCall?.[0]).toContain("per_page=100");
-    expect(closedIssuesCall?.[0]).not.toContain("assignee:");
+    expect(data.breakdown.issuesClosed).toEqual({
+      count: 2,
+      points: 6,
+      label: "Assigned issues closed",
+    });
+    expect(closedIssueCall).toContain("assignee:test-user");
+    expect(closedIssueCall).toContain("closed:>=2026-11-05");
+    expect(closedIssueCall).toContain("per_page=1");
+    expect(issueSearchCalls).toHaveLength(4);
+    expect(issueSearchCalls.some((url) => url.includes("page=2"))).toBe(false);
   });
 
-  it("counts matching users across search result pages", async () => {
-    closedIssueResponse = (url) => {
-      if (url.includes("page=2")) {
-        return searchResponse(101, [issue("test-user", "someone-else")]);
+  it("reports zero assigned issue closures when the search fails", async () => {
+    mockGithubRequest.mockImplementation(async (url: string) => {
+      if (url === "https://api.github.com/graphql") {
+        return Response.json({
+          data: { viewer: { contributionsCollection: {} } },
+        });
       }
-      return searchResponse(
-        101,
-        Array.from({ length: 100 }, (_, index) =>
-          index === 0
-            ? issue("test-user", "someone-else")
-            : issue("someone-else", "test-user")
-        )
-      );
-    };
-
-    const data = await score();
-    const closedIssueCalls = mockGithubRequest.mock.calls.filter(([url]) =>
-      String(url).includes("state:closed")
-    );
-
-    expect(data.breakdown.issuesClosed).toEqual({ count: 2, points: 6 });
-    expect(closedIssueCalls).toHaveLength(2);
-    expect(closedIssueCalls[1][0]).toContain("page=2");
-  });
-
-  it("does not return a partial closure count when a later page fails", async () => {
-    closedIssueResponse = (url) => {
-      if (url.includes("page=2")) {
+      if (url.includes("assignee:test-user")) {
         return new Response("unavailable", { status: 502 });
       }
-      return searchResponse(101, [issue("test-user", "someone-else")]);
-    };
+      return Response.json({ total_count: 0 });
+    });
 
     const data = await score();
 
-    expect(data.breakdown.issuesClosed).toEqual({ count: 0, points: 0 });
+    expect(data.breakdown.issuesClosed).toEqual({
+      count: 0,
+      points: 0,
+      label: "Assigned issues closed",
+    });
   });
 });
