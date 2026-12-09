@@ -103,23 +103,9 @@ describe("ContributionGraph - private data isolation", () => {
     await screen.findByText("3 commits");
 
     function selectDate(label: string, date: string) {
-      const [year, month] = date.split("-");
-
-      fireEvent.click(
-        screen.getByRole("button", {
-          name: new RegExp(`^${label}(?::|$)`),
-        })
-      );
-
-      fireEvent.change(screen.getByRole("combobox", { name: "Year" }), {
-        target: { value: year },
+      fireEvent.change(screen.getByLabelText(label), {
+        target: { value: date },
       });
-
-      fireEvent.change(screen.getByRole("combobox", { name: "Month" }), {
-        target: { value: String(Number(month) - 1) },
-      });
-
-      fireEvent.click(screen.getByRole("button", { name: date }));
     }
 
     const contributionRequests = () =>
@@ -503,58 +489,16 @@ describe("ContributionGraph - original logic mapping", () => {
       screen.getByRole("button", { name: "Select custom date range" })
     );
 
-    // Open the start date picker.
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /^Start date(?::|$)/i,
-      })
-    );
+    const startDateInput = screen.getByLabelText("Start date");
+    const endDateInput = screen.getByLabelText("End date");
 
-    // The local current date must be selectable.
-    const localTodayStart = screen.getByRole("button", {
-      name: "2026-05-31",
-    }) as HTMLButtonElement;
+    expect(startDateInput.getAttribute("max")).toBe("2026-05-31");
+    expect(endDateInput.getAttribute("max")).toBe("2026-05-31");
 
-    expect(localTodayStart.disabled).toBe(false);
+    fireEvent.change(startDateInput, {
+      target: { value: "2026-05-01" },
+    });
 
-    // Future months must not be selectable.
-    expect(
-      (
-        screen.getByRole("button", {
-          name: "Next month",
-        }) as HTMLButtonElement
-      ).disabled
-    ).toBe(true);
-
-    // Select the start date.
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "2026-05-01",
-      })
-    );
-
-    // Open the end date picker.
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /^End date(?::|$)/i,
-      })
-    );
-
-    // The end date must default to the local current date.
-    const localTodayEnd = screen.getByRole("button", {
-      name: "2026-05-31",
-    }) as HTMLButtonElement;
-
-    expect(localTodayEnd.disabled).toBe(false);
-    expect(localTodayEnd.getAttribute("aria-pressed")).toBe("true");
-
-    // The end date picker must also prevent future months.
-    expect(
-      (
-        screen.getByRole("button", {
-          name: "Next month",
-        }) as HTMLButtonElement
-      ).disabled
-    ).toBe(true);
+    expect((endDateInput as HTMLInputElement).value).toBe("2026-05-31");
   });
 });

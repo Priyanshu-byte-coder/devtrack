@@ -1,7 +1,7 @@
 "use client";
-import { DatePicker } from "@/components/ui/date-picker";
+
 import React, { useEffect, useRef, useState } from "react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { useAccount } from "@/components/AccountContext";
 import { useMinutesAgo } from "@/hooks/useMinutesAgo";
 import CommitSearchPanel from "@/components/CommitSearchPanel";
@@ -148,7 +148,6 @@ export default function ContributionGraph() {
   const { selectedAccount } = useAccount();
   const [partialReason, setPartialReason] = useState<string | null>(null);
   const [data, setData] = useState<DayData[]>([]);
-  const locale = useLocale();
   const [loading, setLoading] = useState(true);
   const [days, setDays] = useState<number>(() => {
     if (typeof window !== "undefined") {
@@ -570,7 +569,7 @@ export default function ContributionGraph() {
           </div>
 
           {/* Custom date range */}
-          <div className="relative w-full sm:w-auto" ref={popoverRef}>
+          <div className="relative" ref={popoverRef}>
             <button
               onClick={() => setShowPopover((v) => !v)}
               aria-label={
@@ -591,38 +590,36 @@ export default function ContributionGraph() {
             </button>
 
             {showPopover && (
-              <div className="relative z-50 mt-2 w-full rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg sm:absolute sm:right-0 sm:top-10 sm:mt-0 sm:w-72">
+              <div className="absolute right-0 top-10 z-50 w-72 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg">
                 <p className="text-sm font-medium text-[var(--foreground)] mb-3">
                   {t("commitsChart.customTitle")}
                 </p>
                 <div className="flex flex-col gap-2">
-                  <div className="text-xs text-[var(--muted-foreground)]">
-                    <span>{t("commitsChart.startDate")}</span>
-                    <DatePicker
+                  <label className="text-xs text-[var(--muted-foreground)]">
+                    {t("commitsChart.startDate")}
+                    <input
+                      type="date"
                       value={customFrom}
                       max={today}
-                      label={t("commitsChart.startDate")}
-                      locale={locale}
-                      onChange={(value) => {
-                        setCustomFrom(value);
+                      onChange={(e) => {
+                        setCustomFrom(e.target.value);
                         if (!customTo) {
                           setCustomTo(today);
                         }
                       }}
-                      className="mt-1 w-full"
+                      className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-sm text-[var(--foreground)]"
                     />
-                  </div>
-                  <div className="text-xs text-[var(--muted-foreground)]">
-                    <span>{t("commitsChart.endDate")}</span>
-                    <DatePicker
+                  </label>
+                  <label className="text-xs text-[var(--muted-foreground)]">
+                    {t("commitsChart.endDate")}
+                    <input
+                      type="date"
                       value={customTo}
                       max={today}
-                      label={t("commitsChart.endDate")}
-                      locale={locale}
-                      onChange={setCustomTo}
-                      className="mt-1 w-full"
+                      onChange={(e) => setCustomTo(e.target.value)}
+                      className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-sm text-[var(--foreground)]"
                     />
-                  </div>
+                  </label>
                   {customError && (
                     <p className="text-xs text-[var(--destructive)]">
                       {customError}

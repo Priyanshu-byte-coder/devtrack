@@ -27,23 +27,9 @@ function renderWithIntl(
   );
 }
 function selectDate(label: string, date: string) {
-  const [year, month] = date.split("-");
-
-  fireEvent.click(
-    screen.getByRole("button", {
-      name: new RegExp(`^${label}(?::|$)`),
-    })
-  );
-
-  fireEvent.change(screen.getByRole("combobox", { name: "Year" }), {
-    target: { value: year },
+  fireEvent.change(screen.getByLabelText(label), {
+    target: { value: date },
   });
-
-  fireEvent.change(screen.getByRole("combobox", { name: "Month" }), {
-    target: { value: String(Number(month) - 1) },
-  });
-
-  fireEvent.click(screen.getByRole("button", { name: date }));
 }
 
 function reply(status: number, body: unknown) {
@@ -323,8 +309,12 @@ describe("ContributionHeatmap", { timeout: 15000 }, () => {
     await screen.findByRole("img");
 
     fireEvent.click(screen.getByRole("button", { name: "Custom…" }));
-    selectDate("Start date", todayKey);
-    selectDate("End date", todayKey);
+    fireEvent.change(screen.getByLabelText("Start date"), {
+      target: { value: todayKey },
+    });
+    fireEvent.change(screen.getByLabelText("End date"), {
+      target: { value: todayKey },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
 
     expect(
@@ -474,11 +464,13 @@ describe("ContributionHeatmap", { timeout: 15000 }, () => {
 
     expect(screen.getByText("Custom range")).toBeInTheDocument();
 
+    const startInput = screen.getByLabelText("Start date");
+    const endInput = screen.getByLabelText("End date");
     const applyBtn = screen.getByRole("button", { name: "Apply" });
 
     // Invalid: start > end
-    selectDate("Start date", "2026-06-15");
-    selectDate("End date", "2026-06-01");
+    fireEvent.change(startInput, { target: { value: "2026-06-15" } });
+    fireEvent.change(endInput, { target: { value: "2026-06-01" } });
     fireEvent.click(applyBtn);
 
     expect(
@@ -486,8 +478,8 @@ describe("ContributionHeatmap", { timeout: 15000 }, () => {
     ).toBeInTheDocument();
 
     // Valid range
-    selectDate("Start date", "2026-01-01");
-    selectDate("End date", "2026-01-31");
+    fireEvent.change(startInput, { target: { value: "2026-01-01" } });
+    fireEvent.change(endInput, { target: { value: "2026-01-31" } });
     fireEvent.click(applyBtn);
 
     await waitFor(() => {
@@ -570,11 +562,14 @@ describe("ContributionHeatmap", { timeout: 15000 }, () => {
       await screen.findByRole("img");
 
       fireEvent.click(screen.getByRole("button", { name: "Custom…" }));
-
-      selectDate("Start date", "2026-01-01");
-      selectDate("End date", "2026-01-31");
-
+      fireEvent.change(screen.getByLabelText("Start date"), {
+        target: { value: "2026-01-01" },
+      });
+      fireEvent.change(screen.getByLabelText("End date"), {
+        target: { value: "2026-01-31" },
+      });
       fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
       // Jan 31 is in range and counted; Dec 31 is outside it.
       expect(
         await screen.findByText("4 commits shown across 31 days.")
@@ -603,43 +598,14 @@ describe("ContributionHeatmap", { timeout: 15000 }, () => {
 
       fireEvent.click(screen.getByRole("button", { name: "Custom…" }));
 
-      // Open the start-date calendar.
-      fireEvent.click(
-        screen.getByRole("button", {
-          name: /^Start date(?::|$)/i,
-        })
-      );
+      const startInput = screen.getByLabelText("Start date");
+      const endInput = screen.getByLabelText("End date");
+      expect(startInput).toHaveAttribute("max", "2026-05-31");
+      expect(endInput).toHaveAttribute("max", "2026-05-31");
 
-      const localTodayStart = screen.getByRole("button", {
-        name: "2026-05-31",
-      });
-
-      expect(localTodayStart).toBeEnabled();
-      expect(localTodayStart).toHaveAttribute("aria-current", "date");
-
-      expect(screen.getByRole("button", { name: "Next month" })).toBeDisabled();
-
-      // Picking a start date fills the end date with local today.
-      fireEvent.click(localTodayStart);
-
-      // Open the end-date calendar.
-      fireEvent.click(
-        screen.getByRole("button", {
-          name: /^End date(?::|$)/i,
-        })
-      );
-
-      const localTodayEnd = screen.getByRole("button", {
-        name: "2026-05-31",
-      });
-
-      expect(localTodayEnd).toBeEnabled();
-      expect(localTodayEnd).toHaveAttribute("aria-pressed", "true");
-      expect(localTodayEnd).toHaveAttribute("aria-current", "date");
-
-      expect(screen.getByRole("button", { name: "Next month" })).toBeDisabled();
-
-      fireEvent.click(localTodayEnd);
+      // Picking a start date fills the end date with today.
+      fireEvent.change(startInput, { target: { value: "2026-05-31" } });
+      expect(endInput).toHaveValue("2026-05-31");
 
       fireEvent.click(screen.getByRole("button", { name: "Apply" }));
 

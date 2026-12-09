@@ -1,5 +1,5 @@
 "use client";
-import { DatePicker } from "@/components/ui/date-picker";
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useHeatmapTheme } from "@/hooks/useHeatmapTheme";
@@ -350,7 +350,7 @@ export default function ProductiveHoursWidget() {
             ))}
           </div>
 
-          <div className="relative w-full sm:w-auto" ref={popoverRef}>
+          <div className="sm:relative" ref={popoverRef}>
             <button
               onClick={() => setShowPopover((v) => !v)}
               className={arcadeTabClass(Boolean(customLabel))}
@@ -360,38 +360,36 @@ export default function ProductiveHoursWidget() {
             </button>
 
             {showPopover && (
-              <div className="relative z-50 mt-2 w-full rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg sm:absolute sm:right-0 sm:top-10 sm:mt-0 sm:w-72">
+              <div className="absolute left-0 top-full z-50 mt-2 w-72 max-w-full rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg sm:left-auto sm:right-0 sm:top-10 sm:mt-0 sm:max-w-none">
                 <p className="mb-3 text-sm font-medium text-[var(--foreground)]">
                   {t("customPopoverTitle")}
                 </p>
                 <div className="flex flex-col gap-2">
-                  <div className="text-xs text-[var(--muted-foreground)]">
-                    <span>{t("startDate")}</span>
-                    <DatePicker
+                  <label className="text-xs text-[var(--muted-foreground)]">
+                    {t("startDate")}
+                    <input
+                      type="date"
                       value={customFrom}
                       max={formatDateKey(new Date())}
-                      label={t("startDate")}
-                      locale={locale}
-                      onChange={(value) => {
-                        setCustomFrom(value);
+                      onChange={(e) => {
+                        setCustomFrom(e.target.value);
                         if (!customTo) {
                           setCustomTo(formatDateKey(new Date()));
                         }
                       }}
-                      className="mt-1 w-full"
+                      className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-xs text-[var(--foreground)]"
                     />
-                  </div>
-                  <div className="text-xs text-[var(--muted-foreground)]">
-                    <span>{t("endDate")}</span>
-                    <DatePicker
+                  </label>
+                  <label className="text-xs text-[var(--muted-foreground)]">
+                    {t("endDate")}
+                    <input
+                      type="date"
                       value={customTo}
                       max={formatDateKey(new Date())}
-                      label={t("endDate")}
-                      locale={locale}
-                      onChange={setCustomTo}
-                      className="mt-1 w-full"
+                      onChange={(e) => setCustomTo(e.target.value)}
+                      className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-xs text-[var(--foreground)]"
                     />
-                  </div>
+                  </label>
                   {customError && (
                     <p className="text-xs text-[var(--destructive)]">
                       {customError}
