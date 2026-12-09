@@ -64,7 +64,9 @@ async function requireUser(): Promise<{ user: AppUser } | { error: Response }> {
   const userRow = await resolveAppUser(session.githubId, session.githubLogin);
 
   if (!userRow) {
-    return { error: Response.json({ error: "User not found" }, { status: 404 }) };
+    return {
+      error: Response.json({ error: "User not found" }, { status: 404 }),
+    };
   }
 
   return { user: userRow };
@@ -94,18 +96,36 @@ export async function POST(req: NextRequest) {
   const result = await requireUser();
   if ("error" in result) return result.error;
 
-  let body: JiraCredentialsInput;
+  let parsed: unknown;
   try {
-    body = await req.json();
+    parsed = await req.json();
   } catch (e) {
     return Response.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  const { jiraDomain, email, apiToken, projectKey } = body;
+  // JSON like null or [] parses fine but is not a credentials object.
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    return Response.json({ error: "Invalid request body" }, { status: 400 });
+  }
+
+  const { jiraDomain, email, apiToken, projectKey } = parsed as Partial<
+    Record<keyof JiraCredentialsInput, unknown>
+  >;
 
   if (!jiraDomain || !email || !apiToken) {
+    return Response.json({ error: "Missing required fields" }, { status: 400 });
+  }
+
+  // A regex test or template string coerces an array to a string, so a
+  // wrong-typed value could pass validation and be stored as-is.
+  if (
+    typeof jiraDomain !== "string" ||
+    typeof email !== "string" ||
+    typeof apiToken !== "string" ||
+    (projectKey != null && typeof projectKey !== "string")
+  ) {
     return Response.json(
-      { error: "Missing required fields" },
+      { error: "jiraDomain, email, apiToken and projectKey must be strings" },
       { status: 400 }
     );
   }
@@ -119,7 +139,10 @@ export async function POST(req: NextRequest) {
 
   if (projectKey && !validateProjectKey(projectKey)) {
     return Response.json(
-      { error: "Invalid project key format (use uppercase letters and numbers, e.g. PROJ)" },
+      {
+        error:
+          "Invalid project key format (use uppercase letters and numbers, e.g. PROJ)",
+      },
       { status: 400 }
     );
   }
@@ -133,19 +156,28 @@ export async function POST(req: NextRequest) {
 
   const { encrypted, iv } = encryptToken(apiToken);
 
-  await supabaseAdmin.from("jira_credentials").upsert(
-    {
-      user_id: result.user.id,
-      jira_domain: jiraDomain,
-      email,
-      api_token: encrypted,
-      token_iv: iv,
-      project_key: projectKey || null,
-      is_active: true,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: "user_id" }
-  );
+  try {
+    const { error } = await supabaseAdmin.from("jira_credentials").upsert(
+      {
+        user_id: result.user.id,
+        jira_domain: jiraDomain,
+        email,
+        api_token: encrypted,
+        token_iv: iv,
+        project_key: projectKey || null,
+        is_active: true,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id" }
+    );
+    if (error) throw error;
+  } catch (error) {
+    console.error("Failed to save Jira credentials:", error);
+    return Response.json(
+      { error: "Failed to save Jira credentials" },
+      { status: 500 }
+    );
+  }
 
   return Response.json({ success: true });
 }
@@ -157,17 +189,18 @@ export async function DELETE(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const credentialId = searchParams.get("id");
 
-  if (credentialId) {
-    await supabaseAdmin
-      .from("jira_credentials")
-      .delete()
-      .eq("id", credentialId)
-      .eq("user_id", result.user.id);
-  } else {
-    await supabaseAdmin
-      .from("jira_credentials")
-      .delete()
-      .eq("user_id", result.user.id);
+  try {
+    const query = supabaseAdmin.from("jira_credentials").delete();
+    const { error } = credentialId
+      ? await query.eq("id", credentialId).eq("user_id", result.user.id)
+      : await query.eq("user_id", result.user.id);
+    if (error) throw error;
+  } catch (error) {
+    console.error("Failed to delete Jira credentials:", error);
+    return Response.json(
+      { error: "Failed to delete Jira credentials" },
+      { status: 500 }
+    );
   }
 
   return Response.json({ success: true });

@@ -79,7 +79,7 @@ Reporters are credited by name unless they request anonymity.
 
 - Issues requiring physical device access
 - Social engineering
-- Volumetric DoS on free-tier Vercel/Supabase infrastructure
+- Volumetric DoS on free-tier Netlify/Supabase infrastructure
 
 ---
 

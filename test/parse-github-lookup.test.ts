@@ -15,6 +15,11 @@ describe("parseGitHubLookup", () => {
     "HTTPS://GITHUB.COM/OctoCat",
     "https://github.com/OctoCat?tab=repositories",
     "https://github.com/OctoCat/#readme",
+    "github.com/OctoCat",
+    "  github.com/OctoCat/  ",
+    "www.github.com/OctoCat",
+    "GITHUB.COM/OctoCat",
+    "github.com/OctoCat?tab=repositories",
   ])("extracts the username from %s", (input) => {
     expect(parseGitHubLookup(input)).toBe("OctoCat");
   });
@@ -43,6 +48,13 @@ describe("parseGitHubLookup", () => {
     "ftp://github.com/octocat",
     "javascript:alert(1)",
     "//github.com/octocat",
+    "github.com",
+    "github.com/",
+    "github.com/octocat/repository",
+    "github.com.evil.example/octocat",
+    "github.com@evil.example/octocat",
+    "github.com:8080/octocat",
+    "evil.example/github.com/octocat",
   ])("rejects unsupported input %s", (input) => {
     expect(parseGitHubLookup(input)).toBeNull();
   });
