@@ -2069,5 +2069,154 @@
     "example": "10 कमिट × 80% TypeScript\n= TypeScript के लिए 8",
     "scopeRecent": "पिछले 90 दिनों में जिन रिपॉजिटरी में आपने कमिट किए।",
     "scopeYear": "{year} में आपकी सबसे ज़्यादा कमिट वाली 10 रिपॉजिटरी।"
+  },
+  "goals": {
+    "title": "लक्ष्य",
+    "pageDescription": "आप क्या हासिल करना चाहते हैं और आप कितनी दूर पहुँच चुके हैं।",
+    "milestonesSectionTitle": "मील के पत्थर और उपलब्धियाँ",
+    "widgets": {
+      "goalTracker": "लक्ष्य ट्रैकर",
+      "dailyNote": "दैनिक नोट"
+    },
+    "kicker": "क्वेस्ट लॉग",
+    "skeletonTitle": "साप्ताहिक लक्ष्य",
+    "refreshButton": "ताज़ा करें",
+    "refreshingButton": "सिंक हो रहा है…",
+    "refreshLabel": "GitHub से कमिट-आधारित लक्ष्य ताज़ा करें",
+    "dismissError": "त्रुटि बंद करें",
+    "empty": "अभी कोई लक्ष्य नहीं है। नीचे अपना पहला लक्ष्य तय करें और यह आपकी GitHub गतिविधि से अपडेट होगा।",
+    "noMatches": "आपकी खोज से कोई लक्ष्य मेल नहीं खाता",
+    "summary": "{active, plural, one {# सक्रिय लक्ष्य} other {# सक्रिय लक्ष्य}}। {completed, plural, one {# पूर्ण} other {# पूर्ण}}।",
+    "filters": {
+      "categoryAriaLabel": "श्रेणी के अनुसार लक्ष्य फ़िल्टर करें",
+      "searchPlaceholder": "लक्ष्य खोजें…",
+      "searchAriaLabel": "लक्ष्य खोजें",
+      "clearSearchAriaLabel": "खोज साफ़ करें",
+      "statusAriaLabel": "स्थिति के अनुसार लक्ष्य फ़िल्टर करें",
+      "statuses": {
+        "all": "सभी",
+        "active": "सक्रिय",
+        "completed": "पूर्ण"
+      }
+    },
+    "categories": {
+      "side-project": "साइड प्रोजेक्ट",
+      "work": "कार्य",
+      "dsa": "DSA",
+      "open-source": "ओपन सोर्स"
+    },
+    "recurrence": {
+      "none": "एक बार",
+      "weekly": "साप्ताहिक",
+      "monthly": "मासिक",
+      "weeklyHint": "हर सोमवार को रीसेट होता है।",
+      "monthlyHint": "हर महीने की 1 तारीख़ को रीसेट होता है।"
+    },
+    "status": {
+      "surpassed": "लक्ष्य पार! 🎯",
+      "completedWeekly": "इस सप्ताह पूर्ण ✓",
+      "completedMonthly": "इस माह पूर्ण ✓",
+      "completed": "पूर्ण ✓",
+      "overdue": "समय सीमा समाप्त ⚠️",
+      "dueToday": "आज अंतिम दिन ⏳",
+      "daysLeft": "{count, plural, one {# दिन शेष} other {# दिन शेष}}",
+      "inProgress": "प्रगति पर",
+      "questComplete": "★ क्वेस्ट पूर्ण"
+    },
+    "badges": {
+      "autoSynced": "ऑटो-सिंक",
+      "lastSynced": "अंतिम सिंक: {time}",
+      "autoSyncedTooltip": "GitHub कमिट से स्वतः सिंक किया गया"
+    },
+    "weekRange": "सप्ताह: {start} – {end}",
+    "lastPeriod": "पिछली अवधि: {icon} {achieved}/{target} {unit}",
+    "lastPeriodTitle": "पिछली अवधि {date} को समाप्त हुई",
+    "goalAriaLabel": "लक्ष्य: {title}। {target} में से {current} {unit}। {status}",
+    "progressAriaLabel": "लक्ष्य प्रगति: {target} में से {current} {unit}",
+    "incrementAriaLabel": "\"{title}\" की प्रगति 1 बढ़ाएँ",
+    "deleteAriaLabel": "लक्ष्य हटाएँ: {title}",
+    "deleteTitle": "लक्ष्य हटाएँ",
+    "share": {
+      "title": "यह लक्ष्य साझा करें",
+      "description": "इस लक्ष्य को सार्वजनिक साझा पृष्ठ पर दिखाएँ।",
+      "publicLabel": "सार्वजनिक",
+      "publicAriaLabel": "\"{title}\" को सार्वजनिक करें",
+      "copyLink": "लिंक कॉपी करें",
+      "copied": "कॉपी हो गया!"
+    },
+    "form": {
+      "titleLabel": "लक्ष्य का शीर्षक",
+      "titlePlaceholder": "10 कमिट करें",
+      "targetLabel": "लक्ष्य मान",
+      "unitLabel": "इकाई",
+      "unitOptions": {
+        "commits": "कमिट्स ⚡",
+        "prs": "PRs ⚡",
+        "hours": "घंटे",
+        "streak": "स्ट्रीक (दिन)",
+        "language": "कोड की पंक्तियाँ"
+      },
+      "categoryLabel": "श्रेणी (वैकल्पिक)",
+      "noCategory": "कोई श्रेणी नहीं",
+      "deadlineLabel": "अंतिम तिथि (वैकल्पिक)",
+      "recurrenceLabel": "आवृत्ति",
+      "autoSyncHint": "⚡ यह लक्ष्य आपकी GitHub गतिविधि से स्वतः अपडेट होगा।",
+      "submit": "लक्ष्य बनाएँ",
+      "submitting": "लक्ष्य बनाया जा रहा है…"
+    },
+    "units": {
+      "commits": "{count, plural, one {कमिट} other {कमिट्स}}",
+      "prs": "{count, plural, one {PR} other {PRs}}",
+      "hours": "{count, plural, one {घंटा} other {घंटे}}",
+      "streak": "{count, plural, one {दिन} other {दिन}}",
+      "language": "{count, plural, one {पंक्ति} other {पंक्तियाँ}}"
+    },
+    "deleteModal": {
+      "title": "लक्ष्य हटाएँ",
+      "message": "क्या आप वाकई अपना \"{title}\" लक्ष्य स्थायी रूप से हटाना चाहते हैं? इससे सहेजा गया सारा प्रगति इतिहास मिट जाएगा।",
+      "fallbackTitle": "सक्रिय कोडिंग",
+      "confirm": "स्थायी रूप से हटाएँ",
+      "deleting": "हटाया जा रहा है…",
+      "cancel": "लक्ष्य रखें"
+    },
+    "errors": {
+      "rateLimit": "GitHub दर सीमा पूरी हो गई है। कृपया बाद में पुनः प्रयास करें।",
+      "unauthorized": "अनधिकृत। कृपया फिर से लॉग इन करें।",
+      "badGateway": "GitHub सिंक विफल: टोकन समाप्त हो गया या repo अनुमति नहीं है।",
+      "syncFailed": "सिंक विफल रहा। कृपया पुनः प्रयास करें।",
+      "syncNetwork": "नेटवर्क त्रुटि। लक्ष्य सिंक नहीं हो सके।",
+      "loadFailed": "लक्ष्य लोड करने में विफल। कृपया पुनः प्रयास करें।",
+      "targetPositive": "लक्ष्य 0 से बड़ा होना चाहिए।",
+      "createFailed": "लक्ष्य बनाने में विफल। कृपया पुनः प्रयास करें।",
+      "refreshFailed": "लक्ष्य बन गया, लेकिन रीफ़्रेश करना विफल रहा। कृपया रीफ़्रेश करने का प्रयास करें।",
+      "deleteFailed": "लक्ष्य हटाने में विफल। कृपया पुनः प्रयास करें।",
+      "deleteNetwork": "लक्ष्य हटाने में विफल। कृपया अपना कनेक्शन जाँचें।",
+      "shareUpdateFailed": "लक्ष्य साझाकरण अपडेट करने में विफल। कृपया पुनः प्रयास करें।",
+      "shareUpdateNetwork": "लक्ष्य साझाकरण अपडेट करने में विफल। कृपया अपना कनेक्शन जाँचें।",
+      "shareBuildFailed": "इस खाते के लिए साझा लिंक नहीं बन सका।",
+      "shareCopyFailed": "साझा लिंक कॉपी करने में विफल। कृपया इसे मैन्युअल रूप से कॉपी करें।"
+    },
+    "history": {
+      "toggle": "पिछले लक्ष्य",
+      "listAriaLabel": "पिछले लक्ष्य",
+      "loading": "लक्ष्य इतिहास लोड हो रहा है",
+      "loadFailed": "लक्ष्य इतिहास लोड करने में विफल।",
+      "loadNetwork": "नेटवर्क त्रुटि। लक्ष्य इतिहास लोड नहीं हो सका।",
+      "retry": "पुनः प्रयास करें",
+      "empty": "अभी कोई पिछला लक्ष्य नहीं है। पूर्ण या समाप्त आवर्ती लक्ष्य यहाँ दिखाई देंगे।",
+      "completed": "पूर्ण",
+      "missed": "अपूर्ण",
+      "missedCount": "अपूर्ण ({achieved}/{target})",
+      "weekOf": "{date} का सप्ताह"
+    },
+    "dailyNote": {
+      "title": "आज की योजना",
+      "description": "अपने कोडिंग सत्र की योजना बनाएँ।",
+      "placeholder": "आज आप क्या कोड करेंगे?",
+      "ariaLabel": "आज की कोडिंग योजना",
+      "autoSave": "स्वतः सहेजा जाता है",
+      "yesterdayPrompt": "कल आपने योजना बनाई थी:",
+      "yesterdayEmpty": "कल की कोई योजना नहीं"
+    }
   }
 }
