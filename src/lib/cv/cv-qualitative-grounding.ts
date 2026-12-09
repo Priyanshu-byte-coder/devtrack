@@ -45,9 +45,12 @@ export interface QualitativeFacts {
 // People-management nouns. Deliberately excludes "development", "project",
 // "effort" etc. — "led the migration effort" is a defensible way to
 // describe primary-contributor work; "led a team of engineers" is a
-// people-management claim this data has no way to verify.
+// people-management claim this data has no way to verify. Also excludes
+// "reports" and "members" — both are ordinary product-feature nouns
+// ("PDF reports", "member invitations") far more often than "direct
+// reports" or "team members", so they produced false positives.
 const PEOPLE_NOUN =
-  "(?:team|teams|engineers?|developers?|staff|crew|squad|members?|interns?|juniors?|people|reports?)";
+  "(?:team|teams|engineers?|developers?|staff|crew|squad|interns?|juniors?|people)";
 
 const LEADERSHIP_RE = new RegExp(
   `\\b(?:led|leading|headed|spearheaded|managed|managing|oversaw|supervised|mentored)\\b[^.?!]{0,40}\\b${PEOPLE_NOUN}\\b`,
@@ -57,8 +60,11 @@ const LEADERSHIP_RE = new RegExp(
 const SOLE_OWNERSHIP_RE =
   /\b(?:solely|single-handedly|singlehandedly|single handedly)\b/i;
 
+// "to"/"in" before "production" is required, not optional: a bare mention
+// of "production" ("production builds", "production environment") is not
+// itself a deployment claim — only "shipped/deployed to production" etc. is.
 const DEPLOYMENT_RE =
-  /\b(?:deployed|shipped|launched|released)\b[^.?!]{0,30}\b(?:to\s+)?production\b|\bproduction-ready\b|\blive in production\b/i;
+  /\b(?:deployed|shipped|launched|released)\b[^.?!]{0,30}\b(?:to|in)\s+production\b|\bproduction-ready\b|\blive in production\b/i;
 
 const ARCHITECTURE_RE =
   /\b(?:designed|architected|built|owned)\b[^.?!]{0,30}\b(?:the\s+)?(?:scalable\s+)?architecture\b|\bscalable architecture(?:s)?\b/i;

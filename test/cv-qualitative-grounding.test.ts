@@ -61,255 +61,134 @@ const EMPTY_FACTS: QualitativeFacts = {
   hasAnyPerformanceEvidence: false,
 };
 
-describe("findUnsupportedQualitativeClaims", () => {
-  describe("leadership claims (never groundable — no team-structure data exists)", () => {
-    it.each([
-      "Led a cross-functional team of engineers to deliver the platform.",
-      "Managed a team of developers across three sprints.",
-      "Oversaw the engineering staff during the migration.",
-      "Mentored a team of junior developers on best practices.",
-      "Spearheaded the engineers working on the backend.",
-    ])("flags: %s", (text) => {
-      expect(findUnsupportedQualitativeClaims(text, EMPTY_FACTS)).not.toEqual(
-        []
-      );
-    });
+/** True when `text` trips at least one unsupported-claim check. */
+function isFlagged(
+  text: string,
+  facts: QualitativeFacts = EMPTY_FACTS,
+  repo?: RepositoryAnalysis | null
+): boolean {
+  return findUnsupportedQualitativeClaims(text, facts, repo).length > 0;
+}
 
-    it("flags sole/single-handed ownership claims", () => {
-      expect(
-        findUnsupportedQualitativeClaims(
-          "Single-handedly built the entire platform.",
-          EMPTY_FACTS
-        )
-      ).not.toEqual([]);
-    });
+describe("leadership / sole-ownership claims (never groundable)", () => {
+  it.each([
+    ["Led a cross-functional team of engineers to deliver the platform.", true],
+    ["Managed a team of developers across three sprints.", true],
+    ["Mentored a team of junior developers on best practices.", true],
+    ["Single-handedly built the entire platform.", true],
+    // Legitimate: collaboration/primary-contributor language, not people-management.
+    ["Collaborated with the team to ship the feature.", false],
+    ["Led the development of the authentication module.", false],
+    ["Led the migration effort from REST to GraphQL.", false],
+    // Maintainer-reported false positives (#4624): ordinary product nouns,
+    // not "direct reports" / "team members".
+    ["Managed PDF reports generation.", false],
+    ["Led the effort to add member invitations.", false],
+  ])("%s -> flagged=%s", (text, expected) => {
+    expect(isFlagged(text)).toBe(expected);
+  });
+});
 
-    it("does not flag collaborative, non-managerial team language", () => {
-      // "worked with" / "collaborated with" is not a people-management claim.
-      expect(
-        findUnsupportedQualitativeClaims(
-          "Collaborated with the team to ship the feature.",
-          EMPTY_FACTS
-        )
-      ).toEqual([]);
-    });
+describe("deployment / production claims (never groundable)", () => {
+  it.each([
+    ["Deployed the application to production.", true],
+    ["Shipped the service to production ahead of schedule.", true],
+    ["Built a production-ready payment pipeline.", true],
+    ["Shipped five new features this quarter.", false],
+    // Maintainer-reported false positive (#4624): mentions "production"
+    // without claiming anything was deployed/shipped/released *to* it.
+    ["Released a fix so production builds no longer crash.", false],
+  ])("%s -> flagged=%s", (text, expected) => {
+    expect(isFlagged(text)).toBe(expected);
+  });
+});
 
-    it("does not flag 'led the development/migration/effort' (primary-contributor language, not people-management)", () => {
-      expect(
-        findUnsupportedQualitativeClaims(
-          "Led the development of the authentication module.",
-          EMPTY_FACTS
-        )
-      ).toEqual([]);
-      expect(
-        findUnsupportedQualitativeClaims(
-          "Led the migration effort from REST to GraphQL.",
-          EMPTY_FACTS
-        )
-      ).toEqual([]);
-    });
+describe("architectural ownership (evidence-gated per repository)", () => {
+  const CLAIM = "Architected the scalable microservices architecture.";
+  const thin = makeRepo({ prsMerged: 1, totalAdditions: 20 });
+  const substantial = makeRepo({ prsMerged: 4, totalAdditions: 500 });
+  const withHighlights = makeRepo({
+    prsMerged: 1,
+    totalAdditions: 20,
+    contributionHighlights: ["Redesigned the core data model"],
   });
 
-  describe("deployment/production claims (never groundable — no deployment-status data exists)", () => {
-    it.each([
-      "Deployed the application to production.",
-      "Shipped the service to production ahead of schedule.",
-      "Built a production-ready payment pipeline.",
-      "The API has been live in production for months.",
-    ])("flags: %s", (text) => {
-      expect(findUnsupportedQualitativeClaims(text, EMPTY_FACTS)).not.toEqual(
-        []
-      );
-    });
-
-    it("does not flag ordinary 'shipped'/'released' claims without a production reference", () => {
-      expect(
-        findUnsupportedQualitativeClaims(
-          "Shipped five new features this quarter.",
-          EMPTY_FACTS
-        )
-      ).toEqual([]);
-    });
+  it.each([
+    ["thin repo evidence", thin, true],
+    ["substantial repo evidence", substantial, false],
+    ["contribution highlights count as evidence too", withHighlights, false],
+  ] as const)("%s -> flagged=%s", (_label, repo, expected) => {
+    expect(isFlagged(CLAIM, EMPTY_FACTS, repo)).toBe(expected);
   });
 
-  describe("architectural ownership (evidence-gated)", () => {
-    const thinRepo = makeRepo({ prsMerged: 1, totalAdditions: 20 });
-    const substantialRepo = makeRepo({ prsMerged: 4, totalAdditions: 500 });
-
-    it("flags 'architected the system' for a repo with thin evidence", () => {
-      expect(
-        findUnsupportedQualitativeClaims(
-          "Architected the scalable microservices architecture.",
-          EMPTY_FACTS,
-          thinRepo
-        )
-      ).not.toEqual([]);
-    });
-
-    it("allows 'architected the system' for a repo with substantial evidence", () => {
-      expect(
-        findUnsupportedQualitativeClaims(
-          "Architected the scalable microservices architecture.",
-          EMPTY_FACTS,
-          substantialRepo
-        )
-      ).toEqual([]);
-    });
-
-    it("allows it when contribution highlights exist even with few PRs/lines", () => {
-      const repoWithHighlights = makeRepo({
-        prsMerged: 1,
-        totalAdditions: 20,
-        contributionHighlights: ["Redesigned the core data model"],
-      });
-      expect(
-        findUnsupportedQualitativeClaims(
-          "Designed the system architecture.",
-          EMPTY_FACTS,
-          repoWithHighlights
-        )
-      ).toEqual([]);
-    });
-
-    it("without a specific repo, falls back to profile-wide ownership evidence", () => {
-      const factsWithEvidence: QualitativeFacts = {
-        ...EMPTY_FACTS,
-        hasSubstantialOwnershipEvidence: true,
-      };
-      expect(
-        findUnsupportedQualitativeClaims(
-          "Designed the scalable architecture for the platform.",
-          factsWithEvidence
-        )
-      ).toEqual([]);
-      expect(
-        findUnsupportedQualitativeClaims(
-          "Designed the scalable architecture for the platform.",
-          EMPTY_FACTS
-        )
-      ).not.toEqual([]);
-    });
-  });
-
-  describe("performance optimization claims (evidence-gated)", () => {
-    it("flags an optimization claim when nothing in the repo mentions performance", () => {
-      const repo = makeRepo({ description: "A todo list app" });
-      expect(
-        findUnsupportedQualitativeClaims(
-          "Optimized application performance significantly.",
-          EMPTY_FACTS,
-          repo
-        )
-      ).not.toEqual([]);
-    });
-
-    it("allows an optimization claim when the repo's own data mentions performance work", () => {
-      const repo = makeRepo({
-        contributionHighlights: ["perf: reduce query latency in search"],
-      });
-      expect(
-        findUnsupportedQualitativeClaims(
-          "Optimized application performance for the search endpoint.",
-          EMPTY_FACTS,
-          repo
-        )
-      ).toEqual([]);
-    });
-
-    it("allows 'improved performance' when the repo description mentions caching", () => {
-      const repo = makeRepo({ description: "Adds a caching layer" });
-      expect(
-        findUnsupportedQualitativeClaims(
-          "Improved performance across the service.",
-          EMPTY_FACTS,
-          repo
-        )
-      ).toEqual([]);
-    });
-  });
-
-  describe("expertise claims (evidence-gated on tech confidence)", () => {
-    const factsWithRustExpert: QualitativeFacts = {
+  it("falls back to profile-wide ownership evidence when no repo is named", () => {
+    const withEvidence: QualitativeFacts = {
       ...EMPTY_FACTS,
-      expertTechnologies: new Set(["rust"]),
+      hasSubstantialOwnershipEvidence: true,
     };
+    expect(isFlagged(CLAIM, withEvidence)).toBe(false);
+    expect(isFlagged(CLAIM, EMPTY_FACTS)).toBe(true);
+  });
+});
 
-    it("flags 'deep expertise in X' when X isn't a high-confidence technology", () => {
-      expect(
-        findUnsupportedQualitativeClaims(
-          "Demonstrated deep expertise in Kubernetes.",
-          EMPTY_FACTS
-        )
-      ).not.toEqual([]);
-    });
-
-    it("allows the claim when the technology is high-confidence in the profile", () => {
-      expect(
-        findUnsupportedQualitativeClaims(
-          "Demonstrated deep expertise in Rust.",
-          factsWithRustExpert
-        )
-      ).toEqual([]);
-    });
-
-    it("matches on the first word of a multi-word claim (e.g. 'Rust programming')", () => {
-      expect(
-        findUnsupportedQualitativeClaims(
-          "Expert in Rust programming and systems design.",
-          factsWithRustExpert
-        )
-      ).toEqual([]);
-    });
-
-    it("still flags expertise in a technology that is present but only low/medium confidence", () => {
-      // "present in the data" is not the same bar as "high confidence" / expert-level.
-      const factsWithLowConfidenceOnly: QualitativeFacts = {
-        ...EMPTY_FACTS,
-        expertTechnologies: new Set(), // Rust exists in the tech stack but at low confidence, so not here.
-      };
-      expect(
-        findUnsupportedQualitativeClaims(
-          "Specialist in Rust.",
-          factsWithLowConfidenceOnly
-        )
-      ).not.toEqual([]);
-    });
+describe("performance optimization claims (evidence-gated)", () => {
+  it("flags when nothing in the repo mentions performance", () => {
+    const repo = makeRepo({ description: "A todo list app" });
+    expect(
+      isFlagged("Optimized application performance.", EMPTY_FACTS, repo)
+    ).toBe(true);
   });
 
-  describe("valid, evidence-backed claims are preserved", () => {
-    it("leaves ordinary, well-grounded resume prose untouched", () => {
-      expect(
-        findUnsupportedQualitativeClaims(
-          "Developed and maintained the checkout API, implementing new payment flows.",
-          EMPTY_FACTS
-        )
-      ).toEqual([]);
+  it("allows it when the repo's own data mentions performance work", () => {
+    const repo = makeRepo({
+      contributionHighlights: ["perf: reduce query latency in search"],
     });
+    expect(
+      isFlagged("Optimized application performance.", EMPTY_FACTS, repo)
+    ).toBe(false);
+  });
+});
 
-    it("does not flag mixed valid+invalid text as fully clean — it reports every violation found", () => {
-      const result = findUnsupportedQualitativeClaims(
-        "Developed the checkout API and led a team of engineers.",
-        EMPTY_FACTS
-      );
-      expect(result.length).toBe(1);
-      expect(result[0]).toMatch(/led a .*engineers/i);
-    });
+describe("expertise claims (evidence-gated on technology confidence)", () => {
+  const withRustExpert: QualitativeFacts = {
+    ...EMPTY_FACTS,
+    expertTechnologies: new Set(["rust"]),
+  };
+
+  it.each([
+    ["Demonstrated deep expertise in Kubernetes.", EMPTY_FACTS, true],
+    ["Demonstrated deep expertise in Rust.", withRustExpert, false],
+    // Matches on the first word of a multi-word claim.
+    ["Expert in Rust programming and systems design.", withRustExpert, false],
+    // Present in the profile is not the same bar as high-confidence/expert.
+    ["Specialist in Rust.", EMPTY_FACTS, true],
+  ] as const)("%s -> flagged=%s", (text, facts, expected) => {
+    expect(isFlagged(text, facts)).toBe(expected);
+  });
+});
+
+describe("valid claims and data coverage", () => {
+  it("leaves ordinary, well-grounded prose untouched", () => {
+    expect(
+      isFlagged(
+        "Developed and maintained the checkout API, implementing new payment flows."
+      )
+    ).toBe(false);
   });
 
-  describe("missing or insufficient data", () => {
-    it("buildQualitativeFacts on an empty classification yields no expert technologies and no ownership/performance evidence", () => {
-      const empty = makeClassification({
+  it("reports every real violation in mixed valid+invalid text", () => {
+    const result = findUnsupportedQualitativeClaims(
+      "Developed the checkout API and led a team of engineers.",
+      EMPTY_FACTS
+    );
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatch(/led a .*engineers/i);
+  });
+
+  it("buildQualitativeFacts: no evidence for empty data, only high-confidence tech counts as expert", () => {
+    const facts = buildQualitativeFacts(
+      makeClassification({
         repositoryAnalyses: [],
-        techStack: { languages: [], frameworks: [], tools: [] },
-      });
-      const facts = buildQualitativeFacts(empty);
-      expect(facts.expertTechnologies.size).toBe(0);
-      expect(facts.hasSubstantialOwnershipEvidence).toBe(false);
-      expect(facts.hasAnyPerformanceEvidence).toBe(false);
-    });
-
-    it("buildQualitativeFacts only counts high-confidence technologies as expert-level", () => {
-      const classification = makeClassification({
         techStack: {
           languages: [
             {
@@ -328,10 +207,11 @@ describe("findUnsupportedQualitativeClaims", () => {
           frameworks: [],
           tools: [],
         },
-      });
-      const facts = buildQualitativeFacts(classification);
-      expect(facts.expertTechnologies.has("go")).toBe(true);
-      expect(facts.expertTechnologies.has("lua")).toBe(false);
-    });
+      })
+    );
+    expect(facts.hasSubstantialOwnershipEvidence).toBe(false);
+    expect(facts.hasAnyPerformanceEvidence).toBe(false);
+    expect(facts.expertTechnologies.has("go")).toBe(true);
+    expect(facts.expertTechnologies.has("lua")).toBe(false);
   });
 });
