@@ -71,14 +71,12 @@ describe("summarizePullRequests", () => {
     closedAt: "2026-10-21T00:00:00Z",
     reviewer: ["alice", "2026-10-20T06:00:00Z"],
   });
-
   const closed = pr(2, {
     state: "CLOSED",
     createdAt: "2026-10-27T00:00:00Z",
     closedAt: "2026-10-28T00:00:00Z",
     repository: { nameWithOwner: "me/lib" },
   });
-
   const open = pr(3, {
     createdAt: "2026-10-01T00:00:00Z",
     isDraft: true,
@@ -180,7 +178,6 @@ describe("summarizePullRequests", () => {
       url: "https://github.com/o/x/pull/1",
       author: { login: "alice" },
     };
-
     const reviews = summarizePullRequests(
       [
         raw({
@@ -204,7 +201,6 @@ describe("summarizePullRequests", () => {
       "30d",
       NOW
     ).reviews;
-
     expect(reviews).toMatchObject({ total: 5, prsReviewed: 1, sampled: false });
     expect(reviews.participationRate).toBeCloseTo(1 / 3);
   });
@@ -226,7 +222,6 @@ describe("summarizePullRequests", () => {
       "30d",
       NOW
     ).reviews;
-
     expect(reviews.prsReviewed).toBe(1);
     expect(reviews.participationRate).toBe(1);
   });
@@ -247,7 +242,6 @@ describe("summarizePullRequests", () => {
       "7d",
       NOW
     ).reviews;
-
     expect(reviews.prsReviewed).toBe(1);
     expect(reviews.participationRate).toBeNull();
   });
@@ -258,7 +252,6 @@ describe("summarizePullRequests", () => {
       "90d",
       NOW
     ).reviews;
-
     expect(reviews.sampled).toBe(true);
   });
 
@@ -396,7 +389,6 @@ describe("summarizePullRequests", () => {
       "30d",
       NOW
     );
-
     expect(both.opened).toBe(1);
   });
 });
@@ -418,7 +410,6 @@ describe("helpers", () => {
     expect(pullRequestQueries("me", "2026-10-01", { org: "acme" }).open).toBe(
       "is:pr author:me is:open org:acme sort:created-asc"
     );
-
     expect(
       pullRequestQueries("me", "2026-10-01", { excludedOrgs: ["a", "b"] })
         .inRange
