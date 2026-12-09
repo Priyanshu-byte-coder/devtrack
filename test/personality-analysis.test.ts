@@ -478,7 +478,7 @@ describe("buildFallbackReport", () => {
       prsMerged: 0,
     });
     expect(report.funFact).toBe(
-      "No pull requests opened during this reporting period have merged."
+      "None of the pull requests opened this period have been merged yet."
     );
   });
 });
