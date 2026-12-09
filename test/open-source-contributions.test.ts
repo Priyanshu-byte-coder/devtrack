@@ -160,17 +160,27 @@ describe("getOpenSourceContributionsForUser visibility", () => {
     mocks.supabaseFrom.mockReset();
   });
 
-  it("does not query or return contributions when the widget is absent from public_widgets", async () => {
+  function mockContributionRows(rows: Array<Record<string, unknown>>) {
+    const order = vi.fn().mockResolvedValue({ data: rows, error: null });
+    const eq = vi.fn(() => ({ order }));
+    const select = vi.fn(() => ({ eq }));
+    mocks.supabaseFrom.mockReturnValueOnce({ select });
+  }
+
+  it("keeps the widget visible when opensource is missing from public_widgets", async () => {
     mocks.getUserByUsername.mockResolvedValueOnce({
       id: "user-1",
       github_login: "octocat",
       public_widgets: ["streak", "contributions"],
     });
+    mockContributionRows([]);
 
     await expect(getOpenSourceContributionsForUser("octocat")).resolves.toEqual(
-      { isMember: true, hidden: true, owners: [] }
+      { isMember: true, hidden: false, owners: [] }
     );
-    expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+    expect(mocks.supabaseFrom).toHaveBeenCalledWith(
+      "open_source_contributions"
+    );
   });
 
   it("honors the legacy object form when the open-source widget is disabled", async () => {
@@ -203,10 +213,7 @@ describe("getOpenSourceContributionsForUser visibility", () => {
         last_merged_at: "2026-11-01T00:00:00.000Z",
       },
     ];
-    const order = vi.fn().mockResolvedValue({ data: rows, error: null });
-    const eq = vi.fn(() => ({ order }));
-    const select = vi.fn(() => ({ eq }));
-    mocks.supabaseFrom.mockReturnValueOnce({ select });
+    mockContributionRows(rows);
 
     const result = await getOpenSourceContributionsForUser("octocat");
 
