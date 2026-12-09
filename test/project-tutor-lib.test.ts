@@ -140,6 +140,16 @@ describe("parseInterviewQuestions", () => {
     });
   });
 
+  it("keeps the questions when a bracketed note comes first", () => {
+    const raw =
+      'Based on the README [1], here are the questions: {"easy":["e"],"medium":["m"],"advanced":["a"]}';
+    expect(parseInterviewQuestions(raw)).toEqual({
+      easy: ["e"],
+      medium: ["m"],
+      advanced: ["a"],
+    });
+  });
+
   it.each([
     "",
     "not json",
@@ -191,7 +201,10 @@ describe("grounded context in buildRepoContext", () => {
   });
 
   it("keeps the grounded section inside one closed data block", () => {
-    const messages = buildTutorMessages("analyze", buildRepoContext(groundedRepo));
+    const messages = buildTutorMessages(
+      "analyze",
+      buildRepoContext(groundedRepo)
+    );
     const user: string = messages[1].content;
     expect(user.startsWith("<repository_context>")).toBe(true);
     expect(user.trimEnd().endsWith("</repository_context>")).toBe(true);
@@ -255,6 +268,30 @@ describe("selectKeyFiles", () => {
     expect(picked).not.toContain("pnpm-lock.yaml");
     expect(picked).not.toContain("README.md");
   });
+
+  it("skips installed, generated and vendored files at any depth", () => {
+    const picked = selectKeyFiles([
+      { path: "package.json", size: 800 },
+      { path: "packages/web/dist/bundle.js", size: 90000 },
+      { path: "packages/web/node_modules/react/index.js", size: 80000 },
+      { path: "apps/site/.next/server/page.js", size: 70000 },
+      { path: "third_party/vendor/lib.js", size: 60000 },
+      { path: "src/types/api.d.ts", size: 50000 },
+      { path: "packages/web/src/app.ts", size: 400 },
+    ]);
+
+    expect(picked).toEqual(["package.json", "packages/web/src/app.ts"]);
+  });
+
+  it("keeps a source file whose name only looks like a skipped directory", () => {
+    const picked = selectKeyFiles([
+      { path: "src/dist.ts", size: 100 },
+      { path: "lib/distance/index.ts", size: 200 },
+    ]);
+
+    expect(picked).toContain("src/dist.ts");
+    expect(picked).toContain("lib/distance/index.ts");
+  });
 });
 
 describe("parseInterviewQuestionsStrict", () => {
@@ -276,6 +313,12 @@ describe("parseInterviewQuestionsStrict", () => {
   it("accepts JSON wrapped in a short prose sentence", () => {
     const wrapped = `Here are the questions: ${JSON.stringify(valid)}`;
     expect(parseInterviewQuestionsStrict(wrapped)).toEqual(valid);
+  });
+
+  it("extracts JSON when surrounding prose contains extra braces", () => {
+    const wrapped = `Questions for {demo}:\n\`\`\`json\n${JSON.stringify(valid)}\n\`\`\`\nNote: {let me know if you want follow-ups}`;
+    expect(parseInterviewQuestionsStrict(wrapped)).toEqual(valid);
+    expect(parseInterviewQuestions(wrapped)).toEqual(valid);
   });
 
   it("rejects malformed JSON", () => {
@@ -384,5 +427,54 @@ describe("buildRepoSpecificFallbackQuestions", () => {
     for (const q of all) {
       expect(q).toContain("demo");
     }
+  });
+});
+
+describe("buildTutorMessages locale instructions", () => {
+  it("keeps the English system prompt unchanged when locale is omitted or en", () => {
+    const omitted = buildTutorMessages("analyze", "Project: demo");
+    const english = buildTutorMessages(
+      "analyze",
+      "Project: demo",
+      undefined,
+      "en"
+    );
+    expect(omitted[0].content).toBe(english[0].content);
+    expect(english[0].content).not.toContain("native script");
+  });
+
+  it("instructs the model in the user's UI language while keeping JSON keys in English", () => {
+    const analyzeMsgs = buildTutorMessages(
+      "analyze",
+      "Project: demo",
+      undefined,
+      "es"
+    );
+    expect(analyzeMsgs[0].content).toContain("Spanish (Español)");
+    expect(analyzeMsgs[1].content).not.toContain("Spanish (Español)");
+
+    const questionMsgs = buildTutorMessages(
+      "questions",
+      "Project: demo",
+      undefined,
+      "hi"
+    );
+    expect(questionMsgs[0].content).toContain("Hindi (हिन्दी)");
+    expect(questionMsgs[0].content).toContain(
+      'Keep the JSON keys ("easy", "medium", "advanced") in English.'
+    );
+
+    const chatMsgs = buildTutorMessages(
+      "chat",
+      "Project: demo",
+      "Why Next.js?",
+      "pt-BR"
+    );
+    expect(chatMsgs[0].content).toContain(
+      "Portuguese (Brazil) (Português (Brasil))"
+    );
+    expect(chatMsgs[1].content).toContain(
+      "<student_question>\nWhy Next.js?\n</student_question>"
+    );
   });
 });

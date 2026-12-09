@@ -134,6 +134,12 @@ const BULLETS = [
     technologies: [],
     confidence: 70,
   },
+  {
+    text: "Improved React 40% latency and scaled Node.js 10,000 users.",
+    repository: "devtrack",
+    technologies: ["React"],
+    confidence: 88,
+  },
 ];
 
 const PROJECTS = [
@@ -146,6 +152,7 @@ const PROJECTS = [
       "Merged 12 pull requests adding 1,234 lines",
       "Reduced bundle size by 35%",
       "Built reusable Vue 3 components",
+      "   ",
     ],
     technologies: ["Next.js"],
   },
@@ -237,5 +244,170 @@ describe("generateResumeContent: numbers must come from the user's data", () => 
     expect(content.professionalSummary).toContain(
       "230 commits and 15 merged pull requests"
     );
+  });
+
+  it("replaces skillSummary when the model invents ungrounded numbers", async () => {
+    mocks.groqChatCompletion.mockImplementationOnce(async () =>
+      reply(JSON.stringify(BULLETS))
+    );
+    mocks.groqChatCompletion.mockReset();
+    mocks.groqChatCompletion.mockImplementation(
+      async ({ messages }: { messages: Array<{ content: string }> }) => {
+        const prompt = messages[0].content;
+        if (prompt.includes("resume bullet points"))
+          return reply(JSON.stringify([BULLETS[0]]));
+        if (prompt.includes("project descriptions"))
+          return reply(
+            JSON.stringify([
+              {
+                name: "devtrack",
+                nameWithOwner: "acme/devtrack",
+                url: "https://github.com/acme/devtrack",
+                description: "GitHub stats dashboard used by 300+ developers",
+                highlights: ["Built reusable Vue 3 components"],
+                technologies: ["Next.js"],
+              },
+            ])
+          );
+        if (prompt.includes("professional summary")) {
+          return reply(
+            "Full Stack engineer with 230 commits and 15 merged pull requests across 2 repositories using TypeScript and Next.js."
+          );
+        }
+        return reply(
+          JSON.stringify({
+            summary:
+              "Engineer with Python 8+ years of experience scaling Node.js 50,000 users.",
+            skills: [
+              { category: "Languages", skills: ["TypeScript", "Python"] },
+            ],
+          })
+        );
+      }
+    );
+
+    const content = await generateResumeContent(
+      classification,
+      "Frontend Developer"
+    );
+
+    expect(content.skillSummary).not.toContain("8+ years");
+    expect(content.skillSummary).not.toContain("50,000");
+    expect(content.skillSummary).toContain("Technical skills spanning");
+    expect(content.skills).toEqual([
+      { category: "Languages", skills: ["TypeScript", "Python"] },
+    ]);
+  });
+
+  it("strips whitespace-only project highlights and tech-prefixed bypasses", async () => {
+    const content = await generateResumeContent(
+      classification,
+      "Frontend Developer"
+    );
+    const [project] = content.projectDescriptions;
+
+    expect(project.highlights).not.toContain("   ");
+    expect(content.bulletPoints.some((b) => b.text.includes("React 40%"))).toBe(
+      false
+    );
+  });
+
+  it("does not prompt single-repo multi-signal tech as multiple repos so AI skillSummary stays grounded", async () => {
+    const singleRepoClassification: ContributionClassification = {
+      ...classification,
+      techStack: {
+        languages: [
+          {
+            name: "TypeScript",
+            confidence: "high",
+            source: "language",
+            occurrences: 12,
+          },
+        ],
+        frameworks: [
+          {
+            name: "React",
+            confidence: "high",
+            source: "pr_content",
+            occurrences: 20,
+          },
+        ],
+        tools: [],
+      },
+      repositoryAnalyses: [classification.repositoryAnalyses[0]],
+      contributionScores: {
+        ...classification.contributionScores,
+        totalPRsMerged: 8,
+        totalAdditions: 1000,
+        totalDeletions: 0,
+        totalReposContributed: 1,
+        avgPRSize: 125,
+      },
+    };
+
+    mocks.groqChatCompletion.mockImplementation(
+      async ({ messages }: { messages: Array<{ content: string }> }) => {
+        const prompt = messages[0].content;
+        if (prompt.includes("resume bullet points")) {
+          return reply(
+            JSON.stringify([
+              {
+                text: "Merged 8 pull requests in TypeScript with an average size of 125 changed lines.",
+                repository: "devtrack",
+                technologies: ["TypeScript"],
+                confidence: 95,
+              },
+            ])
+          );
+        }
+        if (prompt.includes("project descriptions")) {
+          return reply(
+            JSON.stringify([
+              {
+                name: "devtrack",
+                nameWithOwner: "acme/devtrack",
+                url: "https://github.com/acme/devtrack",
+                description: "GitHub stats dashboard used by 300+ developers",
+                highlights: ["Merged 8 pull requests"],
+                technologies: ["TypeScript"],
+              },
+            ])
+          );
+        }
+        if (prompt.includes("professional summary")) {
+          return reply(
+            "Frontend Developer with 230 commits and 8 merged pull requests across 1 repository using TypeScript and React."
+          );
+        }
+
+        // Verify the skill prompt reports true repo count and signal count, never "20 repos".
+        expect(prompt).toContain("- Repositories Contributed: 1");
+        expect(prompt).toContain("React (20 signals)");
+        expect(prompt).not.toContain("20 repos");
+
+        return reply(
+          JSON.stringify({
+            summary:
+              "Frontend specialist with TypeScript and React experience demonstrated across 1 repository.",
+            skills: [
+              { category: "Languages", skills: ["TypeScript"] },
+              { category: "Frameworks", skills: ["React"] },
+            ],
+          })
+        );
+      }
+    );
+
+    const content = await generateResumeContent(
+      singleRepoClassification,
+      "Frontend Developer"
+    );
+
+    expect(content.source).toBe("ai");
+    expect(content.skillSummary).toBe(
+      "Frontend specialist with TypeScript and React experience demonstrated across 1 repository."
+    );
+    expect(content.bulletPoints).toHaveLength(1);
+    expect(content.bulletPoints[0].text).toContain("125 changed lines");
   });
 });

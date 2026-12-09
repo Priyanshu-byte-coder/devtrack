@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { toast } from "sonner";
+import { useAccount } from "@/components/AccountContext";
 
 interface PRData {
   open: number;
@@ -37,6 +38,13 @@ interface GoalStatusSummary {
   completed: number;
   inProgress: number;
   notStarted: number;
+}
+
+class JsonExportRateLimitError extends Error {
+  constructor(readonly retryAfterSeconds: number | null) {
+    super("JSON export rate limit exceeded");
+    this.name = "JsonExportRateLimitError";
+  }
 }
 
 function formatDateLabel(dateInput: string): string {
@@ -283,6 +291,7 @@ function addFooter(doc: jsPDF, generatedAt: string) {
 export default function ExportButton() {
   const t = useTranslations("settings.export");
   const { data: session } = useSession();
+  const { selectedAccount } = useAccount();
   const [isExportingCSV, setIsExportingCSV] = useState(false);
   const [isExportingPDF, setIsExportingPDF] = useState(false);
   const [isExportingJSON, setIsExportingJSON] = useState(false);
@@ -297,10 +306,22 @@ export default function ExportButton() {
       cache: "no-store",
     };
 
+    // Export the account selected on the dashboard, not always the primary one.
+    const accountParam =
+      selectedAccount !== null
+        ? `accountId=${encodeURIComponent(selectedAccount)}`
+        : "";
+
     const [prRes, goalsRes, contribRes] = await Promise.all([
-      fetch(`/api/metrics/prs`, fetchOptions),
+      fetch(
+        `/api/metrics/prs${accountParam ? `?${accountParam}` : ""}`,
+        fetchOptions
+      ),
       fetch(`/api/goals`, fetchOptions),
-      fetch(`/api/metrics/contributions?days=365`, fetchOptions),
+      fetch(
+        `/api/metrics/contributions?days=365${accountParam ? `&${accountParam}` : ""}`,
+        fetchOptions
+      ),
     ]);
 
     const prData: PRData | null = prRes.ok ? await prRes.json() : null;
@@ -366,7 +387,12 @@ export default function ExportButton() {
       ]);
 
       csv += "\nPR Metrics\n";
-      csv += appendCsvRow(["Open", "Merged", "Avg Review Hours", "Merge Rate"]);
+      csv += appendCsvRow([
+        "Open",
+        "Merged",
+        "Median Hours to Merge",
+        "Merge Rate",
+      ]);
       if (prData) {
         csv += appendCsvRow([
           prData.open,
@@ -623,7 +649,7 @@ export default function ExportButton() {
         currentY = drawMetricTable(
           "PR Metrics",
           currentY,
-          [["Open", "Merged", "Avg Review Hours", "Merge Rate"]],
+          [["Open", "Merged", "Median Hours to Merge", "Merge Rate"]],
           [
             [
               prData.open,
@@ -736,6 +762,26 @@ export default function ExportButton() {
         cache: "no-store",
       });
 
+      if (dbExportRes.status === 429) {
+        const errorBody: unknown = await dbExportRes.json().catch(() => null);
+        const retryAfterValue =
+          errorBody && typeof errorBody === "object" && "retryAfterSeconds" in errorBody
+            ? (errorBody as { retryAfterSeconds?: unknown }).retryAfterSeconds
+            : null;
+        const retryAfterHeader = dbExportRes.headers.get("Retry-After");
+        const retryAfterCandidate =
+          typeof retryAfterValue === "number"
+            ? retryAfterValue
+            : retryAfterHeader
+              ? Number(retryAfterHeader)
+              : Number.NaN;
+        const retryAfterSeconds =
+          Number.isFinite(retryAfterCandidate) && retryAfterCandidate >= 0
+            ? Math.ceil(retryAfterCandidate)
+            : null;
+        throw new JsonExportRateLimitError(retryAfterSeconds);
+      }
+
       const dbExportData = dbExportRes.ok ? await dbExportRes.json() : null;
 
       const generatedAt = formatGeneratedTimestamp();
@@ -768,9 +814,18 @@ export default function ExportButton() {
       );
       toast.success(t("jsonSuccess"));
     } catch (error) {
-      console.error("JSON export failed:", error);
-
-      toast.error(t("jsonError"));
+      if (error instanceof JsonExportRateLimitError) {
+        toast.error(
+          error.retryAfterSeconds === null
+            ? t("jsonRateLimited")
+            : t("jsonRateLimitedWithRetry", {
+                seconds: error.retryAfterSeconds,
+              })
+        );
+      } else {
+        console.error("JSON export failed:", error);
+        toast.error(t("jsonError"));
+      }
     } finally {
       setIsExportingJSON(false);
     }

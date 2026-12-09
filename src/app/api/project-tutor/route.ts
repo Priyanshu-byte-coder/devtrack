@@ -2,10 +2,12 @@ import { githubRateLimitResponse } from "@/lib/github-rate-limit";
 import { githubRequest } from "@/lib/github-request";
 import { NextRequest, NextResponse } from "next/server";
 import { groqChatCompletion } from "@/lib/groq";
-import { readGroqText } from "@/lib/groq-response";
+import { keepCompleteSentences, readGroqReply } from "@/lib/groq-response";
+import { aiCacheKey, getOrGenerate, showOnce } from "@/lib/ai-cache";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import { checkAiQuota } from "@/lib/ai-quota";
+import { aiMaxTokensFor, getAiLocaleFromRequest } from "@/lib/ai-language";
 import { readBoundedText, RequestBodyTooLargeError } from "@/lib/request-body";
 import {
   upstashRateLimitFixedWindow,
@@ -27,10 +29,16 @@ import {
   type GroundedKeyFile,
   type GroundedSnapshot,
 } from "@/lib/project-tutor";
+import {
+  normalizeChatHistory,
+  type ChatHistoryMessage,
+} from "@/lib/project-tutor-history";
 
 const TUTOR_LIMIT = 20;
 const TUTOR_WINDOW_SECONDS = 60 * 60; // 1 hour
-const MAX_BODY_BYTES = 8 * 1024;
+// Fits a 1,000-character question plus bounded chat history (at most 4,000
+// characters, up to 3 UTF-8 bytes each) with room for JSON overhead.
+const MAX_BODY_BYTES = 24 * 1024;
 const PROVIDER_TIMEOUT_MS = 25_000;
 /** Grounded snapshots are cached per public repo for an hour. */
 const GROUNDED_CACHE_TTL_SECONDS = 60 * 60;
@@ -50,19 +58,84 @@ const memoryLimiter = createMemoryFixedWindowRateLimiter({
   maxEntries: 10_000,
 });
 
-async function callGroq(
+const TUTOR_TEMPERATURE = 0.7;
+
+async function callGroqReply(
   messages: ChatMessage[],
   maxTokens: number
-): Promise<string | null> {
+): Promise<{ text: string | null; truncated: boolean }> {
   const res = await groqChatCompletion(
-    { messages, max_tokens: maxTokens, temperature: 0.7 },
+    { messages, max_tokens: maxTokens, temperature: TUTOR_TEMPERATURE },
     { signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS) }
   );
   if (!res.ok) throw new Error(`Groq API error ${res.status}`);
   // A reply cut off at max_tokens keeps only its complete sentences; a
   // cut-off questions reply stays invalid JSON, so that action still falls
   // back to its default questions.
-  return readGroqText(await res.json(), "project-tutor") || null;
+  const { content, truncated } = readGroqReply(
+    await res.json(),
+    "project-tutor"
+  );
+  const text = truncated ? keepCompleteSentences(content) : content.trim();
+  return { text: text || null, truncated };
+}
+
+async function callGroq(
+  messages: ChatMessage[],
+  maxTokens: number
+): Promise<string | null> {
+  return (await callGroqReply(messages, maxTokens)).text;
+}
+
+/**
+ * Analysis and interview questions depend only on the repository, so every
+ * player shares one stored answer: opening a repo again, or one someone else
+ * already opened, costs no Groq call and no AI quota. The key is the exact
+ * model request, so a changed README, file tree or commit gets a fresh
+ * answer. Safe to share because fetchRepoData only lets public repos through.
+ *
+ * `parse` returns null for output that must not be reused. That, a failed
+ * call, and a reply cut off at max_tokens are never stored (a cut-off reply
+ * is still returned once, as before).
+ */
+async function sharedRepoAnswer<T>(
+  feature: string,
+  messages: ChatMessage[],
+  maxTokens: number,
+  quotaUser: string,
+  parse: (text: string) => T | null
+): Promise<{ value: T | null } | { quota: Response }> {
+  let refusal: Response | null = null;
+  const answer = await getOrGenerate<T>({
+    key: aiCacheKey(feature, {
+      messages,
+      max_tokens: maxTokens,
+      temperature: TUTOR_TEMPERATURE,
+    }),
+    allowCall: async () => {
+      refusal = await checkAiQuota(quotaUser);
+      return !refusal;
+    },
+    generate: async () => {
+      const { text, truncated } = await callGroqReply(messages, maxTokens);
+      const parsed = text ? parse(text) : null;
+      // Every caller sharing this request gets the cut-off reply; none
+      // stores it.
+      return truncated ? showOnce(parsed) : parsed;
+    },
+  });
+  if (answer.refused && refusal) return { quota: refusal };
+  return { value: answer.value };
+}
+
+/**
+ * Two significant figures (230,051 → 230,000). The star count is part of the
+ * prompt, so an exact count would miss the cache on every new star.
+ */
+function roughStars(stars: number): number {
+  if (stars < 100) return stars;
+  const step = 10 ** (Math.floor(Math.log10(stars)) - 1);
+  return Math.round(stars / step) * step;
 }
 
 /** The caller's GitHub token no longer works: they need to sign in again. */
@@ -85,6 +158,21 @@ async function fetchJsonSafely(
   } catch {
     return null;
   }
+}
+
+/**
+ * A primary GitHub read other than the repository itself (README,
+ * languages). A repository without a README answers 404, and one with no
+ * detected languages answers 200 with `{}`: both are normal and stay empty.
+ * A rejected token or a GitHub outage is not, and has to fail the same way
+ * the repository read does — before any AI quota is spent analysing data
+ * GitHub never actually returned. (Rate limits never reach here: those
+ * throw out of githubRequest and keep surfacing as 429s.)
+ */
+function assertPrimaryReadUsable(res: Response, what: string): void {
+  if (res.status === 401) throw new GitHubSessionExpiredError();
+  if (res.status >= 500)
+    throw new Error(`GitHub ${what} fetch failed: ${res.status}`);
 }
 
 function decodeBase64Content(data: unknown, maxChars: number): string {
@@ -189,6 +277,9 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
     githubRequest(`${base}/languages`, { headers }),
   ]);
 
+  assertPrimaryReadUsable(readmeRes, "README");
+  assertPrimaryReadUsable(languagesRes, "languages");
+
   const readmeData = readmeRes.ok
     ? ((await readmeRes.json()) as { content?: string })
     : {};
@@ -274,8 +365,7 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
             if (entry.type === "blob" && typeof entry.path === "string") {
               listedFiles.push({
                 path: `src/${entry.path}`,
-                size:
-                  typeof entry.size === "number" ? entry.size : undefined,
+                size: typeof entry.size === "number" ? entry.size : undefined,
               });
             }
           }
@@ -324,9 +414,7 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
     // Never cache an empty or tree-less snapshot: a transient GitHub
     // failure must not poison the cache for an hour.
     const hasGrounding =
-      fileTree.length > 0 ||
-      keyFiles.length > 0 ||
-      recentCommits.length > 0;
+      fileTree.length > 0 || keyFiles.length > 0 || recentCommits.length > 0;
     if (rootUsable && hasGrounding) {
       await cacheSet(
         cacheKey,
@@ -346,7 +434,7 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
     languages: Object.keys(languages),
     stars:
       typeof repoData.stargazers_count === "number"
-        ? repoData.stargazers_count
+        ? roughStars(repoData.stargazers_count)
         : 0,
     readme,
     fileTree,
@@ -372,7 +460,10 @@ export async function POST(req: NextRequest) {
   if (!body || typeof body !== "object" || Array.isArray(body))
     return NextResponse.json({ error: "Invalid input" }, { status: 400 });
 
-  const { repoUrl, action, question } = body as Record<string, unknown>;
+  const { repoUrl, action, question, history } = body as Record<
+    string,
+    unknown
+  >;
 
   if (typeof repoUrl !== "string" || !repoUrl.trim())
     return NextResponse.json({ error: "repo URL required" }, { status: 400 });
@@ -385,6 +476,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid action" }, { status: 400 });
 
   let chatQuestion = "";
+  let chatHistory: ChatHistoryMessage[] = [];
   if (action === "chat") {
     chatQuestion = typeof question === "string" ? question.trim() : "";
     if (!chatQuestion)
@@ -394,6 +486,10 @@ export async function POST(req: NextRequest) {
         { error: `Question must be at most ${MAX_QUESTION_CHARS} characters` },
         { status: 400 }
       );
+    const parsedHistory = normalizeChatHistory(history);
+    if (!parsedHistory.ok)
+      return NextResponse.json({ error: parsedHistory.error }, { status: 400 });
+    chatHistory = parsedHistory.history;
   }
 
   if (!process.env.GROQ_API_KEY)
@@ -433,35 +529,48 @@ export async function POST(req: NextRequest) {
     const techStack = repo.languages.join(", ") || "Unknown";
     const context = buildRepoContext(repo);
 
-    // Every action below is a paid model call: share the durable per-user and
-    // global AI budget used by the other AI routes (fails closed in
-    // production without Redis). Checked after the repository is found, so
-    // a mistyped or private repo does not use up the budget.
-    const quota = await checkAiQuota(
+    // Every model call below shares the durable per-user and global AI
+    // budget used by the other AI routes (fails closed in production without
+    // Redis). Checked after the repository is found, so a mistyped or private
+    // repo does not use up the budget, and skipped when a stored answer is
+    // reused, since that costs no model call.
+    const quotaUser =
       session.githubId ??
-        session.githubLogin ??
-        session.user?.email ??
-        "unknown"
-    );
-    if (quota) return quota;
+      session.githubLogin ??
+      session.user?.email ??
+      "unknown";
+
+    const locale = getAiLocaleFromRequest(req);
 
     if (action === "analyze") {
-      const analysis = await callGroq(
-        buildTutorMessages("analyze", context),
-        1024
+      const result = await sharedRepoAnswer(
+        "tutor-analyze",
+        buildTutorMessages("analyze", context, undefined, locale),
+        aiMaxTokensFor(locale, 1024),
+        quotaUser,
+        (text) => text
       );
+      if ("quota" in result) return result.quota;
       return NextResponse.json({
-        analysis: analysis ?? "No response generated.",
+        analysis: result.value ?? "No response generated.",
         techStack,
         description: repo.description,
       });
     }
 
     if (action === "questions") {
-      const raw = await callGroq(buildTutorMessages("questions", context), 700);
       // One strict parse; a bad reply goes straight to repo-specific
-      // fallback questions — no second (repair) model call.
-      const questions = parseInterviewQuestionsStrict(raw ?? "");
+      // fallback questions — no second (repair) model call — and is not
+      // stored, so the next open asks again.
+      const result = await sharedRepoAnswer(
+        "tutor-questions",
+        buildTutorMessages("questions", context, undefined, locale),
+        aiMaxTokensFor(locale, 700),
+        quotaUser,
+        parseInterviewQuestionsStrict
+      );
+      if ("quota" in result) return result.quota;
+      const questions = result.value;
       // Never fall back to generic questions unrelated to this repo:
       // derive them from the repo's real name, tech stack and top file.
       return NextResponse.json({
@@ -470,14 +579,18 @@ export async function POST(req: NextRequest) {
           buildRepoSpecificFallbackQuestions(
             repo.name,
             repo.languages,
-            repo.keyFiles?.[0]?.path
+            // selectKeyFiles lists package.json first; name a source file.
+            repo.keyFiles?.find((file) => file.path !== "package.json")?.path
           ),
       });
     }
 
+    // Chat isn't stored: free-typed questions almost never repeat.
+    const quota = await checkAiQuota(quotaUser);
+    if (quota) return quota;
     const answer = await callGroq(
-      buildTutorMessages("chat", context, chatQuestion),
-      400
+      buildTutorMessages("chat", context, chatQuestion, locale, chatHistory),
+      aiMaxTokensFor(locale, 400)
     );
     return NextResponse.json({ answer: answer ?? "No response generated." });
   } catch (error) {

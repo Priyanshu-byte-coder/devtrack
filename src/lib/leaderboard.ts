@@ -1,4 +1,5 @@
 import { githubRequest } from "@/lib/github-request";
+import { parseLeaderboardLanguage } from "@/lib/leaderboard-languages";
 import { supabaseAdmin } from "@/lib/supabase";
 import { decryptToken } from "@/lib/crypto";
 import { dateDiffDays, toDateStr } from "@/lib/date-utils";
@@ -85,6 +86,13 @@ export interface LeaderboardEntry {
   activeDays?: number;
   reviews?: number;
   repos?: number;
+  /**
+   * Score v2's PR inputs on the week and month boards (see ActivityStats).
+   * Anything that re-scores a player, like the next tier plan, needs them to
+   * agree with scoreV2.
+   */
+  mergedPrs?: number;
+  selfMergedPrs?: number;
   /** Only on the all-time board, where totals are lifetime. */
   xp?: number;
   level?: number;
@@ -820,11 +828,6 @@ export async function buildLeaderboard(
     // Redis down: each player reads (and falls back) on its own.
   }
 
-  // Merged-PR counts feed score v2 only, so they stay out of the leaderboard entries.
-  const mergedById = new Map<
-    string,
-    Pick<UserStats, "mergedPrs" | "selfMergedPrs">
-  >();
   const rows = await mapWithConcurrency(
     safeUsers,
     CACHE_READ_CONCURRENCY,
@@ -839,12 +842,17 @@ export async function buildLeaderboard(
         periodStart,
         savedStats.get(user.id)
       );
-      const { streak, commits, prs, activeDays, reviews, repos } = stats;
+      const {
+        streak,
+        commits,
+        prs,
+        activeDays,
+        reviews,
+        repos,
+        mergedPrs,
+        selfMergedPrs,
+      } = stats;
       const score = legacyLeaderboardScore(stats);
-      mergedById.set(user.id, {
-        mergedPrs: stats.mergedPrs,
-        selfMergedPrs: stats.selfMergedPrs,
-      });
 
       return {
         id: user.id,
@@ -860,6 +868,8 @@ export async function buildLeaderboard(
         activeDays,
         reviews,
         repos,
+        mergedPrs,
+        selfMergedPrs,
       };
     }
   );
@@ -872,7 +882,8 @@ export async function buildLeaderboard(
     prs: row.prs,
     reviews: row.reviews ?? 0,
     repos: row.repos ?? 0,
-    ...mergedById.get(row.id),
+    mergedPrs: row.mergedPrs,
+    selfMergedPrs: row.selfMergedPrs,
   }));
   const scoresV2 = scoreCohort(cohort, period);
   rows.forEach((row, i) => {
@@ -1001,27 +1012,36 @@ export const getCachedLeaderboard = (filters: LeaderboardFilters = {}) => {
  * the table itself — the part that has to survive narrow screens — goes
  * untested. Mirrors the fixture hook in `public-profile-data.ts`.
  */
-function playwrightLeaderboard(): LeaderboardPayload {
+function playwrightLeaderboard(period: LeaderboardPeriod): LeaderboardPayload {
   // One of each tier, and movement against the fixture baseline in
   // gamification/queries.ts covering same, up, down and new.
-  const people: Array<[string, number, number, number, boolean, number, Tier]> =
-    [
-      ["playwright-user", 42, 1284, 96, true, 929, "legend"],
-      ["octocat", 31, 980, 74, false, 794, "diamond"],
-      ["a-very-long-github-username-here", 27, 845, 61, false, 710, "platinum"],
-      ["dev-three", 18, 612, 44, false, 512, "gold"],
-      ["dev-four", 12, 403, 29, false, 265, "silver"],
-    ];
+  const people: Array<[string, number, boolean, number, Tier]> = [
+    ["playwright-user", 42, true, 929, "legend"],
+    ["octocat", 31, false, 794, "diamond"],
+    ["a-very-long-github-username-here", 27, false, 710, "platinum"],
+    ["dev-three", 18, false, 512, "gold"],
+    ["dev-four", 12, false, 265, "silver"],
+  ];
+  const commitsByPeriod: Record<LeaderboardPeriod, number[]> = {
+    all: [1284, 980, 845, 612, 403],
+    month: [172, 128, 96, 72, 41],
+    week: [38, 26, 19, 12, 7],
+  };
+  const prsByPeriod: Record<LeaderboardPeriod, number[]> = {
+    all: [96, 74, 61, 44, 29],
+    month: [14, 11, 8, 6, 3],
+    week: [4, 3, 2, 1, 1],
+  };
   const entries = people.map(
-    ([username, streak, commits, prs, isSponsor, scoreV2, tier], i) => ({
+    ([username, streak, isSponsor, scoreV2, tier], i) => ({
       id: `fixture-${i + 1}`,
       rank: i + 1,
       username,
       avatarUrl: `https://avatars.githubusercontent.com/${username}?s=96`,
       profileUrl: `/u/${username}`,
       streak,
-      commits,
-      prs,
+      commits: commitsByPeriod[period][i],
+      prs: prsByPeriod[period][i],
       score: 1000 - i * 90,
       isSponsor,
       scoreV2,
@@ -1039,7 +1059,8 @@ export async function getLeaderboardData(
   bypass = false,
   filters: LeaderboardFilters = {}
 ): Promise<LeaderboardPayload | null> {
-  if (process.env.PLAYWRIGHT_TEST === "true") return playwrightLeaderboard();
+  if (process.env.PLAYWRIGHT_TEST === "true")
+    return playwrightLeaderboard(filters.period ?? DEFAULT_PERIOD);
 
   const period = filters.period ?? DEFAULT_PERIOD;
 
@@ -1104,7 +1125,9 @@ export async function fetchLanguageRepositories(
 ): Promise<string[] | null> {
   const LANGUAGE_REPO_LIMIT = 8;
   const query = new URLSearchParams({
-    q: `user:${username} language:${language}`,
+    // is:public: the search may run with the player's own token, which can see
+    // their private repositories. The public board must only reflect public ones.
+    q: `user:${username} language:${language} is:public`,
     per_page: String(LANGUAGE_REPO_LIMIT),
     sort: "updated",
     order: "desc",
@@ -1127,7 +1150,9 @@ export async function filterLeaderboardByLanguage(
   leaderboard: LeaderboardPayload,
   language: string
 ): Promise<LeaderboardPayload> {
-  const normalizedLanguage = language.trim().toLowerCase();
+  // Only listed languages: the value goes into a GitHub search run with each
+  // player's own token, so free text would add search qualifiers.
+  const normalizedLanguage = parseLeaderboardLanguage(language);
   if (!normalizedLanguage) {
     return leaderboard;
   }
@@ -1144,37 +1169,57 @@ export async function filterLeaderboardByLanguage(
 
   const matching = new Set<string>();
   let unchecked = 0;
-  await mapWithConcurrency(
-    [...players.values()],
-    CACHE_READ_CONCURRENCY,
-    async (entry) => {
-      try {
-        const writes = await unstable_cache(
-          () =>
-            githubSlots(async () => {
-              const repos = await fetchLanguageRepositories(
-                entry.username,
-                normalizedLanguage,
-                tokens.get(entry.id) ?? process.env.GITHUB_TOKEN
-              );
-              if (!repos) throw new Error("Repository search failed");
-              return repos.length > 0;
-            }),
-          [
-            "leaderboard-language",
-            entry.username.toLowerCase(),
-            normalizedLanguage,
-          ],
-          { revalidate: CACHE_STALE_SECONDS }
-        )();
-        if (writes) matching.add(entry.id);
-      } catch {
-        // Unknown isn't a match, so they're left out this time, but counted.
-        // Nothing is cached.
-        unchecked += 1;
+  if (process.env.PLAYWRIGHT_TEST === "true") {
+    const fixtureLanguages: Record<string, string[]> = {
+      "playwright-user": ["typescript", "javascript"],
+      octocat: ["ruby"],
+      "a-very-long-github-username-here": ["typescript", "python"],
+      "dev-three": ["typescript", "go"],
+      "dev-four": ["rust"],
+    };
+    for (const entry of players.values()) {
+      if (
+        fixtureLanguages[entry.username.toLowerCase()]?.includes(
+          normalizedLanguage
+        )
+      ) {
+        matching.add(entry.id);
       }
     }
-  );
+  } else {
+    await mapWithConcurrency(
+      [...players.values()],
+      CACHE_READ_CONCURRENCY,
+      async (entry) => {
+        try {
+          const writes = await unstable_cache(
+            () =>
+              githubSlots(async () => {
+                const repos = await fetchLanguageRepositories(
+                  entry.username,
+                  normalizedLanguage,
+                  tokens.get(entry.id) ?? process.env.GITHUB_TOKEN
+                );
+                if (!repos) throw new Error("Repository search failed");
+                return repos.length > 0;
+              }),
+            [
+              // v2: answers are public-only from here on (see fetchLanguageRepositories).
+              "leaderboard-language-v2",
+              entry.username.toLowerCase(),
+              normalizedLanguage,
+            ],
+            { revalidate: CACHE_STALE_SECONDS }
+          )();
+          if (writes) matching.add(entry.id);
+        } catch {
+          // Unknown isn't a match, so they're left out this time, but counted.
+          // Nothing is cached.
+          unchecked += 1;
+        }
+      }
+    );
+  }
 
   const keep = (entries: LeaderboardEntry[]) =>
     entries

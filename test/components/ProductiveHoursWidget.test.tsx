@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../../messages/en.json";
 import ProductiveHoursWidget from "@/components/ProductiveHoursWidget";
+import { AccountContext } from "@/components/AccountContext";
 
 function renderWithIntl(ui: React.ReactElement) {
   return render(
@@ -290,5 +291,71 @@ describe("ProductiveHoursWidget", () => {
 
     fireEvent.click(defaultBtn);
     expect(defaultBtn).toBeInTheDocument();
+  });
+
+  describe("account switcher", () => {
+    function withAccount(selectedAccount: string | null) {
+      return (
+        <NextIntlClientProvider locale="en" messages={en}>
+          <AccountContext.Provider
+            value={{ selectedAccount, setSelectedAccount: () => {} }}
+          >
+            <ProductiveHoursWidget />
+          </AccountContext.Provider>
+        </NextIntlClientProvider>
+      );
+    }
+
+    function requestedAccounts() {
+      return fetchMock.mock.calls.map(([url]) =>
+        new URL(String(url), "http://localhost").searchParams.get("accountId")
+      );
+    }
+
+    it("does not send accountId for the primary account", async () => {
+      fetchMock.mockReturnValue(reply(200, mockSuccessData));
+
+      render(withAccount(null));
+      await screen.findByText("58 commits analysed.");
+
+      expect(requestedAccounts()).toEqual([null]);
+    });
+
+    it("requests the selected linked, combined or org account", async () => {
+      fetchMock.mockImplementation(() => reply(200, mockSuccessData));
+
+      const { rerender } = render(withAccount("combined"));
+      await screen.findByText("58 commits analysed.");
+      expect(requestedAccounts()).toEqual(["combined"]);
+
+      rerender(withAccount("org:42:alice"));
+      await waitFor(() =>
+        expect(requestedAccounts()).toEqual(["combined", "org:42:alice"])
+      );
+    });
+
+    it("ignores a late response for the previously selected account", async () => {
+      let resolveOld: (value: Response) => void = () => {};
+      fetchMock
+        .mockImplementationOnce(
+          () => new Promise<Response>((resolve) => (resolveOld = resolve))
+        )
+        .mockImplementationOnce(() => reply(200, mockSuccessData));
+
+      const { rerender } = render(withAccount("gh-old"));
+      rerender(withAccount("gh-new"));
+      await screen.findByText("58 commits analysed.");
+
+      resolveOld(
+        new Response(JSON.stringify({ ...mockZeroData, total: 999 }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      );
+      await new Promise((r) => setTimeout(r, 0));
+
+      expect(screen.getByText("58 commits analysed.")).toBeInTheDocument();
+      expect(screen.queryByText("999 commits analysed.")).toBeNull();
+    });
   });
 });

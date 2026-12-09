@@ -206,6 +206,7 @@
     "commitTodayToStart": "commit today to start one",
     "lastWeekEqual": "= last week",
     "vsLastWeek": "{count} vs last week",
+    "partialWeek": "Partial data",
     "up": "up",
     "down": "down",
     "unavailableRightNow": "Unavailable right now",
@@ -223,6 +224,22 @@
       "xpAppearsAfterUpdate": "XP appears after the next daily update.",
       "bestThisFar": "Best this far: {tier}",
       "bestRank": "best rank #{rank}"
+    },
+    "nextTier": {
+      "title": "Next tier quest",
+      "pointsTo": "{points} pts to {tier}",
+      "progressLabel": "Progress to {tier}",
+      "anyOne": "Any one of these gets you there this season:",
+      "levers": {
+        "prs": "{count, plural, one {merged pull request} other {merged pull requests}}",
+        "reviews": "{count, plural, one {code review} other {code reviews}}",
+        "days": "{count, plural, one {day in a row} other {days in a row}}",
+        "commits": "{count, plural, one {commit} other {commits}}",
+        "repos": "{count, plural, one {new repository} other {new repositories}}"
+      },
+      "outOfReach": "{tier} is out of reach this season. The board starts fresh on the 1st.",
+      "topTierTitle": "You're {tier}",
+      "topTierDescription": "That's the top tier. Keep your score above {score} to hold it this season."
     },
     "streakTracker": {
       "title": "Commit Streaks",
@@ -267,9 +284,11 @@
       "cancelFreeze": "Cancel freeze",
       "streakFreezeTitle": "Streak Freeze",
       "freezesAvailable": "❄️ {count} available",
-      "streakFreezeHelpTooltip": "A streak freeze protects your streak for one missed day. You can only use one freeze at a time.",
+      "streakFreezeHelpTooltip": "A streak freeze protects your streak for one missed day. You can use one freeze every 7 days.",
       "freezing": "Freezing…",
       "freezeStreakButton": "Freeze Streak",
+      "freezeCooldownNote": "Next freeze available on {date}",
+      "freezeCooldownError": "Streak freezes are limited to one every 7 days. Your next freeze is available on {date}.",
       "freezeModalTitle": "❄️ Use a Streak Freeze?",
       "freezeModalMessage": "This will consume 1 of your available freezes. Your streak will be protected for today.",
       "freezeModalConfirm": "Yes, Freeze",
@@ -494,6 +513,11 @@
       "generateResume": "Generate resume",
       "writingResume": "Writing your resume…",
       "regenerate": "Regenerate",
+      "replaceDraft": {
+        "title": "Replace edited draft?",
+        "message": "Your manual edits will be replaced once the new résumé is ready.",
+        "confirm": "Replace draft"
+      },
       "generatingDraftHint": "Drafting each section from your real contribution data…",
       "preset": {
         "machineLearningEngineer": {
@@ -717,7 +741,9 @@
       "pdfSuccess": "PDF exported successfully.",
       "pdfError": "Failed to export PDF. Please try again.",
       "jsonSuccess": "JSON exported successfully.",
-      "jsonError": "Failed to export JSON. Please try again."
+      "jsonError": "Failed to export JSON. Please try again.",
+      "jsonRateLimited": "The full JSON export is rate-limited. Try again later.",
+      "jsonRateLimitedWithRetry": "The full JSON export is rate-limited. Try again in {seconds} seconds."
     },
     "share": {
       "shareYourCard": "Share your card",
@@ -1087,6 +1113,10 @@
       "empty": "No overview was generated for this repository."
     },
     "questions": {
+      "onDemand": "Generate practice questions for this repository when you’re ready.",
+      "generate": "Generate questions",
+      "generating": "Generating questions…",
+      "retry": "Retry questions",
       "levels": {
         "easy": "Warm-up",
         "medium": "Core",
@@ -1103,6 +1133,7 @@
       "noResponse": "No response."
     },
     "errors": {
+      "questionsFailed": "Could not generate interview questions. Please try again.",
       "analyzeFailed": "Failed to analyze repository. Please try again.",
       "chatFailed": "Failed to get a response. Please try again.",
       "tutorUnavailable": "The tutor is unavailable right now.",
@@ -1168,14 +1199,14 @@
       "allLangs": "All Languages",
       "legendLess": "Less",
       "legendMore": "More",
-      "commitsSummary": "Contribution heatmap showing {commits} across {days} days.",
-      "commitsShown": "{commits} commits shown across {days} days.",
+      "commitsSummary": "Contribution heatmap showing {commits, plural, one {# commit} other {# commits}} across {days, plural, one {# day} other {# days}}.",
+      "commitsShown": "{commits, plural, one {# commit} other {# commits}} shown across {days, plural, one {# day} other {# days}}.",
       "updatedJustNow": "Updated just now",
       "updatedMinAgo": "Updated {minutes} min ago",
       "refreshPrompt": "Please try refreshing.",
       "errorLoading": "Failed to load contribution heatmap.",
       "futureDateAria": "Future date on {date}",
-      "cellAria": "{commits} on {date}",
+      "cellAria": "{commits, plural, one {# commit} other {# commits}} on {date}",
       "days": {
         "sun": "Sun",
         "mon": "Mon",
@@ -1200,7 +1231,7 @@
         "monthlyTrend": "Monthly Trend",
         "monthlyTrendDesc": "Recent month vs preceding month",
         "bestMonth": "Best Month",
-        "bestMonthDesc": "Highest total ({commits} commits)",
+        "bestMonthDesc": "Highest total ({commits, plural, one {# commit} other {# commits}})",
         "trendIncreasing": "Increasing",
         "trendDecreasing": "Decreasing",
         "trendStable": "Stable",
@@ -1261,7 +1292,14 @@
       "active": "Active",
       "inactive": "Inactive",
       "days": "{count} days",
-      "activeDays": "Active Days"
+      "activeDays": "Active Days",
+      "tips": {
+        "start": "Try committing at least once every 2-3 days to build consistency",
+        "progress": "You are making progress! Aim for 4+ active days per week",
+        "good": "Good consistency! Try to reduce gaps between coding sessions",
+        "great": "Great work! Maintain your current streak to reach S tier",
+        "top": "Outstanding consistency! You are in the top tier of developers"
+      }
     },
     "productiveHours": {
       "title": "Most Productive Hours",
@@ -2031,5 +2069,154 @@
     "example": "10 commits × 80% TypeScript\n= 8 for TypeScript",
     "scopeRecent": "Repos you committed to in the last 90 days.",
     "scopeYear": "Your 10 most-committed repos in {year}."
+  },
+  "goals": {
+    "title": "Goals",
+    "pageDescription": "What you are aiming for, and how far along you are.",
+    "milestonesSectionTitle": "Milestones & achievements",
+    "widgets": {
+      "goalTracker": "Goal Tracker",
+      "dailyNote": "Daily Note"
+    },
+    "kicker": "Quest log",
+    "skeletonTitle": "weekly goals",
+    "refreshButton": "Refresh",
+    "refreshingButton": "Syncing…",
+    "refreshLabel": "Refresh commit-based goals from GitHub",
+    "dismissError": "Dismiss error",
+    "empty": "No goals yet. Set your first one below and it will update from your GitHub activity.",
+    "noMatches": "No goals match your search",
+    "summary": "{active, plural, one {# active goal} other {# active goals}}. {completed, plural, one {# completed} other {# completed}}.",
+    "filters": {
+      "categoryAriaLabel": "Filter goals by category",
+      "searchPlaceholder": "Search goals…",
+      "searchAriaLabel": "Search goals",
+      "clearSearchAriaLabel": "Clear search",
+      "statusAriaLabel": "Filter goals by status",
+      "statuses": {
+        "all": "All",
+        "active": "Active",
+        "completed": "Completed"
+      }
+    },
+    "categories": {
+      "side-project": "Side Project",
+      "work": "Work",
+      "dsa": "DSA",
+      "open-source": "Open Source"
+    },
+    "recurrence": {
+      "none": "One-time",
+      "weekly": "Weekly",
+      "monthly": "Monthly",
+      "weeklyHint": "Resets every Monday.",
+      "monthlyHint": "Resets on the 1st of each month."
+    },
+    "status": {
+      "surpassed": "Goal surpassed! 🎯",
+      "completedWeekly": "Completed this week ✓",
+      "completedMonthly": "Completed this month ✓",
+      "completed": "Completed ✓",
+      "overdue": "Overdue ⚠️",
+      "dueToday": "Due today ⏳",
+      "daysLeft": "{count, plural, one {#d left} other {#d left}}",
+      "inProgress": "In progress",
+      "questComplete": "★ Quest complete"
+    },
+    "badges": {
+      "autoSynced": "Auto-synced",
+      "lastSynced": "Last synced: {time}",
+      "autoSyncedTooltip": "Auto-synced from GitHub commits"
+    },
+    "weekRange": "Week: {start} – {end}",
+    "lastPeriod": "Last period: {icon} {achieved}/{target} {unit}",
+    "lastPeriodTitle": "Previous period ended {date}",
+    "goalAriaLabel": "Goal: {title}. {current} of {target} {unit}. {status}",
+    "progressAriaLabel": "Goal progress: {current} of {target} {unit}",
+    "incrementAriaLabel": "Increment \"{title}\" progress by 1",
+    "deleteAriaLabel": "Delete goal: {title}",
+    "deleteTitle": "Delete goal",
+    "share": {
+      "title": "Share this goal",
+      "description": "Make this goal visible on a public share page.",
+      "publicLabel": "Public",
+      "publicAriaLabel": "Make \"{title}\" public",
+      "copyLink": "Copy share link",
+      "copied": "Copied!"
+    },
+    "form": {
+      "titleLabel": "Goal title",
+      "titlePlaceholder": "Make 10 commits",
+      "targetLabel": "Target",
+      "unitLabel": "Unit",
+      "unitOptions": {
+        "commits": "Commits ⚡",
+        "prs": "PRs ⚡",
+        "hours": "Hours",
+        "streak": "Streak (days)",
+        "language": "Lines of Code"
+      },
+      "categoryLabel": "Category (Optional)",
+      "noCategory": "No category",
+      "deadlineLabel": "Deadline (Optional)",
+      "recurrenceLabel": "Recurrence",
+      "autoSyncHint": "⚡ This goal will auto-update from your GitHub activity.",
+      "submit": "Create goal",
+      "submitting": "Creating Goal…"
+    },
+    "units": {
+      "commits": "{count, plural, one {commit} other {commits}}",
+      "prs": "{count, plural, one {PR} other {PRs}}",
+      "hours": "{count, plural, one {hour} other {hours}}",
+      "streak": "{count, plural, one {day} other {days}}",
+      "language": "{count, plural, one {line} other {lines}}"
+    },
+    "deleteModal": {
+      "title": "Delete Tracking Goal",
+      "message": "Are you sure you want to permanently remove your \"{title}\" goal? This will erase all gathered progress history numbers parameters.",
+      "fallbackTitle": "active coding",
+      "confirm": "Permanently Delete",
+      "deleting": "Deleting…",
+      "cancel": "Keep Goal"
+    },
+    "errors": {
+      "rateLimit": "GitHub rate limit reached. Please try again later.",
+      "unauthorized": "Unauthorized. Please log in again.",
+      "badGateway": "GitHub sync failed: Expired token or missing repo scope.",
+      "syncFailed": "Sync failed. Please try again.",
+      "syncNetwork": "Network error. Failed to sync goals.",
+      "loadFailed": "Failed to load goals. Please try again.",
+      "targetPositive": "Target must be greater than 0.",
+      "createFailed": "Failed to create goal. Please try again.",
+      "refreshFailed": "Goal created, but refreshing goals failed. Please try refreshing.",
+      "deleteFailed": "Failed to delete goal. Please try again.",
+      "deleteNetwork": "Failed to delete goal. Please check your connection.",
+      "shareUpdateFailed": "Failed to update goal sharing. Please try again.",
+      "shareUpdateNetwork": "Failed to update goal sharing. Please check your connection.",
+      "shareBuildFailed": "Unable to build share link for this account.",
+      "shareCopyFailed": "Failed to copy share link. Please copy it manually."
+    },
+    "history": {
+      "toggle": "Past Goals",
+      "listAriaLabel": "Past goals",
+      "loading": "Loading goal history",
+      "loadFailed": "Failed to load goal history.",
+      "loadNetwork": "Network error. Could not load goal history.",
+      "retry": "Retry",
+      "empty": "No past goals yet. Completed or expired recurring goals will appear here.",
+      "completed": "Completed",
+      "missed": "Missed",
+      "missedCount": "Missed ({achieved}/{target})",
+      "weekOf": "Week of {date}"
+    },
+    "dailyNote": {
+      "title": "Today's Plan",
+      "description": "Plan your coding session.",
+      "placeholder": "What will you code today?",
+      "ariaLabel": "Today's coding plan",
+      "autoSave": "Auto-saves automatically",
+      "yesterdayPrompt": "Yesterday you planned to:",
+      "yesterdayEmpty": "No plan from yesterday"
+    }
   }
 }

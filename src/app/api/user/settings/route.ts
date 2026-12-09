@@ -38,6 +38,15 @@ function settingsResponse(body: Record<string, any>, status = 200) {
   return response;
 }
 
+/** The written value when the key was sent (null included), else the stored one. */
+function written<T>(
+  updates: Record<string, unknown>,
+  key: string,
+  stored: T
+): T {
+  return key in updates ? (updates[key] as T) : stored;
+}
+
 const VALID_WIDGETS = ["streak", "contributions", "languages", "prs"] as const;
 type WidgetKey = (typeof VALID_WIDGETS)[number];
 
@@ -47,6 +56,34 @@ function sanitizePublicWidgets(input: unknown): WidgetKey[] {
     (w): w is WidgetKey =>
       typeof w === "string" && (VALID_WIDGETS as readonly string[]).includes(w)
   );
+}
+
+function failedSettingsResult(userId: string, error: unknown) {
+  return {
+    data: { id: userId, github_login: "" },
+    error,
+    hasLeaderboardOptIn: false,
+    hasPinnedRepos: false,
+    hasWakatimeKey: false,
+    hasWeeklyDigestOptIn: false,
+    hasDiscordSettings: false,
+    hasBio: false,
+    hasWebhookUrl: false,
+    hasDiscordMutedUntil: false,
+    hasPublicWidgets: false,
+    hasPreferredLocale: false,
+    leaderboard_opt_in: false,
+    weekly_digest_opt_in: false,
+    pinned_repos: [] as string[],
+    wakatime_api_key_encrypted: null,
+    wakatime_api_key_iv: null,
+    discord_webhook_url: null,
+    timezone: "UTC",
+    webhook_url: null,
+    discord_muted_until: null,
+    public_widgets: ["streak", "contributions"] as WidgetKey[],
+    preferred_locale: defaultLocale,
+  };
 }
 
 async function fetchUserSettings(userId: string) {
@@ -87,6 +124,10 @@ async function fetchUserSettings(userId: string) {
     };
   }
 
+  if (res1.error.code !== "42703") {
+    return failedSettingsResult(userId, res1.error);
+  }
+
   const res2 = await supabaseAdmin
     .from("users")
     .select(
@@ -122,6 +163,10 @@ async function fetchUserSettings(userId: string) {
       public_widgets: ["streak", "contributions"] as WidgetKey[],
       preferred_locale: (res2.data as any).preferred_locale || defaultLocale,
     };
+  }
+
+  if (res2.error.code !== "42703") {
+    return failedSettingsResult(userId, res2.error);
   }
 
   const res3 = await supabaseAdmin
@@ -161,31 +206,7 @@ async function fetchUserSettings(userId: string) {
     };
   }
 
-  return {
-    data: { id: userId, github_login: "" },
-    error: null,
-    hasLeaderboardOptIn: false,
-    hasPinnedRepos: false,
-    hasWakatimeKey: false,
-    hasWeeklyDigestOptIn: false,
-    hasDiscordSettings: false,
-    hasBio: false,
-    hasWebhookUrl: false,
-    hasDiscordMutedUntil: false,
-    hasPublicWidgets: false,
-    hasPreferredLocale: false,
-    leaderboard_opt_in: false,
-    weekly_digest_opt_in: false,
-    pinned_repos: [] as string[],
-    wakatime_api_key_encrypted: null,
-    wakatime_api_key_iv: null,
-    discord_webhook_url: null,
-    timezone: "UTC",
-    webhook_url: null,
-    discord_muted_until: null,
-    public_widgets: ["streak", "contributions"] as WidgetKey[],
-    preferred_locale: defaultLocale,
-  };
+  return failedSettingsResult(userId, res3.error);
 }
 
 export async function GET(req: NextRequest) {
@@ -215,6 +236,15 @@ export async function GET(req: NextRequest) {
   }
 
   const result = await fetchUserSettings(user.id);
+
+  if (result.error) {
+    logError(result.error, {
+      endpoint: "/api/user/settings",
+      operation: "fetch user settings",
+      userId: user.id,
+    });
+    return settingsResponse({ error: "Failed to fetch user settings" }, 500);
+  }
 
   const responseData = {
     id: user.id,
@@ -263,6 +293,13 @@ export async function PATCH(req: NextRequest) {
     );
   }
 
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json(
+      { error: "Invalid request body" },
+      { status: 400 }
+    );
+  }
+
   const {
     is_public,
     show_weekly_goals,
@@ -281,6 +318,18 @@ export async function PATCH(req: NextRequest) {
   } = body;
 
   const settingsResult = await fetchUserSettings(user.id);
+  if (settingsResult.error) {
+    logError(settingsResult.error, {
+      endpoint: "/api/user/settings",
+      operation: "fetch settings before update",
+      userId: user.id,
+    });
+    return NextResponse.json(
+      { error: "Failed to fetch user settings" },
+      { status: 500 }
+    );
+  }
+
   const {
     hasLeaderboardOptIn,
     hasPinnedRepos,
@@ -511,28 +560,55 @@ export async function PATCH(req: NextRequest) {
   return settingsResponse({
     id: user.id,
     github_login: session.githubLogin || "",
-    bio: updates.bio ?? settingsResult.data?.bio ?? "",
-    is_public: updates.is_public ?? settingsResult.data?.is_public ?? false,
-    public_since:
-      updates.public_since ?? settingsResult.data?.public_since ?? null,
-    show_weekly_goals:
-      updates.show_weekly_goals ??
-      settingsResult.data?.show_weekly_goals ??
-      false,
-    leaderboard_opt_in:
-      updates.leaderboard_opt_in ?? settingsResult.leaderboard_opt_in,
-    weekly_digest_opt_in:
-      updates.weekly_digest_opt_in ?? settingsResult.weekly_digest_opt_in,
-    pinned_repos: updates.pinned_repos ?? settingsResult.pinned_repos,
+    bio: written(updates, "bio", settingsResult.data?.bio ?? ""),
+    is_public: written(
+      updates,
+      "is_public",
+      settingsResult.data?.is_public ?? false
+    ),
+    public_since: written(
+      updates,
+      "public_since",
+      settingsResult.data?.public_since ?? null
+    ),
+    show_weekly_goals: written(
+      updates,
+      "show_weekly_goals",
+      settingsResult.data?.show_weekly_goals ?? false
+    ),
+    leaderboard_opt_in: written(
+      updates,
+      "leaderboard_opt_in",
+      settingsResult.leaderboard_opt_in
+    ),
+    weekly_digest_opt_in: written(
+      updates,
+      "weekly_digest_opt_in",
+      settingsResult.weekly_digest_opt_in
+    ),
+    pinned_repos: written(updates, "pinned_repos", settingsResult.pinned_repos),
     has_wakatime_key: !!settingsResult.wakatime_api_key_encrypted,
-    discord_webhook_url:
-      updates.discord_webhook_url ?? settingsResult.discord_webhook_url,
-    timezone: updates.timezone ?? settingsResult.timezone,
-    webhook_url: updates.webhook_url ?? settingsResult.webhook_url,
-    discord_muted_until:
-      updates.discord_muted_until ?? settingsResult.discord_muted_until,
-    public_widgets: updates.public_widgets ?? settingsResult.public_widgets,
-    preferred_locale:
-      updates.preferred_locale ?? settingsResult.preferred_locale,
+    discord_webhook_url: written(
+      updates,
+      "discord_webhook_url",
+      settingsResult.discord_webhook_url
+    ),
+    timezone: written(updates, "timezone", settingsResult.timezone),
+    webhook_url: written(updates, "webhook_url", settingsResult.webhook_url),
+    discord_muted_until: written(
+      updates,
+      "discord_muted_until",
+      settingsResult.discord_muted_until
+    ),
+    public_widgets: written(
+      updates,
+      "public_widgets",
+      settingsResult.public_widgets
+    ),
+    preferred_locale: written(
+      updates,
+      "preferred_locale",
+      settingsResult.preferred_locale
+    ),
   });
 }

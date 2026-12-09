@@ -3,7 +3,8 @@ import {
   InsightMetricsUnavailableError,
 } from "@/lib/insight-metrics";
 import { groqChatCompletion } from "@/lib/groq";
-import { readGroqText } from "@/lib/groq-response";
+import { keepCompleteSentences, readGroqReply } from "@/lib/groq-response";
+import { aiCacheKey, getOrGenerate, showOnce } from "@/lib/ai-cache";
 import { checkAiQuota } from "@/lib/ai-quota";
 import { toDatabaseJson } from "@/lib/database-json";
 import { NextResponse } from "next/server";
@@ -70,7 +71,7 @@ interface PRsApiResponse {
 interface StreakApiResponse {
   current?: number;
   longest?: number;
-  totalActiveDays?: number;
+  activeDays90d?: number;
 }
 
 interface RepoSummary {
@@ -293,7 +294,8 @@ export async function GET(request: Request) {
     streak: {
       current: streakRaw.current ?? 0,
       longest: streakRaw.longest ?? 0,
-      activeDays: streakRaw.totalActiveDays ?? 0,
+      // The 90-day count, to match the 90-day commits it is shown beside.
+      activeDays: streakRaw.activeDays90d ?? 0,
     },
     repos: (reposRaw.repos ?? []).map((r) => ({
       name: r.name,
@@ -309,43 +311,70 @@ export async function GET(request: Request) {
   const aiAttempted = type === "weekly_summary" && !!process.env.GROQ_API_KEY;
 
   if (aiAttempted) {
-    const quota = await checkAiQuota(session.githubId);
-    if (quota) return quota;
+    const topRepoName = metrics.repos[0]?.name ?? null;
+    const totalCommits = metrics.commits.reduce((s, d) => s + d.count, 0);
+    const trendLabel = trend.fromZero
+      ? "up from zero commits"
+      : trend.direction === "up"
+        ? `+${trend.percentage}%`
+        : `-${trend.percentage}%`;
+
+    const prompt = weeklyProductivityPrompt({
+      activeDays: metrics.streak.activeDays,
+      currentStreak: metrics.streak.current,
+      totalCommits,
+      prsMerged: metrics.prs.merged,
+      prsOpen: metrics.prs.open,
+      medianMergeTimeDays:
+        metrics.prs.merged > 0 ? metrics.prs.avgMergeTimeDays : null,
+      topRepoName,
+      trendLabel,
+      locale,
+    });
+    const groqRequest = {
+      max_tokens: aiMaxTokensFor(locale, 300),
+      messages: [{ role: "user" as const, content: prompt }],
+    };
+
+    const quotaUser = session.githubId;
     try {
-      const topRepoName = metrics.repos[0]?.name ?? "unknown";
-      const totalCommits = metrics.commits.reduce((s, d) => s + d.count, 0);
-      const trendLabel = trend.fromZero
-        ? "up from zero commits"
-        : trend.direction === "up"
-          ? `+${trend.percentage}%`
-          : `-${trend.percentage}%`;
-
-      const prompt = weeklyProductivityPrompt({
-        activeDays: metrics.streak.activeDays,
-        currentStreak: metrics.streak.current,
-        totalCommits,
-        prsMerged: metrics.prs.merged,
-        prsOpen: metrics.prs.open,
-        medianMergeTimeDays:
-          metrics.prs.merged > 0 ? metrics.prs.avgMergeTimeDays : null,
-        topRepoName,
-        trendLabel,
-        locale,
-      });
-
-      const groqRes = await groqChatCompletion(
-        {
-          max_tokens: aiMaxTokensFor(locale, 300),
-          messages: [{ role: "user", content: prompt }],
+      // Same numbers and language as the last summary (the row above
+      // expired, but nothing moved): reuse it without a Groq call or any AI
+      // quota. The quota is only checked when a call is needed.
+      const answer = await getOrGenerate<string>({
+        key: aiCacheKey("mentor-weekly-summary", groqRequest, userId),
+        allowCall: async () => {
+          const quota = await checkAiQuota(quotaUser);
+          if (quota)
+            console.warn(
+              `[ai-insights] AI quota check returned ${quota.status} — falling back to rule-based summary`
+            );
+          return !quota;
         },
-        { signal: AbortSignal.timeout(15_000) }
-      );
-
-      if (groqRes.ok) {
-        aiSummary = readGroqText(await groqRes.json(), "ai-insights") || null;
-      } else {
-        console.error("Groq API error", groqRes.status, await groqRes.text());
-      }
+        generate: async () => {
+          const groqRes = await groqChatCompletion(groqRequest, {
+            signal: AbortSignal.timeout(15_000),
+          });
+          if (!groqRes.ok) {
+            console.error(
+              "Groq API error",
+              groqRes.status,
+              await groqRes.text()
+            );
+            return null;
+          }
+          const { content, truncated } = readGroqReply(
+            await groqRes.json(),
+            "ai-insights"
+          );
+          // A reply cut off at max_tokens is still shown, trimmed to whole
+          // sentences, but never stored: the next visit asks again.
+          if (truncated)
+            return showOnce(keepCompleteSentences(content) || null);
+          return content.trim() || null;
+        },
+      });
+      aiSummary = answer.value;
     } catch (err) {
       console.error("Groq API error — falling back to rule-based summary", err);
     }

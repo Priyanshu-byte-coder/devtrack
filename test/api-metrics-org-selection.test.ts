@@ -46,7 +46,22 @@ vi.mock("@/lib/metrics-cache", async (importOriginal) => {
 });
 vi.stubGlobal("fetch", mocks.fetchFn);
 
-const RECENT_ISO = new Date(Date.now() - 86_400_000).toISOString();
+function getRecentWeekIso(nowMs = Date.now()): string {
+  const now = new Date(nowMs);
+  const daysSinceMonday = (now.getUTCDay() + 6) % 7;
+  const weekStartMs = Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate() - daysSinceMonday,
+    0,
+    0,
+    0
+  );
+  // Clamp to Monday 00:00 UTC so mock commits stay in the current UTC week on Mondays.
+  return new Date(Math.max(weekStartMs, nowMs - 86_400_000)).toISOString();
+}
+
+const RECENT_ISO = getRecentWeekIso();
 const OLD_INACTIVE_ISO = "2024-01-01T00:00:00Z";
 
 function setupSupabase(linkedLogin: string | null = "alice-work") {
@@ -241,7 +256,7 @@ function setupGitHubFetch() {
       );
     }
 
-    if (url.includes("/user/events")) {
+    if (/\/users\/[^/]+\/events\?/.test(url)) {
       return new Response(
         JSON.stringify([
           {

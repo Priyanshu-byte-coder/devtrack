@@ -6,6 +6,7 @@
  */
 
 import { validateCronRequest } from "@/lib/cron-auth";
+import { CRON_TIME_BUDGET_MS } from "@/lib/cron-time-budget";
 import { claimCronBatch } from "@/lib/cron-batch";
 import { syncAllMembersOpenSourceContributions } from "@/lib/open-source-contributions";
 
@@ -30,15 +31,13 @@ export async function GET(req: Request) {
     const summary = await syncAllMembersOpenSourceContributions(
       new Date(),
       undefined,
-      batch.cursor
+      batch.cursor,
+      Date.now() + CRON_TIME_BUDGET_MS
     );
     await batch.finish(summary.nextCursor);
     return Response.json(summary);
   } catch (error) {
     console.error("[cron/open-source] failed:", error);
-    return Response.json(
-      { error: "Open-source sync failed" },
-      { status: 500 }
-    );
+    return Response.json({ error: "Open-source sync failed" }, { status: 500 });
   }
 }

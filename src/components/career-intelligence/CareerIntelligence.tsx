@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { RefreshCw, ScanSearch, Sparkles } from "lucide-react";
+import ConfirmModal from "@/components/ConfirmModal";
 import PageHeader from "@/components/shell/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -22,6 +23,11 @@ import type {
   ExportFormat,
 } from "@/types/cv-types";
 
+type ResumeDraft = {
+  content: ResumeContent;
+  edited: boolean;
+};
+
 const ANALYSIS_STEP_KEYS = [
   { until: 25, key: "fetchingRepos" as const },
   { until: 55, key: "readingPrs" as const },
@@ -36,22 +42,25 @@ async function readError(
   t: (key: string) => string
 ): Promise<string> {
   const text = await res.text().catch(() => "");
+  let parsed: { error?: unknown; message?: unknown } | null = null;
   try {
-    const parsed = JSON.parse(text) as { error?: unknown; message?: unknown };
-    if (
-      typeof parsed.error === "string" &&
-      parsed.error !== "GITHUB_RATE_LIMITED"
-    ) {
-      return parsed.error;
-    }
-    if (parsed.error === "GITHUB_RATE_LIMITED") {
-      return t("errors.rateLimited");
-    }
-    if (typeof parsed.message === "string") return parsed.message;
+    parsed = JSON.parse(text) as { error?: unknown; message?: unknown };
   } catch {
     // not JSON
   }
-  if (res.status === 401) return t("errors.sessionExpired");
+
+  if (parsed?.error === "GITHUB_RATE_LIMITED") {
+    return t("errors.rateLimited");
+  }
+  if (parsed?.error === "token_expired" || res.status === 401) {
+    return t("errors.sessionExpired");
+  }
+  if (typeof parsed?.error === "string") {
+    return parsed.error;
+  }
+  if (typeof parsed?.message === "string") {
+    return parsed.message;
+  }
   return fallback;
 }
 
@@ -89,6 +98,7 @@ function StepHeading({
 
 export default function CareerIntelligence() {
   const t = useTranslations("careerIntelligence");
+  const tCommon = useTranslations("common");
   const locale = useLocale();
 
   const [step, setStep] = useState<CVFlowStep>("idle");
@@ -101,14 +111,19 @@ export default function CareerIntelligence() {
     null
   );
   const [selectedRole, setSelectedRole] = useState<TargetRole | null>(null);
-  const [resumeContent, setResumeContent] = useState<ResumeContent | null>(
-    null
+  const [draftsByRole, setDraftsByRole] = useState(
+    () => new Map<TargetRole, ResumeDraft>()
   );
-  const [draftsByRole, setDraftsByRole] = useState<
-    Record<string, ResumeContent>
-  >({});
+  const [regenerateOnConfirm, setRegenerateOnConfirm] = useState<
+    boolean | null
+  >(null);
   const [error, setError] = useState<string | null>(null);
   const progressTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const selectedDraft = selectedRole
+    ? draftsByRole.get(selectedRole)
+    : undefined;
+  const resumeContent = selectedDraft?.content;
 
   // Pick up a cached analysis (24 h) so returning users skip step 1.
   useEffect(() => {
@@ -155,29 +170,27 @@ export default function CareerIntelligence() {
 
   const handleRoleSelect = (role: TargetRole) => {
     setSelectedRole(role);
-    const savedDraft = draftsByRole[role] ?? null;
-    setResumeContent(savedDraft);
+    setRegenerateOnConfirm(null);
     setStep((currentStep) => {
       if (currentStep === "analyzing" || currentStep === "generating") {
         return currentStep;
       }
-      return savedDraft ? "generated" : "analyzed";
+      return draftsByRole.has(role) ? "generated" : "analyzed";
     });
   };
 
   const handleResumeContentChange = (updated: ResumeContent) => {
-    setResumeContent(updated);
-    const key = selectedRole ?? updated.role;
-    setDraftsByRole((prev) => ({
-      ...prev,
-      [key]: updated,
-      ...(updated.role !== key ? { [updated.role]: updated } : {}),
-    }));
+    const role = selectedRole ?? updated.role;
+    const draft = { content: updated, edited: true };
+    setDraftsByRole((prev) =>
+      new Map(prev).set(role, draft).set(updated.role, draft)
+    );
   };
 
   const handleAnalyze = async (forceRefresh = false) => {
     const previousStep = step;
     const hadAnalysis = Boolean(analysis);
+    setRegenerateOnConfirm(null);
     setStep("analyzing");
     setError(null);
     startProgress();
@@ -200,11 +213,16 @@ export default function CareerIntelligence() {
       stopProgress();
       setProgressValue(100);
       setAnalysis(data.analysis);
-      if (forceRefresh || hadAnalysis || data.cached === false) {
-        setDraftsByRole({});
-        setResumeContent(null);
+      const invalidateDrafts =
+        forceRefresh || hadAnalysis || data.cached === false;
+      if (invalidateDrafts) {
+        setDraftsByRole(
+          (prev) => new Map([...prev].filter(([, draft]) => draft.edited))
+        );
       }
-      setStep("analyzed");
+      const keepSelectedDraft =
+        selectedDraft && (!invalidateDrafts || selectedDraft.edited);
+      setStep(keepSelectedDraft ? "generated" : "analyzed");
     } catch (err) {
       stopProgress();
       setStep(hadAnalysis ? previousStep : "idle");
@@ -214,13 +232,22 @@ export default function CareerIntelligence() {
     }
   };
 
-  const handleGenerate = async (regenerate = false) => {
+  const handleGenerate = (regenerate: boolean) => {
     if (!selectedRole) {
       toast.error(t("errors.pickRoleFirst"));
       return;
     }
+    if (selectedDraft?.edited) {
+      setRegenerateOnConfirm(regenerate);
+      return;
+    }
+    void generateResume(selectedRole, regenerate);
+  };
 
-    const targetRole = selectedRole;
+  const generateResume = async (
+    targetRole: TargetRole,
+    regenerate: boolean
+  ) => {
     setStep("generating");
     setError(null);
 
@@ -234,8 +261,9 @@ export default function CareerIntelligence() {
         throw new Error(await readError(res, t("errors.generateFailed"), t));
       }
       const data = (await res.json()) as { content: ResumeContent };
-      setDraftsByRole((prev) => ({ ...prev, [targetRole]: data.content }));
-      setResumeContent(data.content);
+      setDraftsByRole((prev) =>
+        new Map(prev).set(targetRole, { content: data.content, edited: false })
+      );
       setStep("generated");
       requestAnimationFrame(() =>
         document
@@ -243,10 +271,7 @@ export default function CareerIntelligence() {
           ?.scrollIntoView?.({ behavior: "smooth", block: "start" })
       );
     } catch (err) {
-      const existingDraft =
-        draftsByRole[targetRole] ??
-        (resumeContent?.role === targetRole ? resumeContent : null);
-      setStep(existingDraft ? "generated" : "analyzed");
+      setStep(draftsByRole.has(targetRole) ? "generated" : "analyzed");
       const message = err instanceof Error ? err.message : String(err);
       setError(message);
       toast.error(message);
@@ -289,11 +314,7 @@ export default function CareerIntelligence() {
   };
 
   const hasResume =
-    Boolean(resumeContent) &&
-    (resumeContent?.role === selectedRole ||
-      (selectedRole !== null &&
-        draftsByRole[selectedRole] === resumeContent)) &&
-    (step === "generated" || step === "exporting");
+    Boolean(resumeContent) && (step === "generated" || step === "exporting");
   const busy = step === "analyzing" || step === "generating";
 
   return (
@@ -460,6 +481,22 @@ export default function CareerIntelligence() {
           </section>
         )}
       </div>
+
+      <ConfirmModal
+        isOpen={regenerateOnConfirm !== null}
+        title={t("roles.replaceDraft.title")}
+        message={t("roles.replaceDraft.message")}
+        confirmLabel={t("roles.replaceDraft.confirm")}
+        cancelLabel={tCommon("cancel")}
+        confirmVariant="destructive"
+        onConfirm={() => {
+          if (selectedRole && regenerateOnConfirm !== null) {
+            setRegenerateOnConfirm(null);
+            void generateResume(selectedRole, regenerateOnConfirm);
+          }
+        }}
+        onCancel={() => setRegenerateOnConfirm(null)}
+      />
     </div>
   );
 }

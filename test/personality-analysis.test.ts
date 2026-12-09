@@ -241,16 +241,25 @@ describe("computePersonalityDimensions", () => {
     expect(dims.collaborationStyle).toBe("Team Player");
   });
 
-  it("classifies as Open Source Hero when prsMerged >= 15", () => {
-    const dims = computePersonalityDimensions(makeMetrics({ prsMerged: 20 }));
+  it("classifies as Open Source Hero with 15+ PRs merged into repos owned by others", () => {
+    const dims = computePersonalityDimensions(
+      makeMetrics({ prsMerged: 20, externalPrsMerged: 15 })
+    );
     expect(dims.collaborationStyle).toBe("Open Source Hero");
   });
 
-  it("classifies as Team Player when prsMerged >= 4", () => {
+  it("classifies as Team Player with 4+ PRs merged into repos owned by others", () => {
     const dims = computePersonalityDimensions(
-      makeMetrics({ prsMerged: 5, repoCount: 2 })
+      makeMetrics({ prsMerged: 5, externalPrsMerged: 4, repoCount: 2 })
     );
     expect(dims.collaborationStyle).toBe("Team Player");
+  });
+
+  it("does not count PRs merged into the user's own repos as collaboration", () => {
+    const dims = computePersonalityDimensions(
+      makeMetrics({ prsMerged: 20, externalPrsMerged: 0, repoCount: 1 })
+    );
+    expect(dims.collaborationStyle).toBe("Solo Coder");
   });
 
   it("classifies as Solo Coder otherwise", () => {
@@ -394,6 +403,28 @@ describe("buildFallbackReport", () => {
       prsMerged: 20,
     });
     expect(report.strengths.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("does not name a repository in the description when there is none", () => {
+    const dims = computePersonalityDimensions(makeMetrics());
+    const report = buildFallbackReport(dims, {
+      topRepoName: null,
+      longestStreak: 4,
+      prsMerged: 0,
+    });
+    expect(report.description).toContain("shows real follow-through.");
+    expect(report.description).not.toMatch(/follow-through on/);
+  });
+
+  it("does not attribute the longest streak to the top repository", () => {
+    const dims = computePersonalityDimensions(makeMetrics());
+    const report = buildFallbackReport(dims, {
+      topRepoName: "new-repo",
+      longestStreak: 7,
+      prsMerged: 2,
+    });
+    expect(report.description).toContain("longest streak of 7 days");
+    expect(report.description).not.toContain("new-repo");
   });
 
   it("funFact mentions the merged PR count", () => {
