@@ -964,7 +964,7 @@ export async function refreshLeaderboardCache(
  * changes delete the Redis copy too (clearLeaderboardCache), so this never
  * serves a board from before someone joined or left.
  */
-async function savedLeaderboard(
+export async function savedLeaderboard(
   period: LeaderboardPeriod
 ): Promise<LeaderboardPayload | null> {
   const mem = getMemoryCachedLeaderboard(period);
