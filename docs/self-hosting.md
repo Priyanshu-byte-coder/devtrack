@@ -80,7 +80,7 @@ The variables a production instance usually needs. [DEVELOPMENT.md](../DEVELOPME
 
 Optional keys in `.env.example` are commented out. Uncomment only the ones you use (a placeholder value counts as a real key), and set `TRUSTED_PROXY` to match your host.
 
-**Analytics on your own instance:** when `DEPLOY_ENV=production` or `VERCEL_ENV=production`, the app adds the Microsoft Clarity script, but it only reports when the page is served from devtrack.live. Your instance sends nothing to devtrack.live's Clarity project.
+**Analytics on your own instance:** when `DEPLOY_ENV=production` or `VERCEL_ENV=production`, the app adds the Microsoft Clarity script, but it only reports when the page is served from devtrack.live. Your instance sends nothing to devtrack.live's Clarity project. To use your own Clarity project, set `NEXT_PUBLIC_CLARITY_PROJECT_ID`.
 
 ---
 
