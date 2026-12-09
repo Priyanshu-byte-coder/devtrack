@@ -358,4 +358,15 @@ describe("/api/wrapped route", () => {
     expect(body.prsMerged).toBe(3);
     expect(body.personality.id).not.toBe("silent_architect");
   });
+
+  it.each(["/api/wrapped", "/api/wrapped?year=", "/api/wrapped?year=%20%20"])(
+    "defaults to the current year when year query param is omitted or blank (%s)",
+    async (path) => {
+      const response = await GET(createRequest(path));
+
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(body.year).toBe(new Date().getFullYear());
+    }
+  );
 });
