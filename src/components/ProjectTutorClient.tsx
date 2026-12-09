@@ -6,6 +6,10 @@ import { useTranslations } from "next-intl";
 import PageHeader from "@/components/shell/PageHeader";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import {
+  toTutorHistory,
+  type TutorChatEntry,
+} from "@/lib/project-tutor-history";
 
 // Same limit the API enforces (MAX_QUESTION_CHARS in lib/project-tutor).
 const MAX_QUESTION_CHARS = 1000;
@@ -35,7 +39,7 @@ const LEVEL_CONFIG: { id: keyof Questions; dot: string }[] = [
   { id: "advanced", dot: "bg-destructive" },
 ];
 
-async function postTutor(body: Record<string, string>, signal?: AbortSignal) {
+async function postTutor(body: Record<string, unknown>, signal?: AbortSignal) {
   const res = await fetch("/api/project-tutor", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -68,9 +72,7 @@ export default function ProjectTutorClient() {
   });
   const questionsRequest = useRef<AbortController | null>(null);
   const [chatInput, setChatInput] = useState("");
-  const [chatHistory, setChatHistory] = useState<
-    { role: "user" | "ai"; text: string }[]
-  >([]);
+  const [chatHistory, setChatHistory] = useState<TutorChatEntry[]>([]);
   const [chatLoading, setChatLoading] = useState(false);
   const chatRequest = useRef<AbortController | null>(null);
   const [error, setError] = useState("");
@@ -199,6 +201,8 @@ export default function ProjectTutorClient() {
   const handleChat = async () => {
     const question = chatInput.trim();
     if (!question || chatRequest.current) return;
+    // Earlier turns only, taken before the new question is added.
+    const history = toTutorHistory(chatHistory);
     const request = new AbortController();
     chatRequest.current = request;
     setChatInput("");
@@ -207,7 +211,7 @@ export default function ProjectTutorClient() {
 
     try {
       const data = await postTutor(
-        { repoUrl: analyzedRepo, action: "chat", question },
+        { repoUrl: analyzedRepo, action: "chat", question, history },
         request.signal
       );
       if (request.signal.aborted) return;
@@ -225,6 +229,7 @@ export default function ProjectTutorClient() {
             err instanceof Error
               ? getTranslatedError(err.message, "chatFailed")
               : t("errors.chatFailed"),
+          isError: true,
         },
       ]);
     } finally {
