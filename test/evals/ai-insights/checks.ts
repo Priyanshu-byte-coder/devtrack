@@ -1,4 +1,5 @@
 import type { WeeklyProductivityPromptParams } from "../../../src/lib/ai-prompts";
+import { asciiHyphens } from "../text";
 
 const NUMBER_WORDS = [
   "two",
@@ -57,7 +58,7 @@ export function gradeMentorSummary(
   params: WeeklyProductivityPromptParams
 ): string[] {
   const failures: string[] = [];
-  const text = summary.trim();
+  const text = asciiHyphens(summary.trim());
   if (!text) return ["empty summary"];
 
   if (!/[.!?]["')]?$/.test(text)) {

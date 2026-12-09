@@ -88,7 +88,8 @@ function getLanguageCacheKey(filters: {
   language: string;
   period: LeaderboardPeriod;
 }): string {
-  return `${getBaseLeaderboardCacheKey(filters.period)}:${filters.language}`;
+  // "public": language boards built before they were public-only are ignored.
+  return `${getBaseLeaderboardCacheKey(filters.period)}:public:${filters.language}`;
 }
 
 function getLeaderboardBuildLockCacheKey(cacheKey: string): string {

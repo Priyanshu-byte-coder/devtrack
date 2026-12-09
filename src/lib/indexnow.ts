@@ -1,3 +1,4 @@
+import { isProductionDeploy } from "@/lib/deploy-env";
 /**
  * IndexNow: tells Bing, Yandex and other participating engines that a URL
  * changed, so it's recrawled in minutes instead of whenever. Bing's index
@@ -33,7 +34,7 @@ export function indexNowPayload(paths: string[], host = PRODUCTION_HOST) {
  * throws, and resolves to whether the endpoint accepted the batch.
  */
 export async function submitToIndexNow(paths: string[]): Promise<boolean> {
-  if (process.env.VERCEL_ENV !== "production") return false;
+  if (!isProductionDeploy()) return false;
   const payload = indexNowPayload(paths);
   if (payload.urlList.length === 0) return false;
   try {
