@@ -35,6 +35,40 @@
     "openDashboard": "Open dashboard",
     "compare": "Compare",
     "dashboard": "Dashboard",
+    "mobileMenu": {
+      "menuButton": "Menu",
+      "closeButton": "Close",
+      "selectStage": "Select stage",
+      "signInWithGitHub": "Sign in with GitHub",
+      "theme": "Theme",
+      "starOnGitHub": "Star on GitHub",
+      "stages": {
+        "leaderboard": {
+          "label": "Leaderboard",
+          "blurb": "Global ranks"
+        },
+        "duel": {
+          "label": "Duel",
+          "blurb": "You vs a friend"
+        },
+        "topDevs": {
+          "label": "Top devs",
+          "blurb": "By language & country"
+        },
+        "guides": {
+          "label": "Guides",
+          "blurb": "Badges, streaks, score"
+        },
+        "powerUps": {
+          "label": "Power-ups",
+          "blurb": "Everything you get"
+        },
+        "yearInCode": {
+          "label": "Year in Code",
+          "blurb": "Your year as slides"
+        }
+      }
+    },
     "sections": {
       "play": "Play",
       "stats": "Stats",
