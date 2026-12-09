@@ -430,7 +430,7 @@ describe("weeklyProductivityPrompt reply language", () => {
 });
 
 describe("personalityReportPrompt", () => {
-  it("describes the night and morning windows the commits are bucketed into", () => {
+  it("names the after-9pm and before-9am windows as the member's local time", () => {
     const prompt = personalityReportPrompt({
       workingStyle: "Night Owl",
       commitPattern: "Sprinter",
@@ -449,12 +449,12 @@ describe("personalityReportPrompt", () => {
       repoCount: 4,
     });
 
-    // /api/metrics/contributions counts 22:00-05:59 as night and 06:00-11:59
-    // as morning; the prompt must not tell the model different hours.
-    expect(prompt).toContain("40% of commits between 10pm and 6am");
-    expect(prompt).toContain("10% between 6am and noon");
+    // The night and morning numbers come from edgeHours (#4449), measured in
+    // the member's own time zone, so the prompt names those hours as local.
+    expect(prompt).toContain("40% of commits after 9pm");
+    expect(prompt).toContain("10% before 9am");
     expect(prompt).toContain("in their local time");
-    expect(prompt).not.toMatch(/9pm|9am/);
+    expect(prompt).not.toMatch(/10pm|6am|noon/);
   });
 });
 
