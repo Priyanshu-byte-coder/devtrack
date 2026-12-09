@@ -2,6 +2,20 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+/**
+ * The user's local date as YYYY-MM-DD, built from the browser's local
+ * calendar fields. `toISOString()` would give the UTC date instead, which
+ * is the bug in #4715: east of UTC the widget showed yesterday's plan as
+ * today's and edits overwrote yesterday's note. Same helper shape as
+ * TodayFocusHero's `getTodayKey`, without the storage prefix.
+ */
+function getLocalDateString(date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 export default function DailyNoteWidget() {
   const [loading, setLoading] = useState(false);
   const [note, setNote] = useState("");
@@ -13,7 +27,9 @@ export default function DailyNoteWidget() {
       try {
         setLoading(true);
 
-        const response = await fetch("/api/daily-note");
+        const response = await fetch(
+          `/api/daily-note?date=${getLocalDateString()}`
+        );
 
         const data = await response.json();
         setNote(data.todayNote || "");
@@ -43,6 +59,7 @@ export default function DailyNoteWidget() {
         },
         body: JSON.stringify({
           note,
+          date: getLocalDateString(),
         }),
       });
     } catch (error) {

@@ -4,6 +4,13 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import DailyNoteWidget from "@/components/DailyNoteWidget";
 
+function localDateString(date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 describe("DailyNoteWidget", () => {
   beforeEach(() => {
     vi.stubGlobal(
@@ -63,6 +70,40 @@ describe("DailyNoteWidget", () => {
     );
     await waitFor(() => {
       expect(screen.getByText("Review PRs")).toBeInTheDocument();
+    });
+  });
+
+  it("fetches and saves notes with the user's local date, not the UTC date", async () => {
+    const fetchMock = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
+
+    render(<DailyNoteWidget />);
+
+    await screen.findByRole("textbox", {
+      name: "Today's coding plan",
+    });
+
+    // The initial load must ask for the browser's local date (#4715: the
+    // UTC date would show yesterday's plan as today's east of UTC).
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/daily-note?date=${localDateString()}`
+    );
+
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "Today's coding plan" }),
+      { target: { value: "Ship the fix" } }
+    );
+
+    // The debounced auto-save fires 500ms after the last change.
+    await new Promise((resolve) => setTimeout(resolve, 700));
+
+    const postCalls = fetchMock.mock.calls.filter(
+      (call) => (call[1] as RequestInit | undefined)?.method === "POST"
+    );
+    expect(postCalls.length).toBeGreaterThan(0);
+    const lastPost = postCalls[postCalls.length - 1];
+    expect(JSON.parse((lastPost[1] as RequestInit).body as string)).toEqual({
+      note: "Ship the fix",
+      date: localDateString(),
     });
   });
 });
