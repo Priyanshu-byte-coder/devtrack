@@ -329,6 +329,19 @@ describe("wrapped", () => {
       expect(personality.id).toBe("silent_architect");
     });
 
+    it("isn't Silent Architect when many PRs were opened, even if few merged", () => {
+      // 40 PRs opened, whatever share of them merged: they don't rarely open PRs.
+      const personality = calculatePersonality(
+        { "2024-01-01": 1 },
+        600,
+        40,
+        { hour: 10 },
+        10,
+        100
+      );
+      expect(personality.id).not.toBe("silent_architect");
+    });
+
     it("returns Consistency Monk as fallback", () => {
       const personality = calculatePersonality(
         { "2024-01-01": 1 },

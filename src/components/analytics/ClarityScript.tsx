@@ -1,4 +1,5 @@
 import Script from "next/script";
+import { isProductionDeploy } from "@/lib/deploy-env";
 
 /** Microsoft Clarity project for devtrack.live. Public: it ships to every visitor. */
 const CLARITY_PROJECT_ID = "z873vus4yx";
@@ -7,13 +8,13 @@ const CLARITY_PROJECT_ID = "z873vus4yx";
  * Microsoft Clarity (heatmaps and session replays) for the production site.
  *
  * Loads once the page is idle, so it stays off the critical path. The inline
- * guard means previews, forks deployed to their own Vercel production and
+ * guard means previews, forks deployed to their own production and
  * local builds never report into this project. Clarity masks form inputs by
  * default; the signed-in dashboard is masked entirely (`data-clarity-mask`
  * in AppShell) because it shows private repository names.
  */
 export default function ClarityScript({ nonce }: { nonce?: string }) {
-  if (process.env.VERCEL_ENV !== "production") return null;
+  if (!isProductionDeploy()) return null;
   return (
     // Not id="clarity": an element id becomes window.clarity, which the
     // snippet would mistake for its own queue.

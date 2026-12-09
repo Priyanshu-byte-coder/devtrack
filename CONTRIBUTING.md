@@ -607,7 +607,7 @@ Maintainers and WOCS mentors set the level from the work actually done, so a PR 
 - Work on one or two issues at a time (5 at most) and release any you can't finish with `/unassign`. The [7-day auto-unassign](#guidelines) still applies.
 - One branch per issue, never commit to `main`, and keep each PR to its issue.
 - Only merged PRs count. Filler or point-farming PRs are closed without review.
-- Questions about points or the program: the [Code Social Discord](https://discord.gg/MSTNyRSPYW) (`#wocs-help`) or `codesocialcommunity@gmail.com`. Questions about DevTrack itself: the issue, or [Discussions](https://github.com/Priyanshu-byte-coder/devtrack/discussions).
+- Questions about points or the program: the [Code Social Discord](https://discord.gg/MSTNyRSPYW) (`#wocs-help`) or `codesocialcommunity@gmail.com`. Questions about DevTrack itself: the issue, the [DevTrack Discord](https://discord.gg/zpWbS2Aajs), or [Discussions](https://github.com/Priyanshu-byte-coder/devtrack/discussions).
 
 ---
 

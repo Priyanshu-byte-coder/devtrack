@@ -34,6 +34,7 @@ jobs:
               "A maintainer will take a look shortly. In the meantime:",
               "- Check the [Contributing guide](https://github.com/Priyanshu-byte-coder/devtrack/blob/main/CONTRIBUTING.md) if you are planning to work on this",
               "- Browse [Discussions](https://github.com/Priyanshu-byte-coder/devtrack/discussions) for Q&A and ideas",
+              "- Chat with maintainers and other contributors on [Discord](https://discord.gg/zpWbS2Aajs)",
               "- Look for [`good first issue`](https://github.com/Priyanshu-byte-coder/devtrack/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) if you want somewhere to start",
               "",
               "If you find DevTrack useful, a ⭐ [star on the repo](https://github.com/Priyanshu-byte-coder/devtrack) is always appreciated — it helps the project reach more developers!"
@@ -44,7 +45,7 @@ jobs:
               "A maintainer will review it within 48 hours. While you wait:",
               "- Make sure CI is passing (type-check + lint)",
               "- Double-check the PR description is filled out and the issue is linked",
-              "- Feel free to ask questions in [Discussions](https://github.com/Priyanshu-byte-coder/devtrack/discussions/categories/q-a) if you need help",
+              "- Feel free to ask questions in [Discussions](https://github.com/Priyanshu-byte-coder/devtrack/discussions/categories/q-a) or on [Discord](https://discord.gg/zpWbS2Aajs) if you need help",
               "",
               "If you find DevTrack useful, a ⭐ [star on the repo](https://github.com/Priyanshu-byte-coder/devtrack) is always appreciated — it helps the project grow and attract more contributors!"
             ].join("\n");
