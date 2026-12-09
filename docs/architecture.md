@@ -1,138 +1,114 @@
 # DevTrack Architecture
 
-This page gives new contributors a map of how DevTrack's pages, API routes,
-database tables, and external services work together.
+This page gives new contributors a map of how DevTrack's pages, API routes, database tables and external services work together. For a one-page summary, see [ARCHITECTURE.md](../ARCHITECTURE.md).
 
 ## System Overview
 
 ```mermaid
 flowchart LR
   user["User browser"]
-  vercel["Vercel deployment"]
+  host["Netlify deployment"]
+  scheduler["GitHub Actions\nhourly-jobs.yml"]
 
-  subgraph frontend["Next.js App Router frontend"]
+  subgraph frontend["Next.js App Router pages"]
     landing["/"]
-    dashboard["/dashboard"]
+    dashboard["/dashboard/*"]
     settings["/dashboard/settings"]
     publicProfile["/u/[username]"]
-    personality["/dashboard/personality"]
-    careerIntel["/dashboard/career-intelligence"]
-    repoHealth["/dashboard/repo-health"]
-    repoComparison["/dashboard/repo-comparison"]
-    rooms["/dashboard/rooms"]
     leaderboard["/leaderboard"]
-    friendCompare["/dashboard/friends"]
-    projectTutor["/dashboard/project-tutor"]
+    compare["/compare"]
+    top["/top"]
     wrapped["/wrapped"]
+    guides["/guides"]
     apiDocs["/api-docs"]
-    widgets["Dashboard widgets and shared components"]
+    widgets["Dashboard widgets"]
   end
 
   subgraph api["Next.js route handlers"]
-    auth["/api/auth/[...nextauth]\nGitHub OAuth session"]
-    metrics["/api/metrics/*\ncontributions, PRs, repos, streak,\nlanguages, achievements, CI, consistency,\ncommunity, repo-health, repo-analytics,\nrepo-explorer, commit-times, productive-hours"]
-    goals["/api/goals/*\ngoals, history, sync"]
-    userSettings["/api/user/*\nsettings, export, accounts, orgs,\npinned repos, dashboard layout"]
+    auth["/api/auth/*\nGitHub OAuth session, linked accounts"]
+    metrics["/api/metrics/*\ncontributions, PRs, repos, streak,\nlanguages, achievements, CI,\nrepo health, commit times, ..."]
+    goals["/api/goals/*, /api/milestones/*"]
+    userSettings["/api/user/*\nsettings, orgs, export, account deletion"]
     notifications["/api/notifications/*"]
     publicApi["/api/public/[username]\npublic profile JSON"]
-    cron["/api/cron/*\nscheduled sync and weekly digest"]
+    leaderboardApi["/api/leaderboard/*\n/api/score-preview"]
+    badges["/api/badge/*\nREADME badges"]
+    ogRoutes["/api/og/user, /api/wrapped/og\nshare images"]
+    aiRoutes["/api/personality, /api/ai/*,\n/api/ai-insights, /api/project-tutor"]
+    cvRoutes["/api/cv/*"]
     webhooks["/api/webhooks/*\nGitHub and custom webhooks"]
-    personality_api["/api/personality\nAI Code Personality Report"]
-    aiRoutes["/api/ai/*\nroast, weekly-summary"]
-    cvRoutes["/api/cv/*\nanalyze, generate, export"]
-    roomsApi["/api/rooms/*\nrooms CRUD, messages, members"]
-    milestones["/api/milestones/*"]
-    badges["/api/badge/*\nSVG badge endpoints"]
-    ogRoutes["/api/og/*\nOG image generation"]
-    stream["/api/stream\nSSE real-time push"]
-    leaderboardApi["/api/leaderboard/*\nleaderboard and rebuild"]
-    jira["/api/integrations/jira/*"]
-    wrapped_api["/api/wrapped\nYear in Code data"]
-    projectTutorApi["/api/project-tutor\nAI Project Tutor"]
+    cron["/api/cron/* and other\nscheduled job routes"]
+    publicPage["/api/public-page\nCDN copies for signed-out visitors"]
   end
 
   subgraph data["Supabase PostgreSQL"]
-    users[("users")]
+    users[("users\nuser_tokens")]
     accounts[("user_github_accounts")]
-    goalsTable[("goals")]
-    history[("goal_history")]
+    goalsTable[("goals\ngoal_history\nmilestones")]
     snapshots[("metric_snapshots")]
     notificationsTable[("notifications")]
     achievements[("user_github_achievements")]
+    gamification[("leaderboard_snapshots\nuser_progress\nseason_results")]
+    oss[("open_source_contributions")]
     webhookTables[("webhook_configs\nwebhook_deliveries")]
-    roomsTables[("rooms\nroom_members\nroom_messages")]
-    milestones_db[("milestones")]
-    cache[("leaderboard_cache\nai_insights\ndaily_notes")]
+    cache[("ai_insights\ncv_analyses\nleaderboard_cache")]
   end
 
   subgraph external["External services"]
     githubOAuth["GitHub OAuth"]
     githubApi["GitHub REST and GraphQL APIs"]
-    discord["Discord webhooks optional"]
-    groq["Groq API optional AI features"]
-    anthropic["Anthropic API optional AI summaries"]
-    resend["Resend optional email delivery"]
-    redis["Upstash Redis optional distributed cache"]
+    discord["Discord webhooks (optional)"]
+    ai["Groq, Anthropic, Gemini (optional)"]
+    resend["Resend (optional email)"]
+    redis["Upstash Redis (optional cache)"]
+    sentry["Sentry (error monitoring)"]
   end
 
-  user --> vercel
-  vercel --> landing
-  vercel --> dashboard
-  vercel --> settings
-  vercel --> publicProfile
-  vercel --> personality
-  vercel --> careerIntel
-  vercel --> repoHealth
-  vercel --> repoComparison
-  vercel --> rooms
-  vercel --> leaderboard
-  vercel --> friendCompare
-  vercel --> projectTutor
-  vercel --> wrapped
+  user --> host
+  host --> frontend
   dashboard --> widgets
   widgets --> metrics
   widgets --> goals
   widgets --> notifications
   settings --> userSettings
   publicProfile --> publicApi
+  host --> publicPage
+  scheduler --> cron
 
   auth --> githubOAuth
   auth --> users
   auth --> achievements
   metrics --> githubApi
-  metrics --> users
   metrics --> accounts
-  metrics --> snapshots
-  metrics --> cache
   metrics --> redis
   goals --> goalsTable
-  goals --> history
   userSettings --> users
   userSettings --> accounts
   notifications --> notificationsTable
   notifications --> discord
   publicApi --> users
-  publicApi --> achievements
-  publicApi --> goalsTable
-  cron --> accounts
-  cron --> achievements
+  leaderboardApi --> users
+  leaderboardApi --> githubApi
+  leaderboardApi --> redis
+  badges --> gamification
+  badges --> oss
+  badges --> githubApi
+  aiRoutes --> ai
+  aiRoutes --> cache
+  cvRoutes --> ai
+  cvRoutes --> cache
+  webhooks --> webhookTables
+  cron --> users
+  cron --> goalsTable
+  cron --> gamification
+  cron --> oss
   cron --> githubApi
   cron --> resend
-  webhooks --> webhookTables
-  personality_api --> groq
-  aiRoutes --> groq
-  aiRoutes --> anthropic
-  cvRoutes --> groq
-  projectTutorApi --> groq
-  roomsApi --> roomsTables
-  milestones --> milestones_db
-  stream --> users
-  leaderboardApi --> users
-  leaderboardApi --> redis
-  jira --> users
+  cron --> discord
+  api --> sentry
 ```
 
-## GitHub Activity Sync Flow
+## GitHub Activity Flow
 
 ```mermaid
 sequenceDiagram
@@ -143,122 +119,124 @@ sequenceDiagram
   participant API as Next.js API routes
   participant DB as Supabase PostgreSQL
   participant UI as Dashboard/Public Profile
-  participant Cron as /api/cron/sync
+  participant Jobs as GitHub Actions (hourly-jobs.yml)
 
   User->>NextAuth: Sign in with GitHub
   NextAuth->>GitHub: OAuth authorization
   GitHub-->>NextAuth: Access token and profile
-  NextAuth->>DB: Upsert users row
+  NextAuth->>DB: Upsert users row, store encrypted token in user_tokens
   NextAuth->>DB: Best-effort achievement sync
   User->>UI: Open dashboard
   UI->>API: Fetch metrics and settings
   API->>DB: Resolve DevTrack user and linked GitHub accounts
-  API->>GitHub: Fetch commits, PRs, repos, discussions, org data
-  API->>DB: Read/write cached metrics and user preferences
-  API-->>UI: Return normalized widget data
-  Cron->>DB: Load linked GitHub accounts
-  Cron->>GitHub: Refresh GitHub achievements
-  Cron->>DB: Store user_github_achievements
+  API->>GitHub: Fetch commits, PRs, repos, discussions, org data (cached)
+  API-->>UI: Return widget data
+  Jobs->>API: Call scheduled routes with Bearer CRON_SECRET
+  API->>GitHub: Goal progress, open-source PRs, sponsors
+  API->>DB: Store goals, rank snapshots, progress, season results
 ```
+
+Scheduled jobs run from `.github/workflows/hourly-jobs.yml`, which calls the job routes on the production domain with `Authorization: Bearer <CRON_SECRET>`. Netlify's edge drops a response that sends nothing for 30 seconds, so batched jobs stop after 20 seconds (`CRON_TIME_BUDGET_MS` in `src/lib/cron-time-budget.ts`), return `hasMore: true`, and the workflow calls them again. The schedule is listed in [api.md](./api.md#scheduled-jobs-cron).
 
 ## Frontend
 
 DevTrack uses the Next.js App Router under `src/app`.
 
-| Area                | Files                                                                                  | Purpose                                                     |
-| ------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| Landing             | `src/app/page.tsx`, `src/components/landing/arcade/*`                                  | Arcade landing: score attack, hi-scores, power-ups, FAQ     |
-| Auth                | `src/app/auth/signin/page.tsx`, `src/app/auth/layout.tsx`                              | GitHub sign-in UI                                           |
-| Dashboard           | `src/app/dashboard/page.tsx`, `src/app/dashboard/layout.tsx`                           | Authenticated developer dashboard                           |
-| Settings            | `src/app/dashboard/settings/page.tsx`                                                  | Public profile, Discord, pinned repo, and privacy settings  |
-| Public profile      | `src/app/u/[username]/page.tsx`                                                        | Shareable profile backed by `/api/public/[username]`        |
-| Repo views          | `src/app/dashboard/repo-health/page.tsx`, `src/app/dashboard/repo-comparison/page.tsx` | Repository analysis experiences                             |
-| AI Personality      | `src/app/dashboard/personality/page.tsx`                                               | AI Code Personality Report page                             |
-| Career Intelligence | `src/app/dashboard/career-intelligence/page.tsx`                                       | Career intelligence and CV generation                       |
-| Leaderboard         | `src/app/leaderboard/page.tsx`                                                         | Public leaderboard: podium, seasons, climbers, sponsor slot |
-| Community           | `src/app/dashboard/community/page.tsx`, `src/app/dashboard/rooms/*`                    | Discussions, sponsors and collaborative rooms               |
-| Friends             | `src/app/dashboard/friends/page.tsx`                                                   | Overlay a friend's commit graph on yours                    |
-| Project Tutor       | `src/app/dashboard/project-tutor/page.tsx`                                             | AI-powered project tutor                                    |
-| Year in Code        | `src/app/wrapped/page.tsx`                                                             | Year-in-review as a run of levels, with a share card        |
-| Duels               | `src/app/compare/page.tsx`, `src/app/compare/[users]/page.tsx`                         | Any two GitHub users, round by round, with a share card     |
-| Top developers      | `src/app/top/*`                                                                        | Most-followed developers by language and by country         |
-| Guides              | `src/app/guides/*`, `src/content/guides.tsx`                                           | SEO/AEO guides with FAQ structured data                     |
+| Area                | Files                                                                                  | Purpose                                                      |
+| ------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Landing             | `src/app/page.tsx`, `src/components/landing/arcade/*`                                  | Arcade landing: score attack, hi-scores, power-ups, FAQ      |
+| Auth                | `src/app/auth/signin/page.tsx`, `src/app/auth/layout.tsx`                              | GitHub sign-in UI                                            |
+| Dashboard           | `src/app/dashboard/page.tsx`, `src/app/dashboard/layout.tsx`                           | Signed-in HQ                                                 |
+| Dashboard pages     | `src/app/dashboard/{activity,pull-requests,repositories,goals}/page.tsx`               | Activity, pull requests, repositories, goals                 |
+| Settings            | `src/app/dashboard/settings/page.tsx`                                                  | Profile visibility, leaderboard, Discord, webhooks, language |
+| Public profile      | `src/app/u/[username]/page.tsx`                                                        | Player card for members and any GitHub user                  |
+| Repo views          | `src/app/dashboard/repo-health/page.tsx`, `src/app/dashboard/repo-comparison/page.tsx` | Repository health and comparison                             |
+| AI Personality      | `src/app/dashboard/personality/page.tsx`                                               | AI Code Personality Report                                   |
+| Career Intelligence | `src/app/dashboard/career-intelligence/page.tsx`                                       | Contribution analysis and CV generation                      |
+| Project Tutor       | `src/app/dashboard/project-tutor/page.tsx`                                             | AI tutor for a repository                                    |
+| Leaderboard         | `src/app/leaderboard/page.tsx`                                                         | Public leaderboard: podium, seasons, climbers, sponsor slot  |
+| Year in Code        | `src/app/wrapped/page.tsx`                                                             | Year-in-review as a run of levels, with a share card         |
+| Duels               | `src/app/compare/page.tsx`, `src/app/compare/[users]/page.tsx`                         | Any two GitHub users, round by round, with a share card      |
+| Top developers      | `src/app/top/*`                                                                        | Most-followed developers by language and by country          |
+| Guides              | `src/app/guides/*`, `src/content/guides.tsx`                                           | SEO/AEO guides with FAQ structured data                      |
+| API docs            | `src/app/api-docs/page.tsx`                                                            | Swagger UI for `public/openapi.yaml`                         |
 
-The dashboard pages are composed from widgets registered in
-`src/components/dashboard/widgets.tsx` (`slot()` adds the error boundary, lazy
-loading and accessible region). Widgets call focused API routes rather than
-sharing a large client-side data store. The menu lives in
-`src/components/shell/nav.ts`.
+The dashboard pages are composed from widgets registered in `src/components/dashboard/widgets.tsx` (`slot()` adds the error boundary, lazy loading and accessible region). Widgets call focused API routes rather than sharing a large client-side data store. The menu lives in `src/components/shell/nav.ts`.
+
+UI text is translated into `en`, `es`, `hi` and `pt-BR` (`messages/*.json`, `src/i18n/`). There are four themes: arcade, daylight, terminal and synthwave.
+
+## Request pipeline (`src/proxy.ts`)
+
+Next.js 16 runs `src/proxy.ts` (formerly middleware) before every request. It:
+
+- sets the Content-Security-Policy nonce
+- redirects host aliases (`*.netlify.app`, `*.vercel.app`) to the canonical domain in production (`src/lib/canonical-host.ts`)
+- checks CSRF on state-changing API requests (`src/lib/csrf.ts`)
+- rate limits `/api/metrics/*`, `/api/contact` and sign-in callbacks
+- rewrites signed-out requests for public pages to `/api/public-page`, which returns a CDN-cacheable copy (see [caching.md](./caching.md))
 
 ## API Routes
 
-Route handlers live in `src/app/api`. DevTrack has 90+ routes across the following groups:
+Route handlers live in `src/app/api`. There are about 100 routes; [api.md](./api.md) lists each one with its method and authentication.
 
-| Route group                      | Responsibility                                                                                                                                                                                                                                                                             |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `/api/auth/[...nextauth]`        | GitHub OAuth through NextAuth, JWT session creation, user upsert, token validation                                                                                                                                                                                                         |
-| `/api/auth/link-github`          | Link additional GitHub accounts for multi-account metrics                                                                                                                                                                                                                                  |
-| `/api/metrics/*`                 | 30+ GitHub-derived dashboard metrics: contributions, PRs, repos, issues, languages, streaks, achievements, CI, repo health, repo analytics, repo explorer, discussions, commit times, productive hours, consistency score, community engagement, inactive repos, sponsors, and comparisons |
-| `/api/goals/*`                   | Goal CRUD, goal history, and GitHub-backed goal progress sync                                                                                                                                                                                                                              |
-| `/api/user/*`                    | Settings, linked accounts, pinned repos, organizations, dashboard layout, data export                                                                                                                                                                                                      |
-| `/api/notifications/*`           | Notification reads, marking read, weekly notifications, Discord sync                                                                                                                                                                                                                       |
-| `/api/public/[username]`         | Public profile payload with rate limiting and visibility checks                                                                                                                                                                                                                            |
-| `/api/cron/sync`                 | Scheduled refresh for GitHub achievements                                                                                                                                                                                                                                                  |
-| `/api/cron/weekly-digest`        | Sends weekly digest emails via Resend                                                                                                                                                                                                                                                      |
-| `/api/webhooks/github`           | GitHub push webhook receiver — invalidates affected user's metrics cache                                                                                                                                                                                                                   |
-| `/api/webhooks/custom/*`         | User-configured outbound webhooks: CRUD, test, rotate secret, delivery history, retry                                                                                                                                                                                                      |
-| `/api/webhooks/dispatch/metrics` | Internal: triggers SSE push for real-time dashboard updates                                                                                                                                                                                                                                |
-| `/api/personality`               | AI Code Personality Report — deterministic scoring with optional Groq prose                                                                                                                                                                                                                |
-| `/api/ai/roast`                  | AI roast or hype of the user's coding style (Gemini)                                                                                                                                                                                                                                       |
-| `/api/ai/weekly-summary`         | AI-generated weekly summary (Groq/Anthropic)                                                                                                                                                                                                                                               |
-| `/api/project-tutor`             | AI Project Tutor for code and architecture questions (Groq)                                                                                                                                                                                                                                |
-| `/api/cv/*`                      | CV/resume analysis, AI generation, and export                                                                                                                                                                                                                                              |
-| `/api/rooms/*`                   | Collaborative rooms CRUD, messaging, member management, invite links                                                                                                                                                                                                                       |
-| `/api/milestones/*`              | Personal milestone CRUD                                                                                                                                                                                                                                                                    |
-| `/api/leaderboard/*`             | Public leaderboard data plus token-protected rebuild endpoint                                                                                                                                                                                                                              |
-| `/api/badge/*`                   | SVG badge endpoints for embedding in READMEs                                                                                                                                                                                                                                               |
-| `/api/og/*`                      | Open Graph image generation for user profiles and wrapped                                                                                                                                                                                                                                  |
-| `/api/wrapped`                   | Year in Code wrapped data aggregation                                                                                                                                                                                                                                                      |
-| `/api/stream`                    | Server-Sent Events endpoint for real-time dashboard pushes                                                                                                                                                                                                                                 |
-| `/api/integrations/jira/*`       | Jira credential storage and project data fetching                                                                                                                                                                                                                                          |
-| `/api/contact`                   | Contact form submission via Resend                                                                                                                                                                                                                                                         |
+| Route group                                                                                         | Responsibility                                                                          |
+| --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `/api/auth/*`, `/api/accounts/*`                                                                    | GitHub OAuth through NextAuth, JWT sessions, user upsert, linking extra GitHub accounts |
+| `/api/metrics/*`                                                                                    | About 30 GitHub-derived dashboard metrics                                               |
+| `/api/goals/*`, `/api/milestones/*`                                                                 | Goal CRUD, history and GitHub-backed progress sync; personal milestones                 |
+| `/api/daily-focus`, `/api/daily-note`, `/api/streak/freeze`                                         | Daily focus, daily note, streak freezes                                                 |
+| `/api/user/*`                                                                                       | Settings, organizations, pinned repo details, data export, account deletion             |
+| `/api/notifications/*`                                                                              | Notification feed, weekly webhook summaries, Discord reminders                          |
+| `/api/public/[username]`, `/api/users/*`                                                            | Public profile data, user search, open-source contributions                             |
+| `/api/leaderboard/*`, `/api/score-preview`                                                          | Leaderboard, rebuild endpoints, "where would I rank" preview                            |
+| `/api/badge/*`                                                                                      | README badges: rank, streak, commits, open source                                       |
+| `/api/og/user`, `/api/wrapped/og`                                                                   | Open Graph share images                                                                 |
+| `/api/wrapped`                                                                                      | Year in Code data                                                                       |
+| `/api/personality`, `/api/ai-insights`                                                              | AI Code Personality Report and AI mentor insights (Groq, with deterministic fallbacks)  |
+| `/api/ai/roast`, `/api/ai/weekly-summary`                                                           | AI roast/hype (Gemini) and AI weekly summary (Anthropic)                                |
+| `/api/project-tutor`                                                                                | AI Project Tutor (Groq)                                                                 |
+| `/api/cv/*`                                                                                         | CV analysis, generation and export                                                      |
+| `/api/integrations/jira/*`                                                                          | Jira credentials and issues                                                             |
+| `/api/webhooks/github`                                                                              | GitHub push webhook: clears the user's metrics cache and revalidates their profile      |
+| `/api/webhooks/custom/*`, `/api/webhooks/dispatch*`, `/api/webhooks/activity-alerts`                | User-configured outbound webhooks and their dispatch                                    |
+| `/api/cron/*`, `/api/sponsors/sync`, `/api/notifications/weekly`, `/api/notifications/discord-sync` | Scheduled jobs, protected by `CRON_SECRET`                                              |
+| `/api/contact`, `/api/unsubscribe`                                                                  | Contact form (Resend) and weekly digest unsubscribe                                     |
+| `/api/public-page`                                                                                  | Cacheable copies of public pages for signed-out visitors                                |
 
-Most authenticated routes read the NextAuth session with `getServerSession`,
-resolve the DevTrack user via `src/lib/resolve-user.ts`, then use the
-server-side Supabase admin client from `src/lib/supabase.ts`.
+Most authenticated routes read the NextAuth session with `getServerSession` (`src/lib/server-session.ts`), resolve the DevTrack user with `resolveAppUser()` from `src/lib/resolve-user.ts`, then use the server-side Supabase admin client from `src/lib/supabase.ts`.
 
 ## Database
 
-Supabase PostgreSQL is the primary datastore. The canonical schema and migrations live in `supabase/schema.sql` and `supabase/migrations`.
+Supabase PostgreSQL is the primary datastore. The baseline schema is `supabase/schema.sql` (identical to `supabase/migrations/20261011000000_canonical_schema.sql`); later changes are separate files in `supabase/migrations/`. See [supabase/README.md](../supabase/README.md).
 
 ```mermaid
 erDiagram
   users ||--o{ user_github_accounts : links
+  users ||--o| user_tokens : stores
   users ||--o{ goals : owns
   users ||--o{ goal_history : records
   users ||--o{ metric_snapshots : captures
   users ||--o{ notifications : receives
-  users ||--o{ streak_freezes : configures
+  users ||--o{ streak_freezes : uses
   users ||--o| user_github_achievements : syncs
   users ||--o{ daily_notes : writes
-  users ||--o{ local_coding_sessions : tracks
-  users ||--o{ local_coding_api_keys : authenticates
-  users ||--o{ wakatime_stats : imports
   users ||--o{ webhook_configs : owns
   users ||--o{ milestones : owns
+  users ||--o{ leaderboard_snapshots : ranked
+  users ||--o| user_progress : levels
+  users ||--o{ open_source_contributions : merged
   webhook_configs ||--o{ webhook_deliveries : records
   goals ||--o{ goal_history : rolls_up
-  rooms ||--o{ room_members : has
-  rooms ||--o{ room_messages : contains
 
   users {
     text id PK
     text github_id
     text github_login
     boolean is_public
+    boolean leaderboard_opt_in
     text[] pinned_repos
-    jsonb dashboard_layout
-    text wakatime_api_key_encrypted
+    jsonb public_widgets
+    text timezone
   }
 
   user_github_accounts {
@@ -276,6 +254,7 @@ erDiagram
     integer target
     integer current
     text unit
+    text recurrence
     timestamptz deadline
   }
 
@@ -296,52 +275,68 @@ erDiagram
     boolean read
   }
 
-  rooms {
-    text id PK
-    text name
-    text owner_github_login
-    text invite_code
-  }
-
   milestones {
-    text id PK
+    uuid id PK
     text user_id FK
     text title
-    text description
-    timestamptz target_date
-    boolean completed
+    integer target_value
+    integer current_value
+    date target_date
+  }
+
+  leaderboard_snapshots {
+    text user_id FK
+    text period
+    date captured_on
+    integer rank
+    integer score_v2
+    text tier
+  }
+
+  user_progress {
+    text user_id PK
+    bigint xp
+    integer level
+    text best_tier
+    integer best_rank
+  }
+
+  open_source_contributions {
+    text user_id FK
+    text repo
+    text owner
+    integer stars
+    integer merged_prs
   }
 ```
 
-The diagram is intentionally simplified. Tables for repository health,
-leaderboard cache, AI insights, Jira credentials, public widgets, and data
-exports are included in migrations but omitted above to keep the onboarding
-view readable.
+The diagram is simplified. Tables for AI insights, CV analyses, Jira credentials, organizations, sponsors, data export audit and the leaderboard cache are omitted. Some tables from removed features (collaboration rooms, local coding time, WakaTime) are still in the schema; apart from the data export, nothing reads them.
 
 ## Components
 
-Components in `src/components/` are organized by feature subdirectory:
+Components in `src/components/` are organized by feature:
 
-| Directory                             | Contents                                                                                                |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `src/components/dashboard/`           | `widgets.tsx` registry, `StatStrip` HUD, `BoardWelcome`, `WrappedSpotlight`, `WidgetRegion`             |
-| `src/components/shell/`               | `AppShell` (sidebar menu, player chip, lookup), `nav.ts`, `PageHeader`                                  |
-| `src/components/buddy/`               | Bit the mascot (`Buddy`, `PixelSprite`, `sprites.ts`) and `PixelLoader`                                 |
-| `src/components/pixel/`               | `PixelArt` icons                                                                                        |
-| `src/components/profile/`             | `PlayerCard`, `GuestProfileView`                                                                        |
-| `src/components/top/`                 | `TopBoardView`                                                                                          |
-| `src/components/career-intelligence/` | `CareerIntelligence`, `ContributionAnalysisPanel`, `ResumePreview`, `RoleSelector`, `ExportPanel`       |
-| `src/components/personality/`         | `PersonalityReport`                                                                                     |
-| `src/components/repo-health/`         | `RepoHealthCard`, `RepoHealthGauge`, `RepoHealthRadar`, `RepoHealthInsights`, `RepoHealthExplorer`      |
-| `src/components/repo-analytics/`      | `RepoAnalyticsExplorer`, `RepoCard`, `RepoGrid`, `RepoCarousel`, `RepoTimelineChart`, `RepoLanguagePie` |
-| `src/components/rooms/`               | `CreateRoomModal`, `InviteModal`, `MembersPanel`, `MessageFeed`, `MessageInput`                         |
-| `src/components/leaderboard/`         | `LeaderboardFilters`                                                                                    |
-| `src/components/landing/arcade/`      | `ArcadeLanding`, `Hero`, `ScoreAttack`, `BootIntro`, `FallingBlocks`, `Flex` (power-ups), `Community`   |
-| `src/components/webhook/`             | `WebhookManager`                                                                                        |
-| `src/components/ui/`                  | Primitive components: `button`, `card`, `badge`, `progress`, `select`, `tabs`, `skeleton`, `textarea`   |
-| `src/components/*.tsx`                | Shared widget components used on the dashboard and public profile                                       |
+| Directory                             | Contents                                                                                                              |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `src/components/dashboard/`           | `widgets.tsx` registry, `StatStrip` HUD, `BoardWelcome`, `WrappedSpotlight`, `WidgetRegion`                           |
+| `src/components/shell/`               | `AppShell` (sidebar menu, player chip, lookup), `MobileTabBar`, `nav.ts`, `PageHeader`                                |
+| `src/components/gamification/`        | `RankCard`, `TierBadge`, `XpBar`, `LevelChip`, `LevelUpCelebration`, `NextTierQuest`, `ScoreHistoryCard`              |
+| `src/components/buddy/`               | Bit the mascot (`Buddy`, `PixelSprite`, `sprites.ts`) and `PixelLoader`                                               |
+| `src/components/pixel/`               | `PixelArt` icons                                                                                                      |
+| `src/components/profile/`             | `PlayerCard`, `GuestProfileView`, `ClaimProfileButton`                                                                |
+| `src/components/compare/`             | `DuelRounds`, `RematchForm`                                                                                           |
+| `src/components/top/`                 | `TopBoardView`                                                                                                        |
+| `src/components/leaderboard/`         | `LeaderboardFilters`, `Podium`                                                                                        |
+| `src/components/career-intelligence/` | `CareerIntelligence`, `ContributionAnalysisPanel`, `ResumePreview`, `RoleSelector`, `ExportPanel`                     |
+| `src/components/personality/`         | `PersonalityReport`                                                                                                   |
+| `src/components/repo-health/`         | `RepoHealthCard`, `RepoHealthGauge`, `RepoHealthRadar`, `RepoHealthInsights`, `RepoHealthExplorer`                    |
+| `src/components/repo-analytics/`      | `RepoAnalyticsExplorer`, `RepoAnalyticsSheet`, `RepoCard`, `RepoCarousel`, `ContributorStats`                         |
+| `src/components/landing/arcade/`      | `ArcadeLanding`, `Hero`, `ScoreAttack`, `BootIntro`, `FallingBlocks`, `Flex` (power-ups), `HiScoreBoard`, `Community` |
+| `src/components/webhook/`             | `WebhookManager`                                                                                                      |
+| `src/components/ui/`                  | Primitives: `button`, `card`, `badge`, `progress`, `select`, `tabs`, `skeleton`, `textarea`, `copy-feedback`          |
+| `src/components/*.tsx`                | Shared widget components used on the dashboard and public profile                                                     |
 
-Key shared components include: `AIMentorWidget`, `ContributionGraph`, `ContributionHeatmap`, `StreakTracker`, `PRMetrics`, `GoalTracker`, `MilestonePlanner`, `WeeklySummaryCard`, `PersonalRecords`, `CommunityMetrics`, `ConsistencyScoreWidget`, `ProductiveHoursWidget`, `DiscussionsWidget`, `InactiveRepositoriesCard`, `DashboardSSEProvider`, `SSEListener`, `NotificationBell`, `WebhookManager`, and more.
+Key shared components include `AIMentorWidget`, `ContributionGraph`, `ContributionHeatmap`, `StreakTracker`, `PRMetrics`, `GoalTracker`, `MilestonePlanner`, `WeeklySummaryCard`, `PersonalRecords`, `ConsistencyScoreWidget`, `ProductiveHoursWidget`, `InactiveRepositoriesCard`, `NotificationBell` and `DailyNoteWidget`.
 
 Copy-to-clipboard buttons share one behaviour: the `useCopyToClipboard` hook (`src/hooks/useCopyToClipboard.ts`) writes the text, falling back to a hidden textarea where the Clipboard API is missing, and reports failure so the caller can show an error. `CopyFeedback` (`src/components/ui/copy-feedback.tsx`) renders the button contents: a copy icon that turns into a checkmark with a "Copied!" label for two seconds. Use both for any new copy action.
 
@@ -349,66 +344,64 @@ Copy-to-clipboard buttons share one behaviour: the `useCopyToClipboard` hook (`s
 
 Key files in `src/lib/`:
 
-| File                      | Purpose                                                                 |
-| ------------------------- | ----------------------------------------------------------------------- |
-| `auth.ts`                 | NextAuth config, GitHub scopes, Supabase user upsert on login           |
-| `metrics-cache.ts`        | Two-tier (memory + Redis) TTL cache with `withMetricsCache` helper      |
-| `leaderboard-cache.ts`    | TTL helper functions for leaderboard cache entries                      |
-| `response-cache.ts`       | `privateCacheHeaders` / `publicCacheHeaders` for HTTP `Cache-Control`   |
-| `redis-cache-helper.ts`   | Simple Upstash Redis `getCachedData` / `setCachedData` helpers          |
-| `gamification/*`          | Score v2, tiers, XP/levels, rank snapshots, badges and share cards      |
-| `guest-profile.ts`        | Player cards and estimated ranks for any GitHub user (one GraphQL call) |
-| `top-developers.ts`       | Top developers by language and country (cached daily)                   |
-| `indexnow.ts`             | Notifies search engines when a profile goes public                      |
-| `canonical-host.ts`       | Redirects production `*.vercel.app` aliases to the canonical domain     |
-| `personality-analysis.ts` | Deterministic personality dimension scoring from GitHub metrics         |
-| `ai-mentor.ts`            | AI mentor prompt orchestration                                          |
-| `ai-prompts.ts`           | Shared prompt templates for Groq/Anthropic calls                        |
-| `cv/`                     | CV generation: AI generator, classifier, GitHub data fetcher, prompts   |
-| `sse.ts`                  | In-process SSE connection registry; `sendSSEEvent` for webhook dispatch |
-| `rooms.ts`                | Room username normalization helpers                                     |
-| `jira-utils.ts`           | Jira credential encryption and API helpers                              |
-| `ssrf-protection.ts`      | DNS-based SSRF validation for custom webhook target URLs                |
-| `sanitize.ts`             | Input sanitization helpers                                              |
-| `crypto.ts`               | AES-256-GCM encryption/decryption for OAuth tokens                      |
-| `supabase.ts`             | Supabase admin client (server-only)                                     |
-| `resolve-user.ts`         | Resolve NextAuth session to DevTrack Supabase user                      |
-| `github.ts`               | GitHub REST API client helpers                                          |
-| `github-accounts.ts`      | Multi-account GitHub API helpers                                        |
-| `repo-health.ts`          | Repository health score calculation                                     |
-| `webhooks.ts`             | Custom webhook HMAC signing and HTTP dispatch                           |
+| File                                   | Purpose                                                                                |
+| -------------------------------------- | -------------------------------------------------------------------------------------- |
+| `auth.ts`                              | NextAuth config, GitHub scopes, user upsert and token storage on sign-in               |
+| `server-session.ts`                    | `getServerSession()` wrapper used by route handlers                                    |
+| `resolve-user.ts`                      | Resolve a NextAuth session to the DevTrack Supabase user                               |
+| `supabase.ts`                          | Supabase admin client (server-only)                                                    |
+| `github-request.ts`                    | Every GitHub API call: response cache, shared in-flight requests, rate-limit cooldowns |
+| `github-app.ts`                        | Optional GitHub App installation token for server-side GitHub calls                    |
+| `github.ts`, `github-accounts.ts`      | GitHub API helpers and multi-account helpers                                           |
+| `metrics-cache.ts`                     | Two-tier (memory + Redis) TTL cache with the `withMetricsCache` helper                 |
+| `leaderboard.ts`                       | Leaderboard build and caching                                                          |
+| `public-page-cache.ts`                 | Which public pages are served from the CDN to signed-out visitors, and for how long    |
+| `ai-cache.ts`                          | Caches AI answers by a hash of the exact model request                                 |
+| `rate-limit.ts`                        | Client IP (`TRUSTED_PROXY`) and shared rate-limit helpers                              |
+| `cron-auth.ts`                         | `validateCronRequest()`: the `CRON_SECRET` check for scheduled routes                  |
+| `cron-batch.ts`, `cron-time-budget.ts` | Batching and the 20-second budget for scheduled jobs                                   |
+| `deploy-env.ts`                        | Production detection (`DEPLOY_ENV=production` or `VERCEL_ENV=production`)              |
+| `gamification/*`                       | Score v2, tiers, XP/levels, rank snapshots, badges and share cards                     |
+| `guest-profile.ts`                     | Player cards and estimated ranks for any GitHub user (one GraphQL call)                |
+| `duel.ts`, `duel-data.ts`              | Duel rounds, scoring and fighter data                                                  |
+| `top-developers.ts`                    | Top developers by language and country (cached daily)                                  |
+| `open-source-contributions.ts`         | Merged PRs into 1,000+ star repositories                                               |
+| `indexnow.ts`                          | Notifies search engines when a profile goes public                                     |
+| `canonical-host.ts`                    | Redirects `*.netlify.app` and `*.vercel.app` aliases to the domain                     |
+| `personality-analysis.ts`              | Deterministic personality dimension scoring from GitHub metrics                        |
+| `ai-mentor.ts`, `ai-prompts.ts`        | AI mentor prompts and shared prompt templates                                          |
+| `cv/`                                  | CV generation: AI generator, classifier, GitHub data fetcher, prompts, rate limit      |
+| `jira-utils.ts`                        | Jira credential encryption and API helpers                                             |
+| `webhooks.ts`                          | Custom webhook HMAC signing and dispatch                                               |
+| `ssrf-protection.ts`                   | DNS-based SSRF checks for custom webhook URLs                                          |
+| `csrf.ts`                              | Origin/Referer checks for state-changing API requests                                  |
+| `sanitize.ts`                          | Input sanitization helpers                                                             |
+| `crypto.ts`                            | AES-256-GCM encryption and decryption for stored tokens                                |
+| `repo-health.ts`                       | Repository health score calculation                                                    |
 
 ## External Services
 
-| Service                  | Used by                                                     | Notes                                                                                    |
-| ------------------------ | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| GitHub OAuth             | NextAuth provider in `src/lib/auth.ts`                      | Primary sign-in and access-token source                                                  |
-| GitHub REST/GraphQL APIs | `src/lib/github*.ts`, `/api/metrics/*`, `/api/cron/sync`    | Fetches commits, PRs, repos, achievements, discussions, orgs, and profile data           |
-| Vercel                   | App hosting                                                 | Runs the Next.js frontend and route handlers                                             |
-| Supabase                 | Database and RLS                                            | Stores users, preferences, linked accounts, goals, notifications, rooms, and cached data |
-| Upstash Redis            | `src/lib/metrics-cache.ts`, `src/lib/redis-cache-helper.ts` | Optional distributed cache for metrics; app degrades gracefully without it               |
-| Discord                  | Notification settings                                       | Optional webhook delivery for reminders and alerts                                       |
-| Groq                     | AI routes                                                   | Optional AI summaries, personality reports, project tutor, CV generation                 |
-| Anthropic                | `/api/ai/weekly-summary`                                    | Optional AI-generated weekly summaries                                                   |
-| Resend                   | `/api/contact`, `/api/cron/weekly-digest`                   | Contact form delivery and weekly digest emails                                           |
+| Service                  | Used by                                                | Notes                                                                                      |
+| ------------------------ | ------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| GitHub OAuth             | NextAuth provider in `src/lib/auth.ts`                 | Sign-in and access tokens                                                                  |
+| GitHub REST/GraphQL APIs | `src/lib/github-request.ts` and its callers            | Commits, PRs, repos, achievements, discussions, orgs and profile data                      |
+| Netlify                  | App hosting (Open Source plan)                         | Runs pages and route handlers; deployed by the "Deploy to Netlify" GitHub Actions workflow |
+| GitHub Actions           | `.github/workflows/hourly-jobs.yml`                    | Calls the scheduled job routes                                                             |
+| Supabase                 | Database                                               | Users, preferences, linked accounts, goals, notifications, gamification and cached data    |
+| Upstash Redis            | `metrics-cache.ts`, `github-request.ts`, rate limits   | Optional shared cache; the app works without it                                            |
+| Sentry                   | `sentry.*.config.ts`, `src/instrumentation*.ts`        | Error monitoring                                                                           |
+| Discord                  | Notification settings                                  | Optional webhook delivery for reminders                                                    |
+| Groq                     | Personality, AI insights, project tutor, CV generation | Optional                                                                                   |
+| Anthropic                | `/api/ai/weekly-summary`                               | Optional                                                                                   |
+| Gemini                   | `/api/ai/roast`                                        | Optional                                                                                   |
+| Resend                   | `/api/contact`, `/api/cron/weekly-digest`              | Contact form and weekly digest emails                                                      |
 
 ## Operational Notes
 
-- GitHub OAuth tokens are held in the NextAuth JWT session. Additional linked
-  account tokens are encrypted with AES-256-GCM before storage in `user_github_accounts`.
-- GitHub API fetches use `cache: "no-store"` to prevent Next.js from caching
-  responses tied to a specific user's OAuth token.
-- Public profile responses are gated by `users.is_public` and rate limited in
-  `/api/public/[username]`.
-- Metrics routes use `withMetricsCache` from `src/lib/metrics-cache.ts` to
-  reduce GitHub API pressure. The cache checks in-process memory first, then
-  falls back to Upstash Redis when configured.
-- Scheduled sync work runs through `/api/cron/sync` and `/api/cron/weekly-digest`,
-  both protected by a `CRON_SECRET` Bearer token.
-- Real-time dashboard updates are pushed via SSE (`/api/stream`). Webhook
-  dispatch calls `sendSSEEvent` from `src/lib/sse.ts` to notify the connected
-  client without a polling cycle.
-- Custom webhook target URLs are validated against SSRF attack vectors using
-  `src/lib/ssrf-protection.ts` before dispatch.
-- Server-only Supabase access should go through `supabaseAdmin`; browser code
-  should use public/anon-safe clients only.
+- The user's GitHub OAuth token is held in the NextAuth JWT session. It is also stored AES-256-GCM encrypted in `user_tokens` for background jobs, and linked account tokens are encrypted in `user_github_accounts`, all with `ENCRYPTION_KEY`.
+- GitHub calls go through `githubRequest()`, which caches responses per credential and backs off on rate limits. The underlying `fetch` uses `cache: "no-store"`, so Next.js never caches responses tied to one user's token.
+- Metrics routes use `withMetricsCache` from `src/lib/metrics-cache.ts`. It checks in-process memory first, then Upstash Redis when configured.
+- Public profile data is gated by `users.is_public` and rate limited in `/api/public/[username]`.
+- Scheduled jobs are protected by `CRON_SECRET` (`src/lib/cron-auth.ts`), which fails closed when unset.
+- Custom webhook URLs are checked against SSRF (`src/lib/ssrf-protection.ts`) before dispatch.
+- Server-only Supabase access goes through `supabaseAdmin`. Browser code never gets the service role key.

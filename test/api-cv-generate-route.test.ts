@@ -217,14 +217,34 @@ describe("POST /api/cv/generate", () => {
     expect(mocks.generateResumeContent).not.toHaveBeenCalled();
   });
 
-  it("returns 400 when role is missing", async () => {
-    const res = await POST(request({}));
+  it("returns 400 when the body is JSON null", async () => {
+    const res = await POST(request(null));
 
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({
       error: "Missing required field: role",
     });
     expect(mocks.upstashLimit).not.toHaveBeenCalled();
+    expect(mocks.checkAiQuota).not.toHaveBeenCalled();
+    expect(mocks.generateResumeContent).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a number", 123],
+    ["null", null],
+    ["a boolean", true],
+    ["an array", [ROLE]],
+    ["an object", { name: ROLE }],
+  ])("returns 400 when role is %s", async (_label, role) => {
+    const res = await POST(request({ role }));
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      error: "Missing required field: role",
+    });
+    expect(mocks.upstashLimit).not.toHaveBeenCalled();
+    expect(mocks.checkAiQuota).not.toHaveBeenCalled();
+    expect(mocks.generateResumeContent).not.toHaveBeenCalled();
   });
 
   it("serves a cache hit without consuming the limiter", async () => {
