@@ -171,7 +171,12 @@ Not ready to sponsor? A [star](https://github.com/Priyanshu-byte-coder/devtrack/
 <p align="center">
   <a href="https://www.netlify.com"><img src="https://www.netlify.com/assets/badges/netlify-badge-color-accent.svg" alt="Deploys by Netlify" height="51" /></a>
   &nbsp;&nbsp;
-  <a href="https://sentry.io"><img src="https://sentry-brand.storage.googleapis.com/sentry-wordmark-dark-280x84.png" alt="Sentry" height="51" /></a>
+  <a href="https://sentry.io">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://sentry-brand.storage.googleapis.com/sentry-logo-white.png" />
+      <img src="https://sentry-brand.storage.googleapis.com/sentry-wordmark-dark-280x84.png" alt="Sentry" height="44" />
+    </picture>
+  </a>
 </p>
 
 <p align="center">
