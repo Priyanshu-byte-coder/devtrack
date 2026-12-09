@@ -96,6 +96,12 @@ jobs:
             echo "Call $call: HTTP $status"
             head -c 500 response.json; echo
             test "$status" -lt 400
+            # Long jobs stream their result with status 200 (see
+            # src/lib/cron-keepalive.ts), so a failure shows up as "error".
+            if jq -e 'has("error")' response.json >/dev/null 2>&1; then
+              echo "::error::$JOB_PATH reported an error"
+              exit 1
+            fi
             if [ "$(jq -r '.hasMore // false' response.json 2>/dev/null)" != "true" ]; then
               break
             fi
