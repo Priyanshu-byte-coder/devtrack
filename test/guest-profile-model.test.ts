@@ -260,6 +260,38 @@ describe("estimateGuestRank", () => {
     expect(est.total).toBe(4);
   });
 
+  it("uses the existing leaderboard rank when the same login is already listed", () => {
+    const profile = guest({
+      login: "a-very-long-github-username-here",
+      activeDays: 100,
+      streak: { current: 100, longest: 100 },
+      lifetime: { commits: 9000, prs: 700, reviews: 400 },
+      reposContributed: 60,
+    });
+    const listed = [
+      {
+        ...entry("1", "playwright-user", 42),
+        scoreV2: 929,
+        tier: "legend" as const,
+      },
+      { ...entry("2", "octocat", 31), scoreV2: 794, tier: "diamond" as const },
+      {
+        ...entry("3", profile.login, 27),
+        scoreV2: 710,
+        tier: "platinum" as const,
+      },
+      { ...entry("4", "dev-three", 18), scoreV2: 512, tier: "gold" as const },
+      { ...entry("5", "dev-four", 12), scoreV2: 265, tier: "silver" as const },
+    ];
+
+    expect(estimateGuestRank(profile, listed)).toMatchObject({
+      rank: 3,
+      total: 5,
+      scoreV2: 710,
+      tier: "platinum",
+    });
+  });
+
   it("works with an empty board", () => {
     const est = estimateGuestRank(guest(), []);
     expect(est).toMatchObject({ rank: 1, total: 1 });

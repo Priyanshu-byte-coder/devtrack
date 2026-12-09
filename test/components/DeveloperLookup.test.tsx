@@ -28,15 +28,16 @@ describe("landing developer lookup", () => {
     fireEvent.submit(screen.getByRole("search"));
   }
 
-  it.each(["  @OctoCat  ", "https://github.com/OctoCat/?tab=repositories"])(
-    "opens the internal profile for %s",
-    (value) => {
-      render(<DevLookup />);
-      submit(value);
-      expect(push).toHaveBeenCalledExactlyOnceWith("/u/octocat");
-      expect(fetch).not.toHaveBeenCalled();
-    }
-  );
+  it.each([
+    "  @OctoCat  ",
+    "https://github.com/OctoCat/?tab=repositories",
+    "github.com/OctoCat",
+  ])("opens the internal profile for %s", (value) => {
+    render(<DevLookup />);
+    submit(value);
+    expect(push).toHaveBeenCalledExactlyOnceWith("/u/octocat");
+    expect(fetch).not.toHaveBeenCalled();
+  });
 
   it("recovers from an invalid link on the next submission", () => {
     render(<DevLookup />);
@@ -53,29 +54,31 @@ describe("landing developer lookup", () => {
     expect(screen.getByRole("textbox")).not.toHaveAttribute("aria-invalid");
   });
 
-  it.each(["  @OctoCat  ", "https://github.com/OctoCat/"])(
-    "requests a score using only the username from %s",
-    (value) => {
-      render(<HeroStage intro={<p>Intro</p>} board={<p>Board</p>} />);
-      submit(value);
-      expect(fetch).toHaveBeenCalledExactlyOnceWith(
-        "/api/score-preview?user=OctoCat"
-      );
-      expect(push).not.toHaveBeenCalled();
-      expect(screen.getByRole("button", { name: "Play ▶" })).toBeDisabled();
-    }
-  );
+  it.each([
+    "  @OctoCat  ",
+    "https://github.com/OctoCat/",
+    "www.github.com/OctoCat",
+  ])("requests a score using only the username from %s", (value) => {
+    render(<HeroStage intro={<p>Intro</p>} board={<p>Board</p>} />);
+    submit(value);
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(
+      "/api/score-preview?user=OctoCat"
+    );
+    expect(push).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Play ▶" })).toBeDisabled();
+  });
 
-  it.each(["https://github.com/octocat/repo", "https://example.com/octocat"])(
-    "rejects %s before requesting a score",
-    (value) => {
-      render(<HeroStage intro={<p>Intro</p>} board={<p>Board</p>} />);
-      submit(value);
-      expect(fetch).not.toHaveBeenCalled();
-      expect(push).not.toHaveBeenCalled();
-      expect(screen.getByRole("alert")).toHaveTextContent(
-        "That isn't a valid GitHub username."
-      );
-    }
-  );
+  it.each([
+    "https://github.com/octocat/repo",
+    "https://example.com/octocat",
+    "github.com/octocat/repo",
+  ])("rejects %s before requesting a score", (value) => {
+    render(<HeroStage intro={<p>Intro</p>} board={<p>Board</p>} />);
+    submit(value);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "That isn't a valid GitHub username."
+    );
+  });
 });

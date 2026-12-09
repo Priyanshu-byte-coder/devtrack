@@ -11,7 +11,11 @@
  * @module cv-prompts
  */
 
-import type { ContributionClassification, TargetRole } from "@/types/cv-types";
+import type {
+  ContributionClassification,
+  TargetRole,
+  TechItem,
+} from "@/types/cv-types";
 import { domainLabel } from "@/lib/cv/domain-labels";
 import { rankRepositoriesForRole } from "@/lib/cv/cv-repository-ranking";
 
@@ -286,6 +290,22 @@ Respond with ONLY the plain-text paragraph.`;
 }
 
 /**
+ * Formats detected technology items using signal counts (`occurrences` counts
+ * total detections across linguist languages, topics, PRs, and commits, not
+ * distinct repositories).
+ */
+function formatTechProfileList(items: TechItem[]): string {
+  return items
+    .map((item) => {
+      const name = sanitizePromptText(item.name, MAX_TOPIC_CHARS);
+      if (!name) return "";
+      return `${name} (${item.occurrences} ${item.occurrences === 1 ? "signal" : "signals"})`;
+    })
+    .filter(Boolean)
+    .join(", ");
+}
+
+/**
  * Generates the prompt for generating the skill summary and categories.
  */
 export function cvSkillSummaryPrompt(
@@ -294,17 +314,16 @@ export function cvSkillSummaryPrompt(
 ): string {
   const safeRole =
     sanitizePromptText(role, MAX_ROLE_CHARS) || "Software Engineer";
-  const { techStack, domains } = classification;
+  const { techStack, domains, contributionScores, repositoryAnalyses } =
+    classification;
 
-  const langList = techStack.languages
-    .map((l) => `${l.name} (${l.occurrences} repos)`)
-    .join(", ");
-  const fwList = techStack.frameworks
-    .map((f) => `${f.name} (${f.occurrences} repos)`)
-    .join(", ");
-  const toolList = techStack.tools
-    .map((t) => `${t.name} (${t.occurrences} repos)`)
-    .join(", ");
+  const repoCount = Math.max(
+    contributionScores.totalReposContributed,
+    repositoryAnalyses.length
+  );
+  const langList = formatTechProfileList(techStack.languages);
+  const fwList = formatTechProfileList(techStack.frameworks);
+  const toolList = formatTechProfileList(techStack.tools);
   const domainList = domains
     .map((d) => `${domainLabel(d.domain)}: ${d.score}/100`)
     .join(", ");
@@ -315,7 +334,7 @@ ${HONESTY_CLAUSE}
 
 TARGET ROLE: ${safeRole}
 
-DETECTED TECHNICAL PROFILE:
+DETECTED TECHNICAL PROFILE:${repoCount > 0 ? `\n- Repositories Contributed: ${repoCount}` : ""}
 - Languages: ${langList || "None"}
 - Frameworks: ${fwList || "None"}
 - Tools: ${toolList || "None"}
