@@ -1734,6 +1734,30 @@ paths:
         '401':
           description: Unauthorized
       operationId: get_api_public_privacy
+  /api/quests/accept:
+    post:
+      operationId: post_api_quests_accept
+      summary: POST /api/quests/accept
+      tags:
+        - quests
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security:
+        - cookieAuth: []
+  /api/quests:
+    get:
+      operationId: get_api_quests
+      summary: GET /api/quests
+      tags:
+        - quests
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security:
+        - cookieAuth: []
   /api/score-preview:
     get:
       operationId: get_api_score_preview
