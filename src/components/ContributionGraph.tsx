@@ -301,18 +301,32 @@ export default function ContributionGraph() {
     };
   }, [days, selectedAccount, appliedFrom, appliedTo, customLabel, repo, t]);
 
-  // Fetch friend data when compare mode is on and compareUser changes
+  // Repo filter options: the repos of the account the graph is showing.
   useEffect(() => {
-    fetch("/api/metrics/repos?days=90")
+    let active = true;
+    const accountParam =
+      selectedAccount !== null
+        ? `&accountId=${encodeURIComponent(selectedAccount)}`
+        : "";
+    fetch(`/api/metrics/repos?days=90${accountParam}`)
       .then((r) => {
         if (!r.ok) throw new Error("Failed to fetch repos");
         return r.json();
       })
-      .then((d: { repos: { name: string }[] }) =>
-        setRepoOptions(d.repos.map((r) => r.name))
-      )
+      .then((d: { repos: { name: string }[] }) => {
+        if (!active) return;
+        const names = d.repos.map((r) => r.name);
+        setRepoOptions(names);
+        // A repo picked under the previous account may not exist here.
+        setRepo((current) =>
+          current === "all" || names.includes(current) ? current : "all"
+        );
+      })
       .catch(() => {});
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [selectedAccount]);
 
   useEffect(() => {
     let active = true;

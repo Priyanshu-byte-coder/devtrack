@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchContributionData } from "@/lib/cv/cv-github-fetcher";
-import { githubGraphQL, GitHubRateLimitError } from "@/lib/github-fetch";
+import {
+  GitHubAuthError,
+  githubGraphQL,
+  GitHubRateLimitError,
+} from "@/lib/github-fetch";
 
 vi.mock("@/lib/github-fetch", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/github-fetch")>();
@@ -492,6 +496,14 @@ describe("cv-github-fetcher", () => {
     await expect(
       fetchContributionData(mockToken, mockUsername)
     ).rejects.toThrow(GitHubRateLimitError);
+  });
+
+  it("propagates GitHubAuthError without generic wrapping", async () => {
+    vi.mocked(githubGraphQL).mockRejectedValueOnce(new GitHubAuthError());
+
+    await expect(
+      fetchContributionData(mockToken, mockUsername)
+    ).rejects.toThrow(GitHubAuthError);
   });
 
   it("wraps generic network errors with descriptive context message", async () => {

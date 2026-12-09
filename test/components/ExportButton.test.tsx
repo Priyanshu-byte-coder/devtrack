@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import messages from "../../messages/en.json";
 import ExportButton from "../../src/components/ExportButton";
+import { AccountContext } from "../../src/components/AccountContext";
 
 function renderWithIntl(ui: React.ReactElement) {
   return render(
@@ -706,6 +707,9 @@ describe("ExportButton", () => {
       expect(csvText).toContain("Total commits,20");
       expect(csvText).toContain("Active coding days,3");
       expect(csvText).toContain("PR Metrics");
+      // The PR time is the median time to merge, not a review time.
+      expect(csvText).toContain("Open,Merged,Median Hours to Merge,Merge Rate");
+      expect(csvText).not.toContain("Avg Review Hours");
       expect(csvText).toContain("Goals Tracker");
       expect(csvText).toContain("Commit Activity");
       expect(csvText).toContain("Monthly Summary");
@@ -746,6 +750,13 @@ describe("ExportButton", () => {
       expect(mockDoc.setPage).toHaveBeenCalled();
 
       expect(autoTable).toHaveBeenCalled();
+      const headers = vi
+        .mocked(autoTable)
+        .mock.calls.map(([, options]) => JSON.stringify(options?.head));
+      expect(headers.some((h) => h.includes("Median Hours to Merge"))).toBe(
+        true
+      );
+      expect(headers.some((h) => h.includes("Avg Review Hours"))).toBe(false);
       expect(mockDoc.save).toHaveBeenCalledWith(
         expect.stringMatching(/^devtrack-export-alice-\d{4}-\d{2}-\d{2}\.pdf$/)
       );
@@ -790,6 +801,72 @@ describe("ExportButton", () => {
       expect(parsed.databaseRecords).toEqual(SAMPLE_DB_EXPORT_DATA.sections);
 
       expect(URL.revokeObjectURL).toHaveBeenCalledWith(downloadedFiles[0].url);
+    });
+  });
+
+  describe("Selected account", () => {
+    beforeEach(() => {
+      vi.mocked(toast.success).mockClear();
+    });
+
+    function renderWithAccount(selectedAccount: string | null) {
+      return renderWithIntl(
+        <AccountContext.Provider
+          value={{ selectedAccount, setSelectedAccount: () => {} }}
+        >
+          <ExportButton />
+        </AccountContext.Provider>
+      );
+    }
+
+    function requestedUrls() {
+      return fetchMock.mock.calls.map(([url]) => url as string);
+    }
+
+    it.each([
+      ["CSV", "CSV exported successfully."],
+      ["PDF", "PDF exported successfully."],
+      ["JSON", "JSON exported successfully."],
+    ])(
+      "exports the selected account's metrics as %s",
+      async (format, successMessage) => {
+        renderWithAccount("org:42:acme");
+
+        fireEvent.click(
+          screen.getByRole("button", {
+            name: `Export dashboard metrics as ${format}`,
+          })
+        );
+
+        await waitFor(() => {
+          expect(toast.success).toHaveBeenCalledWith(successMessage);
+        });
+
+        const urls = requestedUrls();
+        expect(urls).toContain("/api/metrics/prs?accountId=org%3A42%3Aacme");
+        expect(urls).toContain(
+          "/api/metrics/contributions?days=365&accountId=org%3A42%3Aacme"
+        );
+        expect(urls).toContain("/api/goals");
+      }
+    );
+
+    it("keeps the default requests when no account is selected", async () => {
+      renderWithAccount(null);
+
+      fireEvent.click(
+        screen.getByRole("button", { name: "Export dashboard metrics as CSV" })
+      );
+
+      await waitFor(() => {
+        expect(toast.success).toHaveBeenCalledWith(
+          "CSV exported successfully."
+        );
+      });
+
+      const urls = requestedUrls();
+      expect(urls).toContain("/api/metrics/prs");
+      expect(urls).toContain("/api/metrics/contributions?days=365");
     });
   });
 

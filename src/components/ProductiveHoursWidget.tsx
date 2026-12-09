@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
+import { useAccount } from "@/components/AccountContext";
 import { useHeatmapTheme } from "@/hooks/useHeatmapTheme";
 import { useMinutesAgo } from "@/hooks/useMinutesAgo";
 import { arcadeTabClass, arcadeTabGroupClass } from "@/components/ui/arcade";
@@ -66,6 +67,7 @@ function formatDateKey(d: Date): string {
 
 export default function ProductiveHoursWidget() {
   const t = useTranslations("activity.productiveHours");
+  const { selectedAccount } = useAccount();
   const locale = useLocale();
   const { themeConfig, theme, setTheme } = useHeatmapTheme();
 
@@ -239,6 +241,7 @@ export default function ProductiveHoursWidget() {
       to: currentTo,
       tz,
     });
+    if (selectedAccount !== null) params.set("accountId", selectedAccount);
 
     fetch(`/api/metrics/productive-hours?${params.toString()}`)
       .then((res) => {
@@ -264,7 +267,7 @@ export default function ProductiveHoursWidget() {
     return () => {
       active = false;
     };
-  }, [currentFrom, currentTo, t]);
+  }, [currentFrom, currentTo, selectedAccount, t]);
 
   const maxAvg = useMemo(() => Math.max(...grid.map((c) => c.avg), 1), [grid]);
 

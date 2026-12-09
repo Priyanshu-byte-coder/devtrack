@@ -14,6 +14,7 @@ vi.mock("@/lib/supabase", () => ({
 }));
 
 import {
+  getLeaderboardData,
   filterLeaderboardByLanguage,
   type LeaderboardPayload,
 } from "../src/lib/leaderboard";
@@ -112,6 +113,7 @@ describe("filterLeaderboardByLanguage", () => {
 
   afterEach(() => {
     global.fetch = originalFetch;
+    vi.unstubAllEnvs();
   });
 
   it("returns original payload if no language specified", async () => {
@@ -186,5 +188,51 @@ describe("filterLeaderboardByLanguage", () => {
     ).toEqual([{ u: "user2", r: 1 }]);
     // Must not mutate the cached source entries.
     expect(mockPayload.leaders.commits[1].rank).toBe(2);
+  });
+
+  describe("Playwright leaderboard fixture", () => {
+    beforeEach(() => {
+      vi.stubEnv("PLAYWRIGHT_TEST", "true");
+    });
+
+    it("uses period-specific commit and pull request counts", async () => {
+      const [allTime, thisWeek] = await Promise.all([
+        getLeaderboardData(false, { period: "all" }),
+        getLeaderboardData(false, { period: "week" }),
+      ]);
+
+      expect(allTime).not.toBeNull();
+      expect(thisWeek).not.toBeNull();
+      expect(thisWeek?.leaders.commits[0]?.commits).not.toBe(
+        allTime?.leaders.commits[0]?.commits
+      );
+      expect(thisWeek?.leaders.prs[0]?.prs).not.toBe(
+        allTime?.leaders.prs[0]?.prs
+      );
+    });
+
+    it("filters demo languages without making GitHub requests", async () => {
+      const leaderboard = await getLeaderboardData(false, { period: "all" });
+      const fetchSpy = vi.fn();
+      vi.stubGlobal("fetch", fetchSpy);
+
+      expect(leaderboard).not.toBeNull();
+      if (!leaderboard) return;
+
+      const filtered = await filterLeaderboardByLanguage(
+        leaderboard,
+        "typescript"
+      );
+
+      expect(filtered.leaders.commits.map((entry) => entry.username)).toEqual([
+        "playwright-user",
+        "a-very-long-github-username-here",
+        "dev-three",
+      ]);
+      expect(filtered.leaders.commits.map((entry) => entry.rank)).toEqual([
+        1, 2, 3,
+      ]);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
   });
 });
