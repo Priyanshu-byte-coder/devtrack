@@ -27,8 +27,8 @@ type NavItem = { href: string; label: string };
 /** The phone menu's stages: big tiles, each with a one-line pitch. */
 type Stage = {
   href: string;
-  label: string;
-  blurb: string;
+  /** Key under navigation.mobileMenu.stages for the label and blurb. */
+  id: "leaderboard" | "duel" | "topDevs" | "guides" | "powerUps" | "yearInCode";
   icon: LucideIcon;
   /** Tile accent, as literal Tailwind classes so they survive purging. */
   tone: string;
@@ -37,43 +37,37 @@ type Stage = {
 const STAGES: Stage[] = [
   {
     href: "/leaderboard",
-    label: "Leaderboard",
-    blurb: "Global ranks",
+    id: "leaderboard",
     icon: Trophy,
     tone: "[--stage-c:#facc15]",
   },
   {
     href: "/compare",
-    label: "Duel",
-    blurb: "You vs a friend",
+    id: "duel",
     icon: Swords,
     tone: "[--stage-c:#f87171]",
   },
   {
     href: "/top",
-    label: "Top devs",
-    blurb: "By language & country",
+    id: "topDevs",
     icon: Globe2,
     tone: "[--stage-c:#38bdf8]",
   },
   {
     href: "/guides",
-    label: "Guides",
-    blurb: "Badges, streaks, score",
+    id: "guides",
     icon: BookOpen,
     tone: "[--stage-c:#4ade80]",
   },
   {
     href: "/#features",
-    label: "Power-ups",
-    blurb: "Everything you get",
+    id: "powerUps",
     icon: Gamepad2,
     tone: "[--stage-c:#c084fc]",
   },
   {
     href: "/wrapped",
-    label: "Year in Code",
-    blurb: "Your year as slides",
+    id: "yearInCode",
     icon: Sparkles,
     tone: "[--stage-c:#fb923c]",
   },
@@ -236,7 +230,11 @@ export default function AppNavbar() {
             ) : (
               <Menu className="h-4 w-4" aria-hidden="true" />
             )}
-            <span aria-hidden="true">{mobileOpen ? "Close" : "Menu"}</span>
+            <span aria-hidden="true">
+              {mobileOpen
+                ? t("mobileMenu.closeButton")
+                : t("mobileMenu.menuButton")}
+            </span>
           </button>
         </div>
       </header>
@@ -267,12 +265,12 @@ export default function AppNavbar() {
               <span aria-hidden="true" className="px-blink mr-1.5">
                 ▶
               </span>
-              Select stage
+              {t("mobileMenu.selectStage")}
             </p>
 
             <nav aria-label={t("main")} className="mt-3">
               <ul className="grid grid-cols-2 gap-3">
-                {STAGES.map(({ href, label, blurb, icon: Icon, tone }, i) => {
+                {STAGES.map(({ href, id, icon: Icon, tone }, i) => {
                   const active = isActivePath(pathname, href);
                   return (
                     <li
@@ -303,10 +301,10 @@ export default function AppNavbar() {
                         </span>
                         <span>
                           <span className="block font-pixel text-xs uppercase tracking-[0.08em] text-[var(--card-foreground)]">
-                            {label}
+                            {t(`mobileMenu.stages.${id}.label`)}
                           </span>
                           <span className="mt-0.5 block text-xs text-[var(--muted-foreground)]">
-                            {blurb}
+                            {t(`mobileMenu.stages.${id}.blurb`)}
                           </span>
                         </span>
                       </Link>
@@ -327,12 +325,12 @@ export default function AppNavbar() {
               ) : (
                 <Link href={SIGN_IN_HREF} prefetch={false} className="px-btn">
                   <Github className="h-4 w-4" aria-hidden="true" />
-                  Sign in with GitHub
+                  {t("mobileMenu.signInWithGitHub")}
                 </Link>
               )}
               <div className="flex items-center justify-between gap-3 border-t-4 border-dotted border-[var(--border)] pt-4">
                 <span className="flex items-center gap-2 font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]">
-                  Theme <ThemeToggle variant="compact" />
+                  {t("mobileMenu.theme")} <ThemeToggle variant="compact" />
                 </span>
                 <a
                   href={REPO_URL}
@@ -341,7 +339,7 @@ export default function AppNavbar() {
                   className="inline-flex min-h-10 items-center gap-1.5 font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
                 >
                   <Github className="h-3.5 w-3.5" aria-hidden="true" />
-                  Star on GitHub
+                  {t("mobileMenu.starOnGitHub")}
                 </a>
               </div>
             </div>

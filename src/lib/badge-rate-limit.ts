@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { getClientIp } from "@/lib/rate-limit";
 
 const WINDOW_MS = 60 * 1000;
 const BADGE_LIMIT = 20;
@@ -65,13 +66,8 @@ export function checkBadgeRateLimit(ip: string): BadgeRateLimitResult {
 }
 
 export function getBadgeClientIp(req: NextRequest): string {
-  // Use the host's trusted IP header (Vercel or Netlify) or fallback to
-  // connection IP. Do NOT blindly trust x-forwarded-for as it can be easily spoofed
-  return (
-    req.headers.get("x-vercel-forwarded-for") ||
-    req.headers.get("x-nf-client-connection-ip") ||
-    req.headers.get("x-real-ip") ||
-    (req as NextRequest & { ip?: string }).ip ||
-    "unknown"
-  );
+  // Only the trusted proxy's header (TRUSTED_PROXY). Reading both hosts'
+  // headers let a client on one host send the other host's header with any
+  // value and get a fresh rate-limit bucket on every request.
+  return getClientIp(req);
 }
