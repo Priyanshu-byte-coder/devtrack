@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   resolveAppUser: vi.fn(),
   getAllAccounts: vi.fn(),
   fetchFn: vi.fn(),
+  organizationsConfig: {} as Record<string, boolean>,
+  usersQueryGithubId: [] as string[],
 }));
 
 vi.mock("@/lib/get-session-token", () => ({
@@ -19,6 +21,25 @@ vi.mock("@/lib/resolve-user", () => ({
 
 vi.mock("@/lib/github-accounts", () => ({
   getAllAccounts: mocks.getAllAccounts,
+}));
+
+vi.mock("@/lib/supabase", () => ({
+  isSupabaseAdminAvailable: true,
+  supabaseAdmin: {
+    from: () => ({
+      select: () => ({
+        eq: (_column: string, githubId: string) => {
+          mocks.usersQueryGithubId.push(githubId);
+          return {
+            single: async () => ({
+              data: { organizations_config: mocks.organizationsConfig },
+              error: null,
+            }),
+          };
+        },
+      }),
+    }),
+  },
 }));
 
 function jsonResponse(body: unknown, status = 200) {
@@ -68,6 +89,8 @@ describe("GET /api/metrics/activity", () => {
       },
     });
     mocks.resolveAppUser.mockResolvedValue({ id: "user-uuid-1" });
+    mocks.organizationsConfig = {};
+    mocks.usersQueryGithubId = [];
     mocks.getAllAccounts.mockResolvedValue([
       { githubId: "gh-1", githubLogin: "alice", token: "tok-primary" },
     ]);
@@ -384,6 +407,70 @@ describe("GET /api/metrics/activity", () => {
       expect(body.items.map((item: { repo: string }) => item.repo)).toEqual([
         "alice/app",
       ]);
+    });
+  });
+
+  describe("excluded organizations", () => {
+    const EMPTY_DISCUSSIONS = {
+      data: { viewer: { repositoryDiscussionComments: { nodes: [] } } },
+    };
+
+    function stubEvents() {
+      const events = [
+        ...makePushEvents(1, "alice/app"),
+        ...makePushEvents(1, "Hidden-Org/secret").map((e) => ({
+          ...e,
+          id: "hidden-1",
+        })),
+        ...makePushEvents(1, "visible-org/lib").map((e) => ({
+          ...e,
+          id: "visible-1",
+        })),
+      ];
+      mocks.fetchFn.mockImplementation(async (rawUrl: string) => {
+        const url = String(rawUrl);
+        if (url.includes("/graphql")) return jsonResponse(EMPTY_DISCUSSIONS);
+        return jsonResponse(events);
+      });
+    }
+
+    function repos(body: { items: Array<{ repo: string }> }) {
+      return body.items.map((item) => item.repo).sort();
+    }
+
+    it("leaves out events from orgs switched off in Settings, case-insensitively", async () => {
+      mocks.organizationsConfig = { "hidden-org": false, "visible-org": true };
+      stubEvents();
+
+      const res = await GET(makeRequest());
+      expect(res.status).toBe(200);
+      expect(repos(await res.json())).toEqual(["alice/app", "visible-org/lib"]);
+      expect(mocks.usersQueryGithubId).toEqual(["gh-1"]);
+    });
+
+    it("applies a Settings change without waiting for the activity cache", async () => {
+      stubEvents();
+
+      const first = await GET(makeRequest());
+      expect(repos(await first.json())).toHaveLength(3);
+
+      mocks.organizationsConfig = { "hidden-org": false };
+      const second = await GET(makeRequest());
+      expect(repos(await second.json())).toEqual([
+        "alice/app",
+        "visible-org/lib",
+      ]);
+      // Served from the cache: one events call and one GraphQL call in total.
+      expect(mocks.fetchFn).toHaveBeenCalledTimes(2);
+    });
+
+    it("still shows an excluded org when that org is selected explicitly", async () => {
+      mocks.organizationsConfig = { "hidden-org": false };
+      stubEvents();
+
+      const res = await GET(makeRequest("accountId=org:gh-1:hidden-org"));
+      expect(res.status).toBe(200);
+      expect(repos(await res.json())).toEqual(["Hidden-Org/secret"]);
     });
   });
 });

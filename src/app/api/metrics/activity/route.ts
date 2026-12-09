@@ -26,6 +26,7 @@ import {
 } from "@/lib/metrics-cache";
 import { resolveGitHubAccountCredentials } from "@/lib/resolve-metrics-account";
 import { resolveAppUser } from "@/lib/resolve-user";
+import { supabaseAdmin, isSupabaseAdminAvailable } from "@/lib/supabase";
 import {
   type ActivityItem,
   type RawEvent,
@@ -180,6 +181,42 @@ async function fetchFormattedActivityWithFallback(
   }
 }
 
+/**
+ * Organizations the user switched off in Settings (organizations_config
+ * entries set to false), the same list /api/metrics/repos excludes.
+ */
+async function loadExcludedOrgs(githubId: string): Promise<string[]> {
+  if (!isSupabaseAdminAvailable) return [];
+  try {
+    const { data } = await supabaseAdmin
+      .from("users")
+      .select("organizations_config")
+      .eq("github_id", githubId)
+      .single();
+    const config = (data?.organizations_config || {}) as Record<
+      string,
+      boolean
+    >;
+    return Object.entries(config)
+      .filter(([, enabled]) => enabled === false)
+      .map(([org]) => org);
+  } catch (err) {
+    console.error("Failed to load excluded orgs config:", err);
+    return [];
+  }
+}
+
+function withoutExcludedOrgs(
+  items: ActivityItem[],
+  excludedOrgs: string[]
+): ActivityItem[] {
+  if (excludedOrgs.length === 0) return items;
+  const excluded = new Set(excludedOrgs.map((org) => org.toLowerCase()));
+  return items.filter(
+    (item) => !excluded.has(item.repo.split("/")[0].toLowerCase())
+  );
+}
+
 export async function GET(req: NextRequest) {
   const sessionData = await getSessionWithToken();
 
@@ -325,7 +362,17 @@ export async function GET(req: NextRequest) {
       }
     );
 
-    const items = (result.items || []).slice(offset, offset + limit);
+    // Applied after the cache so a Settings change takes effect immediately.
+    // An explicit org view shows that org even if it is excluded elsewhere,
+    // matching /api/metrics/repos.
+    const excludedOrgs =
+      !parsed.orgName && session.githubId
+        ? await loadExcludedOrgs(session.githubId)
+        : [];
+    const items = withoutExcludedOrgs(result.items || [], excludedOrgs).slice(
+      offset,
+      offset + limit
+    );
     return Response.json({ ...result, items });
   } catch (error) {
     if (error instanceof GitHubAuthError) return githubAuthErrorResponse();
