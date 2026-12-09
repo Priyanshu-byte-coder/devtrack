@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
+import { useAccount } from "./AccountContext";
 import { useTheme } from "./ThemeContext";
 import {
   Bar,
@@ -157,6 +158,7 @@ export default function RepoContributionDistribution({
   days?: number;
 }) {
   const t = useTranslations("repositories.contributionDistribution");
+  const { selectedAccount } = useAccount();
   const unknownRepositoryName = t("unknownRepository");
   const { theme } = useTheme();
   const [colors, setColors] = useState<string[]>([]);
@@ -203,7 +205,13 @@ export default function RepoContributionDistribution({
         setLoading(true);
         setError(false);
 
-        const response = await fetch(`/api/metrics/repos?days=${days}`);
+        const accountParam =
+          selectedAccount !== null
+            ? `&accountId=${encodeURIComponent(selectedAccount)}`
+            : "";
+        const response = await fetch(
+          `/api/metrics/repos?days=${days}${accountParam}`
+        );
 
         if (!response.ok) {
           throw new Error("Failed to fetch repository metrics.");
@@ -232,7 +240,7 @@ export default function RepoContributionDistribution({
     return () => {
       cancelled = true;
     };
-  }, [days, unknownRepositoryName]);
+  }, [days, selectedAccount, unknownRepositoryName]);
 
   const totalCommits = useMemo(
     () => data.reduce((sum, repo) => sum + repo.commits, 0),

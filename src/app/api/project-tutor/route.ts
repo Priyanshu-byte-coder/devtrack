@@ -29,10 +29,16 @@ import {
   type GroundedKeyFile,
   type GroundedSnapshot,
 } from "@/lib/project-tutor";
+import {
+  normalizeChatHistory,
+  type ChatHistoryMessage,
+} from "@/lib/project-tutor-history";
 
 const TUTOR_LIMIT = 20;
 const TUTOR_WINDOW_SECONDS = 60 * 60; // 1 hour
-const MAX_BODY_BYTES = 8 * 1024;
+// Fits a 1,000-character question plus bounded chat history (at most 4,000
+// characters, up to 3 UTF-8 bytes each) with room for JSON overhead.
+const MAX_BODY_BYTES = 24 * 1024;
 const PROVIDER_TIMEOUT_MS = 25_000;
 /** Grounded snapshots are cached per public repo for an hour. */
 const GROUNDED_CACHE_TTL_SECONDS = 60 * 60;
@@ -454,7 +460,10 @@ export async function POST(req: NextRequest) {
   if (!body || typeof body !== "object" || Array.isArray(body))
     return NextResponse.json({ error: "Invalid input" }, { status: 400 });
 
-  const { repoUrl, action, question } = body as Record<string, unknown>;
+  const { repoUrl, action, question, history } = body as Record<
+    string,
+    unknown
+  >;
 
   if (typeof repoUrl !== "string" || !repoUrl.trim())
     return NextResponse.json({ error: "repo URL required" }, { status: 400 });
@@ -467,6 +476,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid action" }, { status: 400 });
 
   let chatQuestion = "";
+  let chatHistory: ChatHistoryMessage[] = [];
   if (action === "chat") {
     chatQuestion = typeof question === "string" ? question.trim() : "";
     if (!chatQuestion)
@@ -476,6 +486,10 @@ export async function POST(req: NextRequest) {
         { error: `Question must be at most ${MAX_QUESTION_CHARS} characters` },
         { status: 400 }
       );
+    const parsedHistory = normalizeChatHistory(history);
+    if (!parsedHistory.ok)
+      return NextResponse.json({ error: parsedHistory.error }, { status: 400 });
+    chatHistory = parsedHistory.history;
   }
 
   if (!process.env.GROQ_API_KEY)
@@ -565,7 +579,8 @@ export async function POST(req: NextRequest) {
           buildRepoSpecificFallbackQuestions(
             repo.name,
             repo.languages,
-            repo.keyFiles?.[0]?.path
+            // selectKeyFiles lists package.json first; name a source file.
+            repo.keyFiles?.find((file) => file.path !== "package.json")?.path
           ),
       });
     }
@@ -574,7 +589,7 @@ export async function POST(req: NextRequest) {
     const quota = await checkAiQuota(quotaUser);
     if (quota) return quota;
     const answer = await callGroq(
-      buildTutorMessages("chat", context, chatQuestion, locale),
+      buildTutorMessages("chat", context, chatQuestion, locale, chatHistory),
       aiMaxTokensFor(locale, 400)
     );
     return NextResponse.json({ answer: answer ?? "No response generated." });

@@ -416,6 +416,17 @@ describe("buildFallbackReport", () => {
     expect(report.description).not.toMatch(/follow-through on/);
   });
 
+  it("does not attribute the longest streak to the top repository", () => {
+    const dims = computePersonalityDimensions(makeMetrics());
+    const report = buildFallbackReport(dims, {
+      topRepoName: "new-repo",
+      longestStreak: 7,
+      prsMerged: 2,
+    });
+    expect(report.description).toContain("longest streak of 7 days");
+    expect(report.description).not.toContain("new-repo");
+  });
+
   it("funFact mentions the merged PR count", () => {
     const dims = computePersonalityDimensions(makeMetrics({ prsMerged: 12 }));
     const report = buildFallbackReport(dims, {
