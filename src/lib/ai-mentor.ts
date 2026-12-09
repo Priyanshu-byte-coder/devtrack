@@ -12,6 +12,7 @@ export interface DeveloperMetrics {
   streak: {
     current: number;
     longest: number;
+    /** Days with commits in the last 90 days. */
     activeDays: number;
   };
 
