@@ -40,7 +40,7 @@ DevTrack becomes a game: a score, tiers, levels, seasons and a pixel-art look, p
 
 ---
 
-## [0.2.0] — 2025-05-10
+## [0.2.0] — 2026-05-10
 
 ### Changed — Breaking
 
@@ -66,7 +66,7 @@ DevTrack becomes a game: a score, tiers, levels, seasons and a pixel-art look, p
 
 ---
 
-## [0.1.0] — 2025-05-10
+## [0.1.0] — 2026-05-10
 
 ### Added
 

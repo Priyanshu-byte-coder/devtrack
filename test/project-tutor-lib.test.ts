@@ -140,6 +140,16 @@ describe("parseInterviewQuestions", () => {
     });
   });
 
+  it("keeps the questions when a bracketed note comes first", () => {
+    const raw =
+      'Based on the README [1], here are the questions: {"easy":["e"],"medium":["m"],"advanced":["a"]}';
+    expect(parseInterviewQuestions(raw)).toEqual({
+      easy: ["e"],
+      medium: ["m"],
+      advanced: ["a"],
+    });
+  });
+
   it.each([
     "",
     "not json",
