@@ -1,19 +1,21 @@
 # Database setup and adoption
 
-The active migration is `migrations/20261011000000_canonical_schema.sql`. Its SQL is identical to `schema.sql`. It creates the full 32-table schema, service-only functions, indexes and browser access restrictions. Historical migrations are preserved byte-for-byte in `legacy-migrations/`; the old bootstrap at commit `a20e51d` is preserved in `legacy-schema.sql`. Those files are provenance and test fixtures, not an active migration chain. Their duplicate versions and incompatible UUID references prevented deterministic replay.
+The baseline migration is `migrations/20261011000000_canonical_schema.sql`. Its SQL is identical to `schema.sql`. It creates the 32-table baseline schema (later migrations bring it to 36), service-only functions, indexes and browser access restrictions. Historical migrations are preserved byte-for-byte in `legacy-migrations/`; the old bootstrap at commit `a20e51d` is preserved in `legacy-schema.sql`. Those files are provenance and test fixtures, not an active migration chain. Their duplicate versions and incompatible UUID references prevented deterministic replay.
 
 ## Migrations after the baseline
 
 `schema.sql` stays byte-identical to the baseline migration, because the baseline has already been applied to production. Schema changes since then live only in later files in `migrations/` (14-digit version, after `20261011000000`), applied in version order:
 
-| Version                                       | Adds                                                                                                                            |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `20261102000000_gamification.sql`             | `leaderboard_snapshots`, `user_progress` (with a trigger so XP, level, best tier and best rank never regress), `season_results` |
-| `20261110000000_weekly_digest_default_on.sql` | `users.weekly_digest_opt_in` defaults to `true`, so new accounts get the weekly digest                                          |
-| `20261125000000_allow_all_ui_locales.sql`     | `users.preferred_locale` allows every UI language (`en`, `es`, `hi`, `pt-BR`), not just `en`/`es`                               |
-| `20261204120000_personality_insight_type.sql` | `ai_insights.insight_type` allows `personality`, so AI Personality reports are cached for 24 hours instead of regenerated       |
+| Version                                        | Adds                                                                                                                                                                      |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `20261102000000_gamification.sql`              | `leaderboard_snapshots`, `user_progress` (with a trigger so XP, level, best tier and best rank never regress), `season_results`                                           |
+| `20261110000000_weekly_digest_default_on.sql`  | `users.weekly_digest_opt_in` defaults to `true`, so new accounts get the weekly digest                                                                                    |
+| `20261125000000_allow_all_ui_locales.sql`      | `users.preferred_locale` allows every UI language (`en`, `es`, `hi`, `pt-BR`), not just `en`/`es`                                                                         |
+| `20261203000000_open_source_contributions.sql` | `open_source_contributions`: merged PRs into public 1,000+ star repos the user doesn't own, filled by `/api/cron/open-source`                                             |
+| `20261204000000_cv_cache_user_fk.sql`          | Deletes AI Resume cache rows (`cv_analyses`, `cv_generated_content`) that don't point at a real `users.id`, then validates or adds their `ON DELETE CASCADE` foreign keys |
+| `20261204120000_personality_insight_type.sql`  | `ai_insights.insight_type` allows `personality`, so AI Personality reports are cached for 24 hours instead of regenerated                                                 |
 
-**One-time data update for `20261110000000`.** Run once, right after that migration, to turn the digest on for accounts created before it. Don't run it again later, or it re-subscribes everyone who has unsubscribed since:
+**One-time data update for `20261110000000` (existing installations only).** A new database has no older accounts, so skip this. Otherwise run it once, right after that migration, to turn the digest on for accounts created before it. Don't run it again later, or it re-subscribes everyone who has unsubscribed since:
 
 ```sql
 UPDATE public.users SET weekly_digest_opt_in = true WHERE weekly_digest_opt_in IS DISTINCT FROM true;
@@ -23,7 +25,7 @@ Each later migration must be safe to run twice and must give every new table RLS
 
 ## New installations
 
-Run the active migration with Supabase CLI against a new database, or run **all** of `schema.sql` as one transaction in the Supabase SQL editor, followed by each later migration in version order. The Supabase roles `anon`, `authenticated` and `service_role` must exist. Then run the application with its service role credential configured only on the server.
+Run the migrations in `migrations/` with the Supabase CLI against a new database, or run **all** of `schema.sql` as one transaction in the Supabase SQL editor, followed by each later migration in version order. The Supabase roles `anon`, `authenticated` and `service_role` must exist. Then run the application with its service role credential configured only on the server.
 
 NextAuth does not mint Supabase user JWTs. Every personal-data table has RLS enabled and grants revoked from both browser roles. Authenticated server APIs enforce ownership and room membership before the service role accesses data. Browser realtime subscriptions have been replaced by authenticated polling. Never grant the browser service-role access to restore subscriptions.
 
