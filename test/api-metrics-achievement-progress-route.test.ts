@@ -114,7 +114,7 @@ describe("GET /api/metrics/achievement-progress", () => {
     expect(Array.isArray(body)).toBe(true);
   });
 
-  it("omits achievements already unlocked by the user", async () => {
+  it("keeps progress toward the next tier for an unlocked achievement", async () => {
     vi.mocked(githubRequest).mockResolvedValue(
       new Response(
         JSON.stringify({
@@ -144,8 +144,14 @@ describe("GET /api/metrics/achievement-progress", () => {
 
     const res = await GET(makeRequest());
     expect(res.status).toBe(200);
-    const body = (await res.json()) as Array<{ slug: string }>;
-    expect(body.map(({ slug }) => slug)).not.toContain("pull-shark");
+    const body = (await res.json()) as Array<{
+      slug: string;
+      nextMilestone?: { tier: string; threshold: number };
+      progressDescription?: string;
+    }>;
+    const pullShark = body.find(({ slug }) => slug === "pull-shark");
+    expect(pullShark?.nextMilestone).toEqual({ tier: "Silver", threshold: 16 });
+    expect(pullShark?.progressDescription).toBe("15 / 16 merged PRs");
     expect(body.map(({ slug }) => slug)).toContain("galaxy-brain");
     expect(syncGitHubAchievementsForUser).toHaveBeenCalledWith({
       userId: "user_1",
