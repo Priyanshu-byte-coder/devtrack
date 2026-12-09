@@ -1,6 +1,6 @@
 export interface RepoHealthSignals {
   commitFrequency: number;
-  prMergeRate: number;
+  prMergeRate: number | null; // null when no PR was opened in the window
   avgPrOpenTimeHours: number | null; // null when no PR in the window has closed
   openIssuesCount: number;
   daysSinceLastCommit: number;
