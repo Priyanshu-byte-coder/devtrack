@@ -10,7 +10,7 @@ Everything you need to run DevTrack locally from scratch in under 10 minutes.
 
 | Tool    | Version       | Check           |
 | ------- | ------------- | --------------- |
-| Node.js | >= 22.12 < 23 | `node -v`       |
+| Node.js | 22.13+ (22.x) | `node -v`       |
 | pnpm    | 11.13.1       | `pnpm -v`       |
 | Git     | any           | `git --version` |
 
@@ -18,7 +18,7 @@ You also need free accounts on:
 
 - [Supabase](https://supabase.com) — for the database
 - GitHub — for OAuth (you already have this)
-- [Resend](https://resend.com) — for the contact form and weekly digest emails
+- [Resend](https://resend.com) (optional) — for the contact form and weekly digest emails
 
 ---
 
@@ -41,7 +41,7 @@ pnpm install --frozen-lockfile
 3. Wait ~1 minute for project to provision
 4. Go to **SQL Editor** → **New Query**
 5. Paste the full contents of `supabase/schema.sql` and click **Run**
-6. Then run each file in `supabase/migrations/` **newer than** `20261011000000_canonical_schema.sql`, in filename order (today that's `20261102000000_gamification.sql`, which adds the leaderboard snapshots, XP and seasons). Skipping it breaks the leaderboard, rank badges and seasons. See the [database guide](supabase/README.md).
+6. Then run each file in `supabase/migrations/` **newer than** `20261011000000_canonical_schema.sql`, one at a time, in filename order. They add the leaderboard snapshots, XP and seasons, open-source contributions and newer column rules; skipping them breaks the leaderboard, rank badges and seasons. The [database guide](supabase/README.md#migrations-after-the-baseline) lists what each one adds.
 7. Go to **Project Settings → API** and copy three values:
    - **Project URL** → `NEXT_PUBLIC_SUPABASE_URL`
    - **anon / public** key → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
@@ -61,9 +61,13 @@ DevTrack uses this key only in server-side API routes. See `.env.example` for de
 
 ### 🔒 Database Security: Row Level Security (RLS) & Verification
 
-All 32 application tables have RLS enabled. NextAuth sessions do not produce Supabase user JWTs, so browser roles have no direct table grants. Authenticated server APIs enforce ownership before the server service-role client accesses records. Realtime views use authenticated polling.
+Every application table has RLS enabled. NextAuth sessions do not produce Supabase user JWTs, so browser roles have no direct table grants. Authenticated server APIs enforce ownership before the server service-role client accesses records. Realtime views use authenticated polling.
 
 For an existing deployment, follow the [database adoption guide](supabase/README.md), including staging validation and migration-history reconciliation. Historical SQL under `supabase/legacy-migrations` is archival. New installations use the baseline (`supabase/schema.sql`, identical to the first migration) followed by every later migration in `supabase/migrations/`, in version order.
+
+### Optional: use a Neon branch for staging and schema experiments
+
+`pnpm test:db` already runs against an embedded PostgreSQL (PGlite), so you need no external database for the checks. When you want a longer-lived scratch database, for example to try a new migration against a copy of real data before it reaches Supabase, create a branch on [Neon](https://neon.tech). Branches are instant copy-on-write copies, so you can break one and delete it. Follow the Neon steps in the [self-hosting guide](docs/self-hosting.md#recommended-rehearse-schema-changes-on-a-neon-branch). The app itself still runs on Supabase.
 
 ---
 
@@ -86,7 +90,7 @@ For an existing deployment, follow the [database adoption guide](supabase/README
 cp .env.example .env.local
 ```
 
-Open `.env.local` and fill in all values:
+Open `.env.local` and fill in the values. The ones marked optional can stay empty:
 
 ```env
 # Supabase
@@ -110,7 +114,7 @@ ENCRYPTION_KEY=your_64_hex_char_key
 # Generate with: openssl rand -hex 32
 CRON_SECRET=your_cron_secret
 
-# Contact form email delivery (optional)
+# Contact form and weekly digest emails (optional, not in .env.example)
 RESEND_API_KEY=re_xxx...
 RESEND_FROM_EMAIL="DevTrack <contact@your-domain.com>"
 CONTACT_TO_EMAIL=you@example.com
@@ -135,6 +139,38 @@ openssl rand -hex 32      # for ENCRYPTION_KEY and CRON_SECRET
 [Convert]::ToBase64String((1..32 | ForEach-Object { Get-Random -Maximum 256 }))
 -join ((1..32) | ForEach-Object { "{0:x2}" -f (Get-Random -Maximum 256) })
 ```
+
+Optional keys in `.env.example` are commented out. Uncomment only the ones you use and give them real values: the app treats any non-empty value as a real key, so a placeholder `GITHUB_TOKEN` makes GitHub requests fail.
+
+### Environment variable reference
+
+Required: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXTAUTH_URL`, `NEXTAUTH_SECRET`, `GITHUB_ID`, `GITHUB_SECRET`, `ENCRYPTION_KEY` and `CRON_SECRET` (shown above). Everything else is optional:
+
+| Variable                                             | What it does                                                                                                                                                                                                                                                                                                                           |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_APP_URL`                                | Public origin, if it differs from `NEXTAUTH_URL`. No trailing slash.                                                                                                                                                                                                                                                                   |
+| `ALLOWED_ORIGINS`                                    | Extra comma-separated origins accepted by the CSRF check. `NEXTAUTH_URL` and `NEXT_PUBLIC_APP_URL` are always allowed.                                                                                                                                                                                                                 |
+| `GITHUB_TOKEN`                                       | Personal access token for server-side GitHub calls (README badges, leaderboard builds, repo stats, scheduled jobs). Raises rate limits.                                                                                                                                                                                                |
+| `GITHUB_WEBHOOK_SECRET`                              | HMAC secret for `/api/webhooks/github` (refreshes metrics on push).                                                                                                                                                                                                                                                                    |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Upstash Redis for shared caches, GitHub cooldowns and AI quotas. Without it caches are per process; in production every AI route returns 503 because quotas can't be stored.                                                                                                                                                           |
+| `GROQ_API_KEY`                                       | AI insights, AI Resume, AI Personality and Project Tutor. `GROQ_MODEL` overrides the model it tries first.                                                                                                                                                                                                                             |
+| `ANTHROPIC_API_KEY`                                  | The "Generate Summary" button on the weekly summary card.                                                                                                                                                                                                                                                                              |
+| `GEMINI_API_KEY`                                     | Roast/hype for signed-in users.                                                                                                                                                                                                                                                                                                        |
+| `RESEND_API_KEY`, `RESEND_FROM_EMAIL`                | Sends contact form messages and the weekly digest. Set the from address to a domain verified in Resend.                                                                                                                                                                                                                                |
+| `CONTACT_TO_EMAIL`                                   | Where contact form messages go. The contact form needs all three Resend/contact variables.                                                                                                                                                                                                                                             |
+| `DIGEST_UNSUBSCRIBE_SECRET`                          | Signs weekly digest unsubscribe links. Falls back to `NEXTAUTH_SECRET`.                                                                                                                                                                                                                                                                |
+| `LEADERBOARD_REBUILD_TOKEN`                          | Enables `POST /api/leaderboard/rebuild` with the `x-devtrack-rebuild-token` header.                                                                                                                                                                                                                                                    |
+| `LEADERBOARD_USER_CONCURRENCY`                       | Parallel user fetches during leaderboard builds (default `5`, max `100`).                                                                                                                                                                                                                                                              |
+| `WEBHOOK_DISPATCH_SECRET`                            | Bearer token for `/api/webhooks/dispatch`.                                                                                                                                                                                                                                                                                             |
+| `TRUSTED_PROXY`                                      | Which proxy's client-IP header to trust for rate limiting: `vercel`, `netlify`, `cloudflare` or `none`. Defaults to `vercel` on Vercel, otherwise `none`.                                                                                                                                                                              |
+| `DEPLOY_ENV`                                         | Set to `production` on the live site when the host isn't Vercel (Vercel sets `VERCEL_ENV`). Turns on the redirect from `*.netlify.app`/`*.vercel.app` to `NEXTAUTH_URL`'s host, IndexNow pings and the Microsoft Clarity script, which only reports from devtrack.live unless `NEXT_PUBLIC_CLARITY_PROJECT_ID` names your own project. |
+| `PUBLIC_PAGE_CACHE`, `PUBLIC_PAGE_RENDER_HOST`       | Hosts other than Vercel: `PUBLIC_PAGE_CACHE=on` serves signed-out public pages from the CDN; `PUBLIC_PAGE_RENDER_HOST` names the host those pages render from.                                                                                                                                                                         |
+| `NEXT_PUBLIC_HOSTED_ON`                              | `netlify` shows the "powered by Netlify" footer link.                                                                                                                                                                                                                                                                                  |
+| `NEXT_PUBLIC_VERCEL_ANALYTICS_ENABLED`               | `true` loads Vercel Analytics and Speed Insights off Vercel.                                                                                                                                                                                                                                                                           |
+| `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_AUTH_TOKEN`        | Sentry error monitoring. The auth token is build-time only, for readable stack traces.                                                                                                                                                                                                                                                 |
+| `ENABLE_DEBUG_ENDPOINT`, `DEBUG_SECRET`              | Both must be set to use `/api/debug/health` (bearer `DEBUG_SECRET`).                                                                                                                                                                                                                                                                   |
+
+Production hosting notes are in the [self-hosting guide](docs/self-hosting.md).
 
 ---
 
@@ -181,7 +217,7 @@ src/
 │   └── buddy-lines.ts           # What Bit says on each page
 ├── proxy.ts                     # CSP nonce, rate limits, CSRF, canonical-domain redirect
 └── types/
-messages/                        # UI translations (en, es)
+messages/                        # UI translations (en, es, hi, pt-BR)
 supabase/
 ├── schema.sql                   # Baseline schema (identical to the first migration)
 └── migrations/                  # Baseline + later migrations, applied in order
@@ -358,7 +394,7 @@ Ensure the **Authorization callback URL** in your GitHub OAuth App is exactly:
 relation "users" does not exist
 ```
 
-You forgot to run `supabase/schema.sql`. Go to Supabase SQL Editor and run it.
+You forgot to run `supabase/schema.sql` or a later migration. In the Supabase SQL Editor, run `schema.sql`, then each newer file in `supabase/migrations/` in filename order.
 
 ---
 
@@ -374,9 +410,14 @@ You hit the 30 requests/minute search API limit. Wait 1 minute. In production th
 
 ## Schema synchronization (important)
 
-When you add a new Supabase migration under `supabase/migrations/`, you must also update `supabase/schema.sql` so that fresh local setups work without manually running every migration.
+Do **not** edit `supabase/schema.sql`. It must stay byte-identical to the baseline migration, which production has already applied, and `pnpm test:db` fails if the two differ.
 
-Use a unique 14-digit migration version after `20261011000000`, update `supabase/schema.sql` (including new columns, tables, indexes, functions, and RLS/grants), and run `pnpm test:db` and regenerate types. Do not append historical migrations from the archive.
+To change the schema, add a new file to `supabase/migrations/` with a unique 14-digit version after the newest one (for example `20261215000000_my_change.sql`). It must be safe to run twice, and any new table needs RLS enabled, browser grants revoked and service-role access. If you add a table, bump `EXPECTED_TABLES` in `scripts/check-database.cjs`. Then:
+
+1. Add a row for it to the table in [supabase/README.md](supabase/README.md#migrations-after-the-baseline).
+2. Run `pnpm test:db` and `pnpm supabase:generate-types`, and commit the regenerated `src/types/supabase.ts`.
+
+Do not copy files from `supabase/legacy-migrations/`; they are an archive.
 
 ---
 
@@ -398,7 +439,7 @@ Use a unique 14-digit migration version after `20261011000000`, update `supabase
 
 - **Symptom:** Server console logs show database relation errors (e.g., `relation "users" does not exist`) or client features fail to display data.
 - **Likely Cause:** The required database schema tables and relationships have not been created on the Supabase database.
-- **Solution:** Go to the Supabase **SQL Editor**, click **New Query**, paste the contents of `supabase/schema.sql`, and click **Run** to execute the script and initialize all required database objects.
+- **Solution:** Go to the Supabase **SQL Editor**, click **New Query**, paste the contents of `supabase/schema.sql`, and click **Run**. Then run each newer file in `supabase/migrations/` the same way, in filename order.
 
 ### 4. GitHub OAuth callback URL misconfiguration
 
@@ -406,7 +447,7 @@ Use a unique 14-digit migration version after `20261011000000`, update `supabase
 - **Likely Cause:** The **Authorization callback URL** in your GitHub developer settings does not match the URL configured locally.
 - **Solution:** Visit your GitHub account settings, go to **Developer Settings > OAuth Apps**, open your registered application, and verify that the **Authorization callback URL** matches `http://localhost:3000/api/auth/callback/github` exactly.
 
-> **Note:** If you are deploying to a platform like Vercel, also add your production callback URL (e.g., `https://your-app.vercel.app/api/auth/callback/github`) in the same GitHub OAuth App settings. GitHub allows multiple callback URLs.
+> **Note:** If you are deploying to a platform like Netlify or Vercel, also add your production callback URL (e.g., `https://your-app.netlify.app/api/auth/callback/github`) in the same GitHub OAuth App settings. GitHub allows multiple callback URLs.
 
 ### 5. `NEXTAUTH_SECRET` not set or invalid
 
@@ -465,7 +506,7 @@ Use a unique 14-digit migration version after `20261011000000`, update `supabase
 ### 9. Node.js version incompatibility
 
 - **Symptom:** `pnpm install` throws errors like `engine "node" is incompatible with this module`, unexpected syntax errors during `pnpm dev`, or certain packages fail to compile.
-- **Likely Cause:** Your system's Node.js version is below the required `>= 22.12 < 23`. Run `node -v` to check your current version.
+- **Likely Cause:** Your Node.js version is outside the supported range, 22.13 or newer within Node 22 (`engines` in `package.json`). Run `node -v` to check your current version.
 - **Solution:** Install a supported Node.js 22 release and the pinned pnpm 11.13.1.
   - **Using nvm (recommended for macOS/Linux):**
     ```bash
@@ -479,7 +520,7 @@ Use a unique 14-digit migration version after `20261011000000`, update `supabase
     nvm use 22
     node -v
     ```
-  - **Without nvm:** Download the LTS installer directly from [nodejs.org](https://nodejs.org) and re-run `pnpm install` after upgrading.
+  - **Without nvm:** Download a Node.js 22 installer from [nodejs.org](https://nodejs.org) and re-run `pnpm install` after upgrading.
 
 ### 10. Wrong pnpm version
 
@@ -526,12 +567,12 @@ Use a unique 14-digit migration version after `20261011000000`, update `supabase
      pnpm lint && pnpm type-check
      ```
 
+### 12. Pre-commit hook fails
+
+The Husky pre-commit hook runs ESLint and Prettier on staged files. See [docs/HUSKY_TROUBLESHOOTING.md](docs/HUSKY_TROUBLESHOOTING.md).
+
 ---
 
 ## Questions?
 
 Open a [GitHub Discussion](https://github.com/Priyanshu-byte-coder/devtrack/discussions) — not an issue.
-
-### Husky Hooks Troubleshooting Guide
-
-- If prettier-check fails in sandboxed environments, run git commit with --no-verify.

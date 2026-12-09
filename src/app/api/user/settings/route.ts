@@ -38,6 +38,15 @@ function settingsResponse(body: Record<string, any>, status = 200) {
   return response;
 }
 
+/** The written value when the key was sent (null included), else the stored one. */
+function written<T>(
+  updates: Record<string, unknown>,
+  key: string,
+  stored: T
+): T {
+  return key in updates ? (updates[key] as T) : stored;
+}
+
 const VALID_WIDGETS = ["streak", "contributions", "languages", "prs"] as const;
 type WidgetKey = (typeof VALID_WIDGETS)[number];
 
@@ -285,7 +294,10 @@ export async function PATCH(req: NextRequest) {
   }
 
   if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid request body" },
+      { status: 400 }
+    );
   }
 
   const {
@@ -548,28 +560,55 @@ export async function PATCH(req: NextRequest) {
   return settingsResponse({
     id: user.id,
     github_login: session.githubLogin || "",
-    bio: updates.bio ?? settingsResult.data?.bio ?? "",
-    is_public: updates.is_public ?? settingsResult.data?.is_public ?? false,
-    public_since:
-      updates.public_since ?? settingsResult.data?.public_since ?? null,
-    show_weekly_goals:
-      updates.show_weekly_goals ??
-      settingsResult.data?.show_weekly_goals ??
-      false,
-    leaderboard_opt_in:
-      updates.leaderboard_opt_in ?? settingsResult.leaderboard_opt_in,
-    weekly_digest_opt_in:
-      updates.weekly_digest_opt_in ?? settingsResult.weekly_digest_opt_in,
-    pinned_repos: updates.pinned_repos ?? settingsResult.pinned_repos,
+    bio: written(updates, "bio", settingsResult.data?.bio ?? ""),
+    is_public: written(
+      updates,
+      "is_public",
+      settingsResult.data?.is_public ?? false
+    ),
+    public_since: written(
+      updates,
+      "public_since",
+      settingsResult.data?.public_since ?? null
+    ),
+    show_weekly_goals: written(
+      updates,
+      "show_weekly_goals",
+      settingsResult.data?.show_weekly_goals ?? false
+    ),
+    leaderboard_opt_in: written(
+      updates,
+      "leaderboard_opt_in",
+      settingsResult.leaderboard_opt_in
+    ),
+    weekly_digest_opt_in: written(
+      updates,
+      "weekly_digest_opt_in",
+      settingsResult.weekly_digest_opt_in
+    ),
+    pinned_repos: written(updates, "pinned_repos", settingsResult.pinned_repos),
     has_wakatime_key: !!settingsResult.wakatime_api_key_encrypted,
-    discord_webhook_url:
-      updates.discord_webhook_url ?? settingsResult.discord_webhook_url,
-    timezone: updates.timezone ?? settingsResult.timezone,
-    webhook_url: updates.webhook_url ?? settingsResult.webhook_url,
-    discord_muted_until:
-      updates.discord_muted_until ?? settingsResult.discord_muted_until,
-    public_widgets: updates.public_widgets ?? settingsResult.public_widgets,
-    preferred_locale:
-      updates.preferred_locale ?? settingsResult.preferred_locale,
+    discord_webhook_url: written(
+      updates,
+      "discord_webhook_url",
+      settingsResult.discord_webhook_url
+    ),
+    timezone: written(updates, "timezone", settingsResult.timezone),
+    webhook_url: written(updates, "webhook_url", settingsResult.webhook_url),
+    discord_muted_until: written(
+      updates,
+      "discord_muted_until",
+      settingsResult.discord_muted_until
+    ),
+    public_widgets: written(
+      updates,
+      "public_widgets",
+      settingsResult.public_widgets
+    ),
+    preferred_locale: written(
+      updates,
+      "preferred_locale",
+      settingsResult.preferred_locale
+    ),
   });
 }

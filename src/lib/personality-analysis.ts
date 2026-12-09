@@ -230,7 +230,7 @@ export function buildFallbackReport(
 
   const streakClause =
     longestStreak > 0
-      ? `, and your longest streak of ${longestStreak} ${longestStreak === 1 ? "day" : "days"} shows real follow-through${metrics.topRepoName ? ` on ${metrics.topRepoName}` : ""}`
+      ? `, and your longest streak of ${longestStreak} ${longestStreak === 1 ? "day" : "days"} shows real follow-through`
       : "";
 
   const funFact =
