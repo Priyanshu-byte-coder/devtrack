@@ -90,13 +90,13 @@ More options in [BADGE_API.md](./BADGE_API.md).
 
 **450+ contributors · 1,500+ merged PRs · 700+ forks.** Maintainers review every PR and mentor newcomers.
 
-Try it in two minutes, no accounts or API keys needed. Demo mode runs the public pages on sample data:
+Try it in two minutes, no accounts or API keys needed. With Node.js 22.13+ and pnpm 11 (via Corepack), demo mode runs the public pages on sample data:
 
 ```bash
 git clone https://github.com/Priyanshu-byte-coder/devtrack.git
 cd devtrack
-pnpm install          # Node.js 22.13+ and pnpm 11 via Corepack
-pnpm dev:demo         # http://localhost:3000, then try /leaderboard and /u/playwright-user
+pnpm install
+pnpm dev:demo   # http://localhost:3000, then try /leaderboard and /u/playwright-user
 ```
 
 Good first changes:
