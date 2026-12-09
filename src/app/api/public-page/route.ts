@@ -174,8 +174,13 @@ export async function GET(req: NextRequest) {
         : cdnCacheControlFor(target.pathname);
   headers.set("Cache-Control", cacheControl);
   // Netlify's CDN ignores Cache-Control on function responses and only caches
-  // what carries its own header. Vercel ignores this one.
-  headers.set("Netlify-CDN-Cache-Control", cacheControl);
+  // what carries its own header. Vercel ignores this one. "durable" stores the
+  // page in Netlify's shared cache, so one render serves every edge node
+  // instead of each node rendering (and billing) its own copy.
+  headers.set(
+    "Netlify-CDN-Cache-Control",
+    cacheable ? `${cacheControl},durable` : cacheControl
+  );
   if (cacheable) {
     const tags = profileCacheTagHeaders(pageLogins(target.pathname));
     for (const [name, value] of Object.entries(tags)) headers.set(name, value);

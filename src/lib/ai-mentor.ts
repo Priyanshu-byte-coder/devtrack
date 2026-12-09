@@ -105,8 +105,7 @@ export function analyzePatterns(
       id: "fast-prs",
       type: "productivity",
       title: "Fast PR turnaround",
-      description:
-        "Your PRs are merging in under 2 days on average — a sign of good scoping and clear commit messages.",
+      description: "Your PRs have a median merge time under 2 days.",
       severity: "positive",
     });
   }
