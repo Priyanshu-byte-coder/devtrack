@@ -89,7 +89,13 @@ export default function HiScoreBoard({
       </div>
 
       {unavailable ? (
-        <p className="py-10 text-center font-pixel text-sm uppercase text-[var(--muted-foreground)]">
+        // data-github-busy: the page cache keeps a degraded page for two
+        // minutes instead of an hour, so a slow leaderboard build right after
+        // a deploy doesn't leave "Scores unavailable" on the home page.
+        <p
+          data-github-busy=""
+          className="py-10 text-center font-pixel text-sm uppercase text-[var(--muted-foreground)]"
+        >
           Scores unavailable.
           <br />
           <Link

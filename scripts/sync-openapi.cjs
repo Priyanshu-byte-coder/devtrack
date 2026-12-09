@@ -146,6 +146,8 @@ for (const file of walk("src/app/api")
     else operation.security = [];
     if (url === "/api/leaderboard/rebuild")
       operation.security = [{ leaderboardRebuild: [] }];
+    // Public read; the cron secret only unlocks a cache bypass.
+    if (url === "/api/leaderboard") operation.security = [];
     if (source.includes("x-hub-signature-256"))
       operation.security = [{ githubWebhook: [] }];
     const names = [...url.matchAll(/\{([^}]+)\}/g)].map((match) => match[1]);

@@ -503,6 +503,143 @@ describe("GET /api/integrations/jira — decryption and Jira API usage", () => {
     expect(serialised).not.toContain(ENCRYPTED_IV);
   });
 
+  it("searches with the enhanced /rest/api/3/search/jql endpoint, not the removed /search", async () => {
+    stubStoredCredential();
+    mocks.decryptToken.mockReturnValue(PLAINTEXT_TOKEN);
+    mocks.externalFetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({ issues: [], isLast: true }),
+    });
+
+    const { GET } = await import("@/app/api/integrations/jira/route");
+    const res = await GET(jiraDataGetRequest());
+    expect(res.status).toBe(200);
+
+    const url = new URL(String(mocks.externalFetch.mock.calls[0][0]));
+    expect(url.origin).toBe("https://mycompany.atlassian.net");
+    expect(url.pathname).toBe("/rest/api/3/search/jql");
+    expect(url.searchParams.get("jql")).toBe(
+      "project is not EMPTY ORDER BY updated DESC"
+    );
+    expect(url.searchParams.get("maxResults")).toBe("50");
+    expect(url.searchParams.get("fields")?.split(",")).toEqual([
+      "summary",
+      "status",
+      "created",
+      "updated",
+      "resolutiondate",
+      "assignee",
+      "priority",
+    ]);
+    // The SSRF guard must see the exact URL that is fetched.
+    expect(mocks.isSafeUrl).toHaveBeenCalledWith(url.toString());
+  });
+
+  it("scopes the JQL to the saved project key", async () => {
+    const singleMock = vi.fn().mockResolvedValue({
+      data: {
+        id: "cred-1",
+        jira_domain: "mycompany.atlassian.net",
+        email: "alice@example.com",
+        api_token: ENCRYPTED_TOKEN,
+        token_iv: ENCRYPTED_IV,
+        project_key: "DEV",
+      },
+      error: null,
+    });
+    const limitMock = vi.fn().mockReturnValue({ single: singleMock });
+    const eqActiveMock = vi.fn().mockReturnValue({ limit: limitMock });
+    const eqUserMock = vi.fn().mockReturnValue({ eq: eqActiveMock });
+    mocks.supabaseFrom.mockReturnValue({
+      select: vi.fn().mockReturnValue({ eq: eqUserMock }),
+    });
+    mocks.decryptToken.mockReturnValue(PLAINTEXT_TOKEN);
+    mocks.externalFetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({ issues: [], isLast: true }),
+    });
+
+    const { GET } = await import("@/app/api/integrations/jira/route");
+    await GET(jiraDataGetRequest());
+
+    const url = new URL(String(mocks.externalFetch.mock.calls[0][0]));
+    expect(url.pathname).toBe("/rest/api/3/search/jql");
+    expect(url.searchParams.get("jql")).toBe(
+      "project = DEV ORDER BY updated DESC"
+    );
+  });
+
+  it("builds metrics from an enhanced-search response (no total/startAt)", async () => {
+    stubStoredCredential();
+    mocks.decryptToken.mockReturnValue(PLAINTEXT_TOKEN);
+    const issue = (
+      key: string,
+      category: "new" | "indeterminate" | "done",
+      resolved: string | null
+    ) => ({
+      key,
+      fields: {
+        summary: `Issue ${key}`,
+        status: { name: category, statusCategory: { key: category } },
+        created: "2026-12-01T00:00:00.000+0000",
+        updated: "2026-12-02T00:00:00.000+0000",
+        resolutiondate: resolved,
+        assignee: { displayName: "Alice" },
+        priority: { name: "High" },
+      },
+    });
+    mocks.externalFetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        isLast: true,
+        issues: [
+          issue("DEV-1", "new", null),
+          issue("DEV-2", "indeterminate", null),
+          issue("DEV-3", "done", "2026-12-01T10:00:00.000+0000"),
+        ],
+      }),
+    });
+
+    const { GET } = await import("@/app/api/integrations/jira/route");
+    const res = await GET(jiraDataGetRequest());
+    expect(res.status).toBe(200);
+
+    const body = await res.json();
+    expect(body.metrics).toEqual({
+      total: 3,
+      toDo: 1,
+      inProgress: 1,
+      done: 1,
+      avgTimeToClose: 10,
+    });
+    expect(body.recentIssues.map((i: { key: string }) => i.key)).toEqual([
+      "DEV-1",
+      "DEV-2",
+      "DEV-3",
+    ]);
+    expect(body.recentIssues[0]).toMatchObject({
+      assignee: "Alice",
+      priority: "High",
+      resolved: null,
+    });
+  });
+
+  it("returns 502 when Jira rejects the search", async () => {
+    stubStoredCredential();
+    mocks.decryptToken.mockReturnValue(PLAINTEXT_TOKEN);
+    mocks.externalFetch.mockResolvedValue({
+      ok: false,
+      status: 410,
+      json: async () => ({ errorMessages: ["Gone"] }),
+    });
+
+    const { GET } = await import("@/app/api/integrations/jira/route");
+    const res = await GET(jiraDataGetRequest());
+
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ error: "Failed to fetch Jira data" });
+  });
+
   it("passes an abort signal to the Jira search fetch", async () => {
     stubStoredCredential();
     mocks.decryptToken.mockReturnValue(PLAINTEXT_TOKEN);

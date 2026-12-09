@@ -18,7 +18,8 @@ This is almost always one of the following:
 - **Callback URL mismatch** — the URL registered on your GitHub OAuth App must exactly match `NEXTAUTH_URL` + `/api/auth/callback/github`, including protocol and trailing slashes.
 - **Missing/incorrect `NEXTAUTH_SECRET`** — sessions will silently fail without it.
 - **Stale `.env.local`** — restart `pnpm dev` after changing any auth-related env vars; Next.js doesn't hot-reload env files.
-- **Supabase RLS blocking the user row** — check that the relevant migrations from `supabase/migrations/` have been applied in order.
+- **User row not saved** — sign-in writes the user with the service-role key, so check `SUPABASE_SERVICE_ROLE_KEY` and that `supabase/schema.sql` and every later file in `supabase/migrations/` have been applied in order.
+- **Missing or wrong `ENCRYPTION_KEY`** — it must be 64 hex characters (`openssl rand -hex 32`); the OAuth callback fails without it.
 
 If the issue persists, check your browser console and terminal logs for the specific NextAuth error code, then search/open a [Discussion](https://github.com/Priyanshu-byte-coder/devtrack/discussions).
 
@@ -30,11 +31,11 @@ If the issue persists, check your browser console and terminal logs for the spec
    - **Project URL** → `NEXT_PUBLIC_SUPABASE_URL`
    - **anon public key** → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
    - **service_role key** → `SUPABASE_SERVICE_ROLE_KEY` (server-side only — never expose this in client code or commit it)
-4. Run all SQL files in `supabase/migrations/` via the Supabase SQL editor, in order, before starting the app.
+4. In the Supabase SQL editor, run `supabase/schema.sql`, then each newer file in `supabase/migrations/` one at a time, in filename order, before starting the app. See the [database guide](../supabase/README.md).
 
 ## Why are GitHub metrics not loading?
 
-- You're likely hitting **GitHub's unauthenticated API rate limit**. Set the optional `GITHUB_TOKEN` (a personal access token) in `.env.local` to raise the limit significantly.
+- You may be hitting a **GitHub rate limit**. Dashboard widgets use your own OAuth token; badges, the leaderboard and scheduled jobs use the optional server `GITHUB_TOKEN` (a personal access token) in `.env.local`. Wait for the cooldown, or set `GITHUB_TOKEN` to raise the server-side limit. A placeholder value left from `.env.example` makes those requests fail, so delete it if you don't have a token.
 - Check that your GitHub OAuth scopes were granted during sign-in — if you denied a permission, re-authenticate by signing out and back in.
 - If you're self-hosting behind a proxy or firewall, confirm outbound requests to `api.github.com` aren't being blocked.
 - Look at the server logs/terminal for the specific API error (403 usually means rate-limited; 401 means a token problem).
@@ -77,7 +78,7 @@ E2E tests use mocked external calls (no real GitHub/Supabase credentials needed)
 ## How can I contribute?
 
 1. Browse [open issues](https://github.com/Priyanshu-byte-coder/devtrack/issues) and start with one labeled `good first issue`.
-2. Comment on the issue to get assigned before starting work.
+2. Comment `/assign` on the issue to get assigned before starting work.
 3. Fork the repo, branch off `main` (e.g. `feat/issue-42-description`), and open a PR.
 4. Before pushing, make sure CI passes locally:
    ```bash
@@ -89,31 +90,28 @@ Questions are welcome anytime in [Discussions](https://github.com/Priyanshu-byte
 
 ## Which Node.js and pnpm versions are supported?
 
-| Tool    | Version | Check           |
-| ------- | ------- | --------------- |
-| Node.js | >= 20   | `node -v`       |
-| pnpm    | >= 9    | `pnpm -v`       |
-| Git     | any     | `git --version` |
+| Tool    | Version       | Check           |
+| ------- | ------------- | --------------- |
+| Node.js | 22.13+ (22.x) | `node -v`       |
+| pnpm    | 11.13.1       | `pnpm -v`       |
+| Git     | any           | `git --version` |
 
-Install pnpm via `corepack enable` or `npm install -g pnpm` if you don't already have it.
+Both come from `package.json` (`engines` and `packageManager`). Let Corepack provide the pinned pnpm:
 
-If your local versions differ and you hit install/build errors, aligning your Node.js/pnpm version with the table above is the first thing to check.
+```bash
+corepack enable
+corepack prepare pnpm@11.13.1 --activate
+```
+
+If you hit install or build errors, aligning your Node.js and pnpm versions with the table above is the first thing to check.
 
 ## Testing reference
 
-DevTrack ships a Playwright-based end-to-end suite covering the full user journey — OAuth sign-in, dashboard rendering, and API correctness. No real credentials needed; all external calls are mocked via `page.route()`.
+DevTrack ships a Playwright end-to-end suite in `e2e/` covering the landing page, sign-in and auth redirects, the dashboard, goals, streaks, the leaderboard, duels, player cards, settings, themes and API auth checks. No real credentials are needed: external calls are mocked with `page.route()`.
 
-| Spec file               | Coverage                                                                |
-| ----------------------- | ----------------------------------------------------------------------- |
-| `e2e/auth.spec.ts`      | Landing page, sign-in button, OAuth redirect, unauthenticated redirects |
-| `e2e/dashboard.spec.ts` | All 6 dashboard widgets render after mock login, no console errors      |
-| `e2e/goals.spec.ts`     | Goal create/delete lifecycle with API payload verification              |
-| `e2e/streak.spec.ts`    | Streak values display, freeze button triggers API call                  |
-| `e2e/api.spec.ts`       | Auth-gated API routes return 200/401 correctly                          |
+The test server is configured in `playwright.config.mjs`. It starts `next dev` on `http://127.0.0.1:3002` with placeholder credentials, so no `.env.local` is required.
 
-The test server is configured in `playwright.config.mjs` and auto-starts on `http://127.0.0.1:3002` with placeholder credentials — no `.env.local` required.
-
-Visual regression baselines are stored in `tests/snapshots/`. Use the same Linux/Chromium environment as CI to avoid OS-specific rendering differences. The suite uses a `1280x720` viewport and fails at >0.1% pixel difference:
+Visual regression tests live in `tests/visual/`, with baselines in `tests/snapshots/`. They run in CI (`.github/workflows/visual-regression.yml`) on PRs that touch `src/app` or `src/components`. Use the same Linux/Chromium environment as CI to avoid OS-specific rendering differences. The suite uses a `1280x720` viewport and fails when more than 15% of pixels differ (`maxDiffPixelRatio: 0.15`):
 
 ```bash
 # Run visual regression tests

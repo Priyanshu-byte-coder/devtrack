@@ -8,6 +8,22 @@ test("the podium shows the top three in rank order", async ({ page }) => {
   await expect(podium).toContainText("1st place");
 });
 
+test("filtered empty state does not send guests to protected settings", async ({
+  page,
+}) => {
+  await page.goto("/leaderboard?tab=commits&period=week&lang=c%2B%2B");
+
+  await expect(
+    page.getByRole("heading", {
+      name: "No leaderboard results for these filters",
+    })
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Go to Settings" })).toHaveCount(
+    0
+  );
+  await expect(page.getByRole("button", { name: "Clear" })).toBeVisible();
+});
+
 test("biggest climbers are listed from the daily snapshot", async ({
   page,
 }) => {
