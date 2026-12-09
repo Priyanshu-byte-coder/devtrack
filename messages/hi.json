@@ -474,6 +474,12 @@
     "demoModeExplore": "लीडरबोर्ड देखें"
   },
   "careerIntelligence": {
+    "openSavedResume": {
+      "button": "सहेजा गया रिज़्यूमे खोलें",
+      "invalidFile": "DevTrack से एक्सपोर्ट की गई मान्य रिज़्यूमे JSON फ़ाइल चुनें।",
+      "replaceTitle": "संपादित रिज़्यूमे बदलें?",
+      "replaceMessage": "यह फ़ाइल उसी भूमिका के लिए आपके संपादित ड्राफ़्ट की जगह लेगी।"
+    },
     "header": {
       "title": "बायोडाटा",
       "description": "अपने GitHub कार्य को किसी पद के अनुरूप ATS-अनुकूल बायोडाटा में बदलें।",
