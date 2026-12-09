@@ -1,486 +1,132 @@
 # Contributing to DevTrack
 
-Thank you for your interest in contributing to DevTrack! Whether this is your first open-source contribution or your hundredth, we are thrilled to have you.
+Thanks for your interest in DevTrack. First contribution or hundredth, you are welcome here.
 
-Please note that this project is released with a Code of Conduct. By participating in this project, you agree to abide by its terms.
+This project has a [Code of Conduct](./CODE_OF_CONDUCT.md). By taking part, you agree to follow it.
 
----
+## Table of Contents
 
-## ⚡ Quick Start (Setup in < 10 Steps)
-
-### 1. Fork the Repository
-
-Click the **Fork** button at the top-right of the DevTrack repository.
-
-### 2. Clone Your Fork
-
-```bash
-git clone https://github.com/<your-username>/devtrack.git
-cd devtrack
-```
-
-### 3. Configure Upstream Remote
-
-```bash
-git remote add upstream https://github.com/Priyanshu-byte-coder/devtrack.git
-```
-
-### 4. Install pnpm
-
-Use Node.js 22.13+ (22.x) and pnpm 11.13.1 via Corepack.
-
-Enable Corepack and activate the pinned pnpm version:
-
-```bash
-corepack enable
-corepack prepare pnpm@11.13.1 --activate
-pnpm --version
-```
-
-The last command should print `11.13.1`.
-
-### 5. Install Dependencies
-
-```bash
-pnpm install
-```
-
-### 6. Set Up Environment Variables
-
-Copy the template file:
-
-```bash
-cp .env.example .env.local
-```
-
-### 7. Configure Keys
-
-Open `.env.local` in your editor and add your development keys (see Environment Variables Guide below).
-
-### 8. Start the Development Server
-
-```bash
-pnpm dev
-```
-
-### 9. Open the App
-
-Navigate to:
-
-```text
-http://localhost:3000
-```
+- [Quick start](#quick-start)
+- [Prerequisites](#prerequisites)
+- [Local development setup](#local-development-setup)
+- [Before you push](#before-you-push)
+- [Code Style & Standards](#code-style--standards)
+- [Branch Naming Conventions](#branch-naming-conventions)
+- [Commit Guidelines](#commit-guidelines)
+- [Issue Labels & Difficulty Levels](#issue-labels--difficulty-levels)
+- [Winter of Code Social (WOCS) 2026](#winter-of-code-social-wocs-2026)
+- [Pull Request (PR) Checklist](#pull-request-pr-checklist)
+- [Self-Hosting & Deployment](#self-hosting--deployment)
+- [Frequently Asked Questions (FAQ)](#frequently-asked-questions-faq)
 
 ---
 
-## 📋 Table of Contents
+## Quick start
 
-- Prerequisites
-- Local Development Setup
-- Verifying Your Setup
-- Environment Variables Guide
-- Troubleshooting Common Issues
-- Code Style & Standards
-- Branch Naming Conventions
-- Commit Guidelines
-- Issue Labels & Difficulty Levels
-- Winter of Code Social (WOCS) 2026
-- Pull Request (PR) Checklist
-- Self-Hosting & Deployment
+1. Find an open issue and comment `/assign` (or "assign me") to get assigned. See [Guidelines](#guidelines).
+2. Fork the repository, then clone your fork and add the upstream remote:
+
+   ```bash
+   git clone https://github.com/<your-username>/devtrack.git
+   cd devtrack
+   git remote add upstream https://github.com/Priyanshu-byte-coder/devtrack.git
+   ```
+
+3. Activate the pinned pnpm version and install dependencies:
+
+   ```bash
+   corepack enable
+   corepack prepare pnpm@11.13.1 --activate
+   pnpm install
+   ```
+
+4. Start the app:
+
+   ```bash
+   pnpm dev:demo
+   ```
+
+   Demo mode runs the landing page, leaderboard, player cards, duels, top developers and guides on built-in sample data at http://localhost:3000. No Supabase project, GitHub OAuth app or API keys needed.
+
+5. Working on the signed-in dashboard? Follow [DEVELOPMENT.md](./DEVELOPMENT.md) to set up Supabase, a GitHub OAuth app and `.env.local`, then run `pnpm dev`.
+
+6. Create a branch, make your change, run the [checks](#before-you-push), and open a PR against `main`.
 
 ---
 
 ## Prerequisites
 
-Before setting up DevTrack locally, make sure you have configured the following:
+| Tool    | Version                   |
+| ------- | ------------------------- |
+| Node.js | 22.13 or newer, 22.x only |
+| pnpm    | 11.13.1 via Corepack      |
+| Git     | any recent version        |
 
-### GitHub OAuth App
+Use pnpm only. CI runs `pnpm install --frozen-lockfile` against `pnpm-lock.yaml`.
 
-1. Go to:
+For the signed-in dashboard you also need:
 
-   ```
-   GitHub Profile → Settings → Developer Settings → OAuth Apps → New OAuth App
+- A free [Supabase](https://supabase.com) project.
+- A GitHub OAuth app with homepage URL `http://localhost:3000` and callback URL `http://localhost:3000/api/auth/callback/github`.
 
-   ```
-
-2. Configure:
-
-   **Application Name**
-
-   ```
-   DevTrack Dev
-   ```
-
-   **Homepage URL**
-
-   ```
-   http://localhost:3000
-   ```
-
-   **Authorization Callback URL**
-
-   ```
-   http://localhost:3000/api/auth/callback/github
-   ```
-
-3. Register the application.
-
-4. Copy the **Client ID** and generate a new **Client Secret**.
+[DEVELOPMENT.md](./DEVELOPMENT.md) walks through both.
 
 ---
 
-## Local Development Setup
+## Local development setup
 
-To get a fully functional copy running with authentication and metrics:
+[DEVELOPMENT.md](./DEVELOPMENT.md) is the full guide: Supabase and database schema, the GitHub OAuth app, environment variables, project structure, available scripts and common errors. [.env.example](./.env.example) documents every environment variable.
 
-### Database Setup (Supabase)
+Useful links:
 
-1. Create a free project on Supabase.
-2. Retrieve your:
-   - Project API URL
-   - Anon Key
-   - Service Role Key
-
-From:
-
-```
-Project Settings → API
-```
-
-### Environment Variables
-
-1. [Prerequisites](#1-prerequisites)
-2. [Local Development Setup](#2-local-development-setup)
-3. [Environment Variables Guide](#3-environment-variables-guide)
-4. [Code Style & Standards](#4-code-style--standards)
-5. [Branch Naming Conventions](#5-branch-naming-conventions)
-6. [Commit Guidelines](#6-commit-guidelines)
-7. [Issue Labels & Difficulty Levels](#7-issue-labels--difficulty-levels)
-8. [Pull Request (PR) Checklist](#8-pull-request-pr-checklist)
-9. [Self-Hosting & Deployment](#9-self-hosting--deployment)
-10. [Frequently Asked Questions (FAQ)](#10-frequently-asked-questions-faq)
+- [docs/architecture.md](./docs/architecture.md): how pages, API routes and Supabase fit together.
+- [docs/HUSKY_TROUBLESHOOTING.md](./docs/HUSKY_TROUBLESHOOTING.md): fixing the pre-commit hook.
 
 ---
 
-## ✅ Verifying Your Setup
+## Before you push
 
-After completing the steps above, run these checks to confirm everything is working:
+Run the same checks CI runs:
 
 ```bash
-# 1. Check if the dev server is running
-curl http://localhost:3000
-
-# 2. Check your environment variables
-pnpm run check-env
-
-# 3. Run TypeScript type checking
+pnpm run lint
 pnpm run type-check
-
-# 4. Run tests
-pnpm run test
-
-# 5. Build the production version
-pnpm run build
+pnpm test
 ```
 
-### Browser Verification
-
-1. Go to:
-
-   ```
-   http://localhost:3000
-   ```
-
-2. Click **Sign in with GitHub**.
-
-3. Complete the GitHub authentication flow.
-
-4. Verify that your DevTrack dashboard loads successfully.
-
-If all steps pass, your development environment is ready! 🎉
-
----
-
-## Environment Variables Guide
-
-DevTrack relies on a set of environment variables to connect to external APIs and database services.
-
-Copy `.env.example` to `.env.local` and populate the following values:
-
-| Variable                        | Required | Description                                   |
-| ------------------------------- | -------- | --------------------------------------------- |
-| `NEXT_PUBLIC_SUPABASE_URL`      | Yes      | Your Supabase project URL                     |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Yes      | Your Supabase public anonymous API key        |
-| `SUPABASE_SERVICE_ROLE_KEY`     | Yes      | Server-side Supabase secret key               |
-| `NEXTAUTH_URL`                  | Yes      | Base URL where your app runs locally          |
-| `NEXTAUTH_SECRET`               | Yes      | Used to sign NextAuth tokens                  |
-| `GITHUB_ID`                     | Yes      | GitHub OAuth Client ID                        |
-| `GITHUB_SECRET`                 | Yes      | GitHub OAuth Client Secret                    |
-| `ENCRYPTION_KEY`                | Yes      | 32-byte hex key used to encrypt OAuth tokens  |
-| `GITHUB_WEBHOOK_SECRET`         | No       | Secret key to verify incoming GitHub webhooks |
-| `GITHUB_TOKEN`                  | No       | GitHub PAT used to bypass API rate limits     |
-| `UPSTASH_REDIS_REST_URL`        | No       | Upstash Redis URL                             |
-| `UPSTASH_REDIS_REST_TOKEN`      | No       | Upstash Redis REST Token                      |
-| `GROQ_API_KEY`                  | No       | Groq API Key for AI insights                  |
-
-### Generate Secrets
-
-For `NEXTAUTH_SECRET`:
-
-```bash
-openssl rand -base64 32
-```
-
-For `ENCRYPTION_KEY`:
-
-```bash
-openssl rand -hex 32
-```
-
-## Troubleshooting Common Issues
-
-Here are solutions to the most frequent problems contributors face during setup.
-
----
-
-### Issue: `pnpm install` fails with permission errors
-
-#### Solution
-
-**macOS/Linux**
-
-Fix npm permissions (recommended) instead of using `sudo`:
-
-```bash
-mkdir ~/.npm-global
-npm config set prefix '~/.npm-global'
-export PATH=~/.npm-global/bin:$PATH
-```
-
-⚠️ Only use `sudo` as a last resort, as it can cause persistent permission issues.
-
-**Windows**
-
-Run your terminal as Administrator.
-
----
-
-### Issue: `.env.local` file not found or missing variables
-
-#### Solution
-
-**macOS/Linux (or Git Bash)**
-
-```bash
-cp .env.example .env.local
-```
-
-**Windows PowerShell**
-
-```powershell
-Copy-Item .env.example .env.local
-```
-
-Then open `.env.local` in your editor and fill in all required values (see Environment Variables Guide above).
-
----
-
-### Issue: Supabase connection error
-
-#### Solution
-
-- Verify your `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` are correct.
-- Check if your Supabase project is active (not paused due to inactivity).
-- Ensure Row Level Security (RLS) policies are properly configured for your tables.
-- Check that your IP is not blocked by the Supabase firewall.
-
----
-
-### Issue: GitHub OAuth returns "redirect_uri mismatch"
-
-#### Solution
-
-1. Go to your GitHub OAuth App settings.
-2. Ensure the Authorization callback URL is exactly:
-
-```text
-http://localhost:3000/api/auth/callback/github
-```
-
-3. Make sure `NEXTAUTH_URL` in `.env.local` matches:
-
-```text
-http://localhost:3000
-```
-
-4. Do not include a trailing slash.
-5. If using a different port, update both the callback URL and `NEXTAUTH_URL`.
-
----
-
-### Issue: Port 3000 already in use
-
-#### Solution
-
-**macOS/Linux**
-
-```bash
-lsof -ti:3000 | xargs kill -9
-```
-
-**Windows**
-
-```powershell
-netstat -ano | findstr :3000
-taskkill /PID <PID> /F
-```
-
-Or run the application on a different port:
-
-```bash
-pnpm dev -- -p 3001
-```
-
----
-
-### Issue: TypeScript errors during build or type-check
-
-#### Solution
-
-Run:
-
-```bash
-pnpm run type-check
-```
-
-Fix the reported errors, then build again:
-
-```bash
-pnpm run build
-```
-
-**Common fixes:**
-
-- Add missing types
-- Fix import paths
-- Update dependencies
-
----
-
-### Issue: Dependency conflicts after pulling latest changes
-
-#### Solution
-
-**macOS/Linux (or Git Bash)**
-
-```bash
-rm -rf node_modules pnpm-lock.yaml
-pnpm install
-```
-
-**Windows PowerShell**
-
-```powershell
-Remove-Item -Recurse -Force node_modules, pnpm-lock.yaml
-pnpm install
-```
-
----
-
-### Issue: The app loads but metrics/data are missing
-
-#### Solution
-
-- Open browser developer tools (`F12`) and check the Console for API errors.
-- Verify your GitHub token (`GITHUB_TOKEN`) has the required permissions (`repo`, `read:user`, etc.).
-- Ensure Supabase tables are properly seeded with test data.
-- Check that the API routes are correctly configured in `pages/api/` or `app/api/`.
-
----
-
-### Issue: `NEXTAUTH_SECRET` or `ENCRYPTION_KEY` not set
-
-#### Solution
-
-Generate secure keys using the terminal.
-
-**For `NEXTAUTH_SECRET`**
-
-```bash
-openssl rand -base64 32
-```
-
-**For `ENCRYPTION_KEY`**
-
-```bash
-openssl rand -hex 32
-```
-
-Copy the generated values and paste them into your `.env.local` file.
-
----
-
-### Issue: "Module not found" or "Cannot find module" errors
-
-#### Solution
-
-Ensure all dependencies are installed:
-
-```bash
-pnpm install
-```
-
-Check that you're running the command from the project root directory.
-
-Try clearing the Next.js cache.
-
-**macOS/Linux (or Git Bash)**
-
-```bash
-rm -rf .next
-pnpm dev
-```
-
-**Windows PowerShell**
-
-```powershell
-Remove-Item -Recurse -Force .next
-pnpm dev
-```
+Depending on what you changed, also run:
+
+| You changed                          | Run                                                                                                                           |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| An API route under `src/app/api`     | `pnpm api:generate` to update `public/openapi.yaml` (CI checks it with `pnpm api:check`)                                      |
+| A migration in `supabase/migrations` | Update `supabase/schema.sql`, then `pnpm test:db` and `pnpm supabase:generate-types` (see [DEVELOPMENT.md](./DEVELOPMENT.md)) |
+| Build config, dependencies or env    | `pnpm build`                                                                                                                  |
+| A user flow covered by e2e tests     | `pnpm test:e2e`                                                                                                               |
+
+A Husky pre-commit hook runs `lint-staged`: ESLint with `--fix` and Prettier on the files you staged. If it fails, see [docs/HUSKY_TROUBLESHOOTING.md](./docs/HUSKY_TROUBLESHOOTING.md).
 
 ---
 
 ## Code Style & Standards
 
-To ensure code readability and maintainability, please adhere to our styling rules.
+### Linting, formatting and types
 
-### Linting & Formatting
+- ESLint (`pnpm run lint`) and Prettier (settings in `.prettierrc`). The pre-commit hook formats staged files for you.
+- TypeScript in strict mode (`pnpm run type-check`). Avoid `any`.
 
-We use ESLint and Prettier.
+### Clean code
 
-```bash
-pnpm run lint
-```
+- Remove unused imports and variables.
+- Remove debugging statements such as `console.log` and temporary comments.
+- Use semantic HTML and keep pages usable with a keyboard and a screen reader.
 
-### TypeScript Strict Mode
+### Translations
 
-Write clean, strongly typed code.
-
-```bash
-pnpm run type-check
-```
-
-### Clean Code Guidelines
-
-- Remove all unused imports and variables.
-- Delete debugging statements such as `console.log`.
-- Remove temporary comments.
-- Ensure proper semantic HTML.
-- Follow accessibility (a11y) standards.
+DevTrack ships in English, Spanish, Hindi and Brazilian Portuguese (`messages/en.json`, `es.json`, `hi.json`, `pt-BR.json`). Add new UI strings to `messages/en.json`. Missing keys in other locales fall back to English, so translations can follow in a separate PR.
 
 ### UI: the arcade design system
 
-DevTrack has a pixel/arcade look. New UI should use the shared pieces instead of one-off styles:
+DevTrack has a pixel/arcade look and four themes (arcade, daylight, terminal, synthwave). New UI should use the shared pieces instead of one-off styles:
 
 | Use                                               | For                                                                     |
 | ------------------------------------------------- | ----------------------------------------------------------------------- |
@@ -490,7 +136,7 @@ DevTrack has a pixel/arcade look. New UI should use the shared pieces instead of
 | `.stat-cell` + `--stat-c`, `.stat-value`          | Stat tiles with a colour key and a pixel number                         |
 | `arcadeTabClass()` from `components/ui/arcade.ts` | Tab and toggle groups                                                   |
 | `PixelArt`, `PixelSprite`                         | Pixel icons and Bit the mascot (`components/pixel`, `components/buddy`) |
-| `PageHeader`, `SectionTitle`                      | Dashboard page titles and section labels                                |
+| `PageHeader`, `SectionTitle`                      | Dashboard page titles and section labels (`components/shell`)           |
 
 A few rules keep it consistent:
 
@@ -503,17 +149,9 @@ A few rules keep it consistent:
 
 ## Branch Naming Conventions
 
-Always create a new branch for your task.
+Create a branch for each issue in your fork. Never commit to `main`.
 
-❌ Never push directly to `main`.
-
-### Format
-
-```text
-prefix/short-descriptive-name
-```
-
-### Prefix Types
+Format: `prefix/short-descriptive-name`
 
 | Prefix      | Example                          |
 | ----------- | -------------------------------- |
@@ -522,40 +160,31 @@ prefix/short-descriptive-name
 | `docs/`     | `docs/update-installation-guide` |
 | `test/`     | `test/visual-regression-setup`   |
 | `refactor/` | `refactor/api-routes`            |
+| `chore/`    | `chore/update-dependencies`      |
 
 ---
 
 ## Commit Guidelines
 
-We enforce Conventional Commits to keep our git history clean and understandable.
-
-### Format
+Use [Conventional Commits](https://www.conventionalcommits.org):
 
 ```text
 type(scope): short, imperative description
 ```
 
-### Types
-
-- `feat` – New feature
-- `fix` – Bug fix
-- `docs` – Documentation updates
-- `style` – Formatting or styling changes
-- `refactor` – Code restructuring
-- `test` – Adding or correcting tests
-- `chore` – Maintenance tasks
-
-### Examples
+Types: `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`.
 
 ```text
-feat(auth): integrate github oauth authentication
-
-fix(dashboard): resolve chart container responsive scaling
-
-docs(contributing): document environment variable configuration
+feat(auth): add GitHub OAuth login
+fix(dashboard): resolve chart container scaling on mobile
+docs(contributing): document environment variables
 ```
 
+PRs are squash-merged, so your **PR title** becomes the commit on `main`. Give it the same format.
+
 ---
+
+<a name="7-issue-labels--difficulty-levels"></a>
 
 ## Issue Labels & Difficulty Levels
 
@@ -568,14 +197,15 @@ Issues carry a `level:*` label so you can gauge scope before picking one up:
 | `level:advanced`     | Advanced     | Complex logic, API integrations, deep layout refactoring |
 | `level:critical`     | Critical     | Security fixes, data-integrity issues                    |
 
-During **Hacktoberfest**, also check the [`hacktoberfest`](https://github.com/Priyanshu-byte-coder/devtrack/issues?q=is%3Aissue+is%3Aopen+label%3A%22hacktoberfest%22) label for issues curated for the event.
+New here? Start with a [`good first issue`](https://github.com/Priyanshu-byte-coder/devtrack/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) or a `level:beginner` issue.
 
 ### Guidelines
 
-- **One Issue at a Time**: Prefer working on one issue at a time so reviews stay focused.
-- **Auto-unassignment**: If you are assigned but do not open a PR within **7 days**, the issue-assignment bot will unassign you so others can pick it up. Still working on it? Comment on the issue and request re-assignment.
-- **Link Issue to PR**: Ensure your pull request description explicitly links to your assigned issue (e.g. `Closes #45`).
-- **Low-effort PRs**: Maintainers label spammy or low-effort PRs (e.g. trivial whitespace-only changes, bulk PRs made only to collect points) as `invalid` or `spam` rather than merging them. This keeps the project healthy and keeps them from counting toward events like Hacktoberfest or WOCS.
+- **Get assigned first.** Comment `/assign`, "assign me" or "I'd like to work on this" on an open, unassigned issue. The bot assigns you and adds `status:assigned`. Don't open a PR for an issue assigned to someone else.
+- **Up to 5 open issues at a time.** The bot won't assign more. Release one you can't finish by commenting `/unassign` on it. One or two at a time keeps reviews focused.
+- **7-day auto-unassign.** If you don't open a PR within 7 days of assignment, the bot unassigns you so others can pick it up. Still working on it? Comment on the issue and ask to be re-assigned.
+- **Link the issue** in your PR description (`Closes #45`).
+- **Low-effort PRs** (whitespace-only changes, bulk PRs made to collect points) are closed without merging and may be labelled `invalid`. They don't count toward programs such as WOCS.
 
 ### AI policy
 
@@ -592,7 +222,7 @@ DevTrack is taking part in [Winter of Code Social](https://woc.codesocial.tech),
 1. **Register** at [woc.codesocial.tech](https://woc.codesocial.tech/get-involved) with the GitHub account you'll open PRs from. Unregistered accounts get no points, even for merged PRs.
 2. **Get assigned before you start.** Comment `/assign` (or "assign me") on an open issue with a line about your approach; the bot assigns you if nobody else has it.
 3. **Open a PR** that links the issue (`Closes #123`) and passes CI, and **tick the Winter of Code Social box** at the bottom of the PR template. That box is how we know your PR is part of WOCS; PRs without it are treated as regular contributions. Follow the usual [PR checklist](#pull-request-pr-checklist).
-4. **The labels are handled for you:** a bot adds `wocs` and the issue's level, and a maintainer confirms the level (`level 1`, `level 2` or `level 3`) before merging. Once a PR is merged its level is final.
+4. **The labels are handled for you.** Once the box is ticked, a bot adds `wocs` and the level of the issue your PR closes, and posts one comment on how points work. A `wocs-labels` status check stays red until the PR has `wocs` and exactly one level label. A maintainer confirms the level (`level 1`, `level 2` or `level 3`) before merging. Once a PR is merged its level is final.
 
 | WOCS label | Points | Usually matches                    | Typical scope                                 |
 | ---------- | ------ | ---------------------------------- | --------------------------------------------- |
@@ -613,154 +243,45 @@ Maintainers and WOCS mentors set the level from the work actually done, so a PR 
 
 ## Pull Request (PR) Checklist
 
-Before submitting your PR, verify the following.
+The [PR template](./.github/pull_request_template.md) asks for these. Before you open a PR:
 
-### Lockfile Consistency
-
-- Use only `pnpm`
-- Do not commit unnecessary `package-lock.json` changes
-- Ensure `pnpm-lock.yaml` is clean
-
-### Tests Pass
-
-```bash
-pnpm run test
-```
-
-### Application Builds Successfully
-
-```bash
-pnpm run build
-```
-
-### Additional Checks
-
-- No console warnings or errors
-- UI changes include screenshots or GIFs
-- Commits follow conventional commit standards
-- PR description clearly explains the changes
+- You were assigned to the linked issue, and the PR body says `Closes #<issue-number>`.
+- `pnpm run lint`, `pnpm run type-check` and `pnpm test` pass locally, plus any extra checks from [Before you push](#before-you-push).
+- Tests are added or updated where it makes sense.
+- UI changes follow the [arcade design system](#ui-the-arcade-design-system), work on mobile and with the keyboard, and include before and after screenshots (desktop and mobile).
+- The description says what changed, why, and how a reviewer can test it.
+- Only `pnpm-lock.yaml` changes for dependencies. Never commit `package-lock.json`.
+- The PR stays on its issue. Unrelated fixes go in their own PR.
+- You can explain every line of the change ([AI policy](#ai-policy)).
 
 ---
 
 ## Self-Hosting & Deployment
 
-For guides on self-hosting DevTrack or deploying it manually, please refer to the Self-Hosting Documentation.
+To run your own DevTrack instance, see [docs/self-hosting.md](./docs/self-hosting.md) and [docs/docker.md](./docs/docker.md).
 
 ---
 
-# 🚀 Thank You!
+## Frequently Asked Questions (FAQ)
 
-Thank you for helping make **DevTrack** better!
-
-Happy coding! 🚀
-
----
-
-## 10. Frequently Asked Questions (FAQ)
-
-Answers to the most common questions from new contributors. If your question is not covered here, ask in [GitHub Discussions](https://github.com/Priyanshu-byte-coder/devtrack/discussions).
-
-### Getting Started
+If your question isn't covered here, ask in [GitHub Discussions](https://github.com/Priyanshu-byte-coder/devtrack/discussions) or the [DevTrack Discord](https://discord.gg/zpWbS2Aajs).
 
 <details>
-<summary><strong>Do I need to be assigned to an issue before I start coding?</strong></summary>
+<summary><strong>Do I need accounts and API keys to contribute?</strong></summary>
 
-Yes. Comment on the issue you want to work on and wait for the assignment bot to confirm. The bot assigns you when your comment includes phrases such as:
+Not for the public pages. `pnpm dev:demo` runs them on sample data with no setup. You need Supabase, a GitHub OAuth app and the required variables in `.env.local` only to sign in and work on the dashboard. Optional keys (AI providers, Upstash Redis, `GITHUB_TOKEN`) turn on extra features. [DEVELOPMENT.md](./DEVELOPMENT.md) and [.env.example](./.env.example) list them all.
 
-- `I'd like to work on this`
-- `assign me`
-- `I can work on this`
-
-Do not open a PR for an issue that is already assigned to someone else.
-</details>
-
-<details>
-<summary><strong>Can I work on multiple issues at the same time?</strong></summary>
-
-You can hold at most **5 open issues** at a time; the bot won't assign a sixth until you finish or release one. To release an issue, comment `/unassign` on it. Prefer one or two at a time so reviews stay manageable.
-</details>
-
-<details>
-<summary><strong>Should I use npm or pnpm?</strong></summary>
-
-Use **pnpm** — CI runs `pnpm install --frozen-lockfile` against `pnpm-lock.yaml`, not npm:
-
-```bash
-corepack enable
-corepack prepare pnpm@11.13.1 --activate
-pnpm install
-pnpm run dev
-```
-
-`package-lock.json` is gitignored; don't commit it, and don't mix `package-lock.json` changes into a PR — only `pnpm-lock.yaml`.
-</details>
-
-<details>
-<summary><strong>Which environment variables are required?</strong></summary>
-
-At minimum you need Supabase credentials, NextAuth settings, GitHub OAuth keys, and `ENCRYPTION_KEY` to sign in and load the dashboard. See the full table in [Section 3 — Environment Variables Guide](#3-environment-variables-guide).
-
-Optional variables (`GROQ_API_KEY`, Upstash Redis, `GITHUB_TOKEN`, etc.) enable extra features but are not required for basic local development.
-</details>
-
-<details>
-<summary><strong>Where is the full local setup guide?</strong></summary>
-
-- **[DEVELOPMENT.md](./DEVELOPMENT.md)** — step-by-step setup from clone to running app
-- **[docs/architecture.md](./docs/architecture.md)** — how pages, API routes, and Supabase fit together
-- **[docs/self-hosting.md](./docs/self-hosting.md)** — deployment and production env vars
-
-</details>
-
-<details>
-<summary><strong>I'm new to open source — where should I start?</strong></summary>
-
-Browse [good first issues](https://github.com/Priyanshu-byte-coder/devtrack/issues?q=label%3A%22good+first+issue%22), read [docs/architecture.md](./docs/architecture.md), and pick a `level:beginner` or documentation issue to start.
-</details>
-
-### Issues and PRs
-
-<details>
-<summary><strong>How do I claim an issue?</strong></summary>
-
-1. Find an open, unassigned issue.
-2. Comment with your intent (e.g. `I'd like to work on this issue.`, `assign me`, or `/assign`).
-3. Wait for the bot to assign you and add the `status:assigned` label.
-4. Create a branch, implement the change, and open a PR linking the issue (`Closes #123`).
-
-</details>
-
-<details>
-<summary><strong>How long do I have before I lose my assignment?</strong></summary>
-
-You have **7 days** from assignment to open a PR. If no PR is linked within that window, the auto-unassign bot removes your assignment so another contributor can take the issue. If you need more time, comment on the issue before the deadline.
 </details>
 
 <details>
 <summary><strong>Which branch should my PR target?</strong></summary>
 
-Always open PRs against **`main`** on the upstream repository (`Priyanshu-byte-coder/devtrack`). Never push directly to `main` on upstream — work on a feature branch in your fork instead.
-</details>
-
-<details>
-<summary><strong>Should I use <code>feat/</code> or <code>feature/</code> for branch names?</strong></summary>
-
-Prefer the prefixes in [Section 5](#5-branch-naming-conventions): `feat/`, `fix/`, `docs/`, `test/`, `refactor/`. Example: `docs/contributing-faq`.
-</details>
-
-<details>
-<summary><strong>What must my pull request include?</strong></summary>
-
-- A clear title and description
-- `Closes #<issue-number>` in the PR body
-- Passing CI checks (lint, type-check, tests, build)
-- Screenshots or a short GIF for UI changes
-- Conventional commit messages on your branch
+`main` on `Priyanshu-byte-coder/devtrack`. Work on a feature branch in your fork.
 
 </details>
 
 <details>
-<summary><strong>How do I keep my fork up to date with upstream?</strong></summary>
+<summary><strong>How do I keep my fork up to date?</strong></summary>
 
 ```bash
 git fetch upstream
@@ -770,143 +291,49 @@ git push origin main
 ```
 
 Before opening or updating a PR, rebase your feature branch onto the latest `upstream/main`.
-</details>
-
-### Hacktoberfest
-
-<details>
-<summary><strong>Is documentation-only work valid for Hacktoberfest?</strong></summary>
-
-Yes. Documentation improvements are valuable contributions. Use a `docs/` branch prefix, and your PR will receive a `type:docs` label when merged.
-</details>
-
-<details>
-<summary><strong>What happens after my PR is approved?</strong></summary>
-
-A maintainer applies the appropriate `level:*` label and merges it. Low-effort or spammy PRs are labeled `invalid`/`spam` instead and are not merged — see [the guidelines above](#guidelines).
-</details>
-
-### Troubleshooting
-
-<details>
-<summary><strong>My pre-commit or Husky hook failed — what do I do?</strong></summary>
-
-DevTrack runs ESLint and formatting checks before commits. See **[docs/HUSKY_TROUBLESHOOTING.md](./docs/HUSKY_TROUBLESHOOTING.md)** for step-by-step fixes, including permission errors on Linux/macOS and Windows-specific issues.
-</details>
-
-<details>
-<summary><strong>CI is failing on lint or type-check — how do I fix it locally?</strong></summary>
-
-Run the same checks CI uses:
-
-```bash
-npm run lint
-npm run type-check
-npm run test
-npm run build
-```
-
-Fix all reported errors before pushing again.
-</details>
-
-<details>
-<summary><strong>GitHub OAuth login is not working locally — what should I check?</strong></summary>
-
-Verify the following in [Section 1 — Prerequisites](#1-prerequisites):
-
-- GitHub OAuth **callback URL** is exactly `http://localhost:3000/api/auth/callback/github`
-- `NEXTAUTH_URL` is `http://localhost:3000`
-- `GITHUB_ID` and `GITHUB_SECRET` match your OAuth app
-- `.env.local` exists and the dev server was restarted after editing env vars
 
 </details>
 
 <details>
-<summary><strong>Where can I ask for help if I'm stuck?</strong></summary>
-
-- **[GitHub Discussions](https://github.com/Priyanshu-byte-coder/devtrack/discussions)** — questions, ideas, and community help
-- **Comment on your assigned issue** — maintainers and other contributors can guide you
-- **[Open an issue](https://github.com/Priyanshu-byte-coder/devtrack/issues/new/choose)** — for bugs or unclear documentation
-
-</details>
-
-<details>
-<summary><strong>My PR has merge conflicts — how do I resolve them?</strong></summary>
-
-Sync with upstream and rebase your branch:
+<summary><strong>My PR has merge conflicts. How do I fix them?</strong></summary>
 
 ```bash
 git fetch upstream
 git rebase upstream/main
 # resolve conflicts in your editor, then:
-git add .
+git add <resolved files>
 git rebase --continue
 git push --force-with-lease origin your-branch-name
 ```
 
-If you are unsure how to resolve a conflict, ask in your PR or issue before force-pushing.
+If you're unsure how to resolve a conflict, ask in your PR before force-pushing.
+
 </details>
 
----
+<details>
+<summary><strong>GitHub sign-in doesn't work locally. What should I check?</strong></summary>
 
-Thank you for helping make DevTrack better! Happy coding! 🚀
+- The OAuth app callback URL is exactly `http://localhost:3000/api/auth/callback/github`.
+- `NEXTAUTH_URL` is `http://localhost:3000`, with no trailing slash.
+- `GITHUB_ID` and `GITHUB_SECRET` match your OAuth app, and `ENCRYPTION_KEY` is set (64 hex characters, `openssl rand -hex 32`).
+- You restarted the dev server after editing `.env.local`.
 
-### Git Commit & Branching Conventions
+More fixes are in the common errors section of [DEVELOPMENT.md](./DEVELOPMENT.md).
 
-To maintain a clean and consistent Git history, contributors must follow these standards.
+</details>
 
-## 🧾 Commit Message Convention
+<details>
+<summary><strong>What happens after I open a PR?</strong></summary>
 
-Use prefixes:
+A bot adds `type:*` labels from your title and changed files, and CI runs type-check, lint, tests, build and a few audits. A maintainer reviews it and may ask for changes. When it's approved, it is squash-merged into `main`.
 
-- feat: New feature
-- fix: Bug fix
-- chore: Maintenance tasks (deps, configs, lockfiles)
-- docs: Documentation updates
-- refactor: Code restructuring without behavior change
-- test: Adding or updating tests
+</details>
 
-### Examples:
+<details>
+<summary><strong>Where can I ask for help?</strong></summary>
 
-- feat(auth): add GitHub OAuth login
-- fix(ui): resolve navbar alignment issue
-- docs(contributing): update branching guide
-- chore: update dependencies
+- Comment on your assigned issue or PR.
+- [GitHub Discussions](https://github.com/Priyanshu-byte-coder/devtrack/discussions) or the [DevTrack Discord](https://discord.gg/zpWbS2Aajs).
+- [Open an issue](https://github.com/Priyanshu-byte-coder/devtrack/issues/new/choose) for bugs or unclear docs.
 
----
-
-## 🌿 Branch Naming Convention
-
-- feature/<name>
-- fix/<name>
-- docs/<name>
-
-### Examples:
-
-- feature/login-system
-- fix/header-alignment
-- docs/readme-update
-
----
-
-## 🔁 PR Guidelines
-
-- Keep PRs small and focused
-- One change per PR
-- Link the issue
-
-```text
-Closes #1944
-```
-
-- Link issue: Closes #1944
-- Ensure all checks pass before submitting
-
----
-
-## 📌 Best Practices
-
-- Write meaningful commit messages
-- Do not mix unrelated changes
-- Rebase before pushing if needed
-- Rebase before push if needed
+</details>

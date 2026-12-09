@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { WeeklyProductivityPromptParams } from "../../../src/lib/ai-prompts";
+import { buildMentorPromptParams, MENTOR_CASES, MENTOR_NOW } from "./cases";
 import { gradeMentorSummary } from "./checks";
 
 const SAMPLE_PARAMS: WeeklyProductivityPromptParams = {
@@ -82,5 +83,28 @@ describe("gradeMentorSummary", () => {
     ],
   ])("flags %s", (_label, summary, failure) => {
     expect(gradeMentorSummary(summary, SAMPLE_PARAMS)).toContain(failure);
+  });
+});
+
+describe("gradeMentorSummary with non-ASCII hyphens", () => {
+  // Verbatim gpt-oss-120b reply for the "digits in repo name" case. It's
+  // correct, but the model wrote the repo name with U+2011 instead of "-",
+  // so splitting on "log4j-2048" missed it and the grader reported
+  // "unsupported number: 4" and "unsupported number: 2048".
+  it("passes a live reply that writes the repository name with U+2011", () => {
+    const params = buildMentorPromptParams(
+      MENTOR_CASES.find((c) => c.name === "digits in repo name")!.metrics,
+      MENTOR_NOW
+    );
+    const reply =
+      "Great job getting back into the flow—your current streak is 1 day and you’ve already logged 10 commits in the past 90 days, with 2 PRs merged in the last month in just 1.2 days each. It’s encouraging to see activity rise from zero, especially in your top repo log4j\u20112048, though the overall commit frequency is still modest. To keep the momentum, aim to add another active coding day this week and target at least one more PR, which will help turn this upward trend into a solid, consistent rhythm.";
+    expect(gradeMentorSummary(reply, params)).toEqual([]);
+  });
+
+  it("accepts a quoted repository name written with U+2010", () => {
+    const withDash = { ...SAMPLE_PARAMS, topRepoName: "api-utils" };
+    const summary =
+      'You made 96 commits across 24 active days. Most landed in "api\u2010utils". Keep shipping.';
+    expect(gradeMentorSummary(summary, withDash)).toEqual([]);
   });
 });
