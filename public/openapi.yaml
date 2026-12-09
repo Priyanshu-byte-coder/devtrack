@@ -1675,6 +1675,39 @@ paths:
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
       security:
         - cookieAuth: []
+  /api/public-page/{key}:
+    get:
+      operationId: get_api_public_page_key_
+      summary: GET /api/public-page/{key}
+      tags:
+        - public-page
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security: []
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+    head:
+      operationId: head_api_public_page_key_
+      summary: HEAD /api/public-page/{key}
+      tags:
+        - public-page
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security: []
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
   /api/public-page:
     get:
       operationId: get_api_public_page
