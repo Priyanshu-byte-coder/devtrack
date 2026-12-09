@@ -8,7 +8,22 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextIntlClientProvider } from "next-intl";
 import GoalHistory from "@/components/GoalHistory";
+import enMessages from "../../messages/en.json";
+import esMessages from "../../messages/es.json";
+
+function renderWithIntl(
+  ui: React.ReactElement,
+  locale = "en",
+  messages: Record<string, unknown> = enMessages
+) {
+  return render(
+    <NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
+      {ui}
+    </NextIntlClientProvider>
+  );
+}
 
 function reply(status: number, body: unknown) {
   return Promise.resolve(
@@ -69,7 +84,7 @@ describe("GoalHistory", () => {
   });
 
   it("renders collapsed by default and does not fetch until opened", () => {
-    render(<GoalHistory />);
+    renderWithIntl(<GoalHistory />);
 
     const toggle = screen.getByRole("button", { name: /past goals/i });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -87,7 +102,7 @@ describe("GoalHistory", () => {
         })
     );
 
-    render(<GoalHistory />);
+    renderWithIntl(<GoalHistory />);
 
     const toggle = screen.getByRole("button", { name: /past goals/i });
     fireEvent.click(toggle);
@@ -120,7 +135,7 @@ describe("GoalHistory", () => {
   it("renders empty state when history is empty", async () => {
     fetchMock.mockImplementation(() => reply(200, { history: [] }));
 
-    render(<GoalHistory />);
+    renderWithIntl(<GoalHistory />);
     fireEvent.click(screen.getByRole("button", { name: /past goals/i }));
 
     await waitFor(() => {
@@ -135,7 +150,7 @@ describe("GoalHistory", () => {
   it("renders completed and missed entries with progress bars and formatted details", async () => {
     fetchMock.mockImplementation(() => reply(200, { history: mockHistory }));
 
-    render(<GoalHistory />);
+    renderWithIntl(<GoalHistory />);
     fireEvent.click(screen.getByRole("button", { name: /past goals/i }));
 
     const list = await screen.findByRole("list", { name: "Past goals" });
@@ -168,7 +183,7 @@ describe("GoalHistory", () => {
       .mockImplementationOnce(() => reply(500, { error: "Database down" }))
       .mockImplementationOnce(() => reply(200, { history: [mockHistory[0]] }));
 
-    render(<GoalHistory />);
+    renderWithIntl(<GoalHistory />);
     fireEvent.click(screen.getByRole("button", { name: /past goals/i }));
 
     await waitFor(() => {
@@ -186,7 +201,7 @@ describe("GoalHistory", () => {
   it("displays fallback error on network failure and non-JSON error responses", async () => {
     fetchMock.mockRejectedValueOnce(new Error("Network failure"));
 
-    render(<GoalHistory />);
+    renderWithIntl(<GoalHistory />);
     fireEvent.click(screen.getByRole("button", { name: /past goals/i }));
 
     await waitFor(() => {
@@ -203,5 +218,19 @@ describe("GoalHistory", () => {
         screen.getByText(/Failed to load goal history\./)
       ).toBeInTheDocument();
     });
+  });
+
+  it("renders Spanish history labels and translated units when locale is es", async () => {
+    fetchMock.mockImplementation(() =>
+      reply(200, { history: [mockHistory[0]] })
+    );
+
+    renderWithIntl(<GoalHistory />, "es", esMessages);
+    fireEvent.click(screen.getByRole("button", { name: /metas pasadas/i }));
+
+    const list = await screen.findByRole("list", { name: "Metas pasadas" });
+    expect(list).toBeInTheDocument();
+    expect(screen.getByText("Completada")).toBeInTheDocument();
+    expect(screen.getByText(/Semana del/)).toBeInTheDocument();
   });
 });

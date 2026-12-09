@@ -69,3 +69,14 @@ describe("gradeSummary", () => {
     expect(gradeSummary(summary, busy)).toContain(failure);
   });
 });
+
+describe("gradeSummary with non-ASCII hyphens", () => {
+  it("ignores digits in a repository name written with U+2011", () => {
+    expect(
+      gradeSummary(
+        "You focused on log4j\u20112048 this week. Nice work.",
+        digitsRepo
+      )
+    ).toEqual([]);
+  });
+});
