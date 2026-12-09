@@ -31,12 +31,23 @@ async function githubFetch(
 }
 
 /**
- * Fetches recent events for the authenticated user from the GitHub API.
- * @param token - The user's GitHub personal access token.
+ * Fetches recent events for a GitHub user, including events from private
+ * repositories when `token` belongs to that user.
+ *
+ * GitHub has no `/user/events` route; the documented endpoint for "events for
+ * the authenticated user" is `/users/{username}/events`, which returns
+ * private events only when the token owner and `username` match.
+ *
+ * @param token - The user's GitHub OAuth token.
+ * @param githubLogin - The login of the account that owns `token`.
  * @returns A promise that resolves to an array of GitHub events.
  */
-export async function fetchUserEvents(token: string): Promise<GitHubEvent[]> {
-  const res = await githubFetch(`${GITHUB_API}/user/events?per_page=100`, {
+export async function fetchUserEvents(
+  token: string,
+  githubLogin: string
+): Promise<GitHubEvent[]> {
+  const url = `${GITHUB_API}/users/${encodeURIComponent(githubLogin)}/events?per_page=100`;
+  const res = await githubFetch(url, {
     headers: {
       Authorization: `Bearer ${token}`,
       Accept: "application/vnd.github+json",
