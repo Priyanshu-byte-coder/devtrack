@@ -56,7 +56,7 @@ jobs:
             emails: false
           - path: /api/cron/gamification
             schedules: "5 0 * * *"
-            max_calls: 1
+            max_calls: 6
             emails: false
           - path: /api/sponsors/sync
             schedules: "5 0 * * *"
