@@ -22,9 +22,10 @@ function supportedNumbers(params: WeeklyProductivityPromptParams): Set<number> {
     params.totalCommits,
     params.prsMerged,
     params.prsOpen,
-    // Prompt period labels (90d, 30d)
+    // Prompt period labels (90d, 30d, 45-day trend periods)
     90,
     30,
+    45,
   ]);
 
   if (params.medianMergeTimeDays !== null) {
