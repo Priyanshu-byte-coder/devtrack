@@ -7,6 +7,7 @@ import TierBadge from "@/components/gamification/TierBadge";
 import type { Tier } from "@/lib/gamification/scoring";
 import { spring } from "@/lib/motion";
 import { SIGN_IN_HREF } from "@/components/landing/arcade/types";
+import { frameToPaths } from "@/components/buddy/sprites";
 
 export interface PodiumPlace {
   username: string;
@@ -100,20 +101,9 @@ function Crown() {
       aria-hidden="true"
       className="podium-crown"
     >
-      {rows.flatMap((row, y) =>
-        [...row].map((c, x) =>
-          c === "." ? null : (
-            <rect
-              key={`${x}-${y}`}
-              x={x}
-              y={y}
-              width="1"
-              height="1"
-              fill={fill[c]}
-            />
-          )
-        )
-      )}
+      {frameToPaths(rows, fill).map((path) => (
+        <path key={path.color} d={path.d} fill={path.color} />
+      ))}
     </svg>
   );
 }
