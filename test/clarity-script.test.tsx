@@ -13,9 +13,16 @@ import ClarityScript from "@/components/analytics/ClarityScript";
 describe("ClarityScript", () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  it("renders nothing outside Vercel production", () => {
+  it("renders nothing outside production", () => {
     vi.stubEnv("VERCEL_ENV", "preview");
+    vi.stubEnv("DEPLOY_ENV", "");
     expect(renderToStaticMarkup(<ClarityScript />)).toBe("");
+  });
+
+  it("loads on the Netlify production site (DEPLOY_ENV)", () => {
+    vi.stubEnv("VERCEL_ENV", "");
+    vi.stubEnv("DEPLOY_ENV", "production");
+    expect(renderToStaticMarkup(<ClarityScript />)).toContain("ms-clarity-tag");
   });
 
   it("only reports from devtrack.live and never shadows window.clarity", () => {

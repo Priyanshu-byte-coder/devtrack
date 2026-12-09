@@ -1,4 +1,5 @@
 import type { WeeklyMetrics } from "../../../src/lib/anthropic";
+import { asciiHyphens } from "../text";
 
 const NUMBER_WORDS = [
   "two",
@@ -61,7 +62,7 @@ export function gradeSummary(
   metrics: WeeklyMetrics
 ): string[] {
   const failures: string[] = [];
-  const text = summary.trim();
+  const text = asciiHyphens(summary.trim());
   if (!text) return ["empty summary"];
 
   if (!/[.!?]["')]?$/.test(text))

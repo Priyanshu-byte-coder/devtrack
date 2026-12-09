@@ -7,6 +7,10 @@ pnpm eval:ai                                                        # offline, n
 AI_EVAL_LIVE=1 ANTHROPIC_API_KEY=... GROQ_API_KEY=... pnpm eval:ai  # also grades real models
 ```
 
+`test/setup.ts` clears integration keys before each test file (`test/isolated-env.ts`). `AI_EVAL_LIVE=1` keeps `GROQ_API_KEY`, `GROQ_MODEL` and `ANTHROPIC_API_KEY` so the live evals can call the models. Only set it for `pnpm eval:ai`.
+
+The graders treat U+2010 and U+2011 as `-` before checking (`text.ts`). Models often write repo names and "14-day" that way.
+
 `weekly-summary/`:
 
 - `cases.ts`: developer profiles, including empty, new and hostile ones.

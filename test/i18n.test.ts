@@ -157,7 +157,7 @@ describe("i18n translation lookup", () => {
     };
 
     const enKeys = getKeys(en).sort();
-    expect(enKeys.length).toBe(32);
+    expect(enKeys.length).toBe(37);
     expect(getKeys(es).sort()).toEqual(enKeys);
     expect(getKeys(hi).sort()).toEqual(enKeys);
     expect(getKeys(ptBR).sort()).toEqual(enKeys);

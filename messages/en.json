@@ -1113,6 +1113,10 @@
       "empty": "No overview was generated for this repository."
     },
     "questions": {
+      "onDemand": "Generate practice questions for this repository when you’re ready.",
+      "generate": "Generate questions",
+      "generating": "Generating questions…",
+      "retry": "Retry questions",
       "levels": {
         "easy": "Warm-up",
         "medium": "Core",
@@ -1129,6 +1133,7 @@
       "noResponse": "No response."
     },
     "errors": {
+      "questionsFailed": "Could not generate interview questions. Please try again.",
       "analyzeFailed": "Failed to analyze repository. Please try again.",
       "chatFailed": "Failed to get a response. Please try again.",
       "tutorUnavailable": "The tutor is unavailable right now.",
