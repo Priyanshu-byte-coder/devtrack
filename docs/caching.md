@@ -1,6 +1,6 @@
 # Caching in DevTrack
 
-DevTrack uses a multi-layer caching strategy to reduce GitHub API pressure, improve dashboard load times, and stay within Vercel's serverless function budgets.
+DevTrack uses a multi-layer caching strategy to reduce GitHub API pressure, improve dashboard load times, and stay within the host's serverless function budgets.
 
 ---
 
@@ -13,14 +13,18 @@ This is the primary caching layer for all `/api/metrics/*` routes.
 The cache is two-tiered:
 
 1. **In-process memory** — a `Map<string, { value, expiresAt }>` that persists across requests within the same serverless instance. Capped at 500 entries (LRU eviction).
-2. **Upstash Redis** — when `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are set, the cache also reads from and writes to Redis. This makes the cache effective across multiple Vercel instances (e.g. during traffic spikes). The app degrades gracefully to memory-only if Redis is not configured.
+2. **Upstash Redis** — when `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are set, the cache also reads from and writes to Redis. This makes the cache effective across multiple serverless instances (e.g. during traffic spikes). The app degrades gracefully to memory-only if Redis is not configured.
 
 ### The `withMetricsCache` pattern
 
 Every metrics route uses this helper:
 
 ```ts
-import { withMetricsCache, metricsCacheKey, isMetricsCacheBypassed } from "@/lib/metrics-cache";
+import {
+  withMetricsCache,
+  metricsCacheKey,
+  isMetricsCacheBypassed,
+} from "@/lib/metrics-cache";
 
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
@@ -54,7 +58,7 @@ withMetricsCache(
     fallbackToStaleOnError: (err) => isGitHubRateLimitError(err),
   },
   loadFresh
-)
+);
 ```
 
 A stale copy is stored alongside the primary entry with TTL = `ttlSeconds + staleGraceSeconds` (default: 24 hours). If the fresh fetch throws and `fallbackToStaleOnError` returns `true`, the stale value is returned rather than surfacing an error to the user.
@@ -63,25 +67,25 @@ A stale copy is stored alongside the primary entry with TTL = `ttlSeconds + stal
 
 ```ts
 export const METRICS_CACHE_TTL_SECONDS = {
-  contributions:             5 * 60,   //  5 minutes
-  "productive-hours":        5 * 60,
-  activity:                  5 * 60,
-  streak:                    2 * 60,   //  2 minutes
-  streak_freeze:             2 * 60,
-  repos:                    10 * 60,   // 10 minutes
-  prs:                      10 * 60,
-  "pr-review-time":         10 * 60,
-  issues:                   10 * 60,
-  "pinned-repos":           10 * 60,
-  "inactive-repos":         10 * 60,
-  "achievement-progress":   10 * 60,
-  discussions:              10 * 60,
-  "weekly-summary":         30 * 60,   // 30 minutes
+  contributions: 5 * 60, //  5 minutes
+  "productive-hours": 5 * 60,
+  activity: 5 * 60,
+  streak: 2 * 60, //  2 minutes
+  streak_freeze: 2 * 60,
+  repos: 10 * 60, // 10 minutes
+  prs: 10 * 60,
+  "pr-review-time": 10 * 60,
+  issues: 10 * 60,
+  "pinned-repos": 10 * 60,
+  "inactive-repos": 10 * 60,
+  "achievement-progress": 10 * 60,
+  discussions: 10 * 60,
+  "weekly-summary": 30 * 60, // 30 minutes
   "coding-activity-insights": 30 * 60,
-  compare:                  30 * 60,
-  "commit-times":           30 * 60,
-  "diff-trend":             30 * 60,
-  languages:               21600,      //  6 hours
+  compare: 30 * 60,
+  "commit-times": 30 * 60,
+  "diff-trend": 30 * 60,
+  languages: 21600, //  6 hours
 };
 ```
 
@@ -92,6 +96,7 @@ metrics:{userId}:{endpoint}:{sorted-query-params}
 ```
 
 Examples:
+
 ```
 metrics:user_abc:streak:default
 metrics:user_abc:contributions:days=30
@@ -101,12 +106,14 @@ metrics:user_abc:compare:target=octocat
 ### Cache bypass
 
 A request can bypass the cache by including:
+
 - Query parameter: `?refresh=1`, `?bypassCache=1`, or `?sync=1`
 - Header: `x-devtrack-cache-bypass: 1`
 
 ### Cache invalidation
 
 When a GitHub push webhook arrives at `/api/webhooks/github`, the handler calls `invalidateUserMetricsCache(userId)`, which:
+
 1. Evicts all `metrics:{userId}:*` entries from the in-process map.
 2. Scans and deletes matching keys from Redis (using `SCAN` to avoid blocking).
 
@@ -130,7 +137,7 @@ export type LeaderboardCacheEntry<T> = {
 export function pruneExpiredLeaderboardCache<T>(
   entry: LeaderboardCacheEntry<T> | null | undefined,
   now: number = Date.now()
-): LeaderboardCacheEntry<T> | null
+): LeaderboardCacheEntry<T> | null;
 ```
 
 The leaderboard route reads the cached entry from Supabase. If the entry is missing or expired, it triggers a rebuild and stores the result with a new `expiresAt` timestamp. The `/api/leaderboard/rebuild` endpoint (protected by `LEADERBOARD_REBUILD_TOKEN`) forces a full rebuild regardless of cache state.
@@ -146,12 +153,12 @@ import { privateCacheHeaders, publicCacheHeaders } from "@/lib/response-cache";
 
 // Authenticated endpoints: private browser cache only
 return NextResponse.json(data, {
-  headers: privateCacheHeaders(300),  // Cache-Control: private, max-age=300, stale-while-revalidate=600
+  headers: privateCacheHeaders(300), // Cache-Control: private, max-age=300, stale-while-revalidate=600
 });
 
 // Public endpoints (e.g. /api/public/[username], /api/leaderboard): CDN-cacheable
 return NextResponse.json(data, {
-  headers: publicCacheHeaders(300),   // Cache-Control: public, s-maxage=300, stale-while-revalidate=600
+  headers: publicCacheHeaders(300), // Cache-Control: public, s-maxage=300, stale-while-revalidate=600
 });
 ```
 
@@ -194,10 +201,10 @@ The server-side metrics cache (Layer 1) is the correct mechanism for reuse acros
 
 ## Summary
 
-| Layer | Location | Scope | Backend |
-|---|---|---|---|
-| Metrics cache | `src/lib/metrics-cache.ts` | Per user, per endpoint | Memory + Upstash Redis (optional) |
-| Leaderboard cache | `src/lib/leaderboard-cache.ts` | Global leaderboard result | Supabase table |
-| HTTP Cache-Control | `src/lib/response-cache.ts` | Per response | Browser (private) or CDN (public) |
-| Redis helper | `src/lib/redis-cache-helper.ts` | Ad-hoc keys | Upstash Redis (optional) |
-| GitHub fetch | Route handlers | Disabled | `cache: "no-store"` |
+| Layer              | Location                        | Scope                     | Backend                           |
+| ------------------ | ------------------------------- | ------------------------- | --------------------------------- |
+| Metrics cache      | `src/lib/metrics-cache.ts`      | Per user, per endpoint    | Memory + Upstash Redis (optional) |
+| Leaderboard cache  | `src/lib/leaderboard-cache.ts`  | Global leaderboard result | Supabase table                    |
+| HTTP Cache-Control | `src/lib/response-cache.ts`     | Per response              | Browser (private) or CDN (public) |
+| Redis helper       | `src/lib/redis-cache-helper.ts` | Ad-hoc keys               | Upstash Redis (optional)          |
+| GitHub fetch       | Route handlers                  | Disabled                  | `cache: "no-store"`               |

@@ -594,11 +594,15 @@ const DEFAULT_SYNC_BATCH_SIZE = 25;
 export async function syncAllMembersOpenSourceContributions(
   now: Date = new Date(),
   batchSize: number = DEFAULT_SYNC_BATCH_SIZE,
-  cursor: string | null = null
+  cursor: string | null = null,
+  /** Epoch ms after which no new user is started (host function limits). */
+  deadline?: number
 ): Promise<{
   syncedUsers: number;
   failedUsers: number;
   nextCursor: string | null;
+  /** True when the deadline cut the batch short; call again to continue. */
+  hasMore?: boolean;
 }> {
   const usersTable = supabaseAdmin.from("users");
   if (typeof usersTable?.select !== "function") {
@@ -624,8 +628,13 @@ export async function syncAllMembersOpenSourceContributions(
   let failedUsers = 0;
   let lastId: string | null = null;
   let hitRateLimit = false;
+  let outOfTime = false;
 
   for (const user of users) {
+    if (deadline !== undefined && Date.now() > deadline) {
+      outOfTime = true;
+      break;
+    }
     if (!user.github_login) {
       lastId = user.id;
       continue;
@@ -661,10 +670,15 @@ export async function syncAllMembersOpenSourceContributions(
     }
   }
 
-  const reachedEnd = !hitRateLimit && users.length < batchSize;
+  const reachedEnd = !hitRateLimit && !outOfTime && users.length < batchSize;
   const nextCursor = reachedEnd ? null : (lastId ?? cursor);
 
-  return { syncedUsers, failedUsers, nextCursor };
+  return {
+    syncedUsers,
+    failedUsers,
+    nextCursor,
+    ...(outOfTime ? { hasMore: true } : {}),
+  };
 }
 
 export async function getOpenSourceContributionsForUser(
