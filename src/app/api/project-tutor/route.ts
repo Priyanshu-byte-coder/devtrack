@@ -579,7 +579,8 @@ export async function POST(req: NextRequest) {
           buildRepoSpecificFallbackQuestions(
             repo.name,
             repo.languages,
-            repo.keyFiles?.[0]?.path
+            // selectKeyFiles lists package.json first; name a source file.
+            repo.keyFiles?.find((file) => file.path !== "package.json")?.path
           ),
       });
     }
