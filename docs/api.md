@@ -2,31 +2,25 @@
 
 ## Overview
 
-DevTrack provides 90+ REST API endpoints for user settings, goals, metrics, notifications, public profiles, badges, integrations, AI features, rooms, webhooks, and developer productivity insights.
+DevTrack has about 100 route handlers under `src/app/api/`: user settings, goals, metrics, notifications, public profiles, the leaderboard, README badges, integrations, AI features, webhooks and scheduled jobs.
 
-This document serves as a human-readable guide to the available APIs. For the complete machine-readable specification, refer to the OpenAPI document included in the repository.
+This page is a human-readable guide. The machine-readable specification is the OpenAPI document in the repository.
 
 ---
 
 ## Interactive Documentation
 
-DevTrack includes Swagger UI for exploring and testing API endpoints.
-
-After starting the development server, open:
+DevTrack includes Swagger UI for exploring the API. After starting the development server, open:
 
 `http://localhost:3000/api-docs`
 
-The complete OpenAPI 3.1 specification is available at:
-
-`public/openapi.yaml`
+The OpenAPI 3.1 specification is at `public/openapi.yaml`.
 
 ---
 
 ## Authentication
 
-Most user-specific endpoints require authentication through NextAuth session cookies.
-
-Unauthenticated requests typically return:
+Most user-specific endpoints need a NextAuth session cookie (sign in with GitHub first). Unauthenticated requests usually return HTTP `401`:
 
 ```json
 {
@@ -34,32 +28,52 @@ Unauthenticated requests typically return:
 }
 ```
 
-with HTTP status `401`.
+The **Auth** column in the tables below uses these values:
+
+| Value    | Meaning                                                                          |
+| -------- | -------------------------------------------------------------------------------- |
+| Session  | Signed-in NextAuth session cookie                                                |
+| Public   | No authentication                                                                |
+| Cron     | `Authorization: Bearer <CRON_SECRET>` (fails closed when `CRON_SECRET` is unset) |
+| Dispatch | `Authorization: Bearer <WEBHOOK_DISPATCH_SECRET>`                                |
+
+State-changing requests (`POST`, `PATCH`, `PUT`, `DELETE`) are checked for CSRF in `src/proxy.ts`: when a request carries an `Origin` or `Referer` header, it must match the site. Webhook and rate-limit routes are exempt.
 
 ---
 
 ## API Route Reference
 
-### Authentication
+### Authentication and linked accounts
 
-| Method   | Route                            | Description                                                         |
-| -------- | -------------------------------- | ------------------------------------------------------------------- |
-| GET/POST | `/api/auth/[...nextauth]`        | NextAuth GitHub OAuth handler — session creation and token exchange |
-| GET      | `/api/auth/link-github`          | Initiate linking an additional GitHub account                       |
-| GET      | `/api/auth/link-github/callback` | OAuth callback for linked account                                   |
+| Method   | Route                                  | Auth    | Description                                                          |
+| -------- | -------------------------------------- | ------- | -------------------------------------------------------------------- |
+| GET/POST | `/api/auth/[...nextauth]`              | Public  | NextAuth GitHub OAuth handler: sign-in, callback, session, sign-out  |
+| GET      | `/api/auth/link-github`                | Session | Redirects to GitHub to link another GitHub account                   |
+| GET      | `/api/auth/link-github/callback`       | Session | OAuth callback for a linked account (`code`, `state`)                |
+| GET      | `/api/accounts`                        | Session | Linked GitHub accounts (the primary sign-in account is not included) |
+| POST     | `/api/accounts/link`                   | Session | Starts linking another account; returns the GitHub URL to open       |
+| DELETE   | `/api/accounts/{githubLogin}`          | Session | Unlinks a linked account (the primary account cannot be unlinked)    |
+| GET      | `/api/user/github-accounts`            | Session | Linked GitHub accounts                                               |
+| DELETE   | `/api/user/github-accounts/{githubId}` | Session | Removes a linked GitHub account                                      |
+
+Sign-in callbacks are limited to 5 requests per 15 minutes per IP.
 
 ---
 
-### Goals
+### Goals and milestones
 
-| Method | Route                | Description                                    |
-| ------ | -------------------- | ---------------------------------------------- |
-| GET    | `/api/goals`         | List all goals for the authenticated user      |
-| POST   | `/api/goals`         | Create a new goal                              |
-| PATCH  | `/api/goals/{id}`    | Update a goal                                  |
-| DELETE | `/api/goals/{id}`    | Delete a goal                                  |
-| GET    | `/api/goals/history` | Weekly goal completion history                 |
-| POST   | `/api/goals/sync`    | Sync goal progress against live GitHub metrics |
+| Method | Route                  | Auth    | Description                                    |
+| ------ | ---------------------- | ------- | ---------------------------------------------- |
+| GET    | `/api/goals`           | Session | Goals for the signed-in user                   |
+| POST   | `/api/goals`           | Session | Create a goal                                  |
+| PATCH  | `/api/goals/{id}`      | Session | Update a goal                                  |
+| DELETE | `/api/goals/{id}`      | Session | Delete a goal                                  |
+| GET    | `/api/goals/history`   | Session | Goal completion history                        |
+| POST   | `/api/goals/sync`      | Session | Sync goal progress against live GitHub metrics |
+| GET    | `/api/milestones`      | Session | Milestones for the signed-in user              |
+| POST   | `/api/milestones`      | Session | Create a milestone                             |
+| PATCH  | `/api/milestones/{id}` | Session | Update a milestone                             |
+| DELETE | `/api/milestones/{id}` | Session | Delete a milestone                             |
 
 #### Example: Create a goal
 
@@ -72,359 +86,321 @@ POST /api/goals
 }
 ```
 
+Optional fields: `recurrence` (`none`, `weekly`, `monthly`), `deadline`, `category`, `repo`.
+
+---
+
+### Daily focus, notes and streak freezes
+
+| Method | Route                | Auth    | Description                                         |
+| ------ | -------------------- | ------- | --------------------------------------------------- |
+| GET    | `/api/daily-focus`   | Session | Today's focus (`?date=YYYY-MM-DD` for another day)  |
+| POST   | `/api/daily-focus`   | Session | Save the focus for a day                            |
+| DELETE | `/api/daily-focus`   | Session | Clear the focus for a day (`?date=`)                |
+| GET    | `/api/daily-note`    | Session | Today's note                                        |
+| POST   | `/api/daily-note`    | Session | Save today's note                                   |
+| GET    | `/api/streak/freeze` | Session | Whether a streak freeze is available (`?timezone=`) |
+| POST   | `/api/streak/freeze` | Session | Use a streak freeze for today                       |
+| DELETE | `/api/streak/freeze` | Session | Remove today's freeze                               |
+
 ---
 
 ### Metrics
 
-All metrics routes require authentication. Most support a `?refresh=1` or `?bypassCache=1` query parameter to force a fresh fetch.
+All metrics routes need a session. Most accept `accountId` (a linked account, or an `org:` value from the dashboard account switcher). All of them except `/api/metrics/sponsors` and `/api/metrics/repos/{owner}/{name}/commits` skip the server cache when the request has `?refresh=1`, `?bypassCache=1`, `?sync=1` or the header `x-devtrack-cache-bypass: 1`.
 
-| Method | Route                                       | Description                                                      |
-| ------ | ------------------------------------------- | ---------------------------------------------------------------- |
-| GET    | `/api/metrics/contributions`                | Commit activity over time (supports `?days=30`)                  |
-| GET    | `/api/metrics/contributions/daily`          | Daily contribution breakdown                                     |
-| GET    | `/api/metrics/contributions/hourly`         | Hourly contribution breakdown (supports `?days=30&timeZone=`)    |
-| GET    | `/api/metrics/streak`                       | Current and longest commit streak                                |
-| GET    | `/api/metrics/prs`                          | PR summary: outcomes, merge time, reviews and PRs reviewed       |
-| GET    | `/api/metrics/pr-breakdown`                 | PR status breakdown chart data                                   |
-| GET    | `/api/metrics/pr-review-time`               | PR review time trend over time                                   |
-| GET    | `/api/metrics/repos`                        | Top repositories ranked by commit activity (supports `?days=30`) |
-| GET    | `/api/metrics/repos/{owner}/{name}`         | Specific repository metadata                                     |
-| GET    | `/api/metrics/repos/{owner}/{name}/commits` | Commit history for a specific repository                         |
-| GET    | `/api/metrics/languages`                    | Language breakdown by bytes of code                              |
-| GET    | `/api/metrics/issues`                       | Issue open/close metrics                                         |
-| GET    | `/api/metrics/activity`                     | Recent activity feed                                             |
-| GET    | `/api/metrics/weekly-summary`               | Weekly activity digest                                           |
-| GET    | `/api/metrics/ci`                           | CI build analytics (success/failure rate)                        |
-| GET    | `/api/metrics/discussions`                  | GitHub Discussions participation stats                           |
-| GET    | `/api/metrics/achievements`                 | GitHub achievements unlocked                                     |
-| GET    | `/api/metrics/achievement-progress`         | Progress toward next GitHub achievement tiers                    |
-| GET    | `/api/metrics/pinned-repos`                 | User's pinned repositories                                       |
-| GET    | `/api/metrics/inactive-repos`               | Repositories with no recent commits                              |
-| GET    | `/api/metrics/sponsors`                     | GitHub Sponsors data                                             |
-| GET    | `/api/metrics/commit-times`                 | Weekday × hour commit heatmap (supports `?timeZone=`)            |
-| GET    | `/api/metrics/productive-hours`             | Most productive coding hours                                     |
-| GET    | `/api/metrics/diff-trend`                   | Lines added/removed per week in your top 3 repos (12 weeks)      |
-| GET    | `/api/metrics/consistency-score`            | Developer consistency score                                      |
-| GET    | `/api/metrics/community-engagement`         | Community engagement score                                       |
-| GET    | `/api/metrics/compare`                      | Side-by-side comparison with another GitHub user                 |
-| GET    | `/api/metrics/coding-activity-insights`     | Coding activity pattern insights                                 |
-| GET    | `/api/metrics/repo-health`                  | Repository health scores                                         |
-| GET    | `/api/metrics/repo-analytics`               | Detailed repository analytics                                    |
-| GET    | `/api/metrics/repo-explorer`                | Repository explorer data                                         |
-| GET    | `/api/metrics/devtrack-badges`              | DevTrack badge set for the user                                  |
+| Method | Route                                       | Description                                                                            |
+| ------ | ------------------------------------------- | -------------------------------------------------------------------------------------- |
+| GET    | `/api/metrics/contributions`                | Commit activity over time (`days`, or `from` and `to`; `repo`, `timezone`, `username`) |
+| GET    | `/api/metrics/contributions/daily`          | One day's contributions (`date`, `timezone`)                                           |
+| GET    | `/api/metrics/contributions/hourly`         | Hourly contribution breakdown (`days`, `timeZone`)                                     |
+| GET    | `/api/metrics/streak`                       | Current and longest commit streak (`timezone`)                                         |
+| GET    | `/api/metrics/prs`                          | PR summary: outcomes, merge time, reviews (`range=7d\|30d\|90d`, default `30d`)        |
+| GET    | `/api/metrics/repos`                        | Top repositories by commit activity (`days`)                                           |
+| GET    | `/api/metrics/repos/{owner}/{name}/commits` | Commit history for one repository                                                      |
+| GET    | `/api/metrics/languages`                    | Language breakdown (`days`)                                                            |
+| GET    | `/api/metrics/issues`                       | Issue open/close metrics                                                               |
+| GET    | `/api/metrics/activity`                     | Recent activity feed (`limit`, `offset`)                                               |
+| GET    | `/api/metrics/weekly-summary`               | Weekly activity summary (`timezone`)                                                   |
+| GET    | `/api/metrics/ci`                           | CI build analytics (success and failure rate)                                          |
+| GET    | `/api/metrics/discussions`                  | GitHub Discussions participation                                                       |
+| GET    | `/api/metrics/achievements`                 | GitHub achievements unlocked                                                           |
+| GET    | `/api/metrics/achievement-progress`         | Progress toward the next GitHub achievement tiers                                      |
+| GET    | `/api/metrics/pinned-repos`                 | The user's pinned repositories                                                         |
+| GET    | `/api/metrics/inactive-repos`               | Repositories with no recent commits (`days`)                                           |
+| GET    | `/api/metrics/sponsors`                     | GitHub Sponsors data (`force=true` to resync)                                          |
+| GET    | `/api/metrics/commit-times`                 | Weekday × hour commit heatmap (`timeZone`)                                             |
+| GET    | `/api/metrics/productive-hours`             | Most productive coding hours (`days`, `from`, `to`, `repo`, `tz`)                      |
+| GET    | `/api/metrics/diff-trend`                   | Lines added and removed per week in your top 3 repos (12 weeks)                        |
+| GET    | `/api/metrics/consistency-score`            | Consistency score                                                                      |
+| GET    | `/api/metrics/community-engagement`         | Community engagement score                                                             |
+| GET    | `/api/metrics/compare`                      | Side-by-side comparison with another GitHub user (`username`)                          |
+| GET    | `/api/metrics/coding-activity-insights`     | Coding activity patterns (`timeZone`)                                                  |
+| GET    | `/api/metrics/repo-health`                  | Repository health scores (`days`)                                                      |
+| GET    | `/api/metrics/repo-analytics`               | Analytics for one repository (`repo=owner/name`, required)                             |
+| GET    | `/api/metrics/repo-explorer`                | Repository explorer data                                                               |
+| GET    | `/api/metrics/devtrack-badges`              | DevTrack badges earned by the user                                                     |
 
 ---
 
 ### Notifications
 
-| Method | Route                             | Description                          |
-| ------ | --------------------------------- | ------------------------------------ |
-| GET    | `/api/notifications`              | List recent notifications            |
-| PATCH  | `/api/notifications`              | Mark all notifications as read       |
-| PATCH  | `/api/notifications/{id}`         | Mark a specific notification as read |
-| GET    | `/api/notifications/weekly`       | Weekly notification digest           |
-| POST   | `/api/notifications/discord-sync` | Send notification to Discord webhook |
+| Method | Route                             | Auth    | Description                                               |
+| ------ | --------------------------------- | ------- | --------------------------------------------------------- |
+| GET    | `/api/notifications`              | Session | The 10 most recent notifications and the unread count     |
+| PATCH  | `/api/notifications`              | Session | Mark all notifications as read                            |
+| DELETE | `/api/notifications`              | Session | Delete all notifications                                  |
+| PATCH  | `/api/notifications/{id}`         | Session | Mark one notification read or unread (`{ "read": true }`) |
+| DELETE | `/api/notifications/{id}`         | Session | Delete one notification                                   |
+| POST   | `/api/notifications/weekly`       | Session | Send your weekly summary to your own webhook URL now      |
+| GET    | `/api/notifications/weekly`       | Cron    | Send weekly summaries to every user with a webhook URL    |
+| GET    | `/api/notifications/discord-sync` | Cron    | Send Discord reminders to users with a Discord webhook    |
 
 #### Example: GET /api/notifications
 
 ```json
-[
-  {
-    "id": "123",
-    "title": "Weekly Digest",
-    "message": "You made 42 commits this week.",
-    "read": false,
-    "created_at": "2025-06-15T10:00:00Z"
-  }
-]
-```
-
----
-
-### User Management
-
-| Method | Route                                  | Description                               |
-| ------ | -------------------------------------- | ----------------------------------------- |
-| GET    | `/api/user/settings`                   | Get current user settings                 |
-| PATCH  | `/api/user/settings`                   | Update user settings                      |
-| POST   | `/api/user/settings/discord-test`      | Send a test Discord webhook               |
-| GET    | `/api/user/github-accounts`            | List linked GitHub accounts               |
-| POST   | `/api/user/github-accounts`            | Link a new GitHub account                 |
-| DELETE | `/api/user/github-accounts/{githubId}` | Remove a linked GitHub account            |
-| GET    | `/api/user/github-orgs`                | List GitHub organization memberships      |
-| GET    | `/api/user/orgs`                       | List organizations (alternative endpoint) |
-| GET    | `/api/user/pinned-repos`               | Get pinned repositories                   |
-| PATCH  | `/api/user/pinned-repos`               | Update pinned repositories                |
-| GET    | `/api/user/pinned-repos/details`       | Get pinned repository details             |
-| GET    | `/api/user/dashboard-layout`           | Get customizable dashboard layout         |
-| PATCH  | `/api/user/dashboard-layout`           | Update dashboard layout                   |
-| GET    | `/api/user/data-export`                | Export all user data as JSON              |
-| GET    | `/api/user/export`                     | Export user data (alternative format)     |
-
-#### Example: GET /api/user/settings
-
-```json
 {
-  "timezone": "UTC",
-  "publicProfile": true,
-  "discordNotifications": false,
-  "discordWebhookUrl": null,
-  "wakatimeConnected": false
+  "notifications": [
+    {
+      "id": "123",
+      "type": "info",
+      "message": "You made 42 commits this week.",
+      "read": false,
+      "created_at": "2026-06-15T10:00:00Z"
+    }
+  ],
+  "unreadCount": 1
 }
 ```
 
 ---
 
-### Public Profiles
+### User settings and data
 
-| Method | Route                    | Description                             |
-| ------ | ------------------------ | --------------------------------------- |
-| GET    | `/api/public/{username}` | Public profile data for a DevTrack user |
-| GET    | `/api/public/privacy`    | Get current user's privacy settings     |
-| PATCH  | `/api/public/privacy`    | Update privacy settings                 |
+| Method | Route                             | Auth    | Description                                                             |
+| ------ | --------------------------------- | ------- | ----------------------------------------------------------------------- |
+| GET    | `/api/user/settings`              | Session | Current user settings                                                   |
+| PATCH  | `/api/user/settings`              | Session | Update user settings                                                    |
+| POST   | `/api/user/settings/discord-test` | Session | Send a test message to the saved Discord webhook                        |
+| GET    | `/api/user/github-orgs`           | Session | GitHub organizations and whether each counts toward metrics             |
+| PATCH  | `/api/user/github-orgs`           | Session | Include or exclude one organization (`{ "orgId", "includeInMetrics" }`) |
+| GET    | `/api/user/orgs`                  | Session | Organizations across linked accounts, with the saved configuration      |
+| POST   | `/api/user/orgs`                  | Session | Save the organization configuration (`{ "config": { ... } }`)           |
+| GET    | `/api/user/pinned-repos/details`  | Session | Details for the user's pinned repositories                              |
+| GET    | `/api/user/data-export`           | Session | Export your data as JSON (`?format=csv` for CSV). One export per hour   |
+| DELETE | `/api/user/data-export`           | Session | Delete your account (body `{ "confirmText": "DELETE" }`)                |
+| GET    | `/api/user/export`                | Session | Export your data as a ZIP archive. Shares the one-per-hour limit        |
 
-The `/api/public/{username}` endpoint is rate-limited. It only returns data for users who have `is_public = true`.
+#### Example: GET /api/user/settings (abridged)
+
+```json
+{
+  "github_login": "octocat",
+  "is_public": true,
+  "leaderboard_opt_in": true,
+  "weekly_digest_opt_in": true,
+  "timezone": "UTC",
+  "discord_webhook_url": null,
+  "public_widgets": ["streak", "contributions"],
+  "preferred_locale": "en"
+}
+```
+
+---
+
+### Public profiles and users
+
+| Method | Route                            | Auth    | Description                                                               |
+| ------ | -------------------------------- | ------- | ------------------------------------------------------------------------- |
+| GET    | `/api/public/{username}`         | Public  | Public profile data for a DevTrack user. 30 requests/min per IP           |
+| GET    | `/api/public/privacy`            | Public  | Placeholder that returns a static message                                 |
+| GET    | `/api/users/search`              | Session | Search DevTrack users by GitHub login (`q`, at least 2 characters)        |
+| GET    | `/api/users/{login}/open-source` | Public  | Merged PRs into 1,000+ star repositories, grouped by owner (cached 5 min) |
+
+`/api/public/{username}` only returns data for users with `is_public = true`.
 
 ---
 
 ### Leaderboard
 
-| Method | Route                      | Description                                                                                                           |
-| ------ | -------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| GET    | `/api/leaderboard`         | Public leaderboard rankings                                                                                           |
-| GET    | `/api/score-preview`       | Where any GitHub user would rank (`?user=`); powers the home-page score attack. 12 requests/min per IP, cached 30 min |
-| POST   | `/api/leaderboard/refresh` | Trigger leaderboard refresh                                                                                           |
-| POST   | `/api/leaderboard/rebuild` | Full leaderboard rebuild (requires `LEADERBOARD_REBUILD_TOKEN`)                                                       |
+| Method | Route                      | Auth                              | Description                                                                                                           |
+| ------ | -------------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/api/leaderboard`         | Public                            | Leaderboard rankings. 20 requests/min per IP                                                                          |
+| GET    | `/api/score-preview`       | Public                            | Where any GitHub user would rank (`?user=`); powers the home-page score attack. 12 requests/min per IP, cached 30 min |
+| GET    | `/api/leaderboard/refresh` | Cron                              | Rebuild the leaderboard cache                                                                                         |
+| POST   | `/api/leaderboard/rebuild` | `x-devtrack-rebuild-token` header | Rebuild all three boards and store them in the `leaderboard_cache` table (`LEADERBOARD_REBUILD_TOKEN`)                |
 
-#### Query Parameters for GET /api/leaderboard
+#### Query parameters for GET /api/leaderboard
 
-| Parameter | Description                                     |
-| --------- | ----------------------------------------------- |
-| `lang`    | Filter by primary language                      |
-| `period`  | Filter by time period (`week`, `month`, `year`) |
+| Parameter | Description                                                    |
+| --------- | -------------------------------------------------------------- |
+| `period`  | `all` (default), `month` (season) or `week`                    |
+| `lang`    | Filter by primary language. An unsupported value returns `400` |
+
+The `x-devtrack-leaderboard-cache` response header says which cache answered. See [leaderboard-cache.md](./leaderboard-cache.md).
 
 ---
 
 ### Badges
 
-| Method | Route                      | Description                                                                               |
-| ------ | -------------------------- | ----------------------------------------------------------------------------------------- |
-| GET    | `/api/badge/rank`          | Pixel rank badge: rank, tier, score, level (`?user=`, optional `&board=all\|month\|week`) |
-| GET    | `/api/badge/streak-shield` | Pixel streak badge: current and best streak, last seven days                              |
-| GET    | `/api/badge/commits`       | Pixel commits-this-month badge                                                            |
+| Method | Route                      | Auth   | Description                                                                               |
+| ------ | -------------------------- | ------ | ----------------------------------------------------------------------------------------- |
+| GET    | `/api/badge/rank`          | Public | Pixel rank badge: rank, tier, score, level (`?user=`, optional `&board=all\|month\|week`) |
+| GET    | `/api/badge/streak-shield` | Public | Pixel streak badge: current and best streak, last seven days (`?user=`)                   |
+| GET    | `/api/badge/commits`       | Public | Pixel commits-this-month badge (`?user=`)                                                 |
+| GET    | `/api/badge/opensource`    | Public | Number of organizations whose 1,000+ star repos merged your PRs (`?user=`)                |
 
-See [BADGE_API.md](../BADGE_API.md) for embedding, caching and rate limits.
+See [BADGE_API.md](../BADGE_API.md) for embedding and caching, and [badge-rate-limits.md](./badge-rate-limits.md) for rate limits.
 
 ---
 
-### AI Features
+### AI features
 
-| Method   | Route                    | Description                                                  |
-| -------- | ------------------------ | ------------------------------------------------------------ |
-| POST     | `/api/personality`       | Generate AI Code Personality Report                          |
-| POST     | `/api/ai/roast`          | AI roast or hype of coding style (requires `GEMINI_API_KEY`) |
-| POST     | `/api/ai/weekly-summary` | AI-generated weekly summary (Groq or Anthropic)              |
-| GET/POST | `/api/ai-insights`       | General AI insights                                          |
-| POST     | `/api/project-tutor`     | AI Project Tutor powered by Groq                             |
+| Method | Route                    | Auth    | Description                                                                                   |
+| ------ | ------------------------ | ------- | --------------------------------------------------------------------------------------------- |
+| GET    | `/api/personality`       | Session | AI Code Personality Report (`?refresh=`). 5 per hour per user                                 |
+| GET    | `/api/ai-insights`       | Session | AI mentor insights (`type`, default `weekly_summary`; `accountId`). 5 per hour per user       |
+| POST   | `/api/ai/roast`          | Session | AI roast or hype of your coding style (needs `GEMINI_API_KEY`)                                |
+| POST   | `/api/ai/weekly-summary` | Session | AI weekly summary from the metrics in the request body (Anthropic). One per user per 24 hours |
+| POST   | `/api/project-tutor`     | Session | AI Project Tutor (Groq). 20 per hour per user                                                 |
 
-#### POST /api/personality
+#### GET /api/personality
 
-Runs deterministic scoring in `src/lib/personality-analysis.ts` to compute dimensions (working style, commit pattern, collaboration style, perfectionism score, etc.), then optionally calls Groq to generate prose, an archetype name, and a tagline.
+Runs deterministic scoring in `src/lib/personality-analysis.ts` to compute dimensions (working style, commit pattern, collaboration style, perfectionism score and more), then calls Groq for prose, an archetype name and a tagline.
 
-If `GROQ_API_KEY` is not configured, a complete fallback report is returned from the deterministic scoring alone.
+If `GROQ_API_KEY` is not set, the deterministic report is returned on its own.
 
 ---
 
 ### CV / Career Intelligence
 
-| Method | Route              | Description                                  |
-| ------ | ------------------ | -------------------------------------------- |
-| POST   | `/api/cv/analyze`  | Analyze GitHub activity for CV bullet points |
-| POST   | `/api/cv/generate` | AI-generate a full CV from GitHub data       |
-| POST   | `/api/cv/export`   | Export CV in a specified format              |
+| Method | Route              | Auth    | Description                                                             |
+| ------ | ------------------ | ------- | ----------------------------------------------------------------------- |
+| GET    | `/api/cv/analyze`  | Session | The cached analysis (24 hours), or `404` when there is none             |
+| POST   | `/api/cv/analyze`  | Session | Analyze GitHub activity for CV bullet points. 3 fresh analyses per hour |
+| POST   | `/api/cv/generate` | Session | Generate CV content from GitHub data. 5 per hour                        |
+| POST   | `/api/cv/export`   | Session | Export CV content (`format`: `pdf`, `markdown` or `json`)               |
 
 ---
 
-### Rooms
+### Jira integration
 
-| Method | Route                                    | Description                        |
-| ------ | ---------------------------------------- | ---------------------------------- |
-| GET    | `/api/rooms`                             | List rooms the user belongs to     |
-| POST   | `/api/rooms`                             | Create a new room                  |
-| GET    | `/api/rooms/{roomId}`                    | Get room details                   |
-| PATCH  | `/api/rooms/{roomId}`                    | Update room settings               |
-| DELETE | `/api/rooms/{roomId}`                    | Delete a room                      |
-| POST   | `/api/rooms/{roomId}/invite`             | Generate or refresh an invite link |
-| GET    | `/api/rooms/{roomId}/members`            | List room members                  |
-| POST   | `/api/rooms/{roomId}/members`            | Join a room (by invite code)       |
-| DELETE | `/api/rooms/{roomId}/members/{username}` | Remove a member from the room      |
-| GET    | `/api/rooms/{roomId}/messages`           | List messages in the room          |
-| POST   | `/api/rooms/{roomId}/messages`           | Post a message to the room         |
-
----
-
-### Milestones
-
-| Method | Route                  | Description                                |
-| ------ | ---------------------- | ------------------------------------------ |
-| GET    | `/api/milestones`      | List milestones for the authenticated user |
-| POST   | `/api/milestones`      | Create a new milestone                     |
-| PATCH  | `/api/milestones/{id}` | Update a milestone                         |
-| DELETE | `/api/milestones/{id}` | Delete a milestone                         |
-
----
-
-### Jira Integration
-
-| Method | Route                                | Description                               |
-| ------ | ------------------------------------ | ----------------------------------------- |
-| GET    | `/api/integrations/jira/credentials` | Get stored Jira credentials (masked)      |
-| POST   | `/api/integrations/jira/credentials` | Save Jira credentials (encrypted at rest) |
-| DELETE | `/api/integrations/jira/credentials` | Remove Jira credentials                   |
+| Method | Route                                | Auth    | Description                                           |
+| ------ | ------------------------------------ | ------- | ----------------------------------------------------- |
+| GET    | `/api/integrations/jira`             | Session | Issues from the connected Jira account                |
+| GET    | `/api/integrations/jira/credentials` | Session | Stored Jira connections (the token is never returned) |
+| POST   | `/api/integrations/jira/credentials` | Session | Save Jira credentials (encrypted at rest)             |
+| DELETE | `/api/integrations/jira/credentials` | Session | Remove Jira credentials                               |
 
 ---
 
 ### Webhooks
 
-#### GitHub Webhook
+#### GitHub webhook
 
-| Method | Route                  | Description                                                                                        |
-| ------ | ---------------------- | -------------------------------------------------------------------------------------------------- |
-| POST   | `/api/webhooks/github` | Receive GitHub push events; invalidates the affected user's metrics cache and triggers an SSE push |
+| Method | Route                  | Auth                    | Description                                                                                    |
+| ------ | ---------------------- | ----------------------- | ---------------------------------------------------------------------------------------------- |
+| POST   | `/api/webhooks/github` | `GITHUB_WEBHOOK_SECRET` | Receives GitHub `push` events; clears the pusher's metrics cache and revalidates their profile |
 
-The endpoint validates the GitHub webhook signature using `GITHUB_WEBHOOK_SECRET`.
+The endpoint checks the `X-Hub-Signature-256` signature with `GITHUB_WEBHOOK_SECRET`.
 
-#### Custom Webhooks
+#### Custom webhooks
 
-| Method | Route                                                     | Description                            |
-| ------ | --------------------------------------------------------- | -------------------------------------- |
-| GET    | `/api/webhooks/custom`                                    | List the user's configured webhooks    |
-| POST   | `/api/webhooks/custom`                                    | Create a new webhook                   |
-| GET    | `/api/webhooks/custom/{id}`                               | Get webhook details                    |
-| PATCH  | `/api/webhooks/custom/{id}`                               | Update a webhook                       |
-| DELETE | `/api/webhooks/custom/{id}`                               | Delete a webhook                       |
-| POST   | `/api/webhooks/custom/{id}/test`                          | Send a test payload to the webhook URL |
-| POST   | `/api/webhooks/custom/{id}/rotate-secret`                 | Rotate the webhook signing secret      |
-| GET    | `/api/webhooks/custom/{id}/deliveries`                    | List delivery history                  |
-| POST   | `/api/webhooks/custom/{id}/deliveries/{deliveryId}/retry` | Retry a failed delivery                |
+| Method | Route                                                     | Auth    | Description                                       |
+| ------ | --------------------------------------------------------- | ------- | ------------------------------------------------- |
+| GET    | `/api/webhooks/custom`                                    | Session | List your webhooks                                |
+| POST   | `/api/webhooks/custom`                                    | Session | Create a webhook                                  |
+| GET    | `/api/webhooks/custom/{id}`                               | Session | Webhook details and the 20 most recent deliveries |
+| PATCH  | `/api/webhooks/custom/{id}`                               | Session | Update a webhook                                  |
+| DELETE | `/api/webhooks/custom/{id}`                               | Session | Delete a webhook                                  |
+| POST   | `/api/webhooks/custom/{id}/test`                          | Session | Send a test payload                               |
+| POST   | `/api/webhooks/custom/{id}/rotate-secret`                 | Session | Rotate the signing secret                         |
+| POST   | `/api/webhooks/custom/{id}/deliveries/{deliveryId}/retry` | Session | Retry a failed delivery                           |
+| GET    | `/api/webhooks/activity-alerts`                           | Public  | List the activity alert event names               |
+| POST   | `/api/webhooks/activity-alerts`                           | Session | Queue an activity alert event for your webhooks   |
 
-Webhook target URLs are validated against SSRF attack vectors before delivery.
+Webhook target URLs are checked against SSRF (`src/lib/ssrf-protection.ts`) before delivery.
 
-#### Internal Dispatch
+#### Dispatch
 
-| Method | Route                            | Description                            |
-| ------ | -------------------------------- | -------------------------------------- |
-| POST   | `/api/webhooks/dispatch/metrics` | Trigger an SSE metrics push for a user |
-
----
-
-### Streak
-
-| Method | Route                | Description                                  |
-| ------ | -------------------- | -------------------------------------------- |
-| POST   | `/api/streak/freeze` | Activate a streak freeze for the current day |
-
----
-
-### SSE Stream
-
-| Method | Route         | Description                                                     |
-| ------ | ------------- | --------------------------------------------------------------- |
-| GET    | `/api/stream` | Server-Sent Events stream for real-time dashboard metric pushes |
-
-The SSE connection is per-user. The server pushes `metrics_updated` events when webhooks or cron jobs detect new data. The client-side `DashboardSSEProvider` and `SSEListener` components handle the connection.
+| Method | Route                            | Auth     | Description                                                                                  |
+| ------ | -------------------------------- | -------- | -------------------------------------------------------------------------------------------- |
+| GET    | `/api/webhooks/dispatch`         | Session  | Send your `daily.summary` or `weekly.summary` to your webhooks now (`?period=daily\|weekly`) |
+| POST   | `/api/webhooks/dispatch`         | Dispatch | Send a summary event for a given user                                                        |
+| POST   | `/api/webhooks/dispatch/metrics` | Dispatch | Send a `metrics.updated` event to a user's webhooks                                          |
 
 ---
 
 ### Year in Code (Wrapped)
 
-| Method | Route             | Description                                              |
-| ------ | ----------------- | -------------------------------------------------------- |
-| GET    | `/api/wrapped`    | Year in Code data aggregation for the wrapped experience |
-| GET    | `/api/wrapped/og` | OG image for the wrapped share card                      |
+| Method | Route             | Auth    | Description                                                                              |
+| ------ | ----------------- | ------- | ---------------------------------------------------------------------------------------- |
+| GET    | `/api/wrapped`    | Session | Year in Code data (`?year=`)                                                             |
+| GET    | `/api/wrapped/og` | Public  | Share image (`username`, `year`, `commits`, `streak`, `prs`, `days`, `language`, `repo`) |
 
 ---
 
-### OG Images
+### Open Graph images
 
-| Method | Route          | Description                                  |
-| ------ | -------------- | -------------------------------------------- |
-| GET    | `/api/og/user` | Open Graph image for a user's public profile |
-
----
-
-### Sponsors
-
-| Method | Route                | Description                    |
-| ------ | -------------------- | ------------------------------ |
-| GET    | `/api/sponsors`      | GitHub Sponsors data           |
-| POST   | `/api/sponsors/sync` | Sync sponsors data from GitHub |
+| Method | Route          | Auth   | Description                                                              |
+| ------ | -------------- | ------ | ------------------------------------------------------------------------ |
+| GET    | `/api/og/user` | Public | Profile share image (`username`, `name`, `topLang`, `streak`, `commits`) |
 
 ---
 
-### Contact
+### Contact and email
 
-| Method | Route          | Description                                |
-| ------ | -------------- | ------------------------------------------ |
-| POST   | `/api/contact` | Submit contact form (delivered via Resend) |
-
----
-
-### Scheduled (Cron)
-
-| Method | Route                     | Auth                                  | Description                                   |
-| ------ | ------------------------- | ------------------------------------- | --------------------------------------------- |
-| POST   | `/api/cron/sync`          | `Authorization: Bearer <CRON_SECRET>` | Refresh GitHub achievements                   |
-| POST   | `/api/cron/weekly-digest` | `Authorization: Bearer <CRON_SECRET>` | Send weekly digest emails to subscribed users |
+| Method | Route              | Auth        | Description                                                             |
+| ------ | ------------------ | ----------- | ----------------------------------------------------------------------- |
+| POST   | `/api/contact`     | Public      | Contact form, delivered with Resend. 3 submissions per hour per IP      |
+| GET    | `/api/unsubscribe` | Signed link | Unsubscribe from the weekly digest (`uid`, `token` from the email link) |
+| POST   | `/api/unsubscribe` | Signed link | One-click unsubscribe (RFC 8058), used by mail clients                  |
 
 ---
 
-### Users
+### Scheduled jobs (cron)
 
-| Method | Route               | Description                           |
-| ------ | ------------------- | ------------------------------------- |
-| GET    | `/api/users/search` | Search DevTrack users by GitHub login |
+`.github/workflows/hourly-jobs.yml` calls these routes with `Authorization: Bearer <CRON_SECRET>`. Batched jobs stop after 20 seconds (`CRON_TIME_BUDGET_MS`), return `hasMore: true`, and the workflow calls them again.
+
+| Method   | Route                             | Schedule (UTC)             | Description                                      |
+| -------- | --------------------------------- | -------------------------- | ------------------------------------------------ |
+| GET      | `/api/cron/goals-sync`            | 00:05, 06:05, 12:05, 18:05 | Sync goal progress from GitHub                   |
+| GET      | `/api/notifications/weekly`       | 00:05                      | Weekly summaries to users' webhook URLs          |
+| GET      | `/api/cron/open-source`           | 00:05                      | Collect merged PRs into 1,000+ star repositories |
+| GET      | `/api/cron/gamification`          | 00:05                      | Rank snapshots, progress and season results      |
+| GET      | `/api/sponsors/sync`              | 00:05                      | Sync GitHub Sponsors data                        |
+| GET      | `/api/cron/weekly-digest`         | 09:00                      | Weekly digest emails (Resend)                    |
+| GET      | `/api/notifications/discord-sync` | 20:00                      | Discord reminders                                |
+| GET/POST | `/api/cron/sync`                  | Not scheduled              | Refresh GitHub achievements for linked accounts  |
+| GET      | `/api/leaderboard/refresh`        | Not scheduled              | Rebuild the leaderboard cache                    |
 
 ---
 
-### Debug
+### Internal
 
-| Method | Route               | Description           |
-| ------ | ------------------- | --------------------- |
-| GET    | `/api/debug/health` | Health check endpoint |
-
----
-
-### Unsubscribe
-
-| Method | Route              | Description                      |
-| ------ | ------------------ | -------------------------------- |
-| POST   | `/api/unsubscribe` | Unsubscribe from DevTrack emails |
+| Method | Route               | Auth                                   | Description                                                                                                            |
+| ------ | ------------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/api/public-page`  | Public                                 | Target of the proxy rewrite that serves cacheable public pages to signed-out visitors (`src/lib/public-page-cache.ts`) |
+| GET    | `/api/debug/health` | `Authorization: Bearer <DEBUG_SECRET>` | Diagnostics. Returns `403` unless `ENABLE_DEBUG_ENDPOINT=true` and `DEBUG_SECRET` is set                               |
 
 ---
 
 ## OpenAPI Specification
 
-DevTrack maintains a machine-readable OpenAPI 3.1 specification:
+DevTrack keeps an OpenAPI 3.1 specification in `public/openapi.yaml`. It powers the Swagger UI at `/api-docs`.
 
-```text
-public/openapi.yaml
-```
-
-The OpenAPI specification powers the interactive Swagger UI and should remain synchronized with route implementations.
+`pnpm api:generate` adds new routes and methods from `src/app/api` to the spec. `pnpm api:check` fails when the spec and the routes disagree; CI runs it on every pull request.
 
 ---
 
 ## Keeping Documentation Updated
 
-When adding or modifying API routes:
+When you add or change an API route:
 
 1. Update the route implementation.
-2. Update `public/openapi.yaml`.
-3. Verify the endpoint appears correctly in `/api-docs`.
-4. Update this document if a new API category or major endpoint group is introduced.
-
-Keeping these resources synchronized ensures contributors, self-hosters, and integrators always have accurate API documentation.
+2. Run `pnpm api:generate` and fill in the summary and parameters it adds to `public/openapi.yaml`.
+3. Check the endpoint in `/api-docs`.
+4. Update this page.
 
 ---
 
@@ -432,20 +408,20 @@ Keeping these resources synchronized ensures contributors, self-hosters, and int
 
 ### Common Error Codes
 
-| Status Code                 | Description                                         | Troubleshooting                                       |
-| --------------------------- | --------------------------------------------------- | ----------------------------------------------------- |
-| `400 Bad Request`           | Invalid request parameters or malformed JSON        | Check request body format and required fields         |
-| `401 Unauthorized`          | Missing or invalid authentication                   | Ensure session cookie is present and valid            |
-| `403 Forbidden`             | Insufficient permissions for the requested resource | Verify user has access to the requested resource      |
-| `404 Not Found`             | Resource does not exist                             | Check endpoint URL and resource identifiers           |
-| `409 Conflict`              | Resource already exists or state conflict           | Review current state before retrying                  |
-| `422 Validation Error`      | Request validation failed                           | Check field constraints and data types                |
-| `429 Too Many Requests`     | Rate limit exceeded                                 | Wait before retrying or implement exponential backoff |
-| `500 Internal Server Error` | Server error                                        | Check server logs and contact support if persistent   |
+| Status Code                 | Description                                                                             | Troubleshooting                                       |
+| --------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `400 Bad Request`           | Invalid parameters or malformed JSON                                                    | Check the request body and required fields            |
+| `401 Unauthorized`          | Missing or invalid authentication                                                       | Make sure the session cookie or bearer token is valid |
+| `403 Forbidden`             | Not allowed, or a cross-site request (CSRF check)                                       | Check access to the resource and the `Origin` header  |
+| `404 Not Found`             | Resource does not exist                                                                 | Check the URL and resource identifiers                |
+| `409 Conflict`              | Resource already exists or state conflict                                               | Review the current state before retrying              |
+| `429 Too Many Requests`     | Rate limit exceeded                                                                     | Wait for `Retry-After` seconds, then retry            |
+| `500 Internal Server Error` | Server error                                                                            | Check the server logs                                 |
+| `503 Service Unavailable`   | A dependency is missing or busy (for example AI keys, or the leaderboard is rebuilding) | Retry later                                           |
 
 ### Error Response Format
 
-All error responses follow this format:
+Error responses use this shape:
 
 ```json
 {
@@ -455,13 +431,19 @@ All error responses follow this format:
 
 ### Rate Limiting
 
-Some endpoints have rate limits to prevent abuse:
+| Scope                                       | Limit                                                                      |
+| ------------------------------------------- | -------------------------------------------------------------------------- |
+| `/api/metrics/*` and `/api/contact` (proxy) | 60 requests/min per signed-in user, 10 requests/min per IP when signed out |
+| Sign-in callbacks                           | 5 requests per 15 minutes per IP                                           |
+| `/api/leaderboard`                          | 20 requests/min per IP                                                     |
+| `/api/public/{username}`                    | 30 requests/min per IP                                                     |
+| `/api/score-preview`                        | 12 requests/min per IP                                                     |
+| Streak, commits and open-source badges      | 20 requests/min per IP, shared across the three                            |
+| `/api/contact`                              | 3 submissions per hour per IP                                              |
+| AI and CV routes, data export               | Per-user limits listed in the tables above                                 |
+| GitHub API                                  | GitHub's own limits (5,000 requests/hour per token for REST)               |
 
-- **Leaderboard API**: 20 requests per minute per IP address
-- **Public Profile API**: Rate limited to prevent abuse
-- **GitHub API**: Inherits GitHub's rate limits (5,000 req/hr authenticated, 60 req/hr unauthenticated)
-
-Rate limit responses include appropriate headers and status codes.
+The proxy, leaderboard, public profile, AI and CV limits use Upstash Redis when it is configured and fall back to in-memory counters. The badge, score preview, contact and sign-in limits are always in-memory, so they count per server instance. Client IPs come from the header set by the proxy named in `TRUSTED_PROXY`. A `429` response includes a `Retry-After` header.
 
 ---
 
@@ -469,16 +451,16 @@ Rate limit responses include appropriate headers and status codes.
 
 ### Authentication
 
-Most endpoints require authentication via NextAuth session cookies. For programmatic access, you'll need to authenticate first.
+Most endpoints need a NextAuth session cookie. On `https://devtrack.live` the cookie is `__Secure-next-auth.session-token`; on `http://localhost` it is `next-auth.session-token`. Copy its value from your browser after signing in.
 
 #### JavaScript (Fetch)
 
 ```javascript
-// Example: Get user goals
+// Example: Get user goals (from a page on the same site)
 async function getGoals() {
   const response = await fetch("https://devtrack.live/api/goals", {
     method: "GET",
-    credentials: "include", // Include cookies for authentication
+    credentials: "include", // send the session cookie
     headers: {
       "Content-Type": "application/json",
     },
@@ -488,8 +470,7 @@ async function getGoals() {
     throw new Error(`HTTP error! status: ${response.status}`);
   }
 
-  const data = await response.json();
-  return data;
+  return response.json();
 }
 ```
 
@@ -502,7 +483,7 @@ import requests
 def get_goals():
     response = requests.get(
         'https://devtrack.live/api/goals',
-        cookies={'next-auth.session-token': 'your-session-token'}
+        cookies={'__Secure-next-auth.session-token': 'your-session-token'}
     )
 
     if response.status_code != 200:
@@ -517,7 +498,7 @@ def get_goals():
 # Example: Get user goals
 curl -X GET 'https://devtrack.live/api/goals' \
   -H 'Content-Type: application/json' \
-  --cookie 'next-auth.session-token=your-session-token'
+  --cookie '__Secure-next-auth.session-token=your-session-token'
 ```
 
 ### Goals API Examples
@@ -551,7 +532,7 @@ async function createGoal(title, target, unit) {
 def create_goal(title, target, unit):
     response = requests.post(
         'https://devtrack.live/api/goals',
-        cookies={'next-auth.session-token': 'your-session-token'},
+        cookies={'__Secure-next-auth.session-token': 'your-session-token'},
         json={
             'title': title,
             'target': target,
@@ -566,7 +547,7 @@ def create_goal(title, target, unit):
 ```bash
 curl -X POST 'https://devtrack.live/api/goals' \
   -H 'Content-Type: application/json' \
-  --cookie 'next-auth.session-token=your-session-token' \
+  --cookie '__Secure-next-auth.session-token=your-session-token' \
   -d '{
     "title": "Weekly Commits",
     "target": 20,
@@ -600,7 +581,7 @@ async function getContributions(days = 30) {
 def get_contributions(days=30):
     response = requests.get(
         f'https://devtrack.live/api/metrics/contributions?days={days}',
-        cookies={'next-auth.session-token': 'your-session-token'}
+        cookies={'__Secure-next-auth.session-token': 'your-session-token'}
     )
     return response.json()
 ```
@@ -609,7 +590,7 @@ def get_contributions(days=30):
 
 ```bash
 curl -X GET 'https://devtrack.live/api/metrics/contributions?days=30' \
-  --cookie 'next-auth.session-token=your-session-token'
+  --cookie '__Secure-next-auth.session-token=your-session-token'
 ```
 
 ### Public Profile API Examples

@@ -24,7 +24,7 @@ Examples of unacceptable behavior:
 
 ## Enforcement
 
-Instances of abusive, harassing, or otherwise unacceptable behavior may be reported by opening a GitHub Discussion or contacting the project maintainer directly. All complaints will be reviewed and investigated promptly and fairly.
+Report abusive, harassing, or otherwise unacceptable behavior privately, as described in [Reporting Procedures](#reporting-procedures) below. Please don't report it in a public issue or Discussion. All complaints will be reviewed and investigated promptly and fairly.
 
 ## Attribution
 
@@ -34,65 +34,48 @@ This Code of Conduct is adapted from the [Contributor Covenant](https://www.cont
 
 ## Reporting Procedures
 
-This section supplements the Contributor Covenant above with a concrete reporting
-procedure for everyone in the DevTrack community — contributors, maintainers, and
-participants in programs such as Hacktoberfest alike.
+This section adds a concrete reporting procedure to the Contributor Covenant above. It applies to everyone in the DevTrack community: contributors, maintainers, and participants in programs such as Winter of Code Social.
 
 ### Scope
 
-These procedures apply to all DevTrack contribution channels: GitHub Issues, Pull
-Requests, Discussions, and any linked community chat, including all contribution work
-regardless of what program (if any) brought a contributor to the project.
+These procedures apply to all DevTrack spaces: GitHub issues, pull requests and Discussions, the DevTrack Discord server, and any other channel run by the project, whatever program (if any) brought a contributor here.
 
-### Reporting Procedure
+### How to report
 
-If you experience or witness behavior that violates the Contributor Covenant:
+If you experience or witness behavior that violates this Code of Conduct:
 
-1. **Open a private GitHub Security Advisory** at
+1. **Email contact@devtrack.live** with the subject line `CoC report`.
+2. **Or open a private GitHub Security Advisory** at
    <https://github.com/Priyanshu-byte-coder/devtrack/security/advisories/new> with
-   `[CoC]` in the title. This keeps the report visible only to the maintainer.
-2. **If the advisory form is unavailable**, email **doshipriyanshu3@gmail.com** with
-   subject line `CoC Report`.
-3. Include the following:
-   - Your GitHub handle
-   - The GitHub handle of the person whose behavior is being reported
-   - A factual description of the incident(s) with dates and links to public evidence
-     (issues, PRs, comments) when possible
-   - The specific section of the Contributor Covenant that you believe was violated
+   `[CoC]` in the title. Only the maintainers can see it.
+3. Include:
+   - Your GitHub handle (or Discord name)
+   - The handle of the person whose behavior you are reporting
+   - What happened, with dates and links to public evidence (issues, PRs, comments, messages) where possible
 
-### Response Timeline
+### Response timeline
 
 - **Acknowledgement:** within **48 hours** of receiving a report
 - **Initial review outcome:** within **5 business days**
 - **Resolution and any corrective action:** communicated privately to the reporter
 
-### Confidentiality and Anonymity
+### Confidentiality and anonymity
 
-- Reports are kept confidential. Details are shared only with maintainers who need to
-  know to investigate or take action.
-- Reporter identity is not disclosed publicly or to the reported person beyond what is
-  necessary to convey the report.
-- If the reporter wishes to remain anonymous to the reported person, the maintainer will
-  honor that request to the extent possible.
+- Reports are kept confidential. Details are shared only with maintainers who need them to investigate or act.
+- Your identity is not disclosed publicly or to the reported person beyond what is necessary to handle the report.
+- If you want to stay anonymous to the reported person, the maintainers will honor that as far as possible.
+
+### After a report
+
+1. The maintainers acknowledge receipt within 48 hours.
+2. They review the linked evidence and may ask you for more context.
+3. They decide on a resolution (no action, warning, temporary restriction, or permanent ban) and communicate it privately.
+4. You are told the outcome and, if applicable, the appeal window.
 
 ### Appeals
 
-If you disagree with a CoC enforcement decision made under these procedures, you may
-appeal by replying to the original advisory thread within **14 days** of the decision.
-An uninvolved maintainer will review the appeal and respond within **7 business days**.
+If you disagree with an enforcement decision, reply to the original email or advisory thread within **14 days** of the decision. A maintainer who was not involved in the original decision will review the appeal where possible and respond within **7 business days**.
 
-### After a Report
+### Out of scope
 
-Once a report is filed:
-
-1. The maintainer acknowledges receipt within 48 hours.
-2. The maintainer investigates by reviewing the linked evidence and may request
-   additional context from the reporter.
-3. The maintainer decides on a resolution (no action, warning, temporary restriction,
-   or permanent ban) and communicates it privately.
-4. The reporter is informed of the resolution and, if applicable, the appeal window.
-
-### Out of Scope
-
-- Disputes over technical decisions (architecture, code style, merge timing) are
-  handled through normal PR review and Discussion channels, not CoC procedures.
+Disagreements about technical decisions (architecture, code style, merge timing) are handled through normal PR review and Discussions, not these procedures.
