@@ -223,4 +223,50 @@ describe("findUngroundedClaims", () => {
       )
     ).toEqual(["70%", "4x", "60", "$60"]);
   });
+
+  it("grounds avgPRSize changed lines when positive while rejecting 0 lines when zero", () => {
+    const avgPrFacts = buildGroundingFacts({
+      techStack: { languages: [], frameworks: [], tools: [] },
+      domains: [],
+      primaryDomain: "Backend",
+      repositoryAnalyses: [
+        {
+          name: "api",
+          nameWithOwner: "acme/api",
+          url: "https://github.com/acme/api",
+          description: null,
+          detectedDomains: [],
+          languages: ["TypeScript"],
+          topics: [],
+          complexity: "medium",
+          prsMerged: 8,
+          totalAdditions: 1000,
+          totalDeletions: 0,
+          relevanceByRole: {},
+        },
+      ],
+      contributionScores: {
+        totalPRsMerged: 8,
+        totalCommits: 40,
+        totalAdditions: 1000,
+        totalDeletions: 0,
+        totalReposContributed: 1,
+        totalIssues: 0,
+        totalReviews: 0,
+        avgPRSize: 125,
+        topLanguages: ["TypeScript"],
+      },
+      generatedAt: "2026-12-07T00:00:00.000Z",
+    });
+
+    expect(
+      findUngroundedClaims(
+        "Merged 8 pull requests across 1 repository with an average size of 125 changed lines.",
+        avgPrFacts
+      )
+    ).toEqual([]);
+    expect(
+      findUngroundedClaims("Averaged 0 changed lines per pull request.", facts)
+    ).toEqual(["0"]);
+  });
 });

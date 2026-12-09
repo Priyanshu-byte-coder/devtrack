@@ -42,22 +42,25 @@ async function readError(
   t: (key: string) => string
 ): Promise<string> {
   const text = await res.text().catch(() => "");
+  let parsed: { error?: unknown; message?: unknown } | null = null;
   try {
-    const parsed = JSON.parse(text) as { error?: unknown; message?: unknown };
-    if (
-      typeof parsed.error === "string" &&
-      parsed.error !== "GITHUB_RATE_LIMITED"
-    ) {
-      return parsed.error;
-    }
-    if (parsed.error === "GITHUB_RATE_LIMITED") {
-      return t("errors.rateLimited");
-    }
-    if (typeof parsed.message === "string") return parsed.message;
+    parsed = JSON.parse(text) as { error?: unknown; message?: unknown };
   } catch {
     // not JSON
   }
-  if (res.status === 401) return t("errors.sessionExpired");
+
+  if (parsed?.error === "GITHUB_RATE_LIMITED") {
+    return t("errors.rateLimited");
+  }
+  if (parsed?.error === "token_expired" || res.status === 401) {
+    return t("errors.sessionExpired");
+  }
+  if (typeof parsed?.error === "string") {
+    return parsed.error;
+  }
+  if (typeof parsed?.message === "string") {
+    return parsed.message;
+  }
   return fallback;
 }
 

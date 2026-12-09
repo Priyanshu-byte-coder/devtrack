@@ -387,7 +387,12 @@ export default function ExportButton() {
       ]);
 
       csv += "\nPR Metrics\n";
-      csv += appendCsvRow(["Open", "Merged", "Avg Review Hours", "Merge Rate"]);
+      csv += appendCsvRow([
+        "Open",
+        "Merged",
+        "Median Hours to Merge",
+        "Merge Rate",
+      ]);
       if (prData) {
         csv += appendCsvRow([
           prData.open,
@@ -644,7 +649,7 @@ export default function ExportButton() {
         currentY = drawMetricTable(
           "PR Metrics",
           currentY,
-          [["Open", "Merged", "Avg Review Hours", "Merge Rate"]],
+          [["Open", "Merged", "Median Hours to Merge", "Merge Rate"]],
           [
             [
               prData.open,
