@@ -1748,6 +1748,8 @@
       "bestMonth": {
         "eyebrow": "Melhor mês",
         "body": "{commits} contribuições feitas no seu mês mais movimentado.",
+        "emptyTitle": "Sem atividade neste ano",
+        "emptyBody": "Não houve contribuições no GitHub para classificar.",
         "metric": "Mês mais produtivo"
       },
       "languages": {
