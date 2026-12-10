@@ -49,6 +49,14 @@ describe("gradePersonalityReport", () => {
     expect(gradePersonalityReport(json, withDigits)).toEqual([]);
   });
 
+  it("accepts the 365-day period the prompt states", () => {
+    const json = JSON.stringify({
+      ...JSON.parse(GOOD_JSON),
+      funFact: "You coded on 22 of the last 365 days.",
+    });
+    expect(gradePersonalityReport(json, SAMPLE_PARAMS)).toEqual([]);
+  });
+
   it("accepts the review counts the prompt gives", () => {
     const json = JSON.stringify({
       ...JSON.parse(GOOD_JSON),
@@ -129,5 +137,18 @@ describe("gradePersonalityReport", () => {
     ],
   ])("flags %s", (_label, raw, failure) => {
     expect(gradePersonalityReport(raw, SAMPLE_PARAMS)).toContain(failure);
+  });
+});
+
+describe("gradePersonalityReport with non-ASCII hyphens", () => {
+  it("ignores digits in a repository name written with U+2011", () => {
+    const withDigits = { ...SAMPLE_PARAMS, topRepoName: "log4j-2048" };
+    const json = JSON.stringify({
+      ...JSON.parse(GOOD_JSON),
+      description:
+        "You shipped 80 commits in log4j\u20112048 over 22 active days. Your 16 merged PRs keep momentum high.",
+      funFact: "log4j\u20112048 was your main focus across 9 repos.",
+    });
+    expect(gradePersonalityReport(json, withDigits)).toEqual([]);
   });
 });

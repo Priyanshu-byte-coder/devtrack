@@ -3,13 +3,13 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { revalidateTag } from "next/cache";
 import {
   refreshLeaderboardCache,
+  savedLeaderboard,
   type LeaderboardPeriod,
 } from "@/lib/leaderboard";
 import { rankByScoreV2, type RankedEntry } from "@/lib/gamification/ranking";
 
 export { rankByScoreV2 } from "@/lib/gamification/ranking";
 import { GAMIFICATION_CACHE_TAG } from "@/lib/gamification/queries";
-import { syncAllMembersOpenSourceContributions } from "@/lib/open-source-contributions";
 
 const PERIODS: LeaderboardPeriod[] = ["week", "month", "all"];
 
@@ -39,18 +39,97 @@ export interface CaptureSummary {
  * Safe to re-run: snapshots for the same day are overwritten, progress can
  * only move forward (enforced by a database trigger), and a season's results
  * are written once.
+ *
+ * Runs everything in one go. The cron uses runGamificationSteps instead,
+ * which spreads the same work over several short calls.
  */
 export async function captureGamification(
   now: Date = new Date()
 ): Promise<CaptureSummary> {
-  const capturedOn = utcDay(now);
   const ranked = {} as Record<LeaderboardPeriod, RankedEntry[]>;
 
   // One period at a time: each build calls GitHub for every user.
   for (const period of PERIODS) {
     ranked[period] = rankByScoreV2(await refreshLeaderboardCache({ period }));
   }
+  return saveCapture(now, ranked);
+}
 
+/** Rebuild one board, then save. Kept in order: the save reads all three. */
+const STEPS = [...PERIODS, "save"] as const;
+
+export interface GamificationStepResult {
+  capturedOn: string;
+  /** Steps finished in this call. */
+  ran: string[];
+  /** Where the next call picks up; null once the day's capture is saved. */
+  nextCursor: string | null;
+  /** Present once the capture has been saved. */
+  summary?: CaptureSummary;
+}
+
+/**
+ * The daily capture in short steps, for hosts that cut requests off.
+ *
+ * Each leaderboard rebuild calls GitHub for every player and takes up to
+ * ~20 seconds when caches are cold; three in one request ran past Netlify's
+ * 30-second edge timeout (2026-12-09: 504, no snapshot that day). Each call
+ * now rebuilds at most one board, and the final step saves from the boards
+ * the rebuilds left in Redis. The cursor is "<UTC day>:<step>", so a run
+ * left half-done on an earlier day starts over rather than saving stale
+ * boards under today's date.
+ */
+export async function runGamificationSteps(
+  cursor: string | null,
+  deadline: number,
+  now: Date = new Date()
+): Promise<GamificationStepResult> {
+  const today = utcDay(now);
+  const [cursorDay, cursorStep] = (cursor ?? "").split(":");
+  let step =
+    cursorDay === today && /^\d+$/.test(cursorStep ?? "")
+      ? Math.min(Number(cursorStep), STEPS.length)
+      : 0;
+  const ran: string[] = [];
+  let rebuilt = false;
+
+  while (step < STEPS.length) {
+    const name = STEPS[step];
+    if (name !== "save") {
+      // One rebuild per call, and none started after the budget.
+      if (rebuilt || Date.now() >= deadline) break;
+      await refreshLeaderboardCache({ period: name });
+      rebuilt = true;
+      ran.push(name);
+      step++;
+      continue;
+    }
+
+    const ranked = {} as Record<LeaderboardPeriod, RankedEntry[]>;
+    const missing = [] as LeaderboardPeriod[];
+    for (const period of PERIODS) {
+      const board = await savedLeaderboard(period);
+      if (board) ranked[period] = rankByScoreV2(board);
+      else missing.push(period);
+    }
+    if (missing.length > 0) {
+      // The saved copy expired or Redis lost it: rebuild from that board.
+      step = PERIODS.indexOf(missing[0]);
+      continue;
+    }
+    const summary = await saveCapture(now, ranked);
+    ran.push("save");
+    return { capturedOn: today, ran, nextCursor: null, summary };
+  }
+
+  return { capturedOn: today, ran, nextCursor: `${today}:${step}` };
+}
+
+async function saveCapture(
+  now: Date,
+  ranked: Record<LeaderboardPeriod, RankedEntry[]>
+): Promise<CaptureSummary> {
+  const capturedOn = utcDay(now);
   const snapshots = {} as Record<LeaderboardPeriod, number>;
   for (const period of PERIODS) {
     const rows = ranked[period].map((e) => ({
@@ -127,7 +206,8 @@ export async function captureGamification(
   // Rank movement and progress shown on pages read through this tag.
   revalidateTag(GAMIFICATION_CACHE_TAG, { expire: 0 });
 
-  await syncAllMembersOpenSourceContributions(now);
+  // Open-source contributions are synced by their own batched job
+  // (/api/cron/open-source), which runs on the same schedule.
 
   return {
     capturedOn,

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import {
   Bar,
   BarChart,
@@ -117,8 +117,20 @@ function ConsistencyScoreSkeleton() {
   );
 }
 
+/** Formats a `yyyy-MM` month key as a short month in the UI language. */
+function formatMonth(monthKey: string, locale: string): string {
+  const [year, month] = monthKey.split("-").map(Number);
+  if (!year || !month) return monthKey;
+  return new Intl.DateTimeFormat(locale, {
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(year, month - 1, 1)));
+}
+
 export default function ConsistencyScoreWidget() {
   const t = useTranslations("activity.consistencyScore");
+  const locale = useLocale();
   const { selectedAccount } = useAccount();
   const [data, setData] = useState<ConsistencyScoreResult | null>(null);
   const [loading, setLoading] = useState(true);
@@ -198,6 +210,11 @@ export default function ConsistencyScoreWidget() {
     );
   }
 
+  const monthlyTrend = data.monthlyTrend.map((entry) => ({
+    ...entry,
+    label: formatMonth(entry.month, locale),
+  }));
+
   const stats = [
     {
       label: t("weeklyConsistency"),
@@ -248,7 +265,7 @@ export default function ConsistencyScoreWidget() {
       <div className="mb-4 h-44 w-full">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart
-            data={data.monthlyTrend}
+            data={monthlyTrend}
             margin={{ top: 4, right: 4, left: -16, bottom: 0 }}
           >
             <CartesianGrid
@@ -257,7 +274,7 @@ export default function ConsistencyScoreWidget() {
               vertical={false}
             />
             <XAxis
-              dataKey="month"
+              dataKey="label"
               tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
               axisLine={false}
               tickLine={false}
@@ -291,7 +308,7 @@ export default function ConsistencyScoreWidget() {
       </div>
 
       <div className="rounded-lg border border-[var(--border)] bg-[var(--control)] px-4 py-3 text-sm text-[var(--muted-foreground)]">
-        {data.improvementTip}
+        {t(`tips.${data.improvementTip}`)}
       </div>
     </div>
   );

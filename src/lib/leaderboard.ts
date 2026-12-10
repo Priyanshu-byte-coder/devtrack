@@ -1,4 +1,5 @@
 import { githubRequest } from "@/lib/github-request";
+import { parseLeaderboardLanguage } from "@/lib/leaderboard-languages";
 import { supabaseAdmin } from "@/lib/supabase";
 import { decryptToken } from "@/lib/crypto";
 import { dateDiffDays, toDateStr } from "@/lib/date-utils";
@@ -40,6 +41,15 @@ export const CACHE_REFRESH_SECONDS = 3 * 3600;
  */
 const PLAYER_STATS_REFRESH_SECONDS = 6 * 3600;
 export const CACHE_STALE_SECONDS = 6 * 60 * 60; // 6 hours
+/**
+ * How long Redis keeps a built board. Visitors are served the saved board
+ * even after it stops being fresh (CACHE_REFRESH_SECONDS), and the
+ * leaderboard-refresh job rebuilds it: a full build calls GitHub for every
+ * player and takes over 30 seconds on Netlify, longer than its edge lets a
+ * page request run (2026-12-09: /leaderboard 504, home "Scores
+ * unavailable"). Two days covers a missed refresh or two.
+ */
+export const LEADERBOARD_KEEP_SECONDS = 2 * 24 * 60 * 60;
 export const LEADERBOARD_CACHE_KEY = "leaderboard:v1";
 export const LEADERBOARD_BUILD_LOCK_KEY = "leaderboard:build-lock:v1";
 
@@ -920,7 +930,11 @@ async function buildAndCacheLeaderboardPeriod(
 ): Promise<LeaderboardPayload> {
   const payload = await buildLeaderboard({ period });
   await invalidateLeaderboardCache(period);
-  await cacheSet(getLeaderboardCacheKey(period), payload, CACHE_STALE_SECONDS);
+  await cacheSet(
+    getLeaderboardCacheKey(period),
+    payload,
+    LEADERBOARD_KEEP_SECONDS
+  );
   setMemoryCachedLeaderboard(payload, period);
   return payload;
 }
@@ -963,8 +977,9 @@ export async function refreshLeaderboardCache(
  * changes delete the Redis copy too (clearLeaderboardCache), so this never
  * serves a board from before someone joined or left.
  */
-async function savedLeaderboard(
-  period: LeaderboardPeriod
+export async function savedLeaderboard(
+  period: LeaderboardPeriod,
+  { allowStale = false }: { allowStale?: boolean } = {}
 ): Promise<LeaderboardPayload | null> {
   const mem = getMemoryCachedLeaderboard(period);
   if (mem) return mem;
@@ -972,8 +987,8 @@ async function savedLeaderboard(
     const saved = await cacheGet<LeaderboardPayload>(
       getLeaderboardCacheKey(period)
     );
-    if (saved && isFresh(saved)) {
-      setMemoryCachedLeaderboard(saved, period);
+    if (saved && (allowStale || isFresh(saved))) {
+      if (isFresh(saved)) setMemoryCachedLeaderboard(saved, period);
       return saved;
     }
   } catch {
@@ -990,7 +1005,11 @@ async function savedLeaderboard(
 export const getCachedLeaderboard = (filters: LeaderboardFilters = {}) => {
   const period = filters.period ?? DEFAULT_PERIOD;
   return unstable_cache(
-    async () => (await savedLeaderboard(period)) ?? buildLeaderboard(filters),
+    // An old saved board beats building one in the visitor's request, which
+    // can outlast the host's request limit; the refresh job rebuilds it.
+    async () =>
+      (await savedLeaderboard(period, { allowStale: true })) ??
+      buildLeaderboard(filters),
     ["leaderboard", period],
     {
       revalidate: CACHE_REFRESH_SECONDS,
@@ -1067,7 +1086,7 @@ export async function getLeaderboardData(
     try {
       const payload = await buildLeaderboard(filters);
       const cacheKey = getLeaderboardCacheKey(period);
-      await cacheSet(cacheKey, payload, CACHE_STALE_SECONDS);
+      await cacheSet(cacheKey, payload, LEADERBOARD_KEEP_SECONDS);
       setMemoryCachedLeaderboard(payload, period);
       return payload;
     } catch (err) {
@@ -1098,7 +1117,7 @@ export async function getLeaderboardData(
     try {
       const payload = await buildLeaderboard(filters);
       const cacheKey = getLeaderboardCacheKey(period);
-      await cacheSet(cacheKey, payload, CACHE_STALE_SECONDS);
+      await cacheSet(cacheKey, payload, LEADERBOARD_KEEP_SECONDS);
       setMemoryCachedLeaderboard(payload, period);
       return payload;
     } catch (buildErr) {
@@ -1124,7 +1143,9 @@ export async function fetchLanguageRepositories(
 ): Promise<string[] | null> {
   const LANGUAGE_REPO_LIMIT = 8;
   const query = new URLSearchParams({
-    q: `user:${username} language:${language}`,
+    // is:public: the search may run with the player's own token, which can see
+    // their private repositories. The public board must only reflect public ones.
+    q: `user:${username} language:${language} is:public`,
     per_page: String(LANGUAGE_REPO_LIMIT),
     sort: "updated",
     order: "desc",
@@ -1147,7 +1168,9 @@ export async function filterLeaderboardByLanguage(
   leaderboard: LeaderboardPayload,
   language: string
 ): Promise<LeaderboardPayload> {
-  const normalizedLanguage = language.trim().toLowerCase();
+  // Only listed languages: the value goes into a GitHub search run with each
+  // player's own token, so free text would add search qualifiers.
+  const normalizedLanguage = parseLeaderboardLanguage(language);
   if (!normalizedLanguage) {
     return leaderboard;
   }
@@ -1199,7 +1222,8 @@ export async function filterLeaderboardByLanguage(
                 return repos.length > 0;
               }),
             [
-              "leaderboard-language",
+              // v2: answers are public-only from here on (see fetchLanguageRepositories).
+              "leaderboard-language-v2",
               entry.username.toLowerCase(),
               normalizedLanguage,
             ],
