@@ -2097,7 +2097,7 @@
       },
       "fast-prs": {
         "title": "Tus PR se fusionan rápido",
-        "description": "Tus PR se fusionan en menos de 2 días de media: señal de un buen alcance y de mensajes de commit claros."
+        "description": "Tus PR tienen una mediana de tiempo de fusión inferior a 2 días."
       },
       "streak-milestone": {
         "title": "Racha de {days, number} días programando 🔥",

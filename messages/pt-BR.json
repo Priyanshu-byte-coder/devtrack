@@ -2097,7 +2097,7 @@
       },
       "fast-prs": {
         "title": "PRs mesclados rapidamente",
-        "description": "Seus PRs são mesclados em menos de 2 dias em média — sinal de bom escopo e mensagens de commit claras."
+        "description": "Seus PRs têm um tempo mediano de mesclagem abaixo de 2 dias."
       },
       "streak-milestone": {
         "title": "Sequência de {days, number} dias programando 🔥",
