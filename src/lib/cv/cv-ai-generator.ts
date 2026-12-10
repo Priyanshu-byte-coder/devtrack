@@ -509,7 +509,10 @@ function fallbackSkillSummary(classification: ContributionClassification): {
   }
 
   const allNames = skills.flatMap((c) => c.skills);
-  const summary = `Technical skills spanning ${allNames.length} technologies including ${allNames.slice(0, 5).join(", ")}.`;
+  const summary =
+    allNames.length > 0
+      ? `Technical skills spanning ${count(allNames.length, "technology", "technologies")} including ${allNames.slice(0, 5).join(", ")}.`
+      : "";
 
   return { summary, skills };
 }
@@ -565,6 +568,12 @@ async function generateProjectDescriptions(
   role: TargetRole,
   prompt: string
 ): Promise<GeneratedSection<ProjectDescription[]>> {
+  // Every project must name one of the user's repositories, so with none the
+  // model's answer would always be rejected. An empty section is the result.
+  if (classification.repositoryAnalyses.length === 0) {
+    return { data: [], usedFallback: false };
+  }
+
   const raw = await callGroqAPI(prompt);
 
   if (!raw) {
@@ -637,6 +646,13 @@ async function generateSkillSummary(
   role: TargetRole,
   prompt: string
 ): Promise<GeneratedSection<{ summary: string; skills: SkillCategory[] }>> {
+  // Only detected technologies survive validation, so with none the model's
+  // answer would always be rejected. An empty section is the result.
+  const knownTech = buildKnownTechSet(classification);
+  if (knownTech.size === 0) {
+    return { data: { summary: "", skills: [] }, usedFallback: false };
+  }
+
   const raw = await callGroqAPI(prompt);
 
   if (!raw) {
@@ -656,7 +672,6 @@ async function generateSkillSummary(
   }
 
   // Keep only known technologies, each listed once across all categories
-  const knownTech = buildKnownTechSet(classification);
   const listedSkills = new Set<string>();
   const validatedSkills: SkillCategory[] = parsed.skills.flatMap(
     (candidate) => {
