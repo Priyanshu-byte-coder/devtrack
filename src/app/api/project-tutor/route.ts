@@ -337,19 +337,31 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
     const rootEntries = treeEntriesOf(rootTreeData);
     const rootUsable = isUsableTree(rootTreeData, rootEntries);
 
-    // Blobs at the repo root, plus files under src/ (one small, separate
+    // The repo root, plus what is directly inside src/ (one small, separate
     // tree fetch by sha — never a recursive listing). If the src-tree
-    // fetch fails, root-level files alone are used.
+    // fetch fails, the root alone is used. Key files are picked from the
+    // files only, but the structure shown to the model names the folders
+    // too, with a trailing "/": without them, a repo whose code lives in
+    // app/, src/main/ or a package folder looks like a few config files.
     const listedFiles: { path: string; size?: number }[] = [];
-    if (rootUsable && rootEntries) {
-      for (const entry of rootEntries) {
-        if (entry.type === "blob" && typeof entry.path === "string") {
+    const structure: string[] = [];
+    const addEntries = (entries: GitHubTreeEntry[], prefix: string) => {
+      for (const entry of entries) {
+        if (typeof entry.path !== "string") continue;
+        const path = `${prefix}${entry.path}`;
+        if (entry.type === "tree") {
+          structure.push(`${path}/`);
+        } else if (entry.type === "blob") {
+          structure.push(path);
           listedFiles.push({
-            path: entry.path,
+            path,
             size: typeof entry.size === "number" ? entry.size : undefined,
           });
         }
       }
+    };
+    if (rootUsable && rootEntries) {
+      addEntries(rootEntries, "");
       const srcEntry = rootEntries.find(
         (e) =>
           e.type === "tree" && e.path === "src" && typeof e.sha === "string"
@@ -360,19 +372,10 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
           headers
         );
         const srcEntries = treeEntriesOf(srcTreeData);
-        if (srcEntries !== null) {
-          for (const entry of srcEntries) {
-            if (entry.type === "blob" && typeof entry.path === "string") {
-              listedFiles.push({
-                path: `src/${entry.path}`,
-                size: typeof entry.size === "number" ? entry.size : undefined,
-              });
-            }
-          }
-        }
+        if (srcEntries !== null) addEntries(srcEntries, "src/");
       }
     }
-    fileTree = listedFiles.map((f) => f.path).slice(0, 80);
+    fileTree = structure.slice(0, 80);
     const keyFilePaths = selectKeyFiles(listedFiles);
 
     recentCommits = Array.isArray(commitsData)

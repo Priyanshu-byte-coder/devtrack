@@ -1015,6 +1015,61 @@ describe("POST /api/project-tutor", () => {
       expect(user).not.toContain("src/index.ts");
     });
 
+    it("lists folders in the repository structure, not just files", async () => {
+      // A Maven layout: the code lives in src/main/ and src/test/, so the
+      // root and src/ listings hold folders and almost no files.
+      mockPrimaryGitHubResponses();
+      mocks.githubRequest
+        .mockResolvedValueOnce(
+          jsonResponse({
+            tree: [
+              { path: ".github", type: "tree", sha: "github-tree-sha" },
+              { path: "pom.xml", type: "blob", size: 900 },
+              { path: "src", type: "tree", sha: "src-tree-sha" },
+            ],
+            truncated: false,
+          })
+        )
+        .mockResolvedValueOnce(jsonResponse([]))
+        .mockResolvedValueOnce(
+          jsonResponse({
+            tree: [
+              { path: "main", type: "tree", sha: "main-tree-sha" },
+              { path: "test", type: "tree", sha: "test-tree-sha" },
+            ],
+          })
+        );
+
+      const response = await POST(
+        makeRequest({
+          repoUrl: "https://github.com/acme/demo",
+          action: "analyze",
+        })
+      );
+
+      expect(response.status).toBe(200);
+      // 3 primary reads + root tree + commits + src tree. Folders are never
+      // key files, so there are no content fetches.
+      expect(mocks.githubRequest).toHaveBeenCalledTimes(6);
+      const [{ messages }] = mocks.groqChatCompletion.mock.calls[0];
+      const user: string = messages[1].content;
+      expect(user).toContain(
+        "Repository structure:\n- .github/\n- pom.xml\n- src/\n- src/main/\n- src/test/"
+      );
+      expect(user).not.toContain("Key files:");
+      expect(snapshotWrites()).toEqual([
+        [
+          "project-tutor:grounded:acme/demo",
+          {
+            fileTree: [".github/", "pom.xml", "src/", "src/main/", "src/test/"],
+            keyFiles: [],
+            recentCommits: [],
+          },
+          3600,
+        ],
+      ]);
+    });
+
     it("does not cache an empty snapshot when the tree fetch fails", async () => {
       mockPrimaryGitHubResponses();
       mocks.githubRequest
