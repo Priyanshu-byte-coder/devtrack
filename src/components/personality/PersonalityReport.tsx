@@ -87,17 +87,17 @@ export default function PersonalityReport() {
       {error && step !== "loading" && (
         <div
           role="alert"
-          className="p-4 rounded-xl border border-rose-500/20 bg-rose-500/5 text-rose-400 text-sm flex gap-3 items-center"
+          className="flex items-center gap-3 border-2 border-[var(--destructive-muted-border)] bg-[var(--destructive-muted)] p-4 text-sm text-[var(--destructive)]"
         >
           <span className="font-semibold">{t("errors.errorPrefix")}</span>
-          <span>{error}</span>
+          <span className="min-w-0 break-words">{error}</span>
         </div>
       )}
 
       {step === "idle" && (
-        <Card className="border-[var(--border)] bg-[var(--card)] hover:shadow-2xl transition-shadow duration-300">
+        <Card>
           <CardHeader className="text-center py-8 space-y-2">
-            <CardTitle className="text-xl font-bold">
+            <CardTitle className="font-pixel text-lg leading-snug">
               {t("initial.title")}
             </CardTitle>
             <CardDescription className="max-w-md mx-auto">
@@ -108,22 +108,22 @@ export default function PersonalityReport() {
             <button
               type="button"
               onClick={() => fetchReport(false)}
-              className="group relative inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-bold bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-lg shadow-indigo-500/20 px-8 py-3.5 hover:scale-[1.03] transition-transform duration-300 active:scale-[0.98]"
+              className="px-btn max-w-full text-center leading-snug"
             >
-              <Sparkles className="h-4.5 w-4.5" />
+              <Sparkles className="h-4 w-4 shrink-0" />
               {t("initial.generateButton")}
-              <ChevronRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
+              <ChevronRight className="h-4 w-4 shrink-0" />
             </button>
           </CardContent>
         </Card>
       )}
 
       {step === "loading" && (
-        <Card className="border-[var(--border)] bg-[var(--card)] p-8">
+        <Card className="p-8">
           <div className="py-12 flex flex-col items-center justify-center gap-4">
-            <div className="h-10 w-10 animate-spin rounded-full border-4 border-violet-500 border-t-transparent" />
+            <div className="h-10 w-10 rounded-full border-4 border-[var(--accent)] border-t-transparent motion-safe:animate-spin" />
             <div className="text-center space-y-1">
-              <p className="text-sm font-bold">{t("loading.title")}</p>
+              <p className="font-pixel text-sm">{t("loading.title")}</p>
               <p className="text-xs text-[var(--muted-foreground)]">
                 {t("loading.subtitle")}
               </p>
@@ -133,11 +133,13 @@ export default function PersonalityReport() {
       )}
 
       {step === "ready" && report && (
-        <div className="space-y-6 animate-in slide-in-from-bottom duration-500">
+        <div className="space-y-6">
           <PersonalityCard report={report} username={username} />
 
-          <Card className="border-[var(--border)] bg-[var(--card)] p-6 md:p-8">
-            <h3 className="text-base font-bold mb-1">{t("radar.title")}</h3>
+          <Card className="p-6 md:p-8">
+            <h3 className="mb-1 font-pixel text-base leading-snug">
+              {t("radar.title")}
+            </h3>
             <p className="text-xs text-[var(--muted-foreground)] mb-4">
               {t("radar.description")}
             </p>
@@ -154,10 +156,10 @@ export default function PersonalityReport() {
               type="button"
               disabled={regenerating}
               onClick={() => fetchReport(true)}
-              className="inline-flex items-center gap-2 text-sm font-medium text-[var(--muted-foreground)] hover:text-[var(--card-foreground)] transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+              className="px-btn px-btn-sm px-btn-ghost max-w-full disabled:cursor-not-allowed disabled:opacity-60"
             >
               <RefreshCw
-                className={`h-3.5 w-3.5 ${regenerating ? "animate-spin" : ""}`}
+                className={`h-3.5 w-3.5 shrink-0 ${regenerating ? "motion-safe:animate-spin" : ""}`}
               />
               {regenerating ? t("loading.title") : t("ready.regenerate")}
             </button>
