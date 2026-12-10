@@ -4,7 +4,8 @@ import ApiDocsClient from "@/components/ApiDocsClient";
 // A client page can't export metadata, so this page used to show the home
 // page's title and description, with no canonical.
 export const metadata: Metadata = {
-  title: "API docs",
+  // "· DevTrack" is added by the layout template: 57 characters in all.
+  title: "API docs: GitHub stats, badges and leaderboard",
   description:
     "Reference for the DevTrack API: README badges, the leaderboard, GitHub metrics, goals and more, with an interactive explorer built from the OpenAPI spec.",
   alternates: { canonical: "/api-docs" },

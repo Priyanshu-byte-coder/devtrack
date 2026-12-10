@@ -11,7 +11,7 @@ import { SIGN_IN_HREF } from "./types";
 export default function HeroSignInCta() {
   if (!isDemoMode()) {
     return (
-      <a href={SIGN_IN_HREF} className="px-btn">
+      <a href={SIGN_IN_HREF} rel="nofollow" className="px-btn">
         <Github className="h-4 w-4" aria-hidden="true" />
         Sign in with GitHub
       </a>

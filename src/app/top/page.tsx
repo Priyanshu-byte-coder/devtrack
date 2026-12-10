@@ -7,11 +7,33 @@ import {
   JsonLd,
   breadcrumbJsonLd,
   collectionPageJsonLd,
+  faqPageJsonLd,
 } from "@/lib/seo/json-ld";
 import { pageOpenGraph } from "@/lib/seo/metadata";
 
+// Kept under 160 characters so results don't cut it off.
 const DESCRIPTION =
-  "The most-followed GitHub developers for JavaScript, TypeScript, Python, Go, Rust and more, and in India, the US, Germany, Brazil and beyond, with their streaks, contributions and DevTrack rank.";
+  "The most-followed GitHub developers by language (Python, JavaScript, Go, Rust and more) and by country (India, the US, Germany and more), updated daily.";
+
+// Every answer restates what the page already says about how the lists work.
+const FAQ = [
+  {
+    q: "How are the top GitHub developers chosen?",
+    a: "Each list comes from GitHub's own user search: up to 30 people with more than 100 followers, most followed first. Language lists match the languages of people's repositories; country lists match the location on their GitHub profile.",
+  },
+  {
+    q: "Why am I not on the list for my country or language?",
+    a: "Country lists only see the location field on your GitHub profile, so it has to name the country. Language lists look at your repositories' languages. Both need more than 100 followers, and each list holds 30 people.",
+  },
+  {
+    q: "How is this different from the DevTrack leaderboard?",
+    a: "These lists rank by followers, so they show the best-known developers. The DevTrack leaderboard ranks members by recent activity (streaks, commits, pull requests and reviews), so anyone who signs in with GitHub can climb it.",
+  },
+  {
+    q: "How often are the lists updated?",
+    a: "Every list updates daily. Open any developer to see their GitHub stats and where they would rank on DevTrack.",
+  },
+];
 
 export const metadata: Metadata = {
   title: "Top GitHub developers",
@@ -48,13 +70,14 @@ export default function TopDevelopersHub() {
             { name: "DevTrack", path: "/" },
             { name: "Top developers", path: "/top" },
           ]),
+          faqPageJsonLd(FAQ),
         ]}
       />
       <p className="font-pixel text-xs uppercase tracking-[0.18em] text-[var(--accent)]">
         Hall of fame
       </p>
       <h1 className="mt-2 font-pixel text-[clamp(2rem,5vw,3.25rem)] uppercase leading-none text-[var(--foreground)]">
-        Top developers
+        Top GitHub developers
       </h1>
       <p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--muted-foreground)]">
         The most-followed developers on GitHub, by language and by country. Each
@@ -141,6 +164,27 @@ export default function TopDevelopersHub() {
           </RevealItem>
         ))}
       </RevealGroup>
+
+      <section aria-labelledby="top-faq-heading" className="mt-14 max-w-2xl">
+        <h2
+          id="top-faq-heading"
+          className="font-pixel text-xl uppercase text-[var(--foreground)]"
+        >
+          About these lists
+        </h2>
+        <div className="mt-4 space-y-5">
+          {FAQ.map(({ q, a }) => (
+            <div key={q}>
+              <h3 className="text-sm font-semibold text-[var(--card-foreground)]">
+                {q}
+              </h3>
+              <p className="mt-1 text-sm leading-6 text-[var(--muted-foreground)]">
+                {a}
+              </p>
+            </div>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }
