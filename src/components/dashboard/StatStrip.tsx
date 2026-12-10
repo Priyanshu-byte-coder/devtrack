@@ -195,8 +195,10 @@ export default function StatStrip() {
               className="absolute inset-x-0 top-0 h-1"
               style={{ background: tile.color }}
             />
-            <div className="flex items-center justify-between gap-2">
-              <span className="truncate font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]">
+            <div className="flex items-start justify-between gap-2">
+              {/* Wraps instead of truncating: "PRs merged" and "Active days"
+                  don't fit one line in a two-column grid on a phone. */}
+              <span className="min-w-0 pt-1 font-pixel text-[10px] uppercase leading-relaxed tracking-[0.14em] text-[var(--muted-foreground)]">
                 {tile.label}
                 <span className="sr-only"> {t("thisWeekAriaLabel")}</span>
               </span>
@@ -232,7 +234,7 @@ export default function StatStrip() {
               </p>
             )}
             {tile.meter !== undefined && <WeekMeter days={tile.meter} />}
-            <p className="mt-2 truncate text-xs">{tile.note}</p>
+            <p className="mt-2 text-xs">{tile.note}</p>
           </div>
         );
       })}
