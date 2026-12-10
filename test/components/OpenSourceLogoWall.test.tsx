@@ -77,4 +77,31 @@ describe("OpenSourceLogoWall", () => {
     expect(screen.getAllByRole("link")).toHaveLength(8);
     expect(screen.queryByRole("button", { name: /\+2 more/i })).toBeNull();
   });
+
+  it("gates rendering based on whether public_widgets includes opensource", () => {
+    const owners = [makeOwner(1, 85000, 4)];
+    const withoutOpenSource = ["streak", "contributions"];
+    const withOpenSource = ["streak", "contributions", "opensource"];
+
+    const { rerender, container } = render(
+      <OpenSourceLogoWall
+        owners={owners}
+        hidden={!withoutOpenSource.includes("opensource")}
+      />
+    );
+    expect(container.firstChild).toBeNull();
+    expect(
+      screen.queryByRole("heading", { name: /Merged into/i })
+    ).toBeNull();
+
+    rerender(
+      <OpenSourceLogoWall
+        owners={owners}
+        hidden={!withOpenSource.includes("opensource")}
+      />
+    );
+    expect(
+      screen.getByRole("heading", { name: "Merged into 1 organisation" })
+    ).toBeInTheDocument();
+  });
 });

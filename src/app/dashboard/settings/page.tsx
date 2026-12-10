@@ -354,7 +354,7 @@ function SettingsPageContent() {
           setTimezone(data.timezone || "UTC");
           setDiscordMutedUntil(data.discord_muted_until ?? null);
           setWebhookUrl(data.webhook_url ?? null);
-          setPublicWidgets(data.public_widgets ?? ["streak", "contributions"]);
+          setPublicWidgets(data.public_widgets ?? ["streak", "contributions", "opensource"]);
         }
       } catch (error) {
         console.error("Failed to load settings:", error);
@@ -646,6 +646,11 @@ function SettingsPageContent() {
       description: "Language breakdown from recent repos",
     },
     { key: "prs", label: "Pull requests", description: "Total PRs authored" },
+    {
+      key: "opensource",
+      label: "Open-source orgs",
+      description: "Merged PRs into 1,000+ star public repos",
+    },
   ] as const;
 
   const handleToggleWidget = (key: string, checked: boolean) => {
@@ -667,7 +672,7 @@ function SettingsPageContent() {
       if (res.ok) {
         const updated = await res.json();
         setSettings(updated);
-        setPublicWidgets(updated.public_widgets ?? ["streak", "contributions"]);
+        setPublicWidgets(updated.public_widgets ?? ["streak", "contributions", "opensource"]);
         setIsDirty(false);
         toast.success("Widget visibility saved!");
       } else {
