@@ -1,16 +1,21 @@
 type Recurrence = "none" | "weekly" | "monthly";
 export type GoalCategory = "side-project" | "work" | "dsa" | "open-source";
 
-export function formatGoalWeek(weekStart: string): string {
+export function formatGoalWeek(
+  weekStart: string,
+  locale = "en-US",
+  formatRange = ({ start, end }: { start: string; end: string }) =>
+    `${start} – ${end}`
+): string {
   const start = new Date(weekStart);
   const end = new Date(start);
   end.setUTCDate(end.getUTCDate() + 6);
-  const format = new Intl.DateTimeFormat("en-US", {
+  const format = new Intl.DateTimeFormat(locale, {
     month: "short",
     day: "numeric",
     timeZone: "UTC",
   });
-  return `${format.format(start)} – ${format.format(end)}`;
+  return formatRange({ start: format.format(start), end: format.format(end) });
 }
 
 export interface CreateGoalPayload {
@@ -27,6 +32,10 @@ interface SubmitGoalOptions {
   payload: CreateGoalPayload;
   handleSync: () => Promise<unknown>;
   loadGoals: () => Promise<unknown>;
+  messages?: {
+    createFailed?: string;
+    refreshFailed?: string;
+  };
 }
 
 export interface SubmitGoalResult {
@@ -34,12 +43,22 @@ export interface SubmitGoalResult {
   error: string | null;
 }
 
+const DEFAULT_CREATE_FAILED_MESSAGE =
+  "Failed to create goal. Please try again.";
+const DEFAULT_REFRESH_FAILED_MESSAGE =
+  "Goal created, but refreshing goals failed. Please try refreshing.";
+
 export async function submitGoalWithRefresh({
   fetchImpl = fetch,
   payload,
   handleSync,
   loadGoals,
+  messages,
 }: SubmitGoalOptions): Promise<SubmitGoalResult> {
+  const createFailedMessage =
+    messages?.createFailed ?? DEFAULT_CREATE_FAILED_MESSAGE;
+  const refreshFailedMessage =
+    messages?.refreshFailed ?? DEFAULT_REFRESH_FAILED_MESSAGE;
   let response: Response;
 
   try {
@@ -51,12 +70,12 @@ export async function submitGoalWithRefresh({
   } catch (e) {
     return {
       created: false,
-      error: "Failed to create goal. Please try again.",
+      error: createFailedMessage,
     };
   }
 
   if (!response.ok) {
-    let message = "Failed to create goal. Please try again.";
+    let message = createFailedMessage;
     try {
       const data = (await response.json()) as { error?: string };
       if (data.error) message = data.error;
@@ -78,8 +97,7 @@ export async function submitGoalWithRefresh({
   } catch (e) {
     return {
       created: true,
-      error:
-        "Goal created, but refreshing goals failed. Please try refreshing.",
+      error: refreshFailedMessage,
     };
   }
 
@@ -87,6 +105,29 @@ export async function submitGoalWithRefresh({
     created: true,
     error: null,
   };
+}
+
+export const TRANSLATABLE_GOAL_UNITS = [
+  "commits",
+  "prs",
+  "hours",
+  "streak",
+  "language",
+] as const;
+
+export type TranslatableGoalUnit = (typeof TRANSLATABLE_GOAL_UNITS)[number];
+
+const TRANSLATABLE_UNIT_SET = new Set<string>(TRANSLATABLE_GOAL_UNITS);
+
+/** Formats a goal unit with a translator when it is one of the known pluralizable units. */
+export function formatGoalUnit(
+  unit: string,
+  count: number,
+  translate: (unit: TranslatableGoalUnit, count: number) => string
+): string {
+  return TRANSLATABLE_UNIT_SET.has(unit)
+    ? translate(unit as TranslatableGoalUnit, count)
+    : unit;
 }
 
 export type GoalStatusFilter = "all" | "active" | "completed";

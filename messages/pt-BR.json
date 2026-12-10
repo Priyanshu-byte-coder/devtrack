@@ -35,6 +35,40 @@
     "openDashboard": "Abrir painel",
     "compare": "Comparar",
     "dashboard": "Painel",
+    "mobileMenu": {
+      "menuButton": "Menu",
+      "closeButton": "Fechar",
+      "selectStage": "Escolha a fase",
+      "signInWithGitHub": "Entrar com GitHub",
+      "theme": "Tema",
+      "starOnGitHub": "Dê uma estrela no GitHub",
+      "stages": {
+        "leaderboard": {
+          "label": "Classificação",
+          "blurb": "Rankings globais"
+        },
+        "duel": {
+          "label": "Duelo",
+          "blurb": "Você contra um amigo"
+        },
+        "topDevs": {
+          "label": "Top devs",
+          "blurb": "Por linguagem e país"
+        },
+        "guides": {
+          "label": "Guias",
+          "blurb": "Emblemas, sequências, pontuação"
+        },
+        "powerUps": {
+          "label": "Poderes",
+          "blurb": "Tudo o que você ganha"
+        },
+        "yearInCode": {
+          "label": "Ano em código",
+          "blurb": "Seu ano em slides"
+        }
+      }
+    },
     "sections": {
       "play": "Jogar",
       "stats": "Estatísticas",
@@ -440,6 +474,12 @@
     "demoModeExplore": "Explorar o ranking"
   },
   "careerIntelligence": {
+    "openSavedResume": {
+      "button": "Abrir currículo salvo",
+      "invalidFile": "Selecione um arquivo JSON de currículo válido exportado do DevTrack.",
+      "replaceTitle": "Substituir seu currículo editado?",
+      "replaceMessage": "Este arquivo substituirá o rascunho que você editou para a mesma função."
+    },
     "header": {
       "title": "Currículo",
       "description": "Transforme seu trabalho no GitHub em um currículo compatível com ATS adaptado a uma vaga.",
@@ -2069,5 +2109,154 @@
     "example": "10 commits × 80% TypeScript\n= 8 para TypeScript",
     "scopeRecent": "Repositórios com commits seus nos últimos 90 dias.",
     "scopeYear": "Seus 10 repositórios com mais commits em {year}."
+  },
+  "goals": {
+    "title": "Metas",
+    "pageDescription": "O que você busca alcançar e o quanto já avançou.",
+    "milestonesSectionTitle": "Marcos e conquistas",
+    "widgets": {
+      "goalTracker": "Rastreador de metas",
+      "dailyNote": "Nota diária"
+    },
+    "kicker": "Registro de missões",
+    "skeletonTitle": "metas semanais",
+    "refreshButton": "Atualizar",
+    "refreshingButton": "Sincronizando…",
+    "refreshLabel": "Atualizar metas de commits pelo GitHub",
+    "dismissError": "Dispensar erro",
+    "empty": "Nenhuma meta ainda. Defina sua primeira meta abaixo e ela será atualizada pela sua atividade no GitHub.",
+    "noMatches": "Nenhuma meta corresponde à sua busca",
+    "summary": "{active, plural, one {# meta ativa} other {# metas ativas}}. {completed, plural, one {# concluída} other {# concluídas}}.",
+    "filters": {
+      "categoryAriaLabel": "Filtrar metas por categoria",
+      "searchPlaceholder": "Buscar metas…",
+      "searchAriaLabel": "Buscar metas",
+      "clearSearchAriaLabel": "Limpar busca",
+      "statusAriaLabel": "Filtrar metas por status",
+      "statuses": {
+        "all": "Todas",
+        "active": "Ativas",
+        "completed": "Concluídas"
+      }
+    },
+    "categories": {
+      "side-project": "Projeto paralelo",
+      "work": "Trabalho",
+      "dsa": "DSA",
+      "open-source": "Código aberto"
+    },
+    "recurrence": {
+      "none": "Única",
+      "weekly": "Semanal",
+      "monthly": "Mensal",
+      "weeklyHint": "Reinicia toda segunda-feira.",
+      "monthlyHint": "Reinicia no dia 1º de cada mês."
+    },
+    "status": {
+      "surpassed": "Meta superada! 🎯",
+      "completedWeekly": "Concluída esta semana ✓",
+      "completedMonthly": "Concluída este mês ✓",
+      "completed": "Concluída ✓",
+      "overdue": "Atrasada ⚠️",
+      "dueToday": "Vence hoje ⏳",
+      "daysLeft": "{count, plural, one {Falta # dia} other {Faltam # dias}}",
+      "inProgress": "Em andamento",
+      "questComplete": "★ Missão concluída"
+    },
+    "badges": {
+      "autoSynced": "Sincronizada",
+      "lastSynced": "Última sincronização: {time}",
+      "autoSyncedTooltip": "Sincronizada automaticamente pelos commits do GitHub"
+    },
+    "weekRange": "Semana: {start} – {end}",
+    "lastPeriod": "Período anterior: {icon} {achieved}/{target} {unit}",
+    "lastPeriodTitle": "O período anterior terminou em {date}",
+    "goalAriaLabel": "Meta: {title}. {current} de {target} {unit}. {status}",
+    "progressAriaLabel": "Progresso da meta: {current} de {target} {unit}",
+    "incrementAriaLabel": "Aumentar o progresso de \"{title}\" em 1",
+    "deleteAriaLabel": "Excluir meta: {title}",
+    "deleteTitle": "Excluir meta",
+    "share": {
+      "title": "Compartilhar esta meta",
+      "description": "Torne esta meta visível em uma página pública compartilhada.",
+      "publicLabel": "Pública",
+      "publicAriaLabel": "Tornar \"{title}\" pública",
+      "copyLink": "Copiar link",
+      "copied": "Copiado!"
+    },
+    "form": {
+      "titleLabel": "Título da meta",
+      "titlePlaceholder": "Fazer 10 commits",
+      "targetLabel": "Objetivo",
+      "unitLabel": "Unidade",
+      "unitOptions": {
+        "commits": "Commits ⚡",
+        "prs": "PRs ⚡",
+        "hours": "Horas",
+        "streak": "Sequência (dias)",
+        "language": "Linhas de código"
+      },
+      "categoryLabel": "Categoria (Opcional)",
+      "noCategory": "Sem categoria",
+      "deadlineLabel": "Prazo (Opcional)",
+      "recurrenceLabel": "Recorrência",
+      "autoSyncHint": "⚡ Esta meta será atualizada automaticamente pela sua atividade no GitHub.",
+      "submit": "Criar meta",
+      "submitting": "Criando meta…"
+    },
+    "units": {
+      "commits": "{count, plural, one {commit} other {commits}}",
+      "prs": "{count, plural, one {PR} other {PRs}}",
+      "hours": "{count, plural, one {hora} other {horas}}",
+      "streak": "{count, plural, one {dia} other {dias}}",
+      "language": "{count, plural, one {linha} other {linhas}}"
+    },
+    "deleteModal": {
+      "title": "Excluir meta",
+      "message": "Tem certeza de que deseja remover permanentemente sua meta \"{title}\"? Isso apagará todo o histórico de progresso acumulado.",
+      "fallbackTitle": "de programação ativa",
+      "confirm": "Excluir permanentemente",
+      "deleting": "Excluindo…",
+      "cancel": "Manter meta"
+    },
+    "errors": {
+      "rateLimit": "Limite de requisições do GitHub atingido. Tente novamente mais tarde.",
+      "unauthorized": "Não autorizado. Faça login novamente.",
+      "badGateway": "Falha ao sincronizar com o GitHub: token expirado ou permissão repo ausente.",
+      "syncFailed": "Falha na sincronização. Tente novamente.",
+      "syncNetwork": "Erro de rede. Não foi possível sincronizar as metas.",
+      "loadFailed": "Falha ao carregar metas. Tente novamente.",
+      "targetPositive": "O objetivo deve ser maior que 0.",
+      "createFailed": "Falha ao criar meta. Tente novamente.",
+      "refreshFailed": "Meta criada, mas falhou ao atualizar as metas. Tente atualizar.",
+      "deleteFailed": "Falha ao excluir meta. Tente novamente.",
+      "deleteNetwork": "Falha ao excluir meta. Verifique sua conexão.",
+      "shareUpdateFailed": "Falha ao atualizar o compartilhamento da meta. Tente novamente.",
+      "shareUpdateNetwork": "Falha ao atualizar o compartilhamento da meta. Verifique sua conexão.",
+      "shareBuildFailed": "Não foi possível gerar o link compartilhado para esta conta.",
+      "shareCopyFailed": "Falha ao copiar o link compartilhado. Copie manualmente."
+    },
+    "history": {
+      "toggle": "Metas anteriores",
+      "listAriaLabel": "Metas anteriores",
+      "loading": "Carregando histórico de metas",
+      "loadFailed": "Falha ao carregar o histórico de metas.",
+      "loadNetwork": "Erro de rede. Não foi possível carregar o histórico de metas.",
+      "retry": "Tentar novamente",
+      "empty": "Nenhuma meta anterior ainda. Metas recorrentes concluídas ou expiradas aparecerão aqui.",
+      "completed": "Concluída",
+      "missed": "Não atingida",
+      "missedCount": "Não atingida ({achieved}/{target})",
+      "weekOf": "Semana de {date}"
+    },
+    "dailyNote": {
+      "title": "Plano de hoje",
+      "description": "Planeje sua sessão de código.",
+      "placeholder": "O que você vai programar hoje?",
+      "ariaLabel": "Plano de programação de hoje",
+      "autoSave": "Salvo automaticamente",
+      "yesterdayPrompt": "Ontem você planejou:",
+      "yesterdayEmpty": "Nenhum plano de ontem"
+    }
   }
 }

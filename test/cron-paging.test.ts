@@ -51,9 +51,11 @@ function usersTable(rows: Row[]) {
     let offset = 0;
     let limit = Infinity;
     let patch: Record<string, unknown> | null = null;
+    let countOnly = false;
 
     const run = () => {
       const hits = heap.filter((r) => filters.every((f) => f(r)));
+      if (countOnly) return { data: null, count: hits.length, error: null };
       if (patch) {
         for (const r of hits) {
           Object.assign(r, patch);
@@ -70,7 +72,10 @@ function usersTable(rows: Row[]) {
     };
 
     const q = {
-      select: () => q,
+      select: (_cols?: string, opts?: { head?: boolean }) => {
+        countOnly = Boolean(opts?.head);
+        return q;
+      },
       update: (p: Record<string, unknown>) => {
         patch = p;
         return q;
@@ -81,6 +86,10 @@ function usersTable(rows: Row[]) {
       },
       gt: (col: string, v: string) => {
         filters.push((r) => String(r[col]) > v);
+        return q;
+      },
+      gte: (col: string, v: string) => {
+        filters.push((r) => r[col] != null && String(r[col]) >= v);
         return q;
       },
       not: (col: string, op: string, v: unknown) => {
