@@ -74,11 +74,17 @@ export function buildRadarData(signals: RepoHealthSignals): RadarDatum[] {
       ),
       fullMark: 100,
     },
-    {
-      metric: "PR Rate",
-      value: Math.round((scorePrMergeRate(signals.prMergeRate) / 25) * 100),
-      fullMark: 100,
-    },
+    ...(signals.prMergeRate === null
+      ? []
+      : [
+          {
+            metric: "PR Rate",
+            value: Math.round(
+              (scorePrMergeRate(signals.prMergeRate) / 25) * 100
+            ),
+            fullMark: 100,
+          },
+        ]),
     // Left out when no PR has closed: there is no turnaround to plot.
     ...(signals.avgPrOpenTimeHours === null
       ? []
@@ -158,16 +164,20 @@ export function buildBreakdown(signals: RepoHealthSignals): BreakdownRow[] {
       tip: "Target: 10 or more commits in the analysis window",
       weightPct: 25,
     },
-    {
-      key: "prMergeRate",
-      rawSignal: signals.prMergeRate,
-      label: "PR Merge Rate",
-      rawValue: `${Math.round(signals.prMergeRate * 100)}%`,
-      earned: Math.round(scorePrMergeRate(signals.prMergeRate)),
-      maxScore: 25,
-      tip: "Target: 100% of opened PRs merged",
-      weightPct: 25,
-    },
+    ...(signals.prMergeRate === null
+      ? []
+      : [
+          {
+            key: "prMergeRate" as const,
+            rawSignal: signals.prMergeRate,
+            label: "PR Merge Rate",
+            rawValue: `${Math.round(signals.prMergeRate * 100)}%`,
+            earned: Math.round(scorePrMergeRate(signals.prMergeRate)),
+            maxScore: 25,
+            tip: "Target: 100% of opened PRs merged",
+            weightPct: 25,
+          },
+        ]),
     // Left out when no PR has closed, as computeHealthScore leaves it out.
     ...(signals.avgPrOpenTimeHours === null
       ? []
@@ -300,7 +310,7 @@ export function generateInsights(signals: RepoHealthSignals): HealthInsight[] {
   }
 
   // ── PR merge rate ──────────────────────────────────────────────────────
-  if (signals.prMergeRate > 0 && signals.prMergeRate < 0.5) {
+  if (signals.prMergeRate !== null && signals.prMergeRate < 0.5) {
     insights.push({
       id: "low-merge-rate",
       ruleKey: "lowMergeRate",
@@ -311,7 +321,7 @@ export function generateInsights(signals: RepoHealthSignals): HealthInsight[] {
       description: `Only ${Math.round(signals.prMergeRate * 100)}% of opened PRs were merged. Review and close stale pull requests to improve this signal.`,
       metric: "PR Merge Rate",
     });
-  } else if (signals.prMergeRate >= 0.8) {
+  } else if (signals.prMergeRate !== null && signals.prMergeRate >= 0.8) {
     insights.push({
       id: "good-merge-rate",
       ruleKey: "goodMergeRate",

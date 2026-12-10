@@ -355,7 +355,7 @@ describe("buildBreakdown", () => {
     const prRateRow = rows.find((r) => r.label === "PR Merge Rate")!;
 
     expect(commitRow.earned).toBe(Math.round(scoreCommitFrequency(perfectSignals.commitFrequency)));
-    expect(prRateRow.earned).toBe(Math.round(scorePrMergeRate(perfectSignals.prMergeRate)));
+    expect(prRateRow.earned).toBe(Math.round(scorePrMergeRate(perfectSignals.prMergeRate!)));
   });
 
   it("earned is 0 for worst-case signals", () => {
@@ -422,8 +422,13 @@ describe("generateInsights — commit frequency", () => {
 });
 
 describe("generateInsights — PR merge rate", () => {
-  it("emits a warning for rate > 0 and < 0.5", () => {
+  it("emits a warning for a measured rate below 0.5", () => {
     const insights = generateInsights({ ...perfectSignals, prMergeRate: 0.3 });
+    expect(insights.find((x) => x.id === "low-merge-rate")).toBeDefined();
+  });
+
+  it("emits a warning for a measured 0% merge rate", () => {
+    const insights = generateInsights({ ...perfectSignals, prMergeRate: 0 });
     expect(insights.find((x) => x.id === "low-merge-rate")).toBeDefined();
   });
 
@@ -432,8 +437,8 @@ describe("generateInsights — PR merge rate", () => {
     expect(insights.find((x) => x.id === "good-merge-rate")).toBeDefined();
   });
 
-  it("emits no PR rate insight for rate 0 (no PRs opened)", () => {
-    const insights = generateInsights({ ...perfectSignals, prMergeRate: 0 });
+  it("emits no PR rate insight when merge rate is not measured", () => {
+    const insights = generateInsights({ ...perfectSignals, prMergeRate: null });
     const ids = insights.map((i) => i.id);
     expect(ids).not.toContain("low-merge-rate");
     expect(ids).not.toContain("good-merge-rate");

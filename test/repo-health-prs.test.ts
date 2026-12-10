@@ -53,7 +53,7 @@ describe("computePrStats", () => {
         [{ createdAt: at(90), closedAt: at(1), mergedAt: at(1) }],
         sinceMs
       )
-    ).toEqual({ prMergeRate: 0, avgPrOpenTimeHours: null });
+    ).toEqual({ prMergeRate: null, avgPrOpenTimeHours: null });
   });
 
   it("has no turnaround when the PRs opened in the window are all still open", () => {

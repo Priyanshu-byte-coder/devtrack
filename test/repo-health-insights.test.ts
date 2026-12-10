@@ -152,6 +152,19 @@ describe("buildBreakdown", () => {
     ).toBe(false);
   });
 
+  it("leaves PR merge rate out of every view when no PR was opened", () => {
+    const signals = { ...BEST_SIGNALS, prMergeRate: null };
+    expect(buildBreakdown(signals).map((r) => r.key)).not.toContain(
+      "prMergeRate"
+    );
+    expect(buildRadarData(signals).map((d) => d.metric)).not.toContain(
+      "PR Rate"
+    );
+    expect(
+      generateInsights(signals).some((i) => i.metricKey === "prMergeRate")
+    ).toBe(false);
+  });
+
   it("renders the PR turnaround as '<n>h avg' for non-zero hours", () => {
     const rows = buildBreakdown({ ...BEST_SIGNALS, avgPrOpenTimeHours: 12.4 });
     expect(rows[2].rawValue).toBe("12h avg");

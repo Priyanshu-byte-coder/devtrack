@@ -208,4 +208,20 @@ describe('computeHealthScore without a measured PR turnaround', () => {
       computeHealthScore('repo', { ...noClosedPrs, avgPrOpenTimeHours: 0 }).score
     ).toBe(80);
   });
+
+  describe('computeHealthScore without a measured PR merge rate', () => {
+    const noPrs: RepoHealthSignals = {
+      commitFrequency: 10,
+      prMergeRate: null,
+      avgPrOpenTimeHours: null,
+      openIssuesCount: 0,
+      daysSinceLastCommit: 0,
+      contributorCount: 10,
+      documentationScore: 100,
+    };
+
+    it('leaves merge rate and turnaround out of the normalized score', () => {
+      expect(computeHealthScore('repo', noPrs).score).toBe(100);
+    });
+  });
 });
