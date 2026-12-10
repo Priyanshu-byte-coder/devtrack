@@ -208,10 +208,11 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
     })
       .then(async (r) => {
         const body = await r.json();
-        if (r.status === 429) {
-          const resetDate = body.rateLimitReset
-            ? new Date(body.rateLimitReset)
-            : null;
+        // Only the 24h window's 429 says when the next summary is due. The
+        // shared hourly AI quota answers 429 without rateLimitReset, and the
+        // route gives the 24h window back, so show its message as an error.
+        if (r.status === 429 && body.rateLimitReset) {
+          const resetDate = new Date(body.rateLimitReset);
           setAi((prev) => ({
             ...prev,
             loading: false,
