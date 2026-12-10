@@ -1,8 +1,13 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { formatGoalWeek, submitGoalWithRefresh } from "../src/lib/goal-tracker";
 
 describe("formatGoalWeek", () => {
-  it("keeps the stored period dates across a year boundary", () => {
+  afterEach(() => {
+    process.env.TZ = "UTC";
+  });
+
+  it("keeps the stored period dates in Los Angeles across a year boundary", () => {
+    process.env.TZ = "America/Los_Angeles";
     expect(formatGoalWeek("2026-12-28")).toBe("Dec 28 – Jan 3");
   });
 });
