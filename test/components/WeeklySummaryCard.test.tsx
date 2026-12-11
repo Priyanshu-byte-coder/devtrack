@@ -10,6 +10,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../../messages/en.json";
+import es from "../../messages/es.json";
 import WeeklySummaryCard from "@/components/WeeklySummaryCard";
 import { signIn, signOut } from "next-auth/react";
 
@@ -407,6 +408,79 @@ describe("WeeklySummaryCard", () => {
         "Could not reach the summary service. Please try again."
       )
     ).toBeInTheDocument();
+  });
+
+  it("reports a failed generation when the error page is not JSON", async () => {
+    fetchMock.mockImplementation(
+      (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === "string" ? input : input.toString();
+        const method = init?.method ?? "GET";
+        if (url.includes("/api/metrics/weekly-summary") && method === "GET") {
+          return reply(200, mockSummaryData);
+        }
+        if (url.includes("/api/ai/weekly-summary") && method === "POST") {
+          return Promise.resolve(
+            new Response("<html>Gateway Timeout</html>", {
+              status: 504,
+              headers: { "content-type": "text/html" },
+            })
+          );
+        }
+        return reply(404, {});
+      }
+    );
+
+    renderWithIntl(<WeeklySummaryCard />);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Generate AI summary" })
+    );
+
+    expect(
+      await screen.findByText("Failed to generate summary")
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        "Could not reach the summary service. Please try again."
+      )
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows the AI error fallbacks in the user's language", async () => {
+    fetchMock.mockImplementation(
+      (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === "string" ? input : input.toString();
+        const method = init?.method ?? "GET";
+        if (url.includes("/api/metrics/weekly-summary") && method === "GET") {
+          return reply(200, mockSummaryData);
+        }
+        if (url.includes("/api/ai/weekly-summary") && method === "POST") {
+          return Promise.reject(new Error("Network disconnect"));
+        }
+        return reply(404, {});
+      }
+    );
+
+    render(
+      <NextIntlClientProvider locale="es" messages={es}>
+        <WeeklySummaryCard />
+      </NextIntlClientProvider>
+    );
+
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: es.activity.weeklySummary.generateAria,
+      })
+    );
+
+    expect(
+      await screen.findByText(es.activity.weeklySummary.serviceUnreachable)
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        "Could not reach the summary service. Please try again."
+      )
+    ).not.toBeInTheDocument();
   });
 
   it("copies AI summary to clipboard when copy button is clicked", async () => {

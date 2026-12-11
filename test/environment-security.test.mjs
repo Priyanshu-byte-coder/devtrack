@@ -61,6 +61,16 @@ test("invalid encryption key is rejected", () =>
       1
     );
   }));
+test("invalid previous encryption key is rejected", () =>
+  isolated((dir, env) => {
+    const result = spawnSync(process.execPath, [validator], {
+      cwd: dir,
+      env: { ...env, ENCRYPTION_KEY_PREVIOUS: "wrong" },
+      encoding: "utf8",
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /ENCRYPTION_KEY_PREVIOUS/);
+  }));
 for (const ext of ["js", "jsx", "ts", "tsx", "mjs", "cjs"])
   test(`source scanner detects ${ext} secret references`, () =>
     isolated((dir, env) => {

@@ -8,6 +8,8 @@ import { useNotifications } from "@/hooks/useNotifications";
 import { toast } from "sonner";
 
 const EMPTY_NOTIFICATIONS: any[] = [];
+const PANEL_WIDTH_PX = 320;
+const EDGE_GAP_PX = 8;
 
 export default function NotificationBell() {
   const t = useTranslations("navigation.notifications");
@@ -17,6 +19,7 @@ export default function NotificationBell() {
   const [dropdownPos, setDropdownPos] = useState<{
     top: number;
     right: number;
+    width: number;
   } | null>(null);
   const [mounted, setMounted] = useState(false);
 
@@ -50,9 +53,18 @@ export default function NotificationBell() {
     if (!open || !triggerRef.current) return;
     const calculate = () => {
       const rect = triggerRef.current!.getBoundingClientRect();
+      const viewport = window.innerWidth;
+      // 320px wide under the bell, but never past either edge of a phone
+      // screen: shrink to fit, and slide left of the bell only as far as it
+      // can while keeping an 8px margin.
+      const width = Math.min(PANEL_WIDTH_PX, viewport - 2 * EDGE_GAP_PX);
       setDropdownPos({
         top: rect.bottom + 8,
-        right: window.innerWidth - rect.right,
+        right: Math.max(
+          EDGE_GAP_PX,
+          Math.min(viewport - rect.right, viewport - width - EDGE_GAP_PX)
+        ),
+        width,
       });
     };
     calculate();
@@ -239,7 +251,7 @@ export default function NotificationBell() {
               top: dropdownPos?.top ?? 64,
               right: dropdownPos?.right ?? 16,
               zIndex: 9999,
-              width: 320,
+              width: dropdownPos?.width ?? PANEL_WIDTH_PX,
             }}
             className="rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-xl"
           >
