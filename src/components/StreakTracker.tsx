@@ -590,9 +590,14 @@ export default function StreakTracker() {
                   >
                     ?
                   </span>
-                  <div className="absolute bottom-full left-1/2 z-20 mb-2 w-64 -translate-x-1/2 bg-[var(--foreground)] px-3 py-2 text-center text-xs font-medium leading-relaxed text-[var(--background)] opacity-0 transition-opacity pointer-events-none group-hover:opacity-100">
+                  {/* display:none until hovered: an invisible 256px tooltip
+                      still widens a phone's layout past the screen, which
+                      stretched the fixed tab bar and let the page shift
+                      sideways. On phones it also hangs from the icon's right
+                      edge, since a centred one runs off the screen. */}
+                  <div className="pointer-events-none absolute bottom-full right-0 z-20 mb-2 hidden w-64 max-w-[calc(100vw-2rem)] bg-[var(--foreground)] px-3 py-2 text-center text-xs font-medium leading-relaxed text-[var(--background)] group-hover:block sm:left-1/2 sm:right-auto sm:-translate-x-1/2">
                     {t("streakTracker.streakFreezeHelpTooltip")}
-                    <div className="absolute top-full left-1/2 h-1 w-1 -translate-x-1/2 border-4 border-t-[var(--foreground)] border-transparent" />
+                    <div className="absolute right-1.5 top-full h-1 w-1 border-4 border-transparent border-t-[var(--foreground)] sm:left-1/2 sm:right-auto sm:-translate-x-1/2" />
                   </div>
                 </div>
               </div>
