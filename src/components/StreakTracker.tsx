@@ -1,5 +1,5 @@
 "use client";
-import { useStreakTracker } from "@/hooks/useStreakTracker";
+import { formatFreezeDate, useStreakTracker } from "@/hooks/useStreakTracker";
 import SectionHeader from "./SectionHeader";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { useAccount } from "@/components/AccountContext";
@@ -95,7 +95,16 @@ export default function StreakTracker() {
     shouldShowBanner,
     handleDismissBanner,
     handleCopy,
-  } = useStreakTracker();
+  } = useStreakTracker({
+    t: (key, values) => t(key as never, values as never),
+    locale,
+  });
+
+  // A freeze was used recently: the button stays disabled until this date.
+  const freezeNextAvailable = freeze?.nextAvailable ?? null;
+  const freezeNextAvailableLabel = freezeNextAvailable
+    ? formatFreezeDate(freezeNextAvailable, locale)
+    : null;
 
   const { setSummary, setIsUpdating } =
     useDashboardWidgetA11y("streak-tracker");
@@ -569,7 +578,9 @@ export default function StreakTracker() {
                   {t("streakTracker.streakFreezeTitle")}
                 </span>
                 <span className="text-xs text-[var(--muted-foreground)]">
-                  {t("streakTracker.freezesAvailable", { count: 1 })}
+                  {t("streakTracker.freezesAvailable", {
+                    count: freezeNextAvailable ? 0 : 1,
+                  })}
                 </span>
                 <div className="group relative cursor-help">
                   <span
@@ -579,27 +590,50 @@ export default function StreakTracker() {
                   >
                     ?
                   </span>
-                  <div className="absolute bottom-full left-1/2 z-20 mb-2 w-64 -translate-x-1/2 bg-[var(--foreground)] px-3 py-2 text-center text-xs font-medium leading-relaxed text-[var(--background)] opacity-0 transition-opacity pointer-events-none group-hover:opacity-100">
+                  {/* display:none until hovered: an invisible 256px tooltip
+                      still widens a phone's layout past the screen, which
+                      stretched the fixed tab bar and let the page shift
+                      sideways. On phones it also hangs from the icon's right
+                      edge, since a centred one runs off the screen. */}
+                  <div className="pointer-events-none absolute bottom-full right-0 z-20 mb-2 hidden w-64 max-w-[calc(100vw-2rem)] bg-[var(--foreground)] px-3 py-2 text-center text-xs font-medium leading-relaxed text-[var(--background)] group-hover:block sm:left-1/2 sm:right-auto sm:-translate-x-1/2">
                     {t("streakTracker.streakFreezeHelpTooltip")}
-                    <div className="absolute top-full left-1/2 h-1 w-1 -translate-x-1/2 border-4 border-t-[var(--foreground)] border-transparent" />
+                    <div className="absolute right-1.5 top-full h-1 w-1 border-4 border-transparent border-t-[var(--foreground)] sm:left-1/2 sm:right-auto sm:-translate-x-1/2" />
                   </div>
                 </div>
               </div>
-              <button
-                type="button"
-                data-testid="streak-freeze-button"
-                onClick={() => setShowFreezeConfirm(true)}
-                disabled={freezeLoading || freeze?.hasFreeze}
-                className={`border border-[var(--accent)] px-3 py-1 text-xs font-medium transition ${
-                  freezeLoading || freeze?.hasFreeze
-                    ? "cursor-not-allowed opacity-50 bg-[var(--accent)]"
-                    : "bg-[var(--accent)] hover:opacity-90"
-                } text-[var(--accent-foreground)]`}
-              >
-                {freezeLoading
-                  ? t("streakTracker.freezing")
-                  : t("streakTracker.freezeStreakButton")}
-              </button>
+              <div className="flex flex-col items-end gap-1">
+                <button
+                  type="button"
+                  data-testid="streak-freeze-button"
+                  onClick={() => setShowFreezeConfirm(true)}
+                  disabled={
+                    freezeLoading || freeze?.hasFreeze || !!freezeNextAvailable
+                  }
+                  aria-describedby={
+                    freezeNextAvailable ? "streak-freeze-cooldown" : undefined
+                  }
+                  className={`border border-[var(--accent)] px-3 py-1 text-xs font-medium transition ${
+                    freezeLoading || freeze?.hasFreeze || freezeNextAvailable
+                      ? "cursor-not-allowed opacity-50 bg-[var(--accent)]"
+                      : "bg-[var(--accent)] hover:opacity-90"
+                  } text-[var(--accent-foreground)]`}
+                >
+                  {freezeLoading
+                    ? t("streakTracker.freezing")
+                    : t("streakTracker.freezeStreakButton")}
+                </button>
+                {freezeNextAvailableLabel && (
+                  <span
+                    id="streak-freeze-cooldown"
+                    data-testid="streak-freeze-cooldown"
+                    className="text-[11px] text-[var(--muted-foreground)]"
+                  >
+                    {t("streakTracker.freezeCooldownNote", {
+                      date: freezeNextAvailableLabel,
+                    })}
+                  </span>
+                )}
+              </div>
             </div>
           )}
 

@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getClientIp } from "@/lib/rate-limit";
+import { validateCronRequest } from "@/lib/cron-auth";
+import { parseLeaderboardLanguage } from "@/lib/leaderboard-languages";
 import {
   cacheGet,
   cacheSet,
@@ -34,13 +37,10 @@ const memoryRateLimits = new Map<string, RateLimitEntry>();
 
 type RateLimitResult = { allowed: boolean; retryAfter?: number };
 
+// Keyed on the address set by the trusted proxy, not on client-supplied
+// headers such as cf-connecting-ip, which anyone can send.
 function getRateLimitKey(req: NextRequest): string {
-  return (
-    req.headers.get("cf-connecting-ip") ??
-    req.headers.get("x-real-ip") ??
-    req.headers.get("x-forwarded-for")?.split(",")[0] ??
-    "unknown"
-  );
+  return getClientIp(req);
 }
 
 function checkMemoryRateLimit(ip: string): RateLimitResult {
@@ -76,15 +76,6 @@ async function checkRateLimit(ip: string): Promise<RateLimitResult> {
   return checkMemoryRateLimit(ip);
 }
 
-function normalizeLanguage(value: string | null): string | undefined {
-  if (!value) {
-    return undefined;
-  }
-
-  const normalized = value.trim().toLowerCase();
-  return normalized || undefined;
-}
-
 function normalizePeriod(value: string | null): LeaderboardPeriod {
   if (value === "week" || value === "month" || value === "all") {
     return value;
@@ -97,7 +88,8 @@ function getLanguageCacheKey(filters: {
   language: string;
   period: LeaderboardPeriod;
 }): string {
-  return `${getBaseLeaderboardCacheKey(filters.period)}:${filters.language}`;
+  // "public": language boards built before they were public-only are ignored.
+  return `${getBaseLeaderboardCacheKey(filters.period)}:public:${filters.language}`;
 }
 
 function getLeaderboardBuildLockCacheKey(cacheKey: string): string {
@@ -107,7 +99,14 @@ function getLeaderboardBuildLockCacheKey(cacheKey: string): string {
 export async function GET(req: NextRequest) {
   const ip = getRateLimitKey(req);
   const rateLimit = await checkRateLimit(ip);
-  const language = normalizeLanguage(req.nextUrl.searchParams.get("lang"));
+  const rawLanguage = req.nextUrl.searchParams.get("lang")?.trim();
+  const language = parseLeaderboardLanguage(rawLanguage) ?? undefined;
+  if (rawLanguage && !language) {
+    return NextResponse.json(
+      { error: "Unsupported language" },
+      { status: 400 }
+    );
+  }
   const period = normalizePeriod(req.nextUrl.searchParams.get("period"));
   const cacheKey = language
     ? getLanguageCacheKey({ language, period })
@@ -123,7 +122,10 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const bypass = isMetricsCacheBypassed(req);
+  // A bypass rebuilds the board with players' stored tokens, so only the
+  // cron job (CRON_SECRET) may ask for one.
+  const bypass =
+    isMetricsCacheBypassed(req) && validateCronRequest(req) === null;
   let lockKey: string | null = null;
   let lockToken: string | null = null;
 
@@ -183,7 +185,8 @@ export async function GET(req: NextRequest) {
       ? await filterLeaderboardByLanguage(baseLeaderboard, language)
       : baseLeaderboard;
 
-    if (!bypass) {
+    // A board missing players GitHub couldn't check isn't kept for 6 hours.
+    if (!bypass && !payload.uncheckedPlayers) {
       await cacheSet(cacheKey, payload, CACHE_STALE_SECONDS);
     }
 

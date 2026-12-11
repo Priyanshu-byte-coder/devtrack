@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import {
   formatHourRange,
@@ -95,6 +95,7 @@ export default function RepoActivityDrawer({
   const [data, setData] = useState<any>(null);
   const { themeConfig } = useHeatmapTheme();
   const { selectedAccount } = useAccount();
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!isOpen || !repoName) return;
@@ -141,7 +142,6 @@ export default function RepoActivityDrawer({
     };
   }, [isOpen, repoName, selectedAccount, onClose]);
 
-  // Trap focus (simple version)
   useEffect(() => {
     if (isOpen) {
       document.body.style.overflow = "hidden";
@@ -150,6 +150,31 @@ export default function RepoActivityDrawer({
     }
     return () => {
       document.body.style.overflow = "unset";
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const opener = document.activeElement;
+    const closeButton = closeButtonRef.current;
+    if (!closeButton) return;
+
+    closeButton.focus();
+
+    function keepFocusInDrawer(event: KeyboardEvent) {
+      if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey)
+        return;
+
+      // Close is currently the drawer's only tabbable control.
+      event.preventDefault();
+      closeButtonRef.current?.focus();
+    }
+
+    window.addEventListener("keydown", keepFocusInDrawer);
+    return () => {
+      window.removeEventListener("keydown", keepFocusInDrawer);
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
     };
   }, [isOpen]);
 
@@ -185,7 +210,7 @@ export default function RepoActivityDrawer({
         aria-hidden="true"
       />
       <div
-        className="fixed inset-y-0 right-0 w-full max-w-md bg-[var(--card)] z-[110] shadow-xl border-l border-[var(--border)] overflow-y-auto transform transition-transform"
+        className="fixed inset-y-0 right-0 w-full max-w-md bg-[var(--card)] z-[110] border-l-2 border-[var(--border)] overflow-y-auto transform transition-transform"
         role="dialog"
         aria-modal="true"
         aria-labelledby="drawer-title"
@@ -199,6 +224,7 @@ export default function RepoActivityDrawer({
               {repoName}
             </h2>
             <button
+              ref={closeButtonRef}
               onClick={onClose}
               className="p-2 hover:bg-[var(--card-muted)] rounded-full transition-colors"
               aria-label={t("closeAria")}
@@ -223,30 +249,30 @@ export default function RepoActivityDrawer({
 
           {loading ? (
             <div className="space-y-4 animate-pulse">
-              <div className="h-24 bg-[var(--card-muted)] rounded-xl" />
-              <div className="h-40 bg-[var(--card-muted)] rounded-xl" />
+              <div className="h-24 bg-[var(--card-muted)] border-2 border-[var(--border)]" />
+              <div className="h-40 bg-[var(--card-muted)] border-2 border-[var(--border)]" />
             </div>
           ) : data ? (
             <div className="space-y-6">
               <div className="grid grid-cols-2 gap-4">
-                <div className="bg-[var(--control)] p-4 rounded-xl border border-[var(--border)]">
-                  <div className="text-sm text-[var(--muted-foreground)] mb-1">
+                <div className="bg-[var(--control)] p-4 border-2 border-[var(--border)]">
+                  <div className="font-pixel text-xs uppercase tracking-[0.08em] text-[var(--muted-foreground)] mb-1">
                     {t("totalCommits", { days: DATA_WINDOW_DAYS })}
                   </div>
                   <div className="text-2xl font-bold text-[var(--card-foreground)]">
                     {data.summary.totalActivities}
                   </div>
                 </div>
-                <div className="bg-[var(--control)] p-4 rounded-xl border border-[var(--border)]">
-                  <div className="text-sm text-[var(--muted-foreground)] mb-1">
+                <div className="bg-[var(--control)] p-4 border-2 border-[var(--border)]">
+                  <div className="font-pixel text-xs uppercase tracking-[0.08em] text-[var(--muted-foreground)] mb-1">
                     {t("mostActiveDay")}
                   </div>
                   <div className="text-lg font-bold text-[var(--card-foreground)]">
                     {mostActiveDay || t("notAvailable")}
                   </div>
                 </div>
-                <div className="bg-[var(--control)] p-4 rounded-xl border border-[var(--border)] col-span-2">
-                  <div className="text-sm text-[var(--muted-foreground)] mb-1">
+                <div className="bg-[var(--control)] p-4 border-2 border-[var(--border)] col-span-2">
+                  <div className="font-pixel text-xs uppercase tracking-[0.08em] text-[var(--muted-foreground)] mb-1">
                     {t("peakHour")}
                   </div>
                   <div className="text-lg font-bold text-[var(--card-foreground)]">

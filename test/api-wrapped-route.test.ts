@@ -1,4 +1,4 @@
-﻿import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { GET } from "@/app/api/wrapped/route";
 import { GitHubRateLimitError } from "@/lib/github-rate-limit";
@@ -173,6 +173,12 @@ describe("/api/wrapped route", () => {
     expect(body).toHaveProperty("personality");
     expect(body).toHaveProperty("generatedAt");
     expect(mocks.githubRequest).toHaveBeenCalledTimes(2);
+    const graphqlCall = mocks.githubRequest.mock.calls.find(([url]) =>
+      String(url).includes("/graphql")
+    )!;
+    expect(JSON.parse(graphqlCall[1].body).query).toContain(
+      "totalPullRequestContributions"
+    );
   });
 
   it("reports the peak coding hour on the author's clock", async () => {
@@ -185,6 +191,7 @@ describe("/api/wrapped route", () => {
 
       return githubResponse({
         total_count: 3,
+        incomplete_results: false,
         items: [
           "2024-01-01T14:31:54.000-08:00",
           "2024-01-01T15:05:12.000-08:00",
@@ -202,6 +209,8 @@ describe("/api/wrapped route", () => {
       label: "2pm",
       commits: 2,
     });
+    expect(body.partial).toBe(false);
+    expect(body.sampledMetrics).toBeUndefined();
     expect(body.personality.id).not.toBe("night_architect");
   });
   it("ranks languages by the user's commits, not by repository size", async () => {
@@ -257,4 +266,107 @@ describe("/api/wrapped route", () => {
       { name: "JavaScript", bytes: 197_391, percentage: 0.1 },
     ]);
   });
+
+  it("marks past years partial and identifies sampled repo metrics when >10 repositories exist", async () => {
+    mocks.githubRequest.mockImplementation(async (url: string) => {
+      if (url.includes("/graphql")) {
+        return githubResponse({
+          data: {
+            user: {
+              contributionsCollection: {
+                ...summaryResponse.data.user.contributionsCollection,
+                totalRepositoriesWithContributedCommits: 15,
+              },
+            },
+            merged: summaryResponse.data.merged,
+          },
+        });
+      }
+      return githubResponse({ total_count: 0, items: [] });
+    });
+
+    const response = await GET(createRequest("/api/wrapped?year=2024"));
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.partial).toBe(true);
+    expect(body.sampledMetrics).toEqual([
+      "topLanguages",
+      "mostContributedRepo",
+    ]);
+    expect(body.partialReason).toContain("topLanguages");
+  });
+
+  it.each([
+    { reason: "paginated", total_count: 250, incomplete_results: false },
+    { reason: "incomplete", total_count: 1, incomplete_results: true },
+  ])(
+    "marks the peak coding hour as sampled for a $reason search",
+    async (search) => {
+      mocks.githubRequest.mockImplementation(async (url: string) => {
+        if (url.includes("/graphql")) {
+          return githubResponse(summaryResponse);
+        }
+        return githubResponse({
+          total_count: search.total_count,
+          incomplete_results: search.incomplete_results,
+          items: [{ commit: { author: { date: "2024-01-01T14:31:54.000Z" } } }],
+        });
+      });
+
+      const response = await GET(createRequest());
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(body.peakCodingHour).toEqual({
+        hour: 14,
+        label: "2pm",
+        commits: 1,
+      });
+      expect(body.partial).toBe(true);
+      expect(body.sampledMetrics).toEqual(["peakCodingHour"]);
+      expect(body.partialReason).toContain("peakCodingHour");
+    }
+  );
+
+  it("decides Silent Architect from PRs opened, not PRs merged", async () => {
+    // 600 commits over 100 days, 40 PRs opened and only 3 of them merged.
+    const days = Array.from({ length: 100 }, (_, i) => ({
+      date: new Date(Date.UTC(2024, 0, 1 + i)).toISOString().slice(0, 10),
+      contributionCount: 6,
+    }));
+    const busyYear = {
+      data: {
+        ...summaryResponse.data,
+        user: {
+          contributionsCollection: {
+            ...summaryResponse.data.user.contributionsCollection,
+            totalCommitContributions: 600,
+            totalPullRequestContributions: 40,
+            contributionCalendar: { weeks: [{ contributionDays: days }] },
+          },
+        },
+        merged: { issueCount: 3 },
+      },
+    };
+    mocks.githubRequest.mockImplementation(async (url: string) =>
+      url.includes("/graphql")
+        ? githubResponse(busyYear)
+        : githubResponse({ total_count: 0, items: [] })
+    );
+
+    const body = await (await GET(createRequest())).json();
+
+    expect(body.prsMerged).toBe(3);
+    expect(body.personality.id).not.toBe("silent_architect");
+  });
+
+  it.each(["/api/wrapped", "/api/wrapped?year=", "/api/wrapped?year=%20%20"])(
+    "defaults to the current year when year query param is omitted or blank (%s)",
+    async (path) => {
+      const response = await GET(createRequest(path));
+
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(body.year).toBe(new Date().getFullYear());
+    }
+  );
 });

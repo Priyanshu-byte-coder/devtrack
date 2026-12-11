@@ -78,9 +78,6 @@ const PRESET_RANGES = [
   { label: "1yr", days: 365 },
 ] as const;
 
-// Memoized formatting engine to avoid recreation garbage collection cycles inside render loops
-const monthFormatter = new Intl.DateTimeFormat("en-US", { month: "short" });
-
 function formatDateKey(date: Date) {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -95,10 +92,6 @@ function formatDateKey(date: Date) {
 function parseDateKey(dateKey: string) {
   const [year, month, day] = dateKey.split("-").map(Number);
   return new Date(year, month - 1, day);
-}
-
-function formatCommitCount(count: number) {
-  return `${count} commit${count === 1 ? "" : "s"}`;
 }
 
 function buildHeatmap(
@@ -297,6 +290,7 @@ export default function ContributionHeatmap({
       })();
 
   const currentTo = customLabel ? customTo : formatDateKey(new Date());
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
   useEffect(() => {
     let active = true;
@@ -306,10 +300,7 @@ export default function ContributionHeatmap({
     const params = new URLSearchParams();
     params.set("from", currentFrom);
     params.set("to", currentTo);
-    params.set(
-      "timezone",
-      Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
-    );
+    params.set("timezone", timezone);
     if (selectedAccount) {
       params.set("accountId", selectedAccount);
     }
@@ -352,7 +343,7 @@ export default function ContributionHeatmap({
     return () => {
       active = false;
     };
-  }, [currentFrom, currentTo, selectedDays, selectedAccount, t]);
+  }, [currentFrom, currentTo, selectedDays, selectedAccount, t, timezone]);
 
   const { themeConfig, theme, setTheme } = useHeatmapTheme();
 
@@ -521,7 +512,7 @@ export default function ContributionHeatmap({
   }, [cells]);
 
   const heatmapSummary = t("commitsSummary", {
-    commits: formatCommitCount(totalCommits),
+    commits: totalCommits,
     days: displayDays,
   });
 
@@ -609,8 +600,8 @@ export default function ContributionHeatmap({
             ))}
           </div>
 
-          {/* Custom date range popover */}
-          <div className="relative" ref={popoverRef}>
+          {/* Keep the picker in the card's flow on narrow screens. */}
+          <div className="contents sm:relative sm:block" ref={popoverRef}>
             <button
               onClick={() => setShowPopover((v) => !v)}
               aria-label={
@@ -625,7 +616,7 @@ export default function ContributionHeatmap({
             </button>
 
             {showPopover && (
-              <div className="absolute right-0 top-10 z-50 w-72 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg">
+              <div className="w-full rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg sm:absolute sm:right-0 sm:top-10 sm:z-50 sm:w-72">
                 <p className="text-sm font-medium text-[var(--foreground)] mb-3">
                   {t("customPopoverTitle")}
                 </p>
@@ -853,10 +844,13 @@ export default function ContributionHeatmap({
                     day: "numeric",
                   });
                   const accessibleLabel = t("cellAria", {
-                    commits: formatCommitCount(cell.count),
+                    commits: cell.count,
                     date: cell.dateKey,
                   });
-                  const tooltip = `${formatCommitCount(cell.count)} on ${formattedDate}`;
+                  const tooltip = t("cellAria", {
+                    commits: cell.count,
+                    date: formattedDate,
+                  });
 
                   return (
                     <button
@@ -1084,6 +1078,7 @@ export default function ContributionHeatmap({
       )}
       <DailyBreakdownSheet
         date={selectedDate}
+        timezone={timezone}
         accountId={selectedAccount}
         onClose={handleCloseSheet}
         heatmapData={filteredData}

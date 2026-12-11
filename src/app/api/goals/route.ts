@@ -5,6 +5,7 @@ import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { dispatchToAllWebhooks } from "@/lib/webhooks";
 import { stripHtml } from "@/lib/sanitize";
+import { normalizeGoalUnit } from "@/lib/goal-units";
 
 export const dynamic = "force-dynamic";
 
@@ -45,6 +46,10 @@ const MAX_TARGET = 10_000;
 
 // Hard cap to prevent storage exhaustion and catastrophic Promise.all execution
 const MAX_GOALS_PER_USER = 5;
+
+function escapeIlikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, (character) => `\\${character}`);
+}
 
 function getPeriodStart(recurrence: Recurrence): string {
   const now = new Date();
@@ -232,7 +237,9 @@ try {
   const safeRepo = repo == null || repo === '' ? null : typeof repo === 'string' ? extractValidRepoFromGoal({id:'',unit:'',repo}) : null;
   if (repo != null && repo !== '' && !safeRepo) return Response.json({error:'repo must be owner/repository'}, {status:400});
 
-  const safeUnit = typeof unit === "string" ? unit.slice(0, MAX_UNIT_LEN) : "commits";
+  const safeUnit = typeof unit === "string"
+    ? normalizeGoalUnit(unit.slice(0, MAX_UNIT_LEN))
+    : "commits";
   const safeRecurrence: Recurrence = VALID_RECURRENCES.includes(recurrence as Recurrence)
     ? (recurrence as Recurrence)
     : "none";
@@ -256,7 +263,7 @@ try {
     .from("goals")
     .select("id")
     .eq("user_id", user.id)
-    .ilike("title", sanitizedTitle)
+    .ilike("title", escapeIlikePattern(sanitizedTitle))
     .maybeSingle();
 
   if (existing) {

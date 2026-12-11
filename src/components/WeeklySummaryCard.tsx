@@ -36,6 +36,8 @@ interface WeeklySummaryData {
   activeDays: { thisWeek: number; lastWeek: number };
   streak: number;
   topRepo: string | null;
+  /** Days of this week so far; last week is counted up to the same point. */
+  daysIntoWeek?: number;
   complete?: boolean;
   partialReason?: string;
 }
@@ -201,6 +203,7 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
         streak: summary.streak,
         topRepo: summary.topRepo,
         activeDays: summary.activeDays,
+        daysIntoWeek: summary.daysIntoWeek,
       }),
     })
       .then(async (r) => {

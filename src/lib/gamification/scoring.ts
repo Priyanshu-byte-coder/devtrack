@@ -19,6 +19,9 @@
  *   relative  percentile within the cohort being ranked
  * Relative weight grows with cohort size (0 for a lone user, up to half at
  * 21+), so a small early leaderboard isn't decided by a coin-flip percentile.
+ *
+ * A user with no activity in any signal scores 0, whatever the cohort looks
+ * like: idle users tie with each other, and a tie is not an achievement.
  */
 
 export type ScoringPeriod = "week" | "month" | "all";
@@ -117,6 +120,37 @@ export function relativeWeight(cohortSize: number): number {
   );
 }
 
+function signalColumns(
+  perUser: Record<Signal, number>[]
+): Record<Signal, number[]> {
+  return Object.fromEntries(
+    (Object.keys(SCORE_WEIGHTS) as Signal[]).map((s) => [
+      s,
+      perUser.map((u) => u[s]),
+    ])
+  ) as Record<Signal, number[]>;
+}
+
+function blendedScore(
+  values: Record<Signal, number>,
+  columns: Record<Signal, number[]>,
+  period: ScoringPeriod
+): number {
+  const signalNames = Object.keys(SCORE_WEIGHTS) as Signal[];
+  // Nothing done means nothing earned. Without this, idle users tie with each
+  // other at 0 and the relative half hands every one of them half credit.
+  if (signalNames.every((signal) => values[signal] === 0)) return 0;
+  const targets = PERIOD_TARGETS[period];
+  const rw = relativeWeight(columns.volume.length);
+  let total = 0;
+  for (const signal of signalNames) {
+    const abs = absoluteProgress(values[signal], targets[signal]);
+    const rel = percentile(values[signal], columns[signal]);
+    total += SCORE_WEIGHTS[signal] * ((1 - rw) * abs + rw * rel);
+  }
+  return Math.round(1000 * total);
+}
+
 /**
  * Score every member of a cohort. Returns scores in input order.
  * Scores are only comparable within one period's cohort.
@@ -125,25 +159,22 @@ export function scoreCohort(
   cohort: ActivityStats[],
   period: ScoringPeriod
 ): number[] {
-  const targets = PERIOD_TARGETS[period];
-  const rw = relativeWeight(cohort.length);
   const perUser = cohort.map((stats) => signals(stats, period));
-  const columns = Object.fromEntries(
-    (Object.keys(SCORE_WEIGHTS) as Signal[]).map((s) => [
-      s,
-      perUser.map((u) => u[s]),
-    ])
-  ) as Record<Signal, number[]>;
+  const columns = signalColumns(perUser);
+  return perUser.map((values) => blendedScore(values, columns, period));
+}
 
-  return perUser.map((values) => {
-    let total = 0;
-    for (const signal of Object.keys(SCORE_WEIGHTS) as Signal[]) {
-      const abs = absoluteProgress(values[signal], targets[signal]);
-      const rel = percentile(values[signal], columns[signal]);
-      total += SCORE_WEIGHTS[signal] * ((1 - rw) * abs + rw * rel);
-    }
-    return Math.round(1000 * total);
-  });
+/**
+ * The score `stats` gets when ranked alongside `others`: the same number as
+ * scoreCohort([stats, ...others], period)[0], without scoring everyone else.
+ */
+export function scoreInCohort(
+  stats: ActivityStats,
+  others: ActivityStats[],
+  period: ScoringPeriod
+): number {
+  const perUser = [stats, ...others].map((s) => signals(s, period));
+  return blendedScore(perUser[0], signalColumns(perUser), period);
 }
 
 // ── Tiers ────────────────────────────────────────────────────────────────

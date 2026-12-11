@@ -286,7 +286,7 @@ describe("/api/daily-note route", () => {
       expect(mocks.supabaseFrom).not.toHaveBeenCalled();
     });
 
-    it("returns 500 when request body contains malformed JSON", async () => {
+    it("returns 400 when request body contains malformed JSON", async () => {
       mocks.getServerSession.mockResolvedValue({
         githubId: "12345",
         githubLogin: "testuser",
@@ -296,10 +296,44 @@ describe("/api/daily-note route", () => {
       const req = makeRequest("POST", "{invalid-json");
       const res = await POST(req);
 
-      expect(res.status).toBe(500);
+      expect(res.status).toBe(400);
       const data = await res.json();
-      expect(data).toEqual({ error: "Something went wrong" });
+      expect(data).toEqual({ error: "Invalid request body" });
 
+      expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["null", null],
+      ["a JSON primitive", 7],
+      ["an array", []],
+    ])("returns 400 when the request body is %s", async (_label, body) => {
+      mocks.getServerSession.mockResolvedValue({
+        githubId: "12345",
+        githubLogin: "testuser",
+      });
+      mocks.resolveAppUser.mockResolvedValue({ id: "user-123" });
+
+      const req = makeRequest("POST", body);
+      const res = await POST(req);
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: "Invalid request body" });
+      expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+    });
+
+    it("returns 400 when note is not a string", async () => {
+      mocks.getServerSession.mockResolvedValue({
+        githubId: "12345",
+        githubLogin: "testuser",
+      });
+      mocks.resolveAppUser.mockResolvedValue({ id: "user-123" });
+
+      const req = makeRequest("POST", { note: 7 });
+      const res = await POST(req);
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: "Note must be a string" });
       expect(mocks.supabaseFrom).not.toHaveBeenCalled();
     });
 

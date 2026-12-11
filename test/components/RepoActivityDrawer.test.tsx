@@ -310,6 +310,46 @@ describe("RepoActivityDrawer", () => {
     });
   });
 
+  it("keeps keyboard focus in the drawer and restores it on Escape", async () => {
+    function Harness() {
+      const [open, setOpen] = React.useState(false);
+
+      return (
+        <>
+          <button onClick={() => setOpen(true)}>
+            Open repository activity
+          </button>
+          <button>Outside action</button>
+          <RepoActivityDrawer
+            repoName="owner/my-repo"
+            isOpen={open}
+            onClose={() => setOpen(false)}
+          />
+        </>
+      );
+    }
+
+    renderWithAccount(<Harness />);
+    const opener = screen.getByRole("button", {
+      name: "Open repository activity",
+    });
+    opener.focus();
+    fireEvent.click(opener);
+
+    const close = screen.getByRole("button", { name: "Close drawer" });
+    expect(close).toHaveFocus();
+    expect(fireEvent.keyDown(close, { key: "Tab" })).toBe(false);
+    expect(fireEvent.keyDown(close, { key: "Tab", shiftKey: true })).toBe(
+      false
+    );
+    expect(close).toHaveFocus();
+
+    await screen.findByText("42");
+    fireEvent.keyDown(close, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(opener).toHaveFocus();
+  });
+
   it("calls onClose on close button, backdrop click, and Escape key, and restores overflow on unmount", async () => {
     const { container, unmount } = renderWithAccount(
       <RepoActivityDrawer

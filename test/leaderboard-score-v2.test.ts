@@ -4,6 +4,12 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  TIER_THRESHOLDS,
+  scoreCohort,
+  scoreInCohort,
+} from "@/lib/gamification/scoring";
+import { activityStatsOf, planNextTier } from "@/lib/gamification/tier-plan";
 
 const mocks = vi.hoisted(() => ({
   githubRequest: vi.fn(),
@@ -340,6 +346,38 @@ describe("score v2 impact from merged PRs", () => {
     expect(s.noreviews).toBe(s.selfmerged);
     expect(s.accepted).toBeGreaterThan(s.selfmerged);
     expect(s.selfmerged).toBeGreaterThan(s.unmerged);
+  });
+
+  it("lets the next tier plan score merged PRs the way the board does", async () => {
+    const { buildLeaderboard } = await import("@/lib/leaderboard");
+    const { leaders } = await buildLeaderboard({ period: "month" });
+    const cohort = leaders.prs.map(activityStatsOf);
+    const rest = (i: number) => cohort.filter((_, j) => j !== i);
+    leaders.prs.forEach((entry, i) =>
+      expect(scoreInCohort(cohort[i], rest(i), "month")).toBe(entry.scoreV2)
+    );
+
+    // None of this player's 8 PRs were merged; only merged ones lift them.
+    const i = leaders.prs.findIndex((e) => e.username === "unmerged");
+    const me = cohort[i];
+    expect(me.mergedPrs).toBe(0);
+    const plan = planNextTier({
+      stats: me,
+      score: leaders.prs[i].scoreV2!,
+      others: rest(i),
+      period: "month",
+      maxExtraDays: 0,
+    })!;
+    const { amount } = plan.steps.find((s) => s.lever === "prs")!;
+    const threshold = TIER_THRESHOLDS[plan.nextTier];
+    const withMerged = (n: number) =>
+      scoreCohort(
+        [{ ...me, prs: me.prs + n, mergedPrs: n }, ...rest(i)],
+        "month"
+      )[0];
+
+    expect(withMerged(amount)).toBeGreaterThanOrEqual(threshold);
+    expect(withMerged(amount - 1)).toBeLessThan(threshold);
   });
 
   it("keeps the PRs board on opened PRs", async () => {

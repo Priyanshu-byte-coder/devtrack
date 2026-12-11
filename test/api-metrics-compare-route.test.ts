@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 const mocks = vi.hoisted(() => ({
@@ -77,5 +77,44 @@ describe("GET /api/metrics/compare upstream failures", () => {
     expect(response.status).toBe(502);
     expect(await response.json()).toEqual({ error: "GitHub API error" });
     expect(mocks.cacheSet).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /api/metrics/compare commit dates", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2026-06-17T05:00:00Z"));
+    mocks.getServerSession.mockResolvedValue({
+      accessToken: "token",
+      githubLogin: "viewer",
+      githubId: "1",
+    });
+    mocks.isMetricsCacheBypassed.mockReturnValue(false);
+    mocks.cacheGet.mockResolvedValue(null);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("dates commits in UTC, like the streak's today", async () => {
+    // GitHub's commit search keeps the author's offset: this is 2026-06-16
+    // (yesterday) in UTC, though the local date is 2026-06-15.
+    const commit = {
+      commit: { author: { date: "2026-06-15T20:00:00-08:00" } },
+    };
+    const responses = [
+      githubResponse(200, { login: "octocat" }),
+      githubResponse(200, { items: [commit] }),
+      githubResponse(200, []),
+      githubResponse(200, { total_count: 0 }),
+    ];
+    mocks.githubRequest.mockImplementation(async () => responses.shift());
+
+    const response = await GET(request());
+    const body = await response?.json();
+
+    expect(body.streak).toBe(1);
   });
 });

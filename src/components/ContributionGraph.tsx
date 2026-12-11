@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useAccount } from "@/components/AccountContext";
 import { useMinutesAgo } from "@/hooks/useMinutesAgo";
+import { useKeepInViewport } from "@/hooks/useKeepInViewport";
 import CommitSearchPanel from "@/components/CommitSearchPanel";
 import type { CommitItem } from "@/lib/github";
 import WidgetSkeleton, { SkeletonBlock } from "./WidgetSkeleton";
@@ -186,6 +187,7 @@ export default function ContributionGraph() {
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
   const [showPopover, setShowPopover] = useState(false);
+  const popoverBoxRef = useKeepInViewport<HTMLDivElement>(showPopover);
   const [customLabel, setCustomLabel] = useState<string | null>(null);
   const [customError, setCustomError] = useState<string | null>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -297,28 +299,48 @@ export default function ContributionGraph() {
     };
   }, [days, selectedAccount, customFrom, customTo, customLabel, repo, t]);
 
-  // Fetch friend data when compare mode is on and compareUser changes
+  // Repo filter options: the repos of the account the graph is showing.
   useEffect(() => {
-    fetch("/api/metrics/repos?days=90")
+    let active = true;
+    const accountParam =
+      selectedAccount !== null
+        ? `&accountId=${encodeURIComponent(selectedAccount)}`
+        : "";
+    fetch(`/api/metrics/repos?days=90${accountParam}`)
       .then((r) => {
         if (!r.ok) throw new Error("Failed to fetch repos");
         return r.json();
       })
-      .then((d: { repos: { name: string }[] }) =>
-        setRepoOptions(d.repos.map((r) => r.name))
-      )
+      .then((d: { repos: { name: string }[] }) => {
+        if (!active) return;
+        const names = d.repos.map((r) => r.name);
+        setRepoOptions(names);
+        // A repo picked under the previous account may not exist here.
+        setRepo((current) =>
+          current === "all" || names.includes(current) ? current : "all"
+        );
+      })
       .catch(() => {});
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [selectedAccount]);
 
   useEffect(() => {
+    let active = true;
+
     if (!compareMode || !compareUser) {
       setFriendData([]);
       setCompareError(null);
-      return;
+      setCompareLoading(false);
+      return () => {
+        active = false;
+      };
     }
 
     setCompareLoading(true);
     setCompareError(null);
+    setFriendData([]);
 
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     fetch(
@@ -329,16 +351,22 @@ export default function ContributionGraph() {
         return r.json();
       })
       .then((res: { data: Record<string, number> }) => {
+        if (!active) return;
         const sorted = normalizeContributionData(res.data ?? {});
         setFriendData(sorted);
       })
       .catch(() => {
+        if (!active) return;
         setCompareError(t("commitsChart.friendLoadError"));
         setFriendData([]);
       })
       .finally(() => {
-        setCompareLoading(false);
+        if (active) setCompareLoading(false);
       });
+
+    return () => {
+      active = false;
+    };
   }, [compareMode, compareUser, days, compareRequestId, t]);
 
   useEffect(() => {
@@ -572,7 +600,10 @@ export default function ContributionGraph() {
             </button>
 
             {showPopover && (
-              <div className="absolute right-0 top-10 z-50 w-72 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg">
+              <div
+                ref={popoverBoxRef}
+                className="absolute right-0 top-10 z-50 w-72 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg"
+              >
                 <p className="text-sm font-medium text-[var(--foreground)] mb-3">
                   {t("commitsChart.customTitle")}
                 </p>

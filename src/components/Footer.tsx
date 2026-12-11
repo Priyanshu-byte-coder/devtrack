@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "@/components/Link";
+import { DISCORD_INVITE_URL } from "@/lib/community-links";
 import { usePathname } from "next/navigation";
 import { useSession, signIn } from "next-auth/react";
 import { useId, useState } from "react";
@@ -29,6 +30,7 @@ const COMMUNITY_LINKS = [
     label: "Discussions",
     href: "https://github.com/Priyanshu-byte-coder/devtrack/discussions",
   },
+  { label: "Discord", href: DISCORD_INVITE_URL },
   {
     label: "Issues",
     href: "https://github.com/Priyanshu-byte-coder/devtrack/issues",
