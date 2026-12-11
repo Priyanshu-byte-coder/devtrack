@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import { safeWebhookFetch } from "@/lib/safe-webhook-fetch";
 import { NextRequest } from "next/server";
 import { getServerSession } from "@/lib/server-session";
@@ -86,6 +87,8 @@ export async function POST(
   const contentType = webhook.content_type ?? "application/json";
   const body = encodeWebhookBody(JSON.stringify(testPayload), contentType);
   const signature = signPayload(body, secret);
+  // One id per delivery, also the id of its log row.
+  const deliveryId = randomUUID();
 
   let statusCode: number | undefined;
   let success: boolean;
@@ -99,7 +102,8 @@ export async function POST(
         "Content-Type": contentType,
         "X-Webhook-Signature": `sha256=${signature}`,
         "X-Webhook-Event": "test",
-        "X-Webhook-Delivery-Id": webhook.id,
+        "X-Webhook-Delivery-Id": deliveryId,
+        "X-Webhook-Id": webhook.id,
       },
       body,
       signal: AbortSignal.timeout(15000),
@@ -110,6 +114,7 @@ export async function POST(
     responseBody = await response.text().catch(() => undefined);
 
     await supabaseAdmin.from("webhook_deliveries").insert({
+      id: deliveryId,
       webhook_id: id,
       event: "test",
       payload: testPayload,
@@ -122,6 +127,7 @@ export async function POST(
     errorMessage = err instanceof Error ? err.message : "Unknown error";
 
     await supabaseAdmin.from("webhook_deliveries").insert({
+      id: deliveryId,
       webhook_id: id,
       event: "test",
       payload: testPayload,
