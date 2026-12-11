@@ -220,10 +220,7 @@ const ARCHETYPE_BY_STYLE: Record<
  */
 export function buildFallbackReport(
   dims: PersonalityDimensions,
-  metrics: Pick<
-    PersonalityInputMetrics,
-    "topRepoName" | "longestStreak" | "prsMerged"
-  >
+  metrics: Pick<PersonalityInputMetrics, "longestStreak" | "prsMerged">
 ): PersonalityReport {
   const archetype = ARCHETYPE_BY_STYLE[dims.workingStyle][dims.commitPattern];
   const { longestStreak, prsMerged } = metrics;

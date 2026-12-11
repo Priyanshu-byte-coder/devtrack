@@ -12,6 +12,7 @@ interface Insight {
   title: string;
   description: string;
   severity: "positive" | "neutral" | "warning";
+  params?: Record<string, string | number>;
 }
 
 interface AIData {
@@ -63,6 +64,16 @@ function SkeletonCard() {
 }
 
 function InsightCard({ insight }: { insight: Insight }) {
+  const t = useTranslations("aiMentorWidget.insights");
+  // Payloads cached before params existed, and unknown ids, keep the server's English text.
+  const translated =
+    insight.params !== undefined && t.has(`${insight.id}.title`);
+  const title = translated
+    ? t(`${insight.id}.title`, insight.params)
+    : insight.title;
+  const description = translated
+    ? t(`${insight.id}.description`, insight.params)
+    : insight.description;
   return (
     <div
       className={`rounded-lg border px-4 py-3 text-sm ${severityClasses[insight.severity]}`}
@@ -71,11 +82,9 @@ function InsightCard({ insight }: { insight: Insight }) {
         <span aria-hidden="true" className="mr-1.5">
           {severityIcon[insight.severity]}
         </span>
-        {insight.title}
+        {title}
       </p>
-      <p className="mt-1 text-xs opacity-80 leading-relaxed">
-        {insight.description}
-      </p>
+      <p className="mt-1 text-xs opacity-80 leading-relaxed">{description}</p>
     </div>
   );
 }
