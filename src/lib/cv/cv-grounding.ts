@@ -20,6 +20,8 @@ type Kind = "prs" | "lines" | "commits" | "repos" | "reviews" | "other";
 export interface GroundingFacts {
   prs: number[];
   lines: number[];
+  /** Additions minus deletions, which only a "net" count can claim. */
+  netLines: number[];
   commits: number[];
   reviews: number[];
   /** No count of repositories above this is true. */
@@ -76,6 +78,10 @@ const SPELLED =
 
 const NUMBER =
   /(?<![\w.#/])([$₹€£])?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)([km](?![a-z]))?\+?(?:\s*\/\s*-?(\d{1,3}(?:,\d{3})+|\d+))?(\s*(?:%|percent\b)|[x×](?![\w]))?/gi;
+// "net increase of 360 lines", "netting +360 lines". Not ".NET" or "ASP.NET".
+const NET_BEFORE = /(?<![.\w])net(?:s|ted|ting)?(?:[\s-]+\w+){0,3}\s+\+?$/i;
+// "360 net new lines", "360 lines net", "360 lines of net new code".
+const NET_AFTER = /^(?:\s+\w+){0,2}?\s+net\b/i;
 const SPELLED_NUMBER = new RegExp(`\\b(${SPELLED.join("|")})\\b`, "gi");
 
 function toNumber(digits: string, suffix = ""): number {
@@ -126,6 +132,10 @@ export function buildGroundingFacts(
       scores.totalAdditions + scores.totalDeletions,
       ...(scores.avgPRSize > 0 ? [scores.avgPRSize] : []),
     ],
+    // Absolute, since a cleanup is a net reduction.
+    netLines: [...repos, scores].map((s) =>
+      Math.abs(s.totalAdditions - s.totalDeletions)
+    ),
     commits: [scores.totalCommits],
     reviews: [scores.totalReviews],
     maxRepos: Math.max(scores.totalReposContributed, repos.length),
@@ -289,8 +299,14 @@ export function findUngroundedClaims(
     if (!kind) continue;
 
     const allowQuoted = !currency;
-    if (claims.some((c) => !grounded(kind, c, abbreviated, facts, allowQuoted)))
-      ungrounded.push(whole.trim());
+    const isNetLines =
+      kind === "lines" &&
+      (NET_BEFORE.test(normalized.slice(0, index)) ||
+        NET_AFTER.test(normalized.slice(index + whole.length)));
+    const isGrounded = (claim: number) =>
+      grounded(kind, claim, abbreviated, facts, allowQuoted) ||
+      (isNetLines && facts.netLines.some((n) => covers(claim, n, abbreviated)));
+    if (!claims.every(isGrounded)) ungrounded.push(whole.trim());
   }
 
   for (const m of normalized.matchAll(SPELLED_NUMBER)) {
