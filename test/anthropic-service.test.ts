@@ -180,6 +180,36 @@ describe("generateWeeklySummary — src/lib/anthropic.ts", () => {
     expect(payload.active_days_this_week).toBe(5);
   });
 
+  it("tells the model how far into the week it is and that last week stops at the same point", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test-key");
+    messagesCreate.mockResolvedValue({
+      content: [{ type: "text", text: "Summary." }],
+    });
+
+    const { generateWeeklySummary } = await import("@/lib/anthropic");
+    await generateWeeklySummary({ ...VALID_METRICS, daysIntoWeek: 1 });
+
+    const callArgs = messagesCreate.mock.calls[0][0];
+    expect(JSON.parse(callArgs.messages[0].content).days_into_week).toBe(1);
+    expect(callArgs.system).toContain("days_into_week");
+    expect(callArgs.system).toContain("only up to the same point");
+  });
+
+  it("leaves out days_into_week when an older client doesn't send it", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test-key");
+    messagesCreate.mockResolvedValue({
+      content: [{ type: "text", text: "Summary." }],
+    });
+
+    const { generateWeeklySummary } = await import("@/lib/anthropic");
+    await generateWeeklySummary(VALID_METRICS);
+
+    const payload = JSON.parse(
+      messagesCreate.mock.calls[0][0].messages[0].content
+    );
+    expect(payload).not.toHaveProperty("days_into_week");
+  });
+
   it("preserves special characters in topRepo (no HTML encoding)", async () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test-key");
     messagesCreate.mockResolvedValue({
@@ -342,6 +372,47 @@ describe("generateWeeklySummary — src/lib/anthropic.ts", () => {
     const result = await generateWeeklySummary(VALID_METRICS);
 
     expect(result).toBeNull();
+  });
+
+  // ── Reply language ──────────────────────────────────────────────────────────
+
+  it("keeps the English system prompt and token budget when no locale is given", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test-key");
+    messagesCreate.mockResolvedValue({
+      content: [{ type: "text", text: "Summary." }],
+    });
+
+    const { generateWeeklySummary } = await import("@/lib/anthropic");
+    await generateWeeklySummary(VALID_METRICS);
+    await generateWeeklySummary(VALID_METRICS, { locale: "en" });
+
+    const [withoutLocale, withEnglish] = messagesCreate.mock.calls.map(
+      (call) => call[0]
+    );
+    expect(withEnglish.system).toBe(withoutLocale.system);
+    expect(withEnglish.max_tokens).toBe(withoutLocale.max_tokens);
+    expect(withoutLocale.system).not.toMatch(/Write your entire reply in/);
+  });
+
+  it("asks for the reply in the user's language and raises the token budget", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test-key");
+    messagesCreate.mockResolvedValue({
+      content: [{ type: "text", text: "सारांश।" }],
+    });
+
+    const { generateWeeklySummary } = await import("@/lib/anthropic");
+    await generateWeeklySummary(VALID_METRICS);
+    const result = await generateWeeklySummary(VALID_METRICS, {
+      locale: "hi",
+    });
+
+    const [english, hindi] = messagesCreate.mock.calls.map((call) => call[0]);
+    expect(result).toBe("सारांश।");
+    expect(hindi.system).toContain(english.system);
+    expect(hindi.system).toMatch(/Write your entire reply in Hindi \(हिन्दी\)/);
+    expect(hindi.max_tokens).toBeGreaterThan(english.max_tokens);
+    // Metrics stay in the JSON user message; only the instructions change.
+    expect(hindi.messages).toEqual(english.messages);
   });
 });
 

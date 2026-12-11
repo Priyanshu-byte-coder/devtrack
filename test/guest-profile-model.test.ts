@@ -223,6 +223,34 @@ describe("estimateGuestRank", () => {
     expect(weak.xp).toBe(0);
   });
 
+  it("orders tied guests by legacy score, then by username", () => {
+    const profile = guest({
+      login: "m-guest",
+      activeDays: 20,
+      streak: { current: 1, longest: 1 },
+      lifetime: { commits: 100, prs: 10, reviews: 5 },
+      reposContributed: 1,
+    });
+    const guestLegacyScore = 135;
+    const tied = (name: string, score: number) => ({
+      ...entry(name, name, 1),
+      score,
+    });
+
+    const estimate = estimateGuestRank(profile, [
+      tied("z-higher", guestLegacyScore + 1),
+      tied("a-equal", guestLegacyScore),
+      tied("z-equal", guestLegacyScore),
+      tied("a-lower", guestLegacyScore - 1),
+    ]);
+
+    expect(estimateGuestRank(profile, [tied("z-higher", 136)]).rank).toBe(2);
+    expect(estimateGuestRank(profile, [tied("a-equal", 135)]).rank).toBe(2);
+    expect(estimateGuestRank(profile, [tied("z-equal", 135)]).rank).toBe(1);
+    expect(estimateGuestRank(profile, [tied("a-lower", 134)]).rank).toBe(1);
+    expect(estimate).toMatchObject({ rank: 3, total: 5 });
+  });
+
   it("dedupes metric boards and skips the guest's own stale entry", () => {
     const est = estimateGuestRank(guest(), [
       ...board,
@@ -230,6 +258,38 @@ describe("estimateGuestRank", () => {
       entry("9", "OCTOCAT", 50),
     ]);
     expect(est.total).toBe(4);
+  });
+
+  it("uses the existing leaderboard rank when the same login is already listed", () => {
+    const profile = guest({
+      login: "a-very-long-github-username-here",
+      activeDays: 100,
+      streak: { current: 100, longest: 100 },
+      lifetime: { commits: 9000, prs: 700, reviews: 400 },
+      reposContributed: 60,
+    });
+    const listed = [
+      {
+        ...entry("1", "playwright-user", 42),
+        scoreV2: 929,
+        tier: "legend" as const,
+      },
+      { ...entry("2", "octocat", 31), scoreV2: 794, tier: "diamond" as const },
+      {
+        ...entry("3", profile.login, 27),
+        scoreV2: 710,
+        tier: "platinum" as const,
+      },
+      { ...entry("4", "dev-three", 18), scoreV2: 512, tier: "gold" as const },
+      { ...entry("5", "dev-four", 12), scoreV2: 265, tier: "silver" as const },
+    ];
+
+    expect(estimateGuestRank(profile, listed)).toMatchObject({
+      rank: 3,
+      total: 5,
+      scoreV2: 710,
+      tier: "platinum",
+    });
   });
 
   it("works with an empty board", () => {

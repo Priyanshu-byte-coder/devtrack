@@ -9,8 +9,8 @@ import {
   metricsCacheKey,
   withMetricsCache,
 } from "@/lib/metrics-cache";
+import { languageSharesByCommits } from "@/lib/language-shares";
 import {
-  calculateLanguagePercentages,
   calculateLongestStreak,
   calculatePersonality,
   getCommitLocalHour,
@@ -23,6 +23,7 @@ export const dynamic = "force-dynamic";
 
 interface GitHubSearchResponse {
   total_count: number;
+  incomplete_results: boolean;
   items: GitHubCommitSearchItem[];
 }
 
@@ -30,6 +31,8 @@ interface YearQueryResult {
   user: {
     contributionsCollection: {
       totalCommitContributions: number;
+      totalPullRequestContributions?: number;
+      totalRepositoriesWithContributedCommits?: number;
       contributionCalendar: {
         weeks: Array<{
           contributionDays: Array<{ date: string; contributionCount: number }>;
@@ -50,6 +53,8 @@ interface YearQueryResult {
   merged: { issueCount: number };
 }
 
+const MAX_WRAPPED_REPOSITORIES = 10;
+
 // Everything but the coding clock in one request: the year's calendar,
 // commit total, top repositories with their languages and merged PRs. It used
 // to take ten pages of commit search plus a request per repository.
@@ -58,6 +63,8 @@ query YearInCode($login: String!, $from: DateTime!, $to: DateTime!, $merged: Str
   user(login: $login) {
     contributionsCollection(from: $from, to: $to) {
       totalCommitContributions
+      totalPullRequestContributions
+      totalRepositoriesWithContributedCommits
       contributionCalendar { weeks { contributionDays { date contributionCount } } }
       commitContributionsByRepository(maxRepositories: 10) {
         contributions { totalCount }
@@ -80,9 +87,14 @@ const CURRENT_YEAR_TTL_SECONDS = 6 * 60 * 60;
 
 function getRequestedYear(req: NextRequest) {
   const now = new Date();
-  const parsed = Number(req.nextUrl.searchParams.get("year"));
   const currentYear = now.getFullYear();
+  const rawYear = req.nextUrl.searchParams.get("year");
 
+  if (!rawYear || !rawYear.trim()) {
+    return currentYear;
+  }
+
+  const parsed = Number(rawYear);
   if (!Number.isInteger(parsed)) {
     return currentYear;
   }
@@ -126,11 +138,21 @@ async function fetchYearSummary(
         contributionsByDate[day.date] = day.contributionCount;
 
   const repos = collection.commitContributionsByRepository;
-  const langTotals: Record<string, number> = {};
-  for (const { repository } of repos)
-    for (const edge of repository.languages.edges)
-      langTotals[edge.node.name] =
-        (langTotals[edge.node.name] ?? 0) + edge.size;
+  const totalRepos = collection.totalRepositoriesWithContributedCommits;
+  const reposSampled =
+    typeof totalRepos === "number"
+      ? totalRepos > repos.length
+      : repos.length >= MAX_WRAPPED_REPOSITORIES;
+  // Weighted by the user's commits to each repository, not by how big the
+  // repositories are.
+  const languages = languageSharesByCommits(
+    repos.map(({ contributions, repository }) => ({
+      commits: contributions.totalCount,
+      languages: Object.fromEntries(
+        repository.languages.edges.map((edge) => [edge.node.name, edge.size])
+      ),
+    }))
+  );
 
   // The recap is made to be shared, so it never names a private repository.
   const topPublic = repos
@@ -140,7 +162,7 @@ async function fetchYearSummary(
   return {
     totalCommits: collection.totalCommitContributions,
     contributionsByDate,
-    topLanguages: calculateLanguagePercentages(langTotals, 3),
+    topLanguages: languages.slice(0, 3),
     mostContributedRepo: topPublic
       ? {
           name: topPublic.repository.nameWithOwner,
@@ -148,6 +170,9 @@ async function fetchYearSummary(
         }
       : { name: "No public repository", commits: 0 },
     prsMerged: json.data?.merged.issueCount ?? 0,
+    // PRs opened in the year, merged or not.
+    prsOpened: collection.totalPullRequestContributions ?? 0,
+    reposSampled,
   };
 }
 
@@ -160,7 +185,7 @@ async function fetchCommitHours(
   githubLogin: string,
   startDate: string,
   endDate: string
-): Promise<number[]> {
+): Promise<{ hours: number[]; sampled: boolean }> {
   const searchUrl = new URL(`${GITHUB_API}/search/commits`);
   searchUrl.searchParams.set(
     "q",
@@ -177,14 +202,18 @@ async function fetchCommitHours(
         Accept: "application/vnd.github+json",
       },
     });
-    if (!res.ok) return [];
+    if (!res.ok) return { hours: [], sampled: true };
     const data = (await res.json()) as GitHubSearchResponse;
-    return data.items
+    const hours = data.items
       .map((item) => getCommitLocalHour(item.commit.author.date))
       .filter((hour): hour is number => hour !== null);
+    return {
+      hours,
+      sampled: data.incomplete_results || data.total_count > data.items.length,
+    };
   } catch {
     // The coding clock is a nice-to-have; the recap renders without it.
-    return [];
+    return { hours: [], sampled: true };
   }
 }
 
@@ -195,20 +224,29 @@ export async function GET(req: NextRequest) {
   }
 
   const year = getRequestedYear(req);
-  const { start, end, startDate, endDate, partial } = getYearRange(year);
+  const {
+    start,
+    end,
+    startDate,
+    endDate,
+    partial: isYearInProgress,
+  } = getYearRange(year);
 
   const userId = session.githubId ?? session.githubLogin;
-  const key = metricsCacheKey(userId, "wrapped", { year });
+  // v2: Silent Architect is decided by PRs opened, so cached personas are stale.
+  const key = metricsCacheKey(userId, "wrapped", { year, v: 2 });
 
   try {
     const stats = await withMetricsCache(
       {
         bypass: isMetricsCacheBypassed(req),
         key,
-        ttlSeconds: partial ? CURRENT_YEAR_TTL_SECONDS : PAST_YEAR_TTL_SECONDS,
+        ttlSeconds: isYearInProgress
+          ? CURRENT_YEAR_TTL_SECONDS
+          : PAST_YEAR_TTL_SECONDS,
       },
       async () => {
-        const [summary, hours] = await Promise.all([
+        const [summary, hoursResult] = await Promise.all([
           fetchYearSummary(
             session.accessToken!,
             session.githubLogin!,
@@ -224,12 +262,31 @@ export async function GET(req: NextRequest) {
             endDate
           ),
         ]);
-        const { contributionsByDate, totalCommits, prsMerged } = summary;
+        const {
+          contributionsByDate,
+          totalCommits,
+          prsMerged,
+          prsOpened,
+          reposSampled,
+        } = summary;
         const activeDays = Object.values(contributionsByDate).filter(
           (count) => count > 0
         ).length;
         const longestStreak = calculateLongestStreak(contributionsByDate);
-        const peakCodingHour = getPeakCodingHour(hours);
+        const peakCodingHour = getPeakCodingHour(hoursResult.hours);
+
+        const sampledMetrics: string[] = [];
+        if (reposSampled) {
+          sampledMetrics.push("topLanguages", "mostContributedRepo");
+        }
+        if (hoursResult.sampled) {
+          sampledMetrics.push("peakCodingHour");
+        }
+        const partial = isYearInProgress || sampledMetrics.length > 0;
+        const partialReason =
+          sampledMetrics.length > 0
+            ? `Sampled figures (${sampledMetrics.join(", ")}) reflect a subset of the year's activity.`
+            : undefined;
 
         return {
           year,
@@ -245,13 +302,14 @@ export async function GET(req: NextRequest) {
           personality: calculatePersonality(
             contributionsByDate,
             totalCommits,
-            prsMerged,
+            prsOpened,
             peakCodingHour,
             longestStreak,
             activeDays
           ),
           generatedAt: new Date().toISOString(),
           partial,
+          ...(partialReason ? { partialReason, sampledMetrics } : {}),
         };
       }
     );

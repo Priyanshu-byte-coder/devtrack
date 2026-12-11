@@ -87,6 +87,64 @@ describe("RepoHealthPanel", () => {
     expect(screen.queryByText("Health Breakdown")).not.toBeInTheDocument();
   });
 
+  it("labels unavailable contributor and documentation signals as not measured", () => {
+    renderPanel(
+      <RepoHealthPanel
+        health={{
+          ...health,
+          signals: {
+            ...health.signals,
+            contributorCount: null,
+            documentationScore: null,
+          },
+        }}
+        isOpen
+        onClose={vi.fn()}
+      />
+    );
+
+    expect(screen.getAllByText("Not measured")).toHaveLength(2);
+    expect(
+      screen.queryByText("Encourage more contributors.")
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Improve README and documentation.")
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows PR turnaround as not measured, not 20/20, when no PR has closed", () => {
+    renderPanel(
+      <RepoHealthPanel
+        health={{
+          ...health,
+          signals: { ...health.signals, avgPrOpenTimeHours: null },
+        }}
+        isOpen
+        onClose={vi.fn()}
+      />
+    );
+
+    // Only the merge rate is 20/20; turnaround used to be scored 20/20 too.
+    expect(screen.getAllByText("Not measured")).toHaveLength(1);
+    expect(screen.getAllByText("20/20")).toHaveLength(1);
+  });
+
+  it("shows the merge rate as not measured, not 0/20, when no PR was opened", () => {
+    renderPanel(
+      <RepoHealthPanel
+        health={{
+          ...health,
+          signals: { ...health.signals, prMergeRate: null },
+        }}
+        isOpen
+        onClose={vi.fn()}
+      />
+    );
+
+    expect(screen.getAllByText("Not measured")).toHaveLength(1);
+    expect(screen.queryByText("0/20")).not.toBeInTheDocument();
+  });
+
   it("calls onClose when the close button is clicked", () => {
     const onClose = vi.fn();
     renderPanel(<RepoHealthPanel health={health} isOpen onClose={onClose} />);

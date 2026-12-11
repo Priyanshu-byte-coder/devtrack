@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useAccount } from "@/components/AccountContext";
 import { useMinutesAgo } from "@/hooks/useMinutesAgo";
+import { useKeepInViewport } from "@/hooks/useKeepInViewport";
 import CommitSearchPanel from "@/components/CommitSearchPanel";
 import type { CommitItem } from "@/lib/github";
 import WidgetSkeleton, { SkeletonBlock } from "./WidgetSkeleton";
@@ -133,7 +134,17 @@ function mergeContributionSources(
   return merged;
 }
 
+function getLocalDateString(): string {
+  const today = new Date();
+  const year = today.getFullYear();
+  const month = String(today.getMonth() + 1).padStart(2, "0");
+  const day = String(today.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+}
+
 export default function ContributionGraph() {
+  const today = getLocalDateString();
   const t = useTranslations("dashboard");
   const { selectedAccount } = useAccount();
   const [partialReason, setPartialReason] = useState<string | null>(null);
@@ -175,7 +186,10 @@ export default function ContributionGraph() {
   // Custom range state
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
+  const [appliedFrom, setAppliedFrom] = useState("");
+  const [appliedTo, setAppliedTo] = useState("");
   const [showPopover, setShowPopover] = useState(false);
+  const popoverBoxRef = useKeepInViewport<HTMLDivElement>(showPopover);
   const [customLabel, setCustomLabel] = useState<string | null>(null);
   const [customError, setCustomError] = useState<string | null>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -219,6 +233,8 @@ export default function ContributionGraph() {
     setCustomLabel(null);
     setCustomFrom("");
     setCustomTo("");
+    setAppliedFrom("");
+    setAppliedTo("");
     if (typeof window !== "undefined") {
       try {
         localStorage.setItem("devtrack:contribution-range", String(newDays));
@@ -238,8 +254,8 @@ export default function ContributionGraph() {
     const repoParam = repo !== "all" ? `&repo=${repo}` : "";
     const timezoneParam = `&timezone=${encodeURIComponent(timezone)}`;
     const url =
-      customLabel && customFrom && customTo
-        ? `/api/metrics/contributions?from=${customFrom}&to=${customTo}${accountParam}${repoParam}${timezoneParam}`
+      customLabel && appliedFrom && appliedTo
+        ? `/api/metrics/contributions?from=${appliedFrom}&to=${appliedTo}${accountParam}${repoParam}${timezoneParam}`
         : `/api/metrics/contributions?days=${days}${accountParam}${repoParam}${timezoneParam}`;
 
     async function processFetch() {
@@ -264,8 +280,7 @@ export default function ContributionGraph() {
         setData(sorted);
         setPartialReason(
           res.complete === false
-            ? (res.partialReason ??
-                t("commitsChart.partialReasonDefault"))
+            ? (res.partialReason ?? t("commitsChart.partialReasonDefault"))
             : null
         );
         setCommits(res.commits ?? []);
@@ -286,30 +301,50 @@ export default function ContributionGraph() {
     return () => {
       active = false;
     };
-  }, [days, selectedAccount, customFrom, customTo, customLabel, repo, t]);
+  }, [days, selectedAccount, appliedFrom, appliedTo, customLabel, repo, t]);
 
-  // Fetch friend data when compare mode is on and compareUser changes
+  // Repo filter options: the repos of the account the graph is showing.
   useEffect(() => {
-    fetch("/api/metrics/repos?days=90")
+    let active = true;
+    const accountParam =
+      selectedAccount !== null
+        ? `&accountId=${encodeURIComponent(selectedAccount)}`
+        : "";
+    fetch(`/api/metrics/repos?days=90${accountParam}`)
       .then((r) => {
         if (!r.ok) throw new Error("Failed to fetch repos");
         return r.json();
       })
-      .then((d: { repos: { name: string }[] }) =>
-        setRepoOptions(d.repos.map((r) => r.name))
-      )
+      .then((d: { repos: { name: string }[] }) => {
+        if (!active) return;
+        const names = d.repos.map((r) => r.name);
+        setRepoOptions(names);
+        // A repo picked under the previous account may not exist here.
+        setRepo((current) =>
+          current === "all" || names.includes(current) ? current : "all"
+        );
+      })
       .catch(() => {});
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [selectedAccount]);
 
   useEffect(() => {
+    let active = true;
+
     if (!compareMode || !compareUser) {
       setFriendData([]);
       setCompareError(null);
-      return;
+      setCompareLoading(false);
+      return () => {
+        active = false;
+      };
     }
 
     setCompareLoading(true);
     setCompareError(null);
+    setFriendData([]);
 
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     fetch(
@@ -320,16 +355,22 @@ export default function ContributionGraph() {
         return r.json();
       })
       .then((res: { data: Record<string, number> }) => {
+        if (!active) return;
         const sorted = normalizeContributionData(res.data ?? {});
         setFriendData(sorted);
       })
       .catch(() => {
+        if (!active) return;
         setCompareError(t("commitsChart.friendLoadError"));
         setFriendData([]);
       })
       .finally(() => {
-        setCompareLoading(false);
+        if (active) setCompareLoading(false);
       });
+
+    return () => {
+      active = false;
+    };
   }, [compareMode, compareUser, days, compareRequestId, t]);
 
   useEffect(() => {
@@ -411,7 +452,7 @@ export default function ContributionGraph() {
 
   const handleCustomApply = () => {
     setCustomError(null);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getLocalDateString();
 
     if (!customFrom || !customTo) {
       setCustomError(t("commitsChart.selectBothDates"));
@@ -441,6 +482,8 @@ export default function ContributionGraph() {
         day: "numeric",
       });
     };
+    setAppliedFrom(customFrom);
+    setAppliedTo(customTo);
     setCustomLabel(`${fmt(customFrom)} – ${fmt(customTo)}`);
     setShowPopover(false);
   };
@@ -547,7 +590,9 @@ export default function ContributionGraph() {
               onClick={() => setShowPopover((v) => !v)}
               aria-label={
                 customLabel
-                  ? t("commitsChart.customAriaWithLabel", { label: customLabel })
+                  ? t("commitsChart.customAriaWithLabel", {
+                      label: customLabel,
+                    })
                   : t("commitsChart.customAria")
               }
               aria-expanded={showPopover}
@@ -561,7 +606,10 @@ export default function ContributionGraph() {
             </button>
 
             {showPopover && (
-              <div className="absolute right-0 top-10 z-50 w-72 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg">
+              <div
+                ref={popoverBoxRef}
+                className="absolute right-0 top-10 z-50 w-72 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg"
+              >
                 <p className="text-sm font-medium text-[var(--foreground)] mb-3">
                   {t("commitsChart.customTitle")}
                 </p>
@@ -571,11 +619,11 @@ export default function ContributionGraph() {
                     <input
                       type="date"
                       value={customFrom}
-                      max={new Date().toISOString().slice(0, 10)}
+                      max={today}
                       onChange={(e) => {
                         setCustomFrom(e.target.value);
                         if (!customTo) {
-                          setCustomTo(new Date().toISOString().slice(0, 10));
+                          setCustomTo(today);
                         }
                       }}
                       className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-sm text-[var(--foreground)]"
@@ -586,7 +634,7 @@ export default function ContributionGraph() {
                     <input
                       type="date"
                       value={customTo}
-                      max={new Date().toISOString().slice(0, 10)}
+                      max={today}
                       onChange={(e) => setCustomTo(e.target.value)}
                       className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-sm text-[var(--foreground)]"
                     />
@@ -602,6 +650,8 @@ export default function ContributionGraph() {
                         setCustomLabel(null);
                         setCustomFrom("");
                         setCustomTo("");
+                        setAppliedFrom("");
+                        setAppliedTo("");
                         setCustomError(null);
                         setShowPopover(false);
                       }}

@@ -158,8 +158,14 @@ paths:
                 type: object
         '401':
           description: Unauthorized
+        '422':
+          description: Request was blocked by the AI provider
         '500':
-          description: AI service unavailable (GROQ_API_KEY not configured)
+          description: Failed to generate response
+        '502':
+          description: AI provider returned an incomplete response
+        '503':
+          description: AI provider is not configured (GEMINI_API_KEY missing)
       operationId: post_api_ai_roast
   /api/ai/weekly-summary:
     post:
@@ -284,6 +290,17 @@ paths:
           description: User not found
       operationId: get_api_badge_commits
       security: []
+  /api/badge/opensource:
+    get:
+      operationId: get_api_badge_opensource
+      summary: GET /api/badge/opensource
+      tags:
+        - badge
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security: []
   /api/badge/rank:
     get:
       operationId: get_api_badge_rank
@@ -345,6 +362,30 @@ paths:
     get:
       operationId: get_api_cron_goals_sync
       summary: GET /api/cron/goals-sync
+      tags:
+        - cron
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security:
+        - cronAuth: []
+  /api/cron/leaderboard-refresh:
+    get:
+      operationId: get_api_cron_leaderboard_refresh
+      summary: GET /api/cron/leaderboard-refresh
+      tags:
+        - cron
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security:
+        - cronAuth: []
+  /api/cron/open-source:
+    get:
+      operationId: get_api_cron_open_source
+      summary: GET /api/cron/open-source
       tags:
         - cron
       responses:
@@ -707,7 +748,8 @@ paths:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
-      security: []
+      security:
+        - cronAuth: []
   /api/leaderboard:
     get:
       tags:
@@ -842,7 +884,9 @@ paths:
         - name: timeZone
           in: query
           required: false
-          description: IANA time zone (for example Asia/Kolkata) used to bucket commit times. Unknown values fall back to UTC; the zone used is echoed in the response.
+          description: >-
+            IANA time zone (for example Asia/Kolkata) used to bucket commit times. Unknown values fall back to
+            UTC; the zone used is echoed in the response.
           schema:
             type: string
             default: UTC
@@ -963,7 +1007,9 @@ paths:
         - name: timeZone
           in: query
           required: false
-          description: IANA time zone (for example Asia/Kolkata) used to bucket commit times. Unknown values fall back to UTC; the zone used is echoed in the response.
+          description: >-
+            IANA time zone (for example Asia/Kolkata) used to bucket commit times. Unknown values fall back to
+            UTC; the zone used is echoed in the response.
           schema:
             type: string
             default: UTC
@@ -1028,7 +1074,9 @@ paths:
       tags:
         - Metrics
       summary: Get weekly lines added and removed
-      description: Lines the signed-in user added and removed per week over the last 12 weeks, summed across the 3 repositories they committed to most in that window. Weeks start on Sunday (UTC).
+      description: >-
+        Lines the signed-in user added and removed per week over the last 12 weeks, summed across the 3
+        repositories they committed to most in that window. Weeks start on Sunday (UTC).
       security:
         - cookieAuth: []
       responses:
@@ -1639,6 +1687,39 @@ paths:
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
       security:
         - cookieAuth: []
+  /api/public-page/{key}:
+    get:
+      operationId: get_api_public_page_key_
+      summary: GET /api/public-page/{key}
+      tags:
+        - public-page
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security: []
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+    head:
+      operationId: head_api_public_page_key_
+      summary: HEAD /api/public-page/{key}
+      tags:
+        - public-page
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security: []
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
   /api/public-page:
     get:
       operationId: get_api_public_page
@@ -1963,6 +2044,23 @@ paths:
         '401':
           description: Unauthorized
       operationId: patch_api_user_settings
+  /api/users/{login}/open-source:
+    get:
+      operationId: get_api_users_login_open_source
+      summary: GET /api/users/{login}/open-source
+      tags:
+        - users
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security: []
+      parameters:
+        - name: login
+          in: path
+          required: true
+          schema:
+            type: string
   /api/users/search:
     get:
       operationId: get_api_users_search
@@ -2173,17 +2271,6 @@ paths:
           description: Unauthorized
       operationId: post_api_webhooks_custom
   /api/webhooks/dispatch/metrics:
-    get:
-      operationId: get_api_webhooks_dispatch_metrics
-      summary: GET /api/webhooks/dispatch/metrics
-      tags:
-        - webhooks
-      responses:
-        '200':
-          description: Successful response. See the route contract for the returned JSON fields.
-      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
-      security:
-        - cookieAuth: []
     post:
       operationId: post_api_webhooks_dispatch_metrics
       summary: POST /api/webhooks/dispatch/metrics
@@ -2193,8 +2280,7 @@ paths:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
-      security:
-        - cookieAuth: []
+      security: []
   /api/webhooks/dispatch:
     get:
       operationId: get_api_webhooks_dispatch

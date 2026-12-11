@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  NO_TOP_REPO,
   personalityReportPrompt,
   weeklyProductivityPrompt,
 } from "@/lib/ai-prompts";
@@ -17,13 +18,15 @@ describe("weeklyProductivityPrompt", () => {
       trendLabel: "+15%",
     });
 
-    expect(prompt).toContain("Active coding days: 5");
+    expect(prompt).toContain("Active coding days (90d): 5");
     expect(prompt).toContain("Current streak: 7 days");
     expect(prompt).toContain("Total commits (90d): 42");
     expect(prompt).toContain("PRs merged (30d): 3, open now: 1");
     expect(prompt).toContain("Median PR merge time (30d): 2.5 days");
     expect(prompt).toContain("Top repository: devtrack");
-    expect(prompt).toContain("Activity trend: +15% vs prior period");
+    expect(prompt).toContain(
+      "Activity trend (commits, last 45 days vs the 45 days before): +15%"
+    );
     expect(prompt).toContain("Write a warm, concise 3-sentence summary.");
   });
 
@@ -40,11 +43,13 @@ describe("weeklyProductivityPrompt", () => {
       trendLabel: "0%",
     });
 
-    expect(prompt).toContain("Active coding days: 0");
+    expect(prompt).toContain("Active coding days (90d): 0");
     expect(prompt).toContain("Current streak: 0 days");
     expect(prompt).toContain("PRs merged (30d): 0, open now: 0");
     expect(prompt).toMatch(/Median PR merge time \(30d\): 1\.0 days/);
-    expect(prompt).toContain("Activity trend: 0% vs prior period");
+    expect(prompt).toContain(
+      "Activity trend (commits, last 45 days vs the 45 days before): 0%"
+    );
   });
 
   it("handles zero total commits", () => {
@@ -60,9 +65,11 @@ describe("weeklyProductivityPrompt", () => {
     });
 
     expect(prompt).toContain("Total commits (90d): 0");
-    expect(prompt).toContain("Active coding days: 3");
+    expect(prompt).toContain("Active coding days (90d): 3");
     expect(prompt).toContain("PRs merged (30d): 1, open now: 2");
-    expect(prompt).toContain("Activity trend: -50% vs prior period");
+    expect(prompt).toContain(
+      "Activity trend (commits, last 45 days vs the 45 days before): -50%"
+    );
   });
 
   it("handles zero PRs merged", () => {
@@ -114,7 +121,9 @@ describe("weeklyProductivityPrompt", () => {
     expect(prompt).toContain("Total commits (90d): 99999");
     expect(prompt).toContain("Current streak: 365 days");
     expect(prompt).toContain("PRs merged (30d): 999, open now: 100");
-    expect(prompt).toContain("Activity trend: +500% vs prior period");
+    expect(prompt).toContain(
+      "Activity trend (commits, last 45 days vs the 45 days before): +500%"
+    );
   });
 
   it("handles large median merge time", () => {
@@ -146,7 +155,7 @@ describe("weeklyProductivityPrompt", () => {
     });
 
     expect(prompt).toContain("Current streak: -1 days");
-    expect(prompt).toContain("Active coding days: 1");
+    expect(prompt).toContain("Active coding days (90d): 1");
   });
 
   // Edge case: Empty string for topRepoName
@@ -163,7 +172,9 @@ describe("weeklyProductivityPrompt", () => {
     });
 
     expect(prompt).toContain("Top repository: ");
-    expect(prompt).toContain("Activity trend: +20% vs prior period");
+    expect(prompt).toContain(
+      "Activity trend (commits, last 45 days vs the 45 days before): +20%"
+    );
   });
 
   // Edge case: Very long trendLabel
@@ -181,7 +192,9 @@ describe("weeklyProductivityPrompt", () => {
       trendLabel: longTrend,
     });
 
-    expect(prompt).toContain(`Activity trend: ${longTrend} vs prior period`);
+    expect(prompt).toContain(
+      `Activity trend (commits, last 45 days vs the 45 days before): ${longTrend}`
+    );
     expect(prompt).toContain("Total commits (90d): 150");
   });
 
@@ -198,13 +211,15 @@ describe("weeklyProductivityPrompt", () => {
       trendLabel: "0%",
     });
 
-    expect(prompt).toContain("Active coding days: 0");
+    expect(prompt).toContain("Active coding days (90d): 0");
     expect(prompt).toContain("Current streak: 0 days");
     expect(prompt).toContain("Total commits (90d): 0");
     expect(prompt).toContain("PRs merged (30d): 0, open now: 0");
     expect(prompt).toContain("Median PR merge time (30d): 0.0 days");
     expect(prompt).toContain("Top repository: ");
-    expect(prompt).toContain("Activity trend: 0% vs prior period");
+    expect(prompt).toContain(
+      "Activity trend (commits, last 45 days vs the 45 days before): 0%"
+    );
   });
 
   // Edge case: Decimal precision for the median merge time
@@ -252,7 +267,9 @@ describe("weeklyProductivityPrompt", () => {
       trendLabel: "-75%",
     });
 
-    expect(prompt).toContain("Activity trend: -75% vs prior period");
+    expect(prompt).toContain(
+      "Activity trend (commits, last 45 days vs the 45 days before): -75%"
+    );
   });
 
   // Boundary test: Single character repo name
@@ -286,13 +303,15 @@ describe("weeklyProductivityPrompt", () => {
 
     expect(prompt).toContain("You are a senior engineering mentor");
     expect(prompt).toContain("Here is their data:");
-    expect(prompt).toContain("Active coding days:");
+    expect(prompt).toContain("Active coding days (90d):");
     expect(prompt).toContain("Current streak:");
     expect(prompt).toContain("Total commits (90d):");
     expect(prompt).toContain("PRs merged (30d):");
     expect(prompt).toContain("Median PR merge time (30d):");
     expect(prompt).toContain("Top repository:");
-    expect(prompt).toContain("Activity trend:");
+    expect(prompt).toContain(
+      "Activity trend (commits, last 45 days vs the 45 days before):"
+    );
     expect(prompt).toContain("Write a warm, concise 3-sentence summary");
   });
 
@@ -338,6 +357,8 @@ describe("personalityReportPrompt merge time", () => {
     commitPattern: "Steady",
     collaborationStyle: "Solo",
     perfectionismScore: 40,
+    prsReviewed: 0,
+    changesRequested: 0,
     nightCommitPct: 60,
     morningCommitPct: 10,
     totalCommits: 80,
@@ -370,5 +391,100 @@ describe("personalityReportPrompt merge time", () => {
       "PRs merged (30d): 0, no PRs merged in the last 30 days"
     );
     expect(prompt).not.toMatch(/merge time[^\n]*0\.0 days/);
+  });
+});
+
+describe("personalityReportPrompt perfectionism basis", () => {
+  it("says the score comes from reviews given, with the counts", () => {
+    const prompt = personalityReportPrompt({
+      workingStyle: "Night Owl",
+      commitPattern: "Steady",
+      collaborationStyle: "Solo",
+      perfectionismScore: 40,
+      prsReviewed: 7,
+      changesRequested: 2,
+      nightCommitPct: 60,
+      morningCommitPct: 10,
+      totalCommits: 80,
+      activeDays: 20,
+      longestStreak: 6,
+      prsMerged: 0,
+      medianMergeTimeDays: null,
+      topRepoName: "repo",
+      repoCount: 3,
+    });
+
+    expect(prompt).toContain(
+      "Perfectionism score: 40/100 (based on reviewing others' PRs and coding consistency; PRs reviewed (30d): 7, reviews requesting changes (30d): 2)"
+    );
+    expect(prompt).not.toContain("PR review thoroughness");
+  });
+});
+
+describe("weeklyProductivityPrompt reply language", () => {
+  const params = {
+    activeDays: 5,
+    currentStreak: 7,
+    totalCommits: 42,
+    prsMerged: 3,
+    prsOpen: 1,
+    medianMergeTimeDays: 2.5,
+    topRepoName: "devtrack",
+    trendLabel: "+15%",
+  };
+
+  it("is unchanged for English", () => {
+    expect(weeklyProductivityPrompt({ ...params, locale: "en" })).toBe(
+      weeklyProductivityPrompt(params)
+    );
+  });
+
+  it("asks for the summary in the user's language and keeps the data", () => {
+    const prompt = weeklyProductivityPrompt({ ...params, locale: "hi" });
+    expect(prompt).toContain("Write your entire reply in Hindi (हिन्दी)");
+    expect(prompt).toContain("Top repository: devtrack");
+    expect(prompt).toContain("Total commits (90d): 42");
+  });
+});
+
+describe("prompts without repository activity", () => {
+  it("weekly summary says there is no top repository instead of a placeholder name", () => {
+    const prompt = weeklyProductivityPrompt({
+      activeDays: 0,
+      currentStreak: 0,
+      totalCommits: 0,
+      prsMerged: 0,
+      prsOpen: 0,
+      medianMergeTimeDays: null,
+      topRepoName: null,
+      trendLabel: "+0%",
+    });
+
+    expect(prompt).toContain(`Top repository: ${NO_TOP_REPO}`);
+    expect(prompt).not.toContain("Top repository: unknown");
+  });
+
+  it("personality report drops the repo count when there is no top repository", () => {
+    const prompt = personalityReportPrompt({
+      workingStyle: "9-to-5 Developer",
+      commitPattern: "Marathoner",
+      collaborationStyle: "Solo Coder",
+      perfectionismScore: 0,
+      prsReviewed: 0,
+      changesRequested: 0,
+      nightCommitPct: 0,
+      morningCommitPct: 0,
+      totalCommits: 0,
+      activeDays: 0,
+      longestStreak: 0,
+      prsMerged: 0,
+      medianMergeTimeDays: null,
+      topRepoName: null,
+      repoCount: 0,
+    });
+
+    expect(prompt).toContain(`Top repository: ${NO_TOP_REPO}`);
+    expect(prompt).not.toContain("your top repo");
+    expect(prompt).not.toContain("active across 0 repos");
   });
 });

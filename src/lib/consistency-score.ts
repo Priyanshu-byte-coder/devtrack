@@ -6,15 +6,19 @@ import { format } from "date-fns/format";
 import { dateDiffDays } from "@/lib/date-utils";
 import { calculateStreakFromDates } from "@/lib/streak";
 
+/** Which improvement tip to show; the widget translates it. */
+export type ConsistencyTip = "start" | "progress" | "good" | "great" | "top";
+
 export interface ConsistencyScoreResult {
   score: number;
   grade: "S" | "A" | "B" | "C" | "D";
   weeklyConsistency: number;
+  /** `month` is `yyyy-MM`; the widget formats it in the UI language. */
   monthlyTrend: { month: string; activeDays: number }[];
   longestGap: number;
   avgDailyCommits: number;
   streakQuality: number;
-  improvementTip: string;
+  improvementTip: ConsistencyTip;
 }
 
 function todayInTimezone(timeZone: string): string {
@@ -38,7 +42,7 @@ function mondayOfWeek(dateStr: string): string {
 function hasActivityInLastNDays(
   activeDates: Set<string>,
   days: number,
-  today: string,
+  today: string
 ): boolean {
   for (const dateStr of activeDates) {
     const diff = dateDiffDays(dateStr, today);
@@ -49,13 +53,18 @@ function hasActivityInLastNDays(
   return false;
 }
 
-function computeWeeklyConsistency(activeDates: Set<string>): number {
+function computeWeeklyConsistency(
+  activeDates: Set<string>,
+  today: string
+): number {
   const activeWeeks = new Set<string>();
   for (const dateStr of activeDates) {
     activeWeeks.add(mondayOfWeek(dateStr));
   }
 
-  const thisWeekStart = startOfWeek(new Date(), { weekStartsOn: 1 });
+  const thisWeekStart = startOfWeek(parseISO(today), {
+    weekStartsOn: 1,
+  });
   let weeksWithActivity = 0;
 
   for (let i = 0; i < 12; i += 1) {
@@ -70,13 +79,13 @@ function computeWeeklyConsistency(activeDates: Set<string>): number {
 
 function computeMonthlyTrend(
   activeDates: Set<string>,
+  today: string
 ): { month: string; activeDays: number }[] {
   const trend: { month: string; activeDays: number }[] = [];
 
   for (let i = 5; i >= 0; i -= 1) {
-    const monthDate = subMonths(new Date(), i);
+    const monthDate = subMonths(parseISO(today), i);
     const monthKey = format(monthDate, "yyyy-MM");
-    const monthLabel = format(monthDate, "MMM yyyy");
     let activeDays = 0;
 
     for (const dateStr of activeDates) {
@@ -85,20 +94,19 @@ function computeMonthlyTrend(
       }
     }
 
-    trend.push({ month: monthLabel, activeDays });
+    trend.push({ month: monthKey, activeDays });
   }
 
   return trend;
 }
 
-function computeLongestGap(sortedDates: string[]): number {
-  if (sortedDates.length < 2) {
-    return 0;
-  }
+function computeLongestGap(sortedDates: string[], today: string): number {
+  // Today closes the last gap, so days idle since the last commit count too.
+  const dates = [...sortedDates, today];
 
   let longestGap = 0;
-  for (let i = 1; i < sortedDates.length; i += 1) {
-    const gap = dateDiffDays(sortedDates[i - 1], sortedDates[i]) - 1;
+  for (let i = 1; i < dates.length; i += 1) {
+    const gap = dateDiffDays(dates[i - 1], dates[i]) - 1;
     longestGap = Math.max(longestGap, Math.max(0, gap));
   }
 
@@ -113,32 +121,24 @@ function scoreToGrade(score: number): ConsistencyScoreResult["grade"] {
   return "D";
 }
 
-function getImprovementTip(score: number): string {
-  if (score < 40) {
-    return "Try committing at least once every 2-3 days to build consistency";
-  }
-  if (score < 60) {
-    return "You are making progress! Aim for 4+ active days per week";
-  }
-  if (score < 75) {
-    return "Good consistency! Try to reduce gaps between coding sessions";
-  }
-  if (score < 90) {
-    return "Great work! Maintain your current streak to reach S tier";
-  }
-  return "Outstanding consistency! You are in the top tier of developers";
+function getImprovementTip(score: number): ConsistencyTip {
+  if (score < 40) return "start";
+  if (score < 60) return "progress";
+  if (score < 75) return "good";
+  if (score < 90) return "great";
+  return "top";
 }
 
 export function calculateConsistencyScore(
   activeDates: Set<string>,
-  timeZone = "UTC",
+  timeZone = "UTC"
 ): ConsistencyScoreResult {
   const sortedDates = Array.from(activeDates).sort();
   const today = todayInTimezone(timeZone);
 
-  const weeklyConsistency = computeWeeklyConsistency(activeDates);
-  const monthlyTrend = computeMonthlyTrend(activeDates);
-  const longestGap = computeLongestGap(sortedDates);
+  const weeklyConsistency = computeWeeklyConsistency(activeDates, today);
+  const monthlyTrend = computeMonthlyTrend(activeDates, today);
+  const longestGap = computeLongestGap(sortedDates, today);
 
   const streak = calculateStreakFromDates(activeDates, new Set(), timeZone);
   const streakQuality =
@@ -148,7 +148,8 @@ export function calculateConsistencyScore(
 
   const weeklyPoints = (weeklyConsistency / 100) * 40;
   const streakPoints = streakQuality * 30;
-  const gapPoints = 20 - Math.min(20, longestGap / 7);
+  const gapPoints =
+    sortedDates.length > 0 ? 20 - Math.min(20, longestGap / 7) : 0;
 
   let recentPoints = 0;
   if (hasActivityInLastNDays(activeDates, 7, today)) {
@@ -158,7 +159,10 @@ export function calculateConsistencyScore(
   }
 
   const score = Math.round(
-    Math.min(100, Math.max(0, weeklyPoints + streakPoints + gapPoints + recentPoints)),
+    Math.min(
+      100,
+      Math.max(0, weeklyPoints + streakPoints + gapPoints + recentPoints)
+    )
   );
 
   return {
@@ -173,12 +177,14 @@ export function calculateConsistencyScore(
   };
 }
 
-export function isRecentlyActiveFromScore(data: ConsistencyScoreResult): boolean {
+export function isRecentlyActiveFromScore(
+  data: ConsistencyScoreResult
+): boolean {
   const weeklyPoints = (data.weeklyConsistency / 100) * 40;
   const streakPoints = data.streakQuality * 30;
   const gapPoints = 20 - Math.min(20, data.longestGap / 7);
   const withoutRecent = Math.round(
-    Math.min(100, Math.max(0, weeklyPoints + streakPoints + gapPoints)),
+    Math.min(100, Math.max(0, weeklyPoints + streakPoints + gapPoints))
   );
   return data.score - withoutRecent >= 10;
 }

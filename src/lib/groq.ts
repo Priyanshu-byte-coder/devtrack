@@ -8,7 +8,8 @@ export const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
  * every AI feature fail with `model_not_found`. Override with GROQ_MODEL.
  *
  * Groq also sets rate limits per model, so when one model returns 429 the
- * next one usually still has quota left.
+ * next one usually still has quota left. A 5xx is usually one model's outage,
+ * so the same applies.
  */
 const CANDIDATE_MODELS = [
   "llama-3.3-70b-versatile",
@@ -25,7 +26,21 @@ type ChatRequest = {
   messages: Array<{ role: "system" | "user" | "assistant"; content: string }>;
   max_tokens?: number;
   temperature?: number;
+  reasoning_effort?: "low" | "medium" | "high";
 };
+
+/**
+ * gpt-oss models reason before they answer, and Groq counts the reasoning
+ * tokens against max_tokens. At the default effort they can use the whole
+ * budget and return empty or cut-off content, so they default to low effort.
+ */
+function buildRequestBody(model: string, request: ChatRequest) {
+  const body = { model, ...request };
+  if (model.startsWith("openai/gpt-oss") && !body.reasoning_effort) {
+    body.reasoning_effort = "low";
+  }
+  return body;
+}
 
 function candidates(): string[] {
   const preferred = [process.env.GROQ_MODEL, workingModel, ...CANDIDATE_MODELS];
@@ -46,39 +61,61 @@ async function isModelUnavailable(res: Response): Promise<boolean> {
 
 /**
  * POSTs a chat completion, moving to the next candidate model when Groq says
- * the model is unavailable or rate limited. Returns the final Response (ok or
- * not) so callers keep their own error handling and fallbacks.
+ * the model is unavailable, rate limited, failing with a 5xx, or rejecting with
+ * a transient network error while the caller's signal is active. Returns the
+ * final Response (ok or not) — or rethrows the final error when the last
+ * candidate rejects at the network layer — so callers keep their own error
+ * handling and fallbacks.
  */
 export async function groqChatCompletion(
   request: ChatRequest,
   init: { signal?: AbortSignal } = {}
 ): Promise<Response> {
   let last: Response | null = null;
-  let rateLimited = false;
+  let hasError = false;
+  let lastError: unknown;
+  let temporaryFailure = false;
   for (const model of candidates()) {
-    const res = await fetch(GROQ_API_URL, {
-      method: "POST",
-      signal: init.signal,
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
-      },
-      body: JSON.stringify({ model, ...request }),
-    });
+    let res: Response;
+    try {
+      res = await fetch(GROQ_API_URL, {
+        method: "POST",
+        signal: init.signal,
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
+        },
+        body: JSON.stringify(buildRequestBody(model, request)),
+      });
+    } catch (err) {
+      if (init.signal?.aborted) throw err;
+      // Transport errors (e.g. socket reset, DNS/TLS hiccup) are temporary:
+      // try the next candidate, keep the preferred model first later, and only
+      // surface the error if every candidate fails.
+      last = null;
+      hasError = true;
+      lastError = err;
+      temporaryFailure = true;
+      continue;
+    }
     if (await isModelUnavailable(res)) {
       last = res;
+      hasError = false;
       if (workingModel === model) workingModel = null;
       continue;
     }
-    if (res.status === 429) {
-      // A rate limit is temporary: try the next model for this request, but
-      // keep the preferred model first for later requests.
+    if (res.status === 429 || res.status >= 500) {
+      // Rate limits and server errors are temporary: try the next model for
+      // this request, but keep the preferred model first for later requests.
+      // Each model is tried once, and the caller's signal bounds the total.
       last = res;
-      rateLimited = true;
+      hasError = false;
+      temporaryFailure = true;
       continue;
     }
-    if (res.ok && !rateLimited) workingModel = model;
+    if (res.ok && !temporaryFailure) workingModel = model;
     return res;
   }
+  if (hasError) throw lastError;
   return last ?? new Response(null, { status: 503 });
 }

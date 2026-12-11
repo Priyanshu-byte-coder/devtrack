@@ -98,12 +98,13 @@ const slot = (
   title: string,
   render: () => ReactNode,
   deferred = false,
-  titleKey?: string
+  titleKey?: string,
+  namespace = "activity"
 ) => {
   const Widget = () => {
     let resolvedTitle = title;
     try {
-      const t = useTranslations("activity");
+      const t = useTranslations(namespace);
       if (titleKey && t.has(titleKey as any)) {
         resolvedTitle = t(titleKey as any);
       }
@@ -150,7 +151,9 @@ export const AIMentor = slot(
   "ai-mentor",
   "AI Mentor",
   () => <AIMentorWidget />,
-  true
+  true,
+  "title",
+  "aiMentorWidget"
 );
 export const StreakTracker = slot(
   "streak-tracker",
@@ -242,24 +245,35 @@ export const DiffTrend = slot(
 );
 
 // Goals
-export const GoalTracker = slot("goal-tracker", "Goal Tracker", () => (
-  <GoalTrackerWidget />
-));
+export const GoalTracker = slot(
+  "goal-tracker",
+  "Goal Tracker",
+  () => <GoalTrackerWidget />,
+  false,
+  "widgets.goalTracker",
+  "goals"
+);
 export const MilestonePlanner = slot(
   "milestone-planner",
   "Milestone Planner",
   () => <MilestonePlannerWidget />,
-  true
+  true,
+  "title",
+  "milestonePlanner"
 );
 export const DailyNote = slot(
   "daily-note",
   "Daily Note",
   () => <DailyNoteWidget />,
-  true
+  true,
+  "widgets.dailyNote",
+  "goals"
 );
 export const Achievements = slot(
   "achievements",
   "Achievements",
   () => <AchievementProgress />,
-  true
+  true,
+  "title",
+  "achievementProgress"
 );

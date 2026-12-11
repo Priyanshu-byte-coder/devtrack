@@ -355,7 +355,9 @@ describe("buildBreakdown", () => {
     const prRateRow = rows.find((r) => r.label === "PR Merge Rate")!;
 
     expect(commitRow.earned).toBe(Math.round(scoreCommitFrequency(perfectSignals.commitFrequency)));
-    expect(prRateRow.earned).toBe(Math.round(scorePrMergeRate(perfectSignals.prMergeRate)));
+    expect(prRateRow.earned).toBe(
+      Math.round(scorePrMergeRate(perfectSignals.prMergeRate as number))
+    );
   });
 
   it("earned is 0 for worst-case signals", () => {
@@ -365,10 +367,9 @@ describe("buildBreakdown", () => {
     }
   });
 
-  it("formats zero PR open time as No PRs", () => {
-    const rows = buildBreakdown({ ...perfectSignals, avgPrOpenTimeHours: 0 });
-    const prRow = rows.find((r) => r.label === "PR Turnaround")!;
-    expect(prRow.rawValue).toBe("No PRs");
+  it("leaves out PR turnaround when no PR has closed", () => {
+    const rows = buildBreakdown({ ...perfectSignals, avgPrOpenTimeHours: null });
+    expect(rows.find((r) => r.label === "PR Turnaround")).toBeUndefined();
   });
 
   it("formats daysSinceLastCommit >= 9999 as Unknown", () => {
@@ -433,8 +434,8 @@ describe("generateInsights — PR merge rate", () => {
     expect(insights.find((x) => x.id === "good-merge-rate")).toBeDefined();
   });
 
-  it("emits no PR rate insight for rate 0 (no PRs opened)", () => {
-    const insights = generateInsights({ ...perfectSignals, prMergeRate: 0 });
+  it("emits no PR rate insight when no PR was opened", () => {
+    const insights = generateInsights({ ...perfectSignals, prMergeRate: null });
     const ids = insights.map((i) => i.id);
     expect(ids).not.toContain("low-merge-rate");
     expect(ids).not.toContain("good-merge-rate");

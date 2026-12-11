@@ -5,6 +5,7 @@ import {
   fetchPublicStreak,
   fetchTopLanguage,
   fetchPublicGists,
+  fetchPublicProfile,
   filterPublicProfileData,
   type PublicProfileData,
 } from "../src/lib/public-profile-data";
@@ -18,6 +19,41 @@ describe("public-profile-data", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  describe("Playwright profile fixture", () => {
+    it("keeps recent contributions and streak details on one timeline", async () => {
+      vi.stubEnv("PLAYWRIGHT_TEST", "true");
+
+      const profile = await fetchPublicProfile("playwright-user");
+
+      expect(profile).not.toBeNull();
+      if (!profile) return;
+
+      const activity = Object.entries(profile.contributions.data).sort(
+        ([first], [second]) => first.localeCompare(second)
+      );
+      const activityTotal = activity.reduce((sum, [, count]) => sum + count, 0);
+      const lastActivityDate = activity.at(-1)?.[0] ?? null;
+
+      expect(activityTotal).toBe(profile.contributions.total);
+      expect(activity).toHaveLength(profile.streak.current);
+      expect(profile.streak.longest).toBeGreaterThanOrEqual(
+        profile.streak.current
+      );
+      expect(profile.streak.totalActiveDays).toBeGreaterThanOrEqual(
+        activity.length
+      );
+      for (let index = 1; index < activity.length; index += 1) {
+        const previousDate = new Date(`${activity[index - 1][0]}T00:00:00Z`);
+        const currentDate = new Date(`${activity[index][0]}T00:00:00Z`);
+        expect(currentDate.getTime() - previousDate.getTime()).toBe(
+          24 * 60 * 60 * 1000
+        );
+      }
+      expect(profile.streak.lastCommitDate).toBe(lastActivityDate);
+      expect(lastActivityDate).toBe(new Date().toISOString().slice(0, 10));
+    });
   });
 
   describe("fetchPublicTopRepos", () => {

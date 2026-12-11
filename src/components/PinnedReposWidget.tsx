@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import { useTranslations } from "next-intl";
 import { Star, GitFork, ExternalLink, RefreshCw } from "lucide-react";
 import type { PinnedRepoDetails } from "@/lib/pinned-repos";
 
@@ -13,14 +14,15 @@ export default function PinnedReposWidget({
   initialRepos,
   isPublic = false,
 }: PinnedReposWidgetProps) {
+  const t = useTranslations("repositories");
   const [repos, setRepos] = useState<PinnedRepoDetails[]>(initialRepos ?? []);
   const [loading, setLoading] = useState(!initialRepos);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(false);
 
   const fetchDetails = useCallback(async () => {
     if (isPublic) return;
     setLoading(true);
-    setError(null);
+    setError(false);
     try {
       const res = await fetch("/api/user/pinned-repos/details");
       if (!res.ok) throw new Error("Failed to fetch");
@@ -28,7 +30,7 @@ export default function PinnedReposWidget({
       setRepos(data.pinnedRepos ?? []);
     } catch (err) {
       console.error(err);
-      setError("Failed to load pinned spotlight repositories.");
+      setError(true);
     } finally {
       setLoading(false);
     }
@@ -46,13 +48,13 @@ export default function PinnedReposWidget({
     return (
       <div className="px-frame bg-[var(--card)] p-6">
         <h2 className="mb-4 font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-          Repository Spotlight 🚀
+          {t("pinned.title")}
         </h2>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3].map((i) => (
             <div
               key={i}
-              className="flex flex-col gap-3 rounded-xl border border-[var(--border)] bg-[var(--card-muted)] p-5"
+              className="flex flex-col gap-3 border-2 border-[var(--border)] bg-[var(--card-muted)] p-5"
             >
               <div className="h-5 w-3/4 bg-[var(--border)] rounded animate-pulse" />
               <div className="h-3 w-1/2 bg-[var(--border)] rounded animate-pulse" />
@@ -72,16 +74,16 @@ export default function PinnedReposWidget({
     return (
       <div className="px-frame bg-[var(--card)] p-6">
         <h2 className="mb-4 font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-          Repository Spotlight 🚀
+          {t("pinned.title")}
         </h2>
-        <div className="rounded-xl border border-[var(--destructive-muted-border)] bg-[var(--destructive-muted)] p-4 text-sm text-[var(--destructive)] flex items-center justify-between">
-          <p>{error}</p>
+        <div className="border-2 border-[var(--destructive-muted-border)] bg-[var(--destructive-muted)] p-4 text-sm text-[var(--destructive)] flex items-center justify-between">
+          <p>{t("pinned.failedToLoad")}</p>
           {!isPublic && (
             <button
               onClick={fetchDetails}
               className="flex items-center gap-1 text-xs font-semibold underline hover:no-underline"
             >
-              <RefreshCw size={12} /> Retry
+              <RefreshCw size={12} /> {t("pinned.retry")}
             </button>
           )}
         </div>
@@ -95,21 +97,20 @@ export default function PinnedReposWidget({
     return (
       <div className="px-frame bg-[var(--card)] p-6">
         <h2 className="mb-4 font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-          Repository Spotlight 🚀
+          {t("pinned.title")}
         </h2>
-        <div className="rounded-xl border border-dashed border-[var(--border)] bg-card-muted/50 p-8 text-center">
+        <div className="border-2 border-dashed border-[var(--border)] bg-card-muted/50 p-8 text-center">
           <h3 className="text-sm font-semibold text-[var(--card-foreground)] mb-1">
-            Showcase your best projects!
+            {t("pinned.emptyTitle")}
           </h3>
           <p className="text-xs text-[var(--muted-foreground)] max-w-sm mx-auto mb-4">
-            Pin up to 3 of your flagship repositories in Settings to spotlight
-            them here and on your public profile.
+            {t("pinned.emptyDescription")}
           </p>
           <a
             href="/dashboard/settings"
             className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent)] text-[var(--accent-foreground)] px-4 py-2 text-xs font-semibold hover:opacity-90 transition-opacity"
           >
-            Go to Settings
+            {t("pinned.goToSettings")}
           </a>
         </div>
       </div>
@@ -119,13 +120,13 @@ export default function PinnedReposWidget({
   return (
     <div className="px-frame bg-[var(--card)] p-6">
       <h2 className="mb-4 font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)] flex items-center justify-between">
-        <span>Repository Spotlight 🚀</span>
+        <span>{t("pinned.title")}</span>
         {!isPublic && (
           <a
             href="/dashboard/settings"
             className="text-xs font-normal text-[var(--accent)] hover:underline"
           >
-            Manage Pins
+            {t("pinned.managePins")}
           </a>
         )}
       </h2>
@@ -153,7 +154,7 @@ export default function PinnedReposWidget({
           return (
             <div
               key={repo.name}
-              className="flex flex-col gap-3 rounded-xl border border-[var(--border)] bg-[var(--card-muted)] p-5 transition-[box-shadow,border-color] duration-300 hover:shadow-[var(--shadow-soft)] hover:border-accent/50 group"
+              className="flex flex-col gap-3 border-2 border-[var(--border)] bg-[var(--card-muted)] p-5 transition-[border-color] duration-300 hover:border-accent/50 group"
             >
               <div className="flex items-start justify-between">
                 <div className="min-w-0 flex-1">
@@ -170,39 +171,41 @@ export default function PinnedReposWidget({
                     />
                   </a>
                   <span className="text-[10px] text-[var(--muted-foreground)] block truncate">
-                    by {owner}
+                    {t("pinned.byOwner", { owner })}
                   </span>
                 </div>
               </div>
 
               <p className="text-xs text-[var(--muted-foreground)] line-clamp-2 min-h-[32px] leading-relaxed">
-                {repo.description ?? "No description provided."}
+                {repo.description ?? t("pinned.noDescription")}
               </p>
 
               <a
                 href={repo.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label="Open in GitHub"
+                aria-label={t("actions.openInGithub")}
                 className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent)] hover:underline"
               >
                 <ExternalLink size={12} />
-                Open in GitHub
+                {t("actions.openInGithub")}
               </a>
 
               {/* Sparkline Graph */}
               <div className="flex items-center justify-between border-t border-border/60 pt-3 mt-1">
                 <div>
                   <span className="text-[10px] text-[var(--muted-foreground)] uppercase tracking-wider block">
-                    30d Activity
+                    {t("pinned.activity30d")}
                   </span>
                   <span className="text-xs font-semibold text-[var(--card-foreground)]">
-                    {sparkline.reduce((a, b) => a + b, 0)} commit(s)
+                    {t("pinned.commitCount", {
+                      count: sparkline.reduce((a, b) => a + b, 0),
+                    })}
                   </span>
                 </div>
                 <div
                   className="w-[140px] h-[34px] relative"
-                  title="Commit activity sparkline (last 30 days)"
+                  title={t("pinned.sparklineTitle")}
                 >
                   <svg
                     width={width}
@@ -262,7 +265,7 @@ export default function PinnedReposWidget({
                   <span className="flex items-center gap-1">
                     <Star
                       size={12}
-                      className="text-yellow-400 fill-yellow-400"
+                      className="text-[var(--warning)] fill-[var(--warning)]"
                     />
                     {repo.stargazerCount}
                   </span>

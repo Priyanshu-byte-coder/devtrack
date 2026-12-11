@@ -12,6 +12,7 @@ export interface DeveloperMetrics {
   streak: {
     current: number;
     longest: number;
+    /** Days with commits in the last 90 days. */
     activeDays: number;
   };
 
@@ -35,7 +36,9 @@ export function analyzePatterns(
   const insights: Insight[] = [];
 
   const totalCommits = metrics.commits.reduce((s, d) => s + d.count, 0);
-  const daysWithCommits = metrics.commits.filter(({ count }) => count > 0).length;
+  const daysWithCommits = metrics.commits.filter(
+    ({ count }) => count > 0
+  ).length;
   const avgCommitsPerActiveDay = totalCommits / Math.max(daysWithCommits, 1);
 
   if (avgCommitsPerActiveDay > 8) {
@@ -96,13 +99,14 @@ export function analyzePatterns(
     }
   }
 
-  if (metrics.prs.avgMergeTimeDays > 0 && metrics.prs.avgMergeTimeDays < 2) {
+  // avgMergeTimeDays comes from a median rounded to whole hours, so merges
+  // under 30 minutes read as 0. Whether any PR merged is what makes it valid.
+  if (metrics.prs.merged > 0 && metrics.prs.avgMergeTimeDays < 2) {
     insights.push({
       id: "fast-prs",
       type: "productivity",
       title: "Fast PR turnaround",
-      description:
-        "Your PRs are merging in under 2 days on average — a sign of good scoping and clear commit messages.",
+      description: "Your PRs have a median merge time under 2 days.",
       severity: "positive",
     });
   }
@@ -131,13 +135,25 @@ export interface Trend {
   fromZero?: boolean;
 }
 
-export function computeTrends(metrics: DeveloperMetrics): Trend {
+export function computeTrends(
+  metrics: DeveloperMetrics,
+  now: Date = new Date()
+): Trend {
   const commits = metrics.commits;
   if (commits.length === 0) return { direction: "up", percentage: 0 };
 
-  const mid = Math.floor(commits.length / 2);
-  const firstHalf = commits.slice(0, mid).reduce((s, d) => s + d.count, 0);
-  const secondHalf = commits.slice(mid).reduce((s, d) => s + d.count, 0);
+  // Compare two 45-day UTC periods ending today. The contributions source can
+  // also include the date 90 days ago, which falls outside both periods.
+  const halfWindowMs = 45 * 86_400_000;
+  const today = toDateStr(now);
+  const split = toDateStr(new Date(now.getTime() - halfWindowMs));
+  const beforeWindow = toDateStr(new Date(now.getTime() - 2 * halfWindowMs));
+  const firstHalf = commits
+    .filter((d) => d.date > beforeWindow && d.date <= split)
+    .reduce((s, d) => s + d.count, 0);
+  const secondHalf = commits
+    .filter((d) => d.date > split && d.date <= today)
+    .reduce((s, d) => s + d.count, 0);
 
   if (firstHalf === 0 && secondHalf > 0) {
     return { direction: "up", percentage: 0, fromZero: true };

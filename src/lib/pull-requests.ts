@@ -159,6 +159,8 @@ export interface PullRequestSummary {
   // Opened in the range, by outcome.
   opened: number;
   merged: number;
+  /** Merged PRs in repos owned by another user or an organization. */
+  mergedExternal: number;
   closed: number;
   stillOpen: number;
   /** Merged share of PRs opened in the range that have been decided. */
@@ -167,6 +169,11 @@ export interface PullRequestSummary {
   medianHoursToFirstReview: number | null;
   additions: number;
   deletions: number;
+  medianPRSize: number | null;
+  largePRCount: number;
+  largePRShare: number | null;
+  smallPRMedianHours: number | null;
+  largePRMedianHours: number | null;
   /** True when GitHub had more PRs in the range than one request returns. */
   sampled: boolean;
   openNow: number;
@@ -227,6 +234,21 @@ export function summarizePullRequests(
   const mergeHours = mergedPRs
     .map((pr) => hoursBetween(pr.createdAt, pr.mergedAt!))
     .filter((h): h is number => h !== null);
+  const prSizes = mergedPRs.map(
+    (pr) => (pr.additions || 0) + (pr.deletions || 0)
+  );
+  const largePRs = mergedPRs.filter(
+    (pr) => (pr.additions || 0) + (pr.deletions || 0) > 400
+  );
+  const smallMergeHours = mergedPRs
+    .filter((pr) => (pr.additions || 0) + (pr.deletions || 0) <= 400)
+    .map((pr) => hoursBetween(pr.createdAt, pr.mergedAt!))
+    .filter((h): h is number => h !== null);
+  const largeMergeHours = largePRs
+    .map((pr) => hoursBetween(pr.createdAt, pr.mergedAt!))
+    .filter((h): h is number => h !== null);
+  const canCompareMergeTimes =
+    smallMergeHours.length >= 3 && largeMergeHours.length >= 3;
   const reviewHours = inRange
     .map((pr) => hoursToFirstReview(pr, authorOf(pr)))
     .filter((h): h is number => h !== null);
@@ -289,6 +311,10 @@ export function summarizePullRequests(
     range,
     opened: inRange.length,
     merged: mergedPRs.length,
+    mergedExternal: mergedPRs.filter(
+      (pr) =>
+        !logins.has(pr.repository.nameWithOwner.split("/")[0].toLowerCase())
+    ).length,
     closed: closedPRs.length,
     stillOpen: inRange.filter((pr) => pr.state === "OPEN").length,
     mergeRate: decided > 0 ? mergedPRs.length / decided : null,
@@ -296,6 +322,16 @@ export function summarizePullRequests(
     medianHoursToFirstReview: round1(median(reviewHours)),
     additions: inRange.reduce((sum, pr) => sum + (pr.additions || 0), 0),
     deletions: inRange.reduce((sum, pr) => sum + (pr.deletions || 0), 0),
+    medianPRSize: median(prSizes),
+    largePRCount: largePRs.length,
+    largePRShare:
+      mergedPRs.length > 0 ? largePRs.length / mergedPRs.length : null,
+    smallPRMedianHours: canCompareMergeTimes
+      ? round1(median(smallMergeHours))
+      : null,
+    largePRMedianHours: canCompareMergeTimes
+      ? round1(median(largeMergeHours))
+      : null,
     sampled: raws.some((r) => r.inRangeTotal > r.inRange.length),
     openNow: raws.reduce((sum, r) => sum + r.openTotal, 0),
     draftsNow: openNow.filter((pr) => pr.isDraft).length,

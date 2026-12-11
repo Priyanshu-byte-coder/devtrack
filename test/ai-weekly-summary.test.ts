@@ -47,6 +47,7 @@ const mocks = vi.hoisted(() => ({
   supabaseUpdateSelect: vi.fn(),
   supabaseUpdateMaybeSingle: vi.fn(),
   generateWeeklySummary: vi.fn(),
+  checkAiQuota: vi.fn(),
 }));
 
 vi.mock("@/lib/server-session", () => ({ getServerSession: mocks.getServerSession }));
@@ -65,6 +66,7 @@ vi.mock("@/lib/supabase", () => ({
 vi.mock("@/lib/anthropic", () => ({
   generateWeeklySummary: mocks.generateWeeklySummary,
 }));
+vi.mock("@/lib/ai-quota", () => ({ checkAiQuota: mocks.checkAiQuota }));
 
 function makeClaimUnavailable() {
   mocks.supabaseUpdateMaybeSingle.mockResolvedValue({
@@ -112,6 +114,7 @@ describe("POST /api/ai/weekly-summary", () => {
     mocks.generateWeeklySummary.mockResolvedValue(
       "Great week! You merged 2 pull requests and maintained a 7-day streak."
     );
+    mocks.checkAiQuota.mockResolvedValue(null);
   });
 
   // ── Authentication ──────────────────────────────────────────────────────────
@@ -361,6 +364,30 @@ describe("POST /api/ai/weekly-summary", () => {
 
   // ── Success path ────────────────────────────────────────────────────────────
 
+  it.each([0, 8, 2.5, "3"])(
+    "returns 400 when daysIntoWeek is %s",
+    async (daysIntoWeek) => {
+      const { POST } = await import("@/app/api/ai/weekly-summary/route");
+      const res = await POST(
+        makePostRequest({ ...VALID_METRICS, daysIntoWeek })
+      );
+
+      expect(res.status).toBe(400);
+      expect(mocks.generateWeeklySummary).not.toHaveBeenCalled();
+    }
+  );
+
+  it("passes daysIntoWeek to the AI so it knows the week is not over", async () => {
+    const { POST } = await import("@/app/api/ai/weekly-summary/route");
+    const metrics = { ...VALID_METRICS, daysIntoWeek: 1 };
+    const res = await POST(makePostRequest(metrics));
+
+    expect(res.status).toBe(200);
+    expect(mocks.generateWeeklySummary).toHaveBeenCalledWith(metrics, {
+      locale: "en",
+    });
+  });
+
   it("returns 200 with summary, generatedAt, and rateLimitReset on success", async () => {
     const { POST } = await import("@/app/api/ai/weekly-summary/route");
     const res = await POST(makePostRequest(VALID_METRICS));
@@ -371,6 +398,34 @@ describe("POST /api/ai/weekly-summary", () => {
     expect(body.summary.length).toBeGreaterThan(0);
     expect(body.generatedAt).toBeTruthy();
     expect(body.rateLimitReset).toBeTruthy();
+  });
+
+  it("generates the summary in the language the user picked for the UI", async () => {
+    const { POST } = await import("@/app/api/ai/weekly-summary/route");
+    const req = new Request("http://localhost/api/ai/weekly-summary", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        cookie: "devtrack-locale=es",
+      },
+      body: JSON.stringify(VALID_METRICS),
+    });
+
+    const res = await POST(req);
+
+    expect(res.status).toBe(200);
+    expect(mocks.generateWeeklySummary).toHaveBeenCalledWith(VALID_METRICS, {
+      locale: "es",
+    });
+  });
+
+  it("generates the summary in English when no language is set", async () => {
+    const { POST } = await import("@/app/api/ai/weekly-summary/route");
+    await POST(makePostRequest(VALID_METRICS));
+
+    expect(mocks.generateWeeklySummary).toHaveBeenCalledWith(VALID_METRICS, {
+      locale: "en",
+    });
   });
 
   it("rateLimitReset is approximately 24 hours in the future", async () => {
@@ -427,6 +482,99 @@ describe("POST /api/ai/weekly-summary", () => {
 
     expect(res.status).toBe(500);
     expect(mocks.generateWeeklySummary).not.toHaveBeenCalled();
+  });
+
+  // ── Shared AI quota ─────────────────────────────────────────────────────────
+
+  it("charges the shared AI quota for the signed-in GitHub user before generating", async () => {
+    const { POST } = await import("@/app/api/ai/weekly-summary/route");
+    const res = await POST(makePostRequest(VALID_METRICS));
+
+    expect(res.status).toBe(200);
+    expect(mocks.checkAiQuota).toHaveBeenCalledTimes(1);
+    expect(mocks.checkAiQuota).toHaveBeenCalledWith("gh-123");
+    expect(mocks.generateWeeklySummary).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns the quota response and skips generation when the shared quota is exhausted", async () => {
+    mocks.checkAiQuota.mockResolvedValue(
+      Response.json(
+        { error: "AI usage limit reached. Please try again later." },
+        { status: 429, headers: { "Retry-After": "1200" } }
+      )
+    );
+
+    const { POST } = await import("@/app/api/ai/weekly-summary/route");
+    const res = await POST(makePostRequest(VALID_METRICS));
+
+    expect(res.status).toBe(429);
+    expect(res.headers.get("Retry-After")).toBe("1200");
+    expect(mocks.generateWeeklySummary).not.toHaveBeenCalled();
+  });
+
+  it("gives the 24h claim back when the shared quota refuses the request", async () => {
+    mocks.checkAiQuota.mockResolvedValue(
+      Response.json({ error: "AI usage limit reached" }, { status: 429 })
+    );
+
+    const { POST } = await import("@/app/api/ai/weekly-summary/route");
+    await POST(makePostRequest(VALID_METRICS));
+
+    const claimed = mocks.supabaseUpdateOr.mock.calls.length;
+    expect(claimed).toBe(1);
+    // Released by user id, then only if the stored timestamp is still ours.
+    expect(mocks.supabaseUpdateEq).toHaveBeenCalledTimes(2);
+    expect(mocks.supabaseUpdateEq).toHaveBeenLastCalledWith(
+      "id",
+      "user-uuid-abc"
+    );
+    expect(mocks.supabaseUpdateEqAgain).toHaveBeenCalledWith(
+      "last_ai_summary_at",
+      expect.any(String)
+    );
+  });
+
+  it("passes through a 503 from the quota store without generating", async () => {
+    mocks.checkAiQuota.mockResolvedValue(
+      Response.json({ error: "AI quota storage is unavailable" }, { status: 503 })
+    );
+
+    const { POST } = await import("@/app/api/ai/weekly-summary/route");
+    const res = await POST(makePostRequest(VALID_METRICS));
+
+    expect(res.status).toBe(503);
+    expect(mocks.generateWeeklySummary).not.toHaveBeenCalled();
+  });
+
+  it("does not spend shared quota on a request the 24h window already refuses", async () => {
+    makeClaimUnavailable();
+    const tenHoursAgo = new Date(Date.now() - 10 * 60 * 60 * 1000).toISOString();
+    mocks.supabaseSelect.mockReturnValue({
+      eq: vi.fn().mockReturnValue({
+        single: vi.fn().mockResolvedValue({
+          data: { last_ai_summary_at: tenHoursAgo },
+          error: null,
+        }),
+      }),
+    });
+
+    const { POST } = await import("@/app/api/ai/weekly-summary/route");
+    const res = await POST(makePostRequest(VALID_METRICS));
+
+    expect(res.status).toBe(429);
+    expect(mocks.checkAiQuota).not.toHaveBeenCalled();
+  });
+
+  it("charges the shared quota on every attempt, including failed generations that release the 24h window", async () => {
+    mocks.generateWeeklySummary.mockResolvedValue(null);
+
+    const { POST } = await import("@/app/api/ai/weekly-summary/route");
+    const first = await POST(makePostRequest(VALID_METRICS));
+    const second = await POST(makePostRequest(VALID_METRICS));
+
+    expect(first.status).toBe(503);
+    expect(second.status).toBe(503);
+    expect(mocks.checkAiQuota).toHaveBeenCalledTimes(2);
   });
 
   // ── Security ────────────────────────────────────────────────────────────────

@@ -6,7 +6,6 @@ import {
   getMostContributedRepo,
   getPeakCodingHour,
   getCommitLocalHour,
-  calculateLanguagePercentages,
   calculatePersonality,
 } from "@/lib/wrapped";
 import { calculateStreak } from "@/lib/streak";
@@ -253,60 +252,8 @@ describe("wrapped", () => {
     });
   });
 
-  describe("calculateLanguagePercentages", () => {
-    it("handles empty totals", () => {
-      const result = calculateLanguagePercentages({});
-      expect(result).toEqual([]);
-    });
-
-    it("returns single language with 100%", () => {
-      const result = calculateLanguagePercentages({ TypeScript: 5000 });
-      expect(result).toEqual([
-        { name: "TypeScript", bytes: 5000, percentage: 100 },
-      ]);
-    });
-
-    it("sorts by bytes descending", () => {
-      const result = calculateLanguagePercentages({
-        Python: 100,
-        TypeScript: 500,
-        Rust: 300,
-      });
-      expect(result.map((l) => l.name)).toEqual([
-        "TypeScript",
-        "Rust",
-        "Python",
-      ]);
-    });
-
-    it("respects limit parameter", () => {
-      const result = calculateLanguagePercentages(
-        { TypeScript: 500, Python: 300, Rust: 200, Go: 100 },
-        2
-      );
-      expect(result).toHaveLength(2);
-      expect(result[0].name).toBe("TypeScript");
-      expect(result[1].name).toBe("Python");
-    });
-
-    it("returns 0 percentage for zero total bytes", () => {
-      const result = calculateLanguagePercentages({ TypeScript: 0 });
-      expect(result[0].percentage).toBe(0);
-    });
-
-    it("calculates percentages correctly", () => {
-      const result = calculateLanguagePercentages({
-        TypeScript: 600,
-        Python: 400,
-      });
-      // 600/1000 = 60%, 400/1000 = 40%
-      expect(result[0].percentage).toBe(60);
-      expect(result[1].percentage).toBe(40);
-    });
-  });
-
   describe("calculatePersonality", () => {
-    it("returns Weekend Warrior when >40% commits are on weekends", () => {
+    it("returns Weekend Warrior when >40% of contributions are on weekends", () => {
       const contributions: Record<string, number> = {};
       // Set up enough weekend days with high counts
       for (let i = 0; i < 10; i++) {
@@ -336,6 +283,50 @@ describe("wrapped", () => {
       expect(result.icon).toBeTruthy();
       expect(result.description).toBeTruthy();
       expect(result.reason).toContain("%");
+    });
+
+    it("never reports a weekend share above 100% (calendar vs commits mismatch)", () => {
+      // contributionsByDate is the contribution calendar (all activity), which
+      // can exceed the commit count. The weekend share must stay within 0-100%.
+      const contributions: Record<string, number> = {
+        "2024-06-01": 30, // Saturday
+        "2024-06-02": 30, // Sunday
+        "2024-06-03": 10, // Monday
+      };
+      // totalCommits (commits only) is far below the calendar total of 70.
+      const result = calculatePersonality(
+        contributions,
+        20,
+        5,
+        { hour: 10 },
+        5,
+        3
+      );
+      expect(result.id).toBe("weekend_warrior");
+      const percent = Number(result.reason.match(/(\d+)%/)?.[1]);
+      expect(percent).toBeLessThanOrEqual(100);
+      expect(percent).toBe(86); // 60 of 70 contributions
+      expect(result.reason).toContain("contributions");
+    });
+
+    it("does not label Weekend Warrior when weekends are a minority of total activity", () => {
+      // 30 of 100 weekend contributions (30%) is below the 40% bar, even though
+      // it would clear 40% of a smaller commit-only denominator (the old bug).
+      const contributions: Record<string, number> = {
+        "2024-06-01": 15, // Saturday
+        "2024-06-02": 15, // Sunday
+        "2024-06-04": 35, // Tuesday
+        "2024-06-05": 35, // Wednesday
+      };
+      const result = calculatePersonality(
+        contributions,
+        50,
+        5,
+        { hour: 10 },
+        5,
+        4
+      );
+      expect(result.id).not.toBe("weekend_warrior");
     });
 
     it("returns Night Architect when peak hour is >=22 or <=4", () => {
@@ -380,6 +371,19 @@ describe("wrapped", () => {
         100
       );
       expect(personality.id).toBe("silent_architect");
+    });
+
+    it("isn't Silent Architect when many PRs were opened, even if few merged", () => {
+      // 40 PRs opened, whatever share of them merged: they don't rarely open PRs.
+      const personality = calculatePersonality(
+        { "2024-01-01": 1 },
+        600,
+        40,
+        { hour: 10 },
+        10,
+        100
+      );
+      expect(personality.id).not.toBe("silent_architect");
     });
 
     it("returns Consistency Monk as fallback", () => {

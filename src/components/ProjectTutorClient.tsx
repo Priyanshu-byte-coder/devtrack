@@ -3,15 +3,28 @@
 import { useEffect, useRef, useState } from "react";
 import { MessageSquare, ListChecks, FileText, Send } from "lucide-react";
 import { useTranslations } from "next-intl";
+import AiMarkdown from "@/components/AiMarkdown";
 import PageHeader from "@/components/shell/PageHeader";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import {
+  toTutorHistory,
+  type TutorChatEntry,
+} from "@/lib/project-tutor-history";
+
+// Same limit the API enforces (MAX_QUESTION_CHARS in lib/project-tutor).
+const MAX_QUESTION_CHARS = 1000;
 
 interface Questions {
   easy: string[];
   medium: string[];
   advanced: string[];
 }
+
+type QuestionState =
+  | { status: "idle" | "loading" }
+  | { status: "ready"; questions: Questions }
+  | { status: "error"; message: string };
 
 type Tab = "analysis" | "questions" | "chat";
 
@@ -27,7 +40,7 @@ const LEVEL_CONFIG: { id: keyof Questions; dot: string }[] = [
   { id: "advanced", dot: "bg-destructive" },
 ];
 
-async function postTutor(body: Record<string, string>, signal?: AbortSignal) {
+async function postTutor(body: Record<string, unknown>, signal?: AbortSignal) {
   const res = await fetch("/api/project-tutor", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -55,21 +68,28 @@ export default function ProjectTutorClient() {
   const [analyzedRepo, setAnalyzedRepo] = useState("");
   const [loading, setLoading] = useState(false);
   const [analysis, setAnalysis] = useState("");
-  const [questions, setQuestions] = useState<Questions | null>(null);
+  const [questionState, setQuestionState] = useState<QuestionState>({
+    status: "idle",
+  });
+  const questionsRequest = useRef<AbortController | null>(null);
   const [chatInput, setChatInput] = useState("");
-  const [chatHistory, setChatHistory] = useState<
-    { role: "user" | "ai"; text: string }[]
-  >([]);
+  const [chatHistory, setChatHistory] = useState<TutorChatEntry[]>([]);
   const [chatLoading, setChatLoading] = useState(false);
   const chatRequest = useRef<AbortController | null>(null);
   const [error, setError] = useState("");
   const [activeTab, setActiveTab] = useState<Tab>("analysis");
 
-  useEffect(() => () => chatRequest.current?.abort(), []);
+  useEffect(
+    () => () => {
+      questionsRequest.current?.abort();
+      chatRequest.current?.abort();
+    },
+    []
+  );
 
   const getTranslatedError = (
     serverMessage: string,
-    fallbackKey: "analyzeFailed" | "chatFailed"
+    fallbackKey: "analyzeFailed" | "questionsFailed" | "chatFailed"
   ) => {
     switch (serverMessage) {
       case "Unauthorized":
@@ -82,6 +102,8 @@ export default function ProjectTutorClient() {
         return t("errors.invalidGithubUrl");
       case "Repository not found or not public":
         return t("errors.repoNotPublic");
+      case "AI usage limit reached. Please try again later.":
+        return t("errors.rateLimitExceeded");
       case "Something went wrong":
         return t("errors.somethingWentWrong");
       case "The tutor is unavailable right now.":
@@ -119,7 +141,11 @@ export default function ProjectTutorClient() {
     setLoading(true);
     setError("");
     setAnalysis("");
-    setQuestions(null);
+    setAnalyzedRepo("");
+    setActiveTab("analysis");
+    questionsRequest.current?.abort();
+    questionsRequest.current = null;
+    setQuestionState({ status: "idle" });
     chatRequest.current?.abort();
     chatRequest.current = null;
     setChatLoading(false);
@@ -127,14 +153,9 @@ export default function ProjectTutorClient() {
     setChatHistory([]);
 
     try {
-      const [analysisData, questionsData] = await Promise.all([
-        postTutor({ repoUrl: url, action: "analyze" }),
-        postTutor({ repoUrl: url, action: "questions" }),
-      ]);
-      setAnalysis(analysisData.analysis ?? "");
-      setQuestions(questionsData.questions ?? null);
+      const overview = await postTutor({ repoUrl: url, action: "analyze" });
+      setAnalysis(overview.analysis ?? "");
       setAnalyzedRepo(url);
-      setActiveTab("analysis");
     } catch (err) {
       setError(
         err instanceof Error
@@ -146,9 +167,43 @@ export default function ProjectTutorClient() {
     }
   };
 
+  const handleGenerateQuestions = async () => {
+    if (!analyzedRepo || questionsRequest.current) return;
+    const request = new AbortController();
+    questionsRequest.current = request;
+    setQuestionState({ status: "loading" });
+
+    try {
+      const data = await postTutor(
+        { repoUrl: analyzedRepo, action: "questions" },
+        request.signal
+      );
+      if (request.signal.aborted) return;
+      const result = data.questions as Questions | null | undefined;
+      if (!result || !LEVEL_CONFIG.some(({ id }) => result[id]?.length)) {
+        setQuestionState({ status: "error", message: t("questions.empty") });
+        return;
+      }
+      setQuestionState({ status: "ready", questions: result });
+    } catch (err) {
+      if (request.signal.aborted) return;
+      setQuestionState({
+        status: "error",
+        message:
+          err instanceof Error
+            ? getTranslatedError(err.message, "questionsFailed")
+            : t("errors.questionsFailed"),
+      });
+    } finally {
+      if (questionsRequest.current === request) questionsRequest.current = null;
+    }
+  };
+
   const handleChat = async () => {
     const question = chatInput.trim();
     if (!question || chatRequest.current) return;
+    // Earlier turns only, taken before the new question is added.
+    const history = toTutorHistory(chatHistory);
     const request = new AbortController();
     chatRequest.current = request;
     setChatInput("");
@@ -157,7 +212,7 @@ export default function ProjectTutorClient() {
 
     try {
       const data = await postTutor(
-        { repoUrl: analyzedRepo, action: "chat", question },
+        { repoUrl: analyzedRepo, action: "chat", question, history },
         request.signal
       );
       if (request.signal.aborted) return;
@@ -175,6 +230,7 @@ export default function ProjectTutorClient() {
             err instanceof Error
               ? getTranslatedError(err.message, "chatFailed")
               : t("errors.chatFailed"),
+          isError: true,
         },
       ]);
     } finally {
@@ -185,7 +241,12 @@ export default function ProjectTutorClient() {
     }
   };
 
-  const hasResults = Boolean(analysis || questions);
+  const hasResults = Boolean(analyzedRepo);
+  const questionButtonLabels = {
+    idle: t("questions.generate"),
+    loading: t("questions.generating"),
+    error: t("questions.retry"),
+  };
 
   return (
     <div className="max-w-4xl">
@@ -272,9 +333,10 @@ export default function ProjectTutorClient() {
           {activeTab === "analysis" && (
             <div className="px-frame bg-[var(--card)] p-5">
               {analysis ? (
-                <div className="whitespace-pre-wrap text-sm leading-relaxed text-[var(--card-foreground)]">
-                  {analysis}
-                </div>
+                <AiMarkdown
+                  text={analysis}
+                  className="text-sm leading-relaxed text-[var(--card-foreground)]"
+                />
               ) : (
                 <p className="text-sm text-[var(--muted-foreground)]">
                   {t("analysis.empty")}
@@ -285,7 +347,7 @@ export default function ProjectTutorClient() {
 
           {activeTab === "questions" && (
             <div className="grid gap-4">
-              {questions ? (
+              {questionState.status === "ready" ? (
                 LEVEL_CONFIG.map(({ id, dot }) => (
                   <section key={id} className="px-frame bg-[var(--card)] p-5">
                     <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-[var(--foreground)]">
@@ -296,16 +358,36 @@ export default function ProjectTutorClient() {
                       {getLevelLabel(id)}
                     </h2>
                     <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed text-[var(--card-foreground)]">
-                      {(questions[id] ?? []).map((q, i) => (
+                      {(questionState.questions[id] ?? []).map((q, i) => (
                         <li key={i}>{q}</li>
                       ))}
                     </ol>
                   </section>
                 ))
               ) : (
-                <p className="text-sm text-[var(--muted-foreground)]">
-                  {t("questions.empty")}
-                </p>
+                <div className="px-frame bg-[var(--card)] p-5">
+                  {questionState.status === "error" ? (
+                    <p
+                      role="alert"
+                      className="mb-3 text-sm text-[var(--destructive)]"
+                    >
+                      {questionState.message}
+                    </p>
+                  ) : (
+                    <p className="mb-3 text-sm text-[var(--muted-foreground)]">
+                      {t("questions.onDemand")}
+                    </p>
+                  )}
+                  <Button
+                    type="button"
+                    disabled={questionState.status === "loading"}
+                    onClick={() => void handleGenerateQuestions()}
+                  >
+                    <span aria-live="polite">
+                      {questionButtonLabels[questionState.status]}
+                    </span>
+                  </Button>
+                </div>
               )}
             </div>
           )}
@@ -331,13 +413,17 @@ export default function ProjectTutorClient() {
                   >
                     <div
                       className={cn(
-                        "max-w-[80%] whitespace-pre-wrap rounded-lg px-3 py-2 text-sm leading-relaxed",
+                        "max-w-[80%] rounded-lg px-3 py-2 text-sm leading-relaxed",
                         msg.role === "user"
-                          ? "bg-[var(--accent)] text-[var(--accent-foreground)]"
+                          ? "whitespace-pre-wrap bg-[var(--accent)] text-[var(--accent-foreground)]"
                           : "bg-[var(--control)] text-[var(--foreground)]"
                       )}
                     >
-                      {msg.text}
+                      {msg.role === "user" ? (
+                        msg.text
+                      ) : (
+                        <AiMarkdown text={msg.text} />
+                      )}
                     </div>
                   </div>
                 ))}
@@ -363,6 +449,7 @@ export default function ProjectTutorClient() {
                   value={chatInput}
                   onChange={(e) => setChatInput(e.target.value)}
                   placeholder={t("chat.questionPlaceholder")}
+                  maxLength={MAX_QUESTION_CHARS}
                   className={inputClass}
                 />
                 <Button

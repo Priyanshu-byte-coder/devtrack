@@ -1,18 +1,32 @@
-import { githubRateLimitResponse } from "@/lib/github-rate-limit";
+import {
+  GitHubRateLimitError,
+  githubRateLimitResponse,
+  throwIfGitHubRateLimited,
+} from "@/lib/github-rate-limit";
 import { githubRequest } from "@/lib/github-request";
 import { getSessionWithToken } from "@/lib/get-session-token";
 import { NextRequest } from "next/server";
-import { getAccountToken, getAllAccounts } from "@/lib/github-accounts";
+import {
+  invalidAccountParamResponse,
+  matchesOrgPrefix,
+  parseAccountParam,
+} from "@/lib/account-param";
+import { getAllAccounts } from "@/lib/github-accounts";
 import { GITHUB_API, fetchUserEvents } from "@/lib/github";
-import { githubGraphQL } from "@/lib/github-fetch";
+import {
+  GitHubAuthError,
+  githubAuthErrorResponse,
+  githubGraphQL,
+} from "@/lib/github-fetch";
 import {
   isMetricsCacheBypassed,
   METRICS_CACHE_TTL_SECONDS,
   metricsCacheKey,
   withMetricsCache,
 } from "@/lib/metrics-cache";
-import { supabaseAdmin } from "@/lib/supabase";
+import { resolveGitHubAccountCredentials } from "@/lib/resolve-metrics-account";
 import { resolveAppUser } from "@/lib/resolve-user";
+import { supabaseAdmin, isSupabaseAdminAvailable } from "@/lib/supabase";
 import {
   type ActivityItem,
   type RawEvent,
@@ -29,8 +43,9 @@ export const dynamic = "force-dynamic";
 /**
  * Fetches the 20 most recent discussion comments the authenticated user has
  * made across all repositories.  `repositoryDiscussionComments` is the most
- * reliable GitHub GraphQL field for this purpose — the REST /user/events
- * endpoint does not consistently surface DiscussionCommentEvent entries.
+ * reliable GitHub GraphQL field for this purpose — the REST
+ * /users/{username}/events endpoint does not consistently surface
+ * DiscussionCommentEvent entries.
  */
 const DISCUSSION_COMMENTS_QUERY = `
   query {
@@ -86,13 +101,16 @@ async function fetchDiscussionItemsViaGraphQL(
 
 // ─── Activity fetching ────────────────────────────────────────────────────────
 
-async function fetchFormattedActivity(token: string): Promise<ActivityItem[]> {
+async function fetchFormattedActivity(
+  token: string,
+  githubLogin: string
+): Promise<ActivityItem[]> {
   // Run REST events and GraphQL discussions in parallel.
   // fetchDiscussionItemsViaGraphQL always resolves (returns [] on error) so
   // Promise.all only rejects if fetchUserEvents throws — preserving the
   // existing error-propagation path through fetchFormattedActivityWithFallback.
   const [events, discussionItems] = await Promise.all([
-    fetchUserEvents(token) as Promise<RawEvent[]>,
+    fetchUserEvents(token, githubLogin) as Promise<RawEvent[]>,
     fetchDiscussionItemsViaGraphQL(token),
   ]);
 
@@ -119,26 +137,37 @@ async function fetchPublicEvents(
   );
 
   if (!response.ok) {
+    if (response.status === 401) throw new GitHubAuthError();
+    throwIfGitHubRateLimited(response);
     throw new Error("GitHub API error");
   }
 
   return (await response.json()) as RawEvent[];
 }
 
+/**
+ * A revoked token or an exhausted rate limit would fail the public-events
+ * fallback in exactly the same way, so retrying only doubles the request
+ * count and hides the real cause from the client.
+ */
+function isTerminalGitHubError(error: unknown): boolean {
+  return (
+    error instanceof GitHubAuthError || error instanceof GitHubRateLimitError
+  );
+}
+
 async function fetchFormattedActivityWithFallback(
   token: string,
-  githubLogin?: string
+  githubLogin: string
 ): Promise<ActivityItem[]> {
   try {
-    return await fetchFormattedActivity(token);
+    return await fetchFormattedActivity(token, githubLogin);
   } catch (e) {
-    if (!githubLogin) {
-      throw new Error("GitHub API error");
-    }
+    if (isTerminalGitHubError(e)) throw e;
 
-    // The primary REST endpoint failed; use the public events fallback.
-    // Run it in parallel with the GraphQL discussion fetch so discussion
-    // activity is still included even when /user/events is unavailable.
+    // The primary REST endpoint failed for another reason (e.g. a 5xx);
+    // use the public events fallback. Run it in parallel with the GraphQL
+    // discussion fetch so discussion activity is still included.
     const [events, discussionItems] = await Promise.all([
       fetchPublicEvents(token, githubLogin),
       fetchDiscussionItemsViaGraphQL(token),
@@ -152,6 +181,42 @@ async function fetchFormattedActivityWithFallback(
   }
 }
 
+/**
+ * Organizations the user switched off in Settings (organizations_config
+ * entries set to false), the same list /api/metrics/repos excludes.
+ */
+async function loadExcludedOrgs(githubId: string): Promise<string[]> {
+  if (!isSupabaseAdminAvailable) return [];
+  try {
+    const { data } = await supabaseAdmin
+      .from("users")
+      .select("organizations_config")
+      .eq("github_id", githubId)
+      .single();
+    const config = (data?.organizations_config || {}) as Record<
+      string,
+      boolean
+    >;
+    return Object.entries(config)
+      .filter(([, enabled]) => enabled === false)
+      .map(([org]) => org);
+  } catch (err) {
+    console.error("Failed to load excluded orgs config:", err);
+    return [];
+  }
+}
+
+function withoutExcludedOrgs(
+  items: ActivityItem[],
+  excludedOrgs: string[]
+): ActivityItem[] {
+  if (excludedOrgs.length === 0) return items;
+  const excluded = new Set(excludedOrgs.map((org) => org.toLowerCase()));
+  return items.filter(
+    (item) => !excluded.has(item.repo.split("/")[0].toLowerCase())
+  );
+}
+
 export async function GET(req: NextRequest) {
   const sessionData = await getSessionWithToken();
 
@@ -162,7 +227,10 @@ export async function GET(req: NextRequest) {
   const session = sessionData.session;
   const accessToken = sessionData.accessToken;
   const githubLogin: string = session.githubLogin!;
-  const accountId = req.nextUrl.searchParams.get("accountId");
+  const parsed = parseAccountParam(req.nextUrl.searchParams.get("accountId"));
+  if (!parsed) {
+    return invalidAccountParamResponse();
+  }
   const limitParam = req.nextUrl.searchParams.get("limit");
   const offsetParam = req.nextUrl.searchParams.get("offset");
 
@@ -177,7 +245,10 @@ export async function GET(req: NextRequest) {
   const cacheKey = metricsCacheKey(
     session.githubId ?? githubLogin,
     "activity",
-    { accountId: accountId || undefined }
+    {
+      accountId: parsed.isCombined ? "combined" : parsed.accountId || undefined,
+      ...(parsed.orgName ? { orgName: parsed.orgName } : {}),
+    }
   );
 
   try {
@@ -188,7 +259,7 @@ export async function GET(req: NextRequest) {
         ttlSeconds: METRICS_CACHE_TTL_SECONDS.activity,
       },
       async () => {
-        if (!accountId) {
+        if (!parsed.isCombined && !parsed.accountId) {
           const items = await fetchFormattedActivityWithFallback(
             accessToken,
             githubLogin
@@ -206,7 +277,7 @@ export async function GET(req: NextRequest) {
           throw new Error("Unauthorized");
         }
 
-        if (accountId === "combined") {
+        if (parsed.isCombined) {
           const accounts = await getAllAccounts(
             {
               token: accessToken,
@@ -241,18 +312,24 @@ export async function GET(req: NextRequest) {
             ).values()
           );
 
-          const merged = uniqueActivities
-            .sort(
-              (a, b) =>
-                new Date(b.createdAt).getTime() -
-                new Date(a.createdAt).getTime()
-            );
+          const merged = uniqueActivities.sort(
+            (a, b) =>
+              new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+          );
 
           if (merged.length === 0 && results.length > 0) {
             const allFailed = results.every(
               (result) => result.status === "rejected"
             );
             if (allFailed) {
+              // Surface a revoked token or rate limit instead of a generic
+              // 502 so the client can prompt a reconnect or back off.
+              const terminal = results.find(
+                (result): result is PromiseRejectedResult =>
+                  result.status === "rejected" &&
+                  isTerminalGitHubError(result.reason)
+              );
+              if (terminal) throw terminal.reason;
               throw new Error("GitHub API error");
             }
           }
@@ -260,42 +337,45 @@ export async function GET(req: NextRequest) {
           return { items: merged };
         }
 
-        if (accountId === session.githubId) {
-          const items = await fetchFormattedActivityWithFallback(
-            accessToken,
-            githubLogin
-          );
-          return { items };
-        }
+        const resolved = await resolveGitHubAccountCredentials(
+          userRow.id,
+          parsed.accountId!,
+          {
+            token: accessToken,
+            githubLogin,
+            githubId: session.githubId,
+          }
+        );
 
-        const token = await getAccountToken(userRow.id, accountId);
-
-        if (!token) {
-          throw new Error("Account not found");
-        }
-
-        const { data: accountRow } = await supabaseAdmin
-          .from("user_github_accounts")
-          .select("github_login")
-          .eq("user_id", userRow.id)
-          .eq("github_id", accountId)
-          .single();
-
-        if (!accountRow?.github_login) {
+        if (!resolved) {
           throw new Error("Account not found");
         }
 
         const items = await fetchFormattedActivityWithFallback(
-          token,
-          accountRow.github_login
+          resolved.token,
+          resolved.githubLogin
         );
-        return { items };
+        const filteredItems = parsed.orgName
+          ? items.filter((item) => matchesOrgPrefix(item.repo, parsed.orgName!))
+          : items;
+        return { items: filteredItems };
       }
     );
 
-    result.items = (result.items || []).slice(offset, offset + limit);
-    return Response.json(result);
+    // Applied after the cache so a Settings change takes effect immediately.
+    // An explicit org view shows that org even if it is excluded elsewhere,
+    // matching /api/metrics/repos.
+    const excludedOrgs =
+      !parsed.orgName && session.githubId
+        ? await loadExcludedOrgs(session.githubId)
+        : [];
+    const items = withoutExcludedOrgs(result.items || [], excludedOrgs).slice(
+      offset,
+      offset + limit
+    );
+    return Response.json({ ...result, items });
   } catch (error) {
+    if (error instanceof GitHubAuthError) return githubAuthErrorResponse();
     const githubLimit = githubRateLimitResponse(error);
     if (githubLimit) return githubLimit;
 

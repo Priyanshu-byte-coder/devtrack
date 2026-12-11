@@ -35,6 +35,40 @@
     "openDashboard": "Abrir panel",
     "compare": "Comparar",
     "dashboard": "Panel",
+    "mobileMenu": {
+      "menuButton": "Menú",
+      "closeButton": "Cerrar",
+      "selectStage": "Elige un nivel",
+      "signInWithGitHub": "Iniciar sesión con GitHub",
+      "theme": "Tema",
+      "starOnGitHub": "Danos una estrella en GitHub",
+      "stages": {
+        "leaderboard": {
+          "label": "Clasificación",
+          "blurb": "Rangos globales"
+        },
+        "duel": {
+          "label": "Duelo",
+          "blurb": "Tú contra un amigo"
+        },
+        "topDevs": {
+          "label": "Top devs",
+          "blurb": "Por lenguaje y país"
+        },
+        "guides": {
+          "label": "Guías",
+          "blurb": "Insignias, rachas, puntuación"
+        },
+        "powerUps": {
+          "label": "Mejoras",
+          "blurb": "Todo lo que obtienes"
+        },
+        "yearInCode": {
+          "label": "Año en código",
+          "blurb": "Tu año en diapositivas"
+        }
+      }
+    },
     "sections": {
       "play": "Jugar",
       "stats": "Estadísticas",
@@ -206,6 +240,7 @@
     "commitTodayToStart": "haz un commit hoy para empezar una",
     "lastWeekEqual": "= la semana pasada",
     "vsLastWeek": "{count} vs la semana pasada",
+    "partialWeek": "Datos parciales",
     "up": "arriba",
     "down": "abajo",
     "unavailableRightNow": "No disponible ahora mismo",
@@ -223,6 +258,22 @@
       "xpAppearsAfterUpdate": "La XP aparecerá tras la próxima actualización diaria.",
       "bestThisFar": "Mejor hasta ahora: {tier}",
       "bestRank": "mejor puesto #{rank}"
+    },
+    "nextTier": {
+      "title": "Misión: siguiente nivel",
+      "pointsTo": "{points} pts para {tier}",
+      "progressLabel": "Progreso hacia {tier}",
+      "anyOne": "Con cualquiera de estas lo consigues esta temporada:",
+      "levers": {
+        "prs": "{count, plural, one {pull request fusionada} other {pull requests fusionadas}}",
+        "reviews": "{count, plural, one {revisión de código} other {revisiones de código}}",
+        "days": "{count, plural, one {día seguido} other {días seguidos}}",
+        "commits": "{count, plural, one {commit} other {commits}}",
+        "repos": "{count, plural, one {repositorio nuevo} other {repositorios nuevos}}"
+      },
+      "outOfReach": "{tier} queda fuera de alcance esta temporada. La tabla empieza de cero el día 1.",
+      "topTierTitle": "Eres {tier}",
+      "topTierDescription": "Es el nivel más alto. Mantén tu puntuación por encima de {score} para conservarlo esta temporada."
     },
     "streakTracker": {
       "title": "Rachas de commits",
@@ -267,9 +318,11 @@
       "cancelFreeze": "Cancelar congelación",
       "streakFreezeTitle": "Congelación de racha",
       "freezesAvailable": "❄️ {count} disponible",
-      "streakFreezeHelpTooltip": "Una congelación protege tu racha durante un día sin actividad. Solo puedes usar una congelación a la vez.",
+      "streakFreezeHelpTooltip": "Una congelación protege tu racha durante un día sin actividad. Puedes usar una congelación cada 7 días.",
       "freezing": "Congelando…",
       "freezeStreakButton": "Congelar racha",
+      "freezeCooldownNote": "Próxima congelación disponible el {date}",
+      "freezeCooldownError": "Las congelaciones de racha se limitan a una cada 7 días. Tu próxima congelación estará disponible el {date}.",
       "freezeModalTitle": "❄️ ¿Usar una congelación de racha?",
       "freezeModalMessage": "Esto consumirá 1 de tus congelaciones disponibles. Tu racha estará protegida durante el día de hoy.",
       "freezeModalConfirm": "Sí, congelar",
@@ -415,9 +468,18 @@
     "howBullet2": "GitHub muestra exactamente a qué puede acceder DevTrack antes de aprobar, y puedes revocarlo en cualquier momento desde tu configuración de GitHub.",
     "howBullet3": "Los nuevos jugadores obtienen un perfil público y un lugar en la clasificación; puedes ocultar ambos en Ajustes cuando quieras.",
     "howBullet4Prefix": "Gratuito y de código abierto (MIT):",
-    "readTheCode": "ver el código"
+    "readTheCode": "ver el código",
+    "demoModeHeading": "Modo demo: inicio de sesión desactivado",
+    "demoModeSignInOff": "pnpm dev:demo se ejecuta sin una app OAuth de GitHub, así que iniciar sesión terminaría en un error 404 de GitHub. Explora las páginas públicas con datos de ejemplo, o sigue DEVELOPMENT.md para configurar OAuth y ejecutar pnpm dev.",
+    "demoModeExplore": "Explorar la clasificación"
   },
   "careerIntelligence": {
+    "openSavedResume": {
+      "button": "Abrir currículum guardado",
+      "invalidFile": "Selecciona un archivo JSON de currículum válido exportado desde DevTrack.",
+      "replaceTitle": "¿Reemplazar tu currículum editado?",
+      "replaceMessage": "Este archivo reemplazará el borrador que editaste para el mismo puesto."
+    },
     "header": {
       "title": "Currículum",
       "description": "Convierte tu trabajo en GitHub en un currículum optimizado para ATS adaptado a un puesto.",
@@ -441,13 +503,13 @@
       "reviewAndDownload": "Revisar y descargar"
     },
     "analysis": {
-      "fetchingRepos": "Obteniendo tus repositorios…",
+      "fetchingRepos": "Obteniendo tus repositorios públicos…",
       "readingPrs": "Leyendo pull requests fusionadas…",
       "detectingTech": "Detectando lenguajes y frameworks…",
       "scoringDomains": "Puntuando dominios de ingeniería…",
       "durationHint": "Normalmente entre 20 y 60 segundos, según la cantidad de repositorios que tengas.",
-      "promptTitle": "Escanea tus repositorios y pull requests fusionadas",
-      "promptDescription": "DevTrack lee hasta 50 repositorios para identificar tus lenguajes, frameworks e impacto. No se publica nada en GitHub.",
+      "promptTitle": "Escanea tus repositorios públicos y pull requests fusionadas",
+      "promptDescription": "DevTrack lee hasta 50 de tus repositorios públicos para identificar tus lenguajes, frameworks e impacto. Los repositorios privados quedan fuera y no se publica nada en GitHub.",
       "analyzeButton": "Analizar actividad de GitHub"
     },
     "stats": {
@@ -491,6 +553,11 @@
       "generateResume": "Generar currículum",
       "writingResume": "Escribiendo tu currículum…",
       "regenerate": "Regenerar",
+      "replaceDraft": {
+        "title": "¿Reemplazar el borrador editado?",
+        "message": "Si se genera un nuevo currículum, se reemplazarán tus cambios manuales.",
+        "confirm": "Reemplazar borrador"
+      },
       "generatingDraftHint": "Redactando cada sección a partir de tus datos reales de contribución…",
       "preset": {
         "machineLearningEngineer": {
@@ -714,7 +781,9 @@
       "pdfSuccess": "PDF exportado con éxito.",
       "pdfError": "Error al exportar PDF. Inténtalo de nuevo.",
       "jsonSuccess": "JSON exportado con éxito.",
-      "jsonError": "Error al exportar JSON. Inténtalo de nuevo."
+      "jsonError": "Error al exportar JSON. Inténtalo de nuevo.",
+      "jsonRateLimited": "La exportación JSON completa está limitada temporalmente. Inténtalo de nuevo más tarde.",
+      "jsonRateLimitedWithRetry": "La exportación JSON completa está limitada. Inténtalo de nuevo en {seconds} segundos."
     },
     "share": {
       "shareYourCard": "Comparte tu tarjeta",
@@ -803,6 +872,12 @@
       "testing": "Probando…",
       "deleteWebhook": "Eliminar webhook",
       "confirmDeleteDialog": "¿Estás seguro de que deseas eliminar este webhook?",
+      "deleteDialog": {
+        "title": "Eliminar webhook",
+        "message": "¿Seguro que quieres eliminar este webhook? Esta acción no se puede deshacer.",
+        "confirm": "Eliminar webhook",
+        "cancel": "Conservar webhook"
+      },
       "testSuccess": "Entrega de prueba exitosa",
       "testFailed": "Error al enviar la prueba",
       "detailsTitle": "Detalles del webhook: {name}",
@@ -810,6 +885,11 @@
       "sending": "Enviando…",
       "rotateSecret": "Rotar secreto",
       "confirmRotateSecret": "¿Rotar clave secreta? Tu punto de conexión necesitará usar la nueva clave.",
+      "rotateDialog": {
+        "title": "Rotar clave secreta",
+        "message": "Tu endpoint tendrá que usar la nueva clave.",
+        "confirm": "Rotar secreto"
+      },
       "recentDeliveries": "Entregas recientes",
       "noDeliveries": "Aún no hay entregas",
       "deliveryError": "Error"
@@ -837,6 +917,7 @@
       "badge": "Informe de Personalidad de Código",
       "downloadPng": "Descargar como PNG",
       "downloadAria": "Descargar tarjeta de personalidad como PNG",
+      "downloadFailed": "No se pudo descargar la imagen de la tarjeta de personalidad",
       "generating": "Generando…",
       "traits": {
         "workingStyle": "Estilo de trabajo",
@@ -884,6 +965,7 @@
     },
     "ready": {
       "regenerate": "Regenerar informe",
+      "templateNotice": "Este informe se generó con una plantilla, no con IA.",
       "successToast": "¡Tu informe de personalidad de código está listo!"
     },
     "errors": {
@@ -1082,6 +1164,10 @@
       "empty": "No se generó ninguna visión general para este repositorio."
     },
     "questions": {
+      "onDemand": "Genera preguntas de práctica para este repositorio cuando quieras.",
+      "generate": "Generar preguntas",
+      "generating": "Generando preguntas…",
+      "retry": "Volver a generar preguntas",
       "levels": {
         "easy": "Calentamiento",
         "medium": "Principal",
@@ -1098,6 +1184,7 @@
       "noResponse": "Sin respuesta."
     },
     "errors": {
+      "questionsFailed": "No se pudieron generar las preguntas de entrevista. Inténtalo de nuevo.",
       "analyzeFailed": "No se pudo analizar el repositorio. Inténtalo de nuevo.",
       "chatFailed": "No se pudo obtener una respuesta. Inténtalo de nuevo.",
       "tutorUnavailable": "El tutor no está disponible en este momento.",
@@ -1163,14 +1250,14 @@
       "allLangs": "Todos los lenguajes",
       "legendLess": "Menos",
       "legendMore": "Más",
-      "commitsSummary": "Mapa de calor de contribuciones que muestra {commits} en {days} días.",
-      "commitsShown": "{commits} commits mostrados en {days} días.",
+      "commitsSummary": "Mapa de calor de contribuciones que muestra {commits, plural, one {# commit} other {# commits}} en {days, plural, one {# día} other {# días}}.",
+      "commitsShown": "Mostrando {commits, plural, one {# commit} other {# commits}} en {days, plural, one {# día} other {# días}}.",
       "updatedJustNow": "Actualizado recién",
       "updatedMinAgo": "Actualizado hace {minutes} min",
       "refreshPrompt": "Intenta actualizar la página.",
       "errorLoading": "No se pudo cargar el mapa de calor de contribuciones.",
       "futureDateAria": "Fecha futura en {date}",
-      "cellAria": "{commits} el {date}",
+      "cellAria": "{commits, plural, one {# commit} other {# commits}} el {date}",
       "days": {
         "sun": "Dom",
         "mon": "Lun",
@@ -1195,7 +1282,7 @@
         "monthlyTrend": "Tendencia mensual",
         "monthlyTrendDesc": "Mes reciente en comparación con el mes anterior",
         "bestMonth": "Mejor mes",
-        "bestMonthDesc": "Mayor total ({commits} commits)",
+        "bestMonthDesc": "Mayor total ({commits, plural, one {# commit} other {# commits}})",
         "trendIncreasing": "En aumento",
         "trendDecreasing": "En descenso",
         "trendStable": "Estable",
@@ -1212,6 +1299,8 @@
       "commitsCount": "{count} commits"
     },
     "weeklySummary": {
+      "partialData": "Datos parciales: {reason}",
+      "partialDataDefaultReason": "No se pudo recopilar parte de la actividad.",
       "title": "Esta semana",
       "summarise": "Resumir",
       "generateAria": "Generar resumen con IA",
@@ -1223,6 +1312,8 @@
       "reconnectButton": "Reconectar GitHub",
       "errorMessage": "No pudimos cargar tu resumen semanal en este momento. Inténtalo de nuevo en unos instantes.",
       "generatingSummary": "Generando resumen…",
+      "generateFailed": "No se pudo generar el resumen",
+      "serviceUnreachable": "No se pudo conectar con el servicio de resúmenes. Inténtalo de nuevo.",
       "copyFailed": "No se pudo copiar el resumen.",
       "aiSummaryHeading": "Resumen de IA",
       "copyAria": "Copiar resumen de IA al portapapeles",
@@ -1254,7 +1345,14 @@
       "active": "Activo",
       "inactive": "Inactivo",
       "days": "{count} días",
-      "activeDays": "Días activos"
+      "activeDays": "Días activos",
+      "tips": {
+        "start": "Intenta hacer al menos un commit cada 2-3 días para ganar constancia",
+        "progress": "¡Vas progresando! Apunta a 4 o más días activos por semana",
+        "good": "¡Buena constancia! Intenta reducir los huecos entre sesiones de programación",
+        "great": "¡Gran trabajo! Mantén tu racha actual para llegar al nivel S",
+        "top": "¡Constancia excepcional! Estás entre los desarrolladores del nivel más alto"
+      }
     },
     "productiveHours": {
       "title": "Horas más productivas",
@@ -1414,6 +1512,7 @@
       "closePanel": "Cerrar panel",
       "footer": "Puntuación basada en la actividad de los últimos 30 días. Se actualiza al recargar la página.",
       "fullAnalysis": "Análisis completo →",
+      "notMeasured": "Sin datos",
       "dimensions": {
         "commits": {
           "label": "Actividad de commits",
@@ -1555,6 +1654,85 @@
       "title": "Analítica de repos",
       "description": "Tus repositorios por actividad reciente. Abre uno para ver colaboradores, cronología, salud e idiomas.",
       "loading": "Cargando repositorios"
+    },
+    "carousel": {
+      "statRepositories": "Repositorios",
+      "statActiveThisWeek": "Activos esta semana",
+      "statCommits30d": "Commits, 30 días",
+      "searchLabel": "Buscar repositorios",
+      "searchPlaceholder": "Buscar repositorios",
+      "languageLabel": "Lenguaje",
+      "allLanguages": "Todos los lenguajes",
+      "sortAria": "Ordenar por",
+      "sortActive": "Activos",
+      "sortRecent": "Recientes",
+      "emptyTitle": "No se encontraron repositorios",
+      "emptyDescription": "Prueba con otra búsqueda u otro lenguaje.",
+      "paginationAria": "Páginas de repositorios",
+      "previousPage": "Página anterior",
+      "nextPage": "Página siguiente",
+      "pageIndicator": "Página {page} / {total}",
+      "card": {
+        "noLanguage": "Sin lenguaje",
+        "updated": "Actualizado {when}",
+        "commits30d": "Commits en 30 días",
+        "activityAria": "Commits de los últimos 7 días: {days}",
+        "dayTitle": "{day}: {count, plural, one {# commit} other {# commits}}",
+        "analytics": "Analíticas",
+        "openOnGithubAria": "Abrir {name} en GitHub"
+      }
+    },
+    "pinned": {
+      "title": "Repositorios destacados 🚀",
+      "failedToLoad": "No se pudieron cargar los repositorios destacados.",
+      "retry": "Reintentar",
+      "emptyTitle": "¡Muestra tus mejores proyectos!",
+      "emptyDescription": "Fija hasta 3 de tus repositorios principales en Configuración para destacarlos aquí y en tu perfil público.",
+      "goToSettings": "Ir a Configuración",
+      "managePins": "Gestionar fijados",
+      "byOwner": "de {owner}",
+      "noDescription": "Sin descripción.",
+      "activity30d": "Actividad 30 d",
+      "commitCount": "{count, plural, one {# commit} other {# commits}}",
+      "sparklineTitle": "Gráfico de actividad de commits (últimos 30 días)"
+    },
+    "commitSearch": {
+      "placeholder": "Buscar commits…",
+      "searchAria": "Buscar commits por mensaje o repositorio",
+      "collapseAria": "Contraer la lista de commits",
+      "expandAria": "Expandir la lista de commits",
+      "commitCount": "{count, plural, one {# commit} other {# commits}}",
+      "showing": "Mostrando {shown} de {count, plural, one {# commit} other {# commits}}",
+      "showingMatching": "Mostrando {shown} de {count, plural, one {# commit} other {# commits}} que coinciden con “{query}”",
+      "noMatches": "Ningún commit coincide con “{query}”",
+      "loadMore": "Cargar más ({count} restantes)"
+    },
+    "activityDrawer": {
+      "closeAria": "Cerrar panel",
+      "totalCommits": "Commits totales ({days} d)",
+      "mostActiveDay": "Día más activo",
+      "peakHour": "Hora pico",
+      "notAvailable": "N/D",
+      "heatmapTitle": "Mapa de calor de commits (últimos {days} días)",
+      "cellTitle": "{date}: {count, plural, one {# commit} other {# commits}}",
+      "failedToLoad": "No se pudo cargar la actividad del repositorio."
+    },
+    "contributionDistribution": {
+      "title": "Distribución de contribuciones por repositorio",
+      "description": "Proporción de contribuciones por repositorio según la actividad reciente de commits.",
+      "chartTypeAria": "Tipo de gráfico",
+      "pie": "Circular",
+      "bar": "Barras",
+      "loading": "Cargando la distribución de repositorios…",
+      "failedToLoad": "No pudimos cargar la distribución de repositorios ahora mismo. Inténtalo de nuevo en un momento.",
+      "empty": "Todavía no hay datos de contribuciones por repositorio.",
+      "statRepositories": "Repositorios",
+      "statTotalCommits": "Commits totales",
+      "statTopRepo": "Repositorio principal",
+      "tooltipCommits": "{count, plural, one {# commit} other {# commits}}",
+      "tooltipShare": "{percentage}% de contribución",
+      "listAria": "Commits por repositorio",
+      "unknownRepository": "Repositorio desconocido"
     }
   },
   "pullRequests": {
@@ -1591,6 +1769,18 @@
       "medianByOthers": "Mediana, por otras personas",
       "lines": "Líneas",
       "linesRemoved": "{count} eliminadas"
+    },
+    "insights": {
+      "title": "Información sobre el tamaño de los PR",
+      "medianSize": "Tamaño mediano de PR",
+      "changedLines": "Líneas añadidas y eliminadas en PR fusionados",
+      "largePRs": "PR grandes",
+      "largeShare": "{share}% de los PR fusionados",
+      "smallMergeTime": "Tiempo de fusión de PR pequeños",
+      "largeMergeTime": "Tiempo de fusión de PR grandes",
+      "smallThreshold": "400 líneas modificadas o menos",
+      "largeThreshold": "Más de 400 líneas modificadas",
+      "comparisonHint": "La comparación del tiempo de fusión requiere al menos 3 PR fusionados con tiempos válidos en cada grupo de tamaño."
     },
     "filters": {
       "all": "Todos",
@@ -1651,6 +1841,7 @@
       "title": "Analítica de issues",
       "loading": "Cargando la analítica de issues",
       "loadError": "No pudimos cargar tu analítica de Issues en este momento. Inténtalo de nuevo en un momento.",
+      "emptyTitle": "Aún no hay actividad de issues",
       "emptyText": "Abre o gestiona GitHub Issues para ver la analítica y las tendencias de issues aquí.",
       "exploreIssues": "Explorar Issues",
       "tiles": {
@@ -1784,7 +1975,7 @@
       "weekend_warrior": {
         "name": "Guerrero de fin de semana",
         "description": "Guardas tu mejor trabajo para el fin de semana.",
-        "reason": "El {percent}% de tus commits ocurrieron los sábados y domingos."
+        "reason": "El {percent}% de tus contribuciones ocurrieron los sábados y domingos."
       },
       "night_architect": {
         "name": "Arquitecto nocturno",
@@ -1861,5 +2052,239 @@
     "publishing": "Publicando…",
     "publishSuccess": "Perfil publicado. ¡Bienvenido a la clasificación!",
     "publishError": "No se pudo publicar tu perfil. Inténtalo de nuevo en un momento."
+  },
+  "milestonePlanner": {
+    "title": "Planificador de hitos",
+    "add": "Añadir hito",
+    "name": "Título",
+    "nameExample": "p. ej., llegar a 500 commits",
+    "category": "Categoría",
+    "targetDate": "Fecha objetivo",
+    "targetValue": "Valor objetivo",
+    "currentValue": "Valor actual",
+    "cancel": "Cancelar",
+    "saving": "Guardando…",
+    "loading": "Cargando hitos…",
+    "empty": "Todavía no hay hitos. Fija un objetivo y sigue tu progreso.",
+    "createError": "No se pudo crear el hito.",
+    "networkError": "Error de red. Inténtalo de nuevo.",
+    "limitError": "Has alcanzado el límite de hitos.",
+    "invalidDate": "La fecha objetivo no es válida.",
+    "copyTitle": "{title} (copia)",
+    "progress": "{current}/{target} {unit} · Vence el {date}",
+    "incrementLabel": "Sumar {count} a {title}",
+    "hideDetails": "Ocultar detalles de {title}",
+    "showDetails": "Mostrar detalles de {title}",
+    "duplicateLabel": "Duplicar {title}",
+    "duplicate": "Duplicar hito",
+    "deleteLabel": "Eliminar {title}",
+    "complete": "{percent} completado",
+    "forecast": "Previsión: {date}",
+    "created": "Creado el {date}",
+    "achieved": "Hito alcanzado",
+    "categories": {
+      "commits": "Commits",
+      "streak": "Días de racha",
+      "projects": "Proyectos",
+      "custom": "Personalizado"
+    },
+    "status": {
+      "completed": "Completado",
+      "on-track": "En buen camino",
+      "at-risk": "En riesgo",
+      "behind": "Con retraso"
+    }
+  },
+  "aiMentorWidget": {
+    "title": "Mentor de IA",
+    "loading": "Cargando información del mentor de IA",
+    "unavailable": "La información de IA no está disponible por ahora. Inténtalo más tarde.",
+    "empty": "Todavía no hay métricas disponibles.",
+    "trend": "Tendencia de actividad: <change></change> respecto al periodo anterior",
+    "trendFromZero": "Tendencia de actividad: <change>nueva</change> (sin commits en el período anterior)",
+    "expand": "Expandir el mentor de IA",
+    "collapse": "Contraer el mentor de IA",
+    "weeklySummary": "Resumen semanal · IA",
+    "noInsights": "Sigue programando. Verás recomendaciones cuando haya más datos de actividad."
+  },
+  "achievementProgress": {
+    "title": "Progreso de logros",
+    "description": "Progreso estimado de los logros de GitHub aún bloqueados",
+    "loading": "Cargando el progreso de los logros",
+    "loadError": "No se pudo cargar el progreso de los logros.",
+    "allUnlocked": "¡Has desbloqueado todos los logros en seguimiento!",
+    "unavailable": "Progreso no disponible",
+    "tiers": {
+      "Bronze": "Bronce",
+      "Silver": "Plata",
+      "Gold": "Oro"
+    },
+    "metrics": {
+      "pullShark": {
+        "towardsTier": "{current} / {threshold} PR fusionados",
+        "allTiers": "{current, number} PR fusionados (todos los niveles alcanzados)"
+      },
+      "galaxyBrain": {
+        "towardsTier": "{current} / {threshold} respuestas aceptadas",
+        "allTiers": "{current, number} respuestas aceptadas (todos los niveles alcanzados)"
+      }
+    }
+  },
+  "languageShares": {
+    "infoLabel": "Cómo se cuentan los lenguajes",
+    "title": "Cómo se calcula",
+    "body": "Tus commits en cada repositorio se reparten entre sus lenguajes según su tamaño, con el conteo de bytes de GitHub, y luego se suman. Un repositorio enorme que tocaste una vez no pesa más que tus propios proyectos.",
+    "example": "10 commits × 80% TypeScript\n= 8 para TypeScript",
+    "scopeRecent": "Repositorios con commits tuyos en los últimos 90 días.",
+    "scopeYear": "Tus 10 repositorios con más commits en {year}."
+  },
+  "goals": {
+    "title": "Metas",
+    "pageDescription": "Lo que quieres lograr y qué tan cerca estás.",
+    "milestonesSectionTitle": "Hitos y logros",
+    "widgets": {
+      "goalTracker": "Seguimiento de metas",
+      "dailyNote": "Nota diaria"
+    },
+    "kicker": "Registro de misiones",
+    "skeletonTitle": "metas semanales",
+    "refreshButton": "Actualizar",
+    "refreshingButton": "Sincronizando…",
+    "refreshLabel": "Actualizar metas de commits desde GitHub",
+    "dismissError": "Cerrar error",
+    "empty": "Aún no tienes metas. Crea la primera abajo y se actualizará con tu actividad en GitHub.",
+    "noMatches": "Ninguna meta coincide con tu búsqueda",
+    "summary": "{active, plural, one {# meta activa} other {# metas activas}}. {completed, plural, one {# completada} other {# completadas}}.",
+    "filters": {
+      "categoryAriaLabel": "Filtrar metas por categoría",
+      "searchPlaceholder": "Buscar metas…",
+      "searchAriaLabel": "Buscar metas",
+      "clearSearchAriaLabel": "Limpiar búsqueda",
+      "statusAriaLabel": "Filtrar metas por estado",
+      "statuses": {
+        "all": "Todas",
+        "active": "Activas",
+        "completed": "Completadas"
+      }
+    },
+    "categories": {
+      "side-project": "Proyecto personal",
+      "work": "Trabajo",
+      "dsa": "DSA",
+      "open-source": "Código abierto"
+    },
+    "recurrence": {
+      "none": "Una sola vez",
+      "weekly": "Semanal",
+      "monthly": "Mensual",
+      "weeklyHint": "Se reinicia cada lunes.",
+      "monthlyHint": "Se reinicia el día 1 de cada mes."
+    },
+    "status": {
+      "surpassed": "¡Meta superada! 🎯",
+      "completedWeekly": "Completada esta semana ✓",
+      "completedMonthly": "Completada este mes ✓",
+      "completed": "Completada ✓",
+      "overdue": "Vencida ⚠️",
+      "dueToday": "Vence hoy ⏳",
+      "daysLeft": "{count, plural, one {Queda # día} other {Quedan # días}}",
+      "inProgress": "En progreso",
+      "questComplete": "★ Misión completada"
+    },
+    "badges": {
+      "autoSynced": "Sincronizada",
+      "lastSynced": "Última sincronización: {time}",
+      "autoSyncedTooltip": "Sincronizada automáticamente desde tus commits en GitHub"
+    },
+    "weekRange": "Semana: {start} – {end}",
+    "lastPeriod": "Período anterior: {icon} {achieved}/{target} {unit}",
+    "lastPeriodTitle": "El período anterior terminó el {date}",
+    "goalAriaLabel": "Meta: {title}. {current} de {target} {unit}. {status}",
+    "progressAriaLabel": "Progreso de la meta: {current} de {target} {unit}",
+    "incrementAriaLabel": "Aumentar en 1 el progreso de \"{title}\"",
+    "deleteAriaLabel": "Eliminar meta: {title}",
+    "deleteTitle": "Eliminar meta",
+    "share": {
+      "title": "Compartir esta meta",
+      "description": "Haz visible esta meta en una página pública compartida.",
+      "publicLabel": "Pública",
+      "publicAriaLabel": "Hacer pública \"{title}\"",
+      "copyLink": "Copiar enlace",
+      "copied": "¡Copiado!"
+    },
+    "form": {
+      "titleLabel": "Título de la meta",
+      "titlePlaceholder": "Hacer 10 commits",
+      "targetLabel": "Objetivo",
+      "unitLabel": "Unidad",
+      "unitOptions": {
+        "commits": "Commits ⚡",
+        "prs": "PRs ⚡",
+        "hours": "Horas",
+        "streak": "Racha (días)",
+        "language": "Líneas de código"
+      },
+      "categoryLabel": "Categoría (Opcional)",
+      "noCategory": "Sin categoría",
+      "deadlineLabel": "Fecha límite (Opcional)",
+      "recurrenceLabel": "Frecuencia",
+      "autoSyncHint": "⚡ Esta meta se actualizará automáticamente con tu actividad en GitHub.",
+      "submit": "Crear meta",
+      "submitting": "Creando meta…"
+    },
+    "units": {
+      "commits": "{count, plural, one {commit} other {commits}}",
+      "prs": "{count, plural, one {PR} other {PRs}}",
+      "hours": "{count, plural, one {hora} other {horas}}",
+      "streak": "{count, plural, one {día} other {días}}",
+      "language": "{count, plural, one {línea} other {líneas}}"
+    },
+    "deleteModal": {
+      "title": "Eliminar meta",
+      "message": "¿Seguro que quieres eliminar permanentemente tu meta \"{title}\"? Se borrará todo su historial de progreso.",
+      "fallbackTitle": "de programación activa",
+      "confirm": "Eliminar permanentemente",
+      "deleting": "Eliminando…",
+      "cancel": "Conservar meta"
+    },
+    "errors": {
+      "rateLimit": "Se alcanzó el límite de peticiones de GitHub. Inténtalo de nuevo más tarde.",
+      "unauthorized": "No autorizado. Inicia sesión de nuevo.",
+      "badGateway": "Error al sincronizar con GitHub: token vencido o falta el permiso repo.",
+      "syncFailed": "Error al sincronizar. Inténtalo de nuevo.",
+      "syncNetwork": "Error de red. No se pudieron sincronizar las metas.",
+      "loadFailed": "No se pudieron cargar las metas. Inténtalo de nuevo.",
+      "targetPositive": "El objetivo debe ser mayor que 0.",
+      "createFailed": "No se pudo crear la meta. Inténtalo de nuevo.",
+      "refreshFailed": "Meta creada, pero falló la actualización. Intenta recargar.",
+      "deleteFailed": "No se pudo eliminar la meta. Inténtalo de nuevo.",
+      "deleteNetwork": "No se pudo eliminar la meta. Revisa tu conexión.",
+      "shareUpdateFailed": "No se pudo actualizar el estado compartido. Inténtalo de nuevo.",
+      "shareUpdateNetwork": "No se pudo actualizar el estado compartido. Revisa tu conexión.",
+      "shareBuildFailed": "No se puede generar el enlace compartido para esta cuenta.",
+      "shareCopyFailed": "No se pudo copiar el enlace compartido. Cópialo manualmente."
+    },
+    "history": {
+      "toggle": "Metas pasadas",
+      "listAriaLabel": "Metas pasadas",
+      "loading": "Cargando historial de metas",
+      "loadFailed": "No se pudo cargar el historial de metas.",
+      "loadNetwork": "Error de red. No se pudo cargar el historial de metas.",
+      "retry": "Reintentar",
+      "empty": "Aún no hay metas pasadas. Aquí aparecerán las metas recurrentes completadas o vencidas.",
+      "completed": "Completada",
+      "missed": "No alcanzada",
+      "missedCount": "No alcanzada ({achieved}/{target})",
+      "weekOf": "Semana del {date}"
+    },
+    "dailyNote": {
+      "title": "Plan de hoy",
+      "description": "Organiza tu sesión de código.",
+      "placeholder": "¿Qué vas a programar hoy?",
+      "ariaLabel": "Plan de programación de hoy",
+      "autoSave": "Se guarda automáticamente",
+      "yesterdayPrompt": "Ayer planeaste:",
+      "yesterdayEmpty": "Sin plan de ayer"
+    }
   }
 }

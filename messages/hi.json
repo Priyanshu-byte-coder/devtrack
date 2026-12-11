@@ -35,6 +35,40 @@
     "openDashboard": "डैशबोर्ड खोलें",
     "compare": "तुलना करें",
     "dashboard": "डैशबोर्ड",
+    "mobileMenu": {
+      "menuButton": "मेनू",
+      "closeButton": "बंद करें",
+      "selectStage": "स्टेज चुनें",
+      "signInWithGitHub": "गिटहब से साइन इन करें",
+      "theme": "थीम",
+      "starOnGitHub": "गिटहब पर स्टार दें",
+      "stages": {
+        "leaderboard": {
+          "label": "लीडरबोर्ड",
+          "blurb": "वैश्विक रैंक"
+        },
+        "duel": {
+          "label": "मुकाबला",
+          "blurb": "आप बनाम एक मित्र"
+        },
+        "topDevs": {
+          "label": "शीर्ष डेवलपर्स",
+          "blurb": "भाषा और देश के अनुसार"
+        },
+        "guides": {
+          "label": "गाइड",
+          "blurb": "बैज, स्ट्रीक, स्कोर"
+        },
+        "powerUps": {
+          "label": "पावर-अप",
+          "blurb": "आपको मिलने वाली हर चीज़"
+        },
+        "yearInCode": {
+          "label": "ईयर इन कोड",
+          "blurb": "आपका साल स्लाइड्स में"
+        }
+      }
+    },
     "sections": {
       "play": "खेलें",
       "stats": "आंकड़े",
@@ -206,6 +240,7 @@
     "commitTodayToStart": "शुरू करने के लिए आज कमिट करें",
     "lastWeekEqual": "= पिछला सप्ताह",
     "vsLastWeek": "{count} बनाम पिछला सप्ताह",
+    "partialWeek": "आंशिक डेटा",
     "up": "ऊपर",
     "down": "नीचे",
     "unavailableRightNow": "अभी उपलब्ध नहीं है",
@@ -223,6 +258,22 @@
       "xpAppearsAfterUpdate": "XP अगले दैनिक अपडेट के बाद दिखाई देगा।",
       "bestThisFar": "अब तक का सर्वश्रेष्ठ: {tier}",
       "bestRank": "सर्वश्रेष्ठ रैंक #{rank}"
+    },
+    "nextTier": {
+      "title": "अगले टियर की क्वेस्ट",
+      "pointsTo": "{tier} तक {points} पॉइंट्स",
+      "progressLabel": "{tier} की ओर प्रगति",
+      "anyOne": "इनमें से कोई भी एक आपको इस सीज़न वहाँ पहुँचा देगा:",
+      "levers": {
+        "prs": "{count, plural, one {मर्ज किया गया पुल अनुरोध} other {मर्ज किए गए पुल अनुरोध}}",
+        "reviews": "{count, plural, one {कोड समीक्षा} other {कोड समीक्षाएं}}",
+        "days": "{count, plural, one {दिन लगातार} other {दिन लगातार}}",
+        "commits": "{count, plural, one {कमिट} other {कमिट्स}}",
+        "repos": "{count, plural, one {नई रिपॉजिटरी} other {नई रिपॉजिटरी}}"
+      },
+      "outOfReach": "{tier} इस सीज़न पहुँच से बाहर है। बोर्ड 1 तारीख को फिर से शुरू होता है।",
+      "topTierTitle": "आप {tier} हैं",
+      "topTierDescription": "यह सबसे ऊँचा टियर है। इस सीज़न इसे बनाए रखने के लिए अपना स्कोर {score} से ऊपर रखें।"
     },
     "streakTracker": {
       "title": "कमिट स्ट्रीक्स",
@@ -267,9 +318,11 @@
       "cancelFreeze": "फ्रीज़ रद्द करें",
       "streakFreezeTitle": "स्ट्रीक फ्रीज़",
       "freezesAvailable": "❄️ {count} उपलब्ध",
-      "streakFreezeHelpTooltip": "एक स्ट्रीक फ्रीज़ छूटे हुए एक दिन के लिए आपकी स्ट्रीक की सुरक्षा करता है। आप एक समय में केवल एक फ्रीज़ का उपयोग कर सकते हैं।",
+      "streakFreezeHelpTooltip": "एक स्ट्रीक फ्रीज़ छूटे हुए एक दिन के लिए आपकी स्ट्रीक की सुरक्षा करता है। आप हर 7 दिन में एक फ्रीज़ का उपयोग कर सकते हैं।",
       "freezing": "फ्रीज़ हो रहा है…",
       "freezeStreakButton": "स्ट्रीक फ्रीज़ करें",
+      "freezeCooldownNote": "अगला फ्रीज़ {date} को उपलब्ध होगा",
+      "freezeCooldownError": "स्ट्रीक फ्रीज़ हर 7 दिन में केवल एक तक सीमित हैं। आपका अगला फ्रीज़ {date} को उपलब्ध होगा।",
       "freezeModalTitle": "❄️ स्ट्रीक फ्रीज़ का उपयोग करें?",
       "freezeModalMessage": "यह आपके उपलब्ध फ्रीज़ में से 1 का उपभोग करेगा। आज के लिए आपकी स्ट्रीक सुरक्षित रहेगी।",
       "freezeModalConfirm": "हाँ, फ्रीज़ करें",
@@ -374,12 +427,12 @@
   "auth": {
     "signInFailed": "साइन-इन विफल रहा",
     "githubError": "GitHub साइन-इन विफल रहा। यह आमतौर पर गलत OAuth क्रेडेंशियल्स या बेमेल कॉलबैक URL के कारण होता है। अपनी GitHub OAuth App सेटिंग्स जांचें और पुनः प्रयास करें।",
-    "oauthCallbackError": "The OAuth callback could not be completed. Please try signing in again.",
-    "oauthSigninError": "Could not start the GitHub sign-in flow. Please try again.",
-    "configurationError": "There is a server configuration error. Please contact the site administrator.",
-    "accessDeniedError": "Access was denied. You may have cancelled the GitHub authorization.",
-    "verificationError": "The sign-in link has expired or has already been used.",
-    "defaultError": "An unexpected authentication error occurred. Please try again.",
+    "oauthCallbackError": "OAuth कॉलबैक पूरा नहीं हो सका। कृपया फिर से साइन इन करने का प्रयास करें।",
+    "oauthSigninError": "GitHub साइन-इन प्रक्रिया शुरू नहीं हो सकी। कृपया पुनः प्रयास करें।",
+    "configurationError": "सर्वर कॉन्फ़िगरेशन में त्रुटि है। कृपया साइट एडमिनिस्ट्रेटर से संपर्क करें।",
+    "accessDeniedError": "पहुँच अस्वीकृत की गई। हो सकता है आपने GitHub प्राधिकरण रद्द कर दिया हो।",
+    "verificationError": "साइन-इन लिंक की समय-सीमा समाप्त हो गई है या वह पहले ही उपयोग किया जा चुका है।",
+    "defaultError": "एक अप्रत्याशित प्रमाणीकरण त्रुटि हुई। कृपया पुनः प्रयास करें।",
     "welcome": "WELCOME",
     "back": "BACK.",
     "tagline": "अपनी स्ट्रीक, PR गति और कोडिंग प्रगति को ट्रैक करें।",
@@ -415,9 +468,18 @@
     "howBullet2": "अनुमति देने से पहले GitHub साफ़ दिखाता है कि DevTrack किस चीज़ तक पहुँच सकता है, और आप अपनी GitHub सेटिंग्स से इसे कभी भी हटा सकते हैं।",
     "howBullet3": "नए खिलाड़ियों को एक सार्वजनिक प्रोफ़ाइल और लीडरबोर्ड पर स्थान मिलता है; आप सेटिंग्स में दोनों को कभी भी छिपा सकते हैं।",
     "howBullet4Prefix": "मुफ़्त और ओपन सोर्स (MIT):",
-    "readTheCode": "कोड पढ़ें"
+    "readTheCode": "कोड पढ़ें",
+    "demoModeHeading": "डेमो मोड: साइन-इन बंद है",
+    "demoModeSignInOff": "pnpm dev:demo बिना GitHub OAuth ऐप के चलता है, इसलिए साइन-इन करने पर GitHub 404 दिखेगा। सैंपल डेटा पर सार्वजनिक पेज देखें, या OAuth सेट करने और pnpm dev चलाने के लिए DEVELOPMENT.md देखें।",
+    "demoModeExplore": "लीडरबोर्ड देखें"
   },
   "careerIntelligence": {
+    "openSavedResume": {
+      "button": "सहेजा गया रिज़्यूमे खोलें",
+      "invalidFile": "DevTrack से एक्सपोर्ट की गई मान्य रिज़्यूमे JSON फ़ाइल चुनें।",
+      "replaceTitle": "संपादित रिज़्यूमे बदलें?",
+      "replaceMessage": "यह फ़ाइल उसी भूमिका के लिए आपके संपादित ड्राफ़्ट की जगह लेगी।"
+    },
     "header": {
       "title": "बायोडाटा",
       "description": "अपने GitHub कार्य को किसी पद के अनुरूप ATS-अनुकूल बायोडाटा में बदलें।",
@@ -441,13 +503,13 @@
       "reviewAndDownload": "समीक्षा करें और डाउनलोड करें"
     },
     "analysis": {
-      "fetchingRepos": "आपकी रिपॉजिटरी लाई जा रही हैं…",
+      "fetchingRepos": "आपकी सार्वजनिक रिपॉजिटरी लाई जा रही हैं…",
       "readingPrs": "मर्ज किए गए पुल अनुरोध पढ़े जा रहे हैं…",
       "detectingTech": "भाषाओं और फ्रेमवर्क का पता लगाया जा रहा है…",
       "scoringDomains": "इंजीनियरिंग डोमेन का स्कोर किया जा रहा है…",
       "durationHint": "आमतौर पर 20-60 सेकंड, यह इस पर निर्भर करता है कि आपके पास कितनी रिपॉजिटरी हैं।",
-      "promptTitle": "अपनी रिपॉजिटरी और मर्ज किए गए पुल अनुरोधों को स्कैन करें",
-      "promptDescription": "DevTrack आपकी भाषाओं, फ्रेमवर्क और प्रभाव का पता लगाने के लिए 50 रिपॉजिटरी तक पढ़ता है। GitHub पर कुछ भी पोस्ट नहीं किया जाता है।",
+      "promptTitle": "अपनी सार्वजनिक रिपॉजिटरी और मर्ज किए गए पुल अनुरोधों को स्कैन करें",
+      "promptDescription": "DevTrack आपकी भाषाओं, फ्रेमवर्क और प्रभाव का पता लगाने के लिए आपकी 50 तक सार्वजनिक रिपॉजिटरी पढ़ता है। निजी रिपॉजिटरी शामिल नहीं की जातीं, और GitHub पर कुछ भी पोस्ट नहीं किया जाता है।",
       "analyzeButton": "GitHub गतिविधि का विश्लेषण करें"
     },
     "stats": {
@@ -491,6 +553,11 @@
       "generateResume": "बायोडाटा तैयार करें",
       "writingResume": "आपका बायोडाटा लिखा जा रहा है…",
       "regenerate": "पुनः उत्पन्न करें",
+      "replaceDraft": {
+        "title": "संपादित ड्राफ़्ट बदलें?",
+        "message": "नया रिज़्यूमे बन जाने पर आपके किए हुए संपादन हट जाएँगे।",
+        "confirm": "ड्राफ़्ट बदलें"
+      },
       "generatingDraftHint": "आपके वास्तविक योगदान डेटा से प्रत्येक अनुभाग का मसौदा तैयार किया जा रहा है…",
       "preset": {
         "machineLearningEngineer": {
@@ -714,7 +781,9 @@
       "pdfSuccess": "PDF सफलतापूर्वक निर्यात किया गया।",
       "pdfError": "PDF निर्यात करने में विफल। कृपया पुन: प्रयास करें।",
       "jsonSuccess": "JSON सफलतापूर्वक निर्यात किया गया।",
-      "jsonError": "JSON निर्यात करने में विफल। कृपया पुन: प्रयास करें।"
+      "jsonError": "JSON निर्यात करने में विफल। कृपया पुन: प्रयास करें।",
+      "jsonRateLimited": "पूर्ण JSON निर्यात पर अस्थायी सीमा है। कृपया बाद में पुनः प्रयास करें।",
+      "jsonRateLimitedWithRetry": "पूर्ण JSON निर्यात सीमित है। {seconds} सेकंड बाद फिर से प्रयास करें।"
     },
     "share": {
       "shareYourCard": "अपना कार्ड साझा करें",
@@ -803,6 +872,12 @@
       "testing": "परीक्षण हो रहा है…",
       "deleteWebhook": "वेबहुक हटाएं",
       "confirmDeleteDialog": "क्या आप वाकई इस वेबहुक को हटाना चाहते हैं?",
+      "deleteDialog": {
+        "title": "वेबहुक हटाएं",
+        "message": "क्या आप वाकई इस वेबहुक को हटाना चाहते हैं? यह क्रिया पूर्ववत नहीं की जा सकती।",
+        "confirm": "वेबहुक हटाएं",
+        "cancel": "वेबहुक रखें"
+      },
       "testSuccess": "परीक्षण वितरण सफल रहा",
       "testFailed": "परीक्षण भेजने में विफल",
       "detailsTitle": "वेबहुक विवरण: {name}",
@@ -810,6 +885,11 @@
       "sending": "भेजा जा रहा है…",
       "rotateSecret": "सीक्रेट घुमाएं",
       "confirmRotateSecret": "सीक्रेट कुंजी घुमाएं? आपके समापन बिंदु को नई कुंजी का उपयोग करना होगा।",
+      "rotateDialog": {
+        "title": "सीक्रेट कुंजी बदलें",
+        "message": "आपके एंडपॉइंट को नई कुंजी का उपयोग करना होगा।",
+        "confirm": "सीक्रेट बदलें"
+      },
       "recentDeliveries": "हाल के वितरण",
       "noDeliveries": "अभी तक कोई वितरण नहीं",
       "deliveryError": "त्रुटि"
@@ -837,6 +917,7 @@
       "badge": "कोड पर्सनालिटी रिपोर्ट",
       "downloadPng": "PNG के रूप में डाउनलोड करें",
       "downloadAria": "पर्सनालिटी कार्ड को PNG के रूप में डाउनलोड करें",
+      "downloadFailed": "पर्सनालिटी कार्ड की छवि डाउनलोड नहीं हो सकी",
       "generating": "तैयार किया जा रहा है…",
       "traits": {
         "workingStyle": "कार्य शैली",
@@ -884,6 +965,7 @@
     },
     "ready": {
       "regenerate": "रिपोर्ट फिर से जनरेट करें",
+      "templateNotice": "यह रिपोर्ट AI ने नहीं, बल्कि एक टेम्पलेट से बनाई गई है।",
       "successToast": "आपकी कोड पर्सनालिटी रिपोर्ट तैयार है!"
     },
     "errors": {
@@ -1082,6 +1164,10 @@
       "empty": "इस रिपॉजिटरी के लिए कोई सिंहावलोकन जनरेट नहीं हुआ।"
     },
     "questions": {
+      "onDemand": "तैयार होने पर इस रिपॉजिटरी के लिए अभ्यास प्रश्न बनाएँ।",
+      "generate": "प्रश्न बनाएँ",
+      "generating": "प्रश्न बनाए जा रहे हैं…",
+      "retry": "प्रश्न बनाने की फिर कोशिश करें",
       "levels": {
         "easy": "वार्म-अप",
         "medium": "मुख्य",
@@ -1098,6 +1184,7 @@
       "noResponse": "कोई प्रतिक्रिया नहीं।"
     },
     "errors": {
+      "questionsFailed": "साक्षात्कार के प्रश्न नहीं बन सके। कृपया फिर कोशिश करें।",
       "analyzeFailed": "रिपॉजिटरी का विश्लेषण करने में विफल। कृपया पुनः प्रयास करें।",
       "chatFailed": "प्रतिक्रिया प्राप्त करने में विफल। कृपया पुनः प्रयास करें।",
       "tutorUnavailable": "ट्यूटर अभी उपलब्ध नहीं है।",
@@ -1163,14 +1250,14 @@
       "allLangs": "सभी भाषाएं",
       "legendLess": "कम",
       "legendMore": "अधिक",
-      "commitsSummary": "योगदान हीटमैप जो {days} दिनों में {commits} दिखाता है।",
-      "commitsShown": "{days} दिनों में {commits} कमिट दिखाए गए।",
+      "commitsSummary": "योगदान हीटमैप जो {days, plural, one {# दिन} other {# दिनों}} में {commits, plural, one {# कमिट} other {# कमिट}} दिखाता है।",
+      "commitsShown": "{days, plural, one {# दिन} other {# दिनों}} में {commits, plural, one {# कमिट} other {# कमिट}} दिखाए गए।",
       "updatedJustNow": "अभी अपडेट किया गया",
       "updatedMinAgo": "{minutes} मिनट पहले अपडेट किया गया",
       "refreshPrompt": "कृपया रीफ़्रेश करने का प्रयास करें।",
       "errorLoading": "योगदान हीटमैप लोड करने में विफल।",
       "futureDateAria": "{date} को भविष्य की तिथि",
-      "cellAria": "{date} को {commits}",
+      "cellAria": "{date} को {commits, plural, one {# कमिट} other {# कमिट}}",
       "days": {
         "sun": "रवि",
         "mon": "सोम",
@@ -1195,7 +1282,7 @@
         "monthlyTrend": "मासिक रुझान",
         "monthlyTrendDesc": "पिछले महीने की तुलना में हाल का महीना",
         "bestMonth": "सर्वश्रेष्ठ महीना",
-        "bestMonthDesc": "उच्चतम कुल ({commits} कमिट)",
+        "bestMonthDesc": "उच्चतम कुल ({commits, plural, one {# कमिट} other {# कमिट}})",
         "trendIncreasing": "बढ़ रहा है",
         "trendDecreasing": "घट रहा है",
         "trendStable": "स्थिर",
@@ -1212,6 +1299,8 @@
       "commitsCount": "{count} कमिट"
     },
     "weeklySummary": {
+      "partialData": "आंशिक डेटा: {reason}",
+      "partialDataDefaultReason": "कुछ गतिविधि एकत्र नहीं की जा सकी।",
       "title": "इस सप्ताह",
       "summarise": "संक्षेप करें",
       "generateAria": "AI सारांश जनरेट करें",
@@ -1223,6 +1312,8 @@
       "reconnectButton": "GitHub फिर से कनेक्ट करें",
       "errorMessage": "हम अभी आपका साप्ताहिक सारांश लोड नहीं कर सके। कृपया कुछ देर में पुनः प्रयास करें।",
       "generatingSummary": "सारांश जनरेट हो रहा है…",
+      "generateFailed": "सारांश तैयार नहीं हो सका",
+      "serviceUnreachable": "सारांश सेवा तक नहीं पहुंच सके। कृपया फिर से प्रयास करें।",
       "copyFailed": "सारांश कॉपी करने में विफल।",
       "aiSummaryHeading": "AI सारांश",
       "copyAria": "AI सारांश क्लिपबोर्ड पर कॉपी करें",
@@ -1254,7 +1345,14 @@
       "active": "सक्रिय",
       "inactive": "निष्क्रिय",
       "days": "{count} दिन",
-      "activeDays": "सक्रिय दिन"
+      "activeDays": "सक्रिय दिन",
+      "tips": {
+        "start": "निरंतरता बनाने के लिए हर 2-3 दिन में कम से कम एक बार commit करने की कोशिश करें",
+        "progress": "आप प्रगति कर रहे हैं! हर हफ़्ते 4 या उससे ज़्यादा सक्रिय दिनों का लक्ष्य रखें",
+        "good": "अच्छी निरंतरता! कोडिंग सत्रों के बीच के अंतराल कम करने की कोशिश करें",
+        "great": "बहुत बढ़िया! S टियर तक पहुँचने के लिए अपना मौजूदा क्रम बनाए रखें",
+        "top": "शानदार निरंतरता! आप डेवलपर्स के शीर्ष टियर में हैं"
+      }
     },
     "productiveHours": {
       "title": "सबसे उत्पादक घंटे",
@@ -1414,6 +1512,7 @@
       "closePanel": "पैनल बंद करें",
       "footer": "स्कोर पिछले 30 दिनों की गतिविधि पर आधारित है। पेज रीफ़्रेश करने पर अपडेट होता है।",
       "fullAnalysis": "पूरा विश्लेषण →",
+      "notMeasured": "मापा नहीं गया",
       "dimensions": {
         "commits": {
           "label": "कमिट गतिविधि",
@@ -1555,6 +1654,85 @@
       "title": "रेपो विश्लेषण",
       "description": "आपकी रिपॉजिटरी हाल की गतिविधि के अनुसार। योगदानकर्ता, समयरेखा, स्वास्थ्य और भाषाएँ देखने के लिए एक खोलें।",
       "loading": "रिपॉजिटरी लोड हो रही हैं"
+    },
+    "carousel": {
+      "statRepositories": "रिपॉजिटरी",
+      "statActiveThisWeek": "इस सप्ताह सक्रिय",
+      "statCommits30d": "कमिट, 30 दिन",
+      "searchLabel": "रिपॉजिटरी खोजें",
+      "searchPlaceholder": "रिपॉजिटरी खोजें",
+      "languageLabel": "भाषा",
+      "allLanguages": "सभी भाषाएँ",
+      "sortAria": "इसके अनुसार क्रमबद्ध करें",
+      "sortActive": "सक्रिय",
+      "sortRecent": "हाल के",
+      "emptyTitle": "कोई रिपॉजिटरी नहीं मिली",
+      "emptyDescription": "कोई दूसरी खोज या भाषा आज़माएँ।",
+      "paginationAria": "रिपॉजिटरी पेज",
+      "previousPage": "पिछला पेज",
+      "nextPage": "अगला पेज",
+      "pageIndicator": "पेज {page} / {total}",
+      "card": {
+        "noLanguage": "कोई भाषा नहीं",
+        "updated": "{when} अपडेट किया गया",
+        "commits30d": "30 दिन के कमिट",
+        "activityAria": "पिछले 7 दिनों के कमिट: {days}",
+        "dayTitle": "{day}: {count, plural, one {# कमिट} other {# कमिट}}",
+        "analytics": "एनालिटिक्स",
+        "openOnGithubAria": "GitHub पर {name} खोलें"
+      }
+    },
+    "pinned": {
+      "title": "रिपॉजिटरी स्पॉटलाइट 🚀",
+      "failedToLoad": "पिन की गई स्पॉटलाइट रिपॉजिटरी लोड नहीं हो सकीं।",
+      "retry": "फिर से प्रयास करें",
+      "emptyTitle": "अपने सबसे अच्छे प्रोजेक्ट दिखाएँ!",
+      "emptyDescription": "सेटिंग्स में अपनी अधिकतम 3 मुख्य रिपॉजिटरी पिन करें, ताकि वे यहाँ और आपकी सार्वजनिक प्रोफ़ाइल पर दिखें।",
+      "goToSettings": "सेटिंग्स पर जाएँ",
+      "managePins": "पिन प्रबंधित करें",
+      "byOwner": "{owner} द्वारा",
+      "noDescription": "कोई विवरण नहीं दिया गया।",
+      "activity30d": "30 दिन की गतिविधि",
+      "commitCount": "{count, plural, one {# कमिट} other {# कमिट}}",
+      "sparklineTitle": "कमिट गतिविधि स्पार्कलाइन (पिछले 30 दिन)"
+    },
+    "commitSearch": {
+      "placeholder": "कमिट खोजें…",
+      "searchAria": "संदेश या रिपॉजिटरी के आधार पर कमिट खोजें",
+      "collapseAria": "कमिट सूची छोटी करें",
+      "expandAria": "कमिट सूची बड़ी करें",
+      "commitCount": "{count, plural, one {# कमिट} other {# कमिट}}",
+      "showing": "{count, plural, one {# कमिट} other {# कमिट}} में से {shown} दिखाए जा रहे हैं",
+      "showingMatching": "“{query}” से मेल खाते {count, plural, one {# कमिट} other {# कमिट}} में से {shown} दिखाए जा रहे हैं",
+      "noMatches": "“{query}” से मेल खाता कोई कमिट नहीं",
+      "loadMore": "और लोड करें ({count} शेष)"
+    },
+    "activityDrawer": {
+      "closeAria": "ड्रॉअर बंद करें",
+      "totalCommits": "कुल कमिट ({days} दिन)",
+      "mostActiveDay": "सबसे सक्रिय दिन",
+      "peakHour": "सबसे सक्रिय घंटा",
+      "notAvailable": "उपलब्ध नहीं",
+      "heatmapTitle": "कमिट हीटमैप (पिछले {days} दिन)",
+      "cellTitle": "{date}: {count, plural, one {# कमिट} other {# कमिट}}",
+      "failedToLoad": "रिपॉजिटरी गतिविधि लोड नहीं हो सकी।"
+    },
+    "contributionDistribution": {
+      "title": "रिपॉजिटरी योगदान वितरण",
+      "description": "हाल की कमिट गतिविधि के आधार पर हर रिपॉजिटरी का योगदान हिस्सा।",
+      "chartTypeAria": "चार्ट का प्रकार",
+      "pie": "पाई",
+      "bar": "बार",
+      "loading": "रिपॉजिटरी वितरण लोड हो रहा है…",
+      "failedToLoad": "हम अभी रिपॉजिटरी वितरण लोड नहीं कर सके। कृपया कुछ देर में फिर से प्रयास करें।",
+      "empty": "अभी तक रिपॉजिटरी योगदान का कोई डेटा उपलब्ध नहीं है।",
+      "statRepositories": "रिपॉजिटरी",
+      "statTotalCommits": "कुल कमिट",
+      "statTopRepo": "शीर्ष रिपॉजिटरी",
+      "tooltipCommits": "{count, plural, one {# कमिट} other {# कमिट}}",
+      "tooltipShare": "{percentage}% योगदान",
+      "listAria": "प्रति रिपॉजिटरी कमिट",
+      "unknownRepository": "अज्ञात रिपॉजिटरी"
     }
   },
   "pullRequests": {
@@ -1591,6 +1769,18 @@
       "medianByOthers": "दूसरों द्वारा समीक्षा की माध्यिका",
       "lines": "कोड पंक्तियाँ",
       "linesRemoved": "{count} हटाई गईं"
+    },
+    "insights": {
+      "title": "PR आकार की जानकारी",
+      "medianSize": "PR का माध्यिका आकार",
+      "changedLines": "मर्ज किए गए PR में जोड़ी और हटाई गई पंक्तियाँ",
+      "largePRs": "बड़े PR",
+      "largeShare": "मर्ज किए गए PR का {share}%",
+      "smallMergeTime": "छोटे PR का मर्ज समय",
+      "largeMergeTime": "बड़े PR का मर्ज समय",
+      "smallThreshold": "400 या उससे कम बदली गई पंक्तियाँ",
+      "largeThreshold": "400 से अधिक बदली गई पंक्तियाँ",
+      "comparisonHint": "मर्ज समय की तुलना के लिए प्रत्येक आकार समूह में कम से कम 3 मर्ज किए गए PR और उनके वैध मर्ज समय आवश्यक हैं।"
     },
     "filters": {
       "all": "सभी",
@@ -1651,6 +1841,7 @@
       "title": "इश्यू विश्लेषण",
       "loading": "इश्यू विश्लेषण लोड हो रहा है",
       "loadError": "हम अभी आपका इश्यू विश्लेषण लोड नहीं कर सके। कृपया थोड़ी देर में पुनः प्रयास करें।",
+      "emptyTitle": "अभी तक कोई इश्यू गतिविधि नहीं",
       "emptyText": "यहां इश्यू विश्लेषण और रुझान देखने के लिए GitHub Issues खोलें या प्रबंधित करें।",
       "exploreIssues": "Issues देखें",
       "tiles": {
@@ -1784,7 +1975,7 @@
       "weekend_warrior": {
         "name": "वीकेंड वॉरियर",
         "description": "आप अपना सर्वश्रेष्ठ काम सप्ताहांत के लिए बचाकर रखते हैं।",
-        "reason": "आपके {percent}% कमिट शनिवार और रविवार को हुए।"
+        "reason": "आपके {percent}% योगदान शनिवार और रविवार को हुए।"
       },
       "night_architect": {
         "name": "नाइट आर्किटेक्ट",
@@ -1861,5 +2052,239 @@
     "publishing": "प्रकाशित हो रहा है…",
     "publishSuccess": "प्रोफ़ाइल प्रकाशित हो गई। लीडरबोर्ड में आपका स्वागत है!",
     "publishError": "आपकी प्रोफ़ाइल प्रकाशित नहीं हो सकी। कृपया कुछ देर बाद फिर से प्रयास करें।"
+  },
+  "milestonePlanner": {
+    "title": "लक्ष्य योजनाकार",
+    "add": "लक्ष्य जोड़ें",
+    "name": "शीर्षक",
+    "nameExample": "जैसे, 500 कमिट पूरे करें",
+    "category": "श्रेणी",
+    "targetDate": "लक्ष्य तिथि",
+    "targetValue": "लक्ष्य मान",
+    "currentValue": "वर्तमान मान",
+    "cancel": "रद्द करें",
+    "saving": "सहेजा जा रहा है…",
+    "loading": "लक्ष्य लोड हो रहे हैं…",
+    "empty": "अभी कोई लक्ष्य नहीं है। एक लक्ष्य तय करें और अपनी प्रगति देखें।",
+    "createError": "लक्ष्य नहीं बनाया जा सका।",
+    "networkError": "नेटवर्क में समस्या है। फिर से कोशिश करें।",
+    "limitError": "आप लक्ष्यों की अधिकतम संख्या तक पहुँच गए हैं।",
+    "invalidDate": "लक्ष्य तिथि मान्य नहीं है।",
+    "copyTitle": "{title} (प्रतिलिपि)",
+    "progress": "{current}/{target} {unit} · अंतिम तिथि {date}",
+    "incrementLabel": "{title} में {count} जोड़ें",
+    "hideDetails": "{title} का विवरण छिपाएँ",
+    "showDetails": "{title} का विवरण दिखाएँ",
+    "duplicateLabel": "{title} की प्रतिलिपि बनाएँ",
+    "duplicate": "लक्ष्य की प्रतिलिपि बनाएँ",
+    "deleteLabel": "{title} हटाएँ",
+    "complete": "{percent} पूरा",
+    "forecast": "अनुमानित तिथि: {date}",
+    "created": "बनाया गया: {date}",
+    "achieved": "लक्ष्य पूरा हुआ",
+    "categories": {
+      "commits": "कमिट",
+      "streak": "लगातार सक्रिय दिन",
+      "projects": "प्रोजेक्ट",
+      "custom": "कस्टम"
+    },
+    "status": {
+      "completed": "पूरा",
+      "on-track": "समय पर",
+      "at-risk": "जोखिम में",
+      "behind": "पीछे"
+    }
+  },
+  "aiMentorWidget": {
+    "title": "AI मेंटर",
+    "loading": "AI मेंटर की जानकारी लोड हो रही है",
+    "unavailable": "AI की जानकारी अभी उपलब्ध नहीं है। बाद में फिर कोशिश करें।",
+    "empty": "अभी कोई मेट्रिक उपलब्ध नहीं है।",
+    "trend": "गतिविधि का रुझान: पिछली अवधि की तुलना में <change></change>",
+    "trendFromZero": "गतिविधि का रुझान: <change>नई</change> (पिछली अवधि में कोई कमिट नहीं था)",
+    "expand": "AI मेंटर खोलें",
+    "collapse": "AI मेंटर समेटें",
+    "weeklySummary": "साप्ताहिक सारांश · AI",
+    "noInsights": "कोडिंग जारी रखें। अधिक गतिविधि डेटा होने पर सुझाव दिखेंगे।"
+  },
+  "achievementProgress": {
+    "title": "उपलब्धियों की प्रगति",
+    "description": "अभी तक अनलॉक नहीं हुई GitHub उपलब्धियों की अनुमानित प्रगति",
+    "loading": "उपलब्धियों की प्रगति लोड हो रही है",
+    "loadError": "उपलब्धियों की प्रगति अभी लोड नहीं हो सकी।",
+    "allUnlocked": "निगरानी में रखी गई सभी उपलब्धियाँ अनलॉक हो गई हैं!",
+    "unavailable": "प्रगति उपलब्ध नहीं है",
+    "tiers": {
+      "Bronze": "कांस्य",
+      "Silver": "रजत",
+      "Gold": "स्वर्ण"
+    },
+    "metrics": {
+      "pullShark": {
+        "towardsTier": "{current} / {threshold} मर्ज किए गए पीआर",
+        "allTiers": "{current, number} मर्ज किए गए पीआर (सभी स्तर पूरे)"
+      },
+      "galaxyBrain": {
+        "towardsTier": "{current} / {threshold} स्वीकृत उत्तर",
+        "allTiers": "{current, number} स्वीकृत उत्तर (सभी स्तर पूरे)"
+      }
+    }
+  },
+  "languageShares": {
+    "infoLabel": "भाषाएँ कैसे गिनी जाती हैं",
+    "title": "यह कैसे गिना जाता है",
+    "body": "हर रिपॉजिटरी में आपके कमिट उसकी भाषाओं में उनके आकार के हिसाब से बाँटे जाते हैं (GitHub की बाइट गिनती से), फिर जोड़े जाते हैं। जिस बड़ी रिपॉजिटरी में आपने एक बार काम किया, वह आपके अपने प्रोजेक्ट्स पर भारी नहीं पड़ती।",
+    "example": "10 कमिट × 80% TypeScript\n= TypeScript के लिए 8",
+    "scopeRecent": "पिछले 90 दिनों में जिन रिपॉजिटरी में आपने कमिट किए।",
+    "scopeYear": "{year} में आपकी सबसे ज़्यादा कमिट वाली 10 रिपॉजिटरी।"
+  },
+  "goals": {
+    "title": "लक्ष्य",
+    "pageDescription": "आप क्या हासिल करना चाहते हैं और आप कितनी दूर पहुँच चुके हैं।",
+    "milestonesSectionTitle": "मील के पत्थर और उपलब्धियाँ",
+    "widgets": {
+      "goalTracker": "लक्ष्य ट्रैकर",
+      "dailyNote": "दैनिक नोट"
+    },
+    "kicker": "क्वेस्ट लॉग",
+    "skeletonTitle": "साप्ताहिक लक्ष्य",
+    "refreshButton": "ताज़ा करें",
+    "refreshingButton": "सिंक हो रहा है…",
+    "refreshLabel": "GitHub से कमिट-आधारित लक्ष्य ताज़ा करें",
+    "dismissError": "त्रुटि बंद करें",
+    "empty": "अभी कोई लक्ष्य नहीं है। नीचे अपना पहला लक्ष्य तय करें और यह आपकी GitHub गतिविधि से अपडेट होगा।",
+    "noMatches": "आपकी खोज से कोई लक्ष्य मेल नहीं खाता",
+    "summary": "{active, plural, one {# सक्रिय लक्ष्य} other {# सक्रिय लक्ष्य}}। {completed, plural, one {# पूर्ण} other {# पूर्ण}}।",
+    "filters": {
+      "categoryAriaLabel": "श्रेणी के अनुसार लक्ष्य फ़िल्टर करें",
+      "searchPlaceholder": "लक्ष्य खोजें…",
+      "searchAriaLabel": "लक्ष्य खोजें",
+      "clearSearchAriaLabel": "खोज साफ़ करें",
+      "statusAriaLabel": "स्थिति के अनुसार लक्ष्य फ़िल्टर करें",
+      "statuses": {
+        "all": "सभी",
+        "active": "सक्रिय",
+        "completed": "पूर्ण"
+      }
+    },
+    "categories": {
+      "side-project": "साइड प्रोजेक्ट",
+      "work": "कार्य",
+      "dsa": "DSA",
+      "open-source": "ओपन सोर्स"
+    },
+    "recurrence": {
+      "none": "एक बार",
+      "weekly": "साप्ताहिक",
+      "monthly": "मासिक",
+      "weeklyHint": "हर सोमवार को रीसेट होता है।",
+      "monthlyHint": "हर महीने की 1 तारीख़ को रीसेट होता है।"
+    },
+    "status": {
+      "surpassed": "लक्ष्य पार! 🎯",
+      "completedWeekly": "इस सप्ताह पूर्ण ✓",
+      "completedMonthly": "इस माह पूर्ण ✓",
+      "completed": "पूर्ण ✓",
+      "overdue": "समय सीमा समाप्त ⚠️",
+      "dueToday": "आज अंतिम दिन ⏳",
+      "daysLeft": "{count, plural, one {# दिन शेष} other {# दिन शेष}}",
+      "inProgress": "प्रगति पर",
+      "questComplete": "★ क्वेस्ट पूर्ण"
+    },
+    "badges": {
+      "autoSynced": "ऑटो-सिंक",
+      "lastSynced": "अंतिम सिंक: {time}",
+      "autoSyncedTooltip": "GitHub कमिट से स्वतः सिंक किया गया"
+    },
+    "weekRange": "सप्ताह: {start} – {end}",
+    "lastPeriod": "पिछली अवधि: {icon} {achieved}/{target} {unit}",
+    "lastPeriodTitle": "पिछली अवधि {date} को समाप्त हुई",
+    "goalAriaLabel": "लक्ष्य: {title}। {target} में से {current} {unit}। {status}",
+    "progressAriaLabel": "लक्ष्य प्रगति: {target} में से {current} {unit}",
+    "incrementAriaLabel": "\"{title}\" की प्रगति 1 बढ़ाएँ",
+    "deleteAriaLabel": "लक्ष्य हटाएँ: {title}",
+    "deleteTitle": "लक्ष्य हटाएँ",
+    "share": {
+      "title": "यह लक्ष्य साझा करें",
+      "description": "इस लक्ष्य को सार्वजनिक साझा पृष्ठ पर दिखाएँ।",
+      "publicLabel": "सार्वजनिक",
+      "publicAriaLabel": "\"{title}\" को सार्वजनिक करें",
+      "copyLink": "लिंक कॉपी करें",
+      "copied": "कॉपी हो गया!"
+    },
+    "form": {
+      "titleLabel": "लक्ष्य का शीर्षक",
+      "titlePlaceholder": "10 कमिट करें",
+      "targetLabel": "लक्ष्य मान",
+      "unitLabel": "इकाई",
+      "unitOptions": {
+        "commits": "कमिट्स ⚡",
+        "prs": "PRs ⚡",
+        "hours": "घंटे",
+        "streak": "स्ट्रीक (दिन)",
+        "language": "कोड की पंक्तियाँ"
+      },
+      "categoryLabel": "श्रेणी (वैकल्पिक)",
+      "noCategory": "कोई श्रेणी नहीं",
+      "deadlineLabel": "अंतिम तिथि (वैकल्पिक)",
+      "recurrenceLabel": "आवृत्ति",
+      "autoSyncHint": "⚡ यह लक्ष्य आपकी GitHub गतिविधि से स्वतः अपडेट होगा।",
+      "submit": "लक्ष्य बनाएँ",
+      "submitting": "लक्ष्य बनाया जा रहा है…"
+    },
+    "units": {
+      "commits": "{count, plural, one {कमिट} other {कमिट्स}}",
+      "prs": "{count, plural, one {PR} other {PRs}}",
+      "hours": "{count, plural, one {घंटा} other {घंटे}}",
+      "streak": "{count, plural, one {दिन} other {दिन}}",
+      "language": "{count, plural, one {पंक्ति} other {पंक्तियाँ}}"
+    },
+    "deleteModal": {
+      "title": "लक्ष्य हटाएँ",
+      "message": "क्या आप वाकई अपना \"{title}\" लक्ष्य स्थायी रूप से हटाना चाहते हैं? इससे सहेजा गया सारा प्रगति इतिहास मिट जाएगा।",
+      "fallbackTitle": "सक्रिय कोडिंग",
+      "confirm": "स्थायी रूप से हटाएँ",
+      "deleting": "हटाया जा रहा है…",
+      "cancel": "लक्ष्य रखें"
+    },
+    "errors": {
+      "rateLimit": "GitHub दर सीमा पूरी हो गई है। कृपया बाद में पुनः प्रयास करें।",
+      "unauthorized": "अनधिकृत। कृपया फिर से लॉग इन करें।",
+      "badGateway": "GitHub सिंक विफल: टोकन समाप्त हो गया या repo अनुमति नहीं है।",
+      "syncFailed": "सिंक विफल रहा। कृपया पुनः प्रयास करें।",
+      "syncNetwork": "नेटवर्क त्रुटि। लक्ष्य सिंक नहीं हो सके।",
+      "loadFailed": "लक्ष्य लोड करने में विफल। कृपया पुनः प्रयास करें।",
+      "targetPositive": "लक्ष्य 0 से बड़ा होना चाहिए।",
+      "createFailed": "लक्ष्य बनाने में विफल। कृपया पुनः प्रयास करें।",
+      "refreshFailed": "लक्ष्य बन गया, लेकिन रीफ़्रेश करना विफल रहा। कृपया रीफ़्रेश करने का प्रयास करें।",
+      "deleteFailed": "लक्ष्य हटाने में विफल। कृपया पुनः प्रयास करें।",
+      "deleteNetwork": "लक्ष्य हटाने में विफल। कृपया अपना कनेक्शन जाँचें।",
+      "shareUpdateFailed": "लक्ष्य साझाकरण अपडेट करने में विफल। कृपया पुनः प्रयास करें।",
+      "shareUpdateNetwork": "लक्ष्य साझाकरण अपडेट करने में विफल। कृपया अपना कनेक्शन जाँचें।",
+      "shareBuildFailed": "इस खाते के लिए साझा लिंक नहीं बन सका।",
+      "shareCopyFailed": "साझा लिंक कॉपी करने में विफल। कृपया इसे मैन्युअल रूप से कॉपी करें।"
+    },
+    "history": {
+      "toggle": "पिछले लक्ष्य",
+      "listAriaLabel": "पिछले लक्ष्य",
+      "loading": "लक्ष्य इतिहास लोड हो रहा है",
+      "loadFailed": "लक्ष्य इतिहास लोड करने में विफल।",
+      "loadNetwork": "नेटवर्क त्रुटि। लक्ष्य इतिहास लोड नहीं हो सका।",
+      "retry": "पुनः प्रयास करें",
+      "empty": "अभी कोई पिछला लक्ष्य नहीं है। पूर्ण या समाप्त आवर्ती लक्ष्य यहाँ दिखाई देंगे।",
+      "completed": "पूर्ण",
+      "missed": "अपूर्ण",
+      "missedCount": "अपूर्ण ({achieved}/{target})",
+      "weekOf": "{date} का सप्ताह"
+    },
+    "dailyNote": {
+      "title": "आज की योजना",
+      "description": "अपने कोडिंग सत्र की योजना बनाएँ।",
+      "placeholder": "आज आप क्या कोड करेंगे?",
+      "ariaLabel": "आज की कोडिंग योजना",
+      "autoSave": "स्वतः सहेजा जाता है",
+      "yesterdayPrompt": "कल आपने योजना बनाई थी:",
+      "yesterdayEmpty": "कल की कोई योजना नहीं"
+    }
   }
 }
