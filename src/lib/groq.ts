@@ -1,4 +1,5 @@
 import "server-only";
+import { markTemporaryFallback } from "@/lib/groq-response";
 
 export const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
 
@@ -66,6 +67,9 @@ async function isModelUnavailable(res: Response): Promise<boolean> {
  * final Response (ok or not) — or rethrows the final error when the last
  * candidate rejects at the network layer — so callers keep their own error
  * handling and fallbacks.
+ *
+ * An ok Response that a later model wrote after a temporary failure is
+ * marked: isTemporaryFallback() in groq-response.ts says whether to store it.
  */
 export async function groqChatCompletion(
   request: ChatRequest,
@@ -113,7 +117,11 @@ export async function groqChatCompletion(
       temporaryFailure = true;
       continue;
     }
-    if (res.ok && !temporaryFailure) workingModel = model;
+    if (!res.ok) return res;
+    // A stand-in for a model that is only briefly unavailable: neither this
+    // module nor any cache should keep relying on it.
+    if (temporaryFailure) return markTemporaryFallback(res);
+    workingModel = model;
     return res;
   }
   if (hasError) throw lastError;

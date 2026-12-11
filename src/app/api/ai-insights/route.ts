@@ -3,7 +3,11 @@ import {
   InsightMetricsUnavailableError,
 } from "@/lib/insight-metrics";
 import { groqChatCompletion } from "@/lib/groq";
-import { keepCompleteSentences, readGroqReply } from "@/lib/groq-response";
+import {
+  isTemporaryFallback,
+  keepCompleteSentences,
+  readGroqReply,
+} from "@/lib/groq-response";
 import { aiCacheKey, getOrGenerate, showOnce } from "@/lib/ai-cache";
 import { checkAiQuota } from "@/lib/ai-quota";
 import { toDatabaseJson } from "@/lib/database-json";
@@ -373,6 +377,10 @@ export async function GET(request: Request) {
           // cache keeps it briefly so repeated visits don't hammer Groq.
           if (truncated)
             return showOnce(keepCompleteSentences(content) || null);
+          // So is one a stand-in model wrote while the preferred one was
+          // briefly unavailable.
+          if (isTemporaryFallback(groqRes))
+            return showOnce(content.trim() || null);
           return content.trim() || null;
         },
       });
