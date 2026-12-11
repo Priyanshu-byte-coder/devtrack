@@ -38,7 +38,7 @@ vi.mock("@/components/shell/AppShell", () => ({
   ),
 }));
 
-import DashboardLayout from "@/app/dashboard/layout";
+import DashboardLayout from "@/app/dashboard/DashboardLayoutClient";
 
 function renderLayout(
   locale: "en" | "es" = "en",

@@ -42,3 +42,27 @@ export async function getMessagesForLocale(locale: string): Promise<Messages> {
   const localeMessages = await importMessages(resolvedLocale);
   return mergeMessages(fallbackMessages, localeMessages);
 }
+
+/**
+ * Namespaces every page's client components can use: the navbar, footer,
+ * theme menu and Bit. The root layout sends only these to the browser;
+ * routes that need more wrap themselves in <IntlScope>.
+ */
+export const SHELL_NAMESPACES = [
+  "common",
+  "navigation",
+  "themeMenu",
+  "buddy",
+] as const;
+
+/** The given top-level namespaces of `messages`, and nothing else. */
+export function pickMessages(
+  messages: Messages,
+  namespaces: readonly string[]
+): Messages {
+  const picked: Record<string, string | AbstractIntlMessages> = {};
+  for (const ns of namespaces) {
+    if (ns in messages) picked[ns] = messages[ns];
+  }
+  return picked as Messages;
+}

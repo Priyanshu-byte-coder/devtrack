@@ -872,6 +872,12 @@
       "testing": "Probando…",
       "deleteWebhook": "Eliminar webhook",
       "confirmDeleteDialog": "¿Estás seguro de que deseas eliminar este webhook?",
+      "deleteDialog": {
+        "title": "Eliminar webhook",
+        "message": "¿Seguro que quieres eliminar este webhook? Esta acción no se puede deshacer.",
+        "confirm": "Eliminar webhook",
+        "cancel": "Conservar webhook"
+      },
       "testSuccess": "Entrega de prueba exitosa",
       "testFailed": "Error al enviar la prueba",
       "detailsTitle": "Detalles del webhook: {name}",
@@ -879,6 +885,11 @@
       "sending": "Enviando…",
       "rotateSecret": "Rotar secreto",
       "confirmRotateSecret": "¿Rotar clave secreta? Tu punto de conexión necesitará usar la nueva clave.",
+      "rotateDialog": {
+        "title": "Rotar clave secreta",
+        "message": "Tu endpoint tendrá que usar la nueva clave.",
+        "confirm": "Rotar secreto"
+      },
       "recentDeliveries": "Entregas recientes",
       "noDeliveries": "Aún no hay entregas",
       "deliveryError": "Error"
@@ -1301,6 +1312,8 @@
       "reconnectButton": "Reconectar GitHub",
       "errorMessage": "No pudimos cargar tu resumen semanal en este momento. Inténtalo de nuevo en unos instantes.",
       "generatingSummary": "Generando resumen…",
+      "generateFailed": "No se pudo generar el resumen",
+      "serviceUnreachable": "No se pudo conectar con el servicio de resúmenes. Inténtalo de nuevo.",
       "copyFailed": "No se pudo copiar el resumen.",
       "aiSummaryHeading": "Resumen de IA",
       "copyAria": "Copiar resumen de IA al portapapeles",
@@ -1816,6 +1829,7 @@
       "title": "Analítica de issues",
       "loading": "Cargando la analítica de issues",
       "loadError": "No pudimos cargar tu analítica de Issues en este momento. Inténtalo de nuevo en un momento.",
+      "emptyTitle": "Aún no hay actividad de issues",
       "emptyText": "Abre o gestiona GitHub Issues para ver la analítica y las tendencias de issues aquí.",
       "exploreIssues": "Explorar Issues",
       "tiles": {
@@ -1947,7 +1961,7 @@
       "weekend_warrior": {
         "name": "Guerrero de fin de semana",
         "description": "Guardas tu mejor trabajo para el fin de semana.",
-        "reason": "El {percent}% de tus commits ocurrieron los sábados y domingos."
+        "reason": "El {percent}% de tus contribuciones ocurrieron los sábados y domingos."
       },
       "night_architect": {
         "name": "Arquitecto nocturno",
