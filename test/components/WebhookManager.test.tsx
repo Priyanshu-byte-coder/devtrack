@@ -20,6 +20,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { toast } from "sonner";
 
 import enMessages from "../../messages/en.json";
+import esMessages from "../../messages/es.json";
 
 
 
@@ -172,6 +173,55 @@ describe("WebhookManager confirm modals", () => {
     await waitFor(() =>
       expect(screen.getByText("whsec_new_123")).toBeInTheDocument(),
     );
+  });
+
+  it("shows both confirm dialogs in the user's language", async () => {
+    const es = esMessages.settings.webhooks;
+    render(
+      <NextIntlClientProvider locale="es" messages={esMessages}>
+        <WebhookManager />
+      </NextIntlClientProvider>
+    );
+    await waitFor(() =>
+      expect(screen.getByText("CI Alerts")).toBeInTheDocument()
+    );
+
+    fireEvent.click(screen.getByTitle(es.deleteWebhook));
+    let dialog = screen.getByRole("dialog");
+    // In Spanish the title and the confirm button read the same.
+    expect(within(dialog).getAllByText(es.deleteDialog.title)).toHaveLength(2);
+    expect(
+      within(dialog).getByText(es.deleteDialog.message)
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: es.deleteDialog.confirm })
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).queryByText("Delete Webhook")
+    ).not.toBeInTheDocument();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: es.deleteDialog.cancel })
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTitle(es.viewDetails));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: es.rotateSecret })
+      ).toBeInTheDocument()
+    );
+    fireEvent.click(screen.getByRole("button", { name: es.rotateSecret }));
+    dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText(es.rotateDialog.title)).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(es.rotateDialog.message)
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: es.cancel })
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).queryByText("Rotate Secret Key")
+    ).not.toBeInTheDocument();
   });
 });  
 describe("WebhookManager", () => {
