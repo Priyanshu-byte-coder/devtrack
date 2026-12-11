@@ -1,29 +1,29 @@
-import { frameToRuns } from "@/components/buddy/sprites";
+import { frameToPaths } from "@/components/buddy/sprites";
 import { FLAG_ICONS, LANGUAGE_ICONS, type PixelGlyphData } from "./top-icons";
 
 type LanguageSlug = keyof typeof LANGUAGE_ICONS;
 type CountrySlug = keyof typeof FLAG_ICONS;
 
-function toRuns<K extends string>(icons: Record<K, PixelGlyphData>) {
+function toPaths<K extends string>(icons: Record<K, PixelGlyphData>) {
   return Object.fromEntries(
     Object.entries<PixelGlyphData>(icons).map(([slug, icon]) => [
       slug,
-      frameToRuns(icon.rows, icon.palette),
+      frameToPaths(icon.rows, icon.palette),
     ])
-  ) as Record<K, ReturnType<typeof frameToRuns>>;
+  ) as Record<K, ReturnType<typeof frameToPaths>>;
 }
 
-const LANGUAGE_RUNS = toRuns(LANGUAGE_ICONS);
-const FLAG_RUNS = toRuns(FLAG_ICONS);
+const LANGUAGE_PATHS = toPaths(LANGUAGE_ICONS);
+const FLAG_PATHS = toPaths(FLAG_ICONS);
 
 function Glyph({
   icon,
-  runs,
+  paths,
   scale,
   className,
 }: {
   icon: PixelGlyphData;
-  runs: ReturnType<typeof frameToRuns>;
+  paths: ReturnType<typeof frameToPaths>;
   scale: number;
   className?: string;
 }) {
@@ -39,15 +39,8 @@ function Glyph({
       focusable="false"
       className={className}
     >
-      {runs.map((run) => (
-        <rect
-          key={`${run.x}-${run.y}`}
-          x={run.x}
-          y={run.y}
-          width={run.width}
-          height={1}
-          fill={run.color}
-        />
+      {paths.map((path) => (
+        <path key={path.color} d={path.d} fill={path.color} />
       ))}
     </svg>
   );
@@ -66,7 +59,7 @@ export function LanguageIcon({
   return (
     <Glyph
       icon={LANGUAGE_ICONS[slug]}
-      runs={LANGUAGE_RUNS[slug]}
+      paths={LANGUAGE_PATHS[slug]}
       scale={scale}
       className={className}
     />
@@ -86,7 +79,7 @@ export function CountryFlag({
   return (
     <Glyph
       icon={FLAG_ICONS[slug]}
-      runs={FLAG_RUNS[slug]}
+      paths={FLAG_PATHS[slug]}
       scale={scale}
       className={`shadow-[0_0_0_2px_var(--border)] ${className}`}
     />

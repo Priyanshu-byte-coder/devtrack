@@ -171,6 +171,31 @@ describe("ai-mentor utility functions", () => {
       expect(streak).toBeDefined();
       expect(streak?.title).toContain("10-day coding streak");
     });
+
+    it("returns the values each insight's translation needs", () => {
+      const metrics = createBaseMetrics();
+      metrics.commits = [{ date: "2026-05-01", count: 19 }];
+      metrics.repos = [
+        { name: "devtrack", commits: 92 },
+        { name: "other", commits: 8 },
+      ];
+      metrics.prs.avgMergeTimeDays = 1;
+      metrics.streak.current = 9;
+
+      const params = Object.fromEntries(
+        analyzePatterns(metrics, new Date("2026-05-10")).map((i) => [
+          i.id,
+          i.params,
+        ])
+      );
+      expect(params).toEqual({
+        "large-commits": { avg: 19 },
+        "low-consistency": { activeDays: 1 },
+        "repo-concentration": { percent: 92, repo: "devtrack" },
+        "fast-prs": {},
+        "streak-milestone": { days: 9 },
+      });
+    });
   });
 
   describe("computeTrends", () => {
