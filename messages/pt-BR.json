@@ -2105,7 +2105,33 @@
     "expand": "Expandir mentor de IA",
     "collapse": "Recolher mentor de IA",
     "weeklySummary": "Resumo semanal · IA",
-    "noInsights": "Continue programando. As sugestões aparecem quando houver mais dados de atividade."
+    "noInsights": "Continue programando. As sugestões aparecem quando houver mais dados de atividade.",
+    "insights": {
+      "large-commits": {
+        "title": "Alta frequência de commits",
+        "description": "Nos dias em que você faz commits, a média é de {avg, number} commits."
+      },
+      "high-consistency": {
+        "title": "Excelente constância no código",
+        "description": "Você programou em {activeDays, number} dos últimos 30 dias. A prática constante é um dos melhores indicadores de evolução a longo prazo."
+      },
+      "low-consistency": {
+        "title": "Sua constância precisa de atenção",
+        "description": "Apenas {activeDays, plural, one {# dia ativo} other {# dias ativos}} no último mês. Até 20–30 minutos por dia fazem muita diferença com o tempo."
+      },
+      "repo-concentration": {
+        "title": "A maior parte da atividade está em um só repositório",
+        "description": "{percent, number}% dos seus commits estão em \"{repo}\". Diversificar entre projetos ou open source pode ampliar suas habilidades."
+      },
+      "fast-prs": {
+        "title": "PRs mesclados rapidamente",
+        "description": "Seus PRs têm um tempo mediano de mesclagem abaixo de 2 dias."
+      },
+      "streak-milestone": {
+        "title": "Sequência de {days, number} dias programando 🔥",
+        "description": "Você está programando todos os dias há {days, number} dias. Mantenha o ritmo — sequências criam hábitos."
+      }
+    }
   },
   "achievementProgress": {
     "title": "Progresso das conquistas",
