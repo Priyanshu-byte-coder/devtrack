@@ -11,10 +11,11 @@ import GitHubAchievements from "@/components/GitHubAchievements";
 import ShareProfileSection from "@/components/ShareProfileSection";
 import SponsorBadge from "@/components/SponsorBadge";
 import PinnedReposWidget from "@/components/PinnedReposWidget";
-import OpenSourceLogoWall, {
+import OpenSourceLogoWall from "@/components/OpenSourceLogoWall";
+import {
+  getOpenSourceContributionsForUser,
   shouldShowOpenSourceWall,
-} from "@/components/OpenSourceLogoWall";
-import { getOpenSourceContributionsForUser } from "@/lib/open-source-contributions";
+} from "@/lib/open-source-contributions";
 import { ArrowLeft, Heart, Moon, Sun } from "lucide-react";
 import { authOptions } from "@/lib/auth";
 import { getUserByGithubId } from "@/lib/supabase";
@@ -312,9 +313,15 @@ export default async function PublicProfilePage({
   const showLanguages = widgets.includes("languages");
   const showPRs = widgets.includes("prs");
   const showOpenSource = shouldShowOpenSourceWall(widgets);
-  const openSource = showOpenSource
-    ? await getOpenSourceContributionsForUser(username)
-    : { isMember: true, hidden: true, owners: [] };
+  let openSource: Awaited<ReturnType<typeof getOpenSourceContributionsForUser>> =
+    { isMember: true, hidden: true, owners: [] };
+  if (showOpenSource) {
+    try {
+      openSource = await getOpenSourceContributionsForUser(username);
+    } catch {
+      // Demo/mock environments without Supabase fall back to empty
+    }
+  }
 
   const memberSinceFormatted = profile.memberSince
     ? new Date(profile.memberSince).toLocaleDateString("en-US", {

@@ -717,3 +717,9 @@ export async function getOpenSourceContributionsForUser(
     owners: groupContributionsByOwner(data),
   };
 }
+
+export function shouldShowOpenSourceWall(
+  publicWidgets: readonly string[]
+): boolean {
+  return publicWidgets.includes("opensource");
+}

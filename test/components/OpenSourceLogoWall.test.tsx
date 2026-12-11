@@ -2,9 +2,8 @@ import React from "react";
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import OpenSourceLogoWall, {
-  shouldShowOpenSourceWall,
-} from "@/components/OpenSourceLogoWall";
+import OpenSourceLogoWall from "@/components/OpenSourceLogoWall";
+import { shouldShowOpenSourceWall } from "@/lib/open-source-contributions";
 import type { OpenSourceOwnerSummary } from "@/lib/open-source-contributions";
 
 function makeOwner(index: number, stars = 85000, prs = 4): OpenSourceOwnerSummary {
