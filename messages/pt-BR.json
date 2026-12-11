@@ -968,6 +968,10 @@
       "templateNotice": "Este relatório foi gerado a partir de um modelo, não por IA.",
       "successToast": "Seu relatório de personalidade de código está pronto!"
     },
+    "insufficient": {
+      "title": "Ainda não há atividade suficiente",
+      "description": "Seu relatório de personalidade precisa de pelo menos {commits} commits distribuídos em {activeDays} dias diferentes nos últimos 90 dias. Continue codando e volte em breve."
+    },
     "errors": {
       "errorPrefix": "Erro:",
       "rateLimitWithRetry": "Limite de taxa atingido. Tente novamente em {minutes} min.",

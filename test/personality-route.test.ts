@@ -68,8 +68,8 @@ describe("GET /api/personality — metric loading", () => {
   it("loads metrics in-process and never fetches its own API routes", async () => {
     mocks.metrics.mockResolvedValue([
       {
-        data: { "2026-01-01": 3, "2026-01-02": 2 },
-        total: 5,
+        data: { "2026-01-01": 3, "2026-01-02": 2, "2026-01-03": 5 },
+        total: 10,
         timeBlocks: { morning: 1, afternoon: 1, evening: 1, night: 2 },
       },
       { open: 1, merged: 4, avgReviewHours: 48 },
@@ -90,7 +90,7 @@ describe("GET /api/personality — metric loading", () => {
   it("does not call someone a thorough reviewer because their own PRs merge slowly", async () => {
     mocks.metrics.mockResolvedValue([
       {
-        data: { "2026-01-01": 3 },
+        data: { "2026-01-01": 3, "2026-01-02": 4, "2026-01-03": 3 },
         timeBlocks: { morning: 1, afternoon: 1, evening: 1, night: 0 },
       },
       // PRs take 3 days to merge, and the user reviewed nothing.
@@ -113,7 +113,7 @@ describe("GET /api/personality — metric loading", () => {
   it("scores the reviews the user gave from the PR metrics", async () => {
     mocks.metrics.mockResolvedValue([
       {
-        data: { "2026-01-01": 3 },
+        data: { "2026-01-01": 3, "2026-01-02": 4, "2026-01-03": 3 },
         timeBlocks: { morning: 1, afternoon: 1, evening: 1, night: 0 },
       },
       {
@@ -169,7 +169,7 @@ describe("GET /api/personality — metric loading", () => {
       .mockImplementation(() => {});
     mocks.metrics.mockResolvedValue([
       {
-        data: { "2026-01-01": 3 },
+        data: { "2026-01-01": 3, "2026-01-02": 4, "2026-01-03": 3 },
         timeBlocks: { morning: 1, afternoon: 1, evening: 1, night: 0 },
       },
       { open: 0, merged: 2, avgReviewHours: 24 },
@@ -211,7 +211,10 @@ describe("GET /api/personality — AI report", () => {
     mocks.resolveAppUser.mockResolvedValue({ id: `user-${counter}` });
     mocks.upsert.mockResolvedValue({ error: null });
     mocks.metrics.mockResolvedValue([
-      { data: { "2026-01-01": 3 }, timeBlocks: { night: 3 } },
+      {
+        data: { "2026-01-01": 3, "2026-01-02": 4, "2026-01-03": 3 },
+        timeBlocks: { night: 3 },
+      },
       { open: 0, merged: 2, avgReviewHours: 24 },
       { current: 1, longest: 4, totalActiveDays: 1 },
       { repos: [{ name: "devtrack", commits: 3 }] },
@@ -271,8 +274,8 @@ describe("GET /api/personality — Groq output cut off at max_tokens", () => {
     mocks.upsert.mockResolvedValue({ error: null });
     mocks.metrics.mockResolvedValue([
       {
-        data: { "2026-01-01": 3 },
-        total: 3,
+        data: { "2026-01-01": 3, "2026-01-02": 4, "2026-01-03": 3 },
+        total: 10,
         timeBlocks: { morning: 0, afternoon: 0, evening: 1, night: 2 },
       },
       { open: 0, merged: 2, avgReviewHours: 24 },

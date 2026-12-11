@@ -189,7 +189,10 @@ beforeEach(() => {
     },
   };
   metricsNow = [
-    { data: { "2026-12-01": 3, "2026-12-02": 2 }, timeBlocks: { night: 5 } },
+    {
+      data: { "2026-12-01": 3, "2026-12-02": 2, "2026-12-03": 5 },
+      timeBlocks: { night: 10 },
+    },
     { open: 1, merged: 4, avgReviewHours: 24 },
     { current: 2, longest: 9, totalActiveDays: 2 },
     { repos: [{ name: "devtrack", commits: 5 }] },
