@@ -1,4 +1,7 @@
-import type { WeeklyProductivityPromptParams } from "../../../src/lib/ai-prompts";
+import {
+  mergeTimeLabel,
+  type WeeklyProductivityPromptParams,
+} from "../../../src/lib/ai-prompts";
 import { asciiHyphens } from "../text";
 
 const NUMBER_WORDS = [
@@ -29,8 +32,14 @@ function supportedNumbers(params: WeeklyProductivityPromptParams): Set<number> {
   ]);
 
   if (params.medianMergeTimeDays !== null) {
-    supported.add(Number(params.medianMergeTimeDays.toFixed(1)));
-    supported.add(Math.round(params.medianMergeTimeDays));
+    // The figure as the prompt states it: hours under a day, else days.
+    const label = mergeTimeLabel(params.medianMergeTimeDays);
+    for (const m of label.matchAll(/\d+(\.\d+)?/g)) {
+      supported.add(Number(m[0]));
+    }
+    if (label.endsWith("days")) {
+      supported.add(Math.round(params.medianMergeTimeDays));
+    }
   }
 
   for (const m of params.trendLabel.matchAll(/\d+/g)) {

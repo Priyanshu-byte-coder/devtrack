@@ -1,4 +1,7 @@
-import type { PersonalityReportPromptParams } from "../../../src/lib/ai-prompts";
+import {
+  mergeTimeLabel,
+  type PersonalityReportPromptParams,
+} from "../../../src/lib/ai-prompts";
 import { parsePersonalityAiReport } from "../../../src/lib/personality-ai-report";
 import { asciiHyphens } from "../text";
 
@@ -37,8 +40,14 @@ function supportedNumbers(params: PersonalityReportPromptParams): Set<number> {
   ]);
 
   if (params.medianMergeTimeDays !== null) {
-    supported.add(Number(params.medianMergeTimeDays.toFixed(1)));
-    supported.add(Math.round(params.medianMergeTimeDays));
+    // The figure as the prompt states it: hours under a day, else days.
+    const label = mergeTimeLabel(params.medianMergeTimeDays);
+    for (const m of label.matchAll(/\d+(\.\d+)?/g)) {
+      supported.add(Number(m[0]));
+    }
+    if (label.endsWith("days")) {
+      supported.add(Math.round(params.medianMergeTimeDays));
+    }
   }
 
   if (params.workingStyle.includes("9-to-5")) {

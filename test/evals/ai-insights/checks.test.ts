@@ -86,6 +86,25 @@ describe("gradeMentorSummary", () => {
   });
 });
 
+describe("gradeMentorSummary with a median merge time under a day", () => {
+  // The prompt states this as "5 hours", so that is the supported figure.
+  const fast = { ...SAMPLE_PARAMS, medianMergeTimeDays: 5 / 24 };
+
+  it("accepts the hours the prompt states", () => {
+    const summary =
+      "You made 96 commits across 24 active days. Your 12 merged PRs took a median of 5 hours to merge. Keep the 14-day streak going.";
+    expect(gradeMentorSummary(summary, fast)).toEqual([]);
+  });
+
+  it("flags a day figure the prompt never gave", () => {
+    const summary =
+      "You made 96 commits across 24 active days. Your 12 merged PRs took 0.2 days to merge. Keep the 14-day streak going.";
+    expect(gradeMentorSummary(summary, fast)).toContain(
+      "unsupported number: 0.2"
+    );
+  });
+});
+
 describe("gradeMentorSummary with non-ASCII hyphens", () => {
   // Verbatim gpt-oss-120b reply for the "digits in repo name" case. It's
   // correct, but the model wrote the repo name with U+2011 instead of "-",

@@ -1,6 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { personalityReportPrompt } from "../../../src/lib/ai-prompts";
+import {
+  mergeTimeLabel,
+  personalityReportPrompt,
+} from "../../../src/lib/ai-prompts";
 import { buildFallbackReport } from "../../../src/lib/personality-analysis";
 import { parsePersonalityAiReport } from "../../../src/lib/personality-ai-report";
 import { buildPersonalityPromptInput, PERSONALITY_CASES } from "./cases";
@@ -28,8 +31,9 @@ describe("personality report pipeline (offline)", () => {
         expect(prompt).toContain("no PRs merged in the last 30 days");
       } else {
         expect(prompt).toContain(
-          `median merge time (30d): ${metrics.avgMergeTimeDays.toFixed(1)} days`
+          `median merge time (30d): ${mergeTimeLabel(metrics.avgMergeTimeDays)}`
         );
+        expect(prompt).not.toMatch(/\b0\.0 days/);
       }
 
       const fallback = buildFallbackReport(dims, {
@@ -41,6 +45,18 @@ describe("personality report pipeline (offline)", () => {
       expect(fallback.strengths.length).toBeGreaterThan(0);
     }
   );
+
+  it("gives a median merge time under an hour in hours, not as 0.0 days", () => {
+    const fast = PERSONALITY_CASES.find(
+      (c) => c.name === "merges own PRs within minutes"
+    )!;
+    const prompt = personalityReportPrompt(
+      buildPersonalityPromptInput(fast.metrics).params
+    );
+    expect(prompt).toContain(
+      "PRs merged (30d): 9, median merge time (30d): under 1 hour"
+    );
+  });
 
   it.each([
     ["truncated JSON", '{"archetype": "The Night Owl", "tagline": "Fast'],

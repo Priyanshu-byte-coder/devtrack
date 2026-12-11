@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  mergeTimeLabel,
   NO_TOP_REPO,
   personalityReportPrompt,
   weeklyProductivityPrompt,
@@ -101,7 +102,8 @@ describe("weeklyProductivityPrompt", () => {
       trendLabel: "+100%",
     });
 
-    expect(prompt).toContain("Median PR merge time (30d): 0.0 days");
+    expect(prompt).toContain("Median PR merge time (30d): under 1 hour");
+    expect(prompt).not.toContain("0.0 days");
     expect(prompt).toContain("PRs merged (30d): 5, open now: 0");
   });
 
@@ -206,7 +208,7 @@ describe("weeklyProductivityPrompt", () => {
       totalCommits: 0,
       prsMerged: 0,
       prsOpen: 0,
-      medianMergeTimeDays: 0,
+      medianMergeTimeDays: null,
       topRepoName: "",
       trendLabel: "0%",
     });
@@ -215,7 +217,7 @@ describe("weeklyProductivityPrompt", () => {
     expect(prompt).toContain("Current streak: 0 days");
     expect(prompt).toContain("Total commits (90d): 0");
     expect(prompt).toContain("PRs merged (30d): 0, open now: 0");
-    expect(prompt).toContain("Median PR merge time (30d): 0.0 days");
+    expect(prompt).toContain("Median PR merge time (30d): no PRs merged");
     expect(prompt).toContain("Top repository: ");
     expect(prompt).toContain(
       "Activity trend (commits, last 45 days vs the 45 days before): 0%"
@@ -251,7 +253,7 @@ describe("weeklyProductivityPrompt", () => {
       trendLabel: "+30%",
     });
 
-    expect(prompt).toContain("Median PR merge time (30d): 0.1 days");
+    expect(prompt).toContain("Median PR merge time (30d): 2 hours");
   });
 
   // Edge case: Negative trend label (valid business scenario)
@@ -351,6 +353,44 @@ describe("weeklyProductivityPrompt", () => {
   });
 });
 
+describe("mergeTimeLabel", () => {
+  it.each([
+    [0, "under 1 hour"],
+    [0.4 / 24, "under 1 hour"],
+    [1 / 24, "1 hour"],
+    [5 / 24, "5 hours"],
+    [23 / 24, "23 hours"],
+    [1, "1.0 days"],
+    [1.5, "1.5 days"],
+    [365.5, "365.5 days"],
+  ])("states %f days as %s", (days, label) => {
+    expect(mergeTimeLabel(days)).toBe(label);
+  });
+
+  // /api/ai-insights and /api/personality send whole hours / 24, so a median
+  // of up to about an hour used to reach the model as "0.0 days".
+  it.each([0, 1])(
+    "never tells the model PRs merged in 0.0 days (median of %i whole hours)",
+    (hours) => {
+      const weekly = weeklyProductivityPrompt({
+        activeDays: 12,
+        currentStreak: 2,
+        totalCommits: 40,
+        prsMerged: 9,
+        prsOpen: 0,
+        medianMergeTimeDays: hours / 24,
+        topRepoName: "repo",
+        trendLabel: "+5%",
+      });
+
+      expect(weekly).not.toMatch(/merge time[^\n]*\b0\.0 days/);
+      expect(weekly).toContain(
+        `Median PR merge time (30d): ${hours === 0 ? "under 1 hour" : "1 hour"}`
+      );
+    }
+  );
+});
+
 describe("personalityReportPrompt merge time", () => {
   const base = {
     workingStyle: "Night Owl",
@@ -377,6 +417,27 @@ describe("personalityReportPrompt merge time", () => {
 
     expect(prompt).toContain(
       "PRs merged (30d): 4, median merge time (30d): 1.3 days"
+    );
+  });
+
+  it("gives a median under a day in hours instead of a 0.0-day merge time", () => {
+    const withinMinutes = personalityReportPrompt({
+      ...base,
+      prsMerged: 9,
+      medianMergeTimeDays: 0,
+    });
+    const withinHours = personalityReportPrompt({
+      ...base,
+      prsMerged: 9,
+      medianMergeTimeDays: 6 / 24,
+    });
+
+    expect(withinMinutes).toContain(
+      "PRs merged (30d): 9, median merge time (30d): under 1 hour"
+    );
+    expect(withinMinutes).not.toMatch(/merge time[^\n]*0\.0 days/);
+    expect(withinHours).toContain(
+      "PRs merged (30d): 9, median merge time (30d): 6 hours"
     );
   });
 
