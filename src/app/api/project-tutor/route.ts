@@ -2,7 +2,11 @@ import { githubRateLimitResponse } from "@/lib/github-rate-limit";
 import { githubRequest } from "@/lib/github-request";
 import { NextRequest, NextResponse } from "next/server";
 import { groqChatCompletion } from "@/lib/groq";
-import { keepCompleteSentences, readGroqReply } from "@/lib/groq-response";
+import {
+  isTemporaryFallback,
+  keepCompleteSentences,
+  readGroqReply,
+} from "@/lib/groq-response";
 import { aiCacheKey, getOrGenerate, showOnce } from "@/lib/ai-cache";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
@@ -64,6 +68,8 @@ type GroqReplyResult = {
   text: string | null;
   truncated: boolean;
   retryAfter?: string;
+  /** A stand-in model wrote it while the preferred one was briefly unavailable. */
+  temporaryFallback?: boolean;
 };
 
 function tutorUnavailableResponse(retryAfter?: string) {
@@ -124,7 +130,11 @@ async function callGroqReply(
   // back to its default questions.
   const { content, truncated } = readGroqReply(data, "project-tutor");
   const text = truncated ? keepCompleteSentences(content) : content.trim();
-  return { text: text || null, truncated };
+  return {
+    text: text || null,
+    truncated,
+    temporaryFallback: isTemporaryFallback(res),
+  };
 }
 
 /**
@@ -161,9 +171,13 @@ async function sharedRepoAnswer<T>(
       const reply = await callGroqReply(messages, maxTokens);
       retryAfter = reply.retryAfter;
       const parsed = reply.text ? parse(reply.text) : null;
-      // Every caller sharing this request gets the cut-off reply; none
-      // stores it.
-      return reply.truncated ? showOnce(parsed) : parsed;
+      // Every caller sharing this request gets the cut-off reply, or the one
+      // a stand-in model wrote while the preferred one was briefly
+      // unavailable; none stores it, so every player gets the preferred
+      // model's answer once it is back.
+      return reply.truncated || reply.temporaryFallback
+        ? showOnce(parsed)
+        : parsed;
     },
   });
   if (answer.refused && refusal) return { quota: refusal };
