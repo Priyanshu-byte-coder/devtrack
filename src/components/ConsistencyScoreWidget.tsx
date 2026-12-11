@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  registerDashboardRefresh,
+  fetchDashboardMetric,
+} from "@/lib/dashboard-sync";
 import { useCallback, useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import {
@@ -136,41 +140,42 @@ export default function ConsistencyScoreWidget() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchScore = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const fetchScore = useCallback(
+    async (sync = false) => {
+      setLoading(true);
+      setError(null);
 
-    try {
-      const url =
-        selectedAccount !== null
-          ? `/api/metrics/consistency-score?accountId=${encodeURIComponent(selectedAccount)}`
-          : "/api/metrics/consistency-score";
-      const res = await fetch(url);
+      try {
+        const url =
+          selectedAccount !== null
+            ? `/api/metrics/consistency-score?accountId=${encodeURIComponent(selectedAccount)}`
+            : "/api/metrics/consistency-score";
+        const res = await fetchDashboardMetric(url, sync);
 
-      if (!res.ok) {
-        throw new Error("Failed to fetch consistency score");
+        if (!res.ok) {
+          throw new Error("Failed to fetch consistency score");
+        }
+
+        const json = (await res.json()) as ConsistencyScoreResult;
+        setData(json);
+      } catch (err) {
+        console.error("Failed to fetch consistency score:", err);
+        setError(t("errorMessage"));
+        if (sync) throw err;
+      } finally {
+        setLoading(false);
       }
+    },
+    [selectedAccount, t]
+  );
 
-      const json = (await res.json()) as ConsistencyScoreResult;
-      setData(json);
-    } catch (err) {
-      console.error("Failed to fetch consistency score:", err);
-      setError(t("errorMessage"));
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedAccount, t]);
+  useEffect(
+    () => registerDashboardRefresh(() => fetchScore(true)),
+    [fetchScore]
+  );
 
   useEffect(() => {
     fetchScore();
-  }, [fetchScore]);
-
-  useEffect(() => {
-    const handleSync = () => {
-      fetchScore();
-    };
-    window.addEventListener("devtrack:sync", handleSync);
-    return () => window.removeEventListener("devtrack:sync", handleSync);
   }, [fetchScore]);
 
   if (loading) {
@@ -185,7 +190,7 @@ export default function ConsistencyScoreWidget() {
           <p>{error}</p>
           <button
             type="button"
-            onClick={fetchScore}
+            onClick={() => fetchScore()}
             className="mt-3 rounded-md border border-destructive/30 px-3 py-1.5 text-xs font-medium text-[var(--destructive)] transition-colors hover:bg-destructive/10"
           >
             {t("tryAgain")}

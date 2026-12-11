@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  registerDashboardRefresh,
+  fetchDashboardMetric,
+} from "@/lib/dashboard-sync";
 import React, { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useAccount } from "@/components/AccountContext";
@@ -259,7 +263,7 @@ export default function ContributionGraph() {
         ? `/api/metrics/contributions?from=${appliedFrom}&to=${appliedTo}${accountParam}${repoParam}${timezoneParam}`
         : `/api/metrics/contributions?days=${days}${accountParam}${repoParam}${timezoneParam}`;
 
-    async function processFetch() {
+    async function processFetch(sync = false) {
       if (active) {
         setLoading(true);
         setError(null);
@@ -269,7 +273,7 @@ export default function ContributionGraph() {
       }
       // 2. Perform background sync / standard fetch
       try {
-        const r = await fetch(url);
+        const r = await fetchDashboardMetric(url, sync);
         if (!r.ok) throw new Error("API error");
         const res: ContributionResponse = await r.json();
 
@@ -290,6 +294,7 @@ export default function ContributionGraph() {
       } catch (err) {
         if (!active) return;
         setError(t("commitsChart.loadError"));
+        if (sync) throw err;
       } finally {
         if (active) {
           setLoading(false);
@@ -297,9 +302,11 @@ export default function ContributionGraph() {
       }
     }
 
-    processFetch();
+    void processFetch();
+    const unregister = registerDashboardRefresh(() => processFetch(true));
 
     return () => {
+      unregister();
       active = false;
     };
   }, [days, selectedAccount, appliedFrom, appliedTo, customLabel, repo, t]);
@@ -311,22 +318,28 @@ export default function ContributionGraph() {
       selectedAccount !== null
         ? `&accountId=${encodeURIComponent(selectedAccount)}`
         : "";
-    fetch(`/api/metrics/repos?days=90${accountParam}`)
-      .then((r) => {
-        if (!r.ok) throw new Error("Failed to fetch repos");
-        return r.json();
-      })
-      .then((d: { repos: { name: string }[] }) => {
+    async function refreshRepos(sync = false) {
+      try {
+        const response = await fetchDashboardMetric(
+          `/api/metrics/repos?days=90${accountParam}`,
+          sync
+        );
+        if (!response.ok) throw new Error("Failed to fetch repos");
+        const data: { repos: { name: string }[] } = await response.json();
         if (!active) return;
-        const names = d.repos.map((r) => r.name);
+        const names = data.repos.map((r) => r.name);
         setRepoOptions(names);
-        // A repo picked under the previous account may not exist here.
         setRepo((current) =>
           current === "all" || names.includes(current) ? current : "all"
         );
-      })
-      .catch(() => {});
+      } catch (error) {
+        if (sync) throw error;
+      }
+    }
+    void refreshRepos();
+    const unregister = registerDashboardRefresh(() => refreshRepos(true));
     return () => {
+      unregister();
       active = false;
     };
   }, [selectedAccount]);
@@ -343,33 +356,29 @@ export default function ContributionGraph() {
       };
     }
 
-    setCompareLoading(true);
-    setCompareError(null);
-    setFriendData([]);
-
-    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    fetch(
-      `/api/metrics/contributions?days=${days}&username=${encodeURIComponent(compareUser)}&timezone=${encodeURIComponent(timezone)}`
-    )
-      .then((r) => {
-        if (!r.ok) throw new Error("Failed to fetch friend data");
-        return r.json();
-      })
-      .then((res: { data: Record<string, number> }) => {
-        if (!active) return;
-        const sorted = normalizeContributionData(res.data ?? {});
-        setFriendData(sorted);
-      })
-      .catch(() => {
-        if (!active) return;
-        setCompareError(t("commitsChart.friendLoadError"));
-        setFriendData([]);
-      })
-      .finally(() => {
+    const username = compareUser;
+    async function refreshComparison(sync = false) {
+      setCompareLoading(true);
+      setCompareError(null);
+      setFriendData([]);
+      try {
+        const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        const url = `/api/metrics/contributions?days=${days}&username=${encodeURIComponent(username)}&timezone=${encodeURIComponent(timezone)}`;
+        const response = await fetchDashboardMetric(url, sync);
+        if (!response.ok) throw new Error("Failed to fetch friend data");
+        const res: { data: Record<string, number> } = await response.json();
+        if (active) setFriendData(normalizeContributionData(res.data ?? {}));
+      } catch (error) {
+        if (active) setCompareError(t("commitsChart.friendLoadError"));
+        if (sync) throw error;
+      } finally {
         if (active) setCompareLoading(false);
-      });
-
+      }
+    }
+    void refreshComparison();
+    const unregister = registerDashboardRefresh(() => refreshComparison(true));
     return () => {
+      unregister();
       active = false;
     };
   }, [compareMode, compareUser, days, compareRequestId, t]);

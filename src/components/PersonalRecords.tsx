@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  registerDashboardRefresh,
+  fetchDashboardMetric,
+  waitForRefreshes,
+} from "@/lib/dashboard-sync";
 import React, { useCallback, useEffect, useState } from "react";
 import { useAccount } from "@/components/AccountContext";
 import { Trophy, Zap, Flame, Calendar, Star } from "lucide-react";
@@ -154,40 +159,55 @@ export default function PersonalRecords() {
   const [repos, setRepos] = useState<Repo[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const fetchRecords = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const paramStreak =
-        selectedAccount !== null
-          ? `?accountId=${encodeURIComponent(selectedAccount)}`
-          : "";
-      const paramContrib =
-        selectedAccount !== null
-          ? `&accountId=${encodeURIComponent(selectedAccount)}`
-          : "";
-      const [streakRes, contribRes, reposRes] = await Promise.all([
-        fetch(`/api/metrics/streak${paramStreak}`),
-        fetch(`/api/metrics/contributions?days=365${paramContrib}`),
-        fetch(`/api/metrics/repos?days=365${paramContrib}`),
-      ]);
-      if (!streakRes.ok || !contribRes.ok || !reposRes.ok) {
-        throw new Error("Failed to fetch personal records data");
+  const fetchRecords = useCallback(
+    async (sync = false) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const paramStreak =
+          selectedAccount !== null
+            ? `?accountId=${encodeURIComponent(selectedAccount)}`
+            : "";
+        const paramContrib =
+          selectedAccount !== null
+            ? `&accountId=${encodeURIComponent(selectedAccount)}`
+            : "";
+        const [streakRes, contribRes, reposRes] = await waitForRefreshes([
+          fetchDashboardMetric(`/api/metrics/streak${paramStreak}`, sync),
+          fetchDashboardMetric(
+            `/api/metrics/contributions?days=365${paramContrib}`,
+            sync
+          ),
+          fetchDashboardMetric(
+            `/api/metrics/repos?days=365${paramContrib}`,
+            sync
+          ),
+        ]);
+        if (!streakRes.ok || !contribRes.ok || !reposRes.ok) {
+          throw new Error("Failed to fetch personal records data");
+        }
+        const streakData = (await streakRes.json()) as StreakData;
+        const contribData = (await contribRes.json()) as ContributionData;
+        const reposData = (await reposRes.json()) as { repos: Repo[] };
+        setStreak(streakData);
+        setContributions(contribData);
+        setRepos(reposData.repos ?? []);
+      } catch (e) {
+        setError(
+          "We couldn't load your personal records right now. Please try again in a moment."
+        );
+        if (sync) throw e;
+      } finally {
+        setLoading(false);
       }
-      const streakData = (await streakRes.json()) as StreakData;
-      const contribData = (await contribRes.json()) as ContributionData;
-      const reposData = (await reposRes.json()) as { repos: Repo[] };
-      setStreak(streakData);
-      setContributions(contribData);
-      setRepos(reposData.repos ?? []);
-    } catch (e) {
-      setError(
-        "We couldn't load your personal records right now. Please try again in a moment."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedAccount]);
+    },
+    [selectedAccount]
+  );
+  useEffect(
+    () => registerDashboardRefresh(() => fetchRecords(true)),
+    [fetchRecords]
+  );
+
   useEffect(() => {
     fetchRecords();
   }, [fetchRecords]);
@@ -311,7 +331,7 @@ export default function PersonalRecords() {
           <p>{error}</p>
           <button
             type="button"
-            onClick={fetchRecords}
+            onClick={() => fetchRecords()}
             className="mt-3 rounded-md border border-destructive/30 px-3 py-1.5 text-xs font-medium text-[var(--destructive)] transition-colors hover:bg-destructive/10"
           >
             Try again

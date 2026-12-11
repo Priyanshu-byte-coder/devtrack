@@ -1,5 +1,6 @@
 "use client";
 
+import { registerDashboardRefresh } from "@/lib/dashboard-sync";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { useSession } from "next-auth/react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
@@ -162,17 +163,16 @@ export function useGoalTracker() {
   }, [loadGoals, handleSync, t]);
 
   useEffect(() => {
-    const handleSyncEvent = () => {
-      loadGoals()
-        .then(() => {
-          setLastUpdated(new Date());
-        })
-        .catch(() => {
-          setSyncError(t("errors.syncFailed"));
-        });
-    };
-    window.addEventListener("devtrack:sync", handleSyncEvent);
-    return () => window.removeEventListener("devtrack:sync", handleSyncEvent);
+    return registerDashboardRefresh(async () => {
+      setSyncError(null);
+      try {
+        await loadGoals();
+        setLastUpdated(new Date());
+      } catch (error) {
+        setSyncError(t("errors.syncFailed"));
+        throw error;
+      }
+    });
   }, [loadGoals, t]);
 
   async function handleCreate(e?: React.FormEvent) {
