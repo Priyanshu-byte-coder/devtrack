@@ -16,7 +16,10 @@ import { createClient, SupabaseClient } from "@supabase/supabase-js";
  *   - Server Components that require privileged DB access
  */
 
-function getValidatedAdminEnv(): { url: string; serviceRoleKey: string } | null {
+function getValidatedAdminEnv(): {
+  url: string;
+  serviceRoleKey: string;
+} | null {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
@@ -77,6 +80,7 @@ interface User {
   created_at: string;
   updated_at: string;
   is_sponsor?: boolean;
+  public_widgets?: unknown;
   timezone?: string;
 }
 
@@ -94,7 +98,7 @@ export async function getUserByUsername(
     const { data, error } = await supabaseAdmin
       .from("users")
       .select(
-        "id,github_id,github_login,bio,is_public,pinned_repos,created_at,updated_at,is_sponsor,timezone"
+        "id,github_id,github_login,bio,is_public,pinned_repos,created_at,updated_at,is_sponsor,public_widgets,timezone"
       )
       .ilike("github_login", username)
       .eq("is_public", true)
@@ -108,7 +112,9 @@ export async function getUserByUsername(
       if (error.code === "42703") {
         const { data: minimal, error: minError } = await supabaseAdmin
           .from("users")
-          .select("id,github_id,github_login,is_public,created_at,updated_at,timezone")
+          .select(
+            "id,github_id,github_login,is_public,public_widgets,created_at,updated_at,timezone"
+          )
           .ilike("github_login", username)
           .eq("is_public", true)
           .single();

@@ -693,9 +693,15 @@ export async function getOpenSourceContributionsForUser(
     return { isMember: false, hidden: false, owners: [] };
   }
 
-  const widgets = (user as { public_widgets?: Record<string, boolean> })
-    .public_widgets;
-  if (widgets && widgets.opensource === false) {
+  const widgets = user.public_widgets;
+  const hidesOpenSourceWidget =
+    !!widgets &&
+    typeof widgets === "object" &&
+    !Array.isArray(widgets) &&
+    "opensource" in widgets &&
+    (widgets as Record<string, unknown>).opensource === false;
+
+  if (hidesOpenSourceWidget) {
     return { isMember: true, hidden: true, owners: [] };
   }
 
