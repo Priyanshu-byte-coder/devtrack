@@ -35,6 +35,40 @@
     "openDashboard": "Abrir panel",
     "compare": "Comparar",
     "dashboard": "Panel",
+    "mobileMenu": {
+      "menuButton": "Menú",
+      "closeButton": "Cerrar",
+      "selectStage": "Elige un nivel",
+      "signInWithGitHub": "Iniciar sesión con GitHub",
+      "theme": "Tema",
+      "starOnGitHub": "Danos una estrella en GitHub",
+      "stages": {
+        "leaderboard": {
+          "label": "Clasificación",
+          "blurb": "Rangos globales"
+        },
+        "duel": {
+          "label": "Duelo",
+          "blurb": "Tú contra un amigo"
+        },
+        "topDevs": {
+          "label": "Top devs",
+          "blurb": "Por lenguaje y país"
+        },
+        "guides": {
+          "label": "Guías",
+          "blurb": "Insignias, rachas, puntuación"
+        },
+        "powerUps": {
+          "label": "Mejoras",
+          "blurb": "Todo lo que obtienes"
+        },
+        "yearInCode": {
+          "label": "Año en código",
+          "blurb": "Tu año en diapositivas"
+        }
+      }
+    },
     "sections": {
       "play": "Jugar",
       "stats": "Estadísticas",
@@ -440,6 +474,12 @@
     "demoModeExplore": "Explorar la clasificación"
   },
   "careerIntelligence": {
+    "openSavedResume": {
+      "button": "Abrir currículum guardado",
+      "invalidFile": "Selecciona un archivo JSON de currículum válido exportado desde DevTrack.",
+      "replaceTitle": "¿Reemplazar tu currículum editado?",
+      "replaceMessage": "Este archivo reemplazará el borrador que editaste para el mismo puesto."
+    },
     "header": {
       "title": "Currículum",
       "description": "Convierte tu trabajo en GitHub en un currículum optimizado para ATS adaptado a un puesto.",
@@ -1907,7 +1947,7 @@
       "weekend_warrior": {
         "name": "Guerrero de fin de semana",
         "description": "Guardas tu mejor trabajo para el fin de semana.",
-        "reason": "El {percent}% de tus commits ocurrieron los sábados y domingos."
+        "reason": "El {percent}% de tus contribuciones ocurrieron los sábados y domingos."
       },
       "night_architect": {
         "name": "Arquitecto nocturno",

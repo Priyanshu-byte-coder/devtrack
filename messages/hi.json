@@ -35,6 +35,40 @@
     "openDashboard": "डैशबोर्ड खोलें",
     "compare": "तुलना करें",
     "dashboard": "डैशबोर्ड",
+    "mobileMenu": {
+      "menuButton": "मेनू",
+      "closeButton": "बंद करें",
+      "selectStage": "स्टेज चुनें",
+      "signInWithGitHub": "गिटहब से साइन इन करें",
+      "theme": "थीम",
+      "starOnGitHub": "गिटहब पर स्टार दें",
+      "stages": {
+        "leaderboard": {
+          "label": "लीडरबोर्ड",
+          "blurb": "वैश्विक रैंक"
+        },
+        "duel": {
+          "label": "मुकाबला",
+          "blurb": "आप बनाम एक मित्र"
+        },
+        "topDevs": {
+          "label": "शीर्ष डेवलपर्स",
+          "blurb": "भाषा और देश के अनुसार"
+        },
+        "guides": {
+          "label": "गाइड",
+          "blurb": "बैज, स्ट्रीक, स्कोर"
+        },
+        "powerUps": {
+          "label": "पावर-अप",
+          "blurb": "आपको मिलने वाली हर चीज़"
+        },
+        "yearInCode": {
+          "label": "ईयर इन कोड",
+          "blurb": "आपका साल स्लाइड्स में"
+        }
+      }
+    },
     "sections": {
       "play": "खेलें",
       "stats": "आंकड़े",
@@ -440,6 +474,12 @@
     "demoModeExplore": "लीडरबोर्ड देखें"
   },
   "careerIntelligence": {
+    "openSavedResume": {
+      "button": "सहेजा गया रिज़्यूमे खोलें",
+      "invalidFile": "DevTrack से एक्सपोर्ट की गई मान्य रिज़्यूमे JSON फ़ाइल चुनें।",
+      "replaceTitle": "संपादित रिज़्यूमे बदलें?",
+      "replaceMessage": "यह फ़ाइल उसी भूमिका के लिए आपके संपादित ड्राफ़्ट की जगह लेगी।"
+    },
     "header": {
       "title": "बायोडाटा",
       "description": "अपने GitHub कार्य को किसी पद के अनुरूप ATS-अनुकूल बायोडाटा में बदलें।",
@@ -1907,7 +1947,7 @@
       "weekend_warrior": {
         "name": "वीकेंड वॉरियर",
         "description": "आप अपना सर्वश्रेष्ठ काम सप्ताहांत के लिए बचाकर रखते हैं।",
-        "reason": "आपके {percent}% कमिट शनिवार और रविवार को हुए।"
+        "reason": "आपके {percent}% योगदान शनिवार और रविवार को हुए।"
       },
       "night_architect": {
         "name": "नाइट आर्किटेक्ट",

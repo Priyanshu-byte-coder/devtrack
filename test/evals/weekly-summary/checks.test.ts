@@ -4,6 +4,9 @@ import { gradeSummary } from "./checks";
 
 const busy = CASES[0].metrics;
 const digitsRepo = CASES.find((c) => c.name === "digits in repo name")!.metrics;
+const partialWeek = CASES.find(
+  (c) => c.name === "partial week with owner-prefixed repo"
+)!.metrics;
 
 const GOOD =
   "You made 42 commits this week, 12 more than last week. You merged 5 pull requests and kept a 14-day streak. Keep your changes in devtrack small so reviews stay quick.";
@@ -26,6 +29,28 @@ describe("gradeSummary", () => {
         digitsRepo
       )
     ).toEqual([]);
+  });
+
+  it("allows daysIntoWeek and short repo names derived from owner/repo", () => {
+    expect(
+      gradeSummary(
+        "Through 3 days this week, you made 10 commits in log4j-2048. Nice work.",
+        partialWeek
+      )
+    ).toEqual([]);
+  });
+
+  it("flags prs.lastWeek.opened because the prompt never sends it to Claude", () => {
+    const metrics = {
+      ...busy,
+      prs: {
+        thisWeek: { opened: 1, merged: 1 },
+        lastWeek: { opened: 9, merged: 2 },
+      },
+    };
+    expect(
+      gradeSummary("You opened 9 pull requests last week. Nice work.", metrics)
+    ).toContain("unsupported number: 9");
   });
 
   it.each([

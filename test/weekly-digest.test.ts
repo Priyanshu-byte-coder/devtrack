@@ -74,6 +74,26 @@ function stubCronUsers(
   );
 }
 
+/**
+ * Like stubCronUsers, but the "sent in the last 24 hours" count query (the
+ * one that selects with { head: true }) answers with `recent`.
+ */
+function stubCronUsersWithRecent(
+  users: Array<{ id?: string; github_login: string; email: string }>,
+  recent: { count: number | null; error: unknown }
+) {
+  mocks.supabaseFrom.mockImplementation(() => {
+    const rows = supabaseQueryStub({ data: users, error: null });
+    const counted = supabaseQueryStub(recent);
+    return {
+      ...rows,
+      select: vi.fn((_cols: string, opts?: { head?: boolean }) =>
+        opts?.head ? counted : rows
+      ),
+    };
+  });
+}
+
 /** Configure supabase unsubscribe update to succeed. */
 function stubUnsubUpdate() {
   const eqChain = vi.fn().mockResolvedValue({ error: null });
@@ -442,6 +462,21 @@ describe("buildDigestHtml", () => {
     expect(html).toContain("dashboard");
   });
 
+  it("links to the DevTrack Discord", async () => {
+    const { buildDigestHtml, buildDigestText } = await import(
+      "@/lib/digest-email"
+    );
+    const { DISCORD_INVITE_URL } = await import("@/lib/community-links");
+    const data = {
+      githubLogin: "user",
+      metrics: null,
+      unsubscribeUrl: "",
+      weekLabel: "1 June 2025",
+    };
+    expect(buildDigestHtml(data)).toContain(`href="${DISCORD_INVITE_URL}"`);
+    expect(buildDigestText(data)).toContain(DISCORD_INVITE_URL);
+  });
+
   it("escapes HTML in github_login to prevent injection", async () => {
     const { buildDigestHtml } = await import("@/lib/digest-email");
     const html = buildDigestHtml({
@@ -753,7 +788,10 @@ describe("GET /api/cron/weekly-digest — new behaviours", () => {
   it("filters by weekly_digest_opt_in=true and requires a non-null email", async () => {
     const notFn = vi.fn().mockResolvedValue({ data: [], error: null });
     const eqFn = vi.fn().mockReturnValue({ not: notFn });
-    const selFn = vi.fn().mockReturnValue({ eq: eqFn });
+    const recent = supabaseQueryStub({ count: 0, error: null });
+    const selFn = vi.fn((_cols: string, opts?: { head?: boolean }) =>
+      opts?.head ? recent : { eq: eqFn }
+    );
     mocks.supabaseFrom.mockReturnValue({ select: selFn });
 
     const { GET } = await import("@/app/api/cron/weekly-digest/route");
@@ -761,5 +799,47 @@ describe("GET /api/cron/weekly-digest — new behaviours", () => {
 
     expect(eqFn).toHaveBeenCalledWith("weekly_digest_opt_in", true);
     expect(notFn).toHaveBeenCalledWith("email", "is", null);
+  });
+
+  // ── Daily mail limit across calls ───────────────────────────────────────────
+
+  const manyUsers = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      id: `u${i}`,
+      github_login: `user${i}`,
+      email: `user${i}@example.com`,
+    }));
+
+  it("sends nothing when 90 digests already went out in the last 24 hours", async () => {
+    stubCronUsersWithRecent(manyUsers(3), { count: 90, error: null });
+    const { GET } = await import("@/app/api/cron/weekly-digest/route");
+    const res = await GET(makeCronRequest("Bearer secret"));
+    const body = await res.json();
+    expect(res.status).toBe(200);
+    expect(body.emailsSent).toBe(0);
+    expect(body.limitReached).toBe(true);
+    expect(mocks.fetchGlobal).not.toHaveBeenCalled();
+  });
+
+  it("only uses what is left of the daily limit from earlier calls", async () => {
+    stubCronUsersWithRecent(manyUsers(12), { count: 85, error: null });
+    const { GET } = await import("@/app/api/cron/weekly-digest/route");
+    const body = await (await GET(makeCronRequest("Bearer secret"))).json();
+    // 85 earlier + one batch of 5 reaches 90, so the run stops there.
+    expect(body.emailsSent).toBe(5);
+    expect(body.sentInLastDay).toBe(90);
+    expect(body.limitReached).toBe(true);
+  });
+
+  it("sends nothing and fails when the recent sends can't be counted", async () => {
+    stubCronUsersWithRecent(manyUsers(3), {
+      count: null,
+      error: { message: "db down" },
+    });
+    const { GET } = await import("@/app/api/cron/weekly-digest/route");
+    const res = await GET(makeCronRequest("Bearer secret"));
+    expect(res.status).toBe(500);
+    expect((await res.json()).error).toBeTruthy();
+    expect(mocks.fetchGlobal).not.toHaveBeenCalled();
   });
 });

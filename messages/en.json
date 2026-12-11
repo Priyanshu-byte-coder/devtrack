@@ -35,6 +35,40 @@
     "openDashboard": "Open dashboard",
     "compare": "Compare",
     "dashboard": "Dashboard",
+    "mobileMenu": {
+      "menuButton": "Menu",
+      "closeButton": "Close",
+      "selectStage": "Select stage",
+      "signInWithGitHub": "Sign in with GitHub",
+      "theme": "Theme",
+      "starOnGitHub": "Star on GitHub",
+      "stages": {
+        "leaderboard": {
+          "label": "Leaderboard",
+          "blurb": "Global ranks"
+        },
+        "duel": {
+          "label": "Duel",
+          "blurb": "You vs a friend"
+        },
+        "topDevs": {
+          "label": "Top devs",
+          "blurb": "By language & country"
+        },
+        "guides": {
+          "label": "Guides",
+          "blurb": "Badges, streaks, score"
+        },
+        "powerUps": {
+          "label": "Power-ups",
+          "blurb": "Everything you get"
+        },
+        "yearInCode": {
+          "label": "Year in Code",
+          "blurb": "Your year as slides"
+        }
+      }
+    },
     "sections": {
       "play": "Play",
       "stats": "Stats",
@@ -440,6 +474,12 @@
     "demoModeExplore": "Explore the leaderboard"
   },
   "careerIntelligence": {
+    "openSavedResume": {
+      "button": "Open saved résumé",
+      "invalidFile": "Choose a valid résumé JSON file exported from DevTrack.",
+      "replaceTitle": "Replace your edited résumé?",
+      "replaceMessage": "This file will replace the draft you edited for the same role."
+    },
     "header": {
       "title": "Resume",
       "description": "Turn your GitHub work into an ATS-friendly resume tailored to a role.",
@@ -1907,7 +1947,7 @@
       "weekend_warrior": {
         "name": "Weekend Warrior",
         "description": "You save your best work for the weekend.",
-        "reason": "{percent}% of your commits happened on Saturdays and Sundays."
+        "reason": "{percent}% of your contributions happened on Saturdays and Sundays."
       },
       "night_architect": {
         "name": "Night Architect",
