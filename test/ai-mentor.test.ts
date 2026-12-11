@@ -132,14 +132,17 @@ describe("ai-mentor utility functions", () => {
       expect(insights.some((i) => i.id === "repo-concentration")).toBe(false);
     });
 
-    it("should trigger fast-prs when avgMergeTimeDays < 2", () => {
+    it("describes fast-prs using the median merge time without attributing a cause", () => {
       const metrics = createBaseMetrics();
-      metrics.prs.avgMergeTimeDays = 1.5;
+      metrics.prs = { merged: 3, open: 0, avgMergeTimeDays: 0.5 };
 
       const insights = analyzePatterns(metrics);
       const fastPrs = insights.find((i) => i.id === "fast-prs");
       expect(fastPrs).toBeDefined();
       expect(fastPrs?.severity).toBe("positive");
+      expect(fastPrs?.description).toBe(
+        "Your PRs have a median merge time under 2 days."
+      );
     });
 
     it("should trigger fast-prs when PRs merge in under 30 minutes (median rounds to 0)", () => {
@@ -167,6 +170,31 @@ describe("ai-mentor utility functions", () => {
       const streak = insights.find((i) => i.id === "streak-milestone");
       expect(streak).toBeDefined();
       expect(streak?.title).toContain("10-day coding streak");
+    });
+
+    it("returns the values each insight's translation needs", () => {
+      const metrics = createBaseMetrics();
+      metrics.commits = [{ date: "2026-05-01", count: 19 }];
+      metrics.repos = [
+        { name: "devtrack", commits: 92 },
+        { name: "other", commits: 8 },
+      ];
+      metrics.prs.avgMergeTimeDays = 1;
+      metrics.streak.current = 9;
+
+      const params = Object.fromEntries(
+        analyzePatterns(metrics, new Date("2026-05-10")).map((i) => [
+          i.id,
+          i.params,
+        ])
+      );
+      expect(params).toEqual({
+        "large-commits": { avg: 19 },
+        "low-consistency": { activeDays: 1 },
+        "repo-concentration": { percent: 92, repo: "devtrack" },
+        "fast-prs": {},
+        "streak-milestone": { days: 9 },
+      });
     });
   });
 

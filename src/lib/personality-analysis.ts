@@ -220,17 +220,14 @@ const ARCHETYPE_BY_STYLE: Record<
  */
 export function buildFallbackReport(
   dims: PersonalityDimensions,
-  metrics: Pick<
-    PersonalityInputMetrics,
-    "topRepoName" | "longestStreak" | "prsMerged"
-  >
+  metrics: Pick<PersonalityInputMetrics, "longestStreak" | "prsMerged">
 ): PersonalityReport {
   const archetype = ARCHETYPE_BY_STYLE[dims.workingStyle][dims.commitPattern];
   const { longestStreak, prsMerged } = metrics;
 
   const streakClause =
     longestStreak > 0
-      ? `, and your longest streak of ${longestStreak} ${longestStreak === 1 ? "day" : "days"} shows real follow-through${metrics.topRepoName ? ` on ${metrics.topRepoName}` : ""}`
+      ? `, and your longest streak of ${longestStreak} ${longestStreak === 1 ? "day" : "days"} shows real follow-through`
       : "";
 
   const funFact =

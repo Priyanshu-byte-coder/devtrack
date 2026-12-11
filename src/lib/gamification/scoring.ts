@@ -19,6 +19,9 @@
  *   relative  percentile within the cohort being ranked
  * Relative weight grows with cohort size (0 for a lone user, up to half at
  * 21+), so a small early leaderboard isn't decided by a coin-flip percentile.
+ *
+ * A user with no activity in any signal scores 0, whatever the cohort looks
+ * like: idle users tie with each other, and a tie is not an achievement.
  */
 
 export type ScoringPeriod = "week" | "month" | "all";
@@ -133,10 +136,14 @@ function blendedScore(
   columns: Record<Signal, number[]>,
   period: ScoringPeriod
 ): number {
+  const signalNames = Object.keys(SCORE_WEIGHTS) as Signal[];
+  // Nothing done means nothing earned. Without this, idle users tie with each
+  // other at 0 and the relative half hands every one of them half credit.
+  if (signalNames.every((signal) => values[signal] === 0)) return 0;
   const targets = PERIOD_TARGETS[period];
   const rw = relativeWeight(columns.volume.length);
   let total = 0;
-  for (const signal of Object.keys(SCORE_WEIGHTS) as Signal[]) {
+  for (const signal of signalNames) {
     const abs = absoluteProgress(values[signal], targets[signal]);
     const rel = percentile(values[signal], columns[signal]);
     total += SCORE_WEIGHTS[signal] * ((1 - rw) * abs + rw * rel);

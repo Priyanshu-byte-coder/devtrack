@@ -3,7 +3,7 @@
  *
  * Coverage:
  *   - Unsubscribe token generation and verification
- *   - Unsubscribe API endpoint (GET /api/unsubscribe)
+ *   - Unsubscribe API endpoint (GET confirmation page, POST opt-out)
  *   - Digest email template rendering (HTML + text)
  *   - Weekly digest cron endpoint — new behaviours on top of the auth
  *     regression tests that already live in weekly-digest-cron-auth.test.ts:
@@ -72,6 +72,26 @@ function stubCronUsers(
   mocks.supabaseFrom.mockReturnValue(
     supabaseQueryStub({ data: users, error: null })
   );
+}
+
+/**
+ * Like stubCronUsers, but the "sent in the last 24 hours" count query (the
+ * one that selects with { head: true }) answers with `recent`.
+ */
+function stubCronUsersWithRecent(
+  users: Array<{ id?: string; github_login: string; email: string }>,
+  recent: { count: number | null; error: unknown }
+) {
+  mocks.supabaseFrom.mockImplementation(() => {
+    const rows = supabaseQueryStub({ data: users, error: null });
+    const counted = supabaseQueryStub(recent);
+    return {
+      ...rows,
+      select: vi.fn((_cols: string, opts?: { head?: boolean }) =>
+        opts?.head ? counted : rows
+      ),
+    };
+  });
 }
 
 /** Configure supabase unsubscribe update to succeed. */
@@ -221,45 +241,38 @@ describe("GET /api/unsubscribe", () => {
     expect(res.status).toBe(403);
   });
 
-  it("returns HTML confirmation on successful unsubscribe", async () => {
+  it("shows a confirmation page with a POST form for a valid link", async () => {
     const { generateUnsubscribeToken } = await import("@/lib/weekly-digest");
     const { GET } = await import("@/app/api/unsubscribe/route");
     const uid = "00000000-0000-0000-0000-000000000004";
     const token = generateUnsubscribeToken(uid);
-    stubUnsubUpdate();
 
     const res = await GET(makeUnsubRequest({ uid, token }));
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toMatch(/text\/html/i);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    // A page-level no-referrer policy would make the form POST send
+    // `Origin: null`, which the CSRF check rejects.
+    expect(res.headers.get("referrer-policy")).toBeNull();
     const html = await res.text();
-    expect(html).toContain("unsubscribed");
+    expect(html).toContain('<form method="POST"');
+    expect(html).toContain(
+      `action="/api/unsubscribe?uid=${uid}&amp;token=${token}"`
+    );
+    expect(html).toContain('name="confirm" value="1"');
+    expect(html).not.toContain("You have been unsubscribed");
   });
 
-  it("sets weekly_digest_opt_in to false in the database", async () => {
+  it("does not opt the user out, so link scanners can't unsubscribe anyone", async () => {
     const { generateUnsubscribeToken } = await import("@/lib/weekly-digest");
     const { GET } = await import("@/app/api/unsubscribe/route");
     const uid = "00000000-0000-0000-0000-000000000005";
-    const token = generateUnsubscribeToken(uid);
+    stubUnsubUpdate();
 
-    const eqFn = vi.fn().mockResolvedValue({ error: null });
-    const updFn = vi.fn().mockReturnValue({ eq: eqFn });
-    mocks.supabaseFrom.mockReturnValue({ update: updFn });
+    await GET(makeUnsubRequest({ uid, token: generateUnsubscribeToken(uid) }));
+    await GET(makeUnsubRequest({ uid, token: generateUnsubscribeToken(uid) }));
 
-    await GET(makeUnsubRequest({ uid, token }));
-
-    expect(updFn).toHaveBeenCalledWith({ weekly_digest_opt_in: false });
-    expect(eqFn).toHaveBeenCalledWith("id", uid);
-  });
-
-  it("returns 500 when the database update fails", async () => {
-    const { generateUnsubscribeToken } = await import("@/lib/weekly-digest");
-    const { GET } = await import("@/app/api/unsubscribe/route");
-    const uid = "00000000-0000-0000-0000-000000000006";
-    const token = generateUnsubscribeToken(uid);
-    stubUnsubUpdateError();
-
-    const res = await GET(makeUnsubRequest({ uid, token }));
-    expect(res.status).toBe(500);
+    expect(mocks.supabaseFrom).not.toHaveBeenCalled();
   });
 });
 
@@ -301,6 +314,72 @@ describe("POST /api/unsubscribe", () => {
     expect(await res.text()).toBe("");
     expect(updFn).toHaveBeenCalledWith({ weekly_digest_opt_in: false });
     expect(eqFn).toHaveBeenCalledWith("id", uid);
+  });
+
+  function confirmForm(params: Record<string, string>): Request {
+    const url = new URL("http://localhost/api/unsubscribe");
+    Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
+    return new Request(url.toString(), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Accept: "text/html",
+      },
+      body: "confirm=1",
+    });
+  }
+
+  it("opts the user out from the confirmation page and shows a confirmation", async () => {
+    const { generateUnsubscribeToken } = await import("@/lib/weekly-digest");
+    const { POST } = await import("@/app/api/unsubscribe/route");
+    const uid = "00000000-0000-0000-0000-00000000000a";
+    const eqFn = vi.fn().mockResolvedValue({ error: null });
+    const updFn = vi.fn().mockReturnValue({ eq: eqFn });
+    mocks.supabaseFrom.mockReturnValue({ update: updFn });
+
+    const res = await POST(
+      confirmForm({ uid, token: generateUnsubscribeToken(uid) })
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toMatch(/text\/html/i);
+    expect(await res.text()).toContain("You have been unsubscribed");
+    expect(updFn).toHaveBeenCalledWith({ weekly_digest_opt_in: false });
+    expect(eqFn).toHaveBeenCalledWith("id", uid);
+  });
+
+  it("answers an empty 200 to a POST with no body", async () => {
+    const { generateUnsubscribeToken } = await import("@/lib/weekly-digest");
+    const { POST } = await import("@/app/api/unsubscribe/route");
+    const uid = "00000000-0000-0000-0000-00000000000b";
+    stubUnsubUpdate();
+    const url = new URL("http://localhost/api/unsubscribe");
+    url.searchParams.set("uid", uid);
+    url.searchParams.set("token", generateUnsubscribeToken(uid));
+
+    const res = await POST(new Request(url.toString(), { method: "POST" }));
+
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("");
+  });
+
+  it("returns 500 when the database update fails", async () => {
+    const { generateUnsubscribeToken } = await import("@/lib/weekly-digest");
+    const { POST } = await import("@/app/api/unsubscribe/route");
+    const uid = "00000000-0000-0000-0000-000000000006";
+    stubUnsubUpdateError();
+
+    const res = await POST(
+      confirmForm({ uid, token: generateUnsubscribeToken(uid) })
+    );
+    expect(res.status).toBe(500);
+  });
+
+  it("returns 400 for a malformed uid without touching the database", async () => {
+    const { POST } = await import("@/app/api/unsubscribe/route");
+    const res = await POST(oneClick({ uid: "not-a-uuid", token: "abc" }));
+    expect(res.status).toBe(400);
+    expect(mocks.supabaseFrom).not.toHaveBeenCalled();
   });
 
   it("rejects a token signed for someone else", async () => {
@@ -440,6 +519,21 @@ describe("buildDigestHtml", () => {
       weekLabel: "1 June 2025",
     });
     expect(html).toContain("dashboard");
+  });
+
+  it("links to the DevTrack Discord", async () => {
+    const { buildDigestHtml, buildDigestText } = await import(
+      "@/lib/digest-email"
+    );
+    const { DISCORD_INVITE_URL } = await import("@/lib/community-links");
+    const data = {
+      githubLogin: "user",
+      metrics: null,
+      unsubscribeUrl: "",
+      weekLabel: "1 June 2025",
+    };
+    expect(buildDigestHtml(data)).toContain(`href="${DISCORD_INVITE_URL}"`);
+    expect(buildDigestText(data)).toContain(DISCORD_INVITE_URL);
   });
 
   it("escapes HTML in github_login to prevent injection", async () => {
@@ -753,7 +847,10 @@ describe("GET /api/cron/weekly-digest — new behaviours", () => {
   it("filters by weekly_digest_opt_in=true and requires a non-null email", async () => {
     const notFn = vi.fn().mockResolvedValue({ data: [], error: null });
     const eqFn = vi.fn().mockReturnValue({ not: notFn });
-    const selFn = vi.fn().mockReturnValue({ eq: eqFn });
+    const recent = supabaseQueryStub({ count: 0, error: null });
+    const selFn = vi.fn((_cols: string, opts?: { head?: boolean }) =>
+      opts?.head ? recent : { eq: eqFn }
+    );
     mocks.supabaseFrom.mockReturnValue({ select: selFn });
 
     const { GET } = await import("@/app/api/cron/weekly-digest/route");
@@ -761,5 +858,47 @@ describe("GET /api/cron/weekly-digest — new behaviours", () => {
 
     expect(eqFn).toHaveBeenCalledWith("weekly_digest_opt_in", true);
     expect(notFn).toHaveBeenCalledWith("email", "is", null);
+  });
+
+  // ── Daily mail limit across calls ───────────────────────────────────────────
+
+  const manyUsers = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      id: `u${i}`,
+      github_login: `user${i}`,
+      email: `user${i}@example.com`,
+    }));
+
+  it("sends nothing when 90 digests already went out in the last 24 hours", async () => {
+    stubCronUsersWithRecent(manyUsers(3), { count: 90, error: null });
+    const { GET } = await import("@/app/api/cron/weekly-digest/route");
+    const res = await GET(makeCronRequest("Bearer secret"));
+    const body = await res.json();
+    expect(res.status).toBe(200);
+    expect(body.emailsSent).toBe(0);
+    expect(body.limitReached).toBe(true);
+    expect(mocks.fetchGlobal).not.toHaveBeenCalled();
+  });
+
+  it("only uses what is left of the daily limit from earlier calls", async () => {
+    stubCronUsersWithRecent(manyUsers(12), { count: 85, error: null });
+    const { GET } = await import("@/app/api/cron/weekly-digest/route");
+    const body = await (await GET(makeCronRequest("Bearer secret"))).json();
+    // 85 earlier + one batch of 5 reaches 90, so the run stops there.
+    expect(body.emailsSent).toBe(5);
+    expect(body.sentInLastDay).toBe(90);
+    expect(body.limitReached).toBe(true);
+  });
+
+  it("sends nothing and fails when the recent sends can't be counted", async () => {
+    stubCronUsersWithRecent(manyUsers(3), {
+      count: null,
+      error: { message: "db down" },
+    });
+    const { GET } = await import("@/app/api/cron/weekly-digest/route");
+    const res = await GET(makeCronRequest("Bearer secret"));
+    expect(res.status).toBe(500);
+    expect((await res.json()).error).toBeTruthy();
+    expect(mocks.fetchGlobal).not.toHaveBeenCalled();
   });
 });

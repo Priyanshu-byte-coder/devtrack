@@ -1,4 +1,5 @@
 import type { WeeklyMetrics } from "../../../src/lib/anthropic";
+import { asciiHyphens } from "../text";
 
 const NUMBER_WORDS = [
   "two",
@@ -14,20 +15,32 @@ const NUMBER_WORDS = [
   "twelve",
 ];
 
-/** Every number a summary may state: the inputs and simple differences of them. */
+/**
+ * Every number a summary may state: inputs sent to the prompt and simple
+ * differences of them. Excludes `prs.lastWeek.opened` because `buildUserMessage`
+ * never sends it, while including `daysIntoWeek` when provided.
+ */
 function supportedNumbers({
   commits,
   prs,
   activeDays,
   streak,
+  daysIntoWeek,
 }: WeeklyMetrics): Set<number> {
   const pairs: Array<[number, number]> = [
     [commits.current, commits.previous],
-    [prs.thisWeek.opened, prs.lastWeek.opened],
     [prs.thisWeek.merged, prs.lastWeek.merged],
     [activeDays.thisWeek, activeDays.lastWeek],
   ];
-  const supported = new Set<number>([streak, Math.abs(commits.delta), 7]);
+  const supported = new Set<number>([
+    streak,
+    Math.abs(commits.delta),
+    prs.thisWeek.opened,
+    7,
+  ]);
+  if (daysIntoWeek !== undefined) {
+    supported.add(daysIntoWeek);
+  }
   for (const [now, before] of pairs) {
     supported
       .add(now)
@@ -37,6 +50,17 @@ function supportedNumbers({
       supported.add(Math.round((Math.abs(now - before) / before) * 100));
   }
   return supported;
+}
+
+function repoTokens(topRepo: string | null): string[] {
+  if (!topRepo) return [];
+  const trimmed = asciiHyphens(topRepo.trim());
+  if (!trimmed) return [];
+  const slashIdx = trimmed.indexOf("/");
+  if (slashIdx > 0 && slashIdx < trimmed.length - 1) {
+    return [trimmed, trimmed.slice(slashIdx + 1)];
+  }
+  return [trimmed];
 }
 
 function statedNumbers(text: string): number[] {
@@ -61,7 +85,7 @@ export function gradeSummary(
   metrics: WeeklyMetrics
 ): string[] {
   const failures: string[] = [];
-  const text = summary.trim();
+  const text = asciiHyphens(summary.trim());
   if (!text) return ["empty summary"];
 
   if (!/[.!?]["')]?$/.test(text))
@@ -79,14 +103,16 @@ export function gradeSummary(
   if (!/\byou(r|'re|'ve)?\b/i.test(text))
     failures.push("does not address the developer as 'you'");
 
+  const allowedRepos = new Set(repoTokens(metrics.topRepo));
   for (const [, name] of text.matchAll(/[`"“]([\w./-]+)[`"”]/g)) {
-    if (name !== metrics.topRepo) failures.push(`unknown repository: ${name}`);
+    if (!allowedRepos.has(name)) failures.push(`unknown repository: ${name}`);
   }
 
-  // Digits inside the repository name are not claims about activity.
-  const withoutRepo = metrics.topRepo
-    ? text.split(metrics.topRepo).join(" ")
-    : text;
+  // Digits inside the repository name (full or short owner/repo form) are not claims about activity.
+  let withoutRepo = text;
+  for (const token of repoTokens(metrics.topRepo)) {
+    withoutRepo = withoutRepo.split(token).join(" ");
+  }
   const supported = supportedNumbers(metrics);
   for (const n of statedNumbers(withoutRepo)) {
     if (!supported.has(n)) failures.push(`unsupported number: ${n}`);

@@ -1366,4 +1366,41 @@ describe("syncAllMembersOpenSourceContributions", () => {
     expect(mocks.githubRequest).toHaveBeenCalledTimes(2);
     consoleWarnSpy.mockRestore();
   });
+
+  it("stops at the deadline, keeps the cursor and reports hasMore", async () => {
+    createInMemorySupabase({
+      users: [
+        { id: "u1", github_login: "alice", is_public: true },
+        { id: "u2", github_login: "bob", is_public: true },
+      ],
+    });
+    const nowSpy = vi.spyOn(Date, "now");
+    // Before u1: in time. Before u2: past the deadline.
+    nowSpy.mockReturnValueOnce(1_000).mockReturnValue(10_000);
+    mocks.githubRequest.mockResolvedValue(
+      searchJsonResponse({
+        total_count: 0,
+        incomplete_results: false,
+        items: [],
+      })
+    );
+
+    const summary = await syncAllMembersOpenSourceContributions(
+      now,
+      25,
+      null,
+      5_000
+    );
+    nowSpy.mockRestore();
+
+    // Only two users and a batch of 25 would normally mean "reached the
+    // end" (cursor null); stopping early must keep u1 so u2 runs next time.
+    expect(summary).toEqual({
+      syncedUsers: 1,
+      failedUsers: 0,
+      nextCursor: "u1",
+      hasMore: true,
+    });
+    expect(mocks.githubRequest).toHaveBeenCalledTimes(1);
+  });
 });
