@@ -123,7 +123,7 @@ async function collectProfile(userId: string) {
     await supabaseAdmin
       .from("users")
       .select(
-        "id, github_login, bio, is_public, leaderboard_opt_in, weekly_digest_opt_in, timezone, created_at"
+        "id, github_login, bio, is_public, leaderboard_opt_in, weekly_digest_opt_in, public_widgets, timezone, created_at"
       )
       .eq("id", userId)
       .single()
@@ -169,7 +169,10 @@ async function readHistory<T extends { id: string }>(
     // Request one row beyond the budget so an export exactly at the limit
     // can still succeed. Check for an empty page, not a short page, since
     // a self-hosted PostgREST instance can cap the size of each response.
-    const limit = Math.min(HISTORY_PAGE_SIZE, MAX_HISTORY_ROWS + 1 - rows.length);
+    const limit = Math.min(
+      HISTORY_PAGE_SIZE,
+      MAX_HISTORY_ROWS + 1 - rows.length
+    );
     const { data } = checkedExportQuery(await readPage(after, limit));
     if (!data?.length) return rows;
 
@@ -304,14 +307,19 @@ export async function GET(req: NextRequest) {
       collectSnapshots(userId),
     ]);
 
-    const snapshotHistory = snapshots.map(({ snapshot_at, commits }) => ({ snapshot_at, commits }));
-    const contributionRows = snapshots.map(({ snapshot_at, commits, prs_open, prs_merged, issues_closed }) => ({
+    const snapshotHistory = snapshots.map(({ snapshot_at, commits }) => ({
       snapshot_at,
       commits,
-      prs_open,
-      prs_merged,
-      issues_closed,
     }));
+    const contributionRows = snapshots.map(
+      ({ snapshot_at, commits, prs_open, prs_merged, issues_closed }) => ({
+        snapshot_at,
+        commits,
+        prs_open,
+        prs_merged,
+        issues_closed,
+      })
+    );
 
     const exportedAt = new Date().toISOString();
 
@@ -337,7 +345,9 @@ export async function GET(req: NextRequest) {
         "metadata.json": enc(JSON.stringify(metadata, null, 2)),
         "profile.json": enc(JSON.stringify(profile, null, 2)),
         "goals.json": enc(JSON.stringify(goals, null, 2)),
-        "streaks.json": enc(JSON.stringify({ ...streaks, snapshotHistory }, null, 2)),
+        "streaks.json": enc(
+          JSON.stringify({ ...streaks, snapshotHistory }, null, 2)
+        ),
         "contributions.csv": enc(toCsv(contributionRows)),
       },
       // Level 6 is a good balance between speed and compression ratio.

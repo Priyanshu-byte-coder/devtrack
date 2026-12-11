@@ -27,6 +27,8 @@ export interface Insight {
   title: string;
   description: string;
   severity: "positive" | "neutral" | "warning";
+  /** Values for the client's translated copy of this insight; title and description stay as the English fallback. */
+  params: Record<string, string | number>;
 }
 
 export function analyzePatterns(
@@ -50,6 +52,7 @@ export function analyzePatterns(
         1
       )} commits.`,
       severity: "neutral",
+      params: { avg: Math.round(avgCommitsPerActiveDay * 10) / 10 },
     });
   }
 
@@ -67,6 +70,7 @@ export function analyzePatterns(
       title: "Excellent coding consistency",
       description: `You coded on ${activeDaysLast30} of the last 30 days. Consistent practice is one of the strongest predictors of long-term skill growth.`,
       severity: "positive",
+      params: { activeDays: activeDaysLast30 },
     });
   } else if (activeDaysLast30 < 10) {
     insights.push({
@@ -75,6 +79,7 @@ export function analyzePatterns(
       title: "Coding consistency needs attention",
       description: `Only ${activeDaysLast30} active days in the last month. Even 20–30 minutes daily compounds significantly over time.`,
       severity: "warning",
+      params: { activeDays: activeDaysLast30 },
     });
   }
 
@@ -95,6 +100,7 @@ export function analyzePatterns(
           topRepo.name
         }". Diversifying across projects or open source can broaden your skill set.`,
         severity: "neutral",
+        params: { percent: Math.round(concentration), repo: topRepo.name },
       });
     }
   }
@@ -108,6 +114,7 @@ export function analyzePatterns(
       title: "Fast PR turnaround",
       description: "Your PRs have a median merge time under 2 days.",
       severity: "positive",
+      params: {},
     });
   }
 
@@ -118,6 +125,7 @@ export function analyzePatterns(
       title: `${metrics.streak.current}-day coding streak 🔥`,
       description: `You've been coding every day for ${metrics.streak.current} days. Keep the momentum — streaks build habits.`,
       severity: "positive",
+      params: { days: metrics.streak.current },
     });
   }
 
