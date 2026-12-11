@@ -28,6 +28,7 @@
  * @module cv-qualitative-grounding
  */
 
+import { DOMAIN_TECH_MAP } from "@/lib/cv/cv-classifier";
 import type {
   ContributionClassification,
   RepositoryAnalysis,
@@ -36,6 +37,8 @@ import type {
 export interface QualitativeFacts {
   /** Lower-cased tech names detected at "high" confidence — strong enough to claim expertise in. */
   expertTechnologies: Set<string>;
+  /** Lower-cased tech names detected at "medium" or "low" confidence — present, but not expert-level. */
+  nonExpertTechnologies?: Set<string>;
   /** True if ANY repository shows substantial contribution (used when no specific repo is named). */
   hasSubstantialOwnershipEvidence: boolean;
   /** True if ANY repository's own text mentions performance-related work. */
@@ -72,8 +75,57 @@ const ARCHITECTURE_RE =
 const PERFORMANCE_CLAIM_RE =
   /\boptimi[sz](?:ed|ing|ation)\b[^.?!]{0,30}\bperformance\b|\bimproved\b[^.?!]{0,20}\bperformance\b/i;
 
-const EXPERTISE_RE =
-  /\b(?:deep expertise|expertise|expert|mastery|highly proficient|specialist)\b\s+(?:in|of|with)\s+([A-Za-z][A-Za-z0-9+#.\-]*(?:\s+[A-Za-z][A-Za-z0-9+#.\-]*){0,3})/gi;
+const EXPERTISE_TRIGGER_RE =
+  /\b(?:deep expertise|expertise|expert|mastery|highly proficient|specialist)\b\s+(?:in|of|with)\s+/gi;
+
+// Stop scanning an expertise list at sentence punctuation, while preserving
+// dots inside technology names such as "Node.js", "Next.js", and "ASP.NET".
+const SENTENCE_STOP_RE = /[!?;\n]|:(?!:)|\.(?=\s|$|[),\]])/;
+
+// Clause boundaries that end a list of technologies ("expertise in Go for
+// building APIs", "expert in Python using FastAPI"). "with" is handled
+// separately: "React with Node.js" continues the list, "React with a focus
+// on accessibility" ends it.
+const EXPERTISE_CLAUSE_END_RE =
+  /\s+\b(?:for|to|across|using|building|developing|delivering|supporting|including|while|through|where|that|which|who|by|at|from|as|in|on)\b/i;
+
+const EXPERTISE_WITH_RE = /\s+with\s+/i;
+const LIST_SPLIT_RE = /\s*(?:,\s*(?:and\s+)?|\band\b|&)\s*/i;
+const LEADING_ARTICLE_RE = /^(?:a|an|the)\s+/i;
+const MAX_EXPERTISE_LIST_ITEMS = 6;
+const MAX_TECH_NAME_WORDS = 3;
+
+/** Same normalisation the classifier uses: "Node.js", "NodeJS" and "node js" are one name. */
+function normalizeTechName(value: string): string {
+  return value.toLowerCase().replace(/[.\-_\s]/g, "");
+}
+
+let knownTechnologies: Set<string> | null = null;
+
+/** Every technology name the classifier knows, normalised. Built on first
+ *  use, so a test that mocks cv-classifier can still import this module. */
+function getKnownTechnologies(): Set<string> {
+  knownTechnologies ??= new Set(
+    Object.values(DOMAIN_TECH_MAP).flat().map(normalizeTechName)
+  );
+  return knownTechnologies;
+}
+
+/**
+ * Known names that are also ordinary English words ("go", "swift",
+ * "spring"). In free text they only count as a technology when written
+ * capitalised, mirroring the classifier's TEXT_AMBIGUOUS_TECH.
+ */
+const AMBIGUOUS_TECH_WORDS = new Set([
+  "c",
+  "r",
+  "go",
+  "swift",
+  "dart",
+  "assembly",
+  "spring",
+  "vault",
+]);
 
 const PERFORMANCE_KEYWORDS_RE =
   /\b(?:perf(?:ormance)?|optimi[sz]\w*|latency|throughput|cache|caching|queries?|memory|speed|benchmark\w*)\b/i;
@@ -107,18 +159,23 @@ export function buildQualitativeFacts(
   classification: ContributionClassification
 ): QualitativeFacts {
   const expertTechnologies = new Set<string>();
+  const nonExpertTechnologies = new Set<string>();
   for (const item of [
     ...classification.techStack.languages,
     ...classification.techStack.frameworks,
     ...classification.techStack.tools,
   ]) {
+    const key = item.name.toLowerCase();
     if (item.confidence === "high") {
-      expertTechnologies.add(item.name.toLowerCase());
+      expertTechnologies.add(key);
+    } else {
+      nonExpertTechnologies.add(key);
     }
   }
 
   return {
     expertTechnologies,
+    nonExpertTechnologies,
     hasSubstantialOwnershipEvidence: classification.repositoryAnalyses.some(
       hasSubstantialEvidence
     ),
@@ -129,29 +186,102 @@ export function buildQualitativeFacts(
 }
 
 /**
- * "Expert/expertise/mastery in <tech>" is only honest when <tech> (or its
- * first word, so "expert in Rust programming" still matches "rust") is a
- * high-confidence technology in the profile — not merely present at all.
+ * Normalised names an expertise item could be claiming, from its first word
+ * up to its first three ("React Native apps" -> "react", "reactnative",
+ * "reactnativeapps"), each with the words as written.
+ */
+function techNameCandidates(item: string): { raw: string; key: string }[] {
+  const words = item.split(/\s+/);
+  const candidates: { raw: string; key: string }[] = [];
+  for (let n = 1; n <= Math.min(MAX_TECH_NAME_WORDS, words.length); n++) {
+    const raw = words.slice(0, n).join(" ");
+    candidates.push({ raw, key: normalizeTechName(raw) });
+  }
+  return candidates;
+}
+
+/** Whether `item` starts with a name in `names` (normalised keys). */
+function namesTechIn(item: string, names: ReadonlySet<string>): boolean {
+  return techNameCandidates(item).some(
+    ({ raw, key }) =>
+      names.has(key) && (!AMBIGUOUS_TECH_WORDS.has(key) || /^[A-Z]/.test(raw))
+  );
+}
+
+function cleanExpertiseItem(part: string): string {
+  return part
+    .trim()
+    .replace(/^[(["']+/, "")
+    .replace(LEADING_ARTICLE_RE, "")
+    .replace(/[.,!?;:)"'\]]+$/, "");
+}
+
+function splitExpertiseItems(segment: string): string[] {
+  return segment.split(LIST_SPLIT_RE).map(cleanExpertiseItem).filter(Boolean);
+}
+
+/**
+ * The list of things an expertise phrase claims, from the text right after
+ * "expert in". The list ends at sentence punctuation or a clause word
+ * ("for", "using", ...). "with" continues it only when a technology follows.
+ */
+function extractExpertiseItems(
+  tail: string,
+  isTechnology: (item: string) => boolean
+): string[] {
+  const stop = tail.search(SENTENCE_STOP_RE);
+  const sentence = stop === -1 ? tail : tail.slice(0, stop);
+
+  const items: string[] = [];
+  for (const [idx, segment] of sentence.split(EXPERTISE_WITH_RE).entries()) {
+    const end = segment.search(EXPERTISE_CLAUSE_END_RE);
+    const segmentItems = splitExpertiseItems(
+      end === -1 ? segment : segment.slice(0, end)
+    );
+    if (idx > 0 && !(segmentItems[0] && isTechnology(segmentItems[0]))) break;
+    items.push(...segmentItems);
+    if (end !== -1) break;
+  }
+  return items.slice(0, MAX_EXPERTISE_LIST_ITEMS);
+}
+
+/**
+ * "Expert/expertise/mastery in <tech>" is only honest when every technology
+ * it names is a high-confidence technology in the profile, not merely
+ * present at all. That covers lists ("TypeScript, React, and Kubernetes",
+ * "Rust and Go", "React with Node.js"), not just the first name.
+ *
+ * The first item is always checked, as before. Later items are checked only
+ * when they name a technology: one the classifier knows (DOMAIN_TECH_MAP) or
+ * one detected in this profile at lower confidence. Domain phrases
+ * ("systems design", "REST APIs", "distributed systems") are left alone.
  */
 function findUnsupportedExpertiseClaims(
   text: string,
   facts: QualitativeFacts
 ): string[] {
+  const expert = new Set([...facts.expertTechnologies].map(normalizeTechName));
+  const nonExpert = new Set(
+    [...(facts.nonExpertTechnologies ?? [])].map(normalizeTechName)
+  );
+  const isTechnology = (item: string) =>
+    namesTechIn(item, getKnownTechnologies()) ||
+    namesTechIn(item, nonExpert) ||
+    namesTechIn(item, expert);
+
   const found: string[] = [];
-  for (const m of text.matchAll(EXPERTISE_RE)) {
-    // The capture group allows "." (for "Node.js", "C#"-style names), so a
-    // sentence-ending period gets swallowed too ("Rust." !== "rust"). Strip
-    // trailing sentence punctuation only, not punctuation inside the name.
-    const claimed = m[1]
-      .trim()
-      .toLowerCase()
-      .replace(/[.,!?;:]+$/, "");
-    const firstWord = claimed.split(/\s+/)[0];
-    if (
-      !facts.expertTechnologies.has(claimed) &&
-      !facts.expertTechnologies.has(firstWord)
-    ) {
-      found.push(m[0]);
+  for (const m of text.matchAll(EXPERTISE_TRIGGER_RE)) {
+    const tail = text.slice((m.index ?? 0) + m[0].length);
+    const items = extractExpertiseItems(tail, isTechnology);
+
+    for (const [idx, item] of items.entries()) {
+      const isGrounded = techNameCandidates(item).some(({ key }) =>
+        expert.has(key)
+      );
+      if (isGrounded) continue;
+      if (idx === 0 || isTechnology(item)) {
+        found.push(`${m[0]}${item}`);
+      }
     }
   }
   return found;

@@ -93,4 +93,16 @@ describe("aiMaxTokensFor", () => {
     expect(aiMaxTokensFor("hi", 150)).toBe(450);
     expect(aiMaxTokensFor("es", 101)).toBe(152);
   });
+  it("sizes Brazilian Portuguese like Spanish, not like Hindi", () => {
+    expect(aiMaxTokensFor("pt-BR", 150)).toBe(225);
+    expect(aiMaxTokensFor("pt-BR", 150)).toBeLessThan(
+      aiMaxTokensFor("hi", 150)
+    );
+  });
+
+  it("gives every supported locale a budget at least as large as English", () => {
+    for (const locale of locales) {
+      expect(aiMaxTokensFor(locale, 150)).toBeGreaterThanOrEqual(150);
+    }
+  });
 });
