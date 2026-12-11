@@ -45,6 +45,7 @@ export default function DailyBreakdownSheet({
       setLoading(false);
       return;
     }
+    let active = true;
     setLoading(true);
     const params = new URLSearchParams({ date, timezone });
     if (accountId) params.set("accountId", accountId);
@@ -55,10 +56,18 @@ export default function DailyBreakdownSheet({
         return res.json();
       })
       .then((result) => {
-        setRawCommits(result.repos ?? []);
+        if (active) setRawCommits(result.repos ?? []);
       })
-      .catch(() => setRawCommits([]))
-      .finally(() => setLoading(false));
+      .catch(() => {
+        if (active) setRawCommits([]);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, [date, heatmapData, accountId, timezone]);
 
   const commits = useMemo(() => {
