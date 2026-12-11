@@ -22,6 +22,7 @@ import WidgetSkeleton, { SkeletonBlock } from "./WidgetSkeleton";
 
 type Recurrence = "none" | "weekly" | "monthly";
 type GoalCategory = "side-project" | "work" | "dsa" | "open-source";
+type GoalsLoadStatus = "loading" | "success" | "error";
 
 interface Goal {
   id: string;
@@ -69,6 +70,8 @@ function getDeadlineDaysLeft(deadline: string): number {
 export function useGoalTracker() {
   const t = useTranslations("goals");
   const [goals, setGoals] = useState<Goal[]>([]);
+  const [goalsLoadStatus, setGoalsLoadStatus] =
+    useState<GoalsLoadStatus>("loading");
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -96,14 +99,20 @@ export function useGoalTracker() {
   const initialLoadDoneRef = useRef<boolean>(false);
 
   const loadGoals = useCallback(async () => {
-    const response = await fetch("/api/goals");
-    if (!response.ok) {
-      throw new Error(`Failed to load goals (HTTP ${response.status})`);
+    try {
+      const response = await fetch("/api/goals");
+      if (!response.ok) {
+        throw new Error(`Failed to load goals (HTTP ${response.status})`);
+      }
+      const data: { goals: Goal[] } = await response.json();
+      const fetchedGoals = data.goals ?? [];
+      setGoals(fetchedGoals);
+      setGoalsLoadStatus("success");
+      return fetchedGoals;
+    } catch (error) {
+      setGoalsLoadStatus("error");
+      throw error;
     }
-    const data: { goals: Goal[] } = await response.json();
-    const fetchedGoals = data.goals ?? [];
-    setGoals(fetchedGoals);
-    return fetchedGoals;
   }, []);
 
   const handleSync = useCallback(async () => {
@@ -306,6 +315,7 @@ export function useGoalTracker() {
   return {
     goals,
     setGoals,
+    goalsLoadStatus,
     loading,
     setLoading,
     syncing,
@@ -352,6 +362,7 @@ export default function GoalTracker() {
   const {
     goals,
     setGoals,
+    goalsLoadStatus,
     loading,
     syncing,
     syncError,
@@ -602,12 +613,12 @@ export default function GoalTracker() {
         </div>
       )}
 
-      {goals.length === 0 ? (
+      {goalsLoadStatus === "success" && goals.length === 0 ? (
         // The create form sits right below, so a one-line hint beats a second call to action.
         <p className="mt-2 rounded-lg border border-dashed border-[var(--border)] px-3 py-2 text-sm text-[var(--muted-foreground)]">
           {t("empty")}
         </p>
-      ) : (
+      ) : goals.length > 0 ? (
         <>
           {goals.some((g) => g.category) && (
             <div
@@ -1018,7 +1029,7 @@ export default function GoalTracker() {
             })}
           </ul>
         </>
-      )}
+      ) : null}
 
       {updatedLabel && (
         <p className="text-xs text-[var(--muted-foreground)] mt-2 text-right">
