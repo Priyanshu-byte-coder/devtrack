@@ -1939,6 +1939,8 @@
       "bestMonth": {
         "eyebrow": "Best month",
         "body": "{commits} contributions landed in your busiest month.",
+        "emptyTitle": "No activity this year",
+        "emptyBody": "There were no GitHub contributions to rank.",
         "metric": "Most productive month"
       },
       "languages": {
