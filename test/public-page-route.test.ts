@@ -208,6 +208,15 @@ describe("public page cache route", () => {
     expect(res.status).toBe(500);
     expect(res.headers.get("cache-control")).toBe("no-store");
   });
+
+  it("answers 502 when the render drops the connection mid-body", async () => {
+    const broken = new Response("<html>");
+    vi.spyOn(broken, "text").mockRejectedValue(new TypeError("terminated"));
+    vi.mocked(fetch).mockResolvedValue(broken);
+    const res = await call("/u/octocat");
+    expect(res.status).toBe(502);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+  });
 });
 
 describe("profile cache tags", () => {

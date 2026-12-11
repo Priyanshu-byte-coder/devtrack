@@ -1947,7 +1947,7 @@
       "weekend_warrior": {
         "name": "Weekend Warrior",
         "description": "You save your best work for the weekend.",
-        "reason": "{percent}% of your commits happened on Saturdays and Sundays."
+        "reason": "{percent}% of your contributions happened on Saturdays and Sundays."
       },
       "night_architect": {
         "name": "Night Architect",
