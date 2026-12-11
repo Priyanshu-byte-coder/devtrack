@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type CSSProperties,
+} from "react";
 import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
 import type { WrappedPersonality, WrappedStats } from "@/lib/wrapped";
@@ -8,6 +14,8 @@ import PixelSprite from "@/components/buddy/PixelSprite";
 import PixelArt, { type PixelIconName } from "@/components/pixel/PixelArt";
 import PixelLoader from "@/components/buddy/PixelLoader";
 import LanguageShareInfo from "@/components/LanguageShareInfo";
+import { nativeSelectClass } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 
 /** One colour per level, from the HUD palette. */
 const LEVEL_COLORS = [
@@ -475,7 +483,10 @@ export default function WrappedExperience() {
               id="wrapped-year"
               value={selectedYear}
               onChange={(event) => setSelectedYear(Number(event.target.value))}
-              className="h-9 border-2 border-white/25 bg-[#0b1024] px-3 font-pixel text-sm text-white transition focus-visible:border-[#6ba8ff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6ba8ff]/30"
+              className={cn(
+                nativeSelectClass,
+                "h-9 border-2 px-3 font-pixel text-sm focus-visible:border-[#6ba8ff]"
+              )}
             >
               {years.map((year) => (
                 <option key={year} value={year}>

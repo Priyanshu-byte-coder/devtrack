@@ -19,6 +19,7 @@ import {
   type CodebaseSize,
 } from "@/lib/codebase-size";
 import { arcadeTabClass, arcadeTabGroupClass } from "@/components/ui/arcade";
+import { nativeSelectClass } from "@/components/ui/select";
 
 interface RepoItemProps {
   repo: Repo;
@@ -630,7 +631,7 @@ export default function TopRepos() {
           value={days}
           onChange={(e) => setDays(Number(e.target.value))}
           aria-label={t("topRepos.timeRangeAria")}
-          className="rounded-lg border border-[var(--border)] bg-[var(--control)] px-2 py-1 text-sm text-[var(--card-foreground)]"
+          className={`${nativeSelectClass} px-2 py-1 text-sm`}
         >
           <option value={7}>{t("actions.timeRanges.last7d")}</option>
           <option value={30}>{t("actions.timeRanges.last30d")}</option>

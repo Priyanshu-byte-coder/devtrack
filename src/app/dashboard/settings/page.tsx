@@ -20,6 +20,7 @@ import SettingsNav, {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CopyFeedback } from "@/components/ui/copy-feedback";
+import { nativeSelectClass } from "@/components/ui/select";
 import { useLocale, useTranslations } from "next-intl";
 import { localeMetadata, locales, type AppLocale } from "@/i18n/config";
 import Image from "next/image";
@@ -1344,7 +1345,7 @@ function SettingsPageContent() {
                   onChange={(event) =>
                     handleSaveLanguage(event.target.value as AppLocale)
                   }
-                  className="mt-2 w-full rounded-lg border border-[var(--border)] bg-[var(--control)] px-4 py-2 text-sm text-[var(--card-foreground)] focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:opacity-60"
+                  className={`${nativeSelectClass} mt-2 w-full px-4 py-2 text-sm disabled:opacity-60`}
                 >
                   {locales.map((locale) => (
                     <option key={locale} value={locale}>
@@ -1956,7 +1957,7 @@ function SettingsPageContent() {
                     setTimezone(e.target.value);
                     setIsDirty(true);
                   }}
-                  className="w-full rounded-lg border border-[var(--border)] bg-[var(--control)] px-4 py-2 text-sm text-[var(--card-foreground)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                  className={`${nativeSelectClass} w-full px-4 py-2 text-sm`}
                 >
                   <option value="UTC">UTC</option>
                   <option value="America/New_York">Eastern Time (ET)</option>
@@ -2041,7 +2042,7 @@ function SettingsPageContent() {
                         onChange={(e) =>
                           setMuteDuration(Number(e.target.value))
                         }
-                        className="rounded-lg border border-[var(--border)] bg-[var(--control)] px-4 py-2 text-sm text-[var(--card-foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                        className={`${nativeSelectClass} px-4 py-2 text-sm`}
                       >
                         <option value={1}>1 day</option>
                         <option value={3}>3 days</option>

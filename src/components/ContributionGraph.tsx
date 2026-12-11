@@ -8,6 +8,7 @@ import { useKeepInViewport } from "@/hooks/useKeepInViewport";
 import CommitSearchPanel from "@/components/CommitSearchPanel";
 import type { CommitItem } from "@/lib/github";
 import WidgetSkeleton, { SkeletonBlock } from "./WidgetSkeleton";
+import { nativeSelectClass } from "@/components/ui/select";
 import {
   BarChart,
   Bar,
@@ -556,7 +557,7 @@ export default function ContributionGraph() {
             value={repo}
             onChange={(e) => setRepo(e.target.value)}
             aria-label="Filter by repository"
-            className="bg-slate-700 text-slate-300 text-sm rounded-lg px-2 py-1 border border-slate-600"
+            className={`${nativeSelectClass} px-2 py-1 text-sm`}
           >
             <option value="all">{t("commitsChart.allRepos")}</option>
             {repoOptions.map((r) => (

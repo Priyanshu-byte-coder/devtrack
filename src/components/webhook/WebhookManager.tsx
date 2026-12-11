@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import ConfirmModal from "@/components/ConfirmModal";
 import { useTranslations } from "next-intl";
 import { CopyFeedback } from "@/components/ui/copy-feedback";
+import { nativeSelectClass } from "@/components/ui/select";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 
 interface WebhookConfig {
@@ -224,7 +225,10 @@ export default function WebhookManager() {
       const res = await fetch(`/api/webhooks/custom/${id}`);
       if (res.ok) {
         const data = await res.json();
-        setWebhookDetails({ config: data.webhook, deliveries: data.recentDeliveries ?? [] });
+        setWebhookDetails({
+          config: data.webhook,
+          deliveries: data.recentDeliveries ?? [],
+        });
       }
     } catch {
       setWebhookDetails(null);
@@ -449,7 +453,7 @@ export default function WebhookManager() {
               value={formContentType}
               onChange={(e) => setFormContentType(e.target.value)}
               disabled={creating}
-              className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--foreground)] outline-none transition focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus:border-[var(--accent)]"
+              className={`${nativeSelectClass} w-full px-3 py-2 text-sm`}
             >
               {CONTENT_TYPES.map((ct) => (
                 <option key={ct.value} value={ct.value}>
@@ -854,7 +858,9 @@ export default function WebhookManager() {
         confirmLabel={t("deleteDialog.confirm")}
         cancelLabel={t("deleteDialog.cancel")}
         confirmVariant="destructive"
-        onConfirm={() => { if (pendingDeleteId) handleDelete(pendingDeleteId); }}
+        onConfirm={() => {
+          if (pendingDeleteId) handleDelete(pendingDeleteId);
+        }}
         onCancel={() => setPendingDeleteId(null)}
       />
       <ConfirmModal
@@ -863,7 +869,9 @@ export default function WebhookManager() {
         message={t("rotateDialog.message")}
         confirmLabel={t("rotateDialog.confirm")}
         cancelLabel={t("cancel")}
-        onConfirm={() => { if (pendingRotateId) handleRotateSecret(pendingRotateId); }}
+        onConfirm={() => {
+          if (pendingRotateId) handleRotateSecret(pendingRotateId);
+        }}
         onCancel={() => setPendingRotateId(null)}
       />
     </div>
