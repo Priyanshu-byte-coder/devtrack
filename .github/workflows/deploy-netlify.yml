@@ -24,6 +24,10 @@ on:
         type: boolean
         default: false
 
+# The title tells production runs from drafts, so the "what shipped" summary
+# can compare against the last production deploy rather than the last draft.
+run-name: Deploy to Netlify (${{ inputs.production && 'production' || 'draft' }})
+
 permissions:
   actions: read
   contents: read
@@ -84,6 +88,49 @@ jobs:
           url=$(grep -oE 'https://[a-z0-9-]+(--[a-z0-9-]+)?\.netlify\.app' deploy.log | tail -1)
           kind=$([ "$PRODUCTION" = "true" ] && echo "Production" || echo "Draft")
           echo "$kind deploy of \`${GITHUB_SHA::7}\`: $url" >> "$GITHUB_STEP_SUMMARY"
+
+      # Lists every main commit since the last successful production run of
+      # this workflow. Older runs have no "(production)"/"(draft)" title and
+      # were all production deploys, so anything not marked draft counts.
+      - name: Summarise what shipped
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRODUCTION: ${{ inputs.production }}
+        run: |
+          repo="$GITHUB_REPOSITORY"
+          prev=$(gh run list --repo "$repo" --workflow deploy-netlify.yml --branch main \
+            --status success --limit 50 --json headSha,displayTitle \
+            --jq 'map(select(.displayTitle | endswith("(draft)") | not)) | .[0].headSha // ""')
+          if [ "$PRODUCTION" = "true" ]; then verb="Shipped"; else verb="Not live yet (draft):"; fi
+          {
+            echo
+            if [ -z "$prev" ]; then
+              echo "No earlier production deploy found, so there is nothing to compare against."
+            elif [ "$prev" = "$GITHUB_SHA" ]; then
+              echo "Same commit as the live production deploy (\`${prev::7}\`): nothing new, this was a redeploy."
+            else
+              gh api "repos/$repo/compare/$prev...$GITHUB_SHA" > compare.json
+              commits=$(jq '.total_commits' compare.json)
+              prs=$(jq -r '.commits[].commit.message | split("\n")[0]' compare.json | grep -cE '\(#[0-9]+\)$' || true)
+              echo "Previous production: [\`${prev::7}\`](https://github.com/$repo/commit/$prev) · [full diff](https://github.com/$repo/compare/${prev::7}...${GITHUB_SHA::7})"
+              echo
+              echo "### $verb $prs PRs ($commits commits)"
+              echo
+              echo "| PR | Title | Author |"
+              echo "|---|---|---|"
+              jq -r '.commits | reverse | .[] | [(.commit.message | split("\n")[0]), (.author.login // .commit.author.name)] | @tsv' compare.json |
+                while IFS=$'\t' read -r subject author; do
+                  pr=$(grep -oE '\(#[0-9]+\)$' <<<"$subject" | tr -dc '0-9' || true)
+                  title=$(sed -E 's/ \(#[0-9]+\)$//; s/\|/\\|/g' <<<"$subject")
+                  if [ -n "$pr" ]; then
+                    echo "| [#$pr](https://github.com/$repo/pull/$pr) | $title | @$author |"
+                  else
+                    echo "| (direct commit) | $title | @$author |"
+                  fi
+                done
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "$verb changes since ${prev::7}: see the run summary."
 
       - name: List what was published
         if: always()
