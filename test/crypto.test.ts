@@ -77,6 +77,51 @@ describe("crypto utilities", () => {
       process.env.ENCRYPTION_KEY = "short";
       expect(() => encryptToken("test")).toThrow();
     });
+
+    it("decrypts tokens encrypted with ENCRYPTION_KEY when ENCRYPTION_KEY_PREVIOUS is set", () => {
+      const previousKey = "1".repeat(64);
+      process.env.ENCRYPTION_KEY = TEST_KEY;
+      process.env.ENCRYPTION_KEY_PREVIOUS = previousKey;
+
+      const { encrypted, iv } = encryptToken("current-key-secret");
+      expect(decryptToken(encrypted, iv)).toBe("current-key-secret");
+    });
+
+    it("falls back to ENCRYPTION_KEY_PREVIOUS for tokens encrypted before rotation", () => {
+      const oldKey = "1".repeat(64);
+      const newKey = "2".repeat(64);
+
+      process.env.ENCRYPTION_KEY = oldKey;
+      const { encrypted, iv } = encryptToken("rotated-secret");
+
+      process.env.ENCRYPTION_KEY = newKey;
+      process.env.ENCRYPTION_KEY_PREVIOUS = oldKey;
+      expect(decryptToken(encrypted, iv)).toBe("rotated-secret");
+
+      // New encryptions always use the current ENCRYPTION_KEY.
+      const fresh = encryptToken("fresh-secret");
+      delete process.env.ENCRYPTION_KEY_PREVIOUS;
+      expect(decryptToken(fresh.encrypted, fresh.iv)).toBe("fresh-secret");
+    });
+
+    it("returns null when neither ENCRYPTION_KEY nor ENCRYPTION_KEY_PREVIOUS matches", () => {
+      const originalKey = "1".repeat(64);
+      process.env.ENCRYPTION_KEY = originalKey;
+      const { encrypted, iv } = encryptToken("unrelated-secret");
+
+      process.env.ENCRYPTION_KEY = "2".repeat(64);
+      process.env.ENCRYPTION_KEY_PREVIOUS = "3".repeat(64);
+      expect(decryptToken(encrypted, iv)).toBeNull();
+    });
+
+    it("returns null when ENCRYPTION_KEY_PREVIOUS is invalid", () => {
+      const { encrypted, iv } = encryptToken("hello");
+      process.env.ENCRYPTION_KEY_PREVIOUS = "invalid-key";
+      expect(decryptToken(encrypted, iv)).toBeNull();
+
+      process.env.ENCRYPTION_KEY_PREVIOUS = "g".repeat(64);
+      expect(decryptToken(encrypted, iv)).toBeNull();
+    });
   });
 
   describe("safeCompare", async () => {
@@ -154,7 +199,9 @@ describe("crypto utilities", () => {
     it("handles empty body", () => {
       // This will only pass if we generate the correct signature for empty string
       // Just verify it doesn't throw
-      expect(() => verifyGitHubSignature("", "sha256=abc", "secret")).not.toThrow();
+      expect(() =>
+        verifyGitHubSignature("", "sha256=abc", "secret")
+      ).not.toThrow();
     });
   });
 });

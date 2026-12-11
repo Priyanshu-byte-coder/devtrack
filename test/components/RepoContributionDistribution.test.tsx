@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import RepoContributionDistribution from "../../src/components/RepoContributionDistribution";
+import { AccountContext } from "../../src/components/AccountContext";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../../messages/en.json";
 import es from "../../messages/es.json";
@@ -358,5 +359,48 @@ describe("RepoContributionDistribution", () => {
     expect(
       screen.getByRole("list", { name: "Commits por repositorio" })
     ).toBeInTheDocument();
+  });
+
+  describe("account switcher", () => {
+    function withAccount(selectedAccount: string | null) {
+      return (
+        <IntlWrapper>
+          <AccountContext.Provider
+            value={{ selectedAccount, setSelectedAccount: () => {} }}
+          >
+            <RepoContributionDistribution />
+          </AccountContext.Provider>
+        </IntlWrapper>
+      );
+    }
+
+    it("requests the selected account's repositories, like Top Repos", async () => {
+      fetchMock.mockImplementation(() =>
+        Promise.resolve(jsonResponse(SAMPLE_REPOS_PAYLOAD))
+      );
+
+      const { rerender } = render(withAccount("gh-2"));
+      await screen.findByText("Total commits");
+      expect(fetchMock).toHaveBeenLastCalledWith(
+        "/api/metrics/repos?days=365&accountId=gh-2"
+      );
+
+      rerender(withAccount("org:7:alice"));
+      await waitFor(() =>
+        expect(fetchMock).toHaveBeenLastCalledWith(
+          "/api/metrics/repos?days=365&accountId=org%3A7%3Aalice"
+        )
+      );
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it("omits accountId for the primary account", async () => {
+      fetchMock.mockResolvedValue(jsonResponse(SAMPLE_REPOS_PAYLOAD));
+
+      render(withAccount(null));
+      await screen.findByText("Total commits");
+
+      expect(fetchMock).toHaveBeenCalledWith("/api/metrics/repos?days=365");
+    });
   });
 });

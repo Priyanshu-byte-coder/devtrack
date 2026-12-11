@@ -107,6 +107,23 @@ describe("GET /api/ai-insights — reply language", () => {
     expect(upsert.mock.calls[0][0].content.locale).toBe("hi");
   });
 
+  it("gives the model the 90-day active-day count beside the 90-day commits", async () => {
+    stubCache(null);
+    groqReplies("Nice week.");
+    mocks.metrics.mockResolvedValue([
+      { data: { "2026-12-01": 3 }, total: 3 },
+      { open: 1, merged: 2, avgReviewHours: 30 },
+      { current: 2, longest: 5, totalActiveDays: 150, activeDays90d: 40 },
+      { repos: [{ name: "devtrack", commits: 3 }] },
+    ]);
+    const { GET } = await import("@/app/api/ai-insights/route");
+
+    await GET(request("weekly_summary"));
+
+    expect(sentPrompt()).toContain("Active coding days (90d): 40");
+    expect(sentPrompt()).not.toContain("150");
+  });
+
   it("keeps the English prompt and budget for English users", async () => {
     stubCache(null);
     groqReplies("Nice week.");

@@ -296,7 +296,6 @@ describe("computePersonalityDimensions", () => {
     expect(dims.perfectionismScore).toBe(8);
     expect(
       buildFallbackReport(dims, {
-        topRepoName: "my-repo",
         longestStreak: 10,
         prsMerged: 3,
       }).strengths
@@ -343,7 +342,6 @@ describe("computePersonalityDimensions", () => {
     expect(dims.perfectionismScore).toBe(66);
     expect(
       buildFallbackReport(dims, {
-        topRepoName: "my-repo",
         longestStreak: 10,
         prsMerged: 3,
       }).strengths
@@ -371,7 +369,6 @@ describe("buildFallbackReport", () => {
       })
     );
     const report = buildFallbackReport(dims, {
-      topRepoName: "my-repo",
       longestStreak: 7,
       prsMerged: 20,
     });
@@ -387,7 +384,6 @@ describe("buildFallbackReport", () => {
       })
     );
     const report = buildFallbackReport(dims, {
-      topRepoName: "test-repo",
       longestStreak: 3,
       prsMerged: 1,
     });
@@ -398,7 +394,6 @@ describe("buildFallbackReport", () => {
   it("includes at least three strengths", () => {
     const dims = computePersonalityDimensions(makeMetrics({ prsMerged: 20 }));
     const report = buildFallbackReport(dims, {
-      topRepoName: "repo",
       longestStreak: 5,
       prsMerged: 20,
     });
@@ -408,7 +403,6 @@ describe("buildFallbackReport", () => {
   it("does not name a repository in the description when there is none", () => {
     const dims = computePersonalityDimensions(makeMetrics());
     const report = buildFallbackReport(dims, {
-      topRepoName: null,
       longestStreak: 4,
       prsMerged: 0,
     });
@@ -416,10 +410,21 @@ describe("buildFallbackReport", () => {
     expect(report.description).not.toMatch(/follow-through on/);
   });
 
+  it("does not attribute the longest streak to the top repository", () => {
+    const metrics = makeMetrics({
+      topRepoName: "new-repo",
+      longestStreak: 7,
+      prsMerged: 2,
+    });
+    const dims = computePersonalityDimensions(metrics);
+    const report = buildFallbackReport(dims, metrics);
+    expect(report.description).toContain("longest streak of 7 days");
+    expect(report.description).not.toContain("new-repo");
+  });
+
   it("funFact mentions the merged PR count", () => {
     const dims = computePersonalityDimensions(makeMetrics({ prsMerged: 12 }));
     const report = buildFallbackReport(dims, {
-      topRepoName: "my-repo",
       longestStreak: 5,
       prsMerged: 12,
     });
@@ -429,7 +434,6 @@ describe("buildFallbackReport", () => {
   it("uses the singular 'day' for a 1-day longest streak", () => {
     const dims = computePersonalityDimensions(makeMetrics());
     const report = buildFallbackReport(dims, {
-      topRepoName: "my-repo",
       longestStreak: 1,
       prsMerged: 3,
     });
@@ -440,7 +444,6 @@ describe("buildFallbackReport", () => {
   it("leaves out the streak clause when the longest streak is 0", () => {
     const dims = computePersonalityDimensions(makeMetrics());
     const report = buildFallbackReport(dims, {
-      topRepoName: "my-repo",
       longestStreak: 0,
       prsMerged: 3,
     });
@@ -452,7 +455,6 @@ describe("buildFallbackReport", () => {
   it("uses the singular 'merged PR' when one PR is merged", () => {
     const dims = computePersonalityDimensions(makeMetrics({ prsMerged: 1 }));
     const report = buildFallbackReport(dims, {
-      topRepoName: "my-repo",
       longestStreak: 5,
       prsMerged: 1,
     });
@@ -462,7 +464,6 @@ describe("buildFallbackReport", () => {
   it("does not count up from zero merged PRs", () => {
     const dims = computePersonalityDimensions(makeMetrics({ prsMerged: 0 }));
     const report = buildFallbackReport(dims, {
-      topRepoName: "my-repo",
       longestStreak: 5,
       prsMerged: 0,
     });
