@@ -63,7 +63,7 @@ export function MetricHelp({
         id={tooltipId}
         role="tooltip"
         hidden={!open}
-        className="absolute bottom-full right-0 z-30 w-52 bg-[var(--foreground)] px-3 py-2 text-left text-xs font-medium leading-relaxed text-[var(--background)] normal-case tracking-normal"
+        className="absolute bottom-full right-0 z-30 w-52 bg-[var(--foreground)] px-3 py-2 text-left font-sans text-xs font-medium leading-relaxed text-[var(--background)] normal-case tracking-normal"
       >
         {children}
       </span>
