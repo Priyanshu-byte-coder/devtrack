@@ -905,10 +905,10 @@ function SettingsPageContent() {
               id="settings-load-error"
               className="font-pixel text-sm uppercase text-[var(--card-foreground)]"
             >
-              Settings unavailable
+              {t("loadError.title")}
             </h1>
             <p className="mt-2 text-sm text-[var(--muted-foreground)]">
-              We couldn&apos;t load your settings. Try again to reconnect.
+              {t("loadError.description")}
             </p>
             <button
               type="button"
@@ -918,7 +918,7 @@ function SettingsPageContent() {
                 setSettingsLoadAttempt((attempt) => attempt + 1);
               }}
             >
-              Retry
+              {t("loadError.retry")}
             </button>
           </section>
         </div>
