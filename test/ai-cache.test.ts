@@ -184,4 +184,230 @@ describe("getOrGenerate", () => {
     await generateAndCache("k6", async () => report);
     expect(await readAiCache("k6")).toEqual(report);
   });
+  it("checks quota only once for concurrent identical requests", async () => {
+    let release!: (value: string) => void;
+
+    const allowCall = vi.fn(async () => true);
+
+    const generate = vi.fn(
+      () => new Promise<string>((resolve) => (release = resolve))
+    );
+
+    const a = getOrGenerate({
+      key: "concurrent-quota",
+      generate,
+      allowCall,
+    });
+
+    const b = getOrGenerate({
+      key: "concurrent-quota",
+      generate,
+      allowCall,
+    });
+
+    await vi.waitFor(() => {
+      expect(generate).toHaveBeenCalledTimes(1);
+    });
+
+    release("answer");
+
+    const [resultA, resultB] = await Promise.all([a, b]);
+
+    expect(resultA.value).toBe("answer");
+    expect(resultB.value).toBe("answer");
+    expect(allowCall).toHaveBeenCalledTimes(1);
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
+  it("shares quota refusal between concurrent identical requests", async () => {
+    let release!: (allowed: boolean) => void;
+
+    const allowCall = vi.fn(
+      () => new Promise<boolean>((resolve) => (release = resolve))
+    );
+
+    const generate = vi.fn(async () => "answer");
+
+    const a = getOrGenerate({
+      key: "concurrent-refusal",
+      generate,
+      allowCall,
+    });
+
+    const b = getOrGenerate({
+      key: "concurrent-refusal",
+      generate,
+      allowCall,
+    });
+
+    await vi.waitFor(() => {
+      expect(allowCall).toHaveBeenCalledTimes(1);
+    });
+
+    release(false);
+
+    const [resultA, resultB] = await Promise.all([a, b]);
+
+    expect(resultA).toEqual({
+      value: null,
+      cached: false,
+      refused: true,
+    });
+
+    expect(resultB).toEqual({
+      value: null,
+      cached: false,
+      refused: true,
+    });
+
+    expect(allowCall).toHaveBeenCalledTimes(1);
+    expect(generate).not.toHaveBeenCalled();
+  });
+  it("isolates quota admission by user while sharing identical generation", async () => {
+    let release!: (value: string) => void;
+
+    const allowUserA = vi.fn(async () => true);
+    const allowUserB = vi.fn(async () => true);
+
+    const generate = vi.fn(
+      () => new Promise<string>((resolve) => (release = resolve))
+    );
+
+    const a = getOrGenerate({
+      key: "shared-repo-request",
+      admissionKey: "user-a",
+      generate,
+      allowCall: allowUserA,
+    });
+
+    const b = getOrGenerate({
+      key: "shared-repo-request",
+      admissionKey: "user-b",
+      generate,
+      allowCall: allowUserB,
+    });
+
+    await vi.waitFor(() => {
+      expect(allowUserA).toHaveBeenCalledTimes(1);
+      expect(allowUserB).toHaveBeenCalledTimes(1);
+      expect(generate).toHaveBeenCalledTimes(1);
+    });
+
+    release("shared answer");
+
+    const [resultA, resultB] = await Promise.all([a, b]);
+
+    expect(resultA.value).toBe("shared answer");
+    expect(resultB.value).toBe("shared answer");
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
+  it("does not share quota refusal between different users", async () => {
+    let release!: (value: string) => void;
+
+    const refusal = Response.json(
+      { error: "AI usage limit reached" },
+      { status: 429 }
+    );
+
+    const allowUserA = vi.fn(async () => true);
+    const allowUserB = vi.fn(async () => refusal);
+
+    const generate = vi.fn(
+      () => new Promise<string>((resolve) => (release = resolve))
+    );
+
+    const a = getOrGenerate({
+      key: "shared-refusal-request",
+      admissionKey: "user-a",
+      generate,
+      allowCall: allowUserA,
+    });
+
+    const b = getOrGenerate({
+      key: "shared-refusal-request",
+      admissionKey: "user-b",
+      generate,
+      allowCall: allowUserB,
+    });
+
+    const resultB = await b;
+
+    expect(resultB.refused).toBe(true);
+    expect(resultB.refusal).toBe(refusal);
+    expect(generate).toHaveBeenCalledTimes(1);
+
+    await vi.waitFor(() => {
+      expect(generate).toHaveBeenCalledTimes(1);
+    });
+
+    release("answer");
+
+    const resultA = await a;
+
+    expect(resultA.value).toBe("answer");
+    expect(resultA.refused).toBe(false);
+  });
+
+  it("returns a newly cached answer even if a concurrent user's quota check is refused", async () => {
+    let releaseGeneration!: (value: string) => void;
+    let refuseUserB!: (allowed: boolean) => void;
+
+    const generate = vi.fn(
+      () =>
+        new Promise<string>((resolve) => {
+          releaseGeneration = resolve;
+        })
+    );
+
+    const allowUserA = vi.fn(async () => true);
+
+    const allowUserB = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          refuseUserB = resolve;
+        })
+    );
+
+    // User A starts generating the answer.
+    const requestA = getOrGenerate({
+      key: "shared-race-request",
+      admissionKey: "user-a",
+      generate,
+      allowCall: allowUserA,
+    });
+
+    await vi.waitFor(() => {
+      expect(generate).toHaveBeenCalledTimes(1);
+    });
+
+    // User B starts while A is still generating.
+    const requestB = getOrGenerate({
+      key: "shared-race-request",
+      admissionKey: "user-b",
+      generate,
+      allowCall: allowUserB,
+    });
+
+    // Ensure B has missed the initial cache lookup and is checking quota.
+    await vi.waitFor(() => {
+      expect(allowUserB).toHaveBeenCalledTimes(1);
+    });
+
+    // A finishes and populates the cache.
+    releaseGeneration("shared answer");
+
+    const resultA = await requestA;
+    expect(resultA.value).toBe("shared answer");
+
+    // B's quota check now refuses, but the answer is already cached.
+    refuseUserB(false);
+
+    const resultB = await requestB;
+
+    expect(resultB.value).toBe("shared answer");
+    expect(resultB.cached).toBe(true);
+    expect(resultB.refused).toBe(false);
+
+    // No second provider generation.
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
 });
