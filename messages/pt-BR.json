@@ -1770,6 +1770,18 @@
       "lines": "Linhas",
       "linesRemoved": "{count} removidas"
     },
+    "insights": {
+      "title": "Insights sobre o tamanho dos PRs",
+      "medianSize": "Tamanho mediano do PR",
+      "changedLines": "Linhas adicionadas e removidas em PRs mesclados",
+      "largePRs": "PRs grandes",
+      "largeShare": "{share}% dos PRs mesclados",
+      "smallMergeTime": "Tempo de mesclagem de PRs pequenos",
+      "largeMergeTime": "Tempo de mesclagem de PRs grandes",
+      "smallThreshold": "400 linhas alteradas ou menos",
+      "largeThreshold": "Mais de 400 linhas alteradas",
+      "comparisonHint": "A comparação do tempo de mesclagem exige pelo menos 3 PRs mesclados com tempos válidos em cada grupo de tamanho."
+    },
     "filters": {
       "all": "Todas",
       "open": "Abertas",

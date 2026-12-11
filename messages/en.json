@@ -1770,6 +1770,18 @@
       "lines": "Lines",
       "linesRemoved": "{count} removed"
     },
+    "insights": {
+      "title": "PR size insights",
+      "medianSize": "Median PR size",
+      "changedLines": "Added + removed lines in merged PRs",
+      "largePRs": "Large PRs",
+      "largeShare": "{share}% of merged PRs",
+      "smallMergeTime": "Small PR merge time",
+      "largeMergeTime": "Large PR merge time",
+      "smallThreshold": "400 or fewer changed lines",
+      "largeThreshold": "More than 400 changed lines",
+      "comparisonHint": "Merge-time comparison requires at least 3 merged PRs with valid merge times in each size group."
+    },
     "filters": {
       "all": "All",
       "open": "Open",
