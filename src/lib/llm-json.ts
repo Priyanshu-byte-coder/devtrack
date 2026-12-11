@@ -14,8 +14,10 @@ export function extractJson<T = unknown>(
   raw: string,
   options: { expect?: "object" | "array" } = {}
 ): T | null {
-  const text = raw.replace(/```[a-z]*/gi, "").trim();
-
+  // Code fences are not stripped: the scan below already skips any text
+  // around the JSON, and removing fences everywhere also erased them from
+  // inside string values, changing what the model wrote.
+  const text = raw.trim();
   const whole = tryParse(text, options.expect);
   if (whole !== undefined) return whole as T;
 

@@ -3,9 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { MessageSquare, ListChecks, FileText, Send } from "lucide-react";
 import { useTranslations } from "next-intl";
+import AiMarkdown from "@/components/AiMarkdown";
 import PageHeader from "@/components/shell/PageHeader";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import {
+  toTutorHistory,
+  type TutorChatEntry,
+} from "@/lib/project-tutor-history";
 
 // Same limit the API enforces (MAX_QUESTION_CHARS in lib/project-tutor).
 const MAX_QUESTION_CHARS = 1000;
@@ -35,7 +40,7 @@ const LEVEL_CONFIG: { id: keyof Questions; dot: string }[] = [
   { id: "advanced", dot: "bg-destructive" },
 ];
 
-async function postTutor(body: Record<string, string>, signal?: AbortSignal) {
+async function postTutor(body: Record<string, unknown>, signal?: AbortSignal) {
   const res = await fetch("/api/project-tutor", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -68,9 +73,7 @@ export default function ProjectTutorClient() {
   });
   const questionsRequest = useRef<AbortController | null>(null);
   const [chatInput, setChatInput] = useState("");
-  const [chatHistory, setChatHistory] = useState<
-    { role: "user" | "ai"; text: string }[]
-  >([]);
+  const [chatHistory, setChatHistory] = useState<TutorChatEntry[]>([]);
   const [chatLoading, setChatLoading] = useState(false);
   const chatRequest = useRef<AbortController | null>(null);
   const [error, setError] = useState("");
@@ -199,6 +202,8 @@ export default function ProjectTutorClient() {
   const handleChat = async () => {
     const question = chatInput.trim();
     if (!question || chatRequest.current) return;
+    // Earlier turns only, taken before the new question is added.
+    const history = toTutorHistory(chatHistory);
     const request = new AbortController();
     chatRequest.current = request;
     setChatInput("");
@@ -207,7 +212,7 @@ export default function ProjectTutorClient() {
 
     try {
       const data = await postTutor(
-        { repoUrl: analyzedRepo, action: "chat", question },
+        { repoUrl: analyzedRepo, action: "chat", question, history },
         request.signal
       );
       if (request.signal.aborted) return;
@@ -225,6 +230,7 @@ export default function ProjectTutorClient() {
             err instanceof Error
               ? getTranslatedError(err.message, "chatFailed")
               : t("errors.chatFailed"),
+          isError: true,
         },
       ]);
     } finally {
@@ -327,9 +333,10 @@ export default function ProjectTutorClient() {
           {activeTab === "analysis" && (
             <div className="px-frame bg-[var(--card)] p-5">
               {analysis ? (
-                <div className="whitespace-pre-wrap text-sm leading-relaxed text-[var(--card-foreground)]">
-                  {analysis}
-                </div>
+                <AiMarkdown
+                  text={analysis}
+                  className="text-sm leading-relaxed text-[var(--card-foreground)]"
+                />
               ) : (
                 <p className="text-sm text-[var(--muted-foreground)]">
                   {t("analysis.empty")}
@@ -406,13 +413,17 @@ export default function ProjectTutorClient() {
                   >
                     <div
                       className={cn(
-                        "max-w-[80%] whitespace-pre-wrap rounded-lg px-3 py-2 text-sm leading-relaxed",
+                        "max-w-[80%] rounded-lg px-3 py-2 text-sm leading-relaxed",
                         msg.role === "user"
-                          ? "bg-[var(--accent)] text-[var(--accent-foreground)]"
+                          ? "whitespace-pre-wrap bg-[var(--accent)] text-[var(--accent-foreground)]"
                           : "bg-[var(--control)] text-[var(--foreground)]"
                       )}
                     >
-                      {msg.text}
+                      {msg.role === "user" ? (
+                        msg.text
+                      ) : (
+                        <AiMarkdown text={msg.text} />
+                      )}
                     </div>
                   </div>
                 ))}

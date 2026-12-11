@@ -370,7 +370,7 @@ describe("i18n translation lookup", () => {
     };
 
     const enKeys = getKeys(en).sort();
-    expect(enKeys.length).toBe(199);
+    expect(enKeys.length).toBe(206);
     expect(getKeys(es).sort()).toEqual(enKeys);
     expect(getKeys(hi).sort()).toEqual(enKeys);
     expect(getKeys(ptBR).sort()).toEqual(enKeys);
@@ -757,6 +757,21 @@ describe("pullRequests translations", () => {
     );
     await expect(translateMessage("hi", "pullRequests.heading")).resolves.toBe(
       "आपकी पुल रिक्वेस्ट"
+    );
+  });
+
+  it("renders goals strings across locales", async () => {
+    await expect(translateMessage("en", "goals.title")).resolves.toBe("Goals");
+    await expect(translateMessage("es", "goals.title")).resolves.toBe("Metas");
+    await expect(translateMessage("hi", "goals.title")).resolves.toBe("लक्ष्य");
+    await expect(translateMessage("pt-BR", "goals.title")).resolves.toBe(
+      "Metas"
+    );
+    await expect(translateMessage("es", "goals.summary")).resolves.toBe(
+      "{active, plural, one {# meta activa} other {# metas activas}}. {completed, plural, one {# completada} other {# completadas}}."
+    );
+    await expect(translateMessage("es", "goals.status.daysLeft")).resolves.toBe(
+      "{count, plural, one {Queda # día} other {Quedan # días}}"
     );
   });
 });

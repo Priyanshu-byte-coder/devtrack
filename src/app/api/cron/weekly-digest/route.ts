@@ -1,9 +1,12 @@
 /**
  * Weekly coding digest cron endpoint.
  *
- * Triggered by Vercel Cron every day at 09:00 UTC (see vercel.json). The
- * cooldown below still limits each user to one digest a week; running daily
- * lets a run that hit DAILY_SEND_LIMIT finish the rest the next day.
+ * Called by .github/workflows/hourly-jobs.yml at 09:00 UTC, with catch-up
+ * runs later in the day because GitHub sometimes delays or drops a scheduled
+ * run. The cooldown below still limits each user to one digest a week, and
+ * DAILY_SEND_LIMIT counts every send in the last 24 hours, so extra runs never
+ * send more than the mail plan allows. Users not reached get theirs the next
+ * day.
  * Self-hosted deployments can call this route from any external scheduler
  * by supplying:  Authorization: Bearer <CRON_SECRET>
  *
@@ -38,6 +41,7 @@ import {
 } from "@/lib/weekly-digest";
 import type { DigestBoardEntry } from "@/lib/weekly-digest";
 import { getLeaderboardData } from "@/lib/leaderboard";
+import { rankEntriesByScoreV2 } from "@/lib/gamification/ranking";
 import { buildDigestHtml, buildDigestText } from "@/lib/digest-email";
 import { validateCronRequest } from "@/lib/cron-auth";
 import { CRON_TIME_BUDGET_MS } from "@/lib/cron-time-budget";
@@ -56,10 +60,12 @@ const PAGE_SIZE = 50;
 // Maximum users processed in parallel within a fetched page.
 const BATCH_SIZE = 5;
 
-// Resend's free plan sends 100 emails a day. Stop after this many attempts so
-// a run never goes over (a batch can add up to BATCH_SIZE - 1 more); users not
-// reached are still outside the cooldown and get theirs on the next day's run.
+// Resend's free plan sends 100 emails a day. Sends recorded in the last 24
+// hours count against this, so several calls or runs in one day share it (a
+// batch can add up to BATCH_SIZE - 1 more). Users not reached are still
+// outside the cooldown and get theirs on a later run.
 const DAILY_SEND_LIMIT = 90;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 // Resend allows a few requests per second; a 429 is retried after this pause.
 const RATE_LIMIT_RETRY_MS = 1100;
@@ -182,6 +188,23 @@ async function recordDigestSent(userId: string): Promise<void> {
 }
 
 /**
+ * How many digests went out in the last 24 hours. Returns null when the count
+ * can't be read, so the caller sends nothing rather than risk the mail limit.
+ */
+async function sentInLastDay(): Promise<number | null> {
+  const since = new Date(Date.now() - DAY_MS).toISOString();
+  const { count, error } = await supabaseAdmin
+    .from("users")
+    .select("id", { count: "exact", head: true })
+    .gte("last_digest_sent_at", since);
+  if (error) {
+    console.error("[weekly-digest] Could not count today's sends:", error);
+    return null;
+  }
+  return count ?? 0;
+}
+
+/**
  * Process a single user: check cooldown, fetch metrics, render and send email,
  * then record the send timestamp.
  */
@@ -286,6 +309,23 @@ export async function GET(request: Request) {
   }
 
   try {
+    const sentBefore = await sentInLastDay();
+    if (sentBefore === null) {
+      return NextResponse.json(
+        { error: "Could not count recent sends" },
+        { status: 500 }
+      );
+    }
+    if (sentBefore >= DAILY_SEND_LIMIT) {
+      return NextResponse.json({
+        success: true,
+        emailsSent: 0,
+        sentInLastDay: sentBefore,
+        limitReached: true,
+        hasMore: false,
+      });
+    }
+
     const weekLabel = currentWeekLabel();
     const githubToken = process.env.GITHUB_TOKEN || undefined;
 
@@ -296,12 +336,11 @@ export async function GET(request: Request) {
     const boardById = new Map<string, DigestBoardEntry>(
       (weekBoard?.leaders.commits ?? []).map((e) => [e.id, e])
     );
-    // The site ranks the board by score; the email shows the same place.
-    const byScore = [...(weekBoard?.leaders.commits ?? [])].sort(
-      (a, b) => (b.scoreV2 ?? 0) - (a.scoreV2 ?? 0)
-    );
+    // Rank the way the site does (ties broken by legacy score, then username),
+    // so the email shows the same place as the leaderboard.
+    const ranked = rankEntriesByScoreV2(weekBoard?.leaders.commits ?? []);
     const placeById = new Map(
-      byScore.map((e, i) => [e.id, { rank: i + 1, players: byScore.length }])
+      ranked.map((e) => [e.id, { rank: e.rankV2, players: ranked.length }])
     );
 
     let totalUsersProcessed = 0;
@@ -343,7 +382,7 @@ export async function GET(request: Request) {
 
       // 3. Within each page, send in parallel sub-batches to cap concurrency.
       for (let i = 0; i < users.length; i += BATCH_SIZE) {
-        if (emailsSent + emailsFailed >= DAILY_SEND_LIMIT) {
+        if (sentBefore + emailsSent + emailsFailed >= DAILY_SEND_LIMIT) {
           limitReached = true;
           break;
         }
@@ -421,6 +460,7 @@ export async function GET(request: Request) {
       emailsFailed,
       skippedCount,
       skippedUnconfigured,
+      sentInLastDay: sentBefore + emailsSent,
       limitReached,
       timeBudgetReached,
       hasMore: timeBudgetReached,

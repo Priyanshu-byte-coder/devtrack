@@ -187,6 +187,27 @@ describe("GET /api/user/data-export", () => {
     expect(res.status).toBe(200);
   });
 
+  it("exports when the user has no webhooks, without an empty webhook_deliveries filter", async () => {
+    setupSupabase(null);
+    const original = mocks.supabaseFrom.getMockImplementation()!;
+    // PostgREST rejects `.in("webhook_id", [])`, so a delivery query with an
+    // empty filter would 503 the export; the route must not issue one.
+    const deliveriesIn = vi.fn().mockImplementation(() => {
+      throw new Error("webhook_deliveries must not be queried with an empty filter");
+    });
+    mocks.supabaseFrom.mockImplementation((table: string) =>
+      table === "webhook_deliveries"
+        ? { select: vi.fn().mockReturnValue({ in: deliveriesIn }) }
+        : original(table)
+    );
+    const { GET } = await import("@/app/api/user/data-export/route");
+    const res = await GET(makeRequest());
+    expect(res.status).toBe(200);
+    expect(deliveriesIn).not.toHaveBeenCalled();
+    const body = await res.json();
+    expect(body.sections.webhookDeliveries).toEqual([]);
+  });
+
   // ── JSON response & Streak Milestones Correct Columns ──────────────────
 
   it("returns JSON content type and valid JSON body containing streak milestones with real values", async () => {

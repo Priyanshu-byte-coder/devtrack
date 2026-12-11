@@ -1,8 +1,29 @@
 import React from "react";
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextIntlClientProvider } from "next-intl";
 import DailyNoteWidget from "@/components/DailyNoteWidget";
+import enMessages from "../../messages/en.json";
+import esMessages from "../../messages/es.json";
+
+function renderWithIntl(
+  ui: React.ReactElement,
+  locale = "en",
+  messages: Record<string, unknown> = enMessages
+) {
+  return render(
+    <NextIntlClientProvider locale={locale} messages={messages}>
+      {ui}
+    </NextIntlClientProvider>
+  );
+}
 
 function localDateString(date = new Date()): string {
   const year = date.getFullYear();
@@ -36,7 +57,7 @@ describe("DailyNoteWidget", () => {
   });
 
   it("themes the Today's plan textarea with CSS variables and no fixed grey classes", async () => {
-    render(<DailyNoteWidget />);
+    renderWithIntl(<DailyNoteWidget />);
 
     const textarea = await screen.findByRole("textbox", {
       name: "Today's coding plan",
@@ -56,7 +77,7 @@ describe("DailyNoteWidget", () => {
   });
 
   it("updates character count and toggles yesterday's plan", async () => {
-    render(<DailyNoteWidget />);
+    renderWithIntl(<DailyNoteWidget />);
 
     const textarea = await screen.findByRole("textbox", {
       name: "Today's coding plan",
@@ -76,7 +97,7 @@ describe("DailyNoteWidget", () => {
   it("fetches and saves notes with the user's local date, not the UTC date", async () => {
     const fetchMock = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
 
-    render(<DailyNoteWidget />);
+    renderWithIntl(<DailyNoteWidget />);
 
     await screen.findByRole("textbox", {
       name: "Today's coding plan",
@@ -105,5 +126,19 @@ describe("DailyNoteWidget", () => {
       note: "Ship the fix",
       date: localDateString(),
     });
+  });
+
+  it("renders Spanish translations when locale is es", async () => {
+    renderWithIntl(<DailyNoteWidget />, "es", esMessages);
+
+    expect(
+      await screen.findByRole("textbox", {
+        name: "Plan de programación de hoy",
+      })
+    ).toBeInTheDocument();
+    expect(screen.getByText("Plan de hoy")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Ayer planeaste:" })
+    ).toBeInTheDocument();
   });
 });
