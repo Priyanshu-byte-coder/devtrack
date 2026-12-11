@@ -145,28 +145,30 @@ async function sharedRepoAnswer<T>(
   quotaUser: string,
   parse: (text: string) => T | null
 ): Promise<{ value: T | null; retryAfter?: string } | { quota: Response }> {
-  let refusal: Response | null = null;
   let retryAfter: string | undefined;
+
   const answer = await getOrGenerate<T>({
     key: aiCacheKey(feature, {
       messages,
       max_tokens: maxTokens,
       temperature: TUTOR_TEMPERATURE,
     }),
+    admissionKey: quotaUser,
     allowCall: async () => {
-      refusal = await checkAiQuota(quotaUser);
-      return !refusal;
+      return (await checkAiQuota(quotaUser)) ?? true;
     },
     generate: async () => {
       const reply = await callGroqReply(messages, maxTokens);
       retryAfter = reply.retryAfter;
       const parsed = reply.text ? parse(reply.text) : null;
-      // Every caller sharing this request gets the cut-off reply; none
-      // stores it.
       return reply.truncated ? showOnce(parsed) : parsed;
     },
   });
-  if (answer.refused && refusal) return { quota: refusal };
+
+  if (answer.refused && answer.refusal) {
+    return { quota: answer.refusal.clone() };
+  }
+
   return { value: answer.value, retryAfter };
 }
 

@@ -89,6 +89,9 @@ type FlightResult<T> = {
 // one provider call instead of each paying for it.
 const flights = new Map<string, Promise<FlightResult<unknown>>>();
 
+// Concurrent getOrGenerate calls share quota admission as well as generation.
+const admissionFlights = new Map<string, Promise<CachedAnswer<unknown>>>();
+
 async function runFlight<T>(
   key: string,
   generate: () => Promise<Generated<T>>
@@ -134,6 +137,7 @@ export interface CachedAnswer<T> {
   refused: boolean;
   /** True when `generate` returned `showOnce(...)` and nothing was stored. */
   ephemeral?: true;
+  refusal?: Response;
 }
 
 /**
@@ -147,16 +151,89 @@ export async function getOrGenerate<T>(options: {
   key: string;
   generate: () => Promise<Generated<T>>;
   refresh?: boolean;
-  allowCall?: () => Promise<boolean>;
+  /** Separates quota admission by caller without changing the shared cache key. */
+  admissionKey?: string;
+  allowCall?: () => Promise<boolean | Response>;
 }): Promise<CachedAnswer<T>> {
   if (!options.refresh) {
     const hit = await readAiCache<T>(options.key);
-    if (hit !== null) return { value: hit, cached: true, refused: false };
+    if (hit !== null) {
+      return { value: hit, cached: true, refused: false };
+    }
   }
-  if (options.allowCall && !(await options.allowCall()))
-    return { value: null, cached: false, refused: true };
-  const { value, ephemeral } = await runFlight(options.key, options.generate);
-  return ephemeral
-    ? { value, cached: false, refused: false, ephemeral: true }
-    : { value, cached: false, refused: false };
+
+  // Same request + same admission identity shares one quota decision.
+  // Different users can still share the provider generation through flights.
+  const admissionKey = JSON.stringify([
+    options.key,
+    options.admissionKey ?? options.key,
+  ]);
+
+  const existing = admissionFlights.get(admissionKey);
+  if (existing) {
+    return existing as Promise<CachedAnswer<T>>;
+  }
+
+  const work = (async (): Promise<CachedAnswer<T>> => {
+    if (options.allowCall) {
+      const admission = await options.allowCall();
+
+      if (admission instanceof Response || !admission) {
+        // Another request may have populated the cache while quota
+        // admission was in progress. Cached answers do not need quota.
+        if (!options.refresh) {
+          const hit = await readAiCache<T>(options.key);
+
+          if (hit !== null) {
+            return {
+              value: hit,
+              cached: true,
+              refused: false,
+            };
+          }
+        }
+
+        return {
+          value: null,
+          cached: false,
+          refused: true,
+          ...(admission instanceof Response ? { refusal: admission } : {}),
+        };
+      }
+    }
+
+    // Another user's identical request may have finished while this user's
+    // quota check was running. Reuse its result instead of generating twice.
+    if (!options.refresh) {
+      const hit = await readAiCache<T>(options.key);
+      if (hit !== null) {
+        return { value: hit, cached: true, refused: false };
+      }
+    }
+
+    const { value, ephemeral } = await runFlight(options.key, options.generate);
+
+    return ephemeral
+      ? {
+          value,
+          cached: false,
+          refused: false,
+          ephemeral: true,
+        }
+      : {
+          value,
+          cached: false,
+          refused: false,
+        };
+  })();
+
+  admissionFlights.set(admissionKey, work);
+
+  try {
+    return await work;
+  } finally {
+    if (admissionFlights.get(admissionKey) === work) {
+      admissionFlights.delete(admissionKey);
+    }
+  }
 }
