@@ -248,16 +248,22 @@ export async function GET(req: NextRequest) {
     sections.webhooks = webhooks || [];
 
     const webhookIds = webhooks?.map((w) => w.id) ?? [];
-    const { data: webhookDeliveries } = checkedExportQuery(
-      await supabaseAdmin
-        .from("webhook_deliveries")
-        // `payload` and `response_body` may contain tokens embedded in JSON; the
-        // redactSensitiveFields pass below will scrub any recognised key names.
-        .select(
-          "id, webhook_id, event, payload, status_code, success, error_message, delivered_at"
-        )
-        .in("webhook_id", webhookIds)
-    );
+    // PostgREST rejects an empty `in` filter, which would fail the whole export
+    // with a 503 for a user who has no webhooks, so only query deliveries when
+    // there is a webhook to match.
+    const { data: webhookDeliveries } =
+      webhookIds.length > 0
+        ? checkedExportQuery(
+            await supabaseAdmin
+              .from("webhook_deliveries")
+              // `payload` and `response_body` may contain tokens embedded in JSON; the
+              // redactSensitiveFields pass below will scrub any recognised key names.
+              .select(
+                "id, webhook_id, event, payload, status_code, success, error_message, delivered_at"
+              )
+              .in("webhook_id", webhookIds)
+          )
+        : { data: [] };
     sections.webhookDeliveries = webhookDeliveries || [];
 
     const { data: streakFreezes } = checkedExportQuery(

@@ -25,6 +25,11 @@ import {
   findUngroundedClaims,
   type GroundingFacts,
 } from "@/lib/cv/cv-grounding";
+import {
+  buildQualitativeFacts,
+  findUnsupportedQualitativeClaims,
+  type QualitativeFacts,
+} from "@/lib/cv/cv-qualitative-grounding";
 
 /* ------------------------------------------------------------------ */
 /*  Constants                                                          */
@@ -219,6 +224,27 @@ function isGrounded(
 }
 
 /**
+ * True when `text` makes no unsupported qualitative claim (leadership,
+ * deployment/production status, sole ownership, unevidenced architecture
+ * or performance claims, overstated technology expertise). `repo` grounds
+ * architecture/performance claims against that one repository's evidence;
+ * omit it for repo-agnostic text (professional summary, skills summary).
+ */
+function isQualitativelyGrounded(
+  text: string,
+  facts: QualitativeFacts,
+  section: string,
+  repo?: RepositoryAnalysis | null
+): boolean {
+  const unsupported = findUnsupportedQualitativeClaims(text, facts, repo);
+  if (unsupported.length === 0) return true;
+  console.warn(
+    `Dropped AI ${section} with unsupported claims: ${unsupported.join(", ")}`
+  );
+  return false;
+}
+
+/**
  * Validates bullet points against the actual classification data.
  * Strips any technologies that don't appear in the real tech stack, drops
  * bullets that state numbers the data doesn't support, and clamps
@@ -231,19 +257,34 @@ function validateBulletPoints(
   const knownTech = buildKnownTechSet(classification);
   const knownRepos = buildKnownRepoSet(classification);
   const facts = buildGroundingFacts(classification);
+  const qualitativeFacts = buildQualitativeFacts(classification);
 
   return bullets.flatMap((candidate) => {
     if (
       !isRecord(candidate) ||
       typeof candidate.text !== "string" ||
-      candidate.text.trim().length === 0 ||
-      !isGrounded(candidate.text, facts, "bullet")
+      candidate.text.trim().length === 0
     ) {
       return [];
     }
 
     const repository =
       typeof candidate.repository === "string" ? candidate.repository : "";
+    const resolvedRepo = repository.trim()
+      ? resolveRepo(classification, repository)
+      : null;
+
+    if (
+      !isGrounded(candidate.text, facts, "bullet") ||
+      !isQualitativelyGrounded(
+        candidate.text,
+        qualitativeFacts,
+        "bullet",
+        resolvedRepo
+      )
+    ) {
+      return [];
+    }
 
     const rawConfidence = candidate.confidence;
     const hasNumericConfidence =
@@ -266,7 +307,7 @@ function validateBulletPoints(
         technologies: repository.trim()
           ? filterToRepo(
               stringArray(candidate.technologies),
-              resolveRepo(classification, repository),
+              resolvedRepo,
               knownTech
             )
           : stringArray(candidate.technologies).filter((technology) =>
@@ -288,6 +329,7 @@ function validateProjectDescriptions(
 ): ProjectDescription[] {
   const knownTech = buildKnownTechSet(classification);
   const facts = buildGroundingFacts(classification);
+  const qualitativeFacts = buildQualitativeFacts(classification);
   const listedRepos = new Set<string>();
   const reposByFullName = new Map(
     classification.repositoryAnalyses.map((repo) => [
@@ -340,7 +382,14 @@ function validateProjectDescriptions(
         nameWithOwner: match.nameWithOwner,
         url: match.url,
         description:
-          description && isGrounded(description, facts, "project description")
+          description &&
+          isGrounded(description, facts, "project description") &&
+          isQualitativelyGrounded(
+            description,
+            qualitativeFacts,
+            "project description",
+            match
+          )
             ? description
             : (match.description ?? ""),
         highlights: stringArray(candidate.highlights)
@@ -348,7 +397,13 @@ function validateProjectDescriptions(
           .filter(
             (highlight) =>
               highlight.length > 0 &&
-              isGrounded(highlight, facts, "project highlight")
+              isGrounded(highlight, facts, "project highlight") &&
+              isQualitativelyGrounded(
+                highlight,
+                qualitativeFacts,
+                "project highlight",
+                match
+              )
           ),
         technologies: filterToRepo(
           stringArray(candidate.technologies),
@@ -509,7 +564,10 @@ function fallbackSkillSummary(classification: ContributionClassification): {
   }
 
   const allNames = skills.flatMap((c) => c.skills);
-  const summary = `Technical skills spanning ${allNames.length} technologies including ${allNames.slice(0, 5).join(", ")}.`;
+  const summary =
+    allNames.length > 0
+      ? `Technical skills spanning ${count(allNames.length, "technology", "technologies")} including ${allNames.slice(0, 5).join(", ")}.`
+      : "";
 
   return { summary, skills };
 }
@@ -565,6 +623,12 @@ async function generateProjectDescriptions(
   role: TargetRole,
   prompt: string
 ): Promise<GeneratedSection<ProjectDescription[]>> {
+  // Every project must name one of the user's repositories, so with none the
+  // model's answer would always be rejected. An empty section is the result.
+  if (classification.repositoryAnalyses.length === 0) {
+    return { data: [], usedFallback: false };
+  }
+
   const raw = await callGroqAPI(prompt);
 
   if (!raw) {
@@ -617,7 +681,12 @@ async function generateProfessionalSummary(
   const summary = cleanPlainText(raw);
   if (
     summary.length < 50 ||
-    !isGrounded(summary, buildGroundingFacts(classification), "summary")
+    !isGrounded(summary, buildGroundingFacts(classification), "summary") ||
+    !isQualitativelyGrounded(
+      summary,
+      buildQualitativeFacts(classification),
+      "summary"
+    )
   ) {
     return {
       data: fallbackProfessionalSummary(classification, role),
@@ -637,6 +706,13 @@ async function generateSkillSummary(
   role: TargetRole,
   prompt: string
 ): Promise<GeneratedSection<{ summary: string; skills: SkillCategory[] }>> {
+  // Only detected technologies survive validation, so with none the model's
+  // answer would always be rejected. An empty section is the result.
+  const knownTech = buildKnownTechSet(classification);
+  if (knownTech.size === 0) {
+    return { data: { summary: "", skills: [] }, usedFallback: false };
+  }
+
   const raw = await callGroqAPI(prompt);
 
   if (!raw) {
@@ -656,7 +732,6 @@ async function generateSkillSummary(
   }
 
   // Keep only known technologies, each listed once across all categories
-  const knownTech = buildKnownTechSet(classification);
   const listedSkills = new Set<string>();
   const validatedSkills: SkillCategory[] = parsed.skills.flatMap(
     (candidate) => {
@@ -685,9 +760,11 @@ async function generateSkillSummary(
 
   const cleanedSummary = cleanPlainText(parsed.summary);
   const facts = buildGroundingFacts(classification);
+  const qualitativeFacts = buildQualitativeFacts(classification);
   const summary =
     cleanedSummary.length > 0 &&
-    isGrounded(cleanedSummary, facts, "skill summary")
+    isGrounded(cleanedSummary, facts, "skill summary") &&
+    isQualitativelyGrounded(cleanedSummary, qualitativeFacts, "skill summary")
       ? cleanedSummary
       : fallbackSkillSummary(classification).summary;
 
