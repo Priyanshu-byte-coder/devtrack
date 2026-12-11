@@ -18,6 +18,7 @@ import {
 import { useAccount } from "@/components/AccountContext";
 import { SkeletonBlock } from "./WidgetSkeleton";
 import { arcadeTabClass, arcadeTabGroupClass } from "@/components/ui/arcade";
+import { nativeSelectClass } from "@/components/ui/select";
 
 interface ContributionHeatmapProps {
   days?: number;
@@ -716,7 +717,7 @@ export default function ContributionHeatmap({
             <select
               value={selectedRepo}
               onChange={(e) => setSelectedRepo(e.target.value)}
-              className="rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-0.5 text-xs text-[var(--foreground)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] hover:border-muted-foreground transition-colors max-w-[150px] truncate"
+              className={`${nativeSelectClass} max-w-[150px] truncate px-2 py-0.5 text-xs hover:border-[var(--muted-foreground)]`}
               aria-label={t("filterRepoAria")}
             >
               <option value="all">{t("allRepos")}</option>
@@ -730,7 +731,7 @@ export default function ContributionHeatmap({
             <select
               value={selectedLanguage}
               onChange={(e) => setSelectedLanguage(e.target.value)}
-              className="rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-0.5 text-xs text-[var(--foreground)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] hover:border-muted-foreground transition-colors"
+              className={`${nativeSelectClass} px-2 py-0.5 text-xs hover:border-[var(--muted-foreground)]`}
               aria-label={t("filterLangAria")}
             >
               <option value="all">{t("allLangs")}</option>

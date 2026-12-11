@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 
 import { useFormatter, useTranslations } from "next-intl";
+import { nativeSelectClass } from "@/components/ui/select";
 
 interface Milestone {
   id: string;
@@ -374,7 +375,7 @@ export default function MilestonePlanner() {
                     category: e.target.value as Milestone["category"],
                   }))
                 }
-                className={fieldClass}
+                className={`${nativeSelectClass} w-full px-2.5 py-2 text-sm`}
               >
                 {CATEGORY_OPTIONS.map((c) => (
                   <option key={c.value} value={c.value}>
