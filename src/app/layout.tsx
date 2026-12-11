@@ -58,7 +58,8 @@ export const metadata: Metadata = {
     template: "%s · DevTrack",
   },
   description:
-    "Free GitHub activity tracker. Turn your commits, pull requests and coding streak into a score, and see where you rank on a global developer leaderboard. Open source.",
+    // Under 160 characters, so results show all of it.
+    "Free, open-source GitHub activity tracker. Turn commits, pull requests and your coding streak into a score and see where you rank on a global leaderboard.",
   applicationName: "DevTrack",
   // Search engine ownership checks. Google is verified by DNS (domain
   // property) and by public/google*.html (URL-prefix property).

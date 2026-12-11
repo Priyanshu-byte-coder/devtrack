@@ -54,11 +54,51 @@ export function siteJsonLd() {
       "@type": "Organization",
       "@id": `${SITE_URL}/#organization`,
       name: SITE_NAME,
+      alternateName: ["DevTrack Live", "devtrack.live"],
       url: SITE_URL,
       logo: `${SITE_URL}/android-chrome-512x512.png`,
+      description:
+        "DevTrack is a free, open-source GitHub activity tracker and global developer leaderboard. It turns commits, pull requests, code reviews and streaks into a 0 to 1000 score with tiers from Bronze to Legend.",
+      // Several unrelated products share the name; this tells search and
+      // answer engines which DevTrack this is.
+      disambiguatingDescription:
+        "The open-source GitHub leaderboard and activity tracker at devtrack.live. Not affiliated with TechExcel DevTrack, the DevTrack VS Code extension or other products named DevTrack.",
       sameAs: [REPO_URL],
     },
   ];
+}
+
+/** A visible FAQ section's questions, for answer engines. */
+export function faqPageJsonLd(items: Array<{ q: string; a: string }>) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: items.map(({ q, a }) => ({
+      "@type": "Question",
+      name: q,
+      acceptedAnswer: { "@type": "Answer", text: a },
+    })),
+  };
+}
+
+/** A free tool page (compare, rank check) as an app search engines can describe. */
+export function webApplicationJsonLd(app: {
+  name: string;
+  description: string;
+  path: string;
+}) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    name: app.name,
+    description: app.description,
+    url: `${SITE_URL}${app.path}`,
+    applicationCategory: "DeveloperApplication",
+    operatingSystem: "Web",
+    offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+    isAccessibleForFree: true,
+    isPartOf: { "@id": `${SITE_URL}/#website` },
+  };
 }
 
 export function softwareApplicationJsonLd() {

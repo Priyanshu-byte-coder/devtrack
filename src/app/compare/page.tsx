@@ -7,11 +7,35 @@ import { rankEntriesByScoreV2 } from "@/lib/gamification/ranking";
 import { ROUNDS, duelPath } from "@/lib/duel";
 import { normalizeGitHubUsername } from "@/lib/validate-github-username";
 import { pageOpenGraph } from "@/lib/seo/metadata";
+import {
+  JsonLd,
+  breadcrumbJsonLd,
+  faqPageJsonLd,
+  webApplicationJsonLd,
+} from "@/lib/seo/json-ld";
+
+const DESCRIPTION =
+  "Put any two GitHub users head to head: streaks, contributions, commits, pull requests and code reviews, scored round by round. Free, no sign-up.";
+
+// Answers describe the duel exactly as this page and lib/duel.ts run it.
+const FAQ = [
+  {
+    q: "How do I compare two GitHub profiles?",
+    a: "Type two GitHub usernames and start the duel. DevTrack reads both users' public GitHub activity and scores them round by round: DevTrack score, current streak, best streak, active days, contributions, commits, pull requests and code reviews.",
+  },
+  {
+    q: "Do both developers need a DevTrack account?",
+    a: "No. Any public GitHub user can be compared. If one of them is a DevTrack member who hides a stat on their profile, that round is a no contest.",
+  },
+  {
+    q: "Who wins a duel?",
+    a: "Each stat is a round and whoever has more takes it. The developer who wins the most rounds wins the duel. Both sides are measured from public GitHub data the same way.",
+  },
+];
 
 export const metadata: Metadata = {
   title: "Compare GitHub profiles",
-  description:
-    "Put any two GitHub users head to head: streaks, contributions, commits, pull requests and code reviews, scored round by round. Free, no sign-up.",
+  description: DESCRIPTION,
   alternates: { canonical: "/compare" },
   openGraph: pageOpenGraph({
     title: "Compare GitHub profiles · DevTrack",
@@ -56,11 +80,25 @@ export default async function ComparePage({
   const duels = await featuredDuels();
   return (
     <div className="pb-10">
+      <JsonLd
+        data={[
+          webApplicationJsonLd({
+            name: "Compare GitHub profiles",
+            description: DESCRIPTION,
+            path: "/compare",
+          }),
+          breadcrumbJsonLd([
+            { name: "DevTrack", path: "/" },
+            { name: "Compare GitHub profiles", path: "/compare" },
+          ]),
+          faqPageJsonLd(FAQ),
+        ]}
+      />
       <p className="font-pixel text-xs uppercase tracking-[0.18em] text-[var(--accent)]">
         Versus mode
       </p>
       <h1 className="mt-2 font-pixel text-[clamp(2rem,5vw,3.25rem)] uppercase leading-none text-[var(--foreground)]">
-        Compare developers
+        Compare GitHub profiles
       </h1>
       <p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--muted-foreground)]">
         Pick any two GitHub users and they go head to head, round by round, on
@@ -132,6 +170,40 @@ export default async function ComparePage({
             </li>
           ))}
         </ol>
+      </section>
+
+      <section
+        aria-labelledby="compare-faq-heading"
+        className="mt-12 max-w-2xl"
+      >
+        <h2
+          id="compare-faq-heading"
+          className="font-pixel text-xl uppercase text-[var(--foreground)]"
+        >
+          Questions
+        </h2>
+        <div className="mt-4 space-y-5">
+          {FAQ.map(({ q, a }) => (
+            <div key={q}>
+              <h3 className="text-sm font-semibold text-[var(--card-foreground)]">
+                {q}
+              </h3>
+              <p className="mt-1 text-sm leading-6 text-[var(--muted-foreground)]">
+                {a}
+              </p>
+            </div>
+          ))}
+        </div>
+        <p className="mt-6 text-sm leading-6 text-[var(--muted-foreground)]">
+          More on reading the result:{" "}
+          <Link
+            href="/guides/compare-github-profiles"
+            className="text-[var(--accent)] hover:underline"
+          >
+            how to compare two GitHub profiles side by side
+          </Link>
+          .
+        </p>
       </section>
     </div>
   );

@@ -376,7 +376,7 @@ function Chase({ chase }: { chase: PodiumChase }) {
             Sign in with GitHub to see where you&apos;d land.
           </p>
         </div>
-        <a href={SIGN_IN_HREF} className="px-btn px-btn-sm">
+        <a href={SIGN_IN_HREF} rel="nofollow" className="px-btn px-btn-sm">
           Press start
         </a>
       </div>

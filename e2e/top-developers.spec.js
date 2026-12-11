@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("the top developers hub links every language", async ({ page }) => {
   await page.goto("/top");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Top developers"
+    "Top GitHub developers"
   );
   await expect(page.getByRole("link", { name: /Rust/ })).toHaveAttribute(
     "href",

@@ -1,9 +1,12 @@
 import Link from "@/components/Link";
 import type { ReactNode } from "react";
 import {
+  PERIOD_TARGETS,
+  SCORE_WEIGHTS,
   SELF_MERGED_PR_CREDIT,
   TIER_THRESHOLDS,
   XP_PER,
+  xpForLevel,
 } from "@/lib/gamification/scoring";
 
 /** Score v2 credit for a merged PR nobody else merged or approved, in %. */
@@ -354,7 +357,7 @@ export const GUIDES: Guide[] = [
     description:
       "GitHub stopped showing contribution streaks on profiles in 2016. Here is how streaks are counted today, what counts as a contribution, and how to protect yours.",
     published: "2026-11-03",
-    updated: "2026-11-03",
+    updated: "2026-12-10",
     body: () => (
       <>
         <p>
@@ -375,8 +378,15 @@ export const GUIDES: Guide[] = [
           <A href="/guides/github-contributions-explained">
             how GitHub counts contributions and handles time zones
           </A>
-          . Private activity can also appear when you enable private
-          contribution visibility in your profile settings.
+          , or GitHub&apos;s own{" "}
+          <A href="https://docs.github.com/en/account-and-profile/how-tos/contribution-settings/troubleshooting-missing-contributions">
+            troubleshooting page for missing contributions
+          </A>
+          . Private activity can also appear when you{" "}
+          <A href="https://docs.github.com/en/account-and-profile/how-tos/contribution-settings/manage-visibility-settings-for-private-contributions-and-achievements">
+            enable private contribution visibility
+          </A>{" "}
+          in your profile settings.
         </p>
         <h2>How DevTrack counts your streak</h2>
         <ul>
@@ -762,59 +772,139 @@ export const GUIDES: Guide[] = [
   {
     slug: "devtrack-score",
     title: "How the DevTrack score, tiers and levels work",
+    seoTitle: "How DevTrack ranks developers: score and tiers",
     description:
-      "What goes into the DevTrack score from 0 to 1000, how the six tiers from Bronze to Legend are set, and how XP and levels are earned.",
+      "How DevTrack ranks GitHub developers: the 0 to 1000 score and its four signals, why commit spam stops paying, the six tiers and how XP and levels work.",
     published: "2026-11-03",
-    updated: "2026-11-03",
+    updated: "2026-12-10",
     body: () => (
       <>
         <p>
           Every DevTrack profile has a score from 0 to 1000, a tier and a level.
-          The score ranks the leaderboard; the level grows with your lifetime
-          work and never goes down.
+          The score ranks the <A href="/leaderboard">GitHub leaderboard</A> and
+          can go up or down; the level grows with your lifetime work and never
+          goes down. This page explains exactly how each one is worked out. The
+          numbers below come straight from DevTrack&apos;s scoring code, which
+          is{" "}
+          <A href="https://github.com/Priyanshu-byte-coder/devtrack/blob/main/src/lib/gamification/scoring.ts">
+            open source
+          </A>
+          .
         </p>
-        <h2>The score</h2>
+        <h2>The four signals in the score</h2>
         <p>The score blends four signals from your GitHub activity:</p>
         <ul>
           <li>
-            <strong>Consistency (30%)</strong>: active days and your current
-            streak.
+            <strong>Consistency ({SCORE_WEIGHTS.consistency * 100}%)</strong>:
+            active days in the period, plus your current streak. Active days
+            weigh 70% and the streak 30%, and the streak can&apos;t count for
+            more days than the period has.
           </li>
           <li>
-            <strong>Impact (30%)</strong>: pull requests, with reviews counting
-            half.
+            <strong>Impact ({SCORE_WEIGHTS.impact * 100}%)</strong>: pull
+            requests, plus half credit for code reviews. On the weekly and
+            monthly boards only merged pull requests count, and one that nobody
+            else merged or approved earns {SELF_MERGED_PCT}% of the credit,
+            because nobody had to say yes to it.
           </li>
           <li>
-            <strong>Volume (25%)</strong>: commits.
+            <strong>Volume ({SCORE_WEIGHTS.volume * 100}%)</strong>: commits.
           </li>
           <li>
-            <strong>Breadth (15%)</strong>: how many repositories you
-            contributed to.
+            <strong>Breadth ({SCORE_WEIGHTS.breadth * 100}%)</strong>: how many
+            repositories you contributed to.
           </li>
         </ul>
+        <h2>Why more commits stop helping</h2>
         <p>
-          Each signal mixes log-scaled progress toward a fixed target with your
-          percentile among everyone on the board, so a few huge numbers
-          can&apos;t dominate and steady work is rewarded.
+          Half of each signal is your progress toward a fixed target, on a log
+          scale: your 5th commit is worth more than your 50th, and past the
+          target more adds nothing. That is why splitting one change into twenty
+          commits doesn&apos;t move you up. The targets:
+        </p>
+        <ul>
+          {(["week", "month", "all"] as const).map((period) => (
+            <li key={period}>
+              <strong>
+                {period === "all"
+                  ? "All time"
+                  : period === "week"
+                    ? "This week"
+                    : "This month"}
+              </strong>
+              : {PERIOD_TARGETS[period].consistency} active days,{" "}
+              {PERIOD_TARGETS[period].impact} pull requests,{" "}
+              {PERIOD_TARGETS[period].volume.toLocaleString("en-US")} commits
+              and {PERIOD_TARGETS[period].breadth} repositories.
+            </li>
+          ))}
+        </ul>
+        <h2>How you compare with everyone else</h2>
+        <p>
+          The other half of each signal is your percentile: the share of
+          developers on the same board you beat. Its weight grows with the size
+          of the board, from nothing for a lone user up to half once 21 or more
+          people are ranked, so a tiny board isn&apos;t decided by a coin-flip
+          percentile. Because of this half, your rank can drop on a quiet day
+          when others have a busy one.
+        </p>
+        <p>
+          Someone with no activity in any signal scores 0, whatever everyone
+          else did. Idle profiles tie at the bottom rather than collecting
+          percentile points.
+        </p>
+        <h2>Who is on the leaderboard</h2>
+        <p>
+          DevTrack members who sign in with GitHub and keep their profile
+          public. A member who makes their profile private leaves the board.
+          Ranks are saved in a daily snapshot, which is what rank changes and
+          the &quot;biggest climbers&quot; list compare against. Anyone else can
+          still look up a GitHub username to see an estimate of where they would
+          land.
         </p>
         <h2>Tiers</h2>
         <p>
           Bronze (0+), Silver ({TIER_THRESHOLDS.silver}+), Gold (
           {TIER_THRESHOLDS.gold}+), Platinum ({TIER_THRESHOLDS.platinum}+),
           Diamond ({TIER_THRESHOLDS.diamond}+) and Legend (
-          {TIER_THRESHOLDS.legend}+).
+          {TIER_THRESHOLDS.legend}+). The thresholds are fixed scores, not
+          percentiles, so reaching a tier doesn&apos;t depend on how many people
+          are above you.
         </p>
         <h2>XP and levels</h2>
         <p>
           XP comes from your lifetime totals: {XP_PER.commit} XP per commit,{" "}
-          {XP_PER.pr} per pull request and {XP_PER.review} per review. Levels
-          get further apart as you climb.
+          {XP_PER.pr} per pull request and {XP_PER.review} per review. It only
+          ever goes up, because it never uses a rolling window. Levels get
+          further apart as you climb: the XP total needed for level 10 is{" "}
+          {xpForLevel(10).toLocaleString("en-US")}, for level 25 it is{" "}
+          {xpForLevel(25).toLocaleString("en-US")} and for level 50 it is{" "}
+          {xpForLevel(50).toLocaleString("en-US")}.
         </p>
+        <h2>How to raise your score</h2>
+        <ul>
+          <li>
+            Show up most days: consistency is the joint biggest signal, and a
+            streak adds to it.
+          </li>
+          <li>
+            Get pull requests merged by someone else, and review other
+            people&apos;s: impact is the other {SCORE_WEIGHTS.impact * 100}%.
+          </li>
+          <li>
+            Contribute to more than one repository; breadth is{" "}
+            {SCORE_WEIGHTS.breadth * 100}% on its own.
+          </li>
+          <li>
+            Don&apos;t pad commits. The log scale means volume tops out early.
+          </li>
+        </ul>
         <h2>Seasons</h2>
         <p>
           Alongside the all-time board there are monthly and weekly boards, so
           newcomers can top a season without years of history. See them on the{" "}
-          <A href="/leaderboard">leaderboard</A>.
+          <A href="/leaderboard">leaderboard</A>, or{" "}
+          <A href="/compare">compare two GitHub profiles</A> head to head.
         </p>
       </>
     ),
@@ -826,6 +916,18 @@ export const GUIDES: Guide[] = [
       {
         q: "What are the DevTrack tiers?",
         a: `Bronze (0+), Silver (${TIER_THRESHOLDS.silver}+), Gold (${TIER_THRESHOLDS.gold}+), Platinum (${TIER_THRESHOLDS.platinum}+), Diamond (${TIER_THRESHOLDS.diamond}+) and Legend (${TIER_THRESHOLDS.legend}+).`,
+      },
+      {
+        q: "Why did my DevTrack rank drop when I didn't do anything wrong?",
+        a: "Half of each signal is your percentile among everyone on the board, so your rank moves when other developers have a busy day, and weekly and monthly boards only count recent activity. Your XP and level never go down.",
+      },
+      {
+        q: "Do more commits always raise my score?",
+        a: `No. Commits are scored on a log scale toward a target (${PERIOD_TARGETS.all.volume.toLocaleString("en-US")} for the all-time board), so each extra commit is worth less than the last and splitting work into many tiny commits barely helps.`,
+      },
+      {
+        q: "Do self-merged pull requests count?",
+        a: `Yes, at ${SELF_MERGED_PCT}% of the credit on the weekly and monthly boards. A merged pull request that another person merged or approved counts in full.`,
       },
     ],
   },
@@ -1449,11 +1551,11 @@ Could you please assign this issue to me?`}
           score. Within that signal, a pull request contributes one unit and a
           review half a unit. On the weekly and monthly boards only merged pull
           requests count, and one nobody else merged or approved contributes{" "}
-          {SELF_MERGED_PCT}% of a unit. This means reviews are
-          recognized, but they do not count as much as a pull request in the
-          impact calculation. The scoring model also uses period targets and
-          cohort-relative scoring, so the exact points shown on a leaderboard
-          depend on the period and the other contributors being ranked.
+          {SELF_MERGED_PCT}% of a unit. This means reviews are recognized, but
+          they do not count as much as a pull request in the impact calculation.
+          The scoring model also uses period targets and cohort-relative
+          scoring, so the exact points shown on a leaderboard depend on the
+          period and the other contributors being ranked.
         </p>
         <p>
           DevTrack&apos;s lifetime XP system awards 15 XP per review. XP is
@@ -1521,12 +1623,12 @@ Could you please assign this issue to me?`}
       <>
         <p>
           A small stats section can make a portfolio feel more personal, but it
-          should support your work rather than compete with it. DevTrack provides
-          image badges for your coding streak, commits this month, and leaderboard
-          rank. You can place them on a personal website, a project page, or a
-          developer blog. Each badge is an SVG image generated by DevTrack, so your
-          site can display it with an ordinary image element instead of fetching
-          GitHub data in the browser.
+          should support your work rather than compete with it. DevTrack
+          provides image badges for your coding streak, commits this month, and
+          leaderboard rank. You can place them on a personal website, a project
+          page, or a developer blog. Each badge is an SVG image generated by
+          DevTrack, so your site can display it with an ordinary image element
+          instead of fetching GitHub data in the browser.
         </p>
         <p>
           Below are copy-ready examples for HTML, Markdown, and React, plus the
@@ -1538,28 +1640,29 @@ Could you please assign this issue to me?`}
           Start with one or two metrics. The <strong>streak badge</strong> shows
           your current streak, personal best, and a small view of recent active
           days. The <strong>monthly commits badge</strong> shows the number of
-          commits DevTrack has counted for the current month. The <strong>rank
-          badge</strong> shows your position, tier, and level on a DevTrack
-          leaderboard. The rank endpoint accepts <code>board=all</code>,
-          <code>board=month</code>, or <code>board=week</code>; without that
+          commits DevTrack has counted for the current month. The{" "}
+          <strong>rank badge</strong> shows your position, tier, and level on a
+          DevTrack leaderboard. The rank endpoint accepts <code>board=all</code>
+          ,<code>board=month</code>, or <code>board=week</code>; without that
           parameter it uses the all-time board.
         </p>
         <p>
           These are DevTrack activity summaries, not official GitHub badges or a
           measure of code quality. Choose only metrics you are comfortable
-          sharing, and let your projects and contributions do most of the talking.
+          sharing, and let your projects and contributions do most of the
+          talking.
         </p>
 
         <h2>Check your DevTrack profile first</h2>
         <p>
           The streak and monthly-commit routes look up a DevTrack user record
           before returning a personalised badge. If the image says that the user
-          was not found, start at the <A href="/claim">DevTrack claim page</A> and
-          sign in with the GitHub account you want to display. The rank badge has
-          a separate privacy rule: it shows a rank only when the profile is
-          public and has opted into the leaderboard. Otherwise the image says
-          &quot;not ranked yet&quot;; it does not reveal whether a private profile
-          exists.
+          was not found, start at the <A href="/claim">DevTrack claim page</A>{" "}
+          and sign in with the GitHub account you want to display. The rank
+          badge has a separate privacy rule: it shows a rank only when the
+          profile is public and has opted into the leaderboard. Otherwise the
+          image says &quot;not ranked yet&quot;; it does not reveal whether a
+          private profile exists.
         </p>
         <p>
           You can preview the profile at
@@ -1567,7 +1670,10 @@ Could you please assign this issue to me?`}
           to your site. Replace <code>YOUR_LOGIN</code> in the examples below
           with your GitHub username. If you are also building a GitHub profile
           README, see our companion guide on
-          <A href="/guides/github-stats-readme">adding DevTrack stats to a profile README</A>.
+          <A href="/guides/github-stats-readme">
+            adding DevTrack stats to a profile README
+          </A>
+          .
         </p>
 
         <h2>Embed a badge with plain HTML</h2>
@@ -1578,37 +1684,44 @@ Could you please assign this issue to me?`}
           The SVG also contains its own title, but the surrounding page should
           still provide an informative <code>alt</code> attribute.
         </p>
-        <Code>{[
-          '<a href="https://devtrack.live/u/YOUR_LOGIN">',
-          '  <img',
-          '    src="https://devtrack.live/api/badge/streak-shield?user=YOUR_LOGIN"',
-          '    alt="YOUR_LOGIN current and longest DevTrack coding streak"',
-          '    height="64"',
-          '    loading="lazy"',
-          '    decoding="async"',
-          '  />',
-          '</a>',
-        ].join("\n")}</Code>
+        <Code>
+          {[
+            '<a href="https://devtrack.live/u/YOUR_LOGIN">',
+            "  <img",
+            '    src="https://devtrack.live/api/badge/streak-shield?user=YOUR_LOGIN"',
+            '    alt="YOUR_LOGIN current and longest DevTrack coding streak"',
+            '    height="64"',
+            '    loading="lazy"',
+            '    decoding="async"',
+            "  />",
+            "</a>",
+          ].join("\n")}
+        </Code>
         <p>
           To show monthly commits instead, change the image source to
           <code>https://devtrack.live/api/badge/commits?user=YOUR_LOGIN</code>
-          and update the alt text to describe the monthly commit count. For rank,
-          use <code>https://devtrack.live/api/badge/rank?user=YOUR_LOGIN</code>.
-          Add <code>&amp;board=month</code> or <code>&amp;board=week</code> when
-          you want a seasonal rank. Keep the username in the query string the
-          same as the profile link.
+          and update the alt text to describe the monthly commit count. For
+          rank, use{" "}
+          <code>https://devtrack.live/api/badge/rank?user=YOUR_LOGIN</code>. Add{" "}
+          <code>&amp;board=month</code> or <code>&amp;board=week</code> when you
+          want a seasonal rank. Keep the username in the query string the same
+          as the profile link.
         </p>
 
         <h2>Use a badge in Markdown</h2>
         <p>
           Markdown portfolios and README files can use linked-image syntax.
           GitHub documents this format in its
-          <A href="https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#images">image syntax guide</A>.
-          For example, this creates a clickable streak badge:
+          <A href="https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#images">
+            image syntax guide
+          </A>
+          . For example, this creates a clickable streak badge:
         </p>
-        <Code>{[
-          '[![YOUR_LOGIN current DevTrack streak](https://devtrack.live/api/badge/streak-shield?user=YOUR_LOGIN)](https://devtrack.live/u/YOUR_LOGIN)',
-        ].join("\n")}</Code>
+        <Code>
+          {[
+            "[![YOUR_LOGIN current DevTrack streak](https://devtrack.live/api/badge/streak-shield?user=YOUR_LOGIN)](https://devtrack.live/u/YOUR_LOGIN)",
+          ].join("\n")}
+        </Code>
         <p>
           To add more than one metric, put each linked image on its own line.
           Keep the labels distinct, such as &quot;DevTrack streak&quot;,
@@ -1621,37 +1734,41 @@ Could you please assign this issue to me?`}
           If you are making a GitHub profile README, GitHub displays it when the
           repository is public, has the same name as your username, and contains
           a non-empty <code>README.md</code> in its root. Follow
-          <A href="https://docs.github.com/en/account-and-profile/how-tos/profile-customization/managing-your-profile-readme">GitHub&apos;s profile README instructions</A>
+          <A href="https://docs.github.com/en/account-and-profile/how-tos/profile-customization/managing-your-profile-readme">
+            GitHub&apos;s profile README instructions
+          </A>
           for the setup steps. The same Markdown badge syntax can then be used
           alongside your introduction and pinned projects.
         </p>
 
         <h2>Render the badge in React or Next.js</h2>
         <p>
-          In a React component, the badge is still just an image. You do not need
-          a special SDK, a client-side GitHub token, or a request from the
+          In a React component, the badge is still just an image. You do not
+          need a special SDK, a client-side GitHub token, or a request from the
           browser to the GitHub API. Build the URL from the username prop and
           choose an alt description that matches the selected badge:
         </p>
-        <Code>{[
-          'type Props = { username: string };',
-          '',
-          'export function StreakBadge({ username }: Props) {',
-          '  const login = encodeURIComponent(username);',
-          '  return (',
-          '    <a href={"https://devtrack.live/u/" + login}>',
-          '      <img',
-          '        src={"https://devtrack.live/api/badge/streak-shield?user=" + login}',
-          '        alt={username + " current and longest DevTrack coding streak"}',
-          '        height={64}',
-          '        loading="lazy"',
-          '        decoding="async"',
-          '        style={{ height: 64, width: "auto", maxWidth: "100%" }}',
-          '      />',
-          '    </a>',
-          '  );',
-          '}',
-        ].join("\n")}</Code>
+        <Code>
+          {[
+            "type Props = { username: string };",
+            "",
+            "export function StreakBadge({ username }: Props) {",
+            "  const login = encodeURIComponent(username);",
+            "  return (",
+            '    <a href={"https://devtrack.live/u/" + login}>',
+            "      <img",
+            '        src={"https://devtrack.live/api/badge/streak-shield?user=" + login}',
+            '        alt={username + " current and longest DevTrack coding streak"}',
+            "        height={64}",
+            '        loading="lazy"',
+            '        decoding="async"',
+            '        style={{ height: 64, width: "auto", maxWidth: "100%" }}',
+            "      />",
+            "    </a>",
+            "  );",
+            "}",
+          ].join("\n")}
+        </Code>
         <p>
           Use the same pattern for the commits and rank endpoints. If the
           username comes from a profile setting or form, encode it before
@@ -1663,7 +1780,8 @@ Could you please assign this issue to me?`}
 
         <h2>Keep the images fast with caching</h2>
         <p>
-          DevTrack returns SVG responses with an explicit <code>Cache-Control</code>
+          DevTrack returns SVG responses with an explicit{" "}
+          <code>Cache-Control</code>
           header and an <code>ETag</code>. The streak and monthly-commit badges
           use <code>max-age=300</code> for browser caches and
           <code>s-maxage=3600</code> for shared caches, with
@@ -1685,7 +1803,8 @@ Could you please assign this issue to me?`}
           For images below the fold, <code>loading=&quot;lazy&quot;</code> and
           <code>decoding=&quot;async&quot;</code> are reasonable defaults. If a
           badge is the main content at the top of the page, load it normally
-          instead of delaying it. Set its height and use <code>width: auto</code>
+          instead of delaying it. Set its height and use{" "}
+          <code>width: auto</code>
           so the browser can preserve the SVG&apos;s natural proportions; the
           badge widths vary with the text in the metric.
         </p>
@@ -1699,7 +1818,8 @@ Could you please assign this issue to me?`}
           </li>
           <li>
             <strong>Link to a meaningful destination:</strong> The image link
-            should open the matching DevTrack profile, not an unrelated home page.
+            should open the matching DevTrack profile, not an unrelated home
+            page.
           </li>
           <li>
             <strong>Keep it readable:</strong> Check the badge at mobile sizes
@@ -1716,7 +1836,10 @@ Could you please assign this issue to me?`}
           Use a small number of badges near your activity section. Keep your
           projects and the problems you solved easy to find. For more ways to
           compare activity, see the
-          <A href="/guides/github-activity-tracker">GitHub activity tracker guide</A>.
+          <A href="/guides/github-activity-tracker">
+            GitHub activity tracker guide
+          </A>
+          .
         </p>
       </>
     ),
