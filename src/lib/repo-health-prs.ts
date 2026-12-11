@@ -5,8 +5,11 @@ export interface RepoHealthPrNode {
 }
 
 export interface RepoHealthPrStats {
-  /** Share of PRs opened in the window that have merged; always within 0–1. */
-  prMergeRate: number;
+  /**
+   * Share of PRs opened in the window that have merged; always within 0–1.
+   * null when none was opened, so it isn't scored as a 0% merge rate.
+   */
+  prMergeRate: number | null;
   /**
    * Mean hours from open to close for PRs opened and closed in the window;
    * null when none has closed, so it isn't scored as an instant turnaround.
@@ -40,7 +43,7 @@ export function computePrStats(
       : null;
 
   return {
-    prMergeRate: opened.length > 0 ? mergedCount / opened.length : 0,
+    prMergeRate: opened.length > 0 ? mergedCount / opened.length : null,
     avgPrOpenTimeHours,
   };
 }

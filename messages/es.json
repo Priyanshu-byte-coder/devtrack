@@ -872,6 +872,12 @@
       "testing": "Probando…",
       "deleteWebhook": "Eliminar webhook",
       "confirmDeleteDialog": "¿Estás seguro de que deseas eliminar este webhook?",
+      "deleteDialog": {
+        "title": "Eliminar webhook",
+        "message": "¿Seguro que quieres eliminar este webhook? Esta acción no se puede deshacer.",
+        "confirm": "Eliminar webhook",
+        "cancel": "Conservar webhook"
+      },
       "testSuccess": "Entrega de prueba exitosa",
       "testFailed": "Error al enviar la prueba",
       "detailsTitle": "Detalles del webhook: {name}",
@@ -879,6 +885,11 @@
       "sending": "Enviando…",
       "rotateSecret": "Rotar secreto",
       "confirmRotateSecret": "¿Rotar clave secreta? Tu punto de conexión necesitará usar la nueva clave.",
+      "rotateDialog": {
+        "title": "Rotar clave secreta",
+        "message": "Tu endpoint tendrá que usar la nueva clave.",
+        "confirm": "Rotar secreto"
+      },
       "recentDeliveries": "Entregas recientes",
       "noDeliveries": "Aún no hay entregas",
       "deliveryError": "Error"
@@ -1301,6 +1312,8 @@
       "reconnectButton": "Reconectar GitHub",
       "errorMessage": "No pudimos cargar tu resumen semanal en este momento. Inténtalo de nuevo en unos instantes.",
       "generatingSummary": "Generando resumen…",
+      "generateFailed": "No se pudo generar el resumen",
+      "serviceUnreachable": "No se pudo conectar con el servicio de resúmenes. Inténtalo de nuevo.",
       "copyFailed": "No se pudo copiar el resumen.",
       "aiSummaryHeading": "Resumen de IA",
       "copyAria": "Copiar resumen de IA al portapapeles",
@@ -1757,6 +1770,18 @@
       "lines": "Líneas",
       "linesRemoved": "{count} eliminadas"
     },
+    "insights": {
+      "title": "Información sobre el tamaño de los PR",
+      "medianSize": "Tamaño mediano de PR",
+      "changedLines": "Líneas añadidas y eliminadas en PR fusionados",
+      "largePRs": "PR grandes",
+      "largeShare": "{share}% de los PR fusionados",
+      "smallMergeTime": "Tiempo de fusión de PR pequeños",
+      "largeMergeTime": "Tiempo de fusión de PR grandes",
+      "smallThreshold": "400 líneas modificadas o menos",
+      "largeThreshold": "Más de 400 líneas modificadas",
+      "comparisonHint": "La comparación del tiempo de fusión requiere al menos 3 PR fusionados con tiempos válidos en cada grupo de tamaño."
+    },
     "filters": {
       "all": "Todos",
       "open": "Abiertos",
@@ -1816,6 +1841,7 @@
       "title": "Analítica de issues",
       "loading": "Cargando la analítica de issues",
       "loadError": "No pudimos cargar tu analítica de Issues en este momento. Inténtalo de nuevo en un momento.",
+      "emptyTitle": "Aún no hay actividad de issues",
       "emptyText": "Abre o gestiona GitHub Issues para ver la analítica y las tendencias de issues aquí.",
       "exploreIssues": "Explorar Issues",
       "tiles": {
@@ -1913,6 +1939,8 @@
       "bestMonth": {
         "eyebrow": "Mejor mes",
         "body": "{commits} contribuciones realizadas en tu mes más activo.",
+        "emptyTitle": "Sin actividad este año",
+        "emptyBody": "No hubo contribuciones en GitHub para comparar.",
         "metric": "Mes más productivo"
       },
       "languages": {
@@ -2077,7 +2105,33 @@
     "expand": "Expandir el mentor de IA",
     "collapse": "Contraer el mentor de IA",
     "weeklySummary": "Resumen semanal · IA",
-    "noInsights": "Sigue programando. Verás recomendaciones cuando haya más datos de actividad."
+    "noInsights": "Sigue programando. Verás recomendaciones cuando haya más datos de actividad.",
+    "insights": {
+      "large-commits": {
+        "title": "Alta frecuencia de commits",
+        "description": "Los días que haces commits, haces {avg, number} de media."
+      },
+      "high-consistency": {
+        "title": "Excelente constancia programando",
+        "description": "Programaste {activeDays, number} de los últimos 30 días. La práctica constante es uno de los mejores predictores del crecimiento a largo plazo."
+      },
+      "low-consistency": {
+        "title": "Tu constancia necesita atención",
+        "description": "Solo {activeDays, plural, one {# día activo} other {# días activos}} en el último mes. Incluso 20–30 minutos diarios suman mucho con el tiempo."
+      },
+      "repo-concentration": {
+        "title": "La mayor parte de tu actividad está en un solo repositorio",
+        "description": "El {percent, number}% de tus commits está en «{repo}». Repartirte entre varios proyectos o el código abierto puede ampliar tus habilidades."
+      },
+      "fast-prs": {
+        "title": "Tus PR se fusionan rápido",
+        "description": "Tus PR tienen una mediana de tiempo de fusión inferior a 2 días."
+      },
+      "streak-milestone": {
+        "title": "Racha de {days, number} días programando 🔥",
+        "description": "Llevas {days, number} días programando sin parar. Mantén el ritmo: las rachas crean hábitos."
+      }
+    }
   },
   "achievementProgress": {
     "title": "Progreso de logros",

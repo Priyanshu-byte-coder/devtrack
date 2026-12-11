@@ -64,11 +64,15 @@ export function computeHealthScore(
 ): RepoHealthScore {
   const measuredScores = [
     scoreCommitFrequency(signals.commitFrequency) * 0.8,
-    scorePrMergeRate(signals.prMergeRate) * 0.8,
     scoreOpenIssuesCount(signals.openIssuesCount) * 0.8,
     scoreDaysSinceLastCommit(signals.daysSinceLastCommit) * 0.8,
   ];
-  let availablePoints = 64;
+  let availablePoints = 44;
+
+  if (signals.prMergeRate !== null) {
+    measuredScores.push(scorePrMergeRate(signals.prMergeRate) * 0.8);
+    availablePoints += 20;
+  }
 
   if (signals.avgPrOpenTimeHours !== null) {
     measuredScores.push(

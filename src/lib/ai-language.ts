@@ -66,6 +66,9 @@ export function aiLanguageInstruction(locale: AppLocale): string {
 const TOKEN_BUDGET_MULTIPLIER: Partial<Record<AppLocale, number>> = {
   en: 1,
   es: 1.5,
+  // Latin script with similar token density to Spanish; without an entry it
+  // fell back to the Devanagari-sized multiplier and paid for 3x.
+  "pt-BR": 1.5,
 };
 const FALLBACK_TOKEN_MULTIPLIER = 3;
 

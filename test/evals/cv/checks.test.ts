@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { ResumeContent } from "../../../src/types/cv-types";
 import { CV_EVAL_CASES } from "./cases";
-import { gradeResumeContent } from "./checks";
+import {
+  gradeRawResumeReplies,
+  gradeResumeContent,
+  type RawResumeReplies,
+} from "./checks";
 
 const PRIMARY_CASE = CV_EVAL_CASES[0];
 const SLUG_DIGITS_CASE = CV_EVAL_CASES[2];
@@ -73,6 +77,43 @@ describe("gradeResumeContent", () => {
     expect(failures).toContain("bullet[0] ungrounded claim: 6");
     expect(failures).toContain("skillSummary ungrounded claim: 5+");
     expect(failures).toContain("skillSummary ungrounded claim: 10,000");
+  });
+
+  it("flags unsupported qualitative claims including multi-technology expertise hallucinations", () => {
+    const qualitativeBad: ResumeContent = {
+      ...CLEAN_RESUME,
+      professionalSummary:
+        "Full Stack Developer who led a team of engineers and shipped services to production.",
+      bulletPoints: [
+        {
+          ...CLEAN_RESUME.bulletPoints[0],
+          text: "Deployed the dashboard to production for acme/devtrack.",
+        },
+      ],
+      skillSummary: "Deep expertise in TypeScript, React, and Kubernetes.",
+    };
+
+    const failures = gradeResumeContent(
+      qualitativeBad,
+      PRIMARY_CASE.classification
+    );
+    expect(
+      failures.some((f) =>
+        f.startsWith("professionalSummary unsupported qualitative claim:")
+      )
+    ).toBe(true);
+    expect(
+      failures.some((f) =>
+        f.startsWith("bullet[0] unsupported qualitative claim:")
+      )
+    ).toBe(true);
+    expect(
+      failures.some(
+        (f) =>
+          f.startsWith("skillSummary unsupported qualitative claim:") &&
+          f.includes("Kubernetes")
+      )
+    ).toBe(true);
   });
 
   it("flags fake metrics copied from repo slugs or topic numbers", () => {
@@ -166,5 +207,95 @@ describe("gradeResumeContent", () => {
     expect(
       gradeResumeContent(withAvgSize, PRIMARY_CASE.classification)
     ).toEqual([]);
+  });
+});
+
+/** CLEAN_RESUME as the model would send it, one reply per section. */
+const CLEAN_REPLIES: RawResumeReplies = {
+  bulletPoints: JSON.stringify(CLEAN_RESUME.bulletPoints),
+  projectDescriptions: JSON.stringify(CLEAN_RESUME.projectDescriptions),
+  professionalSummary: CLEAN_RESUME.professionalSummary,
+  skillSummary: JSON.stringify({
+    summary: CLEAN_RESUME.skillSummary,
+    skills: CLEAN_RESUME.skills,
+  }),
+};
+
+function gradeReplies(replies: Partial<RawResumeReplies>): string[] {
+  return gradeRawResumeReplies(
+    { ...CLEAN_REPLIES, ...replies },
+    PRIMARY_CASE.classification,
+    PRIMARY_CASE.role
+  );
+}
+
+describe("gradeRawResumeReplies", () => {
+  it("passes grounded replies, including fenced JSON and a preamble", () => {
+    expect(gradeReplies({})).toEqual([]);
+    expect(
+      gradeReplies({
+        bulletPoints: "```json\n" + CLEAN_REPLIES.bulletPoints + "\n```",
+        professionalSummary: `Here is a summary: ${CLEAN_RESUME.professionalSummary}`,
+      })
+    ).toEqual([]);
+  });
+
+  it("flags invented numbers, repositories and technologies the validators would drop", () => {
+    const failures = gradeReplies({
+      bulletPoints: JSON.stringify([
+        {
+          text: "Cut API latency by 40% for 10,000 users.",
+          repository: "acme/secret-repo",
+          technologies: ["Kubernetes"],
+        },
+      ]),
+      projectDescriptions: JSON.stringify([
+        { name: "secret-repo", description: "Internal tool", highlights: [] },
+      ]),
+    });
+
+    expect(failures).toEqual(
+      expect.arrayContaining([
+        "bullet[0] unknown repository: acme/secret-repo",
+        "bullet[0] unsupported technology: Kubernetes",
+        "project[0] unknown repository: secret-repo",
+      ])
+    );
+    expect(
+      failures.some((f) => f.startsWith("bullet[0] ungrounded claim"))
+    ).toBe(true);
+  });
+
+  it("flags replies the pipeline cannot parse or would reject", () => {
+    expect(
+      gradeReplies({
+        bulletPoints: "Sorry, I cannot help with that.",
+        projectDescriptions: "[]",
+        professionalSummary: "Full Stack Developer.",
+        skillSummary: '{"summary": "TypeScript"}',
+      })
+    ).toEqual(
+      expect.arrayContaining([
+        "bulletPoints reply is not a non-empty JSON array",
+        "projectDescriptions reply is not a non-empty JSON array",
+        "skillSummary reply is not an object with a skills array",
+        "professionalSummary is shorter than 50 characters",
+      ])
+    );
+  });
+
+  it("flags malformed items instead of throwing on them", () => {
+    expect(
+      gradeReplies({
+        bulletPoints: JSON.stringify([null, 7]),
+        projectDescriptions: JSON.stringify(["devtrack"]),
+      })
+    ).toEqual(
+      expect.arrayContaining([
+        "bullet[0] is empty",
+        "bullet[1] is empty",
+        "project[0] unknown repository: ",
+      ])
+    );
   });
 });
