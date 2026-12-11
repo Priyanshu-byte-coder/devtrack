@@ -210,10 +210,11 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
         // A gateway timeout or crash can answer with an HTML page; that is a
         // failed generation, not an unreachable service.
         const body = await r.json().catch(() => ({}));
-        if (r.status === 429) {
-          const resetDate = body.rateLimitReset
-            ? new Date(body.rateLimitReset)
-            : null;
+        // Only the 24h window's 429 says when the next summary is due. The
+        // shared hourly AI quota answers 429 without rateLimitReset, and the
+        // route gives the 24h window back, so show its message as an error.
+        if (r.status === 429 && body.rateLimitReset) {
+          const resetDate = new Date(body.rateLimitReset);
           setAi((prev) => ({
             ...prev,
             loading: false,
