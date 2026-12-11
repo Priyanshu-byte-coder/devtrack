@@ -5,6 +5,12 @@ import type { OpenSourceOwnerSummary } from "@/lib/open-source-contributions";
 
 const INITIAL_VISIBLE = 6;
 
+export function shouldShowOpenSourceWall(
+  publicWidgets: readonly string[]
+): boolean {
+  return publicWidgets.includes("opensource");
+}
+
 function formatStars(stars: number): string {
   if (stars >= 1000) {
     return `${Math.round(stars / 1000)}k★`;

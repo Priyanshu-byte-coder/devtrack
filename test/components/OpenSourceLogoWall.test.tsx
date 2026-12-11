@@ -2,7 +2,9 @@ import React from "react";
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import OpenSourceLogoWall from "@/components/OpenSourceLogoWall";
+import OpenSourceLogoWall, {
+  shouldShowOpenSourceWall,
+} from "@/components/OpenSourceLogoWall";
 import type { OpenSourceOwnerSummary } from "@/lib/open-source-contributions";
 
 function makeOwner(index: number, stars = 85000, prs = 4): OpenSourceOwnerSummary {
@@ -78,15 +80,18 @@ describe("OpenSourceLogoWall", () => {
     expect(screen.queryByRole("button", { name: /\+2 more/i })).toBeNull();
   });
 
-  it("gates rendering based on whether public_widgets includes opensource", () => {
+  it("gates rendering based on shouldShowOpenSourceWall(public_widgets)", () => {
     const owners = [makeOwner(1, 85000, 4)];
     const withoutOpenSource = ["streak", "contributions"];
     const withOpenSource = ["streak", "contributions", "opensource"];
 
+    expect(shouldShowOpenSourceWall(withoutOpenSource)).toBe(false);
+    expect(shouldShowOpenSourceWall(withOpenSource)).toBe(true);
+
     const { rerender, container } = render(
       <OpenSourceLogoWall
         owners={owners}
-        hidden={!withoutOpenSource.includes("opensource")}
+        hidden={!shouldShowOpenSourceWall(withoutOpenSource)}
       />
     );
     expect(container.firstChild).toBeNull();
@@ -97,7 +102,7 @@ describe("OpenSourceLogoWall", () => {
     rerender(
       <OpenSourceLogoWall
         owners={owners}
-        hidden={!withOpenSource.includes("opensource")}
+        hidden={!shouldShowOpenSourceWall(withOpenSource)}
       />
     );
     expect(
