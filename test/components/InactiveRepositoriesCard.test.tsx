@@ -11,9 +11,13 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountContext } from "@/components/AccountContext";
 
-vi.mock("next-intl", () => ({
-  useLocale: () => "en",
-}));
+vi.mock("next-intl", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("next-intl")>();
+  return {
+    ...actual,
+    useLocale: () => "en",
+  };
+});
 
 import InactiveRepositoriesCard from "@/components/InactiveRepositoriesCard";
 import { NextIntlClientProvider } from "next-intl";

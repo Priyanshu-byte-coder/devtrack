@@ -12,9 +12,13 @@ import enMessages from "../../messages/en.json";
 import esMessages from "../../messages/es.json";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
-vi.mock("next-intl", () => ({
-  useLocale: () => "en",
-}));
+vi.mock("next-intl", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("next-intl")>();
+  return {
+    ...actual,
+    useLocale: () => "en",
+  };
+});
 
 import CIAnalytics from "../../src/components/CIAnalytics";
 
