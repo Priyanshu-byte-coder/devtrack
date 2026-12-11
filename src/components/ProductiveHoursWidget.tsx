@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
+import { useAccount } from "@/components/AccountContext";
 import { useHeatmapTheme } from "@/hooks/useHeatmapTheme";
 import { useMinutesAgo } from "@/hooks/useMinutesAgo";
 import { arcadeTabClass, arcadeTabGroupClass } from "@/components/ui/arcade";
@@ -66,6 +67,7 @@ function formatDateKey(d: Date): string {
 
 export default function ProductiveHoursWidget() {
   const t = useTranslations("activity.productiveHours");
+  const { selectedAccount } = useAccount();
   const locale = useLocale();
   const { themeConfig, theme, setTheme } = useHeatmapTheme();
 
@@ -110,6 +112,8 @@ export default function ProductiveHoursWidget() {
   const [showPopover, setShowPopover] = useState(false);
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
+  const [appliedFrom, setAppliedFrom] = useState("");
+  const [appliedTo, setAppliedTo] = useState("");
   const [customLabel, setCustomLabel] = useState<string | null>(null);
   const [customError, setCustomError] = useState<string | null>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -167,6 +171,8 @@ export default function ProductiveHoursWidget() {
     setCustomLabel(null);
     setCustomFrom("");
     setCustomTo("");
+    setAppliedFrom("");
+    setAppliedTo("");
     setCustomError(null);
     try {
       localStorage.setItem("devtrack:productive-hours-range", String(newDays));
@@ -205,13 +211,15 @@ export default function ProductiveHoursWidget() {
         day: "numeric",
       });
     };
+    setAppliedFrom(customFrom);
+    setAppliedTo(customTo);
     setCustomLabel(`${fmt(customFrom)} – ${fmt(customTo)}`);
     setShowPopover(false);
   }, [customFrom, customTo, locale, t]);
 
   const { currentFrom, currentTo } = useMemo(() => {
-    if (customLabel && customFrom && customTo) {
-      return { currentFrom: customFrom, currentTo: customTo };
+    if (customLabel && appliedFrom && appliedTo) {
+      return { currentFrom: appliedFrom, currentTo: appliedTo };
     }
     const end = new Date();
     const start = new Date(end);
@@ -220,7 +228,7 @@ export default function ProductiveHoursWidget() {
       currentFrom: formatDateKey(start),
       currentTo: formatDateKey(end),
     };
-  }, [customLabel, customFrom, customTo, selectedDays]);
+  }, [customLabel, appliedFrom, appliedTo, selectedDays]);
 
   useEffect(() => {
     let active = true;
@@ -233,6 +241,7 @@ export default function ProductiveHoursWidget() {
       to: currentTo,
       tz,
     });
+    if (selectedAccount !== null) params.set("accountId", selectedAccount);
 
     fetch(`/api/metrics/productive-hours?${params.toString()}`)
       .then((res) => {
@@ -258,7 +267,7 @@ export default function ProductiveHoursWidget() {
     return () => {
       active = false;
     };
-  }, [currentFrom, currentTo, t]);
+  }, [currentFrom, currentTo, selectedAccount, t]);
 
   const maxAvg = useMemo(() => Math.max(...grid.map((c) => c.avg), 1), [grid]);
 

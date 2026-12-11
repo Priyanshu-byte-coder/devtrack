@@ -216,7 +216,13 @@ describe("POST /api/cv/generate cache freshness against analysis timestamp", () 
     );
     expect(mocks.generateResumeContent).toHaveBeenCalledWith(
       freshAnalysis,
-      "Frontend Developer"
+      "Frontend Developer",
+      {
+        bulletPoints: expect.stringContaining("Frontend Developer"),
+        projectDescriptions: expect.stringContaining("Frontend Developer"),
+        professionalSummary: expect.stringContaining("Frontend Developer"),
+        skillSummary: expect.stringContaining("Frontend Developer"),
+      }
     );
     expect(mocks.contentUpsertResult).toHaveBeenCalledTimes(1);
   });

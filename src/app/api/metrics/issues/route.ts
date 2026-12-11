@@ -17,6 +17,10 @@ import {
   metricsCacheKey,
   withMetricsCache,
 } from "@/lib/metrics-cache";
+import {
+  invalidAccountParamResponse,
+  parseAccountParam,
+} from "@/lib/account-param";
 import { getAccountToken, getAllAccounts } from "@/lib/github-accounts";
 import { resolveAppUser, type AppUser } from "@/lib/resolve-user";
 import { supabaseAdmin } from "@/lib/supabase";
@@ -113,19 +117,17 @@ export async function GET(req: NextRequest) {
     return githubAuthErrorResponse();
   }
 
-  const accountId = req.nextUrl.searchParams.get("accountId");
+  const parsedAccount = parseAccountParam(
+    req.nextUrl.searchParams.get("accountId")
+  );
+  if (!parsedAccount) {
+    return invalidAccountParamResponse();
+  }
   const bypass = isMetricsCacheBypassed(req);
-  if (accountId === "combined") {
+  if (parsedAccount.isCombined) {
     return await getCombinedIssuesMetrics(session, bypass);
   }
-  let orgName: string | null = null;
-  let targetAccountId: string | null = accountId;
-
-  if (accountId && accountId.startsWith("org:")) {
-    const parts = accountId.split(":");
-    targetAccountId = parts[1];
-    orgName = parts[2];
-  }
+  const { accountId: targetAccountId, orgName } = parsedAccount;
 
   // Load excluded organizations config
   let excludedOrgs: string[] = [];

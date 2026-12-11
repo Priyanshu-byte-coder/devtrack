@@ -2,30 +2,52 @@ import { githubRateLimitResponse } from "@/lib/github-rate-limit";
 import { githubRequest } from "@/lib/github-request";
 import { NextRequest, NextResponse } from "next/server";
 import { groqChatCompletion } from "@/lib/groq";
-import { readGroqText } from "@/lib/groq-response";
+import { keepCompleteSentences, readGroqReply } from "@/lib/groq-response";
+import { aiCacheKey, getOrGenerate, showOnce } from "@/lib/ai-cache";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import { checkAiQuota } from "@/lib/ai-quota";
+import { aiMaxTokensFor, getAiLocaleFromRequest } from "@/lib/ai-language";
 import { readBoundedText, RequestBodyTooLargeError } from "@/lib/request-body";
 import {
   upstashRateLimitFixedWindow,
   getUpstashConfig,
 } from "@/lib/upstash-rest";
 import { createMemoryFixedWindowRateLimiter } from "@/lib/rate-limit";
+import { cacheGet, cacheSet } from "@/lib/metrics-cache";
 import {
   buildRepoContext,
+  buildRepoSpecificFallbackQuestions,
   buildTutorMessages,
   isTutorAction,
   MAX_QUESTION_CHARS,
   parseGitHubRepoUrl,
-  parseInterviewQuestions,
+  parseInterviewQuestionsStrict,
+  selectKeyFiles,
   type ChatMessage,
+  type GroundedCommit,
+  type GroundedKeyFile,
+  type GroundedSnapshot,
 } from "@/lib/project-tutor";
+import {
+  normalizeChatHistory,
+  type ChatHistoryMessage,
+} from "@/lib/project-tutor-history";
 
 const TUTOR_LIMIT = 20;
 const TUTOR_WINDOW_SECONDS = 60 * 60; // 1 hour
-const MAX_BODY_BYTES = 8 * 1024;
+// Fits a 1,000-character question plus bounded chat history (at most 4,000
+// characters, up to 3 UTF-8 bytes each) with room for JSON overhead.
+const MAX_BODY_BYTES = 24 * 1024;
 const PROVIDER_TIMEOUT_MS = 25_000;
+/** Grounded snapshots are cached per public repo for an hour. */
+const GROUNDED_CACHE_TTL_SECONDS = 60 * 60;
+/**
+ * A top-level tree larger than this is treated like a truncated one: the
+ * tutor does not need (or want) to page through thousands of entries to
+ * find five key files.
+ */
+const MAX_ROOT_TREE_ENTRIES = 1000;
 
 const TUTOR_UNAVAILABLE = "The tutor is unavailable right now.";
 const REPO_NOT_PUBLIC = "Repository not found or not public";
@@ -36,23 +58,225 @@ const memoryLimiter = createMemoryFixedWindowRateLimiter({
   maxEntries: 10_000,
 });
 
-async function callGroq(
+const TUTOR_TEMPERATURE = 0.7;
+
+type GroqReplyResult = {
+  text: string | null;
+  truncated: boolean;
+  retryAfter?: string;
+};
+
+function tutorUnavailableResponse(retryAfter?: string) {
+  return NextResponse.json(
+    { error: TUTOR_UNAVAILABLE },
+    {
+      status: 503,
+      ...(retryAfter ? { headers: { "Retry-After": retryAfter } } : {}),
+    }
+  );
+}
+
+/**
+ * Calls Groq for Project Tutor and degrades provider errors (non-OK HTTP,
+ * timeouts, transport failures, malformed JSON, empty output) to `{ text: null }`
+ * so `questions` reaches repo-specific fallbacks and `analyze`/`chat` return a
+ * localized 503 instead of crashing 500 or returning HTTP 200 empty-reply text.
+ */
+async function callGroqReply(
   messages: ChatMessage[],
   maxTokens: number
-): Promise<string | null> {
-  const res = await groqChatCompletion(
-    { messages, max_tokens: maxTokens, temperature: 0.7 },
-    { signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS) }
-  );
-  if (!res.ok) throw new Error(`Groq API error ${res.status}`);
+): Promise<GroqReplyResult> {
+  let res: Response;
+  try {
+    res = await groqChatCompletion(
+      { messages, max_tokens: maxTokens, temperature: TUTOR_TEMPERATURE },
+      { signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS) }
+    );
+  } catch (err) {
+    console.error("[project-tutor] Groq request failed:", err);
+    return { text: null, truncated: false };
+  }
+
+  if (!res) {
+    console.error("[project-tutor] Groq request returned no response");
+    return { text: null, truncated: false };
+  }
+
+  if (!res.ok) {
+    const rawRetryAfter = res.headers?.get?.("retry-after")?.trim();
+    const retryAfter =
+      res.status === 429 && rawRetryAfter ? rawRetryAfter : undefined;
+    const errorBody = await res.text?.().catch(() => "");
+    console.error("[project-tutor] Groq API error", res.status, errorBody);
+    return { text: null, truncated: false, retryAfter };
+  }
+
+  let data: unknown;
+  try {
+    data = await res.json();
+  } catch (err) {
+    console.error("[project-tutor] Invalid Groq JSON response:", err);
+    return { text: null, truncated: false };
+  }
+
   // A reply cut off at max_tokens keeps only its complete sentences; a
   // cut-off questions reply stays invalid JSON, so that action still falls
   // back to its default questions.
-  return readGroqText(await res.json(), "project-tutor") || null;
+  const { content, truncated } = readGroqReply(data, "project-tutor");
+  const text = truncated ? keepCompleteSentences(content) : content.trim();
+  return { text: text || null, truncated };
+}
+
+/**
+ * Analysis and interview questions depend only on the repository, so every
+ * player shares one stored answer: opening a repo again, or one someone else
+ * already opened, costs no Groq call and no AI quota. The key is the exact
+ * model request, so a changed README, file tree or commit gets a fresh
+ * answer. Safe to share because fetchRepoData only lets public repos through.
+ *
+ * `parse` returns null for output that must not be reused. That, a failed
+ * call, and a reply cut off at max_tokens are never stored (a cut-off reply
+ * is still returned once, as before).
+ */
+async function sharedRepoAnswer<T>(
+  feature: string,
+  messages: ChatMessage[],
+  maxTokens: number,
+  quotaUser: string,
+  parse: (text: string) => T | null
+): Promise<{ value: T | null; retryAfter?: string } | { quota: Response }> {
+  let refusal: Response | null = null;
+  let retryAfter: string | undefined;
+  const answer = await getOrGenerate<T>({
+    key: aiCacheKey(feature, {
+      messages,
+      max_tokens: maxTokens,
+      temperature: TUTOR_TEMPERATURE,
+    }),
+    allowCall: async () => {
+      refusal = await checkAiQuota(quotaUser);
+      return !refusal;
+    },
+    generate: async () => {
+      const reply = await callGroqReply(messages, maxTokens);
+      retryAfter = reply.retryAfter;
+      const parsed = reply.text ? parse(reply.text) : null;
+      // Every caller sharing this request gets the cut-off reply; none
+      // stores it.
+      return reply.truncated ? showOnce(parsed) : parsed;
+    },
+  });
+  if (answer.refused && refusal) return { quota: refusal };
+  return { value: answer.value, retryAfter };
+}
+
+/**
+ * Two significant figures (230,051 → 230,000). The star count is part of the
+ * prompt, so an exact count would miss the cache on every new star.
+ */
+function roughStars(stars: number): number {
+  if (stars < 100) return stars;
+  const step = 10 ** (Math.floor(Math.log10(stars)) - 1);
+  return Math.round(stars / step) * step;
 }
 
 /** The caller's GitHub token no longer works: they need to sign in again. */
 class GitHubSessionExpiredError extends Error {}
+
+/**
+ * A secondary GitHub read (tree, commits, file contents) that must never
+ * break the tutor: a failed or non-OK response omits that section instead
+ * of failing the request. Only the primary reads (repository, README,
+ * languages) fail loudly, so GitHub rate limits keep surfacing as 429s.
+ */
+async function fetchJsonSafely(
+  url: string,
+  headers: Record<string, string>
+): Promise<unknown | null> {
+  try {
+    const res = await githubRequest(url, { headers });
+    if (!res || !res.ok) return null;
+    return (await res.json()) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A primary GitHub read other than the repository itself (README,
+ * languages). A repository without a README answers 404, and one with no
+ * detected languages answers 200 with `{}`: both are normal and stay empty.
+ * A rejected token or a GitHub outage is not, and has to fail the same way
+ * the repository read does — before any AI quota is spent analysing data
+ * GitHub never actually returned. (Rate limits never reach here: those
+ * throw out of githubRequest and keep surfacing as 429s.)
+ */
+function assertPrimaryReadUsable(res: Response, what: string): void {
+  if (res.status === 401) throw new GitHubSessionExpiredError();
+  if (res.status >= 500)
+    throw new Error(`GitHub ${what} fetch failed: ${res.status}`);
+}
+
+function decodeBase64Content(data: unknown, maxChars: number): string {
+  if (!data || typeof data !== "object") return "";
+  const content = (data as { content?: unknown }).content;
+  if (typeof content !== "string" || !content) return "";
+  try {
+    return Buffer.from(content.replace(/\s/g, ""), "base64")
+      .toString("utf-8")
+      .slice(0, maxChars);
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Cache key for a grounded snapshot. The snapshot is public-repo data,
+ * identical for every user, so it is keyed by owner/repo only — never by
+ * user (metricsCacheKey is per-user and does not apply here).
+ */
+function groundedCacheKey(owner: string, repo: string): string {
+  return `project-tutor:grounded:${owner.toLowerCase()}/${repo.toLowerCase()}`;
+}
+
+type GitHubTreeEntry = {
+  path?: unknown;
+  type?: unknown;
+  sha?: unknown;
+  size?: unknown;
+};
+
+/** The `tree` array of a git-trees response, or null when unusable. */
+function treeEntriesOf(data: unknown): GitHubTreeEntry[] | null {
+  if (!data || typeof data !== "object") return null;
+  const tree = (data as { tree?: unknown }).tree;
+  return Array.isArray(tree) ? (tree as GitHubTreeEntry[]) : null;
+}
+
+/**
+ * A top-level tree is usable for grounding only when GitHub returned it
+ * whole: not flagged `truncated`, and not implausibly large. Anything else
+ * skips tree-derived grounding (the commits section may still be used).
+ */
+function isUsableTree(
+  data: unknown,
+  entries: GitHubTreeEntry[] | null
+): boolean {
+  if (entries === null) return false;
+  if (entries.length > MAX_ROOT_TREE_ENTRIES) return false;
+  return (data as { truncated?: unknown }).truncated !== true;
+}
+
+/** Defensive shape check: a cached value is only trusted if it looks like a snapshot. */
+function isGroundedSnapshot(value: unknown): value is GroundedSnapshot {
+  if (!value || typeof value !== "object") return false;
+  const v = value as Record<string, unknown>;
+  return (
+    Array.isArray(v.fileTree) &&
+    Array.isArray(v.keyFiles) &&
+    Array.isArray(v.recentCommits)
+  );
+}
 
 /**
  * The repository's metadata, README excerpt and languages, or null unless it
@@ -83,6 +307,7 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
     description?: string | null;
     topics?: unknown;
     stargazers_count?: number;
+    default_branch?: string;
   } | null;
   // "internal" (enterprise) repositories report private: false, so
   // visibility has to say public too.
@@ -93,6 +318,9 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
     githubRequest(`${base}/readme`, { headers }),
     githubRequest(`${base}/languages`, { headers }),
   ]);
+
+  assertPrimaryReadUsable(readmeRes, "README");
+  assertPrimaryReadUsable(languagesRes, "languages");
 
   const readmeData = readmeRes.ok
     ? ((await readmeRes.json()) as { content?: string })
@@ -108,6 +336,136 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
           .slice(0, 4000)
       : "";
 
+  // Grounding enrichment, after the public-only gate: the file tree, recent
+  // commits and the contents of a few key files, so the model describes
+  // what is actually in the repo instead of inventing architecture from a
+  // README excerpt.
+  //
+  // Cost, since this runs on every tutor request: the grounded snapshot is
+  // cached per owner/repo for an hour (public-repo data, identical for
+  // every user), so follow-up chat messages and the questions call reuse
+  // it. On a cache hit there are 0 extra GitHub calls; on a cold miss at
+  // most 8 (root tree, src tree, commits, up to 5 file contents). The tree
+  // is fetched top-level only, never recursively, and a truncated or
+  // implausibly large tree skips tree-derived grounding — no multi-MB JSON
+  // is ever parsed. Every call is fail-soft (see fetchJsonSafely) and the
+  // values are sanitised in buildRepoContext before they reach the model.
+  const cacheKey = groundedCacheKey(owner, repo);
+  const cachedSnapshot = await cacheGet<GroundedSnapshot>(
+    cacheKey,
+    GROUNDED_CACHE_TTL_SECONDS
+  );
+
+  let fileTree: string[] = [];
+  let keyFiles: GroundedKeyFile[] = [];
+  let recentCommits: GroundedCommit[] = [];
+
+  if (isGroundedSnapshot(cachedSnapshot)) {
+    ({ fileTree, keyFiles, recentCommits } = cachedSnapshot);
+  } else {
+    const defaultBranch =
+      typeof repoData.default_branch === "string" &&
+      repoData.default_branch.length > 0
+        ? repoData.default_branch
+        : "main";
+    const [rootTreeData, commitsData] = await Promise.all([
+      fetchJsonSafely(
+        `${base}/git/trees/${encodeURIComponent(defaultBranch)}`,
+        headers
+      ),
+      fetchJsonSafely(`${base}/commits?per_page=5`, headers),
+    ]);
+
+    const rootEntries = treeEntriesOf(rootTreeData);
+    const rootUsable = isUsableTree(rootTreeData, rootEntries);
+
+    // Blobs at the repo root, plus files under src/ (one small, separate
+    // tree fetch by sha — never a recursive listing). If the src-tree
+    // fetch fails, root-level files alone are used.
+    const listedFiles: { path: string; size?: number }[] = [];
+    if (rootUsable && rootEntries) {
+      for (const entry of rootEntries) {
+        if (entry.type === "blob" && typeof entry.path === "string") {
+          listedFiles.push({
+            path: entry.path,
+            size: typeof entry.size === "number" ? entry.size : undefined,
+          });
+        }
+      }
+      const srcEntry = rootEntries.find(
+        (e) =>
+          e.type === "tree" && e.path === "src" && typeof e.sha === "string"
+      );
+      if (srcEntry) {
+        const srcTreeData = await fetchJsonSafely(
+          `${base}/git/trees/${encodeURIComponent(srcEntry.sha as string)}`,
+          headers
+        );
+        const srcEntries = treeEntriesOf(srcTreeData);
+        if (srcEntries !== null) {
+          for (const entry of srcEntries) {
+            if (entry.type === "blob" && typeof entry.path === "string") {
+              listedFiles.push({
+                path: `src/${entry.path}`,
+                size: typeof entry.size === "number" ? entry.size : undefined,
+              });
+            }
+          }
+        }
+      }
+    }
+    fileTree = listedFiles.map((f) => f.path).slice(0, 80);
+    const keyFilePaths = selectKeyFiles(listedFiles);
+
+    recentCommits = Array.isArray(commitsData)
+      ? commitsData
+          .map((c) => {
+            const commit = (c as { commit?: { message?: unknown } }).commit;
+            const sha = (c as { sha?: unknown }).sha;
+            const message =
+              typeof commit?.message === "string"
+                ? commit.message.split("\n")[0].trim()
+                : "";
+            return {
+              message,
+              sha: typeof sha === "string" ? sha.slice(0, 7) : undefined,
+            };
+          })
+          .filter((c) => c.message.length > 0)
+          .slice(0, 5)
+      : [];
+
+    if (keyFilePaths.length > 0) {
+      const fileDataList = await Promise.all(
+        keyFilePaths.map((path) =>
+          fetchJsonSafely(
+            `${base}/contents/${path
+              .split("/")
+              .map(encodeURIComponent)
+              .join("/")}`,
+            headers
+          )
+        )
+      );
+      fileDataList.forEach((data, index) => {
+        const excerpt = decodeBase64Content(data, 1500);
+        if (excerpt) keyFiles.push({ path: keyFilePaths[index], excerpt });
+      });
+    }
+
+    // Never cache an empty or tree-less snapshot: a transient GitHub
+    // failure must not poison the cache for an hour.
+    const hasGrounding =
+      fileTree.length > 0 || keyFiles.length > 0 || recentCommits.length > 0;
+    if (rootUsable && hasGrounding) {
+      await cacheSet(
+        cacheKey,
+        { fileTree, keyFiles, recentCommits },
+        GROUNDED_CACHE_TTL_SECONDS
+      );
+    }
+  }
+
   return {
     name: typeof repoData.name === "string" ? repoData.name : repo,
     description:
@@ -118,9 +476,12 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
     languages: Object.keys(languages),
     stars:
       typeof repoData.stargazers_count === "number"
-        ? repoData.stargazers_count
+        ? roughStars(repoData.stargazers_count)
         : 0,
     readme,
+    fileTree,
+    keyFiles,
+    recentCommits,
   };
 }
 
@@ -141,7 +502,10 @@ export async function POST(req: NextRequest) {
   if (!body || typeof body !== "object" || Array.isArray(body))
     return NextResponse.json({ error: "Invalid input" }, { status: 400 });
 
-  const { repoUrl, action, question } = body as Record<string, unknown>;
+  const { repoUrl, action, question, history } = body as Record<
+    string,
+    unknown
+  >;
 
   if (typeof repoUrl !== "string" || !repoUrl.trim())
     return NextResponse.json({ error: "repo URL required" }, { status: 400 });
@@ -154,6 +518,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid action" }, { status: 400 });
 
   let chatQuestion = "";
+  let chatHistory: ChatHistoryMessage[] = [];
   if (action === "chat") {
     chatQuestion = typeof question === "string" ? question.trim() : "";
     if (!chatQuestion)
@@ -163,10 +528,13 @@ export async function POST(req: NextRequest) {
         { error: `Question must be at most ${MAX_QUESTION_CHARS} characters` },
         { status: 400 }
       );
+    const parsedHistory = normalizeChatHistory(history);
+    if (!parsedHistory.ok)
+      return NextResponse.json({ error: parsedHistory.error }, { status: 400 });
+    chatHistory = parsedHistory.history;
   }
 
-  if (!process.env.GROQ_API_KEY)
-    return NextResponse.json({ error: TUTOR_UNAVAILABLE }, { status: 503 });
+  if (!process.env.GROQ_API_KEY) return tutorUnavailableResponse();
 
   // Most calls are a paid model request (a missing repository still costs
   // GitHub requests): cap them per player.
@@ -202,42 +570,72 @@ export async function POST(req: NextRequest) {
     const techStack = repo.languages.join(", ") || "Unknown";
     const context = buildRepoContext(repo);
 
-    // Every action below is a paid model call: share the durable per-user and
-    // global AI budget used by the other AI routes (fails closed in
-    // production without Redis). Checked after the repository is found, so
-    // a mistyped or private repo does not use up the budget.
-    const quota = await checkAiQuota(
+    // Every model call below shares the durable per-user and global AI
+    // budget used by the other AI routes (fails closed in production without
+    // Redis). Checked after the repository is found, so a mistyped or private
+    // repo does not use up the budget, and skipped when a stored answer is
+    // reused, since that costs no model call.
+    const quotaUser =
       session.githubId ??
-        session.githubLogin ??
-        session.user?.email ??
-        "unknown"
-    );
-    if (quota) return quota;
+      session.githubLogin ??
+      session.user?.email ??
+      "unknown";
+
+    const locale = getAiLocaleFromRequest(req);
 
     if (action === "analyze") {
-      const analysis = await callGroq(
-        buildTutorMessages("analyze", context),
-        1024
+      const result = await sharedRepoAnswer(
+        "tutor-analyze",
+        buildTutorMessages("analyze", context, undefined, locale),
+        aiMaxTokensFor(locale, 1024),
+        quotaUser,
+        (text) => text
       );
+      if ("quota" in result) return result.quota;
+      if (!result.value) return tutorUnavailableResponse(result.retryAfter);
       return NextResponse.json({
-        analysis: analysis ?? "No response generated.",
+        analysis: result.value,
         techStack,
         description: repo.description,
       });
     }
 
     if (action === "questions") {
-      const raw = await callGroq(buildTutorMessages("questions", context), 700);
+      // One strict parse; a bad reply goes straight to repo-specific
+      // fallback questions — no second (repair) model call — and is not
+      // stored, so the next open asks again.
+      const result = await sharedRepoAnswer(
+        "tutor-questions",
+        buildTutorMessages("questions", context, undefined, locale),
+        aiMaxTokensFor(locale, 700),
+        quotaUser,
+        parseInterviewQuestionsStrict
+      );
+      if ("quota" in result) return result.quota;
+      const questions = result.value;
+      // Never fall back to generic questions unrelated to this repo:
+      // derive them from the repo's real name, tech stack and top file.
       return NextResponse.json({
-        questions: parseInterviewQuestions(raw ?? ""),
+        questions:
+          questions ??
+          buildRepoSpecificFallbackQuestions(
+            repo.name,
+            repo.languages,
+            // selectKeyFiles lists package.json first; name a source file.
+            repo.keyFiles?.find((file) => file.path !== "package.json")?.path
+          ),
       });
     }
 
-    const answer = await callGroq(
-      buildTutorMessages("chat", context, chatQuestion),
-      400
+    // Chat isn't stored: free-typed questions almost never repeat.
+    const quota = await checkAiQuota(quotaUser);
+    if (quota) return quota;
+    const reply = await callGroqReply(
+      buildTutorMessages("chat", context, chatQuestion, locale, chatHistory),
+      aiMaxTokensFor(locale, 400)
     );
-    return NextResponse.json({ answer: answer ?? "No response generated." });
+    if (!reply.text) return tutorUnavailableResponse(reply.retryAfter);
+    return NextResponse.json({ answer: reply.text });
   } catch (error) {
     if (error instanceof GitHubSessionExpiredError)
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

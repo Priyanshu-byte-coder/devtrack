@@ -1,4 +1,4 @@
-import { afterEach, describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import {
   calculateConsistencyScore,
   isRecentlyActiveFromScore,
@@ -27,7 +27,7 @@ function makeResult(
     longestGap: 0,
     avgDailyCommits: 1,
     streakQuality: 0.5,
-    improvementTip: "",
+    improvementTip: "start",
     ...overrides,
   };
 }
@@ -174,13 +174,88 @@ describe("calculateConsistencyScore time zone handling", () => {
       "Pacific/Kiritimati"
     );
     expect(kiritimati.monthlyTrend[5]).toEqual({
-      month: "Jul 2024",
+      month: "2024-07",
       activeDays: 1,
     });
     const pago = calculateConsistencyScore(
       new Set(["2024-06-30"]),
       "Pacific/Pago_Pago"
     );
-    expect(pago.monthlyTrend[5]).toEqual({ month: "Jun 2024", activeDays: 1 });
+    expect(pago.monthlyTrend[5]).toEqual({ month: "2024-06", activeDays: 1 });
+  });
+});
+
+describe("calculateConsistencyScore gap since the last commit", () => {
+  // Monday 2026-06-15 in UTC.
+  const now = new Date("2026-06-15T12:00:00Z");
+  const daysAgo = (...offsets: number[]) =>
+    new Set(
+      offsets.map((n) =>
+        new Date(now.getTime() - n * 86_400_000).toISOString().slice(0, 10)
+      )
+    );
+  const range = (from: number, to: number) =>
+    Array.from({ length: to - from + 1 }, (_, i) => from + i);
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("gives no points when there is no activity", () => {
+    expect(calculateConsistencyScore(new Set()).score).toBe(0);
+  });
+
+  it("returns the tip as a tier the widget translates, not English text", () => {
+    expect(calculateConsistencyScore(new Set()).improvementTip).toBe("start");
+    const daily = calculateConsistencyScore(daysAgo(...range(0, 364)));
+    expect(daily.score).toBeGreaterThanOrEqual(90);
+    expect(daily.improvementTip).toBe("top");
+  });
+
+  it("sends months as yyyy-MM keys, oldest first", () => {
+    expect(
+      calculateConsistencyScore(new Set()).monthlyTrend.map((m) => m.month)
+    ).toEqual([
+      "2026-01",
+      "2026-02",
+      "2026-03",
+      "2026-04",
+      "2026-05",
+      "2026-06",
+    ]);
+  });
+
+  it("counts the days since a single commit", () => {
+    expect(calculateConsistencyScore(daysAgo(60)).longestGap).toBe(59);
+  });
+
+  it("counts the days since the last commit after a run of activity", () => {
+    const result = calculateConsistencyScore(daysAgo(...range(100, 364)));
+    expect(result.longestGap).toBe(99);
+  });
+
+  it("keeps a daily committer at 100", () => {
+    const result = calculateConsistencyScore(daysAgo(...range(0, 364)));
+    expect(result.score).toBe(100);
+    expect(result.longestGap).toBe(0);
+  });
+
+  it("does not count a commit yesterday as a gap", () => {
+    const result = calculateConsistencyScore(daysAgo(...range(1, 364)));
+    expect(result.longestGap).toBe(0);
+  });
+
+  it("measures the gap up to today in the user's time zone", () => {
+    // 2026-06-15T12:00Z is already 2026-06-16 in Kiritimati (UTC+14).
+    const result = calculateConsistencyScore(
+      new Set(["2026-06-15"]),
+      "Pacific/Kiritimati"
+    );
+    expect(result.longestGap).toBe(0);
   });
 });

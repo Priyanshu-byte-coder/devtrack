@@ -290,6 +290,17 @@ paths:
           description: User not found
       operationId: get_api_badge_commits
       security: []
+  /api/badge/opensource:
+    get:
+      operationId: get_api_badge_opensource
+      summary: GET /api/badge/opensource
+      tags:
+        - badge
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security: []
   /api/badge/rank:
     get:
       operationId: get_api_badge_rank
@@ -351,6 +362,18 @@ paths:
     get:
       operationId: get_api_cron_goals_sync
       summary: GET /api/cron/goals-sync
+      tags:
+        - cron
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security:
+        - cronAuth: []
+  /api/cron/leaderboard-refresh:
+    get:
+      operationId: get_api_cron_leaderboard_refresh
+      summary: GET /api/cron/leaderboard-refresh
       tags:
         - cron
       responses:
@@ -861,7 +884,9 @@ paths:
         - name: timeZone
           in: query
           required: false
-          description: IANA time zone (for example Asia/Kolkata) used to bucket commit times. Unknown values fall back to UTC; the zone used is echoed in the response.
+          description: >-
+            IANA time zone (for example Asia/Kolkata) used to bucket commit times. Unknown values fall back to
+            UTC; the zone used is echoed in the response.
           schema:
             type: string
             default: UTC
@@ -982,7 +1007,9 @@ paths:
         - name: timeZone
           in: query
           required: false
-          description: IANA time zone (for example Asia/Kolkata) used to bucket commit times. Unknown values fall back to UTC; the zone used is echoed in the response.
+          description: >-
+            IANA time zone (for example Asia/Kolkata) used to bucket commit times. Unknown values fall back to
+            UTC; the zone used is echoed in the response.
           schema:
             type: string
             default: UTC
@@ -1660,6 +1687,39 @@ paths:
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
       security:
         - cookieAuth: []
+  /api/public-page/{key}:
+    get:
+      operationId: get_api_public_page_key_
+      summary: GET /api/public-page/{key}
+      tags:
+        - public-page
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security: []
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+    head:
+      operationId: head_api_public_page_key_
+      summary: HEAD /api/public-page/{key}
+      tags:
+        - public-page
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security: []
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
   /api/public-page:
     get:
       operationId: get_api_public_page
@@ -2211,17 +2271,6 @@ paths:
           description: Unauthorized
       operationId: post_api_webhooks_custom
   /api/webhooks/dispatch/metrics:
-    get:
-      operationId: get_api_webhooks_dispatch_metrics
-      summary: GET /api/webhooks/dispatch/metrics
-      tags:
-        - webhooks
-      responses:
-        '200':
-          description: Successful response. See the route contract for the returned JSON fields.
-      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
-      security:
-        - cookieAuth: []
     post:
       operationId: post_api_webhooks_dispatch_metrics
       summary: POST /api/webhooks/dispatch/metrics
@@ -2231,8 +2280,7 @@ paths:
         '200':
           description: Successful response. See the route contract for the returned JSON fields.
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
-      security:
-        - cookieAuth: []
+      security: []
   /api/webhooks/dispatch:
     get:
       operationId: get_api_webhooks_dispatch

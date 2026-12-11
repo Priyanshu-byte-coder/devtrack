@@ -29,8 +29,17 @@ it("sends signed-out views of public pages to the cacheable copy", async () => {
     new NextRequest("http://localhost/leaderboard?period=week")
   );
   const rewrite = new URL(res.headers.get("x-middleware-rewrite")!);
-  expect(rewrite.pathname).toBe("/api/public-page");
-  expect(rewrite.searchParams.get("src")).toBe("/leaderboard?period=week");
+  // The page is in the path: Netlify's cache key ignores the query.
+  const key = rewrite.pathname.replace("/api/public-page/", "");
+  expect(rewrite.pathname).toMatch(/^\/api\/public-page\/[A-Za-z0-9_-]+$/);
+  expect(Buffer.from(key, "base64url").toString("utf8")).toBe(
+    "/leaderboard?period=week"
+  );
+  expect(rewrite.search).toBe("");
+  const other = await proxy(new NextRequest("http://localhost/u/octocat"));
+  expect(new URL(other.headers.get("x-middleware-rewrite")!).pathname).not.toBe(
+    rewrite.pathname
+  );
   expect(res.headers.get("cache-control")).toBeNull();
   vi.unstubAllEnvs();
 });

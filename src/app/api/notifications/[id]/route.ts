@@ -33,16 +33,25 @@ export async function PATCH(
     .maybeSingle();
 
   if (fetchError || !notification) {
-    return NextResponse.json({ error: "Notification not found" }, { status: 404 });
+    return NextResponse.json(
+      { error: "Notification not found" },
+      { status: 404 }
+    );
   }
 
   if (notification.user_id !== user.id) {
-    return NextResponse.json({ error: "Notification not found" }, { status: 404 });
+    return NextResponse.json(
+      { error: "Notification not found" },
+      { status: 404 }
+    );
   }
 
-  const body = await req.json().catch(() => ({}));
-  if (typeof body.read !== 'boolean') {
-    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+  const body = await req.json().catch(() => null);
+  if (typeof body?.read !== "boolean") {
+    return NextResponse.json(
+      { error: "Invalid request body" },
+      { status: 400 }
+    );
   }
 
   const { error: updateError } = await supabaseAdmin
@@ -52,7 +61,10 @@ export async function PATCH(
     .eq("user_id", user.id);
 
   if (updateError) {
-    return NextResponse.json({ error: "Failed to update notification" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to update notification" },
+      { status: 500 }
+    );
   }
 
   return NextResponse.json({ success: true });
@@ -85,11 +97,17 @@ export async function DELETE(
     .maybeSingle();
 
   if (fetchError || !notification) {
-    return NextResponse.json({ error: "Notification not found" }, { status: 404 });
+    return NextResponse.json(
+      { error: "Notification not found" },
+      { status: 404 }
+    );
   }
 
   if (notification.user_id !== user.id) {
-    return NextResponse.json({ error: "Notification not found" }, { status: 404 });
+    return NextResponse.json(
+      { error: "Notification not found" },
+      { status: 404 }
+    );
   }
 
   const { error: deleteError } = await supabaseAdmin
@@ -99,7 +117,10 @@ export async function DELETE(
     .eq("user_id", user.id);
 
   if (deleteError) {
-    return NextResponse.json({ error: "Failed to delete notification" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to delete notification" },
+      { status: 500 }
+    );
   }
 
   return NextResponse.json({ success: true });

@@ -132,14 +132,34 @@ describe("ai-mentor utility functions", () => {
       expect(insights.some((i) => i.id === "repo-concentration")).toBe(false);
     });
 
-    it("should trigger fast-prs when avgMergeTimeDays < 2", () => {
+    it("describes fast-prs using the median merge time without attributing a cause", () => {
       const metrics = createBaseMetrics();
-      metrics.prs.avgMergeTimeDays = 1.5;
+      metrics.prs = { merged: 3, open: 0, avgMergeTimeDays: 0.5 };
 
       const insights = analyzePatterns(metrics);
       const fastPrs = insights.find((i) => i.id === "fast-prs");
       expect(fastPrs).toBeDefined();
       expect(fastPrs?.severity).toBe("positive");
+      expect(fastPrs?.description).toBe(
+        "Your PRs have a median merge time under 2 days."
+      );
+    });
+
+    it("should trigger fast-prs when PRs merge in under 30 minutes (median rounds to 0)", () => {
+      const metrics = createBaseMetrics();
+      metrics.prs.avgMergeTimeDays = 0;
+
+      const insights = analyzePatterns(metrics);
+      expect(insights.some((i) => i.id === "fast-prs")).toBe(true);
+    });
+
+    it("should not trigger fast-prs when no PRs were merged", () => {
+      const metrics = createBaseMetrics();
+      metrics.prs.merged = 0;
+      metrics.prs.avgMergeTimeDays = 0;
+
+      const insights = analyzePatterns(metrics);
+      expect(insights.some((i) => i.id === "fast-prs")).toBe(false);
     });
 
     it("should trigger streak-milestone when current streak >= 7", () => {
@@ -246,6 +266,26 @@ describe("ai-mentor utility functions", () => {
       expect(computeTrends(metrics, now)).toEqual({
         direction: "down",
         percentage: 90,
+      });
+    });
+
+    it("compares two 45-day periods when the source includes a 91st date", () => {
+      const commits = Array.from({ length: 91 }, (_, daysAgo) => ({
+        date: new Date(now.getTime() - daysAgo * 86_400_000)
+          .toISOString()
+          .slice(0, 10),
+        count: 1,
+      }));
+      const metrics: DeveloperMetrics = {
+        commits,
+        prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
+        streak: { current: 0, longest: 0, activeDays: 0 },
+        repos: [],
+      };
+
+      expect(computeTrends(metrics, now)).toEqual({
+        direction: "up",
+        percentage: 0,
       });
     });
 

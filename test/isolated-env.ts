@@ -29,6 +29,26 @@ export const ISOLATED_ENV = [
   "LEADERBOARD_REBUILD_TOKEN",
   "DEBUG_SECRET",
   "DEVTRACK_DEMO",
+  "NEXT_PUBLIC_DEVTRACK_DEMO",
   "PLAYWRIGHT_TEST",
   "PLAYWRIGHT_SERVER_MODE",
 ] as const;
+
+/**
+ * Keys the live evals (test/evals/<feature>/live.test.ts) need. Their
+ * describe.skipIf reads them at import, after setup.ts has run, so clearing
+ * them unconditionally skipped every live eval. AI_EVAL_LIVE=1 keeps them.
+ */
+export const LIVE_EVAL_KEYS: ReadonlySet<string> = new Set([
+  "GROQ_API_KEY",
+  "GROQ_MODEL",
+  "ANTHROPIC_API_KEY",
+]);
+
+/** The ISOLATED_ENV keys test/setup.ts clears for this run. */
+export function isolatedEnvToClear(
+  env: Record<string, string | undefined>
+): string[] {
+  const liveEvals = env.AI_EVAL_LIVE === "1";
+  return ISOLATED_ENV.filter((key) => !(liveEvals && LIVE_EVAL_KEYS.has(key)));
+}

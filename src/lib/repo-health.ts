@@ -62,15 +62,43 @@ export function computeHealthScore(
   repo: string,
   signals: RepoHealthSignals
 ): RepoHealthScore {
+  const measuredScores = [
+    scoreCommitFrequency(signals.commitFrequency) * 0.8,
+    scoreOpenIssuesCount(signals.openIssuesCount) * 0.8,
+    scoreDaysSinceLastCommit(signals.daysSinceLastCommit) * 0.8,
+  ];
+  let availablePoints = 44;
+
+  if (signals.prMergeRate !== null) {
+    measuredScores.push(scorePrMergeRate(signals.prMergeRate) * 0.8);
+    availablePoints += 20;
+  }
+
+  if (signals.avgPrOpenTimeHours !== null) {
+    measuredScores.push(
+      scoreAvgPrOpenTimeHours(signals.avgPrOpenTimeHours) * 0.8
+    );
+    availablePoints += 16;
+  }
+
+  if (signals.contributorCount !== null) {
+    measuredScores.push(scoreContributorActivity(signals.contributorCount));
+    availablePoints += 10;
+  }
+
+  if (signals.documentationScore !== null) {
+    measuredScores.push(scoreDocumentationQuality(signals.documentationScore));
+    availablePoints += 10;
+  }
+
+  // Normalize against measured dimensions so unavailable signals neither
+  // appear as zero nor reduce the maximum score for every repository.
   const score =
-    scoreCommitFrequency(signals.commitFrequency) * 0.8 +
-    scorePrMergeRate(signals.prMergeRate) * 0.8 +
-    scoreAvgPrOpenTimeHours(signals.avgPrOpenTimeHours) * 0.8 +
-    scoreOpenIssuesCount(signals.openIssuesCount) * 0.8 +
-    scoreDaysSinceLastCommit(signals.daysSinceLastCommit) * 0.8 +
-    scoreContributorActivity(signals.contributorCount) +
-    scoreDocumentationQuality(signals.documentationScore);
-    
+    availablePoints > 0
+      ? (measuredScores.reduce((total, value) => total + value, 0) /
+          availablePoints) *
+        100
+      : 0;
   const rounded = Math.round(score);
   const clampedScore = clamp(rounded, 0, 100);
 

@@ -159,6 +159,8 @@ export interface PullRequestSummary {
   // Opened in the range, by outcome.
   opened: number;
   merged: number;
+  /** Merged PRs in repos owned by another user or an organization. */
+  mergedExternal: number;
   closed: number;
   stillOpen: number;
   /** Merged share of PRs opened in the range that have been decided. */
@@ -309,6 +311,10 @@ export function summarizePullRequests(
     range,
     opened: inRange.length,
     merged: mergedPRs.length,
+    mergedExternal: mergedPRs.filter(
+      (pr) =>
+        !logins.has(pr.repository.nameWithOwner.split("/")[0].toLowerCase())
+    ).length,
     closed: closedPRs.length,
     stillOpen: inRange.filter((pr) => pr.state === "OPEN").length,
     mergeRate: decided > 0 ? mergedPRs.length / decided : null,

@@ -104,5 +104,61 @@ describe("IssueMetrics", () => {
       ).toBeVisible()
     );
     expect(screen.getByText("Explore Issues")).toBeVisible();
+    expect(screen.getByText("No issue activity yet")).toBeVisible();
+  });
+
+  it("translates the empty-state title", async () => {
+    (global.fetch as any).mockImplementation(() =>
+      Promise.resolve({
+        status: 200,
+        ok: true,
+        headers: { get: () => null },
+        json: () =>
+          Promise.resolve({
+            opened: 0,
+            closed: 0,
+            currentlyOpen: 0,
+            avgCloseTimeDays: 0,
+            trend: 0,
+            mostActiveRepo: null,
+          }),
+      })
+    );
+    render(
+      <NextIntlClientProvider locale="es" messages={esMessages}>
+        <IssueMetrics />
+      </NextIntlClientProvider>
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByText(esMessages.pullRequests.issueAnalytics.emptyTitle)
+      ).toBeVisible()
+    );
+    expect(screen.queryByText("No issue activity yet")).not.toBeInTheDocument();
+  });
+
+  it("shows a dash for close time when no issue was closed", async () => {
+    (global.fetch as any).mockImplementation(() =>
+      Promise.resolve({
+        status: 200,
+        ok: true,
+        headers: { get: () => null },
+        json: () =>
+          Promise.resolve({
+            opened: 3,
+            closed: 0,
+            currentlyOpen: 3,
+            avgCloseTimeDays: 0,
+            trend: 0,
+            mostActiveRepo: "devtrack",
+          }),
+      })
+    );
+    renderWithIntl(<IssueMetrics />);
+    await waitFor(() =>
+      expect(screen.getByText("Avg close time")).toBeVisible()
+    );
+    expect(screen.getByText("—")).toBeVisible();
+    expect(screen.queryByText("0d")).not.toBeInTheDocument();
   });
 });

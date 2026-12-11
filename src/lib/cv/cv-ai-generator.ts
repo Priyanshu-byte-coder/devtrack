@@ -1,5 +1,7 @@
 import "server-only";
 import { groqChatCompletion } from "@/lib/groq";
+import { keepCompleteSentences, readGroqReply } from "@/lib/groq-response";
+import { extractJson } from "@/lib/llm-json";
 import { rankRepositoriesForRole } from "@/lib/cv/cv-repository-ranking";
 
 import type {
@@ -14,11 +16,9 @@ import type {
 } from "@/types/cv-types";
 
 import {
-  cvBulletPointPrompt,
-  cvProjectDescriptionPrompt,
-  cvProfessionalSummaryPrompt,
-  cvSkillSummaryPrompt,
+  buildResumePrompts,
   domainLabel,
+  type ResumePrompts,
 } from "@/lib/cv/cv-prompts";
 import {
   buildGroundingFacts,
@@ -41,11 +41,14 @@ const MAX_PROJECT_DESCRIPTIONS = 4;
 /* ------------------------------------------------------------------ */
 
 /**
- * Sends a prompt to the Groq API and returns the raw
- * text response. Returns an empty string on any failure so callers can
- * safely fall back to rule-based content.
+ * Sends a prompt to the Groq API and returns the raw text response.
+ * Returns an empty string on any failure (or when a JSON response is cut off
+ * at max_tokens) so callers can safely fall back to rule-based content.
  */
-async function callGroqAPI(prompt: string): Promise<string> {
+async function callGroqAPI(
+  prompt: string,
+  options: { plainText?: boolean } = {}
+): Promise<string> {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) {
     console.warn("GROQ_API_KEY is not set — skipping AI generation");
@@ -66,11 +69,12 @@ async function callGroqAPI(prompt: string): Promise<string> {
       return "";
     }
 
-    const data = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
-    };
+    const { content, truncated } = readGroqReply(await res.json(), "cv");
+    if (truncated) {
+      return options.plainText ? keepCompleteSentences(content) : "";
+    }
 
-    return data.choices?.[0]?.message?.content?.trim() ?? "";
+    return content.trim();
   } catch (err) {
     console.error(
       "Groq API call failed — falling back to rule-based content",
@@ -85,31 +89,11 @@ async function callGroqAPI(prompt: string): Promise<string> {
 /* ------------------------------------------------------------------ */
 
 /**
- * Safely parses a JSON string that may be wrapped in markdown fences.
- * Returns `null` on failure so callers can fall back.
+ * Safely parses a JSON string that may be wrapped in markdown fences or
+ * conversational prose. Returns `null` on failure so callers can fall back.
  */
 export function safeParseJSON<T>(raw: string): T | null {
-  // Strip markdown code fences (```json ... ```) that LLMs sometimes add
-  const cleaned = raw
-    .replace(/^```(?:json)?\s*\n?/i, "")
-    .replace(/\n?```\s*$/i, "")
-    .trim();
-  try {
-    return JSON.parse(cleaned) as T;
-  } catch {
-    // Models often wrap the JSON in a sentence ("Here are the bullets: [...]").
-    // Retry on the outermost array/object in the reply.
-    const start = cleaned.search(/[[{]/);
-    if (start === -1) return null;
-    const close = cleaned[start] === "[" ? "]" : "}";
-    const end = cleaned.lastIndexOf(close);
-    if (end <= start) return null;
-    try {
-      return JSON.parse(cleaned.slice(start, end + 1)) as T;
-    } catch {
-      return null;
-    }
-  }
+  return extractJson<T>(raw);
 }
 
 /** Removes "Here is a summary:" style preambles and wrapping quotes. */
@@ -127,6 +111,11 @@ export function cleanPlainText(raw: string): string {
 /* ------------------------------------------------------------------ */
 /*  Utility helpers                                                    */
 /* ------------------------------------------------------------------ */
+
+/** "1 commit", "2 commits"; pass the plural when it isn't word + "s". */
+function count(n: number, word: string, plural = `${word}s`): string {
+  return `${n} ${n === 1 ? word : plural}`;
+}
 
 /** Collect all known tech names from the classification into a Set. */
 function buildKnownTechSet(
@@ -161,6 +150,50 @@ function stringArray(value: unknown): string[] {
   return Array.isArray(value)
     ? value.filter((item): item is string => typeof item === "string")
     : [];
+}
+
+/**
+ * Lower-cased technologies a repository has evidence for. Analyses cached
+ * before `technologies` existed fall back to languages and topics.
+ */
+function repoTechSet(repo: RepositoryAnalysis): Set<string> {
+  return new Set(
+    (repo.technologies ?? [...repo.languages, ...repo.topics]).map((t) =>
+      t.toLowerCase()
+    )
+  );
+}
+
+/**
+ * Resolves a model-supplied repository name. A full owner/name must match
+ * exactly; a short name resolves only when exactly one repository has it.
+ */
+function resolveRepo(
+  classification: ContributionClassification,
+  name: string
+): RepositoryAnalysis | null {
+  const key = name.trim().toLowerCase();
+  if (!key) return null;
+  const repos = classification.repositoryAnalyses;
+  const full = repos.find((r) => r.nameWithOwner.toLowerCase() === key);
+  if (full) return full;
+  if (key.includes("/")) return null;
+  const byName = repos.filter((r) => r.name.toLowerCase() === key);
+  return byName.length === 1 ? byName[0] : null;
+}
+
+/** Keeps technologies detected for the profile AND evidenced in this repository. */
+function filterToRepo(
+  technologies: string[] | undefined,
+  repo: RepositoryAnalysis | null,
+  knownTech: Set<string>
+): string[] {
+  if (!repo) return [];
+  const repoTech = repoTechSet(repo);
+  return (technologies ?? []).filter((t) => {
+    const key = t.toLowerCase();
+    return knownTech.has(key) && repoTech.has(key);
+  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -212,19 +245,33 @@ function validateBulletPoints(
     const repository =
       typeof candidate.repository === "string" ? candidate.repository : "";
 
+    const rawConfidence = candidate.confidence;
+    const hasNumericConfidence =
+      (typeof rawConfidence === "number" ||
+        (typeof rawConfidence === "string" && rawConfidence.trim() !== "")) &&
+      Number.isFinite(Number(rawConfidence));
+    const confidence = hasNumericConfidence
+      ? Math.max(0, Math.min(100, Number(rawConfidence)))
+      : 50;
+
     return [
       {
         text: candidate.text.trim(),
         // An unknown repo shows as a general contribution rather than being
         // credited to the user's top repository.
         repository: knownRepos.has(repository.toLowerCase()) ? repository : "",
-        confidence: Math.max(
-          0,
-          Math.min(100, Number(candidate.confidence) || 50)
-        ),
-        technologies: stringArray(candidate.technologies).filter((technology) =>
-          knownTech.has(technology.toLowerCase())
-        ),
+        confidence,
+        // A named repository limits the tags to its own evidence. A bullet that
+        // names none is a general contribution, so profile-wide tags apply.
+        technologies: repository.trim()
+          ? filterToRepo(
+              stringArray(candidate.technologies),
+              resolveRepo(classification, repository),
+              knownTech
+            )
+          : stringArray(candidate.technologies).filter((technology) =>
+              knownTech.has(technology.toLowerCase())
+            ),
       },
     ];
   });
@@ -242,10 +289,20 @@ function validateProjectDescriptions(
   const knownTech = buildKnownTechSet(classification);
   const facts = buildGroundingFacts(classification);
   const listedRepos = new Set<string>();
-  const repoMap = new Map<string, RepositoryAnalysis>();
-  for (const repo of classification.repositoryAnalyses) {
-    repoMap.set(repo.name.toLowerCase(), repo);
-    repoMap.set(repo.nameWithOwner.toLowerCase(), repo);
+  const reposByFullName = new Map(
+    classification.repositoryAnalyses.map((repo) => [
+      repo.nameWithOwner.toLowerCase(),
+      repo,
+    ])
+  );
+  const reposByShortName = new Map<string, RepositoryAnalysis | null>();
+  for (const repo of reposByFullName.values()) {
+    const shortName = repo.name.toLowerCase();
+    // A null entry marks a name shared by distinct repositories.
+    reposByShortName.set(
+      shortName,
+      reposByShortName.has(shortName) ? null : repo
+    );
   }
 
   const validated = projects.flatMap((candidate) => {
@@ -253,14 +310,18 @@ function validateProjectDescriptions(
       return [];
     }
 
-    const name = typeof candidate.name === "string" ? candidate.name : "";
+    const name =
+      typeof candidate.name === "string" ? candidate.name.toLowerCase() : "";
     const nameWithOwner =
       typeof candidate.nameWithOwner === "string"
-        ? candidate.nameWithOwner
+        ? candidate.nameWithOwner.toLowerCase()
         : "";
-    const match =
-      repoMap.get(name.toLowerCase()) ??
-      repoMap.get(nameWithOwner.toLowerCase());
+    const lookupName = nameWithOwner.includes("/")
+      ? nameWithOwner
+      : name || nameWithOwner;
+    const match = lookupName.includes("/")
+      ? reposByFullName.get(lookupName)
+      : reposByShortName.get(lookupName);
 
     // The model can describe one repo twice, e.g. by name and by owner/name.
     if (!match || listedRepos.has(match.nameWithOwner)) {
@@ -282,13 +343,17 @@ function validateProjectDescriptions(
           description && isGrounded(description, facts, "project description")
             ? description
             : (match.description ?? ""),
-        highlights: stringArray(candidate.highlights).filter(
-          (highlight) =>
-            highlight.length > 0 &&
-            isGrounded(highlight, facts, "project highlight")
-        ),
-        technologies: stringArray(candidate.technologies).filter((technology) =>
-          knownTech.has(technology.toLowerCase())
+        highlights: stringArray(candidate.highlights)
+          .map((highlight) => highlight.trim())
+          .filter(
+            (highlight) =>
+              highlight.length > 0 &&
+              isGrounded(highlight, facts, "project highlight")
+          ),
+        technologies: filterToRepo(
+          stringArray(candidate.technologies),
+          match,
+          knownTech
         ),
       },
     ];
@@ -328,9 +393,17 @@ function fallbackBulletPoints(
       });
     } else if (adds > 0) {
       bullets.push({
-        text: `Developed features for ${repo.name} using ${langs}, contributing ${adds.toLocaleString()} lines of code.`,
+        text: `Developed features for ${repo.name}${langs ? ` using ${langs}` : ""}, contributing ${adds.toLocaleString()} lines of code.`,
         repository: repo.name,
         confidence: 80,
+        technologies: repo.languages.slice(0, 3),
+      });
+    } else if (repo.contributionHighlights?.length) {
+      // Commits carry no line counts, so commit-only repos never had adds > 0
+      bullets.push({
+        text: `Developed features for ${repo.name}${langs ? ` using ${langs}` : ""}.`,
+        repository: repo.name,
+        confidence: 70,
         technologies: repo.languages.slice(0, 3),
       });
     }
@@ -343,7 +416,7 @@ function fallbackBulletPoints(
         ? ` with an average size of ${contributionScores.avgPRSize.toLocaleString()} changed lines`
         : "";
     bullets.push({
-      text: `Merged ${contributionScores.totalPRsMerged} pull requests across ${contributionScores.totalReposContributed} repositories${avgSize}.`,
+      text: `Merged ${count(contributionScores.totalPRsMerged, "pull request")} across ${count(contributionScores.totalReposContributed, "repository", "repositories")}${avgSize}.`,
       repository: repos[0]?.name ?? "various",
       confidence: 95,
       technologies: contributionScores.topLanguages.slice(0, 3),
@@ -360,24 +433,29 @@ function fallbackProjectDescriptions(
 ): ProjectDescription[] {
   return rankRepositoriesForRole(classification.repositoryAnalyses, role)
     .slice(0, 4)
-    .map((repo) => ({
-      name: repo.name,
-      nameWithOwner: repo.nameWithOwner,
-      url: repo.url,
-      description:
-        repo.description ??
-        `A ${repo.complexity}-complexity project using ${repo.languages.slice(0, 3).join(", ")}.`,
-      highlights: [
-        repo.prsMerged > 0 ? `${repo.prsMerged} pull requests merged` : null,
-        repo.totalAdditions > 0
-          ? `${repo.totalAdditions.toLocaleString()} lines added`
-          : null,
-        repo.topics.length > 0
-          ? `Topics: ${repo.topics.slice(0, 4).join(", ")}`
-          : null,
-      ].filter((h): h is string => h !== null),
-      technologies: repo.languages.slice(0, 5),
-    }));
+    .map((repo) => {
+      const langs = repo.languages.slice(0, 3).join(", ");
+      return {
+        name: repo.name,
+        nameWithOwner: repo.nameWithOwner,
+        url: repo.url,
+        description:
+          repo.description ??
+          `A ${repo.complexity}-complexity project${langs ? ` using ${langs}` : ""}.`,
+        highlights: [
+          repo.prsMerged > 0
+            ? `${count(repo.prsMerged, "pull request")} merged`
+            : null,
+          repo.totalAdditions > 0
+            ? `${repo.totalAdditions.toLocaleString()} lines added`
+            : null,
+          repo.topics.length > 0
+            ? `Topics: ${repo.topics.slice(0, 4).join(", ")}`
+            : null,
+        ].filter((h): h is string => h !== null),
+        technologies: repo.languages.slice(0, 5),
+      };
+    });
 }
 
 /** Generates a simple professional summary from classification data. */
@@ -386,11 +464,18 @@ function fallbackProfessionalSummary(
   role: TargetRole
 ): string {
   const { contributionScores, primaryDomain } = classification;
+  const { totalCommits, totalPRsMerged, totalReposContributed } =
+    contributionScores;
   const topLangs = contributionScores.topLanguages.slice(0, 3).join(", ");
+  const counts = [
+    totalCommits > 0 && count(totalCommits, "commit"),
+    totalPRsMerged > 0 && count(totalPRsMerged, "merged pull request"),
+  ].filter(Boolean);
   return (
-    `${role} with hands-on ${domainLabel(primaryDomain)} engineering experience. ` +
-    `Contributed ${contributionScores.totalCommits} commits and ${contributionScores.totalPRsMerged} merged pull requests ` +
-    `across ${contributionScores.totalReposContributed} repositories.` +
+    `${role} with hands-on ${domainLabel(primaryDomain)} engineering experience.` +
+    (counts.length && totalReposContributed > 0
+      ? ` Contributed ${counts.join(" and ")} across ${count(totalReposContributed, "repository", "repositories")}.`
+      : "") +
     (topLangs ? ` Proficient in ${topLangs}.` : "")
   );
 }
@@ -444,9 +529,9 @@ interface GeneratedSection<T> {
  */
 async function generateBulletPoints(
   classification: ContributionClassification,
-  role: TargetRole
+  role: TargetRole,
+  prompt: string
 ): Promise<GeneratedSection<ResumeBulletPoint[]>> {
-  const prompt = cvBulletPointPrompt(classification, role);
   const raw = await callGroqAPI(prompt);
 
   if (!raw) {
@@ -477,9 +562,9 @@ async function generateBulletPoints(
  */
 async function generateProjectDescriptions(
   classification: ContributionClassification,
-  role: TargetRole
+  role: TargetRole,
+  prompt: string
 ): Promise<GeneratedSection<ProjectDescription[]>> {
-  const prompt = cvProjectDescriptionPrompt(classification, role);
   const raw = await callGroqAPI(prompt);
 
   if (!raw) {
@@ -515,10 +600,10 @@ async function generateProjectDescriptions(
  */
 async function generateProfessionalSummary(
   classification: ContributionClassification,
-  role: TargetRole
+  role: TargetRole,
+  prompt: string
 ): Promise<GeneratedSection<string>> {
-  const prompt = cvProfessionalSummaryPrompt(classification, role);
-  const raw = await callGroqAPI(prompt);
+  const raw = await callGroqAPI(prompt, { plainText: true });
 
   if (!raw) {
     return {
@@ -549,9 +634,9 @@ async function generateProfessionalSummary(
  */
 async function generateSkillSummary(
   classification: ContributionClassification,
-  role: TargetRole
+  role: TargetRole,
+  prompt: string
 ): Promise<GeneratedSection<{ summary: string; skills: SkillCategory[] }>> {
-  const prompt = cvSkillSummaryPrompt(classification, role);
   const raw = await callGroqAPI(prompt);
 
   if (!raw) {
@@ -580,11 +665,14 @@ async function generateSkillSummary(
       }
 
       const category = candidate.category.trim();
-      const skills = stringArray(candidate.skills).filter((skill) => {
-        const key = skill.toLowerCase();
-        if (!knownTech.has(key) || listedSkills.has(key)) return false;
+      const skills = stringArray(candidate.skills).flatMap((rawSkill) => {
+        const trimmed = rawSkill.trim();
+        const key = trimmed.toLowerCase();
+        if (!trimmed || !knownTech.has(key) || listedSkills.has(key)) {
+          return [];
+        }
         listedSkills.add(key);
-        return true;
+        return [trimmed];
       });
 
       return category && skills.length > 0 ? [{ category, skills }] : [];
@@ -596,8 +684,10 @@ async function generateSkillSummary(
   }
 
   const cleanedSummary = cleanPlainText(parsed.summary);
+  const facts = buildGroundingFacts(classification);
   const summary =
-    cleanedSummary.length > 0
+    cleanedSummary.length > 0 &&
+    isGrounded(cleanedSummary, facts, "skill summary")
       ? cleanedSummary
       : fallbackSkillSummary(classification).summary;
 
@@ -617,19 +707,46 @@ async function generateSkillSummary(
  *
  * @param classification - The user's classified GitHub contributions.
  * @param role           - The target job role for the resume.
+ * @param prompts        - Prompts already built for this classification and
+ *                         role; built here when the caller has none.
+ * @param options        - Set `useAi: false` to skip Groq and return fallback sections.
  * @returns A complete `ResumeContent` ready for rendering or export.
  */
 export async function generateResumeContent(
   classification: ContributionClassification,
-  role: TargetRole
+  role: TargetRole,
+  prompts: ResumePrompts = buildResumePrompts(classification, role),
+  options: { useAi?: boolean } = {}
 ): Promise<ResumeContent> {
+  if (options.useAi === false) {
+    const skillFallback = fallbackSkillSummary(classification);
+    return {
+      role,
+      professionalSummary: fallbackProfessionalSummary(classification, role),
+      bulletPoints: fallbackBulletPoints(classification, role),
+      projectDescriptions: fallbackProjectDescriptions(classification, role),
+      skillSummary: skillFallback.summary,
+      skills: skillFallback.skills,
+      generatedAt: new Date().toISOString(),
+      source: "fallback",
+    };
+  }
+
   // Run all four generators in parallel for speed
   const [bulletResult, projectResult, summaryResult, skillResult] =
     await Promise.all([
-      generateBulletPoints(classification, role),
-      generateProjectDescriptions(classification, role),
-      generateProfessionalSummary(classification, role),
-      generateSkillSummary(classification, role),
+      generateBulletPoints(classification, role, prompts.bulletPoints),
+      generateProjectDescriptions(
+        classification,
+        role,
+        prompts.projectDescriptions
+      ),
+      generateProfessionalSummary(
+        classification,
+        role,
+        prompts.professionalSummary
+      ),
+      generateSkillSummary(classification, role, prompts.skillSummary),
     ]);
 
   const anyFallback =

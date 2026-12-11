@@ -61,28 +61,46 @@ async function isModelUnavailable(res: Response): Promise<boolean> {
 
 /**
  * POSTs a chat completion, moving to the next candidate model when Groq says
- * the model is unavailable, rate limited or failing with a 5xx. Returns the
- * final Response (ok or not) so callers keep their own error handling and
- * fallbacks.
+ * the model is unavailable, rate limited, failing with a 5xx, or rejecting with
+ * a transient network error while the caller's signal is active. Returns the
+ * final Response (ok or not) — or rethrows the final error when the last
+ * candidate rejects at the network layer — so callers keep their own error
+ * handling and fallbacks.
  */
 export async function groqChatCompletion(
   request: ChatRequest,
   init: { signal?: AbortSignal } = {}
 ): Promise<Response> {
   let last: Response | null = null;
+  let hasError = false;
+  let lastError: unknown;
   let temporaryFailure = false;
   for (const model of candidates()) {
-    const res = await fetch(GROQ_API_URL, {
-      method: "POST",
-      signal: init.signal,
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
-      },
-      body: JSON.stringify(buildRequestBody(model, request)),
-    });
+    let res: Response;
+    try {
+      res = await fetch(GROQ_API_URL, {
+        method: "POST",
+        signal: init.signal,
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
+        },
+        body: JSON.stringify(buildRequestBody(model, request)),
+      });
+    } catch (err) {
+      if (init.signal?.aborted) throw err;
+      // Transport errors (e.g. socket reset, DNS/TLS hiccup) are temporary:
+      // try the next candidate, keep the preferred model first later, and only
+      // surface the error if every candidate fails.
+      last = null;
+      hasError = true;
+      lastError = err;
+      temporaryFailure = true;
+      continue;
+    }
     if (await isModelUnavailable(res)) {
       last = res;
+      hasError = false;
       if (workingModel === model) workingModel = null;
       continue;
     }
@@ -91,11 +109,13 @@ export async function groqChatCompletion(
       // this request, but keep the preferred model first for later requests.
       // Each model is tried once, and the caller's signal bounds the total.
       last = res;
+      hasError = false;
       temporaryFailure = true;
       continue;
     }
     if (res.ok && !temporaryFailure) workingModel = model;
     return res;
   }
+  if (hasError) throw lastError;
   return last ?? new Response(null, { status: 503 });
 }
