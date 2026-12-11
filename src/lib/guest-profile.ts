@@ -78,7 +78,10 @@ async function graphql<T>(
     body: JSON.stringify({ query, variables }),
   });
 
-  const remaining = Number(res.headers.get("x-ratelimit-remaining"));
+  // A response without the header (a 502 from GitHub's edge) says nothing
+  // about the budget; Number(null) would read as 0 and pause every guest page.
+  const remainingHeader = res.headers.get("x-ratelimit-remaining");
+  const remaining = remainingHeader === null ? NaN : Number(remainingHeader);
   const reset = Number(res.headers.get("x-ratelimit-reset"));
   if (Number.isFinite(remaining) && remaining < GUEST_RESERVE_POINTS) {
     pausedUntil =
@@ -87,6 +90,12 @@ async function graphql<T>(
         : Date.now() + 15 * 60_000;
   }
 
+  // GitHub's own 5xx is a hiccup: show the "try again" state, not a 500.
+  if (res.status >= 500) {
+    throw new GuestProfileUnavailableError(
+      `GitHub GraphQL failed: ${res.status}`
+    );
+  }
   if (!res.ok) throw new Error(`GitHub GraphQL failed: ${res.status}`);
   const json = (await res.json()) as {
     data?: T;
@@ -94,6 +103,19 @@ async function graphql<T>(
   };
   // An unknown login comes back as `user: null` with a NOT_FOUND error.
   const fatal = json.errors?.filter((e) => e.type !== "NOT_FOUND");
+  // "Resource limits for this query exceeded" comes and goes with GitHub's
+  // load, so it is a "try again" too.
+  if (
+    fatal?.some(
+      (e) =>
+        e.type === "RESOURCE_LIMITS_EXCEEDED" ||
+        /resource limits/i.test(e.message ?? "")
+    )
+  ) {
+    throw new GuestProfileUnavailableError(
+      `GitHub GraphQL error: ${fatal[0]?.message ?? "resource limits"}`
+    );
+  }
   if (fatal?.length || !json.data) {
     throw new Error(
       `GitHub GraphQL error: ${fatal?.[0]?.message ?? "no data"}`
