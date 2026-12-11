@@ -7,7 +7,11 @@
  * @module cv-github-fetcher
  */
 
-import { githubGraphQL, GitHubRateLimitError } from "@/lib/github-fetch";
+import {
+  GitHubAuthError,
+  githubGraphQL,
+  GitHubRateLimitError,
+} from "@/lib/github-fetch";
 import type {
   GitHubContributionData,
   RepositoryData,
@@ -279,6 +283,7 @@ function mapContributionStats(
  * @param username - GitHub login (e.g. "octocat")
  * @returns Normalised contribution data ready for classification
  *
+ * @throws {GitHubAuthError} when the GitHub token is revoked or expired (HTTP 401)
  * @throws {GitHubRateLimitError} when the token's rate limit is exhausted
  * @throws {Error} for unexpected network / parse failures
  */
@@ -315,8 +320,8 @@ export async function fetchContributionData(
       after = info.endCursor;
     }
   } catch (err) {
-    // Re-throw rate-limit errors so callers can surface retry-after info
-    if (err instanceof GitHubRateLimitError) {
+    // Re-throw auth and rate-limit errors so callers can surface 401/429 responses
+    if (err instanceof GitHubRateLimitError || err instanceof GitHubAuthError) {
       throw err;
     }
     throw new Error(

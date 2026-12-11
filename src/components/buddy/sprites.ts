@@ -107,3 +107,31 @@ export function frameToRuns(
   });
   return runs;
 }
+
+/** One SVG path per colour: the same pixels as frameToRuns, in far less markup. */
+export interface PixelPath {
+  color: string;
+  d: string;
+}
+
+/**
+ * Groups runs by colour into path data. A sprite drawn as one <rect> per run
+ * repeats ~60 bytes per run in the HTML and again in the RSC payload; a page
+ * with 100 tier badges spent ~400 KB on them.
+ */
+export function runsToPaths(runs: readonly PixelRun[]): PixelPath[] {
+  const byColor = new Map<string, string[]>();
+  for (const { x, y, width, color } of runs) {
+    const parts = byColor.get(color) ?? [];
+    parts.push(`M${x} ${y}h${width}v1h-${width}z`);
+    byColor.set(color, parts);
+  }
+  return [...byColor].map(([color, parts]) => ({ color, d: parts.join("") }));
+}
+
+export function frameToPaths(
+  rows: readonly string[],
+  palette: Record<string, string> = PALETTE
+): PixelPath[] {
+  return runsToPaths(frameToRuns(rows, palette));
+}

@@ -191,6 +191,7 @@ describe("/api/wrapped route", () => {
 
       return githubResponse({
         total_count: 3,
+        incomplete_results: false,
         items: [
           "2024-01-01T14:31:54.000-08:00",
           "2024-01-01T15:05:12.000-08:00",
@@ -208,6 +209,8 @@ describe("/api/wrapped route", () => {
       label: "2pm",
       commits: 2,
     });
+    expect(body.partial).toBe(false);
+    expect(body.sampledMetrics).toBeUndefined();
     expect(body.personality.id).not.toBe("night_architect");
   });
   it("ranks languages by the user's commits, not by repository size", async () => {
@@ -293,24 +296,36 @@ describe("/api/wrapped route", () => {
     expect(body.partialReason).toContain("topLanguages");
   });
 
-  it("marks past years partial and identifies peakCodingHour when commit hours are sampled", async () => {
-    mocks.githubRequest.mockImplementation(async (url: string) => {
-      if (url.includes("/graphql")) {
-        return githubResponse(summaryResponse);
-      }
-      return githubResponse({
-        total_count: 250,
-        items: [{ commit: { author: { date: "2024-01-01T14:31:54.000Z" } } }],
+  it.each([
+    { reason: "paginated", total_count: 250, incomplete_results: false },
+    { reason: "incomplete", total_count: 1, incomplete_results: true },
+  ])(
+    "marks the peak coding hour as sampled for a $reason search",
+    async (search) => {
+      mocks.githubRequest.mockImplementation(async (url: string) => {
+        if (url.includes("/graphql")) {
+          return githubResponse(summaryResponse);
+        }
+        return githubResponse({
+          total_count: search.total_count,
+          incomplete_results: search.incomplete_results,
+          items: [{ commit: { author: { date: "2024-01-01T14:31:54.000Z" } } }],
+        });
       });
-    });
 
-    const response = await GET(createRequest("/api/wrapped?year=2024"));
-    expect(response.status).toBe(200);
-    const body = await response.json();
-    expect(body.partial).toBe(true);
-    expect(body.sampledMetrics).toEqual(["peakCodingHour"]);
-    expect(body.partialReason).toContain("peakCodingHour");
-  });
+      const response = await GET(createRequest());
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(body.peakCodingHour).toEqual({
+        hour: 14,
+        label: "2pm",
+        commits: 1,
+      });
+      expect(body.partial).toBe(true);
+      expect(body.sampledMetrics).toEqual(["peakCodingHour"]);
+      expect(body.partialReason).toContain("peakCodingHour");
+    }
+  );
 
   it("decides Silent Architect from PRs opened, not PRs merged", async () => {
     // 600 commits over 100 days, 40 PRs opened and only 3 of them merged.
@@ -343,4 +358,15 @@ describe("/api/wrapped route", () => {
     expect(body.prsMerged).toBe(3);
     expect(body.personality.id).not.toBe("silent_architect");
   });
+
+  it.each(["/api/wrapped", "/api/wrapped?year=", "/api/wrapped?year=%20%20"])(
+    "defaults to the current year when year query param is omitted or blank (%s)",
+    async (path) => {
+      const response = await GET(createRequest(path));
+
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(body.year).toBe(new Date().getFullYear());
+    }
+  );
 });
