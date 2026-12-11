@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/cron-batch", () => ({ claimCronBatch: mocks.claim }));
 vi.mock("@/lib/gamification/persistence", () => ({
-  captureGamification: mocks.capture,
+  runGamificationSteps: mocks.capture,
 }));
 
 const SECRET = "test-cron-secret";
@@ -24,7 +24,9 @@ describe("GET /api/cron/gamification", () => {
     mocks.claim.mockResolvedValue({ cursor: null, finish: mocks.finish });
     mocks.capture.mockResolvedValue({
       capturedOn: "2026-11-02",
-      seasonClosed: null,
+      ran: ["save"],
+      nextCursor: null,
+      summary: { capturedOn: "2026-11-02", seasonClosed: null },
     });
   });
 
@@ -47,8 +49,32 @@ describe("GET /api/cron/gamification", () => {
     const { GET } = await import("@/app/api/cron/gamification/route");
     const res = await GET(request(`Bearer ${SECRET}`));
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ capturedOn: "2026-11-02" });
+    expect(await res.json()).toMatchObject({
+      capturedOn: "2026-11-02",
+      hasMore: false,
+    });
     expect(mocks.finish).toHaveBeenCalledWith(null);
+  });
+
+  it("resumes from the saved cursor and asks to be called again", async () => {
+    mocks.claim.mockResolvedValue({
+      cursor: "2026-11-02:1",
+      finish: mocks.finish,
+    });
+    mocks.capture.mockResolvedValue({
+      capturedOn: "2026-11-02",
+      ran: ["month"],
+      nextCursor: "2026-11-02:2",
+    });
+    const { GET } = await import("@/app/api/cron/gamification/route");
+    const res = await GET(request(`Bearer ${SECRET}`));
+    expect(mocks.capture.mock.calls[0][0]).toBe("2026-11-02:1");
+    // A deadline inside the edge timeout, not the function's 300 s.
+    expect(mocks.capture.mock.calls[0][1] - Date.now()).toBeLessThanOrEqual(
+      20_000
+    );
+    expect(await res.json()).toMatchObject({ hasMore: true, ran: ["month"] });
+    expect(mocks.finish).toHaveBeenCalledWith("2026-11-02:2");
   });
 
   it("skips when another run holds the lease", async () => {

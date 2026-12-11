@@ -157,7 +157,11 @@ export default function LeaderboardFilters() {
             type="button"
             aria-pressed={item.value === period}
             onClick={() => updateFilters({ period: item.value })}
-            className={arcadeTabClass(item.value === period)}
+            // Tighter on phones so the three ranges stay on one row.
+            className={arcadeTabClass(
+              item.value === period,
+              "px-2 text-[10px] sm:px-3 sm:text-xs"
+            )}
           >
             {item.label}
           </button>

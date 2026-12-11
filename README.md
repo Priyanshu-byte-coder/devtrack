@@ -150,7 +150,7 @@ You'll need a free [Supabase](https://supabase.com) project and a [GitHub OAuth 
 
 [![Deploy to Netlify](https://www.netlify.com/img/deploy/button.svg)](https://app.netlify.com/start/deploy?repository=https://github.com/Priyanshu-byte-coder/devtrack) [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FPriyanshu-byte-coder%2Fdevtrack&project-name=devtrack&repository-name=devtrack&env=NEXT_PUBLIC_SUPABASE_URL,NEXT_PUBLIC_SUPABASE_ANON_KEY,SUPABASE_SERVICE_ROLE_KEY,NEXTAUTH_URL,NEXTAUTH_SECRET,GITHUB_ID,GITHUB_SECRET,ENCRYPTION_KEY&envDescription=Supabase%20keys%2C%20GitHub%20OAuth%20app%20credentials%2C%20and%20a%20NextAuth%20secret&envLink=https%3A%2F%2Fgithub.com%2FPriyanshu-byte-coder%2Fdevtrack%2Fblob%2Fmain%2FDEVELOPMENT.md)
 
-Or run it locally with `cp .env.example .env.local` and `pnpm dev`, then follow the [self-hosting guide](./docs/self-hosting.md) or the [Docker guide](./docs/docker.md). Upgrading an existing install? Follow the [database adoption guide](./supabase/README.md) first.
+Or run it locally with `cp .env.example .env.local` and `pnpm dev`, then follow the [self-hosting guide](./docs/self-hosting.md) (including key rotation via `ENCRYPTION_KEY_PREVIOUS`) or the [Docker guide](./docs/docker.md). Upgrading an existing install? Follow the [database adoption guide](./supabase/README.md) first.
 
 ---
 

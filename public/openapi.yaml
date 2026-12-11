@@ -370,6 +370,18 @@ paths:
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
       security:
         - cronAuth: []
+  /api/cron/leaderboard-refresh:
+    get:
+      operationId: get_api_cron_leaderboard_refresh
+      summary: GET /api/cron/leaderboard-refresh
+      tags:
+        - cron
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security:
+        - cronAuth: []
   /api/cron/open-source:
     get:
       operationId: get_api_cron_open_source

@@ -80,9 +80,37 @@ export function showOnce<T>(value: T | null): ShowOnce<T> {
 
 type Generated<T> = T | null | ShowOnce<T>;
 
+type FlightResult<T> = {
+  value: T | null;
+  ephemeral: boolean;
+};
+
 // Identical requests that arrive together (a double-click, two tabs) share
 // one provider call instead of each paying for it.
-const flights = new Map<string, Promise<unknown>>();
+const flights = new Map<string, Promise<FlightResult<unknown>>>();
+
+async function runFlight<T>(
+  key: string,
+  generate: () => Promise<Generated<T>>
+): Promise<FlightResult<T>> {
+  const existing = flights.get(key);
+  if (existing) return existing as Promise<FlightResult<T>>;
+
+  const work = (async (): Promise<FlightResult<T>> => {
+    const out = await generate();
+    if (out instanceof ShowOnce) {
+      return { value: out.value, ephemeral: true };
+    }
+    if (out !== null) await cacheSet(key, out, AI_CACHE_TTL_SECONDS);
+    return { value: out, ephemeral: false };
+  })();
+  flights.set(key, work);
+  try {
+    return await work;
+  } finally {
+    if (flights.get(key) === work) flights.delete(key);
+  }
+}
 
 /**
  * Runs `generate` once per key at a time and stores what it returns.
@@ -95,21 +123,7 @@ export async function generateAndCache<T>(
   key: string,
   generate: () => Promise<Generated<T>>
 ): Promise<T | null> {
-  const existing = flights.get(key);
-  if (existing) return existing as Promise<T | null>;
-
-  const work = (async () => {
-    const out = await generate();
-    if (out instanceof ShowOnce) return out.value;
-    if (out !== null) await cacheSet(key, out, AI_CACHE_TTL_SECONDS);
-    return out;
-  })();
-  flights.set(key, work);
-  try {
-    return await work;
-  } finally {
-    if (flights.get(key) === work) flights.delete(key);
-  }
+  return (await runFlight(key, generate)).value;
 }
 
 export interface CachedAnswer<T> {
@@ -118,6 +132,8 @@ export interface CachedAnswer<T> {
   cached: boolean;
   /** True when `allowCall` said no, so nothing was generated. */
   refused: boolean;
+  /** True when `generate` returned `showOnce(...)` and nothing was stored. */
+  ephemeral?: true;
 }
 
 /**
@@ -139,6 +155,8 @@ export async function getOrGenerate<T>(options: {
   }
   if (options.allowCall && !(await options.allowCall()))
     return { value: null, cached: false, refused: true };
-  const value = await generateAndCache(options.key, options.generate);
-  return { value, cached: false, refused: false };
+  const { value, ephemeral } = await runFlight(options.key, options.generate);
+  return ephemeral
+    ? { value, cached: false, refused: false, ephemeral: true }
+    : { value, cached: false, refused: false };
 }

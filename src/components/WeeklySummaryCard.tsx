@@ -207,7 +207,9 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
       }),
     })
       .then(async (r) => {
-        const body = await r.json();
+        // A gateway timeout or crash can answer with an HTML page; that is a
+        // failed generation, not an unreachable service.
+        const body = await r.json().catch(() => ({}));
         if (r.status === 429) {
           const resetDate = body.rateLimitReset
             ? new Date(body.rateLimitReset)
@@ -224,7 +226,7 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
           setAi((prev) => ({
             ...prev,
             loading: false,
-            error: body.error ?? "Failed to generate summary",
+            error: body.error ?? t("generateFailed"),
           }));
           return;
         }
@@ -246,10 +248,10 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
         setAi((prev) => ({
           ...prev,
           loading: false,
-          error: "Could not reach the summary service. Please try again.",
+          error: t("serviceUnreachable"),
         }));
       });
-  }, [summary, ai.loading, githubLogin]);
+  }, [summary, ai.loading, githubLogin, t]);
 
   const handleCopy = useCallback(async () => {
     if (!ai.text) return;
