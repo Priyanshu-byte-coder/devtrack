@@ -272,4 +272,77 @@ describe("rankRepositoriesForRole", () => {
       presetWinner.name,
     ]);
   });
+
+  it.each([
+    {
+      role: "AI Engineer",
+      match: repository("llm-trainer", ["Python"], ["pytorch", "huggingface"]),
+      other: repository("landing-page", ["CSS", "HTML"]),
+    },
+    {
+      role: "Backend Engineer",
+      match: repository("service-api", ["Python"], ["fastapi"]),
+      other: repository("styles", ["CSS"]),
+    },
+    {
+      role: "Site Reliability Engineer",
+      match: terraform,
+      other: javascript,
+    },
+    {
+      role: "AppSec Engineer",
+      match: repository("auth-gateway", ["TypeScript"], ["oauth", "jwt"]),
+      other: goApi,
+    },
+    {
+      role: "Mobile Engineer",
+      match: repository("wallet-app", ["Kotlin"], ["flutter"]),
+      other: goApi,
+    },
+    {
+      role: "Embedded Systems Engineer",
+      match: repository("rtos-driver", ["Rust"]),
+      other: react,
+    },
+  ])(
+    "ranks domain evidence for custom role $role ($match.name first)",
+    ({ role, match, other }) => {
+      expect(orderedNames([other, match], role)).toEqual([
+        match.name,
+        other.name,
+      ]);
+    }
+  );
+
+  it("matches Golang, Next.js, TailwindCSS, and HuggingFace aliases cleanly", () => {
+    const nextTailwind = repository(
+      "ui-portal",
+      ["TypeScript"],
+      ["nextjs", "tailwindcss"]
+    );
+    const hfTrainer = repository("vision-llm", ["Python"], ["huggingface"]);
+
+    expect(orderedNames([react, goApi], "Golang Developer")).toEqual([
+      goApi.name,
+      react.name,
+    ]);
+    expect(
+      orderedNames([goApi, nextTailwind], "Next.js Tailwind Engineer")
+    ).toEqual([nextTailwind.name, goApi.name]);
+    expect(
+      orderedNames([goApi, hfTrainer], "Hugging Face LLM Engineer")
+    ).toEqual([hfTrainer.name, goApi.name]);
+  });
+
+  it("uses detectedDomains when repo topics omit explicit domain technologies", () => {
+    const inferredMl: RepositoryAnalysis = {
+      ...repository("finetune-service", ["Python"]),
+      detectedDomains: ["AI_ML"],
+    };
+
+    expect(orderedNames([goApi, inferredMl], "ML Engineer")).toEqual([
+      inferredMl.name,
+      goApi.name,
+    ]);
+  });
 });
