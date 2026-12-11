@@ -872,6 +872,12 @@
       "testing": "Testando…",
       "deleteWebhook": "Excluir webhook",
       "confirmDeleteDialog": "Tem certeza de que deseja excluir este webhook?",
+      "deleteDialog": {
+        "title": "Excluir webhook",
+        "message": "Tem certeza de que deseja excluir este webhook? Esta ação não pode ser desfeita.",
+        "confirm": "Excluir webhook",
+        "cancel": "Manter webhook"
+      },
       "testSuccess": "Entrega de teste bem-sucedida",
       "testFailed": "Falha ao enviar teste",
       "detailsTitle": "Detalhes do webhook: {name}",
@@ -879,6 +885,11 @@
       "sending": "Enviando…",
       "rotateSecret": "Girar segredo",
       "confirmRotateSecret": "Girar chave secreta? Seu endpoint precisará usar a nova chave.",
+      "rotateDialog": {
+        "title": "Rotacionar chave secreta",
+        "message": "Seu endpoint precisará usar a nova chave.",
+        "confirm": "Rotacionar segredo"
+      },
       "recentDeliveries": "Entregas recentes",
       "noDeliveries": "Nenhuma entrega ainda",
       "deliveryError": "Erro"
@@ -1818,6 +1829,7 @@
       "title": "Análise de issues",
       "loading": "Carregando a análise de issues",
       "loadError": "Não foi possível carregar sua análise de Issues agora. Tente novamente em um momento.",
+      "emptyTitle": "Ainda não há atividade de issues",
       "emptyText": "Abra ou gerencie GitHub Issues para ver a análise e as tendências de issues aqui.",
       "exploreIssues": "Explorar Issues",
       "tiles": {
@@ -1949,7 +1961,7 @@
       "weekend_warrior": {
         "name": "Guerreiro de Fim de Semana",
         "description": "Você guarda seu melhor trabalho para o fim de semana.",
-        "reason": "{percent}% dos seus commits aconteceram aos sábados e domingos."
+        "reason": "{percent}% das suas contribuições aconteceram aos sábados e domingos."
       },
       "night_architect": {
         "name": "Arquiteto Noturno",

@@ -21,6 +21,7 @@
 
 import type { DigestMetrics } from "@/lib/weekly-digest";
 import { TIER_STYLE } from "@/lib/gamification/tier-palette";
+import { DISCORD_INVITE_URL } from "@/lib/community-links";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -392,6 +393,22 @@ export function buildDigestHtml(data: DigestEmailData): string {
             </td>
           </tr>
 
+          <!-- Community: Discord invite -->
+          <tr>
+            <td style="padding:0 30px 28px 30px;">
+              ${pixelFrame(
+                `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+                  <td style="padding:14px 18px 16px 18px;">
+                    ${label("Multiplayer")}
+                    <p style="margin:0 0 12px 0;font-family:${BODY};font-size:14px;line-height:1.6;color:${INK};">Meet other players, share your runs and help shape what DevTrack builds next.</p>
+                    <a href="${esc(DISCORD_INVITE_URL)}" style="display:inline-block;background:${INK};padding:10px 14px;font-family:${PIXEL};font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:${YELLOW};text-decoration:none;">&#9658;&nbsp;Join the Discord</a>
+                  </td>
+                </tr></table>`,
+                BLUE_SOFT
+              )}
+            </td>
+          </tr>
+
           <!-- Sign-off: Bit with a speech bubble -->
           <tr>
             <td style="border-top:2px solid ${INK};background:${PAPER};padding:20px 30px 22px 30px;">
@@ -485,6 +502,7 @@ export function buildDigestText(data: DigestEmailData): string {
   lines.push(
     `Press start: ${base}/dashboard`,
     `Leaderboard: ${base}/leaderboard`,
+    `Join the DevTrack Discord: ${DISCORD_INVITE_URL}`,
     ``,
     `See you next week, player.`,
     `You get this once a week because the weekly digest is on.`,

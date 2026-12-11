@@ -872,6 +872,12 @@
       "testing": "Testing…",
       "deleteWebhook": "Delete webhook",
       "confirmDeleteDialog": "Are you sure you want to delete this webhook?",
+      "deleteDialog": {
+        "title": "Delete Webhook",
+        "message": "Are you sure you want to delete this webhook? This action cannot be undone.",
+        "confirm": "Delete Webhook",
+        "cancel": "Keep Webhook"
+      },
       "testSuccess": "Test delivery successful",
       "testFailed": "Failed to send test",
       "detailsTitle": "Webhook Details: {name}",
@@ -879,6 +885,11 @@
       "sending": "Sending…",
       "rotateSecret": "Rotate Secret",
       "confirmRotateSecret": "Rotate secret key? Your endpoint will need to use the new key.",
+      "rotateDialog": {
+        "title": "Rotate Secret Key",
+        "message": "Your endpoint will need to use the new key.",
+        "confirm": "Rotate Secret"
+      },
       "recentDeliveries": "Recent Deliveries",
       "noDeliveries": "No deliveries yet",
       "deliveryError": "Error"
@@ -1818,6 +1829,7 @@
       "title": "Issue Analytics",
       "loading": "Loading issue analytics",
       "loadError": "We couldn't load your Issues analytics right now. Please try again in a moment.",
+      "emptyTitle": "No issue activity yet",
       "emptyText": "Open or manage GitHub Issues to see issue analytics and trends here.",
       "exploreIssues": "Explore Issues",
       "tiles": {
@@ -1949,7 +1961,7 @@
       "weekend_warrior": {
         "name": "Weekend Warrior",
         "description": "You save your best work for the weekend.",
-        "reason": "{percent}% of your commits happened on Saturdays and Sundays."
+        "reason": "{percent}% of your contributions happened on Saturdays and Sundays."
       },
       "night_architect": {
         "name": "Night Architect",
