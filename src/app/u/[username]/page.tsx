@@ -6,6 +6,7 @@ import { buttonVariants } from "@/components/ui/button";
 import Image from "next/image";
 import { notFound, permanentRedirect } from "next/navigation";
 import { getServerSession } from "@/lib/server-session";
+import { duelPath } from "@/lib/duel";
 import BadgeSection from "@/components/BadgeSection";
 import GitHubAchievements from "@/components/GitHubAchievements";
 import ShareProfileSection from "@/components/ShareProfileSection";
@@ -299,7 +300,7 @@ export default async function PublicProfilePage({
     loggedInUsername !== null &&
     loggedInUsername.toLowerCase() !== profile.username.toLowerCase();
   const compareHref = showCompareButton
-    ? `/compare/${encodeURIComponent(loggedInUsername)}-vs-${encodeURIComponent(profile.username)}`
+    ? duelPath(loggedInUsername, profile.username)
     : null;
 
   const widgets = profile.publicWidgets ?? ["streak", "contributions"];

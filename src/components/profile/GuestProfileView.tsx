@@ -4,6 +4,7 @@ import { AnimatedNumber } from "@/components/motion/AnimatedNumber";
 import PlayerCard, { type HudStat } from "@/components/profile/PlayerCard";
 import ShareProfileSection from "@/components/ShareProfileSection";
 import { levelFromXp } from "@/lib/gamification/scoring";
+import { duelPath } from "@/lib/duel";
 import type {
   GuestProfile,
   GuestRankEstimate,
@@ -37,9 +38,7 @@ export default function GuestProfileView({
     { month: "long", year: "numeric", timeZone: "UTC" }
   );
   const claimHref = `/claim?login=${encodeURIComponent(profile.login.toLowerCase())}`;
-  const compareHref = viewerLogin
-    ? `/compare/${encodeURIComponent(viewerLogin)}-vs-${encodeURIComponent(profile.login)}`
-    : null;
+  const compareHref = viewerLogin ? duelPath(viewerLogin, profile.login) : null;
 
   const stats = [
     { label: "Contributions (1y)", value: profile.yearContributions },

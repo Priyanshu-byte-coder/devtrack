@@ -84,20 +84,51 @@ describe("scoreDuel", () => {
 
 describe("duel URLs", () => {
   it("builds lowercase paths", () => {
-    expect(duelPath("Octocat", "Torvalds")).toBe(
-      "/compare/octocat-vs-torvalds"
-    );
+    expect(duelPath("Octocat", "Torvalds")).toBe("/compare/octocat--torvalds");
   });
 
   it("parses logins that contain hyphens", () => {
-    expect(parseDuelSlug("dev-one-vs-dev-two", isValidGitHubUsername)).toEqual([
+    expect(parseDuelSlug("dev-one--dev-two", isValidGitHubUsername)).toEqual([
       "dev-one",
       "dev-two",
     ]);
   });
 
+  it("parses a login that contains -vs- in either order", () => {
+    expect(parseDuelSlug("me-vs-you--octocat", isValidGitHubUsername)).toEqual([
+      "me-vs-you",
+      "octocat",
+    ]);
+    expect(parseDuelSlug("octocat--me-vs-you", isValidGitHubUsername)).toEqual([
+      "octocat",
+      "me-vs-you",
+    ]);
+  });
+
+  it("round-trips a login that contains -vs-", () => {
+    const path = duelPath("Me-vs-You", "Octocat");
+    expect(path).toBe("/compare/me-vs-you--octocat");
+    const slug = path.slice("/compare/".length);
+    expect(parseDuelSlug(slug, isValidGitHubUsername)).toEqual([
+      "me-vs-you",
+      "octocat",
+    ]);
+  });
+
+  it("still parses links shared before the separator change", () => {
+    expect(parseDuelSlug("dev-one-vs-dev-two", isValidGitHubUsername)).toEqual([
+      "dev-one",
+      "dev-two",
+    ]);
+    expect(parseDuelSlug("octocat-vs-torvalds", isValidGitHubUsername)).toEqual(
+      ["octocat", "torvalds"]
+    );
+  });
+
   it("rejects the same login twice and junk", () => {
+    expect(parseDuelSlug("a--A", isValidGitHubUsername)).toBeNull();
     expect(parseDuelSlug("a-vs-A", isValidGitHubUsername)).toBeNull();
+    expect(parseDuelSlug("a---b", isValidGitHubUsername)).toBeNull();
     expect(parseDuelSlug("nope", isValidGitHubUsername)).toBeNull();
     expect(parseDuelSlug("%E0%A4%A", isValidGitHubUsername)).toBeNull();
   });
