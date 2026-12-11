@@ -14,6 +14,7 @@ import {
 import { BarChart3 } from "lucide-react";
 import SectionHeader from "@/components/SectionHeader";
 import { useAccount } from "@/components/AccountContext";
+import { MetricHelp } from "@/components/ui/MetricHelp";
 import {
   isRecentlyActiveFromScore,
   type ConsistencyScoreResult,
@@ -237,7 +238,10 @@ export default function ConsistencyScoreWidget() {
   return (
     <div className="px-frame bg-[var(--card)] p-6">
       <div className="mb-4 flex items-center justify-between">
-        <SectionHeader title={t("title")} />
+        <div className="flex items-center gap-2">
+          <SectionHeader title={t("title")} />
+          <MetricHelp label={t("title")}>{t("scoreHelp")}</MetricHelp>
+        </div>
         <span
           className={`inline-flex items-center rounded-full border px-3 py-1 text-sm font-bold ${GRADE_COLORS[data.grade]}`}
         >

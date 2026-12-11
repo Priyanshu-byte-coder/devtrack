@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { useAccount } from "@/components/AccountContext";
 import { CopyFeedback } from "@/components/ui/copy-feedback";
+import { MetricHelp } from "@/components/ui/MetricHelp";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { signOut, signIn, useSession } from "next-auth/react";
 import {
@@ -619,8 +620,11 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
             {summary.productivityScore && (
               <div className="bg-[var(--control)] p-4">
                 <div className="flex items-center justify-between">
-                  <span className="text-sm text-[var(--muted-foreground)]">
+                  <span className="inline-flex items-center gap-2 text-sm text-[var(--muted-foreground)]">
                     {t("productivityScore")}
+                    <MetricHelp label={t("productivityScore")}>
+                      {t("productivityScoreHelp")}
+                    </MetricHelp>
                   </span>
                   <span className="text-base font-semibold text-[var(--card-foreground)]">
                     {summary.productivityScore.current}
