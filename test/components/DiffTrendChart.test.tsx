@@ -3,6 +3,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import DiffTrendChart from "../../src/components/DiffTrendChart";
+import { AccountContext } from "../../src/components/AccountContext";
 import { NextIntlClientProvider } from "next-intl";
 import enMessages from "../../messages/en.json";
 import esMessages from "../../messages/es.json";
@@ -24,6 +25,17 @@ const trend = {
   ],
 };
 
+const linkedTrend = {
+  repos: ["linked/project"],
+  weeks: [
+    {
+      weekStart: "2026-11-08",
+      additions: 800,
+      deletions: 200,
+    },
+  ],
+};
+
 function renderWithIntl(locale = "en", messages = enMessages) {
   return render(
     <NextIntlClientProvider locale={locale} messages={messages}>
@@ -32,12 +44,29 @@ function renderWithIntl(locale = "en", messages = enMessages) {
   );
 }
 
+function createAccountChart() {
+  const setSelectedAccount = vi.fn();
+
+  return function AccountChart(selectedAccount: string | null) {
+    return (
+      <NextIntlClientProvider locale="en" messages={enMessages}>
+        <AccountContext.Provider
+          value={{ selectedAccount, setSelectedAccount }}
+        >
+          <DiffTrendChart />
+        </AccountContext.Provider>
+      </NextIntlClientProvider>
+    );
+  };
+}
+
 describe("DiffTrendChart", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
+
     // jsdom has no ResizeObserver; recharts' ResponsiveContainer needs one.
     vi.stubGlobal(
       "ResizeObserver",
@@ -64,9 +93,11 @@ describe("DiffTrendChart", () => {
     expect(await screen.findByText("+1.5K")).toBeInTheDocument();
     expect(screen.getByText("−400")).toBeInTheDocument();
     expect(screen.getByText("+1.1K")).toBeInTheDocument();
+
     expect(
       screen.getByText(/per week in dev\/app, acme\/api, last 12 weeks/)
     ).toBeInTheDocument();
+
     expect(fetchMock).toHaveBeenCalledWith("/api/metrics/diff-trend");
   });
 
@@ -74,6 +105,7 @@ describe("DiffTrendChart", () => {
     fetchMock
       .mockReturnValueOnce(reply(202, { computing: true }))
       .mockReturnValueOnce(reply(200, trend));
+
     renderWithIntl();
 
     expect(await screen.findByText(/Computing stats/)).toBeInTheDocument();
@@ -92,6 +124,7 @@ describe("DiffTrendChart", () => {
     expect(
       await screen.findByText(/GitHub is rate limiting your account/)
     ).toBeInTheDocument();
+
     expect(
       screen.getByRole("button", { name: "Try again" })
     ).toBeInTheDocument();
@@ -101,9 +134,16 @@ describe("DiffTrendChart", () => {
     fetchMock.mockReturnValue(
       reply(200, {
         repos: [],
-        weeks: [{ weekStart: "2026-11-08", additions: 0, deletions: 0 }],
+        weeks: [
+          {
+            weekStart: "2026-11-08",
+            additions: 0,
+            deletions: 0,
+          },
+        ],
       })
     );
+
     renderWithIntl();
 
     expect(
@@ -122,6 +162,7 @@ describe("DiffTrendChart", () => {
         ],
       })
     );
+
     renderWithIntl();
 
     expect(
@@ -129,8 +170,10 @@ describe("DiffTrendChart", () => {
         "Still computing stats for owner/name. Check again in a minute."
       )
     ).toBeInTheDocument();
+
     expect(screen.getByText("+700")).toBeInTheDocument();
     expect(screen.getByText("−150")).toBeInTheDocument();
+
     expect(
       screen.getByText(/per week in dev\/ready, last 12 weeks/)
     ).toBeInTheDocument();
@@ -141,14 +184,73 @@ describe("DiffTrendChart", () => {
     renderWithIntl();
 
     expect(await screen.findByText("+1.5K")).toBeInTheDocument();
+
     expect(screen.queryByText(/Still computing stats/)).not.toBeInTheDocument();
   });
+
   it("shows Spanish text when the locale is Spanish", async () => {
     fetchMock.mockReturnValue(reply(200, trend));
     renderWithIntl("es", esMessages);
+
     expect(await screen.findByText("Líneas cambiadas")).toBeInTheDocument();
     expect(screen.getByText("Agregadas")).toBeInTheDocument();
     expect(screen.getByText("Eliminadas")).toBeInTheDocument();
     expect(screen.getByText("Neto")).toBeInTheDocument();
+  });
+
+  it("refetches line statistics when the selected account changes", async () => {
+    fetchMock
+      .mockReturnValueOnce(reply(200, trend))
+      .mockReturnValueOnce(reply(200, linkedTrend));
+
+    const renderChart = createAccountChart();
+    const { rerender } = render(renderChart(null));
+
+    expect(await screen.findByText("+1.5K")).toBeInTheDocument();
+
+    expect(fetchMock).toHaveBeenCalledWith("/api/metrics/diff-trend");
+
+    rerender(renderChart("123456"));
+
+    expect(await screen.findByText("+800")).toBeInTheDocument();
+
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      "/api/metrics/diff-trend?accountId=123456"
+    );
+
+    expect(screen.queryByText("+1.5K")).not.toBeInTheDocument();
+  });
+
+  it("ignores a delayed response from the previously selected account", async () => {
+    let resolvePrimary!: (response: Response) => void;
+
+    const primaryResponse = new Promise<Response>((resolve) => {
+      resolvePrimary = resolve;
+    });
+
+    fetchMock
+      .mockReturnValueOnce(primaryResponse)
+      .mockReturnValueOnce(reply(200, linkedTrend));
+
+    const renderChart = createAccountChart();
+    const { rerender } = render(renderChart(null));
+
+    expect(fetchMock).toHaveBeenCalledWith("/api/metrics/diff-trend");
+
+    rerender(renderChart("123456"));
+
+    expect(await screen.findByText("+800")).toBeInTheDocument();
+
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      "/api/metrics/diff-trend?accountId=123456"
+    );
+
+    await React.act(async () => {
+      resolvePrimary(await reply(200, trend));
+    });
+
+    expect(screen.getByText("+800")).toBeInTheDocument();
+
+    expect(screen.queryByText("+1.5K")).not.toBeInTheDocument();
   });
 });
