@@ -461,13 +461,14 @@ describe("buildFallbackReport", () => {
     expect(report.funFact).toContain("1 merged PR and counting");
   });
 
-  it("does not count up from zero merged PRs", () => {
+  it("limits the zero-merge message to the PR reporting period", () => {
     const dims = computePersonalityDimensions(makeMetrics({ prsMerged: 0 }));
     const report = buildFallbackReport(dims, {
       longestStreak: 5,
       prsMerged: 0,
     });
-    expect(report.funFact).not.toContain("0 merged PRs");
-    expect(report.funFact).not.toContain("and counting");
+    expect(report.funFact).toBe(
+      "None of the pull requests opened this period have been merged yet."
+    );
   });
 });

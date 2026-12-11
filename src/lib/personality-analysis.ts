@@ -233,7 +233,7 @@ export function buildFallbackReport(
   const funFact =
     prsMerged > 0
       ? `${prsMerged} merged ${prsMerged === 1 ? "PR" : "PRs"} and counting — your commit history tells a clearer story than your resume.`
-      : "Your first merged PR is still ahead of you — your commit history already tells a clearer story than your resume.";
+      : "None of the pull requests opened this period have been merged yet.";
 
   return {
     ...dims,
