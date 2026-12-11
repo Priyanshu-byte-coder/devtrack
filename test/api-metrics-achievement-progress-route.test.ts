@@ -160,6 +160,42 @@ describe("GET /api/metrics/achievement-progress", () => {
     });
   });
 
+  it("omits unlocked single-tier achievements from the route response", async () => {
+    vi.mocked(githubRequest).mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          data: {
+            viewer: {
+              pullRequests: { totalCount: 15 },
+              repositoryDiscussionComments: { totalCount: 3 },
+            },
+          },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      )
+    );
+    vi.mocked(syncGitHubAchievementsForUser).mockResolvedValue({
+      achievements: [
+        {
+          slug: "quickdraw",
+          title: "Quickdraw",
+          description:
+            "Closed an issue or pull request within 5 minutes of opening",
+          imageUrl: "https://github.com/images/quickdraw.png",
+          url: "https://github.com/octocat?achievement=quickdraw",
+        },
+      ],
+      syncedAt: "2026-12-09T00:00:00.000Z",
+      error: null,
+    });
+
+    const res = await GET(makeRequest());
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Array<{ slug: string }>;
+    expect(body.map(({ slug }) => slug)).not.toContain("quickdraw");
+    expect(body.map(({ slug }) => slug)).toContain("pull-shark");
+  });
+
   it("keeps serving progress if achievement sync fails", async () => {
     vi.mocked(githubRequest).mockResolvedValue(
       new Response(
