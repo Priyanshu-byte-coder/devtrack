@@ -160,7 +160,7 @@ Building a board means GitHub data for every public player, so boards are cached
 
 ## CDN copies of public pages (`src/lib/public-page-cache.ts`)
 
-Next.js marks rendered pages `private, no-store`, so the CDN would never keep them. For signed-out visitors on the default locale, `src/proxy.ts` rewrites requests for public pages (home, leaderboard, `/u/<user>`, `/compare`, `/top`, `/guides`, `/wrapped`, legal pages) to `/api/public-page`. That handler renders the page once without cookies and returns it with a cacheable header:
+Next.js marks rendered pages `private, no-store`, so the CDN would never keep them. For signed-out visitors on the default locale, `src/proxy.ts` rewrites requests for public pages (home, leaderboard, `/u/<user>`, `/compare`, `/top`, `/guides`, `/wrapped`, legal pages) to `/api/public-page/<key>`, where the key is the page path and query in base64url. The page must be in the path: Netlify builds its cache key from the path and ignores the query, so a `?src=` rewrite made every public page share one cache entry. That handler renders the page once without cookies and returns it with a cacheable header:
 
 | Pages                                         | `Cache-Control`                                                      |
 | --------------------------------------------- | -------------------------------------------------------------------- |
