@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useAccount } from "@/components/AccountContext";
 import { useMinutesAgo } from "@/hooks/useMinutesAgo";
 import { useKeepInViewport } from "@/hooks/useKeepInViewport";
@@ -146,6 +146,7 @@ function getLocalDateString(): string {
 export default function ContributionGraph() {
   const today = getLocalDateString();
   const t = useTranslations("dashboard");
+  const locale = useLocale();
   const { selectedAccount } = useAccount();
   const [partialReason, setPartialReason] = useState<string | null>(null);
   const [data, setData] = useState<DayData[]>([]);
@@ -477,7 +478,7 @@ export default function ContributionGraph() {
 
     const fmt = (d: string) => {
       const [year, month, day] = d.split("-").map(Number);
-      return new Date(year, month - 1, day).toLocaleDateString("en-US", {
+      return new Date(year, month - 1, day).toLocaleDateString(locale, {
         month: "short",
         day: "numeric",
       });
