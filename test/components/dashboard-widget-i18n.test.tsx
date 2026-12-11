@@ -303,4 +303,86 @@ describe("dashboard-widget translations", () => {
       screen.getByRole("button", { name: "Expandir el mentor de IA" })
     ).toHaveAttribute("aria-expanded", "false");
   });
+
+  it("translates insight cards from their params and keeps old cached cards in English", async () => {
+    const insight = {
+      type: "recommendation",
+      title: "Most activity concentrated in one repo",
+      description: '92% of your commits are in "devtrack".',
+      severity: "neutral",
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        response({
+          data: {
+            generatedAt: "2026-09-08T08:00:00Z",
+            trend: { direction: "up", percentage: 10 },
+            aiSummary: null,
+            insights: [
+              {
+                ...insight,
+                id: "repo-concentration",
+                params: { percent: 92, repo: "devtrack" },
+              },
+              { ...insight, id: "large-commits", params: { avg: 8.5 } },
+              // Cached before params existed: no params, so no translation.
+              {
+                ...insight,
+                id: "streak-milestone",
+                title: "12-day coding streak 🔥",
+              },
+              {
+                ...insight,
+                id: "unknown-id",
+                title: "Server-only insight",
+                params: {},
+              },
+            ],
+          },
+        })
+      )
+    );
+    provider(<AIMentorWidget />);
+    expect(
+      await screen.findByText(
+        "La mayor parte de tu actividad está en un solo repositorio"
+      )
+    ).toBeVisible();
+    expect(
+      screen.getByText(/El 92% de tus commits está en «devtrack»/)
+    ).toBeVisible();
+    expect(screen.getByText(/haces 8,5 de media/)).toBeVisible();
+    expect(screen.getByText("12-day coding streak 🔥")).toBeVisible();
+    expect(screen.getByText("Server-only insight")).toBeVisible();
+  });
+
+  it("uses the singular for one active day", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        response({
+          data: {
+            generatedAt: "2026-09-08T08:00:00Z",
+            trend: { direction: "up", percentage: 10 },
+            aiSummary: null,
+            insights: [
+              {
+                id: "low-consistency",
+                type: "habit",
+                title: "Coding consistency needs attention",
+                description: "Only 1 active days in the last month.",
+                severity: "warning",
+                params: { activeDays: 1 },
+              },
+            ],
+          },
+        })
+      )
+    );
+    provider(<AIMentorWidget />);
+    expect(
+      await screen.findByText(/^Solo 1 día activo en el último mes/)
+    ).toBeVisible();
+  });
 });
