@@ -1948,7 +1948,7 @@
       "weekend_warrior": {
         "name": "Guerreiro de Fim de Semana",
         "description": "Você guarda seu melhor trabalho para o fim de semana.",
-        "reason": "{percent}% dos seus commits aconteceram aos sábados e domingos."
+        "reason": "{percent}% das suas contribuições aconteceram aos sábados e domingos."
       },
       "night_architect": {
         "name": "Arquiteto Noturno",
