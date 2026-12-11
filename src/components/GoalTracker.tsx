@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useState, useRef } from "react";
 import { useSession } from "next-auth/react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useDashboardWidgetA11y } from "@/components/dashboard/DashboardWidgetA11yContext";
 import {
   filterGoals,
+  formatGoalWeek,
   formatGoalUnit,
   shouldShowGoalFilters,
   submitGoalWithRefresh,
@@ -347,6 +348,7 @@ export function useGoalTracker() {
 export default function GoalTracker() {
   const t = useTranslations("goals");
   const format = useFormatter();
+  const locale = useLocale();
   const {
     goals,
     setGoals,
@@ -840,21 +842,9 @@ export default function GoalTracker() {
                       ) : null}
                       {goal.recurrence === "weekly" && goal.week_start && (
                         <span className="text-xs text-[var(--muted-foreground)]">
-                          {(() => {
-                            const start = new Date(goal.week_start);
-                            const end = new Date(start);
-                            end.setDate(start.getDate() + 6);
-                            return t("weekRange", {
-                              start: format.dateTime(start, {
-                                month: "short",
-                                day: "numeric",
-                              }),
-                              end: format.dateTime(end, {
-                                month: "short",
-                                day: "numeric",
-                              }),
-                            });
-                          })()}
+                          {formatGoalWeek(goal.week_start, locale, (range) =>
+                            t("weekRange", range)
+                          )}
                         </span>
                       )}
                       {goal.last_period && (
