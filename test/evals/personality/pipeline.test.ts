@@ -16,6 +16,9 @@ describe("personality report pipeline (offline)", () => {
       expect(prompt).toContain(dims.commitPattern);
       expect(prompt).toContain(dims.collaborationStyle);
       expect(prompt).toContain(`${dims.perfectionismScore}/100`);
+      expect(prompt).toContain(
+        `active days (365d): ${params.activeDays}, longest streak (365d): ${params.longestStreak}`
+      );
       expect(prompt).toContain(metrics.topRepoName);
       expect(prompt).toContain(
         `PRs reviewed (30d): ${metrics.prsReviewed ?? 0}`
@@ -30,7 +33,6 @@ describe("personality report pipeline (offline)", () => {
       }
 
       const fallback = buildFallbackReport(dims, {
-        topRepoName: metrics.topRepoName,
         longestStreak: metrics.longestStreak,
         prsMerged: metrics.prsMerged,
       });

@@ -71,7 +71,7 @@ interface PRsApiResponse {
 interface StreakApiResponse {
   current?: number;
   longest?: number;
-  totalActiveDays?: number;
+  activeDays90d?: number;
 }
 
 interface RepoSummary {
@@ -294,7 +294,8 @@ export async function GET(request: Request) {
     streak: {
       current: streakRaw.current ?? 0,
       longest: streakRaw.longest ?? 0,
-      activeDays: streakRaw.totalActiveDays ?? 0,
+      // The 90-day count, to match the 90-day commits it is shown beside.
+      activeDays: streakRaw.activeDays90d ?? 0,
     },
     repos: (reposRaw.repos ?? []).map((r) => ({
       name: r.name,
@@ -307,6 +308,7 @@ export async function GET(request: Request) {
   const trend = computeTrends(metrics);
 
   let aiSummary: string | null = null;
+  let aiEphemeral = false;
   const aiAttempted = type === "weekly_summary" && !!process.env.GROQ_API_KEY;
 
   if (aiAttempted) {
@@ -367,13 +369,15 @@ export async function GET(request: Request) {
             "ai-insights"
           );
           // A reply cut off at max_tokens is still shown, trimmed to whole
-          // sentences, but never stored: the next visit asks again.
+          // sentences, without storing it in the 7-day AI cache; the outer
+          // cache keeps it briefly so repeated visits don't hammer Groq.
           if (truncated)
             return showOnce(keepCompleteSentences(content) || null);
           return content.trim() || null;
         },
       });
       aiSummary = answer.value;
+      aiEphemeral = Boolean(answer.ephemeral && answer.value !== null);
     } catch (err) {
       console.error("Groq API error — falling back to rule-based summary", err);
     }
@@ -387,7 +391,10 @@ export async function GET(request: Request) {
     generatedAt: new Date().toISOString(),
   };
 
-  const ttl = aiAttempted && !aiSummary ? FALLBACK_CACHE_TTL_MS : CACHE_TTL_MS;
+  const ttl =
+    aiEphemeral || (aiAttempted && !aiSummary)
+      ? FALLBACK_CACHE_TTL_MS
+      : CACHE_TTL_MS;
 
   if (scopedCacheKey) {
     await cacheSet(scopedCacheKey, payload, Math.ceil(ttl / 1000));

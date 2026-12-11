@@ -14,10 +14,9 @@ import {
 import { isProbePath } from "@/lib/probe-paths";
 import { localeCookieName } from "@/i18n/config";
 import {
-  PUBLIC_PAGE_ROUTE,
-  PUBLIC_PAGE_SOURCE_PARAM,
   isPublicCacheable,
   publicPageCacheEnabled,
+  publicPageRewritePath,
 } from "@/lib/public-page-cache";
 
 const isDev = process.env.NODE_ENV === "development";
@@ -321,12 +320,11 @@ export async function proxy(req: NextRequest) {
     })
   ) {
     const url = req.nextUrl.clone();
-    url.pathname = PUBLIC_PAGE_ROUTE;
-    url.search = "";
-    url.searchParams.set(
-      PUBLIC_PAGE_SOURCE_PARAM,
+    // The page goes in the path: Netlify's cache key ignores this query.
+    url.pathname = publicPageRewritePath(
       req.nextUrl.pathname + req.nextUrl.search
     );
+    url.search = "";
     // The handler returns the page's own CSP, matching its nonce.
     return NextResponse.rewrite(url);
   }

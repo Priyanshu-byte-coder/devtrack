@@ -849,20 +849,20 @@ export default function WebhookManager() {
       )}
       <ConfirmModal
         isOpen={pendingDeleteId !== null}
-        title="Delete Webhook"
-        message="Are you sure you want to delete this webhook? This action cannot be undone."
-        confirmLabel="Delete Webhook"
-        cancelLabel="Keep Webhook"
+        title={t("deleteDialog.title")}
+        message={t("deleteDialog.message")}
+        confirmLabel={t("deleteDialog.confirm")}
+        cancelLabel={t("deleteDialog.cancel")}
         confirmVariant="destructive"
         onConfirm={() => { if (pendingDeleteId) handleDelete(pendingDeleteId); }}
         onCancel={() => setPendingDeleteId(null)}
       />
       <ConfirmModal
         isOpen={pendingRotateId !== null}
-        title="Rotate Secret Key"
-        message="Your endpoint will need to use the new key."
-        confirmLabel="Rotate Secret"
-        cancelLabel="Cancel"
+        title={t("rotateDialog.title")}
+        message={t("rotateDialog.message")}
+        confirmLabel={t("rotateDialog.confirm")}
+        cancelLabel={t("cancel")}
         onConfirm={() => { if (pendingRotateId) handleRotateSecret(pendingRotateId); }}
         onCancel={() => setPendingRotateId(null)}
       />
