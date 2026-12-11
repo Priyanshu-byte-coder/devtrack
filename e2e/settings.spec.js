@@ -107,6 +107,44 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+for (const theme of ["arcade", "synthwave", "daylight", "terminal"]) {
+  test(`settings can retry a failed load without reloading in ${theme}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript((selectedTheme) => {
+      localStorage.setItem("theme", selectedTheme);
+    }, theme);
+    let failSettings = true;
+    await page.route("**/api/user/settings", async (route) => {
+      if (failSettings && route.request().method() === "GET") {
+        await route.fulfill({ status: 503, json: { error: "Unavailable" } });
+        return;
+      }
+      await route.fallback();
+    });
+
+    await page.goto("/dashboard/settings");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await expect(
+      page.getByRole("heading", { name: "Settings unavailable" })
+    ).toBeVisible();
+    const initialDocument = await page.evaluate(() => performance.timeOrigin);
+    const retry = page.getByRole("button", { name: "Retry", exact: true });
+    await expect(retry).toBeInViewport();
+
+    failSettings = false;
+    await retry.click();
+    await expect(
+      page.getByRole("heading", { name: "Settings", exact: true })
+    ).toBeVisible();
+    await expect(page.locator("#profile-bio")).toBeVisible();
+    expect(await page.evaluate(() => performance.timeOrigin)).toBe(
+      initialDocument
+    );
+  });
+}
+
 test("settings page saves and reflects changes", async ({ page }) => {
   await page.goto("/dashboard/settings");
 
