@@ -48,9 +48,8 @@ describe("supabase-admin env validation", () => {
     });
 
     expect(query.select.mock.calls).toHaveLength(2);
-    for (const [columns] of query.select.mock.calls) {
-      expect(columns).toContain("public_widgets");
-    }
+    expect(query.select.mock.calls[0][0]).toContain("public_widgets");
+    expect(query.select.mock.calls[1][0]).not.toContain("public_widgets");
     expect(single).toHaveBeenCalledTimes(2);
   });
 

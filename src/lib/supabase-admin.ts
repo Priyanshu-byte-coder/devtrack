@@ -113,7 +113,7 @@ export async function getUserByUsername(
         const { data: minimal, error: minError } = await supabaseAdmin
           .from("users")
           .select(
-            "id,github_id,github_login,is_public,public_widgets,created_at,updated_at,timezone"
+            "id,github_id,github_login,is_public,created_at,updated_at,timezone"
           )
           .ilike("github_login", username)
           .eq("is_public", true)
