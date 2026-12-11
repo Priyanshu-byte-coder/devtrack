@@ -78,7 +78,10 @@ const GALAXY_BRAIN_MILESTONES: AchievementMilestone[] = [
 export function computeMilestoneProgress(
   current: number,
   milestones: AchievementMilestone[]
-): { nextMilestone: AchievementMilestone | undefined; progressPercent: number } {
+): {
+  nextMilestone: AchievementMilestone | undefined;
+  progressPercent: number;
+} {
   if (milestones.length === 0) {
     return { nextMilestone: undefined, progressPercent: 100 };
   }
@@ -104,7 +107,9 @@ export function computeMilestoneProgress(
 /**
  * Estimate Pull Shark progress from the total count of merged pull requests.
  */
-export function estimatePullSharkProgress(mergedPRs: number): AchievementProgressInfo {
+export function estimatePullSharkProgress(
+  mergedPRs: number
+): AchievementProgressInfo {
   const { nextMilestone, progressPercent } = computeMilestoneProgress(
     mergedPRs,
     PULL_SHARK_MILESTONES
@@ -181,8 +186,8 @@ export function getPairExtraordinaireProgress(): AchievementProgressInfo {
 /**
  * Build the full set of locked-achievement progress objects.
  *
- * Achievements whose slug appears in `unlockedSlugs` are omitted — they are
- * already displayed in the main achievements panel.
+ * Unlocked single-tier achievements are omitted because they have no next
+ * tier. Unlocked tiered achievements remain while a next milestone exists.
  *
  * @param data           Metrics retrieved from the GitHub API.
  * @param unlockedSlugs  Slugs of achievements the user has already unlocked.
@@ -193,20 +198,28 @@ export function buildLockedAchievementProgress(
 ): AchievementProgressInfo[] {
   const results: AchievementProgressInfo[] = [];
 
-  if (!unlockedSlugs.has("pull-shark")) {
-    results.push(
-      data !== null
-        ? estimatePullSharkProgress(data.mergedPRs)
-        : { slug: "pull-shark", title: "Pull Shark", dataAvailable: false }
-    );
+  const pullShark =
+    data !== null
+      ? estimatePullSharkProgress(data.mergedPRs)
+      : { slug: "pull-shark", title: "Pull Shark", dataAvailable: false };
+  if (
+    !unlockedSlugs.has("pull-shark") ||
+    data === null ||
+    pullShark.nextMilestone !== undefined
+  ) {
+    results.push(pullShark);
   }
 
-  if (!unlockedSlugs.has("galaxy-brain")) {
-    results.push(
-      data !== null
-        ? estimateGalaxyBrainProgress(data.acceptedAnswers)
-        : { slug: "galaxy-brain", title: "Galaxy Brain", dataAvailable: false }
-    );
+  const galaxyBrain =
+    data !== null
+      ? estimateGalaxyBrainProgress(data.acceptedAnswers)
+      : { slug: "galaxy-brain", title: "Galaxy Brain", dataAvailable: false };
+  if (
+    !unlockedSlugs.has("galaxy-brain") ||
+    data === null ||
+    galaxyBrain.nextMilestone !== undefined
+  ) {
+    results.push(galaxyBrain);
   }
 
   if (!unlockedSlugs.has("quickdraw")) {
