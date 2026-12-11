@@ -43,7 +43,13 @@ beforeEach(() => {
   mocks.repos.mockResolvedValue([{ name: "a/b", commits: 12, url: "u" }]);
   mocks.githubRequest.mockResolvedValue({
     ok: true,
-    json: async () => ({ total_count: 2 }),
+    json: async () => ({
+      total_count: 2,
+      items: [
+        { closed_at: new Date().toISOString() },
+        { closed_at: new Date().toISOString() },
+      ],
+    }),
   });
 });
 

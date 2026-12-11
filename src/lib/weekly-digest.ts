@@ -67,24 +67,70 @@ export async function fetchWeeklyMergedPrs(
   githubLogin: string,
   token: string
 ): Promise<number> {
-  const weekAgo = new Date();
-  weekAgo.setDate(weekAgo.getDate() - 7);
-  const weekAgoStr = weekAgo.toISOString().slice(0, 10);
+  const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const cutoffIso = cutoff.toISOString();
+  const cutoffDay = cutoffIso.slice(0, 10);
+  const perPage = 100;
 
   try {
-    const res = await githubRequest(
-      `${GITHUB_API}/search/issues?q=type:pr+author:${githubLogin}+is:merged+merged:>=${weekAgoStr}&per_page=1`,
-      {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: "application/vnd.github+json",
-        },
-        cache: "no-store",
-      }
+    const firstPageUrl = new URL(`${GITHUB_API}/search/issues`);
+    firstPageUrl.searchParams.set(
+      "q",
+      `type:pr author:${githubLogin} is:merged merged:>=${cutoffDay}`
     );
-    if (!res.ok) throw new Error("Weekly PR count unavailable");
-    const data = (await res.json()) as { total_count?: number };
-    return data.total_count ?? 0;
+    firstPageUrl.searchParams.set("per_page", String(perPage));
+    firstPageUrl.searchParams.set("page", "1");
+
+    const requestOptions = {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/vnd.github+json",
+      },
+      cache: "no-store" as const,
+    };
+    const firstResponse = await githubRequest(
+      firstPageUrl.toString(),
+      requestOptions
+    );
+    if (!firstResponse.ok) throw new Error("Weekly PR count unavailable");
+
+    const firstPage = (await firstResponse.json()) as {
+      total_count?: number;
+      incomplete_results?: boolean;
+      items?: Array<{ closed_at?: string | null }>;
+    };
+    const totalCount = firstPage.total_count;
+    if (
+      typeof totalCount !== "number" ||
+      firstPage.incomplete_results ||
+      totalCount > 1_000
+    ) {
+      throw new Error("Weekly PR count unavailable or incomplete");
+    }
+
+    const items = [...(firstPage.items ?? [])];
+    const pageCount = Math.ceil(totalCount / perPage);
+    for (let page = 2; page <= pageCount; page++) {
+      const pageUrl = new URL(firstPageUrl);
+      pageUrl.searchParams.set("page", String(page));
+      const response = await githubRequest(pageUrl.toString(), requestOptions);
+      if (!response.ok) throw new Error("Weekly PR count unavailable");
+      const data = (await response.json()) as {
+        incomplete_results?: boolean;
+        items?: Array<{ closed_at?: string | null }>;
+      };
+      if (data.incomplete_results || !Array.isArray(data.items)) {
+        throw new Error("Weekly PR count unavailable or incomplete");
+      }
+      items.push(...data.items);
+    }
+
+    if (items.length !== totalCount || items.some((item) => !item.closed_at)) {
+      throw new Error("Weekly PR count unavailable or incomplete");
+    }
+
+    return items.filter((item) => Date.parse(item.closed_at!) >= cutoff.getTime())
+      .length;
   } catch (error) {
     throw error;
   }
