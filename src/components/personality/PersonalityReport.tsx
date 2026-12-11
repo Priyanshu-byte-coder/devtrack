@@ -144,9 +144,9 @@ export default function PersonalityReport() {
       )}
 
       {step === "insufficient" && minimum && (
-        <Card className="border-[var(--border)] bg-[var(--card)]">
+        <Card>
           <CardHeader className="text-center py-8 space-y-2">
-            <CardTitle className="text-xl font-bold">
+            <CardTitle className="font-pixel text-lg leading-snug">
               {t("insufficient.title")}
             </CardTitle>
             <CardDescription className="max-w-md mx-auto">
