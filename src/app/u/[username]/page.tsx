@@ -12,10 +12,7 @@ import ShareProfileSection from "@/components/ShareProfileSection";
 import SponsorBadge from "@/components/SponsorBadge";
 import PinnedReposWidget from "@/components/PinnedReposWidget";
 import OpenSourceLogoWall from "@/components/OpenSourceLogoWall";
-import {
-  getOpenSourceContributionsForUser,
-  shouldShowOpenSourceWall,
-} from "@/lib/open-source-contributions";
+import { loadOpenSourceWall } from "@/lib/open-source-contributions";
 import { ArrowLeft, Heart, Moon, Sun } from "lucide-react";
 import { authOptions } from "@/lib/auth";
 import { getUserByGithubId } from "@/lib/supabase";
@@ -312,16 +309,7 @@ export default async function PublicProfilePage({
   const showContributions = widgets.includes("contributions");
   const showLanguages = widgets.includes("languages");
   const showPRs = widgets.includes("prs");
-  const showOpenSource = shouldShowOpenSourceWall(widgets);
-  let openSource: Awaited<ReturnType<typeof getOpenSourceContributionsForUser>> =
-    { isMember: true, hidden: true, owners: [] };
-  if (showOpenSource) {
-    try {
-      openSource = await getOpenSourceContributionsForUser(username);
-    } catch {
-      // Demo/mock environments without Supabase fall back to empty
-    }
-  }
+  const openSource = await loadOpenSourceWall(username, widgets);
 
   const memberSinceFormatted = profile.memberSince
     ? new Date(profile.memberSince).toLocaleDateString("en-US", {
@@ -560,7 +548,7 @@ export default async function PublicProfilePage({
           </div>
         ) : null}
 
-        {!openSource.hidden && openSource.owners.length > 0 && (
+        {openSource && !openSource.hidden && openSource.owners.length > 0 && (
           <div className="mt-6">
             <OpenSourceLogoWall
               owners={openSource.owners}

@@ -723,3 +723,18 @@ export function shouldShowOpenSourceWall(
 ): boolean {
   return publicWidgets.includes("opensource");
 }
+
+export async function loadOpenSourceWall(
+  login: string,
+  publicWidgets: readonly string[],
+  fetcher: typeof getOpenSourceContributionsForUser = getOpenSourceContributionsForUser
+) {
+  if (!shouldShowOpenSourceWall(publicWidgets)) {
+    return null;
+  }
+  try {
+    return await fetcher(login);
+  } catch {
+    return null;
+  }
+}
