@@ -43,6 +43,8 @@ export interface WrappedStats {
   personality: WrappedPersonality;
   generatedAt: string;
   partial: boolean;
+  partialReason?: string;
+  sampledMetrics?: string[];
 }
 
 const MONTH_NAMES = [
@@ -74,7 +76,9 @@ export function getYearRange(year: number, now = new Date()) {
   };
 }
 
-export function calculateLongestStreak(contributionsByDate: Record<string, number>) {
+export function calculateLongestStreak(
+  contributionsByDate: Record<string, number>
+) {
   const activeDates = new Set(
     Object.entries(contributionsByDate)
       .filter(([, count]) => count > 0)
@@ -87,7 +91,9 @@ export function calculateLongestStreak(contributionsByDate: Record<string, numbe
   return longestStreak;
 }
 
-export function getMostProductiveMonth(contributionsByDate: Record<string, number>) {
+export function getMostProductiveMonth(
+  contributionsByDate: Record<string, number>
+) {
   const monthlyTotals = Array.from({ length: 12 }, () => 0);
 
   for (const [date, count] of Object.entries(contributionsByDate)) {
@@ -121,6 +127,22 @@ export function getMostContributedRepo(commits: WrappedCommit[]) {
   return { name, commits: commitsCount };
 }
 
+/**
+ * The hour (0-23) on the author's own clock for a commit timestamp.
+ *
+ * GitHub's commit search returns `commit.author.date` with the offset git
+ * recorded, e.g. `2024-12-31T14:31:54.000-08:00`. `new Date(...).getHours()`
+ * would move that into the server's timezone (UTC in production), turning a
+ * 2pm commit in California into 10pm. The hour as written is the one the
+ * developer saw. Returns null when the value carries no time of day.
+ */
+export function getCommitLocalHour(authorDate: string): number | null {
+  const match = /^\d{4}-\d{2}-\d{2}T(\d{2}):\d{2}/.exec(authorDate);
+  if (!match) return null;
+  const hour = Number(match[1]);
+  return hour <= 23 ? hour : null;
+}
+
 export function getPeakCodingHour(hours: number[]) {
   const hourCounts = Array.from({ length: 24 }, () => 0);
 
@@ -147,26 +169,6 @@ export function getPeakCodingHour(hours: number[]) {
   };
 }
 
-export function calculateLanguagePercentages(
-  langTotals: Record<string, number>,
-  limit = 3
-): WrappedLanguage[] {
-  const totalBytes = Object.values(langTotals).reduce(
-    (sum, bytes) => sum + bytes,
-    0
-  );
-
-  return Object.entries(langTotals)
-    .map(([name, bytes]) => ({
-      name,
-      bytes,
-      percentage:
-        totalBytes > 0 ? Math.round((bytes / totalBytes) * 1000) / 10 : 0,
-    }))
-    .sort((a, b) => b.bytes - a.bytes)
-    .slice(0, limit);
-}
-
 function formatHour(hour: number) {
   const normalized = hour % 24;
   const suffix = normalized >= 12 ? "pm" : "am";
@@ -177,34 +179,44 @@ function formatHour(hour: number) {
 export function calculatePersonality(
   contributionsByDate: Record<string, number>,
   totalCommits: number,
-  prsMerged: number,
+  /** Pull requests opened in the year, merged or not. */
+  prsOpened: number,
   peakCodingHour: { hour: number | null },
   longestStreak: number,
   activeDays: number
 ): WrappedPersonality {
-  // Weekend Warrior
-  let weekendCommits = 0;
+  // Weekend Warrior: compare weekend activity against TOTAL activity. The
+  // contributionsByDate map is GitHub's contribution calendar (commits, PRs,
+  // issues and reviews), so the denominator must be the calendar total, not
+  // the commit count alone. Dividing calendar contributions by commits could
+  // push the ratio above 100% and also mislabelled people as Weekend Warriors.
+  let weekendContributions = 0;
+  let totalContributions = 0;
   for (const [dateStr, count] of Object.entries(contributionsByDate)) {
-    const date = new Date(`${dateStr}T00:00:00Z`);
-    const day = date.getUTCDay();
+    totalContributions += count;
+    const day = new Date(`${dateStr}T00:00:00Z`).getUTCDay();
     if (day === 0 || day === 6) {
-      weekendCommits += count;
+      weekendContributions += count;
     }
   }
 
-  const weekendRatio = totalCommits > 0 ? weekendCommits / totalCommits : 0;
+  const weekendRatio =
+    totalContributions > 0 ? weekendContributions / totalContributions : 0;
   if (weekendRatio > 0.4) {
     return {
       id: "weekend_warrior",
       name: "Weekend Warrior",
       icon: "🔥",
       description: "You save your best work for the weekend.",
-      reason: `${Math.round(weekendRatio * 100)}% of your commits happened on Saturdays and Sundays.`,
+      reason: `${Math.round(weekendRatio * 100)}% of your contributions happened on Saturdays and Sundays.`,
     };
   }
 
   // Night Architect
-  if (peakCodingHour.hour !== null && (peakCodingHour.hour >= 22 || peakCodingHour.hour <= 4)) {
+  if (
+    peakCodingHour.hour !== null &&
+    (peakCodingHour.hour >= 22 || peakCodingHour.hour <= 4)
+  ) {
     return {
       id: "night_architect",
       name: "Night Architect",
@@ -227,12 +239,13 @@ export function calculatePersonality(
   }
 
   // Silent Architect
-  if (totalCommits > 500 && prsMerged < 5) {
+  if (totalCommits > 500 && prsOpened < 5) {
     return {
       id: "silent_architect",
       name: "Silent Architect",
       icon: "🏗️",
-      description: "You quietly build massive foundations without making a fuss.",
+      description:
+        "You quietly build massive foundations without making a fuss.",
       reason: "You have massive commit volume but rarely open pull requests.",
     };
   }
@@ -242,11 +255,13 @@ export function calculatePersonality(
     id: "consistency_monk",
     name: "Consistency Monk",
     icon: "🧘",
-    description: "You understand that great software is built one day at a time.",
-    reason: longestStreak > 21 
-      ? `You achieved an amazing ${longestStreak}-day streak.`
-      : activeDays > 100 
-      ? `You showed up to code on ${activeDays} different days.`
-      : "You maintain steady, reliable habits across your projects.",
+    description:
+      "You understand that great software is built one day at a time.",
+    reason:
+      longestStreak > 21
+        ? `You achieved an amazing ${longestStreak}-day streak.`
+        : activeDays > 100
+          ? `You showed up to code on ${activeDays} different days.`
+          : "You maintain steady, reliable habits across your projects.",
   };
 }

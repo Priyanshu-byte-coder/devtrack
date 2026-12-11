@@ -1,0 +1,79 @@
+/**
+ * Pulls the JSON payload out of a chat model's reply.
+ *
+ * Prompts ask for "ONLY valid JSON", but models still wrap it in code fences,
+ * open with "Here is your report:" or close with commentary. Rejecting those
+ * replies throws away a good answer and silently drops the user to a fallback.
+ *
+ * Returns the first JSON object or array that parses, or null. A reply can
+ * also hold an unrelated fragment that parses ("based on your data [1]: {…}"),
+ * so a caller that knows what it needs should pass `expect`: values of the
+ * other shape are skipped instead of returned.
+ */
+export function extractJson<T = unknown>(
+  raw: string,
+  options: { expect?: "object" | "array" } = {}
+): T | null {
+  // Code fences are not stripped: the scan below already skips any text
+  // around the JSON, and removing fences everywhere also erased them from
+  // inside string values, changing what the model wrote.
+  const text = raw.trim();
+  const whole = tryParse(text, options.expect);
+  if (whole !== undefined) return whole as T;
+
+  for (let start = 0; start < text.length; start++) {
+    if (text[start] !== "{" && text[start] !== "[") continue;
+    const end = findClosingIndex(text, start);
+    if (end === -1) continue;
+    const candidate = tryParse(text.slice(start, end + 1), options.expect);
+    if (candidate !== undefined) return candidate as T;
+  }
+  return null;
+}
+
+/**
+ * Parses text as a JSON object or array, or only the requested one of those;
+ * undefined for anything else.
+ */
+function tryParse(
+  text: string,
+  expected?: "object" | "array"
+): object | undefined {
+  try {
+    const value: unknown = JSON.parse(text);
+    if (typeof value !== "object" || value === null) return undefined;
+    if (expected && Array.isArray(value) !== (expected === "array")) {
+      return undefined;
+    }
+    return value;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Index of the bracket that closes the one at `start`, skipping brackets
+ * inside JSON strings, or -1 when it never closes or closes with the wrong
+ * kind of bracket.
+ */
+function findClosingIndex(text: string, start: number): number {
+  const stack: string[] = [];
+  let inString = false;
+
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (ch === "\\") i++;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === "{") stack.push("}");
+    else if (ch === "[") stack.push("]");
+    else if (ch === "}" || ch === "]") {
+      if (stack.pop() !== ch) return -1;
+      if (stack.length === 0) return i;
+    }
+  }
+  return -1;
+}

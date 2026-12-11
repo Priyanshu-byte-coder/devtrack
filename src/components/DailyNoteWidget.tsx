@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
 
 export default function DailyNoteWidget() {
+  const t = useTranslations("goals.dailyNote");
   const [loading, setLoading] = useState(false);
   const [note, setNote] = useState("");
   const [yesterdayNote, setYesterdayNote] = useState("");
@@ -73,11 +75,11 @@ export default function DailyNoteWidget() {
     <div className="px-frame bg-[var(--card)] p-6">
       <div className="m-3 w-40 rounded mb-4 ml-0">
         <h2 className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-          Today&apos;s Plan
+          {t("title")}
         </h2>
 
         <p className="text-sm text-[var(--muted-foreground)]">
-          Plan your coding session.
+          {t("description")}
         </p>
       </div>
       <div className="space-y-2">
@@ -89,15 +91,15 @@ export default function DailyNoteWidget() {
             }
           }}
           onBlur={debounceFunction}
-          placeholder="What will you code today?"
-          aria-label="Today's coding plan"
+          placeholder={t("placeholder")}
+          aria-label={t("ariaLabel")}
           rows={3}
-          className="w-full resize-none rounded-md border border-[var(--border)] p-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] transition focus:border-gray-500"
+          className="w-full resize-y rounded-md border border-[var(--border)] bg-[var(--control)] p-2 text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] transition-colors focus:border-[var(--focus-ring)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
         />
 
         <div className="mt-2 flex items-center justify-between">
           <p className="text-xs text-[var(--muted-foreground)]">
-            Auto-saves automatically
+            {t("autoSave")}
           </p>
           <p className="text-xs text-[var(--muted-foreground)]">
             {note.length}/280
@@ -111,11 +113,11 @@ export default function DailyNoteWidget() {
             onClick={() => setShowYesterday((prev) => !prev)}
             aria-expanded={showYesterday}
           >
-            Yesterday you planned to:
+            {t("yesterdayPrompt")}
           </button>
           {showYesterday && (
             <p className="mt-1 text-sm text-[var(--foreground)]">
-              {yesterdayNote || "No plan from yesterday"}
+              {yesterdayNote || t("yesterdayEmpty")}
             </p>
           )}
         </div>

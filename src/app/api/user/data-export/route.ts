@@ -1,4 +1,5 @@
 import { checkedExportQuery } from "@/lib/export-query";
+import { csvCell } from "@/lib/csv";
 import { getServerSession } from "@/lib/server-session";
 import { NextRequest, NextResponse } from "next/server";
 import { authOptions } from "@/lib/auth";
@@ -180,9 +181,6 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    // --- Audit log (before fetch so a crash mid-fetch is still recorded) --
-    await writeAuditLog(user.id, "export", req);
-
     // --- Data collection -------------------------------------------------
     // Every query is scoped to `user.id` which was resolved from the
     // authenticated session — there is no user-supplied target ID, so IDOR
@@ -250,16 +248,22 @@ export async function GET(req: NextRequest) {
     sections.webhooks = webhooks || [];
 
     const webhookIds = webhooks?.map((w) => w.id) ?? [];
-    const { data: webhookDeliveries } = checkedExportQuery(
-      await supabaseAdmin
-        .from("webhook_deliveries")
-        // `payload` and `response_body` may contain tokens embedded in JSON; the
-        // redactSensitiveFields pass below will scrub any recognised key names.
-        .select(
-          "id, webhook_id, event, payload, status_code, success, error_message, delivered_at"
-        )
-        .in("webhook_id", webhookIds)
-    );
+    // PostgREST rejects an empty `in` filter, which would fail the whole export
+    // with a 503 for a user who has no webhooks, so only query deliveries when
+    // there is a webhook to match.
+    const { data: webhookDeliveries } =
+      webhookIds.length > 0
+        ? checkedExportQuery(
+            await supabaseAdmin
+              .from("webhook_deliveries")
+              // `payload` and `response_body` may contain tokens embedded in JSON; the
+              // redactSensitiveFields pass below will scrub any recognised key names.
+              .select(
+                "id, webhook_id, event, payload, status_code, success, error_message, delivered_at"
+              )
+              .in("webhook_id", webhookIds)
+          )
+        : { data: [] };
     sections.webhookDeliveries = webhookDeliveries || [];
 
     const { data: streakFreezes } = checkedExportQuery(
@@ -341,6 +345,7 @@ export async function GET(req: NextRequest) {
       sections: redactedSections,
     };
 
+    let response: NextResponse;
     if (format === "csv") {
       // Flatten goals section to CSV
       const goals = (redactedSections as any)?.goals ?? [];
@@ -354,19 +359,26 @@ export async function GET(req: NextRequest) {
         "deadline",
         "created_at",
       ];
+      // csvCell applies RFC 4180 quoting ("" for embedded quotes). JSON.stringify
+      // must not be used here: its \" escapes are not valid CSV, so a goal
+      // title containing a quote or newline is corrupted in spreadsheets.
       const rows = goals.map((g: Record<string, unknown>) =>
-        headers.map((h) => JSON.stringify(g[h] ?? "")).join(",")
+        headers.map((h) => csvCell(g[h])).join(",")
       );
       const csv = [headers.join(","), ...rows].join("\n");
-      return new NextResponse(csv, {
+      response = new NextResponse(csv, {
         headers: {
           "Content-Type": "text/csv",
           "Content-Disposition": `attachment; filename="devtrack-export-${session.githubLogin}.csv"`,
         },
       });
+    } else {
+      response = NextResponse.json(exportPayload);
     }
 
-    return NextResponse.json(exportPayload);
+    // Count only exports whose data was successfully collected and serialized.
+    await writeAuditLog(user.id, "export", req);
+    return response;
   } catch {
     return NextResponse.json(
       { error: "Export data is unavailable" },
@@ -408,6 +420,19 @@ export async function DELETE(req: NextRequest) {
   // --- Audit log (before deletion so the row still exists) -------------
   await writeAuditLog(user.id, "delete", req);
 
+  // The stored login, read before the row goes: after a GitHub rename the
+  // session can still carry the old one, and the cached profile lives
+  // under the current name.
+  const storedLogin = await supabaseAdmin
+    .from("users")
+    .select("github_login")
+    .eq("id", user.id)
+    .maybeSingle()
+    .then(
+      ({ data }) => data?.github_login,
+      () => null
+    );
+
   // One database transaction checks stable ownership and cascades the whole deletion.
   try {
     const { data, error } = await supabaseAdmin.rpc("delete_app_user", {
@@ -438,9 +463,14 @@ export async function DELETE(req: NextRequest) {
   } catch (err) {
     console.error("[account-deletion] Failed to clear leaderboard cache:", err);
   }
-  if (session.githubLogin) {
+  const logins = new Set(
+    [storedLogin, session.githubLogin]
+      .filter((login): login is string => Boolean(login))
+      .map((login) => login.toLowerCase())
+  );
+  for (const login of logins) {
     try {
-      invalidatePublicProfile(session.githubLogin);
+      invalidatePublicProfile(login);
     } catch (err) {
       console.error(
         "[account-deletion] Failed to invalidate public profile cache:",

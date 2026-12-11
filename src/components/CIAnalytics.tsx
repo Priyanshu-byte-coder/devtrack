@@ -1,9 +1,8 @@
 "use client";
 
-import { metricCount, metricWithUnit } from "@/lib/format-metric";
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import { useAccount } from "@/components/AccountContext";
-import { useLocale } from "next-intl";
 import { formatDate } from "@/lib/date-utils";
 import type { AppLocale } from "@/i18n/config";
 import { SkeletonBlock } from "./WidgetSkeleton";
@@ -19,6 +18,21 @@ interface CIAnalyticsData {
 export default function CIAnalytics() {
   const locale = useLocale() as AppLocale;
   const { selectedAccount } = useAccount();
+  const t = useTranslations("pullRequests");
+
+  const numberFormat = new Intl.NumberFormat(locale);
+  const oneDecimal = new Intl.NumberFormat(locale, {
+    maximumFractionDigits: 1,
+  });
+  const formatWithUnit = (value: unknown, unit: string) => {
+    const n = typeof value === "string" ? Number(value) : value;
+    if (typeof n !== "number" || !Number.isFinite(n)) return "—";
+    return `${oneDecimal.format(Math.round(n * 10) / 10)}${unit}`;
+  };
+  const formatCount = (value: unknown) =>
+    typeof value === "number" && Number.isFinite(value)
+      ? numberFormat.format(value)
+      : "—";
   const [data, setData] = useState<CIAnalyticsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -47,6 +61,7 @@ export default function CIAnalytics() {
     if (isRateLimited) return;
     setLoading(true);
     setError(null);
+    let rateLimited = false;
 
     const accountParam =
       selectedAccount !== null
@@ -56,6 +71,7 @@ export default function CIAnalytics() {
     fetch(`/api/metrics/ci${accountParam}`)
       .then((res) => {
         if (res.status === 403) {
+          rateLimited = true;
           const resetHeader = res.headers.get("X-RateLimit-Reset");
           if (resetHeader) {
             const resetDate = new Date(parseInt(resetHeader, 10) * 1000);
@@ -66,12 +82,10 @@ export default function CIAnalytics() {
             setRateLimitResetTime(resetDate);
             setIsRateLimited(true);
             throw new Error(
-              `GitHub API rate limit reached. Resets at ${resetTimeStr}. Try again later.`
+              t("ciAnalytics.rateLimitedWithReset", { time: resetTimeStr })
             );
           }
-          throw new Error(
-            "GitHub API rate limit reached. Please try again later."
-          );
+          throw new Error(t("ciAnalytics.rateLimited"));
         }
         if (!res.ok) throw new Error("API error");
         return res.json();
@@ -82,14 +96,10 @@ export default function CIAnalytics() {
         setRateLimitResetTime(null);
       })
       .catch((err: Error) => {
-        setError(
-          err.message.includes("rate limit")
-            ? err.message
-            : "CI data unavailable - ensure Actions are enabled on your repos"
-        );
+        setError(rateLimited ? err.message : t("ciAnalytics.loadError"));
       })
       .finally(() => setLoading(false));
-  }, [selectedAccount, isRateLimited, locale]);
+  }, [selectedAccount, isRateLimited, locale, t]);
 
   useEffect(() => {
     fetchCIAnalytics();
@@ -98,23 +108,23 @@ export default function CIAnalytics() {
   const stats = data
     ? [
         {
-          label: "Success Rate",
-          value: metricWithUnit(data.successRate, "%"),
+          label: t("ciAnalytics.tiles.successRate"),
+          value: formatWithUnit(data.successRate, "%"),
           color: "#34d399",
         },
         {
-          label: "Avg Duration",
-          value: metricWithUnit(data.averageDurationMinutes, "m"),
+          label: t("ciAnalytics.tiles.avgDuration"),
+          value: formatWithUnit(data.averageDurationMinutes, "m"),
           color: "#6ba8ff",
         },
         {
-          label: "Runs (30d)",
-          value: metricCount(data.totalRuns),
+          label: t("ciAnalytics.tiles.runs"),
+          value: formatCount(data.totalRuns),
           color: "#fb923c",
         },
         {
-          label: "Repos Checked",
-          value: metricCount(data.reposChecked),
+          label: t("ciAnalytics.tiles.reposChecked"),
+          value: formatCount(data.reposChecked),
           color: "#c77dff",
         },
       ]
@@ -122,12 +132,14 @@ export default function CIAnalytics() {
 
   const refreshLabel = isRateLimited
     ? rateLimitResetTime
-      ? `Retry at ${formatDate(rateLimitResetTime, locale, {
-          hour: "2-digit",
-          minute: "2-digit",
-        })}`
-      : "Rate limited"
-    : "Refresh";
+      ? t("ciAnalytics.retryAt", {
+          time: formatDate(rateLimitResetTime, locale, {
+            hour: "2-digit",
+            minute: "2-digit",
+          }),
+        })
+      : t("ciAnalytics.rateLimitedLabel")
+    : t("ciAnalytics.refresh");
 
   const hasNoCIData = !!data && data.totalRuns === 0;
 
@@ -136,7 +148,7 @@ export default function CIAnalytics() {
       <div className="mb-4 flex items-start justify-between gap-3">
         <div>
           <h2 className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-            CI Analytics
+            {t("ciAnalytics.title")}
           </h2>
           <p className="mt-1 text-sm text-[var(--muted-foreground)]">
             GitHub Actions health across your top repositories
@@ -147,7 +159,9 @@ export default function CIAnalytics() {
           onClick={fetchCIAnalytics}
           disabled={isRateLimited || loading}
           title={
-            isRateLimited ? "GitHub API rate limit reached" : "Refresh CI data"
+            isRateLimited
+              ? t("ciAnalytics.rateLimitedTitle")
+              : t("ciAnalytics.refreshTitle")
           }
           className="inline-flex items-center gap-1.5 border border-[var(--border)] px-3 py-1.5 text-xs font-medium text-[var(--muted-foreground)] transition-[background-color,opacity,transform] hover:bg-[var(--control)] disabled:cursor-not-allowed disabled:opacity-50 hover:opacity-90 active:scale-95"
         >
@@ -184,7 +198,7 @@ export default function CIAnalytics() {
           aria-busy="true"
           className="grid grid-cols-2 gap-3 sm:grid-cols-4"
         >
-          <span className="sr-only">Loading CI analytics</span>
+          <span className="sr-only">{t("ciAnalytics.loading")}</span>
           {[1, 2, 3, 4].map((item) => (
             <SkeletonBlock key={item} className="h-24" />
           ))}
@@ -204,7 +218,7 @@ export default function CIAnalytics() {
               onClick={fetchCIAnalytics}
               className="mt-3 rounded-md border border-[var(--border)] px-3 py-1.5 text-xs font-medium text-[var(--destructive)] transition-colors hover:bg-destructive/10"
             >
-              Try again
+              {t("errors.tryAgain")}
             </button>
           )}
         </div>
@@ -213,11 +227,11 @@ export default function CIAnalytics() {
           <div className="mb-3 text-4xl">⚙️</div>
 
           <h3 className="text-sm font-semibold text-[var(--card-foreground)]">
-            No CI runs detected
+            {t("ciAnalytics.emptyTitle")}
           </h3>
 
           <p className="mt-2 max-w-sm text-sm text-[var(--muted-foreground)]">
-            Set up GitHub Actions to see workflow and build analytics here.
+            {t("ciAnalytics.emptyText")}
           </p>
 
           <a
@@ -226,7 +240,7 @@ export default function CIAnalytics() {
             rel="noopener noreferrer"
             className="mt-4 inline-flex rounded-md border border-[var(--border)] px-4 py-2 text-sm font-medium hover:bg-[var(--control)]"
           >
-            Learn GitHub Actions
+            {t("ciAnalytics.learnActions")}
           </a>
         </div>
       ) : data ? (
@@ -248,13 +262,13 @@ export default function CIAnalytics() {
 
           <div className="stat-cell p-4 [--stat-c:#f2c14e]">
             <p className="text-sm font-medium text-[var(--card-foreground)]">
-              Flakiest workflow
+              {t("ciAnalytics.flakiestWorkflow")}
             </p>
             <p
               className="mt-1 truncate text-sm text-[var(--muted-foreground)]"
               title={data.flakiestWorkflow ?? undefined}
             >
-              {data.flakiestWorkflow ?? "No failing workflows in this window"}
+              {data.flakiestWorkflow ?? t("ciAnalytics.noFailingWorkflows")}
             </p>
           </div>
         </div>

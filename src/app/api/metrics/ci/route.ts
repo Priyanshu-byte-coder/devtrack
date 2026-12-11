@@ -1,12 +1,16 @@
 import { githubRateLimitResponse } from "@/lib/github-rate-limit";
+import { GitHubAuthError, githubAuthErrorResponse } from "@/lib/github-fetch";
 import { getSessionWithToken } from "@/lib/get-session-token";
 import { NextRequest } from "next/server";
 import {
-  getAccountToken,
-  getAllAccounts,
-  mergeMetrics,
-} from "@/lib/github-accounts";
-import { supabaseAdmin } from "@/lib/supabase";
+  invalidAccountParamResponse,
+  parseAccountParam,
+} from "@/lib/account-param";
+import { getAllAccounts, mergeMetrics } from "@/lib/github-accounts";
+import {
+  resolveGitHubAccountCredentials,
+  type ResolvedGitHubCredentials,
+} from "@/lib/resolve-metrics-account";
 import { resolveAppUser } from "@/lib/resolve-user";
 import {
   isMetricsCacheBypassed,
@@ -26,40 +30,68 @@ export async function GET(req: NextRequest) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
 
   const session = sessionData.session;
+  const primaryLogin = session.githubLogin!;
   const accessToken = sessionData.accessToken;
 
-  const accountId = req.nextUrl.searchParams.get("accountId");
+  const parsed = parseAccountParam(req.nextUrl.searchParams.get("accountId"));
+  if (!parsed) {
+    return invalidAccountParamResponse();
+  }
   const bypass = isMetricsCacheBypassed(req);
-  const key = metricsCacheKey(
-    session.githubId ?? session.githubLogin!,
-    "ci" as any,
-    { accountId: accountId || "default" }
-  );
+
+  let targetAppUserId: string | null = null;
+  let resolvedCredentials: ResolvedGitHubCredentials | null = null;
+
+  if (parsed.isCombined || parsed.accountId) {
+    if (!session.githubId) {
+      return Response.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    const userRow = await resolveAppUser(session.githubId, session.githubLogin);
+    if (!userRow) {
+      return Response.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    targetAppUserId = userRow.id;
+
+    if (!parsed.isCombined) {
+      resolvedCredentials = await resolveGitHubAccountCredentials(
+        userRow.id,
+        parsed.accountId!,
+        {
+          token: accessToken,
+          githubId: session.githubId,
+          githubLogin: primaryLogin,
+        }
+      );
+      if (!resolvedCredentials) {
+        return Response.json({ error: "Account not found" }, { status: 404 });
+      }
+    }
+  }
+
+  const key = metricsCacheKey(session.githubId ?? primaryLogin, "ci" as any, {
+    accountId: parsed.isCombined ? "combined" : parsed.accountId || "default",
+    ...(parsed.orgName ? { orgName: parsed.orgName } : {}),
+  });
 
   try {
     const data = await withMetricsCache(
       { bypass, key, ttlSeconds: 30 * 60 },
       async () => {
-        if (!accountId)
+        if (!parsed.isCombined && !parsed.accountId) {
           return await fetchCIAnalyticsForAccount(
             accessToken,
             session.githubLogin!
           );
+        }
 
-        const userRow = await resolveAppUser(
-          session.githubId!,
-          session.githubLogin!
-        );
-        if (!userRow) throw new Error("User not found");
-
-        if (accountId === "combined") {
+        if (parsed.isCombined) {
           const accounts = await getAllAccounts(
             {
               token: accessToken,
               githubId: session.githubId!,
               githubLogin: session.githubLogin!,
             },
-            userRow.id
+            targetAppUserId!
           );
           const results = await Promise.allSettled(
             accounts.map((a) =>
@@ -71,26 +103,10 @@ export async function GET(req: NextRequest) {
           return merged;
         }
 
-        if (accountId === session.githubId)
-          return await fetchCIAnalyticsForAccount(
-            accessToken,
-            session.githubLogin!
-          );
-
-        const accountToken = await getAccountToken(userRow.id, accountId);
-        if (!accountToken) throw new Error("Token missing");
-
-        const { data: accountRow } = await supabaseAdmin
-          .from("user_github_accounts")
-          .select("github_login")
-          .eq("user_id", userRow.id)
-          .eq("github_id", accountId)
-          .single();
-        if (!accountRow?.github_login) throw new Error("Account missing");
-
         return await fetchCIAnalyticsForAccount(
-          accountToken,
-          accountRow.github_login
+          resolvedCredentials!.token,
+          resolvedCredentials!.githubLogin,
+          parsed.orgName
         );
       }
     );
@@ -99,6 +115,7 @@ export async function GET(req: NextRequest) {
   } catch (e) {
     const githubLimit = githubRateLimitResponse(e);
     if (githubLimit) return githubLimit;
+    if (e instanceof GitHubAuthError) return githubAuthErrorResponse();
 
     return Response.json({ error: "GitHub API error" }, { status: 502 });
   }

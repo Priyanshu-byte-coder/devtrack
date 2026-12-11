@@ -44,8 +44,8 @@ function RepoHealthCard({ health, isSelected, onClick }: Props) {
       type="button"
       onClick={onClick}
       className={[
-        "w-full rounded-xl border p-3 text-left transition-colors duration-150",
-        "hover:shadow-sm hover:-translate-y-px active:scale-[0.99]",
+        "w-full border p-3 text-left transition-colors duration-150",
+        "hover:-translate-y-px active:scale-[0.99]",
         isSelected
           ? `border-[var(--accent)] bg-accent/5 ring-1 ${ringClass}`
           : "border-[var(--border)] bg-[var(--card)] hover:border-accent/40",
@@ -65,7 +65,7 @@ function RepoHealthCard({ health, isSelected, onClick }: Props) {
 
         {/* Grade badge */}
         <span
-          className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-xs font-bold ${badgeClass}`}
+          className={`inline-flex shrink-0 items-center border px-2 py-0.5 text-xs font-bold ${badgeClass}`}
           aria-hidden="true"
         >
           {letter}
@@ -81,9 +81,9 @@ function RepoHealthCard({ health, isSelected, onClick }: Props) {
       </div>
 
       {/* Mini score bar */}
-      <div className="mt-2 h-1 overflow-hidden rounded-full bg-[var(--border)]">
+      <div className="mt-2 h-1 overflow-hidden bg-[var(--border)]">
         <div
-          className="h-full rounded-full transition-[width] duration-500"
+          className="h-full transition-[width] duration-500"
           style={{
             width: `${health.score}%`,
             backgroundColor:

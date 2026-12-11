@@ -1,10 +1,11 @@
-import { dateDiffDays, toDateStr } from "@/lib/date-utils";
+import { dateDiffDays, utcToLocalDate } from "@/lib/date-utils";
 
 export interface StreakResult {
   current: number;
   longest: number;
   lastCommitDate: string | null;
   totalActiveDays: number;
+  activeDays90d: number;
   freezeDates: string[];
 }
 
@@ -48,6 +49,8 @@ function todayAndYesterday(timeZone: string): {
   };
 }
 
+const ACTIVE_WINDOW_DAYS = 90;
+
 /**
  * Canonical streak calculation shared across all endpoints.
  * Freeze dates count as active days so they do not break the streak.
@@ -70,6 +73,7 @@ export function calculateStreakFromDates(
       longest: 0,
       lastCommitDate: null,
       totalActiveDays: 0,
+      activeDays90d: 0,
       freezeDates: Array.from(freezeDates),
     };
   }
@@ -107,28 +111,50 @@ export function calculateStreakFromDates(
   const lastRun = runs[runs.length - 1];
   const currentStreak =
     lastRun.end === today || lastRun.end === yesterday ? lastRun.length : 0;
+  const actualActiveDays = Array.from(activeDates).sort();
+  const activeDays90d = actualActiveDays.filter((day) => {
+    const diff = dateDiffDays(day, today);
+    return diff >= 0 && diff < ACTIVE_WINDOW_DAYS;
+  }).length;
 
   return {
     current: currentStreak,
     longest: longestStreak,
-    lastCommitDate: commitDays[commitDays.length - 1],
-    totalActiveDays: commitDays.length,
+    lastCommitDate:
+      actualActiveDays.length > 0
+        ? actualActiveDays[actualActiveDays.length - 1]
+        : null,
+    totalActiveDays: actualActiveDays.length,
+    activeDays90d,
     freezeDates: Array.from(freezeDates),
   };
 }
 
 // Lightweight wrapper for callers that only need the current streak number.
 // Accepts raw ISO timestamp strings or pre-deduplicated YYYY-MM-DD strings.
-export function calculateCurrentStreak(dates: Set<string> | string[]): number {
-  const dateSet = Array.isArray(dates)
-    ? new Set(dates.map((d) => d.slice(0, 10)))
-    : dates;
-  return calculateStreakFromDates(dateSet).current;
+export function calculateCurrentStreak(
+  dates: Set<string> | string[],
+  timeZone = "UTC"
+): number {
+  const values = Array.from(dates);
+  const dateSet = new Set(
+    values.map((value) =>
+      /^\d{4}-\d{2}-\d{2}$/.test(value)
+        ? value
+        : utcToLocalDate(value, timeZone)
+    )
+  );
+  return calculateStreakFromDates(dateSet, new Set(), timeZone).current;
 }
 
 // Adapter for callers that pass Date objects.
-export function calculateStreak(commitDates: Date[]): DateStreakResult {
-  const dateSet = new Set(commitDates.map((d) => toDateStr(d)));
-  const result = calculateStreakFromDates(dateSet);
+export function calculateStreak(
+  commitDates: Date[],
+  timeZone = "UTC"
+): DateStreakResult {
+  const dateSet = new Set(
+    commitDates.map((date) => utcToLocalDate(date, timeZone))
+  );
+  const result = calculateStreakFromDates(dateSet, new Set(), timeZone);
   return { currentStreak: result.current, longestStreak: result.longest };
 }

@@ -47,7 +47,8 @@ describe("collectAuthorCommits GraphQL timeline", () => {
 
   function serve(
     repos: string[],
-    pages: Record<string, Array<ReturnType<typeof history> | null>>
+    pages: Record<string, Array<ReturnType<typeof history> | null>>,
+    totals?: { year?: number; recent?: number }
   ) {
     fetchMock.mockImplementation(async (_url: string, init: RequestInit) => {
       const { query, variables } = JSON.parse(String(init.body));
@@ -56,11 +57,14 @@ describe("collectAuthorCommits GraphQL timeline", () => {
           user: {
             id: "U_1",
             year: {
+              totalRepositoriesWithContributedCommits:
+                totals?.year ?? repos.length,
               commitContributionsByRepository: repos.map((nameWithOwner) => ({
                 repository: { nameWithOwner },
               })),
             },
             recent: {
+              totalRepositoriesWithContributedCommits: totals?.recent ?? 1,
               commitContributionsByRepository: [
                 { repository: { nameWithOwner: repos[0] } },
               ],
@@ -83,7 +87,7 @@ describe("collectAuthorCommits GraphQL timeline", () => {
     });
   }
 
-  it("follows history cursors, skips missing repos and filters to the window", async () => {
+  it("follows history cursors, marks missing repos incomplete and filters to the window", async () => {
     serve(["a/one", "b/two", "c/gone"], {
       "a/one": [
         history([daysAgo(1), daysAgo(40)], "cursor"),
@@ -95,7 +99,10 @@ describe("collectAuthorCommits GraphQL timeline", () => {
 
     const result = await collectAuthorCommits("Alice", dateOnly(60), "tok");
 
-    expect(result.complete).toBe(true);
+    expect(result.complete).toBe(false);
+    expect(result.partialReason).toBe(
+      "Some repositories were missing or inaccessible"
+    );
     expect(result.items.map((item) => item.commit.author.date)).toEqual(
       [daysAgo(1), daysAgo(5), daysAgo(40)].map((d) =>
         expect.stringContaining(d.slice(0, 10))
@@ -105,6 +112,35 @@ describe("collectAuthorCommits GraphQL timeline", () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
     const discovery = JSON.parse(String(fetchMock.mock.calls[0][1].body));
     expect(discovery.variables.login).toBe("alice");
+  });
+
+  it("marks complete when all discovered repositories return history", async () => {
+    serve(["a/one", "b/two"], {
+      "a/one": [history([daysAgo(1)])],
+      "b/two": [history([daysAgo(5)])],
+    });
+
+    const result = await collectAuthorCommits("alice", dateOnly(60), "tok");
+
+    expect(result.complete).toBe(true);
+    expect(result.partialReason).toBeUndefined();
+    expect(result.items).toHaveLength(2);
+  });
+
+  it("marks incomplete when repositories exceed the 100-repository limit, even for shorter windows", async () => {
+    serve(
+      ["a/one"],
+      { "a/one": [history([daysAgo(1), daysAgo(45)])] },
+      { year: 105, recent: 1 }
+    );
+
+    const result = await collectAuthorCommits("alice", dateOnly(30), "tok");
+
+    expect(result.complete).toBe(false);
+    expect(result.partialReason).toBe(
+      "Commit history exceeds the 100-repository limit"
+    );
+    expect(result.items).toHaveLength(1);
   });
 
   it("serves every window from one timeline", async () => {

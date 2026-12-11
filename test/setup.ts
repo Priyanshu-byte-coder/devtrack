@@ -6,6 +6,13 @@ process.env.GITHUB_ID = "test-github-id";
 process.env.GITHUB_SECRET = "test-github-secret";
 
 import { beforeEach, vi } from "vitest";
+import { isolatedEnvToClear } from "./isolated-env";
+
+// Start every file from CI's environment, whatever the local shell exports.
+// `AI_EVAL_LIVE=1` (pnpm eval:ai, see test/evals/README.md) keeps the model
+// keys, so the live evals it asks for can run.
+for (const key of isolatedEnvToClear(process.env)) delete process.env[key];
+
 vi.mock("server-only", () => ({}));
 
 // Route unit tests stub the transport boundary. Dedicated transport tests unmock it.

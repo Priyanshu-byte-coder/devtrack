@@ -8,7 +8,18 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextIntlClientProvider } from "next-intl";
+import messages from "../../messages/en.json";
 import ExportButton from "../../src/components/ExportButton";
+import { AccountContext } from "../../src/components/AccountContext";
+
+function renderWithIntl(ui: React.ReactElement) {
+  return render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      {ui}
+    </NextIntlClientProvider>
+  );
+}
 import { useSession } from "next-auth/react";
 import { toast } from "sonner";
 import jsPDF from "jspdf";
@@ -175,7 +186,7 @@ describe("ExportButton", () => {
 
   describe("Initial rendering and accessibility", () => {
     it("renders the export dropdown trigger in closed state", () => {
-      render(<ExportButton />);
+      renderWithIntl(<ExportButton />);
 
       const summary = screen.getByText("Export");
       expect(summary).toBeInTheDocument();
@@ -186,7 +197,7 @@ describe("ExportButton", () => {
     });
 
     it("displays accessible CSV, PDF, and JSON options when opened", () => {
-      render(<ExportButton />);
+      renderWithIntl(<ExportButton />);
 
       const csvButton = screen.getByRole("button", {
         name: "Export dashboard metrics as CSV",
@@ -209,7 +220,7 @@ describe("ExportButton", () => {
     });
 
     it("removes the open attribute on details when an export option is clicked", async () => {
-      render(<ExportButton />);
+      renderWithIntl(<ExportButton />);
 
       const summary = screen.getByText("Export");
       const details = summary.closest("details")!;
@@ -245,7 +256,7 @@ describe("ExportButton", () => {
         return mockJsonResponse(SAMPLE_DB_EXPORT_DATA);
       });
 
-      render(<ExportButton />);
+      renderWithIntl(<ExportButton />);
 
       const csvButton = screen.getByRole("button", {
         name: "Export dashboard metrics as CSV",
@@ -299,7 +310,7 @@ describe("ExportButton", () => {
         return mockJsonResponse(SAMPLE_DB_EXPORT_DATA);
       });
 
-      render(<ExportButton />);
+      renderWithIntl(<ExportButton />);
 
       const pdfButton = screen.getByRole("button", {
         name: "Export dashboard metrics as PDF",
@@ -343,7 +354,7 @@ describe("ExportButton", () => {
         return mockJsonResponse(SAMPLE_DB_EXPORT_DATA);
       });
 
-      render(<ExportButton />);
+      renderWithIntl(<ExportButton />);
 
       const jsonButton = screen.getByRole("button", {
         name: "Export dashboard metrics as JSON",
@@ -373,7 +384,7 @@ describe("ExportButton", () => {
     it("handles rejected network request during CSV export and displays error toast", async () => {
       fetchMock.mockRejectedValue(new Error("Network connection dropped"));
 
-      render(<ExportButton />);
+      renderWithIntl(<ExportButton />);
 
       const csvButton = screen.getByRole("button", {
         name: "Export dashboard metrics as CSV",
@@ -397,7 +408,7 @@ describe("ExportButton", () => {
         return mockJsonResponse({});
       });
 
-      render(<ExportButton />);
+      renderWithIntl(<ExportButton />);
 
       const pdfButton = screen.getByRole("button", {
         name: "Export dashboard metrics as PDF",
@@ -421,7 +432,7 @@ describe("ExportButton", () => {
         return mockJsonResponse({});
       });
 
-      render(<ExportButton />);
+      renderWithIntl(<ExportButton />);
 
       const jsonButton = screen.getByRole("button", {
         name: "Export dashboard metrics as JSON",
@@ -435,6 +446,52 @@ describe("ExportButton", () => {
       });
       expect(screen.getByText("Export")).toBeInTheDocument();
       expect(jsonButton).not.toBeDisabled();
+    });
+
+    it("shows the retry time and does not download JSON when the database export is rate limited", async () => {
+      vi.mocked(toast.success).mockClear();
+      vi.mocked(toast.error).mockClear();
+      fetchMock.mockImplementation(async (url: string) => {
+        if (url.includes("/api/metrics/prs")) {
+          return mockJsonResponse(SAMPLE_PR_DATA);
+        }
+        if (url.includes("/api/goals")) {
+          return mockJsonResponse(SAMPLE_GOALS_DATA);
+        }
+        if (url.includes("/api/metrics/contributions")) {
+          return mockJsonResponse(SAMPLE_CONTRIBUTIONS_DATA);
+        }
+        if (url.includes("/api/user/data-export")) {
+          return new Response(
+            JSON.stringify({
+              error: "Rate limit exceeded. You may export your data once per hour.",
+              retryAfterSeconds: 180,
+            }),
+            {
+              status: 429,
+              headers: { "Content-Type": "application/json", "Retry-After": "180" },
+            }
+          );
+        }
+        return mockJsonResponse({});
+      });
+
+      renderWithIntl(<ExportButton />);
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "Export dashboard metrics as JSON",
+        })
+      );
+
+      await waitFor(() => {
+        expect(toast.error).toHaveBeenCalledWith(
+          "The full JSON export is rate-limited. Try again in 180 seconds."
+        );
+      });
+
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(downloadedFiles).toHaveLength(0);
+      expect(createdBlobs).toHaveLength(0);
     });
 
     it("handles non-OK HTTP responses with graceful partial-data fallbacks without throwing", async () => {
@@ -454,7 +511,7 @@ describe("ExportButton", () => {
         return mockJsonResponse({});
       });
 
-      render(<ExportButton />);
+      renderWithIntl(<ExportButton />);
 
       const csvButton = screen.getByRole("button", {
         name: "Export dashboard metrics as CSV",
@@ -492,7 +549,7 @@ describe("ExportButton", () => {
         return mockJsonResponse({ sections: {} });
       });
 
-      render(<ExportButton />);
+      renderWithIntl(<ExportButton />);
 
       const csvButton = screen.getByRole("button", {
         name: "Export dashboard metrics as CSV",
@@ -533,7 +590,7 @@ describe("ExportButton", () => {
         return mockJsonResponse({});
       });
 
-      render(<ExportButton />);
+      renderWithIntl(<ExportButton />);
 
       const jsonButton = screen.getByRole("button", {
         name: "Export dashboard metrics as JSON",
@@ -558,10 +615,73 @@ describe("ExportButton", () => {
       expect(parsed.databaseRecords).toBeNull();
     });
   });
+  describe("Database export API usage", () => {
+    it("does not call the database export API when exporting CSV", async () => {
+      renderWithIntl(<ExportButton />);
+
+      const csvButton = screen.getByRole("button", {
+        name: "Export dashboard metrics as CSV",
+      });
+
+      fireEvent.click(csvButton);
+
+      await waitFor(() => {
+        expect(toast.success).toHaveBeenCalledWith(
+          "CSV exported successfully."
+        );
+      });
+
+      expect(fetchMock).not.toHaveBeenCalledWith(
+        "/api/user/data-export",
+        expect.anything()
+      );
+    });
+
+    it("does not call the database export API when exporting PDF", async () => {
+      renderWithIntl(<ExportButton />);
+
+      const pdfButton = screen.getByRole("button", {
+        name: "Export dashboard metrics as PDF",
+      });
+
+      fireEvent.click(pdfButton);
+
+      await waitFor(() => {
+        expect(toast.success).toHaveBeenCalledWith(
+          "PDF exported successfully."
+        );
+      });
+
+      expect(fetchMock).not.toHaveBeenCalledWith(
+        "/api/user/data-export",
+        expect.anything()
+      );
+    });
+
+    it("calls the database export API when exporting JSON", async () => {
+      renderWithIntl(<ExportButton />);
+
+      const jsonButton = screen.getByRole("button", {
+        name: "Export dashboard metrics as JSON",
+      });
+
+      fireEvent.click(jsonButton);
+
+      await waitFor(() => {
+        expect(toast.success).toHaveBeenCalledWith(
+          "JSON exported successfully."
+        );
+      });
+
+      expect(fetchMock).toHaveBeenCalledWith("/api/user/data-export", {
+        cache: "no-store",
+      });
+    });
+  });
 
   describe("Successful CSV export", () => {
     it("generates correctly formatted CSV with escaped characters, triggers download and cleanup", async () => {
-      render(<ExportButton />);
+      renderWithIntl(<ExportButton />);
 
       const csvButton = screen.getByRole("button", {
         name: "Export dashboard metrics as CSV",
@@ -587,6 +707,9 @@ describe("ExportButton", () => {
       expect(csvText).toContain("Total commits,20");
       expect(csvText).toContain("Active coding days,3");
       expect(csvText).toContain("PR Metrics");
+      // The PR time is the median time to merge, not a review time.
+      expect(csvText).toContain("Open,Merged,Median Hours to Merge,Merge Rate");
+      expect(csvText).not.toContain("Avg Review Hours");
       expect(csvText).toContain("Goals Tracker");
       expect(csvText).toContain("Commit Activity");
       expect(csvText).toContain("Monthly Summary");
@@ -604,7 +727,7 @@ describe("ExportButton", () => {
 
   describe("Successful PDF export", () => {
     it("invokes jsPDF document operations, autoTable, and triggers file save", async () => {
-      render(<ExportButton />);
+      renderWithIntl(<ExportButton />);
 
       const pdfButton = screen.getByRole("button", {
         name: "Export dashboard metrics as PDF",
@@ -627,6 +750,13 @@ describe("ExportButton", () => {
       expect(mockDoc.setPage).toHaveBeenCalled();
 
       expect(autoTable).toHaveBeenCalled();
+      const headers = vi
+        .mocked(autoTable)
+        .mock.calls.map(([, options]) => JSON.stringify(options?.head));
+      expect(headers.some((h) => h.includes("Median Hours to Merge"))).toBe(
+        true
+      );
+      expect(headers.some((h) => h.includes("Avg Review Hours"))).toBe(false);
       expect(mockDoc.save).toHaveBeenCalledWith(
         expect.stringMatching(/^devtrack-export-alice-\d{4}-\d{2}-\d{2}\.pdf$/)
       );
@@ -635,7 +765,7 @@ describe("ExportButton", () => {
 
   describe("Successful JSON export", () => {
     it("generates valid JSON with complete metrics, goals, and database records", async () => {
-      render(<ExportButton />);
+      renderWithIntl(<ExportButton />);
 
       const jsonButton = screen.getByRole("button", {
         name: "Export dashboard metrics as JSON",
@@ -674,6 +804,72 @@ describe("ExportButton", () => {
     });
   });
 
+  describe("Selected account", () => {
+    beforeEach(() => {
+      vi.mocked(toast.success).mockClear();
+    });
+
+    function renderWithAccount(selectedAccount: string | null) {
+      return renderWithIntl(
+        <AccountContext.Provider
+          value={{ selectedAccount, setSelectedAccount: () => {} }}
+        >
+          <ExportButton />
+        </AccountContext.Provider>
+      );
+    }
+
+    function requestedUrls() {
+      return fetchMock.mock.calls.map(([url]) => url as string);
+    }
+
+    it.each([
+      ["CSV", "CSV exported successfully."],
+      ["PDF", "PDF exported successfully."],
+      ["JSON", "JSON exported successfully."],
+    ])(
+      "exports the selected account's metrics as %s",
+      async (format, successMessage) => {
+        renderWithAccount("org:42:acme");
+
+        fireEvent.click(
+          screen.getByRole("button", {
+            name: `Export dashboard metrics as ${format}`,
+          })
+        );
+
+        await waitFor(() => {
+          expect(toast.success).toHaveBeenCalledWith(successMessage);
+        });
+
+        const urls = requestedUrls();
+        expect(urls).toContain("/api/metrics/prs?accountId=org%3A42%3Aacme");
+        expect(urls).toContain(
+          "/api/metrics/contributions?days=365&accountId=org%3A42%3Aacme"
+        );
+        expect(urls).toContain("/api/goals");
+      }
+    );
+
+    it("keeps the default requests when no account is selected", async () => {
+      renderWithAccount(null);
+
+      fireEvent.click(
+        screen.getByRole("button", { name: "Export dashboard metrics as CSV" })
+      );
+
+      await waitFor(() => {
+        expect(toast.success).toHaveBeenCalledWith(
+          "CSV exported successfully."
+        );
+      });
+
+      const urls = requestedUrls();
+      expect(urls).toContain("/api/metrics/prs");
+      expect(urls).toContain("/api/metrics/contributions?days=365");
+    });
+  });
+
   describe("Session and report naming behavior", () => {
     it("falls back to session.user.name when githubLogin is absent", async () => {
       vi.mocked(useSession).mockReturnValue({
@@ -683,7 +879,7 @@ describe("ExportButton", () => {
         status: "authenticated",
       } as any);
 
-      render(<ExportButton />);
+      renderWithIntl(<ExportButton />);
 
       const jsonButton = screen.getByRole("button", {
         name: "Export dashboard metrics as JSON",
@@ -705,7 +901,7 @@ describe("ExportButton", () => {
         status: "unauthenticated",
       } as any);
 
-      render(<ExportButton />);
+      renderWithIntl(<ExportButton />);
 
       const jsonButton = screen.getByRole("button", {
         name: "Export dashboard metrics as JSON",

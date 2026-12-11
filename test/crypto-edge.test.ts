@@ -1,11 +1,22 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { decryptTokenEdge } from "@/lib/crypto-edge";
 
 // A valid 32-byte hex string (64 hex chars)
 const VALID_KEY = "a".repeat(64);
 
 // Helper: encrypt plaintext using Web Crypto API so we have a valid ciphertext
-async function encrypt(plaintext: string, keyHex: string): Promise<{ encrypted: string; iv: string }> {
+async function encrypt(
+  plaintext: string,
+  keyHex: string
+): Promise<{ encrypted: string; iv: string }> {
   const hexToBytes = (hex: string) => {
     const bytes = new Uint8Array(hex.length / 2);
     for (let i = 0; i < bytes.length; i++) {
@@ -31,7 +42,9 @@ async function encrypt(plaintext: string, keyHex: string): Promise<{ encrypted: 
     new TextEncoder().encode(plaintext)
   );
 
-  const encryptedHex = Buffer.from(new Uint8Array(encryptedBuffer)).toString("hex");
+  const encryptedHex = Buffer.from(new Uint8Array(encryptedBuffer)).toString(
+    "hex"
+  );
   const ivHex = Buffer.from(ivBytes).toString("hex");
 
   return { encrypted: encryptedHex, iv: ivHex };
@@ -47,34 +60,48 @@ describe("decryptTokenEdge", () => {
   beforeEach(() => {
     vi.resetModules();
     process.env.ENCRYPTION_KEY = VALID_KEY;
+    delete process.env.ENCRYPTION_KEY_PREVIOUS;
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     vi.unstubAllEnvs();
     vi.resetModules();
   });
 
   it("returns null when ENCRYPTION_KEY is missing", async () => {
     delete process.env.ENCRYPTION_KEY;
-    const result = await decryptTokenEdge(validCipher.encrypted, validCipher.iv);
+    const result = await decryptTokenEdge(
+      validCipher.encrypted,
+      validCipher.iv
+    );
     expect(result).toBeNull();
   });
 
   it("returns null when ENCRYPTION_KEY is wrong length", async () => {
     process.env.ENCRYPTION_KEY = "abc123";
-    const result = await decryptTokenEdge(validCipher.encrypted, validCipher.iv);
+    const result = await decryptTokenEdge(
+      validCipher.encrypted,
+      validCipher.iv
+    );
     expect(result).toBeNull();
   });
 
   it("returns null when ENCRYPTION_KEY has non-hex characters", async () => {
     process.env.ENCRYPTION_KEY = "g".repeat(64);
-    const result = await decryptTokenEdge(validCipher.encrypted, validCipher.iv);
+    const result = await decryptTokenEdge(
+      validCipher.encrypted,
+      validCipher.iv
+    );
     expect(result).toBeNull();
   });
 
   it("returns null when ENCRYPTION_KEY is too short", async () => {
     process.env.ENCRYPTION_KEY = "a".repeat(63);
-    const result = await decryptTokenEdge(validCipher.encrypted, validCipher.iv);
+    const result = await decryptTokenEdge(
+      validCipher.encrypted,
+      validCipher.iv
+    );
     expect(result).toBeNull();
   });
 
@@ -89,35 +116,58 @@ describe("decryptTokenEdge", () => {
   });
 
   it("returns null when IV has wrong length (not 24 hex chars)", async () => {
-    const result = await decryptTokenEdge(validCipher.encrypted, "a".repeat(20));
+    const result = await decryptTokenEdge(
+      validCipher.encrypted,
+      "a".repeat(20)
+    );
     expect(result).toBeNull();
   });
 
   it("returns null when IV contains non-hex characters", async () => {
-    const result = await decryptTokenEdge(validCipher.encrypted, "xyz".repeat(6));
+    const result = await decryptTokenEdge(
+      validCipher.encrypted,
+      "xyz".repeat(6)
+    );
     expect(result).toBeNull();
   });
 
   it("returns null when ciphertext is tampered (wrong last byte)", async () => {
-    const tampered = validCipher.encrypted.slice(0, -2) + "ff";
+    // Flip a bit of the last byte. Overwriting it with a fixed value is a
+    // no-op whenever that byte already has that value (1 run in 256).
+    const lastByte = parseInt(validCipher.encrypted.slice(-2), 16);
+    const tampered =
+      validCipher.encrypted.slice(0, -2) +
+      (lastByte ^ 0x01).toString(16).padStart(2, "0");
     const result = await decryptTokenEdge(tampered, validCipher.iv);
     expect(result).toBeNull();
   });
 
   it("returns the original plaintext on valid roundtrip", async () => {
-    const result = await decryptTokenEdge(validCipher.encrypted, validCipher.iv);
+    const result = await decryptTokenEdge(
+      validCipher.encrypted,
+      validCipher.iv
+    );
     expect(result).toBe("my-secret-token");
   });
 
   it("handles unicode plaintext correctly", async () => {
-    const unicodeCipher = await encrypt("token-with-unicode-\u4e2d\u6587-\uD83D\uDE00", VALID_KEY);
-    const result = await decryptTokenEdge(unicodeCipher.encrypted, unicodeCipher.iv);
+    const unicodeCipher = await encrypt(
+      "token-with-unicode-\u4e2d\u6587-\uD83D\uDE00",
+      VALID_KEY
+    );
+    const result = await decryptTokenEdge(
+      unicodeCipher.encrypted,
+      unicodeCipher.iv
+    );
     expect(result).toBe("token-with-unicode-\u4e2d\u6587-\uD83D\uDE00");
   });
 
   it("handles empty string plaintext", async () => {
     const emptyCipher = await encrypt("", VALID_KEY);
-    const result = await decryptTokenEdge(emptyCipher.encrypted, emptyCipher.iv);
+    const result = await decryptTokenEdge(
+      emptyCipher.encrypted,
+      emptyCipher.iv
+    );
     expect(result).toBe("");
   });
 
@@ -141,7 +191,10 @@ describe("decryptTokenEdge", () => {
       },
     });
 
-    const result = await decryptTokenEdge(validCipher.encrypted, validCipher.iv);
+    const result = await decryptTokenEdge(
+      validCipher.encrypted,
+      validCipher.iv
+    );
 
     expect(result).toBeNull();
     expect(decryptSpy).toHaveBeenCalledTimes(1);
@@ -149,7 +202,9 @@ describe("decryptTokenEdge", () => {
 
   it("calls crypto.subtle.importKey and crypto.subtle.decrypt with the correct parameters", async () => {
     const importKeySpy = vi.fn().mockResolvedValue("mock-crypto-key");
-    const decryptSpy = vi.fn().mockResolvedValue(new TextEncoder().encode("decrypted-value").buffer);
+    const decryptSpy = vi
+      .fn()
+      .mockResolvedValue(new TextEncoder().encode("decrypted-value").buffer);
 
     vi.stubGlobal("crypto", {
       ...globalThis.crypto,
@@ -160,7 +215,10 @@ describe("decryptTokenEdge", () => {
       },
     });
 
-    const result = await decryptTokenEdge(validCipher.encrypted, validCipher.iv);
+    const result = await decryptTokenEdge(
+      validCipher.encrypted,
+      validCipher.iv
+    );
 
     expect(result).toBe("decrypted-value");
 
@@ -185,8 +243,60 @@ describe("decryptTokenEdge", () => {
       "mock-crypto-key",
       expect.any(Uint8Array)
     );
-    const [decryptOptions, , decryptedEncryptedBytes] = decryptSpy.mock.calls[0];
+    const [decryptOptions, , decryptedEncryptedBytes] =
+      decryptSpy.mock.calls[0];
     expect(decryptOptions.iv).toHaveLength(12);
-    expect(decryptedEncryptedBytes).toHaveLength(validCipher.encrypted.length / 2);
+    expect(decryptedEncryptedBytes).toHaveLength(
+      validCipher.encrypted.length / 2
+    );
+  });
+
+  it("decrypts with current ENCRYPTION_KEY when ENCRYPTION_KEY_PREVIOUS is also set", async () => {
+    process.env.ENCRYPTION_KEY_PREVIOUS = "b".repeat(64);
+    const result = await decryptTokenEdge(
+      validCipher.encrypted,
+      validCipher.iv
+    );
+    expect(result).toBe("my-secret-token");
+  });
+
+  it("falls back to ENCRYPTION_KEY_PREVIOUS when ENCRYPTION_KEY has rotated", async () => {
+    const oldKey = "b".repeat(64);
+    const newKey = "c".repeat(64);
+    const rotatedCipher = await encrypt("rotated-edge-secret", oldKey);
+
+    process.env.ENCRYPTION_KEY = newKey;
+    process.env.ENCRYPTION_KEY_PREVIOUS = oldKey;
+
+    const result = await decryptTokenEdge(
+      rotatedCipher.encrypted,
+      rotatedCipher.iv
+    );
+    expect(result).toBe("rotated-edge-secret");
+  });
+
+  it("returns null when neither ENCRYPTION_KEY nor ENCRYPTION_KEY_PREVIOUS matches", async () => {
+    const originalCipher = await encrypt("unknown-key-secret", "d".repeat(64));
+
+    process.env.ENCRYPTION_KEY = "a".repeat(64);
+    process.env.ENCRYPTION_KEY_PREVIOUS = "b".repeat(64);
+
+    const result = await decryptTokenEdge(
+      originalCipher.encrypted,
+      originalCipher.iv
+    );
+    expect(result).toBeNull();
+  });
+
+  it("returns null when ENCRYPTION_KEY_PREVIOUS is invalid", async () => {
+    process.env.ENCRYPTION_KEY_PREVIOUS = "short";
+    expect(
+      await decryptTokenEdge(validCipher.encrypted, validCipher.iv)
+    ).toBeNull();
+
+    process.env.ENCRYPTION_KEY_PREVIOUS = "z".repeat(64);
+    expect(
+      await decryptTokenEdge(validCipher.encrypted, validCipher.iv)
+    ).toBeNull();
   });
 });

@@ -11,6 +11,9 @@ describe("metricWithUnit", () => {
     expect(metricWithUnit(undefined, "h")).toBe("—");
     expect(metricWithUnit(Number.NaN, "d")).toBe("—");
     expect(metricWithUnit(null, "%")).toBe("—");
+    expect(metricWithUnit("", "h")).toBe("—");
+    expect(metricWithUnit("   ", "%")).toBe("—");
+    expect(metricWithUnit("0", "h")).toBe("0h");
   });
 });
 

@@ -7,7 +7,11 @@ import { toast } from "sonner";
 import { useAccount } from "@/components/AccountContext";
 import { CopyFeedback } from "@/components/ui/copy-feedback";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
-import { signOut, signIn } from "next-auth/react";
+import { signOut, signIn, useSession } from "next-auth/react";
+import {
+  readStoredAiSummary,
+  storeAiSummary,
+} from "@/lib/weekly-ai-summary-storage";
 import { SkeletonBlock } from "./WidgetSkeleton";
 
 interface WeeklySummaryData {
@@ -32,6 +36,10 @@ interface WeeklySummaryData {
   activeDays: { thisWeek: number; lastWeek: number };
   streak: number;
   topRepo: string | null;
+  /** Days of this week so far; last week is counted up to the same point. */
+  daysIntoWeek?: number;
+  complete?: boolean;
+  partialReason?: string;
 }
 
 interface AiSummaryState {
@@ -57,6 +65,26 @@ export default function WeeklySummaryCard() {
     rateLimitReset: null,
   });
   const { copy, isCopied } = useCopyToClipboard();
+  const { data: session } = useSession();
+  const githubLogin = session?.githubLogin ?? null;
+
+  // The API allows one summary per 24 hours and does not return it again, so
+  // bring back the one generated earlier instead of only showing the notice
+  // that today's summary is already used.
+  useEffect(() => {
+    if (!githubLogin) return;
+    const stored = readStoredAiSummary(githubLogin);
+    if (!stored) return;
+    setAi((prev) =>
+      prev.text || prev.loading
+        ? prev
+        : {
+            ...prev,
+            text: stored.text,
+            rateLimitReset: stored.rateLimitReset,
+          }
+    );
+  }, [githubLogin]);
 
   const maxCommits = summary?.commits
     ? Math.max(summary.commits.current, summary.commits.previous, 1)
@@ -90,12 +118,12 @@ export default function WeeklySummaryCard() {
     setError(null);
     setGithubAuthInvalid(false);
 
-    const url =
-      selectedAccount !== null
-        ? `/api/metrics/weekly-summary?accountId=${encodeURIComponent(selectedAccount)}`
-        : "/api/metrics/weekly-summary";
+    const params = new URLSearchParams({
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+    });
+    if (selectedAccount !== null) params.set("accountId", selectedAccount);
 
-    fetch(url)
+    fetch(`/api/metrics/weekly-summary?${params.toString()}`)
       .then(async (r) => {
         const data = await r.json();
         if (data?.error === "token_expired") {
@@ -175,10 +203,13 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
         streak: summary.streak,
         topRepo: summary.topRepo,
         activeDays: summary.activeDays,
+        daysIntoWeek: summary.daysIntoWeek,
       }),
     })
       .then(async (r) => {
-        const body = await r.json();
+        // A gateway timeout or crash can answer with an HTML page; that is a
+        // failed generation, not an unreachable service.
+        const body = await r.json().catch(() => ({}));
         if (r.status === 429) {
           const resetDate = body.rateLimitReset
             ? new Date(body.rateLimitReset)
@@ -195,17 +226,21 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
           setAi((prev) => ({
             ...prev,
             loading: false,
-            error: body.error ?? "Failed to generate summary",
+            error: body.error ?? t("generateFailed"),
           }));
           return;
+        }
+        const resetDate = body.rateLimitReset
+          ? new Date(body.rateLimitReset)
+          : null;
+        if (githubLogin && body.summary && resetDate) {
+          storeAiSummary(githubLogin, body.summary, resetDate);
         }
         setAi((prev) => ({
           ...prev,
           loading: false,
           error: null,
-          rateLimitReset: body.rateLimitReset
-            ? new Date(body.rateLimitReset)
-            : null,
+          rateLimitReset: resetDate,
           text: body.summary ?? null,
         }));
       })
@@ -213,10 +248,10 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
         setAi((prev) => ({
           ...prev,
           loading: false,
-          error: "Could not reach the summary service. Please try again.",
+          error: t("serviceUnreachable"),
         }));
       });
-  }, [summary, ai.loading]);
+  }, [summary, ai.loading, githubLogin, t]);
 
   const handleCopy = useCallback(async () => {
     if (!ai.text) return;
@@ -246,6 +281,7 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
         </h2>
         <div className="flex items-center gap-2">
           {summary &&
+            summary.complete !== false &&
             !loading &&
             !ai.text &&
             !ai.loading &&
@@ -321,6 +357,18 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
           </div>
         ) : summary && summary.commits && summary.prs && summary.activeDays ? (
           <div className="mt-4 space-y-4">
+            {summary.complete === false && (
+              <p
+                role="status"
+                className="text-xs text-[var(--muted-foreground)]"
+              >
+                {t("partialData", {
+                  reason:
+                    summary.partialReason ?? t("partialDataDefaultReason"),
+                })}
+              </p>
+            )}
+
             {ai.loading && (
               <div
                 role="status"

@@ -1,11 +1,10 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { useFormatter, useTranslations } from "next-intl";
 import DOMPurify from "dompurify";
 import { Sparkles } from "lucide-react";
-import { useLocale } from "next-intl";
-import { formatDate } from "@/lib/date-utils";
-import type { AppLocale } from "@/i18n/config";
+import { useAccount } from "@/components/AccountContext";
 
 interface Insight {
   id: string;
@@ -17,7 +16,7 @@ interface Insight {
 
 interface AIData {
   insights: Insight[];
-  trend: { direction: "up" | "down"; percentage: number };
+  trend: { direction: "up" | "down"; percentage: number; fromZero?: boolean };
   aiSummary: string | null;
   generatedAt: string;
 }
@@ -35,6 +34,7 @@ const severityIcon: Record<Insight["severity"], string> = {
 };
 
 function SkeletonCard() {
+  const t = useTranslations("aiMentorWidget");
   return (
     <div
       role="status"
@@ -42,7 +42,7 @@ function SkeletonCard() {
       aria-live="polite"
       className="px-frame bg-[var(--card)] p-6 animate-pulse"
     >
-      <span className="sr-only">Loading AI Mentor insights</span>
+      <span className="sr-only">{t("loading")}</span>
       <div className="flex items-center justify-between mb-4">
         <div className="space-y-2">
           <div className="h-4 w-24 rounded bg-[var(--card-muted)]" />
@@ -80,11 +80,21 @@ function InsightCard({ insight }: { insight: Insight }) {
   );
 }
 
+function isAbortError(err: unknown): boolean {
+  return (
+    (err instanceof Error ||
+      (typeof DOMException !== "undefined" && err instanceof DOMException)) &&
+    err.name === "AbortError"
+  );
+}
+
 export function AIMentorWidget() {
-  const locale = useLocale() as AppLocale;
+  const { selectedAccount } = useAccount();
+  const t = useTranslations("aiMentorWidget");
+  const format = useFormatter();
   const [data, setData] = useState<AIData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [mounted, setMounted] = useState(false);
 
@@ -93,26 +103,57 @@ export function AIMentorWidget() {
   }, []);
 
   useEffect(() => {
-    fetch("/api/ai-insights?type=weekly_summary", { cache: "no-store" })
+    let cancelled = false;
+    const controller = new AbortController();
+    setLoading(true);
+    setError(false);
+    setData(null);
+
+    const params = new URLSearchParams({ type: "weekly_summary" });
+    if (selectedAccount) {
+      params.set("accountId", selectedAccount);
+    }
+
+    fetch(`/api/ai-insights?${params.toString()}`, {
+      cache: "no-store",
+      signal: controller.signal,
+    })
       .then((r) => {
         if (!r.ok) throw new Error("API error");
         return r.json();
       })
-      .then((json: { data: AIData }) => setData(json.data))
-      .catch(() =>
-        setError(
-          "AI insights are unavailable right now. Please try again later."
-        )
-      )
-      .finally(() => setLoading(false));
-  }, []);
+      .then((json: { data: AIData }) => {
+        if (!cancelled && !controller.signal.aborted) {
+          setData(json.data);
+        }
+      })
+      .catch((err: unknown) => {
+        if (cancelled || controller.signal.aborted || isAbortError(err)) {
+          return;
+        }
+        setData(null);
+        setError(true);
+      })
+      .finally(() => {
+        if (!cancelled && !controller.signal.aborted) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [selectedAccount]);
 
   if (loading) return <SkeletonCard />;
 
   if (error) {
     return (
       <div className="px-frame bg-[var(--card)] p-6">
-        <p className="text-sm text-[var(--muted-foreground)]">{error}</p>
+        <p className="text-sm text-[var(--muted-foreground)]">
+          {t("unavailable")}
+        </p>
       </div>
     );
   }
@@ -125,16 +166,14 @@ export function AIMentorWidget() {
             className="mb-3 h-8 w-8 text-[var(--muted-foreground)]"
             aria-hidden="true"
           />
-          <p className="text-sm text-[var(--muted-foreground)]">
-            No metrics available yet.
-          </p>
+          <p className="text-sm text-[var(--muted-foreground)]">{t("empty")}</p>
         </div>
       </div>
     );
   }
 
   const formattedDate = mounted
-    ? formatDate(new Date(data.generatedAt), locale, {
+    ? format.dateTime(new Date(data.generatedAt), {
         month: "short",
         day: "numeric",
         year: "numeric",
@@ -149,21 +188,28 @@ export function AIMentorWidget() {
             <span aria-hidden="true" className="text-purple-500">
               ✦
             </span>
-            AI Mentor
+            {t("title")}
           </h2>
           <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
-            Activity trend:{" "}
-            <span
-              className={
-                data.trend.direction === "up"
-                  ? "text-[var(--success)] font-medium"
-                  : "text-[var(--destructive)] font-medium"
-              }
-            >
-              {data.trend.direction === "up" ? "↑" : "↓"}&nbsp;
-              {data.trend.percentage}%
-            </span>{" "}
-            vs prior period
+            {t.rich(data.trend.fromZero ? "trendFromZero" : "trend", {
+              change: (label) => (
+                <span
+                  className={
+                    data.trend.direction === "up"
+                      ? "text-[var(--success)] font-medium"
+                      : "text-[var(--destructive)] font-medium"
+                  }
+                >
+                  {data.trend.direction === "up" ? "↑" : "↓"}&nbsp;
+                  {data.trend.fromZero
+                    ? label
+                    : format.number(data.trend.percentage / 100, {
+                        style: "percent",
+                        maximumFractionDigits: 2,
+                      })}
+                </span>
+              ),
+            })}
           </p>
         </div>
 
@@ -176,7 +222,7 @@ export function AIMentorWidget() {
             onClick={() => setIsCollapsed((v) => !v)}
             className="text-sm text-[var(--muted-foreground)] hover:text-[var(--card-foreground)] transition-colors"
             aria-expanded={!isCollapsed}
-            aria-label={isCollapsed ? "Expand AI Mentor" : "Collapse AI Mentor"}
+            aria-label={isCollapsed ? t("expand") : t("collapse")}
           >
             {isCollapsed ? "›" : "‹"}
           </button>
@@ -188,7 +234,7 @@ export function AIMentorWidget() {
           {data.aiSummary && (
             <div className="rounded-lg bg-purple-500/10 border border-purple-500/30 p-4">
               <p className="text-xs font-semibold text-purple-400 mb-1.5 uppercase tracking-wide">
-                Weekly summary · AI
+                {t("weeklySummary")}
               </p>
               <p
                 className="text-sm text-[var(--card-foreground)] leading-relaxed"
@@ -208,7 +254,7 @@ export function AIMentorWidget() {
             ))
           ) : !data.aiSummary ? (
             <p className="text-sm text-[var(--muted-foreground)]">
-              Keep coding — insights appear once you have more activity data.
+              {t("noInsights")}
             </p>
           ) : null}
         </div>

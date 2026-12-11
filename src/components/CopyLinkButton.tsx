@@ -1,6 +1,7 @@
 "use client";
 
 import { toast } from "sonner";
+import { useTranslations } from "next-intl";
 import { CopyFeedback } from "@/components/ui/copy-feedback";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 
@@ -9,13 +10,14 @@ interface CopyLinkButtonProps {
 }
 
 export default function CopyLinkButton({ url }: CopyLinkButtonProps) {
+  const t = useTranslations("settings.share");
   const { copy, isCopied } = useCopyToClipboard();
 
   const handleCopy = async () => {
     if (await copy(url)) {
-      toast.success("Link copied!", { duration: 2000 });
+      toast.success(t("linkCopied"), { duration: 2000 });
     } else {
-      toast.error("Failed to copy link.");
+      toast.error(t("copyLinkFailed"));
     }
   };
 
@@ -23,11 +25,11 @@ export default function CopyLinkButton({ url }: CopyLinkButtonProps) {
     <button
       onClick={handleCopy}
       type="button"
-      aria-label="Copy profile link"
-      title="Copy profile link"
+      aria-label={t("copyProfileLink")}
+      title={t("copyProfileLink")}
       className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] shadow-sm hover:bg-[var(--control)] focus-visible:ring-2 focus-visible:ring-indigo-500 transition-colors"
     >
-      <CopyFeedback copied={isCopied()} label="Copy link" />
+      <CopyFeedback copied={isCopied()} label={t("copyLink")} />
     </button>
   );
 }

@@ -1,9 +1,18 @@
 import { githubRateLimitResponse } from "@/lib/github-rate-limit";
-import { collectAuthorCommits, requireUnthrottled } from "@/lib/github-search";
+import {
+  collectAuthorCommits,
+  requireUnthrottled,
+  scopeCommits,
+} from "@/lib/github-search";
 import { getServerSession } from "@/lib/server-session";
 import { NextRequest } from "next/server";
 import { authOptions } from "@/lib/auth";
-import { getAccountToken, getAllAccounts } from "@/lib/github-accounts";
+import {
+  invalidAccountParamResponse,
+  parseAccountParam,
+} from "@/lib/account-param";
+import { getAllAccounts } from "@/lib/github-accounts";
+import { resolveGitHubAccountCredentials } from "@/lib/resolve-metrics-account";
 import {
   isMetricsCacheBypassed,
   METRICS_CACHE_TTL_SECONDS,
@@ -22,13 +31,15 @@ async function fetchActiveDates(
   githubLogin: string,
   token: string,
   cacheContext: { bypass: boolean; userId: string },
-  timeZone = "UTC"
+  timeZone = "UTC",
+  orgName?: string | null
 ): Promise<Set<string>> {
   const key = metricsCacheKey(cacheContext.userId, "streak", {
     githubLogin,
     // Timezone affects active-date bucketing, so it must be part
     // of the cache key to prevent stale results across timezones.
     timeZone,
+    ...(orgName ? { orgName } : {}),
   });
 
   const dates = await withMetricsCache(
@@ -44,12 +55,18 @@ async function fetchActiveDates(
 
       const activeDates = new Set<string>();
       const { items } = requireUnthrottled(
-        await collectAuthorCommits(githubLogin, sinceStr, token, {
+        await collectAuthorCommits<{
+          commit: { author: { date: string } };
+          repository?: { full_name: string };
+        }>(githubLogin, sinceStr, token, {
           fresh: cacheContext.bypass,
         })
       );
+      const scopedItems = orgName
+        ? scopeCommits(items, { org: orgName })
+        : items;
 
-      for (const item of items) {
+      for (const item of scopedItems) {
         const commitDate = new Date(item.commit.author.date);
         const parts = new Intl.DateTimeFormat("en", {
           timeZone,
@@ -77,7 +94,8 @@ async function getConsistencyScoreForDates(
   timeZone: string,
   cacheContext: { bypass: boolean; userId: string; accountKey: string }
 ) {
-  const key = `metrics:${cacheContext.userId}:consistency-score:${cacheContext.accountKey}:${timeZone}`;
+  // v2: the tip and month labels are sent as data, not English text.
+  const key = `metrics:${cacheContext.userId}:consistency-score:v2:${cacheContext.accountKey}:${timeZone}`;
   return withMetricsCache(
     {
       bypass: cacheContext.bypass,
@@ -94,13 +112,16 @@ export async function GET(req: NextRequest) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const accountId = req.nextUrl.searchParams.get("accountId");
+  const parsed = parseAccountParam(req.nextUrl.searchParams.get("accountId"));
+  if (!parsed) {
+    return invalidAccountParamResponse();
+  }
   const bypass = isMetricsCacheBypassed(req);
 
   const userRow = await resolveAppUser(session.githubId, session.githubLogin);
   const appUserId = userRow?.id ?? null;
 
-  if (accountId && !appUserId) {
+  if ((parsed.isCombined || parsed.accountId) && !appUserId) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -114,7 +135,7 @@ export async function GET(req: NextRequest) {
     if (tzRow?.timezone) timeZone = tzRow.timezone;
   }
 
-  if (!accountId) {
+  if (!parsed.isCombined && !parsed.accountId) {
     try {
       const activeDates = await fetchActiveDates(
         session.githubLogin,
@@ -139,7 +160,7 @@ export async function GET(req: NextRequest) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  if (accountId === "combined") {
+  if (parsed.isCombined) {
     const accounts = await getAllAccounts(
       {
         token: session.accessToken,
@@ -161,10 +182,29 @@ export async function GET(req: NextRequest) {
     );
 
     const unifiedDates = new Set<string>();
+    let fulfilledCount = 0;
+    let firstRejectedReason: unknown = null;
     for (const result of dateResults) {
       if (result.status === "fulfilled") {
+        fulfilledCount += 1;
         result.value.forEach((date) => unifiedDates.add(date));
+      } else {
+        const rateLimited = githubRateLimitResponse(result.reason);
+        if (rateLimited) return rateLimited;
+        if (firstRejectedReason === null) {
+          firstRejectedReason = result.reason;
+        }
       }
+    }
+
+    if (fulfilledCount === 0 && accounts.length > 0) {
+      const rateLimited = githubRateLimitResponse(firstRejectedReason);
+      if (rateLimited) return rateLimited;
+      return Response.json({ error: "GitHub API error" }, { status: 502 });
+    }
+
+    if (fulfilledCount < accounts.length) {
+      return Response.json(calculateConsistencyScore(unifiedDates, timeZone));
     }
 
     const scoreData = await getConsistencyScoreForDates(
@@ -172,7 +212,7 @@ export async function GET(req: NextRequest) {
       timeZone,
       {
         bypass,
-        userId: appUserId,
+        userId: session.githubId,
         accountKey: "combined",
       }
     );
@@ -180,42 +220,37 @@ export async function GET(req: NextRequest) {
     return Response.json(scoreData);
   }
 
-  let resolvedToken = session.accessToken;
-  let resolvedLogin = session.githubLogin;
-
-  if (accountId !== session.githubId) {
-    const accountToken = await getAccountToken(appUserId, accountId);
-
-    if (!accountToken) {
-      return Response.json({ error: "Account not found" }, { status: 404 });
+  const targetAccountId = parsed.accountId!;
+  const resolved = await resolveGitHubAccountCredentials(
+    appUserId,
+    targetAccountId,
+    {
+      token: session.accessToken,
+      githubLogin: session.githubLogin,
+      githubId: session.githubId,
     }
+  );
 
-    const { data: accountRow } = await supabaseAdmin
-      .from("user_github_accounts")
-      .select("github_login")
-      .eq("user_id", appUserId)
-      .eq("github_id", accountId)
-      .single();
-
-    if (!accountRow?.github_login) {
-      return Response.json({ error: "Account not found" }, { status: 404 });
-    }
-
-    resolvedToken = accountToken;
-    resolvedLogin = accountRow.github_login;
+  if (!resolved) {
+    return Response.json({ error: "Account not found" }, { status: 404 });
   }
+
+  const accountCacheKey = parsed.orgName
+    ? `${resolved.githubId}:org:${parsed.orgName}`
+    : resolved.githubId;
 
   try {
     const activeDates = await fetchActiveDates(
-      resolvedLogin,
-      resolvedToken,
-      { bypass, userId: accountId },
-      timeZone
+      resolved.githubLogin,
+      resolved.token,
+      { bypass, userId: resolved.githubId },
+      timeZone,
+      parsed.orgName
     );
     const result = await getConsistencyScoreForDates(activeDates, timeZone, {
       bypass,
-      userId: accountId,
-      accountKey: accountId,
+      userId: resolved.githubId,
+      accountKey: accountCacheKey,
     });
     return Response.json(result);
   } catch (error) {

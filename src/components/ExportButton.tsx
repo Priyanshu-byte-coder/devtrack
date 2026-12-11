@@ -2,9 +2,11 @@
 
 import { useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
-import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";
+import { useTranslations } from "next-intl";
+import type { jsPDF } from "jspdf";
 import { toast } from "sonner";
+import { useAccount } from "@/components/AccountContext";
+import { useKeepInViewport } from "@/hooks/useKeepInViewport";
 
 interface PRData {
   open: number;
@@ -36,6 +38,13 @@ interface GoalStatusSummary {
   completed: number;
   inProgress: number;
   notStarted: number;
+}
+
+class JsonExportRateLimitError extends Error {
+  constructor(readonly retryAfterSeconds: number | null) {
+    super("JSON export rate limit exceeded");
+    this.name = "JsonExportRateLimitError";
+  }
 }
 
 function formatDateLabel(dateInput: string): string {
@@ -280,8 +289,12 @@ function addFooter(doc: jsPDF, generatedAt: string) {
 }
 
 export default function ExportButton() {
+  const t = useTranslations("settings.export");
   const { data: session } = useSession();
+  const { selectedAccount } = useAccount();
   const [isExportingCSV, setIsExportingCSV] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useKeepInViewport<HTMLDivElement>(menuOpen);
   const [isExportingPDF, setIsExportingPDF] = useState(false);
   const [isExportingJSON, setIsExportingJSON] = useState(false);
 
@@ -295,19 +308,30 @@ export default function ExportButton() {
       cache: "no-store",
     };
 
-    const [prRes, goalsRes, contribRes, dbExportRes] = await Promise.all([
-      fetch(`/api/metrics/prs`, fetchOptions),
+    // Export the account selected on the dashboard, not always the primary one.
+    const accountParam =
+      selectedAccount !== null
+        ? `accountId=${encodeURIComponent(selectedAccount)}`
+        : "";
+
+    const [prRes, goalsRes, contribRes] = await Promise.all([
+      fetch(
+        `/api/metrics/prs${accountParam ? `?${accountParam}` : ""}`,
+        fetchOptions
+      ),
       fetch(`/api/goals`, fetchOptions),
-      fetch(`/api/metrics/contributions?days=365`, fetchOptions),
-      fetch(`/api/user/data-export`, fetchOptions),
+      fetch(
+        `/api/metrics/contributions?days=365${accountParam ? `&${accountParam}` : ""}`,
+        fetchOptions
+      ),
     ]);
 
     const prData: PRData | null = prRes.ok ? await prRes.json() : null;
     const goalsData = goalsRes.ok ? await goalsRes.json() : { goals: [] };
+
     const contribDataRaw = contribRes.ok
       ? await contribRes.json()
       : { data: {} };
-    const dbExportData = dbExportRes.ok ? await dbExportRes.json() : null;
 
     const contribData: DayData[] = Object.entries(contribDataRaw.data ?? {})
       .sort(([a], [b]) => a.localeCompare(b))
@@ -317,7 +341,6 @@ export default function ExportButton() {
       prData,
       contribData,
       goalsData: goalsData?.goals as Goal[],
-      dbExportData,
     };
   };
 
@@ -366,7 +389,12 @@ export default function ExportButton() {
       ]);
 
       csv += "\nPR Metrics\n";
-      csv += appendCsvRow(["Open", "Merged", "Avg Review Hours", "Merge Rate"]);
+      csv += appendCsvRow([
+        "Open",
+        "Merged",
+        "Median Hours to Merge",
+        "Merge Rate",
+      ]);
       if (prData) {
         csv += appendCsvRow([
           prData.open,
@@ -437,11 +465,11 @@ export default function ExportButton() {
       ]);
 
       downloadFile(csv, "dashboard-metrics.csv", "text/csv");
-      toast.success("CSV exported successfully.");
+      toast.success(t("csvSuccess"));
     } catch (error) {
       console.error("CSV export failed:", error);
 
-      toast.error("Failed to export CSV. Please try again.");
+      toast.error(t("csvError"));
     } finally {
       setIsExportingCSV(false);
     }
@@ -450,8 +478,18 @@ export default function ExportButton() {
   const exportPDF = async () => {
     setIsExportingPDF(true);
     try {
-      const { prData, goalsData, contribData } = await fetchData();
-      const doc = new jsPDF();
+      // The PDF library is large; load it only when someone exports a PDF,
+      // not on every dashboard visit.
+      const [
+        { prData, goalsData, contribData },
+        { default: JsPDF },
+        { default: autoTable },
+      ] = await Promise.all([
+        fetchData(),
+        import("jspdf"),
+        import("jspdf-autotable"),
+      ]);
+      const doc = new JsPDF();
       const generatedAt = formatGeneratedTimestamp();
       const totalCommits = getTotalCommits(contribData);
       const activeDays = getActiveDays(contribData);
@@ -623,7 +661,7 @@ export default function ExportButton() {
         currentY = drawMetricTable(
           "PR Metrics",
           currentY,
-          [["Open", "Merged", "Avg Review Hours", "Merge Rate"]],
+          [["Open", "Merged", "Median Hours to Merge", "Merge Rate"]],
           [
             [
               prData.open,
@@ -717,11 +755,11 @@ export default function ExportButton() {
       doc.save(
         `devtrack-export-${reportName || "metrics"}-${new Date().toISOString().slice(0, 10)}.pdf`
       );
-      toast.success("PDF exported successfully.");
+      toast.success(t("pdfSuccess"));
     } catch (error) {
       console.error("PDF export failed:", error);
 
-      toast.error("Failed to export PDF. Please try again.");
+      toast.error(t("pdfError"));
     } finally {
       setIsExportingPDF(false);
     }
@@ -730,8 +768,36 @@ export default function ExportButton() {
   const exportJSON = async () => {
     setIsExportingJSON(true);
     try {
-      const { prData, goalsData, contribData, dbExportData } =
-        await fetchData();
+      const { prData, goalsData, contribData } = await fetchData();
+
+      const dbExportRes = await fetch("/api/user/data-export", {
+        cache: "no-store",
+      });
+
+      if (dbExportRes.status === 429) {
+        const errorBody: unknown = await dbExportRes.json().catch(() => null);
+        const retryAfterValue =
+          errorBody &&
+          typeof errorBody === "object" &&
+          "retryAfterSeconds" in errorBody
+            ? (errorBody as { retryAfterSeconds?: unknown }).retryAfterSeconds
+            : null;
+        const retryAfterHeader = dbExportRes.headers.get("Retry-After");
+        const retryAfterCandidate =
+          typeof retryAfterValue === "number"
+            ? retryAfterValue
+            : retryAfterHeader
+              ? Number(retryAfterHeader)
+              : Number.NaN;
+        const retryAfterSeconds =
+          Number.isFinite(retryAfterCandidate) && retryAfterCandidate >= 0
+            ? Math.ceil(retryAfterCandidate)
+            : null;
+        throw new JsonExportRateLimitError(retryAfterSeconds);
+      }
+
+      const dbExportData = dbExportRes.ok ? await dbExportRes.json() : null;
+
       const generatedAt = formatGeneratedTimestamp();
 
       const jsonData = {
@@ -760,11 +826,20 @@ export default function ExportButton() {
         `devtrack-export-${reportName || "metrics"}-${new Date().toISOString().slice(0, 10)}.json`,
         "application/json"
       );
-      toast.success("JSON exported successfully.");
+      toast.success(t("jsonSuccess"));
     } catch (error) {
-      console.error("JSON export failed:", error);
-
-      toast.error("Failed to export JSON. Please try again.");
+      if (error instanceof JsonExportRateLimitError) {
+        toast.error(
+          error.retryAfterSeconds === null
+            ? t("jsonRateLimited")
+            : t("jsonRateLimitedWithRetry", {
+                seconds: error.retryAfterSeconds,
+              })
+        );
+      } else {
+        console.error("JSON export failed:", error);
+        toast.error(t("jsonError"));
+      }
     } finally {
       setIsExportingJSON(false);
     }
@@ -778,7 +853,10 @@ export default function ExportButton() {
   ];
 
   return (
-    <details className="group relative">
+    <details
+      className="group relative"
+      onToggle={(e) => setMenuOpen(e.currentTarget.open)}
+    >
       <summary
         className="flex cursor-pointer list-none items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--control)] px-4 py-2 text-sm font-medium text-[var(--card-foreground)] transition-colors hover:border-[var(--accent)] [&::-webkit-details-marker]:hidden"
         suppressHydrationWarning
@@ -797,7 +875,7 @@ export default function ExportButton() {
             d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
           />
         </svg>
-        {busy ? "Exporting…" : "Export"}
+        {busy ? t("exporting") : t("button")}
         <svg
           aria-hidden="true"
           className="h-3.5 w-3.5 transition-transform group-open:rotate-180"
@@ -813,7 +891,10 @@ export default function ExportButton() {
           />
         </svg>
       </summary>
-      <div className="absolute right-0 z-30 mt-2 flex w-44 flex-col overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--card)] py-1 shadow-lg">
+      <div
+        ref={menuRef}
+        className={`absolute right-0 z-30 mt-2 flex w-44 flex-col overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--card)] py-1 shadow-lg`}
+      >
         {formats.map(({ label, run, pending }) => (
           <button
             key={label}
@@ -823,10 +904,12 @@ export default function ExportButton() {
               void run();
             }}
             disabled={pending}
-            aria-label={`Export dashboard metrics as ${label}`}
+            aria-label={t("ariaLabel", { format: label })}
             className="px-4 py-2 text-left text-sm text-[var(--card-foreground)] transition-colors hover:bg-[var(--card-muted)] disabled:opacity-50"
           >
-            {pending ? `Exporting ${label}…` : `Export ${label}`}
+            {pending
+              ? t("exportingFormat", { format: label })
+              : t("exportFormat", { format: label })}
           </button>
         ))}
       </div>

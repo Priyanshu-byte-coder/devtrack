@@ -74,18 +74,30 @@ export function buildRadarData(signals: RepoHealthSignals): RadarDatum[] {
       ),
       fullMark: 100,
     },
-    {
-      metric: "PR Rate",
-      value: Math.round((scorePrMergeRate(signals.prMergeRate) / 25) * 100),
-      fullMark: 100,
-    },
-    {
-      metric: "PR Speed",
-      value: Math.round(
-        (scoreAvgPrOpenTimeHours(signals.avgPrOpenTimeHours) / 20) * 100
-      ),
-      fullMark: 100,
-    },
+    // Left out when no PR was opened: there is no merge rate to plot.
+    ...(signals.prMergeRate === null
+      ? []
+      : [
+          {
+            metric: "PR Rate",
+            value: Math.round(
+              (scorePrMergeRate(signals.prMergeRate) / 25) * 100
+            ),
+            fullMark: 100,
+          },
+        ]),
+    // Left out when no PR has closed: there is no turnaround to plot.
+    ...(signals.avgPrOpenTimeHours === null
+      ? []
+      : [
+          {
+            metric: "PR Speed",
+            value: Math.round(
+              (scoreAvgPrOpenTimeHours(signals.avgPrOpenTimeHours) / 20) * 100
+            ),
+            fullMark: 100,
+          },
+        ]),
     {
       metric: "Issues",
       value: Math.round(
@@ -153,29 +165,38 @@ export function buildBreakdown(signals: RepoHealthSignals): BreakdownRow[] {
       tip: "Target: 10 or more commits in the analysis window",
       weightPct: 25,
     },
-    {
-      key: "prMergeRate",
-      rawSignal: signals.prMergeRate,
-      label: "PR Merge Rate",
-      rawValue: `${Math.round(signals.prMergeRate * 100)}%`,
-      earned: Math.round(scorePrMergeRate(signals.prMergeRate)),
-      maxScore: 25,
-      tip: "Target: 100% of opened PRs merged",
-      weightPct: 25,
-    },
-    {
-      key: "prTurnaround",
-      rawSignal: signals.avgPrOpenTimeHours,
-      label: "PR Turnaround",
-      rawValue:
-        signals.avgPrOpenTimeHours === 0
-          ? "No PRs"
-          : `${Math.round(signals.avgPrOpenTimeHours)}h avg`,
-      earned: Math.round(scoreAvgPrOpenTimeHours(signals.avgPrOpenTimeHours)),
-      maxScore: 20,
-      tip: "Target: under 24 hours average",
-      weightPct: 20,
-    },
+    // Left out when no PR was opened, as computeHealthScore leaves it out.
+    ...(signals.prMergeRate === null
+      ? []
+      : [
+          {
+            key: "prMergeRate" as const,
+            rawSignal: signals.prMergeRate,
+            label: "PR Merge Rate",
+            rawValue: `${Math.round(signals.prMergeRate * 100)}%`,
+            earned: Math.round(scorePrMergeRate(signals.prMergeRate)),
+            maxScore: 25,
+            tip: "Target: 100% of opened PRs merged",
+            weightPct: 25,
+          },
+        ]),
+    // Left out when no PR has closed, as computeHealthScore leaves it out.
+    ...(signals.avgPrOpenTimeHours === null
+      ? []
+      : [
+          {
+            key: "prTurnaround" as const,
+            rawSignal: signals.avgPrOpenTimeHours,
+            label: "PR Turnaround",
+            rawValue: `${Math.round(signals.avgPrOpenTimeHours)}h avg`,
+            earned: Math.round(
+              scoreAvgPrOpenTimeHours(signals.avgPrOpenTimeHours)
+            ),
+            maxScore: 20,
+            tip: "Target: under 24 hours average",
+            weightPct: 20,
+          },
+        ]),
     {
       key: "openIssues",
       rawSignal: signals.openIssuesCount,
@@ -291,7 +312,9 @@ export function generateInsights(signals: RepoHealthSignals): HealthInsight[] {
   }
 
   // ── PR merge rate ──────────────────────────────────────────────────────
-  if (signals.prMergeRate > 0 && signals.prMergeRate < 0.5) {
+  if (signals.prMergeRate === null) {
+    // No PR was opened, so there is no merge rate to comment on.
+  } else if (signals.prMergeRate < 0.5) {
     insights.push({
       id: "low-merge-rate",
       ruleKey: "lowMergeRate",
@@ -316,32 +339,31 @@ export function generateInsights(signals: RepoHealthSignals): HealthInsight[] {
   }
 
   // ── PR turnaround ──────────────────────────────────────────────────────
-  if (signals.avgPrOpenTimeHours > 168) {
+  // No closed PR means no turnaround, so none of these rules applies.
+  const prOpenHours = signals.avgPrOpenTimeHours ?? 0;
+  if (prOpenHours > 168) {
     insights.push({
       id: "slow-prs",
       ruleKey: "slowPrs",
       metricKey: "prTurnaround",
-      params: { days: Math.round(signals.avgPrOpenTimeHours / 24) },
+      params: { days: Math.round(prOpenHours / 24) },
       severity: "warning",
       title: "Long PR review cycle",
-      description: `Average PR open time is ${Math.round(signals.avgPrOpenTimeHours / 24)} day(s). Faster reviews reduce integration risk and improve velocity.`,
+      description: `Average PR open time is ${Math.round(prOpenHours / 24)} day(s). Faster reviews reduce integration risk and improve velocity.`,
       metric: "PR Turnaround",
     });
-  } else if (signals.avgPrOpenTimeHours > 72) {
+  } else if (prOpenHours > 72) {
     insights.push({
       id: "moderate-prs",
       ruleKey: "moderatePrs",
       metricKey: "prTurnaround",
-      params: { hours: Math.round(signals.avgPrOpenTimeHours) },
+      params: { hours: Math.round(prOpenHours) },
       severity: "info",
       title: "PR review time above average",
-      description: `Average PR open time is ${Math.round(signals.avgPrOpenTimeHours)}h. Target under 48 hours for a healthy review cycle.`,
+      description: `Average PR open time is ${Math.round(prOpenHours)}h. Target under 48 hours for a healthy review cycle.`,
       metric: "PR Turnaround",
     });
-  } else if (
-    signals.avgPrOpenTimeHours > 0 &&
-    signals.avgPrOpenTimeHours <= 24
-  ) {
+  } else if (prOpenHours > 0 && prOpenHours <= 24) {
     insights.push({
       id: "fast-prs",
       ruleKey: "fastPrs",

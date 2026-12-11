@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
+import { useAccount } from "@/components/AccountContext";
 import { useHeatmapTheme } from "@/hooks/useHeatmapTheme";
+import { useMinutesAgo } from "@/hooks/useMinutesAgo";
 import { arcadeTabClass, arcadeTabGroupClass } from "@/components/ui/arcade";
 
 const DEFAULT_DAYS = 90;
@@ -65,6 +67,7 @@ function formatDateKey(d: Date): string {
 
 export default function ProductiveHoursWidget() {
   const t = useTranslations("activity.productiveHours");
+  const { selectedAccount } = useAccount();
   const locale = useLocale();
   const { themeConfig, theme, setTheme } = useHeatmapTheme();
 
@@ -100,7 +103,7 @@ export default function ProductiveHoursWidget() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
-  const [minutesAgo, setMinutesAgo] = useState(0);
+  const updatedLabel = useMinutesAgo(lastUpdated);
 
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const handleClearTooltip = useCallback(() => setTooltip(null), []);
@@ -109,6 +112,8 @@ export default function ProductiveHoursWidget() {
   const [showPopover, setShowPopover] = useState(false);
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
+  const [appliedFrom, setAppliedFrom] = useState("");
+  const [appliedTo, setAppliedTo] = useState("");
   const [customLabel, setCustomLabel] = useState<string | null>(null);
   const [customError, setCustomError] = useState<string | null>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -166,6 +171,8 @@ export default function ProductiveHoursWidget() {
     setCustomLabel(null);
     setCustomFrom("");
     setCustomTo("");
+    setAppliedFrom("");
+    setAppliedTo("");
     setCustomError(null);
     try {
       localStorage.setItem("devtrack:productive-hours-range", String(newDays));
@@ -174,7 +181,7 @@ export default function ProductiveHoursWidget() {
 
   const handleCustomApply = useCallback(() => {
     setCustomError(null);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = formatDateKey(new Date());
 
     if (!customFrom || !customTo) {
       setCustomError(t("errors.selectBoth"));
@@ -204,13 +211,15 @@ export default function ProductiveHoursWidget() {
         day: "numeric",
       });
     };
+    setAppliedFrom(customFrom);
+    setAppliedTo(customTo);
     setCustomLabel(`${fmt(customFrom)} – ${fmt(customTo)}`);
     setShowPopover(false);
   }, [customFrom, customTo, locale, t]);
 
   const { currentFrom, currentTo } = useMemo(() => {
-    if (customLabel && customFrom && customTo) {
-      return { currentFrom: customFrom, currentTo: customTo };
+    if (customLabel && appliedFrom && appliedTo) {
+      return { currentFrom: appliedFrom, currentTo: appliedTo };
     }
     const end = new Date();
     const start = new Date(end);
@@ -219,7 +228,7 @@ export default function ProductiveHoursWidget() {
       currentFrom: formatDateKey(start),
       currentTo: formatDateKey(end),
     };
-  }, [customLabel, customFrom, customTo, selectedDays]);
+  }, [customLabel, appliedFrom, appliedTo, selectedDays]);
 
   useEffect(() => {
     let active = true;
@@ -232,6 +241,7 @@ export default function ProductiveHoursWidget() {
       to: currentTo,
       tz,
     });
+    if (selectedAccount !== null) params.set("accountId", selectedAccount);
 
     fetch(`/api/metrics/productive-hours?${params.toString()}`)
       .then((res) => {
@@ -244,7 +254,6 @@ export default function ProductiveHoursWidget() {
         setPeak(data.peak ?? null);
         setTotal(data.total ?? 0);
         setLastUpdated(new Date());
-        setMinutesAgo(0);
       })
       .catch(() => {
         if (!active) return;
@@ -258,15 +267,7 @@ export default function ProductiveHoursWidget() {
     return () => {
       active = false;
     };
-  }, [currentFrom, currentTo, t]);
-
-  useEffect(() => {
-    if (!lastUpdated) return;
-    const id = setInterval(() => {
-      setMinutesAgo(Math.floor((Date.now() - lastUpdated.getTime()) / 60_000));
-    }, 60_000);
-    return () => clearInterval(id);
-  }, [lastUpdated]);
+  }, [currentFrom, currentTo, selectedAccount, t]);
 
   const maxAvg = useMemo(() => Math.max(...grid.map((c) => c.avg), 1), [grid]);
 
@@ -329,8 +330,8 @@ export default function ProductiveHoursWidget() {
           </p>
         </div>
 
-        {/* Controls */}
-        <div className="flex flex-wrap items-center gap-2">
+        {/* On narrow screens the wrapped controls row anchors the popover. */}
+        <div className="relative flex w-full flex-wrap items-center gap-2 sm:w-auto">
           {/* Preset range pills */}
           <div
             className={arcadeTabGroupClass}
@@ -352,7 +353,7 @@ export default function ProductiveHoursWidget() {
             ))}
           </div>
 
-          <div className="relative" ref={popoverRef}>
+          <div className="sm:relative" ref={popoverRef}>
             <button
               onClick={() => setShowPopover((v) => !v)}
               className={arcadeTabClass(Boolean(customLabel))}
@@ -362,7 +363,7 @@ export default function ProductiveHoursWidget() {
             </button>
 
             {showPopover && (
-              <div className="absolute right-0 top-10 z-50 w-72 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg">
+              <div className="absolute left-0 top-full z-50 mt-2 w-72 max-w-full rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg sm:left-auto sm:right-0 sm:top-10 sm:mt-0 sm:max-w-none">
                 <p className="mb-3 text-sm font-medium text-[var(--foreground)]">
                   {t("customPopoverTitle")}
                 </p>
@@ -372,11 +373,11 @@ export default function ProductiveHoursWidget() {
                     <input
                       type="date"
                       value={customFrom}
-                      max={new Date().toISOString().slice(0, 10)}
+                      max={formatDateKey(new Date())}
                       onChange={(e) => {
                         setCustomFrom(e.target.value);
                         if (!customTo) {
-                          setCustomTo(new Date().toISOString().slice(0, 10));
+                          setCustomTo(formatDateKey(new Date()));
                         }
                       }}
                       className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-xs text-[var(--foreground)]"
@@ -387,7 +388,7 @@ export default function ProductiveHoursWidget() {
                     <input
                       type="date"
                       value={customTo}
-                      max={new Date().toISOString().slice(0, 10)}
+                      max={formatDateKey(new Date())}
                       onChange={(e) => setCustomTo(e.target.value)}
                       className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-xs text-[var(--foreground)]"
                     />
@@ -591,13 +592,7 @@ export default function ProductiveHoursWidget() {
                 </span>
               )}
             </p>
-            {lastUpdated && (
-              <p>
-                {minutesAgo === 0
-                  ? t("updatedJustNow")
-                  : t("updatedMinAgo", { minutes: minutesAgo })}
-              </p>
-            )}
+            {updatedLabel && <p>{updatedLabel}</p>}
           </div>
         </>
       )}

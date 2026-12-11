@@ -10,6 +10,10 @@ import {
 } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import RepoContributionDistribution from "../../src/components/RepoContributionDistribution";
+import { AccountContext } from "../../src/components/AccountContext";
+import { NextIntlClientProvider } from "next-intl";
+import en from "../../messages/en.json";
+import es from "../../messages/es.json";
 
 vi.mock("../../src/components/ThemeContext", () => ({
   useTheme: () => ({ theme: "default" }),
@@ -49,6 +53,36 @@ const SAMPLE_REPOS_PAYLOAD = {
   days: 365,
 };
 
+function IntlWrapper({
+  children,
+  locale = "en",
+  messages = en,
+}: {
+  children: React.ReactNode;
+  locale?: string;
+  messages?: typeof en;
+}) {
+  return (
+    <NextIntlClientProvider locale={locale} messages={messages}>
+      {children}
+    </NextIntlClientProvider>
+  );
+}
+
+function renderWithIntl(ui: React.ReactElement) {
+  return render(ui, { wrapper: IntlWrapper });
+}
+
+function renderInSpanish(ui: React.ReactElement) {
+  return render(ui, {
+    wrapper: ({ children }) => (
+      <IntlWrapper locale="es" messages={es}>
+        {children}
+      </IntlWrapper>
+    ),
+  });
+}
+
 describe("RepoContributionDistribution", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
@@ -80,7 +114,7 @@ describe("RepoContributionDistribution", () => {
     });
     fetchMock.mockReturnValue(pendingPromise);
 
-    render(<RepoContributionDistribution />);
+    renderWithIntl(<RepoContributionDistribution />);
 
     expect(
       screen.getByText("Loading repository distribution…")
@@ -109,10 +143,10 @@ describe("RepoContributionDistribution", () => {
       new Response("Internal Error", { status: 500 })
     );
 
-    render(<RepoContributionDistribution />);
+    renderWithIntl(<RepoContributionDistribution />);
 
     const errorContainer = await screen.findByText(
-      "Failed to fetch repository metrics."
+      en.repositories.contributionDistribution.failedToLoad
     );
     expect(errorContainer).toBeInTheDocument();
 
@@ -123,21 +157,24 @@ describe("RepoContributionDistribution", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("displays fallback error message when fetch rejects with a network error", async () => {
+  it("shows the translated error message, not the raw network error, when fetch rejects", async () => {
     fetchMock.mockRejectedValue(new Error("Network connection dropped"));
 
-    render(<RepoContributionDistribution />);
+    renderWithIntl(<RepoContributionDistribution />);
 
     const errorContainer = await screen.findByText(
-      "Network connection dropped"
+      en.repositories.contributionDistribution.failedToLoad
     );
     expect(errorContainer).toBeInTheDocument();
+    expect(
+      screen.queryByText("Network connection dropped")
+    ).not.toBeInTheDocument();
   });
 
   it("displays empty state when the API returns an empty repository list", async () => {
     fetchMock.mockResolvedValue(jsonResponse({ repos: [] }));
 
-    render(<RepoContributionDistribution />);
+    renderWithIntl(<RepoContributionDistribution />);
 
     const emptyMsg = await screen.findByText(
       "No repository contribution data available yet."
@@ -160,7 +197,7 @@ describe("RepoContributionDistribution", () => {
       })
     );
 
-    render(<RepoContributionDistribution />);
+    renderWithIntl(<RepoContributionDistribution />);
 
     const emptyMsg = await screen.findByText(
       "No repository contribution data available yet."
@@ -171,7 +208,7 @@ describe("RepoContributionDistribution", () => {
   it("renders realistic repository contribution distribution in pie chart mode by default", async () => {
     fetchMock.mockResolvedValue(jsonResponse(SAMPLE_REPOS_PAYLOAD));
 
-    render(<RepoContributionDistribution />);
+    renderWithIntl(<RepoContributionDistribution />);
 
     // Section title & description
     expect(
@@ -223,7 +260,7 @@ describe("RepoContributionDistribution", () => {
   it("switches from Pie to Bar chart mode and toggles repository legend visibility", async () => {
     fetchMock.mockResolvedValue(jsonResponse(SAMPLE_REPOS_PAYLOAD));
 
-    render(<RepoContributionDistribution />);
+    renderWithIntl(<RepoContributionDistribution />);
 
     await screen.findByRole("heading", {
       level: 2,
@@ -268,7 +305,7 @@ describe("RepoContributionDistribution", () => {
   it("requests metrics using custom days query parameter when supplied", async () => {
     fetchMock.mockResolvedValue(jsonResponse(SAMPLE_REPOS_PAYLOAD));
 
-    render(<RepoContributionDistribution days={30} />);
+    renderWithIntl(<RepoContributionDistribution days={30} />);
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith("/api/metrics/repos?days=30");
@@ -284,7 +321,7 @@ describe("RepoContributionDistribution", () => {
 
     fetchMock.mockResolvedValue(jsonResponse({ data: manyRepos }));
 
-    render(<RepoContributionDistribution />);
+    renderWithIntl(<RepoContributionDistribution />);
 
     await screen.findByRole("heading", {
       level: 2,
@@ -301,5 +338,69 @@ describe("RepoContributionDistribution", () => {
       1
     );
     expect(screen.getByText("project-1")).toBeInTheDocument();
+  });
+
+  it("shows Spanish text when the locale is Spanish", async () => {
+    fetchMock.mockResolvedValue(jsonResponse(SAMPLE_REPOS_PAYLOAD));
+
+    renderInSpanish(<RepoContributionDistribution />);
+
+    expect(
+      await screen.findByRole("heading", {
+        level: 2,
+        name: "Distribución de contribuciones por repositorio",
+      })
+    ).toBeInTheDocument();
+    expect(screen.getByText("Commits totales")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Circular" })
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Barras" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("list", { name: "Commits por repositorio" })
+    ).toBeInTheDocument();
+  });
+
+  describe("account switcher", () => {
+    function withAccount(selectedAccount: string | null) {
+      return (
+        <IntlWrapper>
+          <AccountContext.Provider
+            value={{ selectedAccount, setSelectedAccount: () => {} }}
+          >
+            <RepoContributionDistribution />
+          </AccountContext.Provider>
+        </IntlWrapper>
+      );
+    }
+
+    it("requests the selected account's repositories, like Top Repos", async () => {
+      fetchMock.mockImplementation(() =>
+        Promise.resolve(jsonResponse(SAMPLE_REPOS_PAYLOAD))
+      );
+
+      const { rerender } = render(withAccount("gh-2"));
+      await screen.findByText("Total commits");
+      expect(fetchMock).toHaveBeenLastCalledWith(
+        "/api/metrics/repos?days=365&accountId=gh-2"
+      );
+
+      rerender(withAccount("org:7:alice"));
+      await waitFor(() =>
+        expect(fetchMock).toHaveBeenLastCalledWith(
+          "/api/metrics/repos?days=365&accountId=org%3A7%3Aalice"
+        )
+      );
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it("omits accountId for the primary account", async () => {
+      fetchMock.mockResolvedValue(jsonResponse(SAMPLE_REPOS_PAYLOAD));
+
+      render(withAccount(null));
+      await screen.findByText("Total commits");
+
+      expect(fetchMock).toHaveBeenCalledWith("/api/metrics/repos?days=365");
+    });
   });
 });

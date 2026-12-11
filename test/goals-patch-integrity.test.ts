@@ -10,7 +10,9 @@ const mocks = vi.hoisted(() => ({
   dispatchToAllWebhooks: vi.fn(),
 }));
 
-vi.mock("@/lib/server-session", () => ({ getServerSession: mocks.getServerSession }));
+vi.mock("@/lib/server-session", () => ({
+  getServerSession: mocks.getServerSession,
+}));
 vi.mock("@/lib/auth", () => ({ authOptions: {} }));
 vi.mock("@/lib/resolve-user", () => ({ resolveAppUser: mocks.resolveAppUser }));
 vi.mock("@/lib/supabase", () => ({
@@ -38,7 +40,10 @@ function buildGoal(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function makeRequest(body: unknown, goalId = "goal-1"): [Request, { params: Promise<{ id: string }> }] {
+function makeRequest(
+  body: unknown,
+  goalId = "goal-1"
+): [Request, { params: Promise<{ id: string }> }] {
   const req = new Request(`http://localhost/api/goals/${goalId}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
@@ -47,8 +52,16 @@ function makeRequest(body: unknown, goalId = "goal-1"): [Request, { params: Prom
   return [req, { params: Promise.resolve({ id: goalId }) }];
 }
 
-function setupSupabase(goal: ReturnType<typeof buildGoal> | null, updateResult?: ReturnType<typeof buildGoal>) {
-  const selectSingle = vi.fn().mockResolvedValue({ data: goal, error: goal ? null : { message: "not found" } });
+function setupSupabase(
+  goal: ReturnType<typeof buildGoal> | null,
+  updateResult?: ReturnType<typeof buildGoal>
+) {
+  const selectSingle = vi
+    .fn()
+    .mockResolvedValue({
+      data: goal,
+      error: goal ? null : { message: "not found" },
+    });
   const selectEq2 = vi.fn().mockReturnValue({ single: selectSingle });
   const selectEq1 = vi.fn().mockReturnValue({ eq: selectEq2 });
   const selectChain = vi.fn().mockReturnValue({ eq: selectEq1 });
@@ -75,7 +88,10 @@ function setupSupabase(goal: ReturnType<typeof buildGoal> | null, updateResult?:
 describe("PATCH /api/goals/[id] — progress integrity", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.getServerSession.mockResolvedValue({ githubId: "gh-123", githubLogin: "alice" });
+    mocks.getServerSession.mockResolvedValue({
+      githubId: "gh-123",
+      githubLogin: "alice",
+    });
     mocks.resolveAppUser.mockResolvedValue({ id: "user-1" });
     mocks.dispatchToAllWebhooks.mockResolvedValue(undefined);
   });
@@ -173,6 +189,42 @@ describe("PATCH /api/goals/[id] — progress integrity", () => {
     expect(res.status).toBe(422);
   });
 
+  it("rejects progress updates when an existing activity-derived unit has non-canonical casing", async () => {
+    setupSupabase(buildGoal({ unit: "Commits", current: 0, target: 10 }));
+    const [req, ctx] = makeRequest({ current: 10 });
+    const res = await PATCH(req, ctx);
+    expect(res.status).toBe(422);
+  });
+
+  it("caps a custom unit at 30 characters, like POST does", async () => {
+    const goal = buildGoal({ unit: "hours" });
+    const { updateChain } = setupSupabase(goal, {
+      ...goal,
+      unit: "A".repeat(30),
+    });
+    const [req, ctx] = makeRequest({ unit: "A".repeat(1_000) });
+    const res = await PATCH(req, ctx);
+    expect(res.status).toBe(200);
+    expect(updateChain).toHaveBeenCalledWith(
+      expect.objectContaining({ unit: "A".repeat(30) })
+    );
+  });
+
+  it("canonicalizes case-variant activity-derived units when updating a goal", async () => {
+    const goal = buildGoal({ unit: "hours", current: 3, target: 10 });
+    const { updateChain } = setupSupabase(goal, {
+      ...goal,
+      unit: "prs",
+      current: 0,
+    });
+    const [req, ctx] = makeRequest({ unit: " PRS " });
+    const res = await PATCH(req, ctx);
+    expect(res.status).toBe(200);
+    expect(updateChain).toHaveBeenCalledWith(
+      expect.objectContaining({ unit: "prs", current: 0 })
+    );
+  });
+
   // ── upper-bound guard ─────────────────────────────────────────────────────
 
   it("rejects current > target for a manual goal", async () => {
@@ -182,6 +234,27 @@ describe("PATCH /api/goals/[id] — progress integrity", () => {
     expect(res.status).toBe(400);
     const body = await res.json();
     expect(body.error).toMatch(/cannot exceed target/);
+  });
+
+  it("accepts current above the old target when the same request raises target", async () => {
+    const goal = buildGoal({ unit: "hours", target: 10, current: 5 });
+    const updated = { ...goal, target: 20, current: 15 };
+    const { updateChain } = setupSupabase(goal, updated);
+    const [req, ctx] = makeRequest({ target: 20, current: 15 });
+    const res = await PATCH(req, ctx);
+    expect(res.status).toBe(200);
+    expect(updateChain).toHaveBeenCalledWith({ target: 20, current: 15 });
+  });
+
+  it("rejects current above the new target when the same request lowers target", async () => {
+    const goal = buildGoal({ unit: "hours", target: 10, current: 2 });
+    const { updateChain } = setupSupabase(goal);
+    const [req, ctx] = makeRequest({ target: 5, current: 6 });
+    const res = await PATCH(req, ctx);
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error).toMatch(/cannot exceed target/);
+    expect(updateChain).not.toHaveBeenCalled();
   });
 
   it("allows current === target for a manual goal (completion)", async () => {

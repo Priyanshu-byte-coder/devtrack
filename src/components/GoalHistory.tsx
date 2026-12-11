@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { useLocale } from "next-intl";
-import { formatDate } from "@/lib/date-utils";
-import type { AppLocale } from "@/i18n/config";
+import { useFormatter, useTranslations } from "next-intl";
+import { formatGoalUnit } from "@/lib/goal-tracker";
 
 interface GoalHistoryEntry {
   id: string;
@@ -17,18 +16,10 @@ interface GoalHistoryEntry {
   completed: boolean;
 }
 
-function formatWeekOf(dateStr: string, locale: AppLocale): string {
-  const date = new Date(dateStr);
-  return formatDate(date, locale, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-}
-
 export default function GoalHistory() {
-  const locale = useLocale() as AppLocale;
+  const t = useTranslations("goals");
+  const th = useTranslations("goals.history");
+  const format = useFormatter();
   const [history, setHistory] = useState<GoalHistoryEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,18 +33,18 @@ export default function GoalHistory() {
       const res = await fetch("/api/goals/history");
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        setError(data.error ?? "Failed to load goal history.");
+        setError(data.error ?? th("loadFailed"));
         return;
       }
       const data: { history: GoalHistoryEntry[] } = await res.json();
       setHistory(data.history ?? []);
       setFetched(true);
     } catch {
-      setError("Network error. Could not load goal history.");
+      setError(th("loadNetwork"));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [th]);
 
   // Fetch only when the section is first opened
   useEffect(() => {
@@ -71,7 +62,7 @@ export default function GoalHistory() {
         aria-expanded={open}
         aria-controls="goal-history-panel"
       >
-        <span>Past Goals</span>
+        <span>{th("toggle")}</span>
         <svg
           xmlns="http://www.w3.org/2000/svg"
           viewBox="0 0 20 20"
@@ -96,7 +87,7 @@ export default function GoalHistory() {
               aria-busy="true"
               className="space-y-3"
             >
-              <span className="sr-only">Loading goal history</span>
+              <span className="sr-only">{th("loading")}</span>
               {[1, 2, 3].map((i) => (
                 <div
                   key={i}
@@ -115,20 +106,19 @@ export default function GoalHistory() {
                 onClick={fetchHistory}
                 className="underline hover:opacity-70 font-medium"
               >
-                Retry
+                {th("retry")}
               </button>
             </div>
           )}
 
           {!loading && !error && fetched && history.length === 0 && (
             <p className="text-sm text-[var(--muted-foreground)]">
-              No past goals yet. Completed or expired recurring goals will
-              appear here.
+              {th("empty")}
             </p>
           )}
 
           {!loading && !error && history.length > 0 && (
-            <ul className="space-y-2" aria-label="Past goals">
+            <ul className="space-y-2" aria-label={th("listAriaLabel")}>
               {history.map((entry) => {
                 const pct =
                   entry.target > 0
@@ -137,6 +127,19 @@ export default function GoalHistory() {
                         100
                       )
                     : 0;
+                const formattedStart = format.dateTime(
+                  new Date(entry.period_start),
+                  {
+                    month: "short",
+                    day: "numeric",
+                    year: "numeric",
+                  }
+                );
+                const unitLabel = formatGoalUnit(
+                  entry.goal_unit,
+                  entry.target,
+                  (unit, count) => t(`units.${unit}`, { count })
+                );
 
                 return (
                   <li
@@ -147,7 +150,9 @@ export default function GoalHistory() {
                       <div className="flex items-center gap-2 min-w-0">
                         <span
                           className="text-base leading-none"
-                          aria-label={entry.completed ? "Completed" : "Missed"}
+                          aria-label={
+                            entry.completed ? th("completed") : th("missed")
+                          }
                         >
                           {entry.completed ? "✅" : "❌"}
                         </span>
@@ -163,8 +168,11 @@ export default function GoalHistory() {
                         }`}
                       >
                         {entry.completed
-                          ? "Completed"
-                          : `Missed (${entry.achieved}/${entry.target})`}
+                          ? th("completed")
+                          : th("missedCount", {
+                              achieved: entry.achieved,
+                              target: entry.target,
+                            })}
                       </span>
                     </div>
 
@@ -178,8 +186,8 @@ export default function GoalHistory() {
                     </div>
 
                     <p className="mt-1.5 text-xs text-[var(--muted-foreground)]">
-                      Week of {formatWeekOf(entry.period_start, locale)}{" "}
-                      &middot; {entry.achieved}/{entry.target} {entry.goal_unit}
+                      {th("weekOf", { date: formattedStart })} &middot;{" "}
+                      {entry.achieved}/{entry.target} {unitLabel}
                     </p>
                   </li>
                 );

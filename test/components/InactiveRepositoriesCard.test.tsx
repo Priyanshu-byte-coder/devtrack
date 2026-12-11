@@ -16,6 +16,9 @@ vi.mock("next-intl", () => ({
 }));
 
 import InactiveRepositoriesCard from "@/components/InactiveRepositoriesCard";
+import { NextIntlClientProvider } from "next-intl";
+import enMessages from "../../messages/en.json";
+import esMessages from "../../messages/es.json";
 import type { InactiveRepo } from "@/types/inactive-repos";
 
 function response(status: number, body: unknown): Promise<Response> {
@@ -27,13 +30,19 @@ function response(status: number, body: unknown): Promise<Response> {
   );
 }
 
-function renderCard(selectedAccount: string | null = null) {
+function renderCard(
+  selectedAccount: string | null = null,
+  locale = "en",
+  messages = enMessages
+) {
   return render(
-    <AccountContext.Provider
-      value={{ selectedAccount, setSelectedAccount: vi.fn() }}
-    >
-      <InactiveRepositoriesCard />
-    </AccountContext.Provider>
+    <NextIntlClientProvider locale={locale} messages={messages}>
+      <AccountContext.Provider
+        value={{ selectedAccount, setSelectedAccount: vi.fn() }}
+      >
+        <InactiveRepositoriesCard />
+      </AccountContext.Provider>
+    </NextIntlClientProvider>
   );
 }
 
@@ -212,6 +221,55 @@ describe("InactiveRepositoriesCard", () => {
     });
   });
 
+  it("keeps the newest threshold results when an older request finishes last", async () => {
+    let resolve30DayRequest!: (value: Response) => void;
+    let resolve90DayRequest!: (value: Response) => void;
+    fetchMock
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolve30DayRequest = resolve;
+          })
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolve90DayRequest = resolve;
+          })
+      );
+
+    renderCard();
+    fireEvent.change(
+      screen.getByRole("combobox", { name: "Select inactivity threshold" }),
+      { target: { value: "90" } }
+    );
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await act(async () => {
+      resolve90DayRequest(
+        new Response(JSON.stringify({ repos: [inactiveRepos[1]] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      );
+    });
+    await act(async () => {
+      resolve30DayRequest(
+        new Response(JSON.stringify({ repos: [inactiveRepos[2]] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      );
+    });
+
+    expect(
+      await screen.findByRole("link", { name: /octocat\/internal-tools/ })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /octocat\/old-docs/ })
+    ).not.toBeInTheDocument();
+  });
+
   it("refreshes the list when the user clicks Refresh", async () => {
     fetchMock
       .mockReturnValueOnce(response(200, { repos: [inactiveRepos[0]] }))
@@ -234,5 +292,40 @@ describe("InactiveRepositoriesCard", () => {
       screen.queryByRole("link", { name: /octocat\/legacy-dashboard/ })
     ).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+  it("shows Spanish text when the locale is Spanish", async () => {
+    fetchMock.mockReturnValue(response(200, { repos: [] }));
+    renderCard(null, "es", esMessages);
+    expect(
+      await screen.findByText("Recordatorio de repositorios inactivos")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("¡Bien! No hay repositorios inactivos en este período.")
+    ).toBeInTheDocument();
+  });
+
+  it("requests org-scoped inactive repositories when an organization is selected", async () => {
+    fetchMock.mockReturnValue(
+      response(200, {
+        repos: [
+          {
+            name: "acme-org/legacy-service",
+            lastActiveAt: "2026-10-01T00:00:00.000Z",
+            inactiveDays: 61,
+            visibility: "private",
+            url: "https://github.com/acme-org/legacy-service",
+          },
+        ],
+      })
+    );
+
+    renderCard("org:111:acme-org");
+
+    expect(
+      await screen.findByRole("link", { name: /acme-org\/legacy-service/ })
+    ).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/metrics/inactive-repos?days=30&accountId=org%3A111%3Aacme-org"
+    );
   });
 });

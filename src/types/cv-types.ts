@@ -57,9 +57,18 @@ export interface RepositoryData {
   forkCount: number;
   isForked: boolean;
   languages: string[];
+  /** Share (0–1) of the repo's code in each language, from GitHub's
+   *  linguist byte counts. Absent for data fetched before this was added. */
+  languageShares?: Record<string, number>;
   topics: string[];
   pullRequests: PullRequestData[];
   commits: CommitData[];
+  /**
+   * Total commits on the default branch. Commits carry no line stats (GitHub
+   * times out computing them in bulk), so this is the size signal for
+   * repositories without merged pull requests. Optional for older cached data.
+   */
+  commitCount?: number;
 }
 
 export interface PullRequestData {
@@ -129,11 +138,15 @@ export interface RepositoryAnalysis {
   detectedDomains: EngineeringDomain[];
   languages: string[];
   topics: string[];
+  /** Technologies detected from this repository's own evidence. Optional: analyses cached before this field existed lack it. */
+  technologies?: string[];
   complexity: "low" | "medium" | "high";
   prsMerged: number;
   totalAdditions: number;
   totalDeletions: number;
   relevanceByRole: Record<string, number>; // role -> 0-100 score
+  /** Bounded summaries of merged PR titles and commit subjects for grounding. */
+  contributionHighlights?: string[];
 }
 
 export interface ContributionScores {
@@ -170,6 +183,7 @@ export interface ResumeContent {
   skillSummary: string;
   skills: SkillCategory[];
   generatedAt: string;
+  source?: "ai" | "fallback";
 }
 
 export interface ResumeBulletPoint {

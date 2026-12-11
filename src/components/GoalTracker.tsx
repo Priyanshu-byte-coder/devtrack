@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useState, useRef } from "react";
 import { useSession } from "next-auth/react";
+import { useFormatter, useTranslations } from "next-intl";
 import { useDashboardWidgetA11y } from "@/components/dashboard/DashboardWidgetA11yContext";
 import {
   filterGoals,
+  formatGoalUnit,
   shouldShowGoalFilters,
   submitGoalWithRefresh,
   type GoalStatusFilter,
@@ -12,12 +14,10 @@ import {
 import ConfirmModal from "@/components/ConfirmModal";
 import { CopyFeedback } from "@/components/ui/copy-feedback";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
+import { useMinutesAgo } from "@/hooks/useMinutesAgo";
 import { buildPublicGoalShareUrl } from "@/lib/goals/share";
 import GoalHistory from "@/components/GoalHistory";
 import WidgetSkeleton, { SkeletonBlock } from "./WidgetSkeleton";
-import { useLocale } from "next-intl";
-import { formatDate } from "@/lib/date-utils";
-import type { AppLocale } from "@/i18n/config";
 
 type Recurrence = "none" | "weekly" | "monthly";
 type GoalCategory = "side-project" | "work" | "dsa" | "open-source";
@@ -44,19 +44,6 @@ interface Goal {
   } | null;
 }
 
-const RECURRENCE_LABELS: Record<Recurrence, string> = {
-  none: "One-time",
-  weekly: "Weekly",
-  monthly: "Monthly",
-};
-
-const CATEGORY_LABELS: Record<GoalCategory, string> = {
-  "side-project": "Side Project",
-  work: "Work",
-  dsa: "DSA",
-  "open-source": "Open Source",
-};
-
 const CATEGORY_BADGE_CLASSES: Record<GoalCategory, string> = {
   "side-project": "bg-purple-500/10 text-purple-400 border-purple-500/30",
   work: "bg-blue-500/10 text-blue-400 border-blue-500/30",
@@ -71,19 +58,20 @@ const CATEGORY_OPTIONS: GoalCategory[] = [
   "open-source",
 ];
 
-const STATUS_FILTER_OPTIONS: { value: GoalStatusFilter; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "active", label: "Active" },
-  { value: "completed", label: "Completed" },
-];
+const STATUS_FILTER_VALUES: GoalStatusFilter[] = ["all", "active", "completed"];
+
+function getDeadlineDaysLeft(deadline: string): number {
+  const msLeft = new Date(deadline).getTime() - Date.now();
+  return Math.ceil(msLeft / (1000 * 60 * 60 * 24));
+}
 
 export function useGoalTracker() {
+  const t = useTranslations("goals");
   const [goals, setGoals] = useState<Goal[]>([]);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
-  const [minutesAgo, setMinutesAgo] = useState(0);
   const [title, setTitle] = useState("");
   const [target, setTarget] = useState(7);
   const [unit, setUnit] = useState("commits");
@@ -131,30 +119,24 @@ export function useGoalTracker() {
         } catch (_) {}
 
         if (res.status === 429) {
-          setSyncError(
-            errData.error ??
-              "GitHub rate limit reached. Please try again later."
-          );
+          setSyncError(errData.error ?? t("errors.rateLimit"));
         } else if (res.status === 401) {
-          setSyncError("Unauthorized. Please log in again.");
+          setSyncError(t("errors.unauthorized"));
         } else if (res.status === 502) {
-          setSyncError(
-            "GitHub sync failed: Expired token or missing repo scope."
-          );
+          setSyncError(t("errors.badGateway"));
         } else {
-          setSyncError(errData.error ?? "Sync failed. Please try again.");
+          setSyncError(errData.error ?? t("errors.syncFailed"));
         }
         return;
       }
       await loadGoals();
       setLastUpdated(new Date());
-      setMinutesAgo(0);
     } catch (e) {
-      setSyncError("Network error. Failed to sync goals.");
+      setSyncError(t("errors.syncNetwork"));
     } finally {
       setSyncing(false);
     }
-  }, [loadGoals]);
+  }, [loadGoals, t]);
 
   useEffect(() => {
     loadGoals()
@@ -170,29 +152,27 @@ export function useGoalTracker() {
         }
       })
       .catch(() => {
-        setSyncError("Failed to load goals. Please try again.");
+        setSyncError(t("errors.loadFailed"));
       })
       .finally(() => {
         setLoading(false);
         setLastUpdated(new Date());
-        setMinutesAgo(0);
       });
-  }, [loadGoals, handleSync]);
+  }, [loadGoals, handleSync, t]);
 
   useEffect(() => {
     const handleSyncEvent = () => {
       loadGoals()
         .then(() => {
           setLastUpdated(new Date());
-          setMinutesAgo(0);
         })
         .catch(() => {
-          setSyncError("Failed to sync goals. Please try again.");
+          setSyncError(t("errors.syncFailed"));
         });
     };
     window.addEventListener("devtrack:sync", handleSyncEvent);
     return () => window.removeEventListener("devtrack:sync", handleSyncEvent);
-  }, [loadGoals]);
+  }, [loadGoals, t]);
 
   async function handleCreate(e?: React.FormEvent) {
     if (e) e.preventDefault();
@@ -200,7 +180,7 @@ export function useGoalTracker() {
     setCreateError(null);
 
     if (target <= 0) {
-      setCreateError("Target must be greater than 0.");
+      setCreateError(t("errors.targetPositive"));
       setCreating(false);
       return;
     }
@@ -217,6 +197,10 @@ export function useGoalTracker() {
         },
         handleSync,
         loadGoals,
+        messages: {
+          createFailed: t("errors.createFailed"),
+          refreshFailed: t("errors.refreshFailed"),
+        },
       });
 
       if (!result.created) {
@@ -235,11 +219,11 @@ export function useGoalTracker() {
         await handleSync();
       } else {
         await loadGoals().catch(() => {
-          setSyncError("Failed to refresh goals after creation.");
+          setSyncError(t("errors.refreshFailed"));
         });
       }
     } catch (e) {
-      setCreateError("Failed to create goal. Please try again.");
+      setCreateError(t("errors.createFailed"));
     } finally {
       setCreating(false);
     }
@@ -256,11 +240,11 @@ export function useGoalTracker() {
       const res = await fetch(`/api/goals/${id}`, { method: "DELETE" });
       if (!res.ok) {
         setGoals(previousGoals);
-        setDeleteError("Failed to delete goal. Please try again.");
+        setDeleteError(t("errors.deleteFailed"));
       }
     } catch (e) {
       setGoals(previousGoals);
-      setDeleteError("Failed to delete goal. Please check your connection.");
+      setDeleteError(t("errors.deleteNetwork"));
     } finally {
       setDeletingId(null);
     }
@@ -268,18 +252,17 @@ export function useGoalTracker() {
 
   function getCompletionLabel(goal: Goal): string {
     if (goal.current >= goal.target) {
-      if (goal.current > goal.target) return "Goal surpassed! 🎯";
-      if (goal.recurrence === "weekly") return "Completed this week ✓";
-      if (goal.recurrence === "monthly") return "Completed this month ✓";
-      return "Completed ✓";
+      if (goal.current > goal.target) return t("status.surpassed");
+      if (goal.recurrence === "weekly") return t("status.completedWeekly");
+      if (goal.recurrence === "monthly") return t("status.completedMonthly");
+      return t("status.completed");
     }
 
     if (goal.deadline) {
-      const msLeft = new Date(goal.deadline).getTime() - Date.now();
-      const daysLeft = Math.ceil(msLeft / (1000 * 60 * 60 * 24));
-      if (daysLeft < 0) return "Overdue ⚠️";
-      if (daysLeft === 0) return "Due today ⏳";
-      return `${daysLeft}d left`;
+      const daysLeft = getDeadlineDaysLeft(goal.deadline);
+      if (daysLeft < 0) return t("status.overdue");
+      if (daysLeft === 0) return t("status.dueToday");
+      return t("status.daysLeft", { count: daysLeft });
     }
 
     return "";
@@ -319,15 +302,6 @@ export function useGoalTracker() {
     }
   }, [goals]);
 
-  useEffect(() => {
-    if (!lastUpdated) return;
-    const interval = setInterval(() => {
-      const diff = Math.floor((Date.now() - lastUpdated.getTime()) / 60000);
-      setMinutesAgo(diff);
-    }, 60000);
-    return () => clearInterval(interval);
-  }, [lastUpdated]);
-
   return {
     goals,
     setGoals,
@@ -337,7 +311,6 @@ export function useGoalTracker() {
     syncError,
     setSyncError,
     lastUpdated,
-    minutesAgo,
     title,
     setTitle,
     target,
@@ -372,7 +345,8 @@ export function useGoalTracker() {
 }
 
 export default function GoalTracker() {
-  const locale = useLocale() as AppLocale;
+  const t = useTranslations("goals");
+  const format = useFormatter();
   const {
     goals,
     setGoals,
@@ -381,7 +355,6 @@ export default function GoalTracker() {
     syncError,
     setSyncError,
     lastUpdated,
-    minutesAgo,
     title,
     setTitle,
     target,
@@ -413,6 +386,7 @@ export default function GoalTracker() {
     handleDelete,
     getCompletionLabel,
   } = useGoalTracker();
+  const updatedLabel = useMinutesAgo(lastUpdated);
 
   const { setSummary, setIsUpdating } = useDashboardWidgetA11y("goal-tracker");
 
@@ -428,9 +402,9 @@ export default function GoalTracker() {
       (goal) => goal.current >= goal.target
     ).length;
     setSummary(
-      `${activeCount} active goal${activeCount === 1 ? "" : "s"}. ${completedCount} completed.`
+      t("summary", { active: activeCount, completed: completedCount })
     );
-  }, [goals, setSummary]);
+  }, [goals, setSummary, t]);
 
   const filterVisibility = shouldShowGoalFilters(goals);
 
@@ -487,7 +461,7 @@ export default function GoalTracker() {
       });
 
       if (!response.ok) {
-        setShareError("Failed to update goal sharing. Please try again.");
+        setShareError(t("errors.shareUpdateFailed"));
         return;
       }
 
@@ -499,9 +473,7 @@ export default function GoalTracker() {
         )
       );
     } catch {
-      setShareError(
-        "Failed to update goal sharing. Please check your connection."
-      );
+      setShareError(t("errors.shareUpdateNetwork"));
     } finally {
       setSharingGoalId(null);
     }
@@ -509,7 +481,7 @@ export default function GoalTracker() {
 
   const copyGoalShareLink = async (goalId: string) => {
     if (!githubLogin) {
-      setShareError("Unable to build share link for this account.");
+      setShareError(t("errors.shareBuildFailed"));
       return;
     }
 
@@ -520,7 +492,7 @@ export default function GoalTracker() {
     );
 
     if (!(await copyText(shareUrl, goalId))) {
-      setShareError("Failed to copy share link. Please copy it manually.");
+      setShareError(t("errors.shareCopyFailed"));
     }
   };
 
@@ -528,7 +500,7 @@ export default function GoalTracker() {
 
   if (loading) {
     return (
-      <WidgetSkeleton title="weekly goals" className="h-full">
+      <WidgetSkeleton title={t("skeletonTitle")} className="h-full">
         <div className="flex justify-between items-center mb-4">
           <SkeletonBlock className="h-[35px] w-16" />
           <SkeletonBlock className="h-[35px] w-20" />
@@ -554,17 +526,17 @@ export default function GoalTracker() {
             aria-hidden="true"
             className="font-pixel text-[10px] uppercase tracking-[0.16em] text-[var(--accent)]"
           >
-            Quest log
+            {t("kicker")}
           </p>
           <h2 className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-            Goals
+            {t("title")}
           </h2>
         </div>
         <button
           onClick={handleSync}
           disabled={syncing}
-          title="Refresh commit-based goals from GitHub"
-          aria-label="Refresh commit goals"
+          title={t("refreshLabel")}
+          aria-label={t("refreshLabel")}
           className="flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] px-2.5 py-1 text-xs text-[var(--muted-foreground)] transition hover:text-[var(--card-foreground)] hover:border-[var(--accent)] disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <svg
@@ -580,7 +552,7 @@ export default function GoalTracker() {
               clipRule="evenodd"
             />
           </svg>
-          {syncing ? "Syncing…" : "Refresh"}
+          {syncing ? t("refreshingButton") : t("refreshButton")}
         </button>
       </div>
 
@@ -592,7 +564,7 @@ export default function GoalTracker() {
             type="button"
             onClick={() => setSyncError(null)}
             className="text-[var(--destructive)] hover:opacity-70 font-semibold"
-            aria-label="Dismiss error"
+            aria-label={t("dismissError")}
           >
             ✕
           </button>
@@ -606,7 +578,7 @@ export default function GoalTracker() {
           <button
             onClick={() => setDeleteError(null)}
             className="text-[var(--destructive)] hover:opacity-80 ml-2"
-            aria-label="Dismiss error"
+            aria-label={t("dismissError")}
           >
             ✕
           </button>
@@ -621,7 +593,7 @@ export default function GoalTracker() {
             type="button"
             onClick={() => setShareError(null)}
             className="text-[var(--destructive)] hover:opacity-80 ml-2"
-            aria-label="Dismiss sharing error"
+            aria-label={t("dismissError")}
           >
             ✕
           </button>
@@ -631,15 +603,14 @@ export default function GoalTracker() {
       {goals.length === 0 ? (
         // The create form sits right below, so a one-line hint beats a second call to action.
         <p className="mt-2 rounded-lg border border-dashed border-[var(--border)] px-3 py-2 text-sm text-[var(--muted-foreground)]">
-          No goals yet. Set your first one below and it will update from your
-          GitHub activity.
+          {t("empty")}
         </p>
       ) : (
         <>
           {goals.some((g) => g.category) && (
             <div
               role="group"
-              aria-label="Filter goals by category"
+              aria-label={t("filters.categoryAriaLabel")}
               className="mb-3 flex flex-wrap gap-1.5"
             >
               <button
@@ -652,7 +623,7 @@ export default function GoalTracker() {
                     : "border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--accent)]"
                 }`}
               >
-                All
+                {t("filters.statuses.all")}
               </button>
               {CATEGORY_OPTIONS.map((c) => (
                 <button
@@ -668,7 +639,7 @@ export default function GoalTracker() {
                       : "border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--accent)]"
                   }`}
                 >
-                  {CATEGORY_LABELS[c]}
+                  {t(`categories.${c}`)}
                 </button>
               ))}
             </div>
@@ -685,15 +656,15 @@ export default function GoalTracker() {
                     spellCheck={false}
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search goals…"
-                    aria-label="Search goals"
+                    placeholder={t("filters.searchPlaceholder")}
+                    aria-label={t("filters.searchAriaLabel")}
                     className="w-full rounded-lg border border-[var(--border)] bg-[var(--card-muted)] py-1.5 pl-3 pr-8 text-sm text-[var(--card-foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)] [&::-webkit-search-cancel-button]:appearance-none"
                   />
                   {searchQuery && (
                     <button
                       type="button"
                       onClick={() => setSearchQuery("")}
-                      aria-label="Clear search"
+                      aria-label={t("filters.clearSearchAriaLabel")}
                       className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] hover:text-[var(--card-foreground)]"
                     >
                       ×
@@ -704,10 +675,10 @@ export default function GoalTracker() {
               {filterVisibility.status && (
                 <div
                   role="group"
-                  aria-label="Filter goals by status"
+                  aria-label={t("filters.statusAriaLabel")}
                   className="flex flex-wrap gap-1.5"
                 >
-                  {STATUS_FILTER_OPTIONS.map(({ value, label }) => (
+                  {STATUS_FILTER_VALUES.map((value) => (
                     <button
                       key={value}
                       type="button"
@@ -719,7 +690,7 @@ export default function GoalTracker() {
                           : "border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--accent)]"
                       }`}
                     >
-                      {label}
+                      {t(`filters.statuses.${value}`)}
                     </button>
                   ))}
                 </div>
@@ -732,7 +703,7 @@ export default function GoalTracker() {
               role="status"
               className="rounded-lg border border-dashed border-[var(--border)] px-3 py-2 text-sm text-[var(--muted-foreground)]"
             >
-              No goals match your search
+              {t("noMatches")}
             </p>
           )}
 
@@ -756,15 +727,37 @@ export default function GoalTracker() {
               const completed = goal.current >= goal.target;
               const isSurpassed = goal.current > goal.target;
               const completionLabel = getCompletionLabel(goal);
+              const isOverdue =
+                !completed &&
+                goal.deadline !== null &&
+                getDeadlineDaysLeft(goal.deadline) < 0;
               const isAutoSynced =
                 goal.unit === "commits" || goal.unit === "prs";
+              const unitLabel = formatGoalUnit(
+                goal.unit,
+                goal.target,
+                (unitKey, count) => t(`units.${unitKey}`, { count })
+              );
+              const lastPeriodUnitLabel = goal.last_period
+                ? formatGoalUnit(
+                    goal.unit,
+                    goal.last_period.target,
+                    (unitKey, count) => t(`units.${unitKey}`, { count })
+                  )
+                : goal.unit;
 
               return (
                 <li
                   key={goal.id}
                   className="relative rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card)]"
                   tabIndex={0}
-                  aria-label={`Goal: ${goal.title}. ${goal.current} of ${goal.target} ${goal.unit}. ${getCompletionLabel(goal) || "In progress"}`}
+                  aria-label={t("goalAriaLabel", {
+                    title: goal.title,
+                    current: goal.current,
+                    target: goal.target,
+                    unit: unitLabel,
+                    status: completionLabel || t("status.inProgress"),
+                  })}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
@@ -788,7 +781,7 @@ export default function GoalTracker() {
                           <span
                             className={`text-xs font-medium px-2 py-0.5 rounded-full border ${CATEGORY_BADGE_CLASSES[goal.category]}`}
                           >
-                            {CATEGORY_LABELS[goal.category]}
+                            {t(`categories.${goal.category}`)}
                           </span>
                         )}
                         {goal.recurrence !== "none" && (
@@ -799,23 +792,25 @@ export default function GoalTracker() {
                                 : "bg-[var(--card-muted)] text-[var(--muted-foreground)] border-[var(--border)]"
                             }`}
                           >
-                            {RECURRENCE_LABELS[goal.recurrence]}
+                            {t(`recurrence.${goal.recurrence}`)}
                           </span>
                         )}
                         {isAutoSynced && (
                           <span
                             title={
                               goal.last_synced_at
-                                ? `Last synced: ${formatDate(
-                                    new Date(goal.last_synced_at),
-                                    locale,
-                                    {
-                                      hour: "numeric",
-                                      minute: "2-digit",
-                                    }
-                                  )}`
-                                : "Auto-synced from GitHub commits"
+                                ? t("badges.lastSynced", {
+                                    time: format.dateTime(
+                                      new Date(goal.last_synced_at),
+                                      {
+                                        hour: "numeric",
+                                        minute: "2-digit",
+                                      }
+                                    ),
+                                  })
+                                : t("badges.autoSyncedTooltip")
                             }
+
                             className="inline-flex items-center gap-0.5 rounded-full bg-accent/15 px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent)]"
                           >
                             <svg
@@ -827,23 +822,21 @@ export default function GoalTracker() {
                             >
                               <path d="M11.983 1.907a.75.75 0 00-1.292-.657l-8.5 9.5A.75.75 0 002.75 12h6.572l-1.305 6.093a.75.75 0 001.292.657l8.5-9.5A.75.75 0 0017.25 8h-6.572l1.305-6.093z" />
                             </svg>
-                            Auto-synced
+                            {t("badges.autoSynced")}
                           </span>
                         )}
                       </div>
                       {completed ? (
                         <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-500">
                           <span className="bg-emerald-500/15 px-1.5 py-0.5 font-pixel text-[10px] uppercase tracking-[0.12em]">
-                            ★ Quest complete
+                            {t("status.questComplete")}
                           </span>
                           {completionLabel}
                         </span>
                       ) : completionLabel ? (
                         <span
                           className={`text-xs font-medium ${
-                            completionLabel.includes("Overdue")
-                              ? "text-red-500"
-                              : "text-orange-500"
+                            isOverdue ? "text-red-500" : "text-orange-500"
                           }`}
                         >
                           {completionLabel}
@@ -851,20 +844,22 @@ export default function GoalTracker() {
                       ) : null}
                       {goal.recurrence === "weekly" && goal.week_start && (
                         <span className="text-xs text-[var(--muted-foreground)]">
-                          Week:{" "}
                           {(() => {
                             const start = new Date(goal.week_start);
                             const end = new Date(start);
                             end.setUTCDate(start.getUTCDate() + 6);
-                            return `${formatDate(start, locale, {
-                              month: "short",
-                              day: "numeric",
-                              timeZone: "UTC",
-                            })} – ${formatDate(end, locale, {
-                              month: "short",
-                              day: "numeric",
-                              timeZone: "UTC",
-                            })}`;
+                            return t("weekRange", {
+                              start: format.dateTime(start, {
+                                month: "short",
+                                day: "numeric",
+                                timeZone: "UTC",
+                              }),
+                              end: format.dateTime(end, {
+                                month: "short",
+                                day: "numeric",
+                                timeZone: "UTC",
+                              }),
+                            });
                           })()}
                         </span>
                       )}
@@ -875,22 +870,31 @@ export default function GoalTracker() {
                               ? "text-emerald-500"
                               : "text-[var(--muted-foreground)]"
                           }`}
-                          title={`Previous period ended ${formatDate(
-                            new Date(goal.last_period.period_end),
-                            locale,
-                            { timeZone: "UTC" }
-                          )}`}
+                          title={t("lastPeriodTitle", {
+                            date: format.dateTime(
+                              new Date(goal.last_period.period_end),
+                              {
+                                month: "short",
+                                day: "numeric",
+                                year: "numeric",
+                                timeZone: "UTC",
+                              }
+                            ),
+                          })}
                         >
-                          Last period: {goal.last_period.completed ? "✓" : "○"}{" "}
-                          {goal.last_period.achieved}/{goal.last_period.target}{" "}
-                          {goal.unit}
+                          {t("lastPeriod", {
+                            icon: goal.last_period.completed ? "✓" : "○",
+                            achieved: goal.last_period.achieved,
+                            target: goal.last_period.target,
+                            unit: lastPeriodUnitLabel,
+                          })}
                         </span>
                       )}
                     </div>
 
                     <div className="flex items-center gap-2">
                       <span className="text-[var(--muted-foreground)]">
-                        {goal.current}/{goal.target} {goal.unit}
+                        {goal.current}/{goal.target} {unitLabel}
                       </span>
 
                       {!isAutoSynced && (
@@ -914,7 +918,9 @@ export default function GoalTracker() {
                             }
                           }}
                           disabled={goal.current >= goal.target}
-                          aria-label={`Increment "${goal.title}" progress by 1`}
+                          aria-label={t("incrementAriaLabel", {
+                            title: goal.title,
+                          })}
                           className="rounded bg-blue-600 px-2 py-1 text-xs text-white hover:bg-blue-700 disabled:opacity-50"
                         >
                           +1
@@ -926,8 +932,10 @@ export default function GoalTracker() {
                         onClick={() => setConfirmingId(goal.id)}
                         disabled={isDeleting}
                         className="text-[var(--muted-foreground)] hover:text-[var(--destructive)] transition-colors disabled:opacity-50"
-                        aria-label={`Delete goal: ${goal.title}`}
-                        title="Delete goal"
+                        aria-label={t("deleteAriaLabel", {
+                          title: goal.title,
+                        })}
+                        title={t("deleteTitle")}
                       >
                         <svg
                           xmlns="http://www.w3.org/2000/svg"
@@ -969,7 +977,11 @@ export default function GoalTracker() {
                       aria-valuenow={goal.current}
                       aria-valuemin={0}
                       aria-valuemax={goal.target}
-                      aria-label={`Goal progress: ${goal.current} of ${goal.target} ${goal.unit}`}
+                      aria-label={t("progressAriaLabel", {
+                        current: goal.current,
+                        target: goal.target,
+                        unit: unitLabel,
+                      })}
                     />
                   </div>
 
@@ -977,10 +989,10 @@ export default function GoalTracker() {
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
                         <p className="text-sm font-medium text-[var(--card-foreground)]">
-                          Share this goal
+                          {t("share.title")}
                         </p>
                         <p className="text-xs text-[var(--muted-foreground)]">
-                          Make this goal visible on a public share page.
+                          {t("share.description")}
                         </p>
                       </div>
 
@@ -996,9 +1008,11 @@ export default function GoalTracker() {
                               event.currentTarget.checked
                             )
                           }
-                          aria-label={`Make "${goal.title}" public`}
+                          aria-label={t("share.publicAriaLabel", {
+                            title: goal.title,
+                          })}
                         />
-                        Public
+                        {t("share.publicLabel")}
                       </label>
                     </div>
 
@@ -1010,7 +1024,8 @@ export default function GoalTracker() {
                       >
                         <CopyFeedback
                           copied={isCopied(goal.id)}
-                          label="Copy share link"
+                          label={t("share.copyLink")}
+                          copiedLabel={t("share.copied")}
                         />
                       </button>
                     )}
@@ -1022,11 +1037,9 @@ export default function GoalTracker() {
         </>
       )}
 
-      {lastUpdated && (
+      {updatedLabel && (
         <p className="text-xs text-[var(--muted-foreground)] mt-2 text-right">
-          {minutesAgo === 0
-            ? "Updated just now"
-            : `Updated ${minutesAgo} min ago`}
+          {updatedLabel}
         </p>
       )}
 
@@ -1041,7 +1054,7 @@ export default function GoalTracker() {
             htmlFor="goal-title"
             className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--muted-foreground)]"
           >
-            Goal title
+            {t("form.titleLabel")}
           </label>
           <input
             id="goal-title"
@@ -1051,10 +1064,10 @@ export default function GoalTracker() {
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             maxLength={100}
-            placeholder="Make 10 commits"
+            placeholder={t("form.titlePlaceholder")}
             required
             disabled={creating}
-            aria-label="Goal title"
+            aria-label={t("form.titleLabel")}
             className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--foreground)] transition placeholder:text-[var(--muted-foreground)] focus-visible:border-[var(--accent)]"
           />
         </div>
@@ -1065,7 +1078,7 @@ export default function GoalTracker() {
               htmlFor="goal-target"
               className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--muted-foreground)]"
             >
-              Target
+              {t("form.targetLabel")}
             </label>
             <input
               id="goal-target"
@@ -1078,7 +1091,7 @@ export default function GoalTracker() {
               value={target}
               onChange={(e) => setTarget(Number(e.target.value))}
               disabled={creating}
-              aria-label="Target"
+              aria-label={t("form.targetLabel")}
               className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--foreground)] transition focus-visible:border-[var(--accent)]"
             />
           </div>
@@ -1087,22 +1100,22 @@ export default function GoalTracker() {
               htmlFor="goal-unit"
               className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--muted-foreground)]"
             >
-              Unit
+              {t("form.unitLabel")}
             </label>
             <select
               id="goal-unit"
               name="unit"
-              aria-label="Unit"
+              aria-label={t("form.unitLabel")}
               value={unit}
               onChange={(e) => setUnit(e.target.value)}
               disabled={creating}
               className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--foreground)] transition focus-visible:border-[var(--accent)]"
             >
-              <option value="commits">Commits ⚡</option>
-              <option value="prs">PRs ⚡</option>
-              <option value="hours">Hours</option>
-              <option value="streak">Streak (days)</option>
-              <option value="language">Lines of Code</option>
+              <option value="commits">{t("form.unitOptions.commits")}</option>
+              <option value="prs">{t("form.unitOptions.prs")}</option>
+              <option value="hours">{t("form.unitOptions.hours")}</option>
+              <option value="streak">{t("form.unitOptions.streak")}</option>
+              <option value="language">{t("form.unitOptions.language")}</option>
             </select>
           </div>
         </div>
@@ -1112,21 +1125,21 @@ export default function GoalTracker() {
             htmlFor="goal-category"
             className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--muted-foreground)]"
           >
-            Category (Optional)
+            {t("form.categoryLabel")}
           </label>
           <select
             id="goal-category"
             name="category"
-            aria-label="Category (Optional)"
+            aria-label={t("form.categoryLabel")}
             value={category}
             onChange={(e) => setCategory(e.target.value as GoalCategory | "")}
             disabled={creating}
             className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--foreground)] transition focus-visible:border-[var(--accent)]"
           >
-            <option value="">No category</option>
+            <option value="">{t("form.noCategory")}</option>
             {CATEGORY_OPTIONS.map((c) => (
               <option key={c} value={c}>
-                {CATEGORY_LABELS[c]}
+                {t(`categories.${c}`)}
               </option>
             ))}
           </select>
@@ -1138,7 +1151,7 @@ export default function GoalTracker() {
               htmlFor="goal-deadline"
               className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--muted-foreground)]"
             >
-              Deadline (Optional)
+              {t("form.deadlineLabel")}
             </label>
             <input
               id="goal-deadline"
@@ -1149,7 +1162,7 @@ export default function GoalTracker() {
               onChange={(e) => setDeadline(e.target.value)}
               disabled={creating}
               min={new Date().toISOString().split("T")[0]}
-              aria-label="Deadline (Optional)"
+              aria-label={t("form.deadlineLabel")}
               className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--foreground)] transition focus-visible:border-[var(--accent)]"
             />
           </div>
@@ -1160,7 +1173,7 @@ export default function GoalTracker() {
             id="recurrence-label"
             className="mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--muted-foreground)]"
           >
-            Recurrence
+            {t("form.recurrenceLabel")}
           </span>
           <div className="flex gap-2">
             {(["none", "weekly", "monthly"] as Recurrence[]).map((r) => (
@@ -1175,22 +1188,22 @@ export default function GoalTracker() {
                     : "border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--accent)]"
                 }`}
               >
-                {RECURRENCE_LABELS[r]}
+                {t(`recurrence.${r}`)}
               </button>
             ))}
           </div>
           {recurrence !== "none" && (
             <p className="mt-1 text-xs text-[var(--muted-foreground)]">
               {recurrence === "weekly"
-                ? "Resets every Monday."
-                : "Resets on the 1st of each month."}
+                ? t("recurrence.weeklyHint")
+                : t("recurrence.monthlyHint")}
             </p>
           )}
         </div>
 
         {(unit === "commits" || unit === "prs") && (
           <p className="text-xs text-[var(--muted-foreground)] rounded-lg bg-accent/10 px-3 py-2">
-            ⚡ This goal will auto-update from your GitHub activity.
+            {t("form.autoSyncHint")}
           </p>
         )}
 
@@ -1202,10 +1215,10 @@ export default function GoalTracker() {
           {creating ? (
             <>
               <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-              Creating Goal…
+              {t("form.submitting")}
             </>
           ) : (
-            "Create goal"
+            t("form.submit")
           )}
         </button>
         {createError && (
@@ -1216,10 +1229,14 @@ export default function GoalTracker() {
       {/* 🎯 Reusable Project Confirmation Overlay Component */}
       <ConfirmModal
         isOpen={confirmingId !== null}
-        title="Delete Tracking Goal"
-        message={`Are you sure you want to permanently remove your "${activeConfirmingGoal?.title || "active coding"}" goal? This will erase all gathered progress history numbers parameters.`}
-        confirmLabel={deletingId ? "Deleting…" : "Permanently Delete"}
-        cancelLabel="Keep Goal"
+        title={t("deleteModal.title")}
+        message={t("deleteModal.message", {
+          title: activeConfirmingGoal?.title || t("deleteModal.fallbackTitle"),
+        })}
+        confirmLabel={
+          deletingId ? t("deleteModal.deleting") : t("deleteModal.confirm")
+        }
+        cancelLabel={t("deleteModal.cancel")}
         onConfirm={() => {
           if (confirmingId) handleDelete(confirmingId);
         }}

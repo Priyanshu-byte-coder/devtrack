@@ -1,12 +1,18 @@
 import React from "react";
+import { NextIntlClientProvider } from "next-intl";
+import messages from "../../messages/en.json";
 import "@testing-library/jest-dom/vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import MilestonePlanner from "../../src/components/MilestonePlanner";
 
-vi.mock("next-intl", () => ({
-  useLocale: () => "en",
-}));
+function renderPlanner() {
+  return render(
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      <MilestonePlanner />
+    </NextIntlClientProvider>
+  );
+}
 
 function reply(status: number, body: unknown) {
   return Promise.resolve(
@@ -64,7 +70,7 @@ describe("MilestonePlanner Component", () => {
 
       fetchMock.mockReturnValue(pendingPromise);
 
-      render(<MilestonePlanner />);
+      renderPlanner();
 
       expect(screen.getByText("Loading milestones…")).toBeInTheDocument();
       expect(screen.queryByText("Reach 500 commits")).not.toBeInTheDocument();
@@ -88,7 +94,7 @@ describe("MilestonePlanner Component", () => {
     it("clears loading indicator even if initial request fails", async () => {
       fetchMock.mockRejectedValue(new Error("Network error"));
 
-      render(<MilestonePlanner />);
+      renderPlanner();
 
       expect(screen.getByText("Loading milestones…")).toBeInTheDocument();
 
@@ -110,7 +116,7 @@ describe("MilestonePlanner Component", () => {
     it("renders empty state message when no milestones exist", async () => {
       fetchMock.mockReturnValue(reply(200, { milestones: [] }));
 
-      render(<MilestonePlanner />);
+      renderPlanner();
 
       await waitFor(() => {
         expect(
@@ -133,7 +139,7 @@ describe("MilestonePlanner Component", () => {
     it("renders milestone details, summary chips, and counts", async () => {
       fetchMock.mockReturnValue(reply(200, { milestones: mockMilestones }));
 
-      render(<MilestonePlanner />);
+      renderPlanner();
 
       await waitFor(() => {
         expect(
@@ -160,7 +166,7 @@ describe("MilestonePlanner Component", () => {
     it("expands and collapses milestone details", async () => {
       fetchMock.mockReturnValue(reply(200, { milestones: mockMilestones }));
 
-      render(<MilestonePlanner />);
+      renderPlanner();
 
       await waitFor(() => {
         expect(screen.getByText("Reach 500 commits")).toBeInTheDocument();
@@ -192,7 +198,7 @@ describe("MilestonePlanner Component", () => {
     it("shows completed milestone note when expanding a completed milestone", async () => {
       fetchMock.mockReturnValue(reply(200, { milestones: mockMilestones }));
 
-      render(<MilestonePlanner />);
+      renderPlanner();
 
       await waitFor(() => {
         expect(screen.getByText("Ship 5 Projects")).toBeInTheDocument();
@@ -212,7 +218,7 @@ describe("MilestonePlanner Component", () => {
     it("toggles the creation form open and closed via Cancel", async () => {
       fetchMock.mockReturnValue(reply(200, { milestones: [] }));
 
-      render(<MilestonePlanner />);
+      renderPlanner();
 
       await waitFor(() => {
         expect(
@@ -236,7 +242,7 @@ describe("MilestonePlanner Component", () => {
     it("successfully creates a new milestone", async () => {
       fetchMock.mockReturnValueOnce(reply(200, { milestones: [] }));
 
-      render(<MilestonePlanner />);
+      renderPlanner();
 
       await waitFor(() => {
         expect(
@@ -306,7 +312,7 @@ describe("MilestonePlanner Component", () => {
     it("displays error message when creation fails with an API error response", async () => {
       fetchMock.mockReturnValueOnce(reply(200, { milestones: [] }));
 
-      render(<MilestonePlanner />);
+      renderPlanner();
 
       await waitFor(() => {
         expect(
@@ -317,7 +323,7 @@ describe("MilestonePlanner Component", () => {
       fireEvent.click(screen.getByRole("button", { name: /add milestone/i }));
 
       fetchMock.mockReturnValueOnce(
-        reply(400, { error: "Invalid target date." })
+        reply(400, { error: "targetDate must be a valid date string" })
       );
 
       fireEvent.change(screen.getByLabelText(/title \*/i), {
@@ -344,7 +350,7 @@ describe("MilestonePlanner Component", () => {
     it("displays error message when creation encounters a network error", async () => {
       fetchMock.mockReturnValueOnce(reply(200, { milestones: [] }));
 
-      render(<MilestonePlanner />);
+      renderPlanner();
 
       await waitFor(() => {
         expect(
@@ -382,7 +388,7 @@ describe("MilestonePlanner Component", () => {
     it("increments progress when clicking +1 button", async () => {
       fetchMock.mockReturnValueOnce(reply(200, { milestones: mockMilestones }));
 
-      render(<MilestonePlanner />);
+      renderPlanner();
 
       await waitFor(() => {
         expect(screen.getByText("Reach 500 commits")).toBeInTheDocument();
@@ -409,7 +415,7 @@ describe("MilestonePlanner Component", () => {
     it("reverts increment on network failure", async () => {
       fetchMock.mockReturnValueOnce(reply(200, { milestones: mockMilestones }));
 
-      render(<MilestonePlanner />);
+      renderPlanner();
 
       await waitFor(() => {
         expect(screen.getByText("Reach 500 commits")).toBeInTheDocument();
@@ -430,7 +436,7 @@ describe("MilestonePlanner Component", () => {
     it("disables +1 button when milestone is completed", async () => {
       fetchMock.mockReturnValueOnce(reply(200, { milestones: mockMilestones }));
 
-      render(<MilestonePlanner />);
+      renderPlanner();
 
       await waitFor(() => {
         expect(screen.getByText("Ship 5 Projects")).toBeInTheDocument();
@@ -445,7 +451,7 @@ describe("MilestonePlanner Component", () => {
     it("duplicates an existing milestone", async () => {
       fetchMock.mockReturnValueOnce(reply(200, { milestones: mockMilestones }));
 
-      render(<MilestonePlanner />);
+      renderPlanner();
 
       await waitFor(() => {
         expect(screen.getByText("Reach 500 commits")).toBeInTheDocument();
@@ -490,7 +496,7 @@ describe("MilestonePlanner Component", () => {
     it("deletes a milestone", async () => {
       fetchMock.mockReturnValueOnce(reply(200, { milestones: mockMilestones }));
 
-      render(<MilestonePlanner />);
+      renderPlanner();
 
       await waitFor(() => {
         expect(screen.getByText("Reach 500 commits")).toBeInTheDocument();

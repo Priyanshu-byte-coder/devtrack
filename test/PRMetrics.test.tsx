@@ -1,16 +1,22 @@
-import { describe, it, expect, vi } from "vitest";
+import React from "react";
+import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
-
-vi.mock("next-intl", () => ({
-  useLocale: () => "en",
-}));
-
+import { NextIntlClientProvider } from "next-intl";
+import messages from "../messages/en.json";
 import {
   WeeklyChart,
   formatDuration,
   type MetricStatusFilter,
 } from "@/components/PRMetrics";
 import type { PullRequestSummary } from "@/lib/pull-requests";
+
+function renderWithIntl(ui: React.ReactElement) {
+  return render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      {ui}
+    </NextIntlClientProvider>
+  );
+}
 
 const sampleWeeks: PullRequestSummary["weeks"] = [
   { weekStart: "2026-11-01", opened: 5, merged: 3 },
@@ -20,7 +26,7 @@ const sampleWeeks: PullRequestSummary["weeks"] = [
 
 describe("PRMetrics - WeeklyChart status filtering (#1488)", () => {
   it("renders both Opened and Merged legends when filter is 'all'", () => {
-    render(<WeeklyChart weeks={sampleWeeks} filter="all" />);
+    renderWithIntl(<WeeklyChart weeks={sampleWeeks} filter="all" />);
     expect(screen.getByText("Opened")).toBeDefined();
     expect(screen.getByText("Merged")).toBeDefined();
     const chart = screen.getByRole("img");
@@ -29,7 +35,7 @@ describe("PRMetrics - WeeklyChart status filtering (#1488)", () => {
   });
 
   it("renders only Opened legend and series when filter is 'open'", () => {
-    render(<WeeklyChart weeks={sampleWeeks} filter="open" />);
+    renderWithIntl(<WeeklyChart weeks={sampleWeeks} filter="open" />);
     expect(screen.getByText("Opened")).toBeDefined();
     expect(screen.queryByText("Merged")).toBeNull();
     const chart = screen.getByRole("img");
@@ -38,7 +44,7 @@ describe("PRMetrics - WeeklyChart status filtering (#1488)", () => {
   });
 
   it("renders only Merged legend and series when filter is 'merged'", () => {
-    render(<WeeklyChart weeks={sampleWeeks} filter="merged" />);
+    renderWithIntl(<WeeklyChart weeks={sampleWeeks} filter="merged" />);
     expect(screen.queryByText("Opened")).toBeNull();
     expect(screen.getByText("Merged")).toBeDefined();
     const chart = screen.getByRole("img");

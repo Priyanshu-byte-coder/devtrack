@@ -6,9 +6,88 @@ import {
   resumeToMarkdown,
   resumeToPdf,
 } from "@/lib/cv/cv-export";
+import { safeHttpUrl } from "@/lib/safe-url";
+import { readBoundedText, RequestBodyTooLargeError } from "@/lib/request-body";
 import type { CVExportRequest } from "@/types/cv-types";
 
 export const dynamic = "force-dynamic";
+
+// A resume is a few KiB of text; 256 KiB leaves room for heavy hand edits.
+const MAX_BODY_BYTES = 256 * 1024;
+
+/* ------------------------------------------------------------------ */
+/*  Input validation                                                   */
+/* ------------------------------------------------------------------ */
+
+type Check = (value: unknown) => boolean;
+
+const isRecord: Check = (v) =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+const isString: Check = (v) => typeof v === "string";
+const isStringArray: Check = (v) => Array.isArray(v) && v.every(isString);
+/** A lone UTF-16 surrogate makes encodeURIComponent throw (the login becomes a URL). */
+const isWellFormedString: Check = (v) =>
+  isString(v) && (v as string).isWellFormed();
+const arrayOf =
+  (check: Check): Check =>
+  (v) =>
+    Array.isArray(v) && v.every(check);
+/** Fields older resumes omit (or null) are allowed; a present value must fit. */
+const optional =
+  (check: Check): Check =>
+  (v) =>
+    v === undefined || v === null || check(v);
+
+const isBullet: Check = (v) =>
+  isRecord(v) && isString((v as { text?: unknown }).text);
+
+/** `technologies` and `highlights` are read without a fallback, so they are required. */
+const isProject: Check = (v) => {
+  if (!isRecord(v)) return false;
+  const p = v as Record<string, unknown>;
+  return (
+    isString(p.name) &&
+    optional(isString)(p.description) &&
+    optional(isString)(p.url) &&
+    isStringArray(p.technologies) &&
+    isStringArray(p.highlights)
+  );
+};
+
+const isSkillCategory: Check = (v) => {
+  if (!isRecord(v)) return false;
+  const c = v as Record<string, unknown>;
+  return isString(c.category) && optional(isStringArray)(c.skills);
+};
+
+const isProfile: Check = (v) => {
+  if (!isRecord(v)) return false;
+  const p = v as Record<string, unknown>;
+  return (
+    optional(isWellFormedString)(p.login) &&
+    optional(isString)(p.name) &&
+    optional(isString)(p.email) &&
+    optional(isString)(p.location) &&
+    optional(isString)(p.website)
+  );
+};
+
+/**
+ * True when the fields the exporters read have the right types. The route
+ * and exporters sanitise the rest, so values are not otherwise restricted.
+ */
+function isExportableResume(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  const c = value as Record<string, unknown>;
+  return (
+    isString(c.role) &&
+    optional(isString)(c.professionalSummary) &&
+    optional(arrayOf(isBullet))(c.bulletPoints) &&
+    optional(arrayOf(isProject))(c.projectDescriptions) &&
+    optional(arrayOf(isSkillCategory))(c.skills) &&
+    optional(isProfile)(c.profile)
+  );
+}
 
 /* ------------------------------------------------------------------ */
 /*  Route handler                                                      */
@@ -30,9 +109,29 @@ export async function POST(request: Request) {
     }
 
     /* ── 2. Parse body ───────────────────────────────────────── */
-    const body = (await request
-      .json()
-      .catch(() => null)) as CVExportRequest | null;
+    let rawBody: string;
+    try {
+      rawBody = await readBoundedText(request, MAX_BODY_BYTES);
+    } catch (error) {
+      if (error instanceof RequestBodyTooLargeError) {
+        return NextResponse.json(
+          { error: "Request too large" },
+          { status: 413 }
+        );
+      }
+      return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+    }
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(rawBody);
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+    }
+
+    const body = isRecord(parsed)
+      ? (parsed as unknown as CVExportRequest)
+      : null;
     const format = body?.format;
     const content = body?.content;
 
@@ -51,20 +150,41 @@ export async function POST(request: Request) {
       );
     }
 
+    if (!isExportableResume(content)) {
+      return NextResponse.json(
+        { error: "Invalid resume content" },
+        { status: 400 }
+      );
+    }
+
     // Resumes generated before contact headers existed fall back to the
     // signed-in account so the export is never anonymous.
+    const rawProfile = content.profile ?? {
+      name: session.user?.name ?? null,
+      login: session.githubLogin ?? "",
+      email: session.user?.email ?? null,
+      location: null,
+      website: null,
+    };
+
     const resume = {
       ...content,
       professionalSummary: content.professionalSummary ?? "",
       bulletPoints: content.bulletPoints ?? [],
-      projectDescriptions: content.projectDescriptions ?? [],
-      skills: content.skills ?? [],
-      profile: content.profile ?? {
-        name: session.user?.name ?? null,
-        login: session.githubLogin ?? "",
-        email: session.user?.email ?? null,
-        location: null,
-        website: null,
+      projectDescriptions: (content.projectDescriptions ?? []).map((p) => ({
+        ...p,
+        url: safeHttpUrl(p.url) ?? "",
+      })),
+      skills: (content.skills ?? [])
+        .map((cat) => ({
+          ...cat,
+          skills: (cat.skills ?? []).map((s) => s.trim()).filter(Boolean),
+        }))
+        .filter((cat) => cat.skills.length > 0),
+      profile: {
+        ...rawProfile,
+        website:
+          safeHttpUrl(rawProfile.website, { allowBareDomain: true }) ?? null,
       },
     };
     const slug = resumeFileSlug(resume);

@@ -10,6 +10,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../../messages/en.json";
+import es from "../../messages/es.json";
 import WeeklySummaryCard from "@/components/WeeklySummaryCard";
 import { signIn, signOut } from "next-auth/react";
 
@@ -21,10 +22,21 @@ function renderWithIntl(ui: React.ReactElement) {
   );
 }
 
+const sessionMock = vi.hoisted(() => ({ githubLogin: "alice" }));
+
 vi.mock("next-auth/react", () => ({
   signOut: vi.fn().mockResolvedValue(undefined),
   signIn: vi.fn().mockResolvedValue(undefined),
+  useSession: () => ({
+    data: { githubLogin: sessionMock.githubLogin },
+    status: "authenticated",
+  }),
 }));
+
+const AI_SUMMARY_TEXT =
+  "Solid weekly velocity with 14 commits and 5 merged PRs.";
+const storedSummaryKey = (login: string) =>
+  `devtrack:weekly-ai-summary:${login}`;
 
 function reply(status: number, body: unknown) {
   return Promise.resolve(
@@ -60,6 +72,7 @@ const mockSummaryData = {
   },
   streak: 5,
   topRepo: "owner/cool-repo",
+  daysIntoWeek: 3,
 };
 
 const mockZeroSummaryData = {
@@ -86,6 +99,8 @@ describe("WeeklySummaryCard", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    window.localStorage.clear();
+    sessionMock.githubLogin = "alice";
     fetchMock = vi
       .fn()
       .mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
@@ -132,6 +147,28 @@ describe("WeeklySummaryCard", () => {
 
     expect(await screen.findByText("Commits")).toBeInTheDocument();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("tells the user when the totals are only partial", async () => {
+    fetchMock.mockReturnValue(
+      reply(200, {
+        ...mockSummaryData,
+        complete: false,
+        partialReason: "GitHub search reported incomplete results",
+      })
+    );
+
+    renderWithIntl(<WeeklySummaryCard />);
+
+    expect(
+      await screen.findByText(
+        "Partial data: GitHub search reported incomplete results"
+      )
+    ).toBeInTheDocument();
+    // An AI summary of undercounted totals would also use up the daily slot
+    expect(
+      screen.queryByRole("button", { name: "Generate AI summary" })
+    ).not.toBeInTheDocument();
   });
 
   it("displays error message on initial summary HTTP failure", async () => {
@@ -234,6 +271,7 @@ describe("WeeklySummaryCard", () => {
     expect(payload.prs.thisWeek.merged).toBe(5);
     expect(payload.streak).toBe(5);
     expect(payload.topRepo).toBe("owner/cool-repo");
+    expect(payload.daysIntoWeek).toBe(3);
 
     resolveAiPromise!(
       new Response(
@@ -338,6 +376,79 @@ describe("WeeklySummaryCard", () => {
     ).toBeInTheDocument();
   });
 
+  it("reports a failed generation when the error page is not JSON", async () => {
+    fetchMock.mockImplementation(
+      (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === "string" ? input : input.toString();
+        const method = init?.method ?? "GET";
+        if (url.includes("/api/metrics/weekly-summary") && method === "GET") {
+          return reply(200, mockSummaryData);
+        }
+        if (url.includes("/api/ai/weekly-summary") && method === "POST") {
+          return Promise.resolve(
+            new Response("<html>Gateway Timeout</html>", {
+              status: 504,
+              headers: { "content-type": "text/html" },
+            })
+          );
+        }
+        return reply(404, {});
+      }
+    );
+
+    renderWithIntl(<WeeklySummaryCard />);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Generate AI summary" })
+    );
+
+    expect(
+      await screen.findByText("Failed to generate summary")
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        "Could not reach the summary service. Please try again."
+      )
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows the AI error fallbacks in the user's language", async () => {
+    fetchMock.mockImplementation(
+      (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === "string" ? input : input.toString();
+        const method = init?.method ?? "GET";
+        if (url.includes("/api/metrics/weekly-summary") && method === "GET") {
+          return reply(200, mockSummaryData);
+        }
+        if (url.includes("/api/ai/weekly-summary") && method === "POST") {
+          return Promise.reject(new Error("Network disconnect"));
+        }
+        return reply(404, {});
+      }
+    );
+
+    render(
+      <NextIntlClientProvider locale="es" messages={es}>
+        <WeeklySummaryCard />
+      </NextIntlClientProvider>
+    );
+
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: es.activity.weeklySummary.generateAria,
+      })
+    );
+
+    expect(
+      await screen.findByText(es.activity.weeklySummary.serviceUnreachable)
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        "Could not reach the summary service. Please try again."
+      )
+    ).not.toBeInTheDocument();
+  });
+
   it("copies AI summary to clipboard when copy button is clicked", async () => {
     const writeTextMock = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, {
@@ -437,6 +548,87 @@ describe("WeeklySummaryCard", () => {
       expect(signIn).toHaveBeenCalledWith("github", {
         callbackUrl: "/dashboard",
       });
+    });
+  });
+
+  describe("AI summary after a reload", () => {
+    const aiPosts = () =>
+      fetchMock.mock.calls.filter(
+        ([url, init]) =>
+          typeof url === "string" &&
+          url.includes("/api/ai/weekly-summary") &&
+          init?.method === "POST"
+      );
+
+    it("keeps the generated summary when the card is mounted again", async () => {
+      const rateLimitReset = new Date(
+        Date.now() + 24 * 3_600_000
+      ).toISOString();
+      fetchMock.mockImplementation(
+        (input: RequestInfo | URL, init?: RequestInit) => {
+          const url = typeof input === "string" ? input : input.toString();
+          const method = init?.method ?? "GET";
+          if (url.includes("/api/metrics/weekly-summary") && method === "GET") {
+            return reply(200, mockSummaryData);
+          }
+          if (url.includes("/api/ai/weekly-summary") && method === "POST") {
+            return reply(200, { summary: AI_SUMMARY_TEXT, rateLimitReset });
+          }
+          return reply(404, {});
+        }
+      );
+
+      const first = renderWithIntl(<WeeklySummaryCard />);
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Generate AI summary" })
+      );
+      expect(await screen.findByText(AI_SUMMARY_TEXT)).toBeInTheDocument();
+
+      // A reload: the component state is gone, the server would answer 429.
+      first.unmount();
+      renderWithIntl(<WeeklySummaryCard />);
+
+      expect(await screen.findByText(AI_SUMMARY_TEXT)).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Generate AI summary" })
+      ).not.toBeInTheDocument();
+      expect(aiPosts()).toHaveLength(1);
+    });
+
+    it("drops a stored summary once a new one can be generated", async () => {
+      window.localStorage.setItem(
+        storedSummaryKey("alice"),
+        JSON.stringify({
+          text: AI_SUMMARY_TEXT,
+          rateLimitReset: new Date(Date.now() - 60_000).toISOString(),
+        })
+      );
+
+      renderWithIntl(<WeeklySummaryCard />);
+
+      expect(
+        await screen.findByRole("button", { name: "Generate AI summary" })
+      ).toBeInTheDocument();
+      expect(screen.queryByText(AI_SUMMARY_TEXT)).not.toBeInTheDocument();
+      expect(window.localStorage.getItem(storedSummaryKey("alice"))).toBeNull();
+    });
+
+    it("does not show a summary stored for another account", async () => {
+      window.localStorage.setItem(
+        storedSummaryKey("alice"),
+        JSON.stringify({
+          text: AI_SUMMARY_TEXT,
+          rateLimitReset: new Date(Date.now() + 3_600_000).toISOString(),
+        })
+      );
+      sessionMock.githubLogin = "bob";
+
+      renderWithIntl(<WeeklySummaryCard />);
+
+      expect(
+        await screen.findByRole("button", { name: "Generate AI summary" })
+      ).toBeInTheDocument();
+      expect(screen.queryByText(AI_SUMMARY_TEXT)).not.toBeInTheDocument();
     });
   });
 });

@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import {
   formatDate,
   formatRelativeDate,
@@ -29,6 +29,19 @@ describe("repoAnalyticsUtils", () => {
   });
 
   describe("formatRelativeDate", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date(2026, 7, 26, 0, 20));
+    });
+
+    afterEach(() => vi.useRealTimers());
+
+    it("labels an update shortly before local midnight as Yesterday", () => {
+      expect(formatRelativeDate(new Date(2026, 7, 25, 23, 50))).toBe(
+        "Yesterday"
+      );
+    });
+
     it("should return 'Today' for current date", () => {
       const todayIso = new Date().toISOString();
       expect(formatRelativeDate(todayIso)).toBe("Today");
@@ -68,11 +81,9 @@ describe("repoAnalyticsUtils", () => {
       expect(formatRelativeDate(twoDaysAgo.toISOString())).toBe("2 days ago");
     });
 
-    it("should handle future dates", () => {
-      const futureDate = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
-      const formatted = formatRelativeDate(futureDate.toISOString());
-      expect(typeof formatted).toBe("string");
-      expect(formatted.length).toBeGreaterThan(0);
+    it("uses an absolute date for a future calendar day", () => {
+      const futureDate = new Date(2026, 7, 27, 0, 10);
+      expect(formatRelativeDate(futureDate)).toBe("Aug 27, 2026");
     });
   });
 

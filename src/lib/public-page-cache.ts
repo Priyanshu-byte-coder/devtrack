@@ -27,6 +27,31 @@ export const PUBLIC_PAGE_SOURCE_PARAM = "src";
 export const PUBLIC_CACHE_PARAM = "_pub";
 
 /**
+ * The page goes in the rewritten URL's path, not only its query: Netlify's
+ * CDN builds its cache key from the path plus the query parameters its
+ * Next.js runtime lists in Netlify-Vary (`__nextDataReq`, `_rsc`), so with
+ * the page in `?src=` alone every public page shared one cache entry and
+ * devtrack.live served whichever page rendered first (2026-12-09).
+ */
+export function publicPageKey(source: string): string {
+  return Buffer.from(source, "utf8").toString("base64url");
+}
+
+/** The page a key names, or null when the key isn't one we made. */
+export function publicPageSourceFromKey(key: string): string | null {
+  if (!/^[A-Za-z0-9_-]+$/.test(key)) return null;
+  const source = Buffer.from(key, "base64url").toString("utf8");
+  // Decoding is lenient, so only accept a key that round-trips exactly.
+  if (!source.startsWith("/") || publicPageKey(source) !== key) return null;
+  return source;
+}
+
+/** Where the proxy sends a signed-out request for `source` (path + query). */
+export function publicPageRewritePath(source: string): string {
+  return `${PUBLIC_PAGE_ROUTE}/${publicPageKey(source)}`;
+}
+
+/**
  * The CDN keeps a page an hour, then serves it stale once while it
  * refreshes. The stats on these pages change about daily, and every render
  * costs Active CPU on the Hobby plan, so a crawler and the visitors after it
@@ -67,7 +92,10 @@ export const GUEST_PROFILE_MARKER = "data-guest-profile";
  */
 export const BUSY_CDN_CACHE_CONTROL = "public, max-age=0, s-maxage=120";
 
-/** Marker GitHubBusy renders, so the cache route can spot a degraded page. */
+/**
+ * Marker GitHubBusy (and the landing hi-score board when its scores can't
+ * load) renders, so the cache route can spot a degraded page.
+ */
 export const GITHUB_BUSY_MARKER = "data-github-busy";
 
 const STATIC_PATHS: RegExp[] = [
@@ -89,10 +117,14 @@ const CACHEABLE_PATHS: RegExp[] = [
   /^\/$/,
   /^\/leaderboard$/,
   /^\/top(?:\/[^/]+)?$/,
+  // Country boards sit a level below the language boards (/top/<language>).
+  /^\/top\/country\/[^/]+$/,
   /^\/u\/[^/]+$/,
   /^\/compare(?:\/[^/]+)?$/,
   /^\/guides(?:\/[^/]+)?$/,
   /^\/(?:terms|privacy-policy|sponsor|api-docs|guidelines)$/,
+  // Signed-out Year in Code is the public landing; signed in, the recap.
+  /^\/wrapped$/,
 ];
 
 // NextAuth splits large sessions into `<name>.0`, `<name>.1`, ...

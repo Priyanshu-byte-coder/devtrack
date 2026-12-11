@@ -3,6 +3,7 @@
 export type MetricStatusFilter = "all" | "open" | "merged";
 
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import {
   ExternalLink,
   GitMerge,
@@ -19,9 +20,6 @@ import {
   hudLabelClass,
 } from "@/components/ui/arcade";
 import type { PullRequestRange, PullRequestSummary } from "@/lib/pull-requests";
-import { useLocale } from "next-intl";
-import { formatDate } from "@/lib/date-utils";
-import type { AppLocale } from "@/i18n/config";
 
 const OPENED = "#6ba8ff";
 const MERGED = "#34d399";
@@ -33,12 +31,23 @@ const REVIEW_COLORS = {
   commented: "#c77dff",
 };
 
-/** Hours as the shortest readable duration: "<1h", "5h", "2.5d". */
-export function formatDuration(hours: number | null): string {
+/** Format an elapsed duration using the active locale's unit conventions. */
+export function formatDuration(hours: number | null, locale = "en"): string {
   if (hours === null || !Number.isFinite(hours)) return "—";
-  if (hours < 1) return "<1h";
-  if (hours < 48) return `${Math.round(hours)}h`;
-  return `${Math.round((hours / 24) * 10) / 10}d`;
+  const hourFormatter = new Intl.NumberFormat(locale, {
+    style: "unit",
+    unit: "hour",
+    unitDisplay: "narrow",
+    maximumFractionDigits: 0,
+  });
+  if (hours < 1) return `<${hourFormatter.format(1)}`;
+  if (hours < 48) return hourFormatter.format(Math.round(hours));
+  return new Intl.NumberFormat(locale, {
+    style: "unit",
+    unit: "day",
+    unitDisplay: "narrow",
+    maximumFractionDigits: 1,
+  }).format(Math.round((hours / 24) * 10) / 10);
 }
 
 /** A ratio to one decimal ("1.5"), or two below 0.1 ("0.03"). */
@@ -47,19 +56,23 @@ function roundRatio(rate: number): number {
   return Math.round(rate * scale) / scale;
 }
 
-function timeAgo(iso: string): string {
-  const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
-  if (days <= 0) return "today";
-  if (days === 1) return "yesterday";
-  return `${days}d ago`;
+function timeAgo(iso: string, locale: string): string {
+  const days = Math.max(
+    0,
+    Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000)
+  );
+  return new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(
+    -days,
+    "day"
+  );
 }
 
 function weekLabel(weekStart: string, locale: string): string {
-  return formatDate(`${weekStart}T00:00:00Z`, locale as AppLocale, {
+  return new Intl.DateTimeFormat(locale, {
     month: "short",
     day: "numeric",
     timeZone: "UTC",
-  });
+  }).format(new Date(`${weekStart}T00:00:00Z`));
 }
 
 function Panel({
@@ -102,7 +115,7 @@ function StatTile({
       <div className={hudLabelClass}>{label}</div>
       <div className="stat-value mt-2 truncate text-lg sm:text-xl">{value}</div>
       {hint && (
-        <div className="mt-1 truncate text-[11px] text-[var(--muted-foreground)]">
+        <div className="mt-1 break-words text-[11px] leading-tight text-[var(--muted-foreground)]">
           {hint}
         </div>
       )}
@@ -117,19 +130,40 @@ export function WeeklyChart({
   weeks: PullRequestSummary["weeks"];
   filter?: MetricStatusFilter;
 }) {
-  const locale = useLocale() as AppLocale;
+  const t = useTranslations("pullRequests");
+  const locale = useLocale();
+  const numberFormat = new Intl.NumberFormat(locale);
+  const filterLabel =
+    filter === "open"
+      ? t("filters.open")
+      : filter === "merged"
+        ? t("filters.merged")
+        : t("filters.all");
+  const describeCounts = (week: PullRequestSummary["weeks"][number]) =>
+    filter === "open"
+      ? t("chart.weekCounts.opened", {
+          opened: numberFormat.format(week.opened),
+        })
+      : filter === "merged"
+        ? t("chart.weekCounts.merged", {
+            merged: numberFormat.format(week.merged),
+          })
+        : t("chart.weekCounts.all", {
+            opened: numberFormat.format(week.opened),
+            merged: numberFormat.format(week.merged),
+          });
   const series: Array<{
     key: "opened" | "merged";
     label: string;
     color: string;
   }> =
     filter === "open"
-      ? [{ key: "opened", label: "Opened", color: OPENED }]
+      ? [{ key: "opened", label: t("chart.opened"), color: OPENED }]
       : filter === "merged"
-        ? [{ key: "merged", label: "Merged", color: MERGED }]
+        ? [{ key: "merged", label: t("chart.merged"), color: MERGED }]
         : [
-            { key: "opened", label: "Opened", color: OPENED },
-            { key: "merged", label: "Merged", color: MERGED },
+            { key: "opened", label: t("chart.opened"), color: OPENED },
+            { key: "merged", label: t("chart.merged"), color: MERGED },
           ];
 
   const peak = Math.max(
@@ -148,30 +182,26 @@ export function WeeklyChart({
       <div
         className="flex h-32 items-end gap-1.5 border-b-2 border-[var(--border)] sm:gap-3"
         role="img"
-        aria-label={`PRs ${filter} per week: ${weeks
-          .map(
-            (w) =>
-              `${weekLabel(w.weekStart, locale)} ${
-                filter === "all"
-                  ? `${w.opened} opened, ${w.merged} merged`
-                  : filter === "open"
-                    ? `${w.opened} opened`
-                    : `${w.merged} merged`
-              }`
-          )
-          .join("; ")}`}
+        aria-label={t("accessibility.weeklyChart", {
+          filter: filterLabel,
+          weeks: weeks
+            .map((w) =>
+              t("chart.weekTitle", {
+                date: weekLabel(w.weekStart, locale),
+                summary: describeCounts(w),
+              })
+            )
+            .join("; "),
+        })}
       >
         {weeks.map((w) => (
           <div
             key={w.weekStart}
             className="flex h-full min-w-0 flex-1 items-end justify-center gap-0.5 sm:gap-1"
-            title={`Week of ${weekLabel(w.weekStart, locale)}: ${
-              filter === "all"
-                ? `${w.opened} opened, ${w.merged} merged`
-                : filter === "open"
-                  ? `${w.opened} opened`
-                  : `${w.merged} merged`
-            }`}
+            title={t("chart.weekTitle", {
+              date: weekLabel(w.weekStart, locale),
+              summary: describeCounts(w),
+            })}
           >
             {series.map(({ key, color }) => {
               const count = w[key];
@@ -199,9 +229,11 @@ export function WeeklyChart({
             className="min-w-0 flex-1 truncate text-center text-[10px] text-[var(--muted-foreground)]"
           >
             {/* Every label on short ranges; every other one on 90 days. */}
-            {weeks.length <= 6 || i % 2 === 0
-              ? weekLabel(w.weekStart, locale)
-              : ""}
+            title=
+            {t("chart.weekTitle", {
+              date: weekLabel(w.weekStart, locale),
+              summary: describeCounts(w),
+            })}
           </div>
         ))}
       </div>
@@ -227,6 +259,9 @@ function Empty({ children }: { children: React.ReactNode }) {
 
 export default function PRMetrics() {
   const { selectedAccount } = useAccount();
+  const t = useTranslations("pullRequests");
+  const locale = useLocale();
+  const numberFormat = new Intl.NumberFormat(locale);
   const [summary, setSummary] = useState<PullRequestSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -239,6 +274,9 @@ export default function PRMetrics() {
     "devtrack:pr-metrics:staleThreshold",
     14
   );
+  const rangeLabel = t("range.days", {
+    count: numberFormat.format(Number(range.replace("d", ""))),
+  });
 
   const load = useCallback(
     (refresh = false) => {
@@ -250,22 +288,26 @@ export default function PRMetrics() {
         headers: refresh ? { "x-devtrack-cache-bypass": "1" } : undefined,
       })
         .then(async (r) => {
-          if (r.status === 429)
-            throw new Error(
-              "GitHub is rate limiting your account right now. Try again in a few minutes."
-            );
-          if (!r.ok) throw new Error("We couldn't load your pull requests.");
+          if (r.status === 429) throw new Error(t("errors.rateLimited"));
+          if (!r.ok) throw new Error(t("errors.loadFailed"));
           return r.json();
         })
         .then((data: { summary?: PullRequestSummary }) => {
-          if (!data.summary)
-            throw new Error("We couldn't load your pull requests.");
+          if (!data.summary) throw new Error(t("errors.loadFailed"));
           setSummary(data.summary);
         })
-        .catch((e: Error) => setError(e.message))
+        .catch((e: Error) => {
+          const message = e.message;
+          setError(
+            message === t("errors.rateLimited") ||
+              message === t("errors.loadFailed")
+              ? message
+              : t("errors.loadFailed")
+          );
+        })
         .finally(() => setLoading(false));
     },
-    [range, selectedAccount]
+    [range, selectedAccount, t]
   );
 
   useEffect(() => load(), [load]);
@@ -285,18 +327,17 @@ export default function PRMetrics() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-            Your pull requests
+            {t("heading")}
           </h2>
           <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-            PRs you opened in the last {range.replace("d", " days")}, plus
-            everything still open.
+            {t("summaryDescription", { range: rangeLabel })}
           </p>
         </div>
         <div className="flex items-center gap-2">
           <div
             className={arcadeTabGroupClass}
             role="group"
-            aria-label="Time range"
+            aria-label={t("accessibility.timeRange")}
           >
             {(["7d", "30d", "90d"] as const).map((option) => (
               <button
@@ -314,7 +355,7 @@ export default function PRMetrics() {
             type="button"
             onClick={() => load(true)}
             disabled={loading}
-            aria-label="Refresh pull requests"
+            aria-label={t("accessibility.refresh")}
             className="p-2 text-[var(--muted-foreground)] hover:bg-[var(--control)] hover:text-[var(--foreground)] disabled:opacity-50"
           >
             <RefreshCw
@@ -327,7 +368,7 @@ export default function PRMetrics() {
 
       {loading && !s ? (
         <div role="status" aria-busy="true" className="space-y-4">
-          <span className="sr-only">Loading pull requests</span>
+          <span className="sr-only">{t("accessibility.loading")}</span>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
             {Array.from({ length: 6 }, (_, i) => (
               <SkeletonBlock key={i} className="h-[104px]" />
@@ -347,7 +388,7 @@ export default function PRMetrics() {
         <div className="border-2 border-red-500/40 p-4 text-sm">
           <p className="text-[var(--card-foreground)]">{error}</p>
           <button type="button" onClick={() => load()} className="px-btn mt-3">
-            Try again
+            {t("errors.tryAgain")}
           </button>
         </div>
       ) : s ? (
@@ -357,58 +398,66 @@ export default function PRMetrics() {
         >
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
             <StatTile
-              label="Opened"
-              value={String(s.opened)}
+              label={t("stats.opened")}
+              value={numberFormat.format(s.opened)}
               color={OPENED}
-              hint={s.sampled ? "Latest 100 in range" : undefined}
+              hint={s.sampled ? t("stats.latestSampled") : undefined}
             />
             <StatTile
-              label="Merged"
-              value={String(s.merged)}
+              label={t("stats.merged")}
+              value={numberFormat.format(s.merged)}
               color={MERGED}
-              hint={s.closed ? `${s.closed} closed unmerged` : undefined}
+              hint={
+                s.closed
+                  ? t("stats.closedUnmerged", {
+                      count: numberFormat.format(s.closed),
+                    })
+                  : undefined
+              }
             />
             <StatTile
-              label="Merge rate"
+              label={t("stats.mergeRate")}
               value={
                 s.mergeRate === null ? "—" : `${Math.round(s.mergeRate * 100)}%`
               }
               color="#c77dff"
-              hint="Of PRs merged or closed"
+              hint={t("stats.mergeRateHint")}
             />
             <StatTile
-              label="Time to merge"
-              value={formatDuration(s.medianHoursToMerge)}
+              label={t("stats.timeToMerge")}
+              value={formatDuration(s.medianHoursToMerge, locale)}
               color="#22d3ee"
-              hint="Median"
+              hint={t("stats.median")}
             />
             <StatTile
-              label="First review"
-              value={formatDuration(s.medianHoursToFirstReview)}
+              label={t("stats.firstReview")}
+              value={formatDuration(s.medianHoursToFirstReview, locale)}
               color="#f2c14e"
-              hint="Median, by others"
+              hint={t("stats.medianByOthers")}
             />
             <StatTile
-              label="Lines"
-              value={`+${s.additions.toLocaleString()}`}
+              label={t("stats.lines")}
+              value={`+${numberFormat.format(s.additions)}`}
               color={STALE}
-              hint={`−${s.deletions.toLocaleString()} removed`}
+              hint={t("stats.linesRemoved", {
+                count: numberFormat.format(s.deletions),
+              })}
             />
           </div>
 
           <Panel
-            title="Weekly activity"
+            title={t("chart.weeklyActivity")}
             aside={
               <div
                 className={arcadeTabGroupClass}
                 role="group"
-                aria-label="Filter pull request status"
+                aria-label={t("accessibility.filterStatus")}
               >
                 {(
                   [
-                    { id: "all", label: "All" },
-                    { id: "open", label: "Open" },
-                    { id: "merged", label: "Merged" },
+                    { id: "all", label: t("filters.all") },
+                    { id: "open", label: t("filters.open") },
+                    { id: "merged", label: t("filters.merged") },
                   ] as const
                 ).map(({ id, label }) => (
                   <button
@@ -425,7 +474,7 @@ export default function PRMetrics() {
             }
           >
             {s.opened === 0 ? (
-              <Empty>No pull requests in this range yet.</Empty>
+              <Empty>{t("chart.empty")}</Empty>
             ) : (
               <WeeklyChart weeks={s.weeks} filter={statusFilter} />
             )}
@@ -440,10 +489,10 @@ export default function PRMetrics() {
           >
             {(statusFilter === "all" || statusFilter === "open") && (
               <Panel
-                title={`Open now · ${s.openNow}${s.draftsNow ? ` (${s.draftsNow} draft)` : ""}`}
+                title={`${t("open.title", { count: numberFormat.format(s.openNow) })}${s.draftsNow ? ` (${t("open.draftCount", { count: numberFormat.format(s.draftsNow) })})` : ""}`}
                 aside={
                   <label className="flex items-center gap-1.5 text-[11px] text-[var(--muted-foreground)]">
-                    Stale after
+                    {t("open.staleAfter")}
                     <select
                       value={staleDays}
                       onChange={(e) => setStaleDays(Number(e.target.value))}
@@ -451,7 +500,7 @@ export default function PRMetrics() {
                     >
                       {[7, 14, 30].map((d) => (
                         <option key={d} value={d}>
-                          {d} days
+                          {t("units.days", { count: numberFormat.format(d) })}
                         </option>
                       ))}
                     </select>
@@ -459,7 +508,7 @@ export default function PRMetrics() {
                 }
               >
                 {s.openList.length === 0 ? (
-                  <Empty>Nothing open. Clean slate.</Empty>
+                  <Empty>{t("open.nothingOpen")}</Empty>
                 ) : (
                   <ul className="space-y-1.5">
                     {s.openList.map((p) => {
@@ -484,10 +533,10 @@ export default function PRMetrics() {
                               <span className="block truncate text-[11px] text-[var(--muted-foreground)]">
                                 {p.repo} #{p.number}
                                 {p.isDraft
-                                  ? " · draft"
+                                  ? ` · ${t("open.draft")}`
                                   : p.reviewed
-                                    ? " · reviewed"
-                                    : " · awaiting review"}
+                                    ? ` · ${t("open.reviewed")}`
+                                    : ` · ${t("open.awaitingReview")}`}
                               </span>
                             </span>
                             <span
@@ -499,11 +548,16 @@ export default function PRMetrics() {
                               }}
                               title={
                                 stale
-                                  ? `Open longer than ${staleDays} days`
+                                  ? t("open.staleTitle", {
+                                      days: numberFormat.format(staleDays),
+                                    })
                                   : undefined
                               }
                             >
-                              {p.ageDays}d{stale ? " ⚠" : ""}
+                              {t("units.daysShort", {
+                                count: numberFormat.format(p.ageDays),
+                              })}
+                              {stale ? " ⚠" : ""}
                             </span>
                           </a>
                         </li>
@@ -515,9 +569,9 @@ export default function PRMetrics() {
             )}
 
             {(statusFilter === "all" || statusFilter === "merged") && (
-              <Panel title="Recently merged">
+              <Panel title={t("merged.title")}>
                 {s.recentMerged.length === 0 ? (
-                  <Empty>No merges in this range yet.</Empty>
+                  <Empty>{t("merged.empty")}</Empty>
                 ) : (
                   <ul className="space-y-1.5">
                     {s.recentMerged.map((p) => (
@@ -538,14 +592,15 @@ export default function PRMetrics() {
                               {p.title}
                             </span>
                             <span className="block truncate text-[11px] text-[var(--muted-foreground)]">
-                              {p.repo} #{p.number} · {timeAgo(p.mergedAt)}
+                              {p.repo} #{p.number} ·{" "}
+                              {timeAgo(p.mergedAt, locale)}
                             </span>
                           </span>
                           <span
                             className="shrink-0 font-pixel text-[10px] uppercase text-[var(--muted-foreground)]"
-                            title="Time from opening to merge"
+                            title={t("merged.timeFromOpening")}
                           >
-                            {formatDuration(p.hoursToMerge)}
+                            {formatDuration(p.hoursToMerge, locale)}
                           </span>
                         </a>
                       </li>
@@ -557,9 +612,9 @@ export default function PRMetrics() {
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">
-            <Panel title="Where you ship">
+            <Panel title={t("repos.title")}>
               {s.repos.length === 0 ? (
-                <Empty>No repositories in this range.</Empty>
+                <Empty>{t("repos.empty")}</Empty>
               ) : (
                 <ul className="space-y-3">
                   {s.repos.map((r) => (
@@ -569,7 +624,10 @@ export default function PRMetrics() {
                           {r.repo}
                         </span>
                         <span className="shrink-0 text-[var(--muted-foreground)]">
-                          {r.merged}/{r.opened} merged
+                          {t("repos.mergedCount", {
+                            merged: numberFormat.format(r.merged),
+                            opened: numberFormat.format(r.opened),
+                          })}
                         </span>
                       </div>
                       <div className="mt-1 h-2.5 bg-[var(--card)]">
@@ -595,48 +653,55 @@ export default function PRMetrics() {
               )}
             </Panel>
 
-            <Panel
-              title={`Reviews you gave · last ${range.replace("d", " days")}`}
-            >
+            <Panel title={t("reviews.title", { range: rangeLabel })}>
               {s.reviews.total === 0 ? (
-                <Empty>
-                  No reviews yet. Reviewing PRs boosts your DevTrack score.
-                </Empty>
+                <Empty>{t("reviews.empty")}</Empty>
               ) : (
                 <div className="space-y-4">
                   <div className="flex items-end justify-between gap-3">
                     <div>
                       <div className="stat-value text-3xl">
-                        {s.reviews.total}
+                        {numberFormat.format(s.reviews.total)}
                       </div>
                       <div className="text-xs text-[var(--muted-foreground)]">
-                        reviews submitted
+                        {t("reviews.submitted")}
                       </div>
                     </div>
                     <div
                       className="text-right"
-                      title="PRs where you left a review comment or approval"
+                      title={t("reviews.prsReviewedTitle")}
                     >
                       <div className="stat-value text-3xl">
-                        {s.reviews.prsReviewed}
+                        {numberFormat.format(s.reviews.prsReviewed)}
                         {s.reviews.sampled ? "+" : ""}
                       </div>
                       <div className="text-xs text-[var(--muted-foreground)]">
-                        PRs reviewed
+                        {t("reviews.prsReviewed")}
                       </div>
                     </div>
                   </div>
                   <p className="text-xs text-[var(--muted-foreground)]">
                     {reviewRatio === null ? (
-                      "Open a PR in this range to compare reviews given with PRs opened."
+                      t("reviews.comparePrompt")
                     ) : (
                       <>
-                        <span className="font-pixel text-[var(--card-foreground)]">
-                          {reviewRatio}
-                        </span>{" "}
-                        {reviewRatio === 1 ? "PR" : "PRs"} reviewed for every PR
-                        you opened
-                        {s.reviews.sampled ? " (latest 100 reviews)" : ""}.
+                        {t.rich(
+                          reviewRatio === 1
+                            ? "reviews.ratioOne"
+                            : "reviews.ratioMany",
+                          {
+                            ratio: numberFormat.format(reviewRatio),
+                            num: (chunks) => (
+                              <span className="font-pixel text-[var(--card-foreground)]">
+                                {chunks}
+                              </span>
+                            ),
+                          }
+                        )}
+                        {s.reviews.sampled
+                          ? ` (${t("reviews.latestSampled")})`
+                          : ""}
+                        .
                       </>
                     )}
                   </p>
@@ -660,9 +725,9 @@ export default function PRMetrics() {
                       <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--muted-foreground)]">
                         {(
                           [
-                            ["approved", "Approved"],
-                            ["changesRequested", "Changes requested"],
-                            ["commented", "Commented"],
+                            ["approved", t("reviews.approved")],
+                            ["changesRequested", t("reviews.changesRequested")],
+                            ["commented", t("reviews.commented")],
                           ] as const
                         ).map(([k, label]) => (
                           <span
@@ -673,7 +738,7 @@ export default function PRMetrics() {
                               className="h-2.5 w-2.5"
                               style={{ background: REVIEW_COLORS[k] }}
                             />
-                            {label} {s.reviews[k]}
+                            {label} {numberFormat.format(s.reviews[k])}
                           </span>
                         ))}
                       </div>
@@ -698,7 +763,7 @@ export default function PRMetrics() {
                             />
                           </a>
                           <span className="shrink-0 text-[var(--muted-foreground)]">
-                            {r.count}
+                            {numberFormat.format(r.count)}
                           </span>
                         </li>
                       ))}
