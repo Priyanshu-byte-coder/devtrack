@@ -865,7 +865,7 @@ function PublicWeeklyGoalProgress({
               className="pointer-events-none absolute inset-0 z-10 bg-[repeating-linear-gradient(90deg,transparent_0_10px,var(--card)_10px_12px)]"
             />
             <div
-              className={`h-full ${allDone ? "bg-emerald-500" : "bg-[var(--accent)]"}`}
+              className={`h-full ${allDone ? "bg-success" : "bg-[var(--accent)]"}`}
               style={{ width: `${width}%` }}
             />
           </div>
