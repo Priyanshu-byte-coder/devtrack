@@ -163,6 +163,12 @@ describe("badge-rate-limit", () => {
       // 6th request: estimate=15+5=20 >= 20 → denied.
       expect(checkBadgeRateLimit(ip).allowed).toBe(false);
     });
+
+    it("does not lock out unresolved 'unknown' clients globally", () => {
+      for (let i = 0; i < 30; i++) {
+        expect(checkBadgeRateLimit("unknown").allowed).toBe(true);
+      }
+    });
   });
 
   // getBadgeClientIp reads only the header of the proxy named by

@@ -46,27 +46,30 @@ export async function GET(
 
   // Rate limiting
   const ip = getClientIp(req);
-  const rateLimit = getUpstashConfig()
-    ? await upstashRateLimitFixedWindow({
-        key: `public-profile-rate-limit:${ip}`,
-        limit: RATE_LIMIT_REQUESTS,
-        windowSeconds: Math.ceil(RATE_LIMIT_WINDOW_MS / 1000),
-      })
-    : (() => {
-        const local = memoryLimiter.check(
-          `public-profile-rate-limit:${ip}`,
-          RATE_LIMIT_REQUESTS
-        );
-        return local.allowed
-          ? { allowed: true }
-          : {
-              allowed: false,
-              retryAfter: Math.max(
-                local.reset - Math.floor(Date.now() / 1000),
-                1
-              ),
-            };
-      })();
+  const rateLimit =
+    !ip || ip === "unknown"
+      ? { allowed: true }
+      : getUpstashConfig()
+        ? await upstashRateLimitFixedWindow({
+            key: `public-profile-rate-limit:${ip}`,
+            limit: RATE_LIMIT_REQUESTS,
+            windowSeconds: Math.ceil(RATE_LIMIT_WINDOW_MS / 1000),
+          })
+        : (() => {
+            const local = memoryLimiter.check(
+              `public-profile-rate-limit:${ip}`,
+              RATE_LIMIT_REQUESTS
+            );
+            return local.allowed
+              ? { allowed: true }
+              : {
+                  allowed: false,
+                  retryAfter: Math.max(
+                    local.reset - Math.floor(Date.now() / 1000),
+                    1
+                  ),
+                };
+          })();
 
   if (!rateLimit.allowed) {
     return NextResponse.json(
