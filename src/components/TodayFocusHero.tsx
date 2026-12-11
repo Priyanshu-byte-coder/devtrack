@@ -27,7 +27,7 @@ function getDailyPromptIndex(date = new Date()): number {
 }
 
 /** Compact daily-focus card: one goal for today, saved locally and to the API. */
-export default function TodayFocusHero() {
+function TodayFocusCard() {
   const t = useTranslations("dashboard");
   const prompts = [
     t("todayFocus.prompts.building"),
@@ -236,4 +236,45 @@ export default function TodayFocusHero() {
       )}
     </section>
   );
+}
+
+/**
+ * The card works out today's date once, when it mounts. A dashboard left open
+ * past midnight would keep showing yesterday's goal and save new ones under
+ * yesterday's date, so this starts the card afresh when the local date
+ * changes. Timers are throttled in background tabs, so the date is also
+ * checked when the tab becomes visible again.
+ */
+export default function TodayFocusHero() {
+  const [dayKey, setDayKey] = useState(() => getTodayKey());
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+
+    function sync() {
+      setDayKey(getTodayKey());
+      clearTimeout(timer);
+      const now = new Date();
+      const nextMidnight = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate() + 1
+      );
+      // A moment past midnight, so the clock has certainly crossed it.
+      timer = setTimeout(sync, nextMidnight.getTime() - now.getTime() + 1000);
+    }
+
+    function onVisible() {
+      if (document.visibilityState === "visible") sync();
+    }
+
+    sync();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, []);
+
+  return <TodayFocusCard key={dayKey} />;
 }
