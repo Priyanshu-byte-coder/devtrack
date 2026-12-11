@@ -28,12 +28,15 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "invalid" }, { status: 400 });
   }
 
-  const rate = limiter.check(`score:${getClientIp(req)}`, LIMIT_PER_MINUTE);
-  if (!rate.allowed) {
-    return NextResponse.json(
-      { error: "slow-down" },
-      { status: 429, headers: { "Retry-After": "60" } }
-    );
+  const ip = getClientIp(req);
+  if (ip && ip !== "unknown") {
+    const rate = limiter.check(`score:${ip}`, LIMIT_PER_MINUTE);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: "slow-down" },
+        { status: 429, headers: { "Retry-After": "60" } }
+      );
+    }
   }
 
   try {

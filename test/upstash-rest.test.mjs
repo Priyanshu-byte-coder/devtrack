@@ -14,35 +14,25 @@ test("getUpstashConfig returns null when env is missing", () => {
   assert.equal(getUpstashConfig(), null);
 });
 
-test("upstashRateLimitFixedWindow sets expiry for new buckets", async () => {
+test("upstashRateLimitFixedWindow evaluates an atomic Lua script for expiry", async () => {
   process.env.UPSTASH_REDIS_REST_URL = "https://example.upstash.io";
   process.env.UPSTASH_REDIS_REST_TOKEN = "token";
 
   const originalFetch = globalThis.fetch;
-  let call = 0;
+  let calls = 0;
   globalThis.fetch = async (url, init) => {
-    call += 1;
+    calls += 1;
     assert.ok(String(url).includes("/pipeline"));
     const body = JSON.parse(init.body);
-
-    if (call === 1) {
-      assert.deepEqual(body, [
-        ["INCR", "k"],
-        ["TTL", "k"],
-      ]);
-      return {
-        ok: true,
-        async json() {
-          return [{ result: 1 }, { result: -1 }];
-        },
-      };
-    }
-
-    assert.deepEqual(body, [["EXPIRE", "k", 60]]);
+    assert.equal(body.length, 1);
+    assert.equal(body[0][0], "EVAL");
+    assert.equal(body[0][2], 1);
+    assert.equal(body[0][3], "k");
+    assert.equal(body[0][4], 60);
     return {
       ok: true,
       async json() {
-        return [{ result: 1 }];
+        return [{ result: [1, 60] }];
       },
     };
   };
@@ -54,6 +44,7 @@ test("upstashRateLimitFixedWindow sets expiry for new buckets", async () => {
       windowSeconds: 60,
     });
     assert.deepEqual(result, { allowed: true });
+    assert.equal(calls, 1);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -67,7 +58,7 @@ test("upstashRateLimitFixedWindow returns retryAfter from TTL", async () => {
   globalThis.fetch = async () => ({
     ok: true,
     async json() {
-      return [{ result: 21 }, { result: 10 }];
+      return [{ result: [21, 10] }];
     },
   });
 
@@ -78,6 +69,40 @@ test("upstashRateLimitFixedWindow returns retryAfter from TTL", async () => {
       windowSeconds: 60,
     });
     assert.deepEqual(result, { allowed: false, retryAfter: 10 });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("upstashRateLimitFixedWindow falls back to local fixed-window limiting on Redis failure", async () => {
+  process.env.UPSTASH_REDIS_REST_URL = "https://example.upstash.io";
+  process.env.UPSTASH_REDIS_REST_TOKEN = "token";
+
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => {
+    throw new Error("redis unreachable");
+  };
+
+  try {
+    const first = await upstashRateLimitFixedWindow({
+      key: "fallback-key",
+      limit: 2,
+      windowSeconds: 60,
+    });
+    const second = await upstashRateLimitFixedWindow({
+      key: "fallback-key",
+      limit: 2,
+      windowSeconds: 60,
+    });
+    const third = await upstashRateLimitFixedWindow({
+      key: "fallback-key",
+      limit: 2,
+      windowSeconds: 60,
+    });
+    assert.deepEqual(first, { allowed: true });
+    assert.deepEqual(second, { allowed: true });
+    assert.equal(third.allowed, false);
+    assert.ok(typeof third.retryAfter === "number" && third.retryAfter >= 1);
   } finally {
     globalThis.fetch = originalFetch;
   }

@@ -40,6 +40,25 @@ function getTrustedProxy(): "vercel" | "cloudflare" | "netlify" | "none" {
   return "none";
 }
 
+let warnedNoTrustedProxy = false;
+
+/**
+ * Logs once per process when production runs without TRUSTED_PROXY configured,
+ * explaining why per-IP rate limiting is bypassed rather than collapsing all
+ * callers into a single shared "unknown" bucket.
+ */
+export function warnUntrustedProxyOnce(): void {
+  if (warnedNoTrustedProxy || process.env.NODE_ENV !== "production") {
+    return;
+  }
+  warnedNoTrustedProxy = true;
+  console.warn(
+    "[rate-limit] TRUSTED_PROXY is not configured (defaulting to 'none'). " +
+      "Per-IP anonymous rate limiting is skipped for unresolved 'unknown' clients. " +
+      "Set TRUSTED_PROXY=vercel|cloudflare|netlify in production."
+  );
+}
+
 /**
  * Returns the real client IP, taking into account which proxy is trusted.
  *
@@ -80,7 +99,8 @@ export function getClientIp(req: Pick<NextRequest, "headers">): string {
 
   // proxy === "none": no trusted proxy configured.
   // Do NOT read any forwarding headers — they are client-controlled.
-  // Log a dev warning so misconfigured deployments are caught early.
+  // Log a warning so misconfigured deployments are caught early.
+  warnUntrustedProxyOnce();
   if (process.env.NODE_ENV === "development") {
     const hasForwardingHeader =
       req.headers.get("x-forwarded-for") ||
