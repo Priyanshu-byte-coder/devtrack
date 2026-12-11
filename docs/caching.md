@@ -1,29 +1,48 @@
 # Caching in DevTrack
 
-DevTrack uses a multi-layer caching strategy to reduce GitHub API pressure, improve dashboard load times, and stay within the host's serverless function budgets.
+DevTrack caches at several layers to save GitHub API quota, keep the dashboard fast and keep serverless CPU use low.
+
+| Layer                       | Location                                           | Scope                              | Backend                             |
+| --------------------------- | -------------------------------------------------- | ---------------------------------- | ----------------------------------- |
+| GitHub response cache       | `src/lib/github-request.ts`                        | Per GitHub credential, per request | Memory + Upstash Redis (optional)   |
+| Metrics cache               | `src/lib/metrics-cache.ts`                         | Per user, per endpoint             | Memory + Upstash Redis (optional)   |
+| AI answer cache             | `src/lib/ai-cache.ts`                              | Per exact model request            | Metrics cache (Redis or memory)     |
+| Leaderboard                 | `src/lib/leaderboard.ts`                           | Global boards                      | Next.js data cache, memory, Redis   |
+| CDN copies of public pages  | `src/lib/public-page-cache.ts`, `/api/public-page` | Signed-out views of public pages   | Host CDN (Netlify or Vercel)        |
+| API `Cache-Control` headers | Route handlers                                     | Per response                       | Browsers, GitHub's image proxy, CDN |
 
 ---
 
-## Layer 1: Server-side metrics cache (`src/lib/metrics-cache.ts`)
+## GitHub response cache (`src/lib/github-request.ts`)
 
-This is the primary caching layer for all `/api/metrics/*` routes.
+Every call to `api.github.com` goes through `githubRequest()`. It:
+
+- caches `GET` responses and GraphQL queries (not mutations), keyed by a hash of the credential, method, URL, headers and body. Tokens never appear in cache keys.
+- treats a cached response as fresh for 30 seconds (REST), 2 minutes (GraphQL) or 5 minutes (search). A caller can force revalidation with `cache: "no-cache"`; widgets that ask at the same moment then share one request for 15 seconds.
+- keeps responses that have an `ETag` for 6 hours and revalidates them with `If-None-Match`, which costs no rate limit. Bodies over 256 KB are not stored.
+- shares in-flight requests, limits concurrency per credential, and records rate-limit cooldowns (in Redis when configured) so other instances stop calling GitHub until the limit resets.
+
+The underlying `fetch` uses `cache: "no-store"`, so Next.js never caches GitHub responses itself. Different users have different tokens, and Next.js fetch caching would not keep them apart.
+
+---
+
+## Metrics cache (`src/lib/metrics-cache.ts`)
+
+The main cache for `/api/metrics/*` and several other routes.
 
 ### How it works
 
-The cache is two-tiered:
-
-1. **In-process memory** — a `Map<string, { value, expiresAt }>` that persists across requests within the same serverless instance. Capped at 500 entries (LRU eviction).
-2. **Upstash Redis** — when `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are set, the cache also reads from and writes to Redis. This makes the cache effective across multiple serverless instances (e.g. during traffic spikes). The app degrades gracefully to memory-only if Redis is not configured.
+1. **In-process memory**: a `Map` that lives as long as the server instance. Capped at 500 entries; the least recently used entry is evicted first.
+2. **Upstash Redis**: when `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are set, reads and writes also go to Redis, so instances share entries. Without Redis the app works with memory only.
 
 ### The `withMetricsCache` pattern
-
-Every metrics route uses this helper:
 
 ```ts
 import {
   withMetricsCache,
   metricsCacheKey,
   isMetricsCacheBypassed,
+  METRICS_CACHE_TTL_SECONDS,
 } from "@/lib/metrics-cache";
 
 export async function GET(req: NextRequest) {
@@ -43,11 +62,11 @@ export async function GET(req: NextRequest) {
 }
 ```
 
-On a cache hit, `withMetricsCache` returns the stored value without calling the loader. On a miss, it calls the loader, stores the result, and returns it.
+On a hit, `withMetricsCache` returns the stored value without calling the loader. On a miss it calls the loader, stores the result and returns it. Concurrent calls with the same key share one load.
 
 ### Stale fallback
 
-Routes can opt into stale fallback on error:
+Routes can opt into a stale fallback on error:
 
 ```ts
 withMetricsCache(
@@ -61,33 +80,37 @@ withMetricsCache(
 );
 ```
 
-A stale copy is stored alongside the primary entry with TTL = `ttlSeconds + staleGraceSeconds` (default: 24 hours). If the fresh fetch throws and `fallbackToStaleOnError` returns `true`, the stale value is returned rather than surfacing an error to the user.
+A stale copy is stored next to the main entry with a TTL of `ttlSeconds + staleGraceSeconds` (default 24 hours). If the fresh load throws and `fallbackToStaleOnError` returns `true`, the stale value is returned instead of an error.
 
 ### Per-endpoint TTLs
 
 ```ts
 export const METRICS_CACHE_TTL_SECONDS = {
   contributions: 5 * 60, //  5 minutes
-  "productive-hours": 5 * 60,
-  activity: 5 * 60,
   streak: 2 * 60, //  2 minutes
   streak_freeze: 2 * 60,
-  repos: 10 * 60, // 10 minutes
-  prs: 10 * 60,
-  "pr-review-time": 10 * 60,
-  issues: 10 * 60,
-  "pinned-repos": 10 * 60,
-  "inactive-repos": 10 * 60,
-  "achievement-progress": 10 * 60,
-  discussions: 10 * 60,
-  "weekly-summary": 30 * 60, // 30 minutes
+  activity: 10 * 60, // 10 minutes
+  "productive-hours": 30 * 60, // 30 minutes
+  discussions: 30 * 60,
+  repos: 30 * 60,
+  "pinned-repos": 60 * 60, //  1 hour
+  "inactive-repos": 60 * 60,
+  prs: 30 * 60,
+  "pr-review-time": 30 * 60,
+  insights: 30 * 60,
+  issues: 30 * 60,
+  languages: 21600, //  6 hours
   "coding-activity-insights": 30 * 60,
   compare: 30 * 60,
+  "weekly-summary": 30 * 60,
   "commit-times": 30 * 60,
   "diff-trend": 30 * 60,
-  languages: 21600, //  6 hours
+  "achievement-progress": 2 * 60 * 60, //  2 hours
+  wrapped: 6 * 60 * 60, //  6 hours (longer for finished years)
 };
 ```
+
+Check `src/lib/metrics-cache.ts` for the current values.
 
 ### Cache key structure
 
@@ -105,68 +128,78 @@ metrics:user_abc:compare:target=octocat
 
 ### Cache bypass
 
-A request can bypass the cache by including:
+A request skips the cache with:
 
-- Query parameter: `?refresh=1`, `?bypassCache=1`, or `?sync=1`
-- Header: `x-devtrack-cache-bypass: 1`
+- a query parameter: `?refresh=1`, `?bypassCache=1` or `?sync=1`
+- the header `x-devtrack-cache-bypass: 1`
 
 ### Cache invalidation
 
-When a GitHub push webhook arrives at `/api/webhooks/github`, the handler calls `invalidateUserMetricsCache(userId)`, which:
+When a GitHub `push` webhook arrives at `/api/webhooks/github`, the handler calls `invalidateUserMetricsCache()` for the pusher, which:
 
-1. Evicts all `metrics:{userId}:*` entries from the in-process map.
-2. Scans and deletes matching keys from Redis (using `SCAN` to avoid blocking).
+1. Removes the user's `metrics:{userId}:*` entries from the in-process map.
+2. Deletes matching Redis keys with `SCAN` (so Redis is never blocked).
 
-The leaderboard cache is invalidated separately via `invalidateLeaderboardCache()`, which evicts all `leaderboard:*` keys.
+It then revalidates `/u/<login>` and `/dashboard`.
 
----
-
-## Layer 2: Leaderboard cache (`src/lib/leaderboard-cache.ts`)
-
-The leaderboard is expensive to build — it aggregates GitHub activity for every public DevTrack user. To avoid rebuilding it on every request, results are cached in the Supabase `leaderboard_cache` table.
-
-`src/lib/leaderboard-cache.ts` exports helpers for working with cache entries:
-
-```ts
-export type LeaderboardCacheEntry<T> = {
-  expiresAt: number;
-  payload: T;
-};
-
-// Returns null if the entry is expired
-export function pruneExpiredLeaderboardCache<T>(
-  entry: LeaderboardCacheEntry<T> | null | undefined,
-  now: number = Date.now()
-): LeaderboardCacheEntry<T> | null;
-```
-
-The leaderboard route reads the cached entry from Supabase. If the entry is missing or expired, it triggers a rebuild and stores the result with a new `expiresAt` timestamp. The `/api/leaderboard/rebuild` endpoint (protected by `LEADERBOARD_REBUILD_TOKEN`) forces a full rebuild regardless of cache state.
+The leaderboard is cleared separately with `invalidateLeaderboardCache()`, which removes the cached boards (`leaderboard:v1:*`) and build locks but keeps each player's last good stats.
 
 ---
 
-## Layer 3: Response-level `Cache-Control` headers (`src/lib/response-cache.ts`)
+## AI answer cache (`src/lib/ai-cache.ts`)
 
-Authenticated metric routes return user-specific data that must not be cached at the CDN edge. However, the browser can cache them privately to avoid redundant function invocations on tab switches and soft navigations.
-
-```ts
-import { privateCacheHeaders, publicCacheHeaders } from "@/lib/response-cache";
-
-// Authenticated endpoints: private browser cache only
-return NextResponse.json(data, {
-  headers: privateCacheHeaders(300), // Cache-Control: private, max-age=300, stale-while-revalidate=600
-});
-
-// Public endpoints (e.g. /api/public/[username], /api/leaderboard): CDN-cacheable
-return NextResponse.json(data, {
-  headers: publicCacheHeaders(300), // Cache-Control: public, s-maxage=300, stale-while-revalidate=600
-});
-```
+AI output is cached by what was asked: the key is a hash of the exact model request (messages and parameters). The same input returns the stored answer without calling the provider; any change to the input is a new key, so nothing needs invalidating. Entries are kept for 7 days (`AI_CACHE_TTL_SECONDS`) in Redis when configured, otherwise in memory.
 
 ---
 
-## Layer 4: Upstash Redis helper (`src/lib/redis-cache-helper.ts`)
+## Leaderboard
 
-A thin wrapper used in routes that need direct Redis access outside the metrics cache abstraction:
+Building a board means GitHub data for every public player, so boards are cached in the Next.js data cache (tag `leaderboard`), in memory and in Redis. A board is rebuilt every 3 hours and a stale copy is kept for up to 6 hours. See [leaderboard-cache.md](./leaderboard-cache.md) for the layers, how changes reach the board, and the rebuild endpoints.
+
+---
+
+## CDN copies of public pages (`src/lib/public-page-cache.ts`)
+
+Next.js marks rendered pages `private, no-store`, so the CDN would never keep them. For signed-out visitors on the default locale, `src/proxy.ts` rewrites requests for public pages (home, leaderboard, `/u/<user>`, `/compare`, `/top`, `/guides`, `/wrapped`, legal pages) to `/api/public-page/<key>`, where the key is the page path and query in base64url. The page must be in the path: Netlify builds its cache key from the path and ignores the query, so a `?src=` rewrite made every public page share one cache entry. That handler renders the page once without cookies and returns it with a cacheable header:
+
+| Pages                                         | `Cache-Control`                                                      |
+| --------------------------------------------- | -------------------------------------------------------------------- |
+| Home, leaderboard, compare, wrapped           | `public, max-age=0, s-maxage=3600, stale-while-revalidate=86400`     |
+| Profiles and `/top` boards                    | `public, max-age=0, s-maxage=21600, stale-while-revalidate=86400`    |
+| Guest profiles (GitHub users not on DevTrack) | `public, max-age=0, s-maxage=604800, stale-while-revalidate=2592000` |
+| Guides and legal pages                        | `public, max-age=0, s-maxage=86400, stale-while-revalidate=604800`   |
+| "GitHub is busy" pages                        | `public, max-age=0, s-maxage=120`                                    |
+| Errors (other than 404 and redirects)         | `no-store`                                                           |
+
+The handler also sends the same value as `Netlify-CDN-Cache-Control`, with `durable` added for cacheable pages, so Netlify keeps one shared copy for every edge node instead of rendering once per node. Vercel ignores that header.
+
+This layer is on when `VERCEL_ENV=production` or `PUBLIC_PAGE_CACHE=on` (set it on Netlify and other hosts).
+
+Profile pages and share cards carry `Netlify-Cache-Tag` and `Vercel-Cache-Tag` headers (`public-profile:<login>`). When a user saves settings or deletes their account, `invalidatePublicProfile()` in `src/lib/public-profile-tags.ts` calls `revalidateTag(..., { expire: 0 })`, which drops the cached profile data and the CDN copies tagged with it.
+
+---
+
+## API `Cache-Control` headers
+
+Most API routes return user-specific data and set no shared caching. Public routes set their own headers:
+
+| Route                                               | `Cache-Control`                                                    |
+| --------------------------------------------------- | ------------------------------------------------------------------ |
+| `/api/badge/rank`                                   | `public, max-age=300, s-maxage=1800, stale-while-revalidate=86400` |
+| `/api/badge/commits`, `streak-shield`, `opensource` | `public, max-age=300, s-maxage=3600, stale-while-revalidate=86400` |
+| `/api/score-preview`                                | `public, max-age=300, s-maxage=1800, stale-while-revalidate=86400` |
+| `/api/users/{login}/open-source`                    | `public, s-maxage=300, stale-while-revalidate=600`                 |
+| `/api/og/user`, `/api/wrapped/og`                   | `public, max-age=86400, s-maxage=31536000, immutable`              |
+
+Only `/api/public-page` sets `Netlify-CDN-Cache-Control` explicitly; these routes rely on `Cache-Control` alone. Netlify caches them from that header too: a badge request on devtrack.live comes back as a `Netlify Durable` hit (checked 2026-12-09).
+
+`src/lib/response-cache.ts` has `privateCacheHeaders()` and `publicCacheHeaders()` helpers; no route uses them today.
+
+---
+
+## Redis helper (`src/lib/redis-cache-helper.ts`)
+
+A small wrapper for direct Redis reads and writes outside the metrics cache. `getCachedData()` and `setCachedData()` return `null` (rather than throwing) when Redis is not configured or fails. Today it caches the GitHub App installation token (`src/lib/github-app.ts`).
 
 ```ts
 import { getCachedData, setCachedData } from "@/lib/redis-cache-helper";
@@ -177,34 +210,3 @@ if (!cached) {
   await setCachedData("my-key", fresh, 300); // 5-minute TTL
 }
 ```
-
-Returns `null` (rather than throwing) if Redis is not configured or if a Redis error occurs.
-
----
-
-## GitHub API fetch caching
-
-All GitHub API calls in DevTrack use `cache: "no-store"` on the underlying `fetch`:
-
-```ts
-const res = await fetch("https://api.github.com/...", {
-  headers: { Authorization: `Bearer ${token}` },
-  cache: "no-store",
-});
-```
-
-This prevents Next.js from deduplicating or caching responses across requests — important because different users have different OAuth tokens, and staling a response with one user's token for another user would leak data or cause subtle bugs.
-
-The server-side metrics cache (Layer 1) is the correct mechanism for reuse across requests; Next.js fetch caching is explicitly disabled for GitHub calls.
-
----
-
-## Summary
-
-| Layer              | Location                        | Scope                     | Backend                           |
-| ------------------ | ------------------------------- | ------------------------- | --------------------------------- |
-| Metrics cache      | `src/lib/metrics-cache.ts`      | Per user, per endpoint    | Memory + Upstash Redis (optional) |
-| Leaderboard cache  | `src/lib/leaderboard-cache.ts`  | Global leaderboard result | Supabase table                    |
-| HTTP Cache-Control | `src/lib/response-cache.ts`     | Per response              | Browser (private) or CDN (public) |
-| Redis helper       | `src/lib/redis-cache-helper.ts` | Ad-hoc keys               | Upstash Redis (optional)          |
-| GitHub fetch       | Route handlers                  | Disabled                  | `cache: "no-store"`               |

@@ -28,9 +28,10 @@ function supportedNumbers(params: PersonalityReportPromptParams): Set<number> {
     params.repoCount,
     params.prsReviewed,
     params.changesRequested,
-    // Prompt period / scale constants (90d, 30d, 100 scale, 9pm/9am)
+    // Prompt period / scale constants (90d, 30d, 365d, 100 scale, 9pm/9am)
     90,
     30,
+    365,
     100,
     9,
   ]);

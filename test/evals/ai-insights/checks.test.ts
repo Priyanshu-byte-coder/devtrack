@@ -22,6 +22,12 @@ describe("gradeMentorSummary", () => {
     expect(gradeMentorSummary(GOOD, SAMPLE_PARAMS)).toEqual([]);
   });
 
+  it("accepts the trend periods the prompt states", () => {
+    const summary =
+      "You made 96 commits across 24 active days. Your commits rose 35% over the last 45 days. Keep the 14-day streak going.";
+    expect(gradeMentorSummary(summary, SAMPLE_PARAMS)).toEqual([]);
+  });
+
   it("flags a quoted repository name when the user has no repository activity", () => {
     const noRepo = { ...SAMPLE_PARAMS, topRepoName: null };
     const summary =

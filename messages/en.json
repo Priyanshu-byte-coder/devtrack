@@ -35,6 +35,40 @@
     "openDashboard": "Open dashboard",
     "compare": "Compare",
     "dashboard": "Dashboard",
+    "mobileMenu": {
+      "menuButton": "Menu",
+      "closeButton": "Close",
+      "selectStage": "Select stage",
+      "signInWithGitHub": "Sign in with GitHub",
+      "theme": "Theme",
+      "starOnGitHub": "Star on GitHub",
+      "stages": {
+        "leaderboard": {
+          "label": "Leaderboard",
+          "blurb": "Global ranks"
+        },
+        "duel": {
+          "label": "Duel",
+          "blurb": "You vs a friend"
+        },
+        "topDevs": {
+          "label": "Top devs",
+          "blurb": "By language & country"
+        },
+        "guides": {
+          "label": "Guides",
+          "blurb": "Badges, streaks, score"
+        },
+        "powerUps": {
+          "label": "Power-ups",
+          "blurb": "Everything you get"
+        },
+        "yearInCode": {
+          "label": "Year in Code",
+          "blurb": "Your year as slides"
+        }
+      }
+    },
     "sections": {
       "play": "Play",
       "stats": "Stats",
@@ -440,6 +474,12 @@
     "demoModeExplore": "Explore the leaderboard"
   },
   "careerIntelligence": {
+    "openSavedResume": {
+      "button": "Open saved résumé",
+      "invalidFile": "Choose a valid résumé JSON file exported from DevTrack.",
+      "replaceTitle": "Replace your edited résumé?",
+      "replaceMessage": "This file will replace the draft you edited for the same role."
+    },
     "header": {
       "title": "Resume",
       "description": "Turn your GitHub work into an ATS-friendly resume tailored to a role.",
@@ -2069,5 +2109,154 @@
     "example": "10 commits × 80% TypeScript\n= 8 for TypeScript",
     "scopeRecent": "Repos you committed to in the last 90 days.",
     "scopeYear": "Your 10 most-committed repos in {year}."
+  },
+  "goals": {
+    "title": "Goals",
+    "pageDescription": "What you are aiming for, and how far along you are.",
+    "milestonesSectionTitle": "Milestones & achievements",
+    "widgets": {
+      "goalTracker": "Goal Tracker",
+      "dailyNote": "Daily Note"
+    },
+    "kicker": "Quest log",
+    "skeletonTitle": "weekly goals",
+    "refreshButton": "Refresh",
+    "refreshingButton": "Syncing…",
+    "refreshLabel": "Refresh commit-based goals from GitHub",
+    "dismissError": "Dismiss error",
+    "empty": "No goals yet. Set your first one below and it will update from your GitHub activity.",
+    "noMatches": "No goals match your search",
+    "summary": "{active, plural, one {# active goal} other {# active goals}}. {completed, plural, one {# completed} other {# completed}}.",
+    "filters": {
+      "categoryAriaLabel": "Filter goals by category",
+      "searchPlaceholder": "Search goals…",
+      "searchAriaLabel": "Search goals",
+      "clearSearchAriaLabel": "Clear search",
+      "statusAriaLabel": "Filter goals by status",
+      "statuses": {
+        "all": "All",
+        "active": "Active",
+        "completed": "Completed"
+      }
+    },
+    "categories": {
+      "side-project": "Side Project",
+      "work": "Work",
+      "dsa": "DSA",
+      "open-source": "Open Source"
+    },
+    "recurrence": {
+      "none": "One-time",
+      "weekly": "Weekly",
+      "monthly": "Monthly",
+      "weeklyHint": "Resets every Monday.",
+      "monthlyHint": "Resets on the 1st of each month."
+    },
+    "status": {
+      "surpassed": "Goal surpassed! 🎯",
+      "completedWeekly": "Completed this week ✓",
+      "completedMonthly": "Completed this month ✓",
+      "completed": "Completed ✓",
+      "overdue": "Overdue ⚠️",
+      "dueToday": "Due today ⏳",
+      "daysLeft": "{count, plural, one {#d left} other {#d left}}",
+      "inProgress": "In progress",
+      "questComplete": "★ Quest complete"
+    },
+    "badges": {
+      "autoSynced": "Auto-synced",
+      "lastSynced": "Last synced: {time}",
+      "autoSyncedTooltip": "Auto-synced from GitHub commits"
+    },
+    "weekRange": "Week: {start} – {end}",
+    "lastPeriod": "Last period: {icon} {achieved}/{target} {unit}",
+    "lastPeriodTitle": "Previous period ended {date}",
+    "goalAriaLabel": "Goal: {title}. {current} of {target} {unit}. {status}",
+    "progressAriaLabel": "Goal progress: {current} of {target} {unit}",
+    "incrementAriaLabel": "Increment \"{title}\" progress by 1",
+    "deleteAriaLabel": "Delete goal: {title}",
+    "deleteTitle": "Delete goal",
+    "share": {
+      "title": "Share this goal",
+      "description": "Make this goal visible on a public share page.",
+      "publicLabel": "Public",
+      "publicAriaLabel": "Make \"{title}\" public",
+      "copyLink": "Copy share link",
+      "copied": "Copied!"
+    },
+    "form": {
+      "titleLabel": "Goal title",
+      "titlePlaceholder": "Make 10 commits",
+      "targetLabel": "Target",
+      "unitLabel": "Unit",
+      "unitOptions": {
+        "commits": "Commits ⚡",
+        "prs": "PRs ⚡",
+        "hours": "Hours",
+        "streak": "Streak (days)",
+        "language": "Lines of Code"
+      },
+      "categoryLabel": "Category (Optional)",
+      "noCategory": "No category",
+      "deadlineLabel": "Deadline (Optional)",
+      "recurrenceLabel": "Recurrence",
+      "autoSyncHint": "⚡ This goal will auto-update from your GitHub activity.",
+      "submit": "Create goal",
+      "submitting": "Creating Goal…"
+    },
+    "units": {
+      "commits": "{count, plural, one {commit} other {commits}}",
+      "prs": "{count, plural, one {PR} other {PRs}}",
+      "hours": "{count, plural, one {hour} other {hours}}",
+      "streak": "{count, plural, one {day} other {days}}",
+      "language": "{count, plural, one {line} other {lines}}"
+    },
+    "deleteModal": {
+      "title": "Delete Tracking Goal",
+      "message": "Are you sure you want to permanently remove your \"{title}\" goal? This will erase all gathered progress history numbers parameters.",
+      "fallbackTitle": "active coding",
+      "confirm": "Permanently Delete",
+      "deleting": "Deleting…",
+      "cancel": "Keep Goal"
+    },
+    "errors": {
+      "rateLimit": "GitHub rate limit reached. Please try again later.",
+      "unauthorized": "Unauthorized. Please log in again.",
+      "badGateway": "GitHub sync failed: Expired token or missing repo scope.",
+      "syncFailed": "Sync failed. Please try again.",
+      "syncNetwork": "Network error. Failed to sync goals.",
+      "loadFailed": "Failed to load goals. Please try again.",
+      "targetPositive": "Target must be greater than 0.",
+      "createFailed": "Failed to create goal. Please try again.",
+      "refreshFailed": "Goal created, but refreshing goals failed. Please try refreshing.",
+      "deleteFailed": "Failed to delete goal. Please try again.",
+      "deleteNetwork": "Failed to delete goal. Please check your connection.",
+      "shareUpdateFailed": "Failed to update goal sharing. Please try again.",
+      "shareUpdateNetwork": "Failed to update goal sharing. Please check your connection.",
+      "shareBuildFailed": "Unable to build share link for this account.",
+      "shareCopyFailed": "Failed to copy share link. Please copy it manually."
+    },
+    "history": {
+      "toggle": "Past Goals",
+      "listAriaLabel": "Past goals",
+      "loading": "Loading goal history",
+      "loadFailed": "Failed to load goal history.",
+      "loadNetwork": "Network error. Could not load goal history.",
+      "retry": "Retry",
+      "empty": "No past goals yet. Completed or expired recurring goals will appear here.",
+      "completed": "Completed",
+      "missed": "Missed",
+      "missedCount": "Missed ({achieved}/{target})",
+      "weekOf": "Week of {date}"
+    },
+    "dailyNote": {
+      "title": "Today's Plan",
+      "description": "Plan your coding session.",
+      "placeholder": "What will you code today?",
+      "ariaLabel": "Today's coding plan",
+      "autoSave": "Auto-saves automatically",
+      "yesterdayPrompt": "Yesterday you planned to:",
+      "yesterdayEmpty": "No plan from yesterday"
+    }
   }
 }
