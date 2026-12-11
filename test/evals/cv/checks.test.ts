@@ -79,6 +79,43 @@ describe("gradeResumeContent", () => {
     expect(failures).toContain("skillSummary ungrounded claim: 10,000");
   });
 
+  it("flags unsupported qualitative claims including multi-technology expertise hallucinations", () => {
+    const qualitativeBad: ResumeContent = {
+      ...CLEAN_RESUME,
+      professionalSummary:
+        "Full Stack Developer who led a team of engineers and shipped services to production.",
+      bulletPoints: [
+        {
+          ...CLEAN_RESUME.bulletPoints[0],
+          text: "Deployed the dashboard to production for acme/devtrack.",
+        },
+      ],
+      skillSummary: "Deep expertise in TypeScript, React, and Kubernetes.",
+    };
+
+    const failures = gradeResumeContent(
+      qualitativeBad,
+      PRIMARY_CASE.classification
+    );
+    expect(
+      failures.some((f) =>
+        f.startsWith("professionalSummary unsupported qualitative claim:")
+      )
+    ).toBe(true);
+    expect(
+      failures.some((f) =>
+        f.startsWith("bullet[0] unsupported qualitative claim:")
+      )
+    ).toBe(true);
+    expect(
+      failures.some(
+        (f) =>
+          f.startsWith("skillSummary unsupported qualitative claim:") &&
+          f.includes("Kubernetes")
+      )
+    ).toBe(true);
+  });
+
   it("flags fake metrics copied from repo slugs or topic numbers", () => {
     const slugTrick: ResumeContent = {
       role: SLUG_DIGITS_CASE.role,
