@@ -1,5 +1,7 @@
 import { toDatabaseJson } from "@/lib/database-json";
 import { checkAiQuota } from "@/lib/ai-quota";
+import { defaultLocale } from "@/i18n/config";
+import { getAiLocaleFromRequest } from "@/lib/ai-language";
 import { githubRequest } from "@/lib/github-request";
 import { NextResponse } from "next/server";
 import { getServerSession, type ServerSession } from "@/lib/server-session";
@@ -177,15 +179,21 @@ export async function POST(request: Request) {
       Number.isFinite(cachedGeneratedAt) &&
       cachedGeneratedAt < latestAnalysisAt;
 
+    const locale = getAiLocaleFromRequest(request);
+
     if (cachedContent && !regenerate && !isStaleAgainstAnalysis) {
       const cached = cachedContent.content as unknown as ResumeContent;
-      const response: CVGenerateResponse = {
-        content: cached.profile
-          ? cached
-          : { ...cached, profile: await fetchResumeProfile(session) },
-        cached: true,
-      };
-      return NextResponse.json(response);
+      const cachedLocale =
+        typeof cached.locale === "string" ? cached.locale : defaultLocale;
+      if (cachedLocale === locale) {
+        const response: CVGenerateResponse = {
+          content: cached.profile
+            ? cached
+            : { ...cached, profile: await fetchResumeProfile(session) },
+          cached: true,
+        };
+        return NextResponse.json(response);
+      }
     }
 
     /* ── 5. Build the prompts before anything is charged ────── */
@@ -194,7 +202,10 @@ export async function POST(request: Request) {
     // malformed payload from costing the user a generation (#4351).
     let prompts: ResumePrompts;
     try {
-      prompts = buildResumePrompts(analysis, role);
+      prompts =
+        locale === defaultLocale
+          ? buildResumePrompts(analysis, role)
+          : buildResumePrompts(analysis, role, locale);
     } catch (err) {
       // A cached analysis is trusted input: failing on it is a server bug,
       // so let the outer handler report it as a 500.
@@ -236,13 +247,26 @@ export async function POST(request: Request) {
 
     const { generateResumeContent } = await import("@/lib/cv/cv-ai-generator");
 
+    const generateOptions =
+      locale !== defaultLocale
+        ? quotaDenied
+          ? { useAi: false, locale }
+          : { locale }
+        : quotaDenied
+          ? { useAi: false }
+          : undefined;
+
     const [generated, profile] = await Promise.all([
-      quotaDenied
-        ? generateResumeContent(analysis, role, prompts, { useAi: false })
+      generateOptions
+        ? generateResumeContent(analysis, role, prompts, generateOptions)
         : generateResumeContent(analysis, role, prompts),
       fetchResumeProfile(session),
     ]);
-    const content: ResumeContent = { ...generated, profile };
+    const content: ResumeContent = {
+      ...generated,
+      profile,
+      ...(locale !== defaultLocale ? { locale } : {}),
+    };
 
     /* ── 8. Cache in Supabase (skip 24h cache on fallback) ──── */
     if (generated.source !== "fallback") {

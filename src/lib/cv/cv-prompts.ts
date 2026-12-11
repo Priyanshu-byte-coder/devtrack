@@ -11,6 +11,8 @@
  * @module cv-prompts
  */
 
+import type { AppLocale } from "@/i18n/config";
+import { aiLanguageInstruction } from "@/lib/ai-language";
 import type {
   ContributionClassification,
   TargetRole,
@@ -20,6 +22,15 @@ import { domainLabel } from "@/lib/cv/domain-labels";
 import { rankRepositoriesForRole } from "@/lib/cv/cv-repository-ranking";
 
 export { domainLabel };
+
+function cvLanguageSuffix(locale?: AppLocale, jsonKeys?: string): string {
+  if (!locale) return "";
+  const instruction = aiLanguageInstruction(locale);
+  if (!instruction) return "";
+  return jsonKeys
+    ? `\n\n${instruction} Keep the JSON keys (${jsonKeys}), repository names, URLs, and technology names exactly as given.`
+    : `\n\n${instruction}`;
+}
 
 /** Omits zero counts so the model never writes "merged 0 PRs" or "+0 lines". */
 function repoStats(prs: number, additions: number, deletions: number): string {
@@ -98,7 +109,8 @@ CONTRIBUTION HIGHLIGHTS SAFETY RULES:
  */
 export function cvBulletPointPrompt(
   classification: ContributionClassification,
-  role: TargetRole
+  role: TargetRole,
+  locale?: AppLocale
 ): string {
   const safeRole =
     sanitizePromptText(role, MAX_ROLE_CHARS) || "Software Engineer";
@@ -162,7 +174,7 @@ Respond ONLY with valid JSON in this exact format:
     "technologies": ["React", "TypeScript"],
     "confidence": 95
   }
-]`;
+]${cvLanguageSuffix(locale, '"text", "repository", "technologies", "confidence"')}`;
 }
 
 /**
@@ -170,7 +182,8 @@ Respond ONLY with valid JSON in this exact format:
  */
 export function cvProjectDescriptionPrompt(
   classification: ContributionClassification,
-  role: TargetRole
+  role: TargetRole,
+  locale?: AppLocale
 ): string {
   const safeRole =
     sanitizePromptText(role, MAX_ROLE_CHARS) || "Software Engineer";
@@ -240,7 +253,7 @@ Respond ONLY with valid JSON in this exact format:
     ],
     "technologies": ["React", "Tailwind CSS"]
   }
-]`;
+]${cvLanguageSuffix(locale, '"name", "nameWithOwner", "url", "description", "highlights", "technologies"')}`;
 }
 
 /**
@@ -248,7 +261,8 @@ Respond ONLY with valid JSON in this exact format:
  */
 export function cvProfessionalSummaryPrompt(
   classification: ContributionClassification,
-  role: TargetRole
+  role: TargetRole,
+  locale?: AppLocale
 ): string {
   const safeRole =
     sanitizePromptText(role, MAX_ROLE_CHARS) || "Software Engineer";
@@ -286,7 +300,7 @@ Write a professional summary paragraph (3-4 sentences) suitable for the top of a
 - Do not start with a preamble such as "Here is".
 - Do NOT wrap in JSON. Just return the raw text of the summary.
 
-Respond with ONLY the plain-text paragraph.`;
+Respond with ONLY the plain-text paragraph.${cvLanguageSuffix(locale)}`;
 }
 
 /**
@@ -310,7 +324,8 @@ function formatTechProfileList(items: TechItem[]): string {
  */
 export function cvSkillSummaryPrompt(
   classification: ContributionClassification,
-  role: TargetRole
+  role: TargetRole,
+  locale?: AppLocale
 ): string {
   const safeRole =
     sanitizePromptText(role, MAX_ROLE_CHARS) || "Software Engineer";
@@ -359,7 +374,7 @@ Respond ONLY with valid JSON in this exact format:
       "skills": ["React", "Express"]
     }
   ]
-}`;
+}${cvLanguageSuffix(locale, '"summary", "skills", "category"')}`;
 }
 
 /** Every prompt `generateResumeContent` needs, built up front. */
@@ -379,12 +394,21 @@ export interface ResumePrompts {
  */
 export function buildResumePrompts(
   classification: ContributionClassification,
-  role: TargetRole
+  role: TargetRole,
+  locale?: AppLocale
 ): ResumePrompts {
   return {
-    bulletPoints: cvBulletPointPrompt(classification, role),
-    projectDescriptions: cvProjectDescriptionPrompt(classification, role),
-    professionalSummary: cvProfessionalSummaryPrompt(classification, role),
-    skillSummary: cvSkillSummaryPrompt(classification, role),
+    bulletPoints: cvBulletPointPrompt(classification, role, locale),
+    projectDescriptions: cvProjectDescriptionPrompt(
+      classification,
+      role,
+      locale
+    ),
+    professionalSummary: cvProfessionalSummaryPrompt(
+      classification,
+      role,
+      locale
+    ),
+    skillSummary: cvSkillSummaryPrompt(classification, role, locale),
   };
 }

@@ -1,10 +1,13 @@
 import { describe, it, expect } from "vitest";
 import {
+  buildResumePrompts,
   cvBulletPointPrompt,
   cvProjectDescriptionPrompt,
   cvProfessionalSummaryPrompt,
   cvSkillSummaryPrompt,
 } from "../src/lib/cv/cv-prompts";
+import { aiLanguageInstruction } from "../src/lib/ai-language";
+import type { AppLocale } from "../src/i18n/config";
 import type { ContributionClassification, TechItem } from "@/types/cv-types";
 
 const makeTechItem = (
@@ -659,5 +662,117 @@ describe("cv-prompts", () => {
       expect(descLine!.length).toBeLessThan(380);
       expect(descLine).toContain("...");
     });
+  });
+
+  describe("UI language (locale) support", () => {
+    const sampleClassification = makeClassification({
+      techStack: {
+        languages: [
+          {
+            name: "TypeScript",
+            confidence: "high",
+            source: "language",
+            occurrences: 10,
+          },
+        ] satisfies TechItem[],
+        frameworks: [
+          {
+            name: "React",
+            confidence: "high",
+            source: "topic",
+            occurrences: 5,
+          },
+        ] satisfies TechItem[],
+        tools: [],
+      },
+      domains: [{ domain: "FullStack", score: 92, evidence: ["PRs"] }],
+      repositoryAnalyses: [
+        {
+          name: "devtrack",
+          nameWithOwner: "owner/devtrack",
+          url: "https://github.com/owner/devtrack",
+          description: "Developer analytics platform",
+          detectedDomains: ["FullStack"],
+          languages: ["TypeScript", "React"],
+          topics: ["nextjs"],
+          complexity: "high",
+          prsMerged: 12,
+          totalAdditions: 1200,
+          totalDeletions: 250,
+          relevanceByRole: { "Frontend Developer": 95 },
+        },
+      ],
+      contributionScores: {
+        totalPRsMerged: 12,
+        totalCommits: 40,
+        totalAdditions: 1200,
+        totalDeletions: 250,
+        totalReposContributed: 3,
+        totalIssues: 4,
+        totalReviews: 8,
+        avgPRSize: 120,
+        topLanguages: ["TypeScript"],
+      },
+    });
+
+    it("keeps English prompts byte-identical when locale is omitted or set to 'en'", () => {
+      expect(cvBulletPointPrompt(sampleClassification, ROLE, "en")).toBe(
+        cvBulletPointPrompt(sampleClassification, ROLE)
+      );
+      expect(cvProjectDescriptionPrompt(sampleClassification, ROLE, "en")).toBe(
+        cvProjectDescriptionPrompt(sampleClassification, ROLE)
+      );
+      expect(
+        cvProfessionalSummaryPrompt(sampleClassification, ROLE, "en")
+      ).toBe(cvProfessionalSummaryPrompt(sampleClassification, ROLE));
+      expect(cvSkillSummaryPrompt(sampleClassification, ROLE, "en")).toBe(
+        cvSkillSummaryPrompt(sampleClassification, ROLE)
+      );
+      expect(buildResumePrompts(sampleClassification, ROLE, "en")).toEqual(
+        buildResumePrompts(sampleClassification, ROLE)
+      );
+      expect(cvBulletPointPrompt(sampleClassification, ROLE)).not.toContain(
+        "CRITICAL LANGUAGE REQUIREMENT"
+      );
+    });
+
+    it.each<[AppLocale, string]>([
+      ["hi", "Hindi (हिन्दी)"],
+      ["es", "Spanish (Español)"],
+      ["pt-BR", "Portuguese"],
+    ])(
+      "appends %s language instruction while preserving JSON keys, URLs, repo names, and tech names across all 4 prompts",
+      (locale, expectedLanguage) => {
+        const prompts = buildResumePrompts(sampleClassification, ROLE, locale);
+        const expectedInstruction = aiLanguageInstruction(locale);
+
+        for (const prompt of [
+          prompts.bulletPoints,
+          prompts.projectDescriptions,
+          prompts.professionalSummary,
+          prompts.skillSummary,
+        ]) {
+          expect(prompt).toContain(expectedInstruction);
+          expect(prompt).toContain(expectedLanguage);
+        }
+
+        for (const jsonPrompt of [
+          prompts.bulletPoints,
+          prompts.projectDescriptions,
+          prompts.skillSummary,
+        ]) {
+          expect(jsonPrompt).toContain("Keep the JSON keys");
+          expect(jsonPrompt).toContain(
+            "repository names, URLs, and technology names exactly as given"
+          );
+        }
+
+        expect(prompts.bulletPoints).toContain("owner/devtrack");
+        expect(prompts.projectDescriptions).toContain(
+          "https://github.com/owner/devtrack"
+        );
+        expect(prompts.skillSummary).toContain("TypeScript");
+      }
+    );
   });
 });
