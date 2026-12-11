@@ -201,6 +201,14 @@ Please follow the [Code of Conduct](./CODE_OF_CONDUCT.md). Found a security issu
 
 <sub>Every one of these people shipped something to DevTrack. Want your avatar here? Pick a <a href="https://github.com/Priyanshu-byte-coder/devtrack/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22">good first issue</a>.</sub>
 
+<p>
+  <a href="https://github.com/abdulsamiuthwal-eng">
+    <img src="https://github.com/abdulsamiuthwal-eng.png" alt="abdulsamiuthwal-eng's GitHub avatar" width="72" />
+  </a>
+  <br />
+  <sub><a href="https://github.com/abdulsamiuthwal-eng">abdulsamiuthwal-eng</a></sub>
+</p>
+
 </div>
 
 ---
