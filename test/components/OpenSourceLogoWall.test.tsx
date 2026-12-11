@@ -31,30 +31,7 @@ function makeOwner(index: number, stars = 85000, prs = 4): OpenSourceOwnerSummar
 describe("OpenSourceLogoWall", () => {
   afterEach(() => {
     cleanup();
-    it("loadOpenSourceWall skips fetching when opensource is off and fetches when on", async () => {
-    const fetcher = vi.fn().mockResolvedValue({
-      isMember: true,
-      hidden: false,
-      owners: [makeOwner(1, 85000, 4)],
-    });
-
-    const offResult = await loadOpenSourceWall(
-      "octocat",
-      ["streak", "contributions"],
-      fetcher
-    );
-    expect(offResult).toBeNull();
-    expect(fetcher).not.toHaveBeenCalled();
-
-    const onResult = await loadOpenSourceWall(
-      "octocat",
-      ["streak", "contributions", "opensource"],
-      fetcher
-    );
-    expect(fetcher).toHaveBeenCalledWith("octocat");
-    expect(onResult?.owners).toHaveLength(1);
   });
-});
 
   it("renders nothing when owners is empty or hidden is true", () => {
     const { container: emptyContainer } = render(
@@ -66,30 +43,7 @@ describe("OpenSourceLogoWall", () => {
       <OpenSourceLogoWall owners={[makeOwner(1)]} hidden={true} />
     );
     expect(hiddenContainer.firstChild).toBeNull();
-    it("loadOpenSourceWall skips fetching when opensource is off and fetches when on", async () => {
-    const fetcher = vi.fn().mockResolvedValue({
-      isMember: true,
-      hidden: false,
-      owners: [makeOwner(1, 85000, 4)],
-    });
-
-    const offResult = await loadOpenSourceWall(
-      "octocat",
-      ["streak", "contributions"],
-      fetcher
-    );
-    expect(offResult).toBeNull();
-    expect(fetcher).not.toHaveBeenCalled();
-
-    const onResult = await loadOpenSourceWall(
-      "octocat",
-      ["streak", "contributions", "opensource"],
-      fetcher
-    );
-    expect(fetcher).toHaveBeenCalledWith("octocat");
-    expect(onResult?.owners).toHaveLength(1);
   });
-});
 
   it("renders owner logos, PR counts, star counts, and GitHub links", () => {
     render(
@@ -105,58 +59,12 @@ describe("OpenSourceLogoWall", () => {
       screen.getByRole("heading", { name: "Merged into 2 organisations" })
     ).toBeInTheDocument();
 
-    const link = screen.getByRole("link", { name: /org-1/i   it("loadOpenSourceWall skips fetching when opensource is off and fetches when on", async () => {
-    const fetcher = vi.fn().mockResolvedValue({
-      isMember: true,
-      hidden: false,
-      owners: [makeOwner(1, 85000, 4)],
-    });
-
-    const offResult = await loadOpenSourceWall(
-      "octocat",
-      ["streak", "contributions"],
-      fetcher
-    );
-    expect(offResult).toBeNull();
-    expect(fetcher).not.toHaveBeenCalled();
-
-    const onResult = await loadOpenSourceWall(
-      "octocat",
-      ["streak", "contributions", "opensource"],
-      fetcher
-    );
-    expect(fetcher).toHaveBeenCalledWith("octocat");
-    expect(onResult?.owners).toHaveLength(1);
-  });
-});
+    const link = screen.getByRole("link", { name: /org-1/i });
     expect(link).toHaveAttribute("href", "https://github.com/org-1");
     expect(link).toHaveAttribute("rel", "noopener noreferrer");
     expect(screen.getByText("4 PRs · 85k★")).toBeInTheDocument();
     expect(screen.getByText("1 PR · 12k★")).toBeInTheDocument();
-    it("loadOpenSourceWall skips fetching when opensource is off and fetches when on", async () => {
-    const fetcher = vi.fn().mockResolvedValue({
-      isMember: true,
-      hidden: false,
-      owners: [makeOwner(1, 85000, 4)],
-    });
-
-    const offResult = await loadOpenSourceWall(
-      "octocat",
-      ["streak", "contributions"],
-      fetcher
-    );
-    expect(offResult).toBeNull();
-    expect(fetcher).not.toHaveBeenCalled();
-
-    const onResult = await loadOpenSourceWall(
-      "octocat",
-      ["streak", "contributions", "opensource"],
-      fetcher
-    );
-    expect(fetcher).toHaveBeenCalledWith("octocat");
-    expect(onResult?.owners).toHaveLength(1);
   });
-});
 
   it("shows top 6 owners initially and expands on +N more click", () => {
     const owners = Array.from({ length: 8 }, (_, i) => makeOwner(i + 1));
@@ -167,58 +75,12 @@ describe("OpenSourceLogoWall", () => {
     ).toBeInTheDocument();
     expect(screen.getAllByRole("link")).toHaveLength(6);
 
-    const expandBtn = screen.getByRole("button", { name: "+2 more"   it("loadOpenSourceWall skips fetching when opensource is off and fetches when on", async () => {
-    const fetcher = vi.fn().mockResolvedValue({
-      isMember: true,
-      hidden: false,
-      owners: [makeOwner(1, 85000, 4)],
-    });
-
-    const offResult = await loadOpenSourceWall(
-      "octocat",
-      ["streak", "contributions"],
-      fetcher
-    );
-    expect(offResult).toBeNull();
-    expect(fetcher).not.toHaveBeenCalled();
-
-    const onResult = await loadOpenSourceWall(
-      "octocat",
-      ["streak", "contributions", "opensource"],
-      fetcher
-    );
-    expect(fetcher).toHaveBeenCalledWith("octocat");
-    expect(onResult?.owners).toHaveLength(1);
-  });
-});
+    const expandBtn = screen.getByRole("button", { name: "+2 more" });
     fireEvent.click(expandBtn);
 
     expect(screen.getAllByRole("link")).toHaveLength(8);
     expect(screen.queryByRole("button", { name: /\+2 more/i })).toBeNull();
-    it("loadOpenSourceWall skips fetching when opensource is off and fetches when on", async () => {
-    const fetcher = vi.fn().mockResolvedValue({
-      isMember: true,
-      hidden: false,
-      owners: [makeOwner(1, 85000, 4)],
-    });
-
-    const offResult = await loadOpenSourceWall(
-      "octocat",
-      ["streak", "contributions"],
-      fetcher
-    );
-    expect(offResult).toBeNull();
-    expect(fetcher).not.toHaveBeenCalled();
-
-    const onResult = await loadOpenSourceWall(
-      "octocat",
-      ["streak", "contributions", "opensource"],
-      fetcher
-    );
-    expect(fetcher).toHaveBeenCalledWith("octocat");
-    expect(onResult?.owners).toHaveLength(1);
   });
-});
 
   it("gates rendering based on shouldShowOpenSourceWall(public_widgets)", () => {
     const owners = [makeOwner(1, 85000, 4)];
@@ -248,30 +110,8 @@ describe("OpenSourceLogoWall", () => {
     expect(
       screen.getByRole("heading", { name: "Merged into 1 organisation" })
     ).toBeInTheDocument();
-    it("loadOpenSourceWall skips fetching when opensource is off and fetches when on", async () => {
-    const fetcher = vi.fn().mockResolvedValue({
-      isMember: true,
-      hidden: false,
-      owners: [makeOwner(1, 85000, 4)],
-    });
-
-    const offResult = await loadOpenSourceWall(
-      "octocat",
-      ["streak", "contributions"],
-      fetcher
-    );
-    expect(offResult).toBeNull();
-    expect(fetcher).not.toHaveBeenCalled();
-
-    const onResult = await loadOpenSourceWall(
-      "octocat",
-      ["streak", "contributions", "opensource"],
-      fetcher
-    );
-    expect(fetcher).toHaveBeenCalledWith("octocat");
-    expect(onResult?.owners).toHaveLength(1);
   });
-});
+
   it("loadOpenSourceWall skips fetching when opensource is off and fetches when on", async () => {
     const fetcher = vi.fn().mockResolvedValue({
       isMember: true,
