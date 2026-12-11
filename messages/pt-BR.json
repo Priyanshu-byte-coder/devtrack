@@ -1312,6 +1312,8 @@
       "reconnectButton": "Reconectar GitHub",
       "errorMessage": "Não foi possível carregar seu resumo semanal no momento. Tente novamente em instantes.",
       "generatingSummary": "Gerando resumo…",
+      "generateFailed": "Não foi possível gerar o resumo",
+      "serviceUnreachable": "Não foi possível acessar o serviço de resumo. Tente novamente.",
       "copyFailed": "Falha ao copiar o resumo.",
       "aiSummaryHeading": "Resumo de IA",
       "copyAria": "Copiar resumo de IA para a área de transferência",
