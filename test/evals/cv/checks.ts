@@ -6,8 +6,13 @@ import {
   buildGroundingFacts,
   findUngroundedClaims,
 } from "../../../src/lib/cv/cv-grounding";
+import {
+  buildQualitativeFacts,
+  findUnsupportedQualitativeClaims,
+} from "../../../src/lib/cv/cv-qualitative-grounding";
 import type {
   ContributionClassification,
+  RepositoryAnalysis,
   ResumeContent,
   TargetRole,
 } from "../../../src/types/cv-types";
@@ -34,9 +39,24 @@ function knownRepoSet(classification: ContributionClassification): Set<string> {
   return repos;
 }
 
+function resolveRepo(
+  classification: ContributionClassification,
+  name: string
+): RepositoryAnalysis | null {
+  const key = name.trim().toLowerCase();
+  if (!key) return null;
+  const repos = classification.repositoryAnalyses;
+  const full = repos.find((r) => r.nameWithOwner.toLowerCase() === key);
+  if (full) return full;
+  if (key.includes("/")) return null;
+  const byName = repos.filter((r) => r.name.toLowerCase() === key);
+  return byName.length === 1 ? byName[0] : null;
+}
+
 /**
- * Grades a generated `ResumeContent` against CV grounding, schema, and voice
- * rules. Returns one message per broken rule; an empty list means it passed.
+ * Grades a generated `ResumeContent` against CV grounding (numeric and
+ * qualitative), schema, and voice rules. Returns one message per broken rule;
+ * an empty list means it passed.
  */
 export function gradeResumeContent(
   content: ResumeContent,
@@ -44,6 +64,7 @@ export function gradeResumeContent(
 ): string[] {
   const failures: string[] = [];
   const facts = buildGroundingFacts(classification);
+  const qualitativeFacts = buildQualitativeFacts(classification);
   const knownTech = knownTechSet(classification);
   const knownRepos = knownRepoSet(classification);
 
@@ -64,6 +85,14 @@ export function gradeResumeContent(
       facts
     )) {
       failures.push(`professionalSummary ungrounded claim: ${claim}`);
+    }
+    for (const claim of findUnsupportedQualitativeClaims(
+      content.professionalSummary,
+      qualitativeFacts
+    )) {
+      failures.push(
+        `professionalSummary unsupported qualitative claim: ${claim}`
+      );
     }
   }
 
@@ -90,6 +119,16 @@ export function gradeResumeContent(
     for (const claim of findUngroundedClaims(text, facts)) {
       failures.push(`bullet[${idx}] ungrounded claim: ${claim}`);
     }
+    const resolvedRepo = bullet.repository
+      ? resolveRepo(classification, bullet.repository)
+      : null;
+    for (const claim of findUnsupportedQualitativeClaims(
+      text,
+      qualitativeFacts,
+      resolvedRepo
+    )) {
+      failures.push(`bullet[${idx}] unsupported qualitative claim: ${claim}`);
+    }
   }
 
   const seenProjects = new Set<string>();
@@ -107,8 +146,18 @@ export function gradeResumeContent(
     }
     seenProjects.add(fullName);
 
+    const matchedRepo = resolveRepo(classification, project.nameWithOwner);
     for (const claim of findUngroundedClaims(project.description, facts)) {
       failures.push(`project[${idx}] description ungrounded claim: ${claim}`);
+    }
+    for (const claim of findUnsupportedQualitativeClaims(
+      project.description,
+      qualitativeFacts,
+      matchedRepo
+    )) {
+      failures.push(
+        `project[${idx}] description unsupported qualitative claim: ${claim}`
+      );
     }
     for (const [hIdx, highlight] of project.highlights.entries()) {
       if (!highlight.trim()) {
@@ -118,6 +167,15 @@ export function gradeResumeContent(
       for (const claim of findUngroundedClaims(highlight, facts)) {
         failures.push(
           `project[${idx}].highlights[${hIdx}] ungrounded claim: ${claim}`
+        );
+      }
+      for (const claim of findUnsupportedQualitativeClaims(
+        highlight,
+        qualitativeFacts,
+        matchedRepo
+      )) {
+        failures.push(
+          `project[${idx}].highlights[${hIdx}] unsupported qualitative claim: ${claim}`
         );
       }
     }
@@ -136,6 +194,12 @@ export function gradeResumeContent(
     }
     for (const claim of findUngroundedClaims(content.skillSummary, facts)) {
       failures.push(`skillSummary ungrounded claim: ${claim}`);
+    }
+    for (const claim of findUnsupportedQualitativeClaims(
+      content.skillSummary,
+      qualitativeFacts
+    )) {
+      failures.push(`skillSummary unsupported qualitative claim: ${claim}`);
     }
   }
 

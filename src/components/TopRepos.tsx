@@ -56,9 +56,10 @@ const RepoItem = memo(
     const badgeTitle = health
       ? t("topRepos.healthBadgeTitle", {
           commitFrequency: numberFormat.format(health.signals.commitFrequency),
-          prMergeRate: numberFormat.format(
-            Math.round((health.signals.prMergeRate ?? 0) * 100)
-          ),
+          prMergeRate:
+            health.signals.prMergeRate === null
+              ? "—"
+              : `${numberFormat.format(Math.round(health.signals.prMergeRate * 100))}%`,
           avgPrTime: numberFormat.format(
             Math.round(health.signals.avgPrOpenTimeHours ?? 0)
           ),

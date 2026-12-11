@@ -170,10 +170,6 @@ async function fetchUserStats(
   bypass: boolean
 ): Promise<UserStats> {
   const GITHUB_API = "https://api.github.com";
-  const since = new Date();
-  since.setFullYear(since.getFullYear() - 1);
-  const sinceStr = since.toISOString().slice(0, 10);
-
   // Parallel streak + GitHub queries
   const headers = {
     Authorization: `Bearer ${token}`,
@@ -194,7 +190,7 @@ async function fetchUserStats(
     ),
     Promise.allSettled([
       githubRequest(
-        `${GITHUB_API}/search/commits?q=author:${githubLogin}+author-date:>=${sinceStr}&per_page=1`,
+        `${GITHUB_API}/search/commits?q=author:${githubLogin}&per_page=1`,
         { headers, cache: "no-store" }
       ),
       githubRequest(
