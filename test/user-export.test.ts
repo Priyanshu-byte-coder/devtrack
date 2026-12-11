@@ -432,6 +432,194 @@ describe("GET /api/user/export", () => {
       "id, streak_count, achieved_at"
     );
   });
+
+  // ── Webhook deliveries ──────────────────────────────────────────────────
+
+  it("includes webhook-deliveries.json in the ZIP and metadata without payloads", async () => {
+    setupSupabase(null);
+    const original = mocks.supabaseFrom.getMockImplementation()!;
+    let selectedColumns = "";
+    const inValues: string[][] = [];
+
+    const userDeliveries = [
+      {
+        id: "del-1",
+        webhook_id: "wh-1",
+        event: "push",
+        status_code: 200,
+        success: true,
+        error_message: null,
+        delivered_at: "2026-12-01T10:00:00Z",
+      },
+      {
+        id: "del-2",
+        webhook_id: "wh-1",
+        event: "pr.merged",
+        status_code: 500,
+        success: false,
+        error_message: "HTTP 500",
+        delivered_at: "2026-12-02T12:00:00Z",
+      },
+    ];
+    const allDeliveries = [
+      ...userDeliveries,
+      {
+        id: "del-other",
+        webhook_id: "wh-other",
+        event: "push",
+        status_code: 200,
+        success: true,
+        error_message: null,
+        delivered_at: "2026-12-03T00:00:00Z",
+      },
+    ];
+
+    mocks.supabaseFrom.mockImplementation((table: string) => {
+      if (table === "webhook_configs") {
+        return {
+          select: vi.fn().mockReturnValue(
+            buildChain({
+              data: [
+                {
+                  id: "wh-1",
+                  name: "CI Hook",
+                  url: "https://example.com/hook",
+                  events: ["push"],
+                  is_enabled: true,
+                  created_at: "2026-11-01T00:00:00Z",
+                },
+              ],
+              error: null,
+            }).chain
+          ),
+        };
+      }
+      if (table === "webhook_deliveries") {
+        let filteredIds: string[] = [];
+        let after: string | undefined;
+        let requestedLimit = 1000;
+        const query = {
+          in(column: string, values: string[]) {
+            expect(column).toBe("webhook_id");
+            filteredIds = values;
+            inValues.push(values);
+            return query;
+          },
+          order() {
+            return query;
+          },
+          limit(size: number) {
+            requestedLimit = size;
+            return query;
+          },
+          gt(column: string, value: string) {
+            expect(column).toBe("id");
+            after = value;
+            return query;
+          },
+          then<T>(resolve: (result: { data: unknown[]; error: null }) => T) {
+            const data = allDeliveries
+              .filter(
+                (row) =>
+                  filteredIds.includes(row.webhook_id) &&
+                  (!after || row.id > after)
+              )
+              .slice(0, requestedLimit);
+            return Promise.resolve(resolve({ data, error: null }));
+          },
+        };
+        return {
+          select: (cols: string) => {
+            selectedColumns = cols;
+            return query;
+          },
+        };
+      }
+      return original(table);
+    });
+
+    const { GET } = await import("@/app/api/user/export/route");
+    const res = await GET(makeRequest());
+    expect(res.status).toBe(200);
+
+    const zip = unzipSync(new Uint8Array(await res.arrayBuffer()));
+    const metadata = JSON.parse(strFromU8(zip["metadata.json"]));
+    const deliveries = JSON.parse(strFromU8(zip["webhook-deliveries.json"]));
+
+    expect(metadata.contents).toContain("webhook-deliveries.json");
+    expect(selectedColumns).not.toContain("payload");
+    expect(selectedColumns).not.toContain("response_body");
+    expect(inValues.every((ids) => ids.length === 1 && ids[0] === "wh-1")).toBe(
+      true
+    );
+    expect(deliveries).toEqual([userDeliveries[1], userDeliveries[0]]);
+  });
+
+  it("exports an empty webhook-deliveries.json without querying webhook_deliveries when user has no webhooks", async () => {
+    setupSupabase(null);
+    const original = mocks.supabaseFrom.getMockImplementation()!;
+    const deliveriesFrom = vi.fn(() => {
+      throw new Error("webhook_deliveries should not be queried");
+    });
+
+    mocks.supabaseFrom.mockImplementation((table: string) =>
+      table === "webhook_deliveries" ? deliveriesFrom() : original(table)
+    );
+
+    const { GET } = await import("@/app/api/user/export/route");
+    const res = await GET(makeRequest());
+    expect(res.status).toBe(200);
+    expect(deliveriesFrom).not.toHaveBeenCalled();
+
+    const zip = unzipSync(new Uint8Array(await res.arrayBuffer()));
+    const metadata = JSON.parse(strFromU8(zip["metadata.json"]));
+    const deliveries = JSON.parse(strFromU8(zip["webhook-deliveries.json"]));
+
+    expect(metadata.contents).toContain("webhook-deliveries.json");
+    expect(deliveries).toEqual([]);
+  });
+
+  it("returns 503 with no ZIP when reading webhook_deliveries fails", async () => {
+    const { auditInsert } = setupSupabase(null);
+    const original = mocks.supabaseFrom.getMockImplementation()!;
+
+    mocks.supabaseFrom.mockImplementation((table: string) => {
+      if (table === "webhook_configs") {
+        return {
+          select: vi
+            .fn()
+            .mockReturnValue(
+              buildChain({ data: [{ id: "wh-1" }], error: null }).chain
+            ),
+        };
+      }
+      if (table === "webhook_deliveries") {
+        const query = {
+          in: () => query,
+          order: () => query,
+          limit: () => query,
+          gt: () => query,
+          then: <T>(
+            resolve: (result: { data: null; error: { message: string } }) => T
+          ) =>
+            Promise.resolve(
+              resolve({
+                data: null,
+                error: { message: "deliveries read failed" },
+              })
+            ),
+        };
+        return { select: () => query };
+      }
+      return original(table);
+    });
+
+    const { GET } = await import("@/app/api/user/export/route");
+    const res = await GET(makeRequest());
+    expect(res.status).toBe(503);
+    expect(res.headers.get("Content-Type")).not.toBe("application/zip");
+    expect(auditInsert).not.toHaveBeenCalled();
+  });
 });
 
 // ─── CSV utilities ────────────────────────────────────────────────────────────

@@ -8,7 +8,8 @@ import { checkedExportQuery } from "@/lib/export-query";
  *   profile.json         – account settings and preferences (secrets redacted)
  *   goals.json           – goals + recurring goal history
  *   streaks.json         – streak freezes, milestones, and snapshot history
- *   contributions.csv    – dated metric snapshots in CSV format
+ *   contributions.csv       – dated metric snapshots in CSV format
+ *   webhook-deliveries.json – webhook delivery history (payloads omitted, secrets redacted)
  *
  * Security guarantees
  * ────────────────────
@@ -263,6 +264,34 @@ async function collectSnapshots(userId: string) {
   return snapshots;
 }
 
+/** Webhook deliveries: delivery history for the user's webhooks, without payloads. */
+async function collectWebhookDeliveries(userId: string) {
+  const { data: webhooks } = checkedExportQuery(
+    await supabaseAdmin
+      .from("webhook_configs")
+      .select("id")
+      .eq("user_id", userId)
+  );
+  const webhookIds = (webhooks ?? []).map((w) => w.id);
+  if (webhookIds.length === 0) return [];
+
+  const deliveries = await readHistory((after, limit) => {
+    const query = supabaseAdmin
+      .from("webhook_deliveries")
+      .select(
+        "id, webhook_id, event, status_code, success, error_message, delivered_at"
+      )
+      .in("webhook_id", webhookIds)
+      .order("id")
+      .limit(limit);
+    return after === undefined ? query : query.gt("id", after);
+  });
+  deliveries.sort((a, b) =>
+    descendingTimestamp(a.delivered_at, b.delivered_at)
+  );
+  return redact(deliveries);
+}
+
 // ---------------------------------------------------------------------------
 // Route handler
 // ---------------------------------------------------------------------------
@@ -300,12 +329,14 @@ export async function GET(req: NextRequest) {
     }
 
     // Collect all datasets in parallel for speed.
-    const [profile, goals, streaks, snapshots] = await Promise.all([
-      collectProfile(userId),
-      collectGoals(userId),
-      collectStreaks(userId),
-      collectSnapshots(userId),
-    ]);
+    const [profile, goals, streaks, snapshots, webhookDeliveries] =
+      await Promise.all([
+        collectProfile(userId),
+        collectGoals(userId),
+        collectStreaks(userId),
+        collectSnapshots(userId),
+        collectWebhookDeliveries(userId),
+      ]);
 
     const snapshotHistory = snapshots.map(({ snapshot_at, commits }) => ({
       snapshot_at,
@@ -335,6 +366,7 @@ export async function GET(req: NextRequest) {
         "goals.json",
         "streaks.json",
         "contributions.csv",
+        "webhook-deliveries.json",
       ],
     };
 
@@ -349,6 +381,9 @@ export async function GET(req: NextRequest) {
           JSON.stringify({ ...streaks, snapshotHistory }, null, 2)
         ),
         "contributions.csv": enc(toCsv(contributionRows)),
+        "webhook-deliveries.json": enc(
+          JSON.stringify(webhookDeliveries, null, 2)
+        ),
       },
       // Level 6 is a good balance between speed and compression ratio.
       { level: 6 }
