@@ -26,7 +26,8 @@
  * human-readable rateLimitReset field in the body.
  */
 
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
+import { dispatchActivityAlert } from "@/lib/webhooks";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
@@ -326,6 +327,14 @@ export async function POST(req: Request): Promise<Response> {
       { status: 503 }
     );
   }
+
+  // Delivered after the response, so a slow receiver can't hold up the summary.
+  after(() =>
+    dispatchActivityAlert(user.id, "weekly_summary.ready", {
+      summary,
+      generatedAt: generatedAtIso,
+    })
+  );
 
   return NextResponse.json({
     summary,

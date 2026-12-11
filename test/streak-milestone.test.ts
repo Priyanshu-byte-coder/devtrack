@@ -47,12 +47,14 @@ describe("checkAndRecordMilestone", () => {
   it("fires the milestone webhook the first time a milestone is reached", async () => {
     await checkAndRecordMilestone("user-1", 7);
 
-    expect(dispatch).toHaveBeenCalledTimes(1);
-    expect(dispatch).toHaveBeenCalledWith(
-      "user-1",
-      "streak.milestone",
-      expect.objectContaining({ streakCount: 7 })
-    );
+    // Once for each name a webhook can subscribe to.
+    expect(dispatch).toHaveBeenCalledTimes(2);
+    for (const event of ["streak.milestone", "streak.milestone_reached"])
+      expect(dispatch).toHaveBeenCalledWith(
+        "user-1",
+        event,
+        expect.objectContaining({ streakCount: 7 })
+      );
   });
 
   it("does not fire again when the same milestone is checked on later page loads", async () => {
@@ -61,7 +63,7 @@ describe("checkAndRecordMilestone", () => {
     await checkAndRecordMilestone("user-1", 14);
 
     expect(upsert).toHaveBeenCalledTimes(3);
-    expect(dispatch).toHaveBeenCalledTimes(1);
+    expect(dispatch).toHaveBeenCalledTimes(2);
   });
 
   it("fires once for each new milestone", async () => {
@@ -69,7 +71,7 @@ describe("checkAndRecordMilestone", () => {
     await checkAndRecordMilestone("user-1", 14);
     await checkAndRecordMilestone("user-2", 7);
 
-    expect(dispatch).toHaveBeenCalledTimes(3);
+    expect(dispatch).toHaveBeenCalledTimes(6);
   });
 
   it("does not fire when the database write fails", async () => {
