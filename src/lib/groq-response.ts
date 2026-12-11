@@ -58,28 +58,54 @@ export function readGroqText(data: unknown, feature: string): string {
  * code block that never closes, are dropped.
  */
 export function keepCompleteSentences(text: string): string {
+  const lines = text.split("\n");
   let end = 0;
-  for (const match of text.matchAll(SENTENCE_END)) {
-    end = match.index + match[0].length;
-  }
-
-  // The last line is the one that was cut off, so only lines before a
-  // newline can count as finished blocks.
   let lineStart = 0;
-  for (
-    let newline = text.indexOf("\n");
-    newline !== -1;
-    newline = text.indexOf("\n", newline + 1)
-  ) {
-    const line = text.slice(lineStart, newline);
-    if (BLOCK_LINE.test(line) || text[newline + 1] === "\n") {
-      end = Math.max(end, newline);
+  let openFence: string | undefined;
+
+  for (const [index, rawLine] of lines.entries()) {
+    const line = rawLine.replace(/\r$/, "");
+    const offset = lineStart;
+    const lineEnd = offset + line.length;
+    lineStart += rawLine.length + 1;
+
+    const fence = FENCE_LINE.exec(line);
+    if (openFence) {
+      if (
+        fence &&
+        fence[1][0] === openFence[0] &&
+        fence[1].length >= openFence.length &&
+        /^[ \t]*$/.test(fence[2])
+      ) {
+        openFence = undefined;
+        end = lineEnd;
+      }
+      continue;
     }
-    lineStart = newline + 1;
+    if (fence && (fence[1][0] === "~" || !fence[2].includes("`"))) {
+      openFence = fence[1];
+      continue;
+    }
+
+    for (const match of line.matchAll(SENTENCE_END)) {
+      end = offset + match.index + match[0].length;
+    }
+
+    // Only newline-terminated prose can count as a complete Markdown line.
+    const followedByBlankLine =
+      index + 2 < lines.length && /^[ \t]*\r?$/.test(lines[index + 1]);
+    if (
+      index < lines.length - 1 &&
+      (BLOCK_LINE.test(line) || followedByBlankLine)
+    ) {
+      end = lineEnd;
+    }
   }
 
   return tidyCutOff(text.slice(0, end));
 }
+
+const FENCE_LINE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 
 const SENTENCE_END = /[.!?।॥]["'”’)\]]*(?=\s|$)/g;
 
@@ -89,22 +115,9 @@ const BLOCK_LINE = /^\s*(?:#{1,6}\s|[-*+]\s|\d+[.)]\s|\|)/;
 /** A blank line, a heading, or a list marker with no item text after it. */
 const DANGLING_LINE = /^\s*(?:#{1,6}\s.*|[-*+]|\d+[.)])?\s*$/;
 
-const isFence = (line: string) => line.trimStart().startsWith("```");
-
-/**
- * Removes what only made sense with the text that was cut off: an unclosed
- * code block (from its opening fence), then any trailing heading, bare list
- * marker or blank line.
- */
+/** Remove trailing headings, bare list markers and blank lines. */
 function tidyCutOff(kept: string): string {
-  let lines = kept.trimEnd().split("\n");
-
-  const fences = lines.filter(isFence).length;
-  if (fences % 2 === 1) {
-    let open = lines.length - 1;
-    while (!isFence(lines[open])) open--;
-    lines = lines.slice(0, open);
-  }
+  const lines = kept.trimEnd().split("\n");
 
   while (lines.length > 0 && DANGLING_LINE.test(lines[lines.length - 1])) {
     lines.pop();
