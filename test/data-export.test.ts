@@ -208,6 +208,57 @@ describe("GET /api/user/data-export", () => {
     expect(body.sections.webhookDeliveries).toEqual([]);
   });
 
+  it("exports every webhook delivery, reading them in pages", async () => {
+    setupSupabase(null);
+    const original = mocks.supabaseFrom.getMockImplementation()!;
+    // The API returns at most 1,000 rows a request, so 1,500 deliveries come
+    // back as 1,000 then 500; a single query would have dropped the rest.
+    const deliveries = Array.from({ length: 1500 }, (_, i) => ({
+      id: `d-${i}`,
+      webhook_id: "w-1",
+      event: "streak.milestone",
+    }));
+    const range = vi.fn((from: number, to: number) =>
+      Promise.resolve({
+        data: deliveries.slice(from, Math.min(to + 1, from + 1000)),
+        error: null,
+      })
+    );
+    const order = vi.fn();
+    const deliveriesChain: any = {
+      in: vi.fn(() => deliveriesChain),
+      order: order.mockImplementation(() => deliveriesChain),
+      range,
+    };
+    mocks.supabaseFrom.mockImplementation((table: string) => {
+      if (table === "webhook_configs") {
+        const { chain } = buildChain({
+          data: [{ id: "w-1", name: "hook", url: "https://example.com" }],
+          error: null,
+        });
+        return { select: vi.fn().mockReturnValue(chain) };
+      }
+      return table === "webhook_deliveries"
+        ? { select: vi.fn().mockReturnValue(deliveriesChain) }
+        : original(table);
+    });
+    const { GET } = await import("@/app/api/user/data-export/route");
+    const res = await GET(makeRequest());
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.sections.webhookDeliveries).toHaveLength(1500);
+    expect(body.sections.webhookDeliveries[0].id).toBe("d-0");
+    expect(body.sections.webhookDeliveries[1499].id).toBe("d-1499");
+    expect(range.mock.calls).toEqual([
+      [0, 999],
+      [1000, 1999],
+      [1500, 2499],
+    ]);
+    // A stable order, or pages could overlap and skip rows.
+    expect(order).toHaveBeenCalledWith("delivered_at", { ascending: false });
+    expect(order).toHaveBeenCalledWith("id", { ascending: true });
+  });
+
   // ── JSON response & Streak Milestones Correct Columns ──────────────────
 
   it("returns JSON content type and valid JSON body containing streak milestones with real values", async () => {
