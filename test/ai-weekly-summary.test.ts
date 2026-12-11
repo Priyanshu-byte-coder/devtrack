@@ -48,6 +48,15 @@ const mocks = vi.hoisted(() => ({
   supabaseUpdateMaybeSingle: vi.fn(),
   generateWeeklySummary: vi.fn(),
   checkAiQuota: vi.fn(),
+  dispatchActivityAlert: vi.fn(),
+}));
+
+vi.mock("next/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/server")>()),
+  after: (task: () => unknown) => task(),
+}));
+vi.mock("@/lib/webhooks", () => ({
+  dispatchActivityAlert: mocks.dispatchActivityAlert,
 }));
 
 vi.mock("@/lib/server-session", () => ({ getServerSession: mocks.getServerSession }));
@@ -115,6 +124,30 @@ describe("POST /api/ai/weekly-summary", () => {
       "Great week! You merged 2 pull requests and maintained a 7-day streak."
     );
     mocks.checkAiQuota.mockResolvedValue(null);
+  });
+
+  // ── Webhooks ────────────────────────────────────────────────────────────────
+
+  it("tells subscribed webhooks that the summary is ready", async () => {
+    const { POST } = await import("@/app/api/ai/weekly-summary/route");
+    const res = await POST(makePostRequest(VALID_METRICS));
+    const body = await res.json();
+
+    expect(mocks.dispatchActivityAlert).toHaveBeenCalledTimes(1);
+    expect(mocks.dispatchActivityAlert).toHaveBeenCalledWith(
+      "user-uuid-abc",
+      "weekly_summary.ready",
+      { summary: body.summary, generatedAt: body.generatedAt }
+    );
+  });
+
+  it("sends no webhook when no summary was generated", async () => {
+    mocks.generateWeeklySummary.mockResolvedValue(null);
+
+    const { POST } = await import("@/app/api/ai/weekly-summary/route");
+    await POST(makePostRequest(VALID_METRICS));
+
+    expect(mocks.dispatchActivityAlert).not.toHaveBeenCalled();
   });
 
   // ── Authentication ──────────────────────────────────────────────────────────

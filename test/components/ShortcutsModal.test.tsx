@@ -37,6 +37,26 @@ describe("ShortcutsModal Accessibility", () => {
     expect(dialog).toHaveAttribute("aria-modal", "true");
   });
 
+  it("renders outside a clipped dashboard stacking context", () => {
+    const { container } = renderWithIntl(
+      <div
+        style={{
+          position: "relative",
+          zIndex: 1,
+          overflow: "hidden",
+          transform: "translateZ(0)",
+        }}
+      >
+        <ShortcutsModal isOpen={true} onClose={onCloseMock} />
+      </div>
+    );
+
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.parentElement).toBe(document.body);
+    expect(container).not.toContainElement(dialog);
+    expect(dialog).toHaveStyle({ position: "fixed", zIndex: "9999" });
+  });
+
   it("should close when Escape key is pressed", () => {
     renderWithIntl(<ShortcutsModal isOpen={true} onClose={onCloseMock} />);
     fireEvent.keyDown(window, { key: "Escape" });

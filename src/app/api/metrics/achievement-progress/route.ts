@@ -4,6 +4,7 @@ import { getServerSession } from "@/lib/server-session";
 import { NextRequest } from "next/server";
 import { authOptions } from "@/lib/auth";
 import { GitHubAuthError, githubAuthErrorResponse } from "@/lib/github-fetch";
+import { syncGitHubAchievementsForUser } from "@/lib/github-achievements";
 import {
   isMetricsCacheBypassed,
   METRICS_CACHE_TTL_SECONDS,
@@ -110,9 +111,22 @@ export async function GET(req: NextRequest) {
 
   const bypass = isMetricsCacheBypassed(req);
 
+  // Keep locked progress in sync with the achievements already earned by the
+  // user. The achievement helper has a six-hour cache, so dashboard requests
+  // do not fetch GitHub's profile page on every load.
+  const achievementSync = syncGitHubAchievementsForUser({
+    userId: user.id,
+    githubLogin: session.githubLogin,
+    token: session.accessToken,
+  });
+
   let metrics: { mergedPRs: number; acceptedAnswers: number } | null;
   try {
-    metrics = await fetchAchievementMetrics(session.accessToken, user.id, bypass);
+    metrics = await fetchAchievementMetrics(
+      session.accessToken,
+      user.id,
+      bypass
+    );
   } catch (err) {
     const githubLimit = githubRateLimitResponse(err);
     if (githubLimit) return githubLimit;
@@ -125,9 +139,19 @@ export async function GET(req: NextRequest) {
     metrics = null;
   }
 
+  let unlockedSlugs = new Set<string>();
+  try {
+    const achievements = await achievementSync;
+    unlockedSlugs = new Set(achievements.achievements.map(({ slug }) => slug));
+  } catch (err) {
+    // Achievement scraping is best-effort; keep progress metrics available if
+    // the separate achievement source is temporarily unavailable.
+    console.error("[achievement-progress] achievement sync error", err);
+  }
+
   const progress: AchievementProgressInfo[] = buildLockedAchievementProgress(
     metrics,
-    new Set<string>()
+    unlockedSlugs
   );
 
   return Response.json(progress);
