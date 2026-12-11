@@ -1827,6 +1827,7 @@
       "title": "Analítica de issues",
       "loading": "Cargando la analítica de issues",
       "loadError": "No pudimos cargar tu analítica de Issues en este momento. Inténtalo de nuevo en un momento.",
+      "emptyTitle": "Aún no hay actividad de issues",
       "emptyText": "Abre o gestiona GitHub Issues para ver la analítica y las tendencias de issues aquí.",
       "exploreIssues": "Explorar Issues",
       "tiles": {
@@ -1958,7 +1959,7 @@
       "weekend_warrior": {
         "name": "Guerrero de fin de semana",
         "description": "Guardas tu mejor trabajo para el fin de semana.",
-        "reason": "El {percent}% de tus commits ocurrieron los sábados y domingos."
+        "reason": "El {percent}% de tus contribuciones ocurrieron los sábados y domingos."
       },
       "night_architect": {
         "name": "Arquitecto nocturno",

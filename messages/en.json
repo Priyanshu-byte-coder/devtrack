@@ -1827,6 +1827,7 @@
       "title": "Issue Analytics",
       "loading": "Loading issue analytics",
       "loadError": "We couldn't load your Issues analytics right now. Please try again in a moment.",
+      "emptyTitle": "No issue activity yet",
       "emptyText": "Open or manage GitHub Issues to see issue analytics and trends here.",
       "exploreIssues": "Explore Issues",
       "tiles": {
@@ -1958,7 +1959,7 @@
       "weekend_warrior": {
         "name": "Weekend Warrior",
         "description": "You save your best work for the weekend.",
-        "reason": "{percent}% of your commits happened on Saturdays and Sundays."
+        "reason": "{percent}% of your contributions happened on Saturdays and Sundays."
       },
       "night_architect": {
         "name": "Night Architect",
