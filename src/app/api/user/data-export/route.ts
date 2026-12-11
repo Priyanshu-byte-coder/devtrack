@@ -17,6 +17,10 @@ export const dynamic = "force-dynamic";
 /** How long a user must wait between data exports (milliseconds). */
 const EXPORT_RATE_LIMIT_MS = 60 * 60 * 1000; // 1 hour
 
+const SNAPSHOT_PAGE_SIZE = 500;
+const MAX_SNAPSHOT_ROWS = 20_000;
+const MAX_SNAPSHOT_PAGES = 100;
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -124,6 +128,53 @@ async function getRecentExport(userId: string): Promise<Date | null> {
   return data ? new Date(data.created_at as string) : null;
 }
 
+async function collectMetricSnapshots(userId: string) {
+  const rows: Array<{
+    id: string;
+    user_id: string;
+    commits: number;
+    prs_open: number;
+    prs_merged: number;
+    issues_closed: number;
+    snapshot_at: string | null;
+  }> = [];
+  let after: string | undefined;
+
+  for (let page = 0; page < MAX_SNAPSHOT_PAGES; page++) {
+    const limit = Math.min(
+      SNAPSHOT_PAGE_SIZE,
+      MAX_SNAPSHOT_ROWS + 1 - rows.length
+    );
+    let query = supabaseAdmin
+      .from("metric_snapshots")
+      .select(
+        "id, user_id, commits, prs_open, prs_merged, issues_closed, snapshot_at"
+      )
+      .eq("user_id", userId)
+      .order("id")
+      .limit(limit);
+    if (after !== undefined) query = query.gt("id", after);
+
+    const { data } = checkedExportQuery(await query);
+    if (!data?.length) {
+      return rows.sort(
+        (a, b) =>
+          Date.parse(b.snapshot_at ?? "") - Date.parse(a.snapshot_at ?? "")
+      );
+    }
+
+    const lastId = data[data.length - 1].id;
+    if (lastId === after || rows.length + data.length > MAX_SNAPSHOT_ROWS) {
+      break;
+    }
+
+    rows.push(...data);
+    after = lastId;
+  }
+
+  throw new Error("Metric snapshot history exceeds the export limit");
+}
+
 // ---------------------------------------------------------------------------
 // GET — Export user data
 // ---------------------------------------------------------------------------
@@ -225,17 +276,7 @@ export async function GET(req: NextRequest) {
     );
     sections.goalHistory = goalHistory || [];
 
-    const { data: snapshots } = checkedExportQuery(
-      await supabaseAdmin
-        .from("metric_snapshots")
-        .select(
-          "id, user_id, commits, prs_open, prs_merged, issues_closed, snapshot_at"
-        )
-        .eq("user_id", user.id)
-        .order("snapshot_at", { ascending: false })
-        .limit(1000)
-    );
-    sections.metricSnapshots = snapshots || [];
+    sections.metricSnapshots = await collectMetricSnapshots(user.id);
 
     const { data: webhooks } = checkedExportQuery(
       await supabaseAdmin

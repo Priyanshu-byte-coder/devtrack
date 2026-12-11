@@ -83,7 +83,8 @@ function buildChain(result: unknown) {
  */
 function setupSupabase(
   auditRow: unknown = null,
-  streakMilestonesData: unknown[] = []
+  streakMilestonesData: unknown[] = [],
+  metricSnapshotsData: unknown[] = []
 ) {
   const auditInsert = vi.fn().mockResolvedValue({ data: null, error: null });
   const emptyResult = { data: [], error: null };
@@ -126,6 +127,31 @@ function setupSupabase(
     if (table === "streak_milestones") {
       const { chain } = buildChain({ data: streakMilestonesData, error: null });
       return { select: vi.fn().mockReturnValue(chain) };
+    }
+    if (table === "metric_snapshots") {
+      let after: string | undefined;
+      let limit = 500;
+      const query: any = {
+        select: vi.fn(() => query),
+        eq: vi.fn(() => query),
+        order: vi.fn(() => query),
+        limit: vi.fn((value: number) => {
+          limit = value;
+          return query;
+        }),
+        gt: vi.fn((_column: string, value: string) => {
+          after = value;
+          return query;
+        }),
+        then: (onfulfilled: (value: unknown) => unknown) => {
+          const data = metricSnapshotsData
+            .filter((row: any) => after === undefined || row.id > after)
+            .sort((a: any, b: any) => a.id.localeCompare(b.id))
+            .slice(0, limit);
+          return Promise.resolve({ data, error: null }).then(onfulfilled);
+        },
+      };
+      return { select: vi.fn(() => query) };
     }
     // All other tables return empty arrays
     const { chain } = buildChain(emptyResult);
@@ -185,6 +211,28 @@ describe("GET /api/user/data-export", () => {
     const { GET } = await import("@/app/api/user/data-export/route");
     const res = await GET(makeRequest());
     expect(res.status).toBe(200);
+  });
+
+  it("exports metric snapshot history beyond the former 1,000-row cap", async () => {
+    const snapshots = Array.from({ length: 1_001 }, (_, index) => ({
+      id: String(index + 1).padStart(4, "0"),
+      user_id: "user-1",
+      commits: index,
+      prs_open: 0,
+      prs_merged: 0,
+      issues_closed: 0,
+      snapshot_at: new Date(Date.UTC(2024, 0, index + 1)).toISOString(),
+    }));
+    setupSupabase(null, [], snapshots);
+
+    const { GET } = await import("@/app/api/user/data-export/route");
+    const res = await GET(makeRequest());
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.sections.metricSnapshots).toHaveLength(1_001);
+    expect(body.sections.metricSnapshots[0].commits).toBe(1_000);
+    expect(body.sections.metricSnapshots.at(-1).commits).toBe(0);
   });
 
   it("exports when the user has no webhooks, without an empty webhook_deliveries filter", async () => {
