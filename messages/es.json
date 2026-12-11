@@ -706,6 +706,11 @@
     }
   },
   "settings": {
+    "loadError": {
+      "title": "Configuración no disponible",
+      "description": "No pudimos cargar tu configuración. Inténtalo de nuevo para volver a conectarte.",
+      "retry": "Reintentar"
+    },
     "title": "Configuración",
     "loadingLabel": "Cargando configuración",
     "languageTitle": "Idioma",

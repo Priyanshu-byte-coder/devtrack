@@ -706,6 +706,11 @@
     }
   },
   "settings": {
+    "loadError": {
+      "title": "Configurações indisponíveis",
+      "description": "Não foi possível carregar suas configurações. Tente novamente para se reconectar.",
+      "retry": "Tentar novamente"
+    },
     "title": "Configurações",
     "loadingLabel": "Carregando configurações",
     "languageTitle": "Idioma",
