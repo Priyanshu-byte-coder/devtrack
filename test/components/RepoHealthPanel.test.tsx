@@ -129,6 +129,22 @@ describe("RepoHealthPanel", () => {
     expect(screen.getAllByText("20/20")).toHaveLength(1);
   });
 
+  it("shows the merge rate as not measured, not 0/20, when no PR was opened", () => {
+    renderPanel(
+      <RepoHealthPanel
+        health={{
+          ...health,
+          signals: { ...health.signals, prMergeRate: null },
+        }}
+        isOpen
+        onClose={vi.fn()}
+      />
+    );
+
+    expect(screen.getAllByText("Not measured")).toHaveLength(1);
+    expect(screen.queryByText("0/20")).not.toBeInTheDocument();
+  });
+
   it("calls onClose when the close button is clicked", () => {
     const onClose = vi.fn();
     renderPanel(<RepoHealthPanel health={health} isOpen onClose={onClose} />);

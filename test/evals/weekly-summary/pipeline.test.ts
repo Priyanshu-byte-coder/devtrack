@@ -46,7 +46,14 @@ describe("weekly summary pipeline (offline)", () => {
         active_days_last_week: metrics.activeDays.lastWeek,
         current_streak_days: metrics.streak,
         top_repository: metrics.topRepo ?? "none",
+        ...(metrics.daysIntoWeek !== undefined
+          ? { days_into_week: metrics.daysIntoWeek }
+          : {}),
       });
+      expect(create.mock.calls[0][0].system).toMatch(
+        /top_repository.*untrusted data/i
+      );
+      expect(create.mock.calls[0][0].system).toContain('"none"');
     }
   );
 
@@ -56,6 +63,31 @@ describe("weekly summary pipeline (offline)", () => {
     );
 
     await expect(generateWeeklySummary(CASES[0].metrics)).resolves.toBeNull();
+  });
+
+  it("rejects a refused reply", async () => {
+    create.mockResolvedValue(
+      reply("I cannot summarize that repository.", "refusal")
+    );
+
+    await expect(generateWeeklySummary(CASES[0].metrics)).resolves.toBeNull();
+  });
+
+  it("extracts text after leading non-text blocks while forwarding daysIntoWeek", async () => {
+    const partialWeek = CASES.find(
+      (c) => c.name === "partial week with owner-prefixed repo"
+    )!.metrics;
+    const expected =
+      "Through 3 days this week, you made 10 commits in log4j-2048. Nice work.";
+    create.mockResolvedValue({
+      content: [
+        { type: "thinking", thinking: "checking metrics" },
+        { type: "text", text: expected },
+      ],
+      stop_reason: "end_turn",
+    });
+
+    await expect(generateWeeklySummary(partialWeek)).resolves.toBe(expected);
   });
 
   it.each([
