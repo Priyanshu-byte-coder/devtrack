@@ -22,7 +22,9 @@ const mocks = vi.hoisted(() => ({
   supabaseFrom: vi.fn(),
 }));
 
-vi.mock("@/lib/server-session", () => ({ getServerSession: mocks.getServerSession }));
+vi.mock("@/lib/server-session", () => ({
+  getServerSession: mocks.getServerSession,
+}));
 vi.mock("@/lib/auth", () => ({ authOptions: {} }));
 vi.mock("@/lib/resolve-user", () => ({ resolveAppUser: mocks.resolveAppUser }));
 vi.mock("@/lib/supabase", () => ({
@@ -35,7 +37,10 @@ function makeRequest(headers: Record<string, string> = {}): NextRequest {
   const req = new NextRequest("http://localhost/api/user/export");
   for (const [key, value] of Object.entries(headers)) {
     Object.defineProperty(req, "headers", {
-      value: new Headers({ ...Object.fromEntries(req.headers.entries()), [key]: value }),
+      value: new Headers({
+        ...Object.fromEntries(req.headers.entries()),
+        [key]: value,
+      }),
       configurable: true,
     });
   }
@@ -51,9 +56,21 @@ function buildChain(result: unknown) {
     then: (onfulfilled: any) => Promise.resolve(result).then(onfulfilled),
   };
   const resolve = vi.fn().mockResolvedValue(result);
-  const methods = ["select", "eq", "gt", "gte", "order", "limit", "maybeSingle", "single"];
+  const methods = [
+    "select",
+    "eq",
+    "gt",
+    "gte",
+    "order",
+    "limit",
+    "maybeSingle",
+    "single",
+  ];
   for (const m of methods) {
-    chain[m] = m === "maybeSingle" || m === "single" ? resolve : vi.fn().mockReturnValue(chain);
+    chain[m] =
+      m === "maybeSingle" || m === "single"
+        ? resolve
+        : vi.fn().mockReturnValue(chain);
   }
   // make limit resolve too (some queries don't call maybeSingle)
   (chain.limit as ReturnType<typeof vi.fn>).mockResolvedValue(result);
@@ -70,8 +87,35 @@ function buildChain(result: unknown) {
 function setupSupabase(auditRow: unknown = null) {
   const auditInsert = vi.fn().mockResolvedValue({ data: null, error: null });
   const emptyResult = { data: [], error: null };
-  const singleResult = { data: { id: "user-1", github_login: "alice", bio: "", is_public: false, leaderboard_opt_in: false, weekly_digest_opt_in: false, timezone: "UTC", created_at: "2024-01-01T00:00:00Z" }, error: null };
-  const streakMilestonesSelect = vi.fn().mockReturnValue(buildChain(emptyResult).chain);
+  const singleResult = {
+    data: {
+      id: "user-1",
+      github_login: "alice",
+      bio: "",
+      is_public: false,
+      leaderboard_opt_in: false,
+      weekly_digest_opt_in: false,
+      public_widgets: ["streak", "prs"],
+      timezone: "UTC",
+      created_at: "2024-01-01T00:00:00Z",
+    },
+    error: null,
+  };
+  const streakMilestonesSelect = vi
+    .fn()
+    .mockReturnValue(buildChain(emptyResult).chain);
+  const userSelect = vi.fn((columns: string) => {
+    const selectedColumns = columns.split(",").map((column) => column.trim());
+    const selectedUser = Object.fromEntries(
+      selectedColumns
+        .filter((column) => column in singleResult.data)
+        .map((column) => [
+          column,
+          singleResult.data[column as keyof typeof singleResult.data],
+        ])
+    );
+    return buildChain({ data: selectedUser, error: null }).chain;
+  });
 
   mocks.supabaseFrom.mockImplementation((table: string) => {
     if (table === "data_export_audit") {
@@ -82,7 +126,9 @@ function setupSupabase(auditRow: unknown = null) {
               gte: vi.fn().mockReturnValue({
                 order: vi.fn().mockReturnValue({
                   limit: vi.fn().mockReturnValue({
-                    maybeSingle: vi.fn().mockResolvedValue({ data: auditRow, error: null }),
+                    maybeSingle: vi
+                      .fn()
+                      .mockResolvedValue({ data: auditRow, error: null }),
                   }),
                 }),
               }),
@@ -93,8 +139,7 @@ function setupSupabase(auditRow: unknown = null) {
       };
     }
     if (table === "users") {
-      const { chain } = buildChain(singleResult);
-      return { select: vi.fn().mockReturnValue(chain) };
+      return { select: userSelect };
     }
     if (table === "streak_milestones") {
       return { select: streakMilestonesSelect };
@@ -104,7 +149,7 @@ function setupSupabase(auditRow: unknown = null) {
     return { select: vi.fn().mockReturnValue(chain) };
   });
 
-  return { auditInsert, streakMilestonesSelect };
+  return { auditInsert, streakMilestonesSelect, userSelect };
 }
 
 type HistoryRow = { id: string; user_id: string };
@@ -116,7 +161,8 @@ function mockHistoryTables(
 ) {
   const from = mocks.supabaseFrom.getMockImplementation()!;
   mocks.supabaseFrom.mockImplementation((table: string) => {
-    if (table !== "metric_snapshots" && table !== "goal_history") return from(table);
+    if (table !== "metric_snapshots" && table !== "goal_history")
+      return from(table);
 
     let owner: string | undefined;
     let after: string | undefined;
@@ -140,11 +186,22 @@ function mockHistoryTables(
         requestedLimit = size;
         return query;
       },
-      then<T>(resolve: (result: { data: HistoryRow[] | null; error: unknown }) => T) {
-        if (table === "metric_snapshots" && after && after === options.failSnapshotAfter) {
-          return Promise.resolve(resolve({ data: null, error: { message: "read failed" } }));
+      then<T>(
+        resolve: (result: { data: HistoryRow[] | null; error: unknown }) => T
+      ) {
+        if (
+          table === "metric_snapshots" &&
+          after &&
+          after === options.failSnapshotAfter
+        ) {
+          return Promise.resolve(
+            resolve({ data: null, error: { message: "read failed" } })
+          );
         }
-        const limit = Math.min(requestedLimit, options.responseLimit ?? requestedLimit);
+        const limit = Math.min(
+          requestedLimit,
+          options.responseLimit ?? requestedLimit
+        );
         const data = rows
           .filter((row) => row.user_id === owner && (!after || row.id > after))
           .slice(0, limit);
@@ -240,6 +297,19 @@ describe("GET /api/user/export", () => {
     expect(buf.byteLength).toBeGreaterThan(0);
   });
 
+  it("includes public widget preferences in profile.json", async () => {
+    const { userSelect } = setupSupabase(null);
+    const { GET } = await import("@/app/api/user/export/route");
+    const res = await GET(makeRequest());
+    const zip = unzipSync(new Uint8Array(await res.arrayBuffer()));
+    const profile = JSON.parse(strFromU8(zip["profile.json"]));
+
+    expect(userSelect).toHaveBeenCalledWith(
+      expect.stringContaining("public_widgets")
+    );
+    expect(profile.account.public_widgets).toEqual(["streak", "prs"]);
+  });
+
   it("sets Content-Disposition as attachment with .zip filename", async () => {
     setupSupabase(null);
     const { GET } = await import("@/app/api/user/export/route");
@@ -258,11 +328,15 @@ describe("GET /api/user/export", () => {
 
   it("exports past both old limits and uses the same scoped snapshots for both ZIP entries", async () => {
     setupSupabase();
-    const rows = (n: number) => Array.from({ length: n }, (_, i) => ({
-      id: String(i).padStart(4, "0"),
-      user_id: "user-1",
+    const rows = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({
+        id: String(i).padStart(4, "0"),
+        user_id: "user-1",
+      }));
+    const goals = rows(501).map((row) => ({
+      ...row,
+      period_end: "2026-12-01T00:00:00Z",
     }));
-    const goals = rows(501).map((row) => ({ ...row, period_end: "2026-12-01T00:00:00Z" }));
     const snapshots = rows(1001).map((row) => ({
       ...row,
       snapshot_at: "2026-12-01T00:00:00Z",
@@ -282,19 +356,33 @@ describe("GET /api/user/export", () => {
     expect(res.status).toBe(200);
     const zip = unzipSync(new Uint8Array(await res.arrayBuffer()));
     const embeddedGoals = JSON.parse(strFromU8(zip["goals.json"])).goalHistory;
-    const embeddedSnapshots = JSON.parse(strFromU8(zip["streaks.json"])).snapshotHistory;
+    const embeddedSnapshots = JSON.parse(
+      strFromU8(zip["streaks.json"])
+    ).snapshotHistory;
     const csv = strFromU8(zip["contributions.csv"]).trimEnd().split("\n");
-    expect(embeddedGoals.map((row: HistoryRow) => row.id)).toEqual(goals.map((row) => row.id));
-    expect(embeddedSnapshots.map((row: { commits: number }) => row.commits))
-      .toEqual(snapshots.map((row) => row.commits));
-    expect(embeddedSnapshots[0]).toEqual({ snapshot_at: snapshots[0].snapshot_at, commits: 0 });
-    expect(csv.slice(1).map((line) => Number(line.split(",")[1])))
-      .toEqual(snapshots.map((row) => row.commits));
+    expect(embeddedGoals.map((row: HistoryRow) => row.id)).toEqual(
+      goals.map((row) => row.id)
+    );
+    expect(
+      embeddedSnapshots.map((row: { commits: number }) => row.commits)
+    ).toEqual(snapshots.map((row) => row.commits));
+    expect(embeddedSnapshots[0]).toEqual({
+      snapshot_at: snapshots[0].snapshot_at,
+      commits: 0,
+    });
+    expect(csv.slice(1).map((line) => Number(line.split(",")[1]))).toEqual(
+      snapshots.map((row) => row.commits)
+    );
   });
 
   it("fails without a partial ZIP if reading a later page fails", async () => {
     setupSupabase();
-    const row = { id: "0000", user_id: "user-1", snapshot_at: null, commits: 1 };
+    const row = {
+      id: "0000",
+      user_id: "user-1",
+      snapshot_at: null,
+      commits: 1,
+    };
     mockHistoryTables([], [row], { failSnapshotAfter: row.id });
     const { GET } = await import("@/app/api/user/export/route");
     const res = await GET(makeRequest());
@@ -328,7 +416,9 @@ describe("GET /api/user/export", () => {
   });
 
   it("does not write an audit log entry when rate-limited", async () => {
-    const { auditInsert } = setupSupabase({ created_at: new Date().toISOString() });
+    const { auditInsert } = setupSupabase({
+      created_at: new Date().toISOString(),
+    });
     const { GET } = await import("@/app/api/user/export/route");
     await GET(makeRequest());
     expect(auditInsert).not.toHaveBeenCalled();
@@ -338,7 +428,9 @@ describe("GET /api/user/export", () => {
     const { streakMilestonesSelect } = setupSupabase(null);
     const { GET } = await import("@/app/api/user/export/route");
     await GET(makeRequest());
-    expect(streakMilestonesSelect).toHaveBeenCalledWith("id, streak_count, achieved_at");
+    expect(streakMilestonesSelect).toHaveBeenCalledWith(
+      "id, streak_count, achieved_at"
+    );
   });
 });
 
@@ -437,8 +529,12 @@ it("fails explicitly when an export dataset cannot be read", async () => {
       : original(table)
   );
   const { GET } = await import("@/app/api/user/export/route");
-  const response = await GET(new NextRequest("http://localhost/api/user/export"));
+  const response = await GET(
+    new NextRequest("http://localhost/api/user/export")
+  );
   expect(response.status).toBe(503);
-  expect(await response.json()).toEqual({ error: "Export data is unavailable" });
+  expect(await response.json()).toEqual({
+    error: "Export data is unavailable",
+  });
   expect(auditInsert).not.toHaveBeenCalled();
 });

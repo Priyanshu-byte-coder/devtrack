@@ -60,9 +60,11 @@ describe("decryptTokenEdge", () => {
   beforeEach(() => {
     vi.resetModules();
     process.env.ENCRYPTION_KEY = VALID_KEY;
+    delete process.env.ENCRYPTION_KEY_PREVIOUS;
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     vi.unstubAllEnvs();
     vi.resetModules();
   });
@@ -247,5 +249,54 @@ describe("decryptTokenEdge", () => {
     expect(decryptedEncryptedBytes).toHaveLength(
       validCipher.encrypted.length / 2
     );
+  });
+
+  it("decrypts with current ENCRYPTION_KEY when ENCRYPTION_KEY_PREVIOUS is also set", async () => {
+    process.env.ENCRYPTION_KEY_PREVIOUS = "b".repeat(64);
+    const result = await decryptTokenEdge(
+      validCipher.encrypted,
+      validCipher.iv
+    );
+    expect(result).toBe("my-secret-token");
+  });
+
+  it("falls back to ENCRYPTION_KEY_PREVIOUS when ENCRYPTION_KEY has rotated", async () => {
+    const oldKey = "b".repeat(64);
+    const newKey = "c".repeat(64);
+    const rotatedCipher = await encrypt("rotated-edge-secret", oldKey);
+
+    process.env.ENCRYPTION_KEY = newKey;
+    process.env.ENCRYPTION_KEY_PREVIOUS = oldKey;
+
+    const result = await decryptTokenEdge(
+      rotatedCipher.encrypted,
+      rotatedCipher.iv
+    );
+    expect(result).toBe("rotated-edge-secret");
+  });
+
+  it("returns null when neither ENCRYPTION_KEY nor ENCRYPTION_KEY_PREVIOUS matches", async () => {
+    const originalCipher = await encrypt("unknown-key-secret", "d".repeat(64));
+
+    process.env.ENCRYPTION_KEY = "a".repeat(64);
+    process.env.ENCRYPTION_KEY_PREVIOUS = "b".repeat(64);
+
+    const result = await decryptTokenEdge(
+      originalCipher.encrypted,
+      originalCipher.iv
+    );
+    expect(result).toBeNull();
+  });
+
+  it("returns null when ENCRYPTION_KEY_PREVIOUS is invalid", async () => {
+    process.env.ENCRYPTION_KEY_PREVIOUS = "short";
+    expect(
+      await decryptTokenEdge(validCipher.encrypted, validCipher.iv)
+    ).toBeNull();
+
+    process.env.ENCRYPTION_KEY_PREVIOUS = "z".repeat(64);
+    expect(
+      await decryptTokenEdge(validCipher.encrypted, validCipher.iv)
+    ).toBeNull();
   });
 });
