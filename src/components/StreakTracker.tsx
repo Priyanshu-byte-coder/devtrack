@@ -1,4 +1,6 @@
 "use client";
+
+import { MetricHelp } from "@/components/ui/MetricHelp";
 import { formatFreezeDate, useStreakTracker } from "@/hooks/useStreakTracker";
 import SectionHeader from "./SectionHeader";
 import { useCallback, useEffect, useState, useRef } from "react";
@@ -582,24 +584,9 @@ export default function StreakTracker() {
                     count: freezeNextAvailable ? 0 : 1,
                   })}
                 </span>
-                <div className="group relative cursor-help">
-                  <span
-                    className="flex h-5 w-5 items-center justify-center border border-[var(--border)] bg-[var(--card-muted)] text-[10px] font-bold text-[var(--muted-foreground)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)] transition-colors"
-                    role="img"
-                    aria-label={t("streakTracker.streakFreezeHelpTooltip")}
-                  >
-                    ?
-                  </span>
-                  {/* display:none until hovered: an invisible 256px tooltip
-                      still widens a phone's layout past the screen, which
-                      stretched the fixed tab bar and let the page shift
-                      sideways. On phones it also hangs from the icon's right
-                      edge, since a centred one runs off the screen. */}
-                  <div className="pointer-events-none absolute bottom-full right-0 z-20 mb-2 hidden w-64 max-w-[calc(100vw-2rem)] bg-[var(--foreground)] px-3 py-2 text-center text-xs font-medium leading-relaxed text-[var(--background)] group-hover:block sm:left-1/2 sm:right-auto sm:-translate-x-1/2">
-                    {t("streakTracker.streakFreezeHelpTooltip")}
-                    <div className="absolute right-1.5 top-full h-1 w-1 border-4 border-transparent border-t-[var(--foreground)] sm:left-1/2 sm:right-auto sm:-translate-x-1/2" />
-                  </div>
-                </div>
+                <MetricHelp label={t("streakTracker.streakFreezeTitle")}>
+                  {t("streakTracker.streakFreezeHelpTooltip")}
+                </MetricHelp>
               </div>
               <div className="flex flex-col items-end gap-1">
                 <button

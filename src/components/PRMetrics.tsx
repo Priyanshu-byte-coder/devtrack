@@ -19,6 +19,7 @@ import {
   arcadeTabGroupClass,
   hudLabelClass,
 } from "@/components/ui/arcade";
+import { MetricHelp } from "@/components/ui/MetricHelp";
 import type { PullRequestRange, PullRequestSummary } from "@/lib/pull-requests";
 
 const OPENED = "#6ba8ff";
@@ -99,20 +100,29 @@ function StatTile({
   label,
   value,
   hint,
+  help,
   color,
 }: {
   label: string;
   value: string;
   hint?: string;
+  help?: string;
   color: string;
 }) {
   return (
     <div
       className="stat-cell min-w-0 p-3 sm:p-4"
       style={{ "--stat-c": color } as CSSProperties}
-      title={hint}
+      title={help ? undefined : hint}
     >
-      <div className={hudLabelClass}>{label}</div>
+      <div className={hudLabelClass}>
+        {label}
+        {help && (
+          <span className="ml-1.5 inline-block">
+            <MetricHelp label={label}>{help}</MetricHelp>
+          </span>
+        )}
+      </div>
       <div className="stat-value mt-2 truncate text-lg sm:text-xl">{value}</div>
       {hint && (
         <div className="mt-1 break-words text-[11px] leading-tight text-[var(--muted-foreground)]">
@@ -411,18 +421,21 @@ export default function PRMetrics() {
               }
               color="#c77dff"
               hint={t("stats.mergeRateHint")}
+              help={t("stats.mergeRateHelp")}
             />
             <StatTile
               label={t("stats.timeToMerge")}
               value={formatDuration(s.medianHoursToMerge, locale)}
               color="#22d3ee"
               hint={t("stats.median")}
+              help={t("stats.timeToMergeHelp")}
             />
             <StatTile
               label={t("stats.firstReview")}
               value={formatDuration(s.medianHoursToFirstReview, locale)}
               color="#f2c14e"
               hint={t("stats.medianByOthers")}
+              help={t("stats.firstReviewHelp")}
             />
             <StatTile
               label={t("stats.lines")}
