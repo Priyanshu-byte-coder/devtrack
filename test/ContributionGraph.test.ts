@@ -12,6 +12,7 @@ import ContributionGraph from "@/components/ContributionGraph";
 import { get, set } from "idb-keyval";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../messages/en.json";
+import es from "../messages/es.json";
 
 // The .ts test file cannot use JSX, so the provider is built with
 // createElement. The cast keeps children optional in the props type so
@@ -23,9 +24,13 @@ const IntlProvider = NextIntlClientProvider as React.ComponentType<{
   children?: React.ReactNode;
 }>;
 
-function renderWithIntl(ui: React.ReactElement) {
+function renderWithIntl(ui: React.ReactElement, locale: "en" | "es" = "en") {
   return render(
-    React.createElement(IntlProvider, { locale: "en", messages: en }, ui)
+    React.createElement(
+      IntlProvider,
+      { locale, messages: locale === "es" ? es : en },
+      ui
+    )
   );
 }
 
@@ -204,6 +209,67 @@ describe("ContributionGraph - private data isolation", () => {
       expect.stringContaining("/api/metrics/contributions")
     );
   });
+
+  it.each([
+    {
+      locale: "en",
+      customButton: "Select custom date range",
+      startDate: "Start date",
+      endDate: "End date",
+      apply: "Apply",
+      label: "Nov 3 – Dec 7",
+      accessibleName: "Custom date range: Nov 3 – Dec 7",
+    },
+    {
+      locale: "es",
+      customButton: "Seleccionar un rango de fechas personalizado",
+      startDate: "Fecha de inicio",
+      endDate: "Fecha de fin",
+      apply: "Aplicar",
+      label: "3 nov – 7 dic",
+      accessibleName: "Rango de fechas personalizado: 3 nov – 7 dic",
+    },
+  ] as const)(
+    "shows the applied custom date range in $locale",
+    async ({
+      locale,
+      customButton,
+      startDate,
+      endDate,
+      apply,
+      label,
+      accessibleName,
+    }) => {
+      renderWithIntl(React.createElement(ContributionGraph), locale);
+
+      fireEvent.click(
+        await screen.findByRole("button", { name: customButton })
+      );
+      await act(async () => {
+        fireEvent.change(screen.getByLabelText(startDate), {
+          target: { value: "2025-11-03" },
+        });
+      });
+      await act(async () => {
+        fireEvent.change(screen.getByLabelText(endDate), {
+          target: { value: "2025-12-07" },
+        });
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: apply }));
+      });
+
+      const rangeButton = await screen.findByRole("button", {
+        name: accessibleName,
+      });
+      expect(rangeButton.textContent).toBe(label);
+      await waitFor(() =>
+        expect(fetch).toHaveBeenCalledWith(
+          expect.stringContaining("from=2025-11-03&to=2025-12-07")
+        )
+      );
+    }
+  );
 
   it("renders zero commits instead of NaN for empty contribution ranges", async () => {
     vi.mocked(get).mockResolvedValue(undefined);

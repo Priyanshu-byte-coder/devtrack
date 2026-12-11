@@ -5,9 +5,13 @@ import { NextIntlClientProvider } from "next-intl";
 import messages from "../../messages/en.json";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("next-intl", () => ({
-  useLocale: () => "en",
-}));
+vi.mock("next-intl", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("next-intl")>();
+  return {
+    ...actual,
+    useLocale: () => "en",
+  };
+});
 
 import PRMetrics from "../../src/components/PRMetrics";
 import type { PullRequestSummary } from "../../src/lib/pull-requests";
@@ -35,6 +39,11 @@ function summary(
     medianHoursToFirstReview: 2,
     additions: 420,
     deletions: 96,
+    medianPRSize: 516,
+    largePRCount: 1,
+    largePRShare: 1 / 3,
+    smallPRMedianHours: 2,
+    largePRMedianHours: 8,
     sampled: false,
     openNow: 0,
     draftsNow: 0,
@@ -184,5 +193,40 @@ describe("PRMetrics review participation", () => {
         "Open a PR in this range to compare reviews given with PRs opened."
       )
     ).toBeInTheDocument();
+  });
+  it("shows PR size insights and merge-time comparisons", async () => {
+    fetchMock.mockReturnValue(reply({ summary: summary() }));
+    renderWithIntl(<PRMetrics />);
+
+    expect(await screen.findByText("PR size insights")).toBeInTheDocument();
+    expect(screen.getByText("Median PR size")).toBeInTheDocument();
+    expect(screen.getByText("516")).toBeInTheDocument();
+    expect(screen.getByText("Large PRs")).toBeInTheDocument();
+    expect(screen.getByText("1")).toBeInTheDocument();
+    expect(screen.getByText("33% of merged PRs")).toBeInTheDocument();
+    expect(screen.getByText("Small PR merge time")).toBeInTheDocument();
+    expect(screen.getByText("Large PR merge time")).toBeInTheDocument();
+  });
+
+  it("hides merge-time comparisons when either size group has insufficient data", async () => {
+    fetchMock.mockReturnValue(
+      reply({
+        summary: {
+          ...summary(),
+          smallPRMedianHours: null,
+          largePRMedianHours: null,
+        },
+      })
+    );
+    renderWithIntl(<PRMetrics />);
+
+    expect(await screen.findByText("PR size insights")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Merge-time comparison requires at least 3 merged PRs with valid merge times in each size group."
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Small PR merge time")).not.toBeInTheDocument();
+    expect(screen.queryByText("Large PR merge time")).not.toBeInTheDocument();
   });
 });

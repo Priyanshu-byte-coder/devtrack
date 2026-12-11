@@ -71,13 +71,14 @@ describe("PersonalityCard", () => {
 
     expect(
       screen.getByRole("heading", { name: "The Sunrise Strategist" })
-    ).toBeInTheDocument();
+    ).toHaveClass("font-pixel");
     expect(screen.getByText("devtrack.live/u/ada")).toBeInTheDocument();
     expect(screen.getAllByText("Reliable output")).toHaveLength(2);
 
     const downloadBtn = screen.getByRole("button", {
       name: "Download personality card as PNG",
     });
+    expect(downloadBtn).toHaveClass("px-btn", "px-btn-ghost");
     fireEvent.click(downloadBtn);
 
     await waitFor(() => {

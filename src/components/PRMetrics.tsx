@@ -446,6 +446,63 @@ export default function PRMetrics() {
           </div>
 
           <Panel
+            title={t("insights.title")}
+            aside={
+              s.sampled ? (
+                <span className="text-xs text-[var(--muted-foreground)]">
+                  {t("stats.latestSampled")}
+                </span>
+              ) : undefined
+            }
+          >
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <StatTile
+                label={t("insights.medianSize")}
+                value={
+                  s.medianPRSize === null
+                    ? "—"
+                    : numberFormat.format(s.medianPRSize)
+                }
+                color="#22d3ee"
+                hint={t("insights.changedLines")}
+              />
+              <StatTile
+                label={t("insights.largePRs")}
+                value={numberFormat.format(s.largePRCount)}
+                color={STALE}
+                hint={
+                  s.largePRShare === null
+                    ? "—"
+                    : t("insights.largeShare", {
+                        share: Math.round(s.largePRShare * 100),
+                      })
+                }
+              />
+              {s.smallPRMedianHours !== null &&
+              s.largePRMedianHours !== null ? (
+                <>
+                  <StatTile
+                    label={t("insights.smallMergeTime")}
+                    value={formatDuration(s.smallPRMedianHours, locale)}
+                    color={OPENED}
+                    hint={t("insights.smallThreshold")}
+                  />
+                  <StatTile
+                    label={t("insights.largeMergeTime")}
+                    value={formatDuration(s.largePRMedianHours, locale)}
+                    color={MERGED}
+                    hint={t("insights.largeThreshold")}
+                  />
+                </>
+              ) : (
+                <div className="col-span-2 flex items-center text-xs leading-relaxed text-[var(--muted-foreground)] lg:col-span-2">
+                  {t("insights.comparisonHint")}
+                </div>
+              )}
+            </div>
+          </Panel>
+
+          <Panel
             title={t("chart.weeklyActivity")}
             aside={
               <div
