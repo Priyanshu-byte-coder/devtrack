@@ -26,6 +26,11 @@ function renderWithIntl(
     </NextIntlClientProvider>
   );
 }
+function selectDate(label: string, date: string) {
+  fireEvent.change(screen.getByLabelText(label), {
+    target: { value: date },
+  });
+}
 
 function reply(status: number, body: unknown) {
   return Promise.resolve(
@@ -488,6 +493,45 @@ describe("ContributionHeatmap", { timeout: 15000 }, () => {
         url.includes("to=2026-01-31")
     );
     expect(calls.length).toBeGreaterThan(0);
+    // Wait for the applied range to finish loading.
+    await waitFor(() => {
+      expect(screen.getByRole("img")).toHaveAttribute(
+        "aria-label",
+        expect.stringContaining("across 31 days")
+      );
+    });
+
+    const previousSummary = screen.getByRole("img").getAttribute("aria-label");
+
+    const requestCount = fetchMock.mock.calls.length;
+
+    // Reopen an already applied custom range.
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /^Custom range:/i,
+      })
+    );
+
+    // Edit the draft dates without applying them.
+    selectDate("Start date", "2026-06-15");
+    selectDate("End date", "2026-06-01");
+
+    expect(fetchMock).toHaveBeenCalledTimes(requestCount);
+
+    // Applying an invalid range must not trigger a request.
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+    expect(
+      screen.getByText("Start date must be before end date.")
+    ).toBeInTheDocument();
+
+    expect(fetchMock).toHaveBeenCalledTimes(requestCount);
+
+    // Previously applied heatmap data must remain unchanged.
+    expect(screen.getByRole("img")).toHaveAttribute(
+      "aria-label",
+      previousSummary
+    );
   });
 
   it("draws the picked custom range in time zones west of UTC", async () => {

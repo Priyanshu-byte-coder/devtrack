@@ -102,7 +102,101 @@ describe("ContributionGraph - private data isolation", () => {
     cleanup();
     vi.unstubAllGlobals();
   });
+  it("preserves the applied contribution range until valid draft dates are applied", async () => {
+    renderWithIntl(React.createElement(ContributionGraph));
 
+    await screen.findByText("3 commits");
+
+    function selectDate(label: string, date: string) {
+      fireEvent.change(screen.getByLabelText(label), {
+        target: { value: date },
+      });
+    }
+
+    const contributionRequests = () =>
+      vi
+        .mocked(fetch)
+        .mock.calls.filter(
+          ([url]) =>
+            typeof url === "string" &&
+            url.includes("/api/metrics/contributions?")
+        );
+
+    // Open the custom date range picker.
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Select custom date range",
+      })
+    );
+
+    // Apply a valid date range.
+    selectDate("Start date", "2026-01-01");
+    selectDate("End date", "2026-01-31");
+
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+    await waitFor(() => {
+      expect(
+        contributionRequests().some(
+          ([url]) =>
+            String(url).includes("from=2026-01-01") &&
+            String(url).includes("to=2026-01-31")
+        )
+      ).toBe(true);
+    });
+
+    await screen.findByText("3 commits");
+
+    const requestCount = contributionRequests().length;
+
+    // Reopen the applied custom range.
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /Jan 1.*Jan 31/i,
+      })
+    );
+
+    // Edit draft dates without applying.
+    selectDate("Start date", "2026-06-15");
+    selectDate("End date", "2026-06-01");
+
+    expect(contributionRequests()).toHaveLength(requestCount);
+
+    // Applying invalid dates must not trigger a request.
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+    expect(
+      screen.getByText("Start date must be before end date.")
+    ).toBeTruthy();
+
+    expect(contributionRequests()).toHaveLength(requestCount);
+
+    // Previously applied data must remain visible.
+    expect(screen.getByText("3 commits")).toBeTruthy();
+
+    // Correct the draft dates without applying.
+    selectDate("Start date", "2026-06-01");
+    selectDate("End date", "2026-06-30");
+
+    expect(contributionRequests()).toHaveLength(requestCount);
+
+    // Apply the corrected range.
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+    await waitFor(() => {
+      expect(contributionRequests()).toHaveLength(requestCount + 1);
+
+      expect(
+        contributionRequests().some(
+          ([url]) =>
+            String(url).includes("from=2026-06-01") &&
+            String(url).includes("to=2026-06-30")
+        )
+      ).toBe(true);
+    });
+
+    await screen.findByText("3 commits");
+  });
   it("fetches authenticated metrics without reading or persisting browser data", async () => {
     renderWithIntl(React.createElement(ContributionGraph));
     await waitFor(() => expect(screen.getByText("3 commits")).toBeTruthy());

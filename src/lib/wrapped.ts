@@ -185,24 +185,30 @@ export function calculatePersonality(
   longestStreak: number,
   activeDays: number
 ): WrappedPersonality {
-  // Weekend Warrior
-  let weekendCommits = 0;
+  // Weekend Warrior: compare weekend activity against TOTAL activity. The
+  // contributionsByDate map is GitHub's contribution calendar (commits, PRs,
+  // issues and reviews), so the denominator must be the calendar total, not
+  // the commit count alone. Dividing calendar contributions by commits could
+  // push the ratio above 100% and also mislabelled people as Weekend Warriors.
+  let weekendContributions = 0;
+  let totalContributions = 0;
   for (const [dateStr, count] of Object.entries(contributionsByDate)) {
-    const date = new Date(`${dateStr}T00:00:00Z`);
-    const day = date.getUTCDay();
+    totalContributions += count;
+    const day = new Date(`${dateStr}T00:00:00Z`).getUTCDay();
     if (day === 0 || day === 6) {
-      weekendCommits += count;
+      weekendContributions += count;
     }
   }
 
-  const weekendRatio = totalCommits > 0 ? weekendCommits / totalCommits : 0;
+  const weekendRatio =
+    totalContributions > 0 ? weekendContributions / totalContributions : 0;
   if (weekendRatio > 0.4) {
     return {
       id: "weekend_warrior",
       name: "Weekend Warrior",
       icon: "🔥",
       description: "You save your best work for the weekend.",
-      reason: `${Math.round(weekendRatio * 100)}% of your commits happened on Saturdays and Sundays.`,
+      reason: `${Math.round(weekendRatio * 100)}% of your contributions happened on Saturdays and Sundays.`,
     };
   }
 
