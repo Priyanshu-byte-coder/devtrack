@@ -15,6 +15,7 @@ import {
 } from "@/lib/upstash-rest";
 import { createMemoryFixedWindowRateLimiter } from "@/lib/rate-limit";
 import { cacheGet, cacheSet } from "@/lib/metrics-cache";
+import { README_SOURCE_CHARS } from "@/lib/readme-retrieval";
 import {
   buildRepoContext,
   buildRepoSpecificFallbackQuestions,
@@ -333,7 +334,7 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
     typeof readmeData.content === "string"
       ? Buffer.from(readmeData.content, "base64")
           .toString("utf-8")
-          .slice(0, 4000)
+          .slice(0, README_SOURCE_CHARS)
       : "";
 
   // Grounding enrichment, after the public-only gate: the file tree, recent
@@ -571,7 +572,12 @@ export async function POST(req: NextRequest) {
     if (!repo)
       return NextResponse.json({ error: REPO_NOT_PUBLIC }, { status: 404 });
     const techStack = repo.languages.join(", ") || "Unknown";
-    const context = buildRepoContext(repo);
+    // Chat picks the README sections that match the question; analysis and
+    // interview questions keep the README's opening (and their stored answers).
+    const context = buildRepoContext(
+      repo,
+      action === "chat" ? chatQuestion : undefined
+    );
 
     // Every model call below shares the durable per-user and global AI
     // budget used by the other AI routes (fails closed in production without

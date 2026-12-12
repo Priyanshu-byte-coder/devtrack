@@ -13,6 +13,7 @@ import { aiLanguageInstruction } from "@/lib/ai-language";
  */
 
 import { extractJson } from "@/lib/llm-json";
+import { selectReadmeExcerpt } from "@/lib/readme-retrieval";
 import {
   MAX_TURN_CHARS,
   type ChatHistoryMessage,
@@ -151,7 +152,16 @@ export interface RepoSnapshot {
   recentCommits?: GroundedCommit[];
 }
 
-export function buildRepoContext(repo: RepoSnapshot): string {
+/**
+ * `question` is the chat question, when there is one. It picks which README
+ * sections fill the README budget (see selectReadmeExcerpt); without it the
+ * README's opening is used, so analysis and interview questions, and their
+ * stored answers, are unchanged.
+ */
+export function buildRepoContext(
+  repo: RepoSnapshot,
+  question?: string
+): string {
   const clean = (value: string, max: number) =>
     sanitizeUntrustedText(value, max);
   const topics = repo.topics
@@ -171,9 +181,19 @@ export function buildRepoContext(repo: RepoSnapshot): string {
     `Tech Stack: ${languages || "Unknown"}`,
     `Topics: ${topics || "None"}`,
     `Stars: ${Number.isFinite(repo.stars) ? repo.stars : 0}`,
-    `README (excerpt):`,
-    clean(repo.readme, MAX_README_CHARS) || "No README",
   ];
+  const readme = selectReadmeExcerpt(repo.readme, question, MAX_README_CHARS);
+  sections.push(
+    readme.strategy === "ranked"
+      ? `README (sections that best match the question; [...] marks skipped text):`
+      : `README (excerpt):`,
+    // The opening is sanitised from the full README exactly as before, so
+    // the analysis and questions prompts (and their cache keys) stay the same.
+    clean(
+      readme.strategy === "ranked" ? readme.text : repo.readme,
+      MAX_README_CHARS
+    ) || "No README"
+  );
 
   // Grounded sections: only facts the GitHub API actually returned.
   // Every string here is untrusted repository text, so it goes through the
