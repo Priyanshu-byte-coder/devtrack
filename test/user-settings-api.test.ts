@@ -224,6 +224,7 @@ describe("User Settings API Endpoints", () => {
       expect((await res.json()).public_widgets).toEqual([
         "streak",
         "contributions",
+        "opensource",
       ]);
       expect(mockSingle).toHaveBeenCalledTimes(2);
       expect(mockCacheSet).toHaveBeenCalledOnce();

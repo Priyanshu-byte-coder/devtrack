@@ -461,7 +461,7 @@ ADD COLUMN IF NOT EXISTS preferred_locale text DEFAULT 'en'
 CHECK (preferred_locale IN ('en', 'es'));
 
 ALTER TABLE users
-  ADD COLUMN IF NOT EXISTS public_widgets jsonb NOT NULL DEFAULT '["streak","contributions"]'::jsonb;
+  ADD COLUMN IF NOT EXISTS public_widgets jsonb NOT NULL DEFAULT '["streak","contributions","opensource"]'::jsonb;
 
 alter table goals
   add column if not exists category text

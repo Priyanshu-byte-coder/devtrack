@@ -18,6 +18,7 @@ const WIDGET_STATS: Record<PublicWidgetKey, DuelStatKey[]> = {
   contributions: ["activeDays", "contributions", "commits"],
   prs: ["prs", "reviews"],
   languages: [],
+  opensource: [],
 };
 
 async function publicWidgets(login: string): Promise<PublicWidgetKey[]> {
