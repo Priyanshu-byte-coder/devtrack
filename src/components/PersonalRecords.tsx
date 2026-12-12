@@ -5,7 +5,7 @@ import {
   fetchDashboardMetric,
   waitForRefreshes,
 } from "@/lib/dashboard-sync";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState, useRef } from "react";
 import { useAccount } from "@/components/AccountContext";
 import { Trophy, Zap, Flame, Calendar, Star } from "lucide-react";
 import WidgetSkeleton, { SkeletonBlock } from "./WidgetSkeleton";
@@ -159,8 +159,10 @@ export default function PersonalRecords() {
   const [repos, setRepos] = useState<Repo[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const fetchRecordsRequest = useRef(0);
   const fetchRecords = useCallback(
     async (sync = false) => {
+      const request = ++fetchRecordsRequest.current;
       setLoading(true);
       setError(null);
       try {
@@ -189,16 +191,21 @@ export default function PersonalRecords() {
         const streakData = (await streakRes.json()) as StreakData;
         const contribData = (await contribRes.json()) as ContributionData;
         const reposData = (await reposRes.json()) as { repos: Repo[] };
+        if (request !== fetchRecordsRequest.current) return;
         setStreak(streakData);
         setContributions(contribData);
         setRepos(reposData.repos ?? []);
       } catch (e) {
-        setError(
-          "We couldn't load your personal records right now. Please try again in a moment."
-        );
+        if (request === fetchRecordsRequest.current) {
+          setError(
+            "We couldn't load your personal records right now. Please try again in a moment."
+          );
+        }
         if (sync) throw e;
       } finally {
-        setLoading(false);
+        if (request === fetchRecordsRequest.current) {
+          setLoading(false);
+        }
       }
     },
     [selectedAccount]

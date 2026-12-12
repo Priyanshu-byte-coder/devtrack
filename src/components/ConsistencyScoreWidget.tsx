@@ -4,7 +4,7 @@ import {
   registerDashboardRefresh,
   fetchDashboardMetric,
 } from "@/lib/dashboard-sync";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import {
   Bar,
@@ -140,8 +140,10 @@ export default function ConsistencyScoreWidget() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const fetchScoreRequest = useRef(0);
   const fetchScore = useCallback(
     async (sync = false) => {
+      const request = ++fetchScoreRequest.current;
       setLoading(true);
       setError(null);
 
@@ -157,13 +159,18 @@ export default function ConsistencyScoreWidget() {
         }
 
         const json = (await res.json()) as ConsistencyScoreResult;
+        if (request !== fetchScoreRequest.current) return;
         setData(json);
       } catch (err) {
-        console.error("Failed to fetch consistency score:", err);
-        setError(t("errorMessage"));
+        if (request === fetchScoreRequest.current) {
+          console.error("Failed to fetch consistency score:", err);
+          setError(t("errorMessage"));
+        }
         if (sync) throw err;
       } finally {
-        setLoading(false);
+        if (request === fetchScoreRequest.current) {
+          setLoading(false);
+        }
       }
     },
     [selectedAccount, t]

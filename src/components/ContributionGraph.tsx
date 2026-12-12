@@ -263,7 +263,9 @@ export default function ContributionGraph() {
         ? `/api/metrics/contributions?from=${appliedFrom}&to=${appliedTo}${accountParam}${repoParam}${timezoneParam}`
         : `/api/metrics/contributions?days=${days}${accountParam}${repoParam}${timezoneParam}`;
 
+    let latest = 0;
     async function processFetch(sync = false) {
+      const request = ++latest;
       if (active) {
         setLoading(true);
         setError(null);
@@ -277,7 +279,7 @@ export default function ContributionGraph() {
         if (!r.ok) throw new Error("API error");
         const res: ContributionResponse = await r.json();
 
-        if (!active) return;
+        if (!active || request !== latest) return;
 
         const merged = mergeContributionSources(res.sources, res.data ?? {});
         const sorted = normalizeContributionData(merged);
@@ -292,11 +294,10 @@ export default function ContributionGraph() {
         setError(null);
         setLastUpdated(new Date());
       } catch (err) {
-        if (!active) return;
-        setError(t("commitsChart.loadError"));
+        if (active && request === latest) setError(t("commitsChart.loadError"));
         if (sync) throw err;
       } finally {
-        if (active) {
+        if (active && request === latest) {
           setLoading(false);
         }
       }
@@ -318,7 +319,9 @@ export default function ContributionGraph() {
       selectedAccount !== null
         ? `&accountId=${encodeURIComponent(selectedAccount)}`
         : "";
+    let latest = 0;
     async function refreshRepos(sync = false) {
+      const request = ++latest;
       try {
         const response = await fetchDashboardMetric(
           `/api/metrics/repos?days=90${accountParam}`,
@@ -326,7 +329,7 @@ export default function ContributionGraph() {
         );
         if (!response.ok) throw new Error("Failed to fetch repos");
         const data: { repos: { name: string }[] } = await response.json();
-        if (!active) return;
+        if (!active || request !== latest) return;
         const names = data.repos.map((r) => r.name);
         setRepoOptions(names);
         setRepo((current) =>
@@ -357,7 +360,9 @@ export default function ContributionGraph() {
     }
 
     const username = compareUser;
+    let latest = 0;
     async function refreshComparison(sync = false) {
+      const request = ++latest;
       setCompareLoading(true);
       setCompareError(null);
       setFriendData([]);
@@ -367,12 +372,14 @@ export default function ContributionGraph() {
         const response = await fetchDashboardMetric(url, sync);
         if (!response.ok) throw new Error("Failed to fetch friend data");
         const res: { data: Record<string, number> } = await response.json();
-        if (active) setFriendData(normalizeContributionData(res.data ?? {}));
+        if (active && request === latest)
+          setFriendData(normalizeContributionData(res.data ?? {}));
       } catch (error) {
-        if (active) setCompareError(t("commitsChart.friendLoadError"));
+        if (active && request === latest)
+          setCompareError(t("commitsChart.friendLoadError"));
         if (sync) throw error;
       } finally {
-        if (active) setCompareLoading(false);
+        if (active && request === latest) setCompareLoading(false);
       }
     }
     void refreshComparison();

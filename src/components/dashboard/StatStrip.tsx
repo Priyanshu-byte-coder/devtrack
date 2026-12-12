@@ -95,7 +95,9 @@ export default function StatStrip() {
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
     });
     if (selectedAccount) params.set("accountId", selectedAccount);
+    let latest = 0;
     async function refresh(sync = false) {
+      const request = ++latest;
       setFailed(false);
       try {
         const res = await fetchDashboardMetric(
@@ -105,9 +107,9 @@ export default function StatStrip() {
         if (!res.ok) throw new Error("Failed to fetch weekly summary");
         const json: unknown = await res.json();
         if (!isWeeklySummary(json)) throw new Error("Invalid weekly summary");
-        if (!cancelled) setData(json);
+        if (!cancelled && request === latest) setData(json);
       } catch (error) {
-        if (!cancelled) setFailed(true);
+        if (!cancelled && request === latest) setFailed(true);
         if (sync) throw error;
       }
     }

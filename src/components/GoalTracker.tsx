@@ -96,13 +96,16 @@ export function useGoalTracker() {
   const prevGoalsRef = useRef<Map<string, boolean>>(new Map());
   const initialLoadDoneRef = useRef<boolean>(false);
 
+  const goalsRequest = useRef(0);
   const loadGoals = useCallback(async () => {
+    const request = ++goalsRequest.current;
     const response = await fetch("/api/goals");
     if (!response.ok) {
       throw new Error(`Failed to load goals (HTTP ${response.status})`);
     }
     const data: { goals: Goal[] } = await response.json();
     const fetchedGoals = data.goals ?? [];
+    if (request !== goalsRequest.current) return [];
     setGoals(fetchedGoals);
     return fetchedGoals;
   }, []);
@@ -141,7 +144,9 @@ export function useGoalTracker() {
   }, [loadGoals, t]);
 
   useEffect(() => {
-    loadGoals()
+    const initial = loadGoals();
+    const request = goalsRequest.current;
+    initial
       .then(async (fetchedGoals) => {
         const needsSync = fetchedGoals.some((g: Goal) => {
           // auto-sync applies to all goal types
@@ -154,7 +159,8 @@ export function useGoalTracker() {
         }
       })
       .catch(() => {
-        setSyncError(t("errors.loadFailed"));
+        if (request === goalsRequest.current)
+          setSyncError(t("errors.loadFailed"));
       })
       .finally(() => {
         setLoading(false);

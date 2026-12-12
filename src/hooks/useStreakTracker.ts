@@ -186,8 +186,10 @@ export function useStreakTracker({ t, locale }: UseStreakTrackerOptions = {}) {
     }
   }, []);
 
+  const fetchStreakRequest = useRef(0);
   const fetchStreak = useCallback(
     async (sync = false) => {
+      const request = ++fetchStreakRequest.current;
       setLoading(true);
       setError(null);
 
@@ -210,36 +212,48 @@ export function useStreakTracker({ t, locale }: UseStreakTrackerOptions = {}) {
         const streakData = (await streakRes.json()) as StreakData;
         const contribData = (await contributionRes.json()) as ContributionData;
 
+        if (request !== fetchStreakRequest.current) return;
         setData(streakData);
         setContributionData(contribData);
         setFreezeDates(streakData.freezeDates || []);
       } catch (err) {
-        console.error("Failed to fetch streak data:", err);
-        setError(
-          "We couldn't load your streak data right now. Please try again in a moment."
-        );
+        if (request === fetchStreakRequest.current) {
+          console.error("Failed to fetch streak data:", err);
+          setError(
+            "We couldn't load your streak data right now. Please try again in a moment."
+          );
+        }
         if (sync) throw err;
       } finally {
-        setLoading(false);
-        setLastUpdated(new Date());
-        setMinutesAgo(0);
+        if (request === fetchStreakRequest.current) {
+          setLoading(false);
+          setLastUpdated(new Date());
+          setMinutesAgo(0);
+        }
       }
     },
     [selectedAccount]
   );
 
+  const fetchFreezeRequest = useRef(0);
   const fetchFreeze = useCallback(async (sync = false) => {
+    const request = ++fetchFreezeRequest.current;
     setFreezeLoading(true);
     try {
       const response = await fetchDashboardMetric(buildFreezeUrl(), sync);
       if (!response.ok) throw new Error("Failed to fetch freeze data");
-      setFreeze((await response.json()) as FreezeData);
+      const data = (await response.json()) as FreezeData;
+      if (request === fetchFreezeRequest.current) setFreeze(data);
     } catch (err) {
-      console.error("Failed to fetch freeze data:", err);
-      setFreeze(null);
+      if (request === fetchFreezeRequest.current) {
+        console.error("Failed to fetch freeze data:", err);
+        setFreeze(null);
+      }
       if (sync) throw err;
     } finally {
-      setFreezeLoading(false);
+      if (request === fetchFreezeRequest.current) {
+        setFreezeLoading(false);
+      }
     }
   }, []);
 
