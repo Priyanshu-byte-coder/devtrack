@@ -1,5 +1,6 @@
 import { toDatabaseJson } from "@/lib/database-json";
 import { safeWebhookFetch } from "@/lib/safe-webhook-fetch";
+import { encodeWebhookBody } from "@/lib/webhook-body";
 import { createHmac, randomBytes } from "crypto";
 import { supabaseAdmin } from "./supabase";
 import { encryptToken, decryptToken } from "./crypto";
@@ -96,8 +97,10 @@ export async function dispatchWebhook(
     data,
   };
 
-  const payloadString = JSON.stringify(payload);
-  const signature = signPayload(payloadString, secret);
+  const contentType: string =
+    (webhook as { content_type?: string }).content_type ?? "application/json";
+  const body = encodeWebhookBody(JSON.stringify(payload), contentType);
+  const signature = signPayload(body, secret);
 
   const { isSafeUrl } = await import("./ssrf-protection");
   const safe = await isSafeUrl(webhook.url);
@@ -117,9 +120,6 @@ export async function dispatchWebhook(
   let errorMessage: string | undefined;
 
   try {
-    const contentType: string =
-      (webhook as { content_type?: string }).content_type ?? "application/json";
-
     const response = await safeWebhookFetch(webhook.url, {
       method: "POST",
       headers: {
@@ -129,7 +129,7 @@ export async function dispatchWebhook(
         "X-Webhook-Delivery-Id": webhookId,
         "X-DevTrack-Version": "1",
       },
-      body: payloadString,
+      body,
       signal: AbortSignal.timeout(10000),
       redirect: "manual",
     });

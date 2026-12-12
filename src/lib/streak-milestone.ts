@@ -2,8 +2,8 @@ import { supabaseAdmin } from "@/lib/supabase";
 import { dispatchToAllWebhooks } from "@/lib/webhooks";
 
 /**
- * Record a weekly streak milestone (7, 14, 21, ... days) and fire the
- * `streak.milestone` webhook once for it.
+ * Record a weekly streak milestone (7, 14, 21, ... days) and fire its webhooks
+ * once: `streak.milestone_reached`, and the legacy `streak.milestone`.
  *
  * The streak route runs on every dashboard load, so this is called many times
  * on the same milestone day. `ignoreDuplicates` with `.select()` returns a row
@@ -26,8 +26,13 @@ export async function checkAndRecordMilestone(
 
   if (error || !data || data.length === 0) return;
 
-  await dispatchToAllWebhooks(userId, "streak.milestone", {
+  const payload = {
     streakCount: currentStreak,
     achievedAt: new Date().toISOString(),
-  }).catch(() => {});
+  };
+  await Promise.allSettled(
+    ["streak.milestone", "streak.milestone_reached"].map((event) =>
+      dispatchToAllWebhooks(userId, event, payload)
+    )
+  );
 }

@@ -32,13 +32,19 @@ describe("computeMilestoneProgress", () => {
   ];
 
   it("returns 0% and Bronze when current = 0", () => {
-    const { nextMilestone, progressPercent } = computeMilestoneProgress(0, milestones);
+    const { nextMilestone, progressPercent } = computeMilestoneProgress(
+      0,
+      milestones
+    );
     expect(nextMilestone?.tier).toBe("Bronze");
     expect(progressPercent).toBe(0);
   });
 
   it("returns 50% progress towards Bronze when current = 1", () => {
-    const { nextMilestone, progressPercent } = computeMilestoneProgress(1, milestones);
+    const { nextMilestone, progressPercent } = computeMilestoneProgress(
+      1,
+      milestones
+    );
     expect(nextMilestone?.tier).toBe("Bronze");
     expect(progressPercent).toBe(50);
   });
@@ -50,7 +56,10 @@ describe("computeMilestoneProgress", () => {
 
   it("calculates mid-Silver progress correctly (current = 9)", () => {
     // Bronze=2, Silver=16; range=14; position=9-2=7 -> 50%
-    const { nextMilestone, progressPercent } = computeMilestoneProgress(9, milestones);
+    const { nextMilestone, progressPercent } = computeMilestoneProgress(
+      9,
+      milestones
+    );
     expect(nextMilestone?.tier).toBe("Silver");
     expect(progressPercent).toBe(50);
   });
@@ -61,7 +70,10 @@ describe("computeMilestoneProgress", () => {
   });
 
   it("returns no nextMilestone and 100% when all tiers surpassed (current = 128)", () => {
-    const { nextMilestone, progressPercent } = computeMilestoneProgress(128, milestones);
+    const { nextMilestone, progressPercent } = computeMilestoneProgress(
+      128,
+      milestones
+    );
     expect(nextMilestone).toBeUndefined();
     expect(progressPercent).toBe(100);
   });
@@ -178,7 +190,9 @@ describe("estimateGalaxyBrainProgress", () => {
   });
 
   it("progressDescription says 'all tiers reached' beyond Gold", () => {
-    expect(estimateGalaxyBrainProgress(20).progressDescription).toMatch(/all tiers reached/i);
+    expect(estimateGalaxyBrainProgress(20).progressDescription).toMatch(
+      /all tiers reached/i
+    );
   });
 
   it("progressPercent is between 0 and 100 for all sample values", () => {
@@ -256,34 +270,66 @@ describe("buildLockedAchievementProgress", () => {
     expect(slugs).toContain("pair-extraordinaire");
   });
 
-  it("omits pull-shark when it is in unlockedSlugs", () => {
-    const results = buildLockedAchievementProgress(data, new Set(["pull-shark"]));
-    expect(results.some((r) => r.slug === "pull-shark")).toBe(false);
-    expect(results.some((r) => r.slug === "galaxy-brain")).toBe(true);
+  it("keeps Pull Shark progress toward the next tier when already unlocked", () => {
+    const results = buildLockedAchievementProgress(
+      { mergedPRs: 15, acceptedAnswers: 3 },
+      new Set(["pull-shark"])
+    );
+    const pullShark = results.find((result) => result.slug === "pull-shark");
+    expect(pullShark?.nextMilestone).toEqual({ tier: "Silver", threshold: 16 });
+    expect(pullShark?.progressDescription).toBe("15 / 16 merged PRs");
   });
 
-  it("omits galaxy-brain when it is in unlockedSlugs", () => {
-    const results = buildLockedAchievementProgress(data, new Set(["galaxy-brain"]));
-    expect(results.some((r) => r.slug === "galaxy-brain")).toBe(false);
-    expect(results.some((r) => r.slug === "pull-shark")).toBe(true);
+  it("keeps Galaxy Brain progress toward the next tier when already unlocked", () => {
+    const results = buildLockedAchievementProgress(
+      { mergedPRs: 5, acceptedAnswers: 7 },
+      new Set(["galaxy-brain"])
+    );
+    const galaxyBrain = results.find(
+      (result) => result.slug === "galaxy-brain"
+    );
+    expect(galaxyBrain?.nextMilestone).toEqual({
+      tier: "Silver",
+      threshold: 8,
+    });
+    expect(galaxyBrain?.progressDescription).toBe("7 / 8 accepted answers");
   });
 
-  it("omits both estimable achievements when both are unlocked", () => {
+  it("keeps both tiered achievements while their next milestones remain", () => {
     const results = buildLockedAchievementProgress(
       data,
       new Set(["pull-shark", "galaxy-brain"])
     );
-    expect(results.some((r) => r.slug === "pull-shark")).toBe(false);
-    expect(results.some((r) => r.slug === "galaxy-brain")).toBe(false);
-    expect(results.some((r) => r.slug === "quickdraw")).toBe(true);
+    expect(results.map((result) => result.slug)).toEqual([
+      "pull-shark",
+      "galaxy-brain",
+      "quickdraw",
+      "pair-extraordinaire",
+    ]);
   });
 
-  it("returns an empty array when all four slugs are unlocked", () => {
+  it("omits unlocked tiered achievements after all tiers are reached", () => {
     const results = buildLockedAchievementProgress(
-      data,
-      new Set(["pull-shark", "galaxy-brain", "quickdraw", "pair-extraordinaire"])
+      { mergedPRs: 128, acceptedAnswers: 16 },
+      new Set([
+        "pull-shark",
+        "galaxy-brain",
+        "quickdraw",
+        "pair-extraordinaire",
+      ])
     );
     expect(results).toHaveLength(0);
+  });
+
+  it("omits unlocked single-tier achievements", () => {
+    const results = buildLockedAchievementProgress(
+      data,
+      new Set(["quickdraw", "pair-extraordinaire"])
+    );
+    expect(results.map((result) => result.slug)).toEqual([
+      "pull-shark",
+      "galaxy-brain",
+    ]);
   });
 
   it("uses null-data stub for pull-shark when data is null", () => {
@@ -300,7 +346,9 @@ describe("buildLockedAchievementProgress", () => {
 
   it("keeps quickdraw and pair-extraordinaire stubs intact when data is null", () => {
     const results = buildLockedAchievementProgress(null, new Set());
-    expect(results.some((r) => r.slug === "quickdraw" && !r.dataAvailable)).toBe(true);
+    expect(
+      results.some((r) => r.slug === "quickdraw" && !r.dataAvailable)
+    ).toBe(true);
     expect(
       results.some((r) => r.slug === "pair-extraordinaire" && !r.dataAvailable)
     ).toBe(true);
