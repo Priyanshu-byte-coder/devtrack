@@ -184,6 +184,10 @@ describe("Diff Trend account scoping", () => {
             return json({ message: "Not Found" }, 404);
           }
 
+          if (repo.status === 401) {
+            return json({ message: "Bad credentials" }, 401);
+          }
+
           if (repo.status === 202) {
             return json({}, 202);
           }
@@ -384,22 +388,60 @@ describe("Diff Trend account scoping", () => {
     expect(fetchMock).toHaveBeenCalledTimes(callsBefore);
   });
 
-  it("returns a computing response instead of incomplete combined totals", async () => {
-    linkedRepos = [
-      {
-        repo: "linked/project",
-        additions: 800,
-        deletions: 200,
-        status: 202,
-      },
-    ];
+  it("keeps primary statistics when a linked account token is revoked", async () => {
+    linkedRepos[0].status = 401;
+
+    const response = await GET(request("combined"));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.repos).toEqual(["primary/project"]);
+    expect(body.weeks.at(-1)).toMatchObject({
+      additions: 500,
+      deletions: 100,
+    });
+  });
+
+  it("keeps available combined statistics while another account is computing", async () => {
+    linkedRepos[0].status = 202;
+
+    const response = await GET(request("combined"));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.repos).toEqual(["primary/project"]);
+    expect(body.weeks.at(-1)).toMatchObject({
+      additions: 500,
+      deletions: 100,
+    });
+  });
+
+  it("returns a computing response when all combined accounts are computing", async () => {
+    primaryRepos[0].status = 202;
+    linkedRepos[0].status = 202;
 
     const response = await GET(request("combined"));
 
     expect(response.status).toBe(202);
+    expect(await response.json()).toEqual({ computing: true });
+  });
 
-    expect(await response.json()).toEqual({
-      computing: true,
-    });
+  it("preserves the auth error when all combined account tokens are revoked", async () => {
+    primaryRepos[0].status = 401;
+    linkedRepos[0].status = 401;
+
+    const response = await GET(request("combined"));
+
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: "token_expired" });
+  });
+
+  it("preserves the auth error for an explicitly selected revoked account", async () => {
+    linkedRepos[0].status = 401;
+
+    const response = await GET(request(linked.githubId));
+
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: "token_expired" });
   });
 });

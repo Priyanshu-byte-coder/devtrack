@@ -108,7 +108,6 @@ function DiffTrendChartContent({
     () => new Intl.NumberFormat(locale, { notation: "compact" }),
     [locale]
   );
-
   const [state, setState] = useState<State>({ status: "loading" });
 
   const load = useCallback(() => {
@@ -121,27 +120,17 @@ function DiffTrendChartContent({
 
     fetch(url)
       .then(async (r) => {
-        if (r.status === 429) {
-          throw new Error(t("diffTrend.rateLimited"));
-        }
-
+        if (r.status === 429) throw new Error(t("diffTrend.rateLimited"));
         const data = (await r.json()) as Partial<DiffTrendResponse> & {
           computing?: boolean;
         };
-
         if (r.status === 202 && data.computing) {
           setState({ status: "computing" });
           return;
         }
-
-        if (!r.ok || !Array.isArray(data.weeks) || !Array.isArray(data.repos)) {
+        if (!r.ok || !Array.isArray(data.weeks) || !Array.isArray(data.repos))
           throw new Error();
-        }
-
-        setState({
-          status: "ready",
-          data: data as DiffTrendResponse,
-        });
+        setState({ status: "ready", data: data as DiffTrendResponse });
       })
       .catch((e: Error) =>
         setState({
@@ -177,7 +166,6 @@ function DiffTrendChartContent({
       ),
     [weeks]
   );
-
   const net = totals.additions - totals.deletions;
   const repos = data?.repos ?? [];
   const pending = data?.pending ?? [];
@@ -188,16 +176,13 @@ function DiffTrendChartContent({
         <h2 className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
           {t("diffTrend.title")}
         </h2>
-
         <p className="mt-1 text-sm text-[var(--muted-foreground)]">
           {repos.length > 0
             ? t("diffTrend.descriptionSpecific", {
                 repos: repos.join(", "),
                 weeks: DIFF_TREND_WEEKS,
               })
-            : t("diffTrend.descriptionGeneral", {
-                weeks: DIFF_TREND_WEEKS,
-              })}
+            : t("diffTrend.descriptionGeneral", { weeks: DIFF_TREND_WEEKS })}
         </p>
       </div>
 
@@ -209,7 +194,6 @@ function DiffTrendChartContent({
       ) : state.status === "computing" ? (
         <div className="flex h-72 flex-col items-center justify-center gap-3 border-2 border-dashed border-[var(--border)] px-4 text-center text-sm text-[var(--muted-foreground)]">
           <p role="status">{t("diffTrend.computingStats")}</p>
-
           <button
             type="button"
             onClick={load}
@@ -221,7 +205,6 @@ function DiffTrendChartContent({
       ) : state.status === "error" ? (
         <div className="border-2 border-destructive/40 bg-destructive/10 p-4 text-sm text-[var(--destructive)]">
           <p>{state.message}</p>
-
           <button
             type="button"
             onClick={load}
@@ -243,20 +226,17 @@ function DiffTrendChartContent({
               })}
             </p>
           )}
-
           <div className="mb-4 grid grid-cols-3 gap-2 sm:gap-3">
             <Stat
               label={t("diffTrend.addedStat")}
               value={`+${compact.format(totals.additions)}`}
               className="text-[var(--success)]"
             />
-
             <Stat
               label={t("diffTrend.removedStat")}
               value={`−${compact.format(totals.deletions)}`}
               className="text-[var(--destructive)]"
             />
-
             <Stat
               label={t("diffTrend.netStat")}
               value={`${net < 0 ? "−" : "+"}${compact.format(Math.abs(net))}`}
@@ -276,33 +256,28 @@ function DiffTrendChartContent({
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={weeks}>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-
                 <XAxis
                   dataKey="label"
                   stroke="var(--muted-foreground)"
                   tick={{ fontSize: 12 }}
                   minTickGap={12}
                 />
-
                 <YAxis
                   stroke="var(--muted-foreground)"
                   allowDecimals={false}
                   tickFormatter={(value: number) => compact.format(value)}
                   width={48}
                 />
-
                 <Tooltip
                   content={<ChartTooltip locale={locale} t={t} />}
                   cursor={{ fill: "var(--control)" }}
                 />
-
                 <Bar
                   dataKey="additions"
                   name={t("diffTrend.addedStat")}
                   stackId="lines"
                   fill="var(--success)"
                 />
-
                 <Bar
                   dataKey="deletions"
                   name={t("diffTrend.removedStat")}

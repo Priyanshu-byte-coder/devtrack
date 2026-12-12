@@ -51,7 +51,6 @@ async function fetchContributorStats(
   repo: string
 ): Promise<ContributorStats[] | "computing" | null> {
   const [owner, name] = repo.split("/");
-
   const res = await githubRequest(
     `${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/stats/contributors`,
     {
@@ -62,15 +61,11 @@ async function fetchContributorStats(
       cache: "no-store",
     }
   );
-
   if (res.status === 202) return "computing";
   if (res.status === 401) throw new GitHubAuthError();
-
   // 204: empty repository. 403/404: access lost since the commits were made.
   if (!res.ok || res.status === 204) return null;
-
   const data: unknown = await res.json();
-
   return Array.isArray(data) ? (data as ContributorStats[]) : null;
 }
 
@@ -105,7 +100,6 @@ async function fetchDiffTrend(
     },
     async () => {
       const weekStarts = diffTrendWeekStarts(new Date());
-
       const since = new Date(weekStarts[0] * 1000).toISOString().slice(0, 10);
 
       // Ranking repos reads the shared commit timeline, so it costs no searches.
@@ -114,12 +108,8 @@ async function fetchDiffTrend(
           fresh: cacheContext.bypass,
         })
       );
-
       const candidates = topCommitRepos(
-        scopeCommits(search.items, {
-          excludedOrgs,
-          org: orgName,
-        })
+        scopeCommits(search.items, { excludedOrgs, org: orgName })
       );
 
       const stats = await Promise.all(
@@ -132,18 +122,12 @@ async function fetchDiffTrend(
 
       candidates.forEach((repo, i) => {
         const repoStat = stats[i];
-
         if (repoStat === "computing") {
           pending.push(repo);
           return;
         }
-
         const weeks = repoStat && authorWeeks(repoStat, githubLogin);
-
-        if (!weeks || lacksLineCounts(weeks, weekStarts)) {
-          return;
-        }
-
+        if (!weeks || lacksLineCounts(weeks, weekStarts)) return;
         repos.push(repo);
         repoWeeks.push(weeks);
       });
@@ -163,19 +147,16 @@ async function fetchDiffTrend(
 
 async function loadExcludedOrgs(githubId: string): Promise<string[]> {
   if (!isSupabaseAdminAvailable) return [];
-
   try {
     const { data } = await supabaseAdmin
       .from("users")
       .select("organizations_config")
       .eq("github_id", githubId)
       .single();
-
     const config = (data?.organizations_config || {}) as Record<
       string,
       boolean
     >;
-
     return Object.entries(config)
       .filter(([, enabled]) => enabled === false)
       .map(([org]) => org);
@@ -187,7 +168,6 @@ async function loadExcludedOrgs(githubId: string): Promise<string[]> {
 /** Merge account-specific statistics by their UTC week. */
 function mergeDiffTrends(results: DiffTrendResponse[]): DiffTrendResponse {
   const weeks = new Map<string, { additions: number; deletions: number }>();
-
   const repos = new Set<string>();
   const pending = new Set<string>();
 
@@ -227,11 +207,9 @@ function mergeDiffTrends(results: DiffTrendResponse[]): DiffTrendResponse {
 
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
-
   if (!session?.accessToken || !session.githubLogin) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
-
   if (session.error === "TokenRevoked") {
     return githubAuthErrorResponse();
   }
@@ -302,7 +280,7 @@ export async function GET(req: NextRequest) {
     if (parsed.isCombined) {
       const accounts = await getAllAccounts(primary, userRow.id);
 
-      const results = await Promise.all(
+      const settled = await Promise.allSettled(
         accounts.map((account) =>
           fetchDiffTrend(
             account.token,
@@ -320,7 +298,21 @@ export async function GET(req: NextRequest) {
         )
       );
 
-      return Response.json(mergeDiffTrends(results));
+      const fulfilled = settled
+        .filter(
+          (r): r is PromiseFulfilledResult<DiffTrendResponse> =>
+            r.status === "fulfilled"
+        )
+        .map((r) => r.value);
+
+      if (fulfilled.length === 0) {
+        const rejected = settled.find(
+          (r): r is PromiseRejectedResult => r.status === "rejected"
+        );
+        throw rejected?.reason ?? new Error("GitHub API error");
+      }
+
+      return Response.json(mergeDiffTrends(fulfilled));
     }
 
     // Resolve credentials for the selected linked account.
@@ -351,15 +343,9 @@ export async function GET(req: NextRequest) {
     if (e instanceof StatsComputingError) {
       return Response.json({ computing: true }, { status: 202 });
     }
-
     const githubLimit = githubRateLimitResponse(e);
-
     if (githubLimit) return githubLimit;
-
-    if (e instanceof GitHubAuthError) {
-      return githubAuthErrorResponse();
-    }
-
+    if (e instanceof GitHubAuthError) return githubAuthErrorResponse();
     return Response.json({ error: "GitHub API error" }, { status: 502 });
   }
 }
