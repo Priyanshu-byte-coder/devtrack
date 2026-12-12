@@ -1,7 +1,7 @@
 import { toDatabaseJson } from "@/lib/database-json";
 import { safeWebhookFetch } from "@/lib/safe-webhook-fetch";
 import { encodeWebhookBody } from "@/lib/webhook-body";
-import { createHmac, randomBytes } from "crypto";
+import { createHmac, randomBytes, randomUUID } from "crypto";
 import { supabaseAdmin } from "./supabase";
 import { encryptToken, decryptToken } from "./crypto";
 
@@ -101,12 +101,15 @@ export async function dispatchWebhook(
     (webhook as { content_type?: string }).content_type ?? "application/json";
   const body = encodeWebhookBody(JSON.stringify(payload), contentType);
   const signature = signPayload(body, secret);
+  // One id per delivery, also the id of its log row.
+  const deliveryId = randomUUID();
 
   const { isSafeUrl } = await import("./ssrf-protection");
   const safe = await isSafeUrl(webhook.url);
   if (!safe) {
     const errorMessage = "SSRF protection: blocked request to private/internal address";
     await supabaseAdmin.from("webhook_deliveries").insert({
+      id: deliveryId,
       webhook_id: webhookId,
       event,
       payload: toDatabaseJson(payload),
@@ -126,7 +129,8 @@ export async function dispatchWebhook(
         "Content-Type": contentType,
         "X-Webhook-Signature": `sha256=${signature}`,
         "X-Webhook-Event": event,
-        "X-Webhook-Delivery-Id": webhookId,
+        "X-Webhook-Delivery-Id": deliveryId,
+        "X-Webhook-Id": webhookId,
         "X-DevTrack-Version": "1",
       },
       body,
@@ -154,6 +158,7 @@ export async function dispatchWebhook(
     const success = response.ok;
 
     await supabaseAdmin.from("webhook_deliveries").insert({
+      id: deliveryId,
       webhook_id: webhookId,
       event,
       payload: toDatabaseJson(payload),
@@ -167,6 +172,7 @@ export async function dispatchWebhook(
     errorMessage = err instanceof Error ? err.message : "Unknown error";
 
     await supabaseAdmin.from("webhook_deliveries").insert({
+      id: deliveryId,
       webhook_id: webhookId,
       event,
       payload: toDatabaseJson(payload),
