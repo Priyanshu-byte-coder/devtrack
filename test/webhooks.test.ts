@@ -350,8 +350,28 @@ describe("Webhooks Module", () => {
 
       expect(headers["Content-Type"]).toBe("application/json");
       expect(headers["X-Webhook-Event"]).toBe("goal.completed");
-      expect(headers["X-Webhook-Delivery-Id"]).toBe("webhook_123");
+      expect(headers["X-Webhook-Id"]).toBe("webhook_123");
+      expect(headers["X-Webhook-Delivery-Id"]).toMatch(/^[0-9a-f-]{36}$/);
       expect(headers["X-Webhook-Signature"]).toMatch(/^sha256=[a-f0-9]{64}$/);
+    });
+
+    it("sends a different delivery id each time, and logs the delivery under it", async () => {
+      const mockInsert = vi.fn().mockResolvedValue({ data: null, error: null });
+      vi.mocked(supabaseAdmin.from).mockReturnValue({
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        single: vi.fn().mockResolvedValue({ data: mockWebhookConfig, error: null }),
+        insert: mockInsert,
+      } as any);
+
+      await dispatchWebhook("webhook_123", "goal.completed", { goalId: "1" });
+      await dispatchWebhook("webhook_123", "goal.completed", { goalId: "2" });
+
+      const calls = (global.fetch as any).mock.calls;
+      const first = calls[0][1].headers["X-Webhook-Delivery-Id"];
+      const second = calls[1][1].headers["X-Webhook-Delivery-Id"];
+      expect(first).not.toBe(second);
+      expect(mockInsert.mock.calls.map((c: any) => c[0].id)).toEqual([first, second]);
     });
 
     it("should include payload in request body", async () => {
