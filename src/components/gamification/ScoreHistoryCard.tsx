@@ -184,29 +184,34 @@ export default function ScoreHistoryCard({
               </LineChart>
             </ResponsiveContainer>
           </div>
-          <table className="sr-only">
-            <caption>
-              Daily DevTrack score and rank history for @{login}
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Date</th>
-                <th scope="col">Score</th>
-                <th scope="col">Rank</th>
-                <th scope="col">Tier</th>
-              </tr>
-            </thead>
-            <tbody>
-              {points.map((point) => (
-                <tr key={point.capturedOn}>
-                  <td>{formatDate(point.capturedOn, { year: "numeric" })}</td>
-                  <td>{point.score}</td>
-                  <td>{point.rank}</td>
-                  <td>{point.tier}</td>
+          {/* A table never shrinks below its content width, so sr-only's
+              1px width can't contain it: on its own it stretches the mobile
+              layout viewport. The block wrapper clips it instead. */}
+          <div className="sr-only">
+            <table>
+              <caption>
+                Daily DevTrack score and rank history for @{login}
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Date</th>
+                  <th scope="col">Score</th>
+                  <th scope="col">Rank</th>
+                  <th scope="col">Tier</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {points.map((point) => (
+                  <tr key={point.capturedOn}>
+                    <td>{formatDate(point.capturedOn, { year: "numeric" })}</td>
+                    <td>{point.score}</td>
+                    <td>{point.rank}</td>
+                    <td>{point.tier}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </>
       )}
     </section>
