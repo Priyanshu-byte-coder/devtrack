@@ -279,6 +279,7 @@ export async function GET(request: Request) {
     };
 
     const quotaUser = session.githubId;
+    let quotaResponse: NextResponse | null = null;
     try {
       // The 24h row above expired but the numbers didn't move: reuse the
       // last report instead of paying for it again, with no AI quota. The
@@ -289,11 +290,11 @@ export async function GET(request: Request) {
         refresh: forceRefresh,
         allowCall: async () => {
           const quota = await checkAiQuota(quotaUser);
-          if (quota)
-            console.warn(
-              `[personality] AI quota check returned ${quota.status} — falling back to rule-based report`
-            );
-          return !quota;
+          if (quota) {
+            quotaResponse = quota;
+            return false;
+          }
+          return true;
         },
         generate: async () => {
           const groqRes = await groqChatCompletion(groqRequest, {
@@ -318,6 +319,8 @@ export async function GET(request: Request) {
             : null;
         },
       });
+
+      if (quotaResponse) return quotaResponse;
 
       if (parsed) {
         report = {

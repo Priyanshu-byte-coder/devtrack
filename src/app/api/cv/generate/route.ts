@@ -228,18 +228,15 @@ export async function POST(request: Request) {
     }
 
     /* ── 7. Shared AI quota & generate resume content ─────────── */
-    let quotaDenied = false;
     if (process.env.GROQ_API_KEY) {
       const quota = await checkAiQuota(session.githubId, CV_AI_CALL_COUNT);
-      if (quota) quotaDenied = true;
+      if (quota) return quota;
     }
 
     const { generateResumeContent } = await import("@/lib/cv/cv-ai-generator");
 
     const [generated, profile] = await Promise.all([
-      quotaDenied
-        ? generateResumeContent(analysis, role, prompts, { useAi: false })
-        : generateResumeContent(analysis, role, prompts),
+      generateResumeContent(analysis, role, prompts),
       fetchResumeProfile(session),
     ]);
     const content: ResumeContent = { ...generated, profile };
