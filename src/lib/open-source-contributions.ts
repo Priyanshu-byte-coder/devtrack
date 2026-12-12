@@ -138,7 +138,7 @@ export function groupContributionsByOwner(
       byOwner.set(row.owner, {
         owner: row.owner,
         ownerType,
-        avatarUrl: `https://avatars.githubusercontent.com/${encodeURIComponent(row.owner)}`,
+        avatarUrl: `https://github.com/${encodeURIComponent(row.owner)}.png?size=80`,
         totalMergedPrs: row.merged_prs,
         maxStars: row.stars,
         repos: [repoSummary],

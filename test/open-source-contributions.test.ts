@@ -138,7 +138,7 @@ describe("groupContributionsByOwner", () => {
     expect(owners[0]).toMatchObject({
       owner: "sindresorhus",
       ownerType: "User",
-      avatarUrl: "https://avatars.githubusercontent.com/sindresorhus",
+      avatarUrl: "https://github.com/sindresorhus.png?size=80",
       totalMergedPrs: 1,
       maxStars: 330000,
     });
