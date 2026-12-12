@@ -66,6 +66,12 @@ async function isModelUnavailable(res: Response): Promise<boolean> {
  * final Response (ok or not) — or rethrows the final error when the last
  * candidate rejects at the network layer — so callers keep their own error
  * handling and fallbacks.
+ *
+ * When every candidate fails, the result is the last temporary failure (429,
+ * 5xx or network error), not a later "model unavailable". A key that can only
+ * use some of the models gets model_not_found from the others on every call,
+ * so that says nothing about why this request failed, and returning it would
+ * hide a rate limit's status and Retry-After from the caller.
  */
 export async function groqChatCompletion(
   request: ChatRequest,
@@ -99,9 +105,13 @@ export async function groqChatCompletion(
       continue;
     }
     if (await isModelUnavailable(res)) {
-      last = res;
-      hasError = false;
       if (workingModel === model) workingModel = null;
+      // Keep an earlier temporary failure: it is the real reason this request
+      // failed, and the one callers can act on (e.g. a 429's Retry-After).
+      if (!temporaryFailure) {
+        last = res;
+        hasError = false;
+      }
       continue;
     }
     if (res.status === 429 || res.status >= 500) {
