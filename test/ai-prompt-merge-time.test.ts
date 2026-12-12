@@ -81,8 +81,8 @@ beforeEach(() => {
     githubLogin: "alice",
   });
   mocks.resolveAppUser.mockResolvedValue({ id: `prompt-inputs-user-${users}` });
-  mocks.weeklyPrompt.mockReturnValue("prompt");
-  mocks.personalityPrompt.mockReturnValue("prompt");
+  mocks.weeklyPrompt.mockReturnValue({ system: "system", data: "data" });
+  mocks.personalityPrompt.mockReturnValue({ system: "system", data: "data" });
   mocks.groq.mockImplementation(async () =>
     Response.json({ choices: [{ message: { content: "Summary." } }] })
   );

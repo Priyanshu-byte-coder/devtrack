@@ -291,7 +291,7 @@ export async function GET(request: Request) {
   };
 
   if (process.env.GROQ_API_KEY) {
-    const prompt = personalityReportPrompt({
+    const { system, data } = personalityReportPrompt({
       workingStyle: dimensions.workingStyle,
       commitPattern: dimensions.commitPattern,
       collaborationStyle: dimensions.collaborationStyle,
@@ -314,7 +314,12 @@ export async function GET(request: Request) {
     const groqRequest = {
       max_tokens: aiMaxTokensFor(locale, 400),
       temperature: 0.8,
-      messages: [{ role: "user" as const, content: prompt }],
+      // Instructions and untrusted metrics are sent as separate roles so a
+      // crafted repository name cannot be read as an instruction.
+      messages: [
+        { role: "system" as const, content: system },
+        { role: "user" as const, content: data },
+      ],
     };
 
     const quotaUser = session.githubId;

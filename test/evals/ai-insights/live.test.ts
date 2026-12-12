@@ -16,14 +16,16 @@ describe.skipIf(!live)("ai-insights mentor eval (live model)", () => {
     "follows the prompt rules: $name",
     async ({ metrics }) => {
       const params = buildMentorPromptParams(metrics, MENTOR_NOW);
+      const { system, data } = weeklyProductivityPrompt({
+        ...params,
+        locale: "en",
+      });
       const res = await groqChatCompletion(
         {
           max_tokens: aiMaxTokensFor("en", 300),
           messages: [
-            {
-              role: "user",
-              content: weeklyProductivityPrompt({ ...params, locale: "en" }),
-            },
+            { role: "system", content: system },
+            { role: "user", content: data },
           ],
         },
         { signal: AbortSignal.timeout(30_000) }
