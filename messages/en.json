@@ -706,6 +706,11 @@
     }
   },
   "settings": {
+    "loadError": {
+      "title": "Settings unavailable",
+      "description": "We couldn't load your settings. Try again to reconnect.",
+      "retry": "Retry"
+    },
     "title": "Settings",
     "loadingLabel": "Loading settings",
     "languageTitle": "Language",
