@@ -27,6 +27,13 @@ import {
   lacksLineCounts,
   topCommitRepos,
 } from "@/lib/diff-trend";
+import {
+  invalidAccountParamResponse,
+  parseAccountParam,
+} from "@/lib/account-param";
+import { getAllAccounts } from "@/lib/github-accounts";
+import { resolveGitHubAccountCredentials } from "@/lib/resolve-metrics-account";
+import { resolveAppUser } from "@/lib/resolve-user";
 
 export const dynamic = "force-dynamic";
 
@@ -65,11 +72,18 @@ async function fetchContributorStats(
 async function fetchDiffTrend(
   token: string,
   githubLogin: string,
-  cacheContext: { bypass: boolean; userId: string },
-  excludedOrgs: string[]
+  cacheContext: {
+    bypass: boolean;
+    userId: string;
+    accountId?: string;
+  },
+  excludedOrgs: string[],
+  orgName?: string | null
 ): Promise<DiffTrendResponse> {
   const key = metricsCacheKey(cacheContext.userId, "diff-trend", {
     githubLogin,
+    accountId: cacheContext.accountId,
+    orgName: orgName?.toLowerCase(),
     excludedOrgs: excludedOrgs.length > 0 ? excludedOrgs.join(",") : undefined,
   });
 
@@ -95,7 +109,7 @@ async function fetchDiffTrend(
         })
       );
       const candidates = topCommitRepos(
-        scopeCommits(search.items, { excludedOrgs })
+        scopeCommits(search.items, { excludedOrgs, org: orgName })
       );
 
       const stats = await Promise.all(
@@ -151,6 +165,46 @@ async function loadExcludedOrgs(githubId: string): Promise<string[]> {
   }
 }
 
+/** Merge account-specific statistics by their UTC week. */
+function mergeDiffTrends(results: DiffTrendResponse[]): DiffTrendResponse {
+  const weeks = new Map<string, { additions: number; deletions: number }>();
+  const repos = new Set<string>();
+  const pending = new Set<string>();
+
+  for (const result of results) {
+    for (const week of result.weeks) {
+      const total = weeks.get(week.weekStart) ?? {
+        additions: 0,
+        deletions: 0,
+      };
+
+      total.additions += week.additions;
+      total.deletions += week.deletions;
+
+      weeks.set(week.weekStart, total);
+    }
+
+    for (const repo of result.repos) {
+      repos.add(repo);
+    }
+
+    for (const repo of result.pending ?? []) {
+      pending.add(repo);
+    }
+  }
+
+  return {
+    weeks: [...weeks.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([weekStart, totals]) => ({
+        weekStart,
+        ...totals,
+      })),
+    repos: [...repos],
+    ...(pending.size > 0 ? { pending: [...pending] } : {}),
+  };
+}
+
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
   if (!session?.accessToken || !session.githubLogin) {
@@ -160,20 +214,130 @@ export async function GET(req: NextRequest) {
     return githubAuthErrorResponse();
   }
 
+  const parsed = parseAccountParam(req.nextUrl.searchParams.get("accountId"));
+
+  if (!parsed) {
+    return invalidAccountParamResponse();
+  }
+
+  const bypass = isMetricsCacheBypassed(req);
+
   const excludedOrgs = session.githubId
     ? await loadExcludedOrgs(session.githubId)
     : [];
 
   try {
-    const result = await fetchDiffTrend(
-      session.accessToken,
-      session.githubLogin,
-      {
-        bypass: isMetricsCacheBypassed(req),
-        userId: session.githubId ?? session.githubLogin,
-      },
-      excludedOrgs
+    // Preserve the original behavior when no account is selected.
+    if (!parsed.isCombined && !parsed.accountId) {
+      const result = await fetchDiffTrend(
+        session.accessToken,
+        session.githubLogin,
+        {
+          bypass,
+          userId: session.githubId ?? session.githubLogin,
+        },
+        excludedOrgs
+      );
+
+      return Response.json(result);
+    }
+
+    if (!session.githubId) {
+      return Response.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const primary = {
+      token: session.accessToken,
+      githubLogin: session.githubLogin,
+      githubId: session.githubId,
+    };
+
+    // Explicit selection of the primary account,
+    // including its organization-scoped views.
+    if (!parsed.isCombined && parsed.accountId === primary.githubId) {
+      const result = await fetchDiffTrend(
+        primary.token,
+        primary.githubLogin,
+        {
+          bypass,
+          userId: primary.githubId,
+        },
+        excludedOrgs,
+        parsed.orgName
+      );
+
+      return Response.json(result);
+    }
+
+    // Resolve the authenticated application user before accessing linked accounts.
+    const userRow = await resolveAppUser(primary.githubId, primary.githubLogin);
+
+    if (!userRow) {
+      return Response.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    // Combined view: merge the trends from all authorized accounts.
+    if (parsed.isCombined) {
+      const accounts = await getAllAccounts(primary, userRow.id);
+
+      const settled = await Promise.allSettled(
+        accounts.map((account) =>
+          fetchDiffTrend(
+            account.token,
+            account.githubLogin,
+            {
+              bypass,
+              userId: primary.githubId,
+              accountId:
+                account.githubId === primary.githubId
+                  ? undefined
+                  : account.githubId,
+            },
+            excludedOrgs
+          )
+        )
+      );
+
+      const fulfilled = settled
+        .filter(
+          (r): r is PromiseFulfilledResult<DiffTrendResponse> =>
+            r.status === "fulfilled"
+        )
+        .map((r) => r.value);
+
+      if (fulfilled.length === 0) {
+        const rejected = settled.find(
+          (r): r is PromiseRejectedResult => r.status === "rejected"
+        );
+        throw rejected?.reason ?? new Error("GitHub API error");
+      }
+
+      return Response.json(mergeDiffTrends(fulfilled));
+    }
+
+    // Resolve credentials for the selected linked account.
+    const resolved = await resolveGitHubAccountCredentials(
+      userRow.id,
+      parsed.accountId!,
+      primary
     );
+
+    if (!resolved) {
+      return Response.json({ error: "Account not found" }, { status: 404 });
+    }
+
+    const result = await fetchDiffTrend(
+      resolved.token,
+      resolved.githubLogin,
+      {
+        bypass,
+        userId: primary.githubId,
+        accountId: resolved.githubId,
+      },
+      excludedOrgs,
+      parsed.orgName
+    );
+
     return Response.json(result);
   } catch (e) {
     if (e instanceof StatsComputingError) {
