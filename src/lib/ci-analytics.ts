@@ -12,7 +12,7 @@ interface TopRepo {
 }
 interface WorkflowRun {
   conclusion: string | null;
-  created_at: string;
+  run_started_at: string | null;
   name: string | null;
   updated_at: string;
 }
@@ -39,10 +39,15 @@ function toIsoDate(daysAgo: number): string {
   d.setDate(d.getDate() - daysAgo);
   return d.toISOString().slice(0, 10);
 }
-function getRunDurationMinutes(run: WorkflowRun): number {
-  const c = new Date(run.created_at).getTime(),
-    u = new Date(run.updated_at).getTime();
-  return isNaN(c) || isNaN(u) || u < c ? 0 : (u - c) / 60000;
+export function getRunDurationMinutes(run: WorkflowRun): number | null {
+  if (!run.run_started_at) return null;
+  const startedAt = Date.parse(run.run_started_at);
+  const completedAt = Date.parse(run.updated_at);
+  return Number.isFinite(startedAt) &&
+    Number.isFinite(completedAt) &&
+    completedAt >= startedAt
+    ? (completedAt - startedAt) / 60000
+    : null;
 }
 
 export function mergeCIAnalytics(
@@ -146,10 +151,10 @@ export async function fetchCIAnalyticsForAccount(
           b[1].failures / b[1].total - a[1].failures / a[1].total ||
           b[1].failures - a[1].failures
       )[0]?.[0] ?? null;
-  const totalDuration = runs.reduce(
-    (sum: number, run: any) => sum + getRunDurationMinutes(run),
-    0
-  );
+  const durations = runs
+    .map(getRunDurationMinutes)
+    .filter((duration): duration is number => duration !== null);
+  const totalDuration = durations.reduce((sum, duration) => sum + duration, 0);
 
   return {
     successRate:
@@ -159,7 +164,9 @@ export async function fetchCIAnalyticsForAccount(
     averageDurationMinutes:
       runs.length === 0
         ? 0
-        : Math.round((totalDuration / runs.length) * 10) / 10,
+        : durations.length === 0
+          ? 0
+          : Math.round((totalDuration / durations.length) * 10) / 10,
     flakiestWorkflow,
     totalRuns: runs.length,
     reposChecked: repos.length,

@@ -243,7 +243,8 @@ describe("POST /api/webhooks/custom/[id]/test", () => {
       "Content-Type": "application/json",
       "X-Webhook-Signature": "sha256=deadbeefsignature",
       "X-Webhook-Event": "test",
-      "X-Webhook-Delivery-Id": TEST_WEBHOOK_ID,
+      "X-Webhook-Delivery-Id": expect.stringMatching(/^[0-9a-f-]{36}$/),
+      "X-Webhook-Id": TEST_WEBHOOK_ID,
     });
 
     const parsedSentPayload = JSON.parse(fetchInit.body);
@@ -263,6 +264,7 @@ describe("POST /api/webhooks/custom/[id]/test", () => {
 
     expect(insertMock).toHaveBeenCalledTimes(1);
     expect(insertMock).toHaveBeenCalledWith({
+      id: expect.any(String),
       webhook_id: TEST_WEBHOOK_ID,
       event: "test",
       payload: parsedSentPayload,
@@ -291,6 +293,7 @@ describe("POST /api/webhooks/custom/[id]/test", () => {
 
     expect(insertMock).toHaveBeenCalledWith(
       expect.objectContaining({
+        id: expect.any(String),
         webhook_id: TEST_WEBHOOK_ID,
         event: "test",
         status_code: 502,
@@ -316,6 +319,7 @@ describe("POST /api/webhooks/custom/[id]/test", () => {
 
     expect(insertMock).toHaveBeenCalledWith(
       expect.objectContaining({
+        id: expect.any(String),
         webhook_id: TEST_WEBHOOK_ID,
         event: "test",
         success: false,
