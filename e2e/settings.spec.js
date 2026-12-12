@@ -107,6 +107,80 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+const retryCases = [
+  {
+    theme: "arcade",
+    locale: "en",
+    title: "Settings unavailable",
+    description: "We couldn't load your settings. Try again to reconnect.",
+    retryLabel: "Retry",
+  },
+  {
+    theme: "synthwave",
+    locale: "es",
+    title: "Configuración no disponible",
+    description: "No pudimos cargar tu configuración. Inténtalo de nuevo para volver a conectarte.",
+    retryLabel: "Reintentar",
+  },
+  {
+    theme: "daylight",
+    locale: "hi",
+    title: "सेटिंग्स उपलब्ध नहीं हैं",
+    description: "हम आपकी सेटिंग्स लोड नहीं कर सके। दोबारा कनेक्ट करने के लिए फिर से कोशिश करें।",
+    retryLabel: "फिर से कोशिश करें",
+  },
+  {
+    theme: "terminal",
+    locale: "pt-BR",
+    title: "Configurações indisponíveis",
+    description: "Não foi possível carregar suas configurações. Tente novamente para se reconectar.",
+    retryLabel: "Tentar novamente",
+  },
+];
+
+for (const { theme, locale, title, description, retryLabel } of retryCases) {
+  test(`settings can retry a failed load without reloading in ${theme} (${locale})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript((selectedTheme) => {
+      localStorage.setItem("theme", selectedTheme);
+    }, theme);
+    await page.context().addCookies([
+      { name: "devtrack-locale", value: locale, domain: "127.0.0.1", path: "/" },
+    ]);
+    let failSettings = true;
+    await page.route("**/api/user/settings", async (route) => {
+      if (failSettings && route.request().method() === "GET") {
+        await route.fulfill({ status: 503, json: { error: "Unavailable" } });
+        return;
+      }
+      await route.fallback();
+    });
+
+    await page.goto("/dashboard/settings");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await expect(page.locator("html")).toHaveAttribute("lang", locale);
+    await expect(
+      page.getByRole("heading", { name: title })
+    ).toBeVisible();
+    await expect(page.getByText(description, { exact: true })).toBeVisible();
+    const initialDocument = await page.evaluate(() => performance.timeOrigin);
+    const retry = page.getByRole("button", { name: retryLabel, exact: true });
+    await expect(retry).toBeInViewport();
+
+    failSettings = false;
+    await retry.click();
+    await expect(
+      page.getByRole("heading", { name: title, exact: true })
+    ).toHaveCount(0);
+    await expect(page.locator("#profile-bio")).toBeVisible();
+    expect(await page.evaluate(() => performance.timeOrigin)).toBe(
+      initialDocument
+    );
+  });
+}
+
 test("settings page saves and reflects changes", async ({ page }) => {
   await page.goto("/dashboard/settings");
 

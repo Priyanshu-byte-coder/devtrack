@@ -196,6 +196,7 @@ function SettingsPageContent() {
   const [settings, setSettings] = useState<UserSettings | null>(null);
   const [linkedAccounts, setLinkedAccounts] = useState<LinkedAccount[]>([]);
   const [loading, setLoading] = useState(true);
+  const [settingsLoadAttempt, setSettingsLoadAttempt] = useState(0);
   const [accountsLoading, setAccountsLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [webhookUrl, setWebhookUrl] = useState<string | null>(null);
@@ -337,34 +338,42 @@ function SettingsPageContent() {
     }
   }, [status]);
 
-  // Load settings on mount
+  // Load settings on mount, locale changes, or an explicit retry.
   useEffect(() => {
     if (status !== "authenticated" || !session?.githubLogin) {
       return;
     }
 
+    const controller = new AbortController();
+
     async function loadSettings() {
       try {
-        const res = await fetch("/api/user/settings");
-        if (res.ok) {
-          const data = await res.json();
-          setSettings(data);
-          setBioDraft(data.bio ?? "");
-          setDiscordWebhook(data.discord_webhook_url || "");
-          setTimezone(data.timezone || "UTC");
-          setDiscordMutedUntil(data.discord_muted_until ?? null);
-          setWebhookUrl(data.webhook_url ?? null);
-          setPublicWidgets(data.public_widgets ?? ["streak", "contributions"]);
-        }
+        const res = await fetch("/api/user/settings", {
+          signal: controller.signal,
+        });
+        if (!res.ok) return;
+
+        const data = await res.json();
+        if (controller.signal.aborted) return;
+        setSettings(data);
+        setBioDraft(data.bio ?? "");
+        setDiscordWebhook(data.discord_webhook_url || "");
+        setTimezone(data.timezone || "UTC");
+        setDiscordMutedUntil(data.discord_muted_until ?? null);
+        setWebhookUrl(data.webhook_url ?? null);
+        setPublicWidgets(data.public_widgets ?? ["streak", "contributions"]);
       } catch (error) {
-        console.error("Failed to load settings:", error);
+        if (!controller.signal.aborted) {
+          console.error("Failed to load settings:", error);
+        }
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     }
 
     loadSettings();
-  }, [activeLocale, session, status]);
+    return () => controller.abort();
+  }, [activeLocale, session?.githubLogin, settingsLoadAttempt, status]);
 
   const handleSaveLanguage = async (value: AppLocale) => {
     if (!settings) return;
@@ -888,9 +897,30 @@ function SettingsPageContent() {
     return (
       <div className="min-h-screen bg-[var(--background)] p-4 md:p-8 text-[var(--foreground)] transition-colors">
         <div className="max-w-2xl mx-auto">
-          <p className="text-[var(--muted-foreground)]">
-            Failed to load settings.
-          </p>
+          <section
+            aria-labelledby="settings-load-error"
+            className="px-frame bg-[var(--card)] px-4 py-12 text-center"
+          >
+            <h1
+              id="settings-load-error"
+              className="font-pixel text-sm uppercase text-[var(--card-foreground)]"
+            >
+              {t("loadError.title")}
+            </h1>
+            <p className="mt-2 text-sm text-[var(--muted-foreground)]">
+              {t("loadError.description")}
+            </p>
+            <button
+              type="button"
+              className="px-btn mt-6"
+              onClick={() => {
+                setLoading(true);
+                setSettingsLoadAttempt((attempt) => attempt + 1);
+              }}
+            >
+              {t("loadError.retry")}
+            </button>
+          </section>
         </div>
       </div>
     );
