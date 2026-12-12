@@ -1,10 +1,20 @@
 import {
+  cleanPlainText,
+  safeParseJSON,
+} from "../../../src/lib/cv/cv-ai-generator";
+import {
   buildGroundingFacts,
   findUngroundedClaims,
 } from "../../../src/lib/cv/cv-grounding";
+import {
+  buildQualitativeFacts,
+  findUnsupportedQualitativeClaims,
+} from "../../../src/lib/cv/cv-qualitative-grounding";
 import type {
   ContributionClassification,
+  RepositoryAnalysis,
   ResumeContent,
+  TargetRole,
 } from "../../../src/types/cv-types";
 
 const MARKDOWN_OR_PREAMBLE = /^```|\*\*|^\s*([-*•#]|\d+\.)\s/m;
@@ -29,9 +39,24 @@ function knownRepoSet(classification: ContributionClassification): Set<string> {
   return repos;
 }
 
+function resolveRepo(
+  classification: ContributionClassification,
+  name: string
+): RepositoryAnalysis | null {
+  const key = name.trim().toLowerCase();
+  if (!key) return null;
+  const repos = classification.repositoryAnalyses;
+  const full = repos.find((r) => r.nameWithOwner.toLowerCase() === key);
+  if (full) return full;
+  if (key.includes("/")) return null;
+  const byName = repos.filter((r) => r.name.toLowerCase() === key);
+  return byName.length === 1 ? byName[0] : null;
+}
+
 /**
- * Grades a generated `ResumeContent` against CV grounding, schema, and voice
- * rules. Returns one message per broken rule; an empty list means it passed.
+ * Grades a generated `ResumeContent` against CV grounding (numeric and
+ * qualitative), schema, and voice rules. Returns one message per broken rule;
+ * an empty list means it passed.
  */
 export function gradeResumeContent(
   content: ResumeContent,
@@ -39,6 +64,7 @@ export function gradeResumeContent(
 ): string[] {
   const failures: string[] = [];
   const facts = buildGroundingFacts(classification);
+  const qualitativeFacts = buildQualitativeFacts(classification);
   const knownTech = knownTechSet(classification);
   const knownRepos = knownRepoSet(classification);
 
@@ -59,6 +85,14 @@ export function gradeResumeContent(
       facts
     )) {
       failures.push(`professionalSummary ungrounded claim: ${claim}`);
+    }
+    for (const claim of findUnsupportedQualitativeClaims(
+      content.professionalSummary,
+      qualitativeFacts
+    )) {
+      failures.push(
+        `professionalSummary unsupported qualitative claim: ${claim}`
+      );
     }
   }
 
@@ -85,6 +119,16 @@ export function gradeResumeContent(
     for (const claim of findUngroundedClaims(text, facts)) {
       failures.push(`bullet[${idx}] ungrounded claim: ${claim}`);
     }
+    const resolvedRepo = bullet.repository
+      ? resolveRepo(classification, bullet.repository)
+      : null;
+    for (const claim of findUnsupportedQualitativeClaims(
+      text,
+      qualitativeFacts,
+      resolvedRepo
+    )) {
+      failures.push(`bullet[${idx}] unsupported qualitative claim: ${claim}`);
+    }
   }
 
   const seenProjects = new Set<string>();
@@ -102,8 +146,18 @@ export function gradeResumeContent(
     }
     seenProjects.add(fullName);
 
+    const matchedRepo = resolveRepo(classification, project.nameWithOwner);
     for (const claim of findUngroundedClaims(project.description, facts)) {
       failures.push(`project[${idx}] description ungrounded claim: ${claim}`);
+    }
+    for (const claim of findUnsupportedQualitativeClaims(
+      project.description,
+      qualitativeFacts,
+      matchedRepo
+    )) {
+      failures.push(
+        `project[${idx}] description unsupported qualitative claim: ${claim}`
+      );
     }
     for (const [hIdx, highlight] of project.highlights.entries()) {
       if (!highlight.trim()) {
@@ -113,6 +167,15 @@ export function gradeResumeContent(
       for (const claim of findUngroundedClaims(highlight, facts)) {
         failures.push(
           `project[${idx}].highlights[${hIdx}] ungrounded claim: ${claim}`
+        );
+      }
+      for (const claim of findUnsupportedQualitativeClaims(
+        highlight,
+        qualitativeFacts,
+        matchedRepo
+      )) {
+        failures.push(
+          `project[${idx}].highlights[${hIdx}] unsupported qualitative claim: ${claim}`
         );
       }
     }
@@ -132,6 +195,12 @@ export function gradeResumeContent(
     for (const claim of findUngroundedClaims(content.skillSummary, facts)) {
       failures.push(`skillSummary ungrounded claim: ${claim}`);
     }
+    for (const claim of findUnsupportedQualitativeClaims(
+      content.skillSummary,
+      qualitativeFacts
+    )) {
+      failures.push(`skillSummary unsupported qualitative claim: ${claim}`);
+    }
   }
 
   const seenSkills = new Set<string>();
@@ -149,4 +218,100 @@ export function gradeResumeContent(
   }
 
   return failures;
+}
+
+/** The model's reply text for each resume section, as it arrived. */
+export interface RawResumeReplies {
+  bulletPoints: string;
+  projectDescriptions: string;
+  professionalSummary: string;
+  skillSummary: string;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function text(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+function texts(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : [];
+}
+
+/**
+ * Grades the model's own replies, parsed the way `generateResumeContent`
+ * parses them but before its validators drop or replace anything.
+ *
+ * `gradeResumeContent` on the final resume cannot catch a model that invents
+ * numbers or repositories: the validators remove those lines, or swap the
+ * whole section for a template, so the resume still passes. This grades what
+ * the model wrote. Returns one message per broken rule.
+ */
+export function gradeRawResumeReplies(
+  replies: RawResumeReplies,
+  classification: ContributionClassification,
+  role: TargetRole
+): string[] {
+  const failures: string[] = [];
+
+  const bullets = safeParseJSON<unknown>(replies.bulletPoints);
+  if (!Array.isArray(bullets) || bullets.length === 0) {
+    failures.push("bulletPoints reply is not a non-empty JSON array");
+  }
+  const projects = safeParseJSON<unknown>(replies.projectDescriptions);
+  if (!Array.isArray(projects) || projects.length === 0) {
+    failures.push("projectDescriptions reply is not a non-empty JSON array");
+  }
+  const skills = safeParseJSON<unknown>(replies.skillSummary);
+  if (!isRecord(skills) || !Array.isArray(skills.skills)) {
+    failures.push("skillSummary reply is not an object with a skills array");
+  }
+  // The pipeline rejects a summary under 50 characters. An empty one is
+  // reported by gradeResumeContent below.
+  const summary = cleanPlainText(replies.professionalSummary);
+  if (summary.length > 0 && summary.length < 50) {
+    failures.push("professionalSummary is shorter than 50 characters");
+  }
+
+  const content: ResumeContent = {
+    role,
+    professionalSummary: summary,
+    bulletPoints: (Array.isArray(bullets) ? bullets : []).map((bullet) => {
+      const b = isRecord(bullet) ? bullet : {};
+      return {
+        text: text(b.text),
+        repository: text(b.repository),
+        confidence: 0,
+        technologies: texts(b.technologies),
+      };
+    }),
+    projectDescriptions: (Array.isArray(projects) ? projects : []).map(
+      (project) => {
+        const p = isRecord(project) ? project : {};
+        return {
+          name: text(p.name),
+          nameWithOwner: text(p.nameWithOwner) || text(p.name),
+          url: "",
+          description: text(p.description),
+          highlights: texts(p.highlights),
+          technologies: texts(p.technologies),
+        };
+      }
+    ),
+    skillSummary: isRecord(skills) ? cleanPlainText(text(skills.summary)) : "",
+    skills:
+      isRecord(skills) && Array.isArray(skills.skills)
+        ? skills.skills.map((group) => {
+            const g = isRecord(group) ? group : {};
+            return { category: text(g.category), skills: texts(g.skills) };
+          })
+        : [],
+    generatedAt: "",
+  };
+
+  return [...failures, ...gradeResumeContent(content, classification)];
 }

@@ -266,7 +266,6 @@ export async function GET(request: Request) {
   const dimensions = computePersonalityDimensions(metrics);
   let report: PersonalityReport = {
     ...buildFallbackReport(dimensions, {
-      topRepoName: metrics.topRepoName,
       longestStreak: metrics.longestStreak,
       prsMerged: metrics.prsMerged,
     }),

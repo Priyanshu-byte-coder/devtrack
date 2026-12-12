@@ -609,10 +609,14 @@ export default function ResumePreview({
                   onClick={() =>
                     handleCopySection(
                       "skills",
-                      `${content.skillSummary}\n\n` +
+                      [
+                        content.skillSummary,
                         content.skills
                           .map((c) => `${c.category}: ${c.skills.join(", ")}`)
-                          .join("\n")
+                          .join("\n"),
+                      ]
+                        .filter(Boolean)
+                        .join("\n\n")
                     )
                   }
                   className="p-1 rounded hover:bg-[var(--card-muted)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
@@ -638,9 +642,11 @@ export default function ResumePreview({
                     placeholder={t("preview.skills.summaryPlaceholder")}
                   />
                 ) : (
-                  <p className="text-sm font-sans text-[var(--foreground)] leading-relaxed italic">
-                    &ldquo;{content.skillSummary}&rdquo;
-                  </p>
+                  content.skillSummary && (
+                    <p className="text-sm font-sans text-[var(--foreground)] leading-relaxed italic">
+                      &ldquo;{content.skillSummary}&rdquo;
+                    </p>
+                  )
                 )}
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">

@@ -7,6 +7,7 @@ import {
   resumeToMarkdown,
   resumeToPdf,
 } from "@/lib/cv/cv-export";
+import { parseResumeExport } from "@/lib/cv/cv-import";
 import type { ResumeContent } from "@/types/cv-types";
 
 vi.mock("@/lib/server-session", () => ({
@@ -79,6 +80,25 @@ describe("POST /api/cv/export", () => {
       name: "Dev Example",
       login: "dev",
       email: "dev@example.com",
+      location: null,
+      website: null,
+    });
+  });
+
+  it("can reimport a JSON export with a partial profile", async () => {
+    const res = await POST(
+      postRequest({
+        format: "json",
+        content: { ...content, profile: { login: "dev" } },
+      })
+    );
+
+    expect(res.status).toBe(200);
+    const imported = parseResumeExport(await res.text());
+    expect(imported.profile).toEqual({
+      login: "dev",
+      name: null,
+      email: null,
       location: null,
       website: null,
     });

@@ -317,9 +317,50 @@ describe("TopRepos", () => {
     ).toHaveTextContent("88");
     expect(
       screen.getByRole("button", {
+        name: "View health breakdown for alpha-repo",
+      })
+    ).toHaveAttribute("title", expect.stringContaining("PR Merge Rate: 85%"));
+    expect(
+      screen.getByRole("button", {
         name: "View health breakdown for beta-repo",
       })
     ).toHaveTextContent("65");
+  });
+
+  it("shows an em dash in the health tooltip when no PR merge rate was measured", async () => {
+    const healthWithoutPrs = {
+      repos: mockHealth.repos.map((repo) =>
+        repo.repo === "owner/alpha-repo"
+          ? {
+              ...repo,
+              signals: { ...repo.signals, prMergeRate: null },
+            }
+          : repo
+      ),
+    };
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/api/metrics/repo-health")) {
+        return reply(200, healthWithoutPrs);
+      }
+      if (url.includes("/api/metrics/repos")) {
+        return reply(200, { repos: mockRepos });
+      }
+      if (url.includes("/api/user/settings")) {
+        return reply(200, { pinned_repos: [] });
+      }
+      return reply(404, {});
+    });
+
+    renderTopRepos();
+
+    const healthButton = await screen.findByRole("button", {
+      name: "View health breakdown for alpha-repo",
+    });
+    expect(healthButton).toHaveAttribute(
+      "title",
+      "Commits: 14 | PR Merge Rate: — | Avg PR Time: 18h | Open Issues: 1 | Last Commit: 2 days ago"
+    );
   });
 
   it("filters repository list by search query and supports clearing search", async () => {

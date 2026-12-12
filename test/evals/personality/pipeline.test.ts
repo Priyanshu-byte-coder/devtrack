@@ -33,7 +33,6 @@ describe("personality report pipeline (offline)", () => {
       }
 
       const fallback = buildFallbackReport(dims, {
-        topRepoName: metrics.topRepoName,
         longestStreak: metrics.longestStreak,
         prsMerged: metrics.prsMerged,
       });
