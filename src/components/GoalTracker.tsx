@@ -96,18 +96,37 @@ export function useGoalTracker() {
   const prevGoalsRef = useRef<Map<string, boolean>>(new Map());
   const initialLoadDoneRef = useRef<boolean>(false);
 
-  const goalsRequest = useRef(0);
-  const loadGoals = useCallback(async () => {
-    const request = ++goalsRequest.current;
-    const response = await fetch("/api/goals");
-    if (!response.ok) {
-      throw new Error(`Failed to load goals (HTTP ${response.status})`);
-    }
-    const data: { goals: Goal[] } = await response.json();
-    const fetchedGoals = data.goals ?? [];
-    if (request !== goalsRequest.current) return [];
-    setGoals(fetchedGoals);
-    return fetchedGoals;
+  const latestGoals = useRef<Promise<Goal[]> | null>(null);
+  const loadGoals = useCallback(() => {
+    const read = async () => {
+      const response = await fetch("/api/goals");
+      if (!response.ok) {
+        throw new Error(`Failed to load goals (HTTP ${response.status})`);
+      }
+      const data: { goals: Goal[] } = await response.json();
+      return data.goals ?? [];
+    };
+
+    const request: Promise<Goal[]> = read()
+      .then(
+        (goals) => {
+          if (latestGoals.current && latestGoals.current !== request)
+            return latestGoals.current;
+          setGoals(goals);
+          setLastUpdated(new Date());
+          return goals;
+        },
+        (error) => {
+          if (latestGoals.current && latestGoals.current !== request)
+            return latestGoals.current;
+          throw error;
+        }
+      )
+      .finally(() => {
+        if (latestGoals.current === request) setLoading(false);
+      });
+    latestGoals.current = request;
+    return request;
   }, []);
 
   const handleSync = useCallback(async () => {
@@ -135,7 +154,6 @@ export function useGoalTracker() {
         return;
       }
       await loadGoals();
-      setLastUpdated(new Date());
     } catch (e) {
       setSyncError(t("errors.syncNetwork"));
     } finally {
@@ -145,9 +163,9 @@ export function useGoalTracker() {
 
   useEffect(() => {
     const initial = loadGoals();
-    const request = goalsRequest.current;
     initial
       .then(async (fetchedGoals) => {
+        if (initial !== latestGoals.current) return;
         const needsSync = fetchedGoals.some((g: Goal) => {
           // auto-sync applies to all goal types
           if (!g.last_synced_at) return true;
@@ -159,12 +177,8 @@ export function useGoalTracker() {
         }
       })
       .catch(() => {
-        if (request === goalsRequest.current)
+        if (initial === latestGoals.current)
           setSyncError(t("errors.loadFailed"));
-      })
-      .finally(() => {
-        setLoading(false);
-        setLastUpdated(new Date());
       });
   }, [loadGoals, handleSync, t]);
 
@@ -173,7 +187,6 @@ export function useGoalTracker() {
       setSyncError(null);
       try {
         await loadGoals();
-        setLastUpdated(new Date());
       } catch (error) {
         setSyncError(t("errors.syncFailed"));
         throw error;
