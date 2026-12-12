@@ -90,7 +90,7 @@ export function FlexBadges() {
             <code>{SNIPPET}</code>
           </pre>
           <div className="-m-1 mt-6">
-            <a href={SIGN_IN_HREF} className="px-btn">
+            <a href={SIGN_IN_HREF} rel="nofollow" className="px-btn">
               Get your badges
             </a>
           </div>

@@ -100,7 +100,7 @@ export const GITHUB_BUSY_MARKER = "data-github-busy";
 
 const STATIC_PATHS: RegExp[] = [
   /^\/guides(?:\/[^/]+)?$/,
-  /^\/(?:terms|privacy-policy|sponsor|api-docs|guidelines)$/,
+  /^\/(?:terms|privacy-policy|sponsor|api-docs|guidelines|github-rank)$/,
 ];
 const PROFILE_PATHS: RegExp[] = [/^\/u\/[^/]+$/, /^\/top(?:\/.+)?$/];
 
@@ -122,7 +122,7 @@ const CACHEABLE_PATHS: RegExp[] = [
   /^\/u\/[^/]+$/,
   /^\/compare(?:\/[^/]+)?$/,
   /^\/guides(?:\/[^/]+)?$/,
-  /^\/(?:terms|privacy-policy|sponsor|api-docs|guidelines)$/,
+  /^\/(?:terms|privacy-policy|sponsor|api-docs|guidelines|github-rank)$/,
   // Signed-out Year in Code is the public landing; signed in, the recap.
   /^\/wrapped$/,
 ];

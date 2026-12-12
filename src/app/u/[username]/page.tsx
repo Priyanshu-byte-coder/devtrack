@@ -40,6 +40,11 @@ import ScoreHistoryCard from "@/components/gamification/ScoreHistoryCard";
 import PlayerCard, { type HudStat } from "@/components/profile/PlayerCard";
 import { rankMovement } from "@/lib/gamification/ranking";
 import { JsonLd, breadcrumbJsonLd, profilePageJsonLd } from "@/lib/seo/json-ld";
+import { profileDescription, profileSummary } from "@/lib/seo/profile-summary";
+import { cache } from "react";
+
+// generateMetadata and the page both need the rank in the same request.
+const getRankRowOnce = cache(getRankRow);
 
 function isScoreHistoryPeriod(
   value: string | string[] | undefined
@@ -140,7 +145,13 @@ export async function generateMetadata({
   // The tab title stays short; link previews get the longer one.
   const title = `${displayName}'s GitHub stats`;
   const shareTitle = `${displayName}'s GitHub stats, streak & rank`;
-  const description = `${displayName}'s coding activity on DevTrack: contribution streak, commits, pull requests, top languages and global rank.`;
+  const rankRow = await getRankRowOnce(username, "all").catch(() => null);
+  // Real numbers make each profile's snippet unique; the generic line is the
+  // fallback when the member hides every stat.
+  const description = profileDescription(
+    profileSummary(lookup.profile, rankRow),
+    `${displayName}'s coding activity on DevTrack: contribution streak, commits, pull requests, top languages and global rank.`
+  );
 
   // No `images` here on purpose: the segment's opengraph-image.tsx renders the
   // card from live stats. Setting images in config would override it.
@@ -279,7 +290,7 @@ export default async function PublicProfilePage({
       loadProfile(username),
       getLoggedInGitHubUsername(),
       getProgressForLogin(username),
-      getRankRow(username, "all"),
+      getRankRowOnce(username, "all"),
       getScoreHistoryForLogin(username, scorePeriod),
     ]);
   const profileUrl = getProfileUrl(username);
@@ -349,6 +360,8 @@ export default async function PublicProfilePage({
   const hud = hudCandidates
     .filter((stat): stat is HudStat => Boolean(stat))
     .slice(0, 3);
+  // Readable sentences for search and answer engines; hidden widgets stay out.
+  const summary = profileSummary(profile, globalRank);
 
   return (
     <ProfileThemeWrapper>
@@ -476,6 +489,12 @@ export default async function PublicProfilePage({
             </>
           }
         />
+
+        {summary.length > 0 && (
+          <p className="mb-8 max-w-3xl text-sm leading-6 text-[var(--muted-foreground)]">
+            {summary.join(" ")}
+          </p>
+        )}
 
         {/* Share section */}
         <div className="mb-8">

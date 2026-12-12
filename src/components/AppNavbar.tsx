@@ -160,7 +160,12 @@ export default function AppNavbar() {
       <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
     </Link>
   ) : isPublicProfileRoute ? null : (
-    <Link href={SIGN_IN_HREF} prefetch={false} className="px-btn px-btn-sm">
+    <Link
+      href={SIGN_IN_HREF}
+      prefetch={false}
+      rel="nofollow"
+      className="px-btn px-btn-sm"
+    >
       {t("signInCta")}
     </Link>
   );
@@ -323,7 +328,12 @@ export default function AppNavbar() {
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
               ) : (
-                <Link href={SIGN_IN_HREF} prefetch={false} className="px-btn">
+                <Link
+                  href={SIGN_IN_HREF}
+                  prefetch={false}
+                  rel="nofollow"
+                  className="px-btn"
+                >
                   <Github className="h-4 w-4" aria-hidden="true" />
                   {t("mobileMenu.signInWithGitHub")}
                 </Link>

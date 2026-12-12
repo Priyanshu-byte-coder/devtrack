@@ -95,7 +95,8 @@ export default function TopBoardView({
               alt=""
               width={36}
               height={36}
-              loading="lazy"
+              // The first rows are on screen at load; lazy-loading them delays paint.
+              loading={i < 6 ? "eager" : "lazy"}
               className="h-9 w-9 shrink-0 bg-[var(--control)]"
             />
             <div className="min-w-0 flex-1">

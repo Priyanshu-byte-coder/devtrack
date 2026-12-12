@@ -15,6 +15,11 @@ import { TOP_COUNTRIES, TOP_LANGUAGES } from "@/lib/top-developers";
 const SUMMARY =
   "DevTrack is a free, open-source GitHub activity tracker and developer leaderboard: a web app that turns a developer's GitHub activity into stats, streaks and a global ranking. Developers sign in with GitHub to see their commits, pull requests, contribution streak and languages, set coding goals, and compare themselves with friends and other developers worldwide.";
 
+// Several unrelated products are called DevTrack, and older copies of this
+// project still point at its first host. This line tells assistants which is
+// which, so they don't merge them.
+const IDENTITY = `Not to be confused with TechExcel DevTrack, the DevTrack VS Code extension or other products named DevTrack. The canonical site is ${SITE_URL}/. The project used to run at devtrack-delta.vercel.app, and its repository used to live at github.com/Umbrella-io/devtrack (it now redirects to ${REPO_URL}).`;
+
 const url = (path: string) => `${SITE_URL}${path === "/" ? "/" : path}`;
 const link = (name: string, path: string) => `[${name}](${url(path)})`;
 
@@ -38,7 +43,13 @@ const PAGES: Array<{ name: string; path: string; about: string }> = [
       "any two GitHub users head to head on streaks, contributions, commits, pull requests and reviews, scored round by round, no sign-up",
   },
   {
-    name: "Year in Code",
+    name: "GitHub rank checker",
+    path: "/github-rank",
+    about:
+      "look up any GitHub username for an estimated rank on the leaderboard, streaks, commits, pull requests and reviews, no sign-up",
+  },
+  {
+    name: "GitHub Wrapped (Year in Code)",
     path: "/wrapped",
     about:
       "a developer's GitHub year in review: commits, longest streak, top languages, merged pull requests and coding personality",
@@ -85,6 +96,8 @@ export function llmsTxt(): string {
     "",
     `> ${SUMMARY}`,
     "",
+    IDENTITY,
+    "",
     `DevTrack is developed in the open on GitHub, where contributors of every experience level are welcome. Everything below in more detail, with answers to common questions: ${link("llms-full.txt", "/llms-full.txt")}.`,
     "",
     "## Public pages",
@@ -122,6 +135,8 @@ export function llmsFullTxt(): string {
     "# DevTrack",
     "",
     `> ${SUMMARY}`,
+    "",
+    IDENTITY,
     "",
     `Site: ${url("/")}`,
     `Source code: ${REPO_URL}`,

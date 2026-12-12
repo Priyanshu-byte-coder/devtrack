@@ -33,7 +33,7 @@ test("a duel with an unknown player is a no contest", async ({ page }) => {
 test("the compare hub starts a duel", async ({ page }) => {
   await page.goto("/compare");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Compare developers"
+    "Compare GitHub profiles"
   );
   const form = page.getByRole("form", { name: "Start a duel" });
   await form.getByLabel("Player 1").fill("@playwright-user");

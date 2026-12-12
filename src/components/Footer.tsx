@@ -16,11 +16,14 @@ import {
 const year = new Date().getFullYear();
 
 const PRODUCT_LINKS = [
-  { label: "Leaderboard", href: "/leaderboard" },
-  { label: "Compare developers", href: "/compare" },
-  { label: "Top developers", href: "/top" },
+  // Descriptive labels: this footer is on every page, so its link text tells
+  // search engines what each page is about.
+  { label: "GitHub leaderboard", href: "/leaderboard" },
+  { label: "GitHub rank checker", href: "/github-rank" },
+  { label: "Compare GitHub profiles", href: "/compare" },
+  { label: "Top GitHub developers", href: "/top" },
   { label: "Guides", href: "/guides" },
-  { label: "Year in Code", href: "/wrapped" },
+  { label: "GitHub Wrapped", href: "/wrapped" },
   { label: "Dashboard", href: "/dashboard" },
   { label: "Contact", href: "/contact" },
 ];

@@ -7,7 +7,6 @@ import EmptyState from "@/components/EmptyState";
 import { Reveal } from "@/components/motion/Reveal";
 import { stagger } from "@/lib/motion";
 import LeaderboardFilters from "@/components/leaderboard/LeaderboardFilters";
-import LeaderboardSkeleton from "@/app/leaderboard/LeaderboardSkeleton";
 import SponsorBadge from "@/components/SponsorBadge";
 import { arcadeTabClass, arcadeTabGroupClass } from "@/components/ui/arcade";
 import Podium, {
@@ -587,7 +586,7 @@ function FollowingSignIn() {
         Sign in with GitHub to see where the people you follow rank.
       </p>
       <div className="-m-1 mt-6">
-        <a href={SIGN_IN_HREF} className="px-btn">
+        <a href={SIGN_IN_HREF} rel="nofollow" className="px-btn">
           Press start
         </a>
       </div>
@@ -620,7 +619,7 @@ function JoinPanel({ signedIn }: { signedIn: boolean }) {
               Join the leaderboard
             </Link>
           ) : (
-            <a href={SIGN_IN_HREF} className="px-btn">
+            <a href={SIGN_IN_HREF} rel="nofollow" className="px-btn">
               Press start
             </a>
           )}
@@ -672,7 +671,7 @@ export default async function LeaderboardPage({
             Hi-scores · worldwide
           </p>
           <h1 className="mt-2 font-pixel text-[clamp(2rem,5vw,3.25rem)] uppercase leading-none text-[var(--foreground)]">
-            Leaderboard
+            GitHub leaderboard
           </h1>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--muted-foreground)]">
             Public developers ranked by DevTrack score: consistency, impact,
@@ -738,16 +737,15 @@ export default async function LeaderboardPage({
         </div>
       </div>
 
-      <Suspense
+      {/* No Suspense here on purpose: the rows render in the first HTML, so
+          crawlers that don't run JavaScript see who ranks where instead of
+          a skeleton. The board is read from the saved snapshot, so it's fast. */}
+      <LeaderboardTable
         key={`${activeTab}-${filters.lang ?? ""}-${filters.period}-${filters.view}`}
-        fallback={<LeaderboardSkeleton />}
-      >
-        <LeaderboardTable
-          activeTab={activeTab}
-          filters={filters}
-          viewer={viewer}
-        />
-      </Suspense>
+        activeTab={activeTab}
+        filters={filters}
+        viewer={viewer}
+      />
     </>
   );
 }

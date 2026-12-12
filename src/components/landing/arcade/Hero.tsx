@@ -71,9 +71,9 @@ export default function Hero({ board }: { board: Promise<LandingBoard> }) {
               </h1>
 
               <p className="mt-6 max-w-xl text-base leading-7 text-[var(--muted-foreground)] sm:text-lg">
-                Track your streak, earn XP for every commit, PR and review, and
-                rank against developers worldwide. Built from your real GitHub
-                activity, no setup required.
+                A free, open-source GitHub activity tracker: keep your streak,
+                earn XP for every commit, PR and review, and rank on a global
+                developer leaderboard. No setup required.
               </p>
 
               <div className="mt-8">

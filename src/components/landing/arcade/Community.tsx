@@ -279,6 +279,7 @@ export function Continue() {
           <div className="mt-8 flex flex-col items-center justify-center gap-4 sm:flex-row sm:items-stretch">
             <a
               href={SIGN_IN_HREF}
+              rel="nofollow"
               className="continue-choice group flex min-w-[15rem] items-center justify-center gap-3 border-2 border-[#6ba8ff] bg-[#6ba8ff] px-5 py-3 font-pixel text-sm uppercase tracking-[0.1em] text-[#05070f] hover:bg-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#6ba8ff]/50"
             >
               <span aria-hidden="true" className="px-blink">
