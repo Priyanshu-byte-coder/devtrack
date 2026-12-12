@@ -1,4 +1,4 @@
-import { frameToRuns } from "@/components/buddy/sprites";
+import { frameToPaths } from "@/components/buddy/sprites";
 
 /**
  * Small pixel-art icons drawn from character grids, like Bit's sprite.
@@ -66,12 +66,12 @@ export const PIXEL_ICONS = {
 
 export type PixelIconName = keyof typeof PIXEL_ICONS;
 
-const RUNS = Object.fromEntries(
+const PATHS = Object.fromEntries(
   Object.entries(PIXEL_ICONS).map(([name, icon]) => [
     name,
-    frameToRuns(icon.rows, icon.palette),
+    frameToPaths(icon.rows, icon.palette),
   ])
-) as Record<PixelIconName, ReturnType<typeof frameToRuns>>;
+) as Record<PixelIconName, ReturnType<typeof frameToPaths>>;
 
 export default function PixelArt({
   icon,
@@ -95,15 +95,8 @@ export default function PixelArt({
       focusable="false"
       className={className}
     >
-      {RUNS[icon].map((run) => (
-        <rect
-          key={`${run.x}-${run.y}`}
-          x={run.x}
-          y={run.y}
-          width={run.width}
-          height={1}
-          fill={run.color}
-        />
+      {PATHS[icon].map((path) => (
+        <path key={path.color} d={path.d} fill={path.color} />
       ))}
     </svg>
   );

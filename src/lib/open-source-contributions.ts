@@ -1,0 +1,719 @@
+import { githubRequest } from "@/lib/github-request";
+import {
+  GitHubRateLimitError,
+  throwIfGitHubRateLimited,
+} from "@/lib/github-rate-limit";
+import { resolveServerGitHubToken } from "@/lib/github-app";
+import { getUserByUsername, supabaseAdmin } from "@/lib/supabase";
+
+const GITHUB_API = "https://api.github.com";
+const MIN_STARS = 1000;
+const MAX_SEARCH_RESULTS = 1000;
+const SEARCH_PER_PAGE = 100;
+const MAX_GRAPHQL_REPOS_PER_BATCH = 20;
+const MAX_GRAPHQL_PRS_PER_BATCH = 50;
+const STALE_DELETE_CHUNK_SIZE = 100;
+
+export type OwnerType = "Organization" | "User";
+
+export interface OpenSourcePrInput {
+  owner: string;
+  ownerType: OwnerType;
+  repo: string; // "owner/name"
+  stars: number;
+  isPrivate: boolean;
+  isFork: boolean;
+  isArchived: boolean;
+  mergedAt: string | null;
+  mergedBy: string | null;
+}
+
+export interface OpenSourceContributionRow {
+  user_id: string;
+  owner: string;
+  owner_type: OwnerType;
+  repo: string;
+  stars: number;
+  merged_prs: number;
+  first_merged_at: string;
+  last_merged_at: string;
+  synced_at: string;
+}
+
+export interface OpenSourceRepoSummary {
+  repo: string;
+  stars: number;
+  mergedPrs: number;
+  firstMergedAt: string;
+  lastMergedAt: string;
+}
+
+export interface OpenSourceOwnerSummary {
+  owner: string;
+  ownerType: OwnerType;
+  avatarUrl: string;
+  totalMergedPrs: number;
+  maxStars: number;
+  repos: OpenSourceRepoSummary[];
+}
+
+/**
+ * Filter and aggregate merged PRs into public 1,000+ star repos not owned
+ * by `login` and not self-merged.
+ */
+export function aggregateOpenSourceContributions(
+  userId: string,
+  login: string,
+  prs: OpenSourcePrInput[],
+  now: Date = new Date()
+): OpenSourceContributionRow[] {
+  const loginLower = login.toLowerCase();
+  const syncedAt = now.toISOString();
+  const byRepo = new Map<string, OpenSourceContributionRow>();
+
+  for (const pr of prs) {
+    if (pr.isPrivate || pr.isFork || pr.isArchived) continue;
+    if (pr.stars < MIN_STARS) continue;
+    if (!pr.mergedAt) continue;
+    if (pr.owner.toLowerCase() === loginLower) continue;
+    if (pr.mergedBy && pr.mergedBy.toLowerCase() === loginLower) continue;
+
+    const existing = byRepo.get(pr.repo);
+    if (!existing) {
+      byRepo.set(pr.repo, {
+        user_id: userId,
+        owner: pr.owner,
+        owner_type: pr.ownerType,
+        repo: pr.repo,
+        stars: pr.stars,
+        merged_prs: 1,
+        first_merged_at: pr.mergedAt,
+        last_merged_at: pr.mergedAt,
+        synced_at: syncedAt,
+      });
+    } else {
+      existing.merged_prs += 1;
+      if (pr.stars > existing.stars) existing.stars = pr.stars;
+      if (pr.mergedAt < existing.first_merged_at) {
+        existing.first_merged_at = pr.mergedAt;
+      }
+      if (pr.mergedAt > existing.last_merged_at) {
+        existing.last_merged_at = pr.mergedAt;
+      }
+    }
+  }
+
+  return Array.from(byRepo.values()).sort((a, b) => b.stars - a.stars);
+}
+
+/**
+ * Group stored contribution rows by repository owner, sorted by maxStars desc.
+ */
+export function groupContributionsByOwner(
+  rows: Array<{
+    owner: string;
+    owner_type: string;
+    repo: string;
+    stars: number;
+    merged_prs: number;
+    first_merged_at: string;
+    last_merged_at: string;
+  }>
+): OpenSourceOwnerSummary[] {
+  const byOwner = new Map<string, OpenSourceOwnerSummary>();
+
+  for (const row of rows) {
+    const ownerType: OwnerType =
+      row.owner_type === "User" ? "User" : "Organization";
+    const repoSummary: OpenSourceRepoSummary = {
+      repo: row.repo,
+      stars: row.stars,
+      mergedPrs: row.merged_prs,
+      firstMergedAt: row.first_merged_at,
+      lastMergedAt: row.last_merged_at,
+    };
+
+    const existing = byOwner.get(row.owner);
+    if (!existing) {
+      byOwner.set(row.owner, {
+        owner: row.owner,
+        ownerType,
+        avatarUrl: `https://avatars.githubusercontent.com/${encodeURIComponent(row.owner)}`,
+        totalMergedPrs: row.merged_prs,
+        maxStars: row.stars,
+        repos: [repoSummary],
+      });
+    } else {
+      existing.totalMergedPrs += row.merged_prs;
+      if (row.stars > existing.maxStars) existing.maxStars = row.stars;
+      existing.repos.push(repoSummary);
+    }
+  }
+
+  return Array.from(byOwner.values()).sort((a, b) => b.maxStars - a.maxStars);
+}
+
+interface PrRef {
+  owner: string;
+  name: string;
+  fullName: string;
+  number: number;
+}
+
+interface RepoPrChunk {
+  fullName: string;
+  owner: string;
+  name: string;
+  numbers: number[];
+}
+
+interface GraphQLErrorItem {
+  type?: unknown;
+  path?: unknown;
+  message?: unknown;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseRepoFromUrl(repositoryUrl: string): {
+  owner: string;
+  name: string;
+  fullName: string;
+} | null {
+  const parts = repositoryUrl.split("/repos/")[1]?.split("/");
+  if (!parts || parts.length < 2) return null;
+  const [owner, name] = parts;
+  if (!owner || !name) return null;
+  return { owner, name, fullName: `${owner}/${name}` };
+}
+
+async function fetchMergedPrRefs(
+  login: string,
+  token: string
+): Promise<PrRef[]> {
+  const refs: PrRef[] = [];
+  const seen = new Set<string>();
+  const q = `type:pr is:merged author:${login} -user:${login}`;
+  const maxPages = Math.ceil(MAX_SEARCH_RESULTS / SEARCH_PER_PAGE);
+
+  for (let page = 1; page <= maxPages; page++) {
+    const params = new URLSearchParams({
+      q,
+      per_page: String(SEARCH_PER_PAGE),
+      page: String(page),
+    });
+    const res = await githubRequest(`${GITHUB_API}/search/issues?${params}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+    });
+    if (!res.ok) {
+      throwIfGitHubRateLimited(res);
+      throw new Error(`GitHub Search API error: ${res.status}`);
+    }
+
+    const data: unknown = await res.json();
+    if (!isPlainObject(data)) {
+      throw new Error("Invalid GitHub Search response");
+    }
+    const totalCount = data.total_count;
+    const incompleteResults = data.incomplete_results;
+    const items = data.items;
+
+    if (
+      !Array.isArray(items) ||
+      typeof totalCount !== "number" ||
+      !Number.isSafeInteger(totalCount) ||
+      totalCount < 0 ||
+      (incompleteResults !== undefined &&
+        typeof incompleteResults !== "boolean")
+    ) {
+      throw new Error("Invalid GitHub Search response");
+    }
+    if (incompleteResults) {
+      throw new Error("GitHub Search returned incomplete results");
+    }
+    if ((page - 1) * SEARCH_PER_PAGE < totalCount && items.length === 0) {
+      throw new Error(
+        "GitHub Search returned empty items while results remained"
+      );
+    }
+
+    for (const item of items) {
+      if (
+        !isPlainObject(item) ||
+        typeof item.number !== "number" ||
+        !Number.isSafeInteger(item.number) ||
+        item.number <= 0 ||
+        typeof item.repository_url !== "string"
+      ) {
+        throw new Error("Invalid GitHub Search item");
+      }
+      const parsed = parseRepoFromUrl(item.repository_url);
+      if (!parsed) {
+        throw new Error("Invalid repository_url in GitHub Search item");
+      }
+      const dedupeKey = `${parsed.fullName.toLowerCase()}#${item.number}`;
+      if (!seen.has(dedupeKey)) {
+        seen.add(dedupeKey);
+        refs.push({ ...parsed, number: item.number });
+      }
+    }
+
+    if (
+      items.length < SEARCH_PER_PAGE ||
+      refs.length >= MAX_SEARCH_RESULTS ||
+      page * SEARCH_PER_PAGE >= totalCount
+    ) {
+      break;
+    }
+  }
+
+  return refs;
+}
+
+function buildGraphQLBatches(refs: PrRef[]): RepoPrChunk[][] {
+  const byRepo = new Map<
+    string,
+    { owner: string; name: string; numbers: number[]; seenNumbers: Set<number> }
+  >();
+  for (const ref of refs) {
+    let entry = byRepo.get(ref.fullName);
+    if (!entry) {
+      entry = {
+        owner: ref.owner,
+        name: ref.name,
+        numbers: [],
+        seenNumbers: new Set<number>(),
+      };
+      byRepo.set(ref.fullName, entry);
+    }
+    if (!entry.seenNumbers.has(ref.number)) {
+      entry.seenNumbers.add(ref.number);
+      entry.numbers.push(ref.number);
+    }
+  }
+
+  // Split repositories with many PRs so one repo cannot create an oversized GraphQL query.
+  const chunks: RepoPrChunk[] = [];
+  for (const [fullName, info] of byRepo.entries()) {
+    for (let i = 0; i < info.numbers.length; i += MAX_GRAPHQL_PRS_PER_BATCH) {
+      chunks.push({
+        fullName,
+        owner: info.owner,
+        name: info.name,
+        numbers: info.numbers.slice(i, i + MAX_GRAPHQL_PRS_PER_BATCH),
+      });
+    }
+  }
+
+  const batches: RepoPrChunk[][] = [];
+  let currentBatch: RepoPrChunk[] = [];
+  let currentPrCount = 0;
+
+  for (const chunk of chunks) {
+    const exceedsRepoLimit = currentBatch.length >= MAX_GRAPHQL_REPOS_PER_BATCH;
+    const exceedsPrLimit =
+      currentBatch.length > 0 &&
+      currentPrCount + chunk.numbers.length > MAX_GRAPHQL_PRS_PER_BATCH;
+    if (exceedsRepoLimit || exceedsPrLimit) {
+      batches.push(currentBatch);
+      currentBatch = [];
+      currentPrCount = 0;
+    }
+    currentBatch.push(chunk);
+    currentPrCount += chunk.numbers.length;
+  }
+  if (currentBatch.length > 0) {
+    batches.push(currentBatch);
+  }
+
+  return batches;
+}
+
+function isScopedNotFoundError(error: unknown): boolean {
+  if (!isPlainObject(error) || error.type !== "NOT_FOUND") return false;
+  const path = error.path;
+  if (!Array.isArray(path) || path.length === 0 || path.length > 2) {
+    return false;
+  }
+  if (!/^r\d+$/.test(String(path[0]))) return false;
+  if (path.length === 2 && !/^pr\d+$/.test(String(path[1]))) return false;
+  return true;
+}
+
+function validateGraphQLErrors(errors: unknown): void {
+  if (errors === undefined) return;
+  if (!Array.isArray(errors)) {
+    throw new Error("Invalid GitHub GraphQL errors field");
+  }
+  if (errors.length === 0) return;
+
+  if (errors.some((err) => isPlainObject(err) && err.type === "RATE_LIMITED")) {
+    throw new GitHubRateLimitError(null, 60);
+  }
+
+  // Deleted, transferred, or private repos/PRs come back as null with scoped NOT_FOUND errors.
+  const fatalErrors = errors.filter((err) => !isScopedNotFoundError(err));
+  if (fatalErrors.length > 0) {
+    const messages = fatalErrors
+      .map((err) => {
+        if (isPlainObject(err) && typeof err.message === "string") {
+          return err.message;
+        }
+        return "Unknown GraphQL error";
+      })
+      .join("; ");
+    throw new Error(`GitHub GraphQL error: ${messages}`);
+  }
+}
+
+async function fetchRepoAndPrMetadataBatch(
+  batch: RepoPrChunk[],
+  token: string
+): Promise<OpenSourcePrInput[]> {
+  const repoFields = batch
+    .map((chunk, rIdx) => {
+      const prFields = chunk.numbers
+        .map(
+          (num, pIdx) =>
+            `pr${pIdx}: pullRequest(number: ${num}) { mergedAt mergedBy { login } }`
+        )
+        .join(" ");
+      return `r${rIdx}: repository(owner: ${JSON.stringify(
+        chunk.owner
+      )}, name: ${JSON.stringify(chunk.name)}) {
+        isPrivate
+        isFork
+        isArchived
+        stargazerCount
+        owner { login __typename }
+        ${prFields}
+      }`;
+    })
+    .join("\n");
+
+  const query = `query { ${repoFields} }`;
+  const res = await githubRequest(`${GITHUB_API}/graphql`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ query }),
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    throwIfGitHubRateLimited(res);
+    throw new Error(`GitHub GraphQL API error: ${res.status}`);
+  }
+
+  const payload: unknown = await res.json();
+  if (!isPlainObject(payload)) {
+    throw new Error("Invalid GitHub GraphQL payload");
+  }
+
+  validateGraphQLErrors(payload.errors as GraphQLErrorItem[] | undefined);
+
+  if (!isPlainObject(payload.data)) {
+    throw new Error("Missing data in GitHub GraphQL response");
+  }
+
+  const results: OpenSourcePrInput[] = [];
+  for (let rIdx = 0; rIdx < batch.length; rIdx++) {
+    const chunk = batch[rIdx];
+    const repoAlias = `r${rIdx}`;
+    if (!Object.prototype.hasOwnProperty.call(payload.data, repoAlias)) {
+      throw new Error(
+        `Missing repository node ${repoAlias} in GitHub GraphQL response`
+      );
+    }
+
+    const repoNode = payload.data[repoAlias];
+    if (repoNode === null) continue;
+    if (!isPlainObject(repoNode)) {
+      throw new Error(
+        `Malformed repository node ${repoAlias} in GitHub GraphQL response`
+      );
+    }
+
+    const ownerNode = repoNode.owner;
+    if (
+      typeof repoNode.isPrivate !== "boolean" ||
+      typeof repoNode.isFork !== "boolean" ||
+      typeof repoNode.isArchived !== "boolean" ||
+      typeof repoNode.stargazerCount !== "number" ||
+      !Number.isFinite(repoNode.stargazerCount) ||
+      !isPlainObject(ownerNode) ||
+      typeof ownerNode.login !== "string" ||
+      ownerNode.login.length === 0 ||
+      (ownerNode.__typename !== "Organization" &&
+        ownerNode.__typename !== "User")
+    ) {
+      throw new Error(
+        `Malformed repository node ${repoAlias} in GitHub GraphQL response`
+      );
+    }
+
+    const ownerType: OwnerType =
+      ownerNode.__typename === "User" ? "User" : "Organization";
+
+    for (let pIdx = 0; pIdx < chunk.numbers.length; pIdx++) {
+      const prAlias = `pr${pIdx}`;
+      if (!Object.prototype.hasOwnProperty.call(repoNode, prAlias)) {
+        throw new Error(
+          `Missing PR node ${repoAlias}.${prAlias} in GitHub GraphQL response`
+        );
+      }
+
+      const prNode = repoNode[prAlias];
+      if (prNode === null) continue;
+      if (!isPlainObject(prNode)) {
+        throw new Error(
+          `Malformed PR node ${repoAlias}.${prAlias} in GitHub GraphQL response`
+        );
+      }
+
+      const mergedAt = prNode.mergedAt;
+      const mergedBy = prNode.mergedBy;
+      if (
+        (mergedAt !== null && typeof mergedAt !== "string") ||
+        (mergedBy !== null &&
+          mergedBy !== undefined &&
+          (!isPlainObject(mergedBy) || typeof mergedBy.login !== "string"))
+      ) {
+        throw new Error(
+          `Malformed PR node ${repoAlias}.${prAlias} in GitHub GraphQL response`
+        );
+      }
+
+      results.push({
+        owner: ownerNode.login,
+        ownerType,
+        repo: chunk.fullName,
+        stars: repoNode.stargazerCount,
+        isPrivate: repoNode.isPrivate,
+        isFork: repoNode.isFork,
+        isArchived: repoNode.isArchived,
+        mergedAt,
+        mergedBy: isPlainObject(mergedBy) ? (mergedBy.login as string) : null,
+      });
+    }
+  }
+
+  return results;
+}
+
+async function fetchRepoAndPrMetadata(
+  refs: PrRef[],
+  token: string
+): Promise<OpenSourcePrInput[]> {
+  if (refs.length === 0) return [];
+
+  const batches = buildGraphQLBatches(refs);
+  const results: OpenSourcePrInput[] = [];
+  for (const batch of batches) {
+    const batchResults = await fetchRepoAndPrMetadataBatch(batch, token);
+    results.push(...batchResults);
+  }
+  return results;
+}
+
+export async function syncOpenSourceContributionsForUser(
+  user: { id: string; github_login: string },
+  token: string,
+  now: Date = new Date()
+): Promise<number> {
+  const refs = await fetchMergedPrRefs(user.github_login, token);
+  const prs = await fetchRepoAndPrMetadata(refs, token);
+  const rows = aggregateOpenSourceContributions(
+    user.id,
+    user.github_login,
+    prs,
+    now
+  );
+
+  if (rows.length === 0) {
+    const { error: deleteErr } = await supabaseAdmin
+      .from("open_source_contributions")
+      .delete()
+      .eq("user_id", user.id);
+    if (deleteErr) {
+      throw new Error(
+        `Failed to clear open_source_contributions for ${user.id}: ${deleteErr.message}`
+      );
+    }
+    return 0;
+  }
+
+  // Upsert before removing stale rows so a write failure cannot leave stored data empty.
+  const { error: upsertErr } = await supabaseAdmin
+    .from("open_source_contributions")
+    .upsert(rows, { onConflict: "user_id,repo" });
+  if (upsertErr) {
+    throw new Error(
+      `Failed to upsert open_source_contributions for ${user.id}: ${upsertErr.message}`
+    );
+  }
+
+  const { data: existingRows, error: selectErr } = await supabaseAdmin
+    .from("open_source_contributions")
+    .select("repo")
+    .eq("user_id", user.id);
+  if (selectErr) {
+    throw new Error(
+      `Failed to list open_source_contributions for ${user.id}: ${selectErr.message}`
+    );
+  }
+
+  const activeRepos = new Set(rows.map((row) => row.repo));
+  const staleRepos = (existingRows ?? [])
+    .map((row) => row.repo)
+    .filter((repo) => !activeRepos.has(repo));
+
+  for (let i = 0; i < staleRepos.length; i += STALE_DELETE_CHUNK_SIZE) {
+    const chunk = staleRepos.slice(i, i + STALE_DELETE_CHUNK_SIZE);
+    const { error: deleteErr } = await supabaseAdmin
+      .from("open_source_contributions")
+      .delete()
+      .eq("user_id", user.id)
+      .in("repo", chunk);
+    if (deleteErr) {
+      throw new Error(
+        `Failed to delete stale open_source_contributions for ${user.id}: ${deleteErr.message}`
+      );
+    }
+  }
+
+  return rows.length;
+}
+
+const DEFAULT_SYNC_BATCH_SIZE = 25;
+
+export async function syncAllMembersOpenSourceContributions(
+  now: Date = new Date(),
+  batchSize: number = DEFAULT_SYNC_BATCH_SIZE,
+  cursor: string | null = null,
+  /** Epoch ms after which no new user is started (host function limits). */
+  deadline?: number
+): Promise<{
+  syncedUsers: number;
+  failedUsers: number;
+  nextCursor: string | null;
+  /** True when the deadline cut the batch short; call again to continue. */
+  hasMore?: boolean;
+}> {
+  const usersTable = supabaseAdmin.from("users");
+  if (typeof usersTable?.select !== "function") {
+    return { syncedUsers: 0, failedUsers: 0, nextCursor: null };
+  }
+
+  let query = usersTable
+    .select("id, github_login")
+    .eq("is_public", true)
+    .order("id", { ascending: true })
+    .limit(batchSize);
+  if (cursor) {
+    query = query.gt("id", cursor);
+  }
+
+  const { data: users, error } = await query;
+  if (error || !users) {
+    console.error("[open-source-sync] failed to list users:", error?.message);
+    return { syncedUsers: 0, failedUsers: 0, nextCursor: cursor };
+  }
+
+  let syncedUsers = 0;
+  let failedUsers = 0;
+  let lastId: string | null = null;
+  let hitRateLimit = false;
+  let outOfTime = false;
+
+  for (const user of users) {
+    if (deadline !== undefined && Date.now() > deadline) {
+      outOfTime = true;
+      break;
+    }
+    if (!user.github_login) {
+      lastId = user.id;
+      continue;
+    }
+    try {
+      const token = await resolveServerGitHubToken();
+      if (!token) {
+        lastId = user.id;
+        continue;
+      }
+      await syncOpenSourceContributionsForUser(
+        { id: user.id, github_login: user.github_login },
+        token,
+        now
+      );
+      syncedUsers += 1;
+      lastId = user.id;
+    } catch (err) {
+      if (err instanceof GitHubRateLimitError) {
+        console.warn(
+          "[open-source-sync] rate limited, stopping batch early:",
+          err.message
+        );
+        hitRateLimit = true;
+        break;
+      }
+      failedUsers += 1;
+      lastId = user.id;
+      console.error(
+        `[open-source-sync] failed for user ${user.github_login}:`,
+        err
+      );
+    }
+  }
+
+  const reachedEnd = !hitRateLimit && !outOfTime && users.length < batchSize;
+  const nextCursor = reachedEnd ? null : (lastId ?? cursor);
+
+  return {
+    syncedUsers,
+    failedUsers,
+    nextCursor,
+    ...(outOfTime ? { hasMore: true } : {}),
+  };
+}
+
+export async function getOpenSourceContributionsForUser(
+  login: string
+): Promise<{
+  isMember: boolean;
+  hidden: boolean;
+  owners: OpenSourceOwnerSummary[];
+}> {
+  const user = await getUserByUsername(login);
+  if (!user) {
+    return { isMember: false, hidden: false, owners: [] };
+  }
+
+  const widgets = (user as { public_widgets?: Record<string, boolean> })
+    .public_widgets;
+  if (widgets && widgets.opensource === false) {
+    return { isMember: true, hidden: true, owners: [] };
+  }
+
+  const { data, error } = await supabaseAdmin
+    .from("open_source_contributions")
+    .select(
+      "owner, owner_type, repo, stars, merged_prs, first_merged_at, last_merged_at"
+    )
+    .eq("user_id", user.id)
+    .order("stars", { ascending: false });
+
+  if (error || !data) {
+    return { isMember: true, hidden: false, owners: [] };
+  }
+
+  return {
+    isMember: true,
+    hidden: false,
+    owners: groupContributionsByOwner(data),
+  };
+}

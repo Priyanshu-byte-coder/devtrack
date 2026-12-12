@@ -3,6 +3,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { useAccount } from "@/components/AccountContext";
 import { useDashboardWidgetA11y } from "@/components/dashboard/DashboardWidgetA11yContext";
+import LanguageShareInfo from "@/components/LanguageShareInfo";
 import { SkeletonBlock } from "./WidgetSkeleton";
 
 interface Language {
@@ -64,6 +65,7 @@ export default function LanguageBreakdown() {
   }, [languages, setSummary]);
 
   useEffect(() => {
+    let active = true;
     setLoading(true);
     setError(null);
     const url =
@@ -75,11 +77,21 @@ export default function LanguageBreakdown() {
         if (!r.ok) throw new Error("API error");
         return r.json();
       })
-      .then((d: { languages: Language[] }) => setLanguages(d.languages ?? []))
-      .catch(() => {
-        setError("Failed to load language statistics. Please try again later.");
+      .then((d: { languages: Language[] }) => {
+        if (active) setLanguages(d.languages ?? []);
       })
-      .finally(() => setLoading(false));
+      .catch(() => {
+        if (active) {
+          setError("Failed to load language statistics. Please try again later.");
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, [selectedAccount]);
 
   const MAX_DISPLAY = 6;
@@ -122,10 +134,16 @@ export default function LanguageBreakdown() {
 
   return (
     <div className="px-frame bg-[var(--card)] p-6">
-      <div className="mb-4 flex items-baseline justify-between gap-3">
-        <h2 className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-          Language Breakdown
-        </h2>
+      <div className="relative mb-4 flex items-baseline justify-between gap-3">
+        {/* Inline heading: when it wraps on a phone, the (i) follows its last word. */}
+        <div className="min-w-0">
+          <h2 className="inline font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
+            Language Breakdown
+          </h2>
+          {!loading && languages.length > 0 && (
+            <LanguageShareInfo className="ml-2" />
+          )}
+        </div>
         {!loading && languages.length > 0 && (
           <span className="font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]">
             {languages.length} language{languages.length === 1 ? "" : "s"}

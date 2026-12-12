@@ -133,6 +133,20 @@ describe("repo-health scoring utilities", () => {
       expect(result.grade).toBe("green");
     });
 
+    it("excludes unavailable signals from both the score and its maximum", () => {
+      const signals: RepoHealthSignals = {
+        commitFrequency: 10,
+        prMergeRate: 1,
+        avgPrOpenTimeHours: 24,
+        openIssuesCount: 0,
+        daysSinceLastCommit: 7,
+        contributorCount: null,
+        documentationScore: null,
+      };
+
+      expect(computeHealthScore("owner/repo", signals).score).toBe(100);
+    });
+
     it("returns red grade for low activity repo", () => {
       const signals: RepoHealthSignals = {
         commitFrequency: 0,

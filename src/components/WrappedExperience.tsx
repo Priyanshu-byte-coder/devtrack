@@ -7,6 +7,7 @@ import type { WrappedPersonality, WrappedStats } from "@/lib/wrapped";
 import PixelSprite from "@/components/buddy/PixelSprite";
 import PixelArt, { type PixelIconName } from "@/components/pixel/PixelArt";
 import PixelLoader from "@/components/buddy/PixelLoader";
+import LanguageShareInfo from "@/components/LanguageShareInfo";
 
 /** One colour per level, from the HUD palette. */
 const LEVEL_COLORS = [
@@ -306,10 +307,16 @@ export default function WrappedExperience() {
       {
         id: "bestMonth",
         eyebrow: t("slides.bestMonth.eyebrow"),
-        title: formatMonthName(stats.mostProductiveMonth.name, stats.year),
-        body: t("slides.bestMonth.body", {
-          commits: formatNumber(stats.mostProductiveMonth.commits),
-        }),
+        title:
+          stats.mostProductiveMonth.commits > 0
+            ? formatMonthName(stats.mostProductiveMonth.name, stats.year)
+            : t("slides.bestMonth.emptyTitle"),
+        body:
+          stats.mostProductiveMonth.commits > 0
+            ? t("slides.bestMonth.body", {
+                commits: formatNumber(stats.mostProductiveMonth.commits),
+              })
+            : t("slides.bestMonth.emptyBody"),
         metric: t("slides.bestMonth.metric"),
         icon: "star",
       },
@@ -570,7 +577,7 @@ export default function WrappedExperience() {
                       {currentSlide.body}
                     </p>
                   </div>
-                  <div className="flex flex-wrap items-end justify-between gap-4 border-t-2 border-dashed border-white/15 pt-6">
+                  <div className="relative flex flex-wrap items-end justify-between gap-4 border-t-2 border-dashed border-white/15 pt-6">
                     <div>
                       <p className="font-pixel text-[10px] uppercase tracking-[0.2em] text-slate-400">
                         {t("slideCounter", {
@@ -578,8 +585,16 @@ export default function WrappedExperience() {
                           total: formatNumber(slides.length),
                         })}
                       </p>
-                      <p className="mt-2 text-xl font-bold text-slate-100">
+                      <p className="mt-2 flex items-center gap-2.5 text-xl font-bold text-slate-100">
                         {currentSlide.metric}
+                        {currentSlide.id === "languages" &&
+                          stats.topLanguages.length > 0 && (
+                            <LanguageShareInfo
+                              tone="cabinet"
+                              side="top"
+                              year={stats.year}
+                            />
+                          )}
                       </p>
                     </div>
                     <div className="flex gap-2">

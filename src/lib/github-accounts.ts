@@ -38,18 +38,23 @@ export async function getLinkedTokens(userId: string): Promise<string[]> {
 
   for (const row of rows) {
     try {
-      const decrypted = decryptToken(row.access_token_encrypted, row.access_token_iv);
+      const decrypted = decryptToken(
+        row.access_token_encrypted,
+        row.access_token_iv
+      );
       if (decrypted) {
         tokens.push(decrypted);
       }
     } catch (err) {
-      console.error(JSON.stringify({
-        event: "token_decryption_failure",
-        userId,
-        githubId: row.github_id,
-        error: err instanceof Error ? err.message : String(err),
-        timestamp: new Date().toISOString()
-      }));
+      console.error(
+        JSON.stringify({
+          event: "token_decryption_failure",
+          userId,
+          githubId: row.github_id,
+          error: err instanceof Error ? err.message : String(err),
+          timestamp: new Date().toISOString(),
+        })
+      );
     }
   }
 
@@ -117,9 +122,7 @@ export async function getLinkedAccounts(
 ): Promise<LinkedAccount[]> {
   const { data, error } = await supabaseAdmin
     .from("user_github_accounts")
-    .select(
-      "github_id, github_login, access_token_encrypted, access_token_iv"
-    )
+    .select("github_id, github_login, access_token_encrypted, access_token_iv")
     .eq("user_id", userId);
 
   if (error) {
@@ -188,13 +191,15 @@ export async function getAccountToken(
   try {
     return decryptToken(row.access_token_encrypted, row.access_token_iv);
   } catch (err) {
-    console.error(JSON.stringify({
-      event: "account_token_decryption_failure",
-      userId,
-      accountGithubId,
-      error: err instanceof Error ? err.message : String(err),
-      timestamp: new Date().toISOString()
-    }));
+    console.error(
+      JSON.stringify({
+        event: "account_token_decryption_failure",
+        userId,
+        accountGithubId,
+        error: err instanceof Error ? err.message : String(err),
+        timestamp: new Date().toISOString(),
+      })
+    );
     return null;
   }
 }
@@ -220,3 +225,8 @@ export function mergeMetrics<T>(
     .slice(1)
     .reduce((acc, result) => merge(acc, result.value), fulfilled[0].value);
 }
+
+export {
+  parseAccountParam,
+  type ParsedAccountParam,
+} from "@/lib/account-param";

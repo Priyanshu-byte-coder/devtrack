@@ -11,6 +11,24 @@ export interface RankedEntry extends LeaderboardEntry {
   rankV2: number;
 }
 
+type RankSortKeys = Pick<RankedEntry, "scoreV2" | "score" | "username">;
+
+export function compareScoreV2Rank(a: RankSortKeys, b: RankSortKeys): number {
+  return (
+    b.scoreV2 - a.scoreV2 ||
+    b.score - a.score ||
+    a.username.localeCompare(b.username)
+  );
+}
+
+export function legacyLeaderboardScore({
+  streak,
+  commits,
+  prs,
+}: Pick<LeaderboardEntry, "streak" | "commits" | "prs">): number {
+  return streak * 5 + commits + prs * 3;
+}
+
 /**
  * Every user on a payload, ranked by score v2 (legacy score, then name, break
  * ties). Each metric board lists the same users in a different order, so they
@@ -31,12 +49,7 @@ export function rankEntriesByScoreV2(
       (e): e is LeaderboardEntry & Pick<RankedEntry, "scoreV2" | "tier"> =>
         typeof e.scoreV2 === "number" && typeof e.tier === "string"
     )
-    .sort(
-      (a, b) =>
-        b.scoreV2 - a.scoreV2 ||
-        b.score - a.score ||
-        a.username.localeCompare(b.username)
-    )
+    .sort(compareScoreV2Rank)
     .map((entry, i) => ({ ...entry, rankV2: i + 1 }));
 }
 

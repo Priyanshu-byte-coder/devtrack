@@ -14,6 +14,7 @@ import {
   type ThemeId,
 } from "@/lib/themes";
 import { useTheme } from "./ThemeContext";
+import { useKeepInViewport } from "@/hooks/useKeepInViewport";
 
 const PaletteIcon = (props: SVGProps<SVGSVGElement>) => (
   <svg
@@ -111,6 +112,9 @@ function ThemeMenu({
 }) {
   const t = useTranslations("themeMenu");
   const listRef = useRef<HTMLUListElement>(null);
+  // In the public phone menu the button sits on the left, and a menu hung
+  // from its right edge opened off-screen.
+  const menuRef = useKeepInViewport<HTMLDivElement>(true);
 
   // Focus the active item when the menu opens.
   useEffect(() => {
@@ -140,6 +144,7 @@ function ThemeMenu({
 
   return (
     <div
+      ref={menuRef}
       role="menu"
       aria-label={t("optionsAria")}
       className={`px-frame px-frame-accent absolute z-50 w-[232px] bg-[var(--card)] p-2 shadow-lg ${

@@ -1,8 +1,15 @@
 import { githubRateLimitResponse } from "@/lib/github-rate-limit";
-import { getServerSession, type ServerSession as Session } from "@/lib/server-session";
+import {
+  getServerSession,
+  type ServerSession as Session,
+} from "@/lib/server-session";
 import { NextRequest } from "next/server";
 import { authOptions } from "@/lib/auth";
-import { fetchIssuesMetrics } from "@/lib/github";
+import {
+  combineIssuesMetrics,
+  fetchIssuesMetricsDetails,
+  type IssuesMetricsDetails,
+} from "@/lib/github";
 import { GitHubAuthError, githubAuthErrorResponse } from "@/lib/github-fetch";
 import {
   isMetricsCacheBypassed,
@@ -10,12 +17,96 @@ import {
   metricsCacheKey,
   withMetricsCache,
 } from "@/lib/metrics-cache";
-import { getAccountToken, getAllAccounts, mergeMetrics } from "@/lib/github-accounts";
+import {
+  invalidAccountParamResponse,
+  parseAccountParam,
+} from "@/lib/account-param";
+import { getAccountToken, getAllAccounts } from "@/lib/github-accounts";
 import { resolveAppUser, type AppUser } from "@/lib/resolve-user";
 import { supabaseAdmin } from "@/lib/supabase";
 import { isSupabaseAdminAvailable } from "@/lib/supabase-admin";
 
 export const dynamic = "force-dynamic";
+
+async function loadExcludedOrgs(userId: string): Promise<string[]> {
+  if (!isSupabaseAdminAvailable || !supabaseAdmin) return [];
+  try {
+    const { data: dbUser } = await supabaseAdmin
+      .from("users")
+      .select("organizations_config")
+      .eq("id", userId)
+      .single();
+
+    const orgsConfig = (dbUser?.organizations_config || {}) as Record<
+      string,
+      boolean
+    >;
+    return Object.entries(orgsConfig)
+      .filter(([, enabled]) => enabled === false)
+      .map(([org]) => org)
+      .sort();
+  } catch (err) {
+    console.error("Failed to load excluded orgs config:", err);
+    return [];
+  }
+}
+
+async function fetchCachedIssuesDetails(
+  token: string,
+  githubLogin: string,
+  cache: { bypass: boolean; userId: string },
+  orgName: string | null,
+  excludedOrgs: string[]
+): Promise<IssuesMetricsDetails> {
+  const normalizedExcludedOrgs = orgName ? [] : [...excludedOrgs].sort();
+  const key = metricsCacheKey(cache.userId, "issues", {
+    v: 2,
+    githubLogin,
+    orgName: orgName || undefined,
+    excludedOrgs:
+      normalizedExcludedOrgs.length > 0
+        ? normalizedExcludedOrgs.join(",")
+        : undefined,
+  });
+
+  return withMetricsCache(
+    { bypass: cache.bypass, key, ttlSeconds: METRICS_CACHE_TTL_SECONDS.issues },
+    () =>
+      fetchIssuesMetricsDetails(
+        token,
+        githubLogin,
+        orgName,
+        normalizedExcludedOrgs
+      )
+  );
+}
+
+function issuesApiErrorResponse(error: unknown): Response {
+  const githubLimit = githubRateLimitResponse(error);
+  if (githubLimit) return githubLimit;
+
+  if (error instanceof GitHubAuthError) return githubAuthErrorResponse();
+  return Response.json({ error: "GitHub API error" }, { status: 502 });
+}
+
+function combinedFailureResponse(
+  results: PromiseSettledResult<unknown>[]
+): Response {
+  const reasons = results
+    .filter((r): r is PromiseRejectedResult => r.status === "rejected")
+    .map((r) => r.reason);
+
+  for (const reason of reasons) {
+    const githubLimit = githubRateLimitResponse(reason);
+    if (githubLimit) return githubLimit;
+  }
+
+  if (reasons.some((reason) => reason instanceof GitHubAuthError)) {
+    return githubAuthErrorResponse();
+  }
+
+  return Response.json({ error: "All accounts failed" }, { status: 502 });
+}
 
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
@@ -26,19 +117,17 @@ export async function GET(req: NextRequest) {
     return githubAuthErrorResponse();
   }
 
-  const accountId = req.nextUrl.searchParams.get("accountId");
+  const parsedAccount = parseAccountParam(
+    req.nextUrl.searchParams.get("accountId")
+  );
+  if (!parsedAccount) {
+    return invalidAccountParamResponse();
+  }
   const bypass = isMetricsCacheBypassed(req);
-  if (accountId === "combined") {
-    return await getCombinedIssuesMetrics(session, req);
+  if (parsedAccount.isCombined) {
+    return await getCombinedIssuesMetrics(session, bypass);
   }
-  let orgName: string | null = null;
-  let targetAccountId: string | null = accountId;
-
-  if (accountId && accountId.startsWith("org:")) {
-    const parts = accountId.split(":");
-    targetAccountId = parts[1];
-    orgName = parts[2];
-  }
+  const { accountId: targetAccountId, orgName } = parsedAccount;
 
   // Load excluded organizations config
   let excludedOrgs: string[] = [];
@@ -46,20 +135,7 @@ export async function GET(req: NextRequest) {
   if (isSupabaseAdminAvailable && session.githubId) {
     userRow = await resolveAppUser(session.githubId, session.githubLogin);
     if (userRow) {
-      try {
-        const { data: dbUser } = await supabaseAdmin
-          .from("users")
-          .select("organizations_config")
-          .eq("id", userRow.id)
-          .single();
-
-        const orgsConfig = (dbUser?.organizations_config || {}) as Record<string, boolean>;
-        excludedOrgs = Object.entries(orgsConfig)
-          .filter(([_, enabled]) => enabled === false)
-          .map(([org]) => org);
-      } catch (err) {
-        console.error("Failed to load excluded orgs config:", err);
-      }
+      excludedOrgs = await loadExcludedOrgs(userRow.id);
     }
   }
 
@@ -94,29 +170,21 @@ export async function GET(req: NextRequest) {
     githubLogin = accountRow.github_login;
   }
 
-  const key = metricsCacheKey(userId, "issues", {
-    orgName: orgName || undefined,
-    excludedOrgs: excludedOrgs.length > 0 ? excludedOrgs.join(",") : undefined,
-  });
-
   try {
-    const metrics = await withMetricsCache(
-      { bypass, key, ttlSeconds: METRICS_CACHE_TTL_SECONDS.issues },
-      () => fetchIssuesMetrics(token!, githubLogin, orgName, excludedOrgs)
+    const details = await fetchCachedIssuesDetails(
+      token!,
+      githubLogin,
+      { bypass, userId },
+      orgName,
+      excludedOrgs
     );
-    return Response.json(metrics);
+    return Response.json(details.metrics);
   } catch (e) {
-    const githubLimit = githubRateLimitResponse(e);
-    if (githubLimit) return githubLimit;
-
-    if (e instanceof GitHubAuthError) return githubAuthErrorResponse();
-    return Response.json({ error: "GitHub API error" }, { status: 502 });
+    return issuesApiErrorResponse(e);
   }
 }
-async function getCombinedIssuesMetrics(
-  session: Session,
-  req: NextRequest
-) {
+
+async function getCombinedIssuesMetrics(session: Session, bypass: boolean) {
   if (!session.githubId || !session.accessToken || !session.githubLogin) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -126,32 +194,44 @@ async function getCombinedIssuesMetrics(
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const bypass = isMetricsCacheBypassed(req);
+  const excludedOrgs = await loadExcludedOrgs(userRow.id);
 
-  const accounts = await getAllAccounts(
-    {
-      token: session.accessToken,
-      githubId: session.githubId,
-      githubLogin: session.githubLogin,
-    },
-    userRow.id
-  );
+  try {
+    const accounts = await getAllAccounts(
+      {
+        token: session.accessToken,
+        githubId: session.githubId,
+        githubLogin: session.githubLogin,
+      },
+      userRow.id
+    );
 
-  const results = await Promise.allSettled(
-    accounts.map((account) =>
-      fetchIssuesMetrics(account.token, account.githubLogin, null, [])
-    )
-  );
-type IssueMetrics = Awaited<ReturnType<typeof fetchIssuesMetrics>>;
+    const results = await Promise.allSettled(
+      accounts.map((account) =>
+        fetchCachedIssuesDetails(
+          account.token,
+          account.githubLogin,
+          { bypass, userId: account.githubId || account.githubLogin },
+          null,
+          excludedOrgs
+        )
+      )
+    );
 
-const merged = mergeMetrics<IssueMetrics>(results, (a, b) => ({
-    ...a,
-    opened: a.opened + b.opened,
-    closed: a.closed + b.closed,
-}));
-  if (!merged) {
-    return Response.json({ error: "All accounts failed" }, { status: 502 });
+    const fulfilled = results
+      .filter(
+        (r): r is PromiseFulfilledResult<IssuesMetricsDetails> =>
+          r.status === "fulfilled"
+      )
+      .map((r) => r.value);
+
+    const merged = combineIssuesMetrics(fulfilled);
+    if (!merged) {
+      return combinedFailureResponse(results);
+    }
+
+    return Response.json(merged);
+  } catch (e) {
+    return issuesApiErrorResponse(e);
   }
-
-  return Response.json(merged);
 }

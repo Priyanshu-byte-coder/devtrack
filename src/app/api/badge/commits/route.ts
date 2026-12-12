@@ -36,10 +36,10 @@ async function fetchGitHubWithToken(
 
 async function fetchCommitsThisMonth(
   username: string,
+  now: Date,
   token?: string
 ): Promise<number> {
-  const since = new Date();
-  since.setDate(1);
+  const since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
   const sinceStr = since.toISOString().slice(0, 10);
 
   const url = new URL(`${GITHUB_API}/search/commits`);
@@ -55,7 +55,8 @@ async function fetchCommitsThisMonth(
       url: url.toString(),
       body: errorBody,
     });
-    return 0;
+    // A failed search is not a zero count; let the route show the error badge.
+    throw new Error(`GitHub commit search failed with ${searchRes.status}`);
   }
 
   const data = (await searchRes.json()) as { total_count: number };
@@ -98,9 +99,8 @@ export async function GET(req: NextRequest) {
   // ── 4. Fetch and render ─────────────────────────────────────────────────────
   try {
     const githubToken = process.env.GITHUB_TOKEN;
-    const commits = await fetchCommitsThisMonth(username, githubToken);
-
     const now = new Date();
+    const commits = await fetchCommitsThisMonth(username, now, githubToken);
     const daysInMonth = new Date(
       Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)
     ).getUTCDate();

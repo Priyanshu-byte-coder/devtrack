@@ -4,6 +4,12 @@ import { NextRequest } from "next/server";
 import { authOptions } from "@/lib/auth";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { supabaseAdmin } from "@/lib/supabase";
+import { calculateStreakFromDates } from "@/lib/streak";
+import {
+  fetchCommitStreakDates,
+  loadStreakSettings,
+  type StreakSettings,
+} from "@/lib/streak-data";
 import {
   isMetricsCacheBypassed,
   metricsCacheKey,
@@ -112,43 +118,79 @@ const BADGE_DEFINITIONS: BadgeDefinition[] = [
   },
 ];
 
+async function fetchAuthoritativeStreak(
+  userId: string,
+  githubId: string,
+  githubLogin: string,
+  token: string,
+  streakSettings: StreakSettings,
+  bypass: boolean
+): Promise<{ currentStreak: number; longestStreak: number }> {
+  const [{ data: streakMilestones }, activeDates] = await Promise.all([
+    supabaseAdmin
+      .from("streak_milestones")
+      .select("streak_count")
+      .eq("user_id", userId)
+      .order("streak_count", { ascending: false })
+      .limit(1),
+    fetchCommitStreakDates(
+      githubLogin,
+      token,
+      { bypass, userId: githubId },
+      streakSettings.timeZone
+    ).catch(() => null),
+  ]);
+
+  const milestoneLongest = streakMilestones?.[0]?.streak_count ?? 0;
+  if (!activeDates) {
+    return {
+      currentStreak: 0,
+      longestStreak: milestoneLongest,
+    };
+  }
+
+  const streakData = calculateStreakFromDates(
+    activeDates,
+    streakSettings.freezeDates,
+    streakSettings.timeZone
+  );
+
+  return {
+    currentStreak: streakData.current,
+    longestStreak: Math.max(streakData.longest, milestoneLongest),
+  };
+}
+
 async function fetchUserStats(
   userId: string,
+  githubId: string,
   githubLogin: string,
-  token: string
+  token: string,
+  streakSettings: StreakSettings,
+  bypass: boolean
 ): Promise<UserStats> {
   const GITHUB_API = "https://api.github.com";
-  const since = new Date();
-  since.setFullYear(since.getFullYear() - 1);
-  const sinceStr = since.toISOString().slice(0, 10);
-
-  // Fetch streak data from DB
-  const { data: streakMilestones } = await supabaseAdmin
-    .from("streak_milestones")
-    .select("streak_count")
-    .eq("user_id", userId)
-    .order("streak_count", { ascending: false })
-    .limit(1);
-  const longestStreak = streakMilestones?.[0]?.streak_count ?? 0;
-
-  // Fetch current streak from freezes + commits (simplified: use milestone table)
-  const { data: freezes } = await supabaseAdmin
-    .from("streak_freezes")
-    .select("freeze_date")
-    .eq("user_id", userId)
-    .gte("freeze_date", sinceStr);
-  const freezeCount = freezes?.length ?? 0;
-
-  // Parallel GitHub queries
+  // Parallel streak + GitHub queries
   const headers = {
     Authorization: `Bearer ${token}`,
     Accept: "application/vnd.github+json",
   };
 
-  const [commitsRes, prsRes, reviewsRes, openSourceRes, issuesRes] =
-    await Promise.allSettled([
+  const [
+    streakStats,
+    [commitsRes, prsRes, reviewsRes, openSourceRes, issuesRes],
+  ] = await Promise.all([
+    fetchAuthoritativeStreak(
+      userId,
+      githubId,
+      githubLogin,
+      token,
+      streakSettings,
+      bypass
+    ),
+    Promise.allSettled([
       githubRequest(
-        `${GITHUB_API}/search/commits?q=author:${githubLogin}+author-date:>=${sinceStr}&per_page=1`,
+        `${GITHUB_API}/search/commits?q=author:${githubLogin}&per_page=1`,
         { headers, cache: "no-store" }
       ),
       githubRequest(
@@ -167,7 +209,8 @@ async function fetchUserStats(
         `${GITHUB_API}/search/issues?q=assignee:${githubLogin}+type:issue+state:closed&per_page=1`,
         { headers, cache: "no-store" }
       ),
-    ]);
+    ]),
+  ]);
 
   const getCount = async (
     result: PromiseSettledResult<Response>
@@ -187,8 +230,8 @@ async function fetchUserStats(
     ]);
 
   return {
-    currentStreak: freezeCount, // approximation; real streak from /api/metrics/streak
-    longestStreak,
+    currentStreak: streakStats.currentStreak,
+    longestStreak: streakStats.longestStreak,
     totalCommits,
     totalPrs,
     totalReviews,
@@ -206,16 +249,29 @@ export async function GET(req: NextRequest) {
   const user = await resolveAppUser(session.githubId, session.githubLogin);
   if (!user) return Response.json({ error: "User not found" }, { status: 404 });
 
+  const streakSettings = await loadStreakSettings(
+    user.id,
+    req.nextUrl.searchParams.get("timezone")
+  );
+  if (!streakSettings) {
+    return Response.json({ error: "Invalid timezone" }, { status: 400 });
+  }
+
   const bypass = isMetricsCacheBypassed(req);
-  const key = metricsCacheKey(user.id, "devtrack-badges" as any, {});
+  const key = metricsCacheKey(user.id, "devtrack-badges" as any, {
+    timeZone: streakSettings.timeZone,
+  });
 
   const badges = await withMetricsCache(
     { bypass, key, ttlSeconds: 60 * 60 },
     async () => {
       const stats = await fetchUserStats(
         user.id,
+        session.githubId!,
         session.githubLogin!,
-        session.accessToken!
+        session.accessToken!,
+        streakSettings,
+        bypass
       );
 
       // Fetch previously-earned badge timestamps from DB

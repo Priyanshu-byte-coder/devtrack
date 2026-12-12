@@ -20,8 +20,9 @@ query ProfileStats($login: String!, $since: DateTime!) {
   user(login: $login) {
     hasSponsorsListing
     pullRequests { totalCount }
-    repositories(ownerAffiliations: OWNER, privacy: PUBLIC, first: 30, orderBy: { field: PUSHED_AT, direction: DESC }) {
+    repositories(ownerAffiliations: OWNER, privacy: PUBLIC, first: 100, orderBy: { field: PUSHED_AT, direction: DESC }) {
       nodes { primaryLanguage { name } }
+      pageInfo { endCursor hasNextPage }
     }
     year: contributionsCollection {
       contributionCalendar {
@@ -37,11 +38,22 @@ query ProfileStats($login: String!, $since: DateTime!) {
   }
 }`;
 
+export const PROFILE_LANGUAGE_PAGE_QUERY = `
+query ProfileLanguagePage($login: String!, $after: String!) {
+  user(login: $login) {
+    repositories(ownerAffiliations: OWNER, privacy: PUBLIC, first: 100, after: $after, orderBy: { field: PUSHED_AT, direction: DESC }) {
+      nodes { primaryLanguage { name } }
+      pageInfo { endCursor hasNextPage }
+    }
+  }
+}`;
+
 export interface ProfileStatsNode {
   hasSponsorsListing?: boolean;
   pullRequests: { totalCount: number };
   repositories: {
     nodes: Array<{ primaryLanguage: { name: string } | null } | null>;
+    pageInfo?: { endCursor: string | null; hasNextPage: boolean };
   };
   year: {
     contributionCalendar: {

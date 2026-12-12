@@ -1,8 +1,16 @@
 import { githubRateLimitResponse } from "@/lib/github-rate-limit";
-import { collectAuthorCommits, requireUnthrottled } from "@/lib/github-search";
+import {
+  collectAuthorCommits,
+  requireUnthrottled,
+  scopeCommits,
+} from "@/lib/github-search";
 import { getSessionWithToken } from "@/lib/get-session-token";
 import { NextRequest } from "next/server";
-import { getAccountToken, getAllAccounts } from "@/lib/github-accounts";
+import {
+  invalidAccountParamResponse,
+  parseAccountParam,
+} from "@/lib/account-param";
+import { getAllAccounts } from "@/lib/github-accounts";
 import { githubAuthErrorResponse } from "@/lib/github-fetch";
 import {
   isMetricsCacheBypassed,
@@ -10,7 +18,7 @@ import {
   metricsCacheKey,
   withMetricsCache,
 } from "@/lib/metrics-cache";
-import { supabaseAdmin } from "@/lib/supabase";
+import { resolveGitHubAccountCredentials } from "@/lib/resolve-metrics-account";
 import { resolveAppUser } from "@/lib/resolve-user";
 import {
   summarizeCodingActivity,
@@ -24,6 +32,9 @@ interface CommitSearchItem {
     author: {
       date: string;
     };
+  };
+  repository?: {
+    full_name: string;
   };
 }
 
@@ -46,11 +57,13 @@ function getRequestedTimeZone(req: NextRequest): string {
 async function fetchCommitTimestampsForAccount(
   token: string,
   githubLogin: string,
-  cacheContext: { bypass: boolean; userId: string }
+  cacheContext: { bypass: boolean; userId: string },
+  orgName?: string | null
 ): Promise<string[]> {
   const key = metricsCacheKey(cacheContext.userId, "coding-activity-insights", {
     githubLogin,
     days: SEARCH_WINDOW_DAYS,
+    ...(orgName ? { orgName } : {}),
   });
 
   return withMetricsCache(
@@ -74,7 +87,10 @@ async function fetchCommitTimestampsForAccount(
           }
         )
       );
-      return items
+      const scopedItems = orgName
+        ? scopeCommits(items, { org: orgName })
+        : items;
+      return scopedItems
         .map((item) => item.commit?.author?.date)
         .filter((date): date is string => Boolean(date));
     }
@@ -85,12 +101,14 @@ async function buildInsightsForAccount(
   token: string,
   githubLogin: string,
   timeZone: string,
-  cacheContext: { bypass: boolean; userId: string }
+  cacheContext: { bypass: boolean; userId: string },
+  orgName?: string | null
 ): Promise<CodingActivityInsight> {
   const timestamps = await fetchCommitTimestampsForAccount(
     token,
     githubLogin,
-    cacheContext
+    cacheContext,
+    orgName
   );
 
   return summarizeCodingActivity(timestamps, timeZone);
@@ -116,11 +134,14 @@ export async function GET(req: NextRequest) {
     return githubAuthErrorResponse();
   }
 
-  const accountId = req.nextUrl.searchParams.get("accountId");
+  const parsed = parseAccountParam(req.nextUrl.searchParams.get("accountId"));
+  if (!parsed) {
+    return invalidAccountParamResponse();
+  }
   const timeZone = getRequestedTimeZone(req);
   const bypass = isMetricsCacheBypassed(req);
 
-  if (!accountId) {
+  if (!parsed.isCombined && !parsed.accountId) {
     try {
       const data = await buildInsightsForAccount(
         accessToken,
@@ -137,13 +158,12 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  const userRow = await resolveAppUser(githubId, githubLogin);
-  if (!userRow) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
   try {
-    if (accountId === "combined") {
+    if (parsed.isCombined) {
+      const userRow = await resolveAppUser(githubId, githubLogin);
+      if (!userRow) {
+        return Response.json({ error: "Unauthorized" }, { status: 401 });
+      }
       const accounts = await getAllAccounts(
         {
           token: accessToken,
@@ -178,41 +198,42 @@ export async function GET(req: NextRequest) {
       return Response.json(data);
     }
 
-    if (accountId === githubId) {
+    const targetAccountId = parsed.accountId!;
+    if (targetAccountId === githubId) {
       const data = await buildInsightsForAccount(
         accessToken,
         githubLogin,
         timeZone,
-        { bypass, userId: githubId }
+        { bypass, userId: githubId },
+        parsed.orgName
       );
 
       return Response.json(data);
     }
 
-    const token = await getAccountToken(userRow.id, accountId);
-    if (!token) {
-      return Response.json({ error: "Account not found" }, { status: 404 });
+    const userRow = await resolveAppUser(githubId, githubLogin);
+    if (!userRow) {
+      return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { data: accountRow } = await supabaseAdmin
-      .from("user_github_accounts")
-      .select("github_login")
-      .eq("user_id", userRow.id)
-      .eq("github_id", accountId)
-      .single();
-
-    if (!accountRow?.github_login) {
+    const resolved = await resolveGitHubAccountCredentials(
+      userRow.id,
+      targetAccountId,
+      { token: accessToken, githubLogin, githubId }
+    );
+    if (!resolved) {
       return Response.json({ error: "Account not found" }, { status: 404 });
     }
 
     const data = await buildInsightsForAccount(
-      token,
-      accountRow.github_login,
+      resolved.token,
+      resolved.githubLogin,
       timeZone,
       {
         bypass,
-        userId: accountId,
-      }
+        userId: resolved.githubId,
+      },
+      parsed.orgName
     );
 
     return Response.json(data);

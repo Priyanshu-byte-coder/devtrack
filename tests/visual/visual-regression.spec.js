@@ -568,3 +568,151 @@ test.describe("visual regression screenshots", () => {
     await expectViewportScreenshot(page, "not-found-page.png");
   });
 });
+
+test.describe("Spanish dashboard widgets", () => {
+  test.use({ locale: "es-ES", serviceWorkers: "block" });
+
+  for (const { name, width, height } of [
+    { name: "desktop", width: 1280, height: 900 },
+    { name: "mobile", width: 390, height: 844 },
+  ]) {
+    test(
+      "Spanish milestone, achievement and AI Mentor widgets on " + name,
+      async ({ page }, testInfo) => {
+        await page.setViewportSize({ width, height });
+
+        await mockAuthenticatedSession(page);
+        await mockDashboardApis(page);
+        await setTheme(page, "arcade");
+        await page.clock.setFixedTime(new Date("2026-06-15T12:00:00Z"));
+        await page
+          .context()
+          .addCookies([
+            {
+              name: "devtrack-locale",
+              value: "es",
+              domain: "127.0.0.1",
+              path: "/",
+            },
+          ]);
+        await page.route("**/api/milestones", (route) =>
+          route.fulfill({
+            json: {
+              milestones: [
+                {
+                  id: "visual-milestone",
+                  title: "Preparar la próxima versión",
+                  description: "Datos de ejemplo",
+                  target_value: 1600,
+                  current_value: 800,
+                  unit: "Commits",
+                  category: "commits",
+                  target_date: "2026-07-12",
+                  created_at: "2026-05-19T12:00:00Z",
+                },
+              ],
+            },
+          })
+        );
+        await page.route("**/api/metrics/achievement-progress", (route) =>
+          route.fulfill({
+            json: [
+              {
+                slug: "pull-shark",
+                title: "Pull Shark",
+                dataAvailable: true,
+                currentValue: 12,
+                progressPercent: 71,
+                nextMilestone: { threshold: 16, tier: "Silver" },
+                progressDescription: "12 / 16 merged PRs",
+              },
+              { slug: "quickdraw", title: "Quickdraw", dataAvailable: false },
+            ],
+          })
+        );
+
+        await page.goto("/dashboard/goals");
+        const planner = page.getByRole("region", {
+          name: "Planificador de hitos",
+        });
+        await planner.scrollIntoViewIfNeeded();
+        await expect(
+          planner.getByRole("heading", {
+            name: "Planificador de hitos",
+            level: 2,
+          })
+        ).toBeVisible();
+        await expect(planner.getByText(/Vence el .*jul/)).toBeVisible();
+        await planner.getByRole("button", { name: "Añadir hito" }).click();
+        await expect(planner.getByLabel("Fecha objetivo")).toBeVisible();
+        const achievements = page.getByRole("region", {
+          name: "Progreso de logros",
+        });
+        await achievements.scrollIntoViewIfNeeded();
+        await expect(
+          achievements.getByText("12 / 16 PR fusionados")
+        ).toBeVisible();
+        await expect(
+          achievements.getByText("Progreso no disponible")
+        ).toBeVisible();
+        await page.evaluate(() => document.fonts.ready);
+        for (const [locator, filename] of [
+          [planner, "milestone-planner-es-" + name + ".png"],
+          [
+            achievements.locator(".px-frame"),
+            "achievement-progress-es-" + name + ".png",
+          ],
+        ]) {
+          await locator.screenshot({
+            path: testInfo.outputPath(filename),
+            animations: "disabled",
+            style: ".back-to-top, .mobile-tabbar, header.sticky { visibility: hidden !important; }",
+          });
+          await testInfo.attach(filename, {
+            path: testInfo.outputPath(filename),
+            contentType: "image/png",
+          });
+        }
+
+        await page.goto("/dashboard");
+        const mentor = page.getByRole("region", { name: "Mentor de IA" });
+        await mentor.scrollIntoViewIfNeeded();
+        await expect(
+          mentor.getByRole("button", { name: "Contraer el mentor de IA" })
+        ).toBeVisible();
+        await expect(
+          mentor.getByText(
+            "Great consistency across commits and pull requests."
+          )
+        ).toBeVisible();
+        await mentor
+          .getByRole("button", { name: "Contraer el mentor de IA" })
+          .press("Enter");
+        await expect(
+          mentor.getByText(
+            "Great consistency across commits and pull requests."
+          )
+        ).toHaveCount(0);
+        await mentor
+          .getByRole("button", { name: "Expandir el mentor de IA" })
+          .press("Enter");
+        await expect(
+          mentor.getByText(
+            "Great consistency across commits and pull requests."
+          )
+        ).toBeVisible();
+        await page.evaluate(() => document.fonts.ready);
+        const filename = "ai-mentor-es-" + name + ".png";
+        await mentor.screenshot({
+          path: testInfo.outputPath(filename),
+          animations: "disabled",
+          style: ".back-to-top, .mobile-tabbar, header.sticky { visibility: hidden !important; }",
+        });
+        await testInfo.attach(filename, {
+          path: testInfo.outputPath(filename),
+          contentType: "image/png",
+        });
+      }
+    );
+  }
+});

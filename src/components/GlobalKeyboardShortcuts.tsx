@@ -1,7 +1,21 @@
+
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useRef } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type Dispatch,
+  type SetStateAction,
+  type RefObject,
+} from "react";
+import { useTranslations } from "next-intl";
 import { useTheme } from "@/components/ThemeContext";
 import ShortcutsModal from "./ShortcutsModal";
 
@@ -14,19 +28,97 @@ type ShortcutAction =
   | "closeModal"
   | "showShortcuts";
 
-export default function GlobalKeyboardShortcuts() {
-  const router = useRouter();
+interface ShortcutsContextValue {
+  isOpen: boolean;
+  setIsOpen: Dispatch<SetStateAction<boolean>>;
+  toggle: () => void;
+  anchorRef: RefObject<HTMLElement | null>;
+  registerAnchor: (el: HTMLElement | null) => () => void;
+}
+
+const ShortcutsContext = createContext<ShortcutsContextValue | null>(null);
+
+/** Shared state so the navbar button and global '?' shortcut control one modal. */
+export function ShortcutsProvider({ children }: { children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
+  const anchorRef = useRef<HTMLElement | null>(null);
+
+  const toggle = useCallback(() => {
+    setIsOpen((prev) => !prev);
+  }, []);
+
+  const registerAnchor = useCallback((el: HTMLElement | null) => {
+    anchorRef.current = el;
+    return () => {
+      if (anchorRef.current === el) {
+        anchorRef.current = null;
+      }
+    };
+  }, []);
+
+  const value = useMemo(
+    () => ({ isOpen, setIsOpen, toggle, anchorRef, registerAnchor }),
+    [isOpen, toggle, registerAnchor]
+  );
+
+  return (
+    <ShortcutsContext.Provider value={value}>
+      {children}
+    </ShortcutsContext.Provider>
+  );
+}
+
+export function useShortcuts() {
+  return useContext(ShortcutsContext);
+}
+
+function isEditableElement(el: Element | null): boolean {
+  if (!el) return false;
+
+  const tagName = el.tagName.toLowerCase();
+
+  if (
+    tagName === "input" ||
+    tagName === "textarea" ||
+    tagName === "select"
+  ) {
+    return true;
+  }
+
+  if ((el as HTMLElement).isContentEditable) {
+    return true;
+  }
+
+  const contentEditable = el.getAttribute("contenteditable");
+
+  return contentEditable !== null && contentEditable !== "false";
+}
+
+export default function GlobalKeyboardShortcuts() {
+  const t = useTranslations("navigation.shortcuts");
+  const router = useRouter();
+  const shortcutsCtx = useShortcuts();
+
+  const [localOpen, setLocalOpen] = useState(false);
+
+  const isOpen = shortcutsCtx ? shortcutsCtx.isOpen : localOpen;
+  const setIsOpen = shortcutsCtx ? shortcutsCtx.setIsOpen : setLocalOpen;
+  const anchorRef = shortcutsCtx?.anchorRef;
+
   const [announcement, setAnnouncement] = useState("");
   const { theme, themeDefinition, toggleTheme } = useTheme();
+
   const keyboardToggleRef = useRef(false);
 
   useEffect(() => {
     if (keyboardToggleRef.current && theme !== undefined) {
-      setAnnouncement(`${themeDefinition?.name ?? "Theme"} enabled`);
+      setAnnouncement(
+        t("themeAnnouncement", { name: themeDefinition?.name ?? "Theme" })
+      );
     }
+
     keyboardToggleRef.current = false;
-  }, [theme, themeDefinition]);
+  }, [theme, themeDefinition, t]);
 
   useEffect(() => {
     const handleOpenShortcuts = () => {
@@ -38,77 +130,98 @@ export default function GlobalKeyboardShortcuts() {
     return () => {
       window.removeEventListener("openShortcuts", handleOpenShortcuts);
     };
-  }, []);
+  }, [setIsOpen]);
 
   useEffect(() => {
     let gPressed = false;
-    let gTimeout: ReturnType<typeof setTimeout> | undefined;
+    let gTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const resetChord = () => {
+      gPressed = false;
+
+      if (gTimer !== null) {
+        clearTimeout(gTimer);
+        gTimer = null;
+      }
+    };
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      const activeElement = document.activeElement;
-
-      if (activeElement) {
-        const tagName = activeElement.tagName.toLowerCase();
-
-        if (
-          tagName === "input" ||
-          tagName === "textarea" ||
-          tagName === "select"
-        ) {
-          return;
-        }
-
-        if (activeElement.getAttribute("contenteditable") === "true") {
-          return;
-        }
+      if (e.isComposing || isEditableElement(document.activeElement)) {
+        return;
       }
 
-      if (e.key === "?") {
+      const hasCommandModifier = e.ctrlKey || e.metaKey || e.altKey;
+
+      // Show shortcuts modal
+      if (!hasCommandModifier && e.key === "?") {
+        resetChord();
         setIsOpen(true);
         e.preventDefault();
         return;
       }
 
-      if (e.altKey && e.key.toLowerCase() === "t") {
+      // Alt+T / Option+T to toggle theme
+      if (
+        e.altKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        (e.key.toLowerCase() === "t" || e.code === "KeyT")
+      ) {
+        resetChord();
         keyboardToggleRef.current = true;
         toggleTheme();
         e.preventDefault();
         return;
       }
 
-      if (e.key.toLowerCase() === "b") {
+      // ESC -> close modal
+      if (!hasCommandModifier && e.key === "Escape") {
+        resetChord();
+        setIsOpen(false);
+        window.dispatchEvent(new Event("closeModal"));
+        return;
+      }
+
+      // Ignore browser/system shortcuts
+      if (hasCommandModifier || e.shiftKey) {
+        return;
+      }
+
+      const key = e.key.toLowerCase();
+
+      // Toggle chart
+      if (key === "b") {
+        resetChord();
         window.dispatchEvent(new Event("toggleChart"));
         e.preventDefault();
         return;
       }
 
-      if (e.key.toLowerCase() === "g") {
+      // G key handling (chord detection)
+      if (key === "g") {
+        resetChord();
         gPressed = true;
 
-        if (gTimeout) {
-          clearTimeout(gTimeout);
-        }
-
-        gTimeout = setTimeout(() => {
+        gTimer = setTimeout(() => {
           gPressed = false;
+          gTimer = null;
         }, 1000);
 
         e.preventDefault();
         return;
       }
 
-      if (gPressed && e.key.toLowerCase() === "d") {
-        gPressed = false;
-        if (gTimeout) clearTimeout(gTimeout);
-
+      // G + D -> Dashboard
+      if (gPressed && key === "d") {
+        resetChord();
         router.push("/dashboard");
         e.preventDefault();
         return;
       }
 
-      if (gPressed && e.key.toLowerCase() === "p") {
-        gPressed = false;
-        if (gTimeout) clearTimeout(gTimeout);
+      // G + P -> Goals
+      if (gPressed && key === "p") {
+        resetChord();
 
         document
           .getElementById("goals-section")
@@ -118,14 +231,11 @@ export default function GlobalKeyboardShortcuts() {
         return;
       }
 
-      if (e.key === "Escape") {
-        setIsOpen(false);
-        window.dispatchEvent(new Event("closeModal"));
-        e.preventDefault();
-        return;
-      }
+      // Any other key cancels a pending G chord
+      resetChord();
 
-      if (e.key.toLowerCase() === "r") {
+      // Reload page
+      if (key === "r") {
         window.location.reload();
         e.preventDefault();
         return;
@@ -135,13 +245,12 @@ export default function GlobalKeyboardShortcuts() {
     document.addEventListener("keydown", handleKeyDown);
 
     return () => {
+      resetChord();
       document.removeEventListener("keydown", handleKeyDown);
-
-      if (gTimeout) {
-        clearTimeout(gTimeout);
-      }
     };
-  }, [toggleTheme, router]);
+  }, [toggleTheme, router, setIsOpen]);
+
+  const handleClose = useCallback(() => setIsOpen(false), [setIsOpen]);
 
   const handleShortcutSelect = (actionKey: ShortcutAction) => {
     switch (actionKey) {
@@ -187,8 +296,9 @@ export default function GlobalKeyboardShortcuts() {
 
       <ShortcutsModal
         isOpen={isOpen}
-        onClose={() => setIsOpen(false)}
+        onClose={handleClose}
         onShortcutSelect={handleShortcutSelect}
+        anchorRef={anchorRef}
       />
     </>
   );

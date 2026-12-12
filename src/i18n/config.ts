@@ -1,4 +1,4 @@
-export const locales = ["en", "es", "hi"] as const;
+export const locales = ["en", "es", "hi", "pt-BR"] as const;
 
 export type AppLocale = (typeof locales)[number];
 export type LocaleDirection = "ltr" | "rtl";
@@ -27,6 +27,11 @@ export const localeMetadata: Record<
     nativeLabel: "हिन्दी",
     direction: "ltr",
   },
+  "pt-BR": {
+    label: "Portuguese (Brazil)",
+    nativeLabel: "Português (Brasil)",
+    direction: "ltr",
+  },
 };
 
 export function isValidLocale(value: unknown): value is AppLocale {
@@ -34,5 +39,7 @@ export function isValidLocale(value: unknown): value is AppLocale {
 }
 
 export function getLocaleDirection(locale: AppLocale): LocaleDirection {
-  return localeMetadata[locale]?.direction ?? localeMetadata[defaultLocale].direction;
+  return (
+    localeMetadata[locale]?.direction ?? localeMetadata[defaultLocale].direction
+  );
 }

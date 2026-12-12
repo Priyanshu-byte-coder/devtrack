@@ -40,6 +40,25 @@ function getTrustedProxy(): "vercel" | "cloudflare" | "netlify" | "none" {
   return "none";
 }
 
+let warnedNoTrustedProxy = false;
+
+/**
+ * Logs once per process when production runs without TRUSTED_PROXY configured,
+ * explaining why per-IP rate limiting is bypassed rather than collapsing all
+ * callers into a single shared "unknown" bucket.
+ */
+export function warnUntrustedProxyOnce(): void {
+  if (warnedNoTrustedProxy || process.env.NODE_ENV !== "production") {
+    return;
+  }
+  warnedNoTrustedProxy = true;
+  console.warn(
+    "[rate-limit] TRUSTED_PROXY is not configured (defaulting to 'none'). " +
+      "Per-IP anonymous rate limiting is skipped for unresolved 'unknown' clients. " +
+      "Set TRUSTED_PROXY=vercel|cloudflare|netlify in production."
+  );
+}
+
 /**
  * Returns the real client IP, taking into account which proxy is trusted.
  *
@@ -80,7 +99,8 @@ export function getClientIp(req: Pick<NextRequest, "headers">): string {
 
   // proxy === "none": no trusted proxy configured.
   // Do NOT read any forwarding headers — they are client-controlled.
-  // Log a dev warning so misconfigured deployments are caught early.
+  // Log a warning so misconfigured deployments are caught early.
+  warnUntrustedProxyOnce();
   if (process.env.NODE_ENV === "development") {
     const hasForwardingHeader =
       req.headers.get("x-forwarded-for") ||
@@ -134,21 +154,30 @@ export function createMemoryFixedWindowRateLimiter(options: {
   function check(
     key: string,
     limit: number,
-    now = Date.now()
+    now = Date.now(),
+    cost = 1
   ): MemoryRateLimitResult {
     prune(now);
+    const units = Number.isFinite(cost) ? Math.max(1, Math.floor(cost)) : 1;
 
     const existing = buckets.get(key);
     if (!existing || existing.resetAt <= now) {
-      buckets.set(key, { count: 1, resetAt: now + windowMs });
+      if (units > limit) {
+        return {
+          allowed: false,
+          remaining: 0,
+          reset: Math.ceil((now + windowMs) / 1000),
+        };
+      }
+      buckets.set(key, { count: units, resetAt: now + windowMs });
       return {
         allowed: true,
-        remaining: Math.max(limit - 1, 0),
+        remaining: Math.max(limit - units, 0),
         reset: Math.ceil((now + windowMs) / 1000),
       };
     }
 
-    if (existing.count >= limit) {
+    if (existing.count + units > limit) {
       return {
         allowed: false,
         remaining: 0,
@@ -156,7 +185,7 @@ export function createMemoryFixedWindowRateLimiter(options: {
       };
     }
 
-    existing.count += 1;
+    existing.count += units;
     return {
       allowed: true,
       remaining: Math.max(limit - existing.count, 0),
@@ -164,5 +193,14 @@ export function createMemoryFixedWindowRateLimiter(options: {
     };
   }
 
-  return { check, _unsafeBuckets: buckets };
+  /** Gives back slots taken by `check`, for a request that was never served. */
+  function refund(key: string, cost = 1) {
+    const units = Number.isFinite(cost) ? Math.max(1, Math.floor(cost)) : 1;
+    const bucket = buckets.get(key);
+    if (bucket && bucket.count > 0) {
+      bucket.count = Math.max(0, bucket.count - units);
+    }
+  }
+
+  return { check, refund, _unsafeBuckets: buckets };
 }

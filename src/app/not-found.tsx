@@ -2,48 +2,53 @@ import Link from "@/components/Link";
 
 export default function NotFound() {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-[var(--background)] px-4 text-center">
-      <div className="w-full max-w-lg">
-        {/* Branding */}
-        <p className="mb-6 text-sm font-semibold uppercase tracking-widest text-[var(--accent)]">
-          DevTrack
-        </p>
+    <main className="relative flex min-h-[calc(100svh-4rem)] items-center justify-center overflow-x-clip bg-[var(--background)] px-4 py-10 text-center">
+      <div aria-hidden="true" className="px-grid-bg absolute inset-0" />
 
-        {/* 404 number */}
-        <div className="relative inline-block">
-          <h1 className="text-[10rem] font-extrabold leading-none tracking-tight text-[var(--accent)] opacity-20 select-none">
-            404
-          </h1>
-          <div className="absolute inset-0 flex items-center justify-center">
-            <span className="rounded-full bg-[var(--accent-soft)] px-4 py-1.5 text-xs font-bold uppercase tracking-widest text-[var(--accent)]">
+      <div className="relative w-full max-w-lg">
+        <div className="px-frame px-scanlines bg-[var(--card)] px-5 py-7 sm:px-9 sm:py-9">
+          {/* HUD header */}
+          <div className="flex items-center justify-between font-pixel text-[10px] uppercase tracking-[0.16em] text-[var(--muted-foreground)]">
+            <span>
+              <span className="text-[var(--accent)]">▲</span> DevTrack
+            </span>
+            <span>ERR // 404</span>
+          </div>
+
+          {/* 404 readout */}
+          <div className="mt-7">
+            <span className="inline-block border-2 border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-1 font-pixel text-[10px] uppercase tracking-[0.18em] text-[var(--accent)]">
               Page Not Found
             </span>
+            <h1 className="mt-4 select-none font-pixel text-[clamp(3.75rem,20vw,6.5rem)] leading-none tracking-[0.06em] text-[var(--accent)]">
+              404
+            </h1>
           </div>
-        </div>
 
-        {/* Message */}
-        <h2 className="mt-4 text-2xl font-bold text-[var(--card-foreground)] md:text-3xl">
-          Oops! This page doesn&apos;t exist.
-        </h2>
-        <p className="mt-3 text-sm leading-relaxed text-[var(--muted-foreground)]">
-          The page you&apos;re looking for may have been moved, renamed, or
-          never existed. Let&apos;s get you back on track.
-        </p>
+          {/* Message */}
+          <h2 className="mt-4 font-pixel text-lg uppercase leading-snug tracking-[0.04em] text-[var(--card-foreground)] sm:text-2xl">
+            Oops! This page doesn&apos;t exist.
+          </h2>
+          <p className="mx-auto mt-3 max-w-sm text-sm leading-relaxed text-[var(--muted-foreground)]">
+            The page you&apos;re looking for may have been moved, renamed, or
+            never existed. Let&apos;s get you back on track.
+          </p>
 
-        {/* Actions */}
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-          <Link
-            href="/dashboard"
-            className="rounded-lg bg-[var(--accent)] px-6 py-3 text-sm font-semibold text-[var(--accent-foreground)] shadow-md transition-[opacity,transform] hover:opacity-90 active:scale-[0.98]"
-          >
-            Go Back to Dashboard
-          </Link>
-          <Link
-            href="/"
-            className="rounded-lg border border-[var(--border)] bg-[var(--card)] px-6 py-3 text-sm font-semibold text-[var(--card-foreground)] transition-[background-color,transform] hover:bg-[var(--control)] active:scale-[0.98]"
-          >
-            Go Home
-          </Link>
+          {/* Actions */}
+          <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row sm:flex-wrap">
+            <Link
+              href="/dashboard"
+              className="px-btn w-[calc(100%-8px)] text-xs sm:w-auto sm:text-sm"
+            >
+              Go Back to Dashboard
+            </Link>
+            <Link
+              href="/"
+              className="px-btn px-btn-ghost w-[calc(100%-8px)] text-xs sm:w-auto sm:text-sm"
+            >
+              Go Home
+            </Link>
+          </div>
         </div>
       </div>
     </main>

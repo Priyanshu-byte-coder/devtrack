@@ -1,6 +1,13 @@
 import Link from "@/components/Link";
 import type { ReactNode } from "react";
-import { TIER_THRESHOLDS, XP_PER } from "@/lib/gamification/scoring";
+import {
+  SELF_MERGED_PR_CREDIT,
+  TIER_THRESHOLDS,
+  XP_PER,
+} from "@/lib/gamification/scoring";
+
+/** Score v2 credit for a merged PR nobody else merged or approved, in %. */
+const SELF_MERGED_PCT = SELF_MERGED_PR_CREDIT * 100;
 
 /**
  * Guides: short, practical answers to things developers search for. Each one
@@ -141,6 +148,11 @@ export const GUIDES: Guide[] = [
             <A href="/leaderboard">DevTrack leaderboard</A>, a{" "}
             <A href="/compare">head-to-head comparison</A>, or the{" "}
             <A href="/top">top developers by language and country</A>.
+          </li>
+          <li>
+            <strong>To look back on your year</strong>: DevTrack&apos;s{" "}
+            <A href="/wrapped">GitHub Wrapped</A>, a recap of your commits,
+            longest streak, top languages and busiest month.
           </li>
         </ul>
         <p>
@@ -403,7 +415,8 @@ export const GUIDES: Guide[] = [
           <A href="/claim">DevTrack profile</A>, add a{" "}
           <A href="/guides/github-stats-readme">streak badge to your README</A>,
           and compare it with others on the{" "}
-          <A href="/leaderboard">leaderboard</A>.
+          <A href="/leaderboard">leaderboard</A>. Your longest streak of the
+          year is also in your <A href="/wrapped">GitHub Wrapped</A> recap.
         </p>
       </>
     ),
@@ -991,8 +1004,10 @@ export const GUIDES: Guide[] = [
         <p>
           In DevTrack, pull request activity is a primary signal of real-world
           impact. The <A href="/guides/devtrack-score">DevTrack score</A>{" "}
-          allocates 30% of its weight to Impact—measuring merged pull requests
-          and constructive code reviews across repositories. By focusing on
+          allocates 30% of its weight to Impact—measuring your pull requests and
+          the code reviews you give across repositories. On the weekly and
+          monthly boards only merged pull requests count, and one nobody else
+          merged or approved earns {SELF_MERGED_PCT}% credit. By focusing on
           concise, well-documented contributions that maintainers merge quickly,
           you maximize your productivity velocity, level up faster, and climb
           the public leaderboard.
@@ -1013,8 +1028,8 @@ export const GUIDES: Guide[] = [
         a: "Review the comments carefully, implement the requested adjustments, run local tests to verify nothing broke, push the commit to your branch, and reply politely to confirm the updates are ready.",
       },
       {
-        q: "How does merged PR activity impact my DevTrack score?",
-        a: "Merged pull requests contribute to the Impact dimension, which represents 30% of your overall DevTrack score, as well as providing 50 XP per pull request toward your lifetime level.",
+        q: "How do pull requests affect my DevTrack score?",
+        a: `Pull requests count toward the Impact dimension, which represents 30% of your overall DevTrack score. On the weekly and monthly boards only merged pull requests count: full credit when someone else merged or approved one, ${SELF_MERGED_PCT}% when nobody did. All-time scores and the pull requests board count every pull request you open, and each one earns ${XP_PER.pr} XP toward your lifetime level. Once merged, its commits on the default branch also count toward Volume and Breadth.`,
       },
     ],
   },
@@ -1216,7 +1231,7 @@ Could you please assign this issue to me?`}
         <p>
           Picking and solving well-scoped open-source issues is the fastest way
           to establish your public presence on the{" "}
-          <A href="/guides/devtrack-score">DevTrack global leaderboard</A>:
+          <A href="/leaderboard">DevTrack global leaderboard</A>:
         </p>
         <ul>
           <li>
@@ -1226,9 +1241,9 @@ Could you please assign this issue to me?`}
             workflows.
           </li>
           <li>
-            <strong>Milestones and XP:</strong> Each merged pull request awards
-            experience points toward leveling up your player card and unlocking
-            community achievement badges.
+            <strong>Milestones and XP:</strong> Each pull request you open
+            awards {XP_PER.pr} XP toward leveling up your player card and
+            unlocking community achievement badges.
           </li>
           <li>
             <strong>Consistency over volume:</strong> Resolving one or two small
@@ -1251,8 +1266,8 @@ Could you please assign this issue to me?`}
         a: "Inspect the README, check package.json or Makefile scripts, and examine recent merged pull requests to mirror the established testing, linting, and branch conventions.",
       },
       {
-        q: "How do merged issues and PRs affect my DevTrack score?",
-        a: "Merged PRs directly increase the Impact dimension (30% of your score), expand repository breadth, and award experience points (XP) to climb the global leaderboard.",
+        q: "How do issues and PRs affect my DevTrack score?",
+        a: `PRs count toward the Impact dimension (30% of your score): on the weekly and monthly boards once merged, at ${SELF_MERGED_PCT}% credit if nobody else merged or approved them, and all-time for every PR you open. Each PR you open also earns ${XP_PER.pr} XP, and once merged, its commits on the default branch count toward Volume and Breadth. Issues you open count as contribution days for Consistency.`,
       },
     ],
   },
@@ -1431,8 +1446,10 @@ Could you please assign this issue to me?`}
         <h2>6. How reviews affect your DevTrack stats</h2>
         <p>
           DevTrack&apos;s score v2 gives the Impact signal 30% of the overall
-          score. Within that signal, pull requests contribute one unit each and
-          reviews contribute half a unit each. This means reviews are
+          score. Within that signal, a pull request contributes one unit and a
+          review half a unit. On the weekly and monthly boards only merged pull
+          requests count, and one nobody else merged or approved contributes{" "}
+          {SELF_MERGED_PCT}% of a unit. This means reviews are
           recognized, but they do not count as much as a pull request in the
           impact calculation. The scoring model also uses period targets and
           cohort-relative scoring, so the exact points shown on a leaderboard
@@ -1490,6 +1507,235 @@ Could you please assign this issue to me?`}
       {
         q: "What should I do if I cannot run the project locally?",
         a: "Be transparent. Review the diff, trace relevant code paths, inspect the tests and CI results, and state clearly that you performed a static review rather than runtime testing.",
+      },
+    ],
+  },
+  {
+    slug: "github-badges-on-your-website",
+    title: "Show your GitHub stats on your portfolio site",
+    description:
+      "Copy-ready HTML, Markdown, and React examples for DevTrack streak, monthly commit, and rank badges, with caching and alt-text tips.",
+    published: "2026-11-29",
+    updated: "2026-11-29",
+    body: () => (
+      <>
+        <p>
+          A small stats section can make a portfolio feel more personal, but it
+          should support your work rather than compete with it. DevTrack provides
+          image badges for your coding streak, commits this month, and leaderboard
+          rank. You can place them on a personal website, a project page, or a
+          developer blog. Each badge is an SVG image generated by DevTrack, so your
+          site can display it with an ordinary image element instead of fetching
+          GitHub data in the browser.
+        </p>
+        <p>
+          Below are copy-ready examples for HTML, Markdown, and React, plus the
+          exact caching behaviour and accessible image labels to use.
+        </p>
+
+        <h2>Choose the badge that tells the right story</h2>
+        <p>
+          Start with one or two metrics. The <strong>streak badge</strong> shows
+          your current streak, personal best, and a small view of recent active
+          days. The <strong>monthly commits badge</strong> shows the number of
+          commits DevTrack has counted for the current month. The <strong>rank
+          badge</strong> shows your position, tier, and level on a DevTrack
+          leaderboard. The rank endpoint accepts <code>board=all</code>,
+          <code>board=month</code>, or <code>board=week</code>; without that
+          parameter it uses the all-time board.
+        </p>
+        <p>
+          These are DevTrack activity summaries, not official GitHub badges or a
+          measure of code quality. Choose only metrics you are comfortable
+          sharing, and let your projects and contributions do most of the talking.
+        </p>
+
+        <h2>Check your DevTrack profile first</h2>
+        <p>
+          The streak and monthly-commit routes look up a DevTrack user record
+          before returning a personalised badge. If the image says that the user
+          was not found, start at the <A href="/claim">DevTrack claim page</A> and
+          sign in with the GitHub account you want to display. The rank badge has
+          a separate privacy rule: it shows a rank only when the profile is
+          public and has opted into the leaderboard. Otherwise the image says
+          &quot;not ranked yet&quot;; it does not reveal whether a private profile
+          exists.
+        </p>
+        <p>
+          You can preview the profile at
+          <code>https://devtrack.live/u/YOUR_LOGIN</code> before adding anything
+          to your site. Replace <code>YOUR_LOGIN</code> in the examples below
+          with your GitHub username. If you are also building a GitHub profile
+          README, see our companion guide on
+          <A href="/guides/github-stats-readme">adding DevTrack stats to a profile README</A>.
+        </p>
+
+        <h2>Embed a badge with plain HTML</h2>
+        <p>
+          An anchor makes the badge a useful link: visitors can select the image
+          to open your DevTrack profile and explore the details. Give the image
+          an alt value that says which person and which metric it represents.
+          The SVG also contains its own title, but the surrounding page should
+          still provide an informative <code>alt</code> attribute.
+        </p>
+        <Code>{[
+          '<a href="https://devtrack.live/u/YOUR_LOGIN">',
+          '  <img',
+          '    src="https://devtrack.live/api/badge/streak-shield?user=YOUR_LOGIN"',
+          '    alt="YOUR_LOGIN current and longest DevTrack coding streak"',
+          '    height="64"',
+          '    loading="lazy"',
+          '    decoding="async"',
+          '  />',
+          '</a>',
+        ].join("\n")}</Code>
+        <p>
+          To show monthly commits instead, change the image source to
+          <code>https://devtrack.live/api/badge/commits?user=YOUR_LOGIN</code>
+          and update the alt text to describe the monthly commit count. For rank,
+          use <code>https://devtrack.live/api/badge/rank?user=YOUR_LOGIN</code>.
+          Add <code>&amp;board=month</code> or <code>&amp;board=week</code> when
+          you want a seasonal rank. Keep the username in the query string the
+          same as the profile link.
+        </p>
+
+        <h2>Use a badge in Markdown</h2>
+        <p>
+          Markdown portfolios and README files can use linked-image syntax.
+          GitHub documents this format in its
+          <A href="https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#images">image syntax guide</A>.
+          For example, this creates a clickable streak badge:
+        </p>
+        <Code>{[
+          '[![YOUR_LOGIN current DevTrack streak](https://devtrack.live/api/badge/streak-shield?user=YOUR_LOGIN)](https://devtrack.live/u/YOUR_LOGIN)',
+        ].join("\n")}</Code>
+        <p>
+          To add more than one metric, put each linked image on its own line.
+          Keep the labels distinct, such as &quot;DevTrack streak&quot;,
+          &quot;DevTrack commits this month&quot;, and &quot;DevTrack all-time
+          rank&quot;. The text inside the square brackets is the image&apos;s
+          alternative text, so do not leave it blank or repeat the same generic
+          word for every badge.
+        </p>
+        <p>
+          If you are making a GitHub profile README, GitHub displays it when the
+          repository is public, has the same name as your username, and contains
+          a non-empty <code>README.md</code> in its root. Follow
+          <A href="https://docs.github.com/en/account-and-profile/how-tos/profile-customization/managing-your-profile-readme">GitHub&apos;s profile README instructions</A>
+          for the setup steps. The same Markdown badge syntax can then be used
+          alongside your introduction and pinned projects.
+        </p>
+
+        <h2>Render the badge in React or Next.js</h2>
+        <p>
+          In a React component, the badge is still just an image. You do not need
+          a special SDK, a client-side GitHub token, or a request from the
+          browser to the GitHub API. Build the URL from the username prop and
+          choose an alt description that matches the selected badge:
+        </p>
+        <Code>{[
+          'type Props = { username: string };',
+          '',
+          'export function StreakBadge({ username }: Props) {',
+          '  const login = encodeURIComponent(username);',
+          '  return (',
+          '    <a href={"https://devtrack.live/u/" + login}>',
+          '      <img',
+          '        src={"https://devtrack.live/api/badge/streak-shield?user=" + login}',
+          '        alt={username + " current and longest DevTrack coding streak"}',
+          '        height={64}',
+          '        loading="lazy"',
+          '        decoding="async"',
+          '        style={{ height: 64, width: "auto", maxWidth: "100%" }}',
+          '      />',
+          '    </a>',
+          '  );',
+          '}',
+        ].join("\n")}</Code>
+        <p>
+          Use the same pattern for the commits and rank endpoints. If the
+          username comes from a profile setting or form, encode it before
+          placing it in a query string. Keep the link destination readable and
+          make the whole badge reachable by keyboard. For multiple badges, wrap
+          them in a flex container with a small gap and allow the row to wrap on
+          narrow screens.
+        </p>
+
+        <h2>Keep the images fast with caching</h2>
+        <p>
+          DevTrack returns SVG responses with an explicit <code>Cache-Control</code>
+          header and an <code>ETag</code>. The streak and monthly-commit badges
+          use <code>max-age=300</code> for browser caches and
+          <code>s-maxage=3600</code> for shared caches, with
+          <code>stale-while-revalidate=86400</code>. The rank badge uses
+          <code>max-age=300</code> for browser caches,
+          <code>s-maxage=1800</code> for shared caches, and
+          <code>stale-while-revalidate=86400</code>. This gives rank images a
+          five-minute browser lifetime and a 30-minute shared-cache lifetime,
+          while allowing a cache to reuse a recent image instead of asking
+          DevTrack to regenerate it for every page view.
+        </p>
+        <p>
+          A cached badge can remain visible while a fresh response is being
+          fetched, so updates are not guaranteed at an exact minute. Avoid
+          adding a timestamp to the image URL on every render: that changes the
+          cache key and defeats the caching DevTrack already provides.
+        </p>
+        <p>
+          For images below the fold, <code>loading=&quot;lazy&quot;</code> and
+          <code>decoding=&quot;async&quot;</code> are reasonable defaults. If a
+          badge is the main content at the top of the page, load it normally
+          instead of delaying it. Set its height and use <code>width: auto</code>
+          so the browser can preserve the SVG&apos;s natural proportions; the
+          badge widths vary with the text in the metric.
+        </p>
+
+        <h2>Make the badge accessible and honest</h2>
+        <ul>
+          <li>
+            <strong>Describe the metric:</strong> Use text such as
+            &quot;Asha&apos;s current and longest DevTrack streak&quot;, not
+            simply &quot;badge&quot; or &quot;image&quot;.
+          </li>
+          <li>
+            <strong>Link to a meaningful destination:</strong> The image link
+            should open the matching DevTrack profile, not an unrelated home page.
+          </li>
+          <li>
+            <strong>Keep it readable:</strong> Check the badge at mobile sizes
+            and in both light and dark portfolio themes. Do not shrink it until
+            its text becomes difficult to read.
+          </li>
+          <li>
+            <strong>Explain what it measures:</strong> A commit count is not a
+            quality score, and a streak does not show the size or value of each
+            contribution. Present the badge as context, not proof of expertise.
+          </li>
+        </ul>
+        <p>
+          Use a small number of badges near your activity section. Keep your
+          projects and the problems you solved easy to find. For more ways to
+          compare activity, see the
+          <A href="/guides/github-activity-tracker">GitHub activity tracker guide</A>.
+        </p>
+      </>
+    ),
+    faq: [
+      {
+        q: "Which DevTrack badge URLs can I add to my portfolio?",
+        a: "Use /api/badge/streak-shield?user=YOUR_LOGIN for a current and longest streak, /api/badge/commits?user=YOUR_LOGIN for commits this month, and /api/badge/rank?user=YOUR_LOGIN for leaderboard rank. The rank endpoint also accepts board=month or board=week.",
+      },
+      {
+        q: "Why does my DevTrack rank badge say not ranked yet?",
+        a: "The rank badge is only populated for public profiles that have opted into the DevTrack leaderboard and have a leaderboard snapshot. Private or non-opted-in profiles receive the neutral not-ranked badge.",
+      },
+      {
+        q: "How often do DevTrack portfolio badges update?",
+        a: "Streak and monthly-commit badges use a five-minute browser cache and a one-hour shared-cache lifetime. The rank badge uses a five-minute browser cache and a 30-minute shared-cache lifetime. Cached images may be served while a fresh response is revalidated.",
+      },
+      {
+        q: "What alt text should I use for a DevTrack badge?",
+        a: "Describe both the person and metric, for example: 'octocat current and longest DevTrack coding streak'. If the same information is already visible beside the image, an empty alt avoids reading it twice; make sure the surrounding link still has an accessible name.",
       },
     ],
   },

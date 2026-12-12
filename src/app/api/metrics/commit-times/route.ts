@@ -9,6 +9,11 @@ import {
   metricsCacheKey,
   withMetricsCache,
 } from "@/lib/metrics-cache";
+import {
+  hourInTimeZone,
+  parseTimeZoneParam,
+  weekdayInTimeZone,
+} from "@/lib/request-time-zone";
 
 export const dynamic = "force-dynamic";
 
@@ -18,11 +23,12 @@ export async function GET(req: NextRequest) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const timeZone = parseTimeZoneParam(req.nextUrl.searchParams.get("timeZone"));
   const bypass = isMetricsCacheBypassed(req);
   const key = metricsCacheKey(
     session.githubId ?? session.githubLogin,
     "commit-times",
-    { days: 90 }
+    { days: 90, timeZone }
   );
 
   try {
@@ -33,7 +39,7 @@ export async function GET(req: NextRequest) {
         since.setDate(since.getDate() - 90);
         const sinceStr = since.toISOString().slice(0, 10);
 
-        // 7 rows (0=Sun … 6=Sat) × 24 cols (hour 0-23)
+        // 7 rows (0=Sun … 6=Sat) × 24 cols (hour 0-23), on the viewer's clock
         const matrix: number[][] = Array.from({ length: 7 }, () =>
           new Array(24).fill(0)
         );
@@ -50,7 +56,7 @@ export async function GET(req: NextRequest) {
         );
         for (const item of items) {
           const d = new Date(item.commit.author.date);
-          matrix[d.getDay()][d.getHours()]++;
+          matrix[weekdayInTimeZone(d, timeZone)][hourInTimeZone(d, timeZone)]++;
         }
 
         // Find peak slot
@@ -67,7 +73,7 @@ export async function GET(req: NextRequest) {
           }
         }
 
-        return { matrix, peakDay, peakHour, peakCount };
+        return { matrix, peakDay, peakHour, peakCount, timeZone };
       }
     );
 

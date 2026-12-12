@@ -44,10 +44,38 @@ test("the compare hub starts a duel", async ({ page }) => {
   );
 });
 
+test("GitHub profile links work when starting a duel and a rematch", async ({
+  page,
+}) => {
+  await page.goto("/compare");
+  const form = page.getByRole("form", { name: "Start a duel" });
+  const left = form.getByLabel("Player 1");
+  const right = form.getByLabel("Player 2");
+
+  await left.fill("https://github.com/playwright-user/repository");
+  await right.fill("https://github.com/playwright-guest/");
+  await form.getByRole("button", { name: "Fight" }).click();
+  await expect(form.getByRole("alert")).toBeVisible();
+
+  await left.fill("https://github.com/playwright-user?tab=repositories");
+  await form.getByRole("button", { name: "Fight" }).click();
+  await expect(page).toHaveURL(
+    /\/compare\/playwright-user-vs-playwright-guest$/
+  );
+
+  await expect(left).toHaveValue("playwright-user");
+  await left.fill("https://github.com/playwright-guest");
+  await right.fill("https://github.com/playwright-user");
+  await form.getByRole("button", { name: "New duel" }).click();
+  await expect(page).toHaveURL(
+    /\/compare\/playwright-guest-vs-playwright-user$/
+  );
+});
+
 test("the hub rejects the same player twice", async ({ page }) => {
   await page.goto("/compare");
   const form = page.getByRole("form", { name: "Start a duel" });
-  await form.getByLabel("Player 1").fill("octocat");
+  await form.getByLabel("Player 1").fill("https://github.com/octocat");
   await form.getByLabel("Player 2").fill("Octocat");
   await form.getByRole("button", { name: "Fight" }).click();
   await expect(form.getByRole("alert")).toHaveText(/two different developers/);

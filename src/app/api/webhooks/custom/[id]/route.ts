@@ -5,14 +5,15 @@ import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser, AppUser } from "@/lib/resolve-user";
 import { isSafeUrl } from "@/lib/ssrf-protection";
+import { validateTextInput } from "@/lib/sanitize";
 
 export const dynamic = "force-dynamic";
 
 interface WebhookUpdateInput {
-  name?: string;
-  url?: string;
-  events?: string[];
-  is_enabled?: boolean;
+  name?: unknown;
+  url?: unknown;
+  events?: unknown;
+  is_enabled?: unknown;
 }
 
 async function requireUser(): Promise<{ user: AppUser } | { error: Response }> {
@@ -80,6 +81,10 @@ export async function PATCH(
     return Response.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return Response.json({ error: "Invalid request body" }, { status: 400 });
+  }
+
   const { data: existing } = await supabaseAdmin
     .from("webhook_configs")
     .select("id")
@@ -95,14 +100,23 @@ export async function PATCH(
     updated_at: new Date().toISOString(),
   };
 
+  // Same rules as POST /api/webhooks/custom, so a rename can't store a name
+  // that creating the webhook would have rejected.
   if (body.name !== undefined) {
-    if (!body.name.trim()) {
+    if (typeof body.name === "string" && !body.name.trim()) {
       return Response.json({ error: "Name cannot be empty" }, { status: 400 });
     }
-    updateData.name = body.name.trim();
+    const validatedName = validateTextInput(body.name, "Webhook name", 100);
+    if (!validatedName.ok) {
+      return Response.json({ error: validatedName.error }, { status: 400 });
+    }
+    updateData.name = validatedName.value;
   }
 
   if (body.url !== undefined) {
+    if (typeof body.url !== "string") {
+      return Response.json({ error: "Invalid URL format" }, { status: 400 });
+    }
     try {
       const parsed = new URL(body.url);
       if (!["http:", "https:"].includes(parsed.protocol)) {
@@ -141,17 +155,25 @@ export async function PATCH(
       "weekly.summary",
       "metrics.updated",
     ];
-    const invalidEvents = body.events.filter((e) => !validEvents.includes(e));
+    const invalidEvents = body.events.filter(
+      (e) => typeof e !== "string" || !validEvents.includes(e)
+    );
     if (invalidEvents.length > 0) {
       return Response.json(
         { error: `Invalid events: ${invalidEvents.join(", ")}` },
         { status: 400 }
       );
     }
-    updateData.events = body.events;
+    updateData.events = body.events as string[];
   }
 
   if (body.is_enabled !== undefined) {
+    if (typeof body.is_enabled !== "boolean") {
+      return Response.json(
+        { error: "is_enabled must be a boolean" },
+        { status: 400 }
+      );
+    }
     updateData.is_enabled = body.is_enabled;
   }
 
