@@ -1,37 +1,79 @@
 /**
  * Browser-side copy of the last generated weekly AI summary.
  *
- * /api/ai/weekly-summary allows one generation per 24 hours and does not keep
- * the text it returns. Without a copy, a reload inside that window leaves the
- * user with only the "already generated today" notice and no way to read the
- * summary they generated. The copy lives exactly as long as the rate-limit
- * window: once a new summary can be generated, the old one is dropped.
+ * The generation cooldown belongs to the authenticated user, while
+ * the generated text belongs to a specific account and metrics snapshot.
+ * Legacy entries retain their cooldown but cannot be matched to a report.
  */
 
 const KEY_PREFIX = "devtrack:weekly-ai-summary:";
 
+export interface WeeklySummaryIdentity {
+  accountScope: string | null;
+  metricsFingerprint: string;
+}
+
 export interface StoredAiSummary {
   text: string;
   rateLimitReset: Date;
+  identity: WeeklySummaryIdentity | null;
 }
 
-// Keyed by GitHub login so a shared browser never shows one account's
-// summary to another.
 function storageKey(login: string): string {
   return `${KEY_PREFIX}${login.toLowerCase()}`;
+}
+
+function isValidIdentity(value: unknown): value is WeeklySummaryIdentity {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+
+  const identity = value as Record<string, unknown>;
+
+  return (
+    (identity.accountScope === null ||
+      (typeof identity.accountScope === "string" &&
+        identity.accountScope.length > 0)) &&
+    typeof identity.metricsFingerprint === "string" &&
+    identity.metricsFingerprint.length > 0
+  );
+}
+
+export function matchesSummaryIdentity(
+  stored: WeeklySummaryIdentity | null,
+  current: WeeklySummaryIdentity
+): boolean {
+  return (
+    stored !== null &&
+    stored.accountScope === current.accountScope &&
+    stored.metricsFingerprint === current.metricsFingerprint
+  );
 }
 
 export function storeAiSummary(
   login: string,
   text: string,
-  rateLimitReset: Date
+  rateLimitReset: Date,
+  identity: WeeklySummaryIdentity
 ): void {
   if (typeof window === "undefined") return;
-  if (!text || Number.isNaN(rateLimitReset.getTime())) return;
+
+  if (
+    !text ||
+    Number.isNaN(rateLimitReset.getTime()) ||
+    !isValidIdentity(identity)
+  ) {
+    return;
+  }
+
   try {
     window.localStorage.setItem(
       storageKey(login),
-      JSON.stringify({ text, rateLimitReset: rateLimitReset.toISOString() })
+      JSON.stringify({
+        text,
+        rateLimitReset: rateLimitReset.toISOString(),
+        identity,
+      })
     );
   } catch {
     // Storage full or blocked: the summary still shows for this page view.
@@ -43,7 +85,9 @@ export function readStoredAiSummary(
   now: number = Date.now()
 ): StoredAiSummary | null {
   if (typeof window === "undefined") return null;
+
   const key = storageKey(login);
+
   try {
     const raw = window.localStorage.getItem(key);
     if (!raw) return null;
@@ -51,7 +95,9 @@ export function readStoredAiSummary(
     const parsed = JSON.parse(raw) as {
       text?: unknown;
       rateLimitReset?: unknown;
+      identity?: unknown;
     } | null;
+
     const rateLimitReset =
       typeof parsed?.rateLimitReset === "string"
         ? new Date(parsed.rateLimitReset)
@@ -68,13 +114,18 @@ export function readStoredAiSummary(
       return null;
     }
 
-    return { text: parsed.text, rateLimitReset };
+    return {
+      text: parsed.text,
+      rateLimitReset,
+      identity: isValidIdentity(parsed.identity) ? parsed.identity : null,
+    };
   } catch {
     try {
       window.localStorage.removeItem(key);
     } catch {
       // Storage blocked: nothing to clean up.
     }
+
     return null;
   }
 }

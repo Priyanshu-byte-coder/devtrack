@@ -9,6 +9,8 @@ import { CopyFeedback } from "@/components/ui/copy-feedback";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { signOut, signIn, useSession } from "next-auth/react";
 import {
+  matchesSummaryIdentity,
+  type WeeklySummaryIdentity,
   readStoredAiSummary,
   storeAiSummary,
 } from "@/lib/weekly-ai-summary-storage";
@@ -44,15 +46,30 @@ interface WeeklySummaryData {
 
 interface AiSummaryState {
   text: string | null;
+  identity: WeeklySummaryIdentity | null;
   loading: boolean;
   error: string | null;
+  errorIdentity: WeeklySummaryIdentity | null;
   rateLimitReset: Date | null;
 }
 
 export default function WeeklySummaryCard() {
+  const { data: session } = useSession();
+  const githubLogin = session?.githubLogin?.toLowerCase() ?? null;
+  return (
+    <WeeklySummaryContent key={githubLogin ?? ""} githubLogin={githubLogin} />
+  );
+}
+
+function WeeklySummaryContent({ githubLogin }: { githubLogin: string | null }) {
   const t = useTranslations("activity.weeklySummary");
   const { selectedAccount } = useAccount();
-  const [summary, setSummary] = useState<WeeklySummaryData | null>(null);
+  const [report, setReport] = useState<{
+    accountScope: string | null;
+    data: WeeklySummaryData;
+  } | null>(null);
+  const summary =
+    report && report.accountScope === selectedAccount ? report.data : null;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [githubAuthInvalid, setGithubAuthInvalid] = useState(false);
@@ -60,13 +77,13 @@ export default function WeeklySummaryCard() {
 
   const [ai, setAi] = useState<AiSummaryState>({
     text: null,
+    identity: null,
     loading: false,
     error: null,
+    errorIdentity: null,
     rateLimitReset: null,
   });
   const { copy, isCopied } = useCopyToClipboard();
-  const { data: session } = useSession();
-  const githubLogin = session?.githubLogin ?? null;
 
   // The API allows one summary per 24 hours and does not return it again, so
   // bring back the one generated earlier instead of only showing the notice
@@ -81,10 +98,53 @@ export default function WeeklySummaryCard() {
         : {
             ...prev,
             text: stored.text,
+            identity: stored.identity,
             rateLimitReset: stored.rateLimitReset,
           }
     );
   }, [githubLogin]);
+
+  // Use a fixed field order rather than the API object's property order.
+  const metricsFingerprint =
+    summary &&
+    JSON.stringify([
+      summary.commits.current,
+      summary.commits.previous,
+      summary.commits.delta,
+      summary.commits.trend,
+      summary.prs.thisWeek.opened,
+      summary.prs.thisWeek.merged,
+      summary.prs.lastWeek.opened,
+      summary.prs.lastWeek.merged,
+      summary.streak,
+      summary.topRepo,
+      summary.activeDays.thisWeek,
+      summary.activeDays.lastWeek,
+      summary.daysIntoWeek ?? null,
+    ]);
+  const visibleAiText =
+    summary &&
+    !loading &&
+    summary.complete !== false &&
+    metricsFingerprint &&
+    matchesSummaryIdentity(ai.identity, {
+      accountScope: selectedAccount,
+      metricsFingerprint,
+    }) &&
+    (!ai.rateLimitReset || ai.rateLimitReset.getTime() > Date.now())
+      ? ai.text
+      : null;
+
+  const visibleAiError =
+    summary &&
+    !loading &&
+    metricsFingerprint &&
+    matchesSummaryIdentity(ai.errorIdentity, {
+      accountScope: selectedAccount,
+      metricsFingerprint,
+    })
+      ? ai.error
+      : null;
 
   const maxCommits = summary?.commits
     ? Math.max(summary.commits.current, summary.commits.previous, 1)
@@ -113,8 +173,10 @@ export default function WeeklySummaryCard() {
     ? Math.max(issuesThisWeek, issuesLastWeek, 1)
     : 1;
 
-  const fetchSummary = useCallback(() => {
+  useEffect(() => {
+    const controller = new AbortController();
     setLoading(true);
+    setReport(null);
     setError(null);
     setGithubAuthInvalid(false);
 
@@ -123,30 +185,34 @@ export default function WeeklySummaryCard() {
     });
     if (selectedAccount !== null) params.set("accountId", selectedAccount);
 
-    fetch(`/api/metrics/weekly-summary?${params.toString()}`)
+    fetch(`/api/metrics/weekly-summary?${params.toString()}`, {
+      signal: controller.signal,
+    })
       .then(async (r) => {
         const data = await r.json();
+        if (controller.signal.aborted) return;
         if (data?.error === "token_expired") {
           setGithubAuthInvalid(true);
-          return null;
+          return;
         }
         if (!r.ok) throw new Error("API error");
-        return data as WeeklySummaryData;
+        setReport({
+          accountScope: selectedAccount,
+          data: data as WeeklySummaryData,
+        });
       })
-      .then((data) => {
-        if (!data) return;
-        setSummary(data);
+      .catch(() => {
+        if (!controller.signal.aborted) setError(t("errorMessage"));
       })
-      .catch(() => setError(t("errorMessage")))
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+
+    return () => controller.abort();
   }, [selectedAccount, t]);
 
-  useEffect(() => {
-    fetchSummary();
-  }, [fetchSummary]);
-
   const handleDownload = () => {
-    if (!summary) return;
+    if (!summary || loading) return;
 
     const scoreDiff = summary.productivityScore
       ? summary.productivityScore.current - summary.productivityScore.previous
@@ -175,7 +241,7 @@ Active Days         : ${summary.activeDays.thisWeek} / 7
 Current Streak      : ${summary.streak} days
 Top Repository      : ${summary.topRepo ?? "-"}
 ${summary.productivityScore ? `\nProductivity Score  : ${summary.productivityScore.current} (${scoreSign}${scoreDiff} vs last week)` : ""}
-${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
+${visibleAiText ? `\nAI Summary\n----------\n${visibleAiText}` : ""}
 
 ========================================
     `.trim();
@@ -190,9 +256,27 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
   };
 
   const handleGenerateSummary = useCallback(() => {
-    if (!summary || ai.loading) return;
+    if (
+      !summary ||
+      loading ||
+      summary.complete === false ||
+      !metricsFingerprint ||
+      ai.loading ||
+      (ai.rateLimitReset && ai.rateLimitReset.getTime() > Date.now())
+    )
+      return;
 
-    setAi((prev) => ({ ...prev, loading: true, error: null }));
+    const identity: WeeklySummaryIdentity = {
+      accountScope: selectedAccount,
+      metricsFingerprint,
+    };
+
+    setAi((prev) => ({
+      ...prev,
+      loading: true,
+      error: null,
+      errorIdentity: null,
+    }));
 
     fetch("/api/ai/weekly-summary", {
       method: "POST",
@@ -228,6 +312,7 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
             ...prev,
             loading: false,
             error: body.error ?? t("generateFailed"),
+            errorIdentity: identity,
           }));
           return;
         }
@@ -235,7 +320,7 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
           ? new Date(body.rateLimitReset)
           : null;
         if (githubLogin && body.summary && resetDate) {
-          storeAiSummary(githubLogin, body.summary, resetDate);
+          storeAiSummary(githubLogin, body.summary, resetDate, identity);
         }
         setAi((prev) => ({
           ...prev,
@@ -243,6 +328,7 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
           error: null,
           rateLimitReset: resetDate,
           text: body.summary ?? null,
+          identity,
         }));
       })
       .catch(() => {
@@ -250,16 +336,26 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
           ...prev,
           loading: false,
           error: t("serviceUnreachable"),
+          errorIdentity: identity,
         }));
       });
-  }, [summary, ai.loading, githubLogin, t]);
+  }, [
+    summary,
+    loading,
+    metricsFingerprint,
+    selectedAccount,
+    ai.loading,
+    ai.rateLimitReset,
+    githubLogin,
+    t,
+  ]);
 
   const handleCopy = useCallback(async () => {
-    if (!ai.text) return;
-    if (!(await copy(ai.text))) {
+    if (!visibleAiText) return;
+    if (!(await copy(visibleAiText))) {
       toast.error(t("copyFailed"));
     }
-  }, [ai.text, copy, t]);
+  }, [visibleAiText, copy, t]);
 
   const rateLimitMessage = (() => {
     if (!ai.rateLimitReset) return null;
@@ -284,7 +380,7 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
           {summary &&
             summary.complete !== false &&
             !loading &&
-            !ai.text &&
+            !visibleAiText &&
             !ai.loading &&
             !rateLimitMessage && (
               <button
@@ -298,7 +394,7 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
                 <span>{t("summarise")}</span>
               </button>
             )}
-          {summary && (
+          {summary && !loading && (
             <button
               type="button"
               onClick={handleDownload}
@@ -384,9 +480,9 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
               </div>
             )}
 
-            {ai.error && !ai.loading && (
+            {visibleAiError && !ai.loading && (
               <div className="rounded-lg border border-destructive/20 bg-destructive/10 p-4 text-sm text-[var(--destructive)]">
-                {ai.error}
+                {visibleAiError}
               </div>
             )}
 
@@ -396,7 +492,7 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
               </div>
             )}
 
-            {ai.text && !ai.loading && (
+            {visibleAiText && !ai.loading && (
               <div className="border border-[var(--border)] bg-[var(--control)] p-4">
                 <div className="mb-2 flex items-center justify-between">
                   <span className="flex items-center gap-1.5 text-xs font-medium text-[var(--muted-foreground)]">
@@ -419,7 +515,7 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
                   </button>
                 </div>
                 <p className="text-sm leading-relaxed text-[var(--card-foreground)]">
-                  {ai.text}
+                  {visibleAiText}
                 </p>
               </div>
             )}
