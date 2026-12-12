@@ -58,9 +58,10 @@ export function analyzePatterns(
 
   // commits only holds days that had commits, so filter by date rather than
   // taking the last 30 entries (which can stretch back the whole 90-day window).
+  const today = toDateStr(now);
   const windowStart = toDateStr(new Date(now.getTime() - 29 * 86_400_000));
   const activeDaysLast30 = metrics.commits.filter(
-    (d) => d.count > 0 && d.date >= windowStart
+    (d) => d.count > 0 && d.date >= windowStart && d.date <= today
   ).length;
 
   if (activeDaysLast30 >= 20) {
