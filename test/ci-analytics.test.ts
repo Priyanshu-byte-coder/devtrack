@@ -1,14 +1,49 @@
 import { describe, it, expect } from "vitest";
-import { mergeCIAnalytics } from "../src/lib/ci-analytics";
+import {
+  getRunDurationMinutes,
+  mergeCIAnalytics,
+} from "../src/lib/ci-analytics";
 import type { CIAnalyticsResponse } from "../src/lib/ci-analytics";
+
+describe("getRunDurationMinutes", () => {
+  it("measures execution time from run_started_at, excluding queue time", () => {
+    expect(
+      getRunDurationMinutes({
+        run_started_at: "2026-12-12T10:10:00Z",
+        updated_at: "2026-12-12T10:25:30Z",
+        conclusion: "success",
+        name: "CI",
+      })
+    ).toBe(15.5);
+  });
+
+  it("does not include runs that never started in the duration average", () => {
+    expect(
+      getRunDurationMinutes({
+        run_started_at: null,
+        updated_at: "2026-12-12T10:25:30Z",
+        conclusion: "startup_failure",
+        name: "CI",
+      })
+    ).toBeNull();
+  });
+});
 
 describe("mergeCIAnalytics", () => {
   it("merges two empty responses", () => {
     const a: CIAnalyticsResponse = {
-      successRate: 0, averageDurationMinutes: 0, flakiestWorkflow: null, totalRuns: 0, reposChecked: 0,
+      successRate: 0,
+      averageDurationMinutes: 0,
+      flakiestWorkflow: null,
+      totalRuns: 0,
+      reposChecked: 0,
     };
     const b: CIAnalyticsResponse = {
-      successRate: 0, averageDurationMinutes: 0, flakiestWorkflow: null, totalRuns: 0, reposChecked: 0,
+      successRate: 0,
+      averageDurationMinutes: 0,
+      flakiestWorkflow: null,
+      totalRuns: 0,
+      reposChecked: 0,
     };
     const result = mergeCIAnalytics(a, b);
     expect(result.totalRuns).toBe(0);
@@ -17,10 +52,18 @@ describe("mergeCIAnalytics", () => {
 
   it("merges responses with 100% success rate", () => {
     const a: CIAnalyticsResponse = {
-      successRate: 100, averageDurationMinutes: 10, flakiestWorkflow: null, totalRuns: 10, reposChecked: 1,
+      successRate: 100,
+      averageDurationMinutes: 10,
+      flakiestWorkflow: null,
+      totalRuns: 10,
+      reposChecked: 1,
     };
     const b: CIAnalyticsResponse = {
-      successRate: 100, averageDurationMinutes: 20, flakiestWorkflow: null, totalRuns: 10, reposChecked: 1,
+      successRate: 100,
+      averageDurationMinutes: 20,
+      flakiestWorkflow: null,
+      totalRuns: 10,
+      reposChecked: 1,
     };
     const result = mergeCIAnalytics(a, b);
     expect(result.totalRuns).toBe(20);
@@ -29,10 +72,18 @@ describe("mergeCIAnalytics", () => {
 
   it("calculates weighted average duration", () => {
     const a: CIAnalyticsResponse = {
-      successRate: 100, averageDurationMinutes: 10, flakiestWorkflow: null, totalRuns: 10, reposChecked: 1,
+      successRate: 100,
+      averageDurationMinutes: 10,
+      flakiestWorkflow: null,
+      totalRuns: 10,
+      reposChecked: 1,
     };
     const b: CIAnalyticsResponse = {
-      successRate: 100, averageDurationMinutes: 20, flakiestWorkflow: null, totalRuns: 10, reposChecked: 1,
+      successRate: 100,
+      averageDurationMinutes: 20,
+      flakiestWorkflow: null,
+      totalRuns: 10,
+      reposChecked: 1,
     };
     const result = mergeCIAnalytics(a, b);
     expect(result.averageDurationMinutes).toBe(15);
@@ -40,10 +91,18 @@ describe("mergeCIAnalytics", () => {
 
   it("merges success rates correctly", () => {
     const a: CIAnalyticsResponse = {
-      successRate: 50, averageDurationMinutes: 10, flakiestWorkflow: "workflow1", totalRuns: 10, reposChecked: 1,
+      successRate: 50,
+      averageDurationMinutes: 10,
+      flakiestWorkflow: "workflow1",
+      totalRuns: 10,
+      reposChecked: 1,
     };
     const b: CIAnalyticsResponse = {
-      successRate: 100, averageDurationMinutes: 10, flakiestWorkflow: "workflow2", totalRuns: 10, reposChecked: 1,
+      successRate: 100,
+      averageDurationMinutes: 10,
+      flakiestWorkflow: "workflow2",
+      totalRuns: 10,
+      reposChecked: 1,
     };
     const result = mergeCIAnalytics(a, b);
     expect(result.totalRuns).toBe(20);
@@ -52,10 +111,18 @@ describe("mergeCIAnalytics", () => {
 
   it("selects flakiest workflow from first when both have failures", () => {
     const a: CIAnalyticsResponse = {
-      successRate: 50, averageDurationMinutes: 10, flakiestWorkflow: "workflow1", totalRuns: 10, reposChecked: 1,
+      successRate: 50,
+      averageDurationMinutes: 10,
+      flakiestWorkflow: "workflow1",
+      totalRuns: 10,
+      reposChecked: 1,
     };
     const b: CIAnalyticsResponse = {
-      successRate: 50, averageDurationMinutes: 10, flakiestWorkflow: "workflow2", totalRuns: 10, reposChecked: 1,
+      successRate: 50,
+      averageDurationMinutes: 10,
+      flakiestWorkflow: "workflow2",
+      totalRuns: 10,
+      reposChecked: 1,
     };
     const result = mergeCIAnalytics(a, b);
     expect(result.flakiestWorkflow).toBe("workflow1");
@@ -63,10 +130,18 @@ describe("mergeCIAnalytics", () => {
 
   it("uses flakiest from second when first is null", () => {
     const a: CIAnalyticsResponse = {
-      successRate: 100, averageDurationMinutes: 10, flakiestWorkflow: null, totalRuns: 10, reposChecked: 1,
+      successRate: 100,
+      averageDurationMinutes: 10,
+      flakiestWorkflow: null,
+      totalRuns: 10,
+      reposChecked: 1,
     };
     const b: CIAnalyticsResponse = {
-      successRate: 50, averageDurationMinutes: 10, flakiestWorkflow: "workflow2", totalRuns: 10, reposChecked: 1,
+      successRate: 50,
+      averageDurationMinutes: 10,
+      flakiestWorkflow: "workflow2",
+      totalRuns: 10,
+      reposChecked: 1,
     };
     const result = mergeCIAnalytics(a, b);
     expect(result.flakiestWorkflow).toBe("workflow2");
@@ -74,10 +149,18 @@ describe("mergeCIAnalytics", () => {
 
   it("accumulates reposChecked", () => {
     const a: CIAnalyticsResponse = {
-      successRate: 100, averageDurationMinutes: 10, flakiestWorkflow: null, totalRuns: 5, reposChecked: 3,
+      successRate: 100,
+      averageDurationMinutes: 10,
+      flakiestWorkflow: null,
+      totalRuns: 5,
+      reposChecked: 3,
     };
     const b: CIAnalyticsResponse = {
-      successRate: 100, averageDurationMinutes: 10, flakiestWorkflow: null, totalRuns: 5, reposChecked: 2,
+      successRate: 100,
+      averageDurationMinutes: 10,
+      flakiestWorkflow: null,
+      totalRuns: 5,
+      reposChecked: 2,
     };
     const result = mergeCIAnalytics(a, b);
     expect(result.reposChecked).toBe(5);
@@ -85,10 +168,20 @@ describe("mergeCIAnalytics", () => {
 
   it("merges failed repos arrays", () => {
     const a: CIAnalyticsResponse = {
-      successRate: 50, averageDurationMinutes: 10, flakiestWorkflow: null, totalRuns: 10, reposChecked: 1, failedRepos: ["repo1"],
+      successRate: 50,
+      averageDurationMinutes: 10,
+      flakiestWorkflow: null,
+      totalRuns: 10,
+      reposChecked: 1,
+      failedRepos: ["repo1"],
     };
     const b: CIAnalyticsResponse = {
-      successRate: 50, averageDurationMinutes: 10, flakiestWorkflow: null, totalRuns: 10, reposChecked: 1, failedRepos: ["repo2"],
+      successRate: 50,
+      averageDurationMinutes: 10,
+      flakiestWorkflow: null,
+      totalRuns: 10,
+      reposChecked: 1,
+      failedRepos: ["repo2"],
     };
     const result = mergeCIAnalytics(a, b);
     expect(result.failedRepos).toEqual(["repo1", "repo2"]);
@@ -96,10 +189,19 @@ describe("mergeCIAnalytics", () => {
 
   it("handles undefined failedRepos", () => {
     const a: CIAnalyticsResponse = {
-      successRate: 50, averageDurationMinutes: 10, flakiestWorkflow: null, totalRuns: 10, reposChecked: 1,
+      successRate: 50,
+      averageDurationMinutes: 10,
+      flakiestWorkflow: null,
+      totalRuns: 10,
+      reposChecked: 1,
     };
     const b: CIAnalyticsResponse = {
-      successRate: 50, averageDurationMinutes: 10, flakiestWorkflow: null, totalRuns: 10, reposChecked: 1, failedRepos: ["repo2"],
+      successRate: 50,
+      averageDurationMinutes: 10,
+      flakiestWorkflow: null,
+      totalRuns: 10,
+      reposChecked: 1,
+      failedRepos: ["repo2"],
     };
     const result = mergeCIAnalytics(a, b);
     expect(result.failedRepos).toEqual(["repo2"]);
@@ -107,10 +209,18 @@ describe("mergeCIAnalytics", () => {
 
   it("calculates weighted average success rate across varying run counts correctly", () => {
     const a: CIAnalyticsResponse = {
-      successRate: 50, averageDurationMinutes: 10, flakiestWorkflow: null, totalRuns: 10, reposChecked: 1,
+      successRate: 50,
+      averageDurationMinutes: 10,
+      flakiestWorkflow: null,
+      totalRuns: 10,
+      reposChecked: 1,
     };
     const b: CIAnalyticsResponse = {
-      successRate: 80, averageDurationMinutes: 10, flakiestWorkflow: null, totalRuns: 20, reposChecked: 1,
+      successRate: 80,
+      averageDurationMinutes: 10,
+      flakiestWorkflow: null,
+      totalRuns: 20,
+      reposChecked: 1,
     };
     const result = mergeCIAnalytics(a, b);
     expect(result.totalRuns).toBe(30);
@@ -120,18 +230,33 @@ describe("mergeCIAnalytics", () => {
   it("merges multiple accounts/responses correctly using reduce", () => {
     const accounts: CIAnalyticsResponse[] = [
       {
-        successRate: 80, averageDurationMinutes: 10, flakiestWorkflow: "workflowA", totalRuns: 10, reposChecked: 2, failedRepos: ["repoA"],
+        successRate: 80,
+        averageDurationMinutes: 10,
+        flakiestWorkflow: "workflowA",
+        totalRuns: 10,
+        reposChecked: 2,
+        failedRepos: ["repoA"],
       },
       {
-        successRate: 90, averageDurationMinutes: 5, flakiestWorkflow: "workflowB", totalRuns: 20, reposChecked: 3, failedRepos: ["repoB"],
+        successRate: 90,
+        averageDurationMinutes: 5,
+        flakiestWorkflow: "workflowB",
+        totalRuns: 20,
+        reposChecked: 3,
+        failedRepos: ["repoB"],
       },
       {
-        successRate: 50, averageDurationMinutes: 15, flakiestWorkflow: null, totalRuns: 6, reposChecked: 1, failedRepos: [],
+        successRate: 50,
+        averageDurationMinutes: 15,
+        flakiestWorkflow: null,
+        totalRuns: 6,
+        reposChecked: 1,
+        failedRepos: [],
       },
     ];
-    
+
     const result = accounts.reduce(mergeCIAnalytics);
-    
+
     expect(result.totalRuns).toBe(36);
     expect(result.reposChecked).toBe(6);
     expect(result.successRate).toBe(81);
@@ -142,12 +267,22 @@ describe("mergeCIAnalytics", () => {
 
   it("handles mixed case where one response has zero runs and the other has active runs", () => {
     const a: CIAnalyticsResponse = {
-      successRate: 0, averageDurationMinutes: 0, flakiestWorkflow: null, totalRuns: 0, reposChecked: 0, failedRepos: [],
+      successRate: 0,
+      averageDurationMinutes: 0,
+      flakiestWorkflow: null,
+      totalRuns: 0,
+      reposChecked: 0,
+      failedRepos: [],
     };
     const b: CIAnalyticsResponse = {
-      successRate: 75, averageDurationMinutes: 12.5, flakiestWorkflow: "workflow_b", totalRuns: 8, reposChecked: 2, failedRepos: ["repo2"],
+      successRate: 75,
+      averageDurationMinutes: 12.5,
+      flakiestWorkflow: "workflow_b",
+      totalRuns: 8,
+      reposChecked: 2,
+      failedRepos: ["repo2"],
     };
-    
+
     // Case 1: Empty first, active second
     const result1 = mergeCIAnalytics(a, b);
     expect(result1.totalRuns).toBe(8);
@@ -169,10 +304,18 @@ describe("mergeCIAnalytics", () => {
 
   it("returns empty failedRepos when both are undefined", () => {
     const a: CIAnalyticsResponse = {
-      successRate: 100, averageDurationMinutes: 5, flakiestWorkflow: null, totalRuns: 5, reposChecked: 1,
+      successRate: 100,
+      averageDurationMinutes: 5,
+      flakiestWorkflow: null,
+      totalRuns: 5,
+      reposChecked: 1,
     };
     const b: CIAnalyticsResponse = {
-      successRate: 100, averageDurationMinutes: 5, flakiestWorkflow: null, totalRuns: 5, reposChecked: 1,
+      successRate: 100,
+      averageDurationMinutes: 5,
+      flakiestWorkflow: null,
+      totalRuns: 5,
+      reposChecked: 1,
     };
     const result = mergeCIAnalytics(a, b);
     expect(result.failedRepos).toEqual([]);
@@ -180,10 +323,20 @@ describe("mergeCIAnalytics", () => {
 
   it("merges single account with zero default safely", () => {
     const zeroDefault: CIAnalyticsResponse = {
-      successRate: 0, averageDurationMinutes: 0, flakiestWorkflow: null, totalRuns: 0, reposChecked: 0, failedRepos: [],
+      successRate: 0,
+      averageDurationMinutes: 0,
+      flakiestWorkflow: null,
+      totalRuns: 0,
+      reposChecked: 0,
+      failedRepos: [],
     };
     const account: CIAnalyticsResponse = {
-      successRate: 80, averageDurationMinutes: 7.2, flakiestWorkflow: "workflowX", totalRuns: 15, reposChecked: 4, failedRepos: ["repoY"],
+      successRate: 80,
+      averageDurationMinutes: 7.2,
+      flakiestWorkflow: "workflowX",
+      totalRuns: 15,
+      reposChecked: 4,
+      failedRepos: ["repoY"],
     };
     const result = mergeCIAnalytics(account, zeroDefault);
     expect(result.totalRuns).toBe(15);
