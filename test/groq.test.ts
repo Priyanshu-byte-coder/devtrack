@@ -332,4 +332,76 @@ describe("groqChatCompletion", () => {
     expect(res.status).toBe(429);
     expect(res.headers.get("retry-after")).toBe("7");
   });
+
+  // A key that can only use some candidate models gets model_not_found from
+  // the others on every call. That must not hide the real failure.
+  it.each([
+    ["404, 429, 404", [notFound, rateLimited, notFound]],
+    ["429, 404, 404", [rateLimited, notFound, notFound]],
+  ] as const)(
+    "returns the 429 with its Retry-After when the other models are unavailable (%s)",
+    async (_order, responses) => {
+      for (const make of responses) fetchMock.mockResolvedValueOnce(make());
+      const { groqChatCompletion } = await import("@/lib/groq");
+
+      const res = await groqChatCompletion({
+        messages: [{ role: "user", content: "x" }],
+      });
+      expect(res.status).toBe(429);
+      expect(res.headers.get("retry-after")).toBe("7");
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    }
+  );
+
+  it("returns the server error when the models after it are unavailable", async () => {
+    fetchMock
+      .mockResolvedValueOnce(serverError(503))
+      .mockResolvedValueOnce(notFound())
+      .mockResolvedValueOnce(notFound());
+    const { groqChatCompletion } = await import("@/lib/groq");
+
+    const res = await groqChatCompletion({
+      messages: [{ role: "user", content: "x" }],
+    });
+    expect(res.status).toBe(503);
+  });
+
+  it("returns the last temporary failure when several came before an unavailable model", async () => {
+    fetchMock
+      .mockResolvedValueOnce(serverError(503))
+      .mockResolvedValueOnce(rateLimited())
+      .mockResolvedValueOnce(notFound());
+    const { groqChatCompletion } = await import("@/lib/groq");
+
+    const res = await groqChatCompletion({
+      messages: [{ role: "user", content: "x" }],
+    });
+    expect(res.status).toBe(429);
+    expect(res.headers.get("retry-after")).toBe("7");
+  });
+
+  it("throws the network error when the models after it are unavailable", async () => {
+    fetchMock
+      .mockRejectedValueOnce(new Error("socket hang up"))
+      .mockResolvedValueOnce(notFound())
+      .mockResolvedValueOnce(notFound());
+    const { groqChatCompletion } = await import("@/lib/groq");
+
+    await expect(
+      groqChatCompletion({ messages: [{ role: "user", content: "x" }] })
+    ).rejects.toThrow("socket hang up");
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("still returns model_not_found when every model is unavailable", async () => {
+    fetchMock.mockImplementation(async () => notFound());
+    const { groqChatCompletion } = await import("@/lib/groq");
+
+    const res = await groqChatCompletion({
+      messages: [{ role: "user", content: "x" }],
+    });
+    expect(res.status).toBe(404);
+    expect(await res.text()).toContain("model_not_found");
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
 });
