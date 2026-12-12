@@ -71,7 +71,14 @@ export async function GET(req: NextRequest) {
 
   try {
     const data = await withMetricsCache(
-      { bypass, key, ttlSeconds: 60 * 60 },
+      {
+        bypass,
+        key,
+        // The sheet asks the reader to check back in a minute while GitHub is
+        // still computing, so that placeholder must not be kept for the hour.
+        ttlSeconds: (data: RepoAnalyticsResponse) =>
+          data.statsBuilding ? 30 : 60 * 60,
+      },
       async () => {
         const repoRes = await githubRequest(repoUrl, {
           headers: {

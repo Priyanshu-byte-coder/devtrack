@@ -1633,7 +1633,7 @@
       "tableHeaderCommits": "Commits",
       "timeRangeAria": "Select time range for top repositories",
       "viewHealthAria": "View health breakdown for {name}",
-      "healthBadgeTitle": "Commits: {commitFrequency} | PR Merge Rate: {prMergeRate}% | Avg PR Time: {avgPrTime}h | Open Issues: {openIssues} | Last Commit: {daysSinceLastCommit} days ago",
+      "healthBadgeTitle": "Commits: {commitFrequency} | PR Merge Rate: {prMergeRate} | Avg PR Time: {avgPrTime}h | Open Issues: {openIssues} | Last Commit: {daysSinceLastCommit} days ago",
       "languageTooltip": "Language: {language}",
       "noDescription": "No description",
       "pinnedBadge": "Pinned",
