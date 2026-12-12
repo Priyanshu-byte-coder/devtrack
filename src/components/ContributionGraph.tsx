@@ -1,9 +1,6 @@
 "use client";
 
-import {
-  registerDashboardRefresh,
-  fetchDashboardMetric,
-} from "@/lib/dashboard-sync";
+import { registerDashboardRefresh } from "@/lib/dashboard-sync";
 import React, { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useAccount } from "@/components/AccountContext";
@@ -275,7 +272,7 @@ export default function ContributionGraph() {
       }
       // 2. Perform background sync / standard fetch
       try {
-        const r = await fetchDashboardMetric(url, sync);
+        const r = await fetch(url);
         if (!r.ok) throw new Error("API error");
         const res: ContributionResponse = await r.json();
 
@@ -323,9 +320,8 @@ export default function ContributionGraph() {
     async function refreshRepos(sync = false) {
       const request = ++latest;
       try {
-        const response = await fetchDashboardMetric(
-          `/api/metrics/repos?days=90${accountParam}`,
-          sync
+        const response = await fetch(
+          `/api/metrics/repos?days=90${accountParam}`
         );
         if (!response.ok) throw new Error("Failed to fetch repos");
         const data: { repos: { name: string }[] } = await response.json();
@@ -369,7 +365,7 @@ export default function ContributionGraph() {
       try {
         const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
         const url = `/api/metrics/contributions?days=${days}&username=${encodeURIComponent(username)}&timezone=${encodeURIComponent(timezone)}`;
-        const response = await fetchDashboardMetric(url, sync);
+        const response = await fetch(url);
         if (!response.ok) throw new Error("Failed to fetch friend data");
         const res: { data: Record<string, number> } = await response.json();
         if (active && request === latest)

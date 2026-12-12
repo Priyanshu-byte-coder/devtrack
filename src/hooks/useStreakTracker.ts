@@ -1,7 +1,6 @@
 "use client";
 import {
   registerDashboardRefresh,
-  fetchDashboardMetric,
   waitForRefreshes,
 } from "@/lib/dashboard-sync";
 import SectionHeader from "@/components/SectionHeader";
@@ -201,8 +200,8 @@ export function useStreakTracker({ t, locale }: UseStreakTrackerOptions = {}) {
             ? `/api/metrics/contributions?days=365&accountId=${encodeURIComponent(selectedAccount)}&timezone=${encodeURIComponent(timezone)}`
             : `/api/metrics/contributions?days=365&timezone=${encodeURIComponent(timezone)}`;
         const [streakRes, contributionRes] = await waitForRefreshes([
-          fetchDashboardMetric(streakUrl, sync),
-          fetchDashboardMetric(contributionUrl, sync),
+          fetch(streakUrl),
+          fetch(contributionUrl),
         ]);
 
         if (!streakRes.ok || !contributionRes.ok) {
@@ -240,7 +239,7 @@ export function useStreakTracker({ t, locale }: UseStreakTrackerOptions = {}) {
     const request = ++fetchFreezeRequest.current;
     setFreezeLoading(true);
     try {
-      const response = await fetchDashboardMetric(buildFreezeUrl(), sync);
+      const response = await fetch(buildFreezeUrl());
       if (!response.ok) throw new Error("Failed to fetch freeze data");
       const data = (await response.json()) as FreezeData;
       if (request === fetchFreezeRequest.current) setFreeze(data);

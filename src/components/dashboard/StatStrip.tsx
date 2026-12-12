@@ -1,9 +1,6 @@
 "use client";
 
-import {
-  registerDashboardRefresh,
-  fetchDashboardMetric,
-} from "@/lib/dashboard-sync";
+import { registerDashboardRefresh } from "@/lib/dashboard-sync";
 import { useEffect, useState } from "react";
 import {
   CalendarCheck,
@@ -100,10 +97,7 @@ export default function StatStrip() {
       const request = ++latest;
       setFailed(false);
       try {
-        const res = await fetchDashboardMetric(
-          `/api/metrics/weekly-summary?${params}`,
-          sync
-        );
+        const res = await fetch(`/api/metrics/weekly-summary?${params}`);
         if (!res.ok) throw new Error("Failed to fetch weekly summary");
         const json: unknown = await res.json();
         if (!isWeeklySummary(json)) throw new Error("Invalid weekly summary");

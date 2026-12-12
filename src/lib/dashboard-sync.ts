@@ -10,12 +10,6 @@ export function registerDashboardRefresh(refresh: Refresh) {
   };
 }
 
-export function fetchDashboardMetric(url: string, sync: boolean) {
-  return sync
-    ? fetch(url, { headers: { "x-devtrack-cache-bypass": "1" } })
-    : fetch(url);
-}
-
 export async function waitForRefreshes<T>(
   requests: Promise<T>[]
 ): Promise<T[]> {

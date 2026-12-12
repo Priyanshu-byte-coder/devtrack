@@ -1,9 +1,6 @@
 "use client";
 
-import {
-  registerDashboardRefresh,
-  fetchDashboardMetric,
-} from "@/lib/dashboard-sync";
+import { registerDashboardRefresh } from "@/lib/dashboard-sync";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import {
@@ -152,7 +149,7 @@ export default function ConsistencyScoreWidget() {
           selectedAccount !== null
             ? `/api/metrics/consistency-score?accountId=${encodeURIComponent(selectedAccount)}`
             : "/api/metrics/consistency-score";
-        const res = await fetchDashboardMetric(url, sync);
+        const res = await fetch(url);
 
         if (!res.ok) {
           throw new Error("Failed to fetch consistency score");

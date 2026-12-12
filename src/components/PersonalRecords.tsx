@@ -2,7 +2,6 @@
 
 import {
   registerDashboardRefresh,
-  fetchDashboardMetric,
   waitForRefreshes,
 } from "@/lib/dashboard-sync";
 import React, { useCallback, useEffect, useState, useRef } from "react";
@@ -175,15 +174,9 @@ export default function PersonalRecords() {
             ? `&accountId=${encodeURIComponent(selectedAccount)}`
             : "";
         const [streakRes, contribRes, reposRes] = await waitForRefreshes([
-          fetchDashboardMetric(`/api/metrics/streak${paramStreak}`, sync),
-          fetchDashboardMetric(
-            `/api/metrics/contributions?days=365${paramContrib}`,
-            sync
-          ),
-          fetchDashboardMetric(
-            `/api/metrics/repos?days=365${paramContrib}`,
-            sync
-          ),
+          fetch(`/api/metrics/streak${paramStreak}`),
+          fetch(`/api/metrics/contributions?days=365${paramContrib}`),
+          fetch(`/api/metrics/repos?days=365${paramContrib}`),
         ]);
         if (!streakRes.ok || !contribRes.ok || !reposRes.ok) {
           throw new Error("Failed to fetch personal records data");
