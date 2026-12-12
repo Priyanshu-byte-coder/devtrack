@@ -1628,7 +1628,7 @@
       "tableHeaderCommits": "कमिट",
       "timeRangeAria": "शीर्ष रिपॉजिटरी के लिए समय सीमा चुनें",
       "viewHealthAria": "{name} के स्वास्थ्य विवरण देखें",
-      "healthBadgeTitle": "कमिट: {commitFrequency} | पीआर मर्ज दर: {prMergeRate}% | औसत पीआर समय: {avgPrTime}घं | खुले मुद्दे: {openIssues} | अंतिम कमिट: {daysSinceLastCommit} दिन पहले",
+      "healthBadgeTitle": "कमिट: {commitFrequency} | पीआर मर्ज दर: {prMergeRate} | औसत पीआर समय: {avgPrTime}घं | खुले मुद्दे: {openIssues} | अंतिम कमिट: {daysSinceLastCommit} दिन पहले",
       "languageTooltip": "भाषा: {language}",
       "noDescription": "कोई विवरण नहीं",
       "pinnedBadge": "पिन किया गया",

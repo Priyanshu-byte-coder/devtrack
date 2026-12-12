@@ -6,6 +6,7 @@ import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser, AppUser } from "@/lib/resolve-user";
 import { decryptSecretKey, signPayload } from "@/lib/webhooks";
 import { isSafeUrl } from "@/lib/ssrf-protection";
+import { encodeWebhookBody } from "@/lib/webhook-body";
 
 export const dynamic = "force-dynamic";
 
@@ -38,7 +39,7 @@ export async function POST(
 
   const { data: webhook, error: webhookError } = await supabaseAdmin
     .from("webhook_configs")
-    .select("id, url, secret_key, secret_iv")
+    .select("id, url, secret_key, secret_iv, content_type")
     .eq("id", id)
     .eq("user_id", result.user.id)
     .single();
@@ -82,8 +83,9 @@ export async function POST(
     },
   };
 
-  const payloadString = JSON.stringify(testPayload);
-  const signature = signPayload(payloadString, secret);
+  const contentType = webhook.content_type ?? "application/json";
+  const body = encodeWebhookBody(JSON.stringify(testPayload), contentType);
+  const signature = signPayload(body, secret);
 
   let statusCode: number | undefined;
   let success: boolean;
@@ -94,12 +96,12 @@ export async function POST(
     const response = await safeWebhookFetch(webhook.url, {
       method: "POST",
       headers: {
-        "Content-Type": "application/json",
+        "Content-Type": contentType,
         "X-Webhook-Signature": `sha256=${signature}`,
         "X-Webhook-Event": "test",
         "X-Webhook-Delivery-Id": webhook.id,
       },
-      body: payloadString,
+      body,
       signal: AbortSignal.timeout(15000),
     });
 

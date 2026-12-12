@@ -154,14 +154,76 @@ describe("expertise claims (evidence-gated on technology confidence)", () => {
     ...EMPTY_FACTS,
     expertTechnologies: new Set(["rust"]),
   };
+  const withWebStackExpert: QualitativeFacts = {
+    ...EMPTY_FACTS,
+    expertTechnologies: new Set(["typescript", "react", "next.js"]),
+    nonExpertTechnologies: new Set(["docker", "lua"]),
+  };
 
   it.each([
     ["Demonstrated deep expertise in Kubernetes.", EMPTY_FACTS, true],
     ["Demonstrated deep expertise in Rust.", withRustExpert, false],
-    // Matches on the first word of a multi-word claim.
+    // Matches on the first word of a multi-word claim while allowing lowercase domain prose.
     ["Expert in Rust programming and systems design.", withRustExpert, false],
+    ["Deep expertise in Rust and distributed systems.", withRustExpert, false],
     // Present in the profile is not the same bar as high-confidence/expert.
     ["Specialist in Rust.", EMPTY_FACTS, true],
+    // Multi-technology lists must validate every named tech, not just the first.
+    ["Deep expertise in Rust and Kubernetes.", withRustExpert, true],
+    [
+      "Expert in TypeScript & Docker for backend services.",
+      withWebStackExpert,
+      true,
+    ],
+    [
+      "Deep expertise in TypeScript, React, and Kubernetes.",
+      withWebStackExpert,
+      true,
+    ],
+    [
+      "Deep expertise in TypeScript, React, and Next.js.",
+      withWebStackExpert,
+      false,
+    ],
+    // Lowercase non-expert technologies from the profile are still flagged.
+    ["Expertise in TypeScript and lua.", withWebStackExpert, true],
+    // Later items are only checked when they name a technology, so domain
+    // phrases after a grounded tech are not dropped.
+    ["Specialist in React and REST APIs.", withWebStackExpert, false],
+    ["Expert in TypeScript and Agile delivery.", withWebStackExpert, false],
+    [
+      "Expert in TypeScript, React and modern web tooling.",
+      withWebStackExpert,
+      false,
+    ],
+    // Known technology names are caught whatever their case.
+    ["Expert in TypeScript and kubernetes.", withWebStackExpert, true],
+    ["Expert in React and React Native.", withWebStackExpert, false],
+    ["Expert in React and GitHub Actions.", withWebStackExpert, true],
+    // Names that are also English words only count when capitalised.
+    ["Expert in TypeScript and Go.", withWebStackExpert, true],
+    [
+      "Expert in TypeScript and go-to-market strategy.",
+      withWebStackExpert,
+      false,
+    ],
+    // "with" continues the list only when a technology follows.
+    ["Expert in React with Node.js.", withWebStackExpert, true],
+    ["Expert in React with Next.js.", withWebStackExpert, false],
+    ["Expert in React with TypeScript and Docker.", withWebStackExpert, true],
+    [
+      "Expert in React with a focus on accessibility.",
+      withWebStackExpert,
+      false,
+    ],
+    // A clause word ends the list: nothing after "for" is a claimed skill.
+    [
+      "Expert in React for dashboards with Kubernetes.",
+      withWebStackExpert,
+      false,
+    ],
+    // Spelling variants of a grounded name are grounded.
+    ["Expert in TypeScript and NextJS.", withWebStackExpert, false],
   ] as const)("%s -> flagged=%s", (text, facts, expected) => {
     expect(isFlagged(text, facts)).toBe(expected);
   });
@@ -213,5 +275,6 @@ describe("valid claims and data coverage", () => {
     expect(facts.hasAnyPerformanceEvidence).toBe(false);
     expect(facts.expertTechnologies.has("go")).toBe(true);
     expect(facts.expertTechnologies.has("lua")).toBe(false);
+    expect(facts.nonExpertTechnologies?.has("lua")).toBe(true);
   });
 });
