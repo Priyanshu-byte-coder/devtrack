@@ -95,6 +95,48 @@ describe("AiMarkdown", () => {
     expect(container).toHaveTextContent("shown");
   });
 
+  it("renders tables with header and body cells instead of raw pipes", () => {
+    const { container } = render(
+      <AiMarkdown
+        text={
+          "| Technology | Reason |\n|---|---:|\n| **Python** | Rapid prototyping |\n| `pytest` | Testing |"
+        }
+      />
+    );
+
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("columnheader").map((cell) => cell.textContent)
+    ).toEqual(["Technology", "Reason"]);
+    expect(screen.getAllByRole("cell").map((cell) => cell.textContent)).toEqual(
+      ["Python", "Rapid prototyping", "pytest", "Testing"]
+    );
+    expect(container.querySelector("td strong")).toHaveTextContent("Python");
+    expect(screen.getByRole("cell", { name: "Testing" })).toHaveStyle({
+      textAlign: "right",
+    });
+    expect(container.textContent).not.toContain("|");
+  });
+
+  it("lets wide tables scroll inside their own container", () => {
+    render(<AiMarkdown text={"| A | B |\n|---|---|\n| 1 | 2 |"} />);
+
+    expect(screen.getByRole("table").parentElement).toHaveClass(
+      "overflow-x-auto"
+    );
+  });
+
+  it("keeps single tildes that mean approximately", () => {
+    const { container } = render(
+      <AiMarkdown text="Takes ~5 minutes or ~10 runs, ~about~ that." />
+    );
+
+    expect(container.querySelector("del")).toBeNull();
+    expect(container.textContent).toBe(
+      "Takes ~5 minutes or ~10 runs, ~about~ that."
+    );
+  });
+
   it("renders plain text unchanged and nothing for an empty string", () => {
     const { container, rerender } = render(
       <AiMarkdown text="Just a sentence, 2 * 3 = 6, in my_repo." />
