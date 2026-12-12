@@ -1628,7 +1628,7 @@
       "tableHeaderCommits": "Commits",
       "timeRangeAria": "Selecionar período para os principais repositórios",
       "viewHealthAria": "Ver detalhamento de saúde de {name}",
-      "healthBadgeTitle": "Commits: {commitFrequency} | Taxa de merge de PR: {prMergeRate}% | Tempo médio de PR: {avgPrTime}h | Issues abertas: {openIssues} | Último commit: há {daysSinceLastCommit} dias",
+      "healthBadgeTitle": "Commits: {commitFrequency} | Taxa de merge de PR: {prMergeRate} | Tempo médio de PR: {avgPrTime}h | Issues abertas: {openIssues} | Último commit: há {daysSinceLastCommit} dias",
       "languageTooltip": "Linguagem: {language}",
       "noDescription": "Sem descrição",
       "pinnedBadge": "Fixado",

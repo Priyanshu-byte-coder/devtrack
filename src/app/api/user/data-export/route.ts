@@ -62,6 +62,38 @@ function redactSensitiveFields(value: unknown): unknown {
   return value;
 }
 
+/** Rows asked for per request; the API returns at most 1,000 however many are asked for. */
+const DELIVERY_PAGE_SIZE = 1000;
+
+/**
+ * Every delivery for the given webhooks, newest first. Deliveries pile up with
+ * every event sent and are never pruned, and a single query is cut off at the
+ * API's row limit, so a busy webhook's history was exported only in part.
+ * `id` breaks ties so pages neither overlap nor skip rows, and each page
+ * continues after the rows already read in case the server returns fewer than
+ * were asked for.
+ */
+async function readWebhookDeliveries(webhookIds: string[]) {
+  const rows: unknown[] = [];
+  for (;;) {
+    const { data } = checkedExportQuery(
+      await supabaseAdmin
+        .from("webhook_deliveries")
+        // `payload` and `response_body` may contain tokens embedded in JSON; the
+        // redactSensitiveFields pass below will scrub any recognised key names.
+        .select(
+          "id, webhook_id, event, payload, status_code, success, error_message, delivered_at"
+        )
+        .in("webhook_id", webhookIds)
+        .order("delivered_at", { ascending: false })
+        .order("id", { ascending: true })
+        .range(rows.length, rows.length + DELIVERY_PAGE_SIZE - 1)
+    );
+    if (!data || data.length === 0) return rows;
+    rows.push(...data);
+  }
+}
+
 /**
  * Writes an audit row to `data_export_audit`.  Non-fatal — a logging failure
  * must never block the export or the delete.
@@ -251,20 +283,8 @@ export async function GET(req: NextRequest) {
     // PostgREST rejects an empty `in` filter, which would fail the whole export
     // with a 503 for a user who has no webhooks, so only query deliveries when
     // there is a webhook to match.
-    const { data: webhookDeliveries } =
-      webhookIds.length > 0
-        ? checkedExportQuery(
-            await supabaseAdmin
-              .from("webhook_deliveries")
-              // `payload` and `response_body` may contain tokens embedded in JSON; the
-              // redactSensitiveFields pass below will scrub any recognised key names.
-              .select(
-                "id, webhook_id, event, payload, status_code, success, error_message, delivered_at"
-              )
-              .in("webhook_id", webhookIds)
-          )
-        : { data: [] };
-    sections.webhookDeliveries = webhookDeliveries || [];
+    sections.webhookDeliveries =
+      webhookIds.length > 0 ? await readWebhookDeliveries(webhookIds) : [];
 
     const { data: streakFreezes } = checkedExportQuery(
       await supabaseAdmin
