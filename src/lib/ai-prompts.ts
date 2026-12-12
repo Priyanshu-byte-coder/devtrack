@@ -9,6 +9,19 @@ import { aiLanguageInstruction } from "@/lib/ai-language";
 export const NO_TOP_REPO =
   "none (no repository activity in the last 90 days; do not name a repository)";
 
+/**
+ * The median merge time as both prompts state it. `days` comes from a median
+ * in whole hours, so "x.x days" alone turned every median up to about an hour
+ * into "0.0 days" and a few hours into "0.1 days". Under a day it is given in
+ * hours instead.
+ */
+export function mergeTimeLabel(days: number): string {
+  const hours = Math.round(days * 24);
+  if (hours < 1) return "under 1 hour";
+  if (hours < 24) return `${hours} ${hours === 1 ? "hour" : "hours"}`;
+  return `${days.toFixed(1)} days`;
+}
+
 export interface WeeklyProductivityPromptParams {
   /** Days with commits in the last 90 days. */
   activeDays: number;
@@ -36,7 +49,7 @@ export function weeklyProductivityPrompt(
   const mergeTime =
     params.medianMergeTimeDays === null
       ? "no PRs merged"
-      : `${params.medianMergeTimeDays.toFixed(1)} days`;
+      : mergeTimeLabel(params.medianMergeTimeDays);
 
   const languageInstruction = params.locale
     ? aiLanguageInstruction(params.locale)
@@ -95,7 +108,7 @@ export function personalityReportPrompt(
   const mergeTime =
     params.medianMergeTimeDays === null
       ? "no PRs merged in the last 30 days"
-      : `median merge time (30d): ${params.medianMergeTimeDays.toFixed(1)} days`;
+      : `median merge time (30d): ${mergeTimeLabel(params.medianMergeTimeDays)}`;
 
   const languageInstruction = params.locale
     ? aiLanguageInstruction(params.locale)
@@ -104,7 +117,7 @@ export function personalityReportPrompt(
   return `You are a witty developer-culture analyst generating a fun, shareable "Code Personality Report" for a software engineer based on their real GitHub activity.
 
 Their computed traits:
-- Working style: ${params.workingStyle} (${params.nightCommitPct}% of commits after 9pm, ${params.morningCommitPct}% before 9am)
+- Working style: ${params.workingStyle} (${params.nightCommitPct}% of commits after 9pm, ${params.morningCommitPct}% before 9am, in their local time)
 - Commit pattern: ${params.commitPattern}
 - Collaboration style: ${params.collaborationStyle}
 - Perfectionism score: ${params.perfectionismScore}/100 (based on reviewing others' PRs and coding consistency; PRs reviewed (30d): ${params.prsReviewed}, reviews requesting changes (30d): ${params.changesRequested})

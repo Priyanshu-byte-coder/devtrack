@@ -968,6 +968,10 @@
       "templateNotice": "This report was written from a template, not by AI.",
       "successToast": "Your code personality report is ready!"
     },
+    "insufficient": {
+      "title": "Not enough activity yet",
+      "description": "Your personality report needs at least {commits} commits spread over {activeDays} different days in the last 90 days. Keep shipping and check back soon."
+    },
     "errors": {
       "errorPrefix": "Error:",
       "rateLimitWithRetry": "Rate limit reached. Try again in {minutes} min.",

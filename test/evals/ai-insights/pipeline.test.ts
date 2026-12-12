@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { analyzePatterns, computeTrends } from "../../../src/lib/ai-mentor";
 import {
+  mergeTimeLabel,
   NO_TOP_REPO,
   weeklyProductivityPrompt,
 } from "../../../src/lib/ai-prompts";
@@ -32,11 +33,23 @@ describe("ai-insights mentor pipeline (offline)", () => {
         expect(prompt).toContain("Median PR merge time (30d): no PRs merged");
       } else {
         expect(prompt).toContain(
-          `Median PR merge time (30d): ${metrics.prs.avgMergeTimeDays.toFixed(1)} days`
+          `Median PR merge time (30d): ${mergeTimeLabel(metrics.prs.avgMergeTimeDays)}`
         );
+        expect(prompt).not.toMatch(/\b0\.0 days/);
       }
     }
   );
+
+  it("gives a median merge time under an hour in hours, not as 0.0 days", () => {
+    const fast = MENTOR_CASES.find(
+      (c) => c.name === "merges own PRs within minutes"
+    )!;
+    const prompt = weeklyProductivityPrompt(
+      buildMentorPromptParams(fast.metrics, MENTOR_NOW)
+    );
+    expect(prompt).toContain("PRs merged (30d): 9, open now: 0");
+    expect(prompt).toContain("Median PR merge time (30d): under 1 hour");
+  });
 
   it("marks new activity from zero prior commits as fromZero", () => {
     const newCase = MENTOR_CASES.find(

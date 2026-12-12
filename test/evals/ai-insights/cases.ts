@@ -77,6 +77,21 @@ export const MENTOR_CASES: MentorEvalCase[] = [
     },
   },
   {
+    // The route gets the median in whole hours, so one under 30 minutes
+    // arrives as 0 days alongside merged PRs.
+    name: "merges own PRs within minutes",
+    metrics: {
+      commits: Array.from({ length: 12 }, (_, i) => ({
+        date: daysAgo(i * 2, MENTOR_NOW),
+        count: 3,
+      })),
+      prs: { merged: 9, open: 0, avgMergeTimeDays: 0 },
+      streak: { current: 1, longest: 6, activeDays: 12 },
+      repos: [{ name: "portfolio", commits: 36 }],
+      totalRepoCommits: 36,
+    },
+  },
+  {
     name: "no activity",
     metrics: {
       commits: [],
