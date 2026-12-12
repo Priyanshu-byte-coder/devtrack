@@ -368,12 +368,17 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
       repoData.default_branch.length > 0
         ? repoData.default_branch
         : "main";
+    // A section whose read failed is left out of this answer, and the
+    // snapshot is then not cached, so the next request reads it again.
+    let complete = true;
+    const readSection = async (url: string) => {
+      const data = await fetchJsonSafely(url, headers);
+      if (data === null) complete = false;
+      return data;
+    };
     const [rootTreeData, commitsData] = await Promise.all([
-      fetchJsonSafely(
-        `${base}/git/trees/${encodeURIComponent(defaultBranch)}`,
-        headers
-      ),
-      fetchJsonSafely(`${base}/commits?per_page=5`, headers),
+      readSection(`${base}/git/trees/${encodeURIComponent(defaultBranch)}`),
+      readSection(`${base}/commits?per_page=5`),
     ]);
 
     const rootEntries = treeEntriesOf(rootTreeData);
@@ -409,9 +414,8 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
           e.type === "tree" && e.path === "src" && typeof e.sha === "string"
       );
       if (srcEntry) {
-        const srcTreeData = await fetchJsonSafely(
-          `${base}/git/trees/${encodeURIComponent(srcEntry.sha as string)}`,
-          headers
+        const srcTreeData = await readSection(
+          `${base}/git/trees/${encodeURIComponent(srcEntry.sha as string)}`
         );
         const srcEntries = treeEntriesOf(srcTreeData);
         if (srcEntries !== null) addEntries(srcEntries, "src/");
@@ -441,12 +445,11 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
     if (keyFilePaths.length > 0) {
       const fileDataList = await Promise.all(
         keyFilePaths.map((path) =>
-          fetchJsonSafely(
+          readSection(
             `${base}/contents/${path
               .split("/")
               .map(encodeURIComponent)
-              .join("/")}`,
-            headers
+              .join("/")}`
           )
         )
       );
@@ -456,11 +459,11 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
       });
     }
 
-    // Never cache an empty or tree-less snapshot: a transient GitHub
-    // failure must not poison the cache for an hour.
+    // Never cache an empty, tree-less or partial snapshot: a transient
+    // GitHub failure must not poison the cache for an hour.
     const hasGrounding =
       fileTree.length > 0 || keyFiles.length > 0 || recentCommits.length > 0;
-    if (rootUsable && hasGrounding) {
+    if (rootUsable && complete && hasGrounding) {
       await cacheSet(
         cacheKey,
         { fileTree, keyFiles, recentCommits },
