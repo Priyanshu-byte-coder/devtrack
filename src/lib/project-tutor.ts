@@ -38,6 +38,13 @@ const MAX_COMMITS = 5;
 const MAX_TREE_ENTRY_CHARS = 200;
 
 const GITHUB_IDENTIFIER = /^[a-zA-Z0-9](?:[a-zA-Z0-9._-]{0,98}[a-zA-Z0-9])?$/;
+/**
+ * Repository names may also start with "." or "_" (an org's `.github` repo,
+ * `_vimrc`). They must still end in a letter or digit, so "." and ".." never
+ * match and can't turn the API path into a different endpoint.
+ */
+const GITHUB_REPO_NAME =
+  /^(?:[a-zA-Z0-9]|[a-zA-Z0-9._][a-zA-Z0-9._-]{0,98}[a-zA-Z0-9])$/;
 const GITHUB_HOSTS = new Set(["github.com", "www.github.com"]);
 
 export function isTutorAction(value: unknown): value is TutorAction {
@@ -73,7 +80,7 @@ export function parseGitHubRepoUrl(
   if (!owner || !rawRepo) return null;
   const repo = rawRepo.replace(/\.git$/i, "");
 
-  if (!GITHUB_IDENTIFIER.test(owner) || !GITHUB_IDENTIFIER.test(repo)) {
+  if (!GITHUB_IDENTIFIER.test(owner) || !GITHUB_REPO_NAME.test(repo)) {
     return null;
   }
   return { owner, repo };
