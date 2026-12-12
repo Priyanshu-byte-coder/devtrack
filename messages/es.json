@@ -968,6 +968,10 @@
       "templateNotice": "Este informe se generó con una plantilla, no con IA.",
       "successToast": "¡Tu informe de personalidad de código está listo!"
     },
+    "insufficient": {
+      "title": "Aún no hay suficiente actividad",
+      "description": "Tu informe de personalidad necesita al menos {commits} commits repartidos en {activeDays} días distintos de los últimos 90 días. Sigue programando y vuelve pronto."
+    },
     "errors": {
       "errorPrefix": "Error:",
       "rateLimitWithRetry": "Límite de velocidad alcanzado. Inténtalo de nuevo en {minutes} min.",

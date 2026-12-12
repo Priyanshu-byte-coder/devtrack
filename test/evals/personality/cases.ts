@@ -107,6 +107,25 @@ export const PERSONALITY_CASES: PersonalityEvalCase[] = [
     },
   },
   {
+    // The route gets the median in whole hours, so one under 30 minutes
+    // arrives as 0 days alongside merged PRs.
+    name: "merges own PRs within minutes",
+    metrics: {
+      timeBlocks: { morning: 6, afternoon: 22, evening: 12, night: 2 },
+      totalCommits: 42,
+      activeDays: 14,
+      longestStreak: 5,
+      currentStreak: 2,
+      prsMerged: 9,
+      prsOpen: 0,
+      avgMergeTimeDays: 0,
+      topRepoName: "portfolio",
+      repoCount: 2,
+      commitsByDay: makeDays(Array.from({ length: 14 }, () => 3)),
+      windowDays: 30,
+    },
+  },
+  {
     name: "no activity",
     metrics: {
       timeBlocks: { morning: 0, afternoon: 0, evening: 0, night: 0 },

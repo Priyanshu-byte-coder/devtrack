@@ -66,6 +66,7 @@ describe("CI Metrics Route Helpers", () => {
                 {
                   conclusion: "success",
                   created_at: "2026-05-20T10:00:00Z",
+                  run_started_at: "2026-05-20T10:01:00Z",
                   name: "CI Workflow",
                   updated_at: "2026-05-20T10:05:00Z",
                 },
@@ -79,7 +80,7 @@ describe("CI Metrics Route Helpers", () => {
 
       const result = await fetchCIAnalyticsForAccount("fake-token", "user");
       expect(result.successRate).toBe(100);
-      expect(result.averageDurationMinutes).toBe(5);
+      expect(result.averageDurationMinutes).toBe(4);
       expect(result.totalRuns).toBe(2);
       expect(result.reposChecked).toBe(2);
       expect(result.failedRepos).toEqual([]);
@@ -91,6 +92,7 @@ describe("CI Metrics Route Helpers", () => {
         conclusion,
         name,
         created_at: "2026-05-20T10:00:00Z",
+        run_started_at: "2026-05-20T10:00:00Z",
         updated_at: `2026-05-20T10:0${minutes}:00Z`,
       });
       vi.stubGlobal(
@@ -162,6 +164,7 @@ describe("CI Metrics Route Helpers", () => {
                 {
                   conclusion: "success",
                   created_at: "2026-05-20T10:00:00Z",
+                  run_started_at: "2026-05-20T10:00:00Z",
                   name: "CI Workflow",
                   updated_at: "2026-05-20T10:05:00Z",
                 },
