@@ -136,9 +136,11 @@ describe("PersonalityReport", () => {
 
     renderWithIntl(<PersonalityReport />);
 
-    fireEvent.click(
-      screen.getByRole("button", { name: /Generate My Personality Report/i })
-    );
+    const generateButton = screen.getByRole("button", {
+      name: /Generate My Personality Report/i,
+    });
+    expect(generateButton).toHaveClass("px-btn");
+    fireEvent.click(generateButton);
 
     await waitFor(() => {
       expect(
@@ -147,6 +149,10 @@ describe("PersonalityReport", () => {
       expect(screen.getByTestId("personality-radar")).toBeInTheDocument();
     });
 
+    expect(screen.getByRole("button", { name: /Regenerate report/i })).toHaveClass(
+      "px-btn",
+      "px-btn-ghost"
+    );
     expect(fetchMock).toHaveBeenCalledWith("/api/personality");
     expect(mocks.toastSuccess).toHaveBeenCalledWith(
       "Your code personality report is ready!"

@@ -70,6 +70,19 @@ function isResumeContent(value: unknown): value is ResumeContent {
 
 export function parseResumeExport(text: string): ResumeContent {
   const content: unknown = JSON.parse(text);
+
+  if (isRecord(content) && isRecord(content.profile)) {
+    const profile = content.profile;
+    content.profile = {
+      ...profile,
+      login: profile.login ?? "",
+      name: profile.name ?? null,
+      email: profile.email ?? null,
+      location: profile.location ?? null,
+      website: profile.website ?? null,
+    };
+  }
+
   if (!isResumeContent(content)) throw new Error("Invalid DevTrack resume");
   return content;
 }

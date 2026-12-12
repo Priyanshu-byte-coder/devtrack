@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useAccount } from "@/components/AccountContext";
 import { useMinutesAgo } from "@/hooks/useMinutesAgo";
 import { useKeepInViewport } from "@/hooks/useKeepInViewport";
@@ -146,6 +146,7 @@ function getLocalDateString(): string {
 export default function ContributionGraph() {
   const today = getLocalDateString();
   const t = useTranslations("dashboard");
+  const locale = useLocale();
   const { selectedAccount } = useAccount();
   const [partialReason, setPartialReason] = useState<string | null>(null);
   const [data, setData] = useState<DayData[]>([]);
@@ -186,6 +187,8 @@ export default function ContributionGraph() {
   // Custom range state
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
+  const [appliedFrom, setAppliedFrom] = useState("");
+  const [appliedTo, setAppliedTo] = useState("");
   const [showPopover, setShowPopover] = useState(false);
   const popoverBoxRef = useKeepInViewport<HTMLDivElement>(showPopover);
   const [customLabel, setCustomLabel] = useState<string | null>(null);
@@ -231,6 +234,8 @@ export default function ContributionGraph() {
     setCustomLabel(null);
     setCustomFrom("");
     setCustomTo("");
+    setAppliedFrom("");
+    setAppliedTo("");
     if (typeof window !== "undefined") {
       try {
         localStorage.setItem("devtrack:contribution-range", String(newDays));
@@ -250,8 +255,8 @@ export default function ContributionGraph() {
     const repoParam = repo !== "all" ? `&repo=${repo}` : "";
     const timezoneParam = `&timezone=${encodeURIComponent(timezone)}`;
     const url =
-      customLabel && customFrom && customTo
-        ? `/api/metrics/contributions?from=${customFrom}&to=${customTo}${accountParam}${repoParam}${timezoneParam}`
+      customLabel && appliedFrom && appliedTo
+        ? `/api/metrics/contributions?from=${appliedFrom}&to=${appliedTo}${accountParam}${repoParam}${timezoneParam}`
         : `/api/metrics/contributions?days=${days}${accountParam}${repoParam}${timezoneParam}`;
 
     async function processFetch() {
@@ -297,7 +302,7 @@ export default function ContributionGraph() {
     return () => {
       active = false;
     };
-  }, [days, selectedAccount, customFrom, customTo, customLabel, repo, t]);
+  }, [days, selectedAccount, appliedFrom, appliedTo, customLabel, repo, t]);
 
   // Repo filter options: the repos of the account the graph is showing.
   useEffect(() => {
@@ -473,11 +478,13 @@ export default function ContributionGraph() {
 
     const fmt = (d: string) => {
       const [year, month, day] = d.split("-").map(Number);
-      return new Date(year, month - 1, day).toLocaleDateString("en-US", {
+      return new Date(year, month - 1, day).toLocaleDateString(locale, {
         month: "short",
         day: "numeric",
       });
     };
+    setAppliedFrom(customFrom);
+    setAppliedTo(customTo);
     setCustomLabel(`${fmt(customFrom)} – ${fmt(customTo)}`);
     setShowPopover(false);
   };
@@ -644,6 +651,8 @@ export default function ContributionGraph() {
                         setCustomLabel(null);
                         setCustomFrom("");
                         setCustomTo("");
+                        setAppliedFrom("");
+                        setAppliedTo("");
                         setCustomError(null);
                         setShowPopover(false);
                       }}

@@ -125,7 +125,7 @@ describe("getOrGenerate", () => {
     expect(generate).toHaveBeenCalledTimes(2);
   });
 
-  it("showOnce gives every caller in flight the value and stores nothing", async () => {
+  it("showOnce gives every caller in flight the value, marks it ephemeral, and stores nothing", async () => {
     let release!: (value: ReturnType<typeof showOnce<string>>) => void;
     const generate = vi.fn(
       () =>
@@ -139,8 +139,18 @@ describe("getOrGenerate", () => {
     await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
     release(showOnce("cut off."));
 
-    expect((await a).value).toBe("cut off.");
-    expect((await b).value).toBe("cut off.");
+    expect(await a).toEqual({
+      value: "cut off.",
+      cached: false,
+      refused: false,
+      ephemeral: true,
+    });
+    expect(await b).toEqual({
+      value: "cut off.",
+      cached: false,
+      refused: false,
+      ephemeral: true,
+    });
     expect(await readAiCache("k7")).toBeNull();
   });
 

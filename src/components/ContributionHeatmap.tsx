@@ -185,6 +185,8 @@ export default function ContributionHeatmap({
   const [showPopover, setShowPopover] = useState(false);
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
+  const [appliedFrom, setAppliedFrom] = useState("");
+  const [appliedTo, setAppliedTo] = useState("");
   const [customLabel, setCustomLabel] = useState<string | null>(null);
   const [customError, setCustomError] = useState<string | null>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -238,6 +240,8 @@ export default function ContributionHeatmap({
     setCustomLabel(null);
     setCustomFrom("");
     setCustomTo("");
+    setAppliedFrom("");
+    setAppliedTo("");
     setCustomError(null);
     if (typeof window !== "undefined") {
       try {
@@ -276,12 +280,15 @@ export default function ContributionHeatmap({
         month: "short",
         day: "numeric",
       });
+
+    setAppliedFrom(customFrom);
+    setAppliedTo(customTo);
     setCustomLabel(`${fmt(customFrom)} - ${fmt(customTo)}`);
     setShowPopover(false);
   };
 
   const currentFrom = customLabel
-    ? customFrom
+    ? appliedFrom
     : (() => {
         const endDate = new Date();
         const startDate = new Date(endDate);
@@ -289,7 +296,7 @@ export default function ContributionHeatmap({
         return formatDateKey(startDate);
       })();
 
-  const currentTo = customLabel ? customTo : formatDateKey(new Date());
+  const currentTo = customLabel ? appliedTo : formatDateKey(new Date());
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
   useEffect(() => {
@@ -348,17 +355,17 @@ export default function ContributionHeatmap({
   const { themeConfig, theme, setTheme } = useHeatmapTheme();
 
   const displayDays = useMemo(() => {
-    if (customLabel && customFrom && customTo) {
+    if (customLabel && appliedFrom && appliedTo) {
       const msPerDay = 1000 * 60 * 60 * 24;
       return (
         Math.ceil(
-          (new Date(customTo).getTime() - new Date(customFrom).getTime()) /
+          (new Date(appliedTo).getTime() - new Date(appliedFrom).getTime()) /
             msPerDay
         ) + 1
       );
     }
     return selectedDays;
-  }, [customLabel, customFrom, customTo, selectedDays]);
+  }, [customLabel, appliedFrom, appliedTo, selectedDays]);
 
   // Extract unique repositories
   const uniqueRepos = useMemo(() => {
@@ -421,10 +428,10 @@ export default function ContributionHeatmap({
       buildHeatmap(
         displayDays,
         filteredData,
-        customLabel ? customFrom : undefined,
-        customLabel ? customTo : undefined
+        customLabel ? appliedFrom : undefined,
+        customLabel ? appliedTo : undefined
       ),
-    [displayDays, filteredData, customLabel, customFrom, customTo]
+    [displayDays, filteredData, customLabel, appliedFrom, appliedTo]
   );
   const weekCount = Math.ceil(cells.length / 7);
   const maxCommits = Math.max(...cells.map((cell) => cell.count), 1);

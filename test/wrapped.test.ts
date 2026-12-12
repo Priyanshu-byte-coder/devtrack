@@ -253,7 +253,7 @@ describe("wrapped", () => {
   });
 
   describe("calculatePersonality", () => {
-    it("returns Weekend Warrior when >40% commits are on weekends", () => {
+    it("returns Weekend Warrior when >40% of contributions are on weekends", () => {
       const contributions: Record<string, number> = {};
       // Set up enough weekend days with high counts
       for (let i = 0; i < 10; i++) {
@@ -283,6 +283,50 @@ describe("wrapped", () => {
       expect(result.icon).toBeTruthy();
       expect(result.description).toBeTruthy();
       expect(result.reason).toContain("%");
+    });
+
+    it("never reports a weekend share above 100% (calendar vs commits mismatch)", () => {
+      // contributionsByDate is the contribution calendar (all activity), which
+      // can exceed the commit count. The weekend share must stay within 0-100%.
+      const contributions: Record<string, number> = {
+        "2024-06-01": 30, // Saturday
+        "2024-06-02": 30, // Sunday
+        "2024-06-03": 10, // Monday
+      };
+      // totalCommits (commits only) is far below the calendar total of 70.
+      const result = calculatePersonality(
+        contributions,
+        20,
+        5,
+        { hour: 10 },
+        5,
+        3
+      );
+      expect(result.id).toBe("weekend_warrior");
+      const percent = Number(result.reason.match(/(\d+)%/)?.[1]);
+      expect(percent).toBeLessThanOrEqual(100);
+      expect(percent).toBe(86); // 60 of 70 contributions
+      expect(result.reason).toContain("contributions");
+    });
+
+    it("does not label Weekend Warrior when weekends are a minority of total activity", () => {
+      // 30 of 100 weekend contributions (30%) is below the 40% bar, even though
+      // it would clear 40% of a smaller commit-only denominator (the old bug).
+      const contributions: Record<string, number> = {
+        "2024-06-01": 15, // Saturday
+        "2024-06-02": 15, // Sunday
+        "2024-06-04": 35, // Tuesday
+        "2024-06-05": 35, // Wednesday
+      };
+      const result = calculatePersonality(
+        contributions,
+        50,
+        5,
+        { hour: 10 },
+        5,
+        4
+      );
+      expect(result.id).not.toBe("weekend_warrior");
     });
 
     it("returns Night Architect when peak hour is >=22 or <=4", () => {

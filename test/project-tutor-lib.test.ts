@@ -124,6 +124,16 @@ describe("buildRepoContext / buildTutorMessages", () => {
       "<student_question>\nwhy?\n</student_question>"
     );
   });
+
+  it("tells the model that folders end in / and the structure is partial", () => {
+    for (const action of ["analyze", "questions", "chat"] as const) {
+      const [system] = buildTutorMessages(action, "ctx", "why?");
+      expect(system.content).toContain("paths ending in / are folders");
+      expect(system.content).toContain(
+        "never say the project lacks something just because it is not listed"
+      );
+    }
+  });
 });
 
 describe("parseInterviewQuestions", () => {
