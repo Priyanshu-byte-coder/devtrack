@@ -447,6 +447,35 @@ describe("weeklyProductivityPrompt reply language", () => {
   });
 });
 
+describe("personalityReportPrompt", () => {
+  it("names the after-9pm and before-9am windows as the member's local time", () => {
+    const prompt = personalityReportPrompt({
+      workingStyle: "Night Owl",
+      commitPattern: "Sprinter",
+      collaborationStyle: "Team Player",
+      perfectionismScore: 62,
+      prsReviewed: 0,
+      changesRequested: 0,
+      nightCommitPct: 40,
+      morningCommitPct: 10,
+      totalCommits: 120,
+      activeDays: 30,
+      longestStreak: 9,
+      prsMerged: 6,
+      medianMergeTimeDays: 1.5,
+      topRepoName: "devtrack",
+      repoCount: 4,
+    });
+
+    // The night and morning numbers come from edgeHours (#4449), measured in
+    // the member's own time zone, so the prompt names those hours as local.
+    expect(prompt).toContain("40% of commits after 9pm");
+    expect(prompt).toContain("10% before 9am");
+    expect(prompt).toContain("in their local time");
+    expect(prompt).not.toMatch(/10pm|6am|noon/);
+  });
+});
+
 describe("prompts without repository activity", () => {
   it("weekly summary says there is no top repository instead of a placeholder name", () => {
     const prompt = weeklyProductivityPrompt({
