@@ -4,6 +4,8 @@ import {
   mergeCIAnalytics,
   CIAnalyticsResponse,
 } from "../src/lib/ci-analytics";
+import { GitHubAuthError } from "@/lib/github-fetch";
+import { GitHubRateLimitError } from "@/lib/github-rate-limit";
 
 // Mock the route's dependencies to prevent resolution failures during import
 vi.mock("@/lib/supabase", () => ({ supabaseAdmin: {} as any }));
@@ -281,6 +283,114 @@ describe("CI Metrics Route Helpers", () => {
       expect(result.reposChecked).toBe(2);
       expect(result.failedRepos).toEqual([]);
       expect(consoleErrorSpy).not.toHaveBeenCalled();
+    });
+
+    it("rethrows GitHubRateLimitError instead of swallowing it into failedRepos", async () => {
+      const rateLimitErr = new GitHubRateLimitError(
+        {
+          code: "GITHUB_RATE_LIMITED",
+          message: "Rate limit exceeded",
+          resetAt: null,
+          resetAtEpoch: null,
+        },
+        45
+      );
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockImplementation((url: string) => {
+          if (url.includes("/search/commits")) {
+            return Promise.resolve({
+              ok: true,
+              json: async () => ({
+                items: [
+                  {
+                    repository: { full_name: "user/repo-a" },
+                    commit: { author: { date: new Date().toISOString() } },
+                  },
+                ],
+                total_count: 1,
+              }),
+            });
+          }
+          if (url.includes("/repos/user/repo-a/actions/runs")) {
+            return Promise.reject(rateLimitErr);
+          }
+          return Promise.resolve({ ok: false, status: 404 });
+        })
+      );
+
+      await expect(
+        fetchCIAnalyticsForAccount("fake-token-rl-1", "user")
+      ).rejects.toThrow(GitHubRateLimitError);
+    });
+
+    it("rethrows GitHubRateLimitError when /actions/runs returns HTTP 429", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockImplementation((url: string) => {
+          if (url.includes("/search/commits")) {
+            return Promise.resolve({
+              ok: true,
+              json: async () => ({
+                items: [
+                  {
+                    repository: { full_name: "user/repo-a" },
+                    commit: { author: { date: new Date().toISOString() } },
+                  },
+                ],
+                total_count: 1,
+              }),
+            });
+          }
+          if (url.includes("/repos/user/repo-a/actions/runs")) {
+            return Promise.resolve(
+              new Response(JSON.stringify({ message: "rate limited" }), {
+                status: 429,
+                headers: { "retry-after": "90" },
+              })
+            );
+          }
+          return Promise.resolve({ ok: false, status: 404 });
+        })
+      );
+
+      await expect(
+        fetchCIAnalyticsForAccount("fake-token-rl-2", "user")
+      ).rejects.toThrow(GitHubRateLimitError);
+    });
+
+    it("rethrows GitHubAuthError on 401 or thrown auth failure instead of swallowing it into failedRepos", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockImplementation((url: string) => {
+          if (url.includes("/search/commits")) {
+            return Promise.resolve({
+              ok: true,
+              json: async () => ({
+                items: [
+                  {
+                    repository: { full_name: "user/repo-a" },
+                    commit: { author: { date: new Date().toISOString() } },
+                  },
+                ],
+                total_count: 1,
+              }),
+            });
+          }
+          if (url.includes("/repos/user/repo-a/actions/runs")) {
+            return Promise.resolve({
+              ok: false,
+              status: 401,
+              headers: new Headers(),
+            });
+          }
+          return Promise.resolve({ ok: false, status: 404 });
+        })
+      );
+
+      await expect(
+        fetchCIAnalyticsForAccount("fake-token-auth-1", "user")
+      ).rejects.toThrow(GitHubAuthError);
     });
   });
 
