@@ -93,6 +93,23 @@ describe("ai-mentor utility functions", () => {
       expect(insights.find((i) => i.id === "low-consistency")).toBeUndefined();
     });
 
+    it("counts only positive activity on UTC dates inside the 30-day window", () => {
+      const now = new Date("2026-05-30T23:59:59Z");
+      const metrics = createBaseMetrics();
+      metrics.commits = [
+        { date: "2026-04-30", count: 8 },
+        { date: "2026-05-01", count: 2 },
+        { date: "2026-05-15", count: 0 },
+        { date: "2026-05-30", count: 3 },
+        { date: "2026-05-31", count: 9 },
+      ];
+
+      const consistency = analyzePatterns(metrics, now).find(
+        (insight) => insight.id === "low-consistency"
+      );
+      expect(consistency?.params).toEqual({ activeDays: 2 });
+    });
+
     it("warns about low consistency when the user hasn't committed in the last 30 days", () => {
       const metrics = createBaseMetrics();
       metrics.commits = Array.from({ length: 25 }, (_, i) => ({
