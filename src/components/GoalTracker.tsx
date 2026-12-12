@@ -804,11 +804,15 @@ export default function GoalTracker() {
                                 ? t("badges.lastSynced", {
                                     time: format.dateTime(
                                       new Date(goal.last_synced_at),
-                                      { hour: "numeric", minute: "2-digit" }
+                                      {
+                                        hour: "numeric",
+                                        minute: "2-digit",
+                                      }
                                     ),
                                   })
                                 : t("badges.autoSyncedTooltip")
                             }
+
                             className="inline-flex items-center gap-0.5 rounded-full bg-accent/15 px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent)]"
                           >
                             <svg
@@ -861,6 +865,7 @@ export default function GoalTracker() {
                                 month: "short",
                                 day: "numeric",
                                 year: "numeric",
+                                timeZone: "UTC",
                               }
                             ),
                           })}

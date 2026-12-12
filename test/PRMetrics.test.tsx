@@ -3,7 +3,11 @@ import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import messages from "../messages/en.json";
-import { WeeklyChart, formatDuration, type MetricStatusFilter } from "@/components/PRMetrics";
+import {
+  WeeklyChart,
+  formatDuration,
+  type MetricStatusFilter,
+} from "@/components/PRMetrics";
 import type { PullRequestSummary } from "@/lib/pull-requests";
 
 function renderWithIntl(ui: React.ReactElement) {

@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
-import { formatDate, formatRelativeDate, formatDisplayDate } from "../src/lib/date-utils";
+import {
+  formatDate,
+  formatRelativeDate,
+  formatDisplayDate,
+} from "../src/lib/date-utils";
 
 describe("repoAnalyticsUtils", () => {
   describe("formatDate", () => {
@@ -33,7 +37,9 @@ describe("repoAnalyticsUtils", () => {
     afterEach(() => vi.useRealTimers());
 
     it("labels an update shortly before local midnight as Yesterday", () => {
-      expect(formatRelativeDate(new Date(2026, 7, 25, 23, 50))).toBe("Yesterday");
+      expect(formatRelativeDate(new Date(2026, 7, 25, 23, 50))).toBe(
+        "Yesterday"
+      );
     });
 
     it("should return 'Today' for current date", () => {
@@ -59,7 +65,9 @@ describe("repoAnalyticsUtils", () => {
 
     it("should return '29 days ago' for exactly 29 days ago", () => {
       const twentyNineDaysAgo = new Date(Date.now() - 29 * 24 * 60 * 60 * 1000);
-      expect(formatRelativeDate(twentyNineDaysAgo.toISOString())).toBe("29 days ago");
+      expect(formatRelativeDate(twentyNineDaysAgo.toISOString())).toBe(
+        "29 days ago"
+      );
     });
 
     it("should return absolute date for exactly 30 days ago", () => {
@@ -80,12 +88,14 @@ describe("repoAnalyticsUtils", () => {
   });
 
   describe("formatDisplayDate", () => {
-    it("should convert Date object to standard local date string", () => {
+    it("should convert Date object using the default locale", () => {
       const date = new Date("2026-05-15T12:00:00.000Z");
-      expect(formatDisplayDate(date)).toBe(date.toLocaleDateString());
+      expect(formatDisplayDate(date)).toBe(
+        new Intl.DateTimeFormat("en", {}).format(date)
+      );
     });
 
-    it("should convert ISO string to local date string", () => {
+    it("should convert ISO string using the default locale", () => {
       const dateStr = "2026-05-15T12:00:00.000Z";
       const result = formatDisplayDate(dateStr);
       expect(typeof result).toBe("string");

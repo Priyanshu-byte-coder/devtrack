@@ -35,6 +35,14 @@ function renderMentor(selectedAccount: string | null = null) {
   return render(mentorElement(selectedAccount));
 }
 
+vi.mock("next-intl", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("next-intl")>();
+  return {
+    ...actual,
+    useLocale: () => "en",
+  };
+});
+
 const mockAIData = {
   data: {
     insights: [

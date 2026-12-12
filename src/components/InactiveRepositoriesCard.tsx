@@ -23,13 +23,14 @@ function formatLastActive(
     month: "short",
     day: "numeric",
     year: "numeric",
+    timeZone: "UTC",
   });
 }
 
 export default function InactiveRepositoriesCard() {
+  const locale = useLocale();
   const { selectedAccount } = useAccount();
   const t = useTranslations("repositories");
-  const locale = useLocale();
   const numberFormat = new Intl.NumberFormat(locale);
   const [thresholdDays, setThresholdDays] = useState<ThresholdDays>(30);
   const [repos, setRepos] = useState<InactiveRepo[]>([]);
