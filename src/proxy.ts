@@ -448,7 +448,11 @@ export async function proxy(req: NextRequest) {
   const rateToken = await readToken();
   const githubId =
     typeof rateToken?.githubId === "string" ? rateToken.githubId : null;
-  const identifier = githubId ? `user:${githubId}` : `ip:${getIp(req)}`;
+  const ip = githubId ? null : getIp(req);
+  if (!githubId && ip === "unknown") {
+    return next();
+  }
+  const identifier = githubId ? `user:${githubId}` : `ip:${ip}`;
   const limit = githubId
     ? RATE_LIMIT_CONFIG.AUTHENTICATED_LIMIT
     : RATE_LIMIT_CONFIG.ANONYMOUS_LIMIT;

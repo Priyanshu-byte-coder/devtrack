@@ -1013,6 +1013,71 @@ describe("POST /api/project-tutor", () => {
       const user: string = messages[1].content;
       expect(user).toContain("index.js");
       expect(user).not.toContain("src/index.ts");
+      // Without src/ the snapshot is partial, so the next request reads
+      // GitHub again instead of reusing it for an hour.
+      expect(snapshotWrites()).toHaveLength(0);
+    });
+
+    it("does not cache the snapshot when the commits fetch fails", async () => {
+      mockPrimaryGitHubResponses();
+      mocks.githubRequest
+        .mockResolvedValueOnce(
+          jsonResponse({
+            tree: [{ path: "index.js", type: "blob", size: 300 }],
+            truncated: false,
+          })
+        )
+        .mockResolvedValueOnce(jsonResponse({ message: "Server Error" }, 502))
+        .mockResolvedValueOnce(
+          jsonResponse({
+            content: Buffer.from("console.log(1);").toString("base64"),
+          })
+        );
+
+      const response = await POST(
+        makeRequest({
+          repoUrl: "https://github.com/acme/demo",
+          action: "analyze",
+        })
+      );
+
+      expect(response.status).toBe(200);
+      const [{ messages }] = mocks.groqChatCompletion.mock.calls[0];
+      expect(messages[1].content).toContain("index.js");
+      expect(snapshotWrites()).toHaveLength(0);
+    });
+
+    it("does not cache the snapshot when a key file fetch fails", async () => {
+      mockPrimaryGitHubResponses();
+      mocks.githubRequest
+        .mockResolvedValueOnce(
+          jsonResponse({
+            tree: [
+              { path: "package.json", type: "blob", size: 800 },
+              { path: "index.js", type: "blob", size: 300 },
+            ],
+            truncated: false,
+          })
+        )
+        .mockResolvedValueOnce(jsonResponse([]))
+        .mockResolvedValueOnce(
+          jsonResponse({
+            content: Buffer.from('{"name": "demo"}').toString("base64"),
+          })
+        )
+        .mockResolvedValueOnce(jsonResponse({ message: "Server Error" }, 500));
+
+      const response = await POST(
+        makeRequest({
+          repoUrl: "https://github.com/acme/demo",
+          action: "analyze",
+        })
+      );
+
+      expect(response.status).toBe(200);
+      const [{ messages }] = mocks.groqChatCompletion.mock.calls[0];
+      expect(messages[1].content).toContain('{"name": "demo"}');
+      expect(snapshotWrites()).toHaveLength(0);
     });
 
     it("lists folders in the repository structure, not just files", async () => {
