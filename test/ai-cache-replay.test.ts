@@ -341,14 +341,13 @@ describe("Personality report", () => {
     expect(groqCalls()).toBe(3);
   });
 
-  it("a refused quota falls back to the rule-based report with no call", async () => {
+  it("a refused quota returns 429 with no Groq call", async () => {
     as("max");
     mocks.quota.mockResolvedValueOnce(
       new Response(JSON.stringify({ error: "quota" }), { status: 429 })
     );
     const refused = await visit(personality, "/api/personality");
-    expect(refused.status).toBe(200);
-    expect((await refused.json()).data.source).toBe("fallback");
+    expect(refused.status).toBe(429);
     expect(groqCalls()).toBe(0);
 
     const next = await (await visit(personality, "/api/personality")).json();

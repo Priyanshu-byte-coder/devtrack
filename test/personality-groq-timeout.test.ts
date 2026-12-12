@@ -136,16 +136,13 @@ describe("GET /api/personality — Groq failure handling", () => {
     expect(ttl()).toBe(DAY);
   });
 
-  it("checks AI quota and falls back briefly without calling Groq when quota blocks", async () => {
+  it("checks AI quota and returns 429 without calling Groq when quota blocks", async () => {
     mocks.quota.mockResolvedValue(
       Response.json({ error: "AI usage limit reached" }, { status: 429 })
     );
     const res = await run();
-    const body = await res.json();
-    expect(res.status).toBe(200);
-    expect(body.data.source).toBe("fallback");
+    expect(res.status).toBe(429);
     expect(mocks.quota).toHaveBeenCalledWith("1");
     expect(mocks.groq).not.toHaveBeenCalled();
-    expect(ttl()).toBeLessThanOrEqual(15 * 60 * 1000);
   });
 });

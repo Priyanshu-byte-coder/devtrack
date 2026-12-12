@@ -279,7 +279,7 @@ export async function GET(request: Request) {
     };
 
     const quotaUser = session.githubId;
-    let quotaResponse: NextResponse | null = null;
+    let quotaResponse: Response | null = null;
     try {
       // The 24h row above expired but the numbers didn't move: reuse the
       // last report instead of paying for it again, with no AI quota. The
