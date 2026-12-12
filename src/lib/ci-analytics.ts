@@ -1,5 +1,10 @@
 import { githubRequest } from "@/lib/github-request";
 import { GITHUB_API } from "@/lib/github";
+import { GitHubAuthError } from "@/lib/github-fetch";
+import {
+  GitHubRateLimitError,
+  throwIfGitHubRateLimited,
+} from "@/lib/github-rate-limit";
 import {
   collectAuthorCommits,
   requireUnthrottled,
@@ -23,6 +28,9 @@ export interface CIAnalyticsResponse {
   totalRuns: number;
   reposChecked: number;
   failedRepos?: string[];
+  isComplete?: boolean;
+  failedAccountsCount?: number;
+  partialReason?: string;
 }
 
 // Conclusions that say whether CI passed. Skipped, cancelled, neutral, stale
@@ -110,11 +118,25 @@ export async function fetchCIAnalyticsForAccount(
             cache: "no-store",
           }
         );
+        if (res.status === 401) throw new GitHubAuthError();
+        if (res.status === 429) {
+          if (res.headers) throwIfGitHubRateLimited(res);
+          throw new GitHubRateLimitError(null);
+        }
+        if (res.status === 403 && res.headers) {
+          throwIfGitHubRateLimited(res);
+        }
         if (res.status === 404 || res.status === 403) return [];
         if (!res.ok) throw new Error("API error");
         const d = await res.json();
         return d.workflow_runs ?? [];
       } catch (err) {
+        if (
+          err instanceof GitHubRateLimitError ||
+          err instanceof GitHubAuthError
+        ) {
+          throw err;
+        }
         console.error(`Failed to fetch signals for repo ${repo.name}:`, err);
         failedRepos.push(repo.name);
         return [];
@@ -164,5 +186,6 @@ export async function fetchCIAnalyticsForAccount(
     totalRuns: runs.length,
     reposChecked: repos.length,
     failedRepos,
+    isComplete: failedRepos.length === 0,
   };
 }
