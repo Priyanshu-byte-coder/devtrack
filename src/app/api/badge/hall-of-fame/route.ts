@@ -11,6 +11,13 @@ import {
   renderHallOfFameCard,
   renderHallOfFameMessage,
 } from "@/lib/gamification/hall-of-fame-card";
+import {
+  parseClassicTheme,
+  renderHallOfFameClassic,
+  renderHallOfFameClassicMessage,
+} from "@/lib/gamification/hall-of-fame-classic";
+import type { HallOfFameData } from "@/lib/gamification/hall-of-fame-types";
+import type { CardImages } from "@/lib/gamification/hall-of-fame-card";
 
 export const dynamic = "force-dynamic";
 
@@ -21,23 +28,47 @@ const CARD_CACHE_CONTROL =
   "public, max-age=3600, s-maxage=21600, stale-while-revalidate=86400";
 const MISSING_CACHE_CONTROL = "public, max-age=300, s-maxage=300";
 
-/** Logos drawn on the card; the rest are summed up in a "+N" tile. */
-const LOGO_LIMIT = 14;
+/** Logos each style draws; the rest are summed up as "+N". */
+const LOGO_LIMIT = { arcade: 14, classic: 12 } as const;
 
 /**
- * GET /api/badge/hall-of-fame?user=<login>&theme=<arcade|daylight|terminal|synthwave>
+ * `style=classic` is the quiet, GitHub-panel version (themes light / dark);
+ * anything else is the arcade trophy shelf (themes arcade / daylight /
+ * terminal / synthwave).
+ */
+function cardRenderer(params: URLSearchParams) {
+  if (params.get("style") === "classic") {
+    const theme = parseClassicTheme(params.get("theme"));
+    return {
+      logoLimit: LOGO_LIMIT.classic,
+      card: (data: HallOfFameData, images: CardImages) =>
+        renderHallOfFameClassic(data, images, theme),
+      message: (text: string) => renderHallOfFameClassicMessage(text, theme),
+    };
+  }
+  const theme = parseCardTheme(params.get("theme"));
+  return {
+    logoLimit: LOGO_LIMIT.arcade,
+    card: (data: HallOfFameData, images: CardImages) =>
+      renderHallOfFameCard(data, images, theme),
+    message: (text: string) => renderHallOfFameMessage(text, theme),
+  };
+}
+
+/**
+ * GET /api/badge/hall-of-fame?user=<login>[&style=classic][&theme=<theme>]
  *
  * The README Hall of Fame card: tier, six medal tracks and the 1k+ star
  * projects the member has merged into. Built only from stored DevTrack data,
  * so it never calls the GitHub API (avatars come from the avatar CDN).
  */
 export async function GET(req: NextRequest) {
-  const theme = parseCardTheme(req.nextUrl.searchParams.get("theme"));
+  const render = cardRenderer(req.nextUrl.searchParams);
 
   const rateLimit = checkBadgeRateLimit(getBadgeClientIp(req));
   if (!rateLimit.allowed) {
     return svgBadgeResponse(
-      renderHallOfFameMessage("Too many requests, try again soon", theme),
+      render.message("Too many requests, try again soon"),
       req,
       {
         status: 429,
@@ -55,11 +86,10 @@ export async function GET(req: NextRequest) {
     req.nextUrl.searchParams.get("user")
   );
   if (!username || !isValidGitHubUsername(username)) {
-    return svgBadgeResponse(
-      renderHallOfFameMessage("Missing or invalid user", theme),
-      req,
-      { status: 400, cacheControl: "no-store" }
-    );
+    return svgBadgeResponse(render.message("Missing or invalid user"), req, {
+      status: 400,
+      cacheControl: "no-store",
+    });
   }
 
   try {
@@ -67,23 +97,22 @@ export async function GET(req: NextRequest) {
     if (!data) {
       // Same answer for unknown and private profiles.
       return svgBadgeResponse(
-        renderHallOfFameMessage("No public DevTrack profile", theme),
+        render.message("No public DevTrack profile"),
         req,
         { status: 404, cacheControl: MISSING_CACHE_CONTROL }
       );
     }
 
-    const logoOwners = data.orgs.slice(0, LOGO_LIMIT).map((o) => o.owner);
+    const logoOwners = data.orgs.slice(0, render.logoLimit).map((o) => o.owner);
     const [avatars, logos] = await Promise.all([
       avatarDataUris([data.login], 96),
       avatarDataUris(logoOwners, 48),
     ]);
 
-    const svg = renderHallOfFameCard(
-      data,
-      { avatar: avatars[data.login] ?? null, logos },
-      theme
-    );
+    const svg = render.card(data, {
+      avatar: avatars[data.login] ?? null,
+      logos,
+    });
     return svgBadgeResponse(svg, req, { cacheControl: CARD_CACHE_CONTROL });
   } catch (error) {
     logError(error, {
@@ -91,10 +120,9 @@ export async function GET(req: NextRequest) {
       operation: "generate_card",
       additionalContext: { username },
     });
-    return svgBadgeResponse(
-      renderHallOfFameMessage("Hall of Fame unavailable", theme),
-      req,
-      { status: 500, cacheControl: "public, max-age=60" }
-    );
+    return svgBadgeResponse(render.message("Hall of Fame unavailable"), req, {
+      status: 500,
+      cacheControl: "public, max-age=60",
+    });
   }
 }

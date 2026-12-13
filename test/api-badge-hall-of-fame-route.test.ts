@@ -97,6 +97,26 @@ describe("GET /api/badge/hall-of-fame", () => {
     expect(fallback).toBe(arcade);
   });
 
+  it("serves the classic card with its own themes and logo cap", async () => {
+    const res = await GET(req("user=octo-dev&style=classic&theme=light"));
+    expect(res.status).toBe(200);
+    const svg = await res.text();
+    expect(svg).toContain("DevTrack Hall of Fame for @Octo-Dev");
+    expect(svg).toContain('fill="#f1f3f7"');
+    expect(svg).not.toContain("<animate");
+    const logoCall = vi
+      .mocked(avatarDataUris)
+      .mock.calls.find(([, size]) => size === 48);
+    expect(logoCall?.[0]).toHaveLength(12);
+  });
+
+  it("uses classic message cards for classic requests", async () => {
+    vi.mocked(getHallOfFameForLogin).mockResolvedValue(null);
+    const svg = await (await GET(req("user=ghost&style=classic"))).text();
+    expect(svg).toContain("<text");
+    expect(svg).toContain("No public DevTrack profile");
+  });
+
   it("answers the same 404 card for unknown and private profiles", async () => {
     vi.mocked(getHallOfFameForLogin).mockResolvedValue(null);
     const res = await GET(req("user=ghost"));

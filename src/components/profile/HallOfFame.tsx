@@ -50,9 +50,8 @@ function nextLine(r: TrackResult): string {
   if (!r.next) return "Every tier unlocked";
   const tier = TIER_STYLE[r.next.tier].label;
   const target = r.next.target.toLocaleString("en-US");
-  return r.track.id === "rank"
-    ? `${tier} at top ${target}`
-    : `${tier} at ${target} ${r.track.unit}`;
+  if (r.track.id !== "rank") return `${tier} at ${target} ${r.track.unit}`;
+  return r.next.target === 1 ? `${tier} at #1` : `${tier} at top ${target}`;
 }
 
 function TrackCard({ r }: { r: TrackResult }) {
@@ -165,17 +164,14 @@ export default function HallOfFame({
         ) : (
           <>
             <p className="mt-2 text-sm text-[var(--card-foreground)]">
-              Merged {data.stats.openSourcePrs.toLocaleString("en-US")}{" "}
-              {data.stats.openSourcePrs === 1
-                ? "pull request"
-                : "pull requests"}{" "}
-              into {data.orgs.length}{" "}
-              {data.orgs.length === 1 ? "project owner" : "project owners"} with
-              1,000+ stars.
+              Merged pull requests in projects with 1,000+ stars.
             </p>
             <ul className="mt-3 flex flex-wrap gap-2">
               {shown.map((org) => (
-                <li key={org.owner}>
+                <li
+                  key={org.owner}
+                  className="flex flex-col items-center gap-1"
+                >
                   <a
                     href={`https://github.com/${encodeURIComponent(org.owner)}`}
                     target="_blank"
@@ -194,6 +190,12 @@ export default function HallOfFame({
                       className="block h-10 w-10"
                     />
                   </a>
+                  <span className="font-pixel text-[10px] text-[var(--card-foreground)]">
+                    {org.mergedPrs.toLocaleString("en-US")}
+                    <span className="sr-only">
+                      {org.mergedPrs === 1 ? " merged PR" : " merged PRs"}
+                    </span>
+                  </span>
                 </li>
               ))}
               {data.orgs.length > shown.length && (

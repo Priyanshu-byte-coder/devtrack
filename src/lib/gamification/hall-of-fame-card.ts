@@ -208,9 +208,8 @@ function valueText(r: TrackResult): string {
 
 function nextText(r: TrackResult): string {
   if (!r.next) return "MAXED";
-  return r.track.id === "rank"
-    ? `TO TOP ${fmt(r.next.target)}`
-    : `TO ${fmt(r.next.target)}`;
+  if (r.track.id !== "rank") return `TO ${fmt(r.next.target)}`;
+  return r.next.target === 1 ? "TO #1" : `TO TOP ${fmt(r.next.target)}`;
 }
 
 /** One plaque on the shelf: trophy, tier, track, value, progress. */
@@ -346,28 +345,33 @@ export function renderHallOfFameCard(
 
   // ── Open source wall ──────────────────────────────────────────────────
   const orgs = data.orgs;
-  const orgPrs = data.stats.openSourcePrs;
   const heading =
-    orgs.length > 0
-      ? `MERGED INTO ${orgs.length} ${orgs.length === 1 ? "PROJECT OWNER" : "PROJECT OWNERS"} WITH 1K+ STARS`
-      : "OPEN SOURCE";
+    orgs.length > 0 ? "MERGED PRS IN 1K+ STAR PROJECTS" : "OPEN SOURCE";
   parts.push(t(heading, PAD, y, 2, p.muted));
-  if (orgs.length > 0) {
-    const prsLabel = `${fmt(orgPrs)} ${orgPrs === 1 ? "PR" : "PRS"}`;
-    parts.push(t(prsLabel, right - w(prsLabel, 2), y, 2, p.fg));
-  }
   y += 22;
   if (orgs.length > 0) {
     const shown = orgs.length > MAX_LOGOS ? MAX_LOGOS - 1 : orgs.length;
     orgs.slice(0, shown).forEach((org, i) => {
+      const x = PAD + i * (LOGO + LOGO_GAP);
       parts.push(
         tile(
-          PAD + i * (LOGO + LOGO_GAP),
+          x,
           y,
           LOGO,
           images.logos[org.owner] ?? null,
           org.owner.charAt(0).toUpperCase(),
           p
+        )
+      );
+      // Merged pull requests into this owner, centred under its logo.
+      const count = fmt(org.mergedPrs);
+      parts.push(
+        t(
+          count,
+          x + Math.round((LOGO - w(count, 2)) / 2),
+          y + LOGO + 8,
+          2,
+          p.fg
         )
       );
     });
@@ -380,7 +384,7 @@ export function renderHallOfFameCard(
         t(more, x + Math.round((LOGO - w(more, 2)) / 2), y + 13, 2, p.fg)
       );
     }
-    y += LOGO;
+    y += LOGO + 22;
   } else {
     parts.push(t("NO MERGES INTO 1K+ STAR REPOS YET", PAD, y + 4, 2, p.fg));
     y += 18;
@@ -402,7 +406,9 @@ export function renderHallOfFameCard(
     `DevTrack Hall of Fame for @${data.login}: ${medals} of ${MAX_MEDALS} trophy tiers` +
     (earned.length ? `. ${earned.join(", ")}` : "") +
     (orgs.length
-      ? `. Merged into ${orgs.length} projects with 1k+ stars.`
+      ? `. Merged pull requests in 1k+ star projects: ${orgs
+          .map((o) => `${o.owner} ${o.mergedPrs}`)
+          .join(", ")}.`
       : ".");
 
   const sheen =
