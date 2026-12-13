@@ -39,3 +39,51 @@ test("GitHub users who haven't joined get a guest profile with a claim link", as
     page.getByRole("heading", { name: /would rank #\d+/i })
   ).toBeVisible();
 });
+
+test.describe("public profile on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  for (const theme of ["arcade", "daylight", "terminal", "synthwave"]) {
+    test(`page is no wider than the viewport (${theme})`, async ({ page }) => {
+      await page.addInitScript((t) => {
+        localStorage.setItem("theme", t);
+      }, theme);
+      await page.goto("/u/playwright-user");
+
+      // The score history data table is visually hidden but must stay
+      // reachable by screen readers.
+      await expect(
+        page.getByRole("table", { name: /score and rank history/i })
+      ).toHaveCount(1);
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+
+      // Invisible content still widens the layout viewport, which lets the
+      // whole page pan sideways on mobile.
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+        .toBe(390);
+    });
+  }
+});
+
+test("public profile shows the Hall of Fame trophy shelf", async ({ page }) => {
+  await page.goto("/u/playwright-user");
+
+  const hall = page.getByRole("region", { name: "Hall of Fame" });
+  await expect(hall).toBeVisible();
+  await expect(hall.getByRole("listitem")).toHaveCount(6 + 3);
+  await expect(hall.getByText("1,284")).toBeVisible();
+  await expect(hall.getByRole("link", { name: "vercel" })).toHaveAttribute(
+    "href",
+    "https://github.com/vercel"
+  );
+
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await hall.scrollIntoViewIfNeeded();
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+  }
+});

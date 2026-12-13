@@ -19,6 +19,8 @@ describe("svgBadgeResponse", () => {
     expect(response.headers.get("cache-control")).toBe(BADGE_CACHE_CONTROL);
     expect(response.headers.get("etag")).toMatch(/^"[\w-]{27}"$/);
     expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+    // One CDN copy per ?user=…, not one for everyone.
+    expect(response.headers.get("netlify-vary")).toBe("query");
     expect(response.headers.get("content-security-policy")).toBe(
       "default-src 'none'; style-src 'unsafe-inline'; sandbox"
     );

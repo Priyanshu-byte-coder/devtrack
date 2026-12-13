@@ -30,6 +30,7 @@ export const dynamic = "force-dynamic";
 interface QueryResult {
   inRange: { issueCount: number; nodes: PullRequestNode[] };
   openNow: { issueCount: number; nodes: PullRequestNode[] };
+  openDrafts?: { issueCount: number } | null;
   user: {
     contributionsCollection: {
       pullRequestReviewContributions: {
@@ -74,14 +75,29 @@ async function fetchPullRequestRaw(
 
   // Search can return non-PR nodes as empty objects; keep real PRs only.
   const prs = (nodes: PullRequestNode[]) => nodes.filter((n) => n?.url);
+  const openNow = prs(json.data.openNow.nodes);
+  const openTotal = json.data.openNow.issueCount;
+  const draftCount = json.data.openDrafts?.issueCount;
+  // A partial GraphQL result can omit the draft search. A truncated list
+  // cannot substitute for it, but the other PR metrics are still usable.
+  const openDraftTotal =
+    typeof draftCount === "number" &&
+    Number.isInteger(draftCount) &&
+    draftCount >= 0 &&
+    draftCount <= openTotal
+      ? draftCount
+      : openNow.length === openTotal
+        ? openNow.filter((pr) => pr.isDraft).length
+        : null;
   const reviews =
     json.data.user?.contributionsCollection.pullRequestReviewContributions;
   return {
     login,
     inRange: prs(json.data.inRange.nodes),
     inRangeTotal: json.data.inRange.issueCount,
-    openNow: prs(json.data.openNow.nodes),
-    openTotal: json.data.openNow.issueCount,
+    openNow,
+    openTotal,
+    openDraftTotal,
     reviews: reviews?.nodes ?? [],
     reviewsTotal: reviews?.totalCount ?? 0,
   };
@@ -95,7 +111,7 @@ function cachedRaw(
   cache: { bypass: boolean; userId: string }
 ) {
   const key = metricsCacheKey(cache.userId, "prs", {
-    v: 3,
+    v: 4,
     range,
     githubLogin: login,
     orgName: scope.org ?? undefined,
