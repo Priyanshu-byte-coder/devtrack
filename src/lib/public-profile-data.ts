@@ -528,8 +528,11 @@ export async function fetchPublicProfile(
         fetchStreakFreezes(user.id),
         // GraphQL's gists field refuses GitHub App tokens; REST doesn't.
         fetchPublicGists(user.github_login, githubToken).catch(() => 0),
+        // Keep the public profile count independent of private repositories
+        // visible to the server token, matching the no-token fallback.
+        fetchPublicPullRequests(user.github_login, githubToken),
       ]).then(
-        ([stats, freezes, publicGists]) =>
+        ([stats, freezes, publicGists, pullRequests]) =>
           stats && {
             publicGists,
             hasSponsorsListing: stats.hasSponsorsListing,
@@ -540,7 +543,7 @@ export async function fetchPublicProfile(
               complete: true,
             } as StreakData,
             topLanguages: stats.topLanguages,
-            pullRequests: stats.pullRequests,
+            pullRequests,
           }
       )
     : Promise.all([

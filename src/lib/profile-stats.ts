@@ -19,7 +19,6 @@ export const PROFILE_STATS_QUERY = `
 query ProfileStats($login: String!, $since: DateTime!) {
   user(login: $login) {
     hasSponsorsListing
-    pullRequests { totalCount }
     repositories(ownerAffiliations: OWNER, privacy: PUBLIC, first: 100, orderBy: { field: PUSHED_AT, direction: DESC }) {
       nodes { primaryLanguage { name } }
       pageInfo { endCursor hasNextPage }
@@ -50,7 +49,6 @@ query ProfileLanguagePage($login: String!, $after: String!) {
 
 export interface ProfileStatsNode {
   hasSponsorsListing?: boolean;
-  pullRequests: { totalCount: number };
   repositories: {
     nodes: Array<{ primaryLanguage: { name: string } | null } | null>;
     pageInfo?: { endCursor: string | null; hasNextPage: boolean };
@@ -74,7 +72,6 @@ export interface ProfileStatsNode {
 
 export interface ProfileStats {
   hasSponsorsListing?: boolean;
-  pullRequests: number;
   /** Public commits per day over the window, and their total. */
   contributions: ContributionData;
   /** Up to six public repositories by commits in the window. */
@@ -142,7 +139,6 @@ export function buildProfileStats(
 
   return {
     hasSponsorsListing: Boolean(user.hasSponsorsListing),
-    pullRequests: user.pullRequests.totalCount,
     contributions: {
       days: windowDays,
       total,

@@ -7,7 +7,6 @@ import {
 
 function node(): ProfileStatsNode {
   return {
-    pullRequests: { totalCount: 42 },
     repositories: {
       nodes: [
         { primaryLanguage: { name: "TypeScript" } },
@@ -100,15 +99,18 @@ describe("buildProfileStats", () => {
     expect(langs.reduce((s, l) => s + l.percentage, 0)).toBeCloseTo(100, 0);
   });
 
-  it("keeps active days for the streak, and the counts", () => {
+  it("keeps active days for the streak", () => {
     const stats = buildProfileStats(node(), 30);
     expect([...stats.activeDates].sort()).toEqual(["2026-10-31", "2026-11-01"]);
-    expect(stats.pullRequests).toBe(42);
   });
 
   it("doesn't ask GraphQL for gists, which GitHub App tokens can't read", () => {
     // "Resource not accessible by integration" failed every member profile.
     expect(PROFILE_STATS_QUERY).not.toMatch(/gists/);
+  });
+
+  it("does not query a token-scoped pull request count for public profiles", () => {
+    expect(PROFILE_STATS_QUERY).not.toMatch(/pullRequests/);
   });
 
   it("parses hasSponsorsListing from node correctly (#250)", () => {
