@@ -720,6 +720,52 @@ describe("cv-github-fetcher", () => {
     );
   });
 
+  it("keeps direct contributions and fetches later pages when PR search fails", async () => {
+    const busy = busyRepo(1);
+    busy.pullRequests.nodes[0] = {
+      ...authoredPR(1, 22),
+      title: "Direct merge",
+    };
+    mockUserId();
+    vi.mocked(githubGraphQL)
+      .mockResolvedValueOnce({
+        user: {
+          login: mockUsername,
+          repositories: {
+            nodes: [busy],
+            pageInfo: { hasNextPage: true, endCursor: "page-2" },
+          },
+        },
+      })
+      .mockRejectedValueOnce(new Error("GitHub search unavailable"))
+      .mockResolvedValueOnce({
+        user: {
+          login: mockUsername,
+          repositories: {
+            nodes: [createMockRepo(2)],
+            pageInfo: { hasNextPage: false, endCursor: null },
+          },
+        },
+      });
+
+    const data = await fetchContributionData(mockToken, mockUsername);
+
+    expect(data.repositories.map((repo) => repo.name)).toEqual([
+      "repo-1",
+      "repo-2",
+    ]);
+    expect(data.repositories[0].pullRequests.map((pr) => pr.title)).toEqual([
+      "Direct merge",
+    ]);
+    expect(data.repositories[1].commits).toHaveLength(1);
+    expect(githubGraphQL).toHaveBeenNthCalledWith(
+      4,
+      expect.stringContaining("CvContributions"),
+      mockToken,
+      expect.objectContaining({ after: "page-2" })
+    );
+  });
+
   it.each([new GitHubAuthError(), new GitHubRateLimitError(new Date(), 30)])(
     "propagates %s rather than caching incomplete authored PRs",
     async (error) => {
