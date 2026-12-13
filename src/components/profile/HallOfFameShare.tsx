@@ -5,23 +5,44 @@ import { toast } from "sonner";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import {
   CARD_THEMES,
-  type CardTheme,
+  CLASSIC_THEMES,
+  type CardStyle,
 } from "@/lib/gamification/hall-of-fame-types";
 
-const THEME_LABEL: Record<CardTheme, string> = {
-  arcade: "Arcade",
-  daylight: "Daylight",
-  terminal: "Terminal",
-  synthwave: "Synthwave",
+const STYLES: { value: CardStyle; label: string }[] = [
+  { value: "arcade", label: "Arcade" },
+  { value: "classic", label: "Classic" },
+];
+
+const THEMES: Record<CardStyle, readonly string[]> = {
+  arcade: CARD_THEMES,
+  classic: CLASSIC_THEMES,
 };
 
+/** The theme each style uses when the reader is in light / dark mode. */
+const MODE_THEMES: Record<CardStyle, { light: string; dark: string }> = {
+  arcade: { light: "daylight", dark: "arcade" },
+  classic: { light: "light", dark: "dark" },
+};
+
+const label = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
+
+/** Card query string; defaults (arcade style, its first theme) are left out. */
+function cardQuery(user: string, style: CardStyle, theme: string) {
+  const parts = [`user=${user}`];
+  if (style !== "arcade") parts.push(`style=${style}`);
+  if (theme !== THEMES[style][0]) parts.push(`theme=${theme}`);
+  return parts.join("&");
+}
+
 /**
- * Owner-only: preview the Hall of Fame README card in each theme and copy a
- * snippet for it. The <picture> snippet follows the reader's GitHub light or
- * dark mode.
+ * Owner-only: preview the Hall of Fame README card in each style and theme
+ * and copy a snippet for it. The <picture> snippet follows the reader's
+ * GitHub light or dark mode.
  */
 export default function HallOfFameShare({ login }: { login: string }) {
-  const [theme, setTheme] = useState<CardTheme>("arcade");
+  const [style, setStyle] = useState<CardStyle>("arcade");
+  const [theme, setTheme] = useState<string>("arcade");
   const [origin, setOrigin] = useState("");
   const { copy, isCopied } = useCopyToClipboard();
 
@@ -29,19 +50,24 @@ export default function HallOfFameShare({ login }: { login: string }) {
   useEffect(() => setOrigin(window.location.origin), []);
 
   const user = encodeURIComponent(login);
-  const card = (t: CardTheme) =>
-    `${origin}/api/badge/hall-of-fame?user=${user}${t === "arcade" ? "" : `&theme=${t}`}`;
+  const card = (t: string) =>
+    `${origin}/api/badge/hall-of-fame?${cardQuery(user, style, t)}`;
   const profile = `${origin}/u/${user.toLowerCase()}?utm_source=github&utm_medium=readme&utm_campaign=hall-of-fame`;
 
   const markdown = `[![DevTrack Hall of Fame](${card(theme)})](${profile})`;
   const picture = [
     `<a href="${profile}">`,
     `  <picture>`,
-    `    <source media="(prefers-color-scheme: dark)" srcset="${card("arcade")}">`,
-    `    <img alt="DevTrack Hall of Fame" src="${card("daylight")}">`,
+    `    <source media="(prefers-color-scheme: dark)" srcset="${card(MODE_THEMES[style].dark)}">`,
+    `    <img alt="DevTrack Hall of Fame" src="${card(MODE_THEMES[style].light)}">`,
     `  </picture>`,
     `</a>`,
   ].join("\n");
+
+  const pickStyle = (next: CardStyle) => {
+    setStyle(next);
+    setTheme(THEMES[next][0]);
+  };
 
   const onCopy = async (text: string, key: string) => {
     const ok = await copy(text, key);
@@ -54,35 +80,27 @@ export default function HallOfFameShare({ login }: { login: string }) {
         <h3 className="font-pixel text-[10px] uppercase tracking-[0.08em] text-[var(--card-foreground)]">
           Show it on your GitHub README
         </h3>
-        <div
-          role="radiogroup"
-          aria-label="Card theme"
-          className="flex flex-wrap gap-2"
-        >
-          {CARD_THEMES.map((t) => (
-            <button
-              key={t}
-              type="button"
-              role="radio"
-              aria-checked={theme === t}
-              onClick={() => setTheme(t)}
-              className={`border px-3 py-1.5 text-xs font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
-                theme === t
-                  ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-foreground)]"
-                  : "border-[var(--border)] bg-[var(--control)] text-[var(--card-foreground)] hover:border-[var(--accent)]"
-              }`}
-            >
-              {THEME_LABEL[t]}
-            </button>
-          ))}
+        <div className="flex flex-wrap gap-3">
+          <Choice
+            name="Card style"
+            options={STYLES}
+            value={style}
+            onChange={(v) => pickStyle(v as CardStyle)}
+          />
+          <Choice
+            name="Card theme"
+            options={THEMES[style].map((t) => ({ value: t, label: label(t) }))}
+            value={theme}
+            onChange={setTheme}
+          />
         </div>
       </div>
 
       {/* eslint-disable-next-line @next/next/no-img-element -- live SVG card from our own API */}
       <img
-        key={theme}
-        src={`/api/badge/hall-of-fame?user=${user}${theme === "arcade" ? "" : `&theme=${theme}`}`}
-        alt={`Hall of Fame README card, ${THEME_LABEL[theme]} theme`}
+        key={`${style}-${theme}`}
+        src={`/api/badge/hall-of-fame?${cardQuery(user, style, theme)}`}
+        alt={`Hall of Fame README card, ${label(style)} style, ${label(theme)} theme`}
         width={800}
         loading="lazy"
         className="mt-4 block h-auto w-full max-w-[800px]"
@@ -93,7 +111,7 @@ export default function HallOfFameShare({ login }: { login: string }) {
           {
             key: "markdown",
             label: "Markdown",
-            hint: `${THEME_LABEL[theme]} theme`,
+            hint: `${label(style)}, ${label(theme)}`,
             text: markdown,
           },
           {
@@ -126,6 +144,39 @@ export default function HallOfFameShare({ login }: { login: string }) {
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+function Choice({
+  name,
+  options,
+  value,
+  onChange,
+}: {
+  name: string;
+  options: { value: string; label: string }[];
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div role="radiogroup" aria-label={name} className="flex flex-wrap gap-2">
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          role="radio"
+          aria-checked={value === option.value}
+          onClick={() => onChange(option.value)}
+          className={`border px-3 py-1.5 text-xs font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
+            value === option.value
+              ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-foreground)]"
+              : "border-[var(--border)] bg-[var(--control)] text-[var(--card-foreground)] hover:border-[var(--accent)]"
+          }`}
+        >
+          {option.label}
+        </button>
+      ))}
     </div>
   );
 }

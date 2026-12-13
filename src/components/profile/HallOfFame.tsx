@@ -50,9 +50,8 @@ function nextLine(r: TrackResult): string {
   if (!r.next) return "Every tier unlocked";
   const tier = TIER_STYLE[r.next.tier].label;
   const target = r.next.target.toLocaleString("en-US");
-  return r.track.id === "rank"
-    ? `${tier} at top ${target}`
-    : `${tier} at ${target} ${r.track.unit}`;
+  if (r.track.id !== "rank") return `${tier} at ${target} ${r.track.unit}`;
+  return r.next.target === 1 ? `${tier} at #1` : `${tier} at top ${target}`;
 }
 
 function TrackCard({ r }: { r: TrackResult }) {
@@ -165,13 +164,7 @@ export default function HallOfFame({
         ) : (
           <>
             <p className="mt-2 text-sm text-[var(--card-foreground)]">
-              Merged {data.stats.openSourcePrs.toLocaleString("en-US")}{" "}
-              {data.stats.openSourcePrs === 1
-                ? "pull request"
-                : "pull requests"}{" "}
-              into {data.orgs.length}{" "}
-              {data.orgs.length === 1 ? "project owner" : "project owners"} with
-              1,000+ stars.
+              Contributed to projects with 1,000+ stars.
             </p>
             <ul className="mt-3 flex flex-wrap gap-2">
               {shown.map((org) => (
@@ -180,7 +173,7 @@ export default function HallOfFame({
                     href={`https://github.com/${encodeURIComponent(org.owner)}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    title={`${org.owner}: ${org.mergedPrs} merged ${org.mergedPrs === 1 ? "PR" : "PRs"}`}
+                    title={org.owner}
                     className="block border-2 border-[var(--border)] bg-[var(--control)] transition-colors hover:border-[var(--accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element -- GitHub avatar, sized by the URL */}

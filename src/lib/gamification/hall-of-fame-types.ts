@@ -29,3 +29,10 @@ export const CARD_THEMES = [
   "synthwave",
 ] as const;
 export type CardTheme = (typeof CARD_THEMES)[number];
+
+/** Themes of the classic (non-pixel) card. */
+export const CLASSIC_THEMES = ["dark", "light"] as const;
+export type ClassicTheme = (typeof CLASSIC_THEMES)[number];
+
+export const CARD_STYLES = ["arcade", "classic"] as const;
+export type CardStyle = (typeof CARD_STYLES)[number];
