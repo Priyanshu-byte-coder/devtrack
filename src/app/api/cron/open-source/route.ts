@@ -2,7 +2,9 @@
  * Daily open-source contributions sync: collects merged PRs into 1,000+ star
  * public repositories for a bounded batch of public members.
  *
- * Triggered once a day by .github/workflows/hourly-jobs.yml.
+ * Triggered once a day by .github/workflows/hourly-jobs.yml, which calls
+ * again while the response says `hasMore: true`. Each call picks up where the
+ * last one stopped, so every member is refreshed within a few days.
  */
 
 import { validateCronRequest } from "@/lib/cron-auth";
@@ -35,7 +37,10 @@ export async function GET(req: Request) {
       Date.now() + CRON_TIME_BUDGET_MS
     );
     await batch.finish(summary.nextCursor);
-    return Response.json(summary);
+    return Response.json({
+      ...summary,
+      hasMore: summary.nextCursor !== null,
+    });
   } catch (error) {
     console.error("[cron/open-source] failed:", error);
     return Response.json({ error: "Open-source sync failed" }, { status: 500 });

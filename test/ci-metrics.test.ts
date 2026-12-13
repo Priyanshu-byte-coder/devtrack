@@ -66,6 +66,7 @@ describe("CI Metrics Route Helpers", () => {
                 {
                   conclusion: "success",
                   created_at: "2026-05-20T10:00:00Z",
+                  run_started_at: "2026-05-20T10:01:00Z",
                   name: "CI Workflow",
                   updated_at: "2026-05-20T10:05:00Z",
                 },
@@ -79,11 +80,61 @@ describe("CI Metrics Route Helpers", () => {
 
       const result = await fetchCIAnalyticsForAccount("fake-token", "user");
       expect(result.successRate).toBe(100);
-      expect(result.averageDurationMinutes).toBe(5);
+      expect(result.averageDurationMinutes).toBe(4);
       expect(result.totalRuns).toBe(2);
       expect(result.reposChecked).toBe(2);
       expect(result.failedRepos).toEqual([]);
       expect(consoleErrorSpy).not.toHaveBeenCalled();
+    });
+
+    it("aggregates runs across pages but caps requests at three per repo", async () => {
+      const requestUrls: string[] = [];
+      const mockFetch = vi.fn().mockImplementation((url: string) => {
+        if (url.includes("/search/commits")) {
+          return Promise.resolve({
+            ok: true,
+            json: async () => ({
+              items: [
+                {
+                  repository: { full_name: "user/repo-a" },
+                  commit: { author: { date: new Date().toISOString() } },
+                },
+              ],
+              total_count: 1,
+            }),
+          });
+        }
+        requestUrls.push(url);
+        const page = Number(new URL(url).searchParams.get("page") ?? "1");
+        return Promise.resolve({
+          ok: true,
+          headers: {
+            get: (name: string) =>
+              name === "Link" && page < 4
+                ? `<https://api.github.com/repos/user/repo-a/actions/runs?per_page=100&page=${page + 1}>; rel="next", <https://api.github.com/repos/user/repo-a/actions/runs?per_page=100&page=4>; rel="last"`
+                : null,
+          },
+          json: async () => ({
+            workflow_runs: [
+              {
+                conclusion: page === 1 ? "success" : "failure",
+                created_at: "2026-05-20T10:00:00Z",
+                name: "CI",
+                updated_at: "2026-05-20T10:05:00Z",
+              },
+            ],
+          }),
+        });
+      });
+      vi.stubGlobal("fetch", mockFetch);
+
+      const result = await fetchCIAnalyticsForAccount("fake-token", "user");
+
+      expect(requestUrls).toHaveLength(3);
+      expect(requestUrls[1]).toContain("page=2");
+      expect(requestUrls[2]).toContain("page=3");
+      expect(result.totalRuns).toBe(3);
+      expect(result.successRate).toBe(33);
     });
 
     it("should only count runs that reached a pass or fail result", async () => {
@@ -91,6 +142,7 @@ describe("CI Metrics Route Helpers", () => {
         conclusion,
         name,
         created_at: "2026-05-20T10:00:00Z",
+        run_started_at: "2026-05-20T10:00:00Z",
         updated_at: `2026-05-20T10:0${minutes}:00Z`,
       });
       vi.stubGlobal(
@@ -162,6 +214,7 @@ describe("CI Metrics Route Helpers", () => {
                 {
                   conclusion: "success",
                   created_at: "2026-05-20T10:00:00Z",
+                  run_started_at: "2026-05-20T10:00:00Z",
                   name: "CI Workflow",
                   updated_at: "2026-05-20T10:05:00Z",
                 },

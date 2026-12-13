@@ -235,12 +235,8 @@ export function useGoalTracker() {
       setDeadline("");
       setCategory("");
 
-      if (unit === "commits" || unit === "prs") {
-        await handleSync();
-      } else {
-        await loadGoals().catch(() => {
-          setSyncError(t("errors.refreshFailed"));
-        });
+      if (result.error) {
+        setSyncError(result.error);
       }
     } catch (e) {
       setCreateError(t("errors.createFailed"));

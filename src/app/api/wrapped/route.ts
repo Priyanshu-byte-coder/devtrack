@@ -5,6 +5,7 @@ import { NextRequest } from "next/server";
 import { authOptions } from "@/lib/auth";
 import { GITHUB_API, GitHubCommitSearchItem } from "@/lib/github";
 import {
+  cacheDelete,
   isMetricsCacheBypassed,
   metricsCacheKey,
   withMetricsCache,
@@ -185,7 +186,7 @@ async function fetchCommitHours(
   githubLogin: string,
   startDate: string,
   endDate: string
-): Promise<{ hours: number[]; sampled: boolean }> {
+): Promise<{ hours: number[]; sampled: boolean; failed?: boolean }> {
   const searchUrl = new URL(`${GITHUB_API}/search/commits`);
   searchUrl.searchParams.set(
     "q",
@@ -202,7 +203,7 @@ async function fetchCommitHours(
         Accept: "application/vnd.github+json",
       },
     });
-    if (!res.ok) return { hours: [], sampled: true };
+    if (!res.ok) return { hours: [], sampled: true, failed: true };
     const data = (await res.json()) as GitHubSearchResponse;
     const hours = data.items
       .map((item) => getCommitLocalHour(item.commit.author.date))
@@ -213,7 +214,7 @@ async function fetchCommitHours(
     };
   } catch {
     // The coding clock is a nice-to-have; the recap renders without it.
-    return { hours: [], sampled: true };
+    return { hours: [], sampled: true, failed: true };
   }
 }
 
@@ -235,6 +236,9 @@ export async function GET(req: NextRequest) {
   const userId = session.githubId ?? session.githubLogin;
   // v2: Silent Architect is decided by PRs opened, so cached personas are stale.
   const key = metricsCacheKey(userId, "wrapped", { year, v: 2 });
+
+  // Set when the coding clock could not be read, so that recap is not kept.
+  let hoursFailed = false;
 
   try {
     const stats = await withMetricsCache(
@@ -262,6 +266,7 @@ export async function GET(req: NextRequest) {
             endDate
           ),
         ]);
+        hoursFailed = Boolean(hoursResult.failed);
         const {
           contributionsByDate,
           totalCommits,
@@ -313,6 +318,9 @@ export async function GET(req: NextRequest) {
         };
       }
     );
+
+    // Show the recap either way, but let the next visit try the clock again.
+    if (hoursFailed) await cacheDelete(key);
 
     return Response.json(stats);
   } catch (e) {

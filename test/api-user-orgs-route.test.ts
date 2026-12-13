@@ -227,6 +227,36 @@ describe("/api/user/orgs route", () => {
       });
     });
 
+    it("follows GitHub pagination to include all organization memberships", async () => {
+      mocks.githubRequest.mockImplementation(async (url: string) => ({
+        ok: true,
+        headers: new Headers({
+          "X-OAuth-Scopes": "repo, read:org",
+          Link: url.includes("page=2")
+            ? ""
+            : '<https://api.github.com/user/orgs?per_page=100&page=2>; rel="next", <https://api.github.com/user/orgs?per_page=100&page=2>; rel="last"',
+        }),
+        json: vi
+          .fn()
+          .mockResolvedValue(
+            url.includes("page=2")
+              ? [{ id: 202, login: "second-page", avatar_url: "avatar-202" }]
+              : [{ id: 101, login: "first-page", avatar_url: "avatar-101" }]
+          ),
+      }));
+
+      const res = await GET();
+      const body = await res.json();
+
+      expect(mocks.githubRequest).toHaveBeenCalledTimes(2);
+      expect(mocks.githubRequest.mock.calls[0][0]).toContain("per_page=100");
+      expect(mocks.githubRequest.mock.calls[1][0]).toContain("page=2");
+      expect(
+        body.accounts[0].orgs.map((org: { login: string }) => org.login)
+      ).toEqual(["first-page", "second-page"]);
+      expect(body.accounts[0].hasOrgScope).toBe(true);
+    });
+
     it("ignores error loading organizations_config and falls back to empty config", async () => {
       mocks.supabaseFrom.mockImplementation((table: string) => {
         if (table === "users") {

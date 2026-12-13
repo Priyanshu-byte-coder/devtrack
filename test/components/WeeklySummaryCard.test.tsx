@@ -347,6 +347,40 @@ describe("WeeklySummaryCard", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows the server's message when the shared hourly AI quota answers 429", async () => {
+    // checkAiQuota's 429 carries Retry-After but no rateLimitReset: the 24h
+    // window was given back, so no summary was generated today.
+    fetchMock.mockImplementation(
+      (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === "string" ? input : input.toString();
+        const method = init?.method ?? "GET";
+        if (url.includes("/api/metrics/weekly-summary") && method === "GET") {
+          return reply(200, mockSummaryData);
+        }
+        if (url.includes("/api/ai/weekly-summary") && method === "POST") {
+          return reply(429, {
+            error: "AI usage limit reached. Please try again later.",
+          });
+        }
+        return reply(404, {});
+      }
+    );
+
+    renderWithIntl(<WeeklySummaryCard />);
+
+    const generateBtn = await screen.findByRole("button", {
+      name: "Generate AI summary",
+    });
+    fireEvent.click(generateBtn);
+
+    expect(
+      await screen.findByText("AI usage limit reached. Please try again later.")
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Summary already generated today/i)
+    ).not.toBeInTheDocument();
+  });
+
   it("handles AI generation network rejection", async () => {
     fetchMock.mockImplementation(
       (input: RequestInfo | URL, init?: RequestInit) => {
