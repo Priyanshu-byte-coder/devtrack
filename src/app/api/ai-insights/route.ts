@@ -3,8 +3,17 @@ import {
   InsightMetricsUnavailableError,
 } from "@/lib/insight-metrics";
 import { groqChatCompletion } from "@/lib/groq";
-import { keepCompleteSentences, readGroqReply } from "@/lib/groq-response";
-import { aiCacheKey, getOrGenerate, showOnce } from "@/lib/ai-cache";
+import {
+  isTemporaryFallback,
+  keepCompleteSentences,
+  readGroqReply,
+} from "@/lib/groq-response";
+import {
+  aiCacheKey,
+  getOrGenerate,
+  keepBriefly,
+  showOnce,
+} from "@/lib/ai-cache";
 import { checkAiQuota } from "@/lib/ai-quota";
 import { toDatabaseJson } from "@/lib/database-json";
 import { NextResponse } from "next/server";
@@ -320,7 +329,7 @@ export async function GET(request: Request) {
         ? `+${trend.percentage}%`
         : `-${trend.percentage}%`;
 
-    const prompt = weeklyProductivityPrompt({
+    const { system, data } = weeklyProductivityPrompt({
       activeDays: metrics.streak.activeDays,
       currentStreak: metrics.streak.current,
       totalCommits,
@@ -334,7 +343,12 @@ export async function GET(request: Request) {
     });
     const groqRequest = {
       max_tokens: aiMaxTokensFor(locale, 300),
-      messages: [{ role: "user" as const, content: prompt }],
+      // Instructions and untrusted metrics are sent as separate roles so a
+      // crafted repository name cannot be read as an instruction.
+      messages: [
+        { role: "system" as const, content: system },
+        { role: "user" as const, content: data },
+      ],
     };
 
     const quotaUser = session.githubId;
@@ -373,6 +387,10 @@ export async function GET(request: Request) {
           // cache keeps it briefly so repeated visits don't hammer Groq.
           if (truncated)
             return showOnce(keepCompleteSentences(content) || null);
+          // One a stand-in model wrote while the preferred one was rate
+          // limited is kept for 10 minutes only, in both caches.
+          if (isTemporaryFallback(groqRes))
+            return keepBriefly(content.trim() || null);
           return content.trim() || null;
         },
       });

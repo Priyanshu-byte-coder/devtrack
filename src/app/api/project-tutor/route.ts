@@ -2,8 +2,17 @@ import { githubRateLimitResponse } from "@/lib/github-rate-limit";
 import { githubRequest } from "@/lib/github-request";
 import { NextRequest, NextResponse } from "next/server";
 import { groqChatCompletion } from "@/lib/groq";
-import { keepCompleteSentences, readGroqReply } from "@/lib/groq-response";
-import { aiCacheKey, getOrGenerate, showOnce } from "@/lib/ai-cache";
+import {
+  isTemporaryFallback,
+  keepCompleteSentences,
+  readGroqReply,
+} from "@/lib/groq-response";
+import {
+  aiCacheKey,
+  getOrGenerate,
+  keepBriefly,
+  showOnce,
+} from "@/lib/ai-cache";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import { checkAiQuota } from "@/lib/ai-quota";
@@ -15,6 +24,7 @@ import {
 } from "@/lib/upstash-rest";
 import { createMemoryFixedWindowRateLimiter } from "@/lib/rate-limit";
 import { cacheGet, cacheSet } from "@/lib/metrics-cache";
+import { README_SOURCE_CHARS } from "@/lib/readme-retrieval";
 import {
   buildRepoContext,
   buildRepoSpecificFallbackQuestions,
@@ -64,6 +74,8 @@ type GroqReplyResult = {
   text: string | null;
   truncated: boolean;
   retryAfter?: string;
+  /** A stand-in model wrote it while the preferred one was briefly unavailable. */
+  temporaryFallback?: boolean;
 };
 
 function tutorUnavailableResponse(retryAfter?: string) {
@@ -124,7 +136,11 @@ async function callGroqReply(
   // back to its default questions.
   const { content, truncated } = readGroqReply(data, "project-tutor");
   const text = truncated ? keepCompleteSentences(content) : content.trim();
-  return { text: text || null, truncated };
+  return {
+    text: text || null,
+    truncated,
+    temporaryFallback: isTemporaryFallback(res),
+  };
 }
 
 /**
@@ -163,7 +179,12 @@ async function sharedRepoAnswer<T>(
       const parsed = reply.text ? parse(reply.text) : null;
       // Every caller sharing this request gets the cut-off reply; none
       // stores it.
-      return reply.truncated ? showOnce(parsed) : parsed;
+      if (reply.truncated) return showOnce(parsed);
+      // One a stand-in model wrote while the preferred one was rate limited
+      // is shared for 10 minutes only: players opening the repo meanwhile
+      // don't each pay for another call, and the preferred model is asked
+      // again soon after.
+      return reply.temporaryFallback ? keepBriefly(parsed) : parsed;
     },
   });
   if (answer.refused && refusal) return { quota: refusal };
@@ -333,7 +354,7 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
     typeof readmeData.content === "string"
       ? Buffer.from(readmeData.content, "base64")
           .toString("utf-8")
-          .slice(0, 4000)
+          .slice(0, README_SOURCE_CHARS)
       : "";
 
   // Grounding enrichment, after the public-only gate: the file tree, recent
@@ -368,12 +389,17 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
       repoData.default_branch.length > 0
         ? repoData.default_branch
         : "main";
+    // A section whose read failed is left out of this answer, and the
+    // snapshot is then not cached, so the next request reads it again.
+    let complete = true;
+    const readSection = async (url: string) => {
+      const data = await fetchJsonSafely(url, headers);
+      if (data === null) complete = false;
+      return data;
+    };
     const [rootTreeData, commitsData] = await Promise.all([
-      fetchJsonSafely(
-        `${base}/git/trees/${encodeURIComponent(defaultBranch)}`,
-        headers
-      ),
-      fetchJsonSafely(`${base}/commits?per_page=5`, headers),
+      readSection(`${base}/git/trees/${encodeURIComponent(defaultBranch)}`),
+      readSection(`${base}/commits?per_page=5`),
     ]);
 
     const rootEntries = treeEntriesOf(rootTreeData);
@@ -409,9 +435,8 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
           e.type === "tree" && e.path === "src" && typeof e.sha === "string"
       );
       if (srcEntry) {
-        const srcTreeData = await fetchJsonSafely(
-          `${base}/git/trees/${encodeURIComponent(srcEntry.sha as string)}`,
-          headers
+        const srcTreeData = await readSection(
+          `${base}/git/trees/${encodeURIComponent(srcEntry.sha as string)}`
         );
         const srcEntries = treeEntriesOf(srcTreeData);
         if (srcEntries !== null) addEntries(srcEntries, "src/");
@@ -441,12 +466,11 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
     if (keyFilePaths.length > 0) {
       const fileDataList = await Promise.all(
         keyFilePaths.map((path) =>
-          fetchJsonSafely(
+          readSection(
             `${base}/contents/${path
               .split("/")
               .map(encodeURIComponent)
-              .join("/")}`,
-            headers
+              .join("/")}`
           )
         )
       );
@@ -456,11 +480,11 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
       });
     }
 
-    // Never cache an empty or tree-less snapshot: a transient GitHub
-    // failure must not poison the cache for an hour.
+    // Never cache an empty, tree-less or partial snapshot: a transient
+    // GitHub failure must not poison the cache for an hour.
     const hasGrounding =
       fileTree.length > 0 || keyFiles.length > 0 || recentCommits.length > 0;
-    if (rootUsable && hasGrounding) {
+    if (rootUsable && complete && hasGrounding) {
       await cacheSet(
         cacheKey,
         { fileTree, keyFiles, recentCommits },
@@ -571,7 +595,18 @@ export async function POST(req: NextRequest) {
     if (!repo)
       return NextResponse.json({ error: REPO_NOT_PUBLIC }, { status: 404 });
     const techStack = repo.languages.join(", ") || "Unknown";
-    const context = buildRepoContext(repo);
+    // Chat picks the README sections that match the question, and the
+    // student's earlier questions so follow-ups keep their topic; analysis
+    // and interview questions keep the README's opening (and their stored
+    // answers). Only the student's turns count, never the tutor's replies.
+    const context =
+      action === "chat"
+        ? buildRepoContext(
+            repo,
+            chatQuestion,
+            chatHistory.filter((m) => m.role === "user").map((m) => m.content)
+          )
+        : buildRepoContext(repo);
 
     // Every model call below shares the durable per-user and global AI
     // budget used by the other AI routes (fails closed in production without

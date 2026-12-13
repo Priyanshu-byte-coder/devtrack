@@ -2,27 +2,33 @@ import { vi, describe, it, expect, beforeEach } from "vitest";
 import crypto from "crypto";
 
 // Mock dependencies before importing the route
-vi.mock("@/lib/supabase", () => ({
-  supabaseAdmin: {
-    from: vi.fn(() => ({
-      update: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          select: vi.fn(() => ({
-            maybeSingle: vi.fn(() => ({
-              data: { id: "user-123", github_id: "456" },
-              error: null,
+vi.mock("@/lib/supabase", () => {
+  const result = {
+    data: { id: "user-123", github_id: "456", github_login: "testuser" },
+    error: null,
+  };
+  const emptyResult = { data: null, error: null };
+  return {
+    supabaseAdmin: {
+      from: vi.fn(() => ({
+        update: vi.fn(() => {
+          const matcher = {
+            select: vi.fn(() => ({
+              maybeSingle: vi.fn(() => result),
             })),
-          })),
-        })),
+          };
+          return { eq: vi.fn(() => matcher), ilike: vi.fn(() => matcher) };
+        }),
+        select: vi.fn(() => {
+          const matcher = {
+            maybeSingle: vi.fn(() => emptyResult),
+          };
+          return { eq: vi.fn(() => matcher), ilike: vi.fn(() => matcher) };
+        }),
       })),
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          maybeSingle: vi.fn(() => ({ data: null, error: null })),
-        })),
-      })),
-    })),
-  },
-}));
+    },
+  };
+});
 
 vi.mock("@/lib/error-handler", () => ({
   logError: vi.fn(),
@@ -34,6 +40,7 @@ vi.mock("@/lib/metrics-cache", () => ({
 
 vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
+  revalidateTag: vi.fn(),
 }));
 
 import { POST } from "@/app/api/webhooks/github/route";

@@ -8,6 +8,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import React from "react";
+import { syncDashboard } from "@/lib/dashboard-sync";
 import ContributionGraph from "@/components/ContributionGraph";
 import { get, set } from "idb-keyval";
 import { NextIntlClientProvider } from "next-intl";
@@ -102,6 +103,27 @@ describe("ContributionGraph - private data isolation", () => {
     cleanup();
     vi.unstubAllGlobals();
   });
+  it("reports a sync request failure after the graph effect is cleaned up", async () => {
+    const { unmount } = renderWithIntl(React.createElement(ContributionGraph));
+    await screen.findByText("3 commits");
+    let fail!: (error: Error) => void;
+    vi.mocked(fetch).mockImplementation(async (url) => {
+      if (String(url).includes("/contributions?")) {
+        return new Promise<Response>((_, reject) => {
+          fail = reject;
+        });
+      }
+      return Response.json({ repos: [] });
+    });
+    let sync!: Promise<void>;
+    await act(async () => {
+      sync = syncDashboard();
+    });
+    unmount();
+    fail(new Error("offline"));
+    await expect(sync).rejects.toThrow("offline");
+  });
+
   it("preserves the applied contribution range until valid draft dates are applied", async () => {
     renderWithIntl(React.createElement(ContributionGraph));
 
