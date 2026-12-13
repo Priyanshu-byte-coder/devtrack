@@ -4,7 +4,9 @@
  * sections start after the 2,000-character excerpt the tutor used to send.
  *
  * Per README: 4 questions answered near the start, 3 answered past the old
- * cutoff, and 3 the README does not answer (`evidence: null`).
+ * cutoff, and 3 the README does not answer (`evidence: null`). Each README
+ * also has 8 chat follow-ups that only make sense after an earlier question
+ * and 3 changes of topic, for retrieval that uses the chat history.
  */
 
 export interface RetrievalQuestion {
@@ -14,10 +16,24 @@ export interface RetrievalQuestion {
   kind: "early" | "late" | "undocumented";
 }
 
+export interface FollowUpQuestion {
+  /** The student's earlier chat questions, oldest first. */
+  earlier: string[];
+  question: string;
+  /** Text the excerpt must contain; it appears in exactly one section. */
+  evidence: string;
+  /**
+   * "follow-up" continues the earlier topic; "topic-switch" leaves it, and
+   * the earlier questions must not crowd the new topic out.
+   */
+  kind: "follow-up" | "topic-switch";
+}
+
 export interface RetrievalCase {
   name: string;
   readme: string;
   questions: RetrievalQuestion[];
+  followUps: FollowUpQuestion[];
 }
 
 const STUDYLOG_README = `# StudyLog
@@ -200,6 +216,74 @@ export const README_RETRIEVAL_CASES: RetrievalCase[] = [
         kind: "undocumented",
       },
     ],
+    followUps: [
+      {
+        earlier: ["How do I run the end-to-end tests?"],
+        question: "Does it need Docker?",
+        evidence: "starts its own database in Docker",
+        kind: "follow-up",
+      },
+      {
+        earlier: ["How do I run the end-to-end tests?"],
+        question: "Will that wipe the data I already have?",
+        evidence: "does not touch your development data",
+        kind: "follow-up",
+      },
+      {
+        earlier: ["How do I run the end-to-end tests?"],
+        question: "What do I have to install first?",
+        evidence: "pnpm exec playwright install",
+        kind: "follow-up",
+      },
+      {
+        earlier: ["How do I run the end-to-end tests?"],
+        question: "And the unit ones?",
+        evidence: "run with `pnpm test`",
+        kind: "follow-up",
+      },
+      {
+        earlier: ["Which environment variables do I need to set?"],
+        question: "Which one controls when the report is built?",
+        evidence: "REPORT_DAY",
+        kind: "follow-up",
+      },
+      {
+        earlier: ["Which environment variables do I need to set?"],
+        question: "What goes in the first one?",
+        evidence: "PostgreSQL connection string",
+        kind: "follow-up",
+      },
+      {
+        earlier: ["How do I run this project locally?"],
+        question: "What should I open after it starts?",
+        evidence: "http://localhost:3000",
+        kind: "follow-up",
+      },
+      {
+        earlier: ["How is StudyLog deployed?"],
+        question: "And how often are backups taken?",
+        evidence: "nightly with pg_dump",
+        kind: "follow-up",
+      },
+      {
+        earlier: ["How do I run the end-to-end tests?"],
+        question: "OK. How do I deploy it?",
+        evidence: "pnpm report:weekly",
+        kind: "topic-switch",
+      },
+      {
+        earlier: ["Which environment variables do I need to set?"],
+        question: "How do I export my sessions?",
+        evidence: "Export every session as CSV",
+        kind: "topic-switch",
+      },
+      {
+        earlier: ["How do I run the end-to-end tests?", "Does it need Docker?"],
+        question: "Which license is it under?",
+        evidence: "MIT. See the LICENSE file",
+        kind: "topic-switch",
+      },
+    ],
   },
   {
     name: "queuekit (Python library)",
@@ -254,6 +338,77 @@ export const README_RETRIEVAL_CASES: RetrievalCase[] = [
         question: "Can jobs be cancelled from the Slack bot?",
         evidence: null,
         kind: "undocumented",
+      },
+    ],
+    followUps: [
+      {
+        earlier: ["How do I start a worker?"],
+        question: "How many should I run on each machine?",
+        evidence: "one worker process per CPU core",
+        kind: "follow-up",
+      },
+      {
+        earlier: ["How do I start a worker?"],
+        question: "And how do I shut it down safely?",
+        evidence: "Ctrl+C",
+        kind: "follow-up",
+      },
+      {
+        earlier: ["How do I start a worker?"],
+        question: "What happens to jobs it is in the middle of?",
+        evidence: "finishes the jobs it is running",
+        kind: "follow-up",
+      },
+      {
+        earlier: ["How do I install it with PostgreSQL support?"],
+        question: "What do I run after that to create the table?",
+        evidence: "queuekit migrate",
+        kind: "follow-up",
+      },
+      {
+        earlier: ["How do I run the tests against PostgreSQL?"],
+        question: "What happens if I don't set it?",
+        evidence: "skipped unless",
+        kind: "follow-up",
+      },
+      {
+        earlier: ["How do I run the tests against PostgreSQL?"],
+        question: "Which dev dependencies do I need?",
+        evidence: 'pip install -e ".[dev]"',
+        kind: "follow-up",
+      },
+      {
+        earlier: ["How are new versions released?"],
+        question: "What should I update first?",
+        evidence: "Update the changelog",
+        kind: "follow-up",
+      },
+      {
+        earlier: ["How are new versions released?"],
+        question: "Is it automated?",
+        evidence: "GitHub Actions workflow",
+        kind: "follow-up",
+      },
+      {
+        earlier: ["How do I start a worker?"],
+        question: "How are releases published?",
+        evidence: "tag that starts with v",
+        kind: "topic-switch",
+      },
+      {
+        earlier: ["How do I install it with PostgreSQL support?"],
+        question: "How do I run the tests?",
+        evidence: "pytest",
+        kind: "topic-switch",
+      },
+      {
+        earlier: [
+          "How do I run the tests against PostgreSQL?",
+          "What happens if I don't set it?",
+        ],
+        question: "How do I start a worker?",
+        evidence: "queuekit worker --app",
+        kind: "topic-switch",
       },
     ],
   },

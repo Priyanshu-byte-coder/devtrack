@@ -18,7 +18,7 @@ vi.mock("@/lib/supabase", () => ({
   supabaseAdmin: { from: mocks.supabaseFrom },
 }));
 vi.mock("@/lib/ai-prompts", () => ({
-  weeklyProductivityPrompt: () => "prompt",
+  weeklyProductivityPrompt: () => ({ system: "system", data: "data" }),
 }));
 vi.mock("@/lib/ai-quota", () => ({ checkAiQuota: mocks.quota }));
 vi.mock("@/lib/groq", () => ({ groqChatCompletion: mocks.groq }));
