@@ -422,7 +422,18 @@ export async function fetchContributionData(
       const publicRepos = (page.user.repositories?.nodes ?? []).filter(
         (repo) => repo?.visibility === "PUBLIC"
       );
-      await backfillAuthoredPRs(publicRepos, page.user.login, token);
+      try {
+        await backfillAuthoredPRs(publicRepos, page.user.login, token);
+      } catch (err) {
+        if (
+          err instanceof GitHubAuthError ||
+          err instanceof GitHubRateLimitError
+        ) {
+          throw err;
+        }
+        // Search only supplements the repository page. Keep the direct
+        // results when it fails and continue fetching later pages.
+      }
       repositoryNodes.push(...publicRepos);
       const info = page.user.repositories?.pageInfo;
       if (!info?.hasNextPage || !info.endCursor) break;
