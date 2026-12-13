@@ -56,7 +56,7 @@ describe("renderHallOfFameCard", () => {
     expect(svg).toContain("Commits: Gold");
     expect(svg).toContain("Best streak: Silver");
     expect(svg).toContain(
-      "Merged pull requests in 1k+ star projects: vercel 2, microsoft 1."
+      "Contributed to 1k+ star projects: vercel, microsoft."
     );
   });
 
@@ -129,7 +129,7 @@ describe("renderHallOfFameCard", () => {
     );
     // 13 logos + the avatar; the 14th slot says "+7".
     expect(parse(svg).getElementsByTagName("image")).toHaveLength(14);
-    expect(svg).toContain("org19 1.");
+    expect(svg).toContain("org18, org19.");
   });
 
   it("stays under 100 KB with a full logo wall", () => {
@@ -172,7 +172,7 @@ describe("renderHallOfFameCard", () => {
     );
     parse(svg);
     expect(svg).toContain("0 of 36 trophy tiers.");
-    expect(svg).not.toContain("Merged pull requests");
+    expect(svg).not.toContain("Contributed to");
   });
 
   it("renders every theme with its own background", () => {

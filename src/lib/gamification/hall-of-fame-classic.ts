@@ -382,7 +382,6 @@ function picture(
 interface Chip {
   org: HallOfFameData["orgs"][number] | null;
   name: string;
-  count: string;
   x: number;
   row: number;
   w: number;
@@ -398,23 +397,14 @@ function layoutChips(orgs: HallOfFameData["orgs"], width: number): Chip[] {
       org.owner.length > MAX_NAME
         ? `${org.owner.slice(0, MAX_NAME - 1)}…`
         : org.owner;
-    const count = `${fmt(org.mergedPrs)} ${org.mergedPrs === 1 ? "PR" : "PRs"}`;
-    const w = Math.round(
-      CHIP_H +
-        2 +
-        approxWidth(name, 13) +
-        12 +
-        approxWidth(count, 12, true) +
-        12
-    );
-    return { org, name, count, w };
+    const w = Math.round(CHIP_H + 2 + approxWidth(name, 13) * 0.9 + 12);
+    return { org, name, w };
   };
   const moreChip = (n: number) => {
     const name = `+${n} more`;
     return {
       org: null,
       name,
-      count: "",
       w: Math.round(approxWidth(name, 12, true) + 24),
     };
   };
@@ -504,7 +494,7 @@ export function renderHallOfFameClassic(
   });
   y += Math.ceil(results.length / COLS) * (CELL_H + GAP);
 
-  // ── Open source: one chip per project owner with its merged PRs ─────
+  // ── Open source: one chip per project owner contributed to ──────────
   const orgs = data.orgs;
   const colour = orgs.length ? p.accent : p.faint;
   const labelX = PAD + CELL_PAD + TILE + 12;
@@ -527,15 +517,10 @@ export function renderHallOfFameClassic(
       glass(PAD, y, GRID_W, rowH, p),
       iconTile("opensource", PAD + CELL_PAD, y + CELL_PAD, colour),
       eyebrow("Open source", labelX, y + 31, p.muted),
-      text(
-        "Merged pull requests in projects with 1,000+ stars",
-        labelX,
-        y + 50,
-        {
-          size: 13,
-          fill: p.fg,
-        }
-      )
+      text("Contributed to projects with 1,000+ stars", labelX, y + 50, {
+        size: 13,
+        fill: p.fg,
+      })
     );
     chips.forEach((c, i) => {
       const cx = PAD + CELL_PAD + c.x;
@@ -570,12 +555,6 @@ export function renderHallOfFameClassic(
           size: 13,
           weight: 500,
           fill: p.fg,
-        }),
-        text(c.count, cx + c.w - 12, cy + 21.5, {
-          size: 12,
-          fill: p.accent,
-          anchor: "end",
-          mono: true,
         })
       );
     });
@@ -590,9 +569,7 @@ export function renderHallOfFameClassic(
     `DevTrack Hall of Fame for @${data.login}: ${earned} of ${MAX_MEDALS} tiers` +
     (earnedList.length ? `. ${earnedList.join(", ")}` : "") +
     (orgs.length
-      ? `. Merged pull requests in 1k+ star projects: ${orgs
-          .map((o) => `${o.owner} ${o.mergedPrs}`)
-          .join(", ")}.`
+      ? `. Contributed to 1k+ star projects: ${orgs.map((o) => o.owner).join(", ")}.`
       : ".");
 
   return (

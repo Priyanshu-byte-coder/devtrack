@@ -87,8 +87,7 @@ describe("renderHallOfFameClassic", () => {
     expect(t).toContain("All tiers reached");
     expect(t).toContain("REVIEWS · 1Y");
     expect(t).toContain("tensorflow");
-    expect(t).toContain("1 PR");
-    expect(t).not.toContain("7 PRs");
+    expect(t).toContain("Contributed to projects with 1,000+ stars");
   });
 
   it("fills each bar by progress towards the next tier", () => {
@@ -140,12 +139,14 @@ describe("renderHallOfFameClassic", () => {
     expect(svg).not.toContain("<b>");
   });
 
-  it("shows merged PRs per project owner, not a total", () => {
+  it("names the project owners without any PR counts", () => {
     const svg = renderHallOfFameClassic(member, none);
     const t = texts(svg);
     expect(t).toContain("microsoft");
-    expect(t).toContain("6 PRs");
-    expect(svg).toContain("tensorflow 1, microsoft 6");
+    expect(t.some((x) => /\bPRs?\b/.test(x ?? ""))).toBe(false);
+    expect(svg).toContain(
+      "Contributed to 1k+ star projects: tensorflow, microsoft."
+    );
   });
 
   it("caps the chips at two rows and counts the rest", () => {

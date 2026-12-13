@@ -164,19 +164,16 @@ export default function HallOfFame({
         ) : (
           <>
             <p className="mt-2 text-sm text-[var(--card-foreground)]">
-              Merged pull requests in projects with 1,000+ stars.
+              Contributed to projects with 1,000+ stars.
             </p>
             <ul className="mt-3 flex flex-wrap gap-2">
               {shown.map((org) => (
-                <li
-                  key={org.owner}
-                  className="flex flex-col items-center gap-1"
-                >
+                <li key={org.owner}>
                   <a
                     href={`https://github.com/${encodeURIComponent(org.owner)}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    title={`${org.owner}: ${org.mergedPrs} merged ${org.mergedPrs === 1 ? "PR" : "PRs"}`}
+                    title={org.owner}
                     className="block border-2 border-[var(--border)] bg-[var(--control)] transition-colors hover:border-[var(--accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element -- GitHub avatar, sized by the URL */}
@@ -190,12 +187,6 @@ export default function HallOfFame({
                       className="block h-10 w-10"
                     />
                   </a>
-                  <span className="font-pixel text-[10px] text-[var(--card-foreground)]">
-                    {org.mergedPrs.toLocaleString("en-US")}
-                    <span className="sr-only">
-                      {org.mergedPrs === 1 ? " merged PR" : " merged PRs"}
-                    </span>
-                  </span>
                 </li>
               ))}
               {data.orgs.length > shown.length && (

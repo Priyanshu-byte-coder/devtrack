@@ -346,7 +346,7 @@ export function renderHallOfFameCard(
   // ── Open source wall ──────────────────────────────────────────────────
   const orgs = data.orgs;
   const heading =
-    orgs.length > 0 ? "MERGED PRS IN 1K+ STAR PROJECTS" : "OPEN SOURCE";
+    orgs.length > 0 ? "CONTRIBUTED TO 1K+ STAR PROJECTS" : "OPEN SOURCE";
   parts.push(t(heading, PAD, y, 2, p.muted));
   y += 22;
   if (orgs.length > 0) {
@@ -363,17 +363,6 @@ export function renderHallOfFameCard(
           p
         )
       );
-      // Merged pull requests into this owner, centred under its logo.
-      const count = fmt(org.mergedPrs);
-      parts.push(
-        t(
-          count,
-          x + Math.round((LOGO - w(count, 2)) / 2),
-          y + LOGO + 8,
-          2,
-          p.fg
-        )
-      );
     });
     if (shown < orgs.length) {
       const more = `+${orgs.length - shown}`;
@@ -384,7 +373,7 @@ export function renderHallOfFameCard(
         t(more, x + Math.round((LOGO - w(more, 2)) / 2), y + 13, 2, p.fg)
       );
     }
-    y += LOGO + 22;
+    y += LOGO;
   } else {
     parts.push(t("NO MERGES INTO 1K+ STAR REPOS YET", PAD, y + 4, 2, p.fg));
     y += 18;
@@ -406,9 +395,7 @@ export function renderHallOfFameCard(
     `DevTrack Hall of Fame for @${data.login}: ${medals} of ${MAX_MEDALS} trophy tiers` +
     (earned.length ? `. ${earned.join(", ")}` : "") +
     (orgs.length
-      ? `. Merged pull requests in 1k+ star projects: ${orgs
-          .map((o) => `${o.owner} ${o.mergedPrs}`)
-          .join(", ")}.`
+      ? `. Contributed to 1k+ star projects: ${orgs.map((o) => o.owner).join(", ")}.`
       : ".");
 
   const sheen =
