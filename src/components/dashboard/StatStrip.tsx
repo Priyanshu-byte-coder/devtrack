@@ -1,5 +1,6 @@
 "use client";
 
+import { registerDashboardRefresh } from "@/lib/dashboard-sync";
 import { useEffect, useState } from "react";
 import {
   CalendarCheck,
@@ -91,16 +92,25 @@ export default function StatStrip() {
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
     });
     if (selectedAccount) params.set("accountId", selectedAccount);
-    setFailed(false);
-    fetch(`/api/metrics/weekly-summary?${params.toString()}`)
-      .then((res) => (res.ok ? res.json() : Promise.reject(res.status)))
-      .then((json: unknown) => {
-        if (cancelled) return;
-        if (isWeeklySummary(json)) setData(json);
-        else setFailed(true);
-      })
-      .catch(() => !cancelled && setFailed(true));
+    let latest = 0;
+    async function refresh(sync = false) {
+      const request = ++latest;
+      setFailed(false);
+      try {
+        const res = await fetch(`/api/metrics/weekly-summary?${params}`);
+        if (!res.ok) throw new Error("Failed to fetch weekly summary");
+        const json: unknown = await res.json();
+        if (!isWeeklySummary(json)) throw new Error("Invalid weekly summary");
+        if (!cancelled && request === latest) setData(json);
+      } catch (error) {
+        if (!cancelled && request === latest) setFailed(true);
+        if (sync) throw error;
+      }
+    }
+    void refresh();
+    const unregister = registerDashboardRefresh(() => refresh(true));
     return () => {
+      unregister();
       cancelled = true;
     };
   }, [selectedAccount]);
