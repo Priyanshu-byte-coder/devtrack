@@ -65,6 +65,22 @@ describe("gradePersonalityReport", () => {
     expect(gradePersonalityReport(json, SAMPLE_PARAMS)).toEqual([]);
   });
 
+  it("accepts a median merge time under a day in the hours the prompt states", () => {
+    const fast = { ...SAMPLE_PARAMS, medianMergeTimeDays: 3 / 24 };
+    const inHours = JSON.stringify({
+      ...JSON.parse(GOOD_JSON),
+      funFact: "Your 16 merged PRs took a median of 3 hours to land.",
+    });
+    const inDays = JSON.stringify({
+      ...JSON.parse(GOOD_JSON),
+      funFact: "Your 16 merged PRs took a median of 0.1 days to land.",
+    });
+    expect(gradePersonalityReport(inHours, fast)).toEqual([]);
+    expect(gradePersonalityReport(inDays, fast)).toContain(
+      "unsupported number: 0.1"
+    );
+  });
+
   it("allows '9-to-5' references for the 9-to-5 Developer working style", () => {
     const nightOwlParams: PersonalityReportPromptParams = {
       ...SAMPLE_PARAMS,

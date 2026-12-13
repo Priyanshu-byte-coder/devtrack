@@ -98,7 +98,8 @@ function getLeaderboardBuildLockCacheKey(cacheKey: string): string {
 
 export async function GET(req: NextRequest) {
   const ip = getRateLimitKey(req);
-  const rateLimit = await checkRateLimit(ip);
+  const rateLimit =
+    !ip || ip === "unknown" ? { allowed: true } : await checkRateLimit(ip);
   const rawLanguage = req.nextUrl.searchParams.get("lang")?.trim();
   const language = parseLeaderboardLanguage(rawLanguage) ?? undefined;
   if (rawLanguage && !language) {

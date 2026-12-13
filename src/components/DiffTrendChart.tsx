@@ -18,6 +18,7 @@ import {
   weekEndingLabel,
 } from "@/lib/diff-trend";
 import { SkeletonBlock } from "./WidgetSkeleton";
+import { useAccount } from "@/components/AccountContext";
 
 type ChartWeek = DiffTrendWeek & { label: string };
 
@@ -84,6 +85,21 @@ function Stat({
 }
 
 export default function DiffTrendChart() {
+  const { selectedAccount } = useAccount();
+
+  return (
+    <DiffTrendChartContent
+      key={selectedAccount ?? ""}
+      selectedAccount={selectedAccount}
+    />
+  );
+}
+
+function DiffTrendChartContent({
+  selectedAccount,
+}: {
+  selectedAccount: string | null;
+}) {
   const t = useTranslations("repositories");
   const locale = useLocale();
 
@@ -97,7 +113,12 @@ export default function DiffTrendChart() {
   const load = useCallback(() => {
     setState({ status: "loading" });
 
-    fetch("/api/metrics/diff-trend")
+    const url =
+      selectedAccount !== null
+        ? `/api/metrics/diff-trend?accountId=${encodeURIComponent(selectedAccount)}`
+        : "/api/metrics/diff-trend";
+
+    fetch(url)
       .then(async (r) => {
         if (r.status === 429) throw new Error(t("diffTrend.rateLimited"));
         const data = (await r.json()) as Partial<DiffTrendResponse> & {
@@ -117,7 +138,7 @@ export default function DiffTrendChart() {
           message: e.message || t("diffTrend.failedToLoad"),
         })
       );
-  }, [t]);
+  }, [selectedAccount, t]);
 
   useEffect(() => {
     load();

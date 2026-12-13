@@ -52,13 +52,15 @@ function metrics(prs: {
 }) {
   return [
     {
-      data: { "2026-11-20": 3, "2026-12-01": 1 },
-      total: 4,
-      timeBlocks: { morning: 1, afternoon: 1, evening: 1, night: 1 },
+      // Above the personality activity threshold (10 commits on 3 days),
+      // so the personality route still reaches the prompt
+      data: { "2026-11-20": 4, "2026-11-25": 3, "2026-12-01": 3 },
+      total: 10,
+      timeBlocks: { morning: 3, afternoon: 3, evening: 2, night: 2 },
     },
     prs,
-    { current: 1, longest: 4, totalActiveDays: 2 },
-    { repos: [{ name: "devtrack", commits: 4 }] },
+    { current: 1, longest: 4, totalActiveDays: 3 },
+    { repos: [{ name: "devtrack", commits: 10 }] },
   ];
 }
 

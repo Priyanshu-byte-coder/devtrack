@@ -125,6 +125,38 @@ const OPEN_SOURCE_HERO_EXTERNAL_REPOS = 3;
 /** Other people's PRs reviewed in 30 days for the full review volume. */
 const REVIEWED_PRS_FOR_FULL_SCORE = 10;
 
+/** Fewest commits in the window before a working style can be read. */
+export const MIN_PERSONALITY_COMMITS = 10;
+
+/** Fewest distinct days with commits; one busy day says nothing about rhythm. */
+export const MIN_PERSONALITY_ACTIVE_DAYS = 3;
+
+/**
+ * Whether the commit window holds enough activity to describe a working
+ * style. With no or almost no commits every dimension falls through to its
+ * default ("9-to-5 Developer", "Marathoner"), which reads as a confident
+ * "The Steady Builder" for someone who hasn't committed at all.
+ *
+ * Uses the 90-day commitsByDay rather than activeDays, which comes from the
+ * 365-day streak window.
+ */
+export function hasEnoughActivityForPersonality(
+  metrics: Pick<PersonalityInputMetrics, "commitsByDay">
+): boolean {
+  let commits = 0;
+  let activeDays = 0;
+  for (const day of metrics.commitsByDay) {
+    if (day.count > 0) {
+      commits += day.count;
+      activeDays += 1;
+    }
+  }
+  return (
+    commits >= MIN_PERSONALITY_COMMITS &&
+    activeDays >= MIN_PERSONALITY_ACTIVE_DAYS
+  );
+}
+
 export function computePersonalityDimensions(
   metrics: PersonalityInputMetrics
 ): PersonalityDimensions {

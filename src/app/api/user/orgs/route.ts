@@ -15,6 +15,14 @@ interface GitHubOrg {
   avatar_url: string;
 }
 
+function getNextPageUrl(linkHeader: string | null): string | null {
+  const nextLink = linkHeader
+    ?.split(",")
+    .map((link) => link.trim())
+    .find((link) => /;\s*rel="next"/.test(link));
+  return nextLink?.match(/<([^>]+)>/)?.[1] ?? null;
+}
+
 export async function GET() {
   try {
     const session = await getServerSession(authOptions);
@@ -80,30 +88,40 @@ export async function GET() {
             };
           }
           // Fetch the organizations for this account token
-          const res = await githubRequest("https://api.github.com/user/orgs", {
-            headers: {
-              Authorization: `Bearer ${acc.token}`,
-              Accept: "application/vnd.github+json",
-            },
-            cache: "no-store",
-          });
+          let nextUrl: string | null =
+            "https://api.github.com/user/orgs?per_page=100";
+          const orgs: GitHubOrg[] = [];
+          let scopesHeader = "";
 
-          if (!res.ok) {
-            return {
-              githubId: acc.githubId,
-              githubLogin: acc.githubLogin,
-              orgs: [],
-              hasOrgScope: false,
-            };
+          while (nextUrl) {
+            const res = await githubRequest(nextUrl, {
+              headers: {
+                Authorization: `Bearer ${acc.token}`,
+                Accept: "application/vnd.github+json",
+              },
+              cache: "no-store",
+            });
+
+            if (!res.ok) {
+              return {
+                githubId: acc.githubId,
+                githubLogin: acc.githubLogin,
+                orgs: [],
+                hasOrgScope: false,
+              };
+            }
+
+            if (!scopesHeader) {
+              scopesHeader = res.headers.get("X-OAuth-Scopes") || "";
+            }
+            orgs.push(...((await res.json()) as GitHubOrg[]));
+            nextUrl = getNextPageUrl(res.headers.get("Link"));
           }
 
-          const scopesHeader = res.headers.get("X-OAuth-Scopes") || "";
           const hasOrgScope = scopesHeader
             .split(",")
             .map((s) => s.trim())
             .includes("read:org");
-
-          const orgs = (await res.json()) as GitHubOrg[];
 
           return {
             githubId: acc.githubId,

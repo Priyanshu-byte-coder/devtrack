@@ -38,6 +38,8 @@ import { getRankRow } from "@/lib/gamification/live-rank";
 import RankMovementBadge from "@/components/gamification/RankMovementBadge";
 import ScoreHistoryCard from "@/components/gamification/ScoreHistoryCard";
 import PlayerCard, { type HudStat } from "@/components/profile/PlayerCard";
+import HallOfFame from "@/components/profile/HallOfFame";
+import { getHallOfFameForLogin } from "@/lib/gamification/hall-of-fame";
 import { rankMovement } from "@/lib/gamification/ranking";
 import { JsonLd, breadcrumbJsonLd, profilePageJsonLd } from "@/lib/seo/json-ld";
 
@@ -274,14 +276,22 @@ export default async function PublicProfilePage({
     return <GuestProfilePage guest={lookup.profile} />;
   }
 
-  const [profile, loggedInUsername, progress, globalRank, scoreHistory] =
-    await Promise.all([
-      loadProfile(username),
-      getLoggedInGitHubUsername(),
-      getProgressForLogin(username),
-      getRankRow(username, "all"),
-      getScoreHistoryForLogin(username, scorePeriod),
-    ]);
+  const [
+    profile,
+    loggedInUsername,
+    progress,
+    globalRank,
+    scoreHistory,
+    hallOfFame,
+  ] = await Promise.all([
+    loadProfile(username),
+    getLoggedInGitHubUsername(),
+    getProgressForLogin(username),
+    getRankRow(username, "all"),
+    getScoreHistoryForLogin(username, scorePeriod),
+    // Decoration: a database hiccup hides the section, never the profile.
+    getHallOfFameForLogin(username).catch(() => null),
+  ]);
   const profileUrl = getProfileUrl(username);
 
   if (!profile) notFound();
@@ -496,6 +506,8 @@ export default async function PublicProfilePage({
             }
           />
         </div>
+
+        {hallOfFame && <HallOfFame data={hallOfFame} isOwner={isOwner} />}
 
         {scoreHistory !== null && (
           <ScoreHistoryCard
