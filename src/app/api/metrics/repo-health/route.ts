@@ -48,8 +48,8 @@ interface ScopedRepo extends RepoSummary {
 }
 
 /**
- * Organizations the user switched off in settings. Mirrors
- * /api/metrics/repos so both routes rank the same top repos.
+ * Organizations the user switched off in settings. Uses the same
+ * organization exclusions as /api/metrics/repos.
  */
 async function loadExcludedOrgs(githubId?: string): Promise<string[]> {
   if (!isSupabaseAdminAvailable || !githubId) return [];
@@ -151,12 +151,10 @@ async function fetchReposForAccount(
       repoMap[name] = { commits: 0, url: item.repository.html_url };
     repoMap[name].commits++;
   }
-  // Slice to top 6 repos to cap the number of fetchSignalsForRepo calls below.
+  // Keep all repositories until commit counts have been merged across accounts.
+  // fetchScopedTopRepos applies the top-six limit before fetching health signals.
   return {
-    repos: Object.entries(repoMap)
-      .map(([name, info]) => ({ name, ...info }))
-      .sort((a, b) => b.commits - a.commits)
-      .slice(0, 6),
+    repos: Object.entries(repoMap).map(([name, info]) => ({ name, ...info })),
     days,
   };
 }
@@ -263,8 +261,7 @@ export async function GET(req: NextRequest) {
       : 30;
 
   // Resolve the account selected in AccountToggle the same way
-  // /api/metrics/repos does, so health scores line up with the Top
-  // repositories list they are shown next to.
+  // /api/metrics/repos does.
   const accountId = req.nextUrl.searchParams.get("accountId");
   let orgName: string | null = null;
   let targetAccountId: string | null = accountId;
@@ -335,7 +332,8 @@ export async function GET(req: NextRequest) {
     {
       days,
       accountId: accountId || undefined,
-      excludedOrgs: excludedOrgs.length > 0 ? excludedOrgs.join(",") : undefined,
+      excludedOrgs:
+        excludedOrgs.length > 0 ? excludedOrgs.join(",") : undefined,
     }
   );
 
