@@ -130,7 +130,23 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const accessToken = await exchangeCode(code ?? "");
+  // GitHub redirects back with `error` and no `code` when the user presses
+  // Cancel (`access_denied`) or the request is rejected; there is nothing to
+  // exchange then.
+  const oauthError = req.nextUrl.searchParams.get("error");
+  if (oauthError || !code) {
+    return NextResponse.redirect(
+      buildSettingsRedirect(
+        "error",
+        oauthError === "access_denied"
+          ? "oauth_cancelled"
+          : "token_exchange_failed"
+      ),
+      { status: 302 }
+    );
+  }
+
+  const accessToken = await exchangeCode(code);
 
   if (!accessToken) {
     return NextResponse.redirect(

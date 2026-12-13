@@ -8,14 +8,24 @@
  * README can't answer must not pull in unrelated sections, so the model is
  * left to say it doesn't know.
  *
+ * Chat follow-ups ("Does it need Docker?" after "How do I run the
+ * end-to-end tests?") are measured with and without the student's earlier
+ * questions, both as "the excerpt contains the answer" and as "the
+ * top-ranked section contains it".
+ *
  * Runs in CI with no API key. Grounded-answer and abstention rates need a
  * live model and are not measured here.
  */
 import { describe, expect, it } from "vitest";
 import { buildRepoContext } from "../../../src/lib/project-tutor";
-import { selectReadmeExcerpt } from "../../../src/lib/readme-retrieval";
+import {
+  scoreSectionsWithHistory,
+  selectReadmeExcerpt,
+  splitReadmeSections,
+} from "../../../src/lib/readme-retrieval";
 import {
   README_RETRIEVAL_CASES,
+  type FollowUpQuestion,
   type RetrievalQuestion,
 } from "./readme-retrieval-cases";
 
@@ -112,5 +122,103 @@ describe("README retrieval benchmark (offline)", () => {
     expect(chat).toContain("sections that best match the question");
     expect(analyze).not.toContain("pnpm test:e2e");
     expect(analyze).toContain("README (excerpt):");
+  });
+});
+
+const followUps = README_RETRIEVAL_CASES.flatMap((c) =>
+  c.followUps.map((f) => ({ readme: c.readme, name: c.name, f }))
+);
+
+/** The excerpt sent for a follow-up, with or without the earlier questions. */
+function followUpExcerpt(
+  readme: string,
+  f: FollowUpQuestion,
+  history: boolean
+) {
+  return selectReadmeExcerpt(
+    readme,
+    f.question,
+    BUDGET,
+    history ? f.earlier : []
+  );
+}
+
+/** The highest-scoring section, or null when nothing matches. */
+function topSection(readme: string, f: FollowUpQuestion, history: boolean) {
+  const sections = splitReadmeSections(readme);
+  const scores = scoreSectionsWithHistory(
+    sections,
+    f.question,
+    history ? f.earlier : []
+  );
+  const best = Math.max(...scores);
+  return best > 0 ? sections[scores.indexOf(best)] : null;
+}
+
+describe("README retrieval benchmark: chat follow-ups (offline)", () => {
+  it("has 8 follow-ups and 3 changes of topic per README, each answered by one section", () => {
+    for (const c of README_RETRIEVAL_CASES) {
+      const kinds = c.followUps.map((f) => f.kind);
+      expect(kinds.filter((k) => k === "follow-up")).toHaveLength(8);
+      expect(kinds.filter((k) => k === "topic-switch")).toHaveLength(3);
+      for (const f of c.followUps) {
+        const holding = splitReadmeSections(c.readme).filter((s) =>
+          s.text.includes(f.evidence)
+        );
+        expect(holding, f.question).toHaveLength(1);
+      }
+    }
+  });
+
+  it.each(followUps)(
+    "finds the answer for $name: $f.question (after $f.earlier)",
+    ({ readme, f }) => {
+      const excerpt = followUpExcerpt(readme, f, true);
+      expect(excerpt.text.length).toBeLessThanOrEqual(BUDGET);
+      expect(excerpt.text).toContain(f.evidence);
+    }
+  );
+
+  it("never loses an answer the current question found on its own", () => {
+    for (const { readme, f } of followUps) {
+      if (followUpExcerpt(readme, f, false).text.includes(f.evidence)) {
+        expect(followUpExcerpt(readme, f, true).text, f.question).toContain(
+          f.evidence
+        );
+      }
+    }
+  });
+
+  it("keeps the new topic's best section on top after a change of topic", () => {
+    for (const { readme, f } of followUps) {
+      if (f.kind !== "topic-switch") continue;
+      expect(topSection(readme, f, true), f.question).toEqual(
+        topSection(readme, f, false)
+      );
+      expect(topSection(readme, f, true)?.text, f.question).toContain(
+        f.evidence
+      );
+    }
+  });
+
+  it("puts the answer in the excerpt and in the top section more often", () => {
+    const pool = followUps.filter(({ f }) => f.kind === "follow-up");
+    const rate = (hit: (readme: string, f: FollowUpQuestion) => boolean) =>
+      pool.filter(({ readme, f }) => hit(readme, f)).length / pool.length;
+
+    const inExcerpt = (history: boolean) =>
+      rate((readme, f) =>
+        followUpExcerpt(readme, f, history).text.includes(f.evidence)
+      );
+    const onTop = (history: boolean) =>
+      rate((readme, f) =>
+        Boolean(topSection(readme, f, history)?.text.includes(f.evidence))
+      );
+
+    // 13/16 -> 16/16 in the excerpt; 8/16 -> 14/16 in the top section.
+    expect(inExcerpt(true)).toBe(1);
+    expect(inExcerpt(true)).toBeGreaterThan(inExcerpt(false));
+    expect(onTop(true)).toBeGreaterThanOrEqual(0.75);
+    expect(onTop(true)).toBeGreaterThan(onTop(false));
   });
 });

@@ -5,8 +5,10 @@
  * question about setup, testing or deployment missed the answer whenever it
  * sat further down. Here the README is split into sections by heading, each
  * section is scored against the question with BM25, and the best sections
- * fill the same character budget. When nothing in the README matches the
- * question, the opening of the README is used, as before.
+ * fill the same character budget. The student's earlier questions count too,
+ * at a lower weight, so a follow-up such as "How do I stop it?" keeps the
+ * section the conversation is about. When nothing in the README matches,
+ * the opening of the README is used, as before.
  *
  * Pure and synchronous: no network, no model call, no dependencies.
  */
@@ -118,21 +120,36 @@ function undouble(word: string): string {
   return /([^aeiouylsz])\1$/.test(word) ? word.slice(0, -1) : word;
 }
 
-/** Light suffix stripping so "running", "runs" and "run" match. */
+const HAS_VOWEL = /[aeiouy]/;
+
+/**
+ * Light suffix stripping so a word and its plural, -ed and -ing forms match:
+ * "run"/"runs"/"running", "file"/"files", "configure"/"configured".
+ *
+ * Runs in steps: plural, then -ed/-ing, then a final "e". Dropping the "e"
+ * last gives "file" and "files" the same stem ("fil"), which stripping "-es"
+ * from every plural did not.
+ */
 function stem(word: string): string {
-  if (word.length > 5 && word.endsWith("ing")) {
-    return undouble(word.slice(0, -3));
+  let w = word;
+  if (w.length > 4 && w.endsWith("ies")) w = `${w.slice(0, -3)}y`;
+  else if (w.length > 3 && w.endsWith("s") && !w.endsWith("ss")) {
+    w = w.slice(0, -1);
   }
-  if (word.length > 4 && word.endsWith("ies")) return `${word.slice(0, -3)}y`;
-  if (word.length > 4 && word.endsWith("ed"))
-    return undouble(word.slice(0, -2));
-  if (word.length > 3 && word.endsWith("es") && !word.endsWith("ses")) {
-    return word.slice(0, -2);
+
+  // "string" and "speed" are not -ing/-ed forms: keep them whole.
+  if (w.length > 5 && w.endsWith("ing") && HAS_VOWEL.test(w.slice(0, -3))) {
+    w = undouble(w.slice(0, -3));
+  } else if (
+    w.length > 4 &&
+    w.endsWith("ed") &&
+    !w.endsWith("eed") &&
+    HAS_VOWEL.test(w.slice(0, -2))
+  ) {
+    w = undouble(w.slice(0, -2));
   }
-  if (word.length > 3 && word.endsWith("s") && !word.endsWith("ss")) {
-    return word.slice(0, -1);
-  }
-  return word;
+
+  return w.length > 3 && w.endsWith("e") ? w.slice(0, -1) : w;
 }
 
 /** Lower-cased word stems, without stop words. Splits camelCase and paths. */
@@ -189,6 +206,53 @@ export function scoreSections(
   );
 }
 
+/** How many of the student's earlier chat questions inform retrieval. */
+export const FOLLOW_UP_TURNS = 2;
+/** Weight of the earlier questions next to the current one (which has 1). */
+export const FOLLOW_UP_WEIGHT = 0.5;
+
+/** Scores divided by the largest, so the best section scores 1. */
+function scaleToBest(scores: number[]): number[] {
+  const best = Math.max(0, ...scores);
+  return best > 0 ? scores.map((s) => s / best) : scores;
+}
+
+/**
+ * Section scores for a chat question, using the student's earlier questions
+ * to resolve follow-ups. After "How do I start a worker?", "How many should
+ * I run on each machine?" should find the workers section, not one that
+ * happens to mention machines; and "How do I stop it?" shares no word with
+ * the README at all, so on its own it would get the README opening.
+ *
+ * Each query's BM25 scores are scaled so its best section scores 1, because
+ * raw scores from different queries are not comparable; the earlier
+ * questions then count FOLLOW_UP_WEIGHT. A section the current question
+ * does not match can therefore never outrank its best match, so a change of
+ * topic still gets the new topic first, and the earlier one only breaks
+ * near-ties and fills leftover room.
+ *
+ * Only the student's own questions are used, never the tutor's replies: a
+ * reply is model output, long enough to swamp the term counts, and can
+ * repeat a wrong guess back into retrieval. With no earlier questions the
+ * scores are exactly scoreSections(sections, question).
+ */
+export function scoreSectionsWithHistory(
+  sections: ReadmeSection[],
+  question: string,
+  earlierQuestions: readonly string[] = []
+): number[] {
+  const current = scoreSections(sections, question);
+  const earlier = earlierQuestions
+    .filter((q) => q.trim())
+    .slice(-FOLLOW_UP_TURNS);
+  if (!earlier.length) return current;
+
+  const previous = scaleToBest(scoreSections(sections, earlier.join("\n")));
+  return scaleToBest(current).map(
+    (score, i) => score + FOLLOW_UP_WEIGHT * previous[i]
+  );
+}
+
 /** Smallest piece of a section worth sending; shorter leftovers are dropped. */
 const MIN_PIECE_CHARS = 200;
 
@@ -203,15 +267,20 @@ function cutAtBoundary(text: string, max: number): string {
  * The README text to send for a question, at most `budget` characters.
  *
  * - No question, a README that already fits, or no section that shares a
- *   word with the question: the opening `budget` characters, unchanged.
+ *   word with the question or the earlier questions: the opening `budget`
+ *   characters, unchanged.
  * - Otherwise the highest-scoring sections, cut to fit, then the README's
  *   opening section if room is left (it usually names the project), all in
  *   README order and separated by SECTION_GAP.
+ *
+ * `earlierQuestions` are the student's previous chat questions, oldest
+ * first (see scoreSectionsWithHistory).
  */
 export function selectReadmeExcerpt(
   readme: string,
   question: string | undefined,
-  budget: number
+  budget: number,
+  earlierQuestions: readonly string[] = []
 ): ReadmeExcerpt {
   const start: ReadmeExcerpt = {
     text: readme.slice(0, budget),
@@ -224,7 +293,7 @@ export function selectReadmeExcerpt(
 
   const sections = splitReadmeSections(readme);
   if (sections.length < 2) return start;
-  const scores = scoreSections(sections, question);
+  const scores = scoreSectionsWithHistory(sections, question, earlierQuestions);
 
   const ranked = sections
     .map((section, i) => ({ section, score: scores[i] }))

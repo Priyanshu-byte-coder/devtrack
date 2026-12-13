@@ -6,6 +6,7 @@ import {
 } from "../../../src/lib/ai-prompts";
 import { buildFallbackReport } from "../../../src/lib/personality-analysis";
 import { parsePersonalityAiReport } from "../../../src/lib/personality-ai-report";
+import { parseUserData } from "../prompt-data";
 import { buildPersonalityPromptInput, PERSONALITY_CASES } from "./cases";
 
 describe("personality report pipeline (offline)", () => {
@@ -13,27 +14,25 @@ describe("personality report pipeline (offline)", () => {
     "computes deterministic dimensions and prompt for: $name",
     ({ metrics }) => {
       const { dimensions: dims, params } = buildPersonalityPromptInput(metrics);
-      const prompt = personalityReportPrompt(params);
+      const sent = parseUserData(personalityReportPrompt(params).data);
 
-      expect(prompt).toContain(dims.workingStyle);
-      expect(prompt).toContain(dims.commitPattern);
-      expect(prompt).toContain(dims.collaborationStyle);
-      expect(prompt).toContain(`${dims.perfectionismScore}/100`);
-      expect(prompt).toContain(
-        `active days (365d): ${params.activeDays}, longest streak (365d): ${params.longestStreak}`
-      );
-      expect(prompt).toContain(metrics.topRepoName);
-      expect(prompt).toContain(
-        `PRs reviewed (30d): ${metrics.prsReviewed ?? 0}`
-      );
+      expect(sent.workingStyle).toBe(dims.workingStyle);
+      expect(sent.commitPattern).toBe(dims.commitPattern);
+      expect(sent.collaborationStyle).toBe(dims.collaborationStyle);
+      expect(sent.perfectionismScore).toBe(dims.perfectionismScore);
+      expect(sent.activeDays365d).toBe(params.activeDays);
+      expect(sent.longestStreak365d).toBe(params.longestStreak);
+      expect(sent.topRepository).toBe(metrics.topRepoName);
+      expect(sent.prsReviewed30d).toBe(metrics.prsReviewed ?? 0);
 
       if (metrics.prsMerged === 0) {
-        expect(prompt).toContain("no PRs merged in the last 30 days");
-      } else {
-        expect(prompt).toContain(
-          `median merge time (30d): ${mergeTimeLabel(metrics.avgMergeTimeDays)}`
+        expect(sent.medianPrMergeTime30d).toBe(
+          "no PRs merged in the last 30 days"
         );
-        expect(prompt).not.toMatch(/\b0\.0 days/);
+      } else {
+        expect(sent.medianPrMergeTime30d).toBe(
+          mergeTimeLabel(metrics.avgMergeTimeDays)
+        );
       }
 
       const fallback = buildFallbackReport(dims, {
@@ -50,12 +49,12 @@ describe("personality report pipeline (offline)", () => {
     const fast = PERSONALITY_CASES.find(
       (c) => c.name === "merges own PRs within minutes"
     )!;
-    const prompt = personalityReportPrompt(
-      buildPersonalityPromptInput(fast.metrics).params
+    const sent = parseUserData(
+      personalityReportPrompt(buildPersonalityPromptInput(fast.metrics).params)
+        .data
     );
-    expect(prompt).toContain(
-      "PRs merged (30d): 9, median merge time (30d): under 1 hour"
-    );
+    expect(sent.prsMerged30d).toBe(9);
+    expect(sent.medianPrMergeTime30d).toBe("under 1 hour");
   });
 
   it.each([

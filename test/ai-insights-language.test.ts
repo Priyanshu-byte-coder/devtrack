@@ -68,6 +68,15 @@ function sentPrompt(): string {
   return mocks.groq.mock.calls[0][0].messages[0].content;
 }
 
+function sentDataRaw(): string {
+  return mocks.groq.mock.calls[0][0].messages[1].content;
+}
+
+function sentData(): Record<string, unknown> {
+  const match = sentDataRaw().match(/<user_data>\n([\s\S]*)\n<\/user_data>/);
+  return JSON.parse(match![1]);
+}
+
 describe("GET /api/ai-insights — reply language", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -120,8 +129,8 @@ describe("GET /api/ai-insights — reply language", () => {
 
     await GET(request("weekly_summary"));
 
-    expect(sentPrompt()).toContain("Active coding days (90d): 40");
-    expect(sentPrompt()).not.toContain("150");
+    expect(sentData().activeCodingDays90d).toBe(40);
+    expect(sentDataRaw()).not.toContain("150");
   });
 
   it("keeps the English prompt and budget for English users", async () => {
