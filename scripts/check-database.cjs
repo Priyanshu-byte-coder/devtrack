@@ -7,7 +7,7 @@ const path = require("node:path");
 const MIGRATIONS_DIR = "supabase/migrations";
 const BASELINE = "20261011000000_canonical_schema.sql";
 // Baseline tables plus those added by later migrations.
-const EXPECTED_TABLES = 36;
+const EXPECTED_TABLES = 38;
 
 /**
  * Migrations after the squashed baseline, in version order. schema.sql stays
@@ -19,7 +19,10 @@ function laterMigrations() {
     .readdirSync(MIGRATIONS_DIR)
     .filter((f) => /^\d{14}_[a-z0-9_]+\.sql$/.test(f) && f > BASELINE)
     .sort()
-    .map((f) => ({ name: f, sql: fs.readFileSync(path.join(MIGRATIONS_DIR, f), "utf8") }));
+    .map((f) => ({
+      name: f,
+      sql: fs.readFileSync(path.join(MIGRATIONS_DIR, f), "utf8"),
+    }));
 }
 
 /** The full current schema: the baseline, then every later migration in order. */
@@ -240,8 +243,12 @@ async function checkGamification() {
       INSERT INTO user_progress(user_id,xp,level,tier,best_tier,best_rank) VALUES ('${uid}',5000,12,'gold','gold',3);`);
 
     // Progress never regresses, even if a later update reports less.
-    await db.exec(`UPDATE user_progress SET xp=100, level=2, tier='bronze', best_tier='bronze', best_rank=9 WHERE user_id='${uid}'`);
-    let row = (await db.query(`SELECT * FROM user_progress WHERE user_id='${uid}'`)).rows[0];
+    await db.exec(
+      `UPDATE user_progress SET xp=100, level=2, tier='bronze', best_tier='bronze', best_rank=9 WHERE user_id='${uid}'`
+    );
+    let row = (
+      await db.query(`SELECT * FROM user_progress WHERE user_id='${uid}'`)
+    ).rows[0];
     assert.equal(Number(row.xp), 5000, "xp must not decrease");
     assert.equal(row.level, 12, "level must not decrease");
     assert.equal(row.best_rank, 3, "best_rank keeps the best (lowest) rank");
@@ -249,19 +256,26 @@ async function checkGamification() {
     assert.equal(row.tier, "bronze", "current tier may fall");
 
     // ...but it does move forward.
-    await db.exec(`UPDATE user_progress SET xp=9000, level=18, best_tier='diamond', best_rank=1 WHERE user_id='${uid}'`);
-    row = (await db.query(`SELECT * FROM user_progress WHERE user_id='${uid}'`)).rows[0];
+    await db.exec(
+      `UPDATE user_progress SET xp=9000, level=18, best_tier='diamond', best_rank=1 WHERE user_id='${uid}'`
+    );
+    row = (await db.query(`SELECT * FROM user_progress WHERE user_id='${uid}'`))
+      .rows[0];
     assert.equal(Number(row.xp), 9000);
     assert.equal(row.best_rank, 1);
     assert.equal(row.best_tier, "diamond");
 
     // Constraints reject impossible values.
     await assert.rejects(
-      db.exec(`INSERT INTO leaderboard_snapshots(user_id,period,captured_on,rank,score_v2,tier) VALUES ('${uid}','week','2026-11-01',1,1001,'gold')`),
+      db.exec(
+        `INSERT INTO leaderboard_snapshots(user_id,period,captured_on,rank,score_v2,tier) VALUES ('${uid}','week','2026-11-01',1,1001,'gold')`
+      ),
       "score_v2 above 1000 must be rejected"
     );
     await assert.rejects(
-      db.exec(`INSERT INTO season_results(season,user_id,rank,score_v2,tier) VALUES ('2026-13','${uid}',1,500,'gold')`),
+      db.exec(
+        `INSERT INTO season_results(season,user_id,rank,score_v2,tier) VALUES ('2026-13','${uid}',1,500,'gold')`
+      ),
       "an invalid season month must be rejected"
     );
 
@@ -269,9 +283,20 @@ async function checkGamification() {
     await db.exec(`INSERT INTO leaderboard_snapshots(user_id,period,captured_on,rank,score_v2,tier) VALUES ('${uid}','week','2026-11-01',1,640,'platinum');
       INSERT INTO season_results(season,user_id,rank,score_v2,tier) VALUES ('2026-10','${uid}',1,640,'platinum');`);
     await db.query("SELECT delete_app_user($1,$2)", [uid, "777"]);
-    for (const table of ["user_progress", "leaderboard_snapshots", "season_results"]) {
-      const { rows } = await db.query(`SELECT count(*)::int AS n FROM ${table} WHERE user_id=$1`, [uid]);
-      assert.equal(rows[0].n, 0, `${table} rows must be removed with the account`);
+    for (const table of [
+      "user_progress",
+      "leaderboard_snapshots",
+      "season_results",
+    ]) {
+      const { rows } = await db.query(
+        `SELECT count(*)::int AS n FROM ${table} WHERE user_id=$1`,
+        [uid]
+      );
+      assert.equal(
+        rows[0].n,
+        0,
+        `${table} rows must be removed with the account`
+      );
     }
     console.log(
       "Gamification checks passed: progress never regresses, constraints hold, account deletion cascades."
@@ -304,32 +329,51 @@ async function checkCvCache() {
         `SELECT user_id FROM ${table} WHERE user_id <> $1`,
         [uid]
       );
-      assert.equal(rows.length, 0, `${table}: rows not keyed by users.id must be removed`);
+      assert.equal(
+        rows.length,
+        0,
+        `${table}: rows not keyed by users.id must be removed`
+      );
       const {
         rows: [fk],
       } = await db.query(
         "SELECT convalidated FROM pg_constraint WHERE conname = $1",
         [`${table}_user_id_fkey`]
       );
-      assert.equal(fk.convalidated, true, `${table}: foreign key must be validated`);
+      assert.equal(
+        fk.convalidated,
+        true,
+        `${table}: foreign key must be validated`
+      );
     }
     assert.equal(
-      (await db.query("SELECT count(*)::int AS n FROM cv_generated_content")).rows[0].n,
+      (await db.query("SELECT count(*)::int AS n FROM cv_generated_content"))
+        .rows[0].n,
       1,
       "Rows already keyed by users.id are kept"
     );
 
     // The GitHub id is not a users.id, so it can't be the cache key.
     await assert.rejects(
-      db.exec(`INSERT INTO cv_analyses(user_id,analysis_data,expires_at) VALUES ('4242','{}',now())`),
+      db.exec(
+        `INSERT INTO cv_analyses(user_id,analysis_data,expires_at) VALUES ('4242','{}',now())`
+      ),
       /foreign key/
     );
-    await db.exec(`INSERT INTO cv_analyses(user_id,analysis_data,expires_at) VALUES ('${uid}','{}',now())`);
+    await db.exec(
+      `INSERT INTO cv_analyses(user_id,analysis_data,expires_at) VALUES ('${uid}','{}',now())`
+    );
 
     await db.query("SELECT delete_app_user($1,$2)", [uid, "4242"]);
     for (const table of ["cv_analyses", "cv_generated_content"]) {
-      const { rows } = await db.query(`SELECT count(*)::int AS n FROM ${table}`);
-      assert.equal(rows[0].n, 0, `${table} rows must be removed with the account`);
+      const { rows } = await db.query(
+        `SELECT count(*)::int AS n FROM ${table}`
+      );
+      assert.equal(
+        rows[0].n,
+        0,
+        `${table} rows must be removed with the account`
+      );
     }
     console.log(
       "AI Resume cache checks passed: keyed by users.id, stale GitHub-id rows removed, foreign key validated, account deletion cascades."

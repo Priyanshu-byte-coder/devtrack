@@ -140,6 +140,8 @@ All metrics routes need a session. Most accept `accountId` (a linked account, or
 | GET    | `/api/metrics/repo-analytics`               | Analytics for one repository (`repo=owner/name`, required)                             |
 | GET    | `/api/metrics/repo-explorer`                | Repository explorer data                                                               |
 | GET    | `/api/metrics/devtrack-badges`              | DevTrack badges earned by the user                                                     |
+| GET    | `/api/sync`                                 | Persistent incremental GitHub sync status and checkpoint summary                       |
+| POST   | `/api/sync`                                 | Trigger incremental GitHub GraphQL + ETag sync for the signed-in user                  |
 
 ---
 
@@ -362,17 +364,18 @@ Webhook target URLs are checked against SSRF (`src/lib/ssrf-protection.ts`) befo
 
 `.github/workflows/hourly-jobs.yml` calls these routes with `Authorization: Bearer <CRON_SECRET>`. Batched jobs stop after 20 seconds (`CRON_TIME_BUDGET_MS`), return `hasMore: true`, and the workflow calls them again.
 
-| Method   | Route                             | Schedule (UTC)             | Description                                      |
-| -------- | --------------------------------- | -------------------------- | ------------------------------------------------ |
-| GET      | `/api/cron/goals-sync`            | 00:05, 06:05, 12:05, 18:05 | Sync goal progress from GitHub                   |
-| GET      | `/api/notifications/weekly`       | 00:05                      | Weekly summaries to users' webhook URLs          |
-| GET      | `/api/cron/open-source`           | 00:05                      | Collect merged PRs into 1,000+ star repositories |
-| GET      | `/api/cron/gamification`          | 00:05                      | Rank snapshots, progress and season results      |
-| GET      | `/api/sponsors/sync`              | 00:05                      | Sync GitHub Sponsors data                        |
-| GET      | `/api/cron/weekly-digest`         | 09:00                      | Weekly digest emails (Resend)                    |
-| GET      | `/api/notifications/discord-sync` | 20:00                      | Discord reminders                                |
-| GET/POST | `/api/cron/sync`                  | Not scheduled              | Refresh GitHub achievements for linked accounts  |
-| GET      | `/api/leaderboard/refresh`        | Not scheduled              | Rebuild the leaderboard cache                    |
+| Method   | Route                             | Schedule (UTC)             | Description                                                     |
+| -------- | --------------------------------- | -------------------------- | --------------------------------------------------------------- |
+| GET      | `/api/cron/goals-sync`            | 00:05, 06:05, 12:05, 18:05 | Sync goal progress from GitHub                                  |
+| GET/POST | `/api/cron/github-sync`           | 00:05, 06:05, 12:05, 18:05 | Incremental GitHub GraphQL and ETag commit sync across accounts |
+| GET      | `/api/notifications/weekly`       | 00:05                      | Weekly summaries to users' webhook URLs                         |
+| GET      | `/api/cron/open-source`           | 00:05                      | Collect merged PRs into 1,000+ star repositories                |
+| GET      | `/api/cron/gamification`          | 00:05                      | Rank snapshots, progress and season results                     |
+| GET      | `/api/sponsors/sync`              | 00:05                      | Sync GitHub Sponsors data                                       |
+| GET      | `/api/cron/weekly-digest`         | 09:00                      | Weekly digest emails (Resend)                                   |
+| GET      | `/api/notifications/discord-sync` | 20:00                      | Discord reminders                                               |
+| GET/POST | `/api/cron/sync`                  | Not scheduled              | Refresh GitHub achievements for linked accounts                 |
+| GET      | `/api/leaderboard/refresh`        | Not scheduled              | Rebuild the leaderboard cache                                   |
 
 ---
 

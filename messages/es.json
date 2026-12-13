@@ -383,7 +383,31 @@
       "title": "Sincronizar datos",
       "ariaLabel": "Sincronizar los datos del panel",
       "syncedToast": "Datos del panel sincronizados",
-      "syncFailedToast": "No se pudieron sincronizar los datos"
+      "syncFailedToast": "No se pudieron sincronizar los datos",
+      "partialToast": "Panel sincronizado con advertencias en algunos repositorios"
+    },
+    "syncStatus": {
+      "regionAria": "Estado de sincronización con GitHub",
+      "loading": "Comprobando sincronización...",
+      "statusIdle": "Sin sincronizar",
+      "statusSyncing": "Sincronizando...",
+      "statusSynced": "Sincronizado",
+      "statusRateLimited": "Límite alcanzado",
+      "statusError": "Error de sincronización",
+      "lastSyncedAt": "Última sincronización: {time}",
+      "neverSynced": "Sin sincronización incremental aún",
+      "commitsSynced": "{count, plural, one {# commit indexado} other {# commits indexados}}",
+      "retryAt": "Reintento programado a las {time}",
+      "retrySoon": "Reintento programado pronto",
+      "quotaRemaining": "{count} llamadas restantes",
+      "syncNow": "Sincronizar ahora",
+      "syncingButton": "Sincronizando...",
+      "syncComplete": "Sincronización incremental completada",
+      "upToDate": "Ya está actualizado",
+      "alreadySyncing": "La sincronización ya está en curso",
+      "rateLimitedTitle": "Se alcanzó el límite de GitHub",
+      "syncFailed": "Error al sincronizar con GitHub",
+      "syncPartialWarning": "{count, plural, one {Sincronizado con # error de repositorio} other {Sincronizado con # errores de repositorio}}"
     },
     "layoutBanners": {
       "tokenRevokedMessage": "Tu sesión de GitHub ha caducado. Cierra sesión y vuelve a iniciarla para actualizar tus datos.",

@@ -525,7 +525,7 @@ describe("i18n translation lookup", () => {
       expect(getKeys(hi).sort()).toEqual(enKeys);
       expect(getKeys(ptBR).sort()).toEqual(enKeys);
     }
-    expect(totalKeys).toBe(37);
+    expect(totalKeys).toBe(38);
   });
 
   it("renders commits chart and sync button strings in Spanish and Hindi", async () => {

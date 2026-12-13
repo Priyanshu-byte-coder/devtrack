@@ -383,7 +383,31 @@
       "title": "Sync Data",
       "ariaLabel": "Sync dashboard data",
       "syncedToast": "Dashboard data synced",
-      "syncFailedToast": "Failed to sync data"
+      "syncFailedToast": "Failed to sync data",
+      "partialToast": "Dashboard synced with some repository warnings"
+    },
+    "syncStatus": {
+      "regionAria": "GitHub synchronization status",
+      "loading": "Checking sync status...",
+      "statusIdle": "Not synced",
+      "statusSyncing": "Syncing...",
+      "statusSynced": "Synced",
+      "statusRateLimited": "Rate limited",
+      "statusError": "Sync failed",
+      "lastSyncedAt": "Last synced {time}",
+      "neverSynced": "No incremental sync yet",
+      "commitsSynced": "{count, plural, one {# commit indexed} other {# commits indexed}}",
+      "retryAt": "Retry scheduled at {time}",
+      "retrySoon": "Retry scheduled shortly",
+      "quotaRemaining": "{count} API calls remaining",
+      "syncNow": "Sync now",
+      "syncingButton": "Syncing...",
+      "syncComplete": "Incremental GitHub sync complete",
+      "upToDate": "Already up to date",
+      "alreadySyncing": "Synchronization is already in progress",
+      "rateLimitedTitle": "GitHub rate limit reached",
+      "syncFailed": "GitHub synchronization failed",
+      "syncPartialWarning": "{count, plural, one {Synced with # repository error} other {Synced with # repository errors}}"
     },
     "layoutBanners": {
       "tokenRevokedMessage": "Your GitHub session has expired. Please sign out and sign back in to refresh your data.",

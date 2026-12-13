@@ -224,12 +224,19 @@ export async function githubRequest(
   const method = (
     init.method ?? (input instanceof Request ? input.method : "GET")
   ).toUpperCase();
+  const callerConditional =
+    headers.has("if-none-match") || headers.has("if-modified-since");
+  const requestCacheMode =
+    init.cache ?? (input instanceof Request ? input.cache : undefined);
+  const noStore = requestCacheMode === "no-store";
   const cacheable =
-    method === "GET" ||
-    (url.pathname === "/graphql" &&
-      method === "POST" &&
-      typeof init.body === "string" &&
-      !/\bmutation\b/.test(init.body));
+    !callerConditional &&
+    !noStore &&
+    (method === "GET" ||
+      (url.pathname === "/graphql" &&
+        method === "POST" &&
+        typeof init.body === "string" &&
+        !/\bmutation\b/.test(init.body)));
   const key =
     "github:response:" +
     (await hash(

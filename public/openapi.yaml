@@ -358,6 +358,35 @@ paths:
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
       security:
         - cronAuth: []
+  /api/cron/github-sync:
+    get:
+      operationId: get_api_cron_github_sync
+      summary: Run scheduled incremental GitHub GraphQL and ETag sync batch
+      tags:
+        - cron
+      responses:
+        '200':
+          description: Batch completed, skipped due to an active cron lease, or stopped at CRON_TIME_BUDGET_MS with hasMore
+        '401':
+          description: Unauthorized (missing or invalid CRON_SECRET)
+        '503':
+          description: Scheduled GitHub sync unavailable
+      security:
+        - cronAuth: []
+    post:
+      operationId: post_api_cron_github_sync
+      summary: Run scheduled incremental GitHub GraphQL and ETag sync batch
+      tags:
+        - cron
+      responses:
+        '200':
+          description: Batch completed, skipped due to an active cron lease, or stopped at CRON_TIME_BUDGET_MS with hasMore
+        '401':
+          description: Unauthorized (missing or invalid CRON_SECRET)
+        '503':
+          description: Scheduled GitHub sync unavailable
+      security:
+        - cronAuth: []
   /api/cron/goals-sync:
     get:
       operationId: get_api_cron_goals_sync
@@ -1843,6 +1872,79 @@ paths:
         '401':
           description: Unauthorized
       operationId: post_api_streak_freeze
+  /api/sync:
+    get:
+      operationId: get_api_sync
+      summary: Get incremental GitHub sync status and checkpoint summary
+      tags:
+        - sync
+      parameters:
+        - name: accountId
+          in: query
+          required: false
+          description: Optional linked GitHub account ID or combined scope
+          schema:
+            type: string
+      responses:
+        '200':
+          description: User-scoped incremental GitHub sync status summary
+        '400':
+          description: Invalid accountId parameter
+        '401':
+          description: Unauthorized
+        '404':
+          description: Linked GitHub account not found
+        '500':
+          description: Failed to load sync status
+      security:
+        - cookieAuth: []
+    post:
+      operationId: post_api_sync
+      summary: Trigger incremental GitHub GraphQL and ETag sync for the signed-in user
+      tags:
+        - sync
+      parameters:
+        - name: accountId
+          in: query
+          required: false
+          description: Optional linked GitHub account ID or "combined"
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                accountId:
+                  type: string
+      responses:
+        '200':
+          description: Incremental sync completed (or short-circuited via 304 Not Modified) with updated summary
+        '400':
+          description: Invalid accountId parameter or invalid JSON body
+        '401':
+          description: Unauthorized or GitHub token expired (token_expired)
+        '404':
+          description: Linked GitHub account not found
+        '409':
+          description: Synchronization is already in progress for this scope
+        '429':
+          description: GitHub API rate limit reached
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Seconds before retrying
+        '500':
+          description: GitHub synchronization failed
+        '502':
+          description: Upstream GitHub API failure
+        '503':
+          description: Sync storage unavailable
+      security:
+        - cookieAuth: []
   /api/unsubscribe:
     get:
       operationId: get_api_unsubscribe

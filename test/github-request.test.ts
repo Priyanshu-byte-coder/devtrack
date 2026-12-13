@@ -436,4 +436,52 @@ describe("shared cooldowns", () => {
     expect(fetch).toHaveBeenCalledTimes(3);
     expect(cacheGetMany).toHaveBeenCalledTimes(1);
   });
+
+  it("bypasses cache reads and writes for GraphQL POST requests with cache: no-store", async () => {
+    const { cacheGet, cacheSet } = await import("@/lib/metrics-cache");
+    vi.mocked(cacheGet).mockClear();
+    vi.mocked(cacheSet).mockClear();
+
+    let call = 0;
+    vi.mocked(fetch).mockImplementation(async () => {
+      call++;
+      return json({ data: { viewer: { call } } });
+    });
+
+    const queryBody = JSON.stringify({ query: "{ viewer { login } }" });
+    const first = await githubRequest("https://api.github.com/graphql", {
+      method: "POST",
+      headers: { ...token("no-store-tok"), "Content-Type": "application/json" },
+      body: queryBody,
+      cache: "no-store",
+    });
+    const second = await githubRequest("https://api.github.com/graphql", {
+      method: "POST",
+      headers: { ...token("no-store-tok"), "Content-Type": "application/json" },
+      body: queryBody,
+      cache: "no-store",
+    });
+
+    expect((await first.json()).data.viewer.call).toBe(1);
+    expect((await second.json()).data.viewer.call).toBe(2);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(cacheSet).not.toHaveBeenCalled();
+
+    // Callers that omit cache: "no-store" still benefit from GraphQL query caching.
+    const cached1 = await githubRequest("https://api.github.com/graphql", {
+      method: "POST",
+      headers: { ...token("cached-tok"), "Content-Type": "application/json" },
+      body: queryBody,
+    });
+    const cached2 = await githubRequest("https://api.github.com/graphql", {
+      method: "POST",
+      headers: { ...token("cached-tok"), "Content-Type": "application/json" },
+      body: queryBody,
+    });
+
+    expect((await cached1.json()).data.viewer.call).toBe(3);
+    expect((await cached2.json()).data.viewer.call).toBe(3);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(cacheSet).toHaveBeenCalledTimes(1);
+  });
 });

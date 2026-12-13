@@ -383,7 +383,31 @@
       "title": "डेटा सिंक करें",
       "ariaLabel": "डैशबोर्ड डेटा सिंक करें",
       "syncedToast": "डैशबोर्ड डेटा सिंक हो गया",
-      "syncFailedToast": "डेटा सिंक नहीं हो सका"
+      "syncFailedToast": "डेटा सिंक नहीं हो सका",
+      "partialToast": "कुछ रिपॉजिटरी चेतावनियों के साथ डैशबोर्ड सिंक हुआ"
+    },
+    "syncStatus": {
+      "regionAria": "GitHub सिंक स्थिति",
+      "loading": "सिंक स्थिति जांची जा रही है...",
+      "statusIdle": "सिंक नहीं हुआ",
+      "statusSyncing": "सिंक हो रहा है...",
+      "statusSynced": "सिंक किया गया",
+      "statusRateLimited": "दर सीमा समाप्त",
+      "statusError": "सिंक विफल",
+      "lastSyncedAt": "अंतिम सिंक: {time}",
+      "neverSynced": "अभी तक कोई इंक्रीमेंटल सिंक नहीं",
+      "commitsSynced": "{count, plural, one {# कमिट अनुक्रमित} other {# कमिट्स अनुक्रमित}}",
+      "retryAt": "पुनः प्रयास {time} पर निर्धारित",
+      "retrySoon": "शीघ्र पुनः प्रयास निर्धारित",
+      "quotaRemaining": "{count} API कॉल शेष",
+      "syncNow": "अभी सिंक करें",
+      "syncingButton": "सिंक हो रहा है...",
+      "syncComplete": "इंक्रीमेंटल GitHub सिंक पूर्ण",
+      "upToDate": "पहले से अद्यतित है",
+      "alreadySyncing": "सिंक पहले से प्रगति पर है",
+      "rateLimitedTitle": "GitHub दर सीमा समाप्त",
+      "syncFailed": "GitHub सिंक विफल रहा",
+      "syncPartialWarning": "{count, plural, one {# रिपॉजिटरी त्रुटि के साथ सिंक हुआ} other {# रिपॉजिटरी त्रुटियों के साथ सिंक हुआ}}"
     },
     "layoutBanners": {
       "tokenRevokedMessage": "आपका GitHub सत्र समाप्त हो गया है। अपना डेटा रीफ़्रेश करने के लिए कृपया साइन आउट करें और फिर से साइन इन करें।",

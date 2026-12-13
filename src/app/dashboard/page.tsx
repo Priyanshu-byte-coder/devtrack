@@ -3,6 +3,7 @@ import StreakAtRiskBanner from "@/components/StreakAtRiskBanner";
 import ThrottleBanner from "@/components/ThrottleBanner";
 import TodayFocusHero from "@/components/TodayFocusHero";
 import ExportButton from "@/components/ExportButton";
+import SyncStatusPanel from "@/components/SyncStatusPanel";
 import PageHeader from "@/components/shell/PageHeader";
 import StatStrip from "@/components/dashboard/StatStrip";
 import WrappedSpotlight from "@/components/dashboard/WrappedSpotlight";
@@ -86,6 +87,7 @@ export default async function DashboardPage() {
       </div>
 
       <div className="space-y-4">
+        <SyncStatusPanel />
         <div data-tour="stats">
           <StatStrip />
         </div>
