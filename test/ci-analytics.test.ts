@@ -109,13 +109,16 @@ describe("mergeCIAnalytics", () => {
     expect(result.successRate).toBe(75);
   });
 
-  it("selects flakiest workflow from first when both have failures", () => {
+  it("selects the highest failure rate across combined workflow run counts", () => {
     const a: CIAnalyticsResponse = {
       successRate: 50,
       averageDurationMinutes: 10,
       flakiestWorkflow: "workflow1",
       totalRuns: 10,
       reposChecked: 1,
+      workflowStats: {
+        workflow1: { failures: 1, total: 10 },
+      },
     };
     const b: CIAnalyticsResponse = {
       successRate: 50,
@@ -123,9 +126,17 @@ describe("mergeCIAnalytics", () => {
       flakiestWorkflow: "workflow2",
       totalRuns: 10,
       reposChecked: 1,
+      workflowStats: {
+        workflow1: { failures: 1, total: 10 },
+        workflow2: { failures: 8, total: 10 },
+      },
     };
     const result = mergeCIAnalytics(a, b);
-    expect(result.flakiestWorkflow).toBe("workflow1");
+    expect(result.flakiestWorkflow).toBe("workflow2");
+    expect(result.workflowStats).toEqual({
+      workflow1: { failures: 2, total: 20 },
+      workflow2: { failures: 8, total: 10 },
+    });
   });
 
   it("uses flakiest from second when first is null", () => {

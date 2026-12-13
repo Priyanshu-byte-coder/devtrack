@@ -23,6 +23,22 @@ export interface CIAnalyticsResponse {
   totalRuns: number;
   reposChecked: number;
   failedRepos?: string[];
+  workflowStats?: Record<string, { failures: number; total: number }>;
+}
+
+function selectFlakiestWorkflow(
+  stats: Record<string, { failures: number; total: number }>
+): string | null {
+  return (
+    Object.entries(stats)
+      .filter(([, value]) => value.failures > 0 && value.total > 0)
+      .sort(
+        ([nameA, a], [nameB, b]) =>
+          b.failures / b.total - a.failures / a.total ||
+          b.failures - a.failures ||
+          nameA.localeCompare(nameB)
+      )[0]?.[0] ?? null
+  );
 }
 
 // Conclusions that say whether CI passed. Skipped, cancelled, neutral, stale
@@ -64,14 +80,27 @@ export function mergeCIAnalytics(
   const successes =
     Math.round((a.successRate / 100) * a.totalRuns) +
     Math.round((b.successRate / 100) * b.totalRuns);
+  const workflowStats = { ...(a.workflowStats ?? {}) };
+  for (const [name, stats] of Object.entries(b.workflowStats ?? {})) {
+    const existing = workflowStats[name] ?? { failures: 0, total: 0 };
+    workflowStats[name] = {
+      failures: existing.failures + stats.failures,
+      total: existing.total + stats.total,
+    };
+  }
+  const hasWorkflowStats =
+    a.workflowStats !== undefined || b.workflowStats !== undefined;
   return {
     successRate:
       totalRuns === 0 ? 0 : Math.round((successes / totalRuns) * 100),
     averageDurationMinutes: Math.round(weightedDuration * 10) / 10,
-    flakiestWorkflow: a.flakiestWorkflow ?? b.flakiestWorkflow,
+    flakiestWorkflow: hasWorkflowStats
+      ? selectFlakiestWorkflow(workflowStats)
+      : (a.flakiestWorkflow ?? b.flakiestWorkflow),
     totalRuns,
     reposChecked: a.reposChecked + b.reposChecked,
     failedRepos: [...(a.failedRepos ?? []), ...(b.failedRepos ?? [])],
+    ...(hasWorkflowStats && { workflowStats }),
   };
 }
 
@@ -143,14 +172,8 @@ export async function fetchCIAnalyticsForAccount(
     workflowStats.set(name, stats);
   }
 
-  const flakiestWorkflow =
-    Array.from(workflowStats.entries())
-      .filter(([, s]) => s.failures > 0)
-      .sort(
-        (a, b) =>
-          b[1].failures / b[1].total - a[1].failures / a[1].total ||
-          b[1].failures - a[1].failures
-      )[0]?.[0] ?? null;
+  const workflowStatsRecord = Object.fromEntries(workflowStats);
+  const flakiestWorkflow = selectFlakiestWorkflow(workflowStatsRecord);
   const durations = runs
     .map(getRunDurationMinutes)
     .filter((duration): duration is number => duration !== null);
@@ -171,5 +194,6 @@ export async function fetchCIAnalyticsForAccount(
     totalRuns: runs.length,
     reposChecked: repos.length,
     failedRepos,
+    workflowStats: workflowStatsRecord,
   };
 }
