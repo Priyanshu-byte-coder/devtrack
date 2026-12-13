@@ -32,7 +32,7 @@ vi.mock("@/lib/discord", () => ({
 }));
 
 vi.mock("@/lib/leaderboard", () => ({
-  getLeaderboardData: vi.fn().mockResolvedValue(null),
+  savedLeaderboard: vi.fn().mockResolvedValue(null),
 }));
 
 /**

@@ -41,7 +41,7 @@ vi.mock("@/lib/supabase", () => ({
 }));
 
 vi.mock("@/lib/leaderboard", () => ({
-  getLeaderboardData: vi.fn().mockResolvedValue(null),
+  savedLeaderboard: vi.fn().mockResolvedValue(null),
 }));
 
 vi.stubGlobal("fetch", mocks.resendFetch);

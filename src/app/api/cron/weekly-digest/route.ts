@@ -40,7 +40,7 @@ import {
   buildUnsubscribeUrl,
 } from "@/lib/weekly-digest";
 import type { DigestBoardEntry } from "@/lib/weekly-digest";
-import { getLeaderboardData } from "@/lib/leaderboard";
+import { savedLeaderboard } from "@/lib/leaderboard";
 import { rankEntriesByScoreV2 } from "@/lib/gamification/ranking";
 import { buildDigestHtml, buildDigestText } from "@/lib/digest-email";
 import { validateCronRequest } from "@/lib/cron-auth";
@@ -329,10 +329,14 @@ export async function GET(request: Request) {
     const weekLabel = currentWeekLabel();
     const githubToken = process.env.GITHUB_TOKEN || undefined;
 
-    // One read of the cached weekly board covers every user's numbers.
-    const weekBoard = await getLeaderboardData(false, { period: "week" }).catch(
-      () => null
-    );
+    // One read of the saved weekly board covers every user's numbers. Never
+    // build it here: a build takes longer than Netlify lets this request
+    // run, and every call timed out with a 504 while the week board was
+    // missing (2026-12-12). Without a board, each user's week comes from
+    // GitHub search instead.
+    const weekBoard = await savedLeaderboard("week", {
+      allowStale: true,
+    }).catch(() => null);
     const boardById = new Map<string, DigestBoardEntry>(
       (weekBoard?.leaders.commits ?? []).map((e) => [e.id, e])
     );
