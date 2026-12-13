@@ -4,7 +4,7 @@ test("a duel scores two developers round by round", async ({ page }) => {
   await page.goto("/compare/Playwright-User-vs-playwright-guest");
 
   await expect(page).toHaveURL(
-    /\/compare\/playwright-user-vs-playwright-guest$/
+    /\/compare\/playwright-user--playwright-guest$/
   );
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "@playwright-user vs @playwright-guest"
@@ -40,7 +40,7 @@ test("the compare hub starts a duel", async ({ page }) => {
   await form.getByLabel("Player 2").fill("playwright-guest");
   await form.getByRole("button", { name: "Fight" }).click();
   await expect(page).toHaveURL(
-    /\/compare\/playwright-user-vs-playwright-guest$/
+    /\/compare\/playwright-user--playwright-guest$/
   );
 });
 
@@ -60,7 +60,7 @@ test("GitHub profile links work when starting a duel and a rematch", async ({
   await left.fill("https://github.com/playwright-user?tab=repositories");
   await form.getByRole("button", { name: "Fight" }).click();
   await expect(page).toHaveURL(
-    /\/compare\/playwright-user-vs-playwright-guest$/
+    /\/compare\/playwright-user--playwright-guest$/
   );
 
   await expect(left).toHaveValue("playwright-user");
@@ -68,7 +68,7 @@ test("GitHub profile links work when starting a duel and a rematch", async ({
   await right.fill("https://github.com/playwright-user");
   await form.getByRole("button", { name: "New duel" }).click();
   await expect(page).toHaveURL(
-    /\/compare\/playwright-guest-vs-playwright-user$/
+    /\/compare\/playwright-guest--playwright-user$/
   );
 });
 
