@@ -49,6 +49,7 @@ const RESULT_CONCLUSIONS = new Set([
   "timed_out",
   "startup_failure",
 ]);
+const MAX_WORKFLOW_RUN_PAGES = 3;
 
 function toIsoDate(daysAgo: number): string {
   const d = new Date();
@@ -64,6 +65,14 @@ export function getRunDurationMinutes(run: WorkflowRun): number | null {
     completedAt >= startedAt
     ? (completedAt - startedAt) / 60000
     : null;
+}
+
+function getNextPageUrl(linkHeader: string | null): string | null {
+  const nextLink = linkHeader
+    ?.split(",")
+    .map((link) => link.trim())
+    .find((link) => /;\s*rel="next"/.test(link));
+  return nextLink?.match(/<([^>]+)>/)?.[1] ?? null;
 }
 
 export function mergeCIAnalytics(
@@ -134,20 +143,26 @@ export async function fetchCIAnalyticsForAccount(
   const runsByRepo = await Promise.all(
     repos.map(async (repo) => {
       try {
-        const res = await githubRequest(
-          `${GITHUB_API}/repos/${repo.name}/actions/runs?per_page=100&created=>=${toIsoDate(30)}`,
-          {
+        let nextUrl: string | null =
+          `${GITHUB_API}/repos/${repo.name}/actions/runs?per_page=100&created=>=${toIsoDate(30)}`;
+        const repoRuns: WorkflowRun[] = [];
+        let pagesFetched = 0;
+        while (nextUrl && pagesFetched < MAX_WORKFLOW_RUN_PAGES) {
+          pagesFetched++;
+          const res = await githubRequest(nextUrl, {
             headers: {
               Authorization: `Bearer ${token}`,
               Accept: "application/vnd.github+json",
             },
             cache: "no-store",
-          }
-        );
-        if (res.status === 404 || res.status === 403) return [];
-        if (!res.ok) throw new Error("API error");
-        const d = await res.json();
-        return d.workflow_runs ?? [];
+          });
+          if (res.status === 404 || res.status === 403) return [];
+          if (!res.ok) throw new Error("API error");
+          const d = await res.json();
+          repoRuns.push(...(d.workflow_runs ?? []));
+          nextUrl = getNextPageUrl(res.headers?.get("Link") ?? null);
+        }
+        return repoRuns;
       } catch (err) {
         console.error(`Failed to fetch signals for repo ${repo.name}:`, err);
         failedRepos.push(repo.name);
