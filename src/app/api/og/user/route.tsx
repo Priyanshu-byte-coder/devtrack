@@ -1,6 +1,7 @@
 import { ImageResponse } from "next/og";
 import { NextRequest } from "next/server";
 import { normalizeOgUserParams } from "@/lib/og-user-params";
+import { VARY_ON_QUERY } from "@/lib/cdn-vary";
 
 export const runtime = "nodejs";
 
@@ -201,9 +202,11 @@ export async function GET(req: NextRequest) {
     {
       width: 1200,
       height: 630,
-      // Drawn only from the query string, so the same URL is the same image.
+      // Drawn only from the query string, so the same URL is the same image,
+      // and the CDN has to key on the query to keep one card per URL.
       headers: {
         "Cache-Control": "public, max-age=86400, s-maxage=31536000, immutable",
+        ...VARY_ON_QUERY,
       },
     }
   );

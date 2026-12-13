@@ -687,6 +687,18 @@ const lastGoodKey = (login: string, period: LeaderboardPeriod) =>
 type SavedStats = { stats: UserStats; savedAt: number };
 
 /**
+ * The search fallback's answer for a player with no last good stats, reused
+ * for a few hours. GitHub answers search with 422 for a deleted or renamed
+ * login, and every hourly rebuild of every period asked again: about 200
+ * wasted searches a day (2026-12-12), some inside a visitor's request. Kept
+ * apart from the last good stats so a partial search view never stands in
+ * for a full lookup.
+ */
+const SEARCH_FALLBACK_SECONDS = 6 * 60 * 60;
+const searchFallbackKey = (login: string, period: LeaderboardPeriod) =>
+  `leaderboard:player:search:${period}:${login.toLowerCase()}`;
+
+/**
  * Entries written before savedAt existed are plain stats. All of them were
  * saved after that version went live, so dating them from then spreads their
  * refreshes out instead of making every player due at once after this deploy.
@@ -790,7 +802,21 @@ async function playerStats(
     return fresh;
   }
   if (saved) return saved.stats;
-  return githubSlots(() => fetchSearchCounts(login, periodStart));
+
+  const searchKey = searchFallbackKey(login, period);
+  try {
+    const recent = await cacheGet<UserStats>(searchKey);
+    if (recent) return recent;
+  } catch {
+    // Redis down: ask GitHub.
+  }
+  const counts = await githubSlots(() => fetchSearchCounts(login, periodStart));
+  try {
+    await cacheSet<UserStats>(searchKey, counts, SEARCH_FALLBACK_SECONDS);
+  } catch {
+    // Not saved this time; the next build asks again.
+  }
+  return counts;
 }
 
 /**

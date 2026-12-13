@@ -65,3 +65,25 @@ test.describe("public profile on a phone", () => {
     });
   }
 });
+
+test("public profile shows the Hall of Fame trophy shelf", async ({ page }) => {
+  await page.goto("/u/playwright-user");
+
+  const hall = page.getByRole("region", { name: "Hall of Fame" });
+  await expect(hall).toBeVisible();
+  await expect(hall.getByRole("listitem")).toHaveCount(6 + 3);
+  await expect(hall.getByText("1,284")).toBeVisible();
+  await expect(hall.getByRole("link", { name: "vercel" })).toHaveAttribute(
+    "href",
+    "https://github.com/vercel"
+  );
+
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await hall.scrollIntoViewIfNeeded();
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+  }
+});
