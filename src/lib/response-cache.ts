@@ -10,6 +10,8 @@
  *   return NextResponse.json(data, { headers: privateCacheHeaders(300) });
  */
 
+import { VARY_ON_QUERY } from "@/lib/cdn-vary";
+
 /**
  * Returns Cache-Control headers for user-specific (authenticated) responses.
  * @param maxAgeSeconds   How long the browser may serve cached data (default 5 min)
@@ -34,5 +36,6 @@ export function publicCacheHeaders(
 ): HeadersInit {
   return {
     "Cache-Control": `public, s-maxage=${maxAgeSeconds}, stale-while-revalidate=${swrSeconds}`,
+    ...VARY_ON_QUERY,
   };
 }

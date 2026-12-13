@@ -1,4 +1,8 @@
 "use client";
+import {
+  registerDashboardRefresh,
+  waitForRefreshes,
+} from "@/lib/dashboard-sync";
 import SectionHeader from "@/components/SectionHeader";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { useAccount } from "@/components/AccountContext";
@@ -181,68 +185,90 @@ export function useStreakTracker({ t, locale }: UseStreakTrackerOptions = {}) {
     }
   }, []);
 
-  const fetchStreak = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const fetchStreakRequest = useRef(0);
+  const fetchStreak = useCallback(
+    async (sync = false) => {
+      const request = ++fetchStreakRequest.current;
+      setLoading(true);
+      setError(null);
 
-    try {
-      const timezone = getBrowserTimeZone();
-      const streakUrl = buildStreakUrl(selectedAccount);
-      const contributionUrl =
-        selectedAccount !== null
-          ? `/api/metrics/contributions?days=365&accountId=${encodeURIComponent(selectedAccount)}&timezone=${encodeURIComponent(timezone)}`
-          : `/api/metrics/contributions?days=365&timezone=${encodeURIComponent(timezone)}`;
-      const [streakRes, contributionRes] = await Promise.all([
-        fetch(streakUrl),
-        fetch(contributionUrl),
-      ]);
+      try {
+        const timezone = getBrowserTimeZone();
+        const streakUrl = buildStreakUrl(selectedAccount);
+        const contributionUrl =
+          selectedAccount !== null
+            ? `/api/metrics/contributions?days=365&accountId=${encodeURIComponent(selectedAccount)}&timezone=${encodeURIComponent(timezone)}`
+            : `/api/metrics/contributions?days=365&timezone=${encodeURIComponent(timezone)}`;
+        const [streakRes, contributionRes] = await waitForRefreshes([
+          fetch(streakUrl),
+          fetch(contributionUrl),
+        ]);
 
-      if (!streakRes.ok || !contributionRes.ok) {
-        throw new Error("Failed to fetch data");
+        if (!streakRes.ok || !contributionRes.ok) {
+          throw new Error("Failed to fetch data");
+        }
+
+        const streakData = (await streakRes.json()) as StreakData;
+        const contribData = (await contributionRes.json()) as ContributionData;
+
+        if (request !== fetchStreakRequest.current) return;
+        setData(streakData);
+        setContributionData(contribData);
+        setFreezeDates(streakData.freezeDates || []);
+      } catch (err) {
+        if (request === fetchStreakRequest.current) {
+          console.error("Failed to fetch streak data:", err);
+          setError(
+            "We couldn't load your streak data right now. Please try again in a moment."
+          );
+        }
+        if (sync) throw err;
+      } finally {
+        if (request === fetchStreakRequest.current) {
+          setLoading(false);
+          setLastUpdated(new Date());
+          setMinutesAgo(0);
+        }
       }
+    },
+    [selectedAccount]
+  );
 
-      const streakData = (await streakRes.json()) as StreakData;
-      const contribData = (await contributionRes.json()) as ContributionData;
-
-      setData(streakData);
-      setContributionData(contribData);
-      setFreezeDates(streakData.freezeDates || []);
-    } catch (err) {
-      console.error("Failed to fetch streak data:", err);
-      setError(
-        "We couldn't load your streak data right now. Please try again in a moment."
-      );
-    } finally {
-      setLoading(false);
-      setLastUpdated(new Date());
-      setMinutesAgo(0);
-    }
-  }, [selectedAccount]);
-
-  const fetchFreeze = useCallback(() => {
+  const fetchFreezeRequest = useRef(0);
+  const fetchFreeze = useCallback(async (sync = false) => {
+    const request = ++fetchFreezeRequest.current;
     setFreezeLoading(true);
-    fetch(buildFreezeUrl())
-      .then((r) => r.json())
-      .then((d: FreezeData) => setFreeze(d))
-      .catch((err) => {
+    try {
+      const response = await fetch(buildFreezeUrl());
+      if (!response.ok) throw new Error("Failed to fetch freeze data");
+      const data = (await response.json()) as FreezeData;
+      if (request === fetchFreezeRequest.current) setFreeze(data);
+    } catch (err) {
+      if (request === fetchFreezeRequest.current) {
         console.error("Failed to fetch freeze data:", err);
         setFreeze(null);
-      })
-      .finally(() => setFreezeLoading(false));
+      }
+      if (sync) throw err;
+    } finally {
+      if (request === fetchFreezeRequest.current) {
+        setFreezeLoading(false);
+      }
+    }
   }, []);
+
+  useEffect(
+    () => registerDashboardRefresh(() => fetchStreak(true)),
+    [fetchStreak]
+  );
+  useEffect(
+    () => registerDashboardRefresh(() => fetchFreeze(true)),
+    [fetchFreeze]
+  );
 
   useEffect(() => {
     fetchStreak();
     fetchFreeze();
   }, [fetchStreak, fetchFreeze]);
-
-  useEffect(() => {
-    const handleSync = () => {
-      fetchStreak();
-    };
-    window.addEventListener("devtrack:sync", handleSync);
-    return () => window.removeEventListener("devtrack:sync", handleSync);
-  }, [fetchStreak]);
 
   useEffect(() => {
     if (typeof window === "undefined" || !window.localStorage) return;
