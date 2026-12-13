@@ -1,6 +1,8 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { svgBadgeResponse } from "@/lib/gamification/badge-response";
+import { renderOpenSourceBadge } from "@/lib/gamification/stat-badge";
 import { checkBadgeRateLimit, getBadgeClientIp } from "@/lib/badge-rate-limit";
+import { logError } from "@/lib/error-handler";
 import { normalizeGitHubUsername } from "@/lib/validate-github-username";
 import {
   isValidGitHubUsername,
@@ -14,29 +16,26 @@ export const dynamic = "force-dynamic";
 const CACHE_CONTROL =
   "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400";
 
-function renderOpenSourceBadgeSvg(orgCount: number): string {
-  const label = "DevTrack";
-  const value = `merged into ${orgCount} ${orgCount === 1 ? "org" : "orgs"} · 1k★+`;
-  const labelWidth = 72;
-  const valueWidth = Math.max(150, value.length * 7 + 20);
-  const totalWidth = labelWidth + valueWidth;
-
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${totalWidth}" height="28" role="img" aria-label="${label}: ${value}">
-  <title>${label}: ${value}</title>
-  <rect width="${labelWidth}" height="28" fill="#18181b"/>
-  <rect x="${labelWidth}" width="${valueWidth}" height="28" fill="#0f766e"/>
-  <text x="${labelWidth / 2}" y="18" fill="#f4f4f5" font-family="monospace" font-size="11" font-weight="700" text-anchor="middle">${label}</text>
-  <text x="${labelWidth + valueWidth / 2}" y="18" fill="#ffffff" font-family="monospace" font-size="11" font-weight="700" text-anchor="middle">${value}</text>
-</svg>`;
-}
-
 export async function GET(req: NextRequest) {
   const ip = getBadgeClientIp(req);
-  const rl = await checkBadgeRateLimit(ip);
+  const rl = checkBadgeRateLimit(ip);
   if (!rl.allowed) {
-    return NextResponse.json(
-      { error: "Too many badge requests. Please try again later." },
-      { status: 429 }
+    // Still an image, so a README shows a badge rather than a broken icon.
+    return svgBadgeResponse(
+      renderOpenSourceBadge({ state: "rate-limited" }),
+      req,
+      {
+        status: 429,
+        cacheControl: "no-store",
+        extraHeaders: {
+          "Retry-After": String(
+            Math.max(rl.reset - Math.floor(Date.now() / 1000), 1)
+          ),
+          "X-RateLimit-Limit": "20",
+          "X-RateLimit-Remaining": "0",
+          "X-RateLimit-Reset": String(rl.reset),
+        },
+      }
     );
   }
 
@@ -46,12 +45,28 @@ export async function GET(req: NextRequest) {
     return invalidUsernameBadgeResponse();
   }
 
-  const { isMember, hidden, owners } =
-    await getOpenSourceContributionsForUser(username);
-  if (!isMember || hidden) {
-    return userNotFoundBadgeResponse();
-  }
+  try {
+    const { isMember, hidden, owners } =
+      await getOpenSourceContributionsForUser(username);
+    if (!isMember || hidden) {
+      return userNotFoundBadgeResponse();
+    }
 
-  const svg = renderOpenSourceBadgeSvg(owners.length);
-  return svgBadgeResponse(svg, req, { cacheControl: CACHE_CONTROL });
+    const svg = renderOpenSourceBadge({
+      state: "ok",
+      orgs: owners.length,
+      mergedPrs: owners.reduce((sum, o) => sum + o.totalMergedPrs, 0),
+    });
+    return svgBadgeResponse(svg, req, { cacheControl: CACHE_CONTROL });
+  } catch (error) {
+    logError(error, {
+      endpoint: "/api/badge/opensource",
+      operation: "generate_badge",
+      additionalContext: { username },
+    });
+    return svgBadgeResponse(renderOpenSourceBadge({ state: "error" }), req, {
+      status: 500,
+      cacheControl: "public, max-age=60",
+    });
+  }
 }
