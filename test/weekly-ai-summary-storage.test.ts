@@ -12,12 +12,10 @@ const KEY = "devtrack:weekly-ai-summary:alice";
 
 const DEFAULT_IDENTITY: WeeklySummaryIdentity = {
   accountScope: null,
-  metricsFingerprint: "snapshot-1",
 };
 
 const LINKED_IDENTITY: WeeklySummaryIdentity = {
   accountScope: "123456",
-  metricsFingerprint: "snapshot-1",
 };
 
 describe("weekly AI summary storage", () => {
@@ -126,7 +124,7 @@ describe("weekly AI summary storage", () => {
     expect(readStoredAiSummary("alice", NOW)).toBeNull();
   });
 
-  it("preserves the selected account and metrics identity", () => {
+  it("preserves the selected account identity", () => {
     storeAiSummary(
       "alice",
       "Linked account summary.",
@@ -139,7 +137,7 @@ describe("weekly AI summary storage", () => {
     );
   });
 
-  it("matches an identical account and metrics snapshot", () => {
+  it("matches an identical account scope", () => {
     expect(
       matchesSummaryIdentity(DEFAULT_IDENTITY, { ...DEFAULT_IDENTITY })
     ).toBe(true);
@@ -149,15 +147,6 @@ describe("weekly AI summary storage", () => {
     expect(matchesSummaryIdentity(DEFAULT_IDENTITY, LINKED_IDENTITY)).toBe(
       false
     );
-  });
-
-  it("rejects a summary generated from different metrics", () => {
-    expect(
-      matchesSummaryIdentity(DEFAULT_IDENTITY, {
-        ...DEFAULT_IDENTITY,
-        metricsFingerprint: "snapshot-2",
-      })
-    ).toBe(false);
   });
 
   it("preserves the cooldown for legacy entries without report identity", () => {
@@ -179,13 +168,7 @@ describe("weekly AI summary storage", () => {
     ).toBe(false);
   });
 
-  it.each([
-    { accountScope: 123456, metricsFingerprint: "snapshot-1" },
-    { accountScope: "", metricsFingerprint: "snapshot-1" },
-    { accountScope: null, metricsFingerprint: "" },
-    { accountScope: null },
-    null,
-  ])(
+  it.each([{ accountScope: 123456 }, { accountScope: "" }, {}, null])(
     "rejects malformed report identity while preserving cooldown",
     (identity) => {
       window.localStorage.setItem(
@@ -207,12 +190,10 @@ describe("weekly AI summary storage", () => {
   it("distinguishes combined and organization-scoped reports", () => {
     const combined: WeeklySummaryIdentity = {
       accountScope: "combined",
-      metricsFingerprint: "snapshot-1",
     };
 
     const organization: WeeklySummaryIdentity = {
       accountScope: "org:123456:my-org",
-      metricsFingerprint: "snapshot-1",
     };
 
     expect(matchesSummaryIdentity(combined, organization)).toBe(false);

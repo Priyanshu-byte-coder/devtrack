@@ -104,32 +104,12 @@ function WeeklySummaryContent({ githubLogin }: { githubLogin: string | null }) {
     );
   }, [githubLogin]);
 
-  // Use a fixed field order rather than the API object's property order.
-  const metricsFingerprint =
-    summary &&
-    JSON.stringify([
-      summary.commits.current,
-      summary.commits.previous,
-      summary.commits.delta,
-      summary.commits.trend,
-      summary.prs.thisWeek.opened,
-      summary.prs.thisWeek.merged,
-      summary.prs.lastWeek.opened,
-      summary.prs.lastWeek.merged,
-      summary.streak,
-      summary.topRepo,
-      summary.activeDays.thisWeek,
-      summary.activeDays.lastWeek,
-      summary.daysIntoWeek ?? null,
-    ]);
   const visibleAiText =
     summary &&
     !loading &&
     summary.complete !== false &&
-    metricsFingerprint &&
     matchesSummaryIdentity(ai.identity, {
       accountScope: selectedAccount,
-      metricsFingerprint,
     }) &&
     (!ai.rateLimitReset || ai.rateLimitReset.getTime() > Date.now())
       ? ai.text
@@ -138,10 +118,8 @@ function WeeklySummaryContent({ githubLogin }: { githubLogin: string | null }) {
   const visibleAiError =
     summary &&
     !loading &&
-    metricsFingerprint &&
     matchesSummaryIdentity(ai.errorIdentity, {
       accountScope: selectedAccount,
-      metricsFingerprint,
     })
       ? ai.error
       : null;
@@ -260,7 +238,6 @@ ${visibleAiText ? `\nAI Summary\n----------\n${visibleAiText}` : ""}
       !summary ||
       loading ||
       summary.complete === false ||
-      !metricsFingerprint ||
       ai.loading ||
       (ai.rateLimitReset && ai.rateLimitReset.getTime() > Date.now())
     )
@@ -268,7 +245,6 @@ ${visibleAiText ? `\nAI Summary\n----------\n${visibleAiText}` : ""}
 
     const identity: WeeklySummaryIdentity = {
       accountScope: selectedAccount,
-      metricsFingerprint,
     };
 
     setAi((prev) => ({
@@ -342,7 +318,6 @@ ${visibleAiText ? `\nAI Summary\n----------\n${visibleAiText}` : ""}
   }, [
     summary,
     loading,
-    metricsFingerprint,
     selectedAccount,
     ai.loading,
     ai.rateLimitReset,

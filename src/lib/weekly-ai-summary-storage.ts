@@ -1,16 +1,15 @@
 /**
  * Browser-side copy of the last generated weekly AI summary.
  *
- * The generation cooldown belongs to the authenticated user, while
- * the generated text belongs to a specific account and metrics snapshot.
- * Legacy entries retain their cooldown but cannot be matched to a report.
+ * The generation cooldown belongs to the authenticated user,
+ * while the generated text belongs to a specific account.
+ * Legacy entries retain their cooldown but cannot be matched
+ * to an account.
  */
-
 const KEY_PREFIX = "devtrack:weekly-ai-summary:";
 
 export interface WeeklySummaryIdentity {
   accountScope: string | null;
-  metricsFingerprint: string;
 }
 
 export interface StoredAiSummary {
@@ -31,11 +30,9 @@ function isValidIdentity(value: unknown): value is WeeklySummaryIdentity {
   const identity = value as Record<string, unknown>;
 
   return (
-    (identity.accountScope === null ||
-      (typeof identity.accountScope === "string" &&
-        identity.accountScope.length > 0)) &&
-    typeof identity.metricsFingerprint === "string" &&
-    identity.metricsFingerprint.length > 0
+    identity.accountScope === null ||
+    (typeof identity.accountScope === "string" &&
+      identity.accountScope.length > 0)
   );
 }
 
@@ -43,11 +40,7 @@ export function matchesSummaryIdentity(
   stored: WeeklySummaryIdentity | null,
   current: WeeklySummaryIdentity
 ): boolean {
-  return (
-    stored !== null &&
-    stored.accountScope === current.accountScope &&
-    stored.metricsFingerprint === current.metricsFingerprint
-  );
+  return stored !== null && stored.accountScope === current.accountScope;
 }
 
 export function storeAiSummary(
