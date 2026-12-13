@@ -118,7 +118,11 @@ async function writeAuditLog(userId: string, req: NextRequest): Promise<void> {
 // Data collectors
 // ---------------------------------------------------------------------------
 
-/** Profile: account settings, preferences.  Secrets are omitted at query level. */
+/**
+ * Profile: account settings, preferences.  Secrets are omitted at query level.
+ * Also returns the user's webhook ids so delivery history can reuse this
+ * user-scoped webhook_configs lookup instead of querying the table again.
+ */
 async function collectProfile(userId: string) {
   const { data: user } = checkedExportQuery(
     await supabaseAdmin
@@ -144,11 +148,14 @@ async function collectProfile(userId: string) {
       .eq("user_id", userId)
   );
 
-  return redact({
-    account: user ?? null,
-    linkedAccounts: linked ?? [],
-    webhooks: webhooks ?? [],
-  });
+  return {
+    profile: redact({
+      account: user ?? null,
+      linkedAccounts: linked ?? [],
+      webhooks: webhooks ?? [],
+    }),
+    webhookIds: (webhooks ?? []).map((webhook) => webhook.id as string),
+  };
 }
 
 const HISTORY_PAGE_SIZE = 500;
@@ -264,15 +271,11 @@ async function collectSnapshots(userId: string) {
   return snapshots;
 }
 
-/** Webhook deliveries: delivery history for the user's webhooks, without payloads. */
-async function collectWebhookDeliveries(userId: string) {
-  const { data: webhooks } = checkedExportQuery(
-    await supabaseAdmin
-      .from("webhook_configs")
-      .select("id")
-      .eq("user_id", userId)
-  );
-  const webhookIds = (webhooks ?? []).map((w) => w.id);
+/**
+ * Webhook deliveries: delivery history for the given webhooks, without payloads.
+ * `webhookIds` must come from the exporting user's own webhook_configs rows.
+ */
+async function collectWebhookDeliveries(webhookIds: string[]) {
   if (webhookIds.length === 0) return [];
 
   const deliveries = await readHistory((after, limit) => {
@@ -328,14 +331,19 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    // Collect all datasets in parallel for speed.
-    const [profile, goals, streaks, snapshots, webhookDeliveries] =
+    // Collect all datasets in parallel for speed. Webhook deliveries reuse
+    // the webhook_configs rows loaded for the profile, so that lookup runs
+    // once and the deliveries read starts as soon as the profile resolves.
+    const profilePromise = collectProfile(userId);
+    const [{ profile }, goals, streaks, snapshots, webhookDeliveries] =
       await Promise.all([
-        collectProfile(userId),
+        profilePromise,
         collectGoals(userId),
         collectStreaks(userId),
         collectSnapshots(userId),
-        collectWebhookDeliveries(userId),
+        profilePromise.then(({ webhookIds: ids }) =>
+          collectWebhookDeliveries(ids)
+        ),
       ]);
 
     const snapshotHistory = snapshots.map(({ snapshot_at, commits }) => ({
