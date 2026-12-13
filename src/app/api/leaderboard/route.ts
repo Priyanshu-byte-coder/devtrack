@@ -130,43 +130,46 @@ export async function GET(req: NextRequest) {
   let lockKey: string | null = null;
   let lockToken: string | null = null;
 
-  if (!bypass) {
-    const cached = await cacheGet<LeaderboardPayload>(cacheKey);
-    if (cached && isFresh(cached)) {
-      return NextResponse.json(cached, {
-        headers: { "x-devtrack-leaderboard-cache": "memory" },
-      });
-    }
+  const cached = bypass ? null : await cacheGet<LeaderboardPayload>(cacheKey);
+  if (cached && isFresh(cached)) {
+    return NextResponse.json(cached, {
+      headers: { "x-devtrack-leaderboard-cache": "memory" },
+    });
+  }
 
-    if (getUpstashConfig()) {
-      const candidateKey = getLeaderboardBuildLockCacheKey(cacheKey);
-      const candidateToken = globalThis.crypto.randomUUID();
-      const locked = await upstashTryAcquireLock({
-        key: candidateKey,
-        ttlSeconds: 5 * 60,
-        value: candidateToken,
-      });
+  if (getUpstashConfig()) {
+    const candidateKey = getLeaderboardBuildLockCacheKey(cacheKey);
+    const candidateToken = globalThis.crypto.randomUUID();
+    const locked = await upstashTryAcquireLock({
+      key: candidateKey,
+      ttlSeconds: 5 * 60,
+      value: candidateToken,
+    });
 
-      if (!locked) {
-        if (cached) {
-          return NextResponse.json(cached, {
-            headers: { "x-devtrack-leaderboard-cache": "stale" },
-          });
-        }
-
-        return NextResponse.json(
-          { error: "Leaderboard is rebuilding. Please retry shortly." },
-          { status: 503, headers: { "Retry-After": "5" } }
-        );
+    if (!locked) {
+      if (cached) {
+        return NextResponse.json(cached, {
+          headers: { "x-devtrack-leaderboard-cache": "stale" },
+        });
       }
 
-      lockKey = candidateKey;
-      lockToken = candidateToken;
+      return NextResponse.json(
+        { error: "Leaderboard is rebuilding. Please retry shortly." },
+        { status: 503, headers: { "Retry-After": "5" } }
+      );
     }
+
+    lockKey = candidateKey;
+    lockToken = candidateToken;
   }
 
   try {
-    const baseLeaderboard = await getLeaderboardData(bypass, { period });
+    const lockHeld =
+      Boolean(lockKey) && cacheKey === getBaseLeaderboardCacheKey(period);
+    const baseLeaderboard = await getLeaderboardData(bypass, {
+      period,
+      ...(lockHeld ? { lockHeld: true } : {}),
+    });
 
     if (!baseLeaderboard) {
       const stale = await cacheGet<LeaderboardPayload>(cacheKey);

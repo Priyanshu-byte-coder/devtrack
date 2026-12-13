@@ -18,6 +18,11 @@ import {
 import { unstable_cache, revalidateTag } from "next/cache";
 import { resolveServerGitHubToken } from "@/lib/github-app";
 import {
+  getUpstashConfig,
+  upstashReleaseLock,
+  upstashTryAcquireLock,
+} from "@/lib/upstash-rest";
+import {
   levelFromXp,
   scoreCohort,
   tierForScore,
@@ -52,6 +57,19 @@ export const CACHE_STALE_SECONDS = 6 * 60 * 60; // 6 hours
 export const LEADERBOARD_KEEP_SECONDS = 2 * 24 * 60 * 60;
 export const LEADERBOARD_CACHE_KEY = "leaderboard:v1";
 export const LEADERBOARD_BUILD_LOCK_KEY = "leaderboard:build-lock:v1";
+const LEADERBOARD_BUILD_LOCK_TTL_SECONDS = 5 * 60;
+
+class LeaderboardLockContentionError extends Error {
+  constructor() {
+    super("Leaderboard build is already in progress on another worker");
+    this.name = "LeaderboardLockContentionError";
+  }
+}
+
+const _inFlightBuilds = new Map<
+  LeaderboardPeriod,
+  Promise<LeaderboardPayload | null>
+>();
 
 const GITHUB_API = "https://api.github.com";
 
@@ -65,6 +83,8 @@ export const LEADERBOARD_PERIODS: readonly LeaderboardPeriod[] = [
 
 export interface LeaderboardFilters {
   period?: LeaderboardPeriod;
+  /** Internal: caller (e.g. /api/leaderboard) already holds the base build lock. */
+  lockHeld?: boolean;
 }
 
 export interface PublicUser {
@@ -210,6 +230,10 @@ export function getLeaderboardCacheKey(
   period: LeaderboardPeriod = DEFAULT_PERIOD
 ): string {
   return `${LEADERBOARD_CACHE_KEY}:${period}`;
+}
+
+export function getLeaderboardBuildLockKey(cacheKey: string): string {
+  return `${LEADERBOARD_BUILD_LOCK_KEY}:${cacheKey}`;
 }
 
 /**
@@ -955,14 +979,60 @@ async function buildAndCacheLeaderboardPeriod(
   period: LeaderboardPeriod
 ): Promise<LeaderboardPayload> {
   const payload = await buildLeaderboard({ period });
-  await invalidateLeaderboardCache(period);
   await cacheSet(
     getLeaderboardCacheKey(period),
     payload,
     LEADERBOARD_KEEP_SECONDS
   );
   setMemoryCachedLeaderboard(payload, period);
+  await invalidateLeaderboardCache(period);
   return payload;
+}
+
+async function buildAndCacheLeaderboardPeriodWithLock(
+  period: LeaderboardPeriod,
+  { lockHeld = false }: { lockHeld?: boolean } = {}
+): Promise<LeaderboardPayload | null> {
+  const existing = _inFlightBuilds.get(period);
+  if (existing) {
+    return existing;
+  }
+
+  const run = (async (): Promise<LeaderboardPayload | null> => {
+    const cacheKey = getLeaderboardCacheKey(period);
+    const lockKey = getLeaderboardBuildLockKey(cacheKey);
+    let lockToken: string | null = null;
+
+    if (!lockHeld && getUpstashConfig()) {
+      const candidateToken = globalThis.crypto.randomUUID();
+      const locked = await upstashTryAcquireLock({
+        key: lockKey,
+        ttlSeconds: LEADERBOARD_BUILD_LOCK_TTL_SECONDS,
+        value: candidateToken,
+      });
+
+      if (!locked) {
+        return (await savedLeaderboard(period, { allowStale: true })) ?? null;
+      }
+
+      lockToken = candidateToken;
+    }
+
+    try {
+      return await buildAndCacheLeaderboardPeriod(period);
+    } finally {
+      if (lockToken) {
+        await upstashReleaseLock({ key: lockKey, value: lockToken });
+      }
+    }
+  })();
+
+  _inFlightBuilds.set(period, run);
+  try {
+    return await run;
+  } finally {
+    _inFlightBuilds.delete(period);
+  }
 }
 
 /**
@@ -1033,9 +1103,17 @@ export const getCachedLeaderboard = (filters: LeaderboardFilters = {}) => {
   return unstable_cache(
     // An old saved board beats building one in the visitor's request, which
     // can outlast the host's request limit; the refresh job rebuilds it.
-    async () =>
-      (await savedLeaderboard(period, { allowStale: true })) ??
-      buildLeaderboard(filters),
+    async () => {
+      const saved = await savedLeaderboard(period, { allowStale: true });
+      if (saved) return saved;
+      const built = await buildAndCacheLeaderboardPeriodWithLock(period, {
+        lockHeld: filters.lockHeld,
+      });
+      if (!built) {
+        throw new LeaderboardLockContentionError();
+      }
+      return built;
+    },
     ["leaderboard", period],
     {
       revalidate: CACHE_REFRESH_SECONDS,
@@ -1110,11 +1188,9 @@ export async function getLeaderboardData(
 
   if (bypass) {
     try {
-      const payload = await buildLeaderboard(filters);
-      const cacheKey = getLeaderboardCacheKey(period);
-      await cacheSet(cacheKey, payload, LEADERBOARD_KEEP_SECONDS);
-      setMemoryCachedLeaderboard(payload, period);
-      return payload;
+      return await buildAndCacheLeaderboardPeriodWithLock(period, {
+        lockHeld: filters.lockHeld,
+      });
     } catch (err) {
       console.error("[Leaderboard] Build failed:", err);
       return null;
@@ -1124,28 +1200,22 @@ export async function getLeaderboardData(
   try {
     return await getCachedLeaderboard(filters);
   } catch (err) {
+    if (err instanceof LeaderboardLockContentionError) {
+      return (await savedLeaderboard(period, { allowStale: true })) ?? null;
+    }
+
     console.error(
       "[Leaderboard] unstable_cache failed, falling back to custom cache:",
       err
     );
 
-    const mem = getMemoryCachedLeaderboard(period);
-    if (mem) return mem;
-
-    const cached = await cacheGet<LeaderboardPayload>(
-      getLeaderboardCacheKey(period)
-    );
-    if (cached && isFresh(cached)) {
-      setMemoryCachedLeaderboard(cached, period);
-      return cached;
-    }
+    const saved = await savedLeaderboard(period, { allowStale: true });
+    if (saved) return saved;
 
     try {
-      const payload = await buildLeaderboard(filters);
-      const cacheKey = getLeaderboardCacheKey(period);
-      await cacheSet(cacheKey, payload, LEADERBOARD_KEEP_SECONDS);
-      setMemoryCachedLeaderboard(payload, period);
-      return payload;
+      return await buildAndCacheLeaderboardPeriodWithLock(period, {
+        lockHeld: filters.lockHeld,
+      });
     } catch (buildErr) {
       console.error("[Leaderboard] Fallback build failed:", buildErr);
       const stale = await cacheGet<LeaderboardPayload>(
@@ -1231,6 +1301,11 @@ export async function filterLeaderboardByLanguage(
       }
     }
   } else {
+    const needsServerToken = [...players.keys()].some((id) => !tokens.has(id));
+    const serverToken = needsServerToken
+      ? await resolveServerGitHubToken()
+      : undefined;
+
     await mapWithConcurrency(
       [...players.values()],
       CACHE_READ_CONCURRENCY,
@@ -1242,7 +1317,7 @@ export async function filterLeaderboardByLanguage(
                 const repos = await fetchLanguageRepositories(
                   entry.username,
                   normalizedLanguage,
-                  tokens.get(entry.id) ?? process.env.GITHUB_TOKEN
+                  tokens.get(entry.id) ?? serverToken
                 );
                 if (!repos) throw new Error("Repository search failed");
                 return repos.length > 0;

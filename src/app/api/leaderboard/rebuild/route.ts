@@ -26,9 +26,9 @@ export async function POST(req: NextRequest) {
     for (const period of LEADERBOARD_PERIODS) {
       const payload = await buildLeaderboard({ period });
       const cacheKey = getLeaderboardCacheKey(period);
-      await invalidateLeaderboardCache(period);
       await cacheSet(cacheKey, payload, CACHE_STALE_SECONDS);
       setMemoryCachedLeaderboard(payload, period);
+      await invalidateLeaderboardCache(period);
       latestGeneratedAt = payload.generatedAt;
 
       if (isSupabaseAdminAvailable) {
