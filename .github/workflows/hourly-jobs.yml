@@ -12,6 +12,8 @@ name: Scheduled jobs
 # - weekly-digest: 09:00 UTC, plus catch-up calls on the other schedules
 #   because GitHub sometimes drops a scheduled run. The route caps sends at 90
 #   in any 24 hours, so extra calls never go over the mail limit.
+# - notifications/discord-sync: every hour. It messages each user at 20:00 in
+#   their own timezone, and not twice within 20 hours.
 # - leaderboard-refresh: every 6 hours between the daily gamification run,
 #   which rebuilds the boards itself. Pages serve the saved boards.
 #
@@ -24,6 +26,7 @@ on:
     - cron: "5 6,12,18 * * *"
     - cron: "0 9 * * *"
     - cron: "0 20 * * *"
+    - cron: "0 * * * *"
   workflow_dispatch:
     inputs:
       only:
@@ -34,7 +37,9 @@ on:
 permissions: {}
 
 concurrency:
-  group: hourly-jobs
+  # One queue per schedule: a queue holds only one waiting run, so the hourly
+  # reminders would otherwise push out a waiting daily job.
+  group: hourly-jobs-${{ github.event.schedule || 'manual' }}
   cancel-in-progress: false
 
 jobs:
@@ -75,7 +80,7 @@ jobs:
             max_calls: 5
             emails: true
           - path: /api/notifications/discord-sync
-            schedules: "0 20 * * *"
+            schedules: "0 * * * *"
             max_calls: 1
             emails: false
     steps:
