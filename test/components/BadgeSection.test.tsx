@@ -1,6 +1,12 @@
 import React from "react";
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import BadgeSection from "@/components/BadgeSection";
 
@@ -53,6 +59,12 @@ describe("BadgeSection", () => {
       "/api/badge/commits?user=OctoCat"
     );
 
+    const openSourceImg = screen.getByAltText("DevTrack Open Source");
+    expect(openSourceImg).toHaveAttribute(
+      "src",
+      "/api/badge/opensource?user=OctoCat"
+    );
+
     const expectedRankMd = `[![DevTrack rank](${origin}/api/badge/rank?user=OctoCat)](${origin}/u/octocat?utm_source=github&utm_medium=readme&utm_campaign=rank-badge)`;
     const expectedStreakMd = `[![DevTrack Streak](${origin}/api/badge/streak-shield?user=OctoCat)](${origin}/u/octocat?utm_source=github&utm_medium=readme&utm_campaign=streak-badge)`;
     const expectedCommitsMd = `[![DevTrack Commits](${origin}/api/badge/commits?user=OctoCat)](${origin}/u/octocat?utm_source=github&utm_medium=readme&utm_campaign=commits-badge)`;
@@ -60,6 +72,11 @@ describe("BadgeSection", () => {
     expect(screen.getByText(expectedRankMd)).toBeInTheDocument();
     expect(screen.getByText(expectedStreakMd)).toBeInTheDocument();
     expect(screen.getByText(expectedCommitsMd)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        `[![DevTrack Open Source](${origin}/api/badge/opensource?user=OctoCat)](${origin}/u/octocat?utm_source=github&utm_medium=readme&utm_campaign=opensource-badge)`
+      )
+    ).toBeInTheDocument();
     expect(
       screen.getByText(`${expectedStreakMd} ${expectedCommitsMd}`)
     ).toBeInTheDocument();
@@ -105,7 +122,7 @@ describe("BadgeSection", () => {
     expect(toastEl).toHaveClass("opacity-0");
 
     const copyButtons = screen.getAllByRole("button", { name: /copy/i });
-    expect(copyButtons).toHaveLength(4);
+    expect(copyButtons).toHaveLength(5);
 
     await act(async () => {
       fireEvent.click(copyButtons[1]); // Streak badge
