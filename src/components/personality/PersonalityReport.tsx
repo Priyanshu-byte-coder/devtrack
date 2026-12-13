@@ -17,7 +17,9 @@ import PersonalityCard from "@/components/PersonalityCard";
 import PersonalityRadar from "@/components/PersonalityRadar";
 import type { PersonalityReport as PersonalityReportData } from "@/lib/personality-analysis";
 
-type Step = "idle" | "loading" | "ready";
+type Step = "idle" | "loading" | "ready" | "insufficient";
+
+type Minimum = { commits: number; activeDays: number };
 
 export default function PersonalityReport() {
   const t = useTranslations("personality");
@@ -26,6 +28,7 @@ export default function PersonalityReport() {
   const [regenerating, setRegenerating] = useState(false);
   const [report, setReport] = useState<PersonalityReportData | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [minimum, setMinimum] = useState<Minimum | null>(null);
 
   const username = session?.githubLogin ?? "you";
 
@@ -41,9 +44,14 @@ export default function PersonalityReport() {
     setError(null);
 
     try {
-      const res = await fetch(
-        `/api/personality${refresh ? "?refresh=true" : ""}`
-      );
+      // Commit hours are bucketed on the server, so it needs to know which
+      // clock to read them on.
+      const params = new URLSearchParams({
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      });
+      if (refresh) params.set("refresh", "true");
+
+      const res = await fetch(`/api/personality?${params}`);
 
       if (res.status === 429) {
         const retryAfter = res.headers.get("Retry-After");
@@ -62,6 +70,14 @@ export default function PersonalityReport() {
       }
 
       const json = await res.json();
+      if (json.insufficientActivity) {
+        // Not an error: there is just nothing to read yet. Drop any report
+        // on screen, since it no longer matches the user's activity.
+        setReport(null);
+        setMinimum(json.minimum as Minimum);
+        setStep("insufficient");
+        return;
+      }
       setReport(json.data as PersonalityReportData);
       setStep("ready");
       toast.success(t("ready.successToast"));
@@ -129,6 +145,22 @@ export default function PersonalityReport() {
               </p>
             </div>
           </div>
+        </Card>
+      )}
+
+      {step === "insufficient" && minimum && (
+        <Card>
+          <CardHeader className="text-center py-8 space-y-2">
+            <CardTitle className="font-pixel text-lg leading-snug">
+              {t("insufficient.title")}
+            </CardTitle>
+            <CardDescription className="max-w-md mx-auto">
+              {t("insufficient.description", {
+                commits: minimum.commits,
+                activeDays: minimum.activeDays,
+              })}
+            </CardDescription>
+          </CardHeader>
         </Card>
       )}
 

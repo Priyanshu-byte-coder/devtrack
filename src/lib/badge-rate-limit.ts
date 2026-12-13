@@ -35,9 +35,16 @@ export function checkBadgeRateLimit(ip: string): BadgeRateLimitResult {
   const now = Date.now();
   pruneStore(now);
 
-  const key = `badge:${ip}`;
   const windowStart = Math.floor(now / WINDOW_MS) * WINDOW_MS;
   const reset = Math.ceil((windowStart + WINDOW_MS) / 1000);
+
+  // Skip throttling when TRUSTED_PROXY=none resolves all visitors to "unknown";
+  // otherwise one caller's 20 requests would block badges globally.
+  if (!ip || ip === "unknown") {
+    return { allowed: true, remaining: BADGE_LIMIT, reset };
+  }
+
+  const key = `badge:${ip}`;
 
   let entry = store.get(key);
 
