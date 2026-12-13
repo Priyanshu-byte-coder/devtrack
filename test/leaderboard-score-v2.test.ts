@@ -276,6 +276,21 @@ describe("score v2 impact from merged PRs", () => {
         approvedBy: [user("reviewer")],
       }),
     },
+    // Human approval after five bot approvals still counts as accepted.
+    approvedAfterBots: {
+      ...base,
+      outcomes: all({
+        mergedBy: bot("mergify"),
+        approvedBy: [
+          bot("bot-1"),
+          bot("bot-2"),
+          bot("bot-3"),
+          bot("bot-4"),
+          bot("bot-5"),
+          user("reviewer"),
+        ],
+      }),
+    },
     // Merged by the player; login case differs from GitHub's.
     selfmerged: { ...base, outcomes: all({ mergedBy: user("SelfMerged") }) },
     // Merged by the player's own bot, approved by an Actions workflow.
@@ -336,12 +351,14 @@ describe("score v2 impact from merged PRs", () => {
       expect(call.query).toContain("pullRequestContributions");
       expect(call.query).toMatch(/mergedBy \{ __typename login \}/);
       expect(call.query).toContain("reviews(states: APPROVED");
+      expect(call.query).toContain("reviews(states: APPROVED, first: 100)");
     }
   });
 
   it("gives full credit only to PRs another person merged or approved", async () => {
     const s = await scores("week");
     expect(s.approved).toBe(s.accepted);
+    expect(s.approvedAfterBots).toBe(s.accepted);
     expect(s.botmerged).toBe(s.selfmerged);
     expect(s.noreviews).toBe(s.selfmerged);
     expect(s.accepted).toBeGreaterThan(s.selfmerged);

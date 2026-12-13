@@ -395,7 +395,7 @@ query LeaderboardStats($login: String!, $yearAgo: DateTime!, $from: DateTime!, $
           pullRequest {
             merged
             mergedBy { __typename login }
-            reviews(states: APPROVED, first: 5) { nodes { author { __typename login } } }
+            reviews(states: APPROVED, first: 100) { nodes { author { __typename login } } }
           }
         }
       }
@@ -429,8 +429,8 @@ type GitHubActor = { __typename: string; login: string };
  * approved by a user other than the author. Bots don't count, since anyone can
  * point a merge bot or an approving workflow at their own repository, and
  * checking people rather than the repository owner also covers organizations
- * the author controls. Only the first 5 approvals are read; a person's
- * approval behind 5 bot ones is missed and the PR gets the reduced credit.
+ * the author controls. GitHub caps a connection at 100 nodes; reading the
+ * maximum page avoids missing a person's approval behind earlier bot reviews.
  */
 function countMergedPrs(
   username: string,
