@@ -7,15 +7,19 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { NextIntlClientProvider } from "next-intl";
+import { NextIntlClientProvider, createTranslator } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import LanguageBreakdown from "@/components/LanguageBreakdown";
 import en from "../../messages/en.json";
+import es from "../../messages/es.json";
 import { AccountContext } from "@/components/AccountContext";
 import {
   DashboardWidgetA11yProvider,
   useDashboardWidgetA11yState,
 } from "@/components/dashboard/DashboardWidgetA11yContext";
+
+const enT = createTranslator({ locale: "en", messages: en });
+const esT = createTranslator({ locale: "es", messages: es });
 
 function reply(status: number, body: unknown) {
   return Promise.resolve(
@@ -38,9 +42,13 @@ function A11yObserver() {
   );
 }
 
-function widgetTree(selectedAccount: string | null) {
+function widgetTree(
+  selectedAccount: string | null,
+  locale = "en",
+  messages: Record<string, unknown> = en
+) {
   return (
-    <NextIntlClientProvider locale="en" messages={en}>
+    <NextIntlClientProvider locale={locale} messages={messages}>
       <AccountContext.Provider
         value={{ selectedAccount, setSelectedAccount: vi.fn() }}
       >
@@ -53,12 +61,16 @@ function widgetTree(selectedAccount: string | null) {
   );
 }
 
-function renderWidget(selectedAccount: string | null = null) {
-  const view = render(widgetTree(selectedAccount));
+function renderWidget(
+  selectedAccount: string | null = null,
+  locale = "en",
+  messages: Record<string, unknown> = en
+) {
+  const view = render(widgetTree(selectedAccount, locale, messages));
   return {
     ...view,
     switchAccount: (nextAccount: string | null) =>
-      view.rerender(widgetTree(nextAccount)),
+      view.rerender(widgetTree(nextAccount, locale, messages)),
   };
 }
 
@@ -86,9 +98,13 @@ describe("LanguageBreakdown", () => {
 
     renderWidget();
 
-    expect(screen.getByText("Language Breakdown")).toBeInTheDocument();
+    expect(
+      screen.getByText(en.dashboard.languageBreakdown.title)
+    ).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
-    expect(screen.getByText("Loading language breakdown")).toBeInTheDocument();
+    expect(
+      screen.getByText(en.dashboard.languageBreakdown.loading)
+    ).toBeInTheDocument();
     expect(screen.getByTestId("a11y-state")).toHaveAttribute(
       "data-updating",
       "true"
@@ -105,7 +121,9 @@ describe("LanguageBreakdown", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText("1 language")).toBeInTheDocument();
+      expect(
+        screen.getByText(enT("dashboard.languageBreakdown.count", { count: 1 }))
+      ).toBeInTheDocument();
     });
 
     // The widget clears the updating flag in an effect after the data renders.
@@ -118,7 +136,11 @@ describe("LanguageBreakdown", () => {
     await waitFor(() =>
       expect(screen.getByTestId("a11y-state")).toHaveAttribute(
         "data-summary",
-        "Top language: TypeScript, 100%. 1 language tracked."
+        enT("dashboard.languageBreakdown.summary", {
+          language: "TypeScript",
+          percentage: "100",
+          count: 1,
+        })
       )
     );
   });
@@ -197,9 +219,7 @@ describe("LanguageBreakdown", () => {
 
     expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
     expect(
-      screen.queryByText(
-        "Failed to load language statistics. Please try again later."
-      )
+      screen.queryByText(en.dashboard.languageBreakdown.error)
     ).not.toBeInTheDocument();
 
     pending[1].resolve(
@@ -221,11 +241,16 @@ describe("LanguageBreakdown", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText("No language data available")
+        screen.getByText(en.dashboard.languageBreakdown.emptyTitle)
       ).toBeInTheDocument();
     });
 
-    const createLink = screen.getByRole("link", { name: "Create Repository" });
+    expect(
+      screen.getByText(en.dashboard.languageBreakdown.emptyBody)
+    ).toBeInTheDocument();
+    const createLink = screen.getByRole("link", {
+      name: en.dashboard.languageBreakdown.createRepository,
+    });
     expect(createLink).toHaveAttribute("href", "https://github.com/new");
     expect(screen.getByTestId("a11y-state")).toHaveAttribute(
       "data-summary",
@@ -240,11 +265,30 @@ describe("LanguageBreakdown", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText(
-          "Failed to load language statistics. Please try again later."
-        )
+        screen.getByText(en.dashboard.languageBreakdown.error)
       ).toBeInTheDocument();
     });
+  });
+
+  it("re-renders the error message in the new locale after a locale switch", async () => {
+    fetchMock.mockImplementationOnce(() => reply(500, { error: "Boom" }));
+
+    const view = renderWidget();
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(en.dashboard.languageBreakdown.error)
+      ).toBeInTheDocument();
+    });
+
+    view.rerender(widgetTree(null, "es", es));
+
+    expect(
+      screen.getByText(es.dashboard.languageBreakdown.error)
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(en.dashboard.languageBreakdown.error)
+    ).not.toBeInTheDocument();
   });
 
   it("renders chart segments, legend rows, and fallback color for unknown languages", async () => {
@@ -260,7 +304,9 @@ describe("LanguageBreakdown", () => {
     renderWidget();
 
     await waitFor(() => {
-      expect(screen.getByText("2 languages")).toBeInTheDocument();
+      expect(
+        screen.getByText(enT("dashboard.languageBreakdown.count", { count: 2 }))
+      ).toBeInTheDocument();
     });
 
     const chart = screen.getByRole("img");
@@ -278,7 +324,11 @@ describe("LanguageBreakdown", () => {
     await waitFor(() => {
       expect(screen.getByTestId("a11y-state")).toHaveAttribute(
         "data-summary",
-        "Top language: TypeScript, 60%. 2 languages tracked."
+        enT("dashboard.languageBreakdown.summary", {
+          language: "TypeScript",
+          percentage: "60",
+          count: 2,
+        })
       );
     });
   });
@@ -302,7 +352,9 @@ describe("LanguageBreakdown", () => {
     renderWidget();
 
     await waitFor(() => {
-      expect(screen.getByText("8 languages")).toBeInTheDocument();
+      expect(
+        screen.getByText(enT("dashboard.languageBreakdown.count", { count: 8 }))
+      ).toBeInTheDocument();
     });
 
     // Named: 30 + 25 + 15 + 10 + 10 + 5 = 95%; remainder 5% absorbed into Others
@@ -323,21 +375,19 @@ describe("LanguageBreakdown", () => {
     renderWidget();
 
     const info = await screen.findByRole("button", {
-      name: "How languages are counted",
+      name: en.languageShares.infoLabel,
     });
     expect(info).toHaveAttribute("aria-expanded", "false");
 
     fireEvent.click(info);
     expect(info).toHaveAttribute("aria-expanded", "true");
-    expect(
-      screen.getByText(/split across its languages by size/)
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("Repos you committed to in the last 90 days.")
-    ).toBeInTheDocument();
+    expect(screen.getByText(en.languageShares.body)).toBeInTheDocument();
+    expect(screen.getByText(en.languageShares.scopeRecent)).toBeInTheDocument();
     // The heading keeps its own name.
     expect(
-      screen.getByRole("heading", { name: "Language Breakdown" })
+      screen.getByRole("heading", {
+        name: en.dashboard.languageBreakdown.title,
+      })
     ).toBeInTheDocument();
   });
 
@@ -345,12 +395,55 @@ describe("LanguageBreakdown", () => {
     renderWidget();
 
     expect(
-      screen.queryByRole("button", { name: "How languages are counted" })
+      screen.queryByRole("button", { name: en.languageShares.infoLabel })
     ).not.toBeInTheDocument();
-    await screen.findByText("No language data available");
+    await screen.findByText(en.dashboard.languageBreakdown.emptyTitle);
     expect(
-      screen.queryByRole("button", { name: "How languages are counted" })
+      screen.queryByRole("button", { name: en.languageShares.infoLabel })
     ).not.toBeInTheDocument();
+  });
+
+  it("renders Spanish copy from the catalogue", async () => {
+    fetchMock.mockImplementation(() => reply(200, { languages: [] }));
+
+    renderWidget(null, "es", es);
+
+    expect(
+      await screen.findByText(es.dashboard.languageBreakdown.emptyTitle)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(es.dashboard.languageBreakdown.emptyBody)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", {
+        name: es.dashboard.languageBreakdown.createRepository,
+      })
+    ).toBeInTheDocument();
+  });
+
+  it("renders the Spanish heading and count for loaded data", async () => {
+    fetchMock.mockImplementation(() =>
+      reply(200, {
+        languages: [
+          { name: "TypeScript", bytes: 6000, percentage: 60 },
+          { name: "Elixir", bytes: 4000, percentage: 40 },
+        ],
+      })
+    );
+
+    renderWidget(null, "es", es);
+
+    expect(
+      screen.getByRole("heading", {
+        name: es.dashboard.languageBreakdown.title,
+      })
+    ).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(esT("dashboard.languageBreakdown.count", { count: 2 }))
+      ).toBeInTheDocument();
+    });
   });
 
   it("renders organization and combined language data selected via AccountToggle", async () => {
