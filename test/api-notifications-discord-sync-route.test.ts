@@ -129,3 +129,32 @@ describe("GET /api/notifications/discord-sync weekly summary", () => {
     );
   });
 });
+
+describe("GET /api/notifications/discord-sync streak timezone", () => {
+  afterEach(() => {
+    user.timezone = "UTC";
+  });
+
+  it.each([
+    ["America/Los_Angeles", "America/Los_Angeles", "2026-12-07T04:00:00Z"],
+    ["Not/AZone", "UTC", "2026-12-06T20:00:00Z"],
+  ])(
+    "reads the streak of a %s user on the %s clock",
+    async (stored, used, at) => {
+      user.timezone = stored;
+      vi.setSystemTime(new Date(at));
+      mocks.fetchWeeklyMergedPrs.mockResolvedValue(0);
+
+      const { GET } = await import(
+        "@/app/api/notifications/discord-sync/route"
+      );
+      await GET(cronRequest());
+
+      expect(mocks.fetchPublicStreak).toHaveBeenCalledWith(
+        "octocat",
+        "gh-token",
+        used
+      );
+    }
+  );
+});
