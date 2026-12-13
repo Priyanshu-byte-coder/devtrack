@@ -75,6 +75,32 @@ describe("tokenize", () => {
     ]);
   });
 
+  it.each([
+    ["file", "files"],
+    ["variable", "variables"],
+    ["route", "routes"],
+    ["cache", "caches cached caching"],
+    ["configure", "configured configuring"],
+    ["create", "creates created creating"],
+    ["class", "classes"],
+    ["process", "processes"],
+    ["speed", "speeds"],
+    ["string", "strings"],
+  ])("gives %s the same stem as %s", (base, forms) => {
+    const [stem] = tokenize(base);
+    expect(tokenize(forms)).toEqual(forms.split(" ").map(() => stem));
+  });
+
+  it("keeps the stems of words without a trailing e", () => {
+    expect(tokenize("box boxes patches logging things")).toEqual([
+      "box",
+      "box",
+      "patch",
+      "log",
+      "thing",
+    ]);
+  });
+
   it("splits camelCase and paths", () => {
     expect(tokenize("buildTutorContext in src/lib")).toEqual([
       "build",
@@ -145,6 +171,32 @@ describe("selectReadmeExcerpt", () => {
     expect(excerpt.text.indexOf("# Demo")).toBeLessThan(
       excerpt.text.indexOf("## Installation")
     );
+  });
+
+  it("finds a section whose heading uses another form of the question's word", () => {
+    const readme = [
+      "# Acme",
+      "",
+      `Acme is a tool for tracking things. ${filler("Intro", 40)}`,
+      "",
+      "## Variables",
+      "",
+      "Set DATABASE_URL and REDIS_URL before you start the server.",
+      "",
+      "## Contributing",
+      "",
+      filler("Contributing", 40),
+      "",
+    ].join("\n");
+    expect(readme.indexOf("DATABASE_URL")).toBeGreaterThan(1000);
+
+    const excerpt = selectReadmeExcerpt(
+      readme,
+      "Which environment variable do I need?",
+      1000
+    );
+    expect(excerpt.strategy).toBe("ranked");
+    expect(excerpt.text).toContain("DATABASE_URL");
   });
 
   it("never goes over the budget", () => {

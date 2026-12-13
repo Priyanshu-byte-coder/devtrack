@@ -120,21 +120,36 @@ function undouble(word: string): string {
   return /([^aeiouylsz])\1$/.test(word) ? word.slice(0, -1) : word;
 }
 
-/** Light suffix stripping so "running", "runs" and "run" match. */
+const HAS_VOWEL = /[aeiouy]/;
+
+/**
+ * Light suffix stripping so a word and its plural, -ed and -ing forms match:
+ * "run"/"runs"/"running", "file"/"files", "configure"/"configured".
+ *
+ * Runs in steps: plural, then -ed/-ing, then a final "e". Dropping the "e"
+ * last gives "file" and "files" the same stem ("fil"), which stripping "-es"
+ * from every plural did not.
+ */
 function stem(word: string): string {
-  if (word.length > 5 && word.endsWith("ing")) {
-    return undouble(word.slice(0, -3));
+  let w = word;
+  if (w.length > 4 && w.endsWith("ies")) w = `${w.slice(0, -3)}y`;
+  else if (w.length > 3 && w.endsWith("s") && !w.endsWith("ss")) {
+    w = w.slice(0, -1);
   }
-  if (word.length > 4 && word.endsWith("ies")) return `${word.slice(0, -3)}y`;
-  if (word.length > 4 && word.endsWith("ed"))
-    return undouble(word.slice(0, -2));
-  if (word.length > 3 && word.endsWith("es") && !word.endsWith("ses")) {
-    return word.slice(0, -2);
+
+  // "string" and "speed" are not -ing/-ed forms: keep them whole.
+  if (w.length > 5 && w.endsWith("ing") && HAS_VOWEL.test(w.slice(0, -3))) {
+    w = undouble(w.slice(0, -3));
+  } else if (
+    w.length > 4 &&
+    w.endsWith("ed") &&
+    !w.endsWith("eed") &&
+    HAS_VOWEL.test(w.slice(0, -2))
+  ) {
+    w = undouble(w.slice(0, -2));
   }
-  if (word.length > 3 && word.endsWith("s") && !word.endsWith("ss")) {
-    return word.slice(0, -1);
-  }
-  return word;
+
+  return w.length > 3 && w.endsWith("e") ? w.slice(0, -1) : w;
 }
 
 /** Lower-cased word stems, without stop words. Splits camelCase and paths. */
