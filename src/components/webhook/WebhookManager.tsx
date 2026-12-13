@@ -225,10 +225,7 @@ export default function WebhookManager() {
       const res = await fetch(`/api/webhooks/custom/${id}`);
       if (res.ok) {
         const data = await res.json();
-        setWebhookDetails({
-          config: data.webhook,
-          deliveries: data.recentDeliveries ?? [],
-        });
+        setWebhookDetails({ config: data.webhook, deliveries: data.recentDeliveries ?? [] });
       }
     } catch {
       setWebhookDetails(null);
@@ -858,9 +855,7 @@ export default function WebhookManager() {
         confirmLabel={t("deleteDialog.confirm")}
         cancelLabel={t("deleteDialog.cancel")}
         confirmVariant="destructive"
-        onConfirm={() => {
-          if (pendingDeleteId) handleDelete(pendingDeleteId);
-        }}
+        onConfirm={() => { if (pendingDeleteId) handleDelete(pendingDeleteId); }}
         onCancel={() => setPendingDeleteId(null)}
       />
       <ConfirmModal
@@ -869,9 +864,7 @@ export default function WebhookManager() {
         message={t("rotateDialog.message")}
         confirmLabel={t("rotateDialog.confirm")}
         cancelLabel={t("cancel")}
-        onConfirm={() => {
-          if (pendingRotateId) handleRotateSecret(pendingRotateId);
-        }}
+        onConfirm={() => { if (pendingRotateId) handleRotateSecret(pendingRotateId); }}
         onCancel={() => setPendingRotateId(null)}
       />
     </div>
