@@ -6,12 +6,16 @@
  * computePersonalityDimensions  -- Night Owl / Early Bird / 9-to-5, Sprinter / Marathoner,
  *                                    Solo Coder / Team Player / Open Source Hero, scores
  * buildFallbackReport           -- archetype selection, tagline, description, strengths, funFact
+ * hasEnoughActivityForPersonality -- minimum commits and active days in the window
  */
 
 import { describe, it, expect } from "vitest";
 import {
   computePersonalityDimensions,
   buildFallbackReport,
+  hasEnoughActivityForPersonality,
+  MIN_PERSONALITY_ACTIVE_DAYS,
+  MIN_PERSONALITY_COMMITS,
 } from "../src/lib/personality-analysis";
 import type { PersonalityInputMetrics } from "../src/lib/personality-analysis";
 
@@ -296,7 +300,6 @@ describe("computePersonalityDimensions", () => {
     expect(dims.perfectionismScore).toBe(8);
     expect(
       buildFallbackReport(dims, {
-        topRepoName: "my-repo",
         longestStreak: 10,
         prsMerged: 3,
       }).strengths
@@ -343,7 +346,6 @@ describe("computePersonalityDimensions", () => {
     expect(dims.perfectionismScore).toBe(66);
     expect(
       buildFallbackReport(dims, {
-        topRepoName: "my-repo",
         longestStreak: 10,
         prsMerged: 3,
       }).strengths
@@ -371,7 +373,6 @@ describe("buildFallbackReport", () => {
       })
     );
     const report = buildFallbackReport(dims, {
-      topRepoName: "my-repo",
       longestStreak: 7,
       prsMerged: 20,
     });
@@ -387,7 +388,6 @@ describe("buildFallbackReport", () => {
       })
     );
     const report = buildFallbackReport(dims, {
-      topRepoName: "test-repo",
       longestStreak: 3,
       prsMerged: 1,
     });
@@ -398,7 +398,6 @@ describe("buildFallbackReport", () => {
   it("includes at least three strengths", () => {
     const dims = computePersonalityDimensions(makeMetrics({ prsMerged: 20 }));
     const report = buildFallbackReport(dims, {
-      topRepoName: "repo",
       longestStreak: 5,
       prsMerged: 20,
     });
@@ -408,7 +407,6 @@ describe("buildFallbackReport", () => {
   it("does not name a repository in the description when there is none", () => {
     const dims = computePersonalityDimensions(makeMetrics());
     const report = buildFallbackReport(dims, {
-      topRepoName: null,
       longestStreak: 4,
       prsMerged: 0,
     });
@@ -417,12 +415,13 @@ describe("buildFallbackReport", () => {
   });
 
   it("does not attribute the longest streak to the top repository", () => {
-    const dims = computePersonalityDimensions(makeMetrics());
-    const report = buildFallbackReport(dims, {
+    const metrics = makeMetrics({
       topRepoName: "new-repo",
       longestStreak: 7,
       prsMerged: 2,
     });
+    const dims = computePersonalityDimensions(metrics);
+    const report = buildFallbackReport(dims, metrics);
     expect(report.description).toContain("longest streak of 7 days");
     expect(report.description).not.toContain("new-repo");
   });
@@ -430,7 +429,6 @@ describe("buildFallbackReport", () => {
   it("funFact mentions the merged PR count", () => {
     const dims = computePersonalityDimensions(makeMetrics({ prsMerged: 12 }));
     const report = buildFallbackReport(dims, {
-      topRepoName: "my-repo",
       longestStreak: 5,
       prsMerged: 12,
     });
@@ -440,7 +438,6 @@ describe("buildFallbackReport", () => {
   it("uses the singular 'day' for a 1-day longest streak", () => {
     const dims = computePersonalityDimensions(makeMetrics());
     const report = buildFallbackReport(dims, {
-      topRepoName: "my-repo",
       longestStreak: 1,
       prsMerged: 3,
     });
@@ -451,7 +448,6 @@ describe("buildFallbackReport", () => {
   it("leaves out the streak clause when the longest streak is 0", () => {
     const dims = computePersonalityDimensions(makeMetrics());
     const report = buildFallbackReport(dims, {
-      topRepoName: "my-repo",
       longestStreak: 0,
       prsMerged: 3,
     });
@@ -463,7 +459,6 @@ describe("buildFallbackReport", () => {
   it("uses the singular 'merged PR' when one PR is merged", () => {
     const dims = computePersonalityDimensions(makeMetrics({ prsMerged: 1 }));
     const report = buildFallbackReport(dims, {
-      topRepoName: "my-repo",
       longestStreak: 5,
       prsMerged: 1,
     });
@@ -473,11 +468,75 @@ describe("buildFallbackReport", () => {
   it("does not count up from zero merged PRs", () => {
     const dims = computePersonalityDimensions(makeMetrics({ prsMerged: 0 }));
     const report = buildFallbackReport(dims, {
-      topRepoName: "my-repo",
       longestStreak: 5,
       prsMerged: 0,
     });
     expect(report.funFact).not.toContain("0 merged PRs");
     expect(report.funFact).not.toContain("and counting");
+  });
+});
+
+describe("hasEnoughActivityForPersonality", () => {
+  it("is false with no commits in the window", () => {
+    expect(hasEnoughActivityForPersonality({ commitsByDay: [] })).toBe(false);
+  });
+
+  it("is false for a single commit", () => {
+    expect(
+      hasEnoughActivityForPersonality({ commitsByDay: makeCommitsByDay([1]) })
+    ).toBe(false);
+  });
+
+  it("is false when every commit falls on too few days", () => {
+    // 40 commits, but only on 2 days: enough volume, no rhythm to read.
+    expect(
+      hasEnoughActivityForPersonality({
+        commitsByDay: makeCommitsByDay([20, 20]),
+      })
+    ).toBe(false);
+  });
+
+  it("is false one commit short of the minimum", () => {
+    expect(
+      hasEnoughActivityForPersonality({
+        commitsByDay: makeCommitsByDay([3, 3, MIN_PERSONALITY_COMMITS - 7]),
+      })
+    ).toBe(false);
+  });
+
+  it("is true at exactly the minimum commits and active days", () => {
+    const counts = Array(MIN_PERSONALITY_ACTIVE_DAYS).fill(1);
+    counts[0] += MIN_PERSONALITY_COMMITS - MIN_PERSONALITY_ACTIVE_DAYS;
+    expect(
+      hasEnoughActivityForPersonality({
+        commitsByDay: makeCommitsByDay(counts),
+      })
+    ).toBe(true);
+  });
+
+  it("ignores zero-count days when counting active days", () => {
+    expect(
+      hasEnoughActivityForPersonality({
+        commitsByDay: makeCommitsByDay([5, 0, 0, 5]),
+      })
+    ).toBe(false);
+  });
+
+  // The defaults this guards against: no commits reads as a steady 9-to-5 builder.
+  it("guards the input that would otherwise become The Steady Builder", () => {
+    const metrics = makeMetrics({
+      totalCommits: 0,
+      activeDays: 0,
+      longestStreak: 0,
+      currentStreak: 0,
+      prsMerged: 0,
+      commitsByDay: [],
+      windowDays: 90,
+    });
+    const dims = computePersonalityDimensions(metrics);
+    expect(buildFallbackReport(dims, metrics).archetype).toBe(
+      "The Steady Builder"
+    );
+    expect(hasEnoughActivityForPersonality(metrics)).toBe(false);
   });
 });

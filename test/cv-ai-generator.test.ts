@@ -558,6 +558,98 @@ describe("generateResumeContent", () => {
   });
 });
 
+describe("generateResumeContent with no repositories or technologies", () => {
+  // An analysis can come back with no repositories and no detected
+  // technologies, e.g. for an account whose activity is all in private repos.
+  // Neither section can then pass validation, whatever the model writes.
+  const empty: ContributionClassification = {
+    ...classification,
+    techStack: { languages: [], frameworks: [], tools: [] },
+    repositoryAnalyses: [],
+    contributionScores: {
+      ...classification.contributionScores,
+      totalPRsMerged: 0,
+      totalAdditions: 0,
+      totalDeletions: 0,
+      totalReposContributed: 0,
+      avgPRSize: 0,
+      topLanguages: [],
+    },
+  };
+
+  function answerEverySection() {
+    mocks.groqChatCompletion.mockImplementation(
+      async (req: { messages: Array<{ content: string }> }) => {
+        const prompt = req.messages[0].content;
+        if (prompt.includes("RELEVANT PROJECTS:")) {
+          return modelReply(JSON.stringify([{ name: "anything" }]));
+        }
+        if (prompt.includes("skills summary")) {
+          return modelReply(
+            JSON.stringify({
+              summary: "Strong TypeScript skills.",
+              skills: [{ category: "Languages", skills: ["TypeScript"] }],
+            })
+          );
+        }
+        if (prompt.includes("bullet points")) {
+          return modelReply(JSON.stringify([{ text: "Built a typed API" }]));
+        }
+        return modelReply(
+          "A full-stack engineer with experience building reliable TypeScript applications."
+        );
+      }
+    );
+  }
+
+  function promptsSent(): string[] {
+    return mocks.groqChatCompletion.mock.calls.map(
+      ([req]) =>
+        (req as { messages: Array<{ content: string }> }).messages[0].content
+    );
+  }
+
+  it("does not ask the model for sections it has no data for", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    answerEverySection();
+
+    await generateResumeContent(empty, role);
+
+    const prompts = promptsSent();
+    expect(prompts).toHaveLength(2);
+    expect(prompts.some((p) => p.includes("RELEVANT PROJECTS:"))).toBe(false);
+    expect(prompts.some((p) => p.includes("skills summary"))).toBe(false);
+  });
+
+  it("keeps source 'ai' when the sections it did generate are usable", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    answerEverySection();
+
+    const result = await generateResumeContent(empty, role);
+
+    // A "fallback" resume is never cached, so marking it as one made every
+    // visit pay for four new Groq calls that could not produce anything else.
+    expect(result.source).toBe("ai");
+    expect(result.bulletPoints.map((b) => b.text)).toEqual([
+      "Built a typed API",
+    ]);
+    expect(result.projectDescriptions).toEqual([]);
+    expect(result.skills).toEqual([]);
+    expect(result.skillSummary).toBe("");
+  });
+
+  it("leaves the skill summary empty in the rule-based fallback", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const result = await generateResumeContent(empty, role, undefined, {
+      useAi: false,
+    });
+
+    expect(result.skillSummary).toBe("");
+    expect(result.skills).toEqual([]);
+  });
+});
+
 describe("generateResumeContent with repeated model output", () => {
   const repoNames = ["api", "web", "cli", "docs", "infra"];
 

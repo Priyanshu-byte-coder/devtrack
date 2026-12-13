@@ -60,6 +60,7 @@ The variables a production instance usually needs. [DEVELOPMENT.md](../DEVELOPME
 | `GITHUB_ID`                                          | Yes                      | GitHub OAuth Client ID                                                                                                                                    | `Ov23...`                        |
 | `GITHUB_SECRET`                                      | Yes                      | GitHub OAuth Client Secret                                                                                                                                | `458e...`                        |
 | `ENCRYPTION_KEY`                                     | Yes                      | 64 hex chars (32 bytes) for AES-256-GCM OAuth token encryption. Keep it stable: changing it makes stored tokens unreadable                                | Run `openssl rand -hex 32`       |
+| `ENCRYPTION_KEY_PREVIOUS`                            | Optional                 | Previous 64 hex char key tried as a fallback during `ENCRYPTION_KEY` rotation                                                                             | Old `ENCRYPTION_KEY` value       |
 | `CRON_SECRET`                                        | Yes                      | Bearer token for the scheduled job routes — required in all environments                                                                                  | Run `openssl rand -hex 32`       |
 | `NEXT_PUBLIC_APP_URL`                                | Optional                 | Public origin, if it differs from `NEXTAUTH_URL`. A build argument in Docker                                                                              | `https://devtrack.my-domain.com` |
 | `TRUSTED_PROXY`                                      | Recommended              | Whose client-IP header to trust for rate limiting: `vercel`, `netlify`, `cloudflare` or `none`. Use `none` without such a proxy                           | `netlify`                        |
@@ -81,6 +82,15 @@ The variables a production instance usually needs. [DEVELOPMENT.md](../DEVELOPME
 Optional keys in `.env.example` are commented out. Uncomment only the ones you use (a placeholder value counts as a real key), and set `TRUSTED_PROXY` to match your host.
 
 **Analytics on your own instance:** when `DEPLOY_ENV=production` or `VERCEL_ENV=production`, the app adds the Microsoft Clarity script, but it only reports when the page is served from devtrack.live. Your instance sends nothing to devtrack.live's Clarity project. To use your own Clarity project, set `NEXT_PUBLIC_CLARITY_PROJECT_ID`.
+
+### Rotating `ENCRYPTION_KEY`
+
+To rotate `ENCRYPTION_KEY` without breaking existing stored OAuth or integration credentials:
+
+1. Copy the existing `ENCRYPTION_KEY` value into `ENCRYPTION_KEY_PREVIOUS`.
+2. Generate and set a new 64-hex-character `ENCRYPTION_KEY` (`openssl rand -hex 32`).
+3. Deploy the updated configuration. New credentials are encrypted with `ENCRYPTION_KEY`, while decryption tries `ENCRYPTION_KEY` first and falls back to `ENCRYPTION_KEY_PREVIOUS`.
+4. Remove `ENCRYPTION_KEY_PREVIOUS` once all older credentials have been refreshed or are no longer needed. Note that stored WakaTime keys are only re-encrypted when the user saves them again, so keep `ENCRYPTION_KEY_PREVIOUS` until then.
 
 ---
 
@@ -221,6 +231,6 @@ Scheduled jobs run from `.github/workflows/hourly-jobs.yml`, which calls each ro
 
 To use the workflow on a fork, set the repository secrets `APP_URL` (your site's origin) and `CRON_SECRET`, and change the job's `if: github.repository == 'Priyanshu-byte-coder/devtrack'` line to your repository; otherwise it never runs. Or copy the paths and times into your own scheduler.
 
-Batched jobs (goal sync, weekly webhooks, the weekly digest, open-source sync) work for at most 20 seconds, save a cursor and return `hasMore: true`; call them again until it is false. That keeps them under Netlify's 30-second edge timeout and any host's function limit. Weekly webhooks skip recipients already delivered to within seven days. Leases prevent overlapping batches.
+Batched jobs (goal sync, weekly webhooks, the weekly digest, open-source sync) work for at most 20 seconds, save a cursor and return `hasMore: true`; call them again until it is false. That keeps them under Netlify's 30-second edge timeout and any host's function limit. Weekly webhooks skip recipients already delivered to in the last six and a half days. Leases prevent overlapping batches.
 
 Redis coordinates cooldowns between app instances. GitHub quotas remain finite; a rate-limit response includes Retry-After. Clients must wait for that cooldown. Search-based widgets label truncated histories; increasing a token's permissions does not remove GitHub Search's 1,000-result ceiling.

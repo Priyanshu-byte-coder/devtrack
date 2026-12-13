@@ -728,6 +728,68 @@ describe("POST /api/project-tutor", () => {
       expect(user.match(/<\/student_question>/g)).toHaveLength(1);
       expect(init.signal).toBeInstanceOf(AbortSignal);
     });
+
+    describe("README sections for a follow-up question", () => {
+      // Past the 2,000 character README budget, so only retrieval finds them.
+      const LONG_README = [
+        "# Demo",
+        "",
+        Array.from(
+          { length: 80 },
+          (_, i) => `Demo keeps notes in sync, line ${i}.`
+        ).join(" "),
+        "",
+        "## Deployment",
+        "",
+        "Deploy with `pnpm ship:prod` to the deployment host.",
+        "",
+        "## Running tests",
+        "",
+        "Run the tests with `pnpm test:watch`.",
+      ].join("\n");
+
+      async function chat(history?: unknown) {
+        mockSuccessfulGitHubResponses({
+          readme: jsonResponse({
+            content: Buffer.from(LONG_README).toString("base64"),
+          }),
+        });
+        await POST(
+          makeRequest({
+            repoUrl: "https://github.com/acme/demo",
+            action: "chat",
+            question: "Is that slow?",
+            ...(history ? { history } : {}),
+          })
+        );
+        const { messages } = sentMessages();
+        // The README is in the repository context, in the last message.
+        return messages[messages.length - 1].content as string;
+      }
+
+      it("uses the student's earlier question to pick the section", async () => {
+        expect(await chat()).not.toContain("pnpm test:watch");
+
+        mocks.groqChatCompletion.mockClear();
+        const context = await chat([
+          { role: "user", content: "How do I run the tests?" },
+          { role: "assistant", content: "Use the test script." },
+        ]);
+        expect(context).toContain("pnpm test:watch");
+      });
+
+      it("ignores the tutor's earlier replies", async () => {
+        const context = await chat([
+          { role: "user", content: "How do I run the tests?" },
+          {
+            role: "assistant",
+            content: "Deployment: deploy it to the deployment host first.",
+          },
+        ]);
+        expect(context).toContain("pnpm test:watch");
+        expect(context).not.toContain("pnpm ship:prod");
+      });
+    });
   });
 
   describe("interview questions", () => {
@@ -1013,6 +1075,126 @@ describe("POST /api/project-tutor", () => {
       const user: string = messages[1].content;
       expect(user).toContain("index.js");
       expect(user).not.toContain("src/index.ts");
+      // Without src/ the snapshot is partial, so the next request reads
+      // GitHub again instead of reusing it for an hour.
+      expect(snapshotWrites()).toHaveLength(0);
+    });
+
+    it("does not cache the snapshot when the commits fetch fails", async () => {
+      mockPrimaryGitHubResponses();
+      mocks.githubRequest
+        .mockResolvedValueOnce(
+          jsonResponse({
+            tree: [{ path: "index.js", type: "blob", size: 300 }],
+            truncated: false,
+          })
+        )
+        .mockResolvedValueOnce(jsonResponse({ message: "Server Error" }, 502))
+        .mockResolvedValueOnce(
+          jsonResponse({
+            content: Buffer.from("console.log(1);").toString("base64"),
+          })
+        );
+
+      const response = await POST(
+        makeRequest({
+          repoUrl: "https://github.com/acme/demo",
+          action: "analyze",
+        })
+      );
+
+      expect(response.status).toBe(200);
+      const [{ messages }] = mocks.groqChatCompletion.mock.calls[0];
+      expect(messages[1].content).toContain("index.js");
+      expect(snapshotWrites()).toHaveLength(0);
+    });
+
+    it("does not cache the snapshot when a key file fetch fails", async () => {
+      mockPrimaryGitHubResponses();
+      mocks.githubRequest
+        .mockResolvedValueOnce(
+          jsonResponse({
+            tree: [
+              { path: "package.json", type: "blob", size: 800 },
+              { path: "index.js", type: "blob", size: 300 },
+            ],
+            truncated: false,
+          })
+        )
+        .mockResolvedValueOnce(jsonResponse([]))
+        .mockResolvedValueOnce(
+          jsonResponse({
+            content: Buffer.from('{"name": "demo"}').toString("base64"),
+          })
+        )
+        .mockResolvedValueOnce(jsonResponse({ message: "Server Error" }, 500));
+
+      const response = await POST(
+        makeRequest({
+          repoUrl: "https://github.com/acme/demo",
+          action: "analyze",
+        })
+      );
+
+      expect(response.status).toBe(200);
+      const [{ messages }] = mocks.groqChatCompletion.mock.calls[0];
+      expect(messages[1].content).toContain('{"name": "demo"}');
+      expect(snapshotWrites()).toHaveLength(0);
+    });
+
+    it("lists folders in the repository structure, not just files", async () => {
+      // A Maven layout: the code lives in src/main/ and src/test/, so the
+      // root and src/ listings hold folders and almost no files.
+      mockPrimaryGitHubResponses();
+      mocks.githubRequest
+        .mockResolvedValueOnce(
+          jsonResponse({
+            tree: [
+              { path: ".github", type: "tree", sha: "github-tree-sha" },
+              { path: "pom.xml", type: "blob", size: 900 },
+              { path: "src", type: "tree", sha: "src-tree-sha" },
+            ],
+            truncated: false,
+          })
+        )
+        .mockResolvedValueOnce(jsonResponse([]))
+        .mockResolvedValueOnce(
+          jsonResponse({
+            tree: [
+              { path: "main", type: "tree", sha: "main-tree-sha" },
+              { path: "test", type: "tree", sha: "test-tree-sha" },
+            ],
+          })
+        );
+
+      const response = await POST(
+        makeRequest({
+          repoUrl: "https://github.com/acme/demo",
+          action: "analyze",
+        })
+      );
+
+      expect(response.status).toBe(200);
+      // 3 primary reads + root tree + commits + src tree. Folders are never
+      // key files, so there are no content fetches.
+      expect(mocks.githubRequest).toHaveBeenCalledTimes(6);
+      const [{ messages }] = mocks.groqChatCompletion.mock.calls[0];
+      const user: string = messages[1].content;
+      expect(user).toContain(
+        "Repository structure:\n- .github/\n- pom.xml\n- src/\n- src/main/\n- src/test/"
+      );
+      expect(user).not.toContain("Key files:");
+      expect(snapshotWrites()).toEqual([
+        [
+          "project-tutor:grounded:acme/demo",
+          {
+            fileTree: [".github/", "pom.xml", "src/", "src/main/", "src/test/"],
+            keyFiles: [],
+            recentCommits: [],
+          },
+          3600,
+        ],
+      ]);
     });
 
     it("does not cache an empty snapshot when the tree fetch fails", async () => {
@@ -1335,6 +1517,224 @@ describe("POST /api/project-tutor", () => {
       await POST(makeRequest({ repoUrl: REPO, action: "analyze", history }));
 
       expect(sentMessages().map((m) => m.role)).toEqual(["system", "user"]);
+    });
+  });
+
+  describe("Groq provider failure and empty-response handling", () => {
+    const aiAnswerCacheWrites = () =>
+      mocks.cacheSet.mock.calls.filter(([key]) =>
+        String(key).startsWith("ai:")
+      );
+
+    it.each([
+      ["HTTP 503", () => jsonResponse({ error: "unavailable" }, 503)],
+      ["HTTP 500", () => jsonResponse({ error: "server error" }, 500)],
+      [
+        "HTTP 429",
+        () =>
+          new Response(JSON.stringify({ error: "rate limited" }), {
+            status: 429,
+            headers: { "Retry-After": "45" },
+          }),
+      ],
+      [
+        "timeout error",
+        () =>
+          Promise.reject(
+            new DOMException("The operation timed out", "TimeoutError")
+          ),
+      ],
+      ["network error", () => Promise.reject(new Error("ECONNRESET"))],
+      [
+        "non-JSON 200 body",
+        () =>
+          Promise.resolve(
+            new Response("<html>bad gateway</html>", {
+              status: 200,
+              headers: { "Content-Type": "text/html" },
+            })
+          ),
+      ],
+      [
+        "empty completion",
+        () => jsonResponse({ choices: [{ message: { content: "   " } }] }),
+      ],
+    ])(
+      "returns repo-specific fallback questions on %s without caching the failure",
+      async (_label, mockProvider) => {
+        const consoleError = vi
+          .spyOn(console, "error")
+          .mockImplementation(() => {});
+        try {
+          mockSuccessfulGitHubResponses();
+          mocks.groqChatCompletion.mockImplementationOnce(mockProvider);
+
+          const response = await POST(
+            makeRequest({
+              repoUrl: "https://github.com/acme/demo",
+              action: "questions",
+            })
+          );
+
+          expect(response.status).toBe(200);
+          const body = await response.json();
+          const all = [
+            ...body.questions.easy,
+            ...body.questions.medium,
+            ...body.questions.advanced,
+          ];
+          expect(all).toHaveLength(9);
+          expect(all.every((q: string) => q.includes("demo"))).toBe(true);
+          expect(body.questions.medium[0]).toContain("src/index.ts");
+          expect(aiAnswerCacheWrites()).toEqual([]);
+        } finally {
+          consoleError.mockRestore();
+        }
+      }
+    );
+
+    it.each(["analyze", "chat"] as const)(
+      "returns 503 TUTOR_UNAVAILABLE with Retry-After when Groq returns 429 for %s",
+      async (action) => {
+        const consoleError = vi
+          .spyOn(console, "error")
+          .mockImplementation(() => {});
+        try {
+          mockSuccessfulGitHubResponses();
+          mocks.groqChatCompletion.mockResolvedValueOnce(
+            new Response(JSON.stringify({ error: "rate limited" }), {
+              status: 429,
+              headers: { "Retry-After": "30" },
+            })
+          );
+
+          const response = await POST(
+            makeRequest({
+              repoUrl: "https://github.com/acme/demo",
+              action,
+              ...(action === "chat"
+                ? { question: "How does routing work?" }
+                : {}),
+            })
+          );
+
+          expect(response.status).toBe(503);
+          expect(response.headers.get("Retry-After")).toBe("30");
+          expect(await response.json()).toEqual({
+            error: "The tutor is unavailable right now.",
+          });
+          expect(aiAnswerCacheWrites()).toEqual([]);
+        } finally {
+          consoleError.mockRestore();
+        }
+      }
+    );
+
+    it.each(["analyze", "chat"] as const)(
+      "returns 503 instead of 500 or HTTP 200 empty text across outage/empty modes for %s",
+      async (action) => {
+        const consoleError = vi
+          .spyOn(console, "error")
+          .mockImplementation(() => {});
+        const consoleWarn = vi
+          .spyOn(console, "warn")
+          .mockImplementation(() => {});
+        try {
+          const failures: Array<() => Promise<Response>> = [
+            () =>
+              Promise.resolve(jsonResponse({ error: "upstream outage" }, 502)),
+            () =>
+              Promise.reject(
+                new DOMException("The operation timed out", "TimeoutError")
+              ),
+            () => Promise.reject(new Error("socket hang up")),
+            () => Promise.resolve(new Response("not-json", { status: 200 })),
+            () =>
+              Promise.resolve(
+                jsonResponse({ choices: [{ message: { content: "" } }] })
+              ),
+            () =>
+              Promise.resolve(
+                jsonResponse({
+                  choices: [
+                    {
+                      finish_reason: "length",
+                      message: {
+                        content: "Unfinished fragment without punctuation",
+                      },
+                    },
+                  ],
+                })
+              ),
+          ];
+
+          for (const fail of failures) {
+            mockSuccessfulGitHubResponses();
+            mocks.groqChatCompletion.mockImplementationOnce(fail);
+
+            const response = await POST(
+              makeRequest({
+                repoUrl: "https://github.com/acme/demo",
+                action,
+                ...(action === "chat" ? { question: "Explain caching" } : {}),
+              })
+            );
+
+            expect(response.status).toBe(503);
+            expect(await response.json()).toEqual({
+              error: "The tutor is unavailable right now.",
+            });
+          }
+          expect(aiAnswerCacheWrites()).toEqual([]);
+        } finally {
+          consoleWarn.mockRestore();
+          consoleError.mockRestore();
+        }
+      }
+    );
+
+    it("does not poison analyze cache after a Groq outage so the next request recovers", async () => {
+      const consoleError = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => {});
+      try {
+        mockSuccessfulGitHubResponses();
+        mocks.groqChatCompletion.mockResolvedValueOnce(
+          jsonResponse({ error: "temporary outage" }, 503)
+        );
+
+        const failed = await POST(
+          makeRequest({
+            repoUrl: "https://github.com/acme/demo",
+            action: "analyze",
+          })
+        );
+        expect(failed.status).toBe(503);
+        expect(aiAnswerCacheWrites()).toEqual([]);
+
+        mockSuccessfulGitHubResponses();
+        mocks.groqChatCompletion.mockResolvedValueOnce(
+          jsonResponse({
+            choices: [{ message: { content: "Recovered repo analysis." } }],
+          })
+        );
+
+        const recovered = await POST(
+          makeRequest({
+            repoUrl: "https://github.com/acme/demo",
+            action: "analyze",
+          })
+        );
+        expect(recovered.status).toBe(200);
+        expect(await recovered.json()).toEqual({
+          analysis: "Recovered repo analysis.",
+          techStack: "TypeScript, CSS",
+          description: "Demo repository",
+        });
+        expect(aiAnswerCacheWrites()).toHaveLength(1);
+      } finally {
+        consoleError.mockRestore();
+      }
     });
   });
 });

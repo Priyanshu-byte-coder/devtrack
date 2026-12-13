@@ -17,6 +17,9 @@ import { personalityReportPrompt } from "@/lib/ai-prompts";
 import {
   computePersonalityDimensions,
   buildFallbackReport,
+  hasEnoughActivityForPersonality,
+  MIN_PERSONALITY_ACTIVE_DAYS,
+  MIN_PERSONALITY_COMMITS,
   type PersonalityReport,
   type PersonalityInputMetrics,
 } from "@/lib/personality-analysis";
@@ -26,6 +29,7 @@ import {
   getUpstashConfig,
 } from "@/lib/upstash-rest";
 import { createMemoryFixedWindowRateLimiter } from "@/lib/rate-limit";
+import { resolveStreakTimeZone } from "@/lib/streak-timezone";
 
 const PERSONALITY_INSIGHT_TYPE = "personality";
 const PERSONALITY_LIMIT = 5;
@@ -138,6 +142,26 @@ export async function GET(request: Request) {
     }
   }
 
+  // "Night Owl" / "Early Bird" are decided by the hour each commit was made,
+  // so the hours have to be read on the developer's clock, not the server's.
+  // Same precedence as the streak: a saved non-UTC preference wins, then the
+  // browser's time zone.
+  const { data: timezoneRow } = await supabaseAdmin
+    .from("users")
+    .select("timezone")
+    .eq("id", userId)
+    .maybeSingle();
+
+  let timeZone: string;
+  try {
+    timeZone = resolveStreakTimeZone(
+      timezoneRow?.timezone ?? null,
+      searchParams.get("timezone")
+    );
+  } catch {
+    return NextResponse.json({ error: "Invalid timezone" }, { status: 400 });
+  }
+
   // No valid cache (or refresh requested) — enforce the rate limit only
   // when a fresh generation is actually needed.
   let rateLimitDenied = false;
@@ -179,7 +203,7 @@ export async function GET(request: Request) {
 
   let loaded: Awaited<ReturnType<typeof loadInsightMetrics>>;
   try {
-    loaded = await loadInsightMetrics(request);
+    loaded = await loadInsightMetrics(request, { timeZone });
   } catch (error) {
     const status =
       error instanceof InsightMetricsUnavailableError &&
@@ -242,10 +266,24 @@ export async function GET(request: Request) {
     windowDays: contributionsRaw.days ?? 90,
   };
 
+  // With no or almost no commits every trait falls back to its default and the
+  // report describes a "Steady Builder" who hasn't committed. Say so instead,
+  // before spending AI quota or storing a report.
+  if (!hasEnoughActivityForPersonality(metrics)) {
+    return NextResponse.json({
+      data: null,
+      insufficientActivity: true,
+      minimum: {
+        commits: MIN_PERSONALITY_COMMITS,
+        activeDays: MIN_PERSONALITY_ACTIVE_DAYS,
+      },
+      cached: false,
+    });
+  }
+
   const dimensions = computePersonalityDimensions(metrics);
   let report: PersonalityReport = {
     ...buildFallbackReport(dimensions, {
-      topRepoName: metrics.topRepoName,
       longestStreak: metrics.longestStreak,
       prsMerged: metrics.prsMerged,
     }),

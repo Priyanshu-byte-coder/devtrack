@@ -260,4 +260,53 @@ describe("TodayFocusHero", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Guardar" })).toBeDisabled();
   });
+
+  it("starts a new day's card when the dashboard is left open past midnight", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    try {
+      vi.setSystemTime(new Date(2026, 11, 12, 23, 59, 30));
+      fetchMock.mockImplementation((url: string) =>
+        reply(200, {
+          goal: String(url).includes("date=2026-12-12")
+            ? "yesterday's goal"
+            : null,
+        })
+      );
+      renderWithIntl(<TodayFocusHero />);
+      await act(async () => {});
+      expect(screen.getByText("yesterday's goal")).toBeInTheDocument();
+
+      // Midnight passes while the tab stays open.
+      await act(async () => {
+        vi.advanceTimersByTime(60_000);
+      });
+      expect(screen.queryByText("yesterday's goal")).not.toBeInTheDocument();
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/daily-focus?date=2026-12-13"
+      );
+
+      fireEvent.change(screen.getByRole("textbox"), {
+        target: { value: "ship the fix" },
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      });
+
+      const post = fetchMock.mock.calls.find(
+        ([, init]) => init?.method === "POST"
+      );
+      expect(JSON.parse(post![1].body)).toEqual({
+        goal_text: "ship the fix",
+        date: "2026-12-13",
+      });
+      expect(
+        window.localStorage.getItem("devtrack_today_goal_2026-12-13")
+      ).toBe("ship the fix");
+      expect(
+        window.localStorage.getItem("devtrack_today_goal_2026-12-12")
+      ).toBe("yesterday's goal");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

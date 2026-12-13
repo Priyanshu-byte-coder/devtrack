@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, memo } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, memo } from "react";
 import dynamic from "next/dynamic";
 import Link from "@/components/Link";
 import { ArrowLeft, ExternalLink, RefreshCw } from "lucide-react";
@@ -200,8 +200,13 @@ export default function RepoHealthExplorer() {
   const [error, setError] = useState<string | null>(null);
   const [days, setDays] = useState(30);
   const [selectedRepo, setSelectedRepo] = useState<string | null>(null);
+  // Only the newest request may update the page, so a slow response for an
+  // earlier window can't overwrite the scores for the window now selected.
+  const latestRequest = useRef(0);
 
   const fetchScores = useCallback(() => {
+    const requestId = ++latestRequest.current;
+    const isCurrent = () => requestId === latestRequest.current;
     setLoading(true);
     setError(null);
 
@@ -212,27 +217,26 @@ export default function RepoHealthExplorer() {
 
     fetch(`/api/metrics/repo-health?days=${days}${accountParam}`)
       .then((r) => {
-        if (!r.ok) throw new Error("Failed to load repo health");
+        if (!r.ok) throw new Error("repo health request failed");
         return r.json();
       })
       .then((d: { repos?: RepoHealthScore[]; error?: string }) => {
         if (d.error) throw new Error(d.error);
+        if (!isCurrent()) return;
         const repos = (d.repos ?? []).sort((a, b) => b.score - a.score);
         setHealthScores(repos);
-        // Auto-select the top-scoring repo on first load
-        if (!selectedRepo && repos.length > 0) {
-          setSelectedRepo(repos[0].repo);
-        }
+        // Select the top-scoring repo when nothing is selected. Reading the
+        // current value here keeps a Refresh, which clears the selection
+        // just before fetching, from leaving the detail panel empty.
+        setSelectedRepo((current) => current ?? repos[0]?.repo ?? null);
       })
-      .catch((err: unknown) => {
-        setError(
-          err instanceof Error && err.message !== "GitHub API error"
-            ? err.message
-            : t("explorer.loadError")
-        );
+      .catch(() => {
+        // The message from a failed request is English, so it is never shown.
+        if (isCurrent()) setError(t("explorer.loadError"));
       })
-      .finally(() => setLoading(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+      .finally(() => {
+        if (isCurrent()) setLoading(false);
+      });
   }, [days, selectedAccount, t]);
 
   // Persist selected days range across sessions

@@ -57,6 +57,7 @@ function raw(partial: Partial<PullRequestRaw>): PullRequestRaw {
     inRangeTotal: 0,
     openNow: [],
     openTotal: 0,
+    openDraftTotal: 0,
     reviews: [],
     reviewsTotal: 0,
     ...partial,
@@ -91,6 +92,7 @@ describe("summarizePullRequests", () => {
         inRangeTotal: 2,
         openNow: [open],
         openTotal: 1,
+        openDraftTotal: 1,
         reviews: [
           review("APPROVED", "o/x", {
             url: "https://github.com/o/x/pull/1",
@@ -144,6 +146,35 @@ describe("summarizePullRequests", () => {
       draftsNow: 1,
       sampled: false,
     });
+  });
+
+  it("counts drafts across linked accounts without changing the oldest-PR list", () => {
+    const oldest = Array.from({ length: 30 }, (_, i) => pr(i + 10));
+    const result = summarizePullRequests(
+      [
+        raw({ openNow: oldest, openTotal: 31, openDraftTotal: 1 }),
+        raw({ login: "alt", openTotal: 40, openDraftTotal: 3 }),
+      ],
+      "30d",
+      NOW
+    );
+
+    expect(result).toMatchObject({ openNow: 71, draftsNow: 4 });
+    expect(result.openList).toHaveLength(8);
+    expect(result.openList.every((entry) => !entry.isDraft)).toBe(true);
+  });
+
+  it("does not report a partial draft count as the combined total", () => {
+    const result = summarizePullRequests(
+      [
+        raw({ openTotal: 31, openDraftTotal: null }),
+        raw({ login: "alt", openTotal: 1, openDraftTotal: 1 }),
+      ],
+      "30d",
+      NOW
+    );
+
+    expect(result).toMatchObject({ openNow: 32, draftsNow: null });
   });
 
   it("measures merge time and first review by someone else", () => {
@@ -295,6 +326,110 @@ describe("summarizePullRequests", () => {
     ).toBe(true);
   });
 
+  it("returns empty PR size insights when there are no merged PRs", () => {
+    const result = summarizePullRequests(
+      [raw({ inRange: [open, closed] })],
+      "30d",
+      NOW
+    );
+
+    expect(result).toMatchObject({
+      medianPRSize: null,
+      largePRCount: 0,
+      largePRShare: null,
+      smallPRMedianHours: null,
+      largePRMedianHours: null,
+    });
+  });
+
+  it("calculates median merged PR size and large PR share", () => {
+    const sizes = [100, 200, 500, 600];
+
+    const prs = sizes.map((size, index) =>
+      pr(index + 10, {
+        state: "MERGED",
+        mergedAt: "2026-10-21T00:00:00Z",
+        additions: size,
+        deletions: 0,
+      })
+    );
+
+    const result = summarizePullRequests(
+      [raw({ inRange: prs, inRangeTotal: prs.length })],
+      "30d",
+      NOW
+    );
+
+    expect(result.medianPRSize).toBe(350);
+    expect(result.largePRCount).toBe(2);
+    expect(result.largePRShare).toBe(0.5);
+  });
+
+  it("treats exactly 400 changed lines as a small PR", () => {
+    const createdAt = "2026-10-20T00:00:00Z";
+    const createdTime = new Date(createdAt).getTime();
+
+    const makeMergedPR = (number: number, size: number, hours: number) =>
+      pr(number, {
+        state: "MERGED",
+        createdAt,
+        mergedAt: new Date(createdTime + hours * 60 * 60 * 1000).toISOString(),
+        additions: size,
+        deletions: 0,
+      });
+
+    const prs = [
+      makeMergedPR(10, 100, 24),
+      makeMergedPR(11, 200, 48),
+      makeMergedPR(12, 400, 72),
+      makeMergedPR(13, 401, 96),
+      makeMergedPR(14, 500, 120),
+      makeMergedPR(15, 600, 144),
+    ];
+
+    const result = summarizePullRequests(
+      [raw({ inRange: prs, inRangeTotal: prs.length })],
+      "30d",
+      NOW
+    );
+
+    expect(result.largePRCount).toBe(3);
+    expect(result.largePRShare).toBe(0.5);
+    expect(result.smallPRMedianHours).toBe(48);
+    expect(result.largePRMedianHours).toBe(120);
+  });
+
+  it("hides merge-time comparison when either group has fewer than three PRs", () => {
+    const createdAt = "2026-10-20T00:00:00Z";
+    const createdTime = new Date(createdAt).getTime();
+
+    const makeMergedPR = (number: number, size: number) =>
+      pr(number, {
+        state: "MERGED",
+        createdAt,
+        mergedAt: new Date(createdTime + 24 * 60 * 60 * 1000).toISOString(),
+        additions: size,
+        deletions: 0,
+      });
+
+    const prs = [
+      makeMergedPR(10, 100),
+      makeMergedPR(11, 200),
+      makeMergedPR(12, 401),
+      makeMergedPR(13, 500),
+      makeMergedPR(14, 600),
+    ];
+
+    const result = summarizePullRequests(
+      [raw({ inRange: prs, inRangeTotal: prs.length })],
+      "30d",
+      NOW
+    );
+
+    expect(result.smallPRMedianHours).toBeNull();
+    expect(result.largePRMedianHours).toBeNull();
+  });
+
   it("dedupes PRs seen through several linked accounts", () => {
     const both = summarizePullRequests(
       [
@@ -321,10 +456,21 @@ describe("helpers", () => {
     expect(median([])).toBeNull();
   });
 
-  it("scopes both searches to an org or away from excluded ones", () => {
+  it("scopes all searches to an org or away from excluded ones", () => {
     expect(pullRequestQueries("me", "2026-10-01", { org: "acme" }).open).toBe(
       "is:pr author:me is:open org:acme sort:created-asc"
     );
+    expect(
+      pullRequestQueries("me", "2026-10-01", {
+        org: "acme",
+        excludedOrgs: ["other"],
+      }).openDrafts
+    ).toBe("is:pr author:me is:open org:acme draft:true");
+    expect(
+      pullRequestQueries("alt", "2026-10-01", {
+        excludedOrgs: ["a", "b"],
+      }).openDrafts
+    ).toBe("is:pr author:alt is:open -org:a -org:b draft:true");
     expect(
       pullRequestQueries("me", "2026-10-01", { excludedOrgs: ["a", "b"] })
         .inRange

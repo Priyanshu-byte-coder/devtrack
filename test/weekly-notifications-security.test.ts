@@ -88,3 +88,34 @@ it.each([null, [], "invalid"])(
     expect(mocks.send).not.toHaveBeenCalled();
   }
 );
+
+it.each([
+  // Ten minutes short of seven days: today's run must send.
+  [7 * 86400000 - 10 * 60000, 1],
+  [6 * 86400000, 0],
+])("with the last summary %i ms old, sends %i", async (age, sends) => {
+  const owner = {
+    id: "u1",
+    github_login: "alice",
+    webhook_url: "https://example.com/hook",
+    last_weekly_webhook_at: new Date(Date.now() - age).toISOString(),
+  };
+  const chain = {
+    select: () => chain,
+    eq: () => chain,
+    single: async () => ({ data: owner, error: null }),
+    update: () => ({ eq: async () => ({ error: null }) }),
+  };
+  mocks.from.mockImplementation((table: string) =>
+    table === "goals"
+      ? {
+          select: () => ({
+            eq: () => ({ eq: async () => ({ data: [], error: null }) }),
+          }),
+        }
+      : chain
+  );
+  mocks.send.mockResolvedValue(new Response(null, { status: 204 }));
+  await POST(request({}));
+  expect(mocks.send).toHaveBeenCalledTimes(sends);
+});

@@ -246,6 +246,65 @@ describe("ProjectTutorClient", () => {
     expect(screen.getByText(SAMPLE_ANALYSIS)).toBeInTheDocument();
   });
 
+  it("renders the Markdown overview as formatted text, not raw markers", async () => {
+    fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
+      const body = JSON.parse((init?.body as string) || "{}");
+      if (body.action === "analyze") {
+        return mockResponse({
+          analysis:
+            "## Project Summary\n\nBuilt with **Next.js**.\n\n- Auth\n- Caching",
+        });
+      }
+      return mockResponse({ questions: SAMPLE_QUESTIONS });
+    });
+
+    renderWithIntl(<ProjectTutorClient />);
+
+    fireEvent.change(screen.getByLabelText("GitHub repository URL"), {
+      target: { value: "https://github.com/facebook/react" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Analyze" }));
+
+    expect(
+      await screen.findByRole("heading", { level: 3, name: "Project Summary" })
+    ).toBeInTheDocument();
+    expect(screen.getByText("Next.js").tagName).toBe("STRONG");
+    expect(screen.getByText("Auth").tagName).toBe("LI");
+    expect(screen.queryByText(/##|\*\*/)).not.toBeInTheDocument();
+  });
+
+  it("formats Markdown in tutor replies but keeps the user's message literal", async () => {
+    fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
+      const body = JSON.parse((init?.body as string) || "{}");
+      if (body.action === "analyze") {
+        return mockResponse({ analysis: SAMPLE_ANALYSIS });
+      }
+      if (body.action === "questions") {
+        return mockResponse({ questions: SAMPLE_QUESTIONS });
+      }
+      return mockResponse({ answer: "Use **memoization** here." });
+    });
+
+    renderWithIntl(<ProjectTutorClient />);
+
+    fireEvent.change(screen.getByLabelText("GitHub repository URL"), {
+      target: { value: "https://github.com/facebook/react" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Analyze" }));
+    fireEvent.click(await screen.findByRole("tab", { name: "Ask the tutor" }));
+
+    fireEvent.change(screen.getByPlaceholderText("Ask about this project…"), {
+      target: { value: "Should I use **useMemo**?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    expect(await screen.findByText("memoization")).toHaveProperty(
+      "tagName",
+      "STRONG"
+    );
+    expect(screen.getByText("Should I use **useMemo**?")).toBeInTheDocument();
+  });
+
   it("generates questions only on request and keeps them when changing tabs", async () => {
     fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
       const body = JSON.parse((init?.body as string) || "{}");

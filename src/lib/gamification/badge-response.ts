@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
+import { VARY_ON_QUERY } from "@/lib/cdn-vary";
 
 /**
  * README badges are fetched through GitHub's image proxy, which keeps an
@@ -28,6 +29,8 @@ export function svgBadgeResponse(
     "Cache-Control": cacheControl,
     ETag: etag,
     "X-Content-Type-Options": "nosniff",
+    // The badge is drawn from ?user=…: without this every user gets one copy.
+    ...VARY_ON_QUERY,
     // An SVG opened directly must not run anything.
     "Content-Security-Policy":
       "default-src 'none'; style-src 'unsafe-inline'; sandbox",

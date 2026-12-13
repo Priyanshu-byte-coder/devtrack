@@ -123,7 +123,10 @@ describe("GET /api/personality", () => {
       })),
     ];
     mocks.metrics.mockResolvedValue([
-      { data: { "2026-11-01": 73 }, timeBlocks: { afternoon: 73 } },
+      {
+        data: { "2026-11-01": 25, "2026-11-02": 24, "2026-11-03": 24 },
+        timeBlocks: { afternoon: 73 },
+      },
       { open: 0, merged: 0, avgReviewHours: 0 },
       { current: 1, longest: 5, totalActiveDays: 30 },
       { repos: top6, totalRepos: 12, externalRepos: 0, sampledCommits: 73 },
@@ -140,7 +143,10 @@ describe("GET /api/personality", () => {
 
   it("makes an Open Source Hero of someone committing to 3+ repos owned by others", async () => {
     mocks.metrics.mockResolvedValue([
-      { data: { "2026-11-01": 73 }, timeBlocks: { afternoon: 73 } },
+      {
+        data: { "2026-11-01": 25, "2026-11-02": 24, "2026-11-03": 24 },
+        timeBlocks: { afternoon: 73 },
+      },
       { open: 0, merged: 0, avgReviewHours: 0 },
       { current: 1, longest: 5, totalActiveDays: 30 },
       {
@@ -160,7 +166,10 @@ describe("GET /api/personality", () => {
 
   it("does not count PRs merged into the user's own repos as collaboration", async () => {
     mocks.metrics.mockResolvedValue([
-      { data: { "2026-11-01": 73 }, timeBlocks: { afternoon: 73 } },
+      {
+        data: { "2026-11-01": 25, "2026-11-02": 24, "2026-11-03": 24 },
+        timeBlocks: { afternoon: 73 },
+      },
       {
         open: 0,
         merged: 20,
