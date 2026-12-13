@@ -163,11 +163,13 @@ export interface RepoSnapshot {
  * `question` is the chat question, when there is one. It picks which README
  * sections fill the README budget (see selectReadmeExcerpt); without it the
  * README's opening is used, so analysis and interview questions, and their
- * stored answers, are unchanged.
+ * stored answers, are unchanged. `earlierQuestions` are the student's
+ * previous chat questions, oldest first, so a follow-up keeps its topic.
  */
 export function buildRepoContext(
   repo: RepoSnapshot,
-  question?: string
+  question?: string,
+  earlierQuestions: readonly string[] = []
 ): string {
   const clean = (value: string, max: number) =>
     sanitizeUntrustedText(value, max);
@@ -189,7 +191,12 @@ export function buildRepoContext(
     `Topics: ${topics || "None"}`,
     `Stars: ${Number.isFinite(repo.stars) ? repo.stars : 0}`,
   ];
-  const readme = selectReadmeExcerpt(repo.readme, question, MAX_README_CHARS);
+  const readme = selectReadmeExcerpt(
+    repo.readme,
+    question,
+    MAX_README_CHARS,
+    earlierQuestions
+  );
   sections.push(
     readme.strategy === "ranked"
       ? `README (sections that best match the question; [...] marks skipped text):`
