@@ -47,6 +47,19 @@ describe("GET /api/cron/open-source", () => {
     expect(body).toMatchObject({ syncedUsers: 25, hasMore: true });
   });
 
+  it("stops calling for this run once GitHub rate-limits the sync", async () => {
+    vi.mocked(syncAllMembersOpenSourceContributions).mockResolvedValue({
+      syncedUsers: 2,
+      failedUsers: 0,
+      nextCursor: "user-27",
+      rateLimited: true,
+    });
+    const body = await (await GET(req())).json();
+    // The cursor is kept, so tomorrow's run starts where this one stopped.
+    expect(finish).toHaveBeenCalledWith("user-27");
+    expect(body.hasMore).toBe(false);
+  });
+
   it("stops once the member list has been walked", async () => {
     vi.mocked(syncAllMembersOpenSourceContributions).mockResolvedValue({
       syncedUsers: 7,
