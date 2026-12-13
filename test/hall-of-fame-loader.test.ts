@@ -1,0 +1,198 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+type Call = {
+  table: string;
+  columns: string;
+  filters: unknown[][];
+};
+type Result = { data?: unknown; error?: unknown; count?: number };
+
+const mocks = vi.hoisted(() => ({
+  calls: [] as Call[],
+  respond: (() => ({ data: null })) as (call: Call) => Result,
+}));
+
+vi.mock("server-only", () => ({}));
+vi.mock("next/cache", () => ({ unstable_cache: (fn: unknown) => fn }));
+vi.mock("@/lib/supabase-admin", () => ({
+  isSupabaseAdminAvailable: true,
+  supabaseAdmin: {
+    from: (table: string) => {
+      const call: Call = { table, columns: "", filters: [] };
+      mocks.calls.push(call);
+      const done = () =>
+        Promise.resolve({ error: null, ...mocks.respond(call) });
+      const builder = {
+        select: (columns: string) => {
+          call.columns = columns;
+          return builder;
+        },
+        ilike: (...a: unknown[]) => (
+          call.filters.push(["ilike", ...a]),
+          builder
+        ),
+        eq: (...a: unknown[]) => (call.filters.push(["eq", ...a]), builder),
+        order: (...a: unknown[]) => (
+          call.filters.push(["order", ...a]),
+          builder
+        ),
+        limit: () => builder,
+        maybeSingle: done,
+        then: (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) =>
+          done().then(res, rej),
+      };
+      return builder;
+    },
+  },
+}));
+
+import { getHallOfFameForLogin } from "@/lib/gamification/hall-of-fame";
+
+const contribution = (
+  owner: string,
+  repo: string,
+  merged_prs: number,
+  stars: number
+) => ({
+  owner,
+  owner_type: "Organization",
+  repo,
+  stars,
+  merged_prs,
+  first_merged_at: "2026-01-01T00:00:00Z",
+  last_merged_at: "2026-02-01T00:00:00Z",
+});
+
+function world({
+  optIn = true,
+  snapshot = {
+    captured_on: "2026-12-12",
+    rank: 37,
+    tier: "gold",
+    score_v2: 512,
+    commits: 1284,
+    prs: 61,
+    reviews: 4,
+    streak: 3,
+  } as Record<string, unknown> | null,
+  peakStreak = 21 as number | null,
+  milestone = 14 as number | null,
+  progress = { level: 22, best_tier: "platinum", best_rank: 12 } as Record<
+    string,
+    unknown
+  > | null,
+  rows = [
+    contribution("vercel", "vercel/next.js", 2, 130000),
+    contribution("vercel", "vercel/swr", 1, 30000),
+    contribution("microsoft", "microsoft/vscode", 1, 98000),
+  ],
+} = {}) {
+  mocks.respond = (call) => {
+    if (call.table === "users") {
+      return {
+        data: { id: "u1", github_login: "Octo-Dev", leaderboard_opt_in: optIn },
+      };
+    }
+    if (call.table === "leaderboard_snapshots") {
+      if (call.columns === "user_id") return { count: 474 };
+      if (call.columns === "streak") {
+        return { data: peakStreak === null ? null : { streak: peakStreak } };
+      }
+      return { data: snapshot };
+    }
+    if (call.table === "user_progress") return { data: progress };
+    if (call.table === "streak_milestones") {
+      return { data: milestone === null ? null : { streak_count: milestone } };
+    }
+    if (call.table === "open_source_contributions") return { data: rows };
+    throw new Error(`unexpected table ${call.table}`);
+  };
+}
+
+describe("getHallOfFameForLogin", () => {
+  beforeEach(() => {
+    mocks.calls = [];
+    world();
+  });
+
+  it("only reads public profiles", async () => {
+    mocks.respond = () => ({ data: null });
+    await expect(getHallOfFameForLogin("ghost")).resolves.toBeNull();
+    expect(mocks.calls).toHaveLength(1);
+    expect(mocks.calls[0].filters).toContainEqual(["eq", "is_public", true]);
+  });
+
+  it("builds lifetime stats from the all-time board and stored progress", async () => {
+    const data = await getHallOfFameForLogin("octo-dev");
+    expect(data).toMatchObject({
+      login: "Octo-Dev",
+      ranked: true,
+      rank: 37,
+      total: 474,
+      tier: "gold",
+      bestTier: "platinum",
+      level: 22,
+      stats: {
+        commits: 1284,
+        prs: 61,
+        reviews: 4,
+        bestStreak: 21,
+        openSourcePrs: 4,
+        bestRank: 12,
+      },
+    });
+    const board = mocks.calls.find(
+      (c) =>
+        c.table === "leaderboard_snapshots" && c.columns.includes("commits")
+    );
+    expect(board?.filters).toContainEqual(["eq", "period", "all"]);
+  });
+
+  it("groups open source work by owner, most-starred first", async () => {
+    const data = await getHallOfFameForLogin("octo-dev");
+    expect(data?.orgs).toEqual([
+      { owner: "vercel", mergedPrs: 3, maxStars: 130000 },
+      { owner: "microsoft", mergedPrs: 1, maxStars: 98000 },
+    ]);
+  });
+
+  it("takes the best streak from whichever record is highest", async () => {
+    world({ peakStreak: 5, milestone: 63 });
+    expect((await getHallOfFameForLogin("x"))?.stats.bestStreak).toBe(63);
+    world({ peakStreak: null, milestone: null });
+    expect((await getHallOfFameForLogin("x"))?.stats.bestStreak).toBe(3);
+  });
+
+  it("falls back to the current rank when progress has no best rank", async () => {
+    world({ progress: null });
+    const data = await getHallOfFameForLogin("x");
+    expect(data?.stats.bestRank).toBe(37);
+    expect(data?.level).toBeNull();
+  });
+
+  it("skips leaderboard reads for members who opted out", async () => {
+    world({ optIn: false });
+    const data = await getHallOfFameForLogin("x");
+    expect(data).toMatchObject({
+      ranked: false,
+      rank: null,
+      tier: null,
+      stats: { commits: 0, prs: 0, bestRank: null, openSourcePrs: 4 },
+    });
+    expect(
+      mocks.calls.some(
+        (c) =>
+          c.table === "leaderboard_snapshots" || c.table === "user_progress"
+      )
+    ).toBe(false);
+  });
+
+  it("throws on a database error instead of showing zeros", async () => {
+    const base = mocks.respond;
+    mocks.respond = (call) =>
+      call.table === "open_source_contributions"
+        ? { data: null, error: new Error("boom") }
+        : base(call);
+    await expect(getHallOfFameForLogin("x")).rejects.toThrow("boom");
+  });
+});

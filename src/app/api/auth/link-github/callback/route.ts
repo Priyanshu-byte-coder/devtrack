@@ -58,21 +58,40 @@ export async function GET(req: NextRequest) {
     );
   }
 
+  // GitHub redirects back with `error` and no `code` when the user presses
+  // Cancel (`access_denied`) or the request is rejected; there is nothing to
+  // exchange then.
+  const oauthError = req.nextUrl.searchParams.get("error");
+  if (oauthError || !code) {
+    return NextResponse.redirect(
+      buildSettingsRedirect(
+        "error",
+        oauthError === "access_denied"
+          ? "oauth_cancelled"
+          : "token_exchange_failed"
+      ),
+      { status: 302 }
+    );
+  }
+
   const redirectUri = `${process.env.NEXTAUTH_URL ?? ""}/api/auth/link-github/callback`;
 
-  const tokenResponse = await githubRequest("https://github.com/login/oauth/access_token", {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-    },
-    body: new URLSearchParams({
-      client_id: process.env.GITHUB_ID ?? "",
-      client_secret: process.env.GITHUB_SECRET ?? "",
-      code: code ?? "",
-      redirect_uri: redirectUri,
-    }),
-    cache: "no-store",
-  });
+  const tokenResponse = await githubRequest(
+    "https://github.com/login/oauth/access_token",
+    {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+      },
+      body: new URLSearchParams({
+        client_id: process.env.GITHUB_ID ?? "",
+        client_secret: process.env.GITHUB_SECRET ?? "",
+        code,
+        redirect_uri: redirectUri,
+      }),
+      cache: "no-store",
+    }
+  );
 
   const tokenData = (await tokenResponse.json()) as GitHubTokenResponse;
   const accessToken = tokenData.access_token;
@@ -93,11 +112,11 @@ export async function GET(req: NextRequest) {
   });
 
   if (!profileResponse.ok) {
-    const errorCode = profileResponse.status === 403 ? "rate_limited" : "github_profile_failed";
-    return NextResponse.redirect(
-      buildSettingsRedirect("error", errorCode),
-      { status: 302 }
-    );
+    const errorCode =
+      profileResponse.status === 403 ? "rate_limited" : "github_profile_failed";
+    return NextResponse.redirect(buildSettingsRedirect("error", errorCode), {
+      status: 302,
+    });
   }
 
   const profile = (await profileResponse.json()) as GitHubUserResponse;
