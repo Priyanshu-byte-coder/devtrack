@@ -6,6 +6,7 @@ import { GitHubRateLimitError } from "@/lib/github-rate-limit";
 const mocks = vi.hoisted(() => ({
   getServerSession: vi.fn(),
   githubRequest: vi.fn(),
+  cacheDelete: vi.fn(),
 }));
 
 vi.mock("@/lib/server-session", () => ({
@@ -21,6 +22,7 @@ vi.mock("@/lib/github-request", () => ({
 }));
 
 vi.mock("@/lib/metrics-cache", () => ({
+  cacheDelete: mocks.cacheDelete,
   isMetricsCacheBypassed: vi.fn(() => false),
   metricsCacheKey: vi.fn(() => "test-wrapped-cache-key"),
   withMetricsCache: vi.fn(
@@ -367,6 +369,36 @@ describe("/api/wrapped route", () => {
       expect(response.status).toBe(200);
       const body = await response.json();
       expect(body.year).toBe(new Date().getFullYear());
+    }
+  );
+});
+
+describe("/api/wrapped failed coding clock", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.getServerSession.mockResolvedValue({
+      githubId: "gh-12345",
+      githubLogin: "alice",
+      accessToken: "gho_mock_token",
+    });
+  });
+
+  it.each([
+    [403, 1],
+    [200, 0],
+  ])(
+    "after a %i from commit search, drops the cached recap %i time(s)",
+    async (status, drops) => {
+      mocks.githubRequest.mockImplementation(async (url: string) =>
+        url.includes("/graphql")
+          ? githubResponse(summaryResponse)
+          : githubResponse({ total_count: 0, items: [] }, status)
+      );
+
+      const res = await GET(createRequest());
+
+      expect(res.status).toBe(200);
+      expect(mocks.cacheDelete).toHaveBeenCalledTimes(drops);
     }
   );
 });

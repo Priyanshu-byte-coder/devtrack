@@ -11,6 +11,11 @@ import { safeWebhookFetch } from "@/lib/safe-webhook-fetch";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
+// Half a day short of a week: the job runs once a day, and a run that starts a
+// few minutes earlier than last week's must still count as a week later.
+// Against a full 7 days it waited for the next day and drifted to 8 days.
+const MIN_INTERVAL_MS = 6.5 * 86400000;
+
 type Recipient = {
   id: string;
   github_login: string;
@@ -20,7 +25,7 @@ type Recipient = {
 async function dispatch(user: Recipient, token?: string) {
   if (
     user.last_weekly_webhook_at &&
-    Date.now() - Date.parse(user.last_weekly_webhook_at) < 7 * 86400000
+    Date.now() - Date.parse(user.last_weekly_webhook_at) < MIN_INTERVAL_MS
   )
     return { userId: user.id, sent: false, skipped: true };
   if (!user.webhook_url) return { userId: user.id, sent: false };

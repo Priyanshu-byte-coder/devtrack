@@ -8,12 +8,14 @@ name: Scheduled jobs
 # often as their data changes:
 # - goals-sync: every 6 hours. Goal progress also refreshes when a user
 #   presses Sync on the dashboard.
-# - notifications/weekly: once a day. It skips anyone sent in the last 7 days.
+# - notifications/weekly: once a day. It skips anyone sent in the last 6.5 days.
 # - weekly-digest: 09:00 UTC, plus catch-up calls on the other schedules
 #   because GitHub sometimes drops a scheduled run. The route caps sends at 90
 #   in any 24 hours, so extra calls never go over the mail limit.
 # - notifications/discord-sync: every hour. It messages each user at 20:00 in
 #   their own timezone, and not twice within 20 hours.
+# - open-source: once a day, up to 12 batches of 25 members, so the whole
+#   member list is re-checked every few days.
 # - leaderboard-refresh: every 6 hours between the daily gamification run,
 #   which rebuilds the boards itself. Pages serve the saved boards.
 #
@@ -61,7 +63,7 @@ jobs:
             emails: false
           - path: /api/cron/open-source
             schedules: "5 0 * * *"
-            max_calls: 4
+            max_calls: 12
             emails: false
           - path: /api/cron/gamification
             schedules: "5 0 * * *"

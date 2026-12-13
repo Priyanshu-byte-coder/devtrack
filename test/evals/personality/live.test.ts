@@ -15,12 +15,14 @@ describe.skipIf(!live)("personality report eval (live model)", () => {
     "follows the prompt rules: $name",
     async ({ metrics }) => {
       const { params } = buildPersonalityPromptInput(metrics);
+      const { system, data } = personalityReportPrompt(params);
       const res = await groqChatCompletion(
         {
           max_tokens: 400,
           temperature: 0.8,
           messages: [
-            { role: "user", content: personalityReportPrompt(params) },
+            { role: "system", content: system },
+            { role: "user", content: data },
           ],
         },
         { signal: AbortSignal.timeout(30_000) }

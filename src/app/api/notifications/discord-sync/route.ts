@@ -2,7 +2,6 @@
 import { supabaseAdmin } from "@/lib/supabase";
 import { sendMilestoneReached, sendStreakAtRisk, sendWeeklySummary } from "@/lib/discord";
 import { fetchPublicStreak, fetchPublicContributions } from "@/lib/public-profile-data";
-import { toDateStr } from "@/lib/date-utils";
 import { fetchWeeklyMergedPrs } from "@/lib/weekly-digest";
 import { validateCronRequest } from "@/lib/cron-auth";
 
@@ -70,7 +69,7 @@ export async function GET(req: Request) {
       if (!user.discord_webhook_url) continue;
       if (!isValidDiscordWebhookUrl(user.discord_webhook_url)) continue;
 
-      const tz = user.timezone || "UTC";
+      let tz = user.timezone || "UTC";
       let localHour: number;
       let isSunday = false;
 
@@ -86,6 +85,7 @@ export async function GET(req: Request) {
 
         isSunday = weekdayPart === "Sun";
       } catch (e) {
+        tz = "UTC";
         localHour = now.getUTCHours();
         isSunday = now.getUTCDay() === 0;
       }
@@ -97,18 +97,15 @@ export async function GET(req: Request) {
       processed++;
 
       try {
-        const streakData = await fetchPublicStreak(user.github_login, token);
+        // The user's timezone, so `lastCommitDate` and `todayStr` below are
+        // dates on the same clock.
+        const streakData = await fetchPublicStreak(user.github_login, token, tz);
         let sentSomething = false;
 
-        // Determine "today" in the user`s timezone, or UTC if fallback
-        let todayStr: string;
-        try {
-          const dFmt = new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" });
-          const [{value: mo},,{value: da},,{value: ye}] = dFmt.formatToParts(now);
-          todayStr = `${ye}-${mo}-${da}`;
-        } catch (e) {
-          todayStr = toDateStr(now);
-        }
+        // Determine "today" in the user's timezone (UTC if theirs was invalid)
+        const dFmt = new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" });
+        const [{value: mo},,{value: da},,{value: ye}] = dFmt.formatToParts(now);
+        const todayStr = `${ye}-${mo}-${da}`;
 
         if (streakData.lastCommitDate !== todayStr && streakData.current > 0) {
           await sendStreakAtRisk(user.discord_webhook_url, user.github_login, streakData.current);

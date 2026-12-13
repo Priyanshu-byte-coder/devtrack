@@ -17,6 +17,7 @@ export default function BadgeSection({ username }: BadgeSectionProps) {
   const encodedUsername = encodeURIComponent(username);
   const streakBadgePreviewUrl = `/api/badge/streak-shield?user=${encodedUsername}`;
   const commitsBadgePreviewUrl = `/api/badge/commits?user=${encodedUsername}`;
+  const openSourceBadgePreviewUrl = `/api/badge/opensource?user=${encodedUsername}`;
 
   // Absolute URLs for copy markdown — resolved on client only to avoid hydration mismatch
   const [baseUrl, setBaseUrl] = useState("");
@@ -31,6 +32,9 @@ export default function BadgeSection({ username }: BadgeSectionProps) {
   const commitsBadgeUrl = baseUrl
     ? `${baseUrl}/api/badge/commits?user=${encodedUsername}`
     : commitsBadgePreviewUrl;
+  const openSourceBadgeUrl = baseUrl
+    ? `${baseUrl}${openSourceBadgePreviewUrl}`
+    : openSourceBadgePreviewUrl;
 
   // Every badge links back to the profile; a bare image in a README sends
   // nobody anywhere. UTM tags show which badge brought people in.
@@ -56,6 +60,11 @@ export default function BadgeSection({ username }: BadgeSectionProps) {
     "DevTrack Commits",
     commitsBadgeUrl,
     "commits-badge"
+  );
+  const openSourceMarkdown = linked(
+    "DevTrack Open Source",
+    openSourceBadgeUrl,
+    "opensource-badge"
   );
   const combinedMarkdown = `${streakMarkdown} ${commitsMarkdown}`;
   const [toastVisible, setToastVisible] = useState(false);
@@ -179,6 +188,26 @@ export default function BadgeSection({ username }: BadgeSectionProps) {
             </div>
             <CopyableCodeBlock
               code={commitsMarkdown}
+              onCopySuccess={showToast}
+            />
+          </div>
+
+          {/* Open source badge */}
+          <div>
+            <h3 className="mb-2 font-medium text-[var(--card-foreground)] text-sm">
+              Open Source Badge
+            </h3>
+            <div className="mb-2 overflow-x-auto">
+              {/* eslint-disable-next-line @next/next/no-img-element -- live SVG, its size depends on the content */}
+              <img
+                src={openSourceBadgePreviewUrl}
+                alt="DevTrack Open Source"
+                height={64}
+                className="h-16 w-auto max-w-none"
+              />
+            </div>
+            <CopyableCodeBlock
+              code={openSourceMarkdown}
               onCopySuccess={showToast}
             />
           </div>
