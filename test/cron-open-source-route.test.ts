@@ -1,0 +1,67 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NextResponse } from "next/server";
+import { GET } from "@/app/api/cron/open-source/route";
+import { validateCronRequest } from "@/lib/cron-auth";
+import { claimCronBatch } from "@/lib/cron-batch";
+import { syncAllMembersOpenSourceContributions } from "@/lib/open-source-contributions";
+
+vi.mock("@/lib/cron-auth", () => ({ validateCronRequest: vi.fn() }));
+vi.mock("@/lib/cron-batch", () => ({ claimCronBatch: vi.fn() }));
+vi.mock("@/lib/open-source-contributions", () => ({
+  syncAllMembersOpenSourceContributions: vi.fn(),
+}));
+
+const req = () => new Request("http://localhost:3000/api/cron/open-source");
+const finish = vi.fn();
+
+describe("GET /api/cron/open-source", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(validateCronRequest).mockReturnValue(null);
+    vi.mocked(claimCronBatch).mockResolvedValue({
+      cursor: "user-25",
+      finish,
+    } as never);
+  });
+
+  it("rejects requests without the cron secret", async () => {
+    vi.mocked(validateCronRequest).mockReturnValue(
+      NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    );
+    expect((await GET(req())).status).toBe(401);
+    expect(syncAllMembersOpenSourceContributions).not.toHaveBeenCalled();
+  });
+
+  it("continues from the saved cursor and asks to be called again while members remain", async () => {
+    vi.mocked(syncAllMembersOpenSourceContributions).mockResolvedValue({
+      syncedUsers: 25,
+      failedUsers: 0,
+      nextCursor: "user-50",
+    });
+    const res = await GET(req());
+    const body = await res.json();
+    expect(
+      vi.mocked(syncAllMembersOpenSourceContributions).mock.calls[0][2]
+    ).toBe("user-25");
+    expect(finish).toHaveBeenCalledWith("user-50");
+    expect(body).toMatchObject({ syncedUsers: 25, hasMore: true });
+  });
+
+  it("stops once the member list has been walked", async () => {
+    vi.mocked(syncAllMembersOpenSourceContributions).mockResolvedValue({
+      syncedUsers: 7,
+      failedUsers: 0,
+      nextCursor: null,
+    });
+    const body = await (await GET(req())).json();
+    expect(finish).toHaveBeenCalledWith(null);
+    expect(body.hasMore).toBe(false);
+  });
+
+  it("skips when another run holds the batch", async () => {
+    vi.mocked(claimCronBatch).mockResolvedValue(null);
+    const body = await (await GET(req())).json();
+    expect(body).toMatchObject({ skipped: true });
+    expect(syncAllMembersOpenSourceContributions).not.toHaveBeenCalled();
+  });
+});

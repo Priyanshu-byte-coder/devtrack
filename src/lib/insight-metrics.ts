@@ -34,6 +34,15 @@ async function readMetric(
   }
   return value;
 }
+export interface InsightMetricsOptions {
+  /**
+   * IANA time zone used to bucket commits into calendar days and hours.
+   * Without it the metric handlers fall back to UTC, which shifts every
+   * time-of-day signal by the caller's UTC offset.
+   */
+  timeZone?: string;
+}
+
 /** Appends a non-empty `accountId` query param while leaving unscoped paths untouched. */
 function withAccountId(path: string, accountId: string | null): string {
   if (!accountId) return path;
@@ -42,16 +51,31 @@ function withAccountId(path: string, accountId: string | null): string {
   return `${url.pathname}${url.search}`;
 }
 
+/** Appends a non-empty `timezone` query param while leaving other paths untouched. */
+function withTimeZone(path: string, timeZone: string | undefined): string {
+  if (!timeZone) return path;
+  const url = new URL(path, "http://localhost");
+  url.searchParams.set("timezone", timeZone);
+  return `${url.pathname}${url.search}`;
+}
+
 /** Calls the authenticated metric handlers in-process, using their shared cache and GitHub transport. */
-export async function loadInsightMetrics(request: Request) {
+export async function loadInsightMetrics(
+  request: Request,
+  options: InsightMetricsOptions = {}
+) {
   const accountId =
     new URL(request.url).searchParams.get("accountId")?.trim() || null;
+  const { timeZone } = options;
 
   return Promise.all([
     readMetric(
       contributions,
       request,
-      withAccountId("/api/metrics/contributions?days=90", accountId),
+      withAccountId(
+        withTimeZone("/api/metrics/contributions?days=90", timeZone),
+        accountId
+      ),
       ["data", "total"]
     ),
     readMetric(prs, request, withAccountId("/api/metrics/prs", accountId), [
@@ -61,7 +85,7 @@ export async function loadInsightMetrics(request: Request) {
     readMetric(
       streak,
       request,
-      withAccountId("/api/metrics/streak", accountId),
+      withAccountId(withTimeZone("/api/metrics/streak", timeZone), accountId),
       ["current", "longest"]
     ),
     readMetric(

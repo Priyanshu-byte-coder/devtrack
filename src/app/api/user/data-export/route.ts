@@ -62,6 +62,49 @@ function redactSensitiveFields(value: unknown): unknown {
   return value;
 }
 
+/** Rows asked for per request; the API returns at most 1,000 however many are asked for. */
+const DELIVERY_PAGE_SIZE = 1000;
+/** Most deliveries one export carries, the same bound the ZIP export puts on history. */
+const MAX_DELIVERY_ROWS = 20_000;
+
+/**
+ * The deliveries for the given webhooks, newest first, up to MAX_DELIVERY_ROWS
+ * so a very busy webhook cannot run the request past its time limit. Deliveries pile up with
+ * every event sent and are never pruned, and a single query is cut off at the
+ * API's row limit, so a busy webhook's history was exported only in part.
+ * `id` breaks ties so pages neither overlap nor skip rows, and each page
+ * continues after the rows already read in case the server returns fewer than
+ * were asked for.
+ */
+async function readWebhookDeliveries(webhookIds: string[]) {
+  const rows: unknown[] = [];
+  // One row past the bound tells a full history from a cut one.
+  while (rows.length <= MAX_DELIVERY_ROWS) {
+    const { data } = checkedExportQuery(
+      await supabaseAdmin
+        .from("webhook_deliveries")
+        // `payload` and `response_body` may contain tokens embedded in JSON; the
+        // redactSensitiveFields pass below will scrub any recognised key names.
+        .select(
+          "id, webhook_id, event, payload, status_code, success, error_message, delivered_at"
+        )
+        .in("webhook_id", webhookIds)
+        .order("delivered_at", { ascending: false })
+        .order("id", { ascending: true })
+        .range(
+          rows.length,
+          Math.min(rows.length + DELIVERY_PAGE_SIZE, MAX_DELIVERY_ROWS + 1) - 1
+        )
+    );
+    if (!data || data.length === 0) break;
+    rows.push(...data);
+  }
+  return {
+    deliveries: rows.slice(0, MAX_DELIVERY_ROWS),
+    truncated: rows.length > MAX_DELIVERY_ROWS,
+  };
+}
+
 /**
  * Writes an audit row to `data_export_audit`.  Non-fatal — a logging failure
  * must never block the export or the delete.
@@ -251,20 +294,14 @@ export async function GET(req: NextRequest) {
     // PostgREST rejects an empty `in` filter, which would fail the whole export
     // with a 503 for a user who has no webhooks, so only query deliveries when
     // there is a webhook to match.
-    const { data: webhookDeliveries } =
+    const { deliveries, truncated } =
       webhookIds.length > 0
-        ? checkedExportQuery(
-            await supabaseAdmin
-              .from("webhook_deliveries")
-              // `payload` and `response_body` may contain tokens embedded in JSON; the
-              // redactSensitiveFields pass below will scrub any recognised key names.
-              .select(
-                "id, webhook_id, event, payload, status_code, success, error_message, delivered_at"
-              )
-              .in("webhook_id", webhookIds)
-          )
-        : { data: [] };
-    sections.webhookDeliveries = webhookDeliveries || [];
+        ? await readWebhookDeliveries(webhookIds)
+        : { deliveries: [], truncated: false };
+    sections.webhookDeliveries = deliveries;
+    // Only present when older deliveries were left out, so it can't pass for
+    // the whole history.
+    if (truncated) sections.webhookDeliveriesTruncated = true;
 
     const { data: streakFreezes } = checkedExportQuery(
       await supabaseAdmin
