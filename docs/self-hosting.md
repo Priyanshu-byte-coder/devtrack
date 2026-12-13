@@ -231,6 +231,6 @@ Scheduled jobs run from `.github/workflows/hourly-jobs.yml`, which calls each ro
 
 To use the workflow on a fork, set the repository secrets `APP_URL` (your site's origin) and `CRON_SECRET`, and change the job's `if: github.repository == 'Priyanshu-byte-coder/devtrack'` line to your repository; otherwise it never runs. Or copy the paths and times into your own scheduler.
 
-Batched jobs (goal sync, weekly webhooks, the weekly digest, open-source sync) work for at most 20 seconds, save a cursor and return `hasMore: true`; call them again until it is false. That keeps them under Netlify's 30-second edge timeout and any host's function limit. Weekly webhooks skip recipients already delivered to within seven days. Leases prevent overlapping batches.
+Batched jobs (goal sync, weekly webhooks, the weekly digest, open-source sync) work for at most 20 seconds, save a cursor and return `hasMore: true`; call them again until it is false. That keeps them under Netlify's 30-second edge timeout and any host's function limit. Weekly webhooks skip recipients already delivered to in the last six and a half days. Leases prevent overlapping batches.
 
 Redis coordinates cooldowns between app instances. GitHub quotas remain finite; a rate-limit response includes Retry-After. Clients must wait for that cooldown. Search-based widgets label truncated histories; increasing a token's permissions does not remove GitHub Search's 1,000-result ceiling.

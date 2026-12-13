@@ -8,7 +8,7 @@ name: Scheduled jobs
 # often as their data changes:
 # - goals-sync: every 6 hours. Goal progress also refreshes when a user
 #   presses Sync on the dashboard.
-# - notifications/weekly: once a day. It skips anyone sent in the last 7 days.
+# - notifications/weekly: once a day. It skips anyone sent in the last 6.5 days.
 # - weekly-digest: 09:00 UTC, plus catch-up calls on the other schedules
 #   because GitHub sometimes drops a scheduled run. The route caps sends at 90
 #   in any 24 hours, so extra calls never go over the mail limit.
