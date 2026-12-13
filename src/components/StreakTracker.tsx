@@ -168,7 +168,7 @@ export default function StreakTracker() {
           <p>{error}</p>
           <button
             type="button"
-            onClick={fetchStreak}
+            onClick={() => fetchStreak()}
             className="mt-3 rounded-md border border-destructive/30 px-3 py-1.5 text-xs font-medium text-[var(--destructive)] transition-colors hover:bg-destructive/10"
           >
             {t("streakTracker.tryAgain")}

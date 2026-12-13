@@ -22,6 +22,8 @@ export const dynamic = "force-dynamic";
 const MAX_REQUESTS = process.env.NODE_ENV === "development" ? 100 : 5;
 /** `generateResumeContent` fires 4 parallel Groq requests (bullets, projects, summary, skills). */
 const CV_AI_CALL_COUNT = 4;
+/** Maximum allowed clock skew for client-provided analysis timestamps. */
+const CLIENT_ANALYSIS_CLOCK_SKEW_MS = 60_000;
 
 function isClassification(value: unknown): value is ContributionClassification {
   const v = value as ContributionClassification | null | undefined;
@@ -118,21 +120,52 @@ export async function POST(request: Request) {
     }
 
     /* ── 3. Load cached analysis ─────────────────────────────── */
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+
     const { data: analysisRow } = await supabaseAdmin
       .from("cv_analyses")
       .select("analysis_data, generated_at")
       .eq("user_id", appUser.id)
+      .gte("expires_at", nowIso)
       .order("generated_at", { ascending: false })
       .limit(1)
       .maybeSingle();
 
-    // If the analysis could not be cached (the cache write is non-fatal),
-    // fall back to the copy the client already holds.
-    const cachedAnalysis = analysisRow?.analysis_data as unknown as
-      ContributionClassification | undefined;
-    const analysis =
-      cachedAnalysis ??
-      (isClassification(body.analysis) ? body.analysis : null);
+    // If the analysis could not be cached (the cache write is non-fatal), or
+    // the client holds a fresher re-scan than the stored row, prefer the newer
+    // valid analysis. Ignore client analyses stamped in the future beyond the
+    // clock-skew allowance so they cannot override stored rows or invalidate
+    // cached resumes.
+    const cachedAnalysis =
+      (analysisRow?.analysis_data as unknown as
+        ContributionClassification | undefined) ?? null;
+    const rawClientAnalysis = isClassification(body.analysis)
+      ? body.analysis
+      : null;
+    const rawClientAnalysisAt =
+      rawClientAnalysis && typeof rawClientAnalysis.generatedAt === "string"
+        ? Date.parse(rawClientAnalysis.generatedAt)
+        : NaN;
+    const isFutureClientAnalysis =
+      Number.isFinite(rawClientAnalysisAt) &&
+      rawClientAnalysisAt > nowMs + CLIENT_ANALYSIS_CLOCK_SKEW_MS;
+    const clientAnalysis = isFutureClientAnalysis ? null : rawClientAnalysis;
+
+    const dbAnalysisAt = cachedAnalysis
+      ? Date.parse(
+          (analysisRow as { generated_at?: string | null } | null)
+            ?.generated_at ?? ""
+        )
+      : NaN;
+    const clientAnalysisAt = clientAnalysis ? rawClientAnalysisAt : NaN;
+
+    const useClientAnalysis =
+      clientAnalysis !== null &&
+      (!cachedAnalysis ||
+        (Number.isFinite(clientAnalysisAt) &&
+          (!Number.isFinite(dbAnalysisAt) || clientAnalysisAt > dbAnalysisAt)));
+    const analysis = useClientAnalysis ? clientAnalysis : cachedAnalysis;
 
     if (!analysis) {
       return NextResponse.json(
@@ -144,19 +177,9 @@ export async function POST(request: Request) {
       );
     }
 
-    const dbAnalysisAt = Date.parse(
-      (analysisRow as { generated_at?: string | null } | null)?.generated_at ??
-        ""
-    );
-    const clientAnalysisAt = isClassification(body.analysis)
-      ? Date.parse(body.analysis.generatedAt ?? "")
-      : NaN;
-    const latestAnalysisAt =
-      Number.isFinite(dbAnalysisAt) && Number.isFinite(clientAnalysisAt)
-        ? Math.max(dbAnalysisAt, clientAnalysisAt)
-        : Number.isFinite(dbAnalysisAt)
-          ? dbAnalysisAt
-          : clientAnalysisAt;
+    const latestAnalysisAt = useClientAnalysis
+      ? clientAnalysisAt
+      : dbAnalysisAt;
 
     /* ── 4. Check for cached generation for this role ────────── */
     const { data: cachedContent } = await supabaseAdmin
@@ -164,7 +187,7 @@ export async function POST(request: Request) {
       .select("content, generated_at")
       .eq("user_id", appUser.id)
       .eq("role", role)
-      .gte("expires_at", new Date().toISOString())
+      .gte("expires_at", nowIso)
       .limit(1)
       .maybeSingle();
 
@@ -198,7 +221,7 @@ export async function POST(request: Request) {
     } catch (err) {
       // A cached analysis is trusted input: failing on it is a server bug,
       // so let the outer handler report it as a 500.
-      if (cachedAnalysis) throw err;
+      if (!useClientAnalysis) throw err;
       console.warn("CV generate: unusable client analysis:", err);
       return NextResponse.json(
         {
