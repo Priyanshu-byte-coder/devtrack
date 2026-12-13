@@ -595,12 +595,18 @@ export async function POST(req: NextRequest) {
     if (!repo)
       return NextResponse.json({ error: REPO_NOT_PUBLIC }, { status: 404 });
     const techStack = repo.languages.join(", ") || "Unknown";
-    // Chat picks the README sections that match the question; analysis and
-    // interview questions keep the README's opening (and their stored answers).
-    const context = buildRepoContext(
-      repo,
-      action === "chat" ? chatQuestion : undefined
-    );
+    // Chat picks the README sections that match the question, and the
+    // student's earlier questions so follow-ups keep their topic; analysis
+    // and interview questions keep the README's opening (and their stored
+    // answers). Only the student's turns count, never the tutor's replies.
+    const context =
+      action === "chat"
+        ? buildRepoContext(
+            repo,
+            chatQuestion,
+            chatHistory.filter((m) => m.role === "user").map((m) => m.content)
+          )
+        : buildRepoContext(repo);
 
     // Every model call below shares the durable per-user and global AI
     // budget used by the other AI routes (fails closed in production without

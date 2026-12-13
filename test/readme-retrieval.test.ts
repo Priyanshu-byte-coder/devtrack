@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  FOLLOW_UP_TURNS,
   SECTION_GAP,
   scoreSections,
+  scoreSectionsWithHistory,
   selectReadmeExcerpt,
   splitReadmeSections,
   tokenize,
@@ -204,6 +206,92 @@ describe("selectReadmeExcerpt", () => {
         "install test features",
         budget
       );
+      expect(excerpt.text.length).toBeLessThanOrEqual(budget);
+    }
+  });
+});
+
+describe("follow-up questions", () => {
+  const sections = splitReadmeSections(README);
+  const best = (scores: number[]) => scores.indexOf(Math.max(...scores));
+
+  it("scores exactly like scoreSections without earlier questions", () => {
+    for (const earlier of [[], ["", "   "]]) {
+      expect(
+        scoreSectionsWithHistory(sections, "How do I install it?", earlier)
+      ).toEqual(scoreSections(sections, "How do I install it?"));
+      expect(
+        selectReadmeExcerpt(README, "How do I install it?", 1000, earlier)
+      ).toEqual(selectReadmeExcerpt(README, "How do I install it?", 1000));
+    }
+  });
+
+  it("keeps the earlier topic when the follow-up matches nothing", () => {
+    const alone = selectReadmeExcerpt(README, "How do I stop it?", 1000);
+    expect(alone.strategy).toBe("start");
+    expect(alone.text).not.toContain("npm test");
+
+    const followUp = selectReadmeExcerpt(README, "How do I stop it?", 1000, [
+      "How do I run the tests?",
+    ]);
+    expect(followUp.strategy).toBe("ranked");
+    expect(followUp.text).toContain("npm test");
+  });
+
+  it("uses the earlier topic to choose between sections the follow-up matches", () => {
+    const question = "Which command do I run?";
+    expect(
+      best(
+        scoreSectionsWithHistory(sections, question, ["How do I install it?"])
+      )
+    ).toBe(2);
+    expect(
+      best(
+        scoreSectionsWithHistory(sections, question, [
+          "How do I run the tests?",
+        ])
+      )
+    ).toBe(3);
+  });
+
+  it("never ranks the earlier topic above the best match for a new topic", () => {
+    const earlier = ["How do I run the tests?"];
+    for (const question of [
+      "What features does it have?",
+      "How do I install it?",
+      "What is Demo for?",
+    ]) {
+      const current = scoreSections(sections, question);
+      expect(
+        best(scoreSectionsWithHistory(sections, question, earlier)),
+        question
+      ).toBe(best(current));
+    }
+  });
+
+  it(`only counts the last ${FOLLOW_UP_TURNS} earlier questions`, () => {
+    const recent = ["What features does it have?", "Is that all of them?"];
+    expect(
+      scoreSectionsWithHistory(sections, "How do I stop it?", [
+        "How do I run the tests?",
+        ...recent,
+      ])
+    ).toEqual(scoreSectionsWithHistory(sections, "How do I stop it?", recent));
+  });
+
+  it("keeps the opening when there is no current question", () => {
+    expect(
+      selectReadmeExcerpt(README, "  ", 1000, ["How do I run the tests?"])
+        .strategy
+    ).toBe("start");
+  });
+
+  it("never goes over the budget", () => {
+    for (const budget of [50, 200, 333, 800, 1999]) {
+      const excerpt = selectReadmeExcerpt(README, "How do I stop it?", budget, [
+        "How do I install it?",
+        "How do I run the tests?",
+      ]);
       expect(excerpt.text.length).toBeLessThanOrEqual(budget);
     }
   });
