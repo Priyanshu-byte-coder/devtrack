@@ -2,8 +2,17 @@ import { githubRateLimitResponse } from "@/lib/github-rate-limit";
 import { githubRequest } from "@/lib/github-request";
 import { NextRequest, NextResponse } from "next/server";
 import { groqChatCompletion } from "@/lib/groq";
-import { keepCompleteSentences, readGroqReply } from "@/lib/groq-response";
-import { aiCacheKey, getOrGenerate, showOnce } from "@/lib/ai-cache";
+import {
+  isTemporaryFallback,
+  keepCompleteSentences,
+  readGroqReply,
+} from "@/lib/groq-response";
+import {
+  aiCacheKey,
+  getOrGenerate,
+  keepBriefly,
+  showOnce,
+} from "@/lib/ai-cache";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import { checkAiQuota } from "@/lib/ai-quota";
@@ -65,6 +74,8 @@ type GroqReplyResult = {
   text: string | null;
   truncated: boolean;
   retryAfter?: string;
+  /** A stand-in model wrote it while the preferred one was briefly unavailable. */
+  temporaryFallback?: boolean;
 };
 
 function tutorUnavailableResponse(retryAfter?: string) {
@@ -125,7 +136,11 @@ async function callGroqReply(
   // back to its default questions.
   const { content, truncated } = readGroqReply(data, "project-tutor");
   const text = truncated ? keepCompleteSentences(content) : content.trim();
-  return { text: text || null, truncated };
+  return {
+    text: text || null,
+    truncated,
+    temporaryFallback: isTemporaryFallback(res),
+  };
 }
 
 /**
@@ -164,7 +179,12 @@ async function sharedRepoAnswer<T>(
       const parsed = reply.text ? parse(reply.text) : null;
       // Every caller sharing this request gets the cut-off reply; none
       // stores it.
-      return reply.truncated ? showOnce(parsed) : parsed;
+      if (reply.truncated) return showOnce(parsed);
+      // One a stand-in model wrote while the preferred one was rate limited
+      // is shared for 10 minutes only: players opening the repo meanwhile
+      // don't each pay for another call, and the preferred model is asked
+      // again soon after.
+      return reply.temporaryFallback ? keepBriefly(parsed) : parsed;
     },
   });
   if (answer.refused && refusal) return { quota: refusal };

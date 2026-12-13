@@ -18,6 +18,14 @@ import { cacheGet, cacheSet } from "@/lib/metrics-cache";
 /** How long an answer is kept. Freshness comes from the key, not from this. */
 export const AI_CACHE_TTL_SECONDS = 7 * 24 * 60 * 60;
 
+/**
+ * Default lifetime of an answer passed through keepBriefly(), and the bounds
+ * getOrGenerate's `briefTtlSeconds` is clamped to.
+ */
+export const BRIEF_AI_CACHE_TTL_SECONDS = 10 * 60;
+const MIN_BRIEF_TTL_SECONDS = 60;
+const MAX_BRIEF_TTL_SECONDS = 60 * 60;
+
 /** Bump to drop every stored answer at once (e.g. a change in how output is parsed). */
 const KEY_VERSION = "v1";
 
@@ -55,13 +63,41 @@ export function aiCacheKey(
   return `ai:${KEY_VERSION}:${feature}:${scope}:${digest}`;
 }
 
-/** The stored answer for `key`, or null. Never throws. */
-export async function readAiCache<T>(key: string): Promise<T | null> {
+/**
+ * How a keepBriefly() answer is stored. It carries its own expiry because a
+ * Redis hit is copied into the reading instance's memory cache for the full
+ * AI_CACHE_TTL_SECONDS: the Redis TTL alone would not stop that copy from
+ * serving it for days.
+ */
+type BriefEntry<T> = { __aiBriefUntil: number; value: T };
+
+function isBriefEntry(stored: unknown): stored is BriefEntry<unknown> {
+  return (
+    typeof stored === "object" &&
+    stored !== null &&
+    typeof (stored as BriefEntry<unknown>).__aiBriefUntil === "number"
+  );
+}
+
+/** The stored answer for `key` and whether it was kept only briefly. */
+async function readEntry<T>(
+  key: string
+): Promise<{ value: T; brief: boolean } | null> {
+  let stored: unknown;
   try {
-    return await cacheGet<T>(key, AI_CACHE_TTL_SECONDS);
+    stored = await cacheGet<unknown>(key, AI_CACHE_TTL_SECONDS);
   } catch {
     return null;
   }
+  if (stored === null || stored === undefined) return null;
+  if (!isBriefEntry(stored)) return { value: stored as T, brief: false };
+  if (stored.__aiBriefUntil <= Date.now()) return null;
+  return { value: stored.value as T, brief: true };
+}
+
+/** The stored answer for `key`, or null. Never throws. */
+export async function readAiCache<T>(key: string): Promise<T | null> {
+  return (await readEntry<T>(key))?.value ?? null;
 }
 
 /** An answer worth showing now but not worth keeping. See showOnce(). */
@@ -78,12 +114,37 @@ export function showOnce<T>(value: T | null): ShowOnce<T> {
   return new ShowOnce(value);
 }
 
-type Generated<T> = T | null | ShowOnce<T>;
+/** An answer worth sharing for a few minutes but not for days. See keepBriefly(). */
+class KeepBriefly<T> {
+  constructor(readonly value: T | null) {}
+}
+
+/**
+ * Wrap what `generate` returns to store it for getOrGenerate's
+ * `briefTtlSeconds` (default 10 minutes) instead of AI_CACHE_TTL_SECONDS,
+ * e.g. an answer a stand-in model wrote while the preferred one was rate
+ * limited: identical requests reuse it instead of each paying for another
+ * call, and the preferred model is asked again soon after.
+ */
+export function keepBriefly<T>(value: T | null): KeepBriefly<T> {
+  return new KeepBriefly(value);
+}
+
+type Generated<T> = T | null | ShowOnce<T> | KeepBriefly<T>;
 
 type FlightResult<T> = {
   value: T | null;
   ephemeral: boolean;
 };
+
+function clampBriefTtl(seconds: number | undefined): number {
+  if (seconds === undefined || !Number.isFinite(seconds))
+    return BRIEF_AI_CACHE_TTL_SECONDS;
+  return Math.min(
+    MAX_BRIEF_TTL_SECONDS,
+    Math.max(MIN_BRIEF_TTL_SECONDS, Math.round(seconds))
+  );
+}
 
 // Identical requests that arrive together (a double-click, two tabs) share
 // one provider call instead of each paying for it.
@@ -91,7 +152,8 @@ const flights = new Map<string, Promise<FlightResult<unknown>>>();
 
 async function runFlight<T>(
   key: string,
-  generate: () => Promise<Generated<T>>
+  generate: () => Promise<Generated<T>>,
+  briefTtlSeconds = BRIEF_AI_CACHE_TTL_SECONDS
 ): Promise<FlightResult<T>> {
   const existing = flights.get(key);
   if (existing) return existing as Promise<FlightResult<T>>;
@@ -99,6 +161,15 @@ async function runFlight<T>(
   const work = (async (): Promise<FlightResult<T>> => {
     const out = await generate();
     if (out instanceof ShowOnce) {
+      return { value: out.value, ephemeral: true };
+    }
+    if (out instanceof KeepBriefly) {
+      if (out.value === null) return { value: null, ephemeral: false };
+      const entry: BriefEntry<T> = {
+        __aiBriefUntil: Date.now() + briefTtlSeconds * 1000,
+        value: out.value,
+      };
+      await cacheSet(key, entry, briefTtlSeconds);
       return { value: out.value, ephemeral: true };
     }
     if (out !== null) await cacheSet(key, out, AI_CACHE_TTL_SECONDS);
@@ -116,7 +187,8 @@ async function runFlight<T>(
  * Runs `generate` once per key at a time and stores what it returns.
  * Return null from `generate` for anything that must not be reused (a failed
  * call, empty or unparseable output); null is never stored. Return
- * showOnce(value) to hand a value to every waiting caller without storing it.
+ * showOnce(value) to hand a value to every waiting caller without storing it,
+ * or keepBriefly(value) to store it for 10 minutes only.
  * Errors are passed to every waiting caller and nothing is stored.
  */
 export async function generateAndCache<T>(
@@ -132,7 +204,12 @@ export interface CachedAnswer<T> {
   cached: boolean;
   /** True when `allowCall` said no, so nothing was generated. */
   refused: boolean;
-  /** True when `generate` returned `showOnce(...)` and nothing was stored. */
+  /**
+   * True when the answer isn't kept for the full AI_CACHE_TTL_SECONDS:
+   * `generate` returned `showOnce(...)` (not stored) or `keepBriefly(...)`,
+   * or this is a stored keepBriefly() answer. Callers with their own cache
+   * should keep it only briefly too.
+   */
   ephemeral?: true;
 }
 
@@ -142,20 +219,30 @@ export interface CachedAnswer<T> {
  * the new answer so the next identical request reuses it.
  * `allowCall` runs only when a provider call is needed (the AI quota check),
  * so a stored answer never uses up quota.
+ * `briefTtlSeconds` is how long a keepBriefly() answer is kept: clamped to
+ * 1-60 minutes, 10 by default.
  */
 export async function getOrGenerate<T>(options: {
   key: string;
   generate: () => Promise<Generated<T>>;
   refresh?: boolean;
   allowCall?: () => Promise<boolean>;
+  briefTtlSeconds?: number;
 }): Promise<CachedAnswer<T>> {
   if (!options.refresh) {
-    const hit = await readAiCache<T>(options.key);
-    if (hit !== null) return { value: hit, cached: true, refused: false };
+    const hit = await readEntry<T>(options.key);
+    if (hit !== null)
+      return hit.brief
+        ? { value: hit.value, cached: true, refused: false, ephemeral: true }
+        : { value: hit.value, cached: true, refused: false };
   }
   if (options.allowCall && !(await options.allowCall()))
     return { value: null, cached: false, refused: true };
-  const { value, ephemeral } = await runFlight(options.key, options.generate);
+  const { value, ephemeral } = await runFlight(
+    options.key,
+    options.generate,
+    clampBriefTtl(options.briefTtlSeconds)
+  );
   return ephemeral
     ? { value, cached: false, refused: false, ephemeral: true }
     : { value, cached: false, refused: false };
