@@ -28,7 +28,9 @@ vi.mock("@/lib/ai-quota", () => ({
 }));
 vi.mock("@/lib/groq", () => ({ groqChatCompletion: mocks.groqChatCompletion }));
 vi.mock("@/lib/ai-prompts", () => ({
-  weeklyProductivityPrompt: vi.fn().mockReturnValue("prompt"),
+  weeklyProductivityPrompt: vi
+    .fn()
+    .mockReturnValue({ system: "system", data: "data" }),
 }));
 vi.mock("@/lib/ai-mentor", () => ({
   analyzePatterns: vi.fn().mockReturnValue([]),
