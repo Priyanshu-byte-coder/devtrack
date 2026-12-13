@@ -213,10 +213,21 @@ beforeEach(async () => {
   finishReason = undefined;
   delayMs = 0;
   mocks.metrics.mockResolvedValue([
-    { data: { "2026-12-01": 3, "2026-12-02": 2 }, timeBlocks: { night: 5 } },
+    // Enough activity for Personality to ask the model at all.
+    {
+      data: {
+        "2026-12-01": 8,
+        "2026-12-02": 6,
+        "2026-12-03": 7,
+        "2026-12-04": 5,
+        "2026-12-07": 9,
+        "2026-12-08": 5,
+      },
+      timeBlocks: { night: 40 },
+    },
     { open: 1, merged: 4, avgReviewHours: 24 },
-    { current: 2, longest: 9, totalActiveDays: 2, activeDays90d: 2 },
-    { repos: [{ name: "devtrack", commits: 5 }] },
+    { current: 2, longest: 9, totalActiveDays: 6, activeDays90d: 6 },
+    { repos: [{ name: "devtrack", commits: 40 }] },
   ]);
   ({ POST: tutor } = await import("@/app/api/project-tutor/route"));
   ({ GET: personality } = await import("@/app/api/personality/route"));
