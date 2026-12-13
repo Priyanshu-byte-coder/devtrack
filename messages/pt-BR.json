@@ -1861,7 +1861,8 @@
       },
       "trendMore": "↑ {count} a mais que no mês passado",
       "trendFewer": "↓ {count} a menos que no mês passado",
-      "mostActiveRepo": "Repo mais ativo"
+      "mostActiveRepo": "Repo mais ativo",
+      "partialResults": "Algumas métricas são parciais porque o GitHub limita os resultados da busca."
     },
     "ciAnalytics": {
       "title": "Análise de CI",

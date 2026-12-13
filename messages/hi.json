@@ -1861,7 +1861,8 @@
       },
       "trendMore": "↑ पिछले महीने से {count} अधिक",
       "trendFewer": "↓ पिछले महीने से {count} कम",
-      "mostActiveRepo": "सबसे सक्रिय रेपो"
+      "mostActiveRepo": "सबसे सक्रिय रेपो",
+      "partialResults": "GitHub की खोज सीमा के कारण कुछ इश्यू मेट्रिक्स अधूरे हैं।"
     },
     "ciAnalytics": {
       "title": "सीआई विश्लेषण",

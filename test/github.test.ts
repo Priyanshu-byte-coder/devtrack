@@ -228,6 +228,24 @@ describe("combineIssuesMetrics", () => {
     });
   });
 
+  it("preserves partial status when any account is capped", () => {
+    const result = combineIssuesMetrics([
+      makeDetails({ opened: 2, currentlyOpen: 2 }),
+      makeDetails({
+        opened: 1205,
+        currentlyOpen: 1000,
+        complete: false,
+        partialReason:
+          "GitHub Search limits issue metrics to the first 1,000 results",
+      }),
+    ]);
+
+    expect(result?.complete).toBe(false);
+    expect(result?.partialReason).toBe(
+      "GitHub Search limits issue metrics to the first 1,000 results"
+    );
+  });
+
   it("computes weighted avgCloseTimeDays across 3 accounts without rounding drift", () => {
     // Individual rounded days would be [1, 1, 2] -> mean 1.33 -> 1,
     // whereas exact raw close durations average (1.2 + 1.4 + 2.4) / 3 = 1.67 -> 2.
@@ -375,6 +393,8 @@ describe("fetchIssuesMetrics and fetchIssuesMetricsDetails", () => {
       if (url.includes("per_page=100")) {
         return new Response(
           JSON.stringify({
+            total_count: 2,
+            incomplete_results: false,
             items: [
               {
                 state: "closed",
@@ -435,6 +455,124 @@ describe("fetchIssuesMetrics and fetchIssuesMetricsDetails", () => {
       "trend",
     ]);
   });
+
+  it("paginates issue search results beyond the first 100", async () => {
+    const makeIssue = (index: number, closed: boolean): GitHubIssueItem => ({
+      state: closed ? "closed" : "open",
+      created_at: "2026-11-01T00:00:00Z",
+      closed_at: closed ? "2026-11-03T00:00:00Z" : null,
+      repository_url: `https://api.github.com/repos/org/repo-${index % 2}`,
+    });
+    const mockFetch = vi.fn().mockImplementation(async (rawUrl: string) => {
+      const url = new URL(String(rawUrl));
+      if (url.searchParams.get("per_page") === "100") {
+        const page = Number(url.searchParams.get("page"));
+        const items =
+          page === 1
+            ? Array.from({ length: 100 }, (_, i) => makeIssue(i, false))
+            : Array.from({ length: 50 }, (_, i) => makeIssue(i + 100, true));
+        return new Response(
+          JSON.stringify({
+            total_count: 150,
+            incomplete_results: false,
+            items,
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify({ total_count: 0 }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const details = await fetchIssuesMetricsDetails("tok-1", "alice");
+    const searchCalls = mockFetch.mock.calls
+      .map(([url]) => new URL(String(url)))
+      .filter((url) => url.searchParams.get("per_page") === "100");
+
+    expect(searchCalls.map((url) => url.searchParams.get("page"))).toEqual([
+      "1",
+      "2",
+    ]);
+    expect(details.metrics).toMatchObject({
+      opened: 150,
+      closed: 50,
+      currentlyOpen: 100,
+    });
+    expect(details.metrics.complete).toBeUndefined();
+  });
+
+  it("uses GitHub's total and marks metrics partial beyond the 1,000-result cap", async () => {
+    const mockFetch = vi.fn().mockImplementation(async (rawUrl: string) => {
+      const url = new URL(String(rawUrl));
+      if (url.searchParams.get("per_page") === "100") {
+        const items = Array.from({ length: 100 }, (_, i) => ({
+          state: "open",
+          created_at: "2026-11-01T00:00:00Z",
+          closed_at: null,
+          repository_url: `https://api.github.com/repos/org/repo-${i % 4}`,
+        }));
+        return new Response(
+          JSON.stringify({
+            total_count: 1205,
+            incomplete_results: false,
+            items,
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify({ total_count: 0 }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const details = await fetchIssuesMetricsDetails("tok-1", "alice");
+
+    expect(details.metrics).toMatchObject({
+      opened: 1205,
+      currentlyOpen: 1000,
+      complete: false,
+      partialReason:
+        "GitHub Search limits issue metrics to the first 1,000 results",
+    });
+    expect(
+      mockFetch.mock.calls.filter(([url]) =>
+        String(url).includes("per_page=100")
+      )
+    ).toHaveLength(10);
+  });
+
+  it("surfaces GitHub Search incomplete_results even when below the result cap", async () => {
+    const mockFetch = vi.fn().mockImplementation(async (rawUrl: string) => {
+      const url = String(rawUrl);
+      return new Response(
+        JSON.stringify(
+          url.includes("per_page=100")
+            ? {
+                total_count: 2,
+                incomplete_results: true,
+                items: [
+                  {
+                    state: "open",
+                    created_at: "2026-11-01T00:00:00Z",
+                    closed_at: null,
+                    repository_url: "https://api.github.com/repos/org/app",
+                  },
+                ],
+              }
+            : { total_count: 0 }
+        ),
+        { status: 200 }
+      );
+    });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const details = await fetchIssuesMetricsDetails("tok-1", "alice");
+
+    expect(details.metrics).toMatchObject({
+      complete: false,
+      partialReason: "GitHub Search reported incomplete issue results",
+    });
+  });
+
   it.each([
     ["2026-12-07T11:00:00Z", "created:2026-11-01..2026-11-07T11:00:00Z"],
     // November has no 31st, so last month stops at its last second.
