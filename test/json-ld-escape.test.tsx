@@ -28,9 +28,14 @@ describe("JsonLd", () => {
         ]}
       />
     );
-    const blocks = [...html.matchAll(/<script[^>]*>(.*?)<\/script>/g)].map(
-      (m) => JSON.parse(m[1])
-    );
+    const open = '<script type="application/ld+json">';
+    const blocks = html
+      .split("</script>")
+      .filter(Boolean)
+      .map((chunk) => {
+        expect(chunk.startsWith(open)).toBe(true);
+        return JSON.parse(chunk.slice(open.length));
+      });
     expect(blocks).toHaveLength(2);
     for (const block of blocks) {
       expect(Array.isArray(block)).toBe(false);

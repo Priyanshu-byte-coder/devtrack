@@ -5,19 +5,19 @@ import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { dispatchToAllWebhooks } from "@/lib/webhooks";
+import { isActivityDerivedGoalUnit, normalizeGoalUnit } from "@/lib/goal-units";
 
 export const dynamic = "force-dynamic";
 
 // Goals whose progress is derived from verified GitHub activity.
 // The sync endpoint (/api/goals/sync) is the sole authority for these values;
 // client-supplied progress updates must be rejected to prevent fabrication.
-const ACTIVITY_DERIVED_UNITS = new Set(["commits", "prs", "reviews", "issues_closed", "issues_opened", "open_source_prs"]);
-
 // Canonical recurrence values — must stay in sync with the POST route and
 // the GET period-reset logic, neither of which has a branch for "daily".
 // Accepting "daily" here would write an unrecognised value to the DB that
 // the reset logic silently ignores, leaving the goal stuck forever.
 const VALID_RECURRENCES = ["none", "weekly", "monthly"] as const;
+const MAX_UNIT_LEN = 30;
 type Recurrence = (typeof VALID_RECURRENCES)[number];
 
 export async function PATCH(
@@ -51,10 +51,16 @@ export async function PATCH(
 
   if (title !== undefined) {
     if (typeof title !== "string" || title.trim().length === 0) {
-      return Response.json({ error: "title must be a non-empty string" }, { status: 400 });
+      return Response.json(
+        { error: "title must be a non-empty string" },
+        { status: 400 }
+      );
     }
     if (title.length > 100) {
-      return Response.json({ error: "title must be 100 characters or fewer" }, { status: 400 });
+      return Response.json(
+        { error: "title must be 100 characters or fewer" },
+        { status: 400 }
+      );
     }
     updates.title = title.trim();
   }
@@ -76,14 +82,27 @@ export async function PATCH(
 
   if (unit !== undefined) {
     if (typeof unit !== "string" || unit.trim().length === 0) {
-      return Response.json({ error: "unit must be a non-empty string" }, { status: 400 });
+      return Response.json(
+        { error: "unit must be a non-empty string" },
+        { status: 400 }
+      );
     }
-    updates.unit = unit.trim();
+    // Same 30-character cap as POST /api/goals.
+    updates.unit = normalizeGoalUnit(unit.slice(0, MAX_UNIT_LEN));
   }
 
   if (repo !== undefined) {
-    const safeRepo = repo === null || repo === '' ? null : typeof repo === 'string' ? extractValidRepoFromGoal({id:'',unit:'',repo}) : null;
-    if (repo !== null && repo !== '' && !safeRepo) return Response.json({error:'repo must be owner/repository'}, {status:400});
+    const safeRepo =
+      repo === null || repo === ""
+        ? null
+        : typeof repo === "string"
+          ? extractValidRepoFromGoal({ id: "", unit: "", repo })
+          : null;
+    if (repo !== null && repo !== "" && !safeRepo)
+      return Response.json(
+        { error: "repo must be owner/repository" },
+        { status: 400 }
+      );
     updates.repo = safeRepo;
   }
 
@@ -98,7 +117,11 @@ export async function PATCH(
   }
 
   if (current !== undefined) {
-    if (typeof current !== "number" || !Number.isInteger(current) || current < 0) {
+    if (
+      typeof current !== "number" ||
+      !Number.isInteger(current) ||
+      current < 0
+    ) {
       return Response.json(
         { error: "current must be a non-negative integer" },
         { status: 400 }
@@ -106,7 +129,7 @@ export async function PATCH(
     }
     updates.current = current;
   }
-  
+
   if (is_public !== undefined) {
     if (typeof is_public !== "boolean") {
       return Response.json(
@@ -116,7 +139,7 @@ export async function PATCH(
     }
 
     updates.is_public = is_public;
-  } 
+  }
 
   const { data: existingGoal } = await supabaseAdmin
     .from("goals")
@@ -136,7 +159,11 @@ export async function PATCH(
   // Block manual progress edits for activity-derived goal types.
   // These goals are synced from GitHub and setting current directly would
   // allow goal completion without any corresponding real activity.
-  if (current !== undefined && (ACTIVITY_DERIVED_UNITS.has(existingGoal.unit) || ACTIVITY_DERIVED_UNITS.has(updates.unit ?? existingGoal.unit))) {
+  if (
+    current !== undefined &&
+    (isActivityDerivedGoalUnit(existingGoal.unit) ||
+      isActivityDerivedGoalUnit(updates.unit ?? existingGoal.unit))
+  ) {
     return Response.json(
       {
         error:
@@ -146,14 +173,18 @@ export async function PATCH(
     );
   }
 
-  if (typeof current === "number" && current > existingGoal.target) {
+  const effectiveTarget = updates.target ?? existingGoal.target;
+  if (typeof current === "number" && current > effectiveTarget) {
     return Response.json(
       { error: "current cannot exceed target" },
       { status: 400 }
     );
   }
 
-  if ((updates.unit && updates.unit !== existingGoal.unit) || (repo !== undefined && updates.repo !== existingGoal.repo)) {
+  if (
+    (updates.unit && updates.unit !== existingGoal.unit) ||
+    (repo !== undefined && updates.repo !== existingGoal.repo)
+  ) {
     updates.current = 0;
     updates.last_synced_at = null;
   }
@@ -168,10 +199,7 @@ export async function PATCH(
     .single();
 
   if (error) {
-    return Response.json(
-      { error: "Failed to update goal" },
-      { status: 500 }
-    );
+    return Response.json({ error: "Failed to update goal" }, { status: 500 });
   }
 
   const isNowCompleted = updatedGoal.current >= updatedGoal.target;

@@ -19,6 +19,7 @@ vi.mock("@/lib/metrics-cache", () => ({
   withMetricsCache: vi
     .fn()
     .mockImplementation((_opts: unknown, fn: () => unknown) => fn()),
+  METRICS_CACHE_TTL_SECONDS: { streak: 60 },
 }));
 
 vi.mock("@/lib/resolve-user", () => ({
@@ -35,6 +36,7 @@ vi.mock("@/lib/supabase", () => ({
     from: vi.fn().mockReturnThis(),
     select: vi.fn().mockReturnThis(),
     eq: vi.fn().mockReturnThis(),
+    gte: vi.fn().mockResolvedValue({ data: [], error: null }),
     single: vi.fn().mockResolvedValue({ data: null, error: null }),
   },
 }));
@@ -101,7 +103,7 @@ describe("GET /api/metrics/weekly-summary?accountId=combined", () => {
                 repository: { full_name: "org/repo-a" },
               }, // Monday (this week)
               {
-                commit: { author: { date: "2026-06-13T12:00:00Z" } },
+                commit: { author: { date: "2026-06-09T12:00:00Z" } },
                 repository: { full_name: "org/repo-a" },
               }, // Saturday (last week)
             ],
@@ -125,7 +127,7 @@ describe("GET /api/metrics/weekly-summary?accountId=combined", () => {
                 repository: { full_name: "org/repo-b" },
               }, // Monday (this week)
               {
-                commit: { author: { date: "2026-06-12T12:00:00Z" } },
+                commit: { author: { date: "2026-06-08T12:00:00Z" } },
                 repository: { full_name: "org/repo-b" },
               }, // Friday (last week)
             ],
@@ -139,6 +141,7 @@ describe("GET /api/metrics/weekly-summary?accountId=combined", () => {
           ok: true,
           status: 200,
           json: async () => ({
+            total_count: 1,
             items: [
               {
                 created_at: "2026-06-15T10:00:00Z",
@@ -153,7 +156,7 @@ describe("GET /api/metrics/weekly-summary?accountId=combined", () => {
       return {
         ok: true,
         status: 200,
-        json: async () => ({ items: [] }),
+        json: async () => ({ total_count: 0, items: [] }),
       } as any;
     });
 
@@ -174,6 +177,85 @@ describe("GET /api/metrics/weekly-summary?accountId=combined", () => {
     expect(data.prs.thisWeek.opened).toBe(2);
     expect(data.prs.thisWeek.merged).toBe(2);
 
-    expect(data.activeDays.thisWeek).toBe(2);
+    // Both accounts committed on Monday: one active day this week, not two.
+    expect(data.activeDays.thisWeek).toBe(1);
+    expect(data.activeDays.lastWeek).toBe(2);
+    expect(data.activeDates.thisWeek).toEqual(["2026-06-15"]);
+    expect(data.complete).toBe(true);
+
+    const issueSearches = mockFetch.mock.calls
+      .map(([url]) => decodeURIComponent(String(url)))
+      .filter(
+        (url) => url.includes("search/issues") && url.includes("type:issue")
+      );
+    expect(
+      issueSearches.some((url) => url.includes("created:>=2026-06-03"))
+    ).toBe(true);
+    expect(
+      issueSearches.some((url) => url.includes("closed:>=2026-06-03"))
+    ).toBe(true);
+  });
+
+  it("takes the top repository from the combined breakdown", async () => {
+    mockGetServerSession.mockResolvedValue({
+      accessToken: "primary-token",
+      githubLogin: "primary-login",
+      githubId: "111",
+    } as any);
+    mockResolveAppUser.mockResolvedValue({ id: "user-row-id" } as any);
+    mockGetAllAccounts.mockResolvedValue([
+      { githubId: "111", githubLogin: "primary-login", token: "primary-token" },
+      { githubId: "222", githubLogin: "linked-login", token: "linked-token" },
+    ]);
+    mockGetAccountToken.mockImplementation(async (_userId, accountId) =>
+      accountId === "222" ? "linked-token" : null
+    );
+
+    const commit = (date: string, repo: string) => ({
+      commit: { author: { date } },
+      repository: { full_name: repo },
+    });
+    mockFetch.mockImplementation(async (rawUrl: string) => {
+      const url = decodeURIComponent(String(rawUrl));
+      let items: unknown[] = [];
+      // The primary account is busier overall but spread over four repos.
+      if (
+        url.includes("search/commits") &&
+        url.includes("author:primary-login")
+      )
+        items = [
+          commit("2026-06-17T08:00:00Z", "org/a4"),
+          commit("2026-06-16T10:00:00Z", "org/a3"),
+          commit("2026-06-16T08:00:00Z", "org/a2"),
+          commit("2026-06-15T08:00:00Z", "org/a1"),
+        ];
+      if (url.includes("search/commits") && url.includes("author:linked-login"))
+        items = [
+          commit("2026-06-17T09:00:00Z", "org/repo-b"),
+          commit("2026-06-16T09:00:00Z", "org/repo-b"),
+          commit("2026-06-15T09:00:00Z", "org/repo-b"),
+        ];
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ total_count: items.length, items }),
+      } as any;
+    });
+
+    const { GET } = await import("@/app/api/metrics/weekly-summary/route");
+    const res = await GET(
+      new NextRequest(
+        "http://localhost/api/metrics/weekly-summary?accountId=combined"
+      )
+    );
+
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.topRepo).toBe("org/repo-b");
+    expect(data.repoBreakdown[0]).toEqual({
+      repoName: "org/repo-b",
+      commits: 3,
+    });
+    expect(data.activeDays.thisWeek).toBe(3);
   });
 });

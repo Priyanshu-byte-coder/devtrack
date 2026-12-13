@@ -18,6 +18,7 @@ import {
   weekEndingLabel,
 } from "@/lib/diff-trend";
 import { SkeletonBlock } from "./WidgetSkeleton";
+import { useAccount } from "@/components/AccountContext";
 
 type ChartWeek = DiffTrendWeek & { label: string };
 
@@ -44,7 +45,7 @@ function ChartTooltip({
   const countFormatter = new Intl.NumberFormat(locale);
 
   return (
-    <div className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 text-sm shadow-lg">
+    <div className="border-2 border-[var(--border)] bg-[var(--card)] p-3 text-sm">
       <p className="font-medium text-[var(--card-foreground)]">
         {t("diffTrend.chartTooltipWeekEnding", { date: week.label })}
       </p>
@@ -84,6 +85,21 @@ function Stat({
 }
 
 export default function DiffTrendChart() {
+  const { selectedAccount } = useAccount();
+
+  return (
+    <DiffTrendChartContent
+      key={selectedAccount ?? ""}
+      selectedAccount={selectedAccount}
+    />
+  );
+}
+
+function DiffTrendChartContent({
+  selectedAccount,
+}: {
+  selectedAccount: string | null;
+}) {
   const t = useTranslations("repositories");
   const locale = useLocale();
 
@@ -97,7 +113,12 @@ export default function DiffTrendChart() {
   const load = useCallback(() => {
     setState({ status: "loading" });
 
-    fetch("/api/metrics/diff-trend")
+    const url =
+      selectedAccount !== null
+        ? `/api/metrics/diff-trend?accountId=${encodeURIComponent(selectedAccount)}`
+        : "/api/metrics/diff-trend";
+
+    fetch(url)
       .then(async (r) => {
         if (r.status === 429) throw new Error(t("diffTrend.rateLimited"));
         const data = (await r.json()) as Partial<DiffTrendResponse> & {
@@ -117,7 +138,7 @@ export default function DiffTrendChart() {
           message: e.message || t("diffTrend.failedToLoad"),
         })
       );
-  }, [t]);
+  }, [selectedAccount, t]);
 
   useEffect(() => {
     load();
@@ -171,29 +192,29 @@ export default function DiffTrendChart() {
           <SkeletonBlock className="h-72" />
         </div>
       ) : state.status === "computing" ? (
-        <div className="flex h-72 flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-[var(--border)] px-4 text-center text-sm text-[var(--muted-foreground)]">
+        <div className="flex h-72 flex-col items-center justify-center gap-3 border-2 border-dashed border-[var(--border)] px-4 text-center text-sm text-[var(--muted-foreground)]">
           <p role="status">{t("diffTrend.computingStats")}</p>
           <button
             type="button"
             onClick={load}
-            className="rounded-md border border-[var(--border)] px-3 py-1.5 text-xs font-medium text-[var(--card-foreground)] transition-colors hover:bg-[var(--control)]"
+            className="px-btn px-btn-sm px-btn-ghost"
           >
             {t("actions.checkAgain")}
           </button>
         </div>
       ) : state.status === "error" ? (
-        <div className="rounded-lg border border-destructive/20 bg-destructive/10 p-4 text-sm text-[var(--destructive)]">
+        <div className="border-2 border-destructive/40 bg-destructive/10 p-4 text-sm text-[var(--destructive)]">
           <p>{state.message}</p>
           <button
             type="button"
             onClick={load}
-            className="mt-3 rounded-md border border-destructive/30 px-3 py-1.5 text-xs font-medium text-[var(--destructive)] transition-colors hover:bg-destructive/10"
+            className="px-btn px-btn-sm px-btn-ghost mt-3"
           >
             {t("actions.tryAgain")}
           </button>
         </div>
       ) : totals.additions + totals.deletions === 0 && pending.length === 0 ? (
-        <div className="flex h-72 items-center justify-center rounded-xl border border-dashed border-[var(--border)] px-4 text-center text-sm text-[var(--muted-foreground)]">
+        <div className="flex h-72 items-center justify-center border-2 border-dashed border-[var(--border)] px-4 text-center text-sm text-[var(--muted-foreground)]">
           {t("diffTrend.noChanges", { weeks: DIFF_TREND_WEEKS })}
         </div>
       ) : (
@@ -262,7 +283,6 @@ export default function DiffTrendChart() {
                   name={t("diffTrend.removedStat")}
                   stackId="lines"
                   fill="var(--destructive)"
-                  radius={[4, 4, 0, 0]}
                 />
               </BarChart>
             </ResponsiveContainer>

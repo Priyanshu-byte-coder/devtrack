@@ -1,6 +1,29 @@
+import React, { type ReactNode } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
+import { NextIntlClientProvider } from 'next-intl';
 import { useGoalTracker } from '@/components/GoalTracker';
+import enMessages from '../messages/en.json';
+import esMessages from '../messages/es.json';
+
+function makeIntlWrapper(
+  locale = 'en',
+  messages: Record<string, unknown> = enMessages
+) {
+  return function IntlWrapper({ children }: { children: ReactNode }) {
+    return React.createElement(
+      NextIntlClientProvider,
+      {
+        locale,
+        messages,
+        timeZone: 'UTC',
+      } as React.ComponentProps<typeof NextIntlClientProvider>,
+      children
+    );
+  };
+}
+
+const intlWrapper = makeIntlWrapper('en', enMessages);
 
 const mockGoals = [
   {
@@ -83,7 +106,7 @@ describe('GoalTracker - useGoalTracker Hook', () => {
 
   it('loads goals and handles auto-sync on mount', async () => {
     const fetchSpy = vi.spyOn(global, 'fetch');
-    const { result } = renderHook(() => useGoalTracker());
+    const { result } = renderHook(() => useGoalTracker(), { wrapper: intlWrapper });
 
     // Wait for initial load to finish
     await act(async () => {
@@ -99,7 +122,7 @@ describe('GoalTracker - useGoalTracker Hook', () => {
   });
 
   it('handles manual sync action handleSync', async () => {
-    const { result } = renderHook(() => useGoalTracker());
+    const { result } = renderHook(() => useGoalTracker(), { wrapper: intlWrapper });
 
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -132,7 +155,7 @@ describe('GoalTracker - useGoalTracker Hook', () => {
       } as Response);
     }));
 
-    const { result } = renderHook(() => useGoalTracker());
+    const { result } = renderHook(() => useGoalTracker(), { wrapper: intlWrapper });
 
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -164,7 +187,7 @@ describe('GoalTracker - useGoalTracker Hook', () => {
       } as Response);
     }));
 
-    const { result } = renderHook(() => useGoalTracker());
+    const { result } = renderHook(() => useGoalTracker(), { wrapper: intlWrapper });
 
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -204,7 +227,7 @@ describe('GoalTracker - useGoalTracker Hook', () => {
       } as Response);
     }));
 
-    const { result } = renderHook(() => useGoalTracker());
+    const { result } = renderHook(() => useGoalTracker(), { wrapper: intlWrapper });
 
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -237,7 +260,7 @@ describe('GoalTracker - useGoalTracker Hook', () => {
       } as Response);
     }));
 
-    const { result } = renderHook(() => useGoalTracker());
+    const { result } = renderHook(() => useGoalTracker(), { wrapper: intlWrapper });
 
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -255,7 +278,7 @@ describe('GoalTracker - useGoalTracker Hook', () => {
   });
 
   it('triggers activeConfettiGoalId on completion transition', async () => {
-    const { result } = renderHook(() => useGoalTracker());
+    const { result } = renderHook(() => useGoalTracker(), { wrapper: intlWrapper });
 
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -287,7 +310,7 @@ describe('GoalTracker - useGoalTracker Hook', () => {
 
   describe('getCompletionLabel calculation bounds', () => {
     it('returns completed and surpassed tags correctly', () => {
-      const { result } = renderHook(() => useGoalTracker());
+      const { result } = renderHook(() => useGoalTracker(), { wrapper: intlWrapper });
 
       const oneTime = { id: '1', current: 5, target: 5, recurrence: 'none' as const, deadline: null } as any;
       const weekly = { id: '2', current: 10, target: 10, recurrence: 'weekly' as const, deadline: null } as any;
@@ -301,7 +324,7 @@ describe('GoalTracker - useGoalTracker Hook', () => {
     });
 
     it('returns deadline-based tags correctly', () => {
-      const { result } = renderHook(() => useGoalTracker());
+      const { result } = renderHook(() => useGoalTracker(), { wrapper: intlWrapper });
 
       const tomorrow = new Date();
       tomorrow.setDate(tomorrow.getDate() + 1);
@@ -316,6 +339,47 @@ describe('GoalTracker - useGoalTracker Hook', () => {
       expect(result.current.getCompletionLabel(tomorrowGoal)).toContain('1d left');
       expect(result.current.getCompletionLabel(todayGoal)).toBe('Due today ⏳');
       expect(result.current.getCompletionLabel(yesterdayGoal)).toBe('Overdue ⚠️');
+    });
+
+    it('returns Spanish translations and ICU plurals when locale is es', () => {
+      const { result } = renderHook(() => useGoalTracker(), {
+        wrapper: makeIntlWrapper('es', esMessages),
+      });
+
+      const oneDay = new Date();
+      oneDay.setDate(oneDay.getDate() + 1);
+      const threeDays = new Date();
+      threeDays.setDate(threeDays.getDate() + 3);
+      const yesterday = new Date();
+      yesterday.setDate(yesterday.getDate() - 1);
+
+      expect(
+        result.current.getCompletionLabel({
+          id: '1',
+          current: 1,
+          target: 5,
+          recurrence: 'none',
+          deadline: oneDay.toISOString(),
+        } as any)
+      ).toBe('Queda 1 día');
+      expect(
+        result.current.getCompletionLabel({
+          id: '2',
+          current: 1,
+          target: 5,
+          recurrence: 'none',
+          deadline: threeDays.toISOString(),
+        } as any)
+      ).toBe('Quedan 3 días');
+      expect(
+        result.current.getCompletionLabel({
+          id: '3',
+          current: 1,
+          target: 5,
+          recurrence: 'none',
+          deadline: yesterday.toISOString(),
+        } as any)
+      ).toBe('Vencida ⚠️');
     });
   });
 });

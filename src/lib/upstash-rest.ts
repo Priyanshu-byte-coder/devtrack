@@ -17,22 +17,74 @@ export async function upstashPipeline(
     return [];
   }
 
-  const res = await fetch(`${config.url}/pipeline`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${config.token}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(commands),
-    cache: "no-store",
-    signal: AbortSignal.timeout(2000),
-  });
+  try {
+    const res = await fetch(`${config.url}/pipeline`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${config.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(commands),
+      cache: "no-store",
+      signal: AbortSignal.timeout(2000),
+    });
 
-  if (!res.ok) {
+    if (!res.ok) {
+      return [];
+    }
+
+    return (await res.json()) as Array<{ result?: unknown; error?: string }>;
+  } catch {
     return [];
   }
+}
 
-  return (await res.json()) as Array<{ result?: unknown; error?: string }>;
+const FIXED_WINDOW_RATE_LIMIT_LUA =
+  "local c = redis.call('INCR', KEYS[1]); local ttl = redis.call('TTL', KEYS[1]); if c == 1 or ttl < 0 then redis.call('EXPIRE', KEYS[1], tonumber(ARGV[1])); ttl = tonumber(ARGV[1]); end; return {c, ttl}";
+
+type LocalBucket = { count: number; resetAtMs: number };
+
+const FALLBACK_MAX_ENTRIES = 10_000;
+const fallbackBuckets = new Map<string, LocalBucket>();
+
+function pruneFallbackBuckets(nowMs: number) {
+  if (fallbackBuckets.size < FALLBACK_MAX_ENTRIES) return;
+  for (const [k, b] of fallbackBuckets) {
+    if (b.resetAtMs <= nowMs) fallbackBuckets.delete(k);
+  }
+  while (fallbackBuckets.size >= FALLBACK_MAX_ENTRIES) {
+    const oldest = fallbackBuckets.keys().next().value;
+    if (oldest === undefined) break;
+    fallbackBuckets.delete(oldest);
+  }
+}
+
+function checkLocalFallback(options: {
+  key: string;
+  limit: number;
+  windowSeconds: number;
+}): { allowed: boolean; retryAfter?: number } {
+  const nowMs = Date.now();
+  pruneFallbackBuckets(nowMs);
+
+  const windowMs = Math.max(options.windowSeconds, 1) * 1000;
+  const scopedKey = `${options.windowSeconds}:${options.key}`;
+  const existing = fallbackBuckets.get(scopedKey);
+
+  if (!existing || existing.resetAtMs <= nowMs) {
+    fallbackBuckets.set(scopedKey, { count: 1, resetAtMs: nowMs + windowMs });
+    return { allowed: true };
+  }
+
+  if (existing.count >= options.limit) {
+    return {
+      allowed: false,
+      retryAfter: Math.max(Math.ceil((existing.resetAtMs - nowMs) / 1000), 1),
+    };
+  }
+
+  existing.count += 1;
+  return { allowed: true };
 }
 
 export async function upstashRateLimitFixedWindow(options: {
@@ -41,33 +93,31 @@ export async function upstashRateLimitFixedWindow(options: {
   windowSeconds: number;
 }): Promise<{ allowed: boolean; retryAfter?: number }> {
   const results = await upstashPipeline([
-    ["INCR", options.key],
-    ["TTL", options.key],
+    [
+      "EVAL",
+      FIXED_WINDOW_RATE_LIMIT_LUA,
+      1,
+      options.key,
+      options.windowSeconds,
+    ],
   ]);
 
-  const count = Number(results[0]?.result ?? NaN);
-  const ttl = Number(results[1]?.result ?? NaN);
+  const rawResult = results[0]?.result;
+  if (!Array.isArray(rawResult) || rawResult.length < 2) {
+    return checkLocalFallback(options);
+  }
+
+  const count = Number(rawResult[0] ?? NaN);
+  const ttl = Number(rawResult[1] ?? NaN);
 
   if (!Number.isFinite(count)) {
-    return { allowed: true };
-  }
-
-  // ttl values: -2 (no key), -1 (no expiry), or >= 0
-  if (!Number.isFinite(ttl) || ttl < 0) {
-    // Best-effort: ensure the key expires to avoid leaks.
-    await upstashPipeline([["EXPIRE", options.key, options.windowSeconds]]);
-    if (count > options.limit) {
-      return { allowed: false, retryAfter: options.windowSeconds };
-    }
-    return { allowed: true };
-  }
-
-  if (count === 1) {
-    await upstashPipeline([["EXPIRE", options.key, options.windowSeconds]]);
+    return checkLocalFallback(options);
   }
 
   if (count > options.limit) {
-    return { allowed: false, retryAfter: Math.max(ttl, 1) };
+    const retryAfter =
+      Number.isFinite(ttl) && ttl > 0 ? ttl : options.windowSeconds;
+    return { allowed: false, retryAfter };
   }
 
   return { allowed: true };
@@ -81,7 +131,8 @@ export async function upstashTryAcquireLock(options: {
   // The lock value is an ownership token — whoever holds it may release the
   // lock, so it must not be guessable from the clock. Math.random() is not.
   // Web Crypto rather than node:crypto so this stays usable from the edge runtime.
-  const value = options.value ?? `${Date.now()}:${globalThis.crypto.randomUUID()}`;
+  const value =
+    options.value ?? `${Date.now()}:${globalThis.crypto.randomUUID()}`;
   const results = await upstashPipeline([
     ["SET", options.key, value, "NX", "EX", options.ttlSeconds],
   ]);
@@ -90,3 +141,25 @@ export async function upstashTryAcquireLock(options: {
   return results[0]?.result === "OK";
 }
 
+const RELEASE_LOCK_LUA =
+  "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end";
+
+/**
+ * Releases an Upstash distributed lock. When `value` is provided, only deletes
+ * the key if the stored token still matches so an expired lock cannot evict a
+ * newer holder.
+ */
+export async function upstashReleaseLock(options: {
+  key: string;
+  value?: string;
+}): Promise<boolean> {
+  try {
+    const command: Array<string | number> = options.value
+      ? ["EVAL", RELEASE_LOCK_LUA, 1, options.key, options.value]
+      : ["DEL", options.key];
+    const results = await upstashPipeline([command]);
+    return Number(results[0]?.result ?? 0) === 1;
+  } catch {
+    return false;
+  }
+}

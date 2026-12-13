@@ -7,7 +7,11 @@
  * @module cv-github-fetcher
  */
 
-import { githubGraphQL, GitHubRateLimitError } from "@/lib/github-fetch";
+import {
+  GitHubAuthError,
+  githubGraphQL,
+  GitHubRateLimitError,
+} from "@/lib/github-fetch";
 import type {
   GitHubContributionData,
   RepositoryData,
@@ -20,8 +24,9 @@ import type {
 /*  GraphQL response shapes                                            */
 /* ------------------------------------------------------------------ */
 
-interface GQLLanguageNode {
-  name: string;
+interface GQLLanguageEdge {
+  size: number;
+  node: { name: string };
 }
 
 interface GQLTopicNode {
@@ -42,6 +47,8 @@ interface GQLPullRequestNode {
   mergedAt: string | null;
   createdAt: string;
   labels: { nodes: GQLLabelNode[] };
+  /** Null when the author's account was deleted ("ghost"). */
+  author: { login: string } | null;
 }
 
 interface GQLCommitNode {
@@ -57,12 +64,13 @@ interface GQLRepositoryNode {
   stargazerCount: number;
   forkCount: number;
   isFork: boolean;
-  languages: { nodes: GQLLanguageNode[] };
+  visibility: "PUBLIC" | "PRIVATE" | "INTERNAL";
+  languages: { totalSize: number; edges: GQLLanguageEdge[] };
   repositoryTopics: { nodes: GQLTopicNode[] };
   pullRequests: { nodes: GQLPullRequestNode[] };
   defaultBranchRef: {
     target: {
-      history: { nodes: GQLCommitNode[] };
+      history: { totalCount?: number; nodes: GQLCommitNode[] };
     };
   } | null;
 }
@@ -102,12 +110,22 @@ const REPO_PAGE_SIZE = 10;
  * repositories in one request did, as did per-commit diff stats, so
  * repositories are paged and commits carry no diff stats.
  *
- * Note: The `history` fragment omits the `author` filter because the
- * viewer's node-ID is not readily available in a single-shot query.
- * Commits are scoped per-repo and limited to 30, so the noise is minimal.
+ * Only public repositories are requested. The query runs with the user's
+ * OAuth token (`repo` scope), so without the filter it also returns their
+ * private and employer-organization repositories. Their names, descriptions,
+ * PR text and commit messages would then be sent to the model and printed on
+ * a résumé the user shares with others.
+ *
+ * Only the user's own work is counted. Repositories include ones the user
+ * collaborates on or that belong to their organizations, where most commits
+ * and pull requests can be other people's. Commits are filtered by GitHub
+ * (`history(author:)`, which needs the user's node ID, see `USER_ID_QUERY`),
+ * so `totalCount` is the user's commit count too. Repository pull requests
+ * cannot be filtered by author in GraphQL, so each one carries its author's
+ * login and `mapRepository` drops the rest.
  */
 const CONTRIBUTION_QUERY = `
-query CvContributions($login: String!, $first: Int!, $after: String) {
+query CvContributions($login: String!, $authorId: ID!, $first: Int!, $after: String) {
   user(login: $login) {
     login
     avatarUrl
@@ -115,6 +133,7 @@ query CvContributions($login: String!, $first: Int!, $after: String) {
     repositories(
       first: $first
       after: $after
+      privacy: PUBLIC
       orderBy: { field: PUSHED_AT, direction: DESC }
       ownerAffiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER]
     ) {
@@ -127,8 +146,10 @@ query CvContributions($login: String!, $first: Int!, $after: String) {
         stargazerCount
         forkCount
         isFork
+        visibility
         languages(first: 10, orderBy: { field: SIZE, direction: DESC }) {
-          nodes { name }
+          totalSize
+          edges { size node { name } }
         }
         repositoryTopics(first: 10) {
           nodes { topic { name } }
@@ -148,12 +169,14 @@ query CvContributions($login: String!, $first: Int!, $after: String) {
             mergedAt
             createdAt
             labels(first: 5) { nodes { name } }
+            author { login }
           }
         }
         defaultBranchRef {
           target {
             ... on Commit {
-              history(first: 30) {
+              history(first: 30, author: { id: $authorId }) {
+                totalCount
                 nodes {
                   message
                   committedDate
@@ -173,6 +196,16 @@ query CvContributions($login: String!, $first: Int!, $after: String) {
     }
   }
 }`;
+
+/** The user's GraphQL node ID, needed to filter commit history by author. */
+const USER_ID_QUERY = `
+query CvUserId($login: String!) {
+  user(login: $login) { id }
+}`;
+
+interface GQLUserIdResponse {
+  user: { id: string } | null;
+}
 
 /* ------------------------------------------------------------------ */
 /*  Data mappers                                                       */
@@ -205,10 +238,23 @@ function mapCommit(c: GQLCommitNode): CommitData {
   };
 }
 
-/** Maps a raw GraphQL repository node to the application type. */
-function mapRepository(repo: GQLRepositoryNode): RepositoryData {
+/** Whether a pull request was opened by `login` (GitHub logins ignore case). */
+function isAuthoredBy(pr: GQLPullRequestNode, login: string): boolean {
+  return pr.author?.login.toLowerCase() === login.toLowerCase();
+}
+
+/** Maps a raw GraphQL repository node to the application type, keeping only
+ *  pull requests the user opened. */
+function mapRepository(repo: GQLRepositoryNode, login: string): RepositoryData {
   const commits: CommitData[] =
     repo.defaultBranchRef?.target?.history?.nodes?.map(mapCommit) ?? [];
+
+  const languageEdges = repo.languages?.edges ?? [];
+  const totalSize = repo.languages?.totalSize ?? 0;
+  const languageShares: Record<string, number> = {};
+  for (const edge of languageEdges) {
+    languageShares[edge.node.name] = totalSize > 0 ? edge.size / totalSize : 0;
+  }
 
   return {
     name: repo.name,
@@ -218,10 +264,15 @@ function mapRepository(repo: GQLRepositoryNode): RepositoryData {
     stargazerCount: repo.stargazerCount,
     forkCount: repo.forkCount,
     isForked: repo.isFork,
-    languages: repo.languages.nodes.map((l) => l.name),
+    languages: languageEdges.map((e) => e.node.name),
+    languageShares,
     topics: repo.repositoryTopics.nodes.map((t) => t.topic.name),
-    pullRequests: repo.pullRequests.nodes.map(mapPullRequest),
+    pullRequests: repo.pullRequests.nodes
+      .filter((pr) => isAuthoredBy(pr, login))
+      .map(mapPullRequest),
     commits,
+    commitCount:
+      repo.defaultBranchRef?.target?.history?.totalCount ?? commits.length,
   };
 }
 
@@ -245,7 +296,7 @@ function mapContributionStats(
 /**
  * Fetch comprehensive GitHub contribution data for a user.
  *
- * Uses a single GraphQL call to retrieve the user's top 50 repositories
+ * Looks up the user's node ID, then pages through their top 50 public repositories
  * (by most-recent push), their languages, topics, merged pull requests,
  * recent commit history, and global contribution statistics.
  *
@@ -257,6 +308,7 @@ function mapContributionStats(
  * @param username - GitHub login (e.g. "octocat")
  * @returns Normalised contribution data ready for classification
  *
+ * @throws {GitHubAuthError} when the GitHub token is revoked or expired (HTTP 401)
  * @throws {GitHubRateLimitError} when the token's rate limit is exhausted
  * @throws {Error} for unexpected network / parse failures
  */
@@ -267,27 +319,42 @@ export async function fetchContributionData(
   let data: GQLUserResponse | null = null;
   const repositoryNodes: GQLRepositoryNode[] = [];
   try {
+    const idResult = await githubGraphQL<GQLUserIdResponse>(
+      USER_ID_QUERY,
+      token,
+      { login: username }
+    );
+    const authorId = idResult?.user?.id;
     let after: string | null = null;
-    while (repositoryNodes.length < REPO_LIMIT) {
+    // No ID means no such user; the not-found check below reports it.
+    while (authorId && repositoryNodes.length < REPO_LIMIT) {
       const page: GQLUserResponse = await githubGraphQL<GQLUserResponse>(
         CONTRIBUTION_QUERY,
         token,
         {
           login: username,
+          authorId,
           first: Math.min(REPO_PAGE_SIZE, REPO_LIMIT - repositoryNodes.length),
           after,
         }
       );
       data ??= page;
       if (!page?.user) break;
-      repositoryNodes.push(...(page.user.repositories?.nodes ?? []));
+      // The query already asks for public repositories only; check each node
+      // as well, so an internal or private repository never reaches the model
+      // even if GitHub returns one.
+      repositoryNodes.push(
+        ...(page.user.repositories?.nodes ?? []).filter(
+          (repo) => repo?.visibility === "PUBLIC"
+        )
+      );
       const info = page.user.repositories?.pageInfo;
       if (!info?.hasNextPage || !info.endCursor) break;
       after = info.endCursor;
     }
   } catch (err) {
-    // Re-throw rate-limit errors so callers can surface retry-after info
-    if (err instanceof GitHubRateLimitError) {
+    // Re-throw auth and rate-limit errors so callers can surface 401/429 responses
+    if (err instanceof GitHubRateLimitError || err instanceof GitHubAuthError) {
       throw err;
     }
     throw new Error(
@@ -305,7 +372,9 @@ export async function fetchContributionData(
   const { user } = data;
 
   // Map repositories — tolerate missing nodes gracefully
-  const repositories: RepositoryData[] = repositoryNodes.map(mapRepository);
+  const repositories: RepositoryData[] = repositoryNodes.map((repo) =>
+    mapRepository(repo, user.login)
+  );
 
   // Map contribution stats
   const contributionStats: ContributionStats = user.contributionsCollection

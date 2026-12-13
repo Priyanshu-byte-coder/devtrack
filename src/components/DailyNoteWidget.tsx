@@ -1,8 +1,24 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
+
+/**
+ * The user's local date as YYYY-MM-DD, built from the browser's local
+ * calendar fields. `toISOString()` would give the UTC date instead, which
+ * is the bug in #4715: east of UTC the widget showed yesterday's plan as
+ * today's and edits overwrote yesterday's note. Same helper shape as
+ * TodayFocusHero's `getTodayKey`, without the storage prefix.
+ */
+function getLocalDateString(date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
 
 export default function DailyNoteWidget() {
+  const t = useTranslations("goals.dailyNote");
   const [loading, setLoading] = useState(false);
   const [note, setNote] = useState("");
   const [yesterdayNote, setYesterdayNote] = useState("");
@@ -13,7 +29,9 @@ export default function DailyNoteWidget() {
       try {
         setLoading(true);
 
-        const response = await fetch("/api/daily-note");
+        const response = await fetch(
+          `/api/daily-note?date=${getLocalDateString()}`
+        );
 
         const data = await response.json();
         setNote(data.todayNote || "");
@@ -43,6 +61,7 @@ export default function DailyNoteWidget() {
         },
         body: JSON.stringify({
           note,
+          date: getLocalDateString(),
         }),
       });
     } catch (error) {
@@ -73,11 +92,11 @@ export default function DailyNoteWidget() {
     <div className="px-frame bg-[var(--card)] p-6">
       <div className="m-3 w-40 rounded mb-4 ml-0">
         <h2 className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-          Today&apos;s Plan
+          {t("title")}
         </h2>
 
         <p className="text-sm text-[var(--muted-foreground)]">
-          Plan your coding session.
+          {t("description")}
         </p>
       </div>
       <div className="space-y-2">
@@ -89,15 +108,15 @@ export default function DailyNoteWidget() {
             }
           }}
           onBlur={debounceFunction}
-          placeholder="What will you code today?"
-          aria-label="Today's coding plan"
+          placeholder={t("placeholder")}
+          aria-label={t("ariaLabel")}
           rows={3}
           className="w-full resize-y rounded-md border border-[var(--border)] bg-[var(--control)] p-2 text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] transition-colors focus:border-[var(--focus-ring)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
         />
 
         <div className="mt-2 flex items-center justify-between">
           <p className="text-xs text-[var(--muted-foreground)]">
-            Auto-saves automatically
+            {t("autoSave")}
           </p>
           <p className="text-xs text-[var(--muted-foreground)]">
             {note.length}/280
@@ -111,11 +130,11 @@ export default function DailyNoteWidget() {
             onClick={() => setShowYesterday((prev) => !prev)}
             aria-expanded={showYesterday}
           >
-            Yesterday you planned to:
+            {t("yesterdayPrompt")}
           </button>
           {showYesterday && (
             <p className="mt-1 text-sm text-[var(--foreground)]">
-              {yesterdayNote || "No plan from yesterday"}
+              {yesterdayNote || t("yesterdayEmpty")}
             </p>
           )}
         </div>

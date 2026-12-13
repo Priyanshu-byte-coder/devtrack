@@ -2,6 +2,7 @@ import { ImageResponse } from "next/og";
 import { normalizeGitHubUsername } from "@/lib/validate-github-username";
 import { getRankRow } from "@/lib/gamification/live-rank";
 import { getRegistration } from "@/lib/guest-profile";
+import { profileCacheTagHeaders } from "@/lib/public-profile-tags";
 import { rankMovement } from "@/lib/gamification/ranking";
 import { levelFromXp } from "@/lib/gamification/scoring";
 import {
@@ -77,6 +78,10 @@ export default async function Image({
 }) {
   const { username } = await params;
   const data = await cardData(username);
+  // Kept for a day plus a week stale: the tag lets a settings change or an
+  // account deletion purge the card along with the profile.
+  const login = normalizeGitHubUsername(username);
+  const tags = profileCacheTagHeaders(login ? [login] : []);
   if (data.state === "guest") {
     return new Response(null, {
       status: 307,
@@ -85,6 +90,7 @@ export default async function Image({
         // Temporary, so a guest who joins gets their own card once the CDN
         // copy expires; a day matches the member cards below.
         "Cache-Control": "public, max-age=300, s-maxage=86400",
+        ...tags,
       },
     });
   }
@@ -97,6 +103,7 @@ export default async function Image({
     headers: {
       "Cache-Control":
         "public, max-age=300, s-maxage=86400, stale-while-revalidate=604800",
+      ...tags,
     },
   });
 }

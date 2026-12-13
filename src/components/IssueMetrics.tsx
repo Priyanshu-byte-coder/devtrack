@@ -69,9 +69,13 @@ export default function IssueMetrics() {
         },
         {
           label: t("issueAnalytics.tiles.avgCloseTime"),
-          value: t("units.daysShort", {
-            count: numberFormat.format(metrics.avgCloseTimeDays ?? 0),
-          }),
+          // With nothing closed there is no close time to average.
+          value:
+            metrics.closed > 0
+              ? t("units.daysShort", {
+                  count: numberFormat.format(metrics.avgCloseTimeDays ?? 0),
+                })
+              : "—",
           color: "#c77dff",
         },
       ]
@@ -135,7 +139,7 @@ export default function IssueMetrics() {
           <div className="mb-3 text-4xl">🐞</div>
 
           <h3 className="text-sm font-semibold text-[var(--card-foreground)]">
-            No issue activity yet
+            {t("issueAnalytics.emptyTitle")}
           </h3>
 
           <p className="mt-2 max-w-sm text-sm text-[var(--muted-foreground)]">

@@ -63,7 +63,7 @@ const GITHUB_API = "https://api.github.com";
  * Fetch the number of pull requests the user merged during the past 7 days.
  * Errors remain unavailable so the email can show its dashboard-link fallback.
  */
-async function fetchWeeklyMergedPrs(
+export async function fetchWeeklyMergedPrs(
   githubLogin: string,
   token: string
 ): Promise<number> {

@@ -6,7 +6,9 @@ import { AccountProvider } from "@/components/AccountContext";
 import { ThemeProvider } from "@/components/ThemeContext";
 import BackToTopButton from "@/components/BackToTopButton";
 import Buddy from "@/components/buddy/Buddy";
-import GlobalKeyboardShortcuts from "@/components/GlobalKeyboardShortcuts";
+import GlobalKeyboardShortcuts, {
+  ShortcutsProvider,
+} from "@/components/GlobalKeyboardShortcuts";
 import MotionProvider from "@/components/motion/MotionProvider";
 
 export default function Providers({ children }: { children: ReactNode }) {
@@ -17,10 +19,12 @@ export default function Providers({ children }: { children: ReactNode }) {
       <AccountProvider>
         <ThemeProvider>
           <MotionProvider>
-            {children}
-            <BackToTopButton />
-            <Buddy />
-            <GlobalKeyboardShortcuts />
+            <ShortcutsProvider>
+              {children}
+              <BackToTopButton />
+              <Buddy />
+              <GlobalKeyboardShortcuts />
+            </ShortcutsProvider>
           </MotionProvider>
         </ThemeProvider>
       </AccountProvider>

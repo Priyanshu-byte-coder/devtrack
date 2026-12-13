@@ -1,7 +1,14 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { GET } from "@/app/api/public-page/route";
+import { revalidateTag } from "next/cache";
+import { GET, HEAD } from "@/app/api/public-page/route";
+import {
+  invalidatePublicProfile,
+  publicProfileTag,
+} from "@/lib/public-profile-tags";
+
+vi.mock("next/cache", () => ({ revalidateTag: vi.fn() }));
 
 const call = (src: string | null, origin = "https://devtrack.live") =>
   GET(
@@ -150,6 +157,22 @@ describe("public page cache route", () => {
     expect(res.headers.get("cache-control")).toContain("s-maxage=86400");
   });
 
+  it("serves country boards like the language boards", async () => {
+    vi.mocked(fetch).mockImplementation(async () => okPage());
+    const language = await call("/top/rust");
+    const country = await call("/top/country/india");
+
+    const fetched = vi
+      .mocked(fetch)
+      .mock.calls.map(([target]) => new URL(String(target)).pathname);
+    expect(fetched).toEqual(["/top/rust", "/top/country/india"]);
+    expect(country.status).toBe(200);
+    expect(country.headers.get("cache-control")).toBe(
+      language.headers.get("cache-control")
+    );
+    expect(country.headers.get("cache-control")).toContain("s-maxage=21600");
+  });
+
   it("refuses anything but this site's public pages", async () => {
     for (const src of [
       null,
@@ -184,5 +207,99 @@ describe("public page cache route", () => {
     const res = await call("/u/octocat");
     expect(res.status).toBe(500);
     expect(res.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("answers 502 when the render drops the connection mid-body", async () => {
+    const broken = new Response("<html>");
+    vi.spyOn(broken, "text").mockRejectedValue(new TypeError("terminated"));
+    vi.mocked(fetch).mockResolvedValue(broken);
+    const res = await call("/u/octocat");
+    expect(res.status).toBe(502);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+  });
+});
+
+describe("profile cache tags", () => {
+  const tagsFor = async (src: string, page = okPage()) => {
+    vi.mocked(fetch).mockResolvedValue(page);
+    const res = await call(src);
+    return {
+      vercel: res.headers.get("vercel-cache-tag"),
+      netlify: res.headers.get("netlify-cache-tag"),
+    };
+  };
+
+  it("tags a profile with the tag a settings change purges", async () => {
+    const tags = await tagsFor("/u/OctoCat");
+    expect(tags.vercel).toBe(publicProfileTag("octocat"));
+    expect(tags.netlify).toBe(tags.vercel);
+
+    invalidatePublicProfile("OctoCat");
+    expect(revalidateTag).toHaveBeenCalledWith(tags.vercel, { expire: 0 });
+  });
+
+  it("tags a guest profile too, so it goes once they join and hide it", async () => {
+    const tags = await tagsFor(
+      "/u/torvalds",
+      new Response('<main data-guest-profile="">Not on DevTrack yet</main>')
+    );
+    expect(tags.vercel).toBe(publicProfileTag("torvalds"));
+  });
+
+  it("tags a duel with both fighters", async () => {
+    const tags = await tagsFor("/compare/octo-cat-vs-Torvalds");
+    expect(tags.vercel).toBe(
+      [publicProfileTag("octo-cat"), publicProfileTag("torvalds")].join(",")
+    );
+  });
+
+  it("leaves pages without one person's data untagged", async () => {
+    for (const src of ["/", "/leaderboard", "/top", "/compare", "/guides"]) {
+      vi.mocked(fetch).mockClear();
+      const tags = await tagsFor(src);
+      expect(tags.vercel, src).toBeNull();
+      expect(tags.netlify, src).toBeNull();
+    }
+  });
+
+  it("tags the cached 404, redirect and HEAD responses too", async () => {
+    const missing = await tagsFor(
+      "/u/octocat",
+      new Response("gone", { status: 404 })
+    );
+    expect(missing.vercel).toBe(publicProfileTag("octocat"));
+
+    const moved = await tagsFor(
+      "/u/OctoCat",
+      new Response(null, {
+        status: 308,
+        headers: { location: "https://devtrack.live/u/octocat?_pub=1" },
+      })
+    );
+    expect(moved.vercel).toBe(publicProfileTag("octocat"));
+
+    vi.mocked(fetch).mockResolvedValue(okPage());
+    const head = await HEAD(
+      new NextRequest(
+        `https://devtrack.live/api/public-page?src=${encodeURIComponent("/u/octocat")}`,
+        { method: "HEAD" }
+      )
+    );
+    expect(head.headers.get("vercel-cache-tag")).toBe(
+      publicProfileTag("octocat")
+    );
+  });
+
+  it("decodes an escaped login before tagging it", async () => {
+    const tags = await tagsFor("/u/%6Fctocat?tab=x");
+    expect(tags.vercel).toBe(publicProfileTag("octocat"));
+  });
+
+  it("doesn't tag a response that isn't cached", async () => {
+    const tags = await tagsFor(
+      "/u/octocat",
+      new Response("boom", { status: 500 })
+    );
+    expect(tags.vercel).toBeNull();
   });
 });

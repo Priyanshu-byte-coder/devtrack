@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import enMessages from "../../messages/en.json";
 import esMessages from "../../messages/es.json";
 import SignInPage from "../../src/app/auth/signin/page";
@@ -74,5 +74,76 @@ describe("SignInPage", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       esMessages.auth.accessDeniedError
     );
+  });
+
+  describe("in demo mode (pnpm dev:demo)", () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it("shows a demo-mode notice in place of the GitHub button", () => {
+      vi.stubEnv("NEXT_PUBLIC_DEVTRACK_DEMO", "true");
+
+      render(
+        <NextIntlClientProvider locale="en" messages={enMessages}>
+          <SignInPage />
+        </NextIntlClientProvider>
+      );
+
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Demo mode: sign-in is off"
+      );
+      expect(
+        screen.getByRole("link", { name: "Explore the leaderboard" })
+      ).toHaveAttribute("href", "/leaderboard");
+      expect(
+        screen.queryByRole("button", { name: "Sign in with GitHub" })
+      ).not.toBeInTheDocument();
+    });
+
+    it("shows the notice, not the OAuth error banner, after a failed attempt", () => {
+      vi.stubEnv("NEXT_PUBLIC_DEVTRACK_DEMO", "true");
+      mockGet.mockImplementation((key) => (key === "error" ? "github" : null));
+
+      render(
+        <NextIntlClientProvider locale="en" messages={enMessages}>
+          <SignInPage />
+        </NextIntlClientProvider>
+      );
+
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Demo mode: sign-in is off"
+      );
+    });
+
+    it("keeps the GitHub button when the flag is anything but 'true'", () => {
+      vi.stubEnv("NEXT_PUBLIC_DEVTRACK_DEMO", "false");
+
+      render(
+        <NextIntlClientProvider locale="en" messages={enMessages}>
+          <SignInPage />
+        </NextIntlClientProvider>
+      );
+
+      expect(
+        screen.getByRole("button", { name: "Sign in with GitHub" })
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    });
+
+    it("translates the notice", () => {
+      vi.stubEnv("NEXT_PUBLIC_DEVTRACK_DEMO", "true");
+
+      render(
+        <NextIntlClientProvider locale="es" messages={esMessages}>
+          <SignInPage />
+        </NextIntlClientProvider>
+      );
+
+      expect(screen.getByRole("status")).toHaveTextContent(
+        esMessages.auth.demoModeHeading
+      );
+    });
   });
 });

@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
-import { sendTestNotification } from "@/lib/discord";
+import { isValidDiscordWebhookUrl, sendTestNotification } from "@/lib/discord";
+import { readBoundedText, RequestBodyTooLargeError } from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
+
+const MAX_BODY_BYTES = 4096;
 
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
@@ -12,18 +15,43 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  let raw: string;
   try {
-    const { webhookUrl } = await req.json();
-
-    if (!webhookUrl || typeof webhookUrl !== "string" || (!webhookUrl.startsWith("https://discord.com/api/webhooks/") && !webhookUrl.startsWith("https://discordapp.com/api/webhooks/"))) {
-      return NextResponse.json({ error: "Invalid Discord Webhook URL" }, { status: 400 });
+    raw = await readBoundedText(req, MAX_BODY_BYTES);
+  } catch (error) {
+    if (error instanceof RequestBodyTooLargeError) {
+      return NextResponse.json({ error: "Request too large" }, { status: 413 });
     }
+    return NextResponse.json({ error: "Invalid body" }, { status: 400 });
+  }
 
+  let body: unknown;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+  }
+
+  const webhookUrl =
+    body && typeof body === "object" && !Array.isArray(body)
+      ? (body as { webhookUrl?: unknown }).webhookUrl
+      : undefined;
+
+  if (!isValidDiscordWebhookUrl(webhookUrl)) {
+    return NextResponse.json(
+      { error: "Invalid Discord Webhook URL" },
+      { status: 400 }
+    );
+  }
+
+  try {
     await sendTestNotification(webhookUrl, session.githubLogin);
-
     return NextResponse.json({ success: true });
-  } catch (error: any) {
+  } catch (error) {
     console.error("Discord test notification error:", error);
-    return NextResponse.json({ error: error.message || "Failed to send notification" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to send notification to Discord" },
+      { status: 502 }
+    );
   }
 }

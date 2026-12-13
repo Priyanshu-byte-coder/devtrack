@@ -110,9 +110,9 @@ describe("Community engagement score (devtrack-badges)", () => {
     const data = await res.json();
 
     expect(data.breakdown.discussions).toEqual({ count: 0, points: 0 });
-    // 5 search endpoints each return count 2:
-    // reviews 6, issuesOpened 4, issuesClosed 6, openSource 10, docs 10 = 36
-    expect(data.total).toBe(36);
+    // Four search endpoints return count 2; the GraphQL fixture has no reviews:
+    // issuesOpened 4, issuesClosed 6, openSource 10, docs 10 = 30
+    expect(data.total).toBe(30);
   });
 
   it("keeps discussions at zero when GraphQL fails", async () => {

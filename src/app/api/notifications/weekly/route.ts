@@ -1,4 +1,5 @@
 import { getWeeklyWebhookStats } from "@/lib/weekly-webhook-stats";
+import { CRON_TIME_BUDGET_MS } from "@/lib/cron-time-budget";
 import { claimCronBatch } from "@/lib/cron-batch";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "@/lib/server-session";
@@ -10,6 +11,11 @@ import { safeWebhookFetch } from "@/lib/safe-webhook-fetch";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
+// Half a day short of a week: the job runs once a day, and a run that starts a
+// few minutes earlier than last week's must still count as a week later.
+// Against a full 7 days it waited for the next day and drifted to 8 days.
+const MIN_INTERVAL_MS = 6.5 * 86400000;
+
 type Recipient = {
   id: string;
   github_login: string;
@@ -19,7 +25,7 @@ type Recipient = {
 async function dispatch(user: Recipient, token?: string) {
   if (
     user.last_weekly_webhook_at &&
-    Date.now() - Date.parse(user.last_weekly_webhook_at) < 7 * 86400000
+    Date.now() - Date.parse(user.last_weekly_webhook_at) < MIN_INTERVAL_MS
   )
     return { userId: user.id, sent: false, skipped: true };
   if (!user.webhook_url) return { userId: user.id, sent: false };
@@ -98,7 +104,7 @@ export async function GET(req: NextRequest) {
     const started = Date.now();
     try {
       let hasMore = true;
-      while (Date.now() - started < 240_000 && hasMore) {
+      while (Date.now() - started < CRON_TIME_BUDGET_MS && hasMore) {
         let query = supabaseAdmin
           .from("users")
           .select("id,github_login,webhook_url,last_weekly_webhook_at")
@@ -110,7 +116,7 @@ export async function GET(req: NextRequest) {
         if (error) throw new Error("Recipients unavailable");
         let visited = 0;
         for (const user of data ?? []) {
-          if (Date.now() - started > 240_000) break;
+          if (Date.now() - started > CRON_TIME_BUDGET_MS) break;
           const result = await dispatch(user);
           if (!("skipped" in result)) results.push(result);
           cursor = user.id;

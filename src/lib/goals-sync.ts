@@ -3,15 +3,111 @@ import "server-only";
 import { githubRequest } from "@/lib/github-request";
 import { supabaseAdmin } from "@/lib/supabase";
 import { extractValidRepoFromGoal } from "@/lib/goals-sync-utils";
+import { isActivityDerivedGoalUnit, normalizeGoalUnit } from "@/lib/goal-units";
+import { dispatchToAllWebhooks } from "@/lib/webhooks";
 export class GoalDatabaseError extends Error {}
-const UNITS = [
-  "commits",
-  "prs",
-  "reviews",
-  "issues_closed",
-  "issues_opened",
-  "open_source_prs",
-];
+const MAX_CONTRIBUTIONS_WINDOW_MS = 365 * 86_400_000;
+const REVIEW_GOAL_QUERY = `
+  query ReviewGoalCount($login: String!, $from: DateTime!, $to: DateTime!) {
+    user(login: $login) {
+      contributionsCollection(from: $from, to: $to) {
+        totalPullRequestReviewContributions
+        pullRequestReviewContributionsByRepository(maxRepositories: 100) {
+          repository { nameWithOwner }
+          contributions { totalCount }
+        }
+      }
+    }
+  }
+`;
+
+type ReviewGoalResponse = {
+  data?: {
+    user?: {
+      contributionsCollection?: {
+        totalPullRequestReviewContributions?: number;
+        pullRequestReviewContributionsByRepository?: Array<{
+          repository: { nameWithOwner: string };
+          contributions: { totalCount: number };
+        }>;
+      } | null;
+    } | null;
+  };
+  errors?: unknown[];
+};
+
+async function fetchReviewGoalCount(
+  login: string,
+  periodStart: string,
+  end: string,
+  repo: string | null,
+  token: string,
+  signal: AbortSignal
+): Promise<number> {
+  const startMs = Date.parse(periodStart);
+  const endMs = Date.parse(end);
+  if (
+    !Number.isFinite(startMs) ||
+    !Number.isFinite(endMs) ||
+    startMs >= endMs
+  ) {
+    return 0;
+  }
+
+  let total = 0;
+  for (let cursorMs = startMs; cursorMs < endMs;) {
+    const nextMs = Math.min(endMs, cursorMs + MAX_CONTRIBUTIONS_WINDOW_MS);
+    const response = await githubRequest("https://api.github.com/graphql", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        query: REVIEW_GOAL_QUERY,
+        variables: {
+          login,
+          from: new Date(cursorMs).toISOString(),
+          to: new Date(nextMs).toISOString(),
+        },
+      }),
+      signal,
+    });
+    if (!response.ok) {
+      throwIfGitHubRateLimited(response);
+      throw new Error("GitHub API error");
+    }
+
+    const result = (await response.json()) as ReviewGoalResponse;
+    const collection = result.data?.user?.contributionsCollection;
+    if (result.errors?.length || !collection) {
+      throw new Error("GitHub returned incomplete goal counts");
+    }
+
+    if (repo) {
+      const entries =
+        collection.pullRequestReviewContributionsByRepository ?? [];
+      const match = entries.find(
+        (entry) =>
+          entry.repository.nameWithOwner.toLowerCase() === repo.toLowerCase()
+      );
+      if (!match && entries.length >= 100) {
+        throw new Error("GitHub returned incomplete goal counts");
+      }
+      total += match?.contributions.totalCount ?? 0;
+    } else {
+      const count = collection.totalPullRequestReviewContributions;
+      if (!Number.isSafeInteger(count) || count! < 0) {
+        throw new Error("GitHub returned incomplete goal counts");
+      }
+      total += count!;
+    }
+
+    cursorMs = nextMs;
+  }
+
+  return total;
+}
 export async function syncGoalsForUser(
   userId: string,
   login: string,
@@ -24,16 +120,29 @@ export async function syncGoalsForUser(
   const end = now.toISOString();
   const { data: goals, error } = await supabaseAdmin
     .from("goals")
-    .select("id,unit,repo,period_start,recurrence,created_at")
+    .select(
+      "id,unit,repo,period_start,recurrence,created_at,target,current,title"
+    )
     .eq("user_id", userId)
-    .in("unit", UNITS)
     .limit(100);
   if (error) throw new GoalDatabaseError("Failed to fetch goals");
-  if (!goals?.length) return { updated: 0, commitCount: 0 };
+  const activityGoals = (goals ?? []).filter((goal) =>
+    isActivityDerivedGoalUnit(goal.unit)
+  );
+  if (!activityGoals.length) return { updated: 0, commitCount: 0 };
   const deadline = AbortSignal.timeout(20_000);
   const counts = new Map<string, number>();
-  const updates: { id: string; count: number }[] = [];
-  for (const goal of goals) {
+  const updates: {
+    id: string;
+    count: number;
+    target?: number;
+    current?: number;
+    title?: string;
+    unit: string;
+    recurrence: string;
+  }[] = [];
+  for (const goal of activityGoals) {
+    const unit = normalizeGoalUnit(goal.unit);
     let periodStart =
       goal.recurrence === "weekly"
         ? monday.toISOString()
@@ -49,28 +158,54 @@ export async function syncGoalsForUser(
     )
       periodStart = goal.created_at;
     // A rollover must be archived by the goal endpoint before changing its progress.
+    // PostgreSQL and JavaScript can format the same instant differently.
     if (
       goal.recurrence !== "none" &&
       goal.period_start &&
-      goal.period_start < periodStart
+      Date.parse(goal.period_start) < Date.parse(periodStart)
     )
       continue;
     const repo = extractValidRepoFromGoal(goal);
     const range = `${periodStart}..${end}`;
+    if (unit === "reviews") {
+      const queryKey = `reviews:${range}${repo ? ` repo:${repo}` : ""}`;
+      let count = counts.get(queryKey);
+      if (count === undefined) {
+        count = await fetchReviewGoalCount(
+          login,
+          periodStart,
+          end,
+          repo,
+          token,
+          deadline
+        );
+        counts.set(queryKey, count);
+      }
+      updates.push({
+        id: goal.id,
+        count,
+        target: goal.target,
+        current: goal.current,
+        title: goal.title,
+        unit: goal.unit,
+        recurrence: goal.recurrence,
+      });
+      continue;
+    }
+
     const qualifiers: Record<string, string> = {
       commits: `author:${login} author-date:${range}`,
       prs: `author:${login} type:pr is:merged merged:${range}`,
-      reviews: `reviewed-by:${login} type:pr updated:${range}`,
       issues_closed: `assignee:${login} type:issue state:closed closed:${range}`,
       issues_opened: `author:${login} type:issue created:${range}`,
       open_source_prs: `author:${login} type:pr is:merged merged:${range} -user:${login}`,
     };
-    const query = qualifiers[goal.unit] + (repo ? ` repo:${repo}` : "");
+    const query = qualifiers[unit] + (repo ? ` repo:${repo}` : "");
     let count = counts.get(query);
     if (count === undefined) {
       const params = new URLSearchParams({ q: query, per_page: "1" });
       const response = await githubRequest(
-        `https://api.github.com/search/${goal.unit === "commits" ? "commits" : "issues"}?${params}`,
+        `https://api.github.com/search/${unit === "commits" ? "commits" : "issues"}?${params}`,
         {
           headers: { Authorization: `Bearer ${token}` },
           signal: deadline,
@@ -94,16 +229,53 @@ export async function syncGoalsForUser(
       count = result.total_count!;
       counts.set(query, count);
     }
-    updates.push({ id: goal.id, count });
+    updates.push({
+      id: goal.id,
+      count,
+      target: goal.target,
+      current: goal.current,
+      title: goal.title,
+      unit: goal.unit,
+      recurrence: goal.recurrence,
+    });
   }
   // Validate every upstream count before persisting progress. Errors never become zero.
   for (const update of updates) {
-    const { error } = await supabaseAdmin
+    const isCompletionTransition =
+      typeof update.target === "number" &&
+      typeof update.current === "number" &&
+      update.current < update.target &&
+      update.count >= update.target;
+
+    const updateQuery = supabaseAdmin
       .from("goals")
-      .update({ current: update.count, last_synced_at: end })
+      .update({
+        current: update.count,
+        last_synced_at: end,
+        ...(normalizeGoalUnit(update.unit) !== update.unit
+          ? { unit: normalizeGoalUnit(update.unit) }
+          : {}),
+      })
       .eq("id", update.id)
       .eq("user_id", userId);
+
+    const { data, error } = isCompletionTransition
+      ? await updateQuery.lt("current", update.target).select("id")
+      : await updateQuery;
     if (error) throw new GoalDatabaseError("Failed to update goals");
+
+    // The conditional update makes concurrent/repeated syncs emit this event
+    // only for the request that first moves progress across the target.
+    if (isCompletionTransition && data?.length) {
+      dispatchToAllWebhooks(userId, "goal.completed", {
+        goalId: update.id,
+        title: update.title,
+        target: update.target,
+        unit: update.unit,
+        recurrence: update.recurrence,
+        completedAt: end,
+      }).catch(() => {});
+    }
   }
   return { updated: updates.length };
 }

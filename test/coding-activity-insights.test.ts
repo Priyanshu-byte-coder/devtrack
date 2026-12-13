@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   formatHourRange,
   formatTimeZoneLabel,
+  summarizeCodingActivity,
 } from "../src/lib/coding-activity-insights";
 
 describe("coding-activity-insights", () => {
@@ -42,5 +43,39 @@ describe("coding-activity-insights", () => {
       const result = formatTimeZoneLabel("UTC");
       expect(result).toMatch(/UTC/);
     });
+  });
+});
+
+describe("summarizeCodingActivity", () => {
+  it("counts a midnight commit in hour 0 instead of throwing", () => {
+    const insights = summarizeCodingActivity(["2024-01-01T00:30:00Z"], "UTC");
+
+    expect(insights.totalActivities).toBe(1);
+    expect(insights.hourlyCounts[0].count).toBe(1);
+    expect(insights.hourlyCounts).toHaveLength(24);
+  });
+
+  it("counts a midnight commit in hour 0 for a non-UTC timezone", () => {
+    // 18:30 UTC is 00:00 IST the next day.
+    const insights = summarizeCodingActivity(
+      ["2024-01-01T18:30:00Z"],
+      "Asia/Kolkata"
+    );
+
+    expect(insights.hourlyCounts[0].count).toBe(1);
+    expect(insights.mostActiveHour.hour).toBe(0);
+  });
+
+  it("reports every bucket within 0-23 for a full day of commits", () => {
+    const timestamps = Array.from({ length: 24 }, (_, h) =>
+      new Date(Date.UTC(2024, 0, 1, h, 15, 0)).toISOString()
+    );
+
+    const insights = summarizeCodingActivity(timestamps, "UTC");
+
+    expect(insights.totalActivities).toBe(24);
+    expect(insights.hourlyCounts.map((bucket) => bucket.count)).toEqual(
+      Array(24).fill(1)
+    );
   });
 });

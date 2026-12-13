@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { GitHubRateLimitError } from "@/lib/github-rate-limit";
 import { NextRequest } from "next/server";
 import { GET } from "@/app/api/metrics/consistency-score/route";
 import { getServerSession } from "@/lib/server-session";
@@ -34,8 +35,7 @@ vi.mock("@/lib/github-accounts", () => ({
 }));
 
 vi.mock("@/lib/github-search", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("@/lib/github-search")>();
+  const actual = await importOriginal<typeof import("@/lib/github-search")>();
   return {
     ...actual,
     collectAuthorCommits: mocks.collectAuthorCommits,
@@ -136,7 +136,9 @@ describe("GET /api/metrics/consistency-score", () => {
       });
 
     const res = await GET(
-      request("http://localhost/api/metrics/consistency-score?accountId=other-account")
+      request(
+        "http://localhost/api/metrics/consistency-score?accountId=other-account"
+      )
     );
 
     expect(res.status).toBe(404);
@@ -175,5 +177,40 @@ describe("GET /api/metrics/consistency-score", () => {
       })
     );
   });
-});
 
+  it("returns 502 when all accounts fail in combined mode instead of returning a fake empty score", async () => {
+    mocks.getAllAccounts.mockResolvedValue([
+      { githubId: "gh-1", githubLogin: "octo-1", token: "tok-1" },
+      { githubId: "gh-2", githubLogin: "octo-2", token: "tok-2" },
+    ]);
+    mocks.collectAuthorCommits.mockRejectedValue(new Error("GitHub 502"));
+
+    const res = await GET(
+      request(
+        "http://localhost/api/metrics/consistency-score?accountId=combined"
+      )
+    );
+
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ error: "GitHub API error" });
+  });
+
+  it("returns 429 when an account hits GitHub rate limits in combined mode", async () => {
+    mocks.getAllAccounts.mockResolvedValue([
+      { githubId: "gh-1", githubLogin: "octo-1", token: "tok-1" },
+    ]);
+    mocks.collectAuthorCommits.mockRejectedValue(
+      new GitHubRateLimitError(new Date(Date.now() + 60_000), 60)
+    );
+
+    const res = await GET(
+      request(
+        "http://localhost/api/metrics/consistency-score?accountId=combined"
+      )
+    );
+
+    expect(res.status).toBe(429);
+    const body = await res.json();
+    expect(body.error).toBe("GITHUB_RATE_LIMITED");
+  });
+});

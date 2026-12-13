@@ -1,3 +1,4 @@
+import { inflateSync } from "node:zlib";
 import { describe, it, expect } from "vitest";
 import {
   resumeFileSlug,
@@ -50,6 +51,13 @@ describe("toPdfSafeText", () => {
     expect(toPdfSafeText("A → B ≥ 2 ‑ ok")).toBe("A -> B >= 2 - ok");
   });
 
+  it("preserves Latin accents supplied as decomposed Unicode in PDF text", () => {
+    expect(toPdfSafeText("Jose\u0301 Mun\u0303oz")).toBe("José Muñoz");
+    expect(toPdfSafeText("cafe\u0301 → production 🚀")).toBe(
+      "café -> production"
+    );
+  });
+
   it("drops emoji but keeps Latin-1 and typographic quotes", () => {
     expect(toPdfSafeText("Shipped 🚀 café “fast”")).toBe("Shipped café “fast”");
   });
@@ -79,6 +87,55 @@ describe("resumeToMarkdown", () => {
     );
     expect(md.startsWith("# ada\n")).toBe(true);
   });
+
+  it("omits unsafe javascript/data project and website links", () => {
+    const md = resumeToMarkdown(
+      makeContent({
+        profile: {
+          name: "Ada Lovelace",
+          login: "ada",
+          email: "ada@example.com",
+          location: null,
+          website: "javascript:alert(1)",
+        },
+        projectDescriptions: [
+          {
+            name: "evil-app",
+            nameWithOwner: "ada/evil-app",
+            url: "javascript:alert(1)",
+            description: "Desc",
+            highlights: [],
+            technologies: [],
+          },
+          {
+            name: "data-app",
+            nameWithOwner: "ada/data-app",
+            url: "data:text/html,<script>alert(1)</script>",
+            description: "Desc",
+            highlights: [],
+            technologies: [],
+          },
+        ],
+      })
+    );
+    expect(md).not.toContain("javascript:");
+    expect(md).not.toContain("data:text/html");
+    expect(md).toContain("### evil-app\n");
+    expect(md).toContain("### data-app\n");
+  });
+
+  it("drops blank skill entries and skips empty skill categories", () => {
+    const md = resumeToMarkdown(
+      makeContent({
+        skills: [
+          { category: "Languages", skills: ["TypeScript", "", "  ", "Go"] },
+          { category: "Empty", skills: ["", "   "] },
+        ],
+      })
+    );
+    expect(md).toContain("- **Languages:** TypeScript, Go");
+    expect(md).not.toContain("Empty");
+  });
 });
 
 describe("resumeFileSlug", () => {
@@ -90,6 +147,36 @@ describe("resumeFileSlug", () => {
 });
 
 describe("resumeToPdf", () => {
+  it("uses the GitHub login when the display name has no supported PDF characters", async () => {
+    const buf = Buffer.from(
+      await resumeToPdf(
+        makeContent({
+          profile: {
+            name: "ध्रुव देसाई",
+            login: "dhruvdesai793",
+            email: null,
+            location: null,
+            website: null,
+          },
+        })
+      )
+    );
+    const streams = buf.toString("latin1").matchAll(
+      /stream\r?\n([\s\S]*?)\r?\nendstream/g
+    );
+    const pdfText = [...streams]
+      .flatMap(([, stream]) => {
+        try {
+          return [inflateSync(Buffer.from(stream, "latin1")).toString("latin1")];
+        } catch {
+          return [];
+        }
+      })
+      .join("\n");
+
+    expect(pdfText).toMatch(/\(dhruvdesai793\)\s*Tj/);
+  });
+
   it("renders a PDF document", async () => {
     const buf = Buffer.from(await resumeToPdf(makeContent()));
     expect(buf.subarray(0, 4).toString()).toBe("%PDF");
@@ -107,6 +194,35 @@ describe("resumeToPdf", () => {
     );
     const pages = buf.toString("latin1").match(/\/Type \/Page\b/g) ?? [];
     expect(pages.length).toBeGreaterThan(1);
+  });
+
+  it("skips unsafe javascript: project links in PDF exports", async () => {
+    const buf = Buffer.from(
+      await resumeToPdf(
+        makeContent({
+          profile: {
+            name: "Ada Lovelace",
+            login: "ada",
+            email: "ada@example.com",
+            location: "London",
+            website: "javascript:alert(1)",
+          },
+          projectDescriptions: [
+            {
+              name: "unsafe-app",
+              nameWithOwner: "ada/unsafe-app",
+              url: "javascript:alert(1)",
+              description: "An app.",
+              highlights: [],
+              technologies: [],
+            },
+          ],
+          skills: [{ category: "Empty", skills: ["", "  "] }],
+        })
+      )
+    );
+    expect(buf.subarray(0, 4).toString()).toBe("%PDF");
+    expect(buf.toString("latin1")).not.toContain("javascript:alert(1)");
   });
 });
 
