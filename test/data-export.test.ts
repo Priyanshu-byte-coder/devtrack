@@ -259,6 +259,51 @@ describe("GET /api/user/data-export", () => {
     expect(order).toHaveBeenCalledWith("id", { ascending: true });
   });
 
+  it.each([
+    [20_000, undefined],
+    [20_001, true],
+  ])(
+    "bounds the deliveries it reads: %i stored, truncated %s",
+    async (stored, truncated) => {
+      setupSupabase(null);
+      const original = mocks.supabaseFrom.getMockImplementation()!;
+      const range = vi.fn((from: number, to: number) =>
+        Promise.resolve({
+          data: Array.from(
+            { length: Math.max(0, Math.min(to + 1, stored) - from) },
+            (_, i) => ({ id: `d-${from + i}` })
+          ),
+          error: null,
+        })
+      );
+      const deliveriesChain: any = {
+        in: vi.fn(() => deliveriesChain),
+        order: vi.fn(() => deliveriesChain),
+        range,
+      };
+      mocks.supabaseFrom.mockImplementation((table: string) => {
+        if (table === "webhook_configs") {
+          const { chain } = buildChain({
+            data: [{ id: "w-1", name: "hook", url: "https://example.com" }],
+            error: null,
+          });
+          return { select: vi.fn().mockReturnValue(chain) };
+        }
+        return table === "webhook_deliveries"
+          ? { select: vi.fn().mockReturnValue(deliveriesChain) }
+          : original(table);
+      });
+      const { GET } = await import("@/app/api/user/data-export/route");
+      const res = await GET(makeRequest());
+      const body = await res.json();
+      expect(body.sections.webhookDeliveries).toHaveLength(20_000);
+      expect(body.sections.webhookDeliveriesTruncated).toBe(truncated);
+      expect(Math.max(...range.mock.calls.map(([, to]) => to))).toBeLessThan(
+        21_000
+      );
+    }
+  );
+
   // ── JSON response & Streak Milestones Correct Columns ──────────────────
 
   it("returns JSON content type and valid JSON body containing streak milestones with real values", async () => {

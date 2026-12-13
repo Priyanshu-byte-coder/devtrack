@@ -728,6 +728,68 @@ describe("POST /api/project-tutor", () => {
       expect(user.match(/<\/student_question>/g)).toHaveLength(1);
       expect(init.signal).toBeInstanceOf(AbortSignal);
     });
+
+    describe("README sections for a follow-up question", () => {
+      // Past the 2,000 character README budget, so only retrieval finds them.
+      const LONG_README = [
+        "# Demo",
+        "",
+        Array.from(
+          { length: 80 },
+          (_, i) => `Demo keeps notes in sync, line ${i}.`
+        ).join(" "),
+        "",
+        "## Deployment",
+        "",
+        "Deploy with `pnpm ship:prod` to the deployment host.",
+        "",
+        "## Running tests",
+        "",
+        "Run the tests with `pnpm test:watch`.",
+      ].join("\n");
+
+      async function chat(history?: unknown) {
+        mockSuccessfulGitHubResponses({
+          readme: jsonResponse({
+            content: Buffer.from(LONG_README).toString("base64"),
+          }),
+        });
+        await POST(
+          makeRequest({
+            repoUrl: "https://github.com/acme/demo",
+            action: "chat",
+            question: "Is that slow?",
+            ...(history ? { history } : {}),
+          })
+        );
+        const { messages } = sentMessages();
+        // The README is in the repository context, in the last message.
+        return messages[messages.length - 1].content as string;
+      }
+
+      it("uses the student's earlier question to pick the section", async () => {
+        expect(await chat()).not.toContain("pnpm test:watch");
+
+        mocks.groqChatCompletion.mockClear();
+        const context = await chat([
+          { role: "user", content: "How do I run the tests?" },
+          { role: "assistant", content: "Use the test script." },
+        ]);
+        expect(context).toContain("pnpm test:watch");
+      });
+
+      it("ignores the tutor's earlier replies", async () => {
+        const context = await chat([
+          { role: "user", content: "How do I run the tests?" },
+          {
+            role: "assistant",
+            content: "Deployment: deploy it to the deployment host first.",
+          },
+        ]);
+        expect(context).toContain("pnpm test:watch");
+        expect(context).not.toContain("pnpm ship:prod");
+      });
+    });
   });
 
   describe("interview questions", () => {

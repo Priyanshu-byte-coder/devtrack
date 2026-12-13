@@ -193,6 +193,8 @@ Most API routes return user-specific data and set no shared caching. Public rout
 
 Only `/api/public-page` sets `Netlify-CDN-Cache-Control` explicitly; these routes rely on `Cache-Control` alone. Netlify caches them from that header too: a badge request on devtrack.live comes back as a `Netlify Durable` hit (checked 2026-12-09).
 
+All of these except `/api/users/{login}/open-source` draw their response from the query string (`?user=`, `?username=`), and Netlify's cache key ignores the query unless the response says otherwise. Each one sends `Netlify-Vary: query` (`VARY_ON_QUERY` in `src/lib/cdn-vary.ts`; `svgBadgeResponse` and `publicCacheHeaders` add it for you). Without it every badge, profile card and Year in Code card was the first user's copy for everyone (2026-12-13). `test/cdn-vary-guard.test.ts` fails when a route sets a shared `Cache-Control`, reads `searchParams` and doesn't vary on the query.
+
 `src/lib/response-cache.ts` has `privateCacheHeaders()` and `publicCacheHeaders()` helpers; no route uses them today.
 
 ---
