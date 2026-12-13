@@ -290,6 +290,41 @@ paths:
           description: User not found
       operationId: get_api_badge_commits
       security: []
+  /api/badge/hall-of-fame:
+    get:
+      operationId: get_api_badge_hall_of_fame
+      summary: Hall of Fame README card (SVG)
+      tags:
+        - badge
+      parameters:
+        - name: user
+          in: query
+          required: true
+          schema:
+            type: string
+          description: GitHub login of a public DevTrack member
+        - name: theme
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [arcade, daylight, terminal, synthwave]
+            default: arcade
+          description: Card colour theme
+      responses:
+        '200':
+          description: SVG card
+          content:
+            image/svg+xml:
+              schema:
+                type: string
+        '400':
+          description: Missing or invalid login (SVG message card)
+        '404':
+          description: No public DevTrack profile (SVG message card)
+        '429':
+          description: Rate limited (SVG message card)
+      security: []
   /api/badge/opensource:
     get:
       operationId: get_api_badge_opensource
