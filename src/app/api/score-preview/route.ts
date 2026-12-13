@@ -9,6 +9,7 @@ import {
   getClientIp,
 } from "@/lib/rate-limit";
 import type { ScorePreview } from "@/lib/score-preview";
+import { VARY_ON_QUERY } from "@/lib/cdn-vary";
 
 export const dynamic = "force-dynamic";
 
@@ -69,6 +70,7 @@ export async function GET(req: NextRequest) {
       headers: {
         "Cache-Control":
           "public, max-age=300, s-maxage=1800, stale-while-revalidate=86400",
+        ...VARY_ON_QUERY,
       },
     });
   } catch (error) {

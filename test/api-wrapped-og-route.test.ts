@@ -2,12 +2,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import type { ReactElement, ReactNode } from "react";
 
-const rendered = vi.hoisted(() => ({ tree: null as unknown }));
+const rendered = vi.hoisted(() => ({
+  tree: null as unknown,
+  init: null as { headers?: Record<string, string> } | null,
+}));
 
 vi.mock("next/og", () => ({
   ImageResponse: class {
-    constructor(element: unknown) {
+    constructor(element: unknown, init: { headers?: Record<string, string> }) {
       rendered.tree = element;
+      rendered.init = init;
     }
   },
 }));
@@ -82,5 +86,16 @@ describe("GET /api/wrapped/og", () => {
 
     expect(shown.COMMITS).toBe("0");
     expect(shown["BEST STREAK"]).toBe("0D");
+  });
+
+  it("asks the CDN to keep one card per query string", () => {
+    GET(
+      new NextRequest(
+        "https://devtrack.live/api/wrapped/og?username=octocat&year=2026&commits=5"
+      )
+    );
+    // Netlify keys its cache on the path alone otherwise, and served one
+    // user's card to everyone (2026-12-13).
+    expect(rendered.init?.headers?.["Netlify-Vary"]).toBe("query");
   });
 });
