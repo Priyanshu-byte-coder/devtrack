@@ -5,7 +5,7 @@ import {
 } from "@/lib/insight-metrics";
 import { groqChatCompletion } from "@/lib/groq";
 import { isTemporaryFallback, readGroqReply } from "@/lib/groq-response";
-import { aiCacheKey, getOrGenerate, showOnce } from "@/lib/ai-cache";
+import { aiCacheKey, getOrGenerate, keepBriefly } from "@/lib/ai-cache";
 import { aiMaxTokensFor, getAiLocaleFromRequest } from "@/lib/ai-language";
 import { checkAiQuota } from "@/lib/ai-quota";
 import { NextResponse } from "next/server";
@@ -252,8 +252,8 @@ export async function GET(request: Request) {
     }),
     locale,
   };
-  // The AI report was shown without being stored in the 7-day AI cache (a
-  // stand-in model wrote it): the 24h row keeps it only briefly too.
+  // A stand-in model wrote the AI report, so the AI cache keeps it only
+  // briefly: the 24h row does too.
   let aiEphemeral = false;
 
   if (process.env.GROQ_API_KEY) {
@@ -320,9 +320,9 @@ export async function GET(request: Request) {
           // null is never stored, so a cut-off reply is asked for again.
           const parsed =
             content && !truncated ? parsePersonalityAiReport(content) : null;
-          // A stand-in model wrote it while the preferred one was briefly
-          // unavailable: show it, but don't store it.
-          return isTemporaryFallback(groqRes) ? showOnce(parsed) : parsed;
+          // A stand-in model wrote it while the preferred one was rate
+          // limited: keep it for 10 minutes only.
+          return isTemporaryFallback(groqRes) ? keepBriefly(parsed) : parsed;
         },
       });
 

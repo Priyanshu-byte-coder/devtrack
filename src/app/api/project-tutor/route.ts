@@ -7,7 +7,12 @@ import {
   keepCompleteSentences,
   readGroqReply,
 } from "@/lib/groq-response";
-import { aiCacheKey, getOrGenerate, showOnce } from "@/lib/ai-cache";
+import {
+  aiCacheKey,
+  getOrGenerate,
+  keepBriefly,
+  showOnce,
+} from "@/lib/ai-cache";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import { checkAiQuota } from "@/lib/ai-quota";
@@ -171,13 +176,14 @@ async function sharedRepoAnswer<T>(
       const reply = await callGroqReply(messages, maxTokens);
       retryAfter = reply.retryAfter;
       const parsed = reply.text ? parse(reply.text) : null;
-      // Every caller sharing this request gets the cut-off reply, or the one
-      // a stand-in model wrote while the preferred one was briefly
-      // unavailable; none stores it, so every player gets the preferred
-      // model's answer once it is back.
-      return reply.truncated || reply.temporaryFallback
-        ? showOnce(parsed)
-        : parsed;
+      // Every caller sharing this request gets the cut-off reply; none
+      // stores it.
+      if (reply.truncated) return showOnce(parsed);
+      // One a stand-in model wrote while the preferred one was rate limited
+      // is shared for 10 minutes only: players opening the repo meanwhile
+      // don't each pay for another call, and the preferred model is asked
+      // again soon after.
+      return reply.temporaryFallback ? keepBriefly(parsed) : parsed;
     },
   });
   if (answer.refused && refusal) return { quota: refusal };

@@ -1,8 +1,9 @@
 /**
  * An answer written by a fallback model while the preferred model was rate
- * limited (429), failing (5xx) or unreachable must not be stored in the AI
- * cache: the cache would keep serving it for days after the preferred model
- * is back. groq.ts already refuses to remember such a model as the working
+ * limited (429), failing (5xx) or unreachable is kept in the AI cache for
+ * 10 minutes only, not 7 days: identical requests meanwhile reuse it instead
+ * of each paying for two calls, and the preferred model is asked again soon
+ * after. groq.ts already refuses to remember such a model as the working
  * one; these tests hold the cache to the same rule.
  *
  * A model that is permanently unavailable (retired, blocked) is different:
@@ -11,7 +12,7 @@
  * Unlike the other route tests, `@/lib/groq` is not mocked here. The real
  * model fallback runs against a fake Groq API.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 const mocks = vi.hoisted(() => ({
@@ -187,7 +188,17 @@ const visit = (route: (req: Request) => Promise<Response>, path: string) =>
     })
   );
 
+/** Moves the clock on (only Date: real timers keep running). */
+const later = (minutes: number) =>
+  vi.setSystemTime(Date.now() + minutes * MINUTE);
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-12T10:00:00Z"));
   vi.resetModules();
   globalThis.metricsMemoryCache?.clear();
   fetchMock.mockClear();
@@ -228,25 +239,49 @@ describe("Project Tutor analysis (shared across players)", () => {
     [503, "failing"],
     ["network", "unreachable"],
   ] as const)(
-    "shows but does not store a fallback answer while the preferred model is %s (%s)",
+    "shares a fallback answer for 10 minutes while the preferred model is %s (%s), then asks it again",
     async (kind: Failure, _state: string) => {
       primaryFails = kind;
-      // The player still gets the stand-in model's answer.
+      // The player gets the stand-in model's answer...
       expect(await analysisFor("alice")).toBe(`Written by ${SECOND}.`);
       expect(groqCalls()).toBe(2);
 
-      // The preferred model is back: the next player gets its answer.
+      // ...and so does the next player, without another call.
+      later(9);
+      expect(await analysisFor("bob")).toBe(`Written by ${SECOND}.`);
+      expect(groqCalls()).toBe(2);
+
+      // After 10 minutes the preferred model (back now) is asked again...
+      later(2);
       primaryFails = null;
-      expect(await analysisFor("bob")).toBe(`Written by ${PRIMARY}.`);
+      expect(await analysisFor("carol")).toBe(`Written by ${PRIMARY}.`);
       expect(groqCalls()).toBe(3);
 
-      // ...and that one is stored.
-      expect(await analysisFor("carol")).toBe(`Written by ${PRIMARY}.`);
+      // ...and its answer is stored for the full 7 days.
+      later(60 * 24);
+      expect(await analysisFor("dave")).toBe(`Written by ${PRIMARY}.`);
       expect(groqCalls()).toBe(3);
       // AI quota is spent only for the two answers that needed a call.
       expect(mocks.quota).toHaveBeenCalledTimes(2);
     }
   );
+
+  it("during a long rate limit, makes one fallback call per 10 minutes, not one per player", async () => {
+    primaryFails = 429;
+    for (const [minute, player] of [
+      [0, "p1"],
+      [3, "p2"],
+      [3, "p3"],
+      [3, "p4"],
+      [3, "p5"],
+    ] as const) {
+      later(minute);
+      expect(await analysisFor(player)).toBe(`Written by ${SECOND}.`);
+    }
+    // 12 minutes, 5 players: two rounds of (429 + fallback answer).
+    expect(groqCalls()).toBe(4);
+    expect(mocks.quota).toHaveBeenCalledTimes(2);
+  });
 
   it("stores the fallback answer when the preferred model is gone for good (404)", async () => {
     primaryFails = 404;
@@ -276,7 +311,7 @@ describe("Project Tutor analysis (shared across players)", () => {
     expect(groqCalls()).toBe(2);
   });
 
-  it("two tabs share one fallback call while the preferred model is rate limited, and neither stores it", async () => {
+  it("two tabs share one fallback call while the preferred model is rate limited", async () => {
     primaryFails = 429;
     delayMs = 20;
     const [a, b] = await Promise.all([
@@ -289,6 +324,7 @@ describe("Project Tutor analysis (shared across players)", () => {
     expect(groqCalls()).toBe(2);
 
     primaryFails = null;
+    later(11);
     expect(await analysisFor("bob")).toBe(`Written by ${PRIMARY}.`);
     expect(groqCalls()).toBe(3);
   });
@@ -297,37 +333,33 @@ describe("Project Tutor analysis (shared across players)", () => {
 // ── Per-user answers ────────────────────────────────────────────────────────
 
 describe("AI Mentor summary", () => {
-  it("does not store a summary written while the preferred model was rate limited", async () => {
+  const summary = async () =>
+    (await (await visit(mentor, "/api/ai-insights?type=weekly_summary")).json())
+      .data.aiSummary as string;
+
+  it("keeps a summary written while the preferred model was rate limited for 10 minutes, in both caches", async () => {
     as("mia");
     primaryFails = 429;
-    const first = await (
-      await visit(mentor, "/api/ai-insights?type=weekly_summary")
-    ).json();
-    expect(first.data.aiSummary).toBe(`Written by ${SECOND}.`);
+    expect(await summary()).toBe(`Written by ${SECOND}.`);
     expect(groqCalls()).toBe(2);
-
-    primaryFails = null;
-    const next = await (
-      await visit(mentor, "/api/ai-insights?type=weekly_summary")
-    ).json();
-    expect(next.data.aiSummary).toBe(`Written by ${PRIMARY}.`);
-    expect(groqCalls()).toBe(3);
-  });
-
-  it("keeps a stand-in summary in the 24h row for 10 minutes only (#4692)", async () => {
-    as("mia");
-    primaryFails = 429;
-    await visit(mentor, "/api/ai-insights?type=weekly_summary");
     expect(outerTtl("weekly_summary")).toBe(10 * MINUTE);
 
+    // Reused from the AI cache, and the 24h row still keeps it 10 minutes.
+    later(5);
     primaryFails = null;
-    await visit(mentor, "/api/ai-insights?type=weekly_summary");
+    expect(await summary()).toBe(`Written by ${SECOND}.`);
+    expect(groqCalls()).toBe(2);
+    expect(outerTtl("weekly_summary")).toBe(10 * MINUTE);
+
+    later(6);
+    expect(await summary()).toBe(`Written by ${PRIMARY}.`);
+    expect(groqCalls()).toBe(3);
     expect(outerTtl("weekly_summary")).toBe(24 * 60 * MINUTE);
   });
 });
 
 describe("Personality report", () => {
-  it("does not store a report written while the preferred model was failing", async () => {
+  it("keeps a report written while the preferred model was failing for 10 minutes, in both caches", async () => {
     as("dana");
     primaryFails = 503;
     const first = await (await visit(personality, "/api/personality")).json();
@@ -335,7 +367,14 @@ describe("Personality report", () => {
     expect(first.data.archetype).toBe(`The ${SECOND} Builder`);
     expect(groqCalls()).toBe(2);
 
+    later(5);
     primaryFails = null;
+    const reused = await (await visit(personality, "/api/personality")).json();
+    expect(reused.data.archetype).toBe(`The ${SECOND} Builder`);
+    expect(groqCalls()).toBe(2);
+    expect(outerTtl("personality")).toBe(10 * MINUTE);
+
+    later(6);
     const next = await (await visit(personality, "/api/personality")).json();
     expect(next.data.archetype).toBe(`The ${PRIMARY} Builder`);
     expect(groqCalls()).toBe(3);
