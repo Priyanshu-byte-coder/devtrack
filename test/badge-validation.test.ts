@@ -19,6 +19,8 @@ describe("isValidGitHubUsername", () => {
     expect(isValidGitHubUsername("Bhavy12-cell")).toBe(true);
     expect(isValidGitHubUsername("a")).toBe(true);
     expect(isValidGitHubUsername("a-b")).toBe(true);
+    expect(isValidGitHubUsername("a-b-c")).toBe(true);
+    expect(isValidGitHubUsername("a".repeat(39))).toBe(true);
   });
 
   it("rejects usernames starting with hyphen", () => {
@@ -27,6 +29,13 @@ describe("isValidGitHubUsername", () => {
 
   it("rejects usernames ending with hyphen", () => {
     expect(isValidGitHubUsername("octocat-")).toBe(false);
+  });
+
+  it("rejects usernames with consecutive hyphens", () => {
+    expect(isValidGitHubUsername("a--b")).toBe(false);
+    expect(isValidGitHubUsername("a---b")).toBe(false);
+    expect(isValidGitHubUsername("--a")).toBe(false);
+    expect(isValidGitHubUsername("a--")).toBe(false);
   });
 
   it("rejects usernames longer than 39 chars", () => {

@@ -10,19 +10,10 @@ import { createClient } from "@supabase/supabase-js";
 import { generateBadgeSVG } from "@/app/api/badge/badge-utils";
 import { NextResponse } from "next/server";
 
-// ── GitHub username regex ─────────────────────────────────────────────────────
-// Rules: 1–39 chars, alphanumeric + hyphens, cannot start or end with hyphen,
-// no consecutive hyphens.
-const GITHUB_USERNAME_RE =
-  /^[a-zA-Z0-9]([a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$/;
-
-/**
- * Returns true only when `username` is a structurally valid GitHub username.
- * This is a pure string check — no network call is made.
- */
-export function isValidGitHubUsername(username: string): boolean {
-  return GITHUB_USERNAME_RE.test(username);
-}
+// ── GitHub username validation ────────────────────────────────────────────────
+// Re-export the shared validator (1–39 chars, alphanumeric + single hyphens,
+// cannot start or end with hyphen, no consecutive hyphens).
+export { isValidGitHubUsername } from "@/lib/validate-github-username";
 
 // ── Supabase lookup ───────────────────────────────────────────────────────────
 
