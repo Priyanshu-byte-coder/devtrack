@@ -16,10 +16,10 @@ import type {
 } from "@/lib/public-profile-data";
 
 export const PROFILE_STATS_QUERY = `
-query ProfileStats($login: String!, $since: DateTime!) {
+query ProfileStats($login: String!, $since: DateTime!, $prQuery: String!) {
+  publicPrs: search(query: $prQuery, type: ISSUE, first: 0) { issueCount }
   user(login: $login) {
     hasSponsorsListing
-    pullRequests { totalCount }
     repositories(ownerAffiliations: OWNER, privacy: PUBLIC, first: 100, orderBy: { field: PUSHED_AT, direction: DESC }) {
       nodes { primaryLanguage { name } }
       pageInfo { endCursor hasNextPage }
@@ -30,7 +30,8 @@ query ProfileStats($login: String!, $since: DateTime!) {
       }
     }
     recent: contributionsCollection(from: $since) {
-      commitContributionsByRepository(maxRepositories: 25) {
+      totalRepositoriesWithContributedCommits
+      commitContributionsByRepository(maxRepositories: 100) {
         repository { nameWithOwner url isPrivate }
         contributions(first: 100) { nodes { occurredAt commitCount } }
       }
@@ -50,7 +51,6 @@ query ProfileLanguagePage($login: String!, $after: String!) {
 
 export interface ProfileStatsNode {
   hasSponsorsListing?: boolean;
-  pullRequests: { totalCount: number };
   repositories: {
     nodes: Array<{ primaryLanguage: { name: string } | null } | null>;
     pageInfo?: { endCursor: string | null; hasNextPage: boolean };
@@ -63,6 +63,7 @@ export interface ProfileStatsNode {
     };
   };
   recent: {
+    totalRepositoriesWithContributedCommits?: number;
     commitContributionsByRepository: Array<{
       repository: { nameWithOwner: string; url: string; isPrivate: boolean };
       contributions: {
@@ -74,7 +75,6 @@ export interface ProfileStatsNode {
 
 export interface ProfileStats {
   hasSponsorsListing?: boolean;
-  pullRequests: number;
   /** Public commits per day over the window, and their total. */
   contributions: ContributionData;
   /** Up to six public repositories by commits in the window. */
@@ -114,6 +114,12 @@ export function buildProfileStats(
   }
   repos.sort((a, b) => b.commits - a.commits || a.name.localeCompare(b.name));
   const total = Object.values(byDay).reduce((a, b) => a + b, 0);
+  const recentRepos = user.recent.commitContributionsByRepository;
+  const contributionsComplete =
+    typeof user.recent.totalRepositoriesWithContributedCommits === "number"
+      ? user.recent.totalRepositoriesWithContributedCommits <=
+        recentRepos.length
+      : recentRepos.length < 100;
 
   const counts = new Map<string, number>();
   for (const repo of user.repositories.nodes) {
@@ -142,12 +148,17 @@ export function buildProfileStats(
 
   return {
     hasSponsorsListing: Boolean(user.hasSponsorsListing),
-    pullRequests: user.pullRequests.totalCount,
     contributions: {
       days: windowDays,
       total,
       data: byDay,
-      complete: true,
+      complete: contributionsComplete,
+      ...(!contributionsComplete
+        ? {
+            partialReason:
+              "Public contribution history exceeds the 100-repository limit",
+          }
+        : {}),
     },
     repos: repos.slice(0, 6),
     topLanguages,

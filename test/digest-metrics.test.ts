@@ -69,7 +69,15 @@ describe("buildDigestMetrics", () => {
     expect(m.weeklyCommits).toBe(12);
     expect(m.topRepos).toEqual([]);
     expect(m.topLanguages).toEqual([]);
-    expect(m.prsThisWeek).toBe(0);
+    expect(m.prsThisWeek).toBeNull();
+  });
+
+  it("leaves a failed streak lookup unknown rather than zero", async () => {
+    mocks.streak.mockRejectedValue(new Error("rate limited"));
+
+    const m = await buildDigestMetrics("octocat", "t");
+
+    expect(m.streak).toMatchObject({ current: null, longest: null });
   });
 
   it("uses a partial streak, never reporting longest below current", async () => {
