@@ -18,6 +18,7 @@ vi.mock("@/lib/gamification/hall-of-fame", () => ({
 vi.mock("@/lib/error-handler", () => ({ logError: vi.fn() }));
 
 const CARD_CACHE = "s-maxage=21600";
+const INCOMPLETE_CACHE = "public, max-age=60, s-maxage=300";
 
 const data: HallOfFameData = {
   login: "octo-dev",
@@ -89,7 +90,7 @@ describe("GET /api/badge/hall-of-fame image caching", () => {
     expect(res.headers.get("cache-control")).toContain(CARD_CACHE);
   });
 
-  it("does not cache a card whose avatar timed out", async () => {
+  it("caches a card whose avatar timed out for minutes, not hours", async () => {
     fetchMock.mockImplementation(async (input) => {
       if (imageUrl(input).includes("/octo-dev.png")) {
         throw new DOMException("The operation timed out.", "TimeoutError");
@@ -99,9 +100,10 @@ describe("GET /api/badge/hall-of-fame image caching", () => {
     const res = await GET(req());
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).not.toContain(CARD_CACHE);
+    expect(res.headers.get("cache-control")).toBe(INCOMPLETE_CACHE);
   });
 
-  it("does not cache a card whose logo fetch hit a GitHub error", async () => {
+  it("caches a card whose logo fetch hit a GitHub error for minutes, not hours", async () => {
     fetchMock.mockImplementation(async (input) =>
       imageUrl(input).includes("/vercel.png")
         ? new Response("unavailable", { status: 503 })
@@ -110,6 +112,7 @@ describe("GET /api/badge/hall-of-fame image caching", () => {
     const res = await GET(req());
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).not.toContain(CARD_CACHE);
+    expect(res.headers.get("cache-control")).toBe(INCOMPLETE_CACHE);
   });
 
   it("keeps caching when an owner simply has no avatar", async () => {

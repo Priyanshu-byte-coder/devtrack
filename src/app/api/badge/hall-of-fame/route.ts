@@ -29,8 +29,10 @@ const CARD_CACHE_CONTROL =
 const MISSING_CACHE_CONTROL = "public, max-age=300, s-maxage=300";
 // A card drawn while an avatar or logo fetch timed out or hit a GitHub error
 // shows lettered tiles in their place. That fallback is temporary, so it is
-// not cached: the next request draws the card again with the images.
-const INCOMPLETE_CACHE_CONTROL = "no-store";
+// cached for minutes rather than hours: the card is drawn again with the
+// images soon, but a slow avatar host doesn't make every README view
+// re-render the card and refetch its images.
+const INCOMPLETE_CACHE_CONTROL = "public, max-age=60, s-maxage=300";
 
 /** Logos each style draws; the rest are summed up as "+N". */
 const LOGO_LIMIT = { arcade: 14, classic: 12 } as const;
