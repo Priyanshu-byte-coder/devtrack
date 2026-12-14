@@ -186,8 +186,11 @@ export async function GET(req: NextRequest) {
       ? await filterLeaderboardByLanguage(baseLeaderboard, language)
       : baseLeaderboard;
 
-    // A board missing players GitHub couldn't check isn't kept for 6 hours.
-    if (!bypass && !payload.uncheckedPlayers) {
+    // The base board is saved by getLeaderboardData and the refresh job, for
+    // two days; writing it again here cut that to 6 hours, so a missed
+    // refresh left no board at all. Only language boards are saved here, and
+    // not when GitHub left players unchecked.
+    if (!bypass && language && !payload.uncheckedPlayers) {
       await cacheSet(cacheKey, payload, CACHE_STALE_SECONDS);
     }
 
