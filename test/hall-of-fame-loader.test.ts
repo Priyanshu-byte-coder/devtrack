@@ -65,6 +65,7 @@ const contribution = (
 
 function world({
   optIn = true,
+  publicWidgets = ["streak", "opensource"],
   snapshot = {
     captured_on: "2026-12-12",
     rank: 37,
@@ -90,7 +91,12 @@ function world({
   mocks.respond = (call) => {
     if (call.table === "users") {
       return {
-        data: { id: "u1", github_login: "Octo-Dev", leaderboard_opt_in: optIn },
+        data: {
+          id: "u1",
+          github_login: "Octo-Dev",
+          leaderboard_opt_in: optIn,
+          public_widgets: publicWidgets,
+        },
       };
     }
     if (call.table === "leaderboard_snapshots") {
@@ -155,6 +161,18 @@ describe("getHallOfFameForLogin", () => {
       { owner: "microsoft", mergedPrs: 1, maxStars: 98000 },
     ]);
   });
+
+  it.each([{ publicWidgets: ["streak"] }, { publicWidgets: [] }])(
+    "hides orgs when opensource is omitted from $publicWidgets",
+    async ({ publicWidgets }) => {
+      world({ publicWidgets });
+      expect(await getHallOfFameForLogin("octo-dev")).toMatchObject({
+        showOpenSource: false,
+        orgs: [],
+        stats: { openSourcePrs: 4 },
+      });
+    }
+  );
 
   it("takes the best streak from whichever record is highest", async () => {
     world({ peakStreak: 5, milestone: 63 });

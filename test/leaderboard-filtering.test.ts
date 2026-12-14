@@ -18,6 +18,7 @@ import {
   filterLeaderboardByLanguage,
   type LeaderboardPayload,
 } from "../src/lib/leaderboard";
+import * as githubApp from "@/lib/github-app";
 
 describe("filterLeaderboardByLanguage", () => {
   const mockPayload: LeaderboardPayload = {
@@ -188,6 +189,34 @@ describe("filterLeaderboardByLanguage", () => {
     ).toEqual([{ u: "user2", r: 1 }]);
     // Must not mutate the cached source entries.
     expect(mockPayload.leaders.commits[1].rank).toBe(2);
+  });
+
+  it("resolves the server token once via resolveServerGitHubToken when players lack user tokens", async () => {
+    delete process.env.GITHUB_TOKEN;
+    const tokenSpy = vi
+      .spyOn(githubApp, "resolveServerGitHubToken")
+      .mockResolvedValue("test-app-auth");
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ items: [{ full_name: "user/repo" }] }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    try {
+      const result = await filterLeaderboardByLanguage(
+        mockPayload,
+        "typescript"
+      );
+
+      expect(tokenSpy).toHaveBeenCalledTimes(1);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      for (const call of fetchMock.mock.calls) {
+        expect(call[1]?.headers?.Authorization).toBe("Bearer test-app-auth");
+      }
+      expect(result.leaders.commits).toHaveLength(2);
+    } finally {
+      tokenSpy.mockRestore();
+    }
   });
 
   describe("Playwright leaderboard fixture", () => {

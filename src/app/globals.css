@@ -23,6 +23,14 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer base {
+  select option,
+  select optgroup {
+    background-color: var(--control);
+    color: var(--foreground);
+  }
+}
+
 :root {
   /* Motion tokens. Mirrors src/lib/motion.ts; keep the two in sync. */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -1716,6 +1724,11 @@ html.booted .boot-intro {
 
 /* ── Year in Code: an always-dark cabinet, one coloured level per slide ── */
 .wrapped-screen {
+  color-scheme: dark;
+  --control: #0b1024;
+  --foreground: #ffffff;
+  --border: rgba(255, 255, 255, 0.25);
+  --focus-ring: #6ba8ff;
   background: radial-gradient(ellipse at top, #0d1430 0%, #05070f 70%);
   box-shadow: inset 0 0 0 2px #1c2744;
 }

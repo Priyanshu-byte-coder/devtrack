@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   githubRequest: vi.fn(),
   metricsCacheKey: vi.fn(),
+  excludedOrgs: null as string[] | null,
 }));
 
 vi.mock("@/lib/auth", () => ({ authOptions: {} }));
@@ -12,15 +13,38 @@ vi.mock("@/lib/server-session", () => ({
   getServerSession: async () => ({
     accessToken: "test-token",
     githubLogin: "alice",
+    githubId: mocks.excludedOrgs ? "100" : undefined,
   }),
 }));
 vi.mock("@/lib/github-accounts", () => ({
   getAccountToken: vi.fn(),
   getAllAccounts: vi.fn(),
 }));
-vi.mock("@/lib/resolve-user", () => ({ resolveAppUser: vi.fn() }));
-vi.mock("@/lib/supabase", () => ({ supabaseAdmin: {} }));
-vi.mock("@/lib/supabase-admin", () => ({ isSupabaseAdminAvailable: false }));
+vi.mock("@/lib/resolve-user", () => ({
+  resolveAppUser: async () => ({ id: "app-alice" }),
+}));
+vi.mock("@/lib/supabase", () => ({
+  supabaseAdmin: {
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          single: async () => ({
+            data: {
+              organizations_config: Object.fromEntries(
+                (mocks.excludedOrgs ?? []).map((name) => [name, false])
+              ),
+            },
+          }),
+        }),
+      }),
+    }),
+  },
+}));
+vi.mock("@/lib/supabase-admin", () => ({
+  get isSupabaseAdminAvailable() {
+    return mocks.excludedOrgs !== null;
+  },
+}));
 vi.mock("@/lib/github-request", () => ({
   githubRequest: mocks.githubRequest,
 }));
@@ -99,7 +123,7 @@ describe("GET /api/metrics/prs open drafts", () => {
     expect(mocks.metricsCacheKey).toHaveBeenCalledWith(
       "alice",
       "prs",
-      expect.objectContaining({ v: 4 })
+      expect.objectContaining({ v: 5 })
     );
   });
 
@@ -138,6 +162,113 @@ describe("GET /api/metrics/prs open drafts", () => {
 
     expect(await response.json()).toMatchObject({
       summary: { openNow: 2, draftsNow: 1 },
+    });
+  });
+});
+
+describe("GET /api/metrics/prs review scope", () => {
+  function seedReviews(totalCount: number) {
+    const review = (repo: string, state: string) => ({
+      repository: { nameWithOwner: repo },
+      pullRequestReview: { state },
+      pullRequest: {
+        url: `https://github.com/${repo}/pull/1`,
+        author: { login: "bob" },
+      },
+    });
+    mocks.githubRequest.mockResolvedValueOnce(
+      Response.json({
+        data: {
+          inRange: { issueCount: 0, nodes: [] },
+          openNow: { issueCount: 0, nodes: [] },
+          openDrafts: { issueCount: 0 },
+          user: {
+            contributionsCollection: {
+              pullRequestReviewContributions: {
+                totalCount,
+                nodes: [
+                  review("Acme/web", "APPROVED"),
+                  review("Other/api", "COMMENTED"),
+                ],
+              },
+            },
+          },
+        },
+      })
+    );
+  }
+  const orgRequest = (org: string) =>
+    new NextRequest(
+      `https://devtrack.test/api/metrics/prs?accountId=org::${org}`
+    );
+
+  it("includes only selected organization reviews in the summary and legacy fields", async () => {
+    seedReviews(2);
+    const response = await GET(orgRequest("acme"));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      reviews: { totalReviews: 1 },
+      summary: {
+        reviews: {
+          total: 1,
+          prsReviewed: 1,
+          approved: 1,
+          commented: 0,
+          sampled: false,
+          totalSampled: false,
+          topRepos: [{ repo: "Acme/web", count: 1 }],
+        },
+      },
+    });
+  });
+
+  it("reports a sampled lower bound even when the sample has no scoped reviews", async () => {
+    seedReviews(140);
+    const response = await GET(orgRequest("missing"));
+    expect(await response.json()).toMatchObject({
+      summary: {
+        reviews: {
+          total: 0,
+          prsReviewed: 0,
+          sampled: true,
+          totalSampled: true,
+          topRepos: [],
+        },
+      },
+    });
+  });
+
+  it("excludes hidden organizations from the review breakdown", async () => {
+    mocks.excludedOrgs = ["OTHER"];
+    try {
+      seedReviews(2);
+      const response = await GET(request());
+      expect(await response.json()).toMatchObject({
+        summary: {
+          reviews: {
+            total: 1,
+            commented: 0,
+            topRepos: [{ repo: "Acme/web", count: 1 }],
+          },
+        },
+      });
+    } finally {
+      mocks.excludedOrgs = null;
+    }
+  });
+
+  it("preserves the exact GitHub total in an unfiltered view", async () => {
+    seedReviews(140);
+    const response = await GET(request());
+    expect(await response.json()).toMatchObject({
+      summary: {
+        reviews: {
+          total: 140,
+          prsReviewed: 2,
+          sampled: true,
+          totalSampled: false,
+        },
+      },
     });
   });
 });

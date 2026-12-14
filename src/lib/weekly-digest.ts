@@ -27,7 +27,8 @@ import {
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 export interface DigestStreak {
-  current: number;
+  /** Unknown when the streak lookup failed. */
+  current: number | null;
   /** Unknown when the metrics come from the leaderboard, which keeps only the current streak. */
   longest: number | null;
   lastCommitDate: string | null;
@@ -48,7 +49,8 @@ export interface DigestMetrics {
   streak: DigestStreak;
   weeklyCommits: number;
   weeklyActiveDays: number;
-  prsThisWeek: number;
+  /** Unknown when the pull request search failed. */
+  prsThisWeek: number | null;
   topLanguages: DigestLanguage[];
   topRepos: DigestTopRepo[];
   /** Place on the weekly leaderboard, by score, when the numbers came from it. */
@@ -139,7 +141,7 @@ export async function buildDigestMetrics(
           ),
           lastCommitDate: streakResult.value.lastCommitDate,
         }
-      : { current: 0, longest: 0, lastCommitDate: null };
+      : { current: null, longest: null, lastCommitDate: null };
 
   const contributions = contributionsResult.value;
 
@@ -157,7 +159,7 @@ export async function buildDigestMetrics(
   const topRepos: DigestTopRepo[] =
     reposResult.status === "fulfilled" ? reposResult.value.slice(0, 3) : [];
 
-  const prsThisWeek = prsResult.status === "fulfilled" ? prsResult.value : 0;
+  const prsThisWeek = prsResult.status === "fulfilled" ? prsResult.value : null;
 
   return {
     streak,

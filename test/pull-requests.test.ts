@@ -271,6 +271,7 @@ describe("summarizePullRequests", () => {
   it("summarises reviews given", () => {
     expect(summary.reviews).toEqual({
       total: 3,
+      totalSampled: false,
       prsReviewed: 2,
       participationRate: 1,
       sampled: false,

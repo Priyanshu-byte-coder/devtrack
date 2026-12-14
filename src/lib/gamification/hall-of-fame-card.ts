@@ -344,41 +344,42 @@ export function renderHallOfFameCard(
   let y = shelfY + COL_H + 18;
 
   // ── Open source wall ──────────────────────────────────────────────────
-  const orgs = data.orgs;
-  const heading =
-    orgs.length > 0 ? "CONTRIBUTED TO 1K+ STAR PROJECTS" : "OPEN SOURCE";
-  parts.push(t(heading, PAD, y, 2, p.muted));
-  y += 22;
-  if (orgs.length > 0) {
-    const shown = orgs.length > MAX_LOGOS ? MAX_LOGOS - 1 : orgs.length;
-    orgs.slice(0, shown).forEach((org, i) => {
-      const x = PAD + i * (LOGO + LOGO_GAP);
-      parts.push(
-        tile(
-          x,
-          y,
-          LOGO,
-          images.logos[org.owner] ?? null,
-          org.owner.charAt(0).toUpperCase(),
-          p
-        )
-      );
-    });
-    if (shown < orgs.length) {
-      const more = `+${orgs.length - shown}`;
-      const x = PAD + shown * (LOGO + LOGO_GAP);
-      parts.push(rect(x, y, LOGO, LOGO, p.edge));
-      parts.push(rect(x + 2, y + 2, LOGO - 4, LOGO - 4, p.track));
-      parts.push(
-        t(more, x + Math.round((LOGO - w(more, 2)) / 2), y + 13, 2, p.fg)
-      );
+  const orgs = data.showOpenSource === false ? [] : data.orgs;
+  if (data.showOpenSource !== false) {
+    const heading =
+      orgs.length > 0 ? "CONTRIBUTED TO 1K+ STAR PROJECTS" : "OPEN SOURCE";
+    parts.push(t(heading, PAD, y, 2, p.muted));
+    y += 22;
+    if (orgs.length > 0) {
+      const shown = orgs.length > MAX_LOGOS ? MAX_LOGOS - 1 : orgs.length;
+      orgs.slice(0, shown).forEach((org, i) => {
+        const x = PAD + i * (LOGO + LOGO_GAP);
+        parts.push(
+          tile(
+            x,
+            y,
+            LOGO,
+            images.logos[org.owner] ?? null,
+            org.owner.charAt(0).toUpperCase(),
+            p
+          )
+        );
+      });
+      if (shown < orgs.length) {
+        const more = `+${orgs.length - shown}`;
+        const x = PAD + shown * (LOGO + LOGO_GAP);
+        parts.push(rect(x, y, LOGO, LOGO, p.edge));
+        parts.push(rect(x + 2, y + 2, LOGO - 4, LOGO - 4, p.track));
+        parts.push(
+          t(more, x + Math.round((LOGO - w(more, 2)) / 2), y + 13, 2, p.fg)
+        );
+      }
+      y += LOGO;
+    } else {
+      parts.push(t("NO MERGES INTO 1K+ STAR REPOS YET", PAD, y + 4, 2, p.fg));
+      y += 18;
     }
-    y += LOGO;
-  } else {
-    parts.push(t("NO MERGES INTO 1K+ STAR REPOS YET", PAD, y + 4, 2, p.fg));
-    y += 18;
   }
-
   // ── Footer ────────────────────────────────────────────────────────────
   y += 18;
   parts.push(rect(PAD, y, CARD_WIDTH - PAD * 2, 2, p.track));

@@ -417,7 +417,9 @@
       "saving": "Saving…",
       "edit": "Edit",
       "done": "Done",
-      "clearing": "Clearing…"
+      "clearing": "Clearing…",
+      "saveFailed": "Couldn't save your focus. Try again.",
+      "clearFailed": "Couldn't clear your focus. Try again."
     },
     "throttleBanner": {
       "message": "Some features are temporarily unavailable due to usage limits. Data may be stale or missing — it will recover automatically.",
@@ -1837,6 +1839,7 @@
       "comparePrompt": "Open a PR in this range to compare reviews given with PRs opened.",
       "ratioOne": "<num>{ratio}</num> PR reviewed for every PR you opened",
       "ratioMany": "<num>{ratio}</num> PRs reviewed for every PR you opened",
+      "scopedSampleEmpty": "No matching reviews in the available sample.",
       "latestSampled": "latest 100 reviews",
       "approved": "Approved",
       "changesRequested": "Changes requested",

@@ -10,7 +10,11 @@ import { publicProfileTag } from "@/lib/public-profile-tags";
 import type { PublicWidgetKey } from "@/lib/public-profile-data";
 import type { DuelFighter, DuelStatKey } from "@/lib/duel";
 
-const DEFAULT_WIDGETS: PublicWidgetKey[] = ["streak", "contributions"];
+const DEFAULT_WIDGETS: PublicWidgetKey[] = [
+  "streak",
+  "contributions",
+  "opensource",
+];
 
 /** Which duel stats each profile widget covers; hiding a widget hides them. */
 const WIDGET_STATS: Record<PublicWidgetKey, DuelStatKey[]> = {
@@ -18,6 +22,7 @@ const WIDGET_STATS: Record<PublicWidgetKey, DuelStatKey[]> = {
   contributions: ["activeDays", "contributions", "commits"],
   prs: ["prs", "reviews"],
   languages: [],
+  opensource: [],
 };
 
 async function publicWidgets(login: string): Promise<PublicWidgetKey[]> {
