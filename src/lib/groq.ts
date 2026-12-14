@@ -69,7 +69,8 @@ async function isModelUnavailable(res: Response): Promise<boolean> {
  * handling and fallbacks.
  *
  * An ok Response that a later model wrote after a temporary failure is
- * marked: isTemporaryFallback() in groq-response.ts says whether to store it.
+ * marked: check isTemporaryFallback() in groq-response.ts, and store such an
+ * answer only briefly.
  * When every candidate fails, the result is the last temporary failure (429,
  * 5xx or network error), not a later "model unavailable". A key that can only
  * use some of the models gets model_not_found from the others on every call,
@@ -127,8 +128,8 @@ export async function groqChatCompletion(
       continue;
     }
     if (!res.ok) return res;
-    // A stand-in for a model that is only briefly unavailable: neither this
-    // module nor any cache should keep relying on it.
+    // A stand-in for a model that is only briefly unavailable: don't make it
+    // the working model, and let callers cache its answer only briefly.
     if (temporaryFailure) return markTemporaryFallback(res);
     workingModel = model;
     return res;
