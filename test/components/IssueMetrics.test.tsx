@@ -62,7 +62,7 @@ describe("IssueMetrics", () => {
     expect(screen.getByText("\u2191 2 more than last month")).toBeVisible();
   });
 
-  it("explains when GitHub's result cap makes issue metrics partial", async () => {
+  it("explains sampled results without showing a raw API tooltip", async () => {
     (global.fetch as any).mockImplementation(() =>
       Promise.resolve({
         status: 200,
@@ -73,18 +73,19 @@ describe("IssueMetrics", () => {
             ...issuesData,
             complete: false,
             partialReason:
-              "GitHub Search limits issue metrics to the first 1,000 results",
+              "Issue metrics use only the first 100 GitHub Search results",
           }),
       })
     );
 
     renderWithIntl(<IssueMetrics />);
 
-    expect(
-      await screen.findByText(
-        enMessages.pullRequests.issueAnalytics.partialResults
-      )
-    ).toBeVisible();
+    const notice = await screen.findByRole("status");
+    expect(notice).toHaveTextContent(
+      enMessages.pullRequests.issueAnalytics.partialResults
+    );
+    expect(notice).toBeVisible();
+    expect(notice).not.toHaveAttribute("title");
   });
 
   it("renders the card in Spanish", async () => {

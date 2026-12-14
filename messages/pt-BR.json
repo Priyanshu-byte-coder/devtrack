@@ -1862,7 +1862,7 @@
       "trendMore": "↑ {count} a mais que no mês passado",
       "trendFewer": "↓ {count} a menos que no mês passado",
       "mostActiveRepo": "Repo mais ativo",
-      "partialResults": "Algumas métricas são parciais porque o GitHub limita os resultados da busca."
+      "partialResults": "Algumas métricas de issues são calculadas com base em uma amostra limitada dos resultados da busca."
     },
     "ciAnalytics": {
       "title": "Análise de CI",

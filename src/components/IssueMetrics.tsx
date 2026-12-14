@@ -13,7 +13,6 @@ interface IssueData {
   trend: number;
   mostActiveRepo: string | null;
   complete?: boolean;
-  partialReason?: string;
 }
 
 export default function IssueMetrics() {
@@ -182,7 +181,6 @@ export default function IssueMetrics() {
             <p
               role="status"
               className="text-xs text-[var(--muted-foreground)]"
-              title={metrics.partialReason}
             >
               {t("issueAnalytics.partialResults")}
             </p>
