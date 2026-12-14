@@ -16,7 +16,8 @@ import type {
 } from "@/lib/public-profile-data";
 
 export const PROFILE_STATS_QUERY = `
-query ProfileStats($login: String!, $since: DateTime!) {
+query ProfileStats($login: String!, $since: DateTime!, $prQuery: String!) {
+  publicPrs: search(query: $prQuery, type: ISSUE, first: 0) { issueCount }
   user(login: $login) {
     hasSponsorsListing
     repositories(ownerAffiliations: OWNER, privacy: PUBLIC, first: 100, orderBy: { field: PUSHED_AT, direction: DESC }) {
