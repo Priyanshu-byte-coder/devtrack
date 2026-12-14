@@ -39,6 +39,7 @@ import {
   getUpstashConfig,
 } from "@/lib/upstash-rest";
 import { createMemoryFixedWindowRateLimiter } from "@/lib/rate-limit";
+import { resolveStreakTimeZone } from "@/lib/streak-timezone";
 
 const AI_INSIGHTS_LIMIT = 5;
 const AI_INSIGHTS_WINDOW_SECONDS = 60 * 60; // 1 hour
@@ -202,6 +203,26 @@ export async function GET(request: Request) {
     }
   }
 
+  // The streak and the 90-day daily commit counts are calendar-day buckets,
+  // so they have to be read on the developer's clock, not UTC. Same
+  // precedence as the streak card and the personality report: a saved
+  // non-UTC preference wins, then the browser's time zone.
+  const { data: timezoneRow } = await supabaseAdmin
+    .from("users")
+    .select("timezone")
+    .eq("id", userId)
+    .maybeSingle();
+
+  let timeZone: string;
+  try {
+    timeZone = resolveStreakTimeZone(
+      timezoneRow?.timezone ?? null,
+      searchParams.get("timezone")
+    );
+  } catch {
+    return NextResponse.json({ error: "Invalid timezone" }, { status: 400 });
+  }
+
   // No valid cache — enforce the rate limit only when a fresh generation is needed.
   // Use Upstash Redis when configured (durable across serverless cold starts);
   // fall back to an in-memory limiter for local development without Redis.
@@ -246,7 +267,7 @@ export async function GET(request: Request) {
 
   let loaded: Awaited<ReturnType<typeof loadInsightMetrics>>;
   try {
-    loaded = await loadInsightMetrics(request);
+    loaded = await loadInsightMetrics(request, { timeZone });
   } catch (error) {
     const upstreamStatus =
       error instanceof InsightMetricsUnavailableError
