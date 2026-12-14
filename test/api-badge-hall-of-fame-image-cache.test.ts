@@ -58,9 +58,9 @@ function imageUrl(input: RequestInfo | URL): string {
       : input.url;
 }
 
-function req() {
+function req(style = "arcade") {
   return new NextRequest(
-    "http://localhost:3000/api/badge/hall-of-fame?user=octo-dev"
+    `http://localhost:3000/api/badge/hall-of-fame?user=octo-dev&style=${style}`
   );
 }
 
@@ -113,7 +113,44 @@ describe("GET /api/badge/hall-of-fame image caching", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).not.toContain(CARD_CACHE);
     expect(res.headers.get("cache-control")).toBe(INCOMPLETE_CACHE);
+    expect(res.headers.get("vercel-cache-tag")).toBe("public-profile:octo-dev");
+    expect(res.headers.get("netlify-cache-tag")).toBe("public-profile:octo-dev");
   });
+
+  it.each([
+    { style: "arcade", avatarTimedOut: false, cache: CARD_CACHE },
+    { style: "classic", avatarTimedOut: false, cache: CARD_CACHE },
+    { style: "arcade", avatarTimedOut: true, cache: INCOMPLETE_CACHE },
+    { style: "classic", avatarTimedOut: true, cache: INCOMPLETE_CACHE },
+  ])(
+    "skips hidden logos in $style, including when avatarTimedOut=$avatarTimedOut",
+    async ({ style, avatarTimedOut, cache }) => {
+      vi.mocked(getHallOfFameForLogin).mockResolvedValue({
+        ...data,
+        showOpenSource: false,
+      });
+      fetchMock.mockImplementation(async (input) => {
+        if (!imageUrl(input).includes("/octo-dev.png")) {
+          return new Response("unavailable", { status: 503 });
+        }
+        if (avatarTimedOut) {
+          throw new DOMException("The operation timed out.", "TimeoutError");
+        }
+        return png();
+      });
+
+      const res = await GET(req(style));
+      expect(res.status).toBe(200);
+      expect(res.headers.get("cache-control")).toContain(cache);
+      expect(res.headers.get("vercel-cache-tag")).toBe("public-profile:octo-dev");
+      expect(res.headers.get("netlify-cache-tag")).toBe("public-profile:octo-dev");
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(imageUrl(fetchMock.mock.calls[0][0])).toContain("/octo-dev.png");
+      const svg = await res.text();
+      expect(svg).not.toContain("vercel");
+      expect(svg).not.toContain("facebook");
+    }
+  );
 
   it("keeps caching when an owner simply has no avatar", async () => {
     // A renamed or deleted account answers 404 every time; retrying soon
