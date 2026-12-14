@@ -113,6 +113,12 @@ export interface LeaderboardPayload {
   leaders: Record<LeaderboardMetric, LeaderboardEntry[]>;
   /** Players a language filter left out because GitHub didn't answer. */
   uncheckedPlayers?: number;
+  /**
+   * Set when a player joined or left after this board was built. Visitors
+   * still see it, but it no longer counts as fresh, so the leaderboard-refresh
+   * job rebuilds it on its next run.
+   */
+  outdated?: boolean;
 }
 
 function validateUserConcurrency(value: string | undefined): number {
@@ -197,6 +203,7 @@ let _memoryCache = new Map<string, LeaderboardCacheEntry<LeaderboardPayload>>();
  * @returns True if the payload is within the cache refresh window.
  */
 export function isFresh(payload: LeaderboardPayload): boolean {
+  if (payload.outdated) return false;
   const ts = Date.parse(payload.generatedAt);
   return Number.isFinite(ts) && Date.now() - ts < CACHE_REFRESH_SECONDS * 1000;
 }
@@ -251,20 +258,80 @@ export function setMemoryCachedLeaderboard(
 }
 
 /**
- * Evicts every layer of the leaderboard cache so the next request
- * fetches fresh eligibility data from the database.
+ * A saved board marked as outdated, without the given players.
  *
- * Must be called whenever a user changes settings that affect leaderboard
- * eligibility (is_public or leaderboard_opt_in) so that the updated
- * preference is reflected immediately rather than waiting up to one hour
- * for the cache to expire naturally.
+ * Removing someone needs no GitHub calls: their rows are dropped and the
+ * rest move up. Ranks are positions in each list, so renumbering is enough.
  */
-export async function clearLeaderboardCache(): Promise<void> {
-  // 1. Drop the module-level in-process cache.
+export function retireLeaderboard(
+  payload: LeaderboardPayload,
+  remove: readonly string[] = []
+): LeaderboardPayload {
+  const gone = new Set(remove.map((login) => login.toLowerCase()));
+  const keep = (rows: LeaderboardEntry[]) =>
+    rows
+      .filter((row) => !gone.has(row.username.toLowerCase()))
+      .map((row, i) => ({ ...row, rank: i + 1 }));
+  return {
+    ...payload,
+    leaders: {
+      streak: keep(payload.leaders.streak),
+      commits: keep(payload.leaders.commits),
+      prs: keep(payload.leaders.prs),
+    },
+    outdated: true,
+  };
+}
+
+/**
+ * Called when a player joins, leaves, or changes whether they're listed.
+ *
+ * The saved boards are kept, marked as outdated, with anyone in `remove`
+ * taken off at once. Deleting them instead (as this did until 2026-12)
+ * left every period empty after each sign-up, so the next visitor had to
+ * build a board in their own request. A build calls GitHub for every player
+ * and takes longer than Netlify lets a request run: /leaderboard returned
+ * 504 and the weekly digest timed out. The leaderboard-refresh job rebuilds
+ * outdated boards, so a new player shows up on its next run.
+ */
+export async function clearLeaderboardCache({
+  remove = [],
+}: { remove?: readonly string[] } = {}): Promise<void> {
+  // 1. Keep a copy of each saved board before the keys are cleared.
+  const saved = await Promise.all(
+    LEADERBOARD_PERIODS.map(async (period) => {
+      try {
+        return await cacheGet<LeaderboardPayload>(
+          getLeaderboardCacheKey(period)
+        );
+      } catch {
+        return null;
+      }
+    })
+  );
+
+  // 2. Drop the module-level in-process cache.
   _memoryCache.clear();
 
-  // 2. Drop all leaderboard shared keys in metrics memory map and Redis/Upstash.
+  // 3. Drop the language boards, build locks and process copies.
   await invalidateLeaderboardCache();
+
+  // 4. Put the boards back, outdated and without the players who left.
+  await Promise.all(
+    LEADERBOARD_PERIODS.map(async (period, i) => {
+      const board = saved[i];
+      if (!board) return;
+      try {
+        await cacheSet(
+          getLeaderboardCacheKey(period),
+          retireLeaderboard(board, remove),
+          LEADERBOARD_KEEP_SECONDS
+        );
+      } catch {
+        // Redis down: the next visitor builds, as before.
+      }
+    })
+  );
 
   // 3. Invalidate Next.js unstable_cache. `expire: 0` drops it outright: an
   // object without `expire` is stale-while-revalidate, which served the old
@@ -687,6 +754,18 @@ const lastGoodKey = (login: string, period: LeaderboardPeriod) =>
 type SavedStats = { stats: UserStats; savedAt: number };
 
 /**
+ * The search fallback's answer for a player with no last good stats, reused
+ * for a few hours. GitHub answers search with 422 for a deleted or renamed
+ * login, and every hourly rebuild of every period asked again: about 200
+ * wasted searches a day (2026-12-12), some inside a visitor's request. Kept
+ * apart from the last good stats so a partial search view never stands in
+ * for a full lookup.
+ */
+const SEARCH_FALLBACK_SECONDS = 6 * 60 * 60;
+const searchFallbackKey = (login: string, period: LeaderboardPeriod) =>
+  `leaderboard:player:search:${period}:${login.toLowerCase()}`;
+
+/**
  * Entries written before savedAt existed are plain stats. All of them were
  * saved after that version went live, so dating them from then spreads their
  * refreshes out instead of making every player due at once after this deploy.
@@ -790,7 +869,21 @@ async function playerStats(
     return fresh;
   }
   if (saved) return saved.stats;
-  return githubSlots(() => fetchSearchCounts(login, periodStart));
+
+  const searchKey = searchFallbackKey(login, period);
+  try {
+    const recent = await cacheGet<UserStats>(searchKey);
+    if (recent) return recent;
+  } catch {
+    // Redis down: ask GitHub.
+  }
+  const counts = await githubSlots(() => fetchSearchCounts(login, periodStart));
+  try {
+    await cacheSet<UserStats>(searchKey, counts, SEARCH_FALLBACK_SECONDS);
+  } catch {
+    // Not saved this time; the next build asks again.
+  }
+  return counts;
 }
 
 /**
@@ -973,9 +1066,9 @@ export async function refreshLeaderboardCache(
  * empties the data cache for every period, not only the one it rebuilt. The
  * next visitor to each period then waited for a full rebuild (every
  * player's stats) even though a fresh board was sitting in Redis. The week
- * board, opened least, was the one that most often paid for it. Settings
- * changes delete the Redis copy too (clearLeaderboardCache), so this never
- * serves a board from before someone joined or left.
+ * board, opened least, was the one that most often paid for it. When
+ * someone joins or leaves, clearLeaderboardCache marks the saved copy
+ * outdated (and takes leavers off it), so it never counts as fresh.
  */
 export async function savedLeaderboard(
   period: LeaderboardPeriod,
@@ -997,6 +1090,25 @@ export async function savedLeaderboard(
   return null;
 }
 
+/** Builds a board when none is saved at all, and saves it for later visitors. */
+async function buildAndSaveLeaderboard(
+  filters: LeaderboardFilters
+): Promise<LeaderboardPayload> {
+  const period = filters.period ?? DEFAULT_PERIOD;
+  const payload = await buildLeaderboard(filters);
+  try {
+    await cacheSet(
+      getLeaderboardCacheKey(period),
+      payload,
+      LEADERBOARD_KEEP_SECONDS
+    );
+  } catch {
+    // Still serve what was built.
+  }
+  setMemoryCachedLeaderboard(payload, period);
+  return payload;
+}
+
 /**
  * Retrieves the cached leaderboard using Next.js unstable_cache, falling back to buildLeaderboard.
  * @param filters - Filtering options.
@@ -1009,7 +1121,7 @@ export const getCachedLeaderboard = (filters: LeaderboardFilters = {}) => {
     // can outlast the host's request limit; the refresh job rebuilds it.
     async () =>
       (await savedLeaderboard(period, { allowStale: true })) ??
-      buildLeaderboard(filters),
+      buildAndSaveLeaderboard(filters),
     ["leaderboard", period],
     {
       revalidate: CACHE_REFRESH_SECONDS,

@@ -1,5 +1,6 @@
 import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeSanitize from "rehype-sanitize";
+import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/utils";
 
 // Model output is untrusted: render only plain formatting elements.
@@ -23,6 +24,13 @@ const ALLOWED_ELEMENTS = [
   "pre",
   "hr",
   "a",
+  "del",
+  "table",
+  "thead",
+  "tbody",
+  "tr",
+  "th",
+  "td",
 ];
 
 const headingClass =
@@ -58,6 +66,29 @@ const COMPONENTS: Components = {
   pre: ({ children }) => (
     <pre className="overflow-x-auto bg-[var(--card-muted)] p-3">{children}</pre>
   ),
+  // Wide tables scroll inside their card instead of stretching the page.
+  table: ({ children }) => (
+    <div className="overflow-x-auto">
+      <table className="w-full border-collapse text-left">{children}</table>
+    </div>
+  ),
+  th: ({ children, style }) => (
+    <th
+      scope="col"
+      style={style}
+      className="min-w-32 border border-[var(--border)] bg-[var(--card-muted)] px-3 py-2 font-semibold"
+    >
+      {children}
+    </th>
+  ),
+  td: ({ children, style }) => (
+    <td
+      style={style}
+      className="min-w-32 border border-[var(--border)] px-3 py-2 align-top"
+    >
+      {children}
+    </td>
+  ),
   hr: () => <hr className="border-[var(--border)]" />,
   a: ({ children, href }) => (
     <a
@@ -82,6 +113,8 @@ export default function AiMarkdown({
   return (
     <div className={cn("space-y-3 break-words", className)}>
       <ReactMarkdown
+        // A single "~" means "about" in model text, not strikethrough.
+        remarkPlugins={[[remarkGfm, { singleTilde: false }]]}
         rehypePlugins={[rehypeSanitize]}
         allowedElements={ALLOWED_ELEMENTS}
         unwrapDisallowed

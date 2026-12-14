@@ -54,6 +54,13 @@ const UNITS: Array<[Kind, RegExp, boolean]> = [
   ["other", QUANTITY_OTHER_RE, false],
 ];
 
+// Words that end a run of describing words between a number and its unit.
+const FUNCTION_WORDS = new Set(
+  "a an the of to in on at for from by with and or but nor as than per via into onto over under across about after before during while that which who whose its it their our my his her your this these those".split(
+    " "
+  )
+);
+
 // Tech names that also appear as everyday lowercase English words ("next 6
 // months", "on the go 5 days"); only treated as tech names when capitalized or
 // punctuated (e.g. "Next", "Next.js", "Go", "C++", "ES6").
@@ -170,15 +177,21 @@ interface UnitMatch {
 /** The quantity a number counts, read from the word or two after it. */
 function matchUnit(rest: string): UnitMatch | null {
   const words: string[] = [];
-  for (const token of rest.trimStart().split(/\s+/).slice(0, 4)) {
+  for (const token of rest.trimStart().split(/\s+/).slice(0, 5)) {
     if (/\d/.test(token)) break;
     const word = token.toLowerCase().replace(/[^a-z'’-]+$/, "");
     if (!word) break;
     words.push(word);
     if (word !== token.toLowerCase()) break; // punctuation ends the phrase
   }
-  // The unit may follow describing words: "20 new unit tests".
-  for (const start of [0, 1, 2]) {
+  // The unit may follow describing words: "20 new unit tests". Past two of
+  // them, only a run of describing words counts ("50 major open source
+  // projects"): a function word means the phrase has moved on to something
+  // else ("one of the first features"), so the unit isn't what was counted.
+  for (let start = 0; start < words.length; start++) {
+    if (start > 2 && words.slice(0, start).some((w) => FUNCTION_WORDS.has(w))) {
+      break;
+    }
     const phrase = words.slice(start).join(" ");
     for (const [kind, re, versionCompatible] of UNITS) {
       if (re.test(phrase)) return { kind, versionCompatible };

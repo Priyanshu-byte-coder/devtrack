@@ -287,6 +287,16 @@ describe("GET /api/metrics/repos?accountId=combined & downstream AI pipelines", 
       };
     });
 
+    // Spread the commits over 3 days so the personality route clears its
+    // activity threshold and still builds the report
+    mocks.contributions.mockImplementation(async () =>
+      Response.json({
+        data: { "2026-11-01": 50, "2026-11-02": 50, "2026-11-03": 50 },
+        total: 150,
+        timeBlocks: { afternoon: 150 },
+      })
+    );
+
     const { GET: getPersonality } = await import("@/app/api/personality/route");
     const heroRes = await getPersonality(
       new Request("http://localhost/api/personality?accountId=combined", {

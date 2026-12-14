@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   upstashConfig: vi.fn(),
   upstashLimit: vi.fn(),
   resolveAppUser: vi.fn(),
+  analysisGte: vi.fn(),
 }));
 
 vi.mock("@/lib/server-session", () => ({
@@ -39,19 +40,25 @@ vi.mock("@/lib/upstash-rest", () => ({
   upstashRateLimitFixedWindow: mocks.upstashLimit,
 }));
 vi.mock("@/lib/supabase", () => {
-  const builder = (table: string) => ({
-    select: vi.fn().mockReturnThis(),
-    eq: vi.fn().mockReturnThis(),
-    gte: vi.fn().mockReturnThis(),
-    order: vi.fn().mockReturnThis(),
-    limit: vi.fn().mockReturnThis(),
-    maybeSingle: vi.fn(async () =>
-      table === "cv_analyses"
-        ? mocks.analysisResult()
-        : mocks.cachedContentResult()
-    ),
-    upsert: mocks.upsert,
-  });
+  const builder = (table: string) => {
+    const chain = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      gte: vi.fn((col: string, val: string) => {
+        if (table === "cv_analyses") mocks.analysisGte(col, val);
+        return chain;
+      }),
+      order: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn(async () =>
+        table === "cv_analyses"
+          ? mocks.analysisResult()
+          : mocks.cachedContentResult()
+      ),
+      upsert: mocks.upsert,
+    };
+    return chain;
+  };
   return { supabaseAdmin: { from: vi.fn(builder) } };
 });
 
@@ -485,6 +492,77 @@ describe("POST /api/cv/generate", () => {
 
       expect(res.status).toBe(500);
       expect(mocks.generateResumeContent).not.toHaveBeenCalled();
+    });
+
+    it("returns 400 rather than 500 when a newer client analysis is malformed despite an older DB row", async () => {
+      const newerMalformed = {
+        ...malformedAnalysis,
+        generatedAt: "2026-12-05T12:00:00.000Z",
+      };
+      mocks.analysisResult.mockReturnValue({
+        data: {
+          analysis_data: analysis,
+          generated_at: "2026-11-29T10:00:00.000Z",
+        },
+        error: null,
+      });
+
+      const res = await POST(request({ role: ROLE, analysis: newerMalformed }));
+
+      expect(res.status).toBe(400);
+      expect(mocks.upstashLimit).not.toHaveBeenCalled();
+      expect(mocks.checkAiQuota).not.toHaveBeenCalled();
+      expect(mocks.generateResumeContent).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("expired cv_analyses filtering", () => {
+    it("filters cv_analyses by expires_at >= now and returns 404 when no valid analysis remains", async () => {
+      const expiredAt = "2026-11-28T10:00:00.000Z";
+      mocks.analysisGte.mockImplementation((col: string, val: string) => {
+        if (col === "expires_at" && expiredAt < val) {
+          mocks.analysisResult.mockReturnValueOnce({
+            data: null,
+            error: null,
+          });
+        }
+      });
+
+      const res = await POST(request({ role: ROLE }));
+
+      expect(res.status).toBe(404);
+      expect(mocks.analysisGte).toHaveBeenCalledWith(
+        "expires_at",
+        expect.any(String)
+      );
+      expect(mocks.generateResumeContent).not.toHaveBeenCalled();
+    });
+
+    it("uses valid client analysis when the stored DB analysis is expired", async () => {
+      const expiredAt = "2026-11-28T10:00:00.000Z";
+      mocks.analysisGte.mockImplementation((col: string, val: string) => {
+        if (col === "expires_at" && expiredAt < val) {
+          mocks.analysisResult.mockReturnValueOnce({
+            data: null,
+            error: null,
+          });
+        }
+      });
+
+      const res = await POST(
+        request({ role: ROLE, analysis: validFallbackAnalysis })
+      );
+
+      expect(res.status).toBe(200);
+      expect(mocks.analysisGte).toHaveBeenCalledWith(
+        "expires_at",
+        expect.any(String)
+      );
+      expect(mocks.generateResumeContent).toHaveBeenCalledWith(
+        validFallbackAnalysis,
+        ROLE,
+        preparedPrompts
+      );
     });
   });
 });

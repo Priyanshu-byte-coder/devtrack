@@ -283,7 +283,7 @@ export async function proxy(req: NextRequest) {
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ""}`,
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com",
-    "img-src 'self' data: blob: https://avatars.githubusercontent.com https://github.githubassets.com https://images.unsplash.com https://*.clarity.ms https://c.bing.com",
+    "img-src 'self' data: blob: https://avatars.githubusercontent.com https://github.com https://github.githubassets.com https://images.unsplash.com https://*.clarity.ms https://c.bing.com",
     "connect-src 'self' https://api.github.com https://*.supabase.co wss://*.supabase.co https://*.upstash.io https://vitals.vercel-insights.com https://*.clarity.ms https://c.bing.com https://*.ingest.sentry.io https://*.ingest.de.sentry.io",
     "worker-src 'self' blob:",
     "frame-ancestors 'none'",
@@ -448,7 +448,11 @@ export async function proxy(req: NextRequest) {
   const rateToken = await readToken();
   const githubId =
     typeof rateToken?.githubId === "string" ? rateToken.githubId : null;
-  const identifier = githubId ? `user:${githubId}` : `ip:${getIp(req)}`;
+  const ip = githubId ? null : getIp(req);
+  if (!githubId && ip === "unknown") {
+    return next();
+  }
+  const identifier = githubId ? `user:${githubId}` : `ip:${ip}`;
   const limit = githubId
     ? RATE_LIMIT_CONFIG.AUTHENTICATED_LIMIT
     : RATE_LIMIT_CONFIG.ANONYMOUS_LIMIT;

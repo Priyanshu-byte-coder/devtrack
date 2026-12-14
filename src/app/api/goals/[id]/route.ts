@@ -1,5 +1,6 @@
 import { extractValidRepoFromGoal } from "@/lib/goals-sync-utils";
 import type { Database } from "@/types/supabase";
+import { after } from "next/server";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
@@ -205,14 +206,17 @@ export async function PATCH(
   const isNowCompleted = updatedGoal.current >= updatedGoal.target;
 
   if (!wasCompleted && isNowCompleted) {
-    dispatchToAllWebhooks(user.id, "goal.completed", {
-      goalId: updatedGoal.id,
-      title: updatedGoal.title,
-      target: updatedGoal.target,
-      unit: updatedGoal.unit,
-      recurrence: updatedGoal.recurrence,
-      completedAt: new Date().toISOString(),
-    }).catch(() => {});
+    const completedAt = new Date().toISOString();
+    after(() =>
+      dispatchToAllWebhooks(user.id, "goal.completed", {
+        goalId: updatedGoal.id,
+        title: updatedGoal.title,
+        target: updatedGoal.target,
+        unit: updatedGoal.unit,
+        recurrence: updatedGoal.recurrence,
+        completedAt,
+      }).catch(() => {})
+    );
   }
 
   return Response.json({ goal: updatedGoal });
