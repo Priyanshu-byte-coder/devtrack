@@ -698,13 +698,18 @@ export default function PRMetrics() {
               title={t("reviews.title", { range: rangeLabel })}
             >
               {s.reviews.total === 0 ? (
-                <Empty>{t("reviews.empty")}</Empty>
+                <Empty>
+                  {s.reviews.totalSampled
+                    ? t("reviews.scopedSampleEmpty")
+                    : t("reviews.empty")}
+                </Empty>
               ) : (
                 <div className="space-y-4">
                   <div className="flex items-end justify-between gap-3">
                     <div>
                       <div className="stat-value text-3xl">
                         {numberFormat.format(s.reviews.total)}
+                        {s.reviews.totalSampled ? "+" : ""}
                       </div>
                       <div className="text-xs text-[var(--muted-foreground)]">
                         {t("reviews.submitted")}

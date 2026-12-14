@@ -1839,6 +1839,7 @@
       "comparePrompt": "Abra uma PR neste período para comparar as revisões feitas com as PRs abertas.",
       "ratioOne": "<num>{ratio}</num> PR revisada para cada PR que você abriu",
       "ratioMany": "<num>{ratio}</num> PRs revisadas para cada PR que você abriu",
+      "scopedSampleEmpty": "Nenhuma revisão correspondente na amostra disponível.",
       "latestSampled": "últimas 100 revisões",
       "approved": "Aprovadas",
       "changesRequested": "Alterações solicitadas",
