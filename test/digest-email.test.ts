@@ -213,3 +213,34 @@ describe("buildDigestHtml arcade layout", () => {
     expect(text).not.toMatch(/\p{Extended_Pictographic}/u);
   });
 });
+
+describe("figures GitHub couldn't give", () => {
+  const data = {
+    githubLogin: "octocat",
+    metrics: {
+      streak: { current: null, longest: null, lastCommitDate: null },
+      weeklyCommits: 12,
+      weeklyActiveDays: 3,
+      prsThisWeek: null,
+      topLanguages: [],
+      topRepos: [],
+    },
+    unsubscribeUrl: "https://example.test/u",
+    weekLabel: "November 10, 2026",
+  };
+
+  it("leaves them out of the HTML instead of showing zero", () => {
+    const html = buildDigestHtml(data);
+    expect(html).not.toContain("PRs merged");
+    expect(html).not.toContain(">Streak<");
+    expect(html).not.toMatch(/0 PRs|0 days/);
+    expect(html).toContain("12 commits this week.");
+  });
+
+  it("leaves them out of the plain text", () => {
+    const text = buildDigestText(data);
+    expect(text).not.toContain("PRs merged");
+    expect(text).not.toContain("streak");
+    expect(text).toContain("Commits:      12");
+  });
+});
