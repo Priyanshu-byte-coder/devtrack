@@ -1094,13 +1094,13 @@ export async function getOpenSourceContributionsForUser(
     .eq("user_id", user.id)
     .order("stars", { ascending: false });
 
-  if (error || !data) {
-    return { isMember: true, hidden: false, owners: [] };
-  }
+  // A failed read is not "no contributions": throw so callers don't cache an
+  // empty result for a member who has merged PRs.
+  if (error) throw error;
 
   return {
     isMember: true,
     hidden: false,
-    owners: groupContributionsByOwner(data),
+    owners: groupContributionsByOwner(data ?? []),
   };
 }
