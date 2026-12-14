@@ -10,11 +10,11 @@ import { supabaseQueryStub } from "./supabase-query-stub";
 const mocks = vi.hoisted(() => ({
   supabaseFrom: vi.fn(),
   fetchGlobal: vi.fn(),
-  getLeaderboardData: vi.fn(),
+  savedLeaderboard: vi.fn(),
 }));
 
 vi.mock("@/lib/leaderboard", () => ({
-  getLeaderboardData: mocks.getLeaderboardData,
+  savedLeaderboard: mocks.savedLeaderboard,
 }));
 
 vi.mock("@/lib/supabase", () => ({
@@ -53,7 +53,7 @@ function entry(
 
 /** Serve the weekly board with the commits list in the given order. */
 function stubBoard(commits: BoardEntry[]) {
-  mocks.getLeaderboardData.mockResolvedValue({
+  mocks.savedLeaderboard.mockResolvedValue({
     leaders: { streak: commits, commits, prs: commits },
   });
 }
@@ -179,6 +179,19 @@ describe("weekly digest rank matches the leaderboard", () => {
     expect(texts.a).toContain("Weekly rank: #2 of 2");
   });
 
+  it("reads the saved week board, old or not, and never builds one", async () => {
+    // Building it here took longer than Netlify allows: every digest call
+    // returned 504 while the week board was missing (2026-12-12).
+    stubBoard([entry("a", { commits: 3, streak: 1, prs: 0 }, 500)]);
+    stubUsers(["a"]);
+
+    await runDigest();
+
+    expect(mocks.savedLeaderboard).toHaveBeenCalledExactlyOnceWith("week", {
+      allowStale: true,
+    });
+  });
+
   it("gives no rank to a member who is not on the board", async () => {
     stubBoard([entry("on", { commits: 10, streak: 0, prs: 0 }, 300)]);
     stubUsers(["on", "ghost"]);
@@ -191,10 +204,10 @@ describe("weekly digest rank matches the leaderboard", () => {
   });
 
   it.each([
-    ["unavailable", () => mocks.getLeaderboardData.mockResolvedValue(null)],
+    ["unavailable", () => mocks.savedLeaderboard.mockResolvedValue(null)],
     [
       "failing",
-      () => mocks.getLeaderboardData.mockRejectedValue(new Error("boom")),
+      () => mocks.savedLeaderboard.mockRejectedValue(new Error("boom")),
     ],
   ])(
     "still sends the email, without a rank, when the board is %s",

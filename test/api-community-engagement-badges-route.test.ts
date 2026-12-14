@@ -368,6 +368,26 @@ describe("GET /api/metrics/community-engagement — streak badge calculation (#4
     expect(findBadge(body.badges, "streak-100").earned).toBe(true);
   });
 
+  it("uses the lifetime commit count for total-commit badges", async () => {
+    const upsertedRows: BadgeUpsertRow[] = [];
+    setupSupabase({ upsertedRows });
+    setupGitHubFetch({ totalCommits: 120 });
+
+    const res = await GET(makeRequest());
+    const body = (await res.json()) as { badges: DevTrackBadge[] };
+    const lifetimeCountQuery = mocks.fetchFn.mock.calls
+      .map(([input]) => new URL(String(input)))
+      .find(
+        (url) =>
+          url.pathname === "/search/commits" &&
+          url.searchParams.get("per_page") === "1"
+      );
+
+    expect(res.status).toBe(200);
+    expect(lifetimeCountQuery?.searchParams.get("q")).toBe("author:alice");
+    expect(findBadge(body.badges, "commits-100").earned).toBe(true);
+  });
+
   it("returns 401 when unauthenticated and 404 when user is not found", async () => {
     mocks.getServerSession.mockResolvedValueOnce(null);
     expect((await GET(makeRequest())).status).toBe(401);

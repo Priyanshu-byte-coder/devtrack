@@ -5,6 +5,32 @@
  * the real parsing.
  */
 
+/**
+ * Completions written by a fallback model only because the preferred one was
+ * rate limited, failing or unreachable at that moment. groqChatCompletion
+ * marks them; callers read the mark with isTemporaryFallback(). A WeakSet
+ * leaves the Response itself untouched.
+ */
+const temporaryFallbacks = new WeakSet<Response>();
+
+/** Marks `res` as answered by a stand-in model during a temporary failure. */
+export function markTemporaryFallback(res: Response): Response {
+  temporaryFallbacks.add(res);
+  return res;
+}
+
+/**
+ * True when a stand-in model wrote this reply because the preferred model
+ * was rate limited (429), failing (5xx) or unreachable. Store such a reply
+ * only briefly (see keepBriefly() in ai-cache.ts): kept for the usual 7 days,
+ * it would still be served long after the preferred model is back. A fallback
+ * from a retired or blocked model is not marked, since that model isn't
+ * coming back.
+ */
+export function isTemporaryFallback(res: Response): boolean {
+  return temporaryFallbacks.has(res);
+}
+
 export interface GroqReply {
   content: string;
   /** Groq stopped at max_tokens (`finish_reason: "length"`). */

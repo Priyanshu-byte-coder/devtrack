@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   aiCacheKey,
   generateAndCache,
   getOrGenerate,
+  keepBriefly,
   readAiCache,
   showOnce,
 } from "@/lib/ai-cache";
@@ -183,5 +184,127 @@ describe("getOrGenerate", () => {
     const report = { archetype: "Night Owl", strengths: ["focus"] };
     await generateAndCache("k6", async () => report);
     expect(await readAiCache("k6")).toEqual(report);
+  });
+});
+
+describe("keepBriefly", () => {
+  const MINUTE = 60 * 1000;
+  const later = (ms: number) => vi.setSystemTime(Date.now() + ms);
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-12T10:00:00Z"));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("stores the answer for 10 minutes and reports it as ephemeral", async () => {
+    const generate = vi
+      .fn()
+      .mockResolvedValueOnce(keepBriefly("stand-in"))
+      .mockResolvedValueOnce("preferred");
+
+    expect(await getOrGenerate({ key: "b1", generate })).toEqual({
+      value: "stand-in",
+      cached: false,
+      refused: false,
+      ephemeral: true,
+    });
+
+    // Reused, and still flagged so a caller's own cache keeps it briefly too.
+    later(9 * MINUTE);
+    expect(await getOrGenerate({ key: "b1", generate })).toEqual({
+      value: "stand-in",
+      cached: true,
+      refused: false,
+      ephemeral: true,
+    });
+    expect(await readAiCache("b1")).toBe("stand-in");
+
+    later(2 * MINUTE);
+    expect(await getOrGenerate({ key: "b1", generate })).toEqual({
+      value: "preferred",
+      cached: false,
+      refused: false,
+    });
+    expect(generate).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    [30 * 60, 30 * MINUTE],
+    [5 * 60 * 60, 60 * MINUTE], // clamped to an hour
+    [5, 1 * MINUTE], // clamped to a minute
+  ])(
+    "keeps it for briefTtlSeconds=%s, clamped to 1-60 minutes",
+    async (ttl, keptMs) => {
+      const generate = vi.fn(async () => keepBriefly("stand-in"));
+      await getOrGenerate({ key: `b-${ttl}`, generate, briefTtlSeconds: ttl });
+
+      later(keptMs - 1000);
+      await getOrGenerate({ key: `b-${ttl}`, generate, briefTtlSeconds: ttl });
+      expect(generate).toHaveBeenCalledTimes(1);
+
+      later(2000);
+      await getOrGenerate({ key: `b-${ttl}`, generate, briefTtlSeconds: ttl });
+      expect(generate).toHaveBeenCalledTimes(2);
+    }
+  );
+
+  it("is not served past its expiry even when a cache copy outlives it", async () => {
+    // A Redis hit is copied into memory for the full 7 days: the entry's own
+    // expiry must still win.
+    await getOrGenerate({
+      key: "b2",
+      generate: async () => keepBriefly("old"),
+    });
+    const entry = globalThis.metricsMemoryCache?.get("b2");
+    expect(entry).toBeDefined();
+    entry!.expiresAt = Date.now() + 7 * 24 * 60 * MINUTE;
+
+    later(11 * MINUTE);
+    expect(await readAiCache("b2")).toBeNull();
+    const fresh = await getOrGenerate({
+      key: "b2",
+      generate: async () => "new",
+    });
+    expect(fresh).toEqual({ value: "new", cached: false, refused: false });
+  });
+
+  it("stores nothing for a null answer", async () => {
+    const result = await getOrGenerate({
+      key: "b3",
+      generate: async () => keepBriefly<string>(null),
+    });
+    expect(result).toEqual({ value: null, cached: false, refused: false });
+    expect(await readAiCache("b3")).toBeNull();
+  });
+
+  it("concurrent identical requests share one call", async () => {
+    let resolve!: (v: ReturnType<typeof keepBriefly<string>>) => void;
+    const generate = vi.fn(
+      () =>
+        new Promise<ReturnType<typeof keepBriefly<string>>>(
+          (r) => (resolve = r)
+        )
+    );
+    const both = Promise.all([
+      getOrGenerate({ key: "b4", generate }),
+      getOrGenerate({ key: "b4", generate }),
+    ]);
+    await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
+    resolve(keepBriefly("shared"));
+    const [a, b] = await both;
+    expect(a.value).toBe("shared");
+    expect(b.value).toBe("shared");
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves showOnce as it was: shown, never stored", async () => {
+    await getOrGenerate({
+      key: "b5",
+      generate: async () => showOnce("cut off"),
+    });
+    expect(await readAiCache("b5")).toBeNull();
   });
 });

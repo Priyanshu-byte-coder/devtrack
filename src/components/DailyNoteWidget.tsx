@@ -1,7 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
+
+/**
+ * The user's local date as YYYY-MM-DD, built from the browser's local
+ * calendar fields. `toISOString()` would give the UTC date instead, which
+ * is the bug in #4715: east of UTC the widget showed yesterday's plan as
+ * today's and edits overwrote yesterday's note. Same helper shape as
+ * TodayFocusHero's `getTodayKey`, without the storage prefix.
+ */
+function getLocalDateString(date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
 
 export default function DailyNoteWidget() {
   const t = useTranslations("goals.dailyNote");
@@ -9,13 +23,20 @@ export default function DailyNoteWidget() {
   const [note, setNote] = useState("");
   const [yesterdayNote, setYesterdayNote] = useState("");
   const [showYesterday, setShowYesterday] = useState(false);
+  const editRevision = useRef(0);
+  const pendingEdit = useRef<{ note: string; date: string } | null>(null);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined
+  );
 
   useEffect(() => {
     const fetchNotes = async () => {
       try {
         setLoading(true);
 
-        const response = await fetch("/api/daily-note");
+        const response = await fetch(
+          `/api/daily-note?date=${getLocalDateString()}`
+        );
 
         const data = await response.json();
         setNote(data.todayNote || "");
@@ -29,35 +50,42 @@ export default function DailyNoteWidget() {
     fetchNotes();
   }, []);
 
-  // auto save with debounce
-  // Wrapped in useCallback so the function reference is stable across renders.
-  // Without this, the auto-save useEffect would capture a stale closure of
-  // debounceFunction on any re-render that isn't caused by `note` changing,
-  // silently saving the wrong value or skipping the save entirely.
-  const debounceFunction = useCallback(async () => {
-    if (!note.trim()) return;
+  const savePendingEdit = useCallback(async () => {
+    clearTimeout(saveTimer.current);
+    saveTimer.current = undefined;
+    const edit = pendingEdit.current;
+    pendingEdit.current = null;
+    if (!edit?.note.trim()) return;
+    const revision = editRevision.current;
 
     try {
-      await fetch("/api/daily-note", {
+      const response = await fetch("/api/daily-note", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          note,
-        }),
+        body: JSON.stringify(edit),
       });
-    } catch (error) {
+      if (!response.ok) throw new Error("Failed to save note");
+    } catch {
+      // A later blur can retry this edit, but never resurrect it over new input.
+      if (revision === editRevision.current) pendingEdit.current = edit;
       console.error("Failed to save note");
     }
-  }, [note]);
+  }, []);
 
-  useEffect(() => {
-    const timeout = setTimeout(() => {
-      debounceFunction();
-    }, 500);
-    return () => clearTimeout(timeout);
-  }, [note, debounceFunction]);
+  useEffect(() => () => clearTimeout(saveTimer.current), []);
+
+  function editNote(value: string) {
+    if (value.length > 280) return;
+    setNote(value);
+    // Loading an existing note never queues a save. Blur and the debounce
+    // share one pending edit, so either can flush it, but not both.
+    editRevision.current++;
+    pendingEdit.current = { note: value, date: getLocalDateString() };
+    clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => void savePendingEdit(), 500);
+  }
 
   if (loading) {
     return (
@@ -85,12 +113,8 @@ export default function DailyNoteWidget() {
       <div className="space-y-2">
         <textarea
           value={note}
-          onChange={(e) => {
-            if (e.target.value.length <= 280) {
-              setNote(e.target.value);
-            }
-          }}
-          onBlur={debounceFunction}
+          onChange={(e) => editNote(e.target.value)}
+          onBlur={() => void savePendingEdit()}
           placeholder={t("placeholder")}
           aria-label={t("ariaLabel")}
           rows={3}
