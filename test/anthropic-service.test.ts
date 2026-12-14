@@ -11,6 +11,8 @@
  * Retry logic        — 529 retries and succeeds on second attempt,
  *                      non-retryable 401 bails immediately,
  *                      all retries exhausted → null
+ * Usage records      — one per attempt (success, unusable, error, timeout),
+ *                      with model, tokens and latency but no prompt or output
  *
  * Module isolation
  * ----------------
@@ -71,6 +73,14 @@ vi.mock("@anthropic-ai/sdk", () => {
 
 // server-only guard: stub so non-Next.js test env doesn't throw
 vi.mock("server-only", () => ({}));
+
+// Usage records go to Sentry.logger.info (src/lib/ai-usage.ts). Mocking it lets
+// the tests read them, and keeps the real Sentry SDK from loading inside the
+// first test's dynamic import, which takes seconds.
+const loggerInfo = vi.fn();
+vi.mock("@sentry/nextjs", () => ({
+  logger: { info: (...args: unknown[]) => loggerInfo(...args) },
+}));
 
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -429,9 +439,10 @@ describe("isRetryable — real @anthropic-ai/sdk errors", () => {
   });
 
   async function load() {
-    const sdk = await vi.importActual<typeof import("@anthropic-ai/sdk")>(
-      "@anthropic-ai/sdk"
-    );
+    const sdk =
+      await vi.importActual<typeof import("@anthropic-ai/sdk")>(
+        "@anthropic-ai/sdk"
+      );
     const { isRetryable } = await import("@/lib/anthropic");
     return { sdk, isRetryable };
   }
@@ -495,11 +506,14 @@ describe("generateWeeklySummary — retries real SDK connection errors", () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test-key");
     vi.spyOn(console, "warn").mockImplementation(() => {});
 
-    const sdk = await vi.importActual<typeof import("@anthropic-ai/sdk")>(
-      "@anthropic-ai/sdk"
-    );
+    const sdk =
+      await vi.importActual<typeof import("@anthropic-ai/sdk")>(
+        "@anthropic-ai/sdk"
+      );
     messagesCreate
-      .mockRejectedValueOnce(new sdk.APIConnectionError({ message: "ECONNRESET" }))
+      .mockRejectedValueOnce(
+        new sdk.APIConnectionError({ message: "ECONNRESET" })
+      )
       .mockResolvedValueOnce({
         content: [{ type: "text", text: "Recovered." }],
       });
@@ -509,5 +523,262 @@ describe("generateWeeklySummary — retries real SDK connection errors", () => {
 
     expect(result).toBe("Recovered.");
     expect(messagesCreate).toHaveBeenCalledTimes(2);
+  });
+});
+
+// ── Usage records ─────────────────────────────────────────────────────────────
+
+describe("generateWeeklySummary — usage records (src/lib/ai-usage.ts)", () => {
+  const MODEL = "claude-haiku-4-5-20251001";
+  const SUMMARY = "Solid week: 12 commits and 2 merged PRs.";
+
+  function reply(overrides: Record<string, unknown> = {}) {
+    return {
+      model: MODEL,
+      stop_reason: "end_turn",
+      usage: { input_tokens: 180, output_tokens: 42 },
+      content: [{ type: "text", text: SUMMARY }],
+      ...overrides,
+    };
+  }
+
+  function apiError(status: number): Error {
+    return Object.assign(new Error(`HTTP ${status}`), { status });
+  }
+
+  function records(): Record<string, unknown>[] {
+    return loggerInfo.mock.calls.map((call) => {
+      expect(call[0]).toBe("ai.usage");
+      return call[1] as Record<string, unknown>;
+    });
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.unstubAllEnvs();
+    vi.resetModules();
+    loggerInfo.mockReset();
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test-key");
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("records a successful attempt with the model, tokens and latency", async () => {
+    messagesCreate.mockResolvedValue(reply());
+
+    const { generateWeeklySummary } = await import("@/lib/anthropic");
+    expect(await generateWeeklySummary(VALID_METRICS)).toBe(SUMMARY);
+
+    expect(records()).toEqual([
+      {
+        feature: "weekly_summary",
+        provider: "anthropic",
+        model: MODEL,
+        attempt: 1,
+        latency_ms: expect.any(Number),
+        outcome: "success",
+        input_tokens: 180,
+        output_tokens: 42,
+        stop_reason: "end_turn",
+      },
+    ]);
+  });
+
+  it("falls back to the requested model when the reply has no model or usage", async () => {
+    messagesCreate.mockResolvedValue({
+      content: [{ type: "text", text: SUMMARY }],
+    });
+
+    const { generateWeeklySummary } = await import("@/lib/anthropic");
+    await generateWeeklySummary(VALID_METRICS);
+
+    const [record] = records();
+    expect(record).toMatchObject({ model: MODEL, outcome: "success" });
+    expect(record).not.toHaveProperty("input_tokens");
+    expect(record).not.toHaveProperty("stop_reason");
+  });
+
+  it.each(["max_tokens", "refusal"])(
+    "records a %s reply as unusable, with its tokens",
+    async (stopReason) => {
+      messagesCreate.mockResolvedValue(reply({ stop_reason: stopReason }));
+
+      const { generateWeeklySummary } = await import("@/lib/anthropic");
+      expect(await generateWeeklySummary(VALID_METRICS)).toBeNull();
+
+      expect(records()).toEqual([
+        expect.objectContaining({
+          outcome: "unusable",
+          stop_reason: stopReason,
+          input_tokens: 180,
+          output_tokens: 42,
+        }),
+      ]);
+    }
+  );
+
+  it("records an empty reply as unusable", async () => {
+    messagesCreate.mockResolvedValue(
+      reply({ content: [{ type: "text", text: "   " }] })
+    );
+
+    const { generateWeeklySummary } = await import("@/lib/anthropic");
+    expect(await generateWeeklySummary(VALID_METRICS)).toBeNull();
+
+    expect(records()).toEqual([
+      expect.objectContaining({ outcome: "unusable", stop_reason: "end_turn" }),
+    ]);
+  });
+
+  it("records each attempt when a retry succeeds", async () => {
+    messagesCreate
+      .mockRejectedValueOnce(apiError(529))
+      .mockResolvedValueOnce(reply());
+
+    const { generateWeeklySummary } = await import("@/lib/anthropic");
+    expect(await generateWeeklySummary(VALID_METRICS)).toBe(SUMMARY);
+
+    expect(records()).toEqual([
+      expect.objectContaining({
+        attempt: 1,
+        outcome: "error",
+        model: MODEL,
+        error_kind: "http",
+        error_status: 529,
+      }),
+      expect.objectContaining({ attempt: 2, outcome: "success" }),
+    ]);
+  });
+
+  it("records a single error for a non-retryable failure", async () => {
+    messagesCreate.mockRejectedValue(apiError(401));
+
+    const { generateWeeklySummary } = await import("@/lib/anthropic");
+    expect(await generateWeeklySummary(VALID_METRICS)).toBeNull();
+
+    expect(records()).toEqual([
+      expect.objectContaining({
+        attempt: 1,
+        outcome: "error",
+        error_kind: "http",
+        error_status: 401,
+      }),
+    ]);
+  });
+
+  it("records every attempt when all of them fail", async () => {
+    messagesCreate.mockRejectedValue(apiError(529));
+
+    const { generateWeeklySummary } = await import("@/lib/anthropic");
+    expect(await generateWeeklySummary(VALID_METRICS)).toBeNull();
+
+    expect(records().map((r) => [r.attempt, r.outcome])).toEqual([
+      [1, "error"],
+      [2, "error"],
+      [3, "error"],
+    ]);
+  });
+
+  it("records a network failure as a network error", async () => {
+    messagesCreate.mockRejectedValue(
+      Object.assign(new Error("fetch failed"), { status: undefined })
+    );
+
+    const { generateWeeklySummary } = await import("@/lib/anthropic");
+    await generateWeeklySummary(VALID_METRICS);
+
+    const [first] = records();
+    expect(first).toMatchObject({ outcome: "error", error_kind: "network" });
+    expect(first).not.toHaveProperty("error_status");
+  });
+
+  it("records our own per-attempt timeout as a timeout, with its latency", async () => {
+    vi.useFakeTimers();
+    // The real SDK rejects with a connection-style abort error (status set
+    // but undefined) when our AbortController fires.
+    messagesCreate
+      .mockImplementationOnce(
+        (_body: unknown, { signal }: { signal: AbortSignal }) =>
+          new Promise((_resolve, reject) => {
+            signal.addEventListener("abort", () =>
+              reject(
+                Object.assign(new Error("Request was aborted."), {
+                  status: undefined,
+                })
+              )
+            );
+          })
+      )
+      .mockResolvedValueOnce(reply());
+
+    const { generateWeeklySummary } = await import("@/lib/anthropic");
+    const pending = generateWeeklySummary(VALID_METRICS);
+    await vi.runAllTimersAsync();
+    expect(await pending).toBe(SUMMARY);
+
+    const [timedOut, retried] = records();
+    expect(timedOut).toMatchObject({
+      attempt: 1,
+      outcome: "error",
+      error_kind: "timeout",
+      latency_ms: 30_000,
+    });
+    expect(timedOut).not.toHaveProperty("error_status");
+    expect(retried).toMatchObject({ attempt: 2, outcome: "success" });
+  });
+
+  it("still returns the summary when recording fails", async () => {
+    loggerInfo.mockImplementation(() => {
+      throw new Error("Sentry is down");
+    });
+    messagesCreate.mockResolvedValue(reply());
+
+    const { generateWeeklySummary } = await import("@/lib/anthropic");
+    expect(await generateWeeklySummary(VALID_METRICS)).toBe(SUMMARY);
+  });
+
+  it("never records the prompt, the reply, the metrics or the API key", async () => {
+    messagesCreate
+      .mockRejectedValueOnce(apiError(529))
+      .mockResolvedValueOnce(reply({ stop_reason: "max_tokens" }));
+
+    const { generateWeeklySummary } = await import("@/lib/anthropic");
+    await generateWeeklySummary({
+      ...VALID_METRICS,
+      topRepo: "acme/secret-repo",
+    });
+
+    const all = records();
+    expect(all).toHaveLength(2);
+    const allowed = new Set([
+      "feature",
+      "provider",
+      "model",
+      "attempt",
+      "latency_ms",
+      "outcome",
+      "input_tokens",
+      "output_tokens",
+      "stop_reason",
+      "error_status",
+      "error_kind",
+    ]);
+    for (const record of all) {
+      for (const key of Object.keys(record)) expect(allowed).toContain(key);
+      for (const value of Object.values(record)) {
+        expect(["string", "number"]).toContain(typeof value);
+      }
+    }
+    const logged = JSON.stringify(loggerInfo.mock.calls);
+    expect(logged).not.toContain("acme/secret-repo");
+    expect(logged).not.toContain(SUMMARY);
+    expect(logged).not.toContain("sk-ant-test-key");
+    expect(logged).not.toContain("commits_this_week");
+    expect(logged).not.toContain("HTTP 529");
   });
 });

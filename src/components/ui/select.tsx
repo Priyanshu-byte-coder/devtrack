@@ -23,6 +23,13 @@ SelectOption.displayName = "SelectOption";
 /*  Select                                                             */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Shared base classes for native `<select>` controls so every select uses
+ * theme tokens, square arcade corners, and a visible focus-visible ring.
+ */
+export const nativeSelectClass =
+  "border border-[var(--border)] bg-[var(--control)] text-[var(--foreground)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-50";
+
 export interface SelectProps
   extends React.SelectHTMLAttributes<HTMLSelectElement> {}
 
@@ -31,9 +38,8 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
     <select
       ref={ref}
       className={cn(
-        "flex h-9 w-full rounded-md border border-[var(--border)] bg-[var(--control)] px-3 py-1 text-sm text-[var(--foreground)] shadow-sm transition-colors",
-        "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent)]",
-        "disabled:cursor-not-allowed disabled:opacity-50",
+        nativeSelectClass,
+        "flex h-9 w-full px-3 py-1 text-sm shadow-sm",
         className
       )}
       {...props}
