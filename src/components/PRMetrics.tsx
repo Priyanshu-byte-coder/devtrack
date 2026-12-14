@@ -19,6 +19,7 @@ import {
   arcadeTabGroupClass,
   hudLabelClass,
 } from "@/components/ui/arcade";
+import { nativeSelectClass } from "@/components/ui/select";
 import type { PullRequestRange, PullRequestSummary } from "@/lib/pull-requests";
 
 const OPENED = "#6ba8ff";
@@ -542,7 +543,7 @@ export default function PRMetrics() {
                     <select
                       value={staleDays}
                       onChange={(e) => setStaleDays(Number(e.target.value))}
-                      className="border border-[var(--border)] bg-[var(--card)] px-1.5 py-0.5 text-[11px] text-[var(--foreground)]"
+                      className={`${nativeSelectClass} px-1.5 py-0.5 text-[11px]`}
                     >
                       {[7, 14, 30].map((d) => (
                         <option key={d} value={d}>
