@@ -1,6 +1,7 @@
 import React from "react";
 import "@testing-library/jest-dom/vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -53,6 +54,7 @@ describe("DailyNoteWidget", () => {
 
   afterEach(() => {
     cleanup();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -126,6 +128,74 @@ describe("DailyNoteWidget", () => {
       note: "Ship the fix",
       date: localDateString(),
     });
+  });
+
+  it.each(["untouched", "blur", "debounce"])(
+    "only autosaves an actual edit, once (%s)",
+    async (mode) => {
+      vi.useFakeTimers();
+      const fetchMock = vi.fn(async () =>
+        Response.json({ todayNote: "Saved plan", yesterdayNote: "" })
+      );
+      vi.stubGlobal("fetch", fetchMock);
+      await act(async () => {
+        renderWithIntl(<DailyNoteWidget />);
+      });
+
+      const field = screen.getByRole("textbox");
+      expect(field).toHaveValue("Saved plan");
+      if (mode !== "untouched") {
+        fireEvent.change(field, { target: { value: "Earlier edit" } });
+        fireEvent.change(field, { target: { value: "Latest edit" } });
+      }
+      if (mode !== "debounce") fireEvent.blur(field);
+      await act(async () => vi.advanceTimersByTimeAsync(1000));
+      fireEvent.blur(field);
+      await act(async () => vi.advanceTimersByTimeAsync(1000));
+
+      expect(fetchMock).toHaveBeenCalledTimes(mode === "untouched" ? 1 : 2);
+      if (mode !== "untouched") {
+        expect(fetchMock).toHaveBeenLastCalledWith(
+          "/api/daily-note",
+          expect.objectContaining({
+            method: "POST",
+            body: JSON.stringify({
+              note: "Latest edit",
+              date: localDateString(),
+            }),
+          })
+        );
+      }
+    }
+  );
+
+  it("retries a failed save on a later blur without duplicating successful writes", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ todayNote: "Saved plan" }))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(Response.json({}));
+    vi.stubGlobal("fetch", fetchMock);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await act(async () => {
+        renderWithIntl(<DailyNoteWidget />);
+      });
+
+      const field = screen.getByRole("textbox");
+      fireEvent.change(field, { target: { value: "New plan" } });
+      await act(async () => vi.advanceTimersByTimeAsync(500));
+      expect(error).toHaveBeenCalledWith("Failed to save note");
+      await act(async () => {
+        fireEvent.blur(field);
+      });
+      fireEvent.blur(field);
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(fetchMock.mock.calls[1]).toEqual(fetchMock.mock.calls[2]);
+    } finally {
+      error.mockRestore();
+    }
   });
 
   it("renders Spanish translations when locale is es", async () => {
