@@ -32,6 +32,19 @@ for i = 1, #KEYS do
   end
 end
 return {1, 0}`;
+// Gives back up to `cost` units to every bucket, never below zero. DECRBY
+// keeps the key's TTL, so the window still ends when it would have; a key
+// whose window already ended is gone and is left alone.
+// KEYS: user, global. ARGV: cost.
+const refundScript = `
+local cost = tonumber(ARGV[1]) or 1
+for i = 1, #KEYS do
+  local current = tonumber(redis.call('GET', KEYS[i]) or '0')
+  if current > 0 then
+    redis.call('DECRBY', KEYS[i], math.min(cost, current))
+  end
+end
+return 1`;
 function limited(retryAfter: number) {
   const wait = Number.isFinite(retryAfter)
     ? Math.max(1, retryAfter)
@@ -82,4 +95,27 @@ export async function checkAiQuota(
     return limited(global.reset - now);
   }
   return null;
+}
+
+/**
+ * Gives back what checkAiQuota(userId, cost) charged, for a request that was
+ * admitted but produced no AI result (the provider failed, timed out or
+ * returned nothing). Call it only after checkAiQuota returned null for the
+ * same request. Best effort: if Redis is unreachable the unit stays spent,
+ * which is the old behaviour, and the window still resets on its own.
+ */
+export async function refundAiQuota(userId: string, cost = 1): Promise<void> {
+  const units = Number.isFinite(cost) ? Math.max(1, Math.floor(cost)) : 1;
+  const userKey = `ai:user:${userId}`;
+  const redis = getRedisClient();
+  if (redis) {
+    try {
+      await redis.eval(refundScript, [userKey, "ai:global"], [units]);
+    } catch (error) {
+      console.warn("[ai-quota] refund failed", error);
+    }
+    return;
+  }
+  local.refund(userKey, units);
+  local.refund("ai:global", units);
 }
