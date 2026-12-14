@@ -824,3 +824,17 @@ describe("Portuguese (Brazil) locale", () => {
     ).resolves.toBe("Suas pull requests");
   });
 });
+
+
+describe("browser locale quality weights", () => {
+  it("ignores zero and invalid quality weights", () => {
+    expect(detectBrowserLocale("fr, hi;q=0")).toBeNull();
+    expect(detectBrowserLocale("hi;q=garbage")).toBeNull();
+    expect(detectBrowserLocale("hi;q=2,en;q=1")).toBe("en");
+    expect(detectBrowserLocale("hi;q=0.1234,es;q=0.1")).toBe("es");
+  });
+
+  it("accepts whitespace after the semicolon and case-insensitive quality", () => {
+    expect(detectBrowserLocale("es; Q=0.9,en;q=0.8")).toBe("es");
+  });
+});

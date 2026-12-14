@@ -21,10 +21,11 @@ export function markTemporaryFallback(res: Response): Response {
 
 /**
  * True when a stand-in model wrote this reply because the preferred model
- * was rate limited (429), failing (5xx) or unreachable. Show such a reply,
- * but don't store it (see showOnce() in ai-cache.ts): the cache would keep
- * serving it for days after the preferred model is back. A fallback from a
- * retired or blocked model is not marked, since that model isn't coming back.
+ * was rate limited (429), failing (5xx) or unreachable. Store such a reply
+ * only briefly (see keepBriefly() in ai-cache.ts): kept for the usual 7 days,
+ * it would still be served long after the preferred model is back. A fallback
+ * from a retired or blocked model is not marked, since that model isn't
+ * coming back.
  */
 export function isTemporaryFallback(res: Response): boolean {
   return temporaryFallbacks.has(res);

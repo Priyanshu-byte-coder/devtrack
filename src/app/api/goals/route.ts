@@ -1,4 +1,5 @@
 import { extractValidRepoFromGoal } from "@/lib/goals-sync-utils";
+import { after } from "next/server";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
@@ -313,14 +314,17 @@ try {
   if (error) {
   return Response.json({ error: error.message }, { status: 500 });
 }
-  dispatchToAllWebhooks(user.id, "goal.created", {
-    goalId: goal.id,
-    title: goal.title,
-    target: goal.target,
-    unit: goal.unit,
-    recurrence: goal.recurrence,
-    category: goal.category,
-  }).catch(() => {});
+  // after() keeps a serverless function alive until the webhook is delivered.
+  after(() =>
+    dispatchToAllWebhooks(user.id, "goal.created", {
+      goalId: goal.id,
+      title: goal.title,
+      target: goal.target,
+      unit: goal.unit,
+      recurrence: goal.recurrence,
+      category: goal.category,
+    }).catch(() => {})
+  );
 
   return Response.json({ goal }, { status: 201 });
 }
