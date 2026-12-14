@@ -417,7 +417,7 @@ export default function ProductiveHoursWidget() {
           <div
             className={arcadeToggleBarClass}
             role="group"
-            aria-label="Heatmap theme"
+            aria-label={t("themeGroupAria")}
           >
             <button
               type="button"

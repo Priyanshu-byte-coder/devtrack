@@ -354,6 +354,7 @@
       "tryRefreshing": "कृपया रीफ्रेश करके पुनः प्रयास करें।",
       "emptyState": "पिछले {days} दिनों में कोई कमिट नहीं।",
       "allRepos": "सभी रेपो",
+      "rangeGroupAria": "समय अवधि",
       "rangeAria": "{days} दिन की अवधि दिखाएं",
       "customButton": "कस्टम…",
       "customAria": "कस्टम तिथि सीमा चुनें",
@@ -1249,6 +1250,7 @@
         "futureDate": "समाप्ति तिथि भविष्य में नहीं हो सकती।",
         "maxRange": "अधिकतम सीमा 2 वर्ष है।"
       },
+      "themeGroupAria": "हीटमैप थीम",
       "themeDefault": "डिफ़ॉल्ट",
       "themeColourBlind": "कलर-ब्लाइंड",
       "themeCustom": "थीम",
@@ -1381,6 +1383,7 @@
         "futureDate": "समाप्ति तिथि भविष्य में नहीं हो सकती।",
         "maxRange": "अधिकतम सीमा 2 वर्ष है।"
       },
+      "themeGroupAria": "चार्ट थीम",
       "themeDefault": "डिफ़ॉल्ट",
       "themeColourBlind": "कलर-ब्लाइंड",
       "themeCustom": "थीम",

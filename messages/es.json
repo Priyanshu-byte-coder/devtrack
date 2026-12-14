@@ -354,6 +354,7 @@
       "tryRefreshing": "Prueba a actualizar la página.",
       "emptyState": "Sin commits en los últimos {days} días.",
       "allRepos": "Todos los repositorios",
+      "rangeGroupAria": "Intervalo de tiempo",
       "rangeAria": "Mostrar el rango de {days} días",
       "customButton": "Personalizado…",
       "customAria": "Seleccionar un rango de fechas personalizado",
@@ -1249,6 +1250,7 @@
         "futureDate": "La fecha de finalización no puede ser futura.",
         "maxRange": "El rango máximo es de 2 años."
       },
+      "themeGroupAria": "Tema del mapa de calor",
       "themeDefault": "Predeterminado",
       "themeColourBlind": "Para daltónicos",
       "themeCustom": "Tema",
@@ -1381,6 +1383,7 @@
         "futureDate": "La fecha de finalización no puede ser futura.",
         "maxRange": "El rango máximo es de 2 años."
       },
+      "themeGroupAria": "Tema del gráfico",
       "themeDefault": "Predeterminado",
       "themeColourBlind": "Para daltónicos",
       "themeCustom": "Tema",

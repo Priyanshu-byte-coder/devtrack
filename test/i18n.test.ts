@@ -370,7 +370,7 @@ describe("i18n translation lookup", () => {
     };
 
     const enKeys = getKeys(en).sort();
-    expect(enKeys.length).toBe(206);
+    expect(enKeys.length).toBe(208);
     expect(getKeys(es).sort()).toEqual(enKeys);
     expect(getKeys(hi).sort()).toEqual(enKeys);
     expect(getKeys(ptBR).sort()).toEqual(enKeys);
@@ -525,7 +525,7 @@ describe("i18n translation lookup", () => {
       expect(getKeys(hi).sort()).toEqual(enKeys);
       expect(getKeys(ptBR).sort()).toEqual(enKeys);
     }
-    expect(totalKeys).toBe(37);
+    expect(totalKeys).toBe(38);
   });
 
   it("renders commits chart and sync button strings in Spanish and Hindi", async () => {

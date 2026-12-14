@@ -676,7 +676,7 @@ export default function ContributionHeatmap({
           <div
             className={arcadeToggleBarClass}
             role="group"
-            aria-label="Heatmap theme"
+            aria-label={t("themeGroupAria")}
           >
             <button
               type="button"

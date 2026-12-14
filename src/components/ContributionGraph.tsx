@@ -583,7 +583,7 @@ export default function ContributionGraph() {
           <div
             className={arcadeToggleBarClass}
             role="group"
-            aria-label="Time range"
+            aria-label={t("commitsChart.rangeGroupAria")}
           >
             {RANGES.map((r) => (
               <button
