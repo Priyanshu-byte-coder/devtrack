@@ -46,7 +46,7 @@ Yes, if your account was created after November 3, 2026: new players start with 
 
 ## I turned the leaderboard on but don't see myself
 
-Your entry appears on the next request after the change. If you still see the old board, hard-refresh the page (Ctrl+Shift+R / Cmd+Shift+R). The rank on your README badge and share card comes from the daily snapshot, so it can lag the live board by up to a day.
+The board is rebuilt by a scheduled job a few times a day, so a new entry shows up within a few hours. Leaving the board takes effect at once. The rank on your README badge and share card comes from the daily snapshot, so it can lag the live board by up to a day.
 
 ## How is the score calculated?
 
