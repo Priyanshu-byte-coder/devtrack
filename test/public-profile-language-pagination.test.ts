@@ -6,7 +6,10 @@ vi.mock("@/lib/github-request", () => ({
   githubRequest: githubRequestMock,
 }));
 
-import { fetchProfileStatsGraphql } from "@/lib/public-profile-data";
+import {
+  fetchProfileStatsGraphql,
+  fetchPublicPullRequests,
+} from "@/lib/public-profile-data";
 
 function response(data: unknown) {
   return {
@@ -21,7 +24,6 @@ function baseUser(repositories: {
 }) {
   return {
     hasSponsorsListing: false,
-    pullRequests: { totalCount: 0 },
     repositories,
     year: { contributionCalendar: { weeks: [] } },
     recent: { commitContributionsByRepository: [] },
@@ -31,6 +33,23 @@ function baseUser(repositories: {
 afterEach(() => vi.clearAllMocks());
 
 describe("public profile language pagination", () => {
+  it("counts public PRs through Search even when a server token is available", async () => {
+    githubRequestMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ total_count: 17 }),
+    });
+
+    await expect(
+      fetchPublicPullRequests("alice", "server-token")
+    ).resolves.toBe(17);
+
+    const [url, options] = githubRequestMock.mock.calls[0];
+    expect(new URL(url).searchParams.get("q")).toBe(
+      "type:pr author:alice is:public"
+    );
+    expect(options.headers.Authorization).toBe("Bearer server-token");
+  });
+
   it("includes languages from repositories beyond the first 100", async () => {
     const firstPage = Array.from({ length: 100 }, () => ({
       primaryLanguage: { name: "TypeScript" },
@@ -104,7 +123,10 @@ describe("public profile language pagination", () => {
               nodes: Array.from({ length: 100 }, () => ({
                 primaryLanguage: { name: "Rust" },
               })),
-              pageInfo: { endCursor: `cursor-${page * 100 + 100}`, hasNextPage: true },
+              pageInfo: {
+                endCursor: `cursor-${page * 100 + 100}`,
+                hasNextPage: true,
+              },
             },
           },
         })
