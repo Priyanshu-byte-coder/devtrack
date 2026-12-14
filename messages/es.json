@@ -1864,7 +1864,8 @@
       },
       "trendMore": "↑ {count} más que el mes pasado",
       "trendFewer": "↓ {count} menos que el mes pasado",
-      "mostActiveRepo": "Repo más activo"
+      "mostActiveRepo": "Repo más activo",
+      "partialResults": "Algunas métricas de incidencias se basan en una muestra limitada de los resultados de búsqueda."
     },
     "ciAnalytics": {
       "title": "Analítica de CI",

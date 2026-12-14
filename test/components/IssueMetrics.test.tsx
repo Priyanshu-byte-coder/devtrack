@@ -62,6 +62,32 @@ describe("IssueMetrics", () => {
     expect(screen.getByText("\u2191 2 more than last month")).toBeVisible();
   });
 
+  it("explains sampled results without showing a raw API tooltip", async () => {
+    (global.fetch as any).mockImplementation(() =>
+      Promise.resolve({
+        status: 200,
+        ok: true,
+        headers: { get: () => null },
+        json: () =>
+          Promise.resolve({
+            ...issuesData,
+            complete: false,
+            partialReason:
+              "Issue metrics use only the first 100 GitHub Search results",
+          }),
+      })
+    );
+
+    renderWithIntl(<IssueMetrics />);
+
+    const notice = await screen.findByRole("status");
+    expect(notice).toHaveTextContent(
+      enMessages.pullRequests.issueAnalytics.partialResults
+    );
+    expect(notice).toBeVisible();
+    expect(notice).not.toHaveAttribute("title");
+  });
+
   it("renders the card in Spanish", async () => {
     render(
       <NextIntlClientProvider locale="es" messages={esMessages}>

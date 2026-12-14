@@ -1864,7 +1864,8 @@
       },
       "trendMore": "↑ {count} more than last month",
       "trendFewer": "↓ {count} fewer than last month",
-      "mostActiveRepo": "Most active repo"
+      "mostActiveRepo": "Most active repo",
+      "partialResults": "Some issue metrics are based on a limited sample of search results."
     },
     "ciAnalytics": {
       "title": "CI Analytics",
