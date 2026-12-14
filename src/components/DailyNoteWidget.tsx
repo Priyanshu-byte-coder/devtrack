@@ -24,6 +24,7 @@ export default function DailyNoteWidget() {
   const [yesterdayNote, setYesterdayNote] = useState("");
   const [showYesterday, setShowYesterday] = useState(false);
   const editRevision = useRef(0);
+  const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const pendingEdit = useRef<{ note: string; date: string } | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined
@@ -50,28 +51,34 @@ export default function DailyNoteWidget() {
     fetchNotes();
   }, []);
 
-  const savePendingEdit = useCallback(async () => {
+  const savePendingEdit = useCallback(() => {
     clearTimeout(saveTimer.current);
     saveTimer.current = undefined;
     const edit = pendingEdit.current;
     pendingEdit.current = null;
-    if (!edit?.note.trim()) return;
+    if (!edit) return;
     const revision = editRevision.current;
 
-    try {
-      const response = await fetch("/api/daily-note", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(edit),
-      });
-      if (!response.ok) throw new Error("Failed to save note");
-    } catch {
-      // A later blur can retry this edit, but never resurrect it over new input.
-      if (revision === editRevision.current) pendingEdit.current = edit;
-      console.error("Failed to save note");
-    }
+    // An older POST must finish before a later DELETE (or the note could
+    // reappear). Queue both operations in the order they were flushed.
+    saveQueue.current = saveQueue.current.then(async () => {
+      try {
+        const response = edit.note.trim()
+          ? await fetch("/api/daily-note", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(edit),
+            })
+          : await fetch(`/api/daily-note?date=${edit.date}`, {
+              method: "DELETE",
+            });
+        if (!response.ok) throw new Error("Failed to save note");
+      } catch {
+        // A later blur can retry this edit, but never resurrect it over new input.
+        if (revision === editRevision.current) pendingEdit.current = edit;
+        console.error("Failed to save note");
+      }
+    });
   }, []);
 
   useEffect(() => () => clearTimeout(saveTimer.current), []);

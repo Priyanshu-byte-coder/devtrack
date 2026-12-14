@@ -169,6 +169,75 @@ describe("DailyNoteWidget", () => {
     }
   );
 
+  it.each([
+    ["", "blur"],
+    ["   ", "debounce"],
+  ])(
+    "clears the saved local-date note once for %j via %s",
+    async (value, trigger) => {
+      vi.useFakeTimers();
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(Response.json({ todayNote: "Saved plan" }))
+        .mockResolvedValueOnce(new Response(null, { status: 204 }));
+      vi.stubGlobal("fetch", fetchMock);
+
+      await act(async () => {
+        renderWithIntl(<DailyNoteWidget />);
+      });
+      const field = screen.getByRole("textbox");
+      fireEvent.change(field, { target: { value } });
+      if (trigger === "blur") fireEvent.blur(field);
+      await act(async () => vi.advanceTimersByTimeAsync(500));
+      fireEvent.blur(field);
+      await act(async () => vi.advanceTimersByTimeAsync(500));
+
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(fetchMock).toHaveBeenLastCalledWith(
+        `/api/daily-note?date=${localDateString()}`,
+        { method: "DELETE" }
+      );
+    }
+  );
+
+  it.each([
+    ["Edited plan", "", "POST", "DELETE"],
+    ["", "Edited plan", "DELETE", "POST"],
+  ])(
+    "keeps an in-flight edit and the next edit in order (%s → %s)",
+    async (firstValue, secondValue, firstMethod, secondMethod) => {
+      vi.useFakeTimers();
+      let finishFirst!: (response: Response) => void;
+      const firstWrite = new Promise<Response>((resolve) => {
+        finishFirst = resolve;
+      });
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(Response.json({ todayNote: "Saved plan" }))
+        .mockReturnValueOnce(firstWrite)
+        .mockResolvedValueOnce(new Response(null, { status: 204 }));
+      vi.stubGlobal("fetch", fetchMock);
+
+      await act(async () => {
+        renderWithIntl(<DailyNoteWidget />);
+      });
+      const field = screen.getByRole("textbox");
+      fireEvent.change(field, { target: { value: firstValue } });
+      await act(async () => vi.advanceTimersByTimeAsync(500));
+      expect(fetchMock.mock.calls[1]?.[1]?.method).toBe(firstMethod);
+
+      fireEvent.change(field, { target: { value: secondValue } });
+      await act(async () => vi.advanceTimersByTimeAsync(500));
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+
+      await act(async () => {
+        finishFirst(new Response(null, { status: 204 }));
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(fetchMock.mock.calls[2]?.[1]?.method).toBe(secondMethod);
+    }
+  );
+
   it("retries a failed save on a later blur without duplicating successful writes", async () => {
     vi.useFakeTimers();
     const fetchMock = vi

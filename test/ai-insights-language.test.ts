@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { supabaseQueryStub } from "./supabase-query-stub";
 
 // GET /api/ai-insights writes the AI Mentor summary in the UI language and
 // does not serve a cached summary that was written in another language.
@@ -54,7 +55,12 @@ function stubCache(content: object | null) {
     order: () => chain,
     limit: () => ({ maybeSingle }),
   };
-  mocks.supabaseFrom.mockReturnValue({ select: () => chain, upsert });
+  // The route also reads the saved time zone from `users`; none is saved here.
+  mocks.supabaseFrom.mockImplementation((table: string) =>
+    table === "users"
+      ? supabaseQueryStub({ data: null, error: null })
+      : { select: () => chain, upsert }
+  );
   return { upsert };
 }
 

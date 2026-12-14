@@ -61,9 +61,10 @@ describe("GET /api/badge/hall-of-fame", () => {
       reset: Math.floor(Date.now() / 1000) + 60,
     });
     vi.mocked(getHallOfFameForLogin).mockResolvedValue(data);
-    vi.mocked(avatarDataUris).mockImplementation(async (logins) =>
-      Object.fromEntries(logins.map((l) => [l, PNG]))
-    );
+    vi.mocked(avatarDataUris).mockImplementation(async (logins) => ({
+      uris: Object.fromEntries(logins.map((l) => [l, PNG])),
+      incomplete: false,
+    }));
   });
 
   it("renders the card with CDN caching that varies on the query", async () => {
