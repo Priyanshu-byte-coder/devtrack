@@ -242,6 +242,94 @@ describe("TodayFocusHero", () => {
     expect(window.localStorage.getItem(todayStorageKey())).toBeNull();
   });
 
+  it("keeps the old goal and the typed text when the server rejects a save", async () => {
+    fetchMock
+      .mockReturnValueOnce(reply(200, { goal: "Old goal" }))
+      .mockReturnValueOnce(
+        reply(400, { error: "Goal must be 280 characters or fewer" })
+      );
+    renderWithIntl(<TodayFocusHero />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: "New goal" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Couldn't save your focus. Try again."
+    );
+    // The form stays open with the text, so the user can fix it and retry,
+    // and the next load doesn't silently swap the old goal back in.
+    expect(screen.getByRole("textbox")).toHaveValue("New goal");
+    expect(window.localStorage.getItem(todayStorageKey())).toBe("Old goal");
+  });
+
+  it("does not show a goal as saved when the save request cannot be sent", async () => {
+    fetchMock
+      .mockReturnValueOnce(reply(200, { goal: null }))
+      .mockRejectedValueOnce(new Error("Network unavailable"));
+    renderWithIntl(<TodayFocusHero />);
+
+    fireEvent.change(await screen.findByRole("textbox"), {
+      target: { value: "Ship the fix" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Couldn't save your focus. Try again."
+    );
+    expect(screen.getByRole("textbox")).toHaveValue("Ship the fix");
+    expect(window.localStorage.getItem(todayStorageKey())).toBeNull();
+  });
+
+  it("clears the error once a retried save succeeds", async () => {
+    fetchMock
+      .mockReturnValueOnce(reply(200, { goal: null }))
+      .mockReturnValueOnce(reply(500, { error: "Failed to save goal" }))
+      .mockReturnValueOnce(reply(200, { success: true }));
+    renderWithIntl(<TodayFocusHero />);
+
+    fireEvent.change(await screen.findByRole("textbox"), {
+      target: { value: "Ship the fix" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText("Ship the fix")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(window.localStorage.getItem(todayStorageKey())).toBe("Ship the fix");
+  });
+
+  it("keeps the goal when the server fails to clear it", async () => {
+    fetchMock
+      .mockReturnValueOnce(reply(200, { goal: "To be cleared" }))
+      .mockReturnValueOnce(reply(500, { error: "Failed to clear goal" }));
+    renderWithIntl(<TodayFocusHero />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Done" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Couldn't clear your focus. Try again."
+    );
+    expect(screen.getByText("To be cleared")).toBeInTheDocument();
+    expect(window.localStorage.getItem(todayStorageKey())).toBe(
+      "To be cleared"
+    );
+  });
+
+  it("limits the goal to the length the server accepts", async () => {
+    fetchMock.mockReturnValue(reply(200, { goal: null }));
+    renderWithIntl(<TodayFocusHero />);
+
+    expect(await screen.findByRole("textbox")).toHaveAttribute(
+      "maxLength",
+      "280"
+    );
+  });
+
   it("shows Spanish text when the locale is Spanish", async () => {
     fetchMock.mockReturnValue(reply(200, { goal: null }));
     renderWithIntl(<TodayFocusHero />, "es", esMessages);

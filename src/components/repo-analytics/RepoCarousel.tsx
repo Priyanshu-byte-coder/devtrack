@@ -7,6 +7,8 @@ import RepoCard from "./RepoCard";
 import RepoAnalyticsSheet from "./RepoAnalyticsSheet";
 import { ExplorerRepoCardData } from "@/lib/repo-analytics-types";
 import { arcadeTabClass, arcadeTabGroupClass } from "@/components/ui/arcade";
+import { nativeSelectClass } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 6;
 
@@ -112,7 +114,10 @@ export default function RepoCarousel({
                 setLanguageFilter(e.target.value);
                 setPage(1);
               }}
-              className={`${controlClass} w-full cursor-pointer`}
+              className={cn(
+                nativeSelectClass,
+                "w-full cursor-pointer border-2 px-3 py-2 text-sm"
+              )}
             >
               <option value="all">{t("allLanguages")}</option>
               {languages.map((language) => (

@@ -419,48 +419,32 @@ export default function ProductiveHoursWidget() {
             role="group"
             aria-label={t("themeGroupAria")}
           >
-            <button
-              type="button"
-              onClick={() => setTheme("default")}
-              aria-pressed={theme === "default"}
-              style={
-                theme === "default"
-                  ? { backgroundColor: themeConfig.accent, color: "#fff" }
-                  : undefined
-              }
-              className="m-1 px-2.5 py-1.5 font-pixel text-[10px] uppercase tracking-[0.08em] text-[var(--muted-foreground)] transition-colors hover:bg-[var(--control)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-            >
-              {t("themeDefault")}
-            </button>
-            <button
-              type="button"
-              onClick={() => setTheme("colour-blind-friendly")}
-              aria-pressed={theme === "colour-blind-friendly"}
-              style={
-                theme === "colour-blind-friendly"
-                  ? { backgroundColor: themeConfig.accent, color: "#fff" }
-                  : undefined
-              }
-              className="m-1 px-2.5 py-1.5 font-pixel text-[10px] uppercase tracking-[0.08em] text-[var(--muted-foreground)] transition-colors hover:bg-[var(--control)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-            >
-              {t("themeColourBlind")}
-            </button>
-            <button
-              type="button"
-              onClick={() => setTheme("theme")}
-              aria-pressed={theme === "theme"}
-              style={
-                theme === "theme"
-                  ? {
-                      backgroundColor: themeConfig.accent,
-                      color: "var(--card)",
-                    }
-                  : undefined
-              }
-              className="m-1 px-2.5 py-1.5 font-pixel text-[10px] uppercase tracking-[0.08em] text-[var(--muted-foreground)] transition-colors hover:bg-[var(--control)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-            >
-              {t("themeCustom")}
-            </button>
+            {(
+              [
+                { key: "default", label: t("themeDefault"), color: "#fff" },
+                {
+                  key: "colour-blind-friendly",
+                  label: t("themeColourBlind"),
+                  color: "#fff",
+                },
+                { key: "theme", label: t("themeCustom"), color: "var(--card)" },
+              ] as const
+            ).map(({ key, label, color }) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setTheme(key)}
+                aria-pressed={theme === key}
+                style={
+                  theme === key
+                    ? { backgroundColor: themeConfig.accent, color }
+                    : undefined
+                }
+                className={arcadeTabClass(false)}
+              >
+                {label}
+              </button>
+            ))}
           </div>
         </div>
 

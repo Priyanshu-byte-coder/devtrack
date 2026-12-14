@@ -10,6 +10,7 @@ import CommitSearchPanel from "@/components/CommitSearchPanel";
 import type { CommitItem } from "@/lib/github";
 import WidgetSkeleton, { SkeletonBlock } from "./WidgetSkeleton";
 import { arcadeTabClass, arcadeToggleBarClass } from "@/components/ui/arcade";
+import { nativeSelectClass } from "@/components/ui/select";
 import {
   BarChart,
   Bar,
@@ -569,7 +570,7 @@ export default function ContributionGraph() {
             value={repo}
             onChange={(e) => setRepo(e.target.value)}
             aria-label="Filter by repository"
-            className="h-10 border border-[var(--border)] bg-[var(--control)] px-2.5 text-xs text-[var(--card-foreground)] transition-colors hover:bg-[var(--control-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+            className={`${nativeSelectClass} h-10 px-2.5 text-xs hover:bg-[var(--control-hover)]`}
           >
             <option value="all">{t("commitsChart.allRepos")}</option>
             {repoOptions.map((r) => (
