@@ -1,10 +1,25 @@
 import React from "react";
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import enMessages from "../../messages/en.json";
 import esMessages from "../../messages/es.json";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+
+vi.mock("next-intl", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("next-intl")>();
+  return {
+    ...actual,
+    useLocale: () => "en",
+  };
+});
+
 import CIAnalytics from "../../src/components/CIAnalytics";
 
 vi.mock("@/components/AccountContext", () => ({
@@ -65,7 +80,9 @@ describe("CIAnalytics - Issue analytics match (#3878)", () => {
   it("lays the stat tiles out like Issue analytics (2 cols, 4 on sm+)", async () => {
     const { container } = renderWithIntl(<CIAnalytics />);
     await waitFor(() => expect(screen.getByText("Success Rate")).toBeVisible());
-    const grid = container.querySelector(".grid.grid-cols-2.gap-3.sm\\:grid-cols-4");
+    const grid = container.querySelector(
+      ".grid.grid-cols-2.gap-3.sm\\:grid-cols-4"
+    );
     expect(grid).not.toBeNull();
   });
 
@@ -181,7 +198,10 @@ describe("CIAnalytics - Issue analytics match (#3878)", () => {
     global.fetch = vi.fn().mockResolvedValueOnce({
       status: 403,
       ok: false,
-      headers: { get: (name: string) => (name === "X-RateLimit-Reset" ? String(futureReset) : null) },
+      headers: {
+        get: (name: string) =>
+          name === "X-RateLimit-Reset" ? String(futureReset) : null,
+      },
     }) as any;
 
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));

@@ -27,6 +27,31 @@ describe("formatDate", () => {
     expect(formatDate("2026-01-01")).toMatch(/Jan 1, 2026/);
   });
 
+  it("formats a date using the specified locale", () => {
+    const date = new Date("2026-05-15T12:00:00.000Z");
+
+    expect(formatDate(date, "es")).toBe(
+      new Intl.DateTimeFormat("es", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      }).format(date)
+    );
+  });
+
+  it("preserves the UTC calendar date near midnight", () => {
+    const date = new Date("2026-05-15T23:30:00.000Z");
+
+    expect(
+      formatDate(date, "en", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+        timeZone: "UTC",
+      })
+    ).toBe("May 15, 2026");
+  });
+
   it("formats a unix timestamp", () => {
     expect(formatDate(1747699200000)).toMatch(/May 20, 2025/);
   });
@@ -200,7 +225,9 @@ describe("areConsecutiveDays", () => {
   });
 
   it("returns true regardless of timezone param", () => {
-    expect(areConsecutiveDays("2026-06-01", "2026-06-02", "America/New_York")).toBe(true);
+    expect(
+      areConsecutiveDays("2026-06-01", "2026-06-02", "America/New_York")
+    ).toBe(true);
   });
 
   it("returns false for same day", () => {

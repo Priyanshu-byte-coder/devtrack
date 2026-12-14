@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useAccount } from "@/components/AccountContext";
+import { formatDate } from "@/lib/date-utils";
+import type { AppLocale } from "@/i18n/config";
 import { SkeletonBlock } from "./WidgetSkeleton";
 
 interface CIAnalyticsData {
@@ -14,9 +16,10 @@ interface CIAnalyticsData {
 }
 
 export default function CIAnalytics() {
+  const locale = useLocale() as AppLocale;
   const { selectedAccount } = useAccount();
   const t = useTranslations("pullRequests");
-  const locale = useLocale();
+
   const numberFormat = new Intl.NumberFormat(locale);
   const oneDecimal = new Intl.NumberFormat(locale, {
     maximumFractionDigits: 1,
@@ -72,7 +75,7 @@ export default function CIAnalytics() {
           const resetHeader = res.headers.get("X-RateLimit-Reset");
           if (resetHeader) {
             const resetDate = new Date(parseInt(resetHeader, 10) * 1000);
-            const resetTimeStr = resetDate.toLocaleTimeString(locale, {
+            const resetTimeStr = formatDate(resetDate, locale, {
               hour: "2-digit",
               minute: "2-digit",
             });
@@ -130,7 +133,7 @@ export default function CIAnalytics() {
   const refreshLabel = isRateLimited
     ? rateLimitResetTime
       ? t("ciAnalytics.retryAt", {
-          time: rateLimitResetTime.toLocaleTimeString(locale, {
+          time: formatDate(rateLimitResetTime, locale, {
             hour: "2-digit",
             minute: "2-digit",
           }),

@@ -7,7 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import MilestonePlanner from "../../src/components/MilestonePlanner";
 
 function renderPlanner() {
-  return render(<NextIntlClientProvider locale="en" messages={messages} timeZone="UTC"><MilestonePlanner /></NextIntlClientProvider>);
+  return render(
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      <MilestonePlanner />
+    </NextIntlClientProvider>
+  );
 }
 
 function reply(status: number, body: unknown) {
