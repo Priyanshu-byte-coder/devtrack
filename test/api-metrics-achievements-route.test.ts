@@ -82,7 +82,7 @@ describe("GET /api/metrics/achievements", () => {
     expect(mocks.resolveAppUser).toHaveBeenCalledWith("gh-12345", "octocat");
     expect(mocks.syncGitHubAchievementsForUser).toHaveBeenCalledWith({
       userId: "user-uuid-1",
-      githubLogin: "octocat",
+      githubId: "gh-12345",
       token: "github-token",
       force: false,
     });
@@ -94,5 +94,13 @@ describe("GET /api/metrics/achievements", () => {
     expect(mocks.syncGitHubAchievementsForUser).toHaveBeenCalledWith(
       expect.objectContaining({ force: true })
     );
+  });
+
+  it("does not let request parameters select another account's achievements", async () => {
+    await GET(request("?githubId=other-account&githubLogin=someone-else"));
+
+    expect(mocks.syncGitHubAchievementsForUser).toHaveBeenCalledExactlyOnceWith({
+      userId: "user-uuid-1", githubId: "gh-12345", token: "github-token", force: false,
+    });
   });
 });

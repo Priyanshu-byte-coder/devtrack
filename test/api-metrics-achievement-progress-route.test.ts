@@ -155,7 +155,7 @@ describe("GET /api/metrics/achievement-progress", () => {
     expect(body.map(({ slug }) => slug)).toContain("galaxy-brain");
     expect(syncGitHubAchievementsForUser).toHaveBeenCalledWith({
       userId: "user_1",
-      githubLogin: "octocat",
+      githubId: "12345",
       token: "gho_test_token",
     });
   });

@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
 
   const result = await syncGitHubAchievementsForUser({
     userId: user.id,
-    githubLogin,
+    githubId,
     token: accessToken,
     force: isMetricsCacheBypassed(req),
   });

@@ -141,13 +141,10 @@ describe("fetchPublicProfile — UUID exposure (regression for #1749)", () => {
     expect(profile).toBeNull();
   });
 
-  it("still passes user.id to syncGitHubAchievementsForUser for its own DB operations", async () => {
-    // The achievements sync must still receive the internal UUID so it can
-    // look up / write the cache row — only the *response payload* must not
-    // expose it.
+  it("selects achievements by the public profile's immutable identity", async () => {
     await fetchPublicProfile("alice", { includeAchievements: true });
     expect(mocks.syncGitHubAchievementsForUser).toHaveBeenCalledWith(
-      expect.objectContaining({ userId: APP_UUID })
+      expect.objectContaining({ userId: APP_UUID, githubId: MOCK_USER.github_id })
     );
   });
 });

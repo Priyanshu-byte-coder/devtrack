@@ -1,5 +1,6 @@
 import "./setup";
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { syncGitHubAchievementsForUser } from '@/lib/github-achievements';
 
 // Mock supabaseAdmin
 const mockUpsert = vi.fn();
@@ -59,6 +60,9 @@ describe('auth.ts NextAuth callbacks', () => {
         }),
         expect.objectContaining({ onConflict: 'github_id' })
       );
+      expect(syncGitHubAchievementsForUser).toHaveBeenCalledWith({
+        userId: 'user-id-123', githubId: '12345', token: 'tok', force: true,
+      });
     });
 
     it('does not upsert for non-GitHub providers', async () => {

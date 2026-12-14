@@ -116,7 +116,7 @@ export async function GET(req: NextRequest) {
   // do not fetch GitHub's profile page on every load.
   const achievementSync = syncGitHubAchievementsForUser({
     userId: user.id,
-    githubLogin: session.githubLogin,
+    githubId: session.githubId,
     token: session.accessToken,
   });
 

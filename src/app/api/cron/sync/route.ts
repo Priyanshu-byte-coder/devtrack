@@ -27,9 +27,9 @@ export async function POST(req: Request) {
       const { data: ghAccounts, error: ghAccountsError } = await supabaseAdmin
         .from("user_github_accounts")
         .select(
-          "user_id, github_login, access_token_encrypted, access_token_iv"
+          "id, user_id, github_id, access_token_encrypted, access_token_iv"
         )
-        .order("user_id")
+        .order("id")
         .range(ghPage * PAGE_SIZE, (ghPage + 1) * PAGE_SIZE - 1);
 
       if (ghAccountsError) {
@@ -65,14 +65,15 @@ export async function POST(req: Request) {
               }
 
               // Sync achievements (using force: false to prevent rate limit hits unless cached data is stale)
-              await syncGitHubAchievementsForUser({
+              const result = await syncGitHubAchievementsForUser({
                 userId: account.user_id,
-                githubLogin: account.github_login,
-                token: token,
+                githubId: account.github_id,
+                linkedAccountId: account.id,
+                token,
                 force: false,
               });
 
-              return true;
+              return !result.error;
             } catch (e) {
               logError(e, {
                 endpoint: "/api/cron/sync",

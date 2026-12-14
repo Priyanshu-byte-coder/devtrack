@@ -64,16 +64,25 @@ describe("POST /api/cron/sync", () => {
       {
         data: [
           {
+            id: "link-1",
             user_id: "u1",
-            github_login: "alice",
+            github_id: "100",
             access_token_encrypted: "enc1",
             access_token_iv: "iv1",
           },
           {
-            user_id: "u2",
-            github_login: "bob",
+            id: "link-2",
+            user_id: "u1",
+            github_id: "200",
             access_token_encrypted: "enc2",
             access_token_iv: "iv2",
+          },
+          {
+            id: "link-3",
+            user_id: "u2",
+            github_id: "300",
+            access_token_encrypted: "enc3",
+            access_token_iv: "iv3",
           },
         ],
         error: null,
@@ -83,19 +92,27 @@ describe("POST /api/cron/sync", () => {
 
     vi.mocked(decryptTokenEdge)
       .mockResolvedValueOnce("tok_1")
-      .mockResolvedValueOnce(null as never);
-    vi.mocked(syncGitHubAchievementsForUser).mockResolvedValue(
-      undefined as never
-    );
+      .mockResolvedValueOnce("tok_2")
+      .mockResolvedValueOnce("");
+    vi.mocked(syncGitHubAchievementsForUser)
+      .mockResolvedValueOnce({ achievements: [], syncedAt: null, error: null })
+      .mockResolvedValueOnce({ achievements: [], syncedAt: null, error: "fetch failed" });
 
     const res = await POST(
       new Request("http://localhost:3000/api/cron/sync", { method: "POST" })
     );
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(syncGitHubAchievementsForUser).toHaveBeenCalledTimes(1);
-    expect(body).toMatchObject({
+    expect(syncGitHubAchievementsForUser).toHaveBeenCalledTimes(2);
+    expect(syncGitHubAchievementsForUser).toHaveBeenCalledWith({
+      userId: "u1", githubId: "100", linkedAccountId: "link-1", token: "tok_1", force: false,
+    });
+    expect(syncGitHubAchievementsForUser).toHaveBeenCalledWith({
+      userId: "u1", githubId: "200", linkedAccountId: "link-2", token: "tok_2", force: false,
+    });
+    expect(body).toEqual({
       success: true,
+      github: { success: 1, failure: 2 },
     });
   });
 });

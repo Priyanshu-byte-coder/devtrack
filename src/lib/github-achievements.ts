@@ -2,7 +2,7 @@ import { toDatabaseJson } from "@/lib/database-json";
 import { githubRequest } from "@/lib/github-request";
 import { supabaseAdmin } from "@/lib/supabase";
 
-const GITHUB_GRAPHQL_API = "https://api.github.com/graphql";
+const GITHUB_API = "https://api.github.com";
 const GITHUB_WEB_URL = "https://github.com";
 const ACHIEVEMENT_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const GITHUB_WEB_HEADERS = {
@@ -24,22 +24,6 @@ export interface GitHubAchievementsCache {
   error?: string | null;
 }
 
-interface GitHubUserGraphQLResponse {
-  data?: {
-    user?: {
-      login: string;
-      url: string;
-    } | null;
-  };
-  errors?: Array<{ message?: string }>;
-}
-
-interface GitHubAchievementRow {
-  achievements: GitHubAchievement[] | null;
-  synced_at: string | null;
-  fetch_error?: string | null;
-}
-
 const ACHIEVEMENT_DESCRIPTIONS: Record<string, string> = {
   "arctic-code-vault-contributor":
     "Contributed code to repositories preserved in the 2020 GitHub Arctic Code Vault.",
@@ -53,7 +37,7 @@ const ACHIEVEMENT_DESCRIPTIONS: Record<string, string> = {
 };
 
 function logGitHubAchievements(
-  level: "error" | "warn" | "info",
+  level: "error" | "info",
   payload: Record<string, unknown>
 ): void {
   const message = JSON.stringify({
@@ -64,8 +48,6 @@ function logGitHubAchievements(
 
   if (level === "error") {
     console.error(message);
-  } else if (level === "warn") {
-    console.warn(message);
   } else {
     console.info(message);
   }
@@ -186,75 +168,6 @@ export function sanitizeGitHubLogin(username: string): string {
   return username.trim().replace(/^@/, "");
 }
 
-async function fetchCanonicalGitHubUser(
-  username: string,
-  token?: string
-): Promise<{ login: string; url: string }> {
-  const fallback = {
-    login: sanitizeGitHubLogin(username),
-    url: `${GITHUB_WEB_URL}/${encodeURIComponent(sanitizeGitHubLogin(username))}`,
-  };
-
-  if (!token) {
-    return fallback;
-  }
-
-  try {
-    const response = await githubRequest(GITHUB_GRAPHQL_API, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-        Accept: "application/vnd.github+json",
-      },
-      body: JSON.stringify({
-        query: `
-          query DevTrackGitHubAchievementsUser($login: String!) {
-            user(login: $login) {
-              login
-              url
-            }
-          }
-        `,
-        variables: { login: fallback.login },
-      }),
-      cache: "no-store",
-    });
-
-    if (!response.ok) {
-      logGitHubAchievements("warn", {
-        githubLogin: fallback.login,
-        stage: "graphql_user_lookup",
-        status: response.status,
-        message:
-          "GitHub GraphQL lookup failed; falling back to public profile HTML",
-      });
-      return fallback;
-    }
-
-    const data = (await response.json()) as GitHubUserGraphQLResponse;
-    const user = data.data?.user;
-
-    if (!user) {
-      logGitHubAchievements("warn", {
-        githubLogin: fallback.login,
-        stage: "graphql_user_lookup",
-        message: data.errors?.[0]?.message ?? "GitHub user not found",
-      });
-      return fallback;
-    }
-
-    return user;
-  } catch (error) {
-    logGitHubAchievements("warn", {
-      githubLogin: fallback.login,
-      stage: "graphql_user_lookup",
-      message: error instanceof Error ? error.message : String(error),
-    });
-    return fallback;
-  }
-}
-
 export function parseAchievementsFromProfileHtml(
   html: string,
   githubProfileUrl: string
@@ -339,20 +252,39 @@ export function parseAchievementsFromProfileHtml(
   );
 }
 
-/**
- * Fetches the GitHub achievements for a specific user from their public profile HTML.
- * @param username - The GitHub username.
- * @param token - Optional GitHub personal access token for higher rate limits.
- * @returns An array of fetched achievements.
- */
-export async function fetchGitHubAchievements(
-  username: string,
+async function fetchGitHubAchievements(
+  githubId: string,
   token?: string
-): Promise<GitHubAchievement[]> {
-  const user = await fetchCanonicalGitHubUser(username, token);
-  const response = await githubRequest(user.url, {
+): Promise<{ githubLogin: string; achievements: GitHubAchievement[] }> {
+  const identity = await githubRequest(
+    `${GITHUB_API}/user/${encodeURIComponent(githubId)}`,
+    {
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    }
+  );
+  if (!identity.ok) {
+    throw new Error(`GitHub account lookup error: ${identity.status}`);
+  }
+  const user: unknown = await identity.json();
+  if (
+    !user ||
+    typeof user !== "object" ||
+    !("id" in user) ||
+    typeof user.id !== "number" ||
+    String(user.id) !== githubId ||
+    !("login" in user) ||
+    typeof user.login !== "string" ||
+    !/^[\w-]+$/.test(user.login)
+  ) {
+    throw new Error("GitHub account lookup returned an unexpected identity");
+  }
+
+  const githubLogin = user.login;
+  const profileUrl = `${GITHUB_WEB_URL}/${encodeURIComponent(githubLogin)}`;
+  const response = await githubRequest(profileUrl, {
     headers: GITHUB_WEB_HEADERS,
     cache: "no-store",
+    redirect: "error",
   });
 
   if (!response.ok) {
@@ -360,7 +292,18 @@ export async function fetchGitHubAchievements(
   }
 
   const html = await response.text();
-  const achievements = parseAchievementsFromProfileHtml(html, user.url);
+  // A login can change or be recycled between the ID lookup and the HTML
+  // request. Verify the page identity before attributing even an empty result.
+  const identityTag = [...html.matchAll(/<meta\b[^>]*>/gi)].find(
+    ([tag]) => getHtmlAttribute(tag, "name") === "octolytics-dimension-user_id"
+  );
+  if (
+    !identityTag ||
+    getHtmlAttribute(identityTag[0], "content") !== githubId
+  ) {
+    throw new Error("GitHub profile identity could not be verified");
+  }
+  const achievements = parseAchievementsFromProfileHtml(html, profileUrl);
 
   // The page lists achievements but none parsed: GitHub's markup has changed.
   // Fail loudly so it's recorded as a fetch error rather than cached for hours
@@ -370,7 +313,7 @@ export async function fetchGitHubAchievements(
     /data-hovercard-type="achievement"|alt="Achievement:/i.test(html)
   ) {
     logGitHubAchievements("error", {
-      githubLogin: user.login,
+      githubLogin,
       stage: "profile_html_parse",
       error: "Achievements present in profile HTML but none could be parsed",
     });
@@ -378,43 +321,58 @@ export async function fetchGitHubAchievements(
   }
 
   logGitHubAchievements("info", {
-    githubLogin: user.login,
+    githubLogin,
     stage: "profile_html_parse",
     achievementCount: achievements.length,
   });
 
-  return achievements;
+  return { githubLogin, achievements };
 }
 
-/**
- * Retrieves the cached GitHub achievements for a user from the database.
- * @param userId - The user's internal ID.
- * @returns The cached achievements data, or null if not found.
- */
-export async function getCachedGitHubAchievements(
-  userId: string
-): Promise<GitHubAchievementsCache | null> {
-  const { data, error } = await supabaseAdmin
-    .from("user_github_achievements")
-    .select("achievements,synced_at,fetch_error")
-    .eq("user_id", userId)
-    .single();
+function isGitHubAchievement(value: unknown): value is GitHubAchievement {
+  return Boolean(
+    value &&
+    typeof value === "object" &&
+    "slug" in value &&
+    typeof value.slug === "string" &&
+    "title" in value &&
+    typeof value.title === "string" &&
+    "description" in value &&
+    typeof value.description === "string" &&
+    "imageUrl" in value &&
+    typeof value.imageUrl === "string" &&
+    "url" in value &&
+    typeof value.url === "string"
+  );
+}
 
-  if (error) {
-    if (error.code === "PGRST116") {
-      return null;
-    }
+async function getCachedGitHubAchievements(
+  userId: string,
+  githubId: string
+): Promise<GitHubAchievementsCache | null> {
+  try {
+    const { data, error } = await supabaseAdmin
+      .from("user_github_achievements")
+      .select("achievements,synced_at,fetch_error")
+      .eq("user_id", userId)
+      .eq("github_id", githubId)
+      .maybeSingle();
+
+    if (error) throw error;
+    if (!data) return null;
+
+    const achievements: unknown[] = Array.isArray(data.achievements)
+      ? data.achievements
+      : [];
+    return {
+      achievements: achievements.filter(isGitHubAchievement),
+      syncedAt: data.synced_at,
+      error: data.fetch_error,
+    };
+  } catch (error) {
     console.error("Error fetching GitHub achievements cache:", error);
     return null;
   }
-
-  const row = data as GitHubAchievementRow;
-
-  return {
-    achievements: row.achievements ?? [],
-    syncedAt: row.synced_at,
-    error: row.fetch_error ?? null,
-  };
 }
 
 /**
@@ -424,15 +382,17 @@ export async function getCachedGitHubAchievements(
  */
 export async function syncGitHubAchievementsForUser(options: {
   userId: string;
-  githubLogin: string;
+  githubId: string;
+  linkedAccountId?: string;
   token?: string;
   force?: boolean;
 }): Promise<GitHubAchievementsCache> {
-  const cached = await getCachedGitHubAchievements(options.userId);
+  const { userId, githubId, linkedAccountId, token, force } = options;
+  const cached = await getCachedGitHubAchievements(userId, githubId);
   const syncedAt = cached?.syncedAt ? new Date(cached.syncedAt).getTime() : 0;
 
   if (
-    !options.force &&
+    !force &&
     cached &&
     (!cached.error || cached.achievements.length > 0) &&
     Number.isFinite(syncedAt) &&
@@ -441,93 +401,60 @@ export async function syncGitHubAchievementsForUser(options: {
     return cached;
   }
 
+  let fetched: Awaited<ReturnType<typeof fetchGitHubAchievements>>;
   try {
-    logGitHubAchievements("info", {
-      userId: options.userId,
-      githubLogin: options.githubLogin,
-      stage: "sync_start",
-      force: Boolean(options.force),
-    });
-
-    const achievements = await fetchGitHubAchievements(
-      options.githubLogin,
-      options.token
-    );
-    const now = new Date().toISOString();
-    const { error } = await supabaseAdmin
-      .from("user_github_achievements")
-      .upsert(
-        {
-          user_id: options.userId,
-          github_login: options.githubLogin,
-          achievements: toDatabaseJson(achievements),
-          synced_at: now,
-          fetch_error: null,
-          updated_at: now,
-        },
-        { onConflict: "user_id" }
-      );
-
-    if (error) {
-      logGitHubAchievements("error", {
-        userId: options.userId,
-        githubLogin: options.githubLogin,
-        stage: "cache_write_failure",
-        message: error.message,
-        achievementCount: achievements.length,
-      });
-
-      return { achievements, syncedAt: now, error: error.message };
-    }
-
-    logGitHubAchievements("info", {
-      userId: options.userId,
-      githubLogin: options.githubLogin,
-      stage: "sync_success",
-      achievementCount: achievements.length,
-    });
-
-    return { achievements, syncedAt: now, error: null };
+    fetched = await fetchGitHubAchievements(githubId, token);
   } catch (error) {
     const message =
       error instanceof Error
         ? error.message
         : "Failed to sync GitHub achievements";
-    const now = new Date().toISOString();
-
-    const { error: updateError } = await supabaseAdmin
-      .from("user_github_achievements")
-      .upsert(
-        {
-          user_id: options.userId,
-          github_login: options.githubLogin,
-          achievements: toDatabaseJson(cached?.achievements ?? []),
-          synced_at: cached?.syncedAt ?? now,
-          fetch_error: message,
-          updated_at: now,
-        },
-        { onConflict: "user_id" }
-      );
-
-    if (updateError) {
-      console.error(
-        "Error updating GitHub achievements sync status:",
-        updateError
-      );
-    }
-
     logGitHubAchievements("error", {
-      userId: options.userId,
-      githubLogin: options.githubLogin,
+      userId,
+      githubId,
       stage: "sync_failure",
       message,
-      cachedAchievementCount: cached?.achievements.length ?? 0,
     });
-
+    // A failed request must not overwrite a successful concurrent refresh or
+    // give an empty cache a fresh timestamp.
     return {
       achievements: cached?.achievements ?? [],
       syncedAt: cached?.syncedAt ?? null,
-      error: cached?.achievements.length ? message : null,
+      error: message,
     };
   }
+
+  const { githubLogin, achievements } = fetched;
+  const now = new Date().toISOString();
+  try {
+    const { error } = await supabaseAdmin
+      .from("user_github_achievements")
+      .upsert(
+        {
+          user_id: userId,
+          github_id: githubId,
+          github_login: githubLogin,
+          linked_account_id: linkedAccountId ?? null,
+          achievements: toDatabaseJson(achievements),
+          synced_at: now,
+          fetch_error: null,
+          updated_at: now,
+        },
+        { onConflict: "user_id,github_id" }
+      );
+    if (error) throw new Error(error.message);
+  } catch (error) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : "Failed to save GitHub achievements";
+    logGitHubAchievements("error", {
+      userId,
+      githubId,
+      stage: "cache_write_failure",
+      message,
+    });
+    return { achievements, syncedAt: now, error: message };
+  }
+  return { achievements, syncedAt: now, error: null };
 }

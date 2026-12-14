@@ -44,9 +44,9 @@ export const getPublicProfileForPage = cache(
           ? (filterPublicProfileData(profile) as PublicProfileData)
           : null;
       },
-      // v2: spotlights cached before they were limited to public
-      // repositories must not outlive the deploy (the data cache does).
-      ["public-profile-page-v2", key],
+      // The data cache survives deploys. Discard profile payloads built before
+      // achievement attribution was scoped to a GitHub account.
+      ["public-profile-page-v3", key],
       { revalidate: PROFILE_TTL_SECONDS, tags: [publicProfileTag(key)] }
     )();
   }

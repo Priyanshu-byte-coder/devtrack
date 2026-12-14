@@ -339,12 +339,74 @@ async function checkCvCache() {
   }
 }
 
+async function checkAchievementCacheUpgrade() {
+  const db = await createTestDatabase();
+  try {
+    const filename = "20261215000000_isolate_github_achievement_cache.sql";
+    const migrations = laterMigrations();
+    await db.exec(fs.readFileSync("supabase/schema.sql", "utf8"));
+    for (const { name, sql } of migrations.filter(({ name }) => name < filename)) {
+      await db.exec(sql);
+    }
+    // Mix in a legacy row whose login matches but whose badges came from an
+    // earlier linked-account fetch. Its true owner cannot be backfilled.
+    await db.exec(`
+      INSERT INTO users(id,github_id,github_login)
+        VALUES ('u1','101','primary-dev'),('u2','303','other-dev');
+      INSERT INTO user_github_accounts(id,user_id,github_id,github_login,access_token_encrypted,access_token_iv)
+        VALUES ('old-link','u1','202','linked-dev','test','test'),
+               ('other-link','u2','202','linked-dev','test','test');
+      INSERT INTO user_github_achievements(user_id,github_login,achievements,synced_at)
+        VALUES ('u1','primary-dev','[{"slug":"starstruck"}]',now()),
+               ('u2','unrecognized-login','[]',now());
+    `);
+    const migration = migrations.find(({ name }) => name === filename);
+    assert.ok(migration, "Achievement cache migration must be in the active chain");
+    await db.exec(migration.sql);
+    const data = async () => (await db.query(`
+      SELECT user_id, github_id, linked_account_id FROM user_github_achievements
+      ORDER BY user_id, github_id
+    `)).rows;
+    assert.deepEqual(await data(), [], "Legacy rows have no verified owner");
+
+    const write = (userId, githubId, linkId) => db.query(`
+      INSERT INTO user_github_achievements(user_id,github_id,linked_account_id,github_login)
+      VALUES ($1,$2,$3,'local-fixture')
+    `, [userId, githubId, linkId]);
+    await write("u1", "101", null);
+    await write("u1", "202", "old-link");
+    await write("u2", "202", "other-link");
+    await assert.rejects(write("u1", "101", null), /duplicate key/);
+    await assert.rejects(write("u1", "404", "other-link"), /foreign key/);
+    await assert.rejects(write("missing-owner", "101", null), /foreign key/);
+
+    const beforeReplay = await data();
+    assert.equal(beforeReplay.length, 3);
+    await db.exec(migration.sql);
+    assert.deepEqual(await data(), beforeReplay, "Migration replay preserves verified cache rows");
+
+    await db.exec("DELETE FROM user_github_accounts WHERE id = 'old-link'");
+    assert.deepEqual(await data(), [beforeReplay[0], beforeReplay[2]]);
+    await db.exec(`INSERT INTO user_github_accounts(id,user_id,github_id,github_login,access_token_encrypted,access_token_iv)
+      VALUES ('new-link','u1','202','linked-dev-renamed','test','test')`);
+    await assert.rejects(write("u1", "202", "old-link"), /foreign key/);
+    await write("u1", "202", "new-link");
+
+    await db.exec("DELETE FROM users WHERE id = 'u1'");
+    assert.deepEqual(await data(), [beforeReplay[2]]);
+    console.log("GitHub achievement cache checks passed: safe legacy invalidation, account uniqueness, link ownership, unlink and relink, replay and user deletion.");
+  } finally {
+    await db.close();
+  }
+}
+
 module.exports = { createTestDatabase, applySchema, laterMigrations };
 if (require.main === module)
   main()
     .then(checkLegacyUpgrade)
     .then(checkGamification)
     .then(checkCvCache)
+    .then(checkAchievementCacheUpgrade)
     .catch((error) => {
       console.error(error);
       process.exitCode = 1;

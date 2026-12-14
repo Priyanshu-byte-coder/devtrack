@@ -846,6 +846,8 @@ export type Database = {
           fetch_error: string | null;
           created_at: string | null;
           updated_at: string | null;
+          github_id: string;
+          linked_account_id: string | null;
         };
         Insert: {
           user_id: string;
@@ -855,6 +857,8 @@ export type Database = {
           fetch_error?: string | null;
           created_at?: string | null;
           updated_at?: string | null;
+          github_id: string;
+          linked_account_id?: string | null;
         };
         Update: {
           user_id?: string;
@@ -864,8 +868,10 @@ export type Database = {
           fetch_error?: string | null;
           created_at?: string | null;
           updated_at?: string | null;
+          github_id?: string;
+          linked_account_id?: string | null;
         };
-        Relationships: [{"foreignKeyName":"user_github_achievements_user_id_fkey","columns":["user_id"],"isOneToOne":true,"referencedRelation":"users","referencedColumns":["id"]}];
+        Relationships: [{"foreignKeyName":"user_github_achievements_linked_account_fkey","columns":["user_id","github_id","linked_account_id"],"isOneToOne":false,"referencedRelation":"user_github_accounts","referencedColumns":["user_id","github_id","id"]},{"foreignKeyName":"user_github_achievements_user_id_fkey","columns":["user_id"],"isOneToOne":false,"referencedRelation":"users","referencedColumns":["id"]}];
       };
       user_github_orgs: {
         Row: {
