@@ -86,6 +86,31 @@ describe("buildProfileStats", () => {
     });
   });
 
+  it("requests up to 100 repositories and flags truncated commit contributions", () => {
+    expect(PROFILE_STATS_QUERY).toContain(
+      "totalRepositoriesWithContributedCommits"
+    );
+    expect(PROFILE_STATS_QUERY).toContain(
+      "commitContributionsByRepository(maxRepositories: 100)"
+    );
+
+    const stats = buildProfileStats(
+      {
+        ...node(),
+        recent: {
+          ...node().recent,
+          totalRepositoriesWithContributedCommits: 101,
+        },
+      },
+      30
+    );
+
+    expect(stats.contributions.complete).toBe(false);
+    expect(stats.contributions.partialReason).toBe(
+      "Public contribution history exceeds the 100-repository limit"
+    );
+  });
+
   it("ranks repositories by commits", () => {
     expect(buildProfileStats(node(), 30).repos).toEqual([
       { name: "org/lib", url: "u/lib", commits: 5 },
