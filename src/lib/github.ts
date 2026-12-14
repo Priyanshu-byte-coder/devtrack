@@ -293,44 +293,35 @@ export async function fetchIssuesMetricsDetails(
     q += excludedOrgs.map((org) => `+-org:${org}`).join("");
   }
 
-  const items: GitHubIssueItem[] = [];
-  let opened = 0;
-  let incompleteResults = false;
-  for (let page = 1; page <= 10; page++) {
-    const searchRes = await githubFetch(
-      `https://api.github.com/search/issues?q=${q}+created:>=${since30d.toISOString().slice(0, 10)}&per_page=100&page=${page}`,
-      { headers, cache: "no-store" }
-    );
+  const searchRes = await githubFetch(
+    `https://api.github.com/search/issues?q=${q}+created:>=${since30d.toISOString().slice(0, 10)}&per_page=100`,
+    { headers, cache: "no-store" }
+  );
 
-    if (!searchRes.ok) {
-      if (searchRes.status === 401) throw new GitHubAuthError();
-      throwIfGitHubRateLimited(searchRes);
-      throw new Error(`GitHub API error: ${searchRes.status}`);
-    }
-
-    const searchData = (await searchRes.json()) as {
-      items: GitHubIssueItem[];
-      total_count: number;
-      incomplete_results?: boolean;
-    };
-    if (
-      !Array.isArray(searchData.items) ||
-      !Number.isFinite(searchData.total_count)
-    ) {
-      throw new Error("Invalid GitHub issue search response");
-    }
-    opened = searchData.total_count;
-    incompleteResults ||= searchData.incomplete_results === true;
-    items.push(...searchData.items);
-
-    if (searchData.items.length < 100 || items.length >= opened) break;
+  if (!searchRes.ok) {
+    if (searchRes.status === 401) throw new GitHubAuthError();
+    throwIfGitHubRateLimited(searchRes);
+    throw new Error(`GitHub API error: ${searchRes.status}`);
   }
 
-  const partialReason = incompleteResults
-    ? "GitHub Search reported incomplete issue results"
-    : items.length < opened
-      ? "GitHub Search limits issue metrics to the first 1,000 results"
-      : undefined;
+  const searchData = (await searchRes.json()) as {
+    items: GitHubIssueItem[];
+    total_count: number;
+    incomplete_results?: boolean;
+  };
+  if (
+    !Array.isArray(searchData.items) ||
+    !Number.isFinite(searchData.total_count)
+  ) {
+    throw new Error("Invalid GitHub issue search response");
+  }
+  const { items, total_count: opened } = searchData;
+  const partialReason =
+    searchData.incomplete_results === true
+      ? "GitHub Search reported incomplete issue results"
+      : items.length < opened
+        ? "Issue metrics use only the first 100 GitHub Search results"
+        : undefined;
 
   const closedItems = items.filter((i) => i.state === "closed" && i.closed_at);
   const closed = closedItems.length;

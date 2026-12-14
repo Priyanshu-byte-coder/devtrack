@@ -236,13 +236,13 @@ describe("combineIssuesMetrics", () => {
         currentlyOpen: 1000,
         complete: false,
         partialReason:
-          "GitHub Search limits issue metrics to the first 1,000 results",
+          "Issue metrics use only the first 100 GitHub Search results",
       }),
     ]);
 
     expect(result?.complete).toBe(false);
     expect(result?.partialReason).toBe(
-      "GitHub Search limits issue metrics to the first 1,000 results"
+      "Issue metrics use only the first 100 GitHub Search results"
     );
   });
 
@@ -456,89 +456,55 @@ describe("fetchIssuesMetrics and fetchIssuesMetricsDetails", () => {
     ]);
   });
 
-  it("paginates issue search results beyond the first 100", async () => {
-    const makeIssue = (index: number, closed: boolean): GitHubIssueItem => ({
-      state: closed ? "closed" : "open",
-      created_at: "2026-11-01T00:00:00Z",
-      closed_at: closed ? "2026-11-03T00:00:00Z" : null,
-      repository_url: `https://api.github.com/repos/org/repo-${index % 2}`,
-    });
-    const mockFetch = vi.fn().mockImplementation(async (rawUrl: string) => {
-      const url = new URL(String(rawUrl));
-      if (url.searchParams.get("per_page") === "100") {
-        const page = Number(url.searchParams.get("page"));
-        const items =
-          page === 1
-            ? Array.from({ length: 100 }, (_, i) => makeIssue(i, false))
-            : Array.from({ length: 50 }, (_, i) => makeIssue(i + 100, true));
-        return new Response(
-          JSON.stringify({
-            total_count: 150,
-            incomplete_results: false,
+  it.each([100, 150, 1205])(
+    "uses one search page and marks the sample partial only when smaller than the total (%i)",
+    async (total) => {
+      const items = Array.from({ length: 100 }, (_, i): GitHubIssueItem => ({
+        state: i < 25 ? "closed" : "open",
+        created_at: "2026-11-01T00:00:00Z",
+        closed_at: i < 25 ? "2026-11-03T00:00:00Z" : null,
+        repository_url: `https://api.github.com/repos/org/${i < 75 ? "app" : "other"}`,
+      }));
+      const mockFetch = vi.fn().mockImplementation(async (rawUrl: string) => {
+        const url = new URL(rawUrl);
+        if (url.searchParams.get("per_page") === "100") {
+          const page = url.searchParams.get("page");
+          if (page && page !== "1") return new Response(null, { status: 500 });
+          return Response.json({
+            total_count: total,
             items,
-          }),
-          { status: 200 }
-        );
-      }
-      return new Response(JSON.stringify({ total_count: 0 }), { status: 200 });
-    });
-    vi.stubGlobal("fetch", mockFetch);
-
-    const details = await fetchIssuesMetricsDetails("tok-1", "alice");
-    const searchCalls = mockFetch.mock.calls
-      .map(([url]) => new URL(String(url)))
-      .filter((url) => url.searchParams.get("per_page") === "100");
-
-    expect(searchCalls.map((url) => url.searchParams.get("page"))).toEqual([
-      "1",
-      "2",
-    ]);
-    expect(details.metrics).toMatchObject({
-      opened: 150,
-      closed: 50,
-      currentlyOpen: 100,
-    });
-    expect(details.metrics.complete).toBeUndefined();
-  });
-
-  it("uses GitHub's total and marks metrics partial beyond the 1,000-result cap", async () => {
-    const mockFetch = vi.fn().mockImplementation(async (rawUrl: string) => {
-      const url = new URL(String(rawUrl));
-      if (url.searchParams.get("per_page") === "100") {
-        const items = Array.from({ length: 100 }, (_, i) => ({
-          state: "open",
-          created_at: "2026-11-01T00:00:00Z",
-          closed_at: null,
-          repository_url: `https://api.github.com/repos/org/repo-${i % 4}`,
-        }));
-        return new Response(
-          JSON.stringify({
-            total_count: 1205,
             incomplete_results: false,
-            items,
-          }),
-          { status: 200 }
-        );
+          });
+        }
+        return Response.json({ total_count: 0 });
+      });
+      vi.stubGlobal("fetch", mockFetch);
+
+      const details = await fetchIssuesMetricsDetails("tok-1", "alice");
+      expect(
+        mockFetch.mock.calls.map(([url]) =>
+          new URL(String(url)).searchParams.get("per_page")
+        )
+      ).toEqual(["100", "1", "1"]);
+      expect(details.metrics).toMatchObject({
+        opened: total,
+        closed: 25,
+        currentlyOpen: 75,
+        avgCloseTimeDays: 2,
+        mostActiveRepo: "app",
+      });
+      if (total > items.length) {
+        expect(details.metrics).toMatchObject({
+          complete: false,
+          partialReason:
+            "Issue metrics use only the first 100 GitHub Search results",
+        });
+      } else {
+        expect(details.metrics.complete).toBeUndefined();
+        expect(details.metrics.partialReason).toBeUndefined();
       }
-      return new Response(JSON.stringify({ total_count: 0 }), { status: 200 });
-    });
-    vi.stubGlobal("fetch", mockFetch);
-
-    const details = await fetchIssuesMetricsDetails("tok-1", "alice");
-
-    expect(details.metrics).toMatchObject({
-      opened: 1205,
-      currentlyOpen: 1000,
-      complete: false,
-      partialReason:
-        "GitHub Search limits issue metrics to the first 1,000 results",
-    });
-    expect(
-      mockFetch.mock.calls.filter(([url]) =>
-        String(url).includes("per_page=100")
-      )
-    ).toHaveLength(10);
-  });
+    }
+  );
 
   it("surfaces GitHub Search incomplete_results even when below the result cap", async () => {
     const mockFetch = vi.fn().mockImplementation(async (rawUrl: string) => {
@@ -547,7 +513,7 @@ describe("fetchIssuesMetrics and fetchIssuesMetricsDetails", () => {
         JSON.stringify(
           url.includes("per_page=100")
             ? {
-                total_count: 2,
+                total_count: 1,
                 incomplete_results: true,
                 items: [
                   {
