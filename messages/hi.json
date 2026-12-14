@@ -1837,6 +1837,7 @@
       "comparePrompt": "दी गई समीक्षाओं और खोली गई PR की तुलना करने के लिए इस अवधि में PR खोलें।",
       "ratioOne": "आपकी खोली गई हर PR पर <num>{ratio}</num> PR की समीक्षा",
       "ratioMany": "आपकी खोली गई हर PR पर <num>{ratio}</num> PR की समीक्षाएँ",
+      "scopedSampleEmpty": "उपलब्ध नमूने में कोई मेल खाती समीक्षा नहीं है।",
       "latestSampled": "नवीनतम 100 समीक्षाएँ",
       "approved": "मंज़ूर",
       "changesRequested": "बदलाव का अनुरोध",

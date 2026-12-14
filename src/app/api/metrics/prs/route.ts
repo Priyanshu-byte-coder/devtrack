@@ -91,6 +91,23 @@ async function fetchPullRequestRaw(
         : null;
   const reviews =
     json.data.user?.contributionsCollection.pullRequestReviewContributions;
+  const reviewNodes = reviews?.nodes ?? [];
+  const reviewTotal = reviews?.totalCount ?? 0;
+  const org = scope.org?.toLowerCase();
+  const excludedOrgs = new Set(scope.excludedOrgs.map((name) => name.toLowerCase()));
+  const scoped = Boolean(org || excludedOrgs.size);
+  const ownerOf = (node: ReviewContributionNode | null) =>
+    node?.repository?.nameWithOwner.split("/")[0]?.toLowerCase();
+  const scopedReviews = scoped
+    ? reviewNodes.filter((node) => {
+        const owner = ownerOf(node);
+        return Boolean(owner && (org ? owner === org : !excludedOrgs.has(owner)));
+      })
+    : reviewNodes;
+  // GitHub's total is account-wide. Never substitute it for a scoped total.
+  const totalSampled = scoped && (
+    reviewTotal > reviewNodes.length || reviewNodes.some((node) => !ownerOf(node))
+  );
   return {
     login,
     inRange: prs(json.data.inRange.nodes),
@@ -98,8 +115,9 @@ async function fetchPullRequestRaw(
     openNow,
     openTotal,
     openDraftTotal,
-    reviews: reviews?.nodes ?? [],
-    reviewsTotal: reviews?.totalCount ?? 0,
+    reviews: scopedReviews,
+    reviewsTotal: scoped ? scopedReviews.length : reviewTotal,
+    reviewsTotalSampled: totalSampled,
   };
 }
 
@@ -111,7 +129,7 @@ function cachedRaw(
   cache: { bypass: boolean; userId: string }
 ) {
   const key = metricsCacheKey(cache.userId, "prs", {
-    v: 4,
+    v: 5,
     range,
     githubLogin: login,
     orgName: scope.org ?? undefined,
