@@ -16,12 +16,20 @@ name: Scheduled jobs
 #   their own timezone, and not twice within 20 hours.
 # - open-source: once a day, up to 12 batches of 25 members, so the whole
 #   member list is re-checked every few days.
-# - leaderboard-refresh: every 6 hours between the daily gamification run,
-#   which rebuilds the boards itself. Pages serve the saved boards.
+# - leaderboard-refresh: on every schedule except 00:05, when the daily
+#   gamification run rebuilds the boards itself. Pages serve the saved
+#   boards; this rebuilds the ones that are old or outdated (a player joined),
+#   and does nothing when all are fresh.
 #
 # Netlify's edge drops a response that sends nothing for 30 seconds, so
 # batched jobs stop after 20, return hasMore: true and are called again (up
 # to max_calls times per run) to finish the batch.
+#
+# Netlify also stops a function after 60 seconds, which cuts off a streamed
+# response (curl exit 18) when one step runs long. Such a call is retried
+# after a pause: the job's lease (src/lib/cron-batch.ts) is held for 5
+# minutes after a stopped run and the retry answers "skipped" until then.
+# Work the stopped call finished, such as players' fetched stats, is kept.
 on:
   schedule:
     - cron: "5 0 * * *"
@@ -48,7 +56,7 @@ jobs:
   trigger:
     if: github.repository == 'Priyanshu-byte-coder/devtrack'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -70,7 +78,7 @@ jobs:
             max_calls: 6
             emails: false
           - path: /api/cron/leaderboard-refresh
-            schedules: "5 6,12,18 * * *"
+            schedules: "5 6,12,18 * * *|0 9 * * *|0 20 * * *"
             max_calls: 4
             emails: false
           - path: /api/sponsors/sync
@@ -106,9 +114,26 @@ jobs:
             exit 0
           fi
           for call in $(seq 1 "$MAX_CALLS"); do
-            status=$(curl -sS -o response.json -w '%{http_code}' --max-time 310 \
-              -H "Authorization: Bearer $CRON_SECRET" "${APP_URL%/}${JOB_PATH}")
-            echo "Call $call: HTTP $status"
+            retried=false
+            for attempt in 1 2 3 4; do
+              rc=0
+              status=$(curl -sS -o response.json -w '%{http_code}' --max-time 310 \
+                -H "Authorization: Bearer $CRON_SECRET" "${APP_URL%/}${JOB_PATH}") || rc=$?
+              echo "Call $call, attempt $attempt: HTTP $status, curl exit $rc"
+              # Cut off, timed out or a gateway error: the host stopped the
+              # function. After a retry, "skipped" means the stopped call's
+              # lease hasn't expired yet.
+              if [ "$rc" -eq 0 ] && ! [[ "$status" =~ ^50[234]$ ]] && \
+                ! { $retried && [ "$(jq -r '.skipped // false' response.json 2>/dev/null)" = "true" ]; }; then
+                break
+              fi
+              if [ "$attempt" -eq 4 ]; then
+                echo "::error::$JOB_PATH failed after $attempt attempts"
+                exit 1
+              fi
+              retried=true
+              sleep 100
+            done
             head -c 500 response.json; echo
             test "$status" -lt 400
             # Long jobs stream their result with status 200 (see

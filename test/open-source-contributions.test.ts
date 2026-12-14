@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   githubRequest: vi.fn(),
@@ -209,7 +209,7 @@ function createInMemorySupabase(options: MockDbOptions = {}) {
             return {
               data: rows
                 .filter((r) => r.user_id === userId)
-                .map((r) => ({ repo: r.repo })),
+                .map((r) => ({ ...r })),
               error: null,
             };
           }),
@@ -1681,6 +1681,129 @@ describe("bot-landed PRs", () => {
     expect(searches).toHaveLength(1);
     expect(searches[0]).not.toContain("unmerged");
   });
+
+  describe("when the closed-PR check doesn't finish", () => {
+    // Saved by an earlier sync whose closed-PR check confirmed the landed PRs.
+    function storedRow(
+      repo: string,
+      mergedPrs: number,
+      firstMergedAt = "2026-10-01T00:00:00.000Z"
+    ): OpenSourceContributionRow {
+      return {
+        user_id: user.id,
+        owner: repo.split("/")[0],
+        owner_type: "Organization",
+        repo,
+        stars: 98000,
+        merged_prs: mergedPrs,
+        first_merged_at: firstMergedAt,
+        last_merged_at: "2026-11-20T00:00:00.000Z",
+        synced_at: "2026-12-06T00:00:00.000Z",
+      };
+    }
+
+    const failingCheck = () => new Response("Bad Gateway", { status: 502 });
+
+    beforeEach(() => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("keeps a repo whose PRs were all landed by a bot", async () => {
+      const db = createInMemorySupabase({
+        initialRows: [storedRow("pytorch/pytorch", 2)],
+      });
+      routeGitHub({
+        unmerged: [
+          { repo: "pytorch/pytorch", number: 2 },
+          { repo: "pytorch/pytorch", number: 3 },
+        ],
+        stars: { "pytorch/pytorch": 98000 },
+        landedGraphqlResponse: failingCheck,
+      });
+
+      await syncOpenSourceContributionsForUser(user, token, now);
+
+      expect(db.rows).toHaveLength(1);
+      expect(db.rows[0]).toMatchObject({
+        repo: "pytorch/pytorch",
+        merged_prs: 2,
+      });
+      expect(db.operations).not.toContain("delete:all");
+    });
+
+    it("keeps the landed PRs in a repo's count next to merged ones", async () => {
+      const db = createInMemorySupabase({
+        initialRows: [storedRow("pytorch/pytorch", 3)],
+      });
+      routeGitHub({
+        merged: [{ repo: "pytorch/pytorch", number: 1 }],
+        unmerged: [
+          { repo: "pytorch/pytorch", number: 2 },
+          { repo: "pytorch/pytorch", number: 3 },
+        ],
+        stars: { "pytorch/pytorch": 98000 },
+        landedGraphqlResponse: failingCheck,
+      });
+
+      await syncOpenSourceContributionsForUser(user, token, now);
+
+      expect(db.rows).toHaveLength(1);
+      expect(db.rows[0]).toMatchObject({
+        repo: "pytorch/pytorch",
+        merged_prs: 3,
+        first_merged_at: "2026-10-01T00:00:00.000Z",
+        synced_at: now.toISOString(),
+      });
+    });
+
+    it("keeps landed-only repos when the check runs out of time", async () => {
+      const db = createInMemorySupabase({
+        initialRows: [
+          storedRow("pytorch/pytorch", 2),
+          storedRow("vercel/next.js", 1),
+        ],
+      });
+      routeGitHub({
+        merged: [{ repo: "vercel/next.js", number: 7 }],
+        unmerged: [{ repo: "pytorch/pytorch", number: 2 }],
+        stars: { "pytorch/pytorch": 98000, "vercel/next.js": 130000 },
+      });
+
+      await syncOpenSourceContributionsForUser(
+        user,
+        token,
+        now,
+        Date.now() - 1
+      );
+
+      expect(db.rows.map((r) => r.repo).sort()).toEqual([
+        "pytorch/pytorch",
+        "vercel/next.js",
+      ]);
+      expect(db.rows.find((r) => r.repo === "pytorch/pytorch")).toMatchObject({
+        merged_prs: 2,
+      });
+    });
+
+    it("still removes stale repos once a later check finishes", async () => {
+      const db = createInMemorySupabase({
+        initialRows: [storedRow("pytorch/pytorch", 2)],
+      });
+      routeGitHub({
+        merged: [{ repo: "vercel/next.js", number: 7 }],
+        stars: { "vercel/next.js": 130000 },
+      });
+
+      await syncOpenSourceContributionsForUser(user, token, now);
+
+      expect(db.rows.map((r) => r.repo)).toEqual(["vercel/next.js"]);
+    });
+  });
 });
 
 describe("isBotLandedPr", () => {
@@ -1816,6 +1939,7 @@ describe("syncAllMembersOpenSourceContributions", () => {
       syncedUsers: 1,
       failedUsers: 0,
       nextCursor: "u1",
+      rateLimited: true,
     });
     expect(mocks.githubRequest).toHaveBeenCalledTimes(3);
     consoleWarnSpy.mockRestore();
