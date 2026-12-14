@@ -1317,6 +1317,11 @@ export async function filterLeaderboardByLanguage(
       }
     }
   } else {
+    const needsServerToken = [...players.keys()].some((id) => !tokens.has(id));
+    const serverToken = needsServerToken
+      ? await resolveServerGitHubToken()
+      : undefined;
+
     await mapWithConcurrency(
       [...players.values()],
       CACHE_READ_CONCURRENCY,
@@ -1328,7 +1333,7 @@ export async function filterLeaderboardByLanguage(
                 const repos = await fetchLanguageRepositories(
                   entry.username,
                   normalizedLanguage,
-                  tokens.get(entry.id) ?? process.env.GITHUB_TOKEN
+                  tokens.get(entry.id) ?? serverToken
                 );
                 if (!repos) throw new Error("Repository search failed");
                 return repos.length > 0;
