@@ -118,9 +118,11 @@ function TrackCard({ r }: { r: TrackResult }) {
 export default function HallOfFame({
   data,
   isOwner,
+  showOpenSource,
 }: {
   data: HallOfFameData;
   isOwner: boolean;
+  showOpenSource: boolean;
 }) {
   const results = evaluateHallOfFame(data.stats);
   const medals = medalCount(results);
@@ -153,51 +155,53 @@ export default function HallOfFame({
         ))}
       </ul>
 
-      <div className="mt-6">
-        <h3 className="font-pixel text-[10px] uppercase tracking-[0.08em] text-[var(--muted-foreground)]">
-          Open source
-        </h3>
-        {data.orgs.length === 0 ? (
-          <p className="mt-2 text-sm text-[var(--muted-foreground)]">
-            No merged pull requests into repositories with 1,000+ stars yet.
-          </p>
-        ) : (
-          <>
-            <p className="mt-2 text-sm text-[var(--card-foreground)]">
-              Contributed to projects with 1,000+ stars.
+      {showOpenSource && (
+        <div className="mt-6">
+          <h3 className="font-pixel text-[10px] uppercase tracking-[0.08em] text-[var(--muted-foreground)]">
+            Open source
+          </h3>
+          {data.orgs.length === 0 ? (
+            <p className="mt-2 text-sm text-[var(--muted-foreground)]">
+              No merged pull requests into repositories with 1,000+ stars yet.
             </p>
-            <ul className="mt-3 flex flex-wrap gap-2">
-              {shown.map((org) => (
-                <li key={org.owner}>
-                  <a
-                    href={`https://github.com/${encodeURIComponent(org.owner)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title={org.owner}
-                    className="block border-2 border-[var(--border)] bg-[var(--control)] transition-colors hover:border-[var(--accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element -- GitHub avatar, sized by the URL */}
-                    <img
-                      src={`https://github.com/${encodeURIComponent(org.owner)}.png?size=80`}
-                      alt={org.owner}
-                      width={40}
-                      height={40}
-                      loading="lazy"
-                      decoding="async"
-                      className="block h-10 w-10"
-                    />
-                  </a>
-                </li>
-              ))}
-              {data.orgs.length > shown.length && (
-                <li className="flex h-11 items-center px-2 font-pixel text-[10px] text-[var(--muted-foreground)]">
-                  +{data.orgs.length - shown.length} more
-                </li>
-              )}
-            </ul>
-          </>
-        )}
-      </div>
+          ) : (
+            <>
+              <p className="mt-2 text-sm text-[var(--card-foreground)]">
+                Contributed to projects with 1,000+ stars.
+              </p>
+              <ul className="mt-3 flex flex-wrap gap-2">
+                {shown.map((org) => (
+                  <li key={org.owner}>
+                    <a
+                      href={`https://github.com/${encodeURIComponent(org.owner)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={org.owner}
+                      className="block border-2 border-[var(--border)] bg-[var(--control)] transition-colors hover:border-[var(--accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element -- GitHub avatar, sized by the URL */}
+                      <img
+                        src={`https://github.com/${encodeURIComponent(org.owner)}.png?size=80`}
+                        alt={org.owner}
+                        width={40}
+                        height={40}
+                        loading="lazy"
+                        decoding="async"
+                        className="block h-10 w-10"
+                      />
+                    </a>
+                  </li>
+                ))}
+                {data.orgs.length > shown.length && (
+                  <li className="flex h-11 items-center px-2 font-pixel text-[10px] text-[var(--muted-foreground)]">
+                    +{data.orgs.length - shown.length} more
+                  </li>
+                )}
+              </ul>
+            </>
+          )}
+        </div>
+      )}
 
       {isOwner && <HallOfFameShare login={data.login} />}
     </section>

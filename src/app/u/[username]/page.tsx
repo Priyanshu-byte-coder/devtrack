@@ -507,7 +507,13 @@ export default async function PublicProfilePage({
           />
         </div>
 
-        {hallOfFame && <HallOfFame data={hallOfFame} isOwner={isOwner} />}
+        {hallOfFame && (
+          <HallOfFame
+            data={hallOfFame}
+            isOwner={isOwner}
+            showOpenSource={profile.publicWidgets.includes("opensource")}
+          />
+        )}
 
         {scoreHistory !== null && (
           <ScoreHistoryCard

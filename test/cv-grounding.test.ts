@@ -125,6 +125,32 @@ describe("findUngroundedClaims", () => {
     expect(findUngroundedClaims(text, facts)).toEqual(expected);
   });
 
+  // Three or more describing words before the unit used to hide it, so the
+  // number was never checked.
+  it.each([
+    ["Merged 40 small well tested pull requests.", ["40"]],
+    ["Contributed to 50 major open source projects.", ["50"]],
+    ["Served 10,000 real daily active users.", ["10,000"]],
+    ["Wrote 500 new end-to-end integration tests.", ["500"]],
+    ["Gained 900 loyal long-term paying customers.", ["900"]],
+  ])(
+    "flags an invented number behind several describing words: %s",
+    (text, expected) => {
+      expect(findUngroundedClaims(text, facts)).toEqual(expected);
+    }
+  );
+
+  it.each([
+    "Merged 12 small well tested pull requests.",
+    "Contributed to two major open source projects.",
+    // A function word ends the run: "features" isn't what "one" counts.
+    "Built a one-click deploy flow, one of the first features.",
+    "Shipped 2 apps and served users in production.",
+    "Merged 12 of the first pull requests.",
+  ])("keeps an honest line with a long unit phrase: %s", (text) => {
+    expect(findUngroundedClaims(text, facts)).toEqual([]);
+  });
+
   it("allows truthful 0 counts when the underlying metric is 0 while still rejecting 0% or 0 users", () => {
     const zeroPrFacts = buildGroundingFacts({
       techStack: { languages: [], frameworks: [], tools: [] },

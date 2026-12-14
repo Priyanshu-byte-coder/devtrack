@@ -82,8 +82,27 @@ describe("checkAndRecordMilestone", () => {
     expect(dispatch).not.toHaveBeenCalled();
   });
 
-  it("skips streaks that are not a weekly milestone", async () => {
-    for (const streak of [0, 1, 6, 8, 13, 15]) {
+  it("records a milestone first seen after its exact day", async () => {
+    // The dashboard wasn't opened on day 7 or day 14.
+    await checkAndRecordMilestone("user-1", 16);
+
+    expect(dispatch).toHaveBeenCalledWith(
+      "user-1",
+      "streak.milestone_reached",
+      expect.objectContaining({ streakCount: 14 })
+    );
+  });
+
+  it("does not fire again on the days after a recorded milestone", async () => {
+    await checkAndRecordMilestone("user-1", 7);
+    await checkAndRecordMilestone("user-1", 8);
+    await checkAndRecordMilestone("user-1", 13);
+
+    expect(dispatch).toHaveBeenCalledTimes(2);
+  });
+
+  it("skips streaks that have not reached a week", async () => {
+    for (const streak of [0, 1, 6]) {
       await checkAndRecordMilestone("user-1", streak);
     }
 
