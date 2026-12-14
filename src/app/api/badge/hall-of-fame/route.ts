@@ -27,6 +27,12 @@ export const dynamic = "force-dynamic";
 const CARD_CACHE_CONTROL =
   "public, max-age=3600, s-maxage=21600, stale-while-revalidate=86400";
 const MISSING_CACHE_CONTROL = "public, max-age=300, s-maxage=300";
+// A card drawn while an avatar or logo fetch timed out or hit a GitHub error
+// shows lettered tiles in their place. That fallback is temporary, so it is
+// cached for minutes rather than hours: the card is drawn again with the
+// images soon, but a slow avatar host doesn't make every README view
+// re-render the card and refetch its images.
+const INCOMPLETE_CACHE_CONTROL = "public, max-age=60, s-maxage=300";
 
 /** Logos each style draws; the rest are summed up as "+N". */
 const LOGO_LIMIT = { arcade: 14, classic: 12 } as const;
@@ -110,10 +116,15 @@ export async function GET(req: NextRequest) {
     ]);
 
     const svg = render.card(data, {
-      avatar: avatars[data.login] ?? null,
-      logos,
+      avatar: avatars.uris[data.login] ?? null,
+      logos: logos.uris,
     });
-    return svgBadgeResponse(svg, req, { cacheControl: CARD_CACHE_CONTROL });
+    return svgBadgeResponse(svg, req, {
+      cacheControl:
+        avatars.incomplete || logos.incomplete
+          ? INCOMPLETE_CACHE_CONTROL
+          : CARD_CACHE_CONTROL,
+    });
   } catch (error) {
     logError(error, {
       endpoint: "/api/badge/hall-of-fame",

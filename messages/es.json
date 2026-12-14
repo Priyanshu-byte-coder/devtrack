@@ -417,7 +417,9 @@
       "saving": "Guardando…",
       "edit": "Editar",
       "done": "Hecho",
-      "clearing": "Limpiando…"
+      "clearing": "Limpiando…",
+      "saveFailed": "No se pudo guardar tu enfoque. Inténtalo de nuevo.",
+      "clearFailed": "No se pudo limpiar tu enfoque. Inténtalo de nuevo."
     },
     "throttleBanner": {
       "message": "Algunas funciones no están disponibles temporalmente debido a límites de uso. Los datos pueden estar desactualizados o faltar; se recuperarán automáticamente.",

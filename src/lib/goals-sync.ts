@@ -3,7 +3,7 @@ import "server-only";
 import { after } from "next/server";
 import { githubRequest } from "@/lib/github-request";
 import { supabaseAdmin } from "@/lib/supabase";
-import { extractValidRepoFromGoal } from "@/lib/goals-sync-utils";
+import { extractValidRepoFromGoal, type ActivityGoal } from "@/lib/goals-sync-utils";
 import { isActivityDerivedGoalUnit, normalizeGoalUnit } from "@/lib/goal-units";
 import { dispatchToAllWebhooks } from "@/lib/webhooks";
 export class GoalDatabaseError extends Error {}
@@ -109,6 +109,65 @@ async function fetchReviewGoalCount(
 
   return total;
 }
+/** Share the same GitHub count rules between live sync and rollover history. */
+export function createGoalActivityCounter(
+  login: string,
+  token: string,
+  signal: AbortSignal
+) {
+  const counts = new Map<string, Promise<number>>();
+
+  return (goal: ActivityGoal, start: string, end: string) => {
+    const unit = normalizeGoalUnit(goal.unit);
+    const repo = extractValidRepoFromGoal(goal);
+    const key = JSON.stringify([unit, repo, start, end]);
+    const cached = counts.get(key);
+    if (cached) return cached;
+
+    const count = (async () => {
+      if (unit === "reviews") {
+        return fetchReviewGoalCount(login, start, end, repo, token, signal);
+      }
+      const range = `${start}..${end}`;
+      const qualifiers: Record<string, string> = {
+        commits: `author:${login} author-date:${range}`,
+        prs: `author:${login} type:pr is:merged merged:${range}`,
+        issues_closed: `assignee:${login} type:issue state:closed closed:${range}`,
+        issues_opened: `author:${login} type:issue created:${range}`,
+        open_source_prs: `author:${login} type:pr is:merged merged:${range} -user:${login}`,
+      };
+      const qualifier = qualifiers[unit];
+      if (!isActivityDerivedGoalUnit(unit)) throw new Error("Not a GitHub activity goal");
+      const params = new URLSearchParams({
+        q: qualifier + (repo ? ` repo:${repo}` : ""),
+        per_page: "1",
+      });
+      const response = await githubRequest(
+        `https://api.github.com/search/${unit === "commits" ? "commits" : "issues"}?${params}`,
+        { headers: { Authorization: `Bearer ${token}` }, signal }
+      );
+      if (!response.ok) {
+        throwIfGitHubRateLimited(response);
+        throw new Error("GitHub API error");
+      }
+      const result = (await response.json()) as {
+        total_count?: number;
+        incomplete_results?: boolean;
+      };
+      if (
+        result.incomplete_results ||
+        !Number.isSafeInteger(result.total_count) ||
+        result.total_count! < 0
+      ) {
+        throw new Error("GitHub returned incomplete goal counts");
+      }
+      return result.total_count!;
+    })();
+    counts.set(key, count);
+    return count;
+  };
+}
+
 export async function syncGoalsForUser(
   userId: string,
   login: string,
@@ -131,8 +190,9 @@ export async function syncGoalsForUser(
     isActivityDerivedGoalUnit(goal.unit)
   );
   if (!activityGoals.length) return { updated: 0, commitCount: 0 };
-  const deadline = AbortSignal.timeout(20_000);
-  const counts = new Map<string, number>();
+  const countActivity = createGoalActivityCounter(
+    login, token, AbortSignal.timeout(20_000)
+  );
   const updates: {
     id: string;
     count: number;
@@ -143,7 +203,6 @@ export async function syncGoalsForUser(
     recurrence: string;
   }[] = [];
   for (const goal of activityGoals) {
-    const unit = normalizeGoalUnit(goal.unit);
     let periodStart =
       goal.recurrence === "weekly"
         ? monday.toISOString()
@@ -166,70 +225,7 @@ export async function syncGoalsForUser(
       Date.parse(goal.period_start) < Date.parse(periodStart)
     )
       continue;
-    const repo = extractValidRepoFromGoal(goal);
-    const range = `${periodStart}..${end}`;
-    if (unit === "reviews") {
-      const queryKey = `reviews:${range}${repo ? ` repo:${repo}` : ""}`;
-      let count = counts.get(queryKey);
-      if (count === undefined) {
-        count = await fetchReviewGoalCount(
-          login,
-          periodStart,
-          end,
-          repo,
-          token,
-          deadline
-        );
-        counts.set(queryKey, count);
-      }
-      updates.push({
-        id: goal.id,
-        count,
-        target: goal.target,
-        current: goal.current,
-        title: goal.title,
-        unit: goal.unit,
-        recurrence: goal.recurrence,
-      });
-      continue;
-    }
-
-    const qualifiers: Record<string, string> = {
-      commits: `author:${login} author-date:${range}`,
-      prs: `author:${login} type:pr is:merged merged:${range}`,
-      issues_closed: `assignee:${login} type:issue state:closed closed:${range}`,
-      issues_opened: `author:${login} type:issue created:${range}`,
-      open_source_prs: `author:${login} type:pr is:merged merged:${range} -user:${login}`,
-    };
-    const query = qualifiers[unit] + (repo ? ` repo:${repo}` : "");
-    let count = counts.get(query);
-    if (count === undefined) {
-      const params = new URLSearchParams({ q: query, per_page: "1" });
-      const response = await githubRequest(
-        `https://api.github.com/search/${unit === "commits" ? "commits" : "issues"}?${params}`,
-        {
-          headers: { Authorization: `Bearer ${token}` },
-          signal: deadline,
-        }
-      );
-      if (!response.ok) {
-        throwIfGitHubRateLimited(response);
-        throw new Error("GitHub API error");
-      }
-      const result = (await response.json()) as {
-        total_count?: number;
-        incomplete_results?: boolean;
-      };
-      if (
-        result.incomplete_results ||
-        !Number.isSafeInteger(result.total_count) ||
-        result.total_count! < 0
-      ) {
-        throw new Error("GitHub returned incomplete goal counts");
-      }
-      count = result.total_count!;
-      counts.set(query, count);
-    }
+    const count = await countActivity(goal, periodStart, end);
     updates.push({
       id: goal.id,
       count,
