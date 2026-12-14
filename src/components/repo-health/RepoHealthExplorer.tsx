@@ -16,6 +16,8 @@ import {
 import RepoHealthCard from "@/components/repo-health/RepoHealthCard";
 import RepoHealthBreakdown from "@/components/repo-health/RepoHealthBreakdown";
 import RepoHealthInsights from "@/components/repo-health/RepoHealthInsights";
+import { nativeSelectClass } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 
 // Lazy-load recharts-backed components so the charting bundle is only fetched
 // when the explorer page is actually visited.
@@ -294,7 +296,7 @@ export default function RepoHealthExplorer() {
               setDays(Number(e.target.value));
               setSelectedRepo(null);
             }}
-            className="border-2 border-[var(--border)] bg-[var(--control)] px-3 py-1.5 text-sm text-[var(--card-foreground)]"
+            className={cn(nativeSelectClass, "border-2 px-3 py-1.5 text-sm")}
             aria-label={t("explorer.analysisWindow")}
           >
             <option value={7}>{t("explorer.windowOptions.7")}</option>

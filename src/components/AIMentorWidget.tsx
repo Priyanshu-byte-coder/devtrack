@@ -122,6 +122,12 @@ export function AIMentorWidget() {
     if (selectedAccount) {
       params.set("accountId", selectedAccount);
     }
+    // Streak and daily commit counts are bucketed on the server, so it needs
+    // to know which clock to read them on.
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (timeZone) {
+      params.set("timezone", timeZone);
+    }
 
     fetch(`/api/ai-insights?${params.toString()}`, {
       cache: "no-store",
