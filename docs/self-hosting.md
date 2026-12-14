@@ -227,7 +227,7 @@ Scheduled jobs run from `.github/workflows/hourly-jobs.yml`, which calls each ro
 | `/api/cron/gamification`          | 00:05                      |
 | `/api/sponsors/sync`              | 00:05                      |
 | `/api/cron/weekly-digest`         | 09:00 (sends emails)       |
-| `/api/notifications/discord-sync` | 20:00                      |
+| `/api/notifications/discord-sync` | Every hour                 |
 
 To use the workflow on a fork, set the repository secrets `APP_URL` (your site's origin) and `CRON_SECRET`, and change the job's `if: github.repository == 'Priyanshu-byte-coder/devtrack'` line to your repository; otherwise it never runs. Or copy the paths and times into your own scheduler.
 

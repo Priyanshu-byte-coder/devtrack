@@ -370,7 +370,7 @@ Webhook target URLs are checked against SSRF (`src/lib/ssrf-protection.ts`) befo
 | GET      | `/api/cron/gamification`          | 00:05                      | Rank snapshots, progress and season results      |
 | GET      | `/api/sponsors/sync`              | 00:05                      | Sync GitHub Sponsors data                        |
 | GET      | `/api/cron/weekly-digest`         | 09:00                      | Weekly digest emails (Resend)                    |
-| GET      | `/api/notifications/discord-sync` | 20:00                      | Discord reminders                                |
+| GET      | `/api/notifications/discord-sync` | Every hour                 | Discord reminders                                |
 | GET/POST | `/api/cron/sync`                  | Not scheduled              | Refresh GitHub achievements for linked accounts  |
 | GET      | `/api/leaderboard/refresh`        | Not scheduled              | Rebuild the leaderboard cache                    |
 
