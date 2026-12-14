@@ -367,7 +367,9 @@ async function mapWithConcurrency<T, R>(
 
 async function fetchGitHubJson<T>(
   path: string,
-  token: string | undefined = process.env.GITHUB_TOKEN
+  token: string | undefined = process.env.GITHUB_TOKEN,
+  /** Told the HTTP status of a failed request, or nothing if none arrived. */
+  onFailure?: (status?: number) => void
 ): Promise<T | null> {
   const headers: Record<string, string> = {
     Accept: "application/vnd.github+json",
@@ -381,11 +383,13 @@ async function fetchGitHubJson<T>(
     });
     if (!res.ok) {
       console.error("[Leaderboard] GitHub request failed:", path, res.status);
+      onFailure?.(res.status);
       return null;
     }
     return (await res.json()) as T;
   } catch (err) {
     console.error("[Leaderboard] GitHub fetch error:", path, err);
+    onFailure?.();
     return null;
   }
 }
@@ -712,12 +716,19 @@ async function fetchUserStats(
 async function fetchSearchCounts(
   username: string,
   since?: string
-): Promise<UserStats> {
+): Promise<{ stats: UserStats; retry: boolean }> {
+  // Set when a count is missing for now rather than for good.
+  let retry = false;
   const dateFilter = (field: string) => (since ? ` ${field}:>=${since}` : "");
   const count = async (path: string, q: string) =>
     (
       await fetchGitHubJson<{ total_count: number }>(
-        `/search/${path}?${new URLSearchParams({ q, per_page: "1" })}`
+        `/search/${path}?${new URLSearchParams({ q, per_page: "1" })}`,
+        undefined,
+        (status) => {
+          // 422 is a login GitHub can't find: asking again won't help.
+          if (status !== 422) retry = true;
+        }
       )
     )?.total_count ?? 0;
   const [commits, prs] = await Promise.all([
@@ -725,7 +736,15 @@ async function fetchSearchCounts(
     count("issues", `author:${username} type:pr${dateFilter("created")}`),
   ]);
   // Search can't see contribution days, reviews or repositories.
-  return { streak: 0, commits, prs, activeDays: 0, reviews: 0, repos: 0 };
+  const stats = {
+    streak: 0,
+    commits,
+    prs,
+    activeDays: 0,
+    reviews: 0,
+    repos: 0,
+  };
+  return { stats, retry };
 }
 
 async function loadUserTokens(userIds: string[]): Promise<Map<string, string>> {
@@ -877,13 +896,17 @@ async function playerStats(
   } catch {
     // Redis down: ask GitHub.
   }
-  const counts = await githubSlots(() => fetchSearchCounts(login, periodStart));
+  const { stats, retry } = await githubSlots(() =>
+    fetchSearchCounts(login, periodStart)
+  );
+  // A rate limit or outage must not leave zeros behind for hours.
+  if (retry) return stats;
   try {
-    await cacheSet<UserStats>(searchKey, counts, SEARCH_FALLBACK_SECONDS);
+    await cacheSet<UserStats>(searchKey, stats, SEARCH_FALLBACK_SECONDS);
   } catch {
     // Not saved this time; the next build asks again.
   }
-  return counts;
+  return stats;
 }
 
 /**
