@@ -94,6 +94,27 @@ describe("buildGuestProfile", () => {
     expect(p.topRepos.map((r) => r.name)).toEqual(["b", "c", "a", "d"]);
   });
 
+  it("uses the globally star-ranked list instead of the recently pushed sample", () => {
+    const p = buildGuestProfile(
+      node({
+        topRepositoriesByStars: {
+          nodes: [
+            {
+              name: "old-hit",
+              url: "u/old-hit",
+              description: null,
+              stargazerCount: 5000,
+              primaryLanguage: { name: "Rust" },
+            },
+          ],
+        },
+      }),
+      null
+    );
+
+    expect(p.topRepos.map((repo) => repo.name)).toEqual(["old-hit"]);
+  });
+
   it("shares languages across repositories", () => {
     const p = buildGuestProfile(node(), null);
     expect(p.topLanguages[0]).toMatchObject({ name: "TypeScript", count: 2 });
@@ -298,10 +319,16 @@ describe("estimateGuestRank", () => {
   });
 
   it("parses hasSponsorsListing on guest profile correctly (#250)", () => {
-    const withSponsors = buildGuestProfile(node({ hasSponsorsListing: true }), []);
+    const withSponsors = buildGuestProfile(
+      node({ hasSponsorsListing: true }),
+      []
+    );
     expect(withSponsors.hasSponsorsListing).toBe(true);
 
-    const withoutSponsors = buildGuestProfile(node({ hasSponsorsListing: false }), []);
+    const withoutSponsors = buildGuestProfile(
+      node({ hasSponsorsListing: false }),
+      []
+    );
     expect(withoutSponsors.hasSponsorsListing).toBe(false);
   });
 });
