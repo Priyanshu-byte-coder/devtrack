@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { svgBadgeResponse } from "@/lib/gamification/badge-response";
 import { checkBadgeRateLimit, getBadgeClientIp } from "@/lib/badge-rate-limit";
+import { profileCacheTagHeaders } from "@/lib/public-profile-tags";
 import { logError } from "@/lib/error-handler";
 import { normalizeGitHubUsername } from "@/lib/validate-github-username";
 import { isValidGitHubUsername } from "@/lib/badge-validation";
@@ -109,10 +110,15 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const logoOwners = data.orgs.slice(0, render.logoLimit).map((o) => o.owner);
+    const logoOwners =
+      data.showOpenSource === false
+        ? []
+        : data.orgs.slice(0, render.logoLimit).map((o) => o.owner);
     const [avatars, logos] = await Promise.all([
       avatarDataUris([data.login], 96),
-      avatarDataUris(logoOwners, 48),
+      logoOwners.length
+        ? avatarDataUris(logoOwners, 48)
+        : Promise.resolve({ uris: {}, incomplete: false }),
     ]);
 
     const svg = render.card(data, {
@@ -124,6 +130,7 @@ export async function GET(req: NextRequest) {
         avatars.incomplete || logos.incomplete
           ? INCOMPLETE_CACHE_CONTROL
           : CARD_CACHE_CONTROL,
+      extraHeaders: profileCacheTagHeaders([username]),
     });
   } catch (error) {
     logError(error, {
