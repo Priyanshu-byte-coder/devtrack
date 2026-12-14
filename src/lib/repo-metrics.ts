@@ -25,6 +25,8 @@ export interface RepoResponse {
 }
 
 export interface AccountRepoDetails extends RepoResponse {
+  // Internal summaries include every repository, not just the public top six.
+  repos: RepoSummary[];
   /**
    * Full list of committed `owner/name` repos before top-6 truncation.
    * Stored in metrics cache for combined multi-account deduplication and
@@ -48,36 +50,52 @@ function normalizeLogins(ownLogins: string | readonly string[]): Set<string> {
  * Sums commit counts across per-account repository summaries, deduplicating
  * shared repositories (case-insensitively) and ordering by total commits desc.
  */
-export function mergeRepoCommits(
+export function rankRepoCommits(
   lists: ReadonlyArray<ReadonlyArray<RepoSummary>>
-): RepoSummary[] {
+): { repo: RepoSummary; accountIndex: number }[] {
   const map = new Map<
     string,
-    {
-      name: string;
-      commits: number;
-      description: string | null;
-      url: string;
-      languages?: RepoLanguage[];
-    }
+    { repo: RepoSummary; accountIndex: number; best: number }
   >();
 
-  for (const repos of lists) {
+  for (const [accountIndex, repos] of lists.entries()) {
     for (const repo of repos) {
       const key = normalizeRepoName(repo.name);
       if (!key) continue;
       const existing = map.get(key);
+      const isBest = !existing || repo.commits > existing.best;
       map.set(key, {
-        name: existing?.name ?? repo.name,
-        commits: (existing?.commits ?? 0) + repo.commits,
-        description: existing?.description ?? repo.description,
-        url: existing?.url ?? repo.url,
-        languages: existing?.languages ?? repo.languages,
+        repo: {
+          name: existing?.repo.name ?? repo.name,
+          commits: (existing?.repo.commits ?? 0) + repo.commits,
+          description: existing?.repo.description ?? repo.description,
+          url: existing?.repo.url ?? repo.url,
+          languages: existing?.repo.languages ?? repo.languages,
+        },
+        accountIndex: isBest ? accountIndex : existing.accountIndex,
+        best: isBest ? repo.commits : existing.best,
       });
     }
   }
 
-  return Array.from(map.values()).sort((x, y) => y.commits - x.commits);
+  return (
+    Array.from(map.values())
+      // Keep the cutoff deterministic even when account or commit order changes.
+      .sort(
+        (x, y) =>
+          y.repo.commits - x.repo.commits ||
+          normalizeRepoName(x.repo.name).localeCompare(
+            normalizeRepoName(y.repo.name)
+          )
+      )
+      .map(({ repo, accountIndex }) => ({ repo, accountIndex }))
+  );
+}
+
+export function mergeRepoCommits(
+  lists: ReadonlyArray<ReadonlyArray<RepoSummary>>
+): RepoSummary[] {
+  return rankRepoCommits(lists).map(({ repo }) => repo);
 }
 
 /**
@@ -110,7 +128,7 @@ export function toPublicRepoResponse(
   details: AccountRepoDetails
 ): RepoResponse {
   return {
-    repos: details.repos,
+    repos: mergeRepoCommits([details.repos]).slice(0, 6),
     days: details.days,
     ...(details.complete !== undefined ? { complete: details.complete } : {}),
     ...(details.sampledCommits !== undefined
@@ -149,7 +167,10 @@ export function combineRepoMetrics(
   }
 
   const days = fulfilled[0].days;
-  const repos = mergeRepoCommits(fulfilled.map((entry) => entry.repos));
+  const repos = mergeRepoCommits(fulfilled.map((entry) => entry.repos)).slice(
+    0,
+    6
+  );
   const complete = fulfilled.every((entry) => entry.complete !== false);
   const partialReason =
     fulfilled.find((entry) => entry.complete === false && entry.partialReason)

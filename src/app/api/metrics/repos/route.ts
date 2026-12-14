@@ -16,6 +16,9 @@ import {
 import {
   type AccountRepoDetails,
   type RepoLanguage,
+  type RepoSummary,
+  type RepoResponse,
+  rankRepoCommits,
   combineRepoMetrics,
   countExternalRepos,
   toPublicRepoResponse,
@@ -33,9 +36,7 @@ async function fetchRepoLanguages(
   //   • Authenticated (OAuth token / PAT): 5,000 requests/hour
   //   • Unauthenticated:                      60 requests/hour
   //
-  // This is called once per top repo (up to 6 calls per fetchReposForAccount).
-  // At 5,000/hr that is negligible for a single account, but for the "combined"
-  // multi-account view this multiplies: N accounts × 6 repos = N×6 REST requests.
+  // Called only for the final top six repos in the selected view.
   const res = await githubRequest(`${GITHUB_API}/repos/${repoName}/languages`, {
     headers: {
       // OAuth token / PAT: keeps requests in the 5,000/hr authenticated tier.
@@ -73,6 +74,47 @@ async function fetchRepoLanguages(
     .slice(0, 6);
 }
 
+// Keep language enrichment cached per contributing account and repository.
+// The account ID and login keep private repository data credential-scoped.
+async function enrichRepoLanguages(
+  repo: RepoSummary,
+  account: { token: string; githubId: string; githubLogin: string },
+  bypass: boolean
+): Promise<RepoSummary> {
+  try {
+    const languages = await withMetricsCache(
+      {
+        bypass,
+        key: metricsCacheKey(account.githubId, "repos", {
+          v: 3,
+          githubLogin: account.githubLogin,
+          languageRepo: repo.name.toLowerCase(),
+        }),
+        ttlSeconds: METRICS_CACHE_TTL_SECONDS.repos,
+      },
+      () => fetchRepoLanguages(account.token, repo.name)
+    );
+    return languages.length > 0 ? { ...repo, languages } : repo;
+  } catch {
+    // Language data is optional; a failed lookup must not discard commit counts.
+    return repo;
+  }
+}
+
+async function publicReposForAccount(
+  details: AccountRepoDetails,
+  account: { token: string; githubId: string; githubLogin: string },
+  bypass: boolean
+): Promise<RepoResponse> {
+  const result = toPublicRepoResponse(details);
+  return {
+    ...result,
+    repos: await Promise.all(
+      result.repos.map((repo) => enrichRepoLanguages(repo, account, bypass))
+    ),
+  };
+}
+
 async function fetchReposForAccount(
   token: string,
   githubLogin: string,
@@ -85,7 +127,7 @@ async function fetchReposForAccount(
   // selections and multi-account views don't return each other's cached results.
   const normalizedExcludedOrgs = orgName ? [] : [...excludedOrgs].sort();
   const key = metricsCacheKey(cacheContext.userId, "repos", {
-    v: 2,
+    v: 3, // Cached summaries now include every repository.
     days,
     githubLogin,
     orgName: orgName || undefined,
@@ -105,9 +147,9 @@ async function fetchReposForAccount(
       ttlSeconds: METRICS_CACHE_TTL_SECONDS.repos,
     },
     async () => {
-      const since = new Date();
-      since.setDate(since.getDate() - days);
-      const sinceStr = since.toISOString().slice(0, 10); // "YYYY-MM-DD"
+      const sinceStr = new Date(Date.now() - days * 86400000)
+        .toISOString()
+        .slice(0, 10);
 
       type RepoCommit = {
         repository: {
@@ -133,44 +175,29 @@ async function fetchReposForAccount(
       // Group commits by repository and count them.
       // Each item in the Search API response represents one commit, so we tally
       // per repo to find the most actively committed-to repositories.
-      const repoMap: Record<
-        string,
-        { commits: number; description: string | null; url: string }
-      > = {};
+      const repoMap = new Map<string, RepoSummary>();
       for (const item of data.items) {
         const name = item.repository.full_name;
-        repoMap[name] = {
-          commits: (repoMap[name]?.commits ?? 0) + 1,
-          description: item.repository.description,
-          url: item.repository.html_url,
-        };
+        const key = name.toLowerCase();
+        const existing = repoMap.get(key);
+        if (existing) {
+          existing.commits++;
+        } else {
+          repoMap.set(key, {
+            name,
+            commits: 1,
+            description: item.repository.description,
+            url: item.repository.html_url,
+          });
+        }
       }
 
-      // Take the top 6 repos by commit count to keep the dashboard widget compact
-      // and to limit the number of subsequent language API calls (6 REST requests max).
-      const repos = Object.entries(repoMap)
-        .map(([name, { commits, description, url }]) => ({
-          name,
-          commits,
-          description,
-          url,
-        }))
-        .sort((a, b) => b.commits - a.commits)
-        .slice(0, 6);
-
-      // Fetch language breakdown for each top repo using the REST API (5,000/hr limit).
-      // Promise.all runs these concurrently — 6 parallel requests, well within quota.
-      const reposWithLanguages = await Promise.all(
-        repos.map(async (repo) => {
-          const languages = await fetchRepoLanguages(token, repo.name);
-          return languages.length > 0 ? { ...repo, languages } : repo;
-        })
-      );
-
-      const repoNames = Object.keys(repoMap);
+      // Cache all counts; select and enrich only the global top six later.
+      const repos = [...repoMap.values()];
+      const repoNames = repos.map((repo) => repo.name);
 
       return {
-        repos: reposWithLanguages,
+        repos,
         days,
         complete: search.complete,
         sampledCommits: search.items.length,
@@ -246,7 +273,17 @@ export async function GET(req: NextRequest) {
         orgName,
         excludedOrgs
       );
-      return Response.json(toPublicRepoResponse(result));
+      return Response.json(
+        await publicReposForAccount(
+          result,
+          {
+            token: session.accessToken,
+            githubId: session.githubId ?? session.githubLogin,
+            githubLogin: session.githubLogin,
+          },
+          bypass
+        )
+      );
     } catch (e) {
       const githubLimit = githubRateLimitResponse(e);
       if (githubLimit) return githubLimit;
@@ -303,7 +340,21 @@ export async function GET(req: NextRequest) {
       return Response.json({ error: "GitHub API error" }, { status: 502 });
     }
 
-    return Response.json(merged);
+    // Use the same ranking and contributing-account selection as repo-health.
+    // Empty lists preserve account indexes when an account request failed.
+    const ranked = rankRepoCommits(
+      results.map((result) =>
+        result.status === "fulfilled" ? result.value.repos : []
+      )
+    ).slice(0, 6);
+    return Response.json({
+      ...merged,
+      repos: await Promise.all(
+        ranked.map(({ repo, accountIndex }) =>
+          enrichRepoLanguages(repo, accounts[accountIndex], bypass)
+        )
+      ),
+    });
   }
 
   // accountId matches the primary session account — no extra token lookup needed.
@@ -317,7 +368,17 @@ export async function GET(req: NextRequest) {
         orgName,
         excludedOrgs
       );
-      return Response.json(toPublicRepoResponse(result));
+      return Response.json(
+        await publicReposForAccount(
+          result,
+          {
+            token: session.accessToken,
+            githubId: session.githubId,
+            githubLogin: session.githubLogin,
+          },
+          bypass
+        )
+      );
     } catch (e) {
       const githubLimit = githubRateLimitResponse(e);
       if (githubLimit) return githubLimit;
@@ -353,7 +414,17 @@ export async function GET(req: NextRequest) {
       orgName,
       excludedOrgs
     );
-    return Response.json(toPublicRepoResponse(result));
+    return Response.json(
+      await publicReposForAccount(
+        result,
+        {
+          token: accountToken,
+          githubId: targetAccountId,
+          githubLogin: accountRow.github_login,
+        },
+        bypass
+      )
+    );
   } catch (e) {
     const githubLimit = githubRateLimitResponse(e);
     if (githubLimit) return githubLimit;

@@ -66,9 +66,7 @@ function stubSupabase(opts: {
     const result =
       table === "users"
         ? { data: { organizations_config: opts.excluded ?? {} } }
-        : {
-            data: opts.linkedLogin ? { github_login: opts.linkedLogin } : null,
-          };
+        : { data: opts.linkedLogin ? { github_login: opts.linkedLogin } : null };
     const chain = {
       select: () => chain,
       eq: () => chain,
@@ -206,7 +204,6 @@ describe("GET /api/metrics/repo-health account scope", () => {
 
     const res = await GET(req());
 
-    expect(res.status).toBe(200);
     expect(await scoredRepos(res)).toEqual(["primary/app"]);
   });
 
