@@ -986,6 +986,8 @@ export async function syncAllMembersOpenSourceContributions(
   nextCursor: string | null;
   /** True when the deadline cut the batch short; call again to continue. */
   hasMore?: boolean;
+  /** True when GitHub refused more requests; the cursor is kept for later. */
+  rateLimited?: boolean;
 }> {
   const usersTable = supabaseAdmin.from("users");
   if (typeof usersTable?.select !== "function") {
@@ -1062,6 +1064,7 @@ export async function syncAllMembersOpenSourceContributions(
     failedUsers,
     nextCursor,
     ...(outOfTime ? { hasMore: true } : {}),
+    ...(hitRateLimit ? { rateLimited: true } : {}),
   };
 }
 
