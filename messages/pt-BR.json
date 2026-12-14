@@ -417,7 +417,9 @@
       "saving": "Salvando…",
       "edit": "Editar",
       "done": "Feito",
-      "clearing": "Limpando…"
+      "clearing": "Limpando…",
+      "saveFailed": "Não foi possível salvar seu foco. Tente novamente.",
+      "clearFailed": "Não foi possível limpar seu foco. Tente novamente."
     },
     "throttleBanner": {
       "message": "Alguns recursos estão temporariamente indisponíveis devido aos limites de uso. Os dados podem estar desatualizados ou ausentes — isso será recuperado automaticamente.",
@@ -1837,6 +1839,7 @@
       "comparePrompt": "Abra uma PR neste período para comparar as revisões feitas com as PRs abertas.",
       "ratioOne": "<num>{ratio}</num> PR revisada para cada PR que você abriu",
       "ratioMany": "<num>{ratio}</num> PRs revisadas para cada PR que você abriu",
+      "scopedSampleEmpty": "Nenhuma revisão correspondente na amostra disponível.",
       "latestSampled": "últimas 100 revisões",
       "approved": "Aprovadas",
       "changesRequested": "Alterações solicitadas",
