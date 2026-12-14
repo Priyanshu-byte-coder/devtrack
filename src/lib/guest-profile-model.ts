@@ -50,6 +50,8 @@ export interface GuestProfile {
   reposContributed: number;
   topRepos: GuestRepo[];
   topLanguages: PublicLanguage[];
+  /** Set when the all-time totals could not be read: don't cache this copy. */
+  partial?: boolean;
 }
 
 /** GitHub's GraphQL `user` shape for the guest query. */
