@@ -796,6 +796,15 @@ async function fetchLandedPrBatch(
   return landed;
 }
 
+interface BotLandedResult {
+  prs: OpenSourcePrInput[];
+  /**
+   * False when a failure or the time budget cut the check short, so PRs it
+   * would have confirmed may be missing from `prs`.
+   */
+  complete: boolean;
+}
+
 /**
  * Finds closed, unmerged PRs that a project landed outside GitHub's merge
  * button (see isBotLandedPr). Never throws: on any failure it logs and
@@ -806,18 +815,22 @@ async function fetchBotLandedPrs(
   token: string,
   mergedPrs: OpenSourcePrInput[],
   deadline?: number
-): Promise<OpenSourcePrInput[]> {
+): Promise<BotLandedResult> {
   const landed: OpenSourcePrInput[] = [];
-  const outOfTime = () => deadline !== undefined && Date.now() > deadline;
+  let stopped = false;
+  const outOfTime = () => {
+    if (deadline !== undefined && Date.now() > deadline) stopped = true;
+    return stopped;
+  };
 
   try {
-    if (outOfTime()) return landed;
+    if (outOfTime()) return { prs: landed, complete: false };
     const candidates = await searchPrRefs(
       `type:pr is:closed is:unmerged author:${login} -user:${login}`,
       token,
       outOfTime
     );
-    if (candidates.length === 0) return landed;
+    if (candidates.length === 0) return { prs: landed, complete: !stopped };
 
     // Reuse what the merged pass already learned about each repo.
     const metaByRepo = new Map<string, RepoMeta>();
@@ -881,7 +894,7 @@ async function fetchBotLandedPrs(
         ))
       );
     }
-    if (outOfTime()) {
+    if (stopped) {
       console.warn(
         `[open-source-sync] landed-PR check for ${login} stopped at the time budget`
       );
@@ -891,8 +904,40 @@ async function fetchBotLandedPrs(
       `[open-source-sync] landed-PR check failed for ${login}, keeping merged results:`,
       err
     );
+    return { prs: landed, complete: false };
   }
-  return landed;
+  return { prs: landed, complete: !stopped };
+}
+
+/**
+ * Rows to save when the landed-PR check didn't finish. A stored repo can owe
+ * some or all of its count to landed PRs this sync couldn't confirm, so a
+ * repo keeps its stored count, first date and stars when they're higher, and
+ * a stored repo missing from `rows` is left as it is. The next sync whose
+ * check finishes writes exact counts and removes stale repos.
+ */
+function keepStoredLandedCounts(
+  rows: OpenSourceContributionRow[],
+  stored: OpenSourceContributionRow[]
+): OpenSourceContributionRow[] {
+  const storedByRepo = new Map(stored.map((row) => [row.repo, row]));
+  return rows.map((row) => {
+    const previous = storedByRepo.get(row.repo);
+    if (!previous || previous.merged_prs <= row.merged_prs) return row;
+    return {
+      ...row,
+      stars: Math.max(row.stars, previous.stars),
+      merged_prs: previous.merged_prs,
+      first_merged_at:
+        previous.first_merged_at < row.first_merged_at
+          ? previous.first_merged_at
+          : row.first_merged_at,
+      last_merged_at:
+        previous.last_merged_at > row.last_merged_at
+          ? previous.last_merged_at
+          : row.last_merged_at,
+    };
+  });
 }
 
 export async function syncOpenSourceContributionsForUser(
@@ -910,12 +955,43 @@ export async function syncOpenSourceContributionsForUser(
     prs,
     landedDeadline
   );
-  const rows = aggregateOpenSourceContributions(
+  let rows = aggregateOpenSourceContributions(
     user.id,
     user.github_login,
-    [...prs, ...landed],
+    [...prs, ...landed.prs],
     now
   );
+
+  // An unfinished landed-PR check must not shrink or delete what an earlier
+  // sync confirmed: save the merged results on top of the stored rows.
+  if (!landed.complete) {
+    const { data: storedRows, error: storedErr } = await supabaseAdmin
+      .from("open_source_contributions")
+      .select(
+        "user_id, owner, owner_type, repo, stars, merged_prs, first_merged_at, last_merged_at, synced_at"
+      )
+      .eq("user_id", user.id);
+    if (storedErr) {
+      throw new Error(
+        `Failed to list open_source_contributions for ${user.id}: ${storedErr.message}`
+      );
+    }
+    rows = keepStoredLandedCounts(
+      rows,
+      (storedRows ?? []) as OpenSourceContributionRow[]
+    );
+    if (rows.length > 0) {
+      const { error: upsertErr } = await supabaseAdmin
+        .from("open_source_contributions")
+        .upsert(rows, { onConflict: "user_id,repo" });
+      if (upsertErr) {
+        throw new Error(
+          `Failed to upsert open_source_contributions for ${user.id}: ${upsertErr.message}`
+        );
+      }
+    }
+    return rows.length;
+  }
 
   if (rows.length === 0) {
     const { error: deleteErr } = await supabaseAdmin
@@ -986,6 +1062,8 @@ export async function syncAllMembersOpenSourceContributions(
   nextCursor: string | null;
   /** True when the deadline cut the batch short; call again to continue. */
   hasMore?: boolean;
+  /** True when GitHub refused more requests; the cursor is kept for later. */
+  rateLimited?: boolean;
 }> {
   const usersTable = supabaseAdmin.from("users");
   if (typeof usersTable?.select !== "function") {
@@ -1062,6 +1140,7 @@ export async function syncAllMembersOpenSourceContributions(
     failedUsers,
     nextCursor,
     ...(outOfTime ? { hasMore: true } : {}),
+    ...(hitRateLimit ? { rateLimited: true } : {}),
   };
 }
 
