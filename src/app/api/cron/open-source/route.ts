@@ -39,7 +39,10 @@ export async function GET(req: Request) {
     await batch.finish(summary.nextCursor);
     return Response.json({
       ...summary,
-      hasMore: summary.nextCursor !== null,
+      // Once GitHub rate-limits the server token, every further call this
+      // run is refused at once (2026-12-14: ten calls in a row synced no
+      // one). Stop; the next daily run continues from the saved cursor.
+      hasMore: summary.nextCursor !== null && !summary.rateLimited,
     });
   } catch (error) {
     console.error("[cron/open-source] failed:", error);
