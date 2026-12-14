@@ -18,6 +18,7 @@ export const METRICS_CACHE_TTL_SECONDS = {
   prs: 30 * 60,
   "pr-review-time": 30 * 60,
   insights: 30 * 60,
+  personality: 7 * 24 * 60 * 60,
   issues: 30 * 60,
   languages: 21600,
   "coding-activity-insights": 30 * 60,
