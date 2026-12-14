@@ -1,4 +1,5 @@
 import { githubRequest } from "@/lib/github-request";
+import { GitHubRateLimitError } from "@/lib/github-rate-limit";
 import { getServerSession } from "@/lib/server-session";
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
@@ -20,6 +21,77 @@ function buildSettingsRedirect(errorOrSuccess: string, value: string): URL {
   const url = new URL("/dashboard/settings", baseUrl);
   url.searchParams.set(errorOrSuccess, value);
   return url;
+}
+
+/**
+ * Exchanges the OAuth code for an access token. Returns null when GitHub
+ * refuses the code, the request fails, or GitHub answers with something
+ * other than JSON (an HTML error page during an outage), so every failure
+ * reaches Settings as `token_exchange_failed` instead of a bare 500.
+ */
+async function exchangeCode(code: string): Promise<string | null> {
+  const redirectUri = `${process.env.NEXTAUTH_URL ?? ""}/api/auth/link-github/callback`;
+  try {
+    const tokenResponse = await githubRequest(
+      "https://github.com/login/oauth/access_token",
+      {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+        },
+        body: new URLSearchParams({
+          client_id: process.env.GITHUB_ID ?? "",
+          client_secret: process.env.GITHUB_SECRET ?? "",
+          code,
+          redirect_uri: redirectUri,
+        }),
+        cache: "no-store",
+      }
+    );
+    const tokenData = (await tokenResponse.json()) as GitHubTokenResponse;
+    return tokenData.access_token ?? null;
+  } catch {
+    return null;
+  }
+}
+
+type ProfileResult =
+  | { profile: GitHubUserResponse }
+  | { error: "rate_limited" | "github_profile_failed" };
+
+/**
+ * Reads the account being linked. githubRequest throws GitHubRateLimitError
+ * for a rate-limited api.github.com request rather than returning the 403 or
+ * 429, so the rate limit is recognised from the error as well as the status.
+ */
+async function fetchProfile(accessToken: string): Promise<ProfileResult> {
+  try {
+    const profileResponse = await githubRequest("https://api.github.com/user", {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        Accept: "application/vnd.github+json",
+      },
+      cache: "no-store",
+    });
+
+    if (!profileResponse.ok) {
+      return {
+        error:
+          profileResponse.status === 403
+            ? "rate_limited"
+            : "github_profile_failed",
+      };
+    }
+
+    return { profile: (await profileResponse.json()) as GitHubUserResponse };
+  } catch (err) {
+    return {
+      error:
+        err instanceof GitHubRateLimitError
+          ? "rate_limited"
+          : "github_profile_failed",
+    };
+  }
 }
 
 export async function GET(req: NextRequest) {
@@ -74,27 +146,7 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const redirectUri = `${process.env.NEXTAUTH_URL ?? ""}/api/auth/link-github/callback`;
-
-  const tokenResponse = await githubRequest(
-    "https://github.com/login/oauth/access_token",
-    {
-      method: "POST",
-      headers: {
-        Accept: "application/json",
-      },
-      body: new URLSearchParams({
-        client_id: process.env.GITHUB_ID ?? "",
-        client_secret: process.env.GITHUB_SECRET ?? "",
-        code,
-        redirect_uri: redirectUri,
-      }),
-      cache: "no-store",
-    }
-  );
-
-  const tokenData = (await tokenResponse.json()) as GitHubTokenResponse;
-  const accessToken = tokenData.access_token;
+  const accessToken = await exchangeCode(code);
 
   if (!accessToken) {
     return NextResponse.redirect(
@@ -103,23 +155,16 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const profileResponse = await githubRequest("https://api.github.com/user", {
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      Accept: "application/vnd.github+json",
-    },
-    cache: "no-store",
-  });
+  const profileResult = await fetchProfile(accessToken);
 
-  if (!profileResponse.ok) {
-    const errorCode =
-      profileResponse.status === 403 ? "rate_limited" : "github_profile_failed";
-    return NextResponse.redirect(buildSettingsRedirect("error", errorCode), {
-      status: 302,
-    });
+  if ("error" in profileResult) {
+    return NextResponse.redirect(
+      buildSettingsRedirect("error", profileResult.error),
+      { status: 302 }
+    );
   }
 
-  const profile = (await profileResponse.json()) as GitHubUserResponse;
+  const { profile } = profileResult;
 
   if (String(profile.id) === session.githubId) {
     return NextResponse.redirect(
