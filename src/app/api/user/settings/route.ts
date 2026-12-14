@@ -539,8 +539,14 @@ export async function PATCH(req: NextRequest) {
     updates.is_public !== undefined ||
     updates.leaderboard_opt_in !== undefined
   ) {
+    // Someone leaving the board is taken off the saved boards at once;
+    // someone joining shows up when the refresh job rebuilds them.
+    const leaving =
+      updates.is_public === false || updates.leaderboard_opt_in === false;
     try {
-      await clearLeaderboardCache();
+      await clearLeaderboardCache({
+        remove: leaving && profileLogin ? [profileLogin] : [],
+      });
     } catch (err) {
       // The settings write already succeeded; a cache miss is not worth a 500.
       console.error("[settings] Failed to clear leaderboard cache:", err);

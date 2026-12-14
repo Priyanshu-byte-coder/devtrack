@@ -50,6 +50,8 @@ export interface GuestProfile {
   reposContributed: number;
   topRepos: GuestRepo[];
   topLanguages: PublicLanguage[];
+  /** Set when the all-time totals could not be read: don't cache this copy. */
+  partial?: boolean;
 }
 
 /** GitHub's GraphQL `user` shape for the guest query. */
@@ -62,6 +64,16 @@ export interface GuestUserNode {
   followers: { totalCount: number };
   repositories: {
     totalCount: number;
+    nodes: Array<{
+      name: string;
+      url: string;
+      description: string | null;
+      stargazerCount: number;
+      primaryLanguage: { name: string } | null;
+    } | null>;
+  };
+  /** Globally top-starred owned public repositories, independent of push recency. */
+  topRepositoriesByStars?: {
     nodes: Array<{
       name: string;
       url: string;
@@ -119,6 +131,9 @@ export function buildGuestProfile(
   const repos = user.repositories.nodes.filter(
     (r): r is NonNullable<typeof r> => r !== null
   );
+  const topRepos = (
+    user.topRepositoriesByStars?.nodes ?? user.repositories.nodes
+  ).filter((r): r is NonNullable<typeof r> => r !== null);
 
   return {
     login: user.login,
@@ -135,7 +150,7 @@ export function buildGuestProfile(
     streak: { current: streak.current, longest: streak.longest },
     lifetime,
     reposContributed: cc.totalRepositoriesWithContributedCommits,
-    topRepos: [...repos]
+    topRepos: [...topRepos]
       .sort((a, b) => b.stargazerCount - a.stargazerCount)
       .slice(0, 6)
       .map((r) => ({

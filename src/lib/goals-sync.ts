@@ -1,5 +1,6 @@
 import { throwIfGitHubRateLimited } from "@/lib/github-rate-limit";
 import "server-only";
+import { after } from "next/server";
 import { githubRequest } from "@/lib/github-request";
 import { supabaseAdmin } from "@/lib/supabase";
 import { extractValidRepoFromGoal } from "@/lib/goals-sync-utils";
@@ -267,14 +268,16 @@ export async function syncGoalsForUser(
     // The conditional update makes concurrent/repeated syncs emit this event
     // only for the request that first moves progress across the target.
     if (isCompletionTransition && data?.length) {
-      dispatchToAllWebhooks(userId, "goal.completed", {
-        goalId: update.id,
-        title: update.title,
-        target: update.target,
-        unit: update.unit,
-        recurrence: update.recurrence,
-        completedAt: end,
-      }).catch(() => {});
+      after(() =>
+        dispatchToAllWebhooks(userId, "goal.completed", {
+          goalId: update.id,
+          title: update.title,
+          target: update.target,
+          unit: update.unit,
+          recurrence: update.recurrence,
+          completedAt: end,
+        }).catch(() => {})
+      );
     }
   }
   return { updated: updates.length };
