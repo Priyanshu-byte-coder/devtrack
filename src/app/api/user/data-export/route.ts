@@ -495,16 +495,16 @@ export async function DELETE(req: NextRequest) {
   // without this a deleted account stays listed and its profile stays
   // viewable until the caches expire. The account is already gone, so a
   // failed eviction is logged rather than reported as a failed deletion.
-  try {
-    await clearLeaderboardCache();
-  } catch (err) {
-    console.error("[account-deletion] Failed to clear leaderboard cache:", err);
-  }
   const logins = new Set(
     [storedLogin, session.githubLogin]
       .filter((login): login is string => Boolean(login))
       .map((login) => login.toLowerCase())
   );
+  try {
+    await clearLeaderboardCache({ remove: [...logins] });
+  } catch (err) {
+    console.error("[account-deletion] Failed to clear leaderboard cache:", err);
+  }
   for (const login of logins) {
     try {
       invalidatePublicProfile(login);
