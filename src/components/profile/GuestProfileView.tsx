@@ -68,9 +68,10 @@ export default function GuestProfileView({
   ];
 
   return (
-    // data-guest-profile tells the page cache it may keep this for a week.
+    // data-guest-profile tells the page cache it may keep this for a week. A
+    // copy without all-time totals gets the shorter profile lifetime instead.
     <main
-      data-guest-profile=""
+      data-guest-profile={profile.partial ? undefined : ""}
       className="mx-auto w-full max-w-6xl px-4 py-8 text-[var(--foreground)] sm:px-6 lg:px-8"
     >
       <PlayerCard
