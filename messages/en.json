@@ -417,7 +417,9 @@
       "saving": "Saving…",
       "edit": "Edit",
       "done": "Done",
-      "clearing": "Clearing…"
+      "clearing": "Clearing…",
+      "saveFailed": "Couldn't save your focus. Try again.",
+      "clearFailed": "Couldn't clear your focus. Try again."
     },
     "throttleBanner": {
       "message": "Some features are temporarily unavailable due to usage limits. Data may be stale or missing — it will recover automatically.",
