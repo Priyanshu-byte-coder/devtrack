@@ -21,12 +21,13 @@ jobs:
       NEXTAUTH_SECRET: test-nextauth-secret-for-playwright-tests
       NEXTAUTH_URL: http://127.0.0.1:3002
       NEXT_PUBLIC_APP_URL: http://127.0.0.1:3002
-      GITHUB_ID: playwright-github-id
-      GITHUB_SECRET: playwright-github-secret
-      NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
-      SUPABASE_SERVICE_ROLE_KEY: placeholder-service-role-key
+      GITHUB_ID: mockatoo
+      GITHUB_SECRET: mockatoo-secret
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
       PLAYWRIGHT_SERVER_MODE: start
+      MOCKATOO_E2E: true
+      MOCKATOO_TEST_EMAIL: ${{ secrets.MOCKATOO_TEST_EMAIL }}
+      MOCKATOO_TEST_PASSWORD: ${{ secrets.MOCKATOO_TEST_PASSWORD }}
       CI: true
     steps:
       - uses: actions/checkout@v7
@@ -41,18 +42,32 @@ jobs:
       - name: Install app dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Start local Supabase
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - run: |
+          supabase init
+          supabase start
+          supabase db reset
+          supabase status -o json > supabase-status.json
+          echo "NEXT_PUBLIC_SUPABASE_URL=$(jq -r '.API_URL' supabase-status.json)" >> "$GITHUB_ENV"
+          echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$(jq -r '.ANON_KEY' supabase-status.json)" >> "$GITHUB_ENV"
+          echo "SUPABASE_SERVICE_ROLE_KEY=$(jq -r '.SERVICE_ROLE_KEY' supabase-status.json)" >> "$GITHUB_ENV"
+
       - name: Build Next.js app
         run: |
           cat <<EOF > .env.production
           NEXTAUTH_SECRET=test-nextauth-secret-for-playwright-tests
           NEXTAUTH_URL=http://127.0.0.1:3002
           NEXT_PUBLIC_APP_URL=http://127.0.0.1:3002
-          GITHUB_ID=playwright-github-id
-          GITHUB_SECRET=playwright-github-secret
-          NEXT_PUBLIC_SUPABASE_URL=https://placeholder.supabase.co
-          NEXT_PUBLIC_SUPABASE_ANON_KEY=placeholder-anon-key
-          SUPABASE_SERVICE_ROLE_KEY=placeholder-service-role-key
+          GITHUB_ID=mockatoo
+          GITHUB_SECRET=mockatoo-secret
+          NEXT_PUBLIC_SUPABASE_URL=${NEXT_PUBLIC_SUPABASE_URL}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY=${NEXT_PUBLIC_SUPABASE_ANON_KEY}
+          SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY}
           PLAYWRIGHT_SERVER_MODE=start
+          MOCKATOO_E2E=true
           GITHUB_WEBHOOK_SECRET=ci-placeholder-webhook-secret
           EOF
           pnpm run build
@@ -60,8 +75,14 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
 
+      - name: Report missing Mockatoo credentials
+        if: ${{ !env.MOCKATOO_TEST_EMAIL || !env.MOCKATOO_TEST_PASSWORD }}
+        run: echo "::notice::MOCKATOO_TEST_EMAIL and MOCKATOO_TEST_PASSWORD are not set; the full Mockatoo sign-in test will be skipped."
       - name: Run Playwright tests
         run: npx playwright test
+        env:
+          MOCKATOO_TEST_EMAIL: ${{ secrets.MOCKATOO_TEST_EMAIL }}
+          MOCKATOO_TEST_PASSWORD: ${{ secrets.MOCKATOO_TEST_PASSWORD }}
       - name: Upload Playwright report
         uses: actions/upload-artifact@v7
         if: always()
