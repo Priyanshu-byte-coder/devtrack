@@ -23,11 +23,11 @@ const mocks = vi.hoisted(() => ({
   supabaseFrom: vi.fn(),
   fetchGlobal: vi.fn(),
   buildDigestMetrics: vi.fn(),
-  getLeaderboardData: vi.fn().mockResolvedValue(null),
+  savedLeaderboard: vi.fn().mockResolvedValue(null),
 }));
 
 vi.mock("@/lib/leaderboard", () => ({
-  getLeaderboardData: mocks.getLeaderboardData,
+  savedLeaderboard: mocks.savedLeaderboard,
 }));
 
 vi.mock("@/lib/supabase", () => ({
@@ -522,9 +522,8 @@ describe("buildDigestHtml", () => {
   });
 
   it("links to the DevTrack Discord", async () => {
-    const { buildDigestHtml, buildDigestText } = await import(
-      "@/lib/digest-email"
-    );
+    const { buildDigestHtml, buildDigestText } =
+      await import("@/lib/digest-email");
     const { DISCORD_INVITE_URL } = await import("@/lib/community-links");
     const data = {
       githubLogin: "user",
@@ -702,7 +701,7 @@ describe("GET /api/cron/weekly-digest — new behaviours", () => {
   it("uses the weekly leaderboard instead of searching GitHub", async () => {
     vi.stubEnv("GITHUB_TOKEN", "");
     vi.stubEnv("RESEND_API_KEY", "resend-key");
-    mocks.getLeaderboardData.mockResolvedValueOnce({
+    mocks.savedLeaderboard.mockResolvedValueOnce({
       leaders: {
         commits: [
           { id: "u-board", commits: 201, prs: 79, streak: 9, activeDays: 8 },
