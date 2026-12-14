@@ -224,6 +224,7 @@ describe("User Settings API Endpoints", () => {
       expect((await res.json()).public_widgets).toEqual([
         "streak",
         "contributions",
+        "opensource",
       ]);
       expect(mockSingle).toHaveBeenCalledTimes(2);
       expect(mockCacheSet).toHaveBeenCalledOnce();
@@ -287,7 +288,7 @@ describe("User Settings API Endpoints", () => {
         bio: "",
         discord_muted_until: null,
         preferred_locale: "en",
-        public_widgets: ["streak", "contributions"],
+        public_widgets: ["streak", "contributions", "opensource"],
         seen_onboarding: false,
       });
     });
@@ -474,7 +475,7 @@ describe("User Settings API Endpoints", () => {
         bio: "",
         discord_muted_until: null,
         preferred_locale: "en",
-        public_widgets: ["streak", "contributions"],
+        public_widgets: ["streak", "contributions", "opensource"],
       });
 
       // Verify that no database updates were triggered (mockUpdate not called because updates is empty)
@@ -507,13 +508,33 @@ describe("User Settings API Endpoints", () => {
         bio: "",
         discord_muted_until: null,
         preferred_locale: "en",
-        public_widgets: ["streak", "contributions"],
+        public_widgets: ["streak", "contributions", "opensource"],
       });
 
       expect(mockUpdate).toHaveBeenCalledWith({
         is_public: false,
         public_since: null,
         pinned_repos: ["test-user/repo-2", "test-user/repo-3"],
+      });
+    });
+
+    it("accepts the open-source visibility preference and removes unknown keys", async () => {
+      const req = new NextRequest("http://localhost/api/user/settings", {
+        method: "PATCH",
+        body: JSON.stringify({
+          public_widgets: ["streak", "opensource", "unknown"],
+        }),
+      });
+
+      const res = await PATCH(req);
+
+      expect(res.status).toBe(200);
+      expect((await res.json()).public_widgets).toEqual([
+        "streak",
+        "opensource",
+      ]);
+      expect(mockUpdate).toHaveBeenCalledWith({
+        public_widgets: ["streak", "opensource"],
       });
     });
 

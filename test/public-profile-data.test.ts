@@ -10,6 +10,14 @@ import {
   type PublicProfileData,
 } from "../src/lib/public-profile-data";
 
+import { getUserByUsername, supabaseAdmin } from "@/lib/supabase";
+import { resolveServerGitHubToken } from "@/lib/github-app";
+
+vi.mock("@/lib/github-app", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/github-app")>()),
+  resolveServerGitHubToken: vi.fn(),
+}));
+
 vi.mock("@/lib/supabase", () => ({getUserByUsername: vi.fn().mockResolvedValue(null), supabaseAdmin: {from: vi.fn()}}));
 
 describe("public-profile-data", () => {
@@ -19,6 +27,8 @@ describe("public-profile-data", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    vi.mocked(supabaseAdmin.from).mockReset();
   });
 
   describe("Playwright profile fixture", () => {
@@ -54,6 +64,40 @@ describe("public-profile-data", () => {
       expect(profile.streak.lastCommitDate).toBe(lastActivityDate);
       expect(lastActivityDate).toBe(new Date().toISOString().slice(0, 10));
     });
+  });
+
+  it.each([
+    { stored: ["opensource", "unknown"], expected: ["opensource"] },
+    { stored: ["streak"], expected: ["streak"] },
+    { stored: [], expected: [] },
+  ])("returns only recognized stored widgets: $stored", async ({ stored, expected }) => {
+    vi.mocked(resolveServerGitHubToken).mockResolvedValueOnce(undefined);
+    const user = {
+      id: "widget-owner-id",
+      github_login: "widget-owner",
+    } as NonNullable<Awaited<ReturnType<typeof getUserByUsername>>>;
+    vi.mocked(getUserByUsername).mockResolvedValueOnce(user);
+    const builder = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      order: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockResolvedValue({ data: [] }),
+      single: vi.fn().mockResolvedValue({ data: { public_widgets: stored } }),
+    };
+    vi.mocked(supabaseAdmin.from).mockImplementation(
+      () => builder as unknown as ReturnType<typeof supabaseAdmin.from>
+    );
+    vi.mocked(fetch).mockImplementation(async (input) =>
+      Response.json(String(input).includes("/repos?") ? [] : {
+        total_count: 0,
+        items: [],
+      })
+    );
+
+    const profile = await fetchPublicProfile("widget-owner");
+
+    expect(profile?.publicWidgets).toEqual(expected);
+    expect(builder.single).toHaveBeenCalledOnce();
   });
 
   describe("fetchPublicTopRepos", () => {

@@ -20,6 +20,7 @@ import SettingsNav, {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CopyFeedback } from "@/components/ui/copy-feedback";
+import { nativeSelectClass } from "@/components/ui/select";
 import { useLocale, useTranslations } from "next-intl";
 import { localeMetadata, locales, type AppLocale } from "@/i18n/config";
 import Image from "next/image";
@@ -230,6 +231,7 @@ function SettingsPageContent() {
   const [publicWidgets, setPublicWidgets] = useState<string[]>([
     "streak",
     "contributions",
+    "opensource",
   ]);
   const [savingWidgets, setSavingWidgets] = useState(false);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
@@ -361,7 +363,9 @@ function SettingsPageContent() {
         setTimezone(data.timezone || "UTC");
         setDiscordMutedUntil(data.discord_muted_until ?? null);
         setWebhookUrl(data.webhook_url ?? null);
-        setPublicWidgets(data.public_widgets ?? ["streak", "contributions"]);
+        setPublicWidgets(
+          data.public_widgets ?? ["streak", "contributions", "opensource"]
+        );
       } catch (error) {
         if (!controller.signal.aborted) {
           console.error("Failed to load settings:", error);
@@ -655,6 +659,11 @@ function SettingsPageContent() {
       description: "Language breakdown from recent repos",
     },
     { key: "prs", label: "Pull requests", description: "Total PRs authored" },
+    {
+      key: "opensource",
+      label: "Open-source contributions",
+      description: "Hall of Fame projects you have contributed to",
+    },
   ] as const;
 
   const handleToggleWidget = (key: string, checked: boolean) => {
@@ -676,7 +685,9 @@ function SettingsPageContent() {
       if (res.ok) {
         const updated = await res.json();
         setSettings(updated);
-        setPublicWidgets(updated.public_widgets ?? ["streak", "contributions"]);
+        setPublicWidgets(
+          updated.public_widgets ?? ["streak", "contributions", "opensource"]
+        );
         setIsDirty(false);
         toast.success("Widget visibility saved!");
       } else {
@@ -1374,7 +1385,7 @@ function SettingsPageContent() {
                   onChange={(event) =>
                     handleSaveLanguage(event.target.value as AppLocale)
                   }
-                  className="mt-2 w-full rounded-lg border border-[var(--border)] bg-[var(--control)] px-4 py-2 text-sm text-[var(--card-foreground)] focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:opacity-60"
+                  className={`${nativeSelectClass} mt-2 w-full px-4 py-2 text-sm disabled:opacity-60`}
                 >
                   {locales.map((locale) => (
                     <option key={locale} value={locale}>
@@ -1986,7 +1997,7 @@ function SettingsPageContent() {
                     setTimezone(e.target.value);
                     setIsDirty(true);
                   }}
-                  className="w-full rounded-lg border border-[var(--border)] bg-[var(--control)] px-4 py-2 text-sm text-[var(--card-foreground)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                  className={`${nativeSelectClass} w-full px-4 py-2 text-sm`}
                 >
                   <option value="UTC">UTC</option>
                   <option value="America/New_York">Eastern Time (ET)</option>
@@ -2071,7 +2082,7 @@ function SettingsPageContent() {
                         onChange={(e) =>
                           setMuteDuration(Number(e.target.value))
                         }
-                        className="rounded-lg border border-[var(--border)] bg-[var(--control)] px-4 py-2 text-sm text-[var(--card-foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                        className={`${nativeSelectClass} px-4 py-2 text-sm`}
                       >
                         <option value={1}>1 day</option>
                         <option value={3}>3 days</option>
