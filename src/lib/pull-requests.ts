@@ -265,7 +265,7 @@ export function summarizePullRequests(
   const days = RANGE_DAYS[range];
   const weeks = new Map<string, { opened: number; merged: number }>();
   for (
-    let w = weekStart(new Date(now.getTime() - (days - 1) * DAY));
+    let w = weekStart(new Date(now.getTime() - days * DAY));
     w.getTime() <= now.getTime();
     w = new Date(w.getTime() + 7 * DAY)
   )
