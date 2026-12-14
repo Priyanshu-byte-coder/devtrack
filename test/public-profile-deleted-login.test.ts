@@ -86,3 +86,54 @@ describe("fetchPublicProfile for a member whose GitHub account is gone", () => {
     );
   });
 });
+
+describe("fetchPublicProfile authenticated public pull request count", () => {
+  it.each([17, 42])(
+    "uses the GraphQL public-only count (%i) without a REST search",
+    async (issueCount) => {
+      mocks.githubRequest.mockReset();
+      mocks.githubRequest.mockImplementation(async (url: string) => {
+        if (url === "https://api.github.com/users/gone-user") {
+          return graphqlResponse({ public_gists: 3 });
+        }
+        if (url !== "https://api.github.com/graphql") {
+          throw new Error(`Unexpected GitHub request: ${url}`);
+        }
+        return graphqlResponse({
+          data: {
+            publicPrs: { issueCount },
+            user: {
+              pullRequests: { totalCount: 999 },
+              repositories: { nodes: [] },
+              year: { contributionCalendar: { weeks: [] } },
+              recent: { commitContributionsByRepository: [] },
+            },
+          },
+        });
+      });
+
+      await expect(fetchPublicProfile("gone-user")).resolves.toMatchObject({
+        pullRequests: issueCount,
+        publicGists: 3,
+      });
+      const graphqlCalls = mocks.githubRequest.mock.calls.filter(
+        ([url]) => url === "https://api.github.com/graphql"
+      );
+      expect(graphqlCalls).toHaveLength(1);
+      expect(mocks.githubRequest.mock.calls.map(([url]) => url).sort()).toEqual([
+        "https://api.github.com/graphql",
+        "https://api.github.com/users/gone-user",
+      ]);
+      const [, request] = graphqlCalls[0];
+      expect(request.headers.Authorization).toBe("Bearer token");
+      const { query, variables } = JSON.parse(request.body);
+      expect(query).toMatch(
+        /publicPrs:\s*search\(query: \$prQuery, type: ISSUE, first: 0\)\s*\{\s*issueCount\s*\}/
+      );
+      expect(variables).toMatchObject({
+        login: "gone-user",
+        prQuery: "type:pr author:gone-user is:public",
+      });
+    }
+  );
+});
