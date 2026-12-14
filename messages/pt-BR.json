@@ -417,7 +417,9 @@
       "saving": "Salvando…",
       "edit": "Editar",
       "done": "Feito",
-      "clearing": "Limpando…"
+      "clearing": "Limpando…",
+      "saveFailed": "Não foi possível salvar seu foco. Tente novamente.",
+      "clearFailed": "Não foi possível limpar seu foco. Tente novamente."
     },
     "throttleBanner": {
       "message": "Alguns recursos estão temporariamente indisponíveis devido aos limites de uso. Os dados podem estar desatualizados ou ausentes — isso será recuperado automaticamente.",
