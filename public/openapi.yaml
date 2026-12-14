@@ -290,6 +290,48 @@ paths:
           description: User not found
       operationId: get_api_badge_commits
       security: []
+  /api/badge/hall-of-fame:
+    get:
+      operationId: get_api_badge_hall_of_fame
+      summary: Hall of Fame README card (SVG)
+      tags:
+        - badge
+      parameters:
+        - name: user
+          in: query
+          required: true
+          schema:
+            type: string
+          description: GitHub login of a public DevTrack member
+        - name: style
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [arcade, classic]
+            default: arcade
+          description: Card style. arcade is the pixel trophy shelf; classic is a plain, non-pixel layout
+        - name: theme
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [arcade, daylight, terminal, synthwave, dark, light]
+          description: Colour theme. arcade style takes arcade (default), daylight, terminal or synthwave; classic style takes dark (default) or light
+      responses:
+        '200':
+          description: SVG card
+          content:
+            image/svg+xml:
+              schema:
+                type: string
+        '400':
+          description: Missing or invalid login (SVG message card)
+        '404':
+          description: No public DevTrack profile (SVG message card)
+        '429':
+          description: Rate limited (SVG message card)
+      security: []
   /api/badge/opensource:
     get:
       operationId: get_api_badge_opensource
@@ -511,6 +553,30 @@ paths:
       security:
         - cookieAuth: []
   /api/daily-note:
+    delete:
+      operationId: delete_api_daily_note
+      summary: Clear a saved daily note
+      tags:
+        - daily-note
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: date
+          in: query
+          required: false
+          description: Local calendar date to clear. Defaults to today's UTC date when omitted.
+          schema:
+            type: string
+            format: date
+      responses:
+        '204':
+          description: Note cleared or already absent for the requested date.
+        '400':
+          description: Invalid calendar date.
+        '401':
+          description: Unauthorized.
+        '500':
+          description: Note could not be cleared.
     get:
       operationId: get_api_daily_note
       summary: GET /api/daily-note

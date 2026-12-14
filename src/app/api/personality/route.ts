@@ -4,8 +4,8 @@ import {
   InsightMetricsUnavailableError,
 } from "@/lib/insight-metrics";
 import { groqChatCompletion } from "@/lib/groq";
-import { readGroqReply } from "@/lib/groq-response";
-import { aiCacheKey, getOrGenerate } from "@/lib/ai-cache";
+import { isTemporaryFallback, readGroqReply } from "@/lib/groq-response";
+import { aiCacheKey, getOrGenerate, keepBriefly } from "@/lib/ai-cache";
 import { aiMaxTokensFor, getAiLocaleFromRequest } from "@/lib/ai-language";
 import { checkAiQuota } from "@/lib/ai-quota";
 import { NextResponse } from "next/server";
@@ -17,6 +17,9 @@ import { personalityReportPrompt } from "@/lib/ai-prompts";
 import {
   computePersonalityDimensions,
   buildFallbackReport,
+  hasEnoughActivityForPersonality,
+  MIN_PERSONALITY_ACTIVE_DAYS,
+  MIN_PERSONALITY_COMMITS,
   type PersonalityReport,
   type PersonalityInputMetrics,
 } from "@/lib/personality-analysis";
@@ -26,6 +29,7 @@ import {
   getUpstashConfig,
 } from "@/lib/upstash-rest";
 import { createMemoryFixedWindowRateLimiter } from "@/lib/rate-limit";
+import { resolveStreakTimeZone } from "@/lib/streak-timezone";
 
 const PERSONALITY_INSIGHT_TYPE = "personality";
 const PERSONALITY_LIMIT = 5;
@@ -34,8 +38,10 @@ const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours, matches ai-insights
 // Same budget as /api/ai-insights. Without it a hung Groq request holds the
 // route open until the platform kills it, and the fallback report is never sent.
 const GROQ_TIMEOUT_MS = 15_000;
-// A templated report caused by a failed AI call is cached only briefly, so the
-// AI version shows up on a later visit without the user forcing a refresh.
+// A templated report caused by a failed AI call, or one a stand-in model wrote
+// while the preferred one was briefly unavailable, is cached only briefly, so
+// the preferred model's report shows up on a later visit without the user
+// forcing a refresh.
 const FALLBACK_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
 // In-memory fallback used only when Upstash Redis is not configured.
@@ -138,6 +144,26 @@ export async function GET(request: Request) {
     }
   }
 
+  // "Night Owl" / "Early Bird" are decided by the hour each commit was made,
+  // so the hours have to be read on the developer's clock, not the server's.
+  // Same precedence as the streak: a saved non-UTC preference wins, then the
+  // browser's time zone.
+  const { data: timezoneRow } = await supabaseAdmin
+    .from("users")
+    .select("timezone")
+    .eq("id", userId)
+    .maybeSingle();
+
+  let timeZone: string;
+  try {
+    timeZone = resolveStreakTimeZone(
+      timezoneRow?.timezone ?? null,
+      searchParams.get("timezone")
+    );
+  } catch {
+    return NextResponse.json({ error: "Invalid timezone" }, { status: 400 });
+  }
+
   // No valid cache (or refresh requested) — enforce the rate limit only
   // when a fresh generation is actually needed.
   let rateLimitDenied = false;
@@ -179,7 +205,7 @@ export async function GET(request: Request) {
 
   let loaded: Awaited<ReturnType<typeof loadInsightMetrics>>;
   try {
-    loaded = await loadInsightMetrics(request);
+    loaded = await loadInsightMetrics(request, { timeZone });
   } catch (error) {
     const status =
       error instanceof InsightMetricsUnavailableError &&
@@ -242,6 +268,21 @@ export async function GET(request: Request) {
     windowDays: contributionsRaw.days ?? 90,
   };
 
+  // With no or almost no commits every trait falls back to its default and the
+  // report describes a "Steady Builder" who hasn't committed. Say so instead,
+  // before spending AI quota or storing a report.
+  if (!hasEnoughActivityForPersonality(metrics)) {
+    return NextResponse.json({
+      data: null,
+      insufficientActivity: true,
+      minimum: {
+        commits: MIN_PERSONALITY_COMMITS,
+        activeDays: MIN_PERSONALITY_ACTIVE_DAYS,
+      },
+      cached: false,
+    });
+  }
+
   const dimensions = computePersonalityDimensions(metrics);
   let report: PersonalityReport = {
     ...buildFallbackReport(dimensions, {
@@ -250,9 +291,12 @@ export async function GET(request: Request) {
     }),
     locale,
   };
+  // A stand-in model wrote the AI report, so the AI cache keeps it only
+  // briefly: the 24h row does too.
+  let aiEphemeral = false;
 
   if (process.env.GROQ_API_KEY) {
-    const prompt = personalityReportPrompt({
+    const { system, data } = personalityReportPrompt({
       workingStyle: dimensions.workingStyle,
       commitPattern: dimensions.commitPattern,
       collaborationStyle: dimensions.collaborationStyle,
@@ -275,7 +319,12 @@ export async function GET(request: Request) {
     const groqRequest = {
       max_tokens: aiMaxTokensFor(locale, 400),
       temperature: 0.8,
-      messages: [{ role: "user" as const, content: prompt }],
+      // Instructions and untrusted metrics are sent as separate roles so a
+      // crafted repository name cannot be read as an instruction.
+      messages: [
+        { role: "system" as const, content: system },
+        { role: "user" as const, content: data },
+      ],
     };
 
     const quotaUser = session.githubId;
@@ -284,7 +333,7 @@ export async function GET(request: Request) {
       // last report instead of paying for it again, with no AI quota. The
       // language is part of the prompt, so each language keeps its own
       // report. "Regenerate" (refresh) always asks for a new take.
-      const { value: parsed } = await getOrGenerate({
+      const answer = await getOrGenerate({
         key: aiCacheKey("personality-report", groqRequest, userId),
         refresh: forceRefresh,
         allowCall: async () => {
@@ -313,13 +362,17 @@ export async function GET(request: Request) {
           );
           // Cut-off JSON can't be parsed; keep the rule-based report instead.
           // null is never stored, so a cut-off reply is asked for again.
-          return content && !truncated
-            ? parsePersonalityAiReport(content)
-            : null;
+          const parsed =
+            content && !truncated ? parsePersonalityAiReport(content) : null;
+          // A stand-in model wrote it while the preferred one was rate
+          // limited: keep it for 10 minutes only.
+          return isTemporaryFallback(groqRes) ? keepBriefly(parsed) : parsed;
         },
       });
 
+      const parsed = answer.value;
       if (parsed) {
+        aiEphemeral = Boolean(answer.ephemeral);
         report = {
           ...dimensions,
           ...parsed,
@@ -335,7 +388,8 @@ export async function GET(request: Request) {
   const now = new Date();
   const aiFailed = !!process.env.GROQ_API_KEY && report.source !== "ai";
   const expiresAt = new Date(
-    now.getTime() + (aiFailed ? FALLBACK_CACHE_TTL_MS : CACHE_TTL_MS)
+    now.getTime() +
+      (aiFailed || aiEphemeral ? FALLBACK_CACHE_TTL_MS : CACHE_TTL_MS)
   );
 
   await supabaseAdmin.from("ai_insights").upsert(

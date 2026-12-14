@@ -417,7 +417,9 @@
       "saving": "Saving…",
       "edit": "Edit",
       "done": "Done",
-      "clearing": "Clearing…"
+      "clearing": "Clearing…",
+      "saveFailed": "Couldn't save your focus. Try again.",
+      "clearFailed": "Couldn't clear your focus. Try again."
     },
     "throttleBanner": {
       "message": "Some features are temporarily unavailable due to usage limits. Data may be stale or missing — it will recover automatically.",
@@ -706,6 +708,11 @@
     }
   },
   "settings": {
+    "loadError": {
+      "title": "Settings unavailable",
+      "description": "We couldn't load your settings. Try again to reconnect.",
+      "retry": "Retry"
+    },
     "title": "Settings",
     "loadingLabel": "Loading settings",
     "languageTitle": "Language",
@@ -967,6 +974,10 @@
       "regenerate": "Regenerate report",
       "templateNotice": "This report was written from a template, not by AI.",
       "successToast": "Your code personality report is ready!"
+    },
+    "insufficient": {
+      "title": "Not enough activity yet",
+      "description": "Your personality report needs at least {commits} commits spread over {activeDays} different days in the last 90 days. Keep shipping and check back soon."
     },
     "errors": {
       "errorPrefix": "Error:",
@@ -1828,6 +1839,7 @@
       "comparePrompt": "Open a PR in this range to compare reviews given with PRs opened.",
       "ratioOne": "<num>{ratio}</num> PR reviewed for every PR you opened",
       "ratioMany": "<num>{ratio}</num> PRs reviewed for every PR you opened",
+      "scopedSampleEmpty": "No matching reviews in the available sample.",
       "latestSampled": "latest 100 reviews",
       "approved": "Approved",
       "changesRequested": "Changes requested",

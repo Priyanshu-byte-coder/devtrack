@@ -332,4 +332,197 @@ describe("groqChatCompletion", () => {
     expect(res.status).toBe(429);
     expect(res.headers.get("retry-after")).toBe("7");
   });
+
+  // A key that can only use some candidate models gets model_not_found from
+  // the others on every call. That must not hide the real failure.
+  it.each([
+    ["404, 429, 404", [notFound, rateLimited, notFound]],
+    ["429, 404, 404", [rateLimited, notFound, notFound]],
+  ] as const)(
+    "returns the 429 with its Retry-After when the other models are unavailable (%s)",
+    async (_order, responses) => {
+      for (const make of responses) fetchMock.mockResolvedValueOnce(make());
+      const { groqChatCompletion } = await import("@/lib/groq");
+
+      const res = await groqChatCompletion({
+        messages: [{ role: "user", content: "x" }],
+      });
+      expect(res.status).toBe(429);
+      expect(res.headers.get("retry-after")).toBe("7");
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    }
+  );
+
+  it("returns the server error when the models after it are unavailable", async () => {
+    fetchMock
+      .mockResolvedValueOnce(serverError(503))
+      .mockResolvedValueOnce(notFound())
+      .mockResolvedValueOnce(notFound());
+    const { groqChatCompletion } = await import("@/lib/groq");
+
+    const res = await groqChatCompletion({
+      messages: [{ role: "user", content: "x" }],
+    });
+    expect(res.status).toBe(503);
+  });
+
+  it("returns the last temporary failure when several came before an unavailable model", async () => {
+    fetchMock
+      .mockResolvedValueOnce(serverError(503))
+      .mockResolvedValueOnce(rateLimited())
+      .mockResolvedValueOnce(notFound());
+    const { groqChatCompletion } = await import("@/lib/groq");
+
+    const res = await groqChatCompletion({
+      messages: [{ role: "user", content: "x" }],
+    });
+    expect(res.status).toBe(429);
+    expect(res.headers.get("retry-after")).toBe("7");
+  });
+
+  it("throws the network error when the models after it are unavailable", async () => {
+    fetchMock
+      .mockRejectedValueOnce(new Error("socket hang up"))
+      .mockResolvedValueOnce(notFound())
+      .mockResolvedValueOnce(notFound());
+    const { groqChatCompletion } = await import("@/lib/groq");
+
+    await expect(
+      groqChatCompletion({ messages: [{ role: "user", content: "x" }] })
+    ).rejects.toThrow("socket hang up");
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("still returns model_not_found when every model is unavailable", async () => {
+    fetchMock.mockImplementation(async () => notFound());
+    const { groqChatCompletion } = await import("@/lib/groq");
+
+    const res = await groqChatCompletion({
+      messages: [{ role: "user", content: "x" }],
+    });
+    expect(res.status).toBe(404);
+    expect(await res.text()).toContain("model_not_found");
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("isTemporaryFallback", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    fetchMock.mockReset();
+    delete process.env.GROQ_MODEL;
+  });
+
+  async function complete() {
+    const { groqChatCompletion } = await import("@/lib/groq");
+    const { isTemporaryFallback } = await import("@/lib/groq-response");
+    const res = await groqChatCompletion({
+      messages: [{ role: "user", content: "x" }],
+    });
+    return { res, temporary: isTemporaryFallback(res) };
+  }
+
+  it("does not mark an answer from the preferred model", async () => {
+    fetchMock.mockResolvedValue(ok());
+    const { res, temporary } = await complete();
+    expect(res.ok).toBe(true);
+    expect(temporary).toBe(false);
+  });
+
+  it.each([
+    ["a rate limit", rateLimited],
+    ["a server error", () => serverError(503)],
+  ])("marks a fallback answer after %s", async (_label, failure) => {
+    fetchMock.mockResolvedValueOnce(failure()).mockResolvedValue(ok());
+    const { res, temporary } = await complete();
+    expect(res.ok).toBe(true);
+    expect(temporary).toBe(true);
+  });
+
+  it("marks a fallback answer after a network error", async () => {
+    fetchMock
+      .mockRejectedValueOnce(new TypeError("fetch failed"))
+      .mockResolvedValue(ok());
+    const { temporary } = await complete();
+    expect(temporary).toBe(true);
+  });
+
+  it("does not mark a fallback from a model that is gone for good", async () => {
+    fetchMock.mockResolvedValueOnce(notFound()).mockResolvedValue(ok());
+    const { res, temporary } = await complete();
+    expect(res.ok).toBe(true);
+    expect(temporary).toBe(false);
+  });
+
+  it("does not mark a fallback from a model the project has blocked", async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            error: { code: "model_permission_blocked_project" },
+          }),
+          { status: 403 }
+        )
+      )
+      .mockResolvedValue(ok());
+    const { res, temporary } = await complete();
+    expect(res.ok).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(temporary).toBe(false);
+  });
+
+  it("does not mark a 403 that isn't about the model (no fallback happens)", async () => {
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ error: { message: "Access denied" } }), {
+        status: 403,
+      })
+    );
+    const { res, temporary } = await complete();
+    expect(res.status).toBe(403);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(temporary).toBe(false);
+  });
+
+  it("marks the answer when a rate limited model is followed by a retired one", async () => {
+    fetchMock
+      .mockResolvedValueOnce(rateLimited())
+      .mockResolvedValueOnce(notFound())
+      .mockResolvedValue(ok());
+    const { res, temporary } = await complete();
+    expect(res.ok).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(temporary).toBe(true);
+  });
+
+  it("marks the answer when a retired model is followed by a rate limited one", async () => {
+    fetchMock
+      .mockResolvedValueOnce(notFound())
+      .mockResolvedValueOnce(rateLimited())
+      .mockResolvedValue(ok());
+    const { res, temporary } = await complete();
+    expect(res.ok).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(temporary).toBe(true);
+  });
+
+  it("does not mark the failure returned when every model is rate limited", async () => {
+    fetchMock.mockImplementation(async () => rateLimited());
+    const { res, temporary } = await complete();
+    expect(res.status).toBe(429);
+    expect(temporary).toBe(false);
+  });
+
+  it("does not mark the next answer once the preferred model is back", async () => {
+    // A new Response per call, like the real fetch.
+    fetchMock
+      .mockResolvedValueOnce(rateLimited())
+      .mockImplementation(async () => ok());
+    expect((await complete()).temporary).toBe(true);
+    const { groqChatCompletion } = await import("@/lib/groq");
+    const { isTemporaryFallback } = await import("@/lib/groq-response");
+    const next = await groqChatCompletion({
+      messages: [{ role: "user", content: "y" }],
+    });
+    expect(isTemporaryFallback(next)).toBe(false);
+  });
 });

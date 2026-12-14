@@ -417,7 +417,9 @@
       "saving": "Guardando…",
       "edit": "Editar",
       "done": "Hecho",
-      "clearing": "Limpiando…"
+      "clearing": "Limpiando…",
+      "saveFailed": "No se pudo guardar tu enfoque. Inténtalo de nuevo.",
+      "clearFailed": "No se pudo limpiar tu enfoque. Inténtalo de nuevo."
     },
     "throttleBanner": {
       "message": "Algunas funciones no están disponibles temporalmente debido a límites de uso. Los datos pueden estar desactualizados o faltar; se recuperarán automáticamente.",
@@ -706,6 +708,11 @@
     }
   },
   "settings": {
+    "loadError": {
+      "title": "Configuración no disponible",
+      "description": "No pudimos cargar tu configuración. Inténtalo de nuevo para volver a conectarte.",
+      "retry": "Reintentar"
+    },
     "title": "Configuración",
     "loadingLabel": "Cargando configuración",
     "languageTitle": "Idioma",
@@ -967,6 +974,10 @@
       "regenerate": "Regenerar informe",
       "templateNotice": "Este informe se generó con una plantilla, no con IA.",
       "successToast": "¡Tu informe de personalidad de código está listo!"
+    },
+    "insufficient": {
+      "title": "Aún no hay suficiente actividad",
+      "description": "Tu informe de personalidad necesita al menos {commits} commits repartidos en {activeDays} días distintos de los últimos 90 días. Sigue programando y vuelve pronto."
     },
     "errors": {
       "errorPrefix": "Error:",
@@ -1828,6 +1839,7 @@
       "comparePrompt": "Abre un PR en este intervalo para comparar las revisiones realizadas con los PR que abriste.",
       "ratioOne": "<num>{ratio}</num> PR revisado por cada PR que abriste",
       "ratioMany": "<num>{ratio}</num> PR revisados por cada PR que abriste",
+      "scopedSampleEmpty": "No hay revisiones coincidentes en la muestra disponible.",
       "latestSampled": "las últimas 100 revisiones",
       "approved": "Aprobados",
       "changesRequested": "Cambios solicitados",

@@ -5,7 +5,7 @@ import {
 import { githubRateLimitResponse } from "@/lib/github-rate-limit";
 import { githubRequest } from "@/lib/github-request";
 import { getServerSession } from "@/lib/server-session";
-import { NextRequest } from "next/server";
+import { after, NextRequest } from "next/server";
 import { authOptions } from "@/lib/auth";
 import { getAllAccounts } from "@/lib/github-accounts";
 import { isMetricsCacheBypassed } from "@/lib/metrics-cache";
@@ -70,7 +70,10 @@ export async function GET(req: NextRequest) {
       );
 
       if (appUserId && activeDates.complete && streakData.current > 0) {
-        checkAndRecordMilestone(appUserId, streakData.current).catch(() => {});
+        const current = streakData.current;
+        after(() =>
+          checkAndRecordMilestone(appUserId, current).catch(() => {})
+        );
       }
 
       return Response.json({
@@ -146,7 +149,8 @@ export async function GET(req: NextRequest) {
     );
 
     if (complete && streakData.current > 0) {
-      checkAndRecordMilestone(appUserId, streakData.current).catch(() => {});
+      const current = streakData.current;
+      after(() => checkAndRecordMilestone(appUserId, current).catch(() => {}));
     }
 
     return Response.json({ ...streakData, complete });
@@ -192,7 +196,8 @@ export async function GET(req: NextRequest) {
       resolved.githubId === session.githubId &&
       streakData.current > 0
     ) {
-      checkAndRecordMilestone(appUserId, streakData.current).catch(() => {});
+      const current = streakData.current;
+      after(() => checkAndRecordMilestone(appUserId, current).catch(() => {}));
     }
 
     return Response.json({

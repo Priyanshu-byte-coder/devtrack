@@ -13,6 +13,8 @@ const PROMPT_KEYS = [
 ] as const;
 
 const STORAGE_PREFIX = "devtrack_today_goal_";
+/** The longest goal /api/daily-focus accepts. */
+const MAX_GOAL_LENGTH = 280;
 
 function getTodayKey(date = new Date()): string {
   const year = date.getFullYear();
@@ -27,7 +29,7 @@ function getDailyPromptIndex(date = new Date()): number {
 }
 
 /** Compact daily-focus card: one goal for today, saved locally and to the API. */
-export default function TodayFocusHero() {
+function TodayFocusCard() {
   const t = useTranslations("dashboard");
   const prompts = [
     t("todayFocus.prompts.building"),
@@ -45,6 +47,7 @@ export default function TodayFocusHero() {
   const [isMounted, setIsMounted] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isClearing, setIsClearing] = useState(false);
+  const [error, setError] = useState<"save" | "clear" | null>(null);
   const hasLocalChange = useRef(false);
 
   useEffect(() => {
@@ -99,12 +102,23 @@ export default function TodayFocusHero() {
     };
   }, []);
 
+  /** Puts back the goal the server still has after a failed save or clear. */
+  function restoreGoal(previousGoal: string) {
+    setGoal(previousGoal);
+    try {
+      if (previousGoal) window.localStorage.setItem(todayKey, previousGoal);
+      else window.localStorage.removeItem(todayKey);
+    } catch (e) {}
+  }
+
   async function handleSave() {
     const trimmedGoal = inputValue.trim();
     if (!trimmedGoal || !todayKey) return;
 
+    const previousGoal = goal;
     hasLocalChange.current = true;
     setIsSaving(true);
+    setError(null);
     try {
       window.localStorage.setItem(todayKey, trimmedGoal);
     } catch (e) {}
@@ -113,25 +127,37 @@ export default function TodayFocusHero() {
     setInputValue(trimmedGoal);
     setIsEditing(false);
 
+    let saved = false;
     try {
       const todayStr = todayKey.replace(STORAGE_PREFIX, "");
-      await fetch("/api/daily-focus", {
+      const res = await fetch("/api/daily-focus", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ goal_text: trimmedGoal, date: todayStr }),
       });
+      saved = res.ok;
     } catch (err) {
       console.error("Failed to save daily focus", err);
     } finally {
       setIsSaving(false);
+    }
+
+    // The server still has the old goal, and the next load would show it
+    // again, so keep the form open with the text for another try.
+    if (!saved) {
+      restoreGoal(previousGoal);
+      setIsEditing(true);
+      setError("save");
     }
   }
 
   async function handleClear() {
     if (!todayKey) return;
 
+    const previousGoal = goal;
     hasLocalChange.current = true;
     setIsClearing(true);
+    setError(null);
     try {
       window.localStorage.removeItem(todayKey);
     } catch (e) {}
@@ -140,15 +166,24 @@ export default function TodayFocusHero() {
     setInputValue("");
     setIsEditing(true);
 
+    let cleared = false;
     try {
       const todayStr = todayKey.replace(STORAGE_PREFIX, "");
-      await fetch(`/api/daily-focus?date=${todayStr}`, {
+      const res = await fetch(`/api/daily-focus?date=${todayStr}`, {
         method: "DELETE",
       });
+      cleared = res.ok;
     } catch (err) {
       console.error("Failed to clear daily focus", err);
     } finally {
       setIsClearing(false);
+    }
+
+    if (!cleared) {
+      restoreGoal(previousGoal);
+      setInputValue(previousGoal);
+      setIsEditing(false);
+      setError("clear");
     }
   }
 
@@ -219,6 +254,7 @@ export default function TodayFocusHero() {
               id="today-focus-input"
               value={inputValue}
               onChange={(event) => setInputValue(event.target.value)}
+              maxLength={MAX_GOAL_LENGTH}
               disabled={isSaving || isClearing}
               placeholder={t("todayFocus.placeholder")}
               aria-label={prompt}
@@ -234,6 +270,54 @@ export default function TodayFocusHero() {
           </div>
         </form>
       )}
+      {error && (
+        <p role="alert" className="mt-2 text-xs text-[var(--destructive)]">
+          {error === "save"
+            ? t("todayFocus.saveFailed")
+            : t("todayFocus.clearFailed")}
+        </p>
+      )}
     </section>
   );
+}
+
+/**
+ * The card works out today's date once, when it mounts. A dashboard left open
+ * past midnight would keep showing yesterday's goal and save new ones under
+ * yesterday's date, so this starts the card afresh when the local date
+ * changes. Timers are throttled in background tabs, so the date is also
+ * checked when the tab becomes visible again.
+ */
+export default function TodayFocusHero() {
+  const [dayKey, setDayKey] = useState(() => getTodayKey());
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+
+    function sync() {
+      setDayKey(getTodayKey());
+      clearTimeout(timer);
+      const now = new Date();
+      const nextMidnight = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate() + 1
+      );
+      // A moment past midnight, so the clock has certainly crossed it.
+      timer = setTimeout(sync, nextMidnight.getTime() - now.getTime() + 1000);
+    }
+
+    function onVisible() {
+      if (document.visibilityState === "visible") sync();
+    }
+
+    sync();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, []);
+
+  return <TodayFocusCard key={dayKey} />;
 }

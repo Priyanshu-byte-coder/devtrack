@@ -357,12 +357,20 @@ export async function fetchProfileStatsGraphql(login: string, token: string) {
     },
     body: JSON.stringify({
       query: PROFILE_STATS_QUERY,
-      variables: { login, since: since.toISOString() },
+      variables: {
+        login,
+        since: since.toISOString(),
+        // The token may be authorized to read private repositories.
+        prQuery: `type:pr author:${login} is:public`,
+      },
     }),
   });
   if (!res.ok) throw new Error(`Public profile stats failed: ${res.status}`);
   const json = (await res.json()) as {
-    data?: { user: ProfileStatsNode | null };
+    data?: {
+      user: ProfileStatsNode | null;
+      publicPrs?: { issueCount: number } | null;
+    };
     errors?: Array<{ type?: string; message?: string }>;
   };
   if (!json.data?.user) {
@@ -429,10 +437,13 @@ export async function fetchProfileStatsGraphql(login: string, token: string) {
     }
   }
 
-  return buildProfileStats(
-    { ...user, repositories: { ...user.repositories, nodes: languageNodes } },
-    PROFILE_WINDOW_DAYS
-  );
+  return {
+    ...buildProfileStats(
+      { ...user, repositories: { ...user.repositories, nodes: languageNodes } },
+      PROFILE_WINDOW_DAYS
+    ),
+    pullRequests: json.data.publicPrs?.issueCount ?? 0,
+  };
 }
 
 async function fetchPublicWeeklyGoalProgress(

@@ -22,6 +22,11 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import type { AppLocale } from "@/i18n/config";
 import { aiLanguageInstruction, aiMaxTokensFor } from "@/lib/ai-language";
+import {
+  classifyAiError,
+  recordAiUsage,
+  type AiUsageRecord,
+} from "@/lib/ai-usage";
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
@@ -139,6 +144,31 @@ async function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/** Records one weekly-summary attempt (see ai-usage.ts). */
+function recordAttempt(
+  attempt: number,
+  startedAt: number,
+  fields: Pick<AiUsageRecord, "model" | "outcome"> &
+    Partial<
+      Pick<
+        AiUsageRecord,
+        | "inputTokens"
+        | "outputTokens"
+        | "stopReason"
+        | "errorStatus"
+        | "errorKind"
+      >
+    >
+): void {
+  recordAiUsage({
+    feature: "weekly_summary",
+    provider: "anthropic",
+    attempt,
+    latencyMs: Date.now() - startedAt,
+    ...fields,
+  });
+}
+
 // ── Main export ──────────────────────────────────────────────────────────────
 
 /**
@@ -190,6 +220,7 @@ export async function generateWeeklySummary(
     const controller = new AbortController();
     const attemptTimeout = Math.min(TIMEOUT_MS, deadline - Date.now());
     const timer = setTimeout(() => controller.abort(), attemptTimeout);
+    const startedAt = Date.now();
 
     try {
       const response = await client.messages.create(
@@ -202,18 +233,26 @@ export async function generateWeeklySummary(
         },
         { signal: controller.signal }
       );
+      const usage = {
+        model: response.model ?? MODEL,
+        inputTokens: response.usage?.input_tokens,
+        outputTokens: response.usage?.output_tokens,
+        stopReason: response.stop_reason ?? undefined,
+      };
 
       // A reply that hit MAX_TOKENS or was refused cannot be used; fall back.
       if (
         response.stop_reason === "max_tokens" ||
         response.stop_reason === "refusal"
       ) {
+        recordAttempt(attempts, startedAt, { ...usage, outcome: "unusable" });
         console.warn(`[anthropic] Summary unusable (${response.stop_reason})`);
         return null;
       }
 
       const block = response.content.find((b) => b.type === "text");
       if (block?.type !== "text" || !block.text.trim()) {
+        recordAttempt(attempts, startedAt, { ...usage, outcome: "unusable" });
         console.warn(
           "[anthropic] Unexpected response shape:",
           response.content
@@ -221,9 +260,19 @@ export async function generateWeeklySummary(
         return null;
       }
 
+      recordAttempt(attempts, startedAt, { ...usage, outcome: "success" });
       return block.text.trim();
     } catch (err) {
       lastError = err;
+      recordAttempt(attempts, startedAt, {
+        model: MODEL,
+        outcome: "error",
+        // Our own per-attempt timeout surfaces as a connection-style abort
+        // error, so check the signal rather than the error's shape.
+        ...(controller.signal.aborted
+          ? { errorKind: "timeout" as const }
+          : classifyAiError(err)),
+      });
 
       if (!isRetryable(err)) {
         // Non-transient error — log and bail immediately

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   githubRequest: vi.fn(),
@@ -23,6 +23,7 @@ import { GitHubRateLimitError } from "@/lib/github-rate-limit";
 import {
   aggregateOpenSourceContributions,
   groupContributionsByOwner,
+  isBotLandedPr,
   syncAllMembersOpenSourceContributions,
   syncOpenSourceContributionsForUser,
   type OpenSourceContributionRow,
@@ -208,7 +209,7 @@ function createInMemorySupabase(options: MockDbOptions = {}) {
             return {
               data: rows
                 .filter((r) => r.user_id === userId)
-                .map((r) => ({ repo: r.repo })),
+                .map((r) => ({ ...r })),
               error: null,
             };
           }),
@@ -319,6 +320,15 @@ function searchJsonResponse(body: unknown, status = 200) {
   });
 }
 
+/** Empty Search page, the default answer for the landed-PR search. */
+function emptySearchResponse() {
+  return searchJsonResponse({
+    total_count: 0,
+    incomplete_results: false,
+    items: [],
+  });
+}
+
 function graphqlJsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -367,6 +377,9 @@ describe("syncOpenSourceContributionsForUser", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.githubRequest.mockReset();
+    // Queued responses feed the merged pass; once they run out, the
+    // landed-PR search finds nothing.
+    mocks.githubRequest.mockImplementation(async () => emptySearchResponse());
     mocks.supabaseFrom.mockReset();
   });
 
@@ -655,8 +668,8 @@ describe("syncOpenSourceContributionsForUser", () => {
 
       const count = await syncOpenSourceContributionsForUser(user, token, now);
       expect(count).toBe(1);
-      // 2 Search pages + 3 GraphQL batches (50 + 50 + 25)
-      expect(mocks.githubRequest).toHaveBeenCalledTimes(5);
+      // 2 Search pages + 3 GraphQL batches (50 + 50 + 25) + landed-PR Search
+      expect(mocks.githubRequest).toHaveBeenCalledTimes(6);
       expect(db.rows).toHaveLength(1);
       expect(db.rows[0].merged_prs).toBe(125);
     });
@@ -944,10 +957,10 @@ describe("syncOpenSourceContributionsForUser", () => {
 
       const count = await syncOpenSourceContributionsForUser(user, token, now);
       expect(count).toBe(45);
-      // 1 Search request + 3 GraphQL batch requests
-      expect(mocks.githubRequest).toHaveBeenCalledTimes(4);
+      // 1 Search request + 3 GraphQL batch requests + landed-PR Search
+      expect(mocks.githubRequest).toHaveBeenCalledTimes(5);
 
-      const graphqlCalls = mocks.githubRequest.mock.calls.slice(1);
+      const graphqlCalls = mocks.githubRequest.mock.calls.slice(1, 4);
       expect(
         JSON.parse(String(graphqlCalls[0][1].body)).query.match(/\br\d+:/g)
       ).toHaveLength(20);
@@ -1001,9 +1014,9 @@ describe("syncOpenSourceContributionsForUser", () => {
 
       const count = await syncOpenSourceContributionsForUser(user, token, now);
       expect(count).toBe(1);
-      // 2 Search pages + 3 GraphQL batches (50 + 50 + 20)
-      expect(mocks.githubRequest).toHaveBeenCalledTimes(5);
-      const graphqlCalls = mocks.githubRequest.mock.calls.slice(2);
+      // 2 Search pages + 3 GraphQL batches (50 + 50 + 20) + landed-PR Search
+      expect(mocks.githubRequest).toHaveBeenCalledTimes(6);
+      const graphqlCalls = mocks.githubRequest.mock.calls.slice(2, 5);
       expect(
         JSON.parse(String(graphqlCalls[0][1].body)).query.match(/\bpr\d+:/g)
       ).toHaveLength(50);
@@ -1284,12 +1297,581 @@ describe("syncOpenSourceContributionsForUser", () => {
   });
 });
 
+describe("bot-landed PRs", () => {
+  const user = { id: "user-1", github_login: "octocat" };
+  const token = "ghs_test_token";
+  const now = new Date("2026-12-07T00:00:00.000Z");
+  const closedAt = "2026-12-01T10:00:00Z";
+
+  interface ClosedPrFixture {
+    state?: string;
+    merged?: boolean;
+    closedBy: string | null;
+    closer:
+      | null
+      | { type: "Commit"; author: string | null; coAuthors?: string[] }
+      | { type: "PullRequest" };
+  }
+
+  interface SearchFixture {
+    repo: string;
+    number: number;
+    labels?: string[];
+  }
+
+  interface Scenario {
+    merged?: SearchFixture[];
+    unmerged?: SearchFixture[];
+    /** Stars per repo, answered by every GraphQL query that asks for it. */
+    stars: Record<string, number>;
+    closedPrs?: Record<string, ClosedPrFixture>;
+    landedSearchResponse?: () => Response;
+    landedGraphqlResponse?: () => Response;
+  }
+
+  function closedPrNode(fx: ClosedPrFixture | undefined) {
+    if (!fx) return null;
+    let closer: Record<string, unknown> | null = null;
+    if (fx.closer?.type === "Commit") {
+      closer = {
+        __typename: "Commit",
+        author: { user: fx.closer.author ? { login: fx.closer.author } : null },
+        authors: {
+          nodes: (fx.closer.coAuthors ?? []).map((login) => ({
+            user: { login },
+          })),
+        },
+      };
+    } else if (fx.closer?.type === "PullRequest") {
+      closer = { __typename: "PullRequest" };
+    }
+    return {
+      state: fx.state ?? "CLOSED",
+      merged: fx.merged ?? false,
+      closedAt,
+      author: { login: "octocat" },
+      timelineItems: {
+        nodes: [
+          {
+            actor: fx.closedBy === null ? null : { login: fx.closedBy },
+            closer,
+          },
+        ],
+      },
+    };
+  }
+
+  function answerGraphql(query: string, sc: Scenario) {
+    const data: Record<string, unknown> = {};
+    const repos = [
+      ...query.matchAll(
+        /r(\d+): repository\(owner: "([^"]+)", name: "([^"]+)"\)/g
+      ),
+    ];
+    repos.forEach((m, i) => {
+      const segment = query.slice(
+        m.index,
+        i + 1 < repos.length ? repos[i + 1].index : query.length
+      );
+      const fullName = `${m[2]}/${m[3]}`;
+      const stars = sc.stars[fullName];
+      if (stars === undefined) {
+        data[`r${m[1]}`] = null;
+        return;
+      }
+      const node: Record<string, unknown> = {
+        isPrivate: false,
+        isFork: false,
+        isArchived: false,
+        stargazerCount: stars,
+        owner: { login: m[2], __typename: "Organization" },
+      };
+      for (const pm of segment.matchAll(
+        /pr(\d+): pullRequest\(number: (\d+)\)/g
+      )) {
+        node[`pr${pm[1]}`] = query.includes("timelineItems")
+          ? closedPrNode(sc.closedPrs?.[`${fullName}#${pm[2]}`])
+          : {
+              mergedAt: "2026-11-01T00:00:00.000Z",
+              mergedBy: { login: "maintainer" },
+            };
+      }
+      data[`r${m[1]}`] = node;
+    });
+    return data;
+  }
+
+  /** Routes requests by URL and query; returns every GraphQL query sent. */
+  function routeGitHub(sc: Scenario): string[] {
+    const queries: string[] = [];
+    mocks.githubRequest.mockImplementation(
+      async (url: string, init?: RequestInit) => {
+        if (url.includes("/search/issues")) {
+          const q = new URL(url).searchParams.get("q") ?? "";
+          const landed = q.includes("is:unmerged");
+          if (landed && sc.landedSearchResponse) {
+            return sc.landedSearchResponse();
+          }
+          const list = (landed ? sc.unmerged : sc.merged) ?? [];
+          return searchJsonResponse({
+            total_count: list.length,
+            incomplete_results: false,
+            items: list.map((pr) => ({
+              number: pr.number,
+              repository_url: `https://api.github.com/repos/${pr.repo}`,
+              labels: (pr.labels ?? []).map((name) => ({ name })),
+            })),
+          });
+        }
+        const query = JSON.parse(String(init?.body)).query as string;
+        queries.push(query);
+        if (query.includes("timelineItems") && sc.landedGraphqlResponse) {
+          return sc.landedGraphqlResponse();
+        }
+        return graphqlJsonResponse({ data: answerGraphql(query, sc) });
+      }
+    );
+    return queries;
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.githubRequest.mockReset();
+    mocks.supabaseFrom.mockReset();
+  });
+
+  it("counts a PyTorch-style PR that a bot closed with the author's commit", async () => {
+    const db = createInMemorySupabase();
+    const queries = routeGitHub({
+      unmerged: [{ repo: "pytorch/pytorch", number: 209361 }],
+      stars: { "pytorch/pytorch": 98000 },
+      closedPrs: {
+        "pytorch/pytorch#209361": {
+          closedBy: "pytorchmergebot",
+          closer: { type: "Commit", author: "octocat" },
+        },
+      },
+    });
+
+    const count = await syncOpenSourceContributionsForUser(user, token, now);
+
+    expect(count).toBe(1);
+    expect(db.rows).toHaveLength(1);
+    expect(db.rows[0]).toMatchObject({
+      repo: "pytorch/pytorch",
+      owner: "pytorch",
+      stars: 98000,
+      merged_prs: 1,
+      first_merged_at: closedAt,
+      last_merged_at: closedAt,
+    });
+    // One star lookup for the new repo, then one closed-PR check.
+    expect(queries).toHaveLength(2);
+    expect(queries[0]).not.toContain("pullRequest");
+    expect(queries[1]).toContain("pullRequest(number: 209361)");
+  });
+
+  it("accepts the author from the closing commit's co-author list", async () => {
+    const db = createInMemorySupabase();
+    routeGitHub({
+      unmerged: [{ repo: "pytorch/pytorch", number: 5 }],
+      stars: { "pytorch/pytorch": 98000 },
+      closedPrs: {
+        "pytorch/pytorch#5": {
+          closedBy: "pytorchmergebot",
+          closer: {
+            type: "Commit",
+            author: "maintainer",
+            coAuthors: ["maintainer", "OctoCat"],
+          },
+        },
+      },
+    });
+
+    await syncOpenSourceContributionsForUser(user, token, now);
+
+    expect(db.rows).toHaveLength(1);
+    expect(db.rows[0].merged_prs).toBe(1);
+  });
+
+  it("counts a PR labelled Merged that a bot closed without a commit", async () => {
+    const db = createInMemorySupabase();
+    routeGitHub({
+      unmerged: [{ repo: "pytorch/pytorch", number: 7, labels: ["Merged"] }],
+      stars: { "pytorch/pytorch": 98000 },
+      closedPrs: {
+        "pytorch/pytorch#7": { closedBy: "pytorchmergebot", closer: null },
+      },
+    });
+
+    await syncOpenSourceContributionsForUser(user, token, now);
+
+    expect(db.rows).toHaveLength(1);
+    expect(db.rows[0]).toMatchObject({
+      repo: "pytorch/pytorch",
+      merged_prs: 1,
+      last_merged_at: closedAt,
+    });
+  });
+
+  it.each<{ label: string; labels?: string[]; pr: ClosedPrFixture }>([
+    {
+      label: "self-closed with a Merged label",
+      labels: ["Merged"],
+      pr: { closedBy: "octocat", closer: null },
+    },
+    {
+      label: "self-closed by the author's own commit",
+      pr: {
+        closedBy: "OctoCat",
+        closer: { type: "Commit", author: "octocat" },
+      },
+    },
+    {
+      label: "closed by someone else's commit",
+      pr: {
+        closedBy: "pytorchmergebot",
+        closer: {
+          type: "Commit",
+          author: "maintainer",
+          coAuthors: ["maintainer"],
+        },
+      },
+    },
+    {
+      label: "closed by a bot with no closer (Gerrit-style)",
+      pr: { closedBy: "gopherbot", closer: null },
+    },
+    {
+      label: "closed by a superseding PR",
+      pr: { closedBy: "maintainer", closer: { type: "PullRequest" } },
+    },
+    {
+      label: "a label that only mentions merged",
+      labels: ["not merged"],
+      pr: { closedBy: "maintainer", closer: null },
+    },
+    {
+      label: "reopened since",
+      labels: ["Merged"],
+      pr: { state: "OPEN", closedBy: "pytorchmergebot", closer: null },
+    },
+  ])("does not count a PR $label", async ({ labels, pr }) => {
+    const db = createInMemorySupabase();
+    routeGitHub({
+      unmerged: [{ repo: "pytorch/pytorch", number: 9, labels }],
+      stars: { "pytorch/pytorch": 98000 },
+      closedPrs: { "pytorch/pytorch#9": pr },
+    });
+
+    const count = await syncOpenSourceContributionsForUser(user, token, now);
+
+    expect(count).toBe(0);
+    expect(db.rows).toEqual([]);
+  });
+
+  it("reuses merged-pass star data and never checks PRs in repos under 1,000 stars", async () => {
+    const db = createInMemorySupabase();
+    const queries = routeGitHub({
+      merged: [
+        { repo: "big/repo", number: 1 },
+        { repo: "small/lib", number: 1 },
+      ],
+      unmerged: [
+        { repo: "big/repo", number: 9 },
+        { repo: "small/lib", number: 7, labels: ["Merged"] },
+        { repo: "tiny/thing", number: 3, labels: ["Merged"] },
+      ],
+      stars: { "big/repo": 5000, "small/lib": 500, "tiny/thing": 10 },
+      closedPrs: {
+        "big/repo#9": {
+          closedBy: "merge-bot",
+          closer: { type: "Commit", author: "octocat" },
+        },
+        "small/lib#7": { closedBy: "merge-bot", closer: null },
+        "tiny/thing#3": { closedBy: "merge-bot", closer: null },
+      },
+    });
+
+    await syncOpenSourceContributionsForUser(user, token, now);
+
+    // Merged-pass metadata, star lookup for the unknown repo, closed-PR check.
+    expect(queries).toHaveLength(3);
+    const [, starLookup, closedCheck] = queries;
+    expect(starLookup).toContain('"tiny"');
+    expect(starLookup).not.toContain('"big"');
+    expect(starLookup).not.toContain('"small"');
+    expect(closedCheck).toContain('"big"');
+    expect(closedCheck).toContain("pullRequest(number: 9)");
+    expect(closedCheck).not.toContain('"small"');
+    expect(closedCheck).not.toContain('"tiny"');
+
+    expect(db.rows).toHaveLength(1);
+    expect(db.rows[0]).toMatchObject({ repo: "big/repo", merged_prs: 2 });
+  });
+
+  it.each([
+    {
+      label: "the closed-PR GraphQL check returns 502",
+      landedGraphqlResponse: () => new Response("Bad Gateway", { status: 502 }),
+    },
+    {
+      label: "the closed-PR GraphQL check is rate limited",
+      landedGraphqlResponse: () =>
+        graphqlJsonResponse({
+          data: null,
+          errors: [{ type: "RATE_LIMITED", message: "rate limited" }],
+        }),
+    },
+    {
+      label: "the closed-PR Search fails",
+      landedSearchResponse: () =>
+        new Response("Internal Server Error", { status: 500 }),
+    },
+  ])(
+    "still saves merged results when $label",
+    async ({ landedGraphqlResponse, landedSearchResponse }) => {
+      const consoleErrSpy = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => {});
+      const db = createInMemorySupabase();
+      routeGitHub({
+        merged: [{ repo: "pytorch/pytorch", number: 1 }],
+        unmerged: [{ repo: "pytorch/pytorch", number: 2 }],
+        stars: { "pytorch/pytorch": 98000 },
+        closedPrs: {
+          "pytorch/pytorch#2": {
+            closedBy: "pytorchmergebot",
+            closer: { type: "Commit", author: "octocat" },
+          },
+        },
+        landedGraphqlResponse,
+        landedSearchResponse,
+      });
+
+      const count = await syncOpenSourceContributionsForUser(user, token, now);
+
+      expect(count).toBe(1);
+      expect(db.rows).toHaveLength(1);
+      expect(db.rows[0]).toMatchObject({
+        repo: "pytorch/pytorch",
+        merged_prs: 1,
+      });
+      expect(consoleErrSpy).toHaveBeenCalledWith(
+        expect.stringContaining("keeping merged results"),
+        expect.anything()
+      );
+      consoleErrSpy.mockRestore();
+    }
+  );
+
+  it("skips the closed-PR check once its deadline has passed", async () => {
+    createInMemorySupabase();
+    routeGitHub({
+      merged: [{ repo: "pytorch/pytorch", number: 1 }],
+      unmerged: [{ repo: "pytorch/pytorch", number: 2 }],
+      stars: { "pytorch/pytorch": 98000 },
+    });
+
+    await syncOpenSourceContributionsForUser(user, token, now, Date.now() - 1);
+
+    const searches = mocks.githubRequest.mock.calls
+      .map(([url]) => String(url))
+      .filter((url) => url.includes("/search/issues"));
+    expect(searches).toHaveLength(1);
+    expect(searches[0]).not.toContain("unmerged");
+  });
+
+  describe("when the closed-PR check doesn't finish", () => {
+    // Saved by an earlier sync whose closed-PR check confirmed the landed PRs.
+    function storedRow(
+      repo: string,
+      mergedPrs: number,
+      firstMergedAt = "2026-10-01T00:00:00.000Z"
+    ): OpenSourceContributionRow {
+      return {
+        user_id: user.id,
+        owner: repo.split("/")[0],
+        owner_type: "Organization",
+        repo,
+        stars: 98000,
+        merged_prs: mergedPrs,
+        first_merged_at: firstMergedAt,
+        last_merged_at: "2026-11-20T00:00:00.000Z",
+        synced_at: "2026-12-06T00:00:00.000Z",
+      };
+    }
+
+    const failingCheck = () => new Response("Bad Gateway", { status: 502 });
+
+    beforeEach(() => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("keeps a repo whose PRs were all landed by a bot", async () => {
+      const db = createInMemorySupabase({
+        initialRows: [storedRow("pytorch/pytorch", 2)],
+      });
+      routeGitHub({
+        unmerged: [
+          { repo: "pytorch/pytorch", number: 2 },
+          { repo: "pytorch/pytorch", number: 3 },
+        ],
+        stars: { "pytorch/pytorch": 98000 },
+        landedGraphqlResponse: failingCheck,
+      });
+
+      await syncOpenSourceContributionsForUser(user, token, now);
+
+      expect(db.rows).toHaveLength(1);
+      expect(db.rows[0]).toMatchObject({
+        repo: "pytorch/pytorch",
+        merged_prs: 2,
+      });
+      expect(db.operations).not.toContain("delete:all");
+    });
+
+    it("keeps the landed PRs in a repo's count next to merged ones", async () => {
+      const db = createInMemorySupabase({
+        initialRows: [storedRow("pytorch/pytorch", 3)],
+      });
+      routeGitHub({
+        merged: [{ repo: "pytorch/pytorch", number: 1 }],
+        unmerged: [
+          { repo: "pytorch/pytorch", number: 2 },
+          { repo: "pytorch/pytorch", number: 3 },
+        ],
+        stars: { "pytorch/pytorch": 98000 },
+        landedGraphqlResponse: failingCheck,
+      });
+
+      await syncOpenSourceContributionsForUser(user, token, now);
+
+      expect(db.rows).toHaveLength(1);
+      expect(db.rows[0]).toMatchObject({
+        repo: "pytorch/pytorch",
+        merged_prs: 3,
+        first_merged_at: "2026-10-01T00:00:00.000Z",
+        synced_at: now.toISOString(),
+      });
+    });
+
+    it("keeps landed-only repos when the check runs out of time", async () => {
+      const db = createInMemorySupabase({
+        initialRows: [
+          storedRow("pytorch/pytorch", 2),
+          storedRow("vercel/next.js", 1),
+        ],
+      });
+      routeGitHub({
+        merged: [{ repo: "vercel/next.js", number: 7 }],
+        unmerged: [{ repo: "pytorch/pytorch", number: 2 }],
+        stars: { "pytorch/pytorch": 98000, "vercel/next.js": 130000 },
+      });
+
+      await syncOpenSourceContributionsForUser(
+        user,
+        token,
+        now,
+        Date.now() - 1
+      );
+
+      expect(db.rows.map((r) => r.repo).sort()).toEqual([
+        "pytorch/pytorch",
+        "vercel/next.js",
+      ]);
+      expect(db.rows.find((r) => r.repo === "pytorch/pytorch")).toMatchObject({
+        merged_prs: 2,
+      });
+    });
+
+    it("still removes stale repos once a later check finishes", async () => {
+      const db = createInMemorySupabase({
+        initialRows: [storedRow("pytorch/pytorch", 2)],
+      });
+      routeGitHub({
+        merged: [{ repo: "vercel/next.js", number: 7 }],
+        stars: { "vercel/next.js": 130000 },
+      });
+
+      await syncOpenSourceContributionsForUser(user, token, now);
+
+      expect(db.rows.map((r) => r.repo)).toEqual(["vercel/next.js"]);
+    });
+  });
+});
+
+describe("isBotLandedPr", () => {
+  const base = {
+    state: "CLOSED",
+    merged: false,
+    closedAt: "2026-12-01T10:00:00Z",
+    authorLogin: "octocat",
+    closedBy: "merge-bot",
+    closerType: null,
+    closerCommitAuthors: [],
+    labels: [],
+  };
+
+  it("matches the Merged label case-insensitively but exactly", () => {
+    expect(isBotLandedPr("octocat", { ...base, labels: ["MERGED"] })).toBe(
+      true
+    );
+    expect(
+      isBotLandedPr("octocat", { ...base, labels: ["merged-upstream"] })
+    ).toBe(false);
+  });
+
+  it("never counts a PR the author closed, under either rule", () => {
+    expect(
+      isBotLandedPr("octocat", {
+        ...base,
+        closedBy: "OctoCat",
+        labels: ["Merged"],
+      })
+    ).toBe(false);
+    expect(
+      isBotLandedPr("octocat", {
+        ...base,
+        closedBy: "octocat",
+        closerType: "Commit",
+        closerCommitAuthors: ["octocat"],
+      })
+    ).toBe(false);
+  });
+
+  it("needs a known closer for the label rule", () => {
+    expect(
+      isBotLandedPr("octocat", { ...base, closedBy: null, labels: ["Merged"] })
+    ).toBe(false);
+  });
+
+  it("ignores PRs by someone else and PRs GitHub reports as merged", () => {
+    expect(
+      isBotLandedPr("octocat", {
+        ...base,
+        authorLogin: "someone-else",
+        labels: ["Merged"],
+      })
+    ).toBe(false);
+    expect(
+      isBotLandedPr("octocat", { ...base, merged: true, labels: ["Merged"] })
+    ).toBe(false);
+  });
+});
+
 describe("syncAllMembersOpenSourceContributions", () => {
   const now = new Date("2026-12-07T00:00:00.000Z");
 
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.githubRequest.mockReset();
+    mocks.githubRequest.mockImplementation(async () => emptySearchResponse());
     mocks.supabaseFrom.mockReset();
     mocks.resolveServerGitHubToken.mockResolvedValue("ghs_server_token");
   });
@@ -1343,14 +1925,9 @@ describe("syncAllMembersOpenSourceContributions", () => {
     });
 
     mocks.githubRequest
-      // u1 succeeds
-      .mockResolvedValueOnce(
-        searchJsonResponse({
-          total_count: 0,
-          incomplete_results: false,
-          items: [],
-        })
-      )
+      // u1 succeeds: merged Search, then landed-PR Search
+      .mockResolvedValueOnce(emptySearchResponse())
+      .mockResolvedValueOnce(emptySearchResponse())
       // u2 hits rate limit
       .mockRejectedValueOnce(
         new GitHubRateLimitError(new Date("2026-12-07T01:00:00.000Z"), 60)
@@ -1362,8 +1939,9 @@ describe("syncAllMembersOpenSourceContributions", () => {
       syncedUsers: 1,
       failedUsers: 0,
       nextCursor: "u1",
+      rateLimited: true,
     });
-    expect(mocks.githubRequest).toHaveBeenCalledTimes(2);
+    expect(mocks.githubRequest).toHaveBeenCalledTimes(3);
     consoleWarnSpy.mockRestore();
   });
 
@@ -1377,14 +1955,6 @@ describe("syncAllMembersOpenSourceContributions", () => {
     const nowSpy = vi.spyOn(Date, "now");
     // Before u1: in time. Before u2: past the deadline.
     nowSpy.mockReturnValueOnce(1_000).mockReturnValue(10_000);
-    mocks.githubRequest.mockResolvedValue(
-      searchJsonResponse({
-        total_count: 0,
-        incomplete_results: false,
-        items: [],
-      })
-    );
-
     const summary = await syncAllMembersOpenSourceContributions(
       now,
       25,
@@ -1401,6 +1971,7 @@ describe("syncAllMembersOpenSourceContributions", () => {
       nextCursor: "u1",
       hasMore: true,
     });
-    expect(mocks.githubRequest).toHaveBeenCalledTimes(1);
+    // u1's merged Search and landed-PR Search; u2 never starts.
+    expect(mocks.githubRequest).toHaveBeenCalledTimes(2);
   });
 });
