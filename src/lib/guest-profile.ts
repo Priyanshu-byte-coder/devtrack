@@ -48,6 +48,9 @@ query GuestProfile($login: String!) {
       totalCount
       nodes { name url description stargazerCount primaryLanguage { name } }
     }
+    topRepositoriesByStars: repositories(ownerAffiliations: OWNER, isFork: false, privacy: PUBLIC, first: 6, orderBy: { field: STARGAZERS, direction: DESC }) {
+      nodes { name url description stargazerCount primaryLanguage { name } }
+    }
     contributionsCollection {
       contributionYears
       totalCommitContributions

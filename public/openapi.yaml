@@ -553,6 +553,30 @@ paths:
       security:
         - cookieAuth: []
   /api/daily-note:
+    delete:
+      operationId: delete_api_daily_note
+      summary: Clear a saved daily note
+      tags:
+        - daily-note
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: date
+          in: query
+          required: false
+          description: Local calendar date to clear. Defaults to today's UTC date when omitted.
+          schema:
+            type: string
+            format: date
+      responses:
+        '204':
+          description: Note cleared or already absent for the requested date.
+        '400':
+          description: Invalid calendar date.
+        '401':
+          description: Unauthorized.
+        '500':
+          description: Note could not be cleared.
     get:
       operationId: get_api_daily_note
       summary: GET /api/daily-note
