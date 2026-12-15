@@ -80,6 +80,16 @@ Sign in once, then paste this into your profile README (replace `YOUR_LOGIN`):
 [![Commits this month](https://devtrack.live/api/badge/commits?user=YOUR_LOGIN)](https://devtrack.live/u/YOUR_LOGIN)
 ```
 
+**Hall of Fame card:** your tier, six trophy tracks and the 1,000+ star projects you've had pull requests merged into, in one card. Add `&style=classic` for a plain version in light or dark.
+
+<p align="center">
+  <a href="https://devtrack.live/u/priyanshu-byte-coder"><img src="https://devtrack.live/api/badge/hall-of-fame?user=priyanshu-byte-coder" alt="DevTrack Hall of Fame card" width="80%" /></a>
+</p>
+
+```md
+[![DevTrack Hall of Fame](https://devtrack.live/api/badge/hall-of-fame?user=YOUR_LOGIN)](https://devtrack.live/u/YOUR_LOGIN)
+```
+
 More options in [BADGE_API.md](./BADGE_API.md).
 
 **Your data, your call.** You can hide your profile or leave the leaderboard in one click. The board shows totals only, never private repository names or code. Export or delete your account any time.

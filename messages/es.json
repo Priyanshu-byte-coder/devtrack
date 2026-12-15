@@ -403,6 +403,16 @@
       "fallbackMessage": "No se pudo cargar el widget",
       "retry": "Reintentar"
     },
+    "languageBreakdown": {
+      "title": "Desglose de lenguajes",
+      "loading": "Cargando desglose de lenguajes",
+      "error": "No se pudieron cargar las estadísticas de lenguajes. Inténtalo de nuevo más tarde.",
+      "emptyTitle": "No hay datos de lenguajes disponibles",
+      "emptyBody": "Empieza a hacer commits en repositorios y analizaremos la distribución de lenguajes de tus proyectos.",
+      "createRepository": "Crear repositorio",
+      "count": "{count, plural, one {# lenguaje} other {# lenguajes}}",
+      "summary": "Lenguaje principal: {language}, {percentage}%. {count, plural, one {# lenguaje registrado} other {# lenguajes registrados}}."
+    },
     "todayFocus": {
       "title": "Enfoque de hoy",
       "prompts": {

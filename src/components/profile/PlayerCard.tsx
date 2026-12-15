@@ -63,7 +63,7 @@ export default function PlayerCard({
             <p className="font-pixel text-[10px] uppercase tracking-[0.16em] text-[var(--accent)]">
               {eyebrow}
             </p>
-            <h1 className="mt-1 break-all font-mono text-xl font-bold leading-tight text-[var(--card-foreground)] sm:text-3xl">
+            <h1 className="mt-1 break-words font-mono text-xl font-bold leading-tight text-[var(--card-foreground)] sm:text-3xl">
               @{login}
             </h1>
             {subtitle && (
