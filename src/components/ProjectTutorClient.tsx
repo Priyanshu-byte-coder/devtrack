@@ -12,13 +12,112 @@ import {
   type TutorChatEntry,
 } from "@/lib/project-tutor-history";
 
-// Same limit the API enforces (MAX_QUESTION_CHARS in lib/project-tutor).
+// Same limits the API enforces (MAX_QUESTION_CHARS and MAX_ANSWER_CHARS in lib/project-tutor).
 const MAX_QUESTION_CHARS = 1000;
+const MAX_ANSWER_CHARS = 2000;
 
 interface Questions {
   easy: string[];
   medium: string[];
   advanced: string[];
+}
+
+interface PracticeEvidence {
+  path: string;
+  lineStart?: number;
+  lineEnd?: number;
+  reason?: string;
+  url?: string;
+}
+
+interface PracticeFeedback {
+  strengths: string[];
+  improvements: string[];
+  evidence: PracticeEvidence[];
+  unverifiableClaims: string[];
+}
+
+interface PracticeEntry {
+  open: boolean;
+  draft: string;
+  loading: boolean;
+  error: string;
+  feedback: PracticeFeedback | null;
+}
+
+const EMPTY_PRACTICE_ENTRY: PracticeEntry = {
+  open: false,
+  draft: "",
+  loading: false,
+  error: "",
+  feedback: null,
+};
+
+function isStringArray(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) && value.every((item) => typeof item === "string")
+  );
+}
+
+function isPositiveInt(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1;
+}
+
+function isVerifiedGitHubUrl(url: unknown): url is string {
+  if (typeof url !== "string" || !url) return false;
+  try {
+    const parsed = new URL(url);
+    return (
+      parsed.protocol === "https:" &&
+      parsed.hostname.toLowerCase() === "github.com"
+    );
+  } catch {
+    return false;
+  }
+}
+
+function isPracticeEvidence(value: unknown): value is PracticeEvidence {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+  const item = value as Record<string, unknown>;
+  if (typeof item.path !== "string" || !item.path.trim()) return false;
+  if (item.lineStart !== undefined && !isPositiveInt(item.lineStart)) {
+    return false;
+  }
+  if (item.lineEnd !== undefined) {
+    if (!isPositiveInt(item.lineEnd)) return false;
+    if (typeof item.lineStart !== "number" || item.lineEnd < item.lineStart) {
+      return false;
+    }
+  }
+  if (item.reason !== undefined && typeof item.reason !== "string") {
+    return false;
+  }
+  if (item.url !== undefined && !isVerifiedGitHubUrl(item.url)) {
+    return false;
+  }
+  return true;
+}
+
+function isPracticeFeedback(value: unknown): value is PracticeFeedback {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const v = value as Record<string, unknown>;
+  return (
+    isStringArray(v.strengths) &&
+    isStringArray(v.improvements) &&
+    Array.isArray(v.evidence) &&
+    v.evidence.every(isPracticeEvidence) &&
+    isStringArray(v.unverifiableClaims)
+  );
+}
+
+function formatEvidenceLabel(item: PracticeEvidence): string {
+  if (typeof item.lineStart !== "number") return item.path;
+  if (typeof item.lineEnd === "number" && item.lineEnd > item.lineStart) {
+    return `${item.path}#L${item.lineStart}-L${item.lineEnd}`;
+  }
+  return `${item.path}#L${item.lineStart}`;
 }
 
 type QuestionState =
@@ -40,6 +139,8 @@ const LEVEL_CONFIG: { id: keyof Questions; dot: string }[] = [
   { id: "advanced", dot: "bg-destructive" },
 ];
 
+class TutorApiError extends Error {}
+
 async function postTutor(body: Record<string, unknown>, signal?: AbortSignal) {
   const res = await fetch("/api/project-tutor", {
     method: "POST",
@@ -49,10 +150,12 @@ async function postTutor(body: Record<string, unknown>, signal?: AbortSignal) {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(
+    throw new TutorApiError(
       typeof data.error === "string"
         ? data.error
-        : "The tutor is unavailable right now."
+        : res.status === 401
+          ? "Unauthorized"
+          : "The tutor is unavailable right now."
     );
   }
   return data;
@@ -76,20 +179,31 @@ export default function ProjectTutorClient() {
   const [chatHistory, setChatHistory] = useState<TutorChatEntry[]>([]);
   const [chatLoading, setChatLoading] = useState(false);
   const chatRequest = useRef<AbortController | null>(null);
+  const [practiceState, setPracticeState] = useState<
+    Record<string, PracticeEntry>
+  >({});
+  const practiceRequests = useRef<Map<string, AbortController>>(new Map());
   const [error, setError] = useState("");
   const [activeTab, setActiveTab] = useState<Tab>("analysis");
+
+  const abortAllPracticeRequests = () => {
+    practiceRequests.current.forEach((controller) => controller.abort());
+    practiceRequests.current.clear();
+  };
 
   useEffect(
     () => () => {
       questionsRequest.current?.abort();
       chatRequest.current?.abort();
+      abortAllPracticeRequests();
     },
     []
   );
 
   const getTranslatedError = (
     serverMessage: string,
-    fallbackKey: "analyzeFailed" | "questionsFailed" | "chatFailed"
+    fallbackKey:
+      "analyzeFailed" | "questionsFailed" | "chatFailed" | "practiceFailed"
   ) => {
     switch (serverMessage) {
       case "Unauthorized":
@@ -104,6 +218,16 @@ export default function ProjectTutorClient() {
         return t("errors.repoNotPublic");
       case "AI usage limit reached. Please try again later.":
         return t("errors.rateLimitExceeded");
+      case "Interview question required":
+        return t("errors.interviewQuestionRequired");
+      case "Answer required":
+        return t("practice.answerRequired");
+      case `Interview question must be at most ${MAX_QUESTION_CHARS} characters`:
+        return t("errors.interviewQuestionTooLong", {
+          max: MAX_QUESTION_CHARS,
+        });
+      case `Answer must be at most ${MAX_ANSWER_CHARS} characters`:
+        return t("errors.answerTooLong", { max: MAX_ANSWER_CHARS });
       case "Something went wrong":
         return t("errors.somethingWentWrong");
       case "The tutor is unavailable right now.":
@@ -151,6 +275,8 @@ export default function ProjectTutorClient() {
     setChatLoading(false);
     setChatInput("");
     setChatHistory([]);
+    abortAllPracticeRequests();
+    setPracticeState({});
 
     try {
       const overview = await postTutor({ repoUrl: url, action: "analyze" });
@@ -171,6 +297,8 @@ export default function ProjectTutorClient() {
     if (!analyzedRepo || questionsRequest.current) return;
     const request = new AbortController();
     questionsRequest.current = request;
+    abortAllPracticeRequests();
+    setPracticeState({});
     setQuestionState({ status: "loading" });
 
     try {
@@ -237,6 +365,109 @@ export default function ProjectTutorClient() {
       if (!request.signal.aborted) {
         chatRequest.current = null;
         setChatLoading(false);
+      }
+    }
+  };
+
+  const updatePracticeEntry = (
+    key: string,
+    updater: (prev: PracticeEntry) => PracticeEntry
+  ) => {
+    setPracticeState((prev) => ({
+      ...prev,
+      [key]: updater(prev[key] ?? EMPTY_PRACTICE_ENTRY),
+    }));
+  };
+
+  const togglePractice = (key: string) => {
+    updatePracticeEntry(key, (entry) => ({ ...entry, open: !entry.open }));
+  };
+
+  const updatePracticeDraft = (key: string, value: string) => {
+    const nextDraft = value.slice(0, MAX_ANSWER_CHARS);
+    updatePracticeEntry(key, (entry) => {
+      if (entry.loading || entry.draft === nextDraft) return entry;
+      return {
+        ...entry,
+        draft: nextDraft,
+        error: "",
+        feedback: null,
+      };
+    });
+  };
+
+  const handlePracticeSubmit = async (
+    key: string,
+    interviewQuestion: string
+  ) => {
+    if (!analyzedRepo || practiceRequests.current.has(key)) return;
+    const current = practiceState[key] ?? EMPTY_PRACTICE_ENTRY;
+    const answer = current.draft.trim();
+    if (!answer) {
+      updatePracticeEntry(key, (entry) => ({
+        ...entry,
+        error: t("practice.answerRequired"),
+      }));
+      return;
+    }
+
+    const request = new AbortController();
+    practiceRequests.current.set(key, request);
+    updatePracticeEntry(key, (entry) => ({
+      ...entry,
+      loading: true,
+      error: "",
+    }));
+
+    try {
+      const data = await postTutor(
+        {
+          repoUrl: analyzedRepo,
+          action: "practice",
+          interviewQuestion,
+          answer,
+        },
+        request.signal
+      );
+      if (
+        request.signal.aborted ||
+        practiceRequests.current.get(key) !== request
+      ) {
+        return;
+      }
+      if (!isPracticeFeedback(data.feedback)) {
+        updatePracticeEntry(key, (entry) => ({
+          ...entry,
+          error: t("errors.practiceFailed"),
+        }));
+        return;
+      }
+      const feedback = data.feedback;
+      updatePracticeEntry(key, (entry) => ({
+        ...entry,
+        error: "",
+        feedback,
+      }));
+    } catch (err) {
+      if (
+        request.signal.aborted ||
+        practiceRequests.current.get(key) !== request
+      ) {
+        return;
+      }
+      updatePracticeEntry(key, (entry) => ({
+        ...entry,
+        error:
+          err instanceof TutorApiError
+            ? getTranslatedError(err.message, "practiceFailed")
+            : t("errors.practiceFailed"),
+      }));
+    } finally {
+      if (practiceRequests.current.get(key) === request) {
+        practiceRequests.current.delete(key);
+        if (!request.signal.aborted) {
+          updatePracticeEntry(key, (entry) => ({ ...entry, loading: false }));
+        }
       }
     }
   };
@@ -357,10 +588,206 @@ export default function ProjectTutorClient() {
                       />
                       {getLevelLabel(id)}
                     </h2>
-                    <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed text-[var(--card-foreground)]">
-                      {(questionState.questions[id] ?? []).map((q, i) => (
-                        <li key={i}>{q}</li>
-                      ))}
+                    <ol className="list-decimal space-y-3 pl-5 text-sm leading-relaxed text-[var(--card-foreground)]">
+                      {(questionState.questions[id] ?? []).map((q, i) => {
+                        const key = `${id}:${i}`;
+                        const entry =
+                          practiceState[key] ?? EMPTY_PRACTICE_ENTRY;
+                        const textareaId = `practice-answer-${id}-${i}`;
+
+                        return (
+                          <li key={i}>
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <span className="min-w-0 flex-1">{q}</span>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                aria-expanded={entry.open}
+                                onClick={() => togglePractice(key)}
+                              >
+                                {entry.open
+                                  ? t("practice.close")
+                                  : t("practice.open")}
+                              </Button>
+                            </div>
+
+                            {entry.open && (
+                              <div
+                                className="mt-2.5 rounded-lg border border-[var(--border)] bg-[var(--background)] p-3"
+                                aria-busy={entry.loading}
+                              >
+                                <form
+                                  onSubmit={(e) => {
+                                    e.preventDefault();
+                                    void handlePracticeSubmit(key, q);
+                                  }}
+                                >
+                                  <label
+                                    htmlFor={textareaId}
+                                    className="mb-1.5 block text-xs font-medium text-[var(--foreground)]"
+                                  >
+                                    {t("practice.answerLabel")}
+                                  </label>
+                                  <textarea
+                                    id={textareaId}
+                                    rows={3}
+                                    maxLength={MAX_ANSWER_CHARS}
+                                    disabled={entry.loading}
+                                    value={entry.draft}
+                                    onChange={(e) =>
+                                      updatePracticeDraft(key, e.target.value)
+                                    }
+                                    placeholder={t(
+                                      "practice.answerPlaceholder"
+                                    )}
+                                    className="w-full rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60"
+                                  />
+                                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                                    <span className="text-xs text-[var(--muted-foreground)]">
+                                      {t("practice.charCount", {
+                                        count: entry.draft.length,
+                                        max: MAX_ANSWER_CHARS,
+                                      })}
+                                    </span>
+                                    <Button
+                                      type="submit"
+                                      size="sm"
+                                      disabled={
+                                        entry.loading || !entry.draft.trim()
+                                      }
+                                    >
+                                      {entry.loading
+                                        ? t("practice.checking")
+                                        : t("practice.checkAnswer")}
+                                    </Button>
+                                  </div>
+                                </form>
+
+                                {entry.error && (
+                                  <p
+                                    role="alert"
+                                    className="mt-3 rounded-lg border border-[var(--destructive-muted-border)] bg-[var(--destructive-muted)] px-3 py-2 text-xs text-[var(--destructive)]"
+                                  >
+                                    {entry.error}
+                                  </p>
+                                )}
+
+                                {entry.feedback && (
+                                  <div className="mt-3 space-y-3 border-t border-[var(--border)] pt-3 text-xs">
+                                    <div>
+                                      <h3 className="font-semibold text-[var(--foreground)]">
+                                        {t("practice.sections.strengths")}
+                                      </h3>
+                                      {entry.feedback.strengths.length > 0 ? (
+                                        <ul className="mt-1 list-disc space-y-1 pl-4 text-[var(--card-foreground)]">
+                                          {entry.feedback.strengths.map(
+                                            (item, idx) => (
+                                              <li key={idx}>{item}</li>
+                                            )
+                                          )}
+                                        </ul>
+                                      ) : (
+                                        <p className="mt-1 text-[var(--muted-foreground)]">
+                                          {t("practice.none")}
+                                        </p>
+                                      )}
+                                    </div>
+
+                                    <div>
+                                      <h3 className="font-semibold text-[var(--foreground)]">
+                                        {t("practice.sections.improvements")}
+                                      </h3>
+                                      {entry.feedback.improvements.length >
+                                      0 ? (
+                                        <ul className="mt-1 list-disc space-y-1 pl-4 text-[var(--card-foreground)]">
+                                          {entry.feedback.improvements.map(
+                                            (item, idx) => (
+                                              <li key={idx}>{item}</li>
+                                            )
+                                          )}
+                                        </ul>
+                                      ) : (
+                                        <p className="mt-1 text-[var(--muted-foreground)]">
+                                          {t("practice.none")}
+                                        </p>
+                                      )}
+                                    </div>
+
+                                    <div>
+                                      <h3 className="font-semibold text-[var(--foreground)]">
+                                        {t("practice.sections.evidence")}
+                                      </h3>
+                                      {entry.feedback.evidence.length > 0 ? (
+                                        <ul className="mt-1 space-y-1.5 text-[var(--card-foreground)]">
+                                          {entry.feedback.evidence.map(
+                                            (item, idx) => {
+                                              const label =
+                                                formatEvidenceLabel(item);
+                                              return (
+                                                <li key={idx}>
+                                                  {isVerifiedGitHubUrl(
+                                                    item.url
+                                                  ) ? (
+                                                    <a
+                                                      href={item.url}
+                                                      target="_blank"
+                                                      rel="noopener noreferrer"
+                                                      className="font-mono text-[var(--accent)] underline underline-offset-2"
+                                                    >
+                                                      {label}
+                                                    </a>
+                                                  ) : (
+                                                    <code className="font-mono">
+                                                      {label}
+                                                    </code>
+                                                  )}
+                                                  {item.reason && (
+                                                    <span className="text-[var(--muted-foreground)]">
+                                                      {" "}
+                                                      — {item.reason}
+                                                    </span>
+                                                  )}
+                                                </li>
+                                              );
+                                            }
+                                          )}
+                                        </ul>
+                                      ) : (
+                                        <p className="mt-1 text-[var(--muted-foreground)]">
+                                          {t("practice.noEvidence")}
+                                        </p>
+                                      )}
+                                    </div>
+
+                                    <div>
+                                      <h3 className="font-semibold text-[var(--foreground)]">
+                                        {t(
+                                          "practice.sections.unverifiableClaims"
+                                        )}
+                                      </h3>
+                                      {entry.feedback.unverifiableClaims
+                                        .length > 0 ? (
+                                        <ul className="mt-1 list-disc space-y-1 pl-4 text-[var(--card-foreground)]">
+                                          {entry.feedback.unverifiableClaims.map(
+                                            (item, idx) => (
+                                              <li key={idx}>{item}</li>
+                                            )
+                                          )}
+                                        </ul>
+                                      ) : (
+                                        <p className="mt-1 text-[var(--muted-foreground)]">
+                                          {t("practice.none")}
+                                        </p>
+                                      )}
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </li>
+                        );
+                      })}
                     </ol>
                   </section>
                 ))

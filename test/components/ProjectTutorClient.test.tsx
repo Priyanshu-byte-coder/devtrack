@@ -7,6 +7,7 @@ import {
   fireEvent,
   waitFor,
   cleanup,
+  within,
 } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
@@ -731,6 +732,746 @@ describe("ProjectTutorClient", () => {
 
     await waitFor(() => {
       expect(screen.getByText("No response.")).toBeInTheDocument();
+    });
+  });
+
+  describe("interview answer practice", () => {
+    const REPO_URL = "https://github.com/facebook/react";
+
+    async function setupQuestions(
+      practiceHandler?: (
+        body: Record<string, unknown>,
+        init?: RequestInit
+      ) => Promise<Response>
+    ) {
+      fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
+        const body = JSON.parse((init?.body as string) || "{}");
+        if (body.action === "analyze") {
+          return mockResponse({ analysis: SAMPLE_ANALYSIS });
+        }
+        if (body.action === "questions") {
+          return mockResponse({ questions: SAMPLE_QUESTIONS });
+        }
+        if (body.action === "practice" && practiceHandler) {
+          return practiceHandler(body, init);
+        }
+        return mockResponse({});
+      });
+
+      renderWithIntl(<ProjectTutorClient />);
+      fireEvent.change(screen.getByLabelText("GitHub repository URL"), {
+        target: { value: REPO_URL },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Analyze" }));
+      fireEvent.click(
+        await screen.findByRole("tab", { name: "Interview questions" })
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "Generate questions" })
+      );
+      await screen.findByText(SAMPLE_QUESTIONS.easy[0]);
+    }
+
+    function questionItem(text: string): HTMLElement {
+      const item = screen.getByText(text).closest("li");
+      if (!item) throw new Error(`Question item not found for: ${text}`);
+      return item;
+    }
+
+    it("renders Practice answer action per question, opens/closes form, and enforces character limit", async () => {
+      await setupQuestions();
+
+      const firstItem = questionItem(SAMPLE_QUESTIONS.easy[0]);
+      const toggleBtn = within(firstItem).getByRole("button", {
+        name: "Practice answer",
+      });
+      expect(toggleBtn).toHaveAttribute("aria-expanded", "false");
+
+      // Open answer form
+      fireEvent.click(toggleBtn);
+      expect(
+        within(firstItem).getByRole("button", { name: "Hide practice" })
+      ).toHaveAttribute("aria-expanded", "true");
+
+      const textarea = within(firstItem).getByLabelText("Your answer");
+      expect(textarea).toHaveAttribute("maxlength", "2000");
+      expect(
+        within(firstItem).getByText("0 / 2000 characters")
+      ).toBeInTheDocument();
+      expect(
+        within(firstItem).getByRole("button", { name: "Check answer" })
+      ).toBeDisabled();
+
+      // Clamps over-limit text and updates live character counter
+      fireEvent.change(textarea, { target: { value: "a".repeat(2050) } });
+      expect((textarea as HTMLTextAreaElement).value).toHaveLength(2000);
+      expect(
+        within(firstItem).getByText("2000 / 2000 characters")
+      ).toBeInTheDocument();
+
+      // Close and reopen preserves draft
+      fireEvent.click(
+        within(firstItem).getByRole("button", { name: "Hide practice" })
+      );
+      expect(
+        within(firstItem).queryByLabelText("Your answer")
+      ).not.toBeInTheDocument();
+
+      fireEvent.click(
+        within(firstItem).getByRole("button", { name: "Practice answer" })
+      );
+      expect(
+        (within(firstItem).getByLabelText("Your answer") as HTMLTextAreaElement)
+          .value
+      ).toHaveLength(2000);
+    });
+
+    it("submits answer to /api/project-tutor and renders strengths, improvements, verified evidence links, and unverifiable claims", async () => {
+      await setupQuestions(async () =>
+        mockResponse({
+          feedback: {
+            strengths: ["Distinguishes mutable state from read-only props."],
+            improvements: ["Give a concrete component example."],
+            evidence: [
+              {
+                path: "src/ReactHooks.ts",
+                lineStart: 10,
+                lineEnd: 20,
+                reason: "Defines useState.",
+                url: "https://github.com/facebook/react/blob/main/src/ReactHooks.ts#L10-L20",
+              },
+              {
+                path: "src/NoUrl.ts",
+                reason: "Mentioned without server URL.",
+              },
+            ],
+            unverifiableClaims: [
+              "Claims state updates always batch synchronously.",
+            ],
+          },
+        })
+      );
+
+      const item = questionItem(SAMPLE_QUESTIONS.easy[0]);
+      fireEvent.click(
+        within(item).getByRole("button", { name: "Practice answer" })
+      );
+      fireEvent.change(within(item).getByLabelText("Your answer"), {
+        target: { value: "State is internal; props are passed from parents." },
+      });
+      fireEvent.click(
+        within(item).getByRole("button", { name: "Check answer" })
+      );
+
+      expect(
+        await within(item).findByText(
+          "Distinguishes mutable state from read-only props."
+        )
+      ).toBeInTheDocument();
+      expect(
+        within(item).getByText("Give a concrete component example.")
+      ).toBeInTheDocument();
+      expect(
+        within(item).getByText(
+          "Claims state updates always batch synchronously."
+        )
+      ).toBeInTheDocument();
+
+      // Validated server URL renders as an external link; missing URL renders unlinked code.
+      const link = within(item).getByRole("link", {
+        name: "src/ReactHooks.ts#L10-L20",
+      });
+      expect(link).toHaveAttribute(
+        "href",
+        "https://github.com/facebook/react/blob/main/src/ReactHooks.ts#L10-L20"
+      );
+      expect(link).toHaveAttribute("rel", "noopener noreferrer");
+
+      expect(within(item).getByText("src/NoUrl.ts")).toBeInTheDocument();
+      expect(
+        within(item).queryByRole("link", { name: "src/NoUrl.ts" })
+      ).not.toBeInTheDocument();
+
+      expect(JSON.parse(fetchMock.mock.calls[2][1].body as string)).toEqual({
+        repoUrl: REPO_URL,
+        action: "practice",
+        interviewQuestion: SAMPLE_QUESTIONS.easy[0],
+        answer: "State is internal; props are passed from parents.",
+      });
+    });
+
+    it("shows loading state, disables button, and prevents duplicate simultaneous submissions", async () => {
+      const pending = Promise.withResolvers<Response>();
+      await setupQuestions(() => pending.promise);
+
+      const item = questionItem(SAMPLE_QUESTIONS.easy[0]);
+      fireEvent.click(
+        within(item).getByRole("button", { name: "Practice answer" })
+      );
+      fireEvent.change(within(item).getByLabelText("Your answer"), {
+        target: { value: "State lives inside the component." },
+      });
+
+      const submitBtn = within(item).getByRole("button", {
+        name: "Check answer",
+      });
+      fireEvent.click(submitBtn);
+      expect(within(item).getByLabelText("Your answer")).toBeDisabled();
+      expect(
+        within(item).getByRole("button", { name: "Checking answer…" })
+      ).toBeDisabled();
+
+      // Attempt duplicate submit directly on the form while pending
+      fireEvent.submit(submitBtn.closest("form")!);
+      expect(
+        fetchMock.mock.calls.filter(([, init]) => {
+          const b = JSON.parse((init?.body as string) || "{}");
+          return b.action === "practice";
+        })
+      ).toHaveLength(1);
+
+      pending.resolve(
+        await mockResponse({
+          feedback: {
+            strengths: ["Clear and accurate."],
+            improvements: [],
+            evidence: [],
+            unverifiableClaims: [],
+          },
+        })
+      );
+
+      expect(
+        await within(item).findByText("Clear and accurate.")
+      ).toBeInTheDocument();
+      expect(within(item).getByLabelText("Your answer")).toBeEnabled();
+      expect(
+        within(item).getByRole("button", { name: "Check answer" })
+      ).toBeEnabled();
+    });
+
+    it("shows validation error on blank submit and handles 429 quota exhaustion and 503 errors", async () => {
+      await setupQuestions(async (body) => {
+        if (String(body.answer).includes("quota")) {
+          return mockResponse(
+            { error: "AI usage limit reached. Please try again later." },
+            429
+          );
+        }
+        return mockResponse(
+          { error: "The tutor is unavailable right now." },
+          503
+        );
+      });
+
+      const item = questionItem(SAMPLE_QUESTIONS.easy[0]);
+      fireEvent.click(
+        within(item).getByRole("button", { name: "Practice answer" })
+      );
+
+      // Submit blank form
+      fireEvent.change(within(item).getByLabelText("Your answer"), {
+        target: { value: "   " },
+      });
+      fireEvent.submit(
+        within(item)
+          .getByRole("button", { name: "Check answer" })
+          .closest("form")!
+      );
+      expect(within(item).getByRole("alert")).toHaveTextContent(
+        "Write an answer before checking."
+      );
+      expect(
+        fetchMock.mock.calls.filter(
+          ([, init]) =>
+            JSON.parse((init?.body as string) || "{}").action === "practice"
+        )
+      ).toHaveLength(0);
+
+      // 429 quota exhaustion
+      fireEvent.change(within(item).getByLabelText("Your answer"), {
+        target: { value: "trigger quota" },
+      });
+      fireEvent.click(
+        within(item).getByRole("button", { name: "Check answer" })
+      );
+      expect(await within(item).findByRole("alert")).toHaveTextContent(
+        "Rate limit exceeded. Try again later."
+      );
+
+      // 503 tutor unavailable
+      fireEvent.change(within(item).getByLabelText("Your answer"), {
+        target: { value: "trigger outage" },
+      });
+      fireEvent.click(
+        within(item).getByRole("button", { name: "Check answer" })
+      );
+      expect(await within(item).findByRole("alert")).toHaveTextContent(
+        "The tutor is unavailable right now."
+      );
+    });
+
+    it("keeps state independent across multiple questions and replaces feedback on resubmission", async () => {
+      let attempt = 0;
+      await setupQuestions(async (body) => {
+        if (body.interviewQuestion === SAMPLE_QUESTIONS.easy[0]) {
+          attempt += 1;
+          return mockResponse({
+            feedback: {
+              strengths: [`First question attempt ${attempt}`],
+              improvements: [],
+              evidence: [],
+              unverifiableClaims: [],
+            },
+          });
+        }
+        return mockResponse({
+          feedback: {
+            strengths: ["Second question feedback"],
+            improvements: [],
+            evidence: [],
+            unverifiableClaims: [],
+          },
+        });
+      });
+
+      const item1 = questionItem(SAMPLE_QUESTIONS.easy[0]);
+      const item2 = questionItem(SAMPLE_QUESTIONS.medium[0]);
+
+      fireEvent.click(
+        within(item1).getByRole("button", { name: "Practice answer" })
+      );
+      fireEvent.change(within(item1).getByLabelText("Your answer"), {
+        target: { value: "Answer one v1" },
+      });
+      fireEvent.click(
+        within(item1).getByRole("button", { name: "Check answer" })
+      );
+      expect(
+        await within(item1).findByText("First question attempt 1")
+      ).toBeInTheDocument();
+
+      fireEvent.click(
+        within(item2).getByRole("button", { name: "Practice answer" })
+      );
+      fireEvent.change(within(item2).getByLabelText("Your answer"), {
+        target: { value: "Answer two" },
+      });
+      fireEvent.click(
+        within(item2).getByRole("button", { name: "Check answer" })
+      );
+      expect(
+        await within(item2).findByText("Second question feedback")
+      ).toBeInTheDocument();
+
+      // Resubmit question 1: replaces attempt 1 with attempt 2 without touching question 2.
+      fireEvent.change(within(item1).getByLabelText("Your answer"), {
+        target: { value: "Answer one v2" },
+      });
+      fireEvent.click(
+        within(item1).getByRole("button", { name: "Check answer" })
+      );
+      expect(
+        await within(item1).findByText("First question attempt 2")
+      ).toBeInTheDocument();
+      expect(
+        within(item1).queryByText("First question attempt 1")
+      ).not.toBeInTheDocument();
+      expect(
+        within(item2).getByText("Second question feedback")
+      ).toBeInTheDocument();
+    });
+
+    it("aborts in-flight practice requests and ignores stale responses after repository switching", async () => {
+      const pendingPractice = Promise.withResolvers<Response>();
+      await setupQuestions(() => pendingPractice.promise);
+
+      const item = questionItem(SAMPLE_QUESTIONS.easy[0]);
+      fireEvent.click(
+        within(item).getByRole("button", { name: "Practice answer" })
+      );
+      fireEvent.change(within(item).getByLabelText("Your answer"), {
+        target: { value: "Old repo answer" },
+      });
+      fireEvent.click(
+        within(item).getByRole("button", { name: "Check answer" })
+      );
+
+      const practiceCall = fetchMock.mock.calls.find(
+        ([, init]) =>
+          JSON.parse((init?.body as string) || "{}").action === "practice"
+      );
+      const signal = (practiceCall?.[1] as RequestInit | undefined)?.signal;
+      expect(signal?.aborted).toBe(false);
+
+      // Switch repositories and re-analyze
+      fireEvent.change(screen.getByLabelText("GitHub repository URL"), {
+        target: { value: "https://github.com/vercel/next.js" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Analyze" }));
+      expect(await screen.findByText(SAMPLE_ANALYSIS)).toBeInTheDocument();
+      expect(signal?.aborted).toBe(true);
+
+      // Even if old promise resolves later, outdated feedback never renders.
+      await act(async () => {
+        pendingPractice.resolve(
+          await mockResponse({
+            feedback: {
+              strengths: ["Stale old-repo feedback"],
+              improvements: [],
+              evidence: [],
+              unverifiableClaims: [],
+            },
+          })
+        );
+      });
+
+      fireEvent.click(screen.getByRole("tab", { name: "Interview questions" }));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Generate questions" })
+      );
+      await screen.findByText(SAMPLE_QUESTIONS.easy[0]);
+      expect(
+        screen.queryByText("Stale old-repo feedback")
+      ).not.toBeInTheDocument();
+    });
+
+    it("aborts in-flight practice requests on unmount without displaying outdated feedback", async () => {
+      const pendingPractice = Promise.withResolvers<Response>();
+      await setupQuestions(() => pendingPractice.promise);
+
+      const item = questionItem(SAMPLE_QUESTIONS.easy[0]);
+      fireEvent.click(
+        within(item).getByRole("button", { name: "Practice answer" })
+      );
+      fireEvent.change(within(item).getByLabelText("Your answer"), {
+        target: { value: "In-flight answer" },
+      });
+      fireEvent.click(
+        within(item).getByRole("button", { name: "Check answer" })
+      );
+
+      const practiceCall = fetchMock.mock.calls.find(
+        ([, init]) =>
+          JSON.parse((init?.body as string) || "{}").action === "practice"
+      );
+      const signal = (practiceCall?.[1] as RequestInit | undefined)?.signal;
+      expect(signal?.aborted).toBe(false);
+
+      cleanup();
+      expect(signal?.aborted).toBe(true);
+
+      await act(async () => {
+        pendingPractice.resolve(
+          await mockResponse({
+            feedback: {
+              strengths: ["Outdated feedback"],
+              improvements: [],
+              evidence: [],
+              unverifiableClaims: [],
+            },
+          })
+        );
+      });
+      expect(screen.queryByText("Outdated feedback")).not.toBeInTheDocument();
+    });
+
+    it("clears stale feedback when editing a reviewed answer while keeping drafts and other questions intact", async () => {
+      await setupQuestions(async (body) =>
+        mockResponse({
+          feedback: {
+            strengths:
+              body.interviewQuestion === SAMPLE_QUESTIONS.easy[0]
+                ? ["Reviewed Q1"]
+                : ["Reviewed Q2"],
+            improvements: [],
+            evidence: [],
+            unverifiableClaims: [],
+          },
+        })
+      );
+
+      const item1 = questionItem(SAMPLE_QUESTIONS.easy[0]);
+      const item2 = questionItem(SAMPLE_QUESTIONS.medium[0]);
+
+      fireEvent.click(
+        within(item1).getByRole("button", { name: "Practice answer" })
+      );
+      fireEvent.change(within(item1).getByLabelText("Your answer"), {
+        target: { value: "Initial Q1 answer" },
+      });
+      fireEvent.click(
+        within(item1).getByRole("button", { name: "Check answer" })
+      );
+      expect(await within(item1).findByText("Reviewed Q1")).toBeInTheDocument();
+
+      fireEvent.click(
+        within(item2).getByRole("button", { name: "Practice answer" })
+      );
+      fireEvent.change(within(item2).getByLabelText("Your answer"), {
+        target: { value: "Initial Q2 answer" },
+      });
+      fireEvent.click(
+        within(item2).getByRole("button", { name: "Check answer" })
+      );
+      expect(await within(item2).findByText("Reviewed Q2")).toBeInTheDocument();
+
+      // Editing Q1 clears Q1 feedback without affecting Q2 feedback
+      fireEvent.change(within(item1).getByLabelText("Your answer"), {
+        target: { value: "Updated Q1 draft" },
+      });
+      expect(within(item1).queryByText("Reviewed Q1")).not.toBeInTheDocument();
+      expect(within(item2).getByText("Reviewed Q2")).toBeInTheDocument();
+
+      // Closing and reopening preserves the edited draft
+      fireEvent.click(
+        within(item1).getByRole("button", { name: "Hide practice" })
+      );
+      fireEvent.click(
+        within(item1).getByRole("button", { name: "Practice answer" })
+      );
+      expect(within(item1).getByLabelText("Your answer")).toHaveValue(
+        "Updated Q1 draft"
+      );
+    });
+
+    it.each([
+      {
+        label: "non-string strengths",
+        feedback: {
+          strengths: [123],
+          improvements: [],
+          evidence: [],
+          unverifiableClaims: [],
+        },
+      },
+      {
+        label: "empty evidence path",
+        feedback: {
+          strengths: ["Good"],
+          improvements: [],
+          evidence: [{ path: "   " }],
+          unverifiableClaims: [],
+        },
+      },
+      {
+        label: "invalid lineStart integer",
+        feedback: {
+          strengths: ["Good"],
+          improvements: [],
+          evidence: [{ path: "src/app.ts", lineStart: 0 }],
+          unverifiableClaims: [],
+        },
+      },
+      {
+        label: "non-integer lineEnd",
+        feedback: {
+          strengths: ["Good"],
+          improvements: [],
+          evidence: [{ path: "src/app.ts", lineStart: 1, lineEnd: 2.5 }],
+          unverifiableClaims: [],
+        },
+      },
+      {
+        label: "lineEnd without lineStart",
+        feedback: {
+          strengths: ["Good"],
+          improvements: [],
+          evidence: [{ path: "src/app.ts", lineEnd: 5 }],
+          unverifiableClaims: [],
+        },
+      },
+      {
+        label: "lineEnd less than lineStart",
+        feedback: {
+          strengths: ["Good"],
+          improvements: [],
+          evidence: [{ path: "src/app.ts", lineStart: 10, lineEnd: 5 }],
+          unverifiableClaims: [],
+        },
+      },
+      {
+        label: "non-github.com URL hostname",
+        feedback: {
+          strengths: ["Good"],
+          improvements: [],
+          evidence: [
+            {
+              path: "src/app.ts",
+              url: "https://github.com.evil.com/facebook/react/blob/main/src/app.ts",
+            },
+          ],
+          unverifiableClaims: [],
+        },
+      },
+      {
+        label: "non-HTTPS URL scheme",
+        feedback: {
+          strengths: ["Good"],
+          improvements: [],
+          evidence: [
+            {
+              path: "src/app.ts",
+              url: "http://github.com/facebook/react/blob/main/src/app.ts",
+            },
+          ],
+          unverifiableClaims: [],
+        },
+      },
+    ])(
+      "rejects malformed feedback object ($label) without rendering invalid data",
+      async ({ feedback }) => {
+        await setupQuestions(async () => mockResponse({ feedback }));
+
+        const item = questionItem(SAMPLE_QUESTIONS.easy[0]);
+        fireEvent.click(
+          within(item).getByRole("button", { name: "Practice answer" })
+        );
+        fireEvent.change(within(item).getByLabelText("Your answer"), {
+          target: { value: "Valid answer text" },
+        });
+        fireEvent.click(
+          within(item).getByRole("button", { name: "Check answer" })
+        );
+
+        expect(await within(item).findByRole("alert")).toHaveTextContent(
+          "Could not review your answer. Please try again."
+        );
+        expect(within(item).queryByText("Good")).not.toBeInTheDocument();
+        expect(within(item).queryByText("src/app.ts")).not.toBeInTheDocument();
+        expect(within(item).queryByRole("link")).not.toBeInTheDocument();
+      }
+    );
+
+    it("displays the translated fallback error on network failure and Unauthorized on 401", async () => {
+      let mode: "network" | "auth" = "network";
+      await setupQuestions(async () => {
+        if (mode === "network") {
+          return Promise.reject(new TypeError("Failed to fetch"));
+        }
+        return mockResponse({ error: "Unauthorized" }, 401);
+      });
+
+      const item = questionItem(SAMPLE_QUESTIONS.easy[0]);
+      fireEvent.click(
+        within(item).getByRole("button", { name: "Practice answer" })
+      );
+      fireEvent.change(within(item).getByLabelText("Your answer"), {
+        target: { value: "Attempt during network drop" },
+      });
+      fireEvent.click(
+        within(item).getByRole("button", { name: "Check answer" })
+      );
+
+      expect(await within(item).findByRole("alert")).toHaveTextContent(
+        "Could not review your answer. Please try again."
+      );
+
+      mode = "auth";
+      fireEvent.change(within(item).getByLabelText("Your answer"), {
+        target: { value: "Attempt with expired session" },
+      });
+      fireEvent.click(
+        within(item).getByRole("button", { name: "Check answer" })
+      );
+
+      expect(await within(item).findByRole("alert")).toHaveTextContent(
+        "Unauthorized"
+      );
+    });
+
+    it("aborts outstanding practice requests when generating a replacement question set", async () => {
+      const REPLACEMENT_QUESTIONS = {
+        easy: ["Replacement warm-up question"],
+        medium: ["Replacement core question"],
+        advanced: ["Replacement deep-dive question"],
+      };
+      let questionGenerationCount = 0;
+      const pendingPractice = Promise.withResolvers<Response>();
+
+      fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
+        const body = JSON.parse((init?.body as string) || "{}");
+        if (body.action === "analyze") {
+          return mockResponse({ analysis: SAMPLE_ANALYSIS });
+        }
+        if (body.action === "questions") {
+          questionGenerationCount += 1;
+          return mockResponse({
+            questions:
+              questionGenerationCount === 1
+                ? SAMPLE_QUESTIONS
+                : REPLACEMENT_QUESTIONS,
+          });
+        }
+        if (body.action === "practice") {
+          return pendingPractice.promise;
+        }
+        return mockResponse({});
+      });
+
+      renderWithIntl(<ProjectTutorClient />);
+      fireEvent.change(screen.getByLabelText("GitHub repository URL"), {
+        target: { value: REPO_URL },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Analyze" }));
+      fireEvent.click(
+        await screen.findByRole("tab", { name: "Interview questions" })
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "Generate questions" })
+      );
+      await screen.findByText(SAMPLE_QUESTIONS.easy[0]);
+
+      const firstItem = questionItem(SAMPLE_QUESTIONS.easy[0]);
+      fireEvent.click(
+        within(firstItem).getByRole("button", { name: "Practice answer" })
+      );
+      fireEvent.change(within(firstItem).getByLabelText("Your answer"), {
+        target: { value: "In-flight answer before new questions" },
+      });
+      fireEvent.click(
+        within(firstItem).getByRole("button", { name: "Check answer" })
+      );
+
+      const practiceCall = fetchMock.mock.calls.find(
+        ([, init]) =>
+          JSON.parse((init?.body as string) || "{}").action === "practice"
+      );
+      const signal = (practiceCall?.[1] as RequestInit | undefined)?.signal;
+      expect(signal?.aborted).toBe(false);
+
+      // Re-analyze and generate a replacement question set while practice is in flight.
+      fireEvent.click(screen.getByRole("button", { name: "Analyze" }));
+      fireEvent.click(
+        await screen.findByRole("tab", { name: "Interview questions" })
+      );
+      expect(signal?.aborted).toBe(true);
+
+      fireEvent.click(
+        screen.getByRole("button", { name: "Generate questions" })
+      );
+      await screen.findByText(REPLACEMENT_QUESTIONS.easy[0]);
+
+      await act(async () => {
+        pendingPractice.resolve(
+          await mockResponse({
+            feedback: {
+              strengths: ["Stale feedback for old question set"],
+              improvements: [],
+              evidence: [],
+              unverifiableClaims: [],
+            },
+          })
+        );
+      });
+
+      const replacementItem = questionItem(REPLACEMENT_QUESTIONS.easy[0]);
+      expect(
+        within(replacementItem).getByRole("button", { name: "Practice answer" })
+      ).toHaveAttribute("aria-expanded", "false");
+      expect(
+        screen.queryByText("Stale feedback for old question set")
+      ).not.toBeInTheDocument();
     });
   });
 });
