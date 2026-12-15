@@ -110,6 +110,12 @@ describe("tokenize", () => {
     ]);
   });
 
+  it("ignores emoji variation selectors so headings still match", () => {
+    // U+FE0F is a combining mark; it must not attach to the next word.
+    expect(tokenize("⚡️Quick start")).toEqual(["quick", "start"]);
+    expect(tokenize("1️⃣ Install")).toEqual(["install"]);
+  });
+
   it("splits camelCase and paths", () => {
     expect(tokenize("buildTutorContext in src/lib")).toEqual([
       "build",
