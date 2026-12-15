@@ -9,6 +9,7 @@ import { getServerSession } from "@/lib/server-session";
 import { NextRequest } from "next/server";
 import { authOptions } from "@/lib/auth";
 import { computeHealthScore } from "@/lib/repo-health";
+import { rankRepoCommits } from "@/lib/repo-metrics";
 import { computePrStats, type RepoHealthPrNode } from "@/lib/repo-health-prs";
 import {
   isMetricsCacheBypassed,
@@ -83,39 +84,26 @@ async function fetchScopedTopRepos(
   scope: { orgName: string | null; excludedOrgs: string[] }
 ): Promise<ScopedRepo[]> {
   const perAccount = await Promise.all(
-    accounts.map(async (account) => ({
-      token: account.token,
-      repos: (
+    accounts.map(async (account) =>
+      (
         await fetchReposForAccount(
           account.token,
           account.githubLogin,
           days,
           scope
         )
-      ).repos,
-    }))
+      ).repos.map((repo) => ({ ...repo, description: null }))
+    )
   );
 
-  const merged = new Map<string, ScopedRepo & { best: number }>();
-  for (const { token, repos } of perAccount) {
-    for (const repo of repos) {
-      const existing = merged.get(repo.name);
-      if (!existing) {
-        merged.set(repo.name, { ...repo, token, best: repo.commits });
-        continue;
-      }
-      existing.commits += repo.commits;
-      if (repo.commits > existing.best) {
-        existing.best = repo.commits;
-        existing.token = token;
-      }
-    }
-  }
-
-  return [...merged.values()]
-    .sort((a, b) => b.commits - a.commits)
+  return rankRepoCommits(perAccount)
     .slice(0, 6)
-    .map(({ best: _best, ...repo }) => repo);
+    .map(({ repo, accountIndex }) => ({
+      name: repo.name,
+      commits: repo.commits,
+      url: repo.url,
+      token: accounts[accountIndex].token,
+    }));
 }
 
 async function fetchReposForAccount(
@@ -144,19 +132,21 @@ async function fetchReposForAccount(
     org: scope.orgName,
     excludedOrgs: scope.orgName ? [] : scope.excludedOrgs,
   });
-  const repoMap: Record<string, { commits: number; url: string }> = {};
+  const repoMap = new Map<string, RepoSummary>();
   for (const item of data.items) {
     const name = item.repository.full_name;
-    if (!repoMap[name])
-      repoMap[name] = { commits: 0, url: item.repository.html_url };
-    repoMap[name].commits++;
+    const key = name.toLowerCase();
+    const existing = repoMap.get(key);
+    if (existing) {
+      existing.commits++;
+    } else {
+      repoMap.set(key, { name, commits: 1, url: item.repository.html_url });
+    }
   }
-  // Slice to top 6 repos to cap the number of fetchSignalsForRepo calls below.
+  // Keep all repositories until commit counts have been merged across accounts.
+  // fetchScopedTopRepos applies the top-six limit before fetching health signals.
   return {
-    repos: Object.entries(repoMap)
-      .map(([name, info]) => ({ name, ...info }))
-      .sort((a, b) => b.commits - a.commits)
-      .slice(0, 6),
+    repos: [...repoMap.values()],
     days,
   };
 }
@@ -333,6 +323,7 @@ export async function GET(req: NextRequest) {
     session.githubId ?? session.githubLogin,
     "repo-health" as any,
     {
+      v: 2,
       days,
       accountId: accountId || undefined,
       excludedOrgs: excludedOrgs.length > 0 ? excludedOrgs.join(",") : undefined,

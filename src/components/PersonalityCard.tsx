@@ -61,21 +61,19 @@ export default function PersonalityCard({ report, username }: Props) {
         ref={cardRef}
         className="px-frame relative overflow-hidden bg-[var(--card)] p-8 md:p-10"
       >
-        <div className="absolute inset-0 bg-gradient-to-br from-accent/10 via-transparent to-transparent pointer-events-none" />
-
         <div className="relative z-10 space-y-6">
-          <div className="flex items-center justify-between">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-accent/30 bg-accent/10 px-3 py-1 text-xs font-semibold text-[var(--accent)]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 border-2 border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-1 font-pixel text-xs text-[var(--accent)]">
               <Sparkles size={12} />
               {t("card.badge")}
             </span>
-            <span className="text-xs font-medium text-[var(--muted-foreground)]">
+            <span className="break-all text-xs font-medium text-[var(--muted-foreground)]">
               devtrack.live/u/{username}
             </span>
           </div>
 
           <div>
-            <h2 className="text-3xl md:text-4xl font-extrabold tracking-tight text-[var(--card-foreground)]">
+            <h2 className="break-words font-pixel text-2xl leading-snug text-[var(--card-foreground)] md:text-3xl">
               {report.archetype}
             </h2>
             <p className="mt-2 text-base text-[var(--muted-foreground)]">
@@ -112,7 +110,7 @@ export default function PersonalityCard({ report, username }: Props) {
               {report.strengths.map((s, idx) => (
                 <span
                   key={`${s}-${idx}`}
-                  className="rounded-full bg-[var(--control)] px-3 py-1 text-xs font-medium text-[var(--card-foreground)]"
+                  className="border border-[var(--border)] bg-[var(--control)] px-3 py-1 text-xs font-medium text-[var(--card-foreground)]"
                 >
                   {s}
                 </span>
@@ -121,7 +119,7 @@ export default function PersonalityCard({ report, username }: Props) {
           )}
 
           {report.funFact && (
-            <p className="rounded-xl border border-[var(--border)] bg-[var(--card-muted,var(--control))] px-4 py-3 text-xs text-[var(--muted-foreground)] italic">
+            <p className="border-2 border-[var(--border)] bg-[var(--card-muted,var(--control))] px-4 py-3 text-xs text-[var(--muted-foreground)] italic">
               {report.funFact}
             </p>
           )}
@@ -133,11 +131,11 @@ export default function PersonalityCard({ report, username }: Props) {
         onClick={handleDownload}
         disabled={downloading}
         aria-label={t("card.downloadAria")}
-        className="inline-flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--card)] px-4 py-2 text-sm font-medium text-[var(--card-foreground)] hover:bg-[var(--control)] transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+        className="px-btn px-btn-sm px-btn-ghost max-w-full disabled:cursor-not-allowed disabled:opacity-60"
       >
         {downloading ? (
           <>
-            <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+            <span className="h-4 w-4 shrink-0 rounded-full border-2 border-current border-t-transparent motion-safe:animate-spin" />
             {t("card.generating")}
           </>
         ) : (
@@ -161,14 +159,14 @@ function TraitBox({
   value: string;
 }) {
   return (
-    <div className="rounded-xl border border-[var(--border)] bg-control/40 px-4 py-3">
+    <div className="min-w-0 border-2 border-[var(--border)] bg-[var(--control)] px-4 py-3">
       <div className="flex items-center gap-2 text-[var(--muted-foreground)]">
         <Icon size={14} />
-        <span className="text-[11px] font-medium uppercase tracking-wide">
+        <span className="font-pixel text-[10px] uppercase tracking-wide">
           {label}
         </span>
       </div>
-      <div className="mt-1 text-sm font-semibold text-[var(--card-foreground)]">
+      <div className="mt-1 break-words text-sm font-semibold text-[var(--card-foreground)]">
         {value}
       </div>
     </div>

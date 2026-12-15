@@ -417,7 +417,9 @@
       "saving": "Saving…",
       "edit": "Edit",
       "done": "Done",
-      "clearing": "Clearing…"
+      "clearing": "Clearing…",
+      "saveFailed": "Couldn't save your focus. Try again.",
+      "clearFailed": "Couldn't clear your focus. Try again."
     },
     "throttleBanner": {
       "message": "Some features are temporarily unavailable due to usage limits. Data may be stale or missing — it will recover automatically.",
@@ -706,6 +708,11 @@
     }
   },
   "settings": {
+    "loadError": {
+      "title": "Settings unavailable",
+      "description": "We couldn't load your settings. Try again to reconnect.",
+      "retry": "Retry"
+    },
     "title": "Settings",
     "loadingLabel": "Loading settings",
     "languageTitle": "Language",
@@ -872,6 +879,12 @@
       "testing": "Testing…",
       "deleteWebhook": "Delete webhook",
       "confirmDeleteDialog": "Are you sure you want to delete this webhook?",
+      "deleteDialog": {
+        "title": "Delete Webhook",
+        "message": "Are you sure you want to delete this webhook? This action cannot be undone.",
+        "confirm": "Delete Webhook",
+        "cancel": "Keep Webhook"
+      },
       "testSuccess": "Test delivery successful",
       "testFailed": "Failed to send test",
       "detailsTitle": "Webhook Details: {name}",
@@ -879,6 +892,11 @@
       "sending": "Sending…",
       "rotateSecret": "Rotate Secret",
       "confirmRotateSecret": "Rotate secret key? Your endpoint will need to use the new key.",
+      "rotateDialog": {
+        "title": "Rotate Secret Key",
+        "message": "Your endpoint will need to use the new key.",
+        "confirm": "Rotate Secret"
+      },
       "recentDeliveries": "Recent Deliveries",
       "noDeliveries": "No deliveries yet",
       "deliveryError": "Error"
@@ -956,6 +974,10 @@
       "regenerate": "Regenerate report",
       "templateNotice": "This report was written from a template, not by AI.",
       "successToast": "Your code personality report is ready!"
+    },
+    "insufficient": {
+      "title": "Not enough activity yet",
+      "description": "Your personality report needs at least {commits} commits spread over {activeDays} different days in the last 90 days. Keep shipping and check back soon."
     },
     "errors": {
       "errorPrefix": "Error:",
@@ -1301,6 +1323,8 @@
       "reconnectButton": "Reconnect GitHub",
       "errorMessage": "We couldn't load your weekly summary right now. Please try again in a moment.",
       "generatingSummary": "Generating summary…",
+      "generateFailed": "Failed to generate summary",
+      "serviceUnreachable": "Could not reach the summary service. Please try again.",
       "copyFailed": "Failed to copy the summary.",
       "aiSummaryHeading": "AI Summary",
       "copyAria": "Copy AI summary to clipboard",
@@ -1615,7 +1639,7 @@
       "tableHeaderCommits": "Commits",
       "timeRangeAria": "Select time range for top repositories",
       "viewHealthAria": "View health breakdown for {name}",
-      "healthBadgeTitle": "Commits: {commitFrequency} | PR Merge Rate: {prMergeRate}% | Avg PR Time: {avgPrTime}h | Open Issues: {openIssues} | Last Commit: {daysSinceLastCommit} days ago",
+      "healthBadgeTitle": "Commits: {commitFrequency} | PR Merge Rate: {prMergeRate} | Avg PR Time: {avgPrTime}h | Open Issues: {openIssues} | Last Commit: {daysSinceLastCommit} days ago",
       "languageTooltip": "Language: {language}",
       "noDescription": "No description",
       "pinnedBadge": "Pinned",
@@ -1757,6 +1781,18 @@
       "lines": "Lines",
       "linesRemoved": "{count} removed"
     },
+    "insights": {
+      "title": "PR size insights",
+      "medianSize": "Median PR size",
+      "changedLines": "Added + removed lines in merged PRs",
+      "largePRs": "Large PRs",
+      "largeShare": "{share}% of merged PRs",
+      "smallMergeTime": "Small PR merge time",
+      "largeMergeTime": "Large PR merge time",
+      "smallThreshold": "400 or fewer changed lines",
+      "largeThreshold": "More than 400 changed lines",
+      "comparisonHint": "Merge-time comparison requires at least 3 merged PRs with valid merge times in each size group."
+    },
     "filters": {
       "all": "All",
       "open": "Open",
@@ -1803,6 +1839,7 @@
       "comparePrompt": "Open a PR in this range to compare reviews given with PRs opened.",
       "ratioOne": "<num>{ratio}</num> PR reviewed for every PR you opened",
       "ratioMany": "<num>{ratio}</num> PRs reviewed for every PR you opened",
+      "scopedSampleEmpty": "No matching reviews in the available sample.",
       "latestSampled": "latest 100 reviews",
       "approved": "Approved",
       "changesRequested": "Changes requested",
@@ -1816,6 +1853,7 @@
       "title": "Issue Analytics",
       "loading": "Loading issue analytics",
       "loadError": "We couldn't load your Issues analytics right now. Please try again in a moment.",
+      "emptyTitle": "No issue activity yet",
       "emptyText": "Open or manage GitHub Issues to see issue analytics and trends here.",
       "exploreIssues": "Explore Issues",
       "tiles": {
@@ -1826,7 +1864,8 @@
       },
       "trendMore": "↑ {count} more than last month",
       "trendFewer": "↓ {count} fewer than last month",
-      "mostActiveRepo": "Most active repo"
+      "mostActiveRepo": "Most active repo",
+      "partialResults": "Some issue metrics are based on a limited sample of search results."
     },
     "ciAnalytics": {
       "title": "CI Analytics",
@@ -1913,6 +1952,8 @@
       "bestMonth": {
         "eyebrow": "Best month",
         "body": "{commits} contributions landed in your busiest month.",
+        "emptyTitle": "No activity this year",
+        "emptyBody": "There were no GitHub contributions to rank.",
         "metric": "Most productive month"
       },
       "languages": {
@@ -1947,7 +1988,7 @@
       "weekend_warrior": {
         "name": "Weekend Warrior",
         "description": "You save your best work for the weekend.",
-        "reason": "{percent}% of your commits happened on Saturdays and Sundays."
+        "reason": "{percent}% of your contributions happened on Saturdays and Sundays."
       },
       "night_architect": {
         "name": "Night Architect",
@@ -2077,7 +2118,33 @@
     "expand": "Expand AI Mentor",
     "collapse": "Collapse AI Mentor",
     "weeklySummary": "Weekly summary · AI",
-    "noInsights": "Keep coding — insights appear once you have more activity data."
+    "noInsights": "Keep coding — insights appear once you have more activity data.",
+    "insights": {
+      "large-commits": {
+        "title": "High commit frequency",
+        "description": "On days you commit, you average {avg, number} commits."
+      },
+      "high-consistency": {
+        "title": "Excellent coding consistency",
+        "description": "You coded on {activeDays, number} of the last 30 days. Consistent practice is one of the strongest predictors of long-term skill growth."
+      },
+      "low-consistency": {
+        "title": "Coding consistency needs attention",
+        "description": "Only {activeDays, plural, one {# active day} other {# active days}} in the last month. Even 20–30 minutes daily compounds significantly over time."
+      },
+      "repo-concentration": {
+        "title": "Most activity concentrated in one repo",
+        "description": "{percent, number}% of your commits are in \"{repo}\". Diversifying across projects or open source can broaden your skill set."
+      },
+      "fast-prs": {
+        "title": "Fast PR turnaround",
+        "description": "Your PRs have a median merge time under 2 days."
+      },
+      "streak-milestone": {
+        "title": "{days, number}-day coding streak 🔥",
+        "description": "You've been coding every day for {days, number} days. Keep the momentum — streaks build habits."
+      }
+    }
   },
   "achievementProgress": {
     "title": "Achievement Progress",

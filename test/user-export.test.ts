@@ -22,7 +22,9 @@ const mocks = vi.hoisted(() => ({
   supabaseFrom: vi.fn(),
 }));
 
-vi.mock("@/lib/server-session", () => ({ getServerSession: mocks.getServerSession }));
+vi.mock("@/lib/server-session", () => ({
+  getServerSession: mocks.getServerSession,
+}));
 vi.mock("@/lib/auth", () => ({ authOptions: {} }));
 vi.mock("@/lib/resolve-user", () => ({ resolveAppUser: mocks.resolveAppUser }));
 vi.mock("@/lib/supabase", () => ({
@@ -35,7 +37,10 @@ function makeRequest(headers: Record<string, string> = {}): NextRequest {
   const req = new NextRequest("http://localhost/api/user/export");
   for (const [key, value] of Object.entries(headers)) {
     Object.defineProperty(req, "headers", {
-      value: new Headers({ ...Object.fromEntries(req.headers.entries()), [key]: value }),
+      value: new Headers({
+        ...Object.fromEntries(req.headers.entries()),
+        [key]: value,
+      }),
       configurable: true,
     });
   }
@@ -51,9 +56,21 @@ function buildChain(result: unknown) {
     then: (onfulfilled: any) => Promise.resolve(result).then(onfulfilled),
   };
   const resolve = vi.fn().mockResolvedValue(result);
-  const methods = ["select", "eq", "gt", "gte", "order", "limit", "maybeSingle", "single"];
+  const methods = [
+    "select",
+    "eq",
+    "gt",
+    "gte",
+    "order",
+    "limit",
+    "maybeSingle",
+    "single",
+  ];
   for (const m of methods) {
-    chain[m] = m === "maybeSingle" || m === "single" ? resolve : vi.fn().mockReturnValue(chain);
+    chain[m] =
+      m === "maybeSingle" || m === "single"
+        ? resolve
+        : vi.fn().mockReturnValue(chain);
   }
   // make limit resolve too (some queries don't call maybeSingle)
   (chain.limit as ReturnType<typeof vi.fn>).mockResolvedValue(result);
@@ -70,8 +87,35 @@ function buildChain(result: unknown) {
 function setupSupabase(auditRow: unknown = null) {
   const auditInsert = vi.fn().mockResolvedValue({ data: null, error: null });
   const emptyResult = { data: [], error: null };
-  const singleResult = { data: { id: "user-1", github_login: "alice", bio: "", is_public: false, leaderboard_opt_in: false, weekly_digest_opt_in: false, timezone: "UTC", created_at: "2024-01-01T00:00:00Z" }, error: null };
-  const streakMilestonesSelect = vi.fn().mockReturnValue(buildChain(emptyResult).chain);
+  const singleResult = {
+    data: {
+      id: "user-1",
+      github_login: "alice",
+      bio: "",
+      is_public: false,
+      leaderboard_opt_in: false,
+      weekly_digest_opt_in: false,
+      public_widgets: ["streak", "prs"],
+      timezone: "UTC",
+      created_at: "2024-01-01T00:00:00Z",
+    },
+    error: null,
+  };
+  const streakMilestonesSelect = vi
+    .fn()
+    .mockReturnValue(buildChain(emptyResult).chain);
+  const userSelect = vi.fn((columns: string) => {
+    const selectedColumns = columns.split(",").map((column) => column.trim());
+    const selectedUser = Object.fromEntries(
+      selectedColumns
+        .filter((column) => column in singleResult.data)
+        .map((column) => [
+          column,
+          singleResult.data[column as keyof typeof singleResult.data],
+        ])
+    );
+    return buildChain({ data: selectedUser, error: null }).chain;
+  });
 
   mocks.supabaseFrom.mockImplementation((table: string) => {
     if (table === "data_export_audit") {
@@ -82,7 +126,9 @@ function setupSupabase(auditRow: unknown = null) {
               gte: vi.fn().mockReturnValue({
                 order: vi.fn().mockReturnValue({
                   limit: vi.fn().mockReturnValue({
-                    maybeSingle: vi.fn().mockResolvedValue({ data: auditRow, error: null }),
+                    maybeSingle: vi
+                      .fn()
+                      .mockResolvedValue({ data: auditRow, error: null }),
                   }),
                 }),
               }),
@@ -93,8 +139,7 @@ function setupSupabase(auditRow: unknown = null) {
       };
     }
     if (table === "users") {
-      const { chain } = buildChain(singleResult);
-      return { select: vi.fn().mockReturnValue(chain) };
+      return { select: userSelect };
     }
     if (table === "streak_milestones") {
       return { select: streakMilestonesSelect };
@@ -104,7 +149,7 @@ function setupSupabase(auditRow: unknown = null) {
     return { select: vi.fn().mockReturnValue(chain) };
   });
 
-  return { auditInsert, streakMilestonesSelect };
+  return { auditInsert, streakMilestonesSelect, userSelect };
 }
 
 type HistoryRow = { id: string; user_id: string };
@@ -116,7 +161,8 @@ function mockHistoryTables(
 ) {
   const from = mocks.supabaseFrom.getMockImplementation()!;
   mocks.supabaseFrom.mockImplementation((table: string) => {
-    if (table !== "metric_snapshots" && table !== "goal_history") return from(table);
+    if (table !== "metric_snapshots" && table !== "goal_history")
+      return from(table);
 
     let owner: string | undefined;
     let after: string | undefined;
@@ -140,11 +186,22 @@ function mockHistoryTables(
         requestedLimit = size;
         return query;
       },
-      then<T>(resolve: (result: { data: HistoryRow[] | null; error: unknown }) => T) {
-        if (table === "metric_snapshots" && after && after === options.failSnapshotAfter) {
-          return Promise.resolve(resolve({ data: null, error: { message: "read failed" } }));
+      then<T>(
+        resolve: (result: { data: HistoryRow[] | null; error: unknown }) => T
+      ) {
+        if (
+          table === "metric_snapshots" &&
+          after &&
+          after === options.failSnapshotAfter
+        ) {
+          return Promise.resolve(
+            resolve({ data: null, error: { message: "read failed" } })
+          );
         }
-        const limit = Math.min(requestedLimit, options.responseLimit ?? requestedLimit);
+        const limit = Math.min(
+          requestedLimit,
+          options.responseLimit ?? requestedLimit
+        );
         const data = rows
           .filter((row) => row.user_id === owner && (!after || row.id > after))
           .slice(0, limit);
@@ -155,8 +212,134 @@ function mockHistoryTables(
   });
 }
 
-// ─── Tests ────────────────────────────────────────────────────────────────────
+type WebhookConfigRow = {
+  id: string;
+  user_id: string;
+  name: string;
+  url: string;
+  events: string[];
+  is_enabled: boolean;
+  created_at: string;
+};
 
+type DeliveryRow = {
+  id: string;
+  webhook_id: string;
+  event: string;
+  status_code: number;
+  success: boolean;
+  error_message: string | null;
+  delivered_at: string | null;
+};
+
+/**
+ * Filter-aware webhook_configs mock. It behaves like the database: rows are
+ * narrowed only when .eq("user_id", ...) is applied, and it resolves whether or
+ * not .eq(...) is called. Dropping the user filter therefore returns other
+ * users' webhooks and fails an assertion instead of crashing the mock chain.
+ */
+function mockWebhookTables(
+  configs: WebhookConfigRow[],
+  deliveries: DeliveryRow[]
+) {
+  const from = mocks.supabaseFrom.getMockImplementation()!;
+  const configSelects: string[] = [];
+  const configEqCalls: [string, unknown][] = [];
+  const deliverySelects: string[] = [];
+  const deliveryInValues: string[][] = [];
+
+  mocks.supabaseFrom.mockImplementation((table: string) => {
+    if (table === "webhook_configs") {
+      return {
+        select: (columns: string) => {
+          configSelects.push(columns);
+          const selected = columns.split(",").map((c) => c.trim());
+          const filters: [string, unknown][] = [];
+          const query = {
+            eq(column: string, value: unknown) {
+              configEqCalls.push([column, value]);
+              filters.push([column, value]);
+              return query;
+            },
+            then<T>(
+              resolve: (result: { data: unknown[]; error: null }) => T,
+              reject?: (reason: unknown) => T
+            ) {
+              const data = configs
+                .filter((row) =>
+                  filters.every(
+                    ([column, value]) =>
+                      (row as Record<string, unknown>)[column] === value
+                  )
+                )
+                .map((row) =>
+                  Object.fromEntries(
+                    selected
+                      .filter((column) => column in row)
+                      .map((column) => [
+                        column,
+                        row[column as keyof WebhookConfigRow],
+                      ])
+                  )
+                );
+              return Promise.resolve({ data, error: null }).then(
+                resolve,
+                reject
+              );
+            },
+          };
+          return query;
+        },
+      };
+    }
+    if (table === "webhook_deliveries") {
+      let filteredIds: string[] = [];
+      let after: string | undefined;
+      let requestedLimit = 1000;
+      const query = {
+        in(column: string, values: string[]) {
+          expect(column).toBe("webhook_id");
+          filteredIds = values;
+          deliveryInValues.push(values);
+          return query;
+        },
+        order() {
+          return query;
+        },
+        limit(size: number) {
+          requestedLimit = size;
+          return query;
+        },
+        gt(column: string, value: string) {
+          expect(column).toBe("id");
+          after = value;
+          return query;
+        },
+        then<T>(resolve: (result: { data: DeliveryRow[]; error: null }) => T) {
+          const data = deliveries
+            .filter(
+              (row) =>
+                filteredIds.includes(row.webhook_id) &&
+                (!after || row.id > after)
+            )
+            .slice(0, requestedLimit);
+          return Promise.resolve(resolve({ data, error: null }));
+        },
+      };
+      return {
+        select: (columns: string) => {
+          deliverySelects.push(columns);
+          return query;
+        },
+      };
+    }
+    return from(table);
+  });
+
+  return { configSelects, configEqCalls, deliverySelects, deliveryInValues };
+}
+
+// ─── Tests ────────────────────────────────────────────────────────────────────
 describe("GET /api/user/export", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -240,6 +423,19 @@ describe("GET /api/user/export", () => {
     expect(buf.byteLength).toBeGreaterThan(0);
   });
 
+  it("includes public widget preferences in profile.json", async () => {
+    const { userSelect } = setupSupabase(null);
+    const { GET } = await import("@/app/api/user/export/route");
+    const res = await GET(makeRequest());
+    const zip = unzipSync(new Uint8Array(await res.arrayBuffer()));
+    const profile = JSON.parse(strFromU8(zip["profile.json"]));
+
+    expect(userSelect).toHaveBeenCalledWith(
+      expect.stringContaining("public_widgets")
+    );
+    expect(profile.account.public_widgets).toEqual(["streak", "prs"]);
+  });
+
   it("sets Content-Disposition as attachment with .zip filename", async () => {
     setupSupabase(null);
     const { GET } = await import("@/app/api/user/export/route");
@@ -258,11 +454,15 @@ describe("GET /api/user/export", () => {
 
   it("exports past both old limits and uses the same scoped snapshots for both ZIP entries", async () => {
     setupSupabase();
-    const rows = (n: number) => Array.from({ length: n }, (_, i) => ({
-      id: String(i).padStart(4, "0"),
-      user_id: "user-1",
+    const rows = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({
+        id: String(i).padStart(4, "0"),
+        user_id: "user-1",
+      }));
+    const goals = rows(501).map((row) => ({
+      ...row,
+      period_end: "2026-12-01T00:00:00Z",
     }));
-    const goals = rows(501).map((row) => ({ ...row, period_end: "2026-12-01T00:00:00Z" }));
     const snapshots = rows(1001).map((row) => ({
       ...row,
       snapshot_at: "2026-12-01T00:00:00Z",
@@ -282,19 +482,33 @@ describe("GET /api/user/export", () => {
     expect(res.status).toBe(200);
     const zip = unzipSync(new Uint8Array(await res.arrayBuffer()));
     const embeddedGoals = JSON.parse(strFromU8(zip["goals.json"])).goalHistory;
-    const embeddedSnapshots = JSON.parse(strFromU8(zip["streaks.json"])).snapshotHistory;
+    const embeddedSnapshots = JSON.parse(
+      strFromU8(zip["streaks.json"])
+    ).snapshotHistory;
     const csv = strFromU8(zip["contributions.csv"]).trimEnd().split("\n");
-    expect(embeddedGoals.map((row: HistoryRow) => row.id)).toEqual(goals.map((row) => row.id));
-    expect(embeddedSnapshots.map((row: { commits: number }) => row.commits))
-      .toEqual(snapshots.map((row) => row.commits));
-    expect(embeddedSnapshots[0]).toEqual({ snapshot_at: snapshots[0].snapshot_at, commits: 0 });
-    expect(csv.slice(1).map((line) => Number(line.split(",")[1])))
-      .toEqual(snapshots.map((row) => row.commits));
+    expect(embeddedGoals.map((row: HistoryRow) => row.id)).toEqual(
+      goals.map((row) => row.id)
+    );
+    expect(
+      embeddedSnapshots.map((row: { commits: number }) => row.commits)
+    ).toEqual(snapshots.map((row) => row.commits));
+    expect(embeddedSnapshots[0]).toEqual({
+      snapshot_at: snapshots[0].snapshot_at,
+      commits: 0,
+    });
+    expect(csv.slice(1).map((line) => Number(line.split(",")[1]))).toEqual(
+      snapshots.map((row) => row.commits)
+    );
   });
 
   it("fails without a partial ZIP if reading a later page fails", async () => {
     setupSupabase();
-    const row = { id: "0000", user_id: "user-1", snapshot_at: null, commits: 1 };
+    const row = {
+      id: "0000",
+      user_id: "user-1",
+      snapshot_at: null,
+      commits: 1,
+    };
     mockHistoryTables([], [row], { failSnapshotAfter: row.id });
     const { GET } = await import("@/app/api/user/export/route");
     const res = await GET(makeRequest());
@@ -328,7 +542,9 @@ describe("GET /api/user/export", () => {
   });
 
   it("does not write an audit log entry when rate-limited", async () => {
-    const { auditInsert } = setupSupabase({ created_at: new Date().toISOString() });
+    const { auditInsert } = setupSupabase({
+      created_at: new Date().toISOString(),
+    });
     const { GET } = await import("@/app/api/user/export/route");
     await GET(makeRequest());
     expect(auditInsert).not.toHaveBeenCalled();
@@ -338,7 +554,188 @@ describe("GET /api/user/export", () => {
     const { streakMilestonesSelect } = setupSupabase(null);
     const { GET } = await import("@/app/api/user/export/route");
     await GET(makeRequest());
-    expect(streakMilestonesSelect).toHaveBeenCalledWith("id, streak_count, achieved_at");
+    expect(streakMilestonesSelect).toHaveBeenCalledWith(
+      "id, streak_count, achieved_at"
+    );
+  });
+
+  // ── Webhook deliveries ──────────────────────────────────────────────────
+
+  const ownConfig: WebhookConfigRow = {
+    id: "wh-1",
+    user_id: "user-1",
+    name: "CI Hook",
+    url: "https://example.com/hook",
+    events: ["push"],
+    is_enabled: true,
+    created_at: "2026-11-01T00:00:00Z",
+  };
+  const otherConfig: WebhookConfigRow = {
+    ...ownConfig,
+    id: "wh-other",
+    user_id: "user-2",
+    name: "Other user's hook",
+  };
+  const ownDeliveries: DeliveryRow[] = [
+    {
+      id: "del-1",
+      webhook_id: "wh-1",
+      event: "push",
+      status_code: 200,
+      success: true,
+      error_message: null,
+      delivered_at: "2026-12-01T10:00:00Z",
+    },
+    {
+      id: "del-2",
+      webhook_id: "wh-1",
+      event: "pr.merged",
+      status_code: 500,
+      success: false,
+      error_message: "HTTP 500",
+      delivered_at: "2026-12-02T12:00:00Z",
+    },
+  ];
+  const otherDelivery: DeliveryRow = {
+    id: "del-other",
+    webhook_id: "wh-other",
+    event: "push",
+    status_code: 200,
+    success: true,
+    error_message: null,
+    delivered_at: "2026-12-03T00:00:00Z",
+  };
+
+  it("includes webhook-deliveries.json in the ZIP and metadata without payloads", async () => {
+    setupSupabase(null);
+    const recorded = mockWebhookTables(
+      [ownConfig, otherConfig],
+      [...ownDeliveries, otherDelivery]
+    );
+
+    const { GET } = await import("@/app/api/user/export/route");
+    const res = await GET(makeRequest());
+    expect(res.status).toBe(200);
+
+    const zip = unzipSync(new Uint8Array(await res.arrayBuffer()));
+    const metadata = JSON.parse(strFromU8(zip["metadata.json"]));
+    const deliveries = JSON.parse(strFromU8(zip["webhook-deliveries.json"]));
+
+    expect(metadata.contents).toContain("webhook-deliveries.json");
+    expect(recorded.deliverySelects.length).toBeGreaterThan(0);
+    for (const columns of recorded.deliverySelects) {
+      expect(columns).not.toContain("payload");
+      expect(columns).not.toContain("response_body");
+    }
+    expect(recorded.deliveryInValues.length).toBeGreaterThan(0);
+    expect(
+      recorded.deliveryInValues.every(
+        (ids) => ids.length === 1 && ids[0] === "wh-1"
+      )
+    ).toBe(true);
+    expect(deliveries).toEqual([ownDeliveries[1], ownDeliveries[0]]);
+  });
+
+  it("scopes the webhook_configs lookup to the exporting user before reading deliveries", async () => {
+    setupSupabase(null);
+    const recorded = mockWebhookTables(
+      [ownConfig, otherConfig],
+      [...ownDeliveries, otherDelivery]
+    );
+
+    const { GET } = await import("@/app/api/user/export/route");
+    const res = await GET(makeRequest());
+    expect(res.status).toBe(200);
+
+    // The lookup itself must be filtered by the exporting user's id.
+    expect(recorded.configEqCalls.length).toBeGreaterThan(0);
+    expect(
+      recorded.configEqCalls.every(
+        ([column, value]) => column === "user_id" && value === "user-1"
+      )
+    ).toBe(true);
+    // webhook_configs is read once (for the profile) and reused for deliveries.
+    expect(recorded.configSelects).toHaveLength(1);
+
+    // Only the exporting user's webhook ids reach webhook_deliveries.
+    expect(recorded.deliveryInValues.length).toBeGreaterThan(0);
+    for (const ids of recorded.deliveryInValues) {
+      expect(ids).toEqual(["wh-1"]);
+    }
+
+    const zip = unzipSync(new Uint8Array(await res.arrayBuffer()));
+    const profile = JSON.parse(strFromU8(zip["profile.json"]));
+    const deliveries = JSON.parse(strFromU8(zip["webhook-deliveries.json"]));
+    expect(profile.webhooks.map((w: { id: string }) => w.id)).toEqual(["wh-1"]);
+    expect(deliveries.map((d: { id: string }) => d.id)).toEqual([
+      "del-2",
+      "del-1",
+    ]);
+  });
+
+  it("exports an empty webhook-deliveries.json without querying webhook_deliveries when user has no webhooks", async () => {
+    setupSupabase(null);
+    const original = mocks.supabaseFrom.getMockImplementation()!;
+    const deliveriesFrom = vi.fn(() => {
+      throw new Error("webhook_deliveries should not be queried");
+    });
+
+    mocks.supabaseFrom.mockImplementation((table: string) =>
+      table === "webhook_deliveries" ? deliveriesFrom() : original(table)
+    );
+
+    const { GET } = await import("@/app/api/user/export/route");
+    const res = await GET(makeRequest());
+    expect(res.status).toBe(200);
+    expect(deliveriesFrom).not.toHaveBeenCalled();
+
+    const zip = unzipSync(new Uint8Array(await res.arrayBuffer()));
+    const metadata = JSON.parse(strFromU8(zip["metadata.json"]));
+    const deliveries = JSON.parse(strFromU8(zip["webhook-deliveries.json"]));
+
+    expect(metadata.contents).toContain("webhook-deliveries.json");
+    expect(deliveries).toEqual([]);
+  });
+
+  it("returns 503 with no ZIP when reading webhook_deliveries fails", async () => {
+    const { auditInsert } = setupSupabase(null);
+    const original = mocks.supabaseFrom.getMockImplementation()!;
+
+    mocks.supabaseFrom.mockImplementation((table: string) => {
+      if (table === "webhook_configs") {
+        const chain = buildChain({
+          data: [{ id: "wh-1" }],
+          error: null,
+        }).chain;
+        // Thenable with or without .eq(...), so a missing filter cannot crash here.
+        return { ...chain, select: vi.fn().mockReturnValue(chain) };
+      }
+      if (table === "webhook_deliveries") {
+        const query = {
+          in: () => query,
+          order: () => query,
+          limit: () => query,
+          gt: () => query,
+          then: <T>(
+            resolve: (result: { data: null; error: { message: string } }) => T
+          ) =>
+            Promise.resolve(
+              resolve({
+                data: null,
+                error: { message: "deliveries read failed" },
+              })
+            ),
+        };
+        return { select: () => query };
+      }
+      return original(table);
+    });
+
+    const { GET } = await import("@/app/api/user/export/route");
+    const res = await GET(makeRequest());
+    expect(res.status).toBe(503);
+    expect(res.headers.get("Content-Type")).not.toBe("application/zip");
+    expect(auditInsert).not.toHaveBeenCalled();
   });
 });
 
@@ -437,8 +834,12 @@ it("fails explicitly when an export dataset cannot be read", async () => {
       : original(table)
   );
   const { GET } = await import("@/app/api/user/export/route");
-  const response = await GET(new NextRequest("http://localhost/api/user/export"));
+  const response = await GET(
+    new NextRequest("http://localhost/api/user/export")
+  );
   expect(response.status).toBe(503);
-  expect(await response.json()).toEqual({ error: "Export data is unavailable" });
+  expect(await response.json()).toEqual({
+    error: "Export data is unavailable",
+  });
   expect(auditInsert).not.toHaveBeenCalled();
 });

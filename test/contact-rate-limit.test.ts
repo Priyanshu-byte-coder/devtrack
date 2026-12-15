@@ -83,10 +83,33 @@ describe("contact-rate-limit", () => {
       // Expect expired buckets to be pruned
       expect(contactBuckets.size).toBe(1); // 'new-ip' (all 505 older ones are expired and pruned, plus new-ip added = 1).
     });
+    it("does not lock out 'unknown' clients when TRUSTED_PROXY=none", () => {
+      for (let i = 0; i < 10; i++) {
+        const res = checkContactRateLimit("unknown");
+        expect(res.allowed).toBe(true);
+      }
+    });
   });
 
   describe("getContactClientIp", () => {
-    it("verify x-forwarded-for header parsing", () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it("ignores forged forwarding headers when TRUSTED_PROXY is not configured", () => {
+      vi.stubEnv("TRUSTED_PROXY", "none");
+      const req = {
+        headers: new Headers({
+          "x-forwarded-for": "192.168.1.1, 10.0.0.1",
+          "x-real-ip": "10.0.0.2",
+        }),
+      } as unknown as NextRequest;
+
+      expect(getContactClientIp(req)).toBe("unknown");
+    });
+
+    it("verify x-forwarded-for header parsing when trusted proxy is Vercel", () => {
+      vi.stubEnv("TRUSTED_PROXY", "vercel");
       const req = {
         headers: new Headers({
           "x-forwarded-for": "192.168.1.1, 10.0.0.1",
@@ -96,7 +119,8 @@ describe("contact-rate-limit", () => {
       expect(getContactClientIp(req)).toBe("192.168.1.1");
     });
 
-    it("verify x-real-ip header handling", () => {
+    it("verify x-real-ip header handling when trusted proxy is Vercel", () => {
+      vi.stubEnv("TRUSTED_PROXY", "vercel");
       const req = {
         headers: new Headers({
           "x-real-ip": "10.0.0.2",

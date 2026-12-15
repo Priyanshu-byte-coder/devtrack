@@ -12,6 +12,7 @@ interface IssueData {
   avgCloseTimeDays: number;
   trend: number;
   mostActiveRepo: string | null;
+  complete?: boolean;
 }
 
 export default function IssueMetrics() {
@@ -69,9 +70,13 @@ export default function IssueMetrics() {
         },
         {
           label: t("issueAnalytics.tiles.avgCloseTime"),
-          value: t("units.daysShort", {
-            count: numberFormat.format(metrics.avgCloseTimeDays ?? 0),
-          }),
+          // With nothing closed there is no close time to average.
+          value:
+            metrics.closed > 0
+              ? t("units.daysShort", {
+                  count: numberFormat.format(metrics.avgCloseTimeDays ?? 0),
+                })
+              : "—",
           color: "#c77dff",
         },
       ]
@@ -135,7 +140,7 @@ export default function IssueMetrics() {
           <div className="mb-3 text-4xl">🐞</div>
 
           <h3 className="text-sm font-semibold text-[var(--card-foreground)]">
-            No issue activity yet
+            {t("issueAnalytics.emptyTitle")}
           </h3>
 
           <p className="mt-2 max-w-sm text-sm text-[var(--muted-foreground)]">
@@ -172,6 +177,14 @@ export default function IssueMetrics() {
               </div>
             ))}
           </div>
+          {metrics?.complete === false && (
+            <p
+              role="status"
+              className="text-xs text-[var(--muted-foreground)]"
+            >
+              {t("issueAnalytics.partialResults")}
+            </p>
+          )}
           <div className="flex items-center justify-between gap-3 border border-dashed border-[var(--border)] px-4 py-3 text-sm">
             <span className="shrink-0 font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]">
               {t("issueAnalytics.mostActiveRepo")}

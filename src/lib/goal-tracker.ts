@@ -1,6 +1,23 @@
 type Recurrence = "none" | "weekly" | "monthly";
 export type GoalCategory = "side-project" | "work" | "dsa" | "open-source";
 
+export function formatGoalWeek(
+  weekStart: string,
+  locale = "en-US",
+  formatRange = ({ start, end }: { start: string; end: string }) =>
+    `${start} – ${end}`
+): string {
+  const start = new Date(weekStart);
+  const end = new Date(start);
+  end.setUTCDate(end.getUTCDate() + 6);
+  const format = new Intl.DateTimeFormat(locale, {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+  return formatRange({ start: format.format(start), end: format.format(end) });
+}
+
 export interface CreateGoalPayload {
   title: string;
   target: number;

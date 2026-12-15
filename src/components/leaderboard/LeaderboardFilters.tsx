@@ -3,6 +3,8 @@
 import { Button } from "@/components/ui/button";
 import { LEADERBOARD_LANGUAGES } from "@/lib/leaderboard-languages";
 import { arcadeTabClass, arcadeTabGroupClass } from "@/components/ui/arcade";
+import { nativeSelectClass } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 import { useEffect, useRef } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { PUBLIC_CACHE_PARAM } from "@/lib/public-page-cache";
@@ -140,7 +142,10 @@ export default function LeaderboardFilters() {
         id="leaderboard-language"
         value={language}
         onChange={(event) => updateFilters({ lang: event.target.value })}
-        className="px-frame h-9 bg-[var(--card)] px-2.5 font-mono text-sm text-[var(--card-foreground)] outline-none transition-colors hover:bg-[var(--control)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+        className={cn(
+          nativeSelectClass,
+          "px-frame h-9 px-2.5 font-mono text-sm hover:bg-[var(--control-hover)]"
+        )}
       >
         <option value="">All languages</option>
         {languages.map((item) => (
@@ -157,7 +162,11 @@ export default function LeaderboardFilters() {
             type="button"
             aria-pressed={item.value === period}
             onClick={() => updateFilters({ period: item.value })}
-            className={arcadeTabClass(item.value === period)}
+            // Tighter on phones so the three ranges stay on one row.
+            className={arcadeTabClass(
+              item.value === period,
+              "px-2 text-[10px] sm:px-3 sm:text-xs"
+            )}
           >
             {item.label}
           </button>

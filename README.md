@@ -80,6 +80,16 @@ Sign in once, then paste this into your profile README (replace `YOUR_LOGIN`):
 [![Commits this month](https://devtrack.live/api/badge/commits?user=YOUR_LOGIN)](https://devtrack.live/u/YOUR_LOGIN)
 ```
 
+**Hall of Fame card:** your tier, six trophy tracks and the 1,000+ star projects you've had pull requests merged into, in one card. Add `&style=classic` for a plain version in light or dark.
+
+<p align="center">
+  <a href="https://devtrack.live/u/priyanshu-byte-coder"><img src="https://devtrack.live/api/badge/hall-of-fame?user=priyanshu-byte-coder" alt="DevTrack Hall of Fame card" width="80%" /></a>
+</p>
+
+```md
+[![DevTrack Hall of Fame](https://devtrack.live/api/badge/hall-of-fame?user=YOUR_LOGIN)](https://devtrack.live/u/YOUR_LOGIN)
+```
+
 More options in [BADGE_API.md](./BADGE_API.md).
 
 **Your data, your call.** You can hide your profile or leave the leaderboard in one click. The board shows totals only, never private repository names or code. Export or delete your account any time.
@@ -150,7 +160,7 @@ You'll need a free [Supabase](https://supabase.com) project and a [GitHub OAuth 
 
 [![Deploy to Netlify](https://www.netlify.com/img/deploy/button.svg)](https://app.netlify.com/start/deploy?repository=https://github.com/Priyanshu-byte-coder/devtrack) [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FPriyanshu-byte-coder%2Fdevtrack&project-name=devtrack&repository-name=devtrack&env=NEXT_PUBLIC_SUPABASE_URL,NEXT_PUBLIC_SUPABASE_ANON_KEY,SUPABASE_SERVICE_ROLE_KEY,NEXTAUTH_URL,NEXTAUTH_SECRET,GITHUB_ID,GITHUB_SECRET,ENCRYPTION_KEY&envDescription=Supabase%20keys%2C%20GitHub%20OAuth%20app%20credentials%2C%20and%20a%20NextAuth%20secret&envLink=https%3A%2F%2Fgithub.com%2FPriyanshu-byte-coder%2Fdevtrack%2Fblob%2Fmain%2FDEVELOPMENT.md)
 
-Or run it locally with `cp .env.example .env.local` and `pnpm dev`, then follow the [self-hosting guide](./docs/self-hosting.md) or the [Docker guide](./docs/docker.md). Upgrading an existing install? Follow the [database adoption guide](./supabase/README.md) first.
+Or run it locally with `cp .env.example .env.local` and `pnpm dev`, then follow the [self-hosting guide](./docs/self-hosting.md) (including key rotation via `ENCRYPTION_KEY_PREVIOUS`) or the [Docker guide](./docs/docker.md). Upgrading an existing install? Follow the [database adoption guide](./supabase/README.md) first.
 
 ---
 

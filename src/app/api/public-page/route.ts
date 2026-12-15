@@ -131,12 +131,16 @@ export async function GET(req: NextRequest) {
   }
 
   let page: Response;
+  let body: string;
   try {
     page = await fetch(pageUrl, {
       redirect: "manual",
       cache: "no-store",
       headers: { accept: "text/html", "accept-language": "en" },
     });
+    // Read the body here too: the render can drop the connection halfway
+    // ("TypeError: terminated"), which must be a 502, not a crash.
+    body = await page.text();
   } catch {
     return new Response("Page unavailable", {
       status: 502,
@@ -158,7 +162,6 @@ export async function GET(req: NextRequest) {
       next.origin === target.origin ? next.pathname + next.search : next.href
     );
   }
-  const body = await page.text();
   // Errors aren't cached, so a failed render can't stick for everyone, and a
   // "GitHub is busy" page is kept only briefly.
   const cacheable =

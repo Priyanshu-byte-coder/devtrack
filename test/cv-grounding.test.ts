@@ -125,6 +125,32 @@ describe("findUngroundedClaims", () => {
     expect(findUngroundedClaims(text, facts)).toEqual(expected);
   });
 
+  // Three or more describing words before the unit used to hide it, so the
+  // number was never checked.
+  it.each([
+    ["Merged 40 small well tested pull requests.", ["40"]],
+    ["Contributed to 50 major open source projects.", ["50"]],
+    ["Served 10,000 real daily active users.", ["10,000"]],
+    ["Wrote 500 new end-to-end integration tests.", ["500"]],
+    ["Gained 900 loyal long-term paying customers.", ["900"]],
+  ])(
+    "flags an invented number behind several describing words: %s",
+    (text, expected) => {
+      expect(findUngroundedClaims(text, facts)).toEqual(expected);
+    }
+  );
+
+  it.each([
+    "Merged 12 small well tested pull requests.",
+    "Contributed to two major open source projects.",
+    // A function word ends the run: "features" isn't what "one" counts.
+    "Built a one-click deploy flow, one of the first features.",
+    "Shipped 2 apps and served users in production.",
+    "Merged 12 of the first pull requests.",
+  ])("keeps an honest line with a long unit phrase: %s", (text) => {
+    expect(findUngroundedClaims(text, facts)).toEqual([]);
+  });
+
   it("allows truthful 0 counts when the underlying metric is 0 while still rejecting 0% or 0 users", () => {
     const zeroPrFacts = buildGroundingFacts({
       techStack: { languages: [], frameworks: [], tools: [] },
@@ -222,6 +248,76 @@ describe("findUngroundedClaims", () => {
         ratioFacts
       )
     ).toEqual(["70%", "4x", "60", "$60"]);
+  });
+
+  describe("net line counts", () => {
+    const lineFacts = (additions: number, deletions: number) =>
+      buildGroundingFacts({
+        techStack: { languages: [], frameworks: [], tools: [] },
+        domains: [],
+        primaryDomain: "Backend",
+        repositoryAnalyses: [
+          {
+            name: "api",
+            nameWithOwner: "acme/api",
+            url: "https://github.com/acme/api",
+            description: null,
+            detectedDomains: [],
+            languages: ["TypeScript"],
+            topics: [],
+            complexity: "medium",
+            prsMerged: 3,
+            totalAdditions: additions,
+            totalDeletions: deletions,
+            relevanceByRole: {},
+          },
+        ],
+        contributionScores: {
+          totalPRsMerged: 5,
+          totalCommits: 20,
+          // A second repository adds 500 lines to the totals.
+          totalAdditions: additions + 500,
+          totalDeletions: deletions,
+          totalReposContributed: 2,
+          totalIssues: 0,
+          totalReviews: 0,
+          avgPRSize: 0,
+          topLanguages: ["TypeScript"],
+        },
+        generatedAt: "2026-12-11T00:00:00.000Z",
+      });
+
+    it.each([
+      "Delivered a net increase of 360 lines of code.",
+      "Delivered a net gain of roughly 360 lines.",
+      "Merged 3 pull requests, netting 360 lines of new code.",
+      "Shipped a net +360 lines.",
+      "Contributed 360 net new lines.",
+      "Grew the codebase by 360 lines net.",
+      "Wrote 360 lines of net new code.",
+      "Added a net 860 lines across 2 repositories.",
+    ])("accepts a count that matches the data: %s", (text) => {
+      expect(findUngroundedClaims(text, lineFacts(420, 60))).toEqual([]);
+    });
+
+    it.each([
+      ["Delivered a net increase of 370 lines of code.", ["370"]],
+      ["Delivered a net increase of 290 lines of code.", ["290"]],
+      // Nothing says these are net counts, and 420 lines were added.
+      ["Added 360 lines of code.", ["360"]],
+      ["Built an ASP.NET API with 360 lines of code.", ["360"]],
+      ["Built a .NET API with 360 lines of code.", ["360"]],
+      ["Rebuilt the neural net. Added 360 lines of code.", ["360"]],
+      ["Merged a net 360 pull requests.", ["360"]],
+    ])("flags a wrong or unlabelled count: %s", (text, expected) => {
+      expect(findUngroundedClaims(text, lineFacts(420, 60))).toEqual(expected);
+    });
+
+    it("accepts a net reduction", () => {
+      expect(
+        findUngroundedClaims("Cut a net 360 lines of code.", lineFacts(60, 420))
+      ).toEqual([]);
+    });
   });
 
   it("grounds avgPRSize changed lines when positive while rejecting 0 lines when zero", () => {

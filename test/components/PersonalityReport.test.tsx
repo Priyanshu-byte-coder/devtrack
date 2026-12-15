@@ -136,9 +136,11 @@ describe("PersonalityReport", () => {
 
     renderWithIntl(<PersonalityReport />);
 
-    fireEvent.click(
-      screen.getByRole("button", { name: /Generate My Personality Report/i })
-    );
+    const generateButton = screen.getByRole("button", {
+      name: /Generate My Personality Report/i,
+    });
+    expect(generateButton).toHaveClass("px-btn");
+    fireEvent.click(generateButton);
 
     await waitFor(() => {
       expect(
@@ -147,7 +149,17 @@ describe("PersonalityReport", () => {
       expect(screen.getByTestId("personality-radar")).toBeInTheDocument();
     });
 
-    expect(fetchMock).toHaveBeenCalledWith("/api/personality");
+    expect(screen.getByRole("button", { name: /Regenerate report/i })).toHaveClass(
+      "px-btn",
+      "px-btn-ghost"
+    );
+    // The component sends the browser time zone so commit hours are
+    // bucketed on the developer's clock.
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/personality?timezone=${encodeURIComponent(
+        Intl.DateTimeFormat().resolvedOptions().timeZone
+      )}`
+    );
     expect(mocks.toastSuccess).toHaveBeenCalledWith(
       "Your code personality report is ready!"
     );
@@ -200,7 +212,11 @@ describe("PersonalityReport", () => {
     expect(mocks.toastError).toHaveBeenCalledWith(
       "Rate limit reached. Try again in 30 min."
     );
-    expect(fetchMock).toHaveBeenLastCalledWith("/api/personality?refresh=true");
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      `/api/personality?timezone=${encodeURIComponent(
+        Intl.DateTimeFormat().resolvedOptions().timeZone
+      )}&refresh=true`
+    );
   });
 
   it("updates the report when Regenerate succeeds", async () => {
@@ -265,5 +281,77 @@ describe("PersonalityReport", () => {
     expect(
       screen.getByRole("button", { name: /Generate My Personality Report/i })
     ).toBeInTheDocument();
+  });
+
+  it("shows the not-enough-activity state instead of a report", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: null,
+          insufficientActivity: true,
+          minimum: { commits: 10, activeDays: 3 },
+          cached: false,
+        }),
+      } as Response)
+    );
+
+    renderWithIntl(<PersonalityReport />);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Generate My Personality Report/i })
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Not enough activity yet")).toBeInTheDocument();
+    });
+
+    expect(
+      screen.getByText(/at least 10 commits spread over 3 different days/)
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("personality-radar")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(mocks.toastSuccess).not.toHaveBeenCalled();
+    expect(mocks.toastError).not.toHaveBeenCalled();
+  });
+
+  it("replaces a loaded report with the empty state when Regenerate finds too little activity", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ data: initialReport, cached: false }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: null,
+          insufficientActivity: true,
+          minimum: { commits: 10, activeDays: 3 },
+          cached: false,
+        }),
+      } as Response);
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderWithIntl(<PersonalityReport />);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Generate My Personality Report/i })
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("personality-radar")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Regenerate report/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Not enough activity yet")).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId("personality-radar")).not.toBeInTheDocument();
   });
 });

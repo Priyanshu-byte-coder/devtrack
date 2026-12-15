@@ -32,6 +32,11 @@ The graders treat U+2010 and U+2011 as `-` before checking (`text.ts`). Models o
 `cv/`:
 
 - `cases.ts`, `checks.ts`, `checks.test.ts`, `pipeline.test.ts`: offline evals for CV prompt rules, number/entity grounding (including `skillSummary` and repo-metadata resistance), and `generateResumeContent` sanitization.
+- `live.test.ts`: runs the real `generateResumeContent` against Groq and records each reply on its way in. Skipped unless `AI_EVAL_LIVE=1` and `GROQ_API_KEY` is set.
+  - It grades the raw replies with `gradeRawResumeReplies` and the final resume with `gradeResumeContent`, and expects `source: "ai"`.
+  - The final resume alone would hide a bad model: the validators drop invented numbers and repositories, and swap a failed section for a template, so it still passes.
+  - `groqChatCompletion` moves to the next model on a 429 or 5xx, and the failure output lists which models answered. Set `GROQ_MODEL` to grade one model.
+  - Each case sends 4 requests at once with `max_tokens: 2000`. Groq's free tier allows about 8,000 tokens per minute for `openai/gpt-oss-120b`, so later cases get rate limited and show up as `unanswered`. On a free key, run one case at a time with `-t "<case name>"` and wait a minute between runs.
 
 `project-tutor/`:
 

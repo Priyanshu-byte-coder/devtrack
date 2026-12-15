@@ -187,6 +187,123 @@ describe("GET /api/user/data-export", () => {
     expect(res.status).toBe(200);
   });
 
+  it("exports when the user has no webhooks, without an empty webhook_deliveries filter", async () => {
+    setupSupabase(null);
+    const original = mocks.supabaseFrom.getMockImplementation()!;
+    // PostgREST rejects `.in("webhook_id", [])`, so a delivery query with an
+    // empty filter would 503 the export; the route must not issue one.
+    const deliveriesIn = vi.fn().mockImplementation(() => {
+      throw new Error("webhook_deliveries must not be queried with an empty filter");
+    });
+    mocks.supabaseFrom.mockImplementation((table: string) =>
+      table === "webhook_deliveries"
+        ? { select: vi.fn().mockReturnValue({ in: deliveriesIn }) }
+        : original(table)
+    );
+    const { GET } = await import("@/app/api/user/data-export/route");
+    const res = await GET(makeRequest());
+    expect(res.status).toBe(200);
+    expect(deliveriesIn).not.toHaveBeenCalled();
+    const body = await res.json();
+    expect(body.sections.webhookDeliveries).toEqual([]);
+  });
+
+  it("exports every webhook delivery, reading them in pages", async () => {
+    setupSupabase(null);
+    const original = mocks.supabaseFrom.getMockImplementation()!;
+    // The API returns at most 1,000 rows a request, so 1,500 deliveries come
+    // back as 1,000 then 500; a single query would have dropped the rest.
+    const deliveries = Array.from({ length: 1500 }, (_, i) => ({
+      id: `d-${i}`,
+      webhook_id: "w-1",
+      event: "streak.milestone",
+    }));
+    const range = vi.fn((from: number, to: number) =>
+      Promise.resolve({
+        data: deliveries.slice(from, Math.min(to + 1, from + 1000)),
+        error: null,
+      })
+    );
+    const order = vi.fn();
+    const deliveriesChain: any = {
+      in: vi.fn(() => deliveriesChain),
+      order: order.mockImplementation(() => deliveriesChain),
+      range,
+    };
+    mocks.supabaseFrom.mockImplementation((table: string) => {
+      if (table === "webhook_configs") {
+        const { chain } = buildChain({
+          data: [{ id: "w-1", name: "hook", url: "https://example.com" }],
+          error: null,
+        });
+        return { select: vi.fn().mockReturnValue(chain) };
+      }
+      return table === "webhook_deliveries"
+        ? { select: vi.fn().mockReturnValue(deliveriesChain) }
+        : original(table);
+    });
+    const { GET } = await import("@/app/api/user/data-export/route");
+    const res = await GET(makeRequest());
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.sections.webhookDeliveries).toHaveLength(1500);
+    expect(body.sections.webhookDeliveries[0].id).toBe("d-0");
+    expect(body.sections.webhookDeliveries[1499].id).toBe("d-1499");
+    expect(range.mock.calls).toEqual([
+      [0, 999],
+      [1000, 1999],
+      [1500, 2499],
+    ]);
+    // A stable order, or pages could overlap and skip rows.
+    expect(order).toHaveBeenCalledWith("delivered_at", { ascending: false });
+    expect(order).toHaveBeenCalledWith("id", { ascending: true });
+  });
+
+  it.each([
+    [20_000, undefined],
+    [20_001, true],
+  ])(
+    "bounds the deliveries it reads: %i stored, truncated %s",
+    async (stored, truncated) => {
+      setupSupabase(null);
+      const original = mocks.supabaseFrom.getMockImplementation()!;
+      const range = vi.fn((from: number, to: number) =>
+        Promise.resolve({
+          data: Array.from(
+            { length: Math.max(0, Math.min(to + 1, stored) - from) },
+            (_, i) => ({ id: `d-${from + i}` })
+          ),
+          error: null,
+        })
+      );
+      const deliveriesChain: any = {
+        in: vi.fn(() => deliveriesChain),
+        order: vi.fn(() => deliveriesChain),
+        range,
+      };
+      mocks.supabaseFrom.mockImplementation((table: string) => {
+        if (table === "webhook_configs") {
+          const { chain } = buildChain({
+            data: [{ id: "w-1", name: "hook", url: "https://example.com" }],
+            error: null,
+          });
+          return { select: vi.fn().mockReturnValue(chain) };
+        }
+        return table === "webhook_deliveries"
+          ? { select: vi.fn().mockReturnValue(deliveriesChain) }
+          : original(table);
+      });
+      const { GET } = await import("@/app/api/user/data-export/route");
+      const res = await GET(makeRequest());
+      const body = await res.json();
+      expect(body.sections.webhookDeliveries).toHaveLength(20_000);
+      expect(body.sections.webhookDeliveriesTruncated).toBe(truncated);
+      expect(Math.max(...range.mock.calls.map(([, to]) => to))).toBeLessThan(
+        21_000
+      );
+    }
+  );
+
   // ── JSON response & Streak Milestones Correct Columns ──────────────────
 
   it("returns JSON content type and valid JSON body containing streak milestones with real values", async () => {

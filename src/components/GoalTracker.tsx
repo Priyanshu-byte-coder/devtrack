@@ -1,11 +1,13 @@
 "use client";
 
+import { registerDashboardRefresh } from "@/lib/dashboard-sync";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { useSession } from "next-auth/react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useDashboardWidgetA11y } from "@/components/dashboard/DashboardWidgetA11yContext";
 import {
   filterGoals,
+  formatGoalWeek,
   formatGoalUnit,
   shouldShowGoalFilters,
   submitGoalWithRefresh,
@@ -13,6 +15,7 @@ import {
 } from "@/lib/goal-tracker";
 import ConfirmModal from "@/components/ConfirmModal";
 import { CopyFeedback } from "@/components/ui/copy-feedback";
+import { nativeSelectClass } from "@/components/ui/select";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { useMinutesAgo } from "@/hooks/useMinutesAgo";
 import { buildPublicGoalShareUrl } from "@/lib/goals/share";
@@ -94,15 +97,37 @@ export function useGoalTracker() {
   const prevGoalsRef = useRef<Map<string, boolean>>(new Map());
   const initialLoadDoneRef = useRef<boolean>(false);
 
-  const loadGoals = useCallback(async () => {
-    const response = await fetch("/api/goals");
-    if (!response.ok) {
-      throw new Error(`Failed to load goals (HTTP ${response.status})`);
-    }
-    const data: { goals: Goal[] } = await response.json();
-    const fetchedGoals = data.goals ?? [];
-    setGoals(fetchedGoals);
-    return fetchedGoals;
+  const latestGoals = useRef<Promise<Goal[]> | null>(null);
+  const loadGoals = useCallback(() => {
+    const read = async () => {
+      const response = await fetch("/api/goals");
+      if (!response.ok) {
+        throw new Error(`Failed to load goals (HTTP ${response.status})`);
+      }
+      const data: { goals: Goal[] } = await response.json();
+      return data.goals ?? [];
+    };
+
+    const request: Promise<Goal[]> = read()
+      .then(
+        (goals) => {
+          if (latestGoals.current && latestGoals.current !== request)
+            return latestGoals.current;
+          setGoals(goals);
+          setLastUpdated(new Date());
+          return goals;
+        },
+        (error) => {
+          if (latestGoals.current && latestGoals.current !== request)
+            return latestGoals.current;
+          throw error;
+        }
+      )
+      .finally(() => {
+        if (latestGoals.current === request) setLoading(false);
+      });
+    latestGoals.current = request;
+    return request;
   }, []);
 
   const handleSync = useCallback(async () => {
@@ -130,7 +155,6 @@ export function useGoalTracker() {
         return;
       }
       await loadGoals();
-      setLastUpdated(new Date());
     } catch (e) {
       setSyncError(t("errors.syncNetwork"));
     } finally {
@@ -139,8 +163,10 @@ export function useGoalTracker() {
   }, [loadGoals, t]);
 
   useEffect(() => {
-    loadGoals()
+    const initial = loadGoals();
+    initial
       .then(async (fetchedGoals) => {
+        if (initial !== latestGoals.current) return;
         const needsSync = fetchedGoals.some((g: Goal) => {
           // auto-sync applies to all goal types
           if (!g.last_synced_at) return true;
@@ -152,26 +178,21 @@ export function useGoalTracker() {
         }
       })
       .catch(() => {
-        setSyncError(t("errors.loadFailed"));
-      })
-      .finally(() => {
-        setLoading(false);
-        setLastUpdated(new Date());
+        if (initial === latestGoals.current)
+          setSyncError(t("errors.loadFailed"));
       });
   }, [loadGoals, handleSync, t]);
 
   useEffect(() => {
-    const handleSyncEvent = () => {
-      loadGoals()
-        .then(() => {
-          setLastUpdated(new Date());
-        })
-        .catch(() => {
-          setSyncError(t("errors.syncFailed"));
-        });
-    };
-    window.addEventListener("devtrack:sync", handleSyncEvent);
-    return () => window.removeEventListener("devtrack:sync", handleSyncEvent);
+    return registerDashboardRefresh(async () => {
+      setSyncError(null);
+      try {
+        await loadGoals();
+      } catch (error) {
+        setSyncError(t("errors.syncFailed"));
+        throw error;
+      }
+    });
   }, [loadGoals, t]);
 
   async function handleCreate(e?: React.FormEvent) {
@@ -215,12 +236,8 @@ export function useGoalTracker() {
       setDeadline("");
       setCategory("");
 
-      if (unit === "commits" || unit === "prs") {
-        await handleSync();
-      } else {
-        await loadGoals().catch(() => {
-          setSyncError(t("errors.refreshFailed"));
-        });
+      if (result.error) {
+        setSyncError(result.error);
       }
     } catch (e) {
       setCreateError(t("errors.createFailed"));
@@ -347,6 +364,7 @@ export function useGoalTracker() {
 export default function GoalTracker() {
   const t = useTranslations("goals");
   const format = useFormatter();
+  const locale = useLocale();
   const {
     goals,
     setGoals,
@@ -840,21 +858,9 @@ export default function GoalTracker() {
                       ) : null}
                       {goal.recurrence === "weekly" && goal.week_start && (
                         <span className="text-xs text-[var(--muted-foreground)]">
-                          {(() => {
-                            const start = new Date(goal.week_start);
-                            const end = new Date(start);
-                            end.setDate(start.getDate() + 6);
-                            return t("weekRange", {
-                              start: format.dateTime(start, {
-                                month: "short",
-                                day: "numeric",
-                              }),
-                              end: format.dateTime(end, {
-                                month: "short",
-                                day: "numeric",
-                              }),
-                            });
-                          })()}
+                          {formatGoalWeek(goal.week_start, locale, (range) =>
+                            t("weekRange", range)
+                          )}
                         </span>
                       )}
                       {goal.last_period && (
@@ -1102,7 +1108,7 @@ export default function GoalTracker() {
               value={unit}
               onChange={(e) => setUnit(e.target.value)}
               disabled={creating}
-              className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--foreground)] transition focus-visible:border-[var(--accent)]"
+              className={`${nativeSelectClass} w-full px-3 py-2 text-sm`}
             >
               <option value="commits">{t("form.unitOptions.commits")}</option>
               <option value="prs">{t("form.unitOptions.prs")}</option>
@@ -1127,7 +1133,7 @@ export default function GoalTracker() {
             value={category}
             onChange={(e) => setCategory(e.target.value as GoalCategory | "")}
             disabled={creating}
-            className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--foreground)] transition focus-visible:border-[var(--accent)]"
+            className={`${nativeSelectClass} w-full px-3 py-2 text-sm`}
           >
             <option value="">{t("form.noCategory")}</option>
             {CATEGORY_OPTIONS.map((c) => (

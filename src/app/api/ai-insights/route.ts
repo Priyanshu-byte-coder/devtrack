@@ -3,8 +3,17 @@ import {
   InsightMetricsUnavailableError,
 } from "@/lib/insight-metrics";
 import { groqChatCompletion } from "@/lib/groq";
-import { keepCompleteSentences, readGroqReply } from "@/lib/groq-response";
-import { aiCacheKey, getOrGenerate, showOnce } from "@/lib/ai-cache";
+import {
+  isTemporaryFallback,
+  keepCompleteSentences,
+  readGroqReply,
+} from "@/lib/groq-response";
+import {
+  aiCacheKey,
+  getOrGenerate,
+  keepBriefly,
+  showOnce,
+} from "@/lib/ai-cache";
 import { checkAiQuota } from "@/lib/ai-quota";
 import { toDatabaseJson } from "@/lib/database-json";
 import { NextResponse } from "next/server";
@@ -30,6 +39,7 @@ import {
   getUpstashConfig,
 } from "@/lib/upstash-rest";
 import { createMemoryFixedWindowRateLimiter } from "@/lib/rate-limit";
+import { resolveStreakTimeZone } from "@/lib/streak-timezone";
 
 const AI_INSIGHTS_LIMIT = 5;
 const AI_INSIGHTS_WINDOW_SECONDS = 60 * 60; // 1 hour
@@ -193,6 +203,26 @@ export async function GET(request: Request) {
     }
   }
 
+  // The streak and the 90-day daily commit counts are calendar-day buckets,
+  // so they have to be read on the developer's clock, not UTC. Same
+  // precedence as the streak card and the personality report: a saved
+  // non-UTC preference wins, then the browser's time zone.
+  const { data: timezoneRow } = await supabaseAdmin
+    .from("users")
+    .select("timezone")
+    .eq("id", userId)
+    .maybeSingle();
+
+  let timeZone: string;
+  try {
+    timeZone = resolveStreakTimeZone(
+      timezoneRow?.timezone ?? null,
+      searchParams.get("timezone")
+    );
+  } catch {
+    return NextResponse.json({ error: "Invalid timezone" }, { status: 400 });
+  }
+
   // No valid cache — enforce the rate limit only when a fresh generation is needed.
   // Use Upstash Redis when configured (durable across serverless cold starts);
   // fall back to an in-memory limiter for local development without Redis.
@@ -237,7 +267,7 @@ export async function GET(request: Request) {
 
   let loaded: Awaited<ReturnType<typeof loadInsightMetrics>>;
   try {
-    loaded = await loadInsightMetrics(request);
+    loaded = await loadInsightMetrics(request, { timeZone });
   } catch (error) {
     const upstreamStatus =
       error instanceof InsightMetricsUnavailableError
@@ -308,6 +338,7 @@ export async function GET(request: Request) {
   const trend = computeTrends(metrics);
 
   let aiSummary: string | null = null;
+  let aiEphemeral = false;
   const aiAttempted = type === "weekly_summary" && !!process.env.GROQ_API_KEY;
 
   if (aiAttempted) {
@@ -319,7 +350,7 @@ export async function GET(request: Request) {
         ? `+${trend.percentage}%`
         : `-${trend.percentage}%`;
 
-    const prompt = weeklyProductivityPrompt({
+    const { system, data } = weeklyProductivityPrompt({
       activeDays: metrics.streak.activeDays,
       currentStreak: metrics.streak.current,
       totalCommits,
@@ -333,7 +364,12 @@ export async function GET(request: Request) {
     });
     const groqRequest = {
       max_tokens: aiMaxTokensFor(locale, 300),
-      messages: [{ role: "user" as const, content: prompt }],
+      // Instructions and untrusted metrics are sent as separate roles so a
+      // crafted repository name cannot be read as an instruction.
+      messages: [
+        { role: "system" as const, content: system },
+        { role: "user" as const, content: data },
+      ],
     };
 
     const quotaUser = session.githubId;
@@ -368,13 +404,19 @@ export async function GET(request: Request) {
             "ai-insights"
           );
           // A reply cut off at max_tokens is still shown, trimmed to whole
-          // sentences, but never stored: the next visit asks again.
+          // sentences, without storing it in the 7-day AI cache; the outer
+          // cache keeps it briefly so repeated visits don't hammer Groq.
           if (truncated)
             return showOnce(keepCompleteSentences(content) || null);
+          // One a stand-in model wrote while the preferred one was rate
+          // limited is kept for 10 minutes only, in both caches.
+          if (isTemporaryFallback(groqRes))
+            return keepBriefly(content.trim() || null);
           return content.trim() || null;
         },
       });
       aiSummary = answer.value;
+      aiEphemeral = Boolean(answer.ephemeral && answer.value !== null);
     } catch (err) {
       console.error("Groq API error — falling back to rule-based summary", err);
     }
@@ -388,7 +430,10 @@ export async function GET(request: Request) {
     generatedAt: new Date().toISOString(),
   };
 
-  const ttl = aiAttempted && !aiSummary ? FALLBACK_CACHE_TTL_MS : CACHE_TTL_MS;
+  const ttl =
+    aiEphemeral || (aiAttempted && !aiSummary)
+      ? FALLBACK_CACHE_TTL_MS
+      : CACHE_TTL_MS;
 
   if (scopedCacheKey) {
     await cacheSet(scopedCacheKey, payload, Math.ceil(ttl / 1000));

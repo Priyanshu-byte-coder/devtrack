@@ -370,7 +370,7 @@ describe("i18n translation lookup", () => {
     };
 
     const enKeys = getKeys(en).sort();
-    expect(enKeys.length).toBe(204);
+    expect(enKeys.length).toBe(206);
     expect(getKeys(es).sort()).toEqual(enKeys);
     expect(getKeys(hi).sort()).toEqual(enKeys);
     expect(getKeys(ptBR).sort()).toEqual(enKeys);
@@ -822,5 +822,19 @@ describe("Portuguese (Brazil) locale", () => {
     await expect(
       translateMessage("pt-BR", "pullRequests.heading")
     ).resolves.toBe("Suas pull requests");
+  });
+});
+
+
+describe("browser locale quality weights", () => {
+  it("ignores zero and invalid quality weights", () => {
+    expect(detectBrowserLocale("fr, hi;q=0")).toBeNull();
+    expect(detectBrowserLocale("hi;q=garbage")).toBeNull();
+    expect(detectBrowserLocale("hi;q=2,en;q=1")).toBe("en");
+    expect(detectBrowserLocale("hi;q=0.1234,es;q=0.1")).toBe("es");
+  });
+
+  it("accepts whitespace after the semicolon and case-insensitive quality", () => {
+    expect(detectBrowserLocale("es; Q=0.9,en;q=0.8")).toBe("es");
   });
 });

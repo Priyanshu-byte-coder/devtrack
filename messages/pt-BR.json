@@ -417,7 +417,9 @@
       "saving": "Salvando…",
       "edit": "Editar",
       "done": "Feito",
-      "clearing": "Limpando…"
+      "clearing": "Limpando…",
+      "saveFailed": "Não foi possível salvar seu foco. Tente novamente.",
+      "clearFailed": "Não foi possível limpar seu foco. Tente novamente."
     },
     "throttleBanner": {
       "message": "Alguns recursos estão temporariamente indisponíveis devido aos limites de uso. Os dados podem estar desatualizados ou ausentes — isso será recuperado automaticamente.",
@@ -706,6 +708,11 @@
     }
   },
   "settings": {
+    "loadError": {
+      "title": "Configurações indisponíveis",
+      "description": "Não foi possível carregar suas configurações. Tente novamente para se reconectar.",
+      "retry": "Tentar novamente"
+    },
     "title": "Configurações",
     "loadingLabel": "Carregando configurações",
     "languageTitle": "Idioma",
@@ -872,6 +879,12 @@
       "testing": "Testando…",
       "deleteWebhook": "Excluir webhook",
       "confirmDeleteDialog": "Tem certeza de que deseja excluir este webhook?",
+      "deleteDialog": {
+        "title": "Excluir webhook",
+        "message": "Tem certeza de que deseja excluir este webhook? Esta ação não pode ser desfeita.",
+        "confirm": "Excluir webhook",
+        "cancel": "Manter webhook"
+      },
       "testSuccess": "Entrega de teste bem-sucedida",
       "testFailed": "Falha ao enviar teste",
       "detailsTitle": "Detalhes do webhook: {name}",
@@ -879,6 +892,11 @@
       "sending": "Enviando…",
       "rotateSecret": "Girar segredo",
       "confirmRotateSecret": "Girar chave secreta? Seu endpoint precisará usar a nova chave.",
+      "rotateDialog": {
+        "title": "Rotacionar chave secreta",
+        "message": "Seu endpoint precisará usar a nova chave.",
+        "confirm": "Rotacionar segredo"
+      },
       "recentDeliveries": "Entregas recentes",
       "noDeliveries": "Nenhuma entrega ainda",
       "deliveryError": "Erro"
@@ -956,6 +974,10 @@
       "regenerate": "Gerar relatório novamente",
       "templateNotice": "Este relatório foi gerado a partir de um modelo, não por IA.",
       "successToast": "Seu relatório de personalidade de código está pronto!"
+    },
+    "insufficient": {
+      "title": "Ainda não há atividade suficiente",
+      "description": "Seu relatório de personalidade precisa de pelo menos {commits} commits distribuídos em {activeDays} dias diferentes nos últimos 90 dias. Continue codando e volte em breve."
     },
     "errors": {
       "errorPrefix": "Erro:",
@@ -1301,6 +1323,8 @@
       "reconnectButton": "Reconectar GitHub",
       "errorMessage": "Não foi possível carregar seu resumo semanal no momento. Tente novamente em instantes.",
       "generatingSummary": "Gerando resumo…",
+      "generateFailed": "Não foi possível gerar o resumo",
+      "serviceUnreachable": "Não foi possível acessar o serviço de resumo. Tente novamente.",
       "copyFailed": "Falha ao copiar o resumo.",
       "aiSummaryHeading": "Resumo de IA",
       "copyAria": "Copiar resumo de IA para a área de transferência",
@@ -1615,7 +1639,7 @@
       "tableHeaderCommits": "Commits",
       "timeRangeAria": "Selecionar período para os principais repositórios",
       "viewHealthAria": "Ver detalhamento de saúde de {name}",
-      "healthBadgeTitle": "Commits: {commitFrequency} | Taxa de merge de PR: {prMergeRate}% | Tempo médio de PR: {avgPrTime}h | Issues abertas: {openIssues} | Último commit: há {daysSinceLastCommit} dias",
+      "healthBadgeTitle": "Commits: {commitFrequency} | Taxa de merge de PR: {prMergeRate} | Tempo médio de PR: {avgPrTime}h | Issues abertas: {openIssues} | Último commit: há {daysSinceLastCommit} dias",
       "languageTooltip": "Linguagem: {language}",
       "noDescription": "Sem descrição",
       "pinnedBadge": "Fixado",
@@ -1757,6 +1781,18 @@
       "lines": "Linhas",
       "linesRemoved": "{count} removidas"
     },
+    "insights": {
+      "title": "Insights sobre o tamanho dos PRs",
+      "medianSize": "Tamanho mediano do PR",
+      "changedLines": "Linhas adicionadas e removidas em PRs mesclados",
+      "largePRs": "PRs grandes",
+      "largeShare": "{share}% dos PRs mesclados",
+      "smallMergeTime": "Tempo de mesclagem de PRs pequenos",
+      "largeMergeTime": "Tempo de mesclagem de PRs grandes",
+      "smallThreshold": "400 linhas alteradas ou menos",
+      "largeThreshold": "Mais de 400 linhas alteradas",
+      "comparisonHint": "A comparação do tempo de mesclagem exige pelo menos 3 PRs mesclados com tempos válidos em cada grupo de tamanho."
+    },
     "filters": {
       "all": "Todas",
       "open": "Abertas",
@@ -1803,6 +1839,7 @@
       "comparePrompt": "Abra uma PR neste período para comparar as revisões feitas com as PRs abertas.",
       "ratioOne": "<num>{ratio}</num> PR revisada para cada PR que você abriu",
       "ratioMany": "<num>{ratio}</num> PRs revisadas para cada PR que você abriu",
+      "scopedSampleEmpty": "Nenhuma revisão correspondente na amostra disponível.",
       "latestSampled": "últimas 100 revisões",
       "approved": "Aprovadas",
       "changesRequested": "Alterações solicitadas",
@@ -1816,6 +1853,7 @@
       "title": "Análise de issues",
       "loading": "Carregando a análise de issues",
       "loadError": "Não foi possível carregar sua análise de Issues agora. Tente novamente em um momento.",
+      "emptyTitle": "Ainda não há atividade de issues",
       "emptyText": "Abra ou gerencie GitHub Issues para ver a análise e as tendências de issues aqui.",
       "exploreIssues": "Explorar Issues",
       "tiles": {
@@ -1826,7 +1864,8 @@
       },
       "trendMore": "↑ {count} a mais que no mês passado",
       "trendFewer": "↓ {count} a menos que no mês passado",
-      "mostActiveRepo": "Repo mais ativo"
+      "mostActiveRepo": "Repo mais ativo",
+      "partialResults": "Algumas métricas de issues são calculadas com base em uma amostra limitada dos resultados da busca."
     },
     "ciAnalytics": {
       "title": "Análise de CI",
@@ -1913,6 +1952,8 @@
       "bestMonth": {
         "eyebrow": "Melhor mês",
         "body": "{commits} contribuições feitas no seu mês mais movimentado.",
+        "emptyTitle": "Sem atividade neste ano",
+        "emptyBody": "Não houve contribuições no GitHub para classificar.",
         "metric": "Mês mais produtivo"
       },
       "languages": {
@@ -1947,7 +1988,7 @@
       "weekend_warrior": {
         "name": "Guerreiro de Fim de Semana",
         "description": "Você guarda seu melhor trabalho para o fim de semana.",
-        "reason": "{percent}% dos seus commits aconteceram aos sábados e domingos."
+        "reason": "{percent}% das suas contribuições aconteceram aos sábados e domingos."
       },
       "night_architect": {
         "name": "Arquiteto Noturno",
@@ -2077,7 +2118,33 @@
     "expand": "Expandir mentor de IA",
     "collapse": "Recolher mentor de IA",
     "weeklySummary": "Resumo semanal · IA",
-    "noInsights": "Continue programando. As sugestões aparecem quando houver mais dados de atividade."
+    "noInsights": "Continue programando. As sugestões aparecem quando houver mais dados de atividade.",
+    "insights": {
+      "large-commits": {
+        "title": "Alta frequência de commits",
+        "description": "Nos dias em que você faz commits, a média é de {avg, number} commits."
+      },
+      "high-consistency": {
+        "title": "Excelente constância no código",
+        "description": "Você programou em {activeDays, number} dos últimos 30 dias. A prática constante é um dos melhores indicadores de evolução a longo prazo."
+      },
+      "low-consistency": {
+        "title": "Sua constância precisa de atenção",
+        "description": "Apenas {activeDays, plural, one {# dia ativo} other {# dias ativos}} no último mês. Até 20–30 minutos por dia fazem muita diferença com o tempo."
+      },
+      "repo-concentration": {
+        "title": "A maior parte da atividade está em um só repositório",
+        "description": "{percent, number}% dos seus commits estão em \"{repo}\". Diversificar entre projetos ou open source pode ampliar suas habilidades."
+      },
+      "fast-prs": {
+        "title": "PRs mesclados rapidamente",
+        "description": "Seus PRs têm um tempo mediano de mesclagem abaixo de 2 dias."
+      },
+      "streak-milestone": {
+        "title": "Sequência de {days, number} dias programando 🔥",
+        "description": "Você está programando todos os dias há {days, number} dias. Mantenha o ritmo — sequências criam hábitos."
+      }
+    }
   },
   "achievementProgress": {
     "title": "Progresso das conquistas",
