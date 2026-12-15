@@ -453,6 +453,51 @@ export type Database = {
         };
         Relationships: [{"foreignKeyName":"leaderboard_snapshots_user_id_fkey","columns":["user_id"],"isOneToOne":false,"referencedRelation":"users","referencedColumns":["id"]}];
       };
+      league_members: {
+        Row: {
+          league_id: string;
+          user_id: string;
+          role: string;
+          joined_at: string;
+        };
+        Insert: {
+          league_id: string;
+          user_id: string;
+          role?: string;
+          joined_at?: string;
+        };
+        Update: {
+          league_id?: string;
+          user_id?: string;
+          role?: string;
+          joined_at?: string;
+        };
+        Relationships: [{"foreignKeyName":"league_members_league_id_fkey","columns":["league_id"],"isOneToOne":false,"referencedRelation":"leagues","referencedColumns":["id"]},{"foreignKeyName":"league_members_user_id_fkey","columns":["user_id"],"isOneToOne":false,"referencedRelation":"users","referencedColumns":["id"]}];
+      };
+      leagues: {
+        Row: {
+          id: string;
+          name: string;
+          owner_id: string;
+          invite_token_hash: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          name: string;
+          owner_id: string;
+          invite_token_hash?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          name?: string;
+          owner_id?: string;
+          invite_token_hash?: string | null;
+          created_at?: string;
+        };
+        Relationships: [{"foreignKeyName":"leagues_owner_id_fkey","columns":["owner_id"],"isOneToOne":false,"referencedRelation":"users","referencedColumns":["id"]}];
+      };
       local_coding_api_keys: {
         Row: {
           id: string;

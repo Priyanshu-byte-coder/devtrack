@@ -12,6 +12,7 @@ import {
   Swords,
   Target,
   Trophy,
+  Users,
   type LucideIcon,
 } from "lucide-react";
 
@@ -52,6 +53,11 @@ export const APP_NAV: NavSection[] = [
         label: "Leaderboard",
         key: "leaderboard",
         icon: Trophy,
+      },
+      {
+        href: "/dashboard/leagues",
+        label: "Friend leagues",
+        icon: Users,
       },
       {
         href: "/compare",

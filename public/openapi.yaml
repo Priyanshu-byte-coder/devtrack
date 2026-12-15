@@ -308,7 +308,9 @@ paths:
           required: false
           schema:
             type: string
-            enum: [arcade, classic]
+            enum:
+              - arcade
+              - classic
             default: arcade
           description: Card style. arcade is the pixel trophy shelf; classic is a plain, non-pixel layout
         - name: theme
@@ -316,8 +318,16 @@ paths:
           required: false
           schema:
             type: string
-            enum: [arcade, daylight, terminal, synthwave, dark, light]
-          description: Colour theme. arcade style takes arcade (default), daylight, terminal or synthwave; classic style takes dark (default) or light
+            enum:
+              - arcade
+              - daylight
+              - terminal
+              - synthwave
+              - dark
+              - light
+          description: >-
+            Colour theme. arcade style takes arcade (default), daylight, terminal or synthwave; classic style
+            takes dark (default) or light
       responses:
         '200':
           description: SVG card
@@ -849,6 +859,59 @@ paths:
           description: Rate limit exceeded
       operationId: get_api_leaderboard
       security: []
+  /api/leagues/{id}/invite:
+    post:
+      operationId: post_api_leagues_id_invite
+      summary: POST /api/leagues/{id}/invite
+      tags:
+        - leagues
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+  /api/leagues/join:
+    post:
+      operationId: post_api_leagues_join
+      summary: POST /api/leagues/join
+      tags:
+        - leagues
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security:
+        - cookieAuth: []
+  /api/leagues:
+    get:
+      operationId: get_api_leagues
+      summary: GET /api/leagues
+      tags:
+        - leagues
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security:
+        - cookieAuth: []
+    post:
+      operationId: post_api_leagues
+      summary: POST /api/leagues
+      tags:
+        - leagues
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security:
+        - cookieAuth: []
   /api/metrics/achievement-progress:
     get:
       operationId: get_api_metrics_achievement_progress
