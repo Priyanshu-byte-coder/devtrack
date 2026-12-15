@@ -227,10 +227,12 @@ export default function RepoHealthExplorer() {
         if (!isCurrent()) return;
         const repos = (d.repos ?? []).sort((a, b) => b.score - a.score);
         setHealthScores(repos);
-        // Select the top-scoring repo when nothing is selected. Reading the
-        // current value here keeps a Refresh, which clears the selection
-        // just before fetching, from leaving the detail panel empty.
-        setSelectedRepo((current) => current ?? repos[0]?.repo ?? null);
+        // Keep the selection only if it exists in the latest results.
+        setSelectedRepo((current) =>
+          current && repos.some(({ repo }) => repo === current)
+            ? current
+            : (repos[0]?.repo ?? null)
+        );
       })
       .catch(() => {
         // The message from a failed request is English, so it is never shown.

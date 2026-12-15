@@ -108,6 +108,7 @@ export type StreakBadgeData =
       lastWeek: boolean[];
     }
   | { state: "syncing" }
+  | { state: "rate-limited" }
   | { state: "error" };
 
 /** The seven days ending today, oldest first, as YYYY-MM-DD. */
@@ -126,6 +127,15 @@ export function renderStreakBadge(data: StreakBadgeData): string {
       "DEVTRACK",
       "STREAK SYNCING",
       "DevTrack streak: syncing"
+    );
+  }
+  if (data.state === "rate-limited") {
+    return messageBadge(
+      flame(false),
+      "#1a2440",
+      "DEVTRACK",
+      "TOO MANY REQUESTS",
+      "DevTrack streak: too many requests, try again soon"
     );
   }
   if (data.state === "error") {
@@ -236,9 +246,19 @@ export type CommitsBadgeData =
       /** How far through the month we are, 0..1, drawn as a bar. */
       monthProgress: number;
     }
+  | { state: "rate-limited" }
   | { state: "error" };
 
 export function renderCommitsBadge(data: CommitsBadgeData): string {
+  if (data.state === "rate-limited") {
+    return messageBadge(
+      bars(),
+      "#10224a",
+      "DEVTRACK",
+      "TOO MANY REQUESTS",
+      "DevTrack commits: too many requests, try again soon"
+    );
+  }
   if (data.state === "error") {
     return messageBadge(
       bars(),
