@@ -2090,6 +2090,8 @@
     "loading": "Loading milestones…",
     "empty": "No milestones yet. Set a big target and track the climb.",
     "createError": "Failed to create milestone.",
+    "updateError": "Couldn't update the milestone. Try again.",
+    "deleteError": "Couldn't delete the milestone. Try again.",
     "networkError": "Network error. Please try again.",
     "limitError": "You have reached the milestone limit.",
     "invalidDate": "Invalid target date.",
