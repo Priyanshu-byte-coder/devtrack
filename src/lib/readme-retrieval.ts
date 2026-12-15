@@ -158,7 +158,7 @@ export function tokenize(text: string): string[] {
     .normalize("NFKC")
     .replace(/([a-z])([A-Z])/g, "$1 $2")
     .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u)
+    .split(/[^\p{L}\p{M}\p{N}]+/u)
     .filter((w) => w.length > 1 && !STOPWORDS.has(w))
     .map(stem);
 }

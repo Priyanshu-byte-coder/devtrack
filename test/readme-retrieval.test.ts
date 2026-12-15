@@ -101,6 +101,15 @@ describe("tokenize", () => {
     ]);
   });
 
+  it("keeps Hindi words whole instead of splitting at vowel signs", () => {
+    // Devanagari vowel signs are combining marks (\p{M}), not letters.
+    expect(tokenize("डेटाबेस माइग्रेशन चलाएं")).toEqual([
+      "डेटाबेस",
+      "माइग्रेशन",
+      "चलाएं",
+    ]);
+  });
+
   it("splits camelCase and paths", () => {
     expect(tokenize("buildTutorContext in src/lib")).toEqual([
       "build",
