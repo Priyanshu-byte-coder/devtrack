@@ -750,6 +750,19 @@
     "discordDescription": "अपने Discord सर्वर में स्ट्रीक अनुस्मारक और मील के पत्थर के अलर्ट प्राप्त करें।",
     "timezoneLabel": "समय क्षेत्र (रात 8 बजे के अनुस्मारक के लिए)",
     "saveDiscord": "Discord सेटिंग्स सहेजें",
+    "jiraTitle": "Jira एकीकरण",
+    "jiraDescription": "अपने Jira इश्यूज़ के कुल आंकड़े डैशबोर्ड पर दिखाएं। आपका API टोकन सहेजते समय एन्क्रिप्ट हो जाता है और फिर कभी नहीं दिखाया जाता।",
+    "jiraDomain": "Jira डोमेन",
+    "jiraEmail": "ईमेल",
+    "jiraApiToken": "API टोकन",
+    "jiraProjectKey": "प्रोजेक्ट कुंजी",
+    "jiraProjectKeyHint": "वैकल्पिक। सुलभ सभी प्रोजेक्ट्स के इश्यूज़ गिनने के लिए खाली छोड़ें।",
+    "jiraConnect": "Jira कनेक्ट करें",
+    "jiraDisconnect": "Jira डिस्कनेक्ट करें",
+    "jiraConnected": "Jira कनेक्ट हो गया।",
+    "jiraDisconnected": "Jira डिस्कनेक्ट हो गया।",
+    "jiraConnectedAs": "{domain} पर {email} के रूप में कनेक्टेड",
+    "jiraConnectFailed": "Jira कनेक्ट नहीं हो पाया। अपने विवरण जांचें और फिर प्रयास करें।",
     "testNotification": "परीक्षण सूचना",
     "testing": "परीक्षण हो रहा है...",
     "muteNotifications": "सूचनाएं म्यूट करें",
@@ -2340,5 +2353,21 @@
       "yesterdayPrompt": "कल आपने योजना बनाई थी:",
       "yesterdayEmpty": "कल की कोई योजना नहीं"
     }
+  },
+  "jiraWidget": {
+    "regionTitle": "Jira इश्यूज़",
+    "title": "Jira इश्यूज़",
+    "description": "आपके कनेक्टेड Jira प्रोजेक्ट के कुल आंकड़े और हाल के इश्यूज़।",
+    "loading": "Jira इश्यूज़ लोड हो रहे हैं…",
+    "failedToLoad": "अभी Jira इश्यूज़ लोड नहीं हो पाए।",
+    "retry": "फिर प्रयास करें",
+    "notConnected": "अभी कोई Jira खाता कनेक्ट नहीं है।",
+    "connectInSettings": "सेटिंग्स में Jira कनेक्ट करें",
+    "noIssues": "इस प्रोजेक्ट के लिए कोई Jira इश्यूज़ नहीं मिले।",
+    "total": "कुल",
+    "toDo": "करना है",
+    "inProgress": "चल रहा है",
+    "done": "हो गया",
+    "avgTimeToClose": "बंद होने में औसत घंटे"
   }
 }

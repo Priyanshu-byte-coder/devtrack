@@ -750,6 +750,19 @@
     "discordDescription": "Receive streak reminders and milestone alerts in your Discord server.",
     "timezoneLabel": "Timezone (For 8 PM reminders)",
     "saveDiscord": "Save Discord Settings",
+    "jiraTitle": "Jira Integration",
+    "jiraDescription": "Show your Jira issue totals on the dashboard. Your API token is encrypted at rest and never shown again.",
+    "jiraDomain": "Jira domain",
+    "jiraEmail": "Email",
+    "jiraApiToken": "API token",
+    "jiraProjectKey": "Project key",
+    "jiraProjectKeyHint": "Optional. Leave empty to count issues across all projects you can access.",
+    "jiraConnect": "Connect Jira",
+    "jiraDisconnect": "Disconnect Jira",
+    "jiraConnected": "Jira connected.",
+    "jiraDisconnected": "Jira disconnected.",
+    "jiraConnectedAs": "Connected as {email} on {domain}",
+    "jiraConnectFailed": "Could not connect Jira. Check your details and try again.",
     "testNotification": "Test Notification",
     "testing": "Testing…",
     "muteNotifications": "Mute Notifications",
@@ -2340,5 +2353,21 @@
       "yesterdayPrompt": "Yesterday you planned to:",
       "yesterdayEmpty": "No plan from yesterday"
     }
+  },
+  "jiraWidget": {
+    "regionTitle": "Jira Issues",
+    "title": "Jira Issues",
+    "description": "Totals and recent issues from your connected Jira project.",
+    "loading": "Loading Jira issues…",
+    "failedToLoad": "Could not load Jira issues right now.",
+    "retry": "Try again",
+    "notConnected": "No Jira account connected yet.",
+    "connectInSettings": "Connect Jira in Settings",
+    "noIssues": "No Jira issues found for this project.",
+    "total": "Total",
+    "toDo": "To Do",
+    "inProgress": "In Progress",
+    "done": "Done",
+    "avgTimeToClose": "Avg. hours to close"
   }
 }

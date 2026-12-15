@@ -16,6 +16,7 @@ import DailyNoteWidget from "@/components/DailyNoteWidget";
 import GoalTrackerWidget from "@/components/GoalTracker";
 import InactiveRepositoriesCard from "@/components/InactiveRepositoriesCard";
 import IssueMetricsWidget from "@/components/IssueMetrics";
+import JiraWidget from "@/components/JiraWidget";
 import LanguageBreakdownWidget from "@/components/LanguageBreakdown";
 import PersonalRecordsWidget from "@/components/PersonalRecords";
 import PinnedReposWidget from "@/components/PinnedReposWidget";
@@ -193,6 +194,14 @@ export const IssueMetrics = slot(
   "Issue Metrics",
   () => <IssueMetricsWidget />,
   true
+);
+export const JiraIssues = slot(
+  "jira-issues",
+  "Jira Issues",
+  () => <JiraWidget />,
+  true,
+  "regionTitle",
+  "jiraWidget"
 );
 export const CIAnalytics = slot(
   "ci-analytics",

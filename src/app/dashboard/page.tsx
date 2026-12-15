@@ -9,6 +9,7 @@ import WrappedSpotlight from "@/components/dashboard/WrappedSpotlight";
 import {
   AIMentor,
   ContributionGraph,
+  JiraIssues,
   PersonalRecords,
 } from "@/components/dashboard/widgets";
 import { authOptions } from "@/lib/auth";
@@ -114,6 +115,7 @@ export default async function DashboardPage() {
               <ContributionGraph />
             </div>
             <PersonalRecords />
+            <JiraIssues />
           </div>
           <div className="min-w-0 space-y-4">
             <div data-tour="focus">

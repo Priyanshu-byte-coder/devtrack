@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import Link from "@/components/Link";
 import { useRouter } from "next/navigation";
 import WebhookManager from "@/components/webhook/WebhookManager";
+import JiraConnect from "@/components/settings/JiraConnect";
 import PageHeader from "@/components/shell/PageHeader";
 import SettingsNav, {
   type SettingsNavItem,
@@ -163,6 +164,7 @@ const SETTINGS_SECTIONS: SettingsNavItem[] = [
   { id: "settings-discord", label: "Discord" },
   { id: "settings-privacy", label: "Privacy & data" },
   { id: "settings-webhooks", label: "Webhooks" },
+  { id: "settings-jira", label: "Jira" },
 ];
 
 function SettingsPageFallback() {
@@ -2111,6 +2113,10 @@ function SettingsPageContent() {
 
           <div id="settings-webhooks" className="mt-6 scroll-mt-24">
             <WebhookManager />
+          </div>
+
+          <div id="settings-jira" className="mt-6 scroll-mt-24">
+            <JiraConnect />
           </div>
 
           <ConfirmModal

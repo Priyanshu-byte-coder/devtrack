@@ -750,6 +750,19 @@
     "discordDescription": "Recibe recordatorios de rachas y alertas de hitos en tu servidor de Discord.",
     "timezoneLabel": "Zona horaria (para recordatorios de las 8 p. m.)",
     "saveDiscord": "Guardar configuración de Discord",
+    "jiraTitle": "Integración con Jira",
+    "jiraDescription": "Muestra los totales de tus incidencias de Jira en el panel. Tu token de API se cifra al guardar y nunca se vuelve a mostrar.",
+    "jiraDomain": "Dominio de Jira",
+    "jiraEmail": "Correo",
+    "jiraApiToken": "Token de API",
+    "jiraProjectKey": "Clave del proyecto",
+    "jiraProjectKeyHint": "Opcional. Déjalo vacío para contar incidencias de todos los proyectos accesibles.",
+    "jiraConnect": "Conectar Jira",
+    "jiraDisconnect": "Desconectar Jira",
+    "jiraConnected": "Jira conectado.",
+    "jiraDisconnected": "Jira desconectado.",
+    "jiraConnectedAs": "Conectado como {email} en {domain}",
+    "jiraConnectFailed": "No se pudo conectar Jira. Revisa tus datos e inténtalo de nuevo.",
     "testNotification": "Probar notificación",
     "testing": "Probando…",
     "muteNotifications": "Silenciar notificaciones",
@@ -2340,5 +2353,21 @@
       "yesterdayPrompt": "Ayer planeaste:",
       "yesterdayEmpty": "Sin plan de ayer"
     }
+  },
+  "jiraWidget": {
+    "regionTitle": "Incidencias de Jira",
+    "title": "Incidencias de Jira",
+    "description": "Totales e incidencias recientes de tu proyecto de Jira conectado.",
+    "loading": "Cargando incidencias de Jira…",
+    "failedToLoad": "No se pudieron cargar las incidencias de Jira ahora.",
+    "retry": "Intentar de nuevo",
+    "notConnected": "Aún no hay una cuenta de Jira conectada.",
+    "connectInSettings": "Conectar Jira en Ajustes",
+    "noIssues": "No se encontraron incidencias de Jira para este proyecto.",
+    "total": "Total",
+    "toDo": "Por hacer",
+    "inProgress": "En curso",
+    "done": "Hecho",
+    "avgTimeToClose": "Horas medias para cerrar"
   }
 }
