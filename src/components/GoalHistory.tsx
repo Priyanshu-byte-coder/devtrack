@@ -127,12 +127,14 @@ export default function GoalHistory() {
                         100
                       )
                     : 0;
+                // Archived goal periods roll over at UTC calendar boundaries.
                 const formattedStart = format.dateTime(
                   new Date(entry.period_start),
                   {
                     month: "short",
                     day: "numeric",
                     year: "numeric",
+                    timeZone: "UTC",
                   }
                 );
                 const unitLabel = formatGoalUnit(

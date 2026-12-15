@@ -18,10 +18,15 @@ const enT = createTranslator({ locale: "en", messages: enMessages });
 function renderWithIntl(
   ui: React.ReactElement,
   locale = "en",
-  messages: Record<string, unknown> = enMessages
+  messages: Record<string, unknown> = enMessages,
+  timeZone = "UTC"
 ) {
   return render(
-    <NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
+    <NextIntlClientProvider
+      locale={locale}
+      messages={messages}
+      timeZone={timeZone}
+    >
       {ui}
     </NextIntlClientProvider>
   );
@@ -138,6 +143,24 @@ describe("GoalHistory", () => {
     fireEvent.click(toggle);
     expect(screen.getByText("Daily Commits")).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the UTC period start date in a western time zone", async () => {
+    fetchMock.mockImplementation(() =>
+      reply(200, { history: [mockHistory[0]] })
+    );
+
+    renderWithIntl(<GoalHistory />, "en", enMessages, "America/Los_Angeles");
+    fireEvent.click(
+      screen.getByRole("button", { name: enMessages.goals.history.toggle })
+    );
+
+    expect(
+      await screen.findByText(
+        enT("goals.history.weekOf", { date: "Nov 2, 2026" }),
+        { exact: false }
+      )
+    ).toBeInTheDocument();
   });
 
   it("renders empty state when history is empty", async () => {
