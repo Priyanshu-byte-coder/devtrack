@@ -179,6 +179,18 @@ describe("keepCompleteSentences", () => {
       ).toBe("Run the tests.");
     });
 
+    it.each(["    ", "\t"])(
+      "drops an unclosed fence nested under a list item with %j indentation",
+      (indent) => {
+        const reply = [
+          "- Install it:",
+          indent + "```bash",
+          indent + "npm install x.",
+        ].join("\n");
+        expect(keepCompleteSentences(reply)).toBe("- Install it:");
+      }
+    );
+
     it("keeps a code block that closed before the cut", () => {
       expect(
         keepCompleteSentences(

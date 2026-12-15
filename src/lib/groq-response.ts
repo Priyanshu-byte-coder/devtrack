@@ -131,7 +131,7 @@ export function keepCompleteSentences(text: string): string {
   return tidyCutOff(text.slice(0, end));
 }
 
-const FENCE_LINE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+const FENCE_LINE = /^[ \t]*(`{3,}|~{3,})(.*)$/;
 
 const SENTENCE_END = /[.!?।॥]["'”’)\]]*(?=\s|$)/g;
 
