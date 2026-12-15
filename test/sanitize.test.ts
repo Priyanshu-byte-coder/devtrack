@@ -34,6 +34,17 @@ describe("stripHtml", () => {
     expect(stripHtml("&lt;b&gt;bold&lt;/b&gt;")).toBe("bold");
   });
 
+  it("decodes uppercase and mixed-case HTML entities", () => {
+    expect(stripHtml("A &AMP; B")).toBe("A & B");
+    expect(stripHtml("He said &QUOT;hi&QUOT;")).toBe('He said "hi"');
+    expect(stripHtml("It&#X27;s fine")).toBe("It's fine");
+  });
+
+  it("strips uppercase and mixed-case entity-encoded tags", () => {
+    expect(stripHtml("&LT;b&GT;bold&LT;/b&GT;")).toBe("bold");
+    expect(stripHtml("&Lt;script&Gt;")).toBe("");
+  });
+
   it("handles newlines in tags", () => {
     expect(stripHtml("line1\n<tag>\nline2")).toBe("line1\n\nline2");
   });
@@ -80,6 +91,12 @@ describe("validateTextInput", () => {
 
   it("returns error for empty string after HTML strip", () => {
     const result = validateTextInput("<b></b>", "name");
+    expect(result.ok).toBe(false);
+    expect(result.error).toMatch(/must not be empty/);
+  });
+
+  it("returns error for uppercase entity-encoded empty tags", () => {
+    const result = validateTextInput("&LT;b&GT;&LT;/b&GT;", "name");
     expect(result.ok).toBe(false);
     expect(result.error).toMatch(/must not be empty/);
   });

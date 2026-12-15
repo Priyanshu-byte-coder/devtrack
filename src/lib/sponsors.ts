@@ -27,17 +27,23 @@ export interface CachedSponsorMetrics extends SponsorMetricsPayload {
 
 const SPONSOR_CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes cache TTL
 
-function generateEmptySparkline() {
-  const data: { month: string; count: number }[] = [];
-  for (let i = 5; i >= 0; i--) {
-    const d = new Date();
-    d.setMonth(d.getMonth() - i);
-    data.push({
-      month: d.toLocaleString("en-US", { month: "short" }),
-      count: 0,
-    });
-  }
-  return data;
+function buildSponsorSparkline(
+  sponsors: readonly ActiveSponsor[] = [],
+  now = new Date()
+): SponsorMetricsPayload["sparklineData"] {
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const signupTimes = sponsors.map((sponsor) => Date.parse(sponsor.createdAt));
+
+  return Array.from({ length: 6 }, (_, index) => {
+    const offset = month - 5 + index;
+    const start = new Date(year, offset, 1);
+    const nextStart = new Date(year, offset + 1, 1).getTime();
+    return {
+      month: start.toLocaleString("en-US", { month: "short" }),
+      count: signupTimes.filter((time) => time < nextStart).length,
+    };
+  });
 }
 
 export async function getCachedSponsorMetrics(
@@ -65,7 +71,7 @@ export async function getCachedSponsorMetrics(
       mrr: data.mrr,
       activeCount: data.active_count,
       growthTrend: data.growth_trend,
-      sparklineData: (data.sparkline_data as any) ?? generateEmptySparkline(),
+      sparklineData: (data.sparkline_data as any) ?? buildSponsorSparkline(),
       sponsors: (data.sponsors_json as any) ?? [],
       syncedAt: data.synced_at,
     };
@@ -265,20 +271,7 @@ export async function syncSponsorMetricsForUser(options: {
     ).length;
     const growthTrend = countPrev > 0 ? ((activeCount - countPrev) / countPrev) * 100 : 0;
 
-    // Calculate 6-month sparkline
-    const sparklineData: { month: string; count: number }[] = [];
-    for (let i = 5; i >= 0; i--) {
-      const d = new Date();
-      d.setMonth(d.getMonth() - i);
-      const endOfMonth = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59);
-      const countAtMonth = activeSponsorsList.filter(
-        (s) => new Date(s.createdAt) <= endOfMonth
-      ).length;
-      sparklineData.push({
-        month: d.toLocaleString("en-US", { month: "short" }),
-        count: countAtMonth,
-      });
-    }
+    const sparklineData = buildSponsorSparkline(activeSponsorsList);
 
     const nowStr = new Date().toISOString();
     
@@ -318,7 +311,7 @@ export async function syncSponsorMetricsForUser(options: {
       mrr: 0,
       activeCount: 0,
       growthTrend: 0,
-      sparklineData: generateEmptySparkline(),
+      sparklineData: buildSponsorSparkline(),
       sponsors: [],
       syncedAt: new Date().toISOString(),
     };

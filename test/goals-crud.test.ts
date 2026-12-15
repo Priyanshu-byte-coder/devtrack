@@ -6,9 +6,16 @@ const mocks = vi.hoisted(() => ({
   getServerSession: vi.fn(),
   resolveAppUser: vi.fn(),
   supabaseFrom: vi.fn(),
+  githubRequest: vi.fn(),
   dispatchToAllWebhooks: vi.fn(),
 }));
 
+// after() needs a request scope; here its task just runs straight away.
+vi.mock("next/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/server")>()),
+  after: (task: () => unknown) => task(),
+}));
+vi.mock("@/lib/github-request", () => ({ githubRequest: mocks.githubRequest }));
 vi.mock("@/lib/server-session", () => ({ getServerSession: mocks.getServerSession }));
 vi.mock("@/lib/auth", () => ({ authOptions: {} }));
 vi.mock("@/lib/resolve-user", () => ({ resolveAppUser: mocks.resolveAppUser }));
@@ -120,6 +127,73 @@ describe("GET /api/goals", () => {
     expect(body.goals).toHaveLength(2);
   });
 
+  it.each([
+    { recurrence: "weekly", start: "2026-11-02", end: "2026-11-08", unit: "commits", githubCount: 12, achieved: 12 },
+    { recurrence: "monthly", start: "2026-09-01", end: "2026-09-30", unit: "prs", githubCount: 11, achieved: 11 },
+    { recurrence: "weekly", start: "2026-11-02", end: "2026-11-08", unit: "commits", githubCount: null, achieved: 4 },
+    { recurrence: "weekly", start: "2026-11-02", end: "2026-11-08", unit: "pages", githubCount: null, achieved: 4 },
+  ])("archives $recurrence $unit using the ended period", async ({
+    recurrence, start, end, unit, githubCount, achieved,
+  }) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-14T10:00:00Z"));
+    try {
+      mocks.getServerSession.mockResolvedValue({
+        githubId: "gh-123",
+        githubLogin: "alice",
+        accessToken: "test-token",
+      });
+      const goal = buildGoal({
+        recurrence, unit, current: 4, period_start: start + "T00:00:00Z",
+        repo: "alice/widgets",
+      });
+      const goalSelect = {
+        eq: () => ({ order: () => ({ limit: async () => ({ data: [goal], error: null }) }) }),
+      };
+      const insert = vi.fn().mockResolvedValue({ error: null });
+      const update = vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnThis(),
+        or: vi.fn().mockReturnThis(),
+        select: vi.fn().mockReturnThis(),
+        single: vi.fn().mockResolvedValue({ data: { ...goal, current: 0 }, error: null }),
+      });
+      const historyRead = {
+        eq: () => ({ in: () => ({ order: async () => ({ data: [], error: null }) }) }),
+      };
+      mocks.supabaseFrom.mockImplementation((table: string) =>
+        table === "goals"
+          ? { select: () => goalSelect, update }
+          : { insert, select: () => historyRead }
+      );
+      mocks.githubRequest.mockImplementation(async () =>
+        githubCount === null ? new Response(null, { status: 503 })
+          : Response.json({ total_count: githubCount })
+      );
+
+      expect((await GET()).status).toBe(200);
+      expect(insert).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+        period_start: start + "T00:00:00.000Z",
+        period_end: end + "T23:59:59.999Z",
+        achieved,
+        completed: achieved >= 10,
+      }));
+      expect(update).toHaveBeenCalledWith(expect.objectContaining({ current: 0 }));
+      if (unit === "pages") {
+        expect(mocks.githubRequest).not.toHaveBeenCalled();
+      } else {
+        expect(mocks.githubRequest).toHaveBeenCalledTimes(1);
+        const url = new URL(mocks.githubRequest.mock.calls[0][0]);
+        expect(url.pathname).toBe(unit === "commits" ? "/search/commits" : "/search/issues");
+        expect(url.searchParams.get("q")).toContain(
+          start + "T00:00:00.000Z.." + end + "T23:59:59.999Z"
+        );
+        expect(url.searchParams.get("q")).toContain("repo:alice/widgets");
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("returns an empty array when the user has no goals", async () => {
     const limitFn = vi.fn().mockResolvedValue({ data: [], error: null });
     const orderFn = vi.fn().mockReturnValue({ limit: limitFn });
@@ -176,6 +250,33 @@ describe("POST /api/goals", () => {
     expect(body.goal.target).toBe(5);
   });
 
+  it("stores case-variant activity-derived units with their canonical value", async () => {
+    const createdGoal = buildGoal({ title: "New goal", target: 5, unit: "commits" });
+    const insert = vi.fn().mockReturnValue({
+      select: vi.fn().mockReturnValue({
+        single: vi.fn().mockResolvedValue({ data: createdGoal, error: null }),
+      }),
+    });
+    mocks.supabaseFrom.mockReturnValue({
+      select: vi.fn()
+        .mockReturnValueOnce({
+          eq: vi.fn().mockReturnValue({
+            ilike: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+            }),
+          }),
+        })
+        .mockReturnValueOnce({
+          eq: vi.fn().mockResolvedValue({ count: 0, error: null }),
+        }),
+      insert,
+    });
+    const [req] = makePostRequest({ title: "New goal", target: 5, unit: " Commits " });
+    const res = await POST(req);
+    expect(res.status).toBe(201);
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ unit: "commits" }));
+  });
+
   it("returns 400 when title is omitted", async () => {
     const [req] = makePostRequest({ target: 10 });
     const res = await POST(req);
@@ -198,12 +299,46 @@ describe("POST /api/goals", () => {
         }),
       }),
     });
-    const [req] = makePostRequest({ title: "Read docs", target: 10 });
+    const [req] = makePostRequest({ title: "READ DOCS", target: 10 });
     const res = await POST(req);
     expect(res.status).toBe(400);
     const body = await res.json();
     expect(body.error).toBe("Task with this title already exists");
     expect(body.code).toBe("DUPLICATE_TASK_TITLE");
+  });
+
+  it("treats ILIKE wildcard characters in goal titles literally", async () => {
+    const title = "Coverage 80%_\\done";
+    const ilike = vi.fn().mockReturnValue({
+      maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+    });
+    const select = vi
+      .fn()
+      .mockReturnValueOnce({
+        eq: vi.fn().mockReturnValue({ ilike }),
+      })
+      .mockReturnValueOnce({
+        eq: vi.fn().mockResolvedValue({ count: 0, error: null }),
+      });
+    const createdGoal = buildGoal({ title });
+
+    mocks.supabaseFrom.mockReturnValue({
+      select,
+      insert: vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          single: vi.fn().mockResolvedValue({ data: createdGoal, error: null }),
+        }),
+      }),
+    });
+
+    const [req] = makePostRequest({ title, target: 10 });
+    const res = await POST(req);
+
+    expect(res.status).toBe(201);
+    expect(ilike).toHaveBeenCalledWith(
+      "title",
+      "Coverage 80\\%\\_\\\\done"
+    );
   });
 
   it("returns 400 when the user already has the maximum number of goals", async () => {

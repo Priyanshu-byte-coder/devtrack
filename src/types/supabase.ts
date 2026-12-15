@@ -612,6 +612,42 @@ export type Database = {
         };
         Relationships: [{"foreignKeyName":"notifications_user_id_fkey","columns":["user_id"],"isOneToOne":false,"referencedRelation":"users","referencedColumns":["id"]}];
       };
+      open_source_contributions: {
+        Row: {
+          user_id: string;
+          owner: string;
+          owner_type: string;
+          repo: string;
+          stars: number;
+          merged_prs: number;
+          first_merged_at: string;
+          last_merged_at: string;
+          synced_at: string;
+        };
+        Insert: {
+          user_id: string;
+          owner: string;
+          owner_type: string;
+          repo: string;
+          stars: number;
+          merged_prs: number;
+          first_merged_at: string;
+          last_merged_at: string;
+          synced_at?: string;
+        };
+        Update: {
+          user_id?: string;
+          owner?: string;
+          owner_type?: string;
+          repo?: string;
+          stars?: number;
+          merged_prs?: number;
+          first_merged_at?: string;
+          last_merged_at?: string;
+          synced_at?: string;
+        };
+        Relationships: [{"foreignKeyName":"open_source_contributions_user_id_fkey","columns":["user_id"],"isOneToOne":false,"referencedRelation":"users","referencedColumns":["id"]}];
+      };
       room_invitations: {
         Row: {
           id: string;

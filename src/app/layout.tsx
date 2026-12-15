@@ -12,7 +12,11 @@ import { Toaster } from "sonner";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocaleDirection } from "@/i18n/config";
 import { getRequestLocale } from "@/i18n/locale";
-import { getMessagesForLocale } from "@/i18n/messages";
+import {
+  SHELL_NAMESPACES,
+  getMessagesForLocale,
+  pickMessages,
+} from "@/i18n/messages";
 import { OG_DEFAULTS } from "@/lib/seo/metadata";
 
 const inter = Inter({ subsets: ["latin"], display: "swap" });
@@ -113,7 +117,11 @@ export default async function RootLayout({
 }) {
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   const locale = await getRequestLocale();
-  const messages = await getMessagesForLocale(locale);
+  // Only what the shell needs; routes add their own with <IntlScope>.
+  const messages = pickMessages(
+    await getMessagesForLocale(locale),
+    SHELL_NAMESPACES
+  );
 
   return (
     <html

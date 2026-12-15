@@ -8,6 +8,7 @@ import {
   SHARE_CARD_SIZE,
   WHITE,
 } from "@/lib/gamification/share-card";
+import { VARY_ON_QUERY } from "@/lib/cdn-vary";
 
 export const runtime = "nodejs";
 
@@ -20,9 +21,15 @@ function getParam(req: NextRequest, key: string, fallback: string) {
   return value && value.trim().length > 0 ? value.slice(0, 80) : fallback;
 }
 
-/** Digits only, so a crafted URL can't draw arbitrary text in the pixel font. */
+/**
+ * Digits only, so a crafted URL can't draw arbitrary text in the pixel font.
+ * Null when the link doesn't carry the stat: `Number(null)` and `Number("")`
+ * are 0, which would draw a made-up zero instead of leaving the stat out.
+ */
 function getCount(req: NextRequest, key: string): string | null {
-  const value = Number(req.nextUrl.searchParams.get(key));
+  const raw = req.nextUrl.searchParams.get(key);
+  if (raw === null || raw.trim() === "") return null;
+  const value = Number(raw);
   return Number.isFinite(value) && value >= 0
     ? fmt.format(Math.floor(value))
     : null;
@@ -193,9 +200,11 @@ export async function GET(req: NextRequest) {
     </div>,
     {
       ...SHARE_CARD_SIZE,
-      // Drawn only from the query string, so the same URL is the same image.
+      // Drawn only from the query string, so the same URL is the same image,
+      // and the CDN has to key on the query to keep one card per URL.
       headers: {
         "Cache-Control": "public, max-age=86400, s-maxage=31536000, immutable",
+        ...VARY_ON_QUERY,
       },
     }
   );

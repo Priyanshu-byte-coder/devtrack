@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchPublicProfile } from "@/lib/public-profile-data";
 import { GET } from "@/app/api/public/[username]/route";
 import { NextRequest } from "next/server";
@@ -68,7 +68,9 @@ const MOCK_USER = {
 function makeGhFetchStub() {
   return vi.fn().mockImplementation((url: string) => {
     const isReposEndpoint =
-      typeof url === "string" && url.includes("/users/") && url.includes("/repos");
+      typeof url === "string" &&
+      url.includes("/users/") &&
+      url.includes("/repos");
     return Promise.resolve({
       ok: true,
       json: async () => (isReposEndpoint ? [] : { items: [], total_count: 0 }),
@@ -76,11 +78,19 @@ function makeGhFetchStub() {
   });
 }
 
+function clearGitHubTokenEnv() {
+  vi.stubEnv("GITHUB_TOKEN", "");
+  vi.stubEnv("GITHUB_APP_ID", "");
+  vi.stubEnv("GITHUB_APP_PRIVATE_KEY", "");
+  vi.stubEnv("GITHUB_APP_INSTALLATION_ID", "");
+}
+
 // ─── tests for fetchPublicProfile ────────────────────────────────────────────
 
 describe("fetchPublicProfile — UUID exposure (regression for #1749)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    clearGitHubTokenEnv();
 
     mocks.getUserByUsername.mockResolvedValue(MOCK_USER);
     mocks.syncGitHubAchievementsForUser.mockResolvedValue({
@@ -91,6 +101,10 @@ describe("fetchPublicProfile — UUID exposure (regression for #1749)", () => {
     mocks.fetchPinnedRepoDetails.mockResolvedValue([]);
 
     vi.stubGlobal("fetch", makeGhFetchStub());
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it("does not include userId in the returned profile", async () => {
@@ -147,7 +161,12 @@ describe("GET /api/public/[username] — response schema (regression for #1749)"
     isSponsor: false,
     repos: [],
     contributions: { days: 30, total: 0, data: {} },
-    streak: { current: 0, longest: 0, lastCommitDate: null, totalActiveDays: 0 },
+    streak: {
+      current: 0,
+      longest: 0,
+      lastCommitDate: null,
+      totalActiveDays: 0,
+    },
     topLanguages: [],
     pullRequests: 0,
     achievements: [],
@@ -157,6 +176,7 @@ describe("GET /api/public/[username] — response schema (regression for #1749)"
 
   beforeEach(() => {
     vi.clearAllMocks();
+    clearGitHubTokenEnv();
     // fetchPublicProfile is called by the route; stub it to return SAFE_PROFILE
     mocks.getUserByUsername.mockResolvedValue(MOCK_USER);
     mocks.syncGitHubAchievementsForUser.mockResolvedValue({
@@ -168,9 +188,15 @@ describe("GET /api/public/[username] — response schema (regression for #1749)"
     vi.stubGlobal("fetch", makeGhFetchStub());
   });
 
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("responds 200 and does not include userId in the JSON body", async () => {
     const req = new NextRequest("http://localhost/api/public/alice");
-    const res = await GET(req, { params: Promise.resolve({ username: "alice" }) });
+    const res = await GET(req, {
+      params: Promise.resolve({ username: "alice" }),
+    });
     expect(res.status).toBe(200);
 
     const body = await res.json();
@@ -182,7 +208,9 @@ describe("GET /api/public/[username] — response schema (regression for #1749)"
 
   it("does not expose the UUID value in the API response body", async () => {
     const req = new NextRequest("http://localhost/api/public/alice");
-    const res = await GET(req, { params: Promise.resolve({ username: "alice" }) });
+    const res = await GET(req, {
+      params: Promise.resolve({ username: "alice" }),
+    });
     const body = await res.text();
     expect(body).not.toContain(APP_UUID);
   });
@@ -190,7 +218,9 @@ describe("GET /api/public/[username] — response schema (regression for #1749)"
   it("responds 404 when the profile is not found", async () => {
     mocks.getUserByUsername.mockResolvedValue(null);
     const req = new NextRequest("http://localhost/api/public/nobody");
-    const res = await GET(req, { params: Promise.resolve({ username: "nobody" }) });
+    const res = await GET(req, {
+      params: Promise.resolve({ username: "nobody" }),
+    });
     expect(res.status).toBe(404);
   });
 });

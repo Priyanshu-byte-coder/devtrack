@@ -96,19 +96,15 @@ describe("GET /api/leaderboard/refresh", () => {
       expect(mocks.refreshLeaderboardCache).not.toHaveBeenCalled();
     });
 
-    it("allows bypassing authorization check when NODE_ENV is development even without valid auth header", async () => {
+    it("rejects unauthenticated requests when NODE_ENV is development", async () => {
       vi.stubEnv("NODE_ENV", "development");
 
       const req = createRequest({ authHeader: "Bearer wrong-secret" });
       const res = await GET(req);
 
-      expect(res.status).toBe(200);
-      const body = await res.json();
-      expect(body).toEqual({
-        success: true,
-        generatedAt: mockPayload.generatedAt,
-      });
-      expect(mocks.refreshLeaderboardCache).toHaveBeenCalledTimes(1);
+      expect(res.status).toBe(401);
+      expect(await res.json()).toEqual({ error: "Unauthorized" });
+      expect(mocks.refreshLeaderboardCache).not.toHaveBeenCalled();
     });
   });
 

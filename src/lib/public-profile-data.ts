@@ -12,6 +12,7 @@ import { getUserByUsername, supabaseAdmin } from "@/lib/supabase";
 import { resolveServerGitHubToken } from "@/lib/github-app";
 import {
   PROFILE_STATS_QUERY,
+  PROFILE_LANGUAGE_PAGE_QUERY,
   buildProfileStats,
   type ProfileStatsNode,
 } from "@/lib/profile-stats";
@@ -53,7 +54,8 @@ export interface WeeklyGoalProgress {
   percentage: number;
 }
 
-export type PublicWidgetKey = "streak" | "contributions" | "languages" | "prs";
+export type PublicWidgetKey =
+  "streak" | "contributions" | "languages" | "prs" | "opensource";
 
 export interface PublicProfileData {
   username: string;
@@ -80,7 +82,11 @@ export function filterPublicProfileData(
   profile: PublicProfileData
 ): Partial<PublicProfileData> {
   const visibleProfile: Partial<PublicProfileData> = { ...profile };
-  const publicWidgets = profile.publicWidgets ?? ["streak", "contributions"];
+  const publicWidgets = profile.publicWidgets ?? [
+    "streak",
+    "contributions",
+    "opensource",
+  ];
 
   if (!publicWidgets.includes("streak")) delete visibleProfile.streak;
   if (!publicWidgets.includes("contributions"))
@@ -329,6 +335,7 @@ export async function fetchPublicPullRequests(
 }
 
 const PROFILE_WINDOW_DAYS = 30;
+const MAX_PUBLIC_LANGUAGE_EXTRA_PAGES = 5;
 
 /** Streak freeze days a member has used; they keep a streak alive. */
 async function fetchStreakFreezes(userId: string): Promise<Set<string>> {
@@ -344,7 +351,7 @@ async function fetchStreakFreezes(userId: string): Promise<Set<string>> {
  * Gists, PRs, 30-day commits by day and repository, languages and the
  * year's active days, in one GraphQL request (see lib/profile-stats.ts).
  */
-async function fetchProfileStatsGraphql(login: string, token: string) {
+export async function fetchProfileStatsGraphql(login: string, token: string) {
   const since = new Date(Date.now() - PROFILE_WINDOW_DAYS * 86_400_000);
   since.setUTCHours(0, 0, 0, 0);
   const res = await githubRequest("https://api.github.com/graphql", {
@@ -355,12 +362,20 @@ async function fetchProfileStatsGraphql(login: string, token: string) {
     },
     body: JSON.stringify({
       query: PROFILE_STATS_QUERY,
-      variables: { login, since: since.toISOString() },
+      variables: {
+        login,
+        since: since.toISOString(),
+        // The token may be authorized to read private repositories.
+        prQuery: `type:pr author:${login} is:public`,
+      },
     }),
   });
   if (!res.ok) throw new Error(`Public profile stats failed: ${res.status}`);
   const json = (await res.json()) as {
-    data?: { user: ProfileStatsNode | null };
+    data?: {
+      user: ProfileStatsNode | null;
+      publicPrs?: { issueCount: number } | null;
+    };
     errors?: Array<{ type?: string; message?: string }>;
   };
   if (!json.data?.user) {
@@ -376,7 +391,64 @@ async function fetchProfileStatsGraphql(login: string, token: string) {
       `Public profile stats unavailable: ${json.errors?.[0]?.message ?? "no user"}`
     );
   }
-  return buildProfileStats(json.data.user, PROFILE_WINDOW_DAYS);
+  const user = json.data.user;
+  const languageNodes = [...user.repositories.nodes];
+  let pageInfo = user.repositories.pageInfo;
+  let extraPagesFetched = 0;
+
+  while (
+    pageInfo?.hasNextPage &&
+    extraPagesFetched < MAX_PUBLIC_LANGUAGE_EXTRA_PAGES
+  ) {
+    if (!pageInfo.endCursor) {
+      break;
+    }
+    extraPagesFetched++;
+
+    try {
+      const pageResponse = await githubRequest(
+        "https://api.github.com/graphql",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            query: PROFILE_LANGUAGE_PAGE_QUERY,
+            variables: { login, after: pageInfo.endCursor },
+          }),
+        }
+      );
+      if (!pageResponse.ok) break;
+
+      const pageJson = (await pageResponse.json()) as {
+        data?: {
+          user: {
+            repositories: ProfileStatsNode["repositories"];
+          } | null;
+        };
+        errors?: Array<{ message?: string }>;
+      };
+      const repositories = pageJson.data?.user?.repositories;
+      if (!repositories) break;
+
+      languageNodes.push(...repositories.nodes);
+      pageInfo = repositories.pageInfo;
+    } catch {
+      // A later-page failure should not discard the profile stats or
+      // languages already collected from successful pages.
+      break;
+    }
+  }
+
+  return {
+    ...buildProfileStats(
+      { ...user, repositories: { ...user.repositories, nodes: languageNodes } },
+      PROFILE_WINDOW_DAYS
+    ),
+    pullRequests: json.data.publicPrs?.issueCount ?? 0,
+  };
 }
 
 async function fetchPublicWeeklyGoalProgress(
@@ -420,6 +492,16 @@ export async function fetchPublicProfile(
     process.env.PLAYWRIGHT_TEST === "true" &&
     username === "playwright-user"
   ) {
+    const today = new Date();
+    const activeDays = Array.from({ length: 5 }, (_, index) => {
+      const date = new Date(today);
+      date.setUTCDate(date.getUTCDate() - (4 - index));
+      return date.toISOString().slice(0, 10);
+    });
+    const contributionData = Object.fromEntries(
+      activeDays.map((date) => [date, 2])
+    );
+
     return {
       username: "playwright-user",
       bio: "Test user for visual regression",
@@ -427,11 +509,11 @@ export async function fetchPublicProfile(
       publicGists: 5,
       memberSince: "2026-06-01T00:00:00.000Z",
       repos: [],
-      contributions: { days: 30, total: 10, data: {} },
+      contributions: { days: 30, total: 10, data: contributionData },
       streak: {
         current: 5,
         longest: 10,
-        lastCommitDate: "2026-06-01",
+        lastCommitDate: activeDays.at(-1) ?? null,
         totalActiveDays: 50,
       },
       topLanguages: [{ name: "TypeScript", count: 10, percentage: 100 }],
@@ -441,7 +523,7 @@ export async function fetchPublicProfile(
       spotlightRepos: [],
       contributionMilestones: [],
       weeklyGoalProgress: null,
-      publicWidgets: ["streak", "contributions"],
+      publicWidgets: ["streak", "contributions", "opensource"],
     };
   }
 
@@ -520,7 +602,8 @@ export async function fetchPublicProfile(
       fetchPinnedRepoDetails(
         user.github_login,
         user.pinned_repos || [],
-        githubToken || ""
+        githubToken || "",
+        "public"
       ),
       fetchPublicWeeklyGoalProgress(user.id, user.show_weekly_goals ?? false),
     ]);
@@ -545,7 +628,11 @@ export async function fetchPublicProfile(
     .limit(5);
 
   // Fetch public_widgets preference (added by 20260608000000 migration; falls back gracefully)
-  let publicWidgets: PublicWidgetKey[] = ["streak", "contributions"];
+  let publicWidgets: PublicWidgetKey[] = [
+    "streak",
+    "contributions",
+    "opensource",
+  ];
   try {
     const { data: widgetsRow } = await supabaseAdmin
       .from("users")
@@ -561,6 +648,7 @@ export async function fetchPublicProfile(
         "contributions",
         "languages",
         "prs",
+        "opensource",
       ];
       publicWidgets = (widgetsRow.public_widgets as string[]).filter(
         (w): w is PublicWidgetKey => valid.includes(w as PublicWidgetKey)

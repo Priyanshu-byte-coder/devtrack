@@ -53,4 +53,56 @@ describe("extractJson", () => {
       extractJson('{"archetype": "The Owl", "tagline": "Codes at')
     ).toBeNull();
   });
+
+  describe("when the caller names the shape it needs", () => {
+    it("skips a parseable array that comes before the object", () => {
+      expect(
+        extractJson('Based on your data [1], here is the report: {"a": 1}', {
+          expect: "object",
+        })
+      ).toEqual({ a: 1 });
+      expect(
+        extractJson('Scores: [80, 90] -> {"summary": "x"}', {
+          expect: "object",
+        })
+      ).toEqual({ summary: "x" });
+    });
+
+    it("skips a parseable object that comes before the array", () => {
+      expect(
+        extractJson('Using {} as the base: ["a", "b"]', { expect: "array" })
+      ).toEqual(["a", "b"]);
+    });
+
+    it("applies the shape to a reply that is JSON as a whole", () => {
+      expect(extractJson("[1, 2]", { expect: "object" })).toBeNull();
+      expect(extractJson('{"a": 1}', { expect: "array" })).toBeNull();
+    });
+
+    it("returns null when no value of that shape exists", () => {
+      expect(
+        extractJson("Only a list here: [1, 2, 3]", { expect: "object" })
+      ).toBeNull();
+    });
+
+    it("keeps the outer value when it already has the requested shape", () => {
+      expect(
+        extractJson('{"n": [1], "o": {"b": 2}}', { expect: "object" })
+      ).toEqual({ n: [1], o: { b: 2 } });
+    });
+  });
+
+  it("keeps code fences that appear inside string values", () => {
+    expect(
+      extractJson('{"tip": "Wrap code in ```ts fences in your README"}')
+    ).toEqual({ tip: "Wrap code in ```ts fences in your README" });
+  });
+
+  it("keeps fences inside strings when the reply is itself fenced", () => {
+    const raw =
+      '```json\n{"steps": ["Run ```bash\\nnpm test\\n``` first"]}\n```';
+    expect(extractJson(raw)).toEqual({
+      steps: ["Run ```bash\nnpm test\n``` first"],
+    });
+  });
 });

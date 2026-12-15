@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useTranslations } from "next-intl";
+import { useAccount } from "./AccountContext";
 import { useTheme } from "./ThemeContext";
 import {
   Bar,
@@ -83,7 +85,10 @@ function getRepoArray(payload: unknown): unknown[] {
   return [];
 }
 
-function normalizeRepos(payload: unknown): RepoChartItem[] {
+function normalizeRepos(
+  payload: unknown,
+  unknownRepositoryName: string
+): RepoChartItem[] {
   const repos = getRepoArray(payload);
 
   const mapped = repos
@@ -93,7 +98,7 @@ function normalizeRepos(payload: unknown): RepoChartItem[] {
       const name = getStringValue(
         repo,
         ["name", "repo", "repository", "full_name", "fullName"],
-        "Unknown repository"
+        unknownRepositoryName
       );
 
       const commits = getNumberValue(repo, [
@@ -126,6 +131,8 @@ function ChartTooltip({
   active?: boolean;
   payload?: ChartTooltipPayload[];
 }) {
+  const t = useTranslations("repositories.contributionDistribution");
+
   if (!active || !payload?.length || !payload[0]?.payload) {
     return null;
   }
@@ -133,11 +140,13 @@ function ChartTooltip({
   const repo = payload[0].payload;
 
   return (
-    <div className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 text-sm shadow-lg">
+    <div className="border-2 border-[var(--border)] bg-[var(--card)] p-3 text-sm">
       <p className="font-medium text-[var(--card-foreground)]">{repo.name}</p>
-      <p className="text-[var(--muted-foreground)]">{repo.commits} commits</p>
       <p className="text-[var(--muted-foreground)]">
-        {repo.percentage}% contribution
+        {t("tooltipCommits", { count: repo.commits })}
+      </p>
+      <p className="text-[var(--muted-foreground)]">
+        {t("tooltipShare", { percentage: repo.percentage })}
       </p>
     </div>
   );
@@ -148,6 +157,9 @@ export default function RepoContributionDistribution({
 }: {
   days?: number;
 }) {
+  const t = useTranslations("repositories.contributionDistribution");
+  const { selectedAccount } = useAccount();
+  const unknownRepositoryName = t("unknownRepository");
   const { theme } = useTheme();
   const [colors, setColors] = useState<string[]>([]);
 
@@ -182,7 +194,7 @@ export default function RepoContributionDistribution({
 
   const [data, setData] = useState<RepoChartItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(false);
   const [chartType, setChartType] = useState<ChartType>("pie");
 
   useEffect(() => {
@@ -191,27 +203,29 @@ export default function RepoContributionDistribution({
     async function loadRepos() {
       try {
         setLoading(true);
-        setError("");
+        setError(false);
 
-        const response = await fetch(`/api/metrics/repos?days=${days}`);
+        const accountParam =
+          selectedAccount !== null
+            ? `&accountId=${encodeURIComponent(selectedAccount)}`
+            : "";
+        const response = await fetch(
+          `/api/metrics/repos?days=${days}${accountParam}`
+        );
 
         if (!response.ok) {
           throw new Error("Failed to fetch repository metrics.");
         }
 
         const payload: unknown = await response.json();
-        const normalized = normalizeRepos(payload);
+        const normalized = normalizeRepos(payload, unknownRepositoryName);
 
         if (!cancelled) {
           setData(normalized);
         }
-      } catch (err) {
+      } catch {
         if (!cancelled) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Failed to load repository chart."
-          );
+          setError(true);
           setData([]);
         }
       } finally {
@@ -226,7 +240,7 @@ export default function RepoContributionDistribution({
     return () => {
       cancelled = true;
     };
-  }, [days]);
+  }, [days, selectedAccount, unknownRepositoryName]);
 
   const totalCommits = useMemo(
     () => data.reduce((sum, repo) => sum + repo.commits, 0),
@@ -238,17 +252,17 @@ export default function RepoContributionDistribution({
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-            Repository Contribution Distribution
+            {t("title")}
           </h2>
           <p className="mt-1 text-sm text-[var(--muted-foreground)]">
-            Repo-wise contribution share based on recent commit activity.
+            {t("description")}
           </p>
         </div>
 
         <div
           className={arcadeTabGroupClass}
           role="group"
-          aria-label="Chart type"
+          aria-label={t("chartTypeAria")}
         >
           <button
             type="button"
@@ -256,7 +270,7 @@ export default function RepoContributionDistribution({
             aria-pressed={chartType === "pie"}
             className={arcadeTabClass(chartType === "pie")}
           >
-            Pie
+            {t("pie")}
           </button>
           <button
             type="button"
@@ -264,29 +278,29 @@ export default function RepoContributionDistribution({
             aria-pressed={chartType === "bar"}
             className={arcadeTabClass(chartType === "bar")}
           >
-            Bar
+            {t("bar")}
           </button>
         </div>
       </div>
 
       {loading ? (
-        <div className="flex h-72 items-center justify-center rounded-xl border border-dashed border-[var(--border)] text-sm text-[var(--muted-foreground)]">
-          Loading repository distribution…
+        <div className="flex h-72 items-center justify-center border-2 border-dashed border-[var(--border)] text-sm text-[var(--muted-foreground)]">
+          {t("loading")}
         </div>
       ) : error ? (
         <div className="border border-[var(--destructive)] bg-[var(--card)] p-4 text-sm text-[var(--destructive)]">
-          {error}
+          {t("failedToLoad")}
         </div>
       ) : data.length === 0 ? (
-        <div className="flex h-72 items-center justify-center rounded-xl border border-dashed border-[var(--border)] text-sm text-[var(--muted-foreground)]">
-          No repository contribution data available yet.
+        <div className="flex h-72 items-center justify-center border-2 border-dashed border-[var(--border)] text-sm text-[var(--muted-foreground)]">
+          {t("empty")}
         </div>
       ) : (
         <>
           <div className="mb-4 grid grid-cols-3 gap-2 sm:gap-3">
             <div className="border border-[var(--border)] bg-[var(--control)] p-3">
               <p className="text-xs text-[var(--muted-foreground)]">
-                Repositories
+                {t("statRepositories")}
               </p>
               <p className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)] sm:text-xl">
                 {data.length}
@@ -294,14 +308,16 @@ export default function RepoContributionDistribution({
             </div>
             <div className="border border-[var(--border)] bg-[var(--control)] p-3">
               <p className="text-xs text-[var(--muted-foreground)]">
-                Total commits
+                {t("statTotalCommits")}
               </p>
               <p className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)] sm:text-xl">
                 {totalCommits}
               </p>
             </div>
             <div className="min-w-0 border border-[var(--border)] bg-[var(--control)] p-3">
-              <p className="text-xs text-[var(--muted-foreground)]">Top repo</p>
+              <p className="text-xs text-[var(--muted-foreground)]">
+                {t("statTopRepo")}
+              </p>
               <p
                 className="truncate font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)] sm:text-xl"
                 title={data[0]?.name}
@@ -345,7 +361,7 @@ export default function RepoContributionDistribution({
                   />
                   <YAxis allowDecimals={false} />
                   <Tooltip content={<ChartTooltip />} />
-                  <Bar dataKey="commits" radius={[6, 6, 0, 0]}>
+                  <Bar dataKey="commits">
                     {data.map((_, index) => (
                       <Cell
                         key={`bar-${index}`}
@@ -358,7 +374,7 @@ export default function RepoContributionDistribution({
             </ResponsiveContainer>
           </div>
           {chartType === "pie" && (
-            <ul className="mt-4 space-y-2" aria-label="Commits per repository">
+            <ul className="mt-4 space-y-2" aria-label={t("listAria")}>
               {data.map((repo, index) => (
                 <li
                   key={repo.name}
@@ -366,7 +382,7 @@ export default function RepoContributionDistribution({
                 >
                   <span
                     aria-hidden="true"
-                    className="h-3 w-3 shrink-0 rounded-sm"
+                    className="h-3 w-3 shrink-0"
                     style={{
                       backgroundColor:
                         activeColors[index % activeColors.length],

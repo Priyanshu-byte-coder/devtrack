@@ -46,12 +46,15 @@ export interface PullRequestRaw {
   inRangeTotal: number;
   openNow: PullRequestNode[];
   openTotal: number;
+  openDraftTotal: number | null;
   reviews: ReviewContributionNode[];
   reviewsTotal: number;
+  /** True if scope was applied to only part of the account-wide results. */
+  reviewsTotalSampled?: boolean;
 }
 
 export const PULL_REQUESTS_QUERY = `
-query PullRequests($inRange: String!, $open: String!, $login: String!, $from: DateTime!) {
+query PullRequests($inRange: String!, $open: String!, $openDrafts: String!, $login: String!, $from: DateTime!) {
   inRange: search(query: $inRange, type: ISSUE, first: 100) {
     issueCount
     nodes { ...PR }
@@ -59,6 +62,9 @@ query PullRequests($inRange: String!, $open: String!, $login: String!, $from: Da
   openNow: search(query: $open, type: ISSUE, first: 30) {
     issueCount
     nodes { ...PR }
+  }
+  openDrafts: search(query: $openDrafts, type: ISSUE, first: 1) {
+    issueCount
   }
   user(login: $login) {
     contributionsCollection(from: $from) {
@@ -88,7 +94,7 @@ fragment PR on PullRequest {
   reviews(first: 10) { nodes { submittedAt author { login } } }
 }`;
 
-/** Search qualifiers shared by both PR searches, honouring org settings. */
+/** Search qualifiers shared by all PR searches, honouring org settings. */
 export function pullRequestQueries(
   login: string,
   since: string,
@@ -97,9 +103,11 @@ export function pullRequestQueries(
   const scope = options.org
     ? ` org:${options.org}`
     : (options.excludedOrgs ?? []).map((org) => ` -org:${org}`).join("");
+  const open = `is:pr author:${login} is:open${scope}`;
   return {
     inRange: `is:pr author:${login} created:>=${since}${scope} sort:created-desc`,
-    open: `is:pr author:${login} is:open${scope} sort:created-asc`,
+    open: `${open} sort:created-asc`,
+    openDrafts: `${open} draft:true`,
   };
 }
 
@@ -159,6 +167,8 @@ export interface PullRequestSummary {
   // Opened in the range, by outcome.
   opened: number;
   merged: number;
+  /** Merged PRs in repos owned by another user or an organization. */
+  mergedExternal: number;
   closed: number;
   stillOpen: number;
   /** Merged share of PRs opened in the range that have been decided. */
@@ -167,10 +177,16 @@ export interface PullRequestSummary {
   medianHoursToFirstReview: number | null;
   additions: number;
   deletions: number;
+  medianPRSize: number | null;
+  largePRCount: number;
+  largePRShare: number | null;
+  smallPRMedianHours: number | null;
+  largePRMedianHours: number | null;
   /** True when GitHub had more PRs in the range than one request returns. */
   sampled: boolean;
   openNow: number;
-  draftsNow: number;
+  /** Null when GitHub did not return a count for a truncated open list. */
+  draftsNow: number | null;
   weeks: Array<{ weekStart: string; opened: number; merged: number }>;
   repos: Array<{ repo: string; opened: number; merged: number }>;
   openList: Array<{
@@ -192,6 +208,7 @@ export interface PullRequestSummary {
   }>;
   reviews: {
     total: number;
+    totalSampled?: boolean;
     /** Distinct PRs by other people that you reviewed in the range. */
     prsReviewed: number;
     /** PRs you reviewed per PR you opened; null when you opened none. */
@@ -217,6 +234,7 @@ export function summarizePullRequests(
     "";
   const inRange = dedupe(raws.flatMap((r) => r.inRange));
   const openNow = dedupe(raws.flatMap((r) => r.openNow));
+  const draftTotals = raws.map((r) => r.openDraftTotal);
 
   const mergedPRs = inRange.filter(
     (pr) => pr.state === "MERGED" && pr.mergedAt
@@ -227,6 +245,21 @@ export function summarizePullRequests(
   const mergeHours = mergedPRs
     .map((pr) => hoursBetween(pr.createdAt, pr.mergedAt!))
     .filter((h): h is number => h !== null);
+  const prSizes = mergedPRs.map(
+    (pr) => (pr.additions || 0) + (pr.deletions || 0)
+  );
+  const largePRs = mergedPRs.filter(
+    (pr) => (pr.additions || 0) + (pr.deletions || 0) > 400
+  );
+  const smallMergeHours = mergedPRs
+    .filter((pr) => (pr.additions || 0) + (pr.deletions || 0) <= 400)
+    .map((pr) => hoursBetween(pr.createdAt, pr.mergedAt!))
+    .filter((h): h is number => h !== null);
+  const largeMergeHours = largePRs
+    .map((pr) => hoursBetween(pr.createdAt, pr.mergedAt!))
+    .filter((h): h is number => h !== null);
+  const canCompareMergeTimes =
+    smallMergeHours.length >= 3 && largeMergeHours.length >= 3;
   const reviewHours = inRange
     .map((pr) => hoursToFirstReview(pr, authorOf(pr)))
     .filter((h): h is number => h !== null);
@@ -235,7 +268,7 @@ export function summarizePullRequests(
   const days = RANGE_DAYS[range];
   const weeks = new Map<string, { opened: number; merged: number }>();
   for (
-    let w = weekStart(new Date(now.getTime() - (days - 1) * DAY));
+    let w = weekStart(new Date(now.getTime() - days * DAY));
     w.getTime() <= now.getTime();
     w = new Date(w.getTime() + 7 * DAY)
   )
@@ -289,6 +322,10 @@ export function summarizePullRequests(
     range,
     opened: inRange.length,
     merged: mergedPRs.length,
+    mergedExternal: mergedPRs.filter(
+      (pr) =>
+        !logins.has(pr.repository.nameWithOwner.split("/")[0].toLowerCase())
+    ).length,
     closed: closedPRs.length,
     stillOpen: inRange.filter((pr) => pr.state === "OPEN").length,
     mergeRate: decided > 0 ? mergedPRs.length / decided : null,
@@ -296,9 +333,21 @@ export function summarizePullRequests(
     medianHoursToFirstReview: round1(median(reviewHours)),
     additions: inRange.reduce((sum, pr) => sum + (pr.additions || 0), 0),
     deletions: inRange.reduce((sum, pr) => sum + (pr.deletions || 0), 0),
+    medianPRSize: median(prSizes),
+    largePRCount: largePRs.length,
+    largePRShare:
+      mergedPRs.length > 0 ? largePRs.length / mergedPRs.length : null,
+    smallPRMedianHours: canCompareMergeTimes
+      ? round1(median(smallMergeHours))
+      : null,
+    largePRMedianHours: canCompareMergeTimes
+      ? round1(median(largeMergeHours))
+      : null,
     sampled: raws.some((r) => r.inRangeTotal > r.inRange.length),
     openNow: raws.reduce((sum, r) => sum + r.openTotal, 0),
-    draftsNow: openNow.filter((pr) => pr.isDraft).length,
+    draftsNow: draftTotals.some((count) => count === null)
+      ? null
+      : draftTotals.reduce<number>((sum, count) => sum + (count ?? 0), 0),
     weeks: [...weeks].map(([start, counts]) => ({
       weekStart: start,
       ...counts,
@@ -335,10 +384,13 @@ export function summarizePullRequests(
       })),
     reviews: {
       total: raws.reduce((sum, r) => sum + r.reviewsTotal, 0),
+      totalSampled: raws.some((r) => r.reviewsTotalSampled),
       prsReviewed: reviewedPRs.size,
       participationRate:
         inRange.length > 0 ? reviewedPRs.size / inRange.length : null,
-      sampled: raws.some((r) => r.reviewsTotal > r.reviews.length),
+      sampled: raws.some(
+        (r) => r.reviewsTotalSampled || r.reviewsTotal > r.reviews.length
+      ),
       approved,
       changesRequested,
       commented,

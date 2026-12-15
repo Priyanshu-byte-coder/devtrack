@@ -1,3 +1,4 @@
+import { differenceInCalendarDays } from "date-fns/differenceInCalendarDays";
 import { startOfWeek } from "date-fns/startOfWeek";
 import { subWeeks } from "date-fns/subWeeks";
 
@@ -21,7 +22,7 @@ export function formatDate(date: Date | string | number): string {
 
 /**
  * Returns a relative time string ("Today", "Yesterday", "5 days ago")
- * or the absolute formatted date if 30+ days ago.
+ * or the absolute formatted date for future calendar dates or dates 30+ days ago.
  * @throws {Error} If the date is invalid.
  */
 export function formatRelativeDate(date: Date | string | number): string {
@@ -29,10 +30,9 @@ export function formatRelativeDate(date: Date | string | number): string {
   if (isNaN(d.getTime())) {
     throw new Error("Invalid date");
   }
-  const now = new Date();
-  const diffTime = Math.abs(now.getTime() - d.getTime());
-  const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+  const diffDays = differenceInCalendarDays(new Date(), d);
 
+  if (diffDays < 0) return formatDate(d);
   if (diffDays === 0) return "Today";
   if (diffDays === 1) return "Yesterday";
   if (diffDays < 30) return `${diffDays} days ago`;

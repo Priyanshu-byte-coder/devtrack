@@ -9,6 +9,23 @@ import { decryptToken } from "@/lib/crypto";
 import { JiraIssue, calculateMetrics } from "@/lib/jira-utils";
 
 export const dynamic = "force-dynamic";
+
+// Jira can stall a response just as easily as any other outbound host. Every
+// other outbound call in the repo already caps itself (the AI routes use 15 s,
+// the webhook helpers use 10 s). Match the webhook budget here.
+const JIRA_TIMEOUT_MS = 10_000;
+
+const JIRA_MAX_RESULTS = 50;
+const JIRA_FIELDS = [
+  "summary",
+  "status",
+  "created",
+  "updated",
+  "resolutiondate",
+  "assignee",
+  "priority",
+] as const;
+
 interface JiraCredentials {
   id: string;
   jira_domain: string;
@@ -28,7 +45,9 @@ async function requireUser(): Promise<{ user: AppUser } | { error: Response }> {
   const userRow = await resolveAppUser(session.githubId, session.githubLogin);
 
   if (!userRow) {
-    return { error: Response.json({ error: "User not found" }, { status: 404 }) };
+    return {
+      error: Response.json({ error: "User not found" }, { status: 404 }),
+    };
   }
 
   return { user: userRow };
@@ -59,9 +78,17 @@ async function fetchJiraIssues(
     jql = `project = ${projectKey} ORDER BY updated DESC`;
   }
 
-  const searchUrl = `https://${domain}/rest/api/3/search?jql=${encodeURIComponent(
-    jql
-  )}&maxResults=50&fields=summary,status,created,updated,resolutiondate,assignee,priority`;
+  // Jira's "enhanced search" endpoint. The classic GET /rest/api/3/search is
+  // deprecated and being removed by Atlassian; /search/jql returns the same
+  // `issues[]` shape but pages with nextPageToken/isLast instead of
+  // startAt/total. One page of the 50 most recently updated issues is enough
+  // here: calculateMetrics counts the issues itself and never reads `total`.
+  const params = new URLSearchParams({
+    jql,
+    maxResults: String(JIRA_MAX_RESULTS),
+    fields: JIRA_FIELDS.join(","),
+  });
+  const searchUrl = `https://${domain}/rest/api/3/search/jql?${params.toString()}`;
 
   if (!(await isSafeUrl(searchUrl))) {
     throw new Error("Invalid or unsafe Jira domain.");
@@ -70,6 +97,7 @@ async function fetchJiraIssues(
   const response = await fetch(searchUrl, {
     headers,
     cache: "no-store",
+    signal: AbortSignal.timeout(JIRA_TIMEOUT_MS),
   });
 
   if (!response.ok) {

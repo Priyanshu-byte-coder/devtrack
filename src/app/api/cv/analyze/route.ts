@@ -1,5 +1,9 @@
 import { toDatabaseJson } from "@/lib/database-json";
-import { githubRateLimitResponse } from "@/lib/github-rate-limit";
+import { GitHubAuthError, githubAuthErrorResponse } from "@/lib/github-fetch";
+import {
+  githubRateLimitResponse,
+  throwIfGitHubRateLimited,
+} from "@/lib/github-rate-limit";
 import { githubRequest } from "@/lib/github-request";
 import { NextResponse } from "next/server";
 import { getServerSession } from "@/lib/server-session";
@@ -39,6 +43,10 @@ async function resolveGitHubLogin(
     cache: "no-store",
   });
   if (!res.ok) {
+    if (res.status === 401) {
+      throw new GitHubAuthError();
+    }
+    throwIfGitHubRateLimited(res);
     throw new Error(`Failed to resolve GitHub login: ${res.status}`);
   }
   const data = (await res.json()) as { login: string };
@@ -101,13 +109,32 @@ export async function GET() {
   }
 }
 
+async function shouldBypassCache(request: Request): Promise<boolean> {
+  try {
+    const url = new URL(request.url);
+    if (url.searchParams.get("refresh") === "true") {
+      return true;
+    }
+  } catch {
+    // Ignore malformed relative URLs and fall back to body inspection.
+  }
+
+  try {
+    const body = (await request.json()) as { refresh?: unknown } | null;
+    return body?.refresh === true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * POST /api/cv/analyze
  *
  * Fetches and classifies the authenticated user's GitHub contributions.
- * Returns a cached result when available (24 h TTL).
+ * Returns a cached result when available (24 h TTL), unless `refresh=true`
+ * (query param or JSON body) is explicitly requested by Re-scan GitHub.
  */
-export async function POST() {
+export async function POST(request: Request) {
   try {
     /* ── 1. Auth ─────────────────────────────────────────────── */
     const session = await getServerSession(authOptions);
@@ -115,21 +142,27 @@ export async function POST() {
     if (!session?.githubId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    if (session.error === "TokenRevoked") {
+      return githubAuthErrorResponse();
+    }
 
     const userId = session.githubId;
+    const forceRefresh = await shouldBypassCache(request);
     // The cache is keyed by users.id; without it the analysis still runs,
     // it just isn't cached.
     const appUser = await resolveAppUser(session.githubId, session.githubLogin);
 
     /* ── 2. Cache check ──────────────────────────────────────── */
     let cached: ContributionClassification | null = null;
-    try {
-      if (appUser) cached = await loadCachedAnalysis(appUser.id);
-    } catch (cacheError) {
-      console.warn(
-        "CV analyze cache check failed in POST, continuing with fresh analysis:",
-        cacheError
-      );
+    if (!forceRefresh) {
+      try {
+        if (appUser) cached = await loadCachedAnalysis(appUser.id);
+      } catch (cacheError) {
+        console.warn(
+          "CV analyze cache check failed in POST, continuing with fresh analysis:",
+          cacheError
+        );
+      }
     }
 
     if (cached) {
@@ -137,7 +170,12 @@ export async function POST() {
       return NextResponse.json(response);
     }
 
-    /* ── 3. Rate limiting (only fresh analyses count) ────────── */
+    /* ── 3. Verify token & rate limiting (only fresh analyses count) ── */
+    const accessToken = session.accessToken as string | undefined;
+    if (!accessToken) {
+      return githubAuthErrorResponse();
+    }
+
     const retryAfter = await checkCvRateLimit(
       `cv-analyze:${userId}`,
       MAX_REQUESTS
@@ -156,7 +194,6 @@ export async function POST() {
     }
 
     /* ── 4. Resolve login & fetch contributions ───────────────── */
-    const accessToken = session.accessToken as string;
     const githubLogin = await resolveGitHubLogin(
       session.githubLogin as string | undefined,
       accessToken
@@ -208,6 +245,9 @@ export async function POST() {
     const response: CVAnalyzeResponse = { analysis, cached: false };
     return NextResponse.json(response);
   } catch (err) {
+    if (err instanceof GitHubAuthError) {
+      return githubAuthErrorResponse();
+    }
     const githubLimit = githubRateLimitResponse(err);
     if (githubLimit) return githubLimit;
 

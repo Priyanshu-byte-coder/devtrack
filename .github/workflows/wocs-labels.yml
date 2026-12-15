@@ -184,6 +184,7 @@ jobs:
                   "- Points only count if you're registered at https://woc.codesocial.tech with this GitHub account.",
                   "- A maintainer confirms the `level` label (2, 5 or 11 points) before merging. Only merged PRs count.",
                   "- Please keep the PR linked to its issue (`Closes #123`).",
+                  "- Questions? Ask in the DevTrack Discord: https://discord.gg/zpWbS2Aajs",
                   "",
                   "See [CONTRIBUTING.md](https://github.com/" + owner + "/" + repo + "/blob/main/CONTRIBUTING.md#winter-of-code-social-wocs-2026) for the details.",
                 ].join("\n"),

@@ -4,6 +4,7 @@ import { m } from "motion/react";
 import type { Tier } from "@/lib/gamification/scoring";
 import { spring } from "@/lib/motion";
 import { TIER_STYLE } from "./tier-style";
+import { frameToPaths } from "@/components/buddy/sprites";
 
 /** 7x7 pixel gem, drawn as crisp squares so it matches the pixel cursors. */
 const GEM = [
@@ -15,6 +16,10 @@ const GEM = [
   "..XXX..",
   "...X...",
 ];
+
+const GEM_PATHS = frameToPaths(GEM, { X: "body", H: "shine" });
+const GEM_BODY = GEM_PATHS.find((p) => p.color === "body")?.d ?? "";
+const GEM_SHINE = GEM_PATHS.find((p) => p.color === "shine")?.d ?? "";
 
 export function PixelGem({
   color,
@@ -34,20 +39,8 @@ export function PixelGem({
       aria-hidden="true"
       className="shrink-0"
     >
-      {GEM.flatMap((row, y) =>
-        [...row].map((c, x) =>
-          c === "." ? null : (
-            <rect
-              key={`${x}-${y}`}
-              x={x}
-              y={y}
-              width="1"
-              height="1"
-              fill={c === "H" ? shine : color}
-            />
-          )
-        )
-      )}
+      <path d={GEM_BODY} fill={color} />
+      <path d={GEM_SHINE} fill={shine} />
     </svg>
   );
 }

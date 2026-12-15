@@ -23,10 +23,14 @@ function classifyUrl(input: string | URL | Request): CallKey {
   throw new Error(`Unexpected fetch URL: ${url}`);
 }
 
-function jsonResponse(body: unknown, status = 200): Response {
+function jsonResponse(
+  body: unknown,
+  status = 200,
+  headers: Record<string, string> = {}
+): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...headers },
   });
 }
 
@@ -80,14 +84,50 @@ function setupSponsors(logins: string[] = []) {
 }
 
 function stubGitHub(
-  overrides: Partial<Record<CallKey, () => Promise<Response>>> = {}
+  overrides: Partial<Record<CallKey, (url: string) => Promise<Response>>> = {}
 ) {
   mocks.fetch.mockImplementation((input: string | URL | Request) => {
-    const key = classifyUrl(input);
+    const url = typeof input === "string" ? input : input.toString();
+    const key = classifyUrl(url);
     const override = overrides[key];
-    if (override) return override();
+    if (override) return override(url);
     return Promise.resolve(jsonResponse(DEFAULT_FIXTURES[key]));
   });
+}
+
+const CONTRIBUTORS_URL =
+  "https://api.github.com/repos/Priyanshu-byte-coder/devtrack/contributors?per_page=100";
+
+// GitHub's Link header addresses later pages by numeric repository id.
+function contributorsPage(page: number): string {
+  return `https://api.github.com/repositories/123456/contributors?per_page=100&page=${page}`;
+}
+
+function makeContributors(count: number, contributions: number, offset = 0) {
+  return Array.from({ length: count }, (_, i) => ({
+    login: `dev-${offset + i + 1}`,
+    avatar_url: `https://avatars.example/${offset + i + 1}.png`,
+    html_url: `https://github.com/dev-${offset + i + 1}`,
+    contributions,
+  }));
+}
+
+/** Serves contributor pages, linking each one to the next as GitHub does. */
+function paginatedContributors(pages: unknown[][]) {
+  return (url: string): Promise<Response> => {
+    const index = Number(new URL(url).searchParams.get("page") ?? "1") - 1;
+    const headers: Record<string, string> = {};
+    if (index + 1 < pages.length) {
+      headers.link = `<${contributorsPage(index + 2)}>; rel="next", <${contributorsPage(pages.length)}>; rel="last"`;
+    }
+    return Promise.resolve(jsonResponse(pages[index] ?? [], 200, headers));
+  };
+}
+
+function contributorUrlsFetched(): string[] {
+  return mocks.fetch.mock.calls
+    .map(([input]) => String(input))
+    .filter((url) => url.includes("/contributors"));
 }
 
 describe("fetchRepoStats", () => {
@@ -164,6 +204,88 @@ describe("fetchRepoStats", () => {
     expect(stats.totalCommits).toBe(50);
     expect(stats.contributors).toHaveLength(20);
     expect(stats.goodFirstIssues).toBe(3);
+  });
+
+  describe("contributor pagination", () => {
+    it("follows the Link header so contributorCount and totalCommits cover every page", async () => {
+      vi.stubEnv("GITHUB_TOKEN", "ghs_test_token");
+      stubGitHub({
+        contributors: paginatedContributors([
+          makeContributors(100, 3),
+          makeContributors(100, 2, 100),
+          makeContributors(10, 1, 200),
+        ]),
+      });
+
+      const stats = await fetchRepoStats();
+
+      expect(stats.contributorCount).toBe(210);
+      expect(stats.totalCommits).toBe(100 * 3 + 100 * 2 + 10 * 1);
+      expect(stats.contributors).toHaveLength(20);
+      expect(stats.contributors[0].login).toBe("dev-1");
+      expect(contributorUrlsFetched()).toEqual([
+        CONTRIBUTORS_URL,
+        contributorsPage(2),
+        contributorsPage(3),
+      ]);
+      for (const [, init] of mocks.fetch.mock.calls) {
+        expect(init.headers).toMatchObject({
+          Authorization: "Bearer ghs_test_token",
+        });
+      }
+    });
+
+    it("keeps the pages already read when a later page fails", async () => {
+      const pages = paginatedContributors([
+        makeContributors(100, 3),
+        makeContributors(100, 2, 100),
+      ]);
+      stubGitHub({
+        contributors: (url) =>
+          url.includes("page=2")
+            ? Promise.resolve(new Response("Bad gateway", { status: 502 }))
+            : pages(url),
+      });
+
+      const stats = await fetchRepoStats();
+
+      expect(stats.contributorCount).toBe(100);
+      expect(stats.totalCommits).toBe(300);
+      expect(stats.contributors).toHaveLength(20);
+    });
+
+    it("stops after 10 pages even when GitHub links to more", async () => {
+      stubGitHub({
+        contributors: paginatedContributors(
+          Array.from({ length: 12 }, (_, page) =>
+            makeContributors(100, 1, page * 100)
+          )
+        ),
+      });
+
+      const stats = await fetchRepoStats();
+
+      expect(contributorUrlsFetched()).toHaveLength(10);
+      expect(stats.contributorCount).toBe(1000);
+      expect(stats.totalCommits).toBe(1000);
+    });
+
+    it("does not follow a next link that leaves api.github.com", async () => {
+      vi.stubEnv("GITHUB_TOKEN", "ghs_test_token");
+      stubGitHub({
+        contributors: () =>
+          Promise.resolve(
+            jsonResponse(makeContributors(100, 1), 200, {
+              link: '<https://attacker.example/contributors?page=2>; rel="next"',
+            })
+          ),
+      });
+
+      const stats = await fetchRepoStats();
+
+      expect(contributorUrlsFetched()).toEqual([CONTRIBUTORS_URL]);
+      expect(stats.contributorCount).toBe(100);
+    });
   });
 
   describe.each<FailureMode>(["network error", "non-200", "malformed JSON"])(

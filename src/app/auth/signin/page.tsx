@@ -9,6 +9,7 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import PixelSprite from "@/components/buddy/PixelSprite";
 import PixelArt, { type PixelIconName } from "@/components/pixel/PixelArt";
+import { isDemoMode } from "@/lib/demo-mode";
 
 /** Maps NextAuth error codes → `auth` translation keys. */
 const AUTH_ERROR_KEYS: Record<string, string> = {
@@ -46,6 +47,35 @@ function AuthErrorBanner({ error }: { error: string }) {
       <p className="mt-1 text-xs leading-5 text-[var(--destructive)]">
         {t(errorKey)}
       </p>
+    </div>
+  );
+}
+
+/**
+ * Shown under `pnpm dev:demo` in place of the GitHub button: demo mode has no
+ * OAuth app, so signing in would end on a GitHub 404.
+ */
+function DemoModeNotice() {
+  const t = useTranslations("auth");
+  return (
+    <div
+      role="status"
+      className="w-full border-2 border-[var(--accent)] bg-[var(--background)] px-4 py-3 text-left"
+    >
+      <p className="font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--accent)]">
+        {t("demoModeHeading")}
+      </p>
+      <p className="mt-1 text-xs leading-5 text-[var(--muted-foreground)]">
+        {t("demoModeSignInOff")}
+      </p>
+      <div className="-m-1 mt-3">
+        <Link
+          href="/leaderboard"
+          className="px-btn w-full justify-center py-3 text-sm"
+        >
+          {t("demoModeExplore")}
+        </Link>
+      </div>
     </div>
   );
 }
@@ -142,42 +172,50 @@ function SignInContent() {
           </p>
 
           <div className="mt-7">
-            {error && <AuthErrorBanner error={error} />}
-            <div className="-m-1">
-              <button
-                type="button"
-                onClick={start}
-                disabled={starting}
-                aria-label={t("signInWithGitHub")}
-                className="px-btn w-full justify-center py-3.5 text-sm disabled:cursor-wait disabled:opacity-80"
-              >
-                <Github className="h-4 w-4" aria-hidden="true" />
-                {starting ? t("loading") : t("continueWithGithub")}
-              </button>
-            </div>
-            <p
-              aria-hidden="true"
-              className={`mt-3 font-pixel text-[10px] uppercase tracking-[0.2em] text-[var(--muted-foreground)] ${starting ? "" : "px-blink"}`}
-            >
-              {starting ? t("connectingToGithub") : t("insertCoin")}
-            </p>
-            <p className="mt-3 text-[11px] leading-5 text-[var(--muted-foreground)]">
-              {t("agreePrefix")}{" "}
-              <Link
-                href="/terms"
-                className="text-[var(--accent)] hover:underline"
-              >
-                {t("termsOfService")}
-              </Link>{" "}
-              {t("and")}{" "}
-              <Link
-                href="/privacy-policy"
-                className="text-[var(--accent)] hover:underline"
-              >
-                {t("privacyPolicy")}
-              </Link>
-              .
-            </p>
+            {/* In demo mode the notice replaces the ?error= banner too: it
+                already says why sign-in fails (no OAuth app). */}
+            {isDemoMode() ? (
+              <DemoModeNotice />
+            ) : (
+              <>
+                {error && <AuthErrorBanner error={error} />}
+                <div className="-m-1">
+                  <button
+                    type="button"
+                    onClick={start}
+                    disabled={starting}
+                    aria-label={t("signInWithGitHub")}
+                    className="px-btn w-full justify-center py-3.5 text-sm disabled:cursor-wait disabled:opacity-80"
+                  >
+                    <Github className="h-4 w-4" aria-hidden="true" />
+                    {starting ? t("loading") : t("continueWithGithub")}
+                  </button>
+                </div>
+                <p
+                  aria-hidden="true"
+                  className={`mt-3 font-pixel text-[10px] uppercase tracking-[0.2em] text-[var(--muted-foreground)] ${starting ? "" : "px-blink"}`}
+                >
+                  {starting ? t("connectingToGithub") : t("insertCoin")}
+                </p>
+                <p className="mt-3 text-[11px] leading-5 text-[var(--muted-foreground)]">
+                  {t("agreePrefix")}{" "}
+                  <Link
+                    href="/terms"
+                    className="text-[var(--accent)] hover:underline"
+                  >
+                    {t("termsOfService")}
+                  </Link>{" "}
+                  {t("and")}{" "}
+                  <Link
+                    href="/privacy-policy"
+                    className="text-[var(--accent)] hover:underline"
+                  >
+                    {t("privacyPolicy")}
+                  </Link>
+                  .
+                </p>
+              </>
+            )}
           </div>
 
           <div className="mt-8 border-t-2 border-dashed border-[var(--border)] pt-5">

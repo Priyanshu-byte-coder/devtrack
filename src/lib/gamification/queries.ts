@@ -218,6 +218,73 @@ export interface RankBadgeRow {
   prs: number;
 }
 
+export interface ScoreHistoryPoint {
+  capturedOn: string;
+  rank: number;
+  score: number;
+  tier: Tier;
+}
+
+/**
+ * Recent daily score and rank snapshots for a public, opted-in member.
+ * A null result means the member is not eligible to expose leaderboard data;
+ * an empty array means they are eligible but do not have snapshots yet.
+ */
+export const getScoreHistoryForLogin = (
+  login: string,
+  period: BadgeBoardPeriod
+) =>
+  unstable_cache(
+    async (): Promise<ScoreHistoryPoint[] | null> => {
+      if (isPlaywright()) {
+        if (login.toLowerCase() !== "playwright-user") return null;
+        return [
+          { capturedOn: "2026-11-27", rank: 4, score: 612, tier: "platinum" },
+          { capturedOn: "2026-11-28", rank: 3, score: 619, tier: "platinum" },
+          { capturedOn: "2026-11-29", rank: 1, score: 628, tier: "platinum" },
+        ];
+      }
+      if (!isSupabaseAdminAvailable) return null;
+
+      try {
+        const { data: user, error: userError } = await supabaseAdmin
+          .from("users")
+          .select("id")
+          .ilike("github_login", login)
+          .eq("is_public", true)
+          .eq("leaderboard_opt_in", true)
+          .maybeSingle();
+        if (userError) throw userError;
+        if (!user) return null;
+
+        const { data, error } = await supabaseAdmin
+          .from("leaderboard_snapshots")
+          .select("captured_on, rank, score_v2, tier")
+          .eq("user_id", user.id)
+          .eq("period", period)
+          .order("captured_on", { ascending: false })
+          .limit(365);
+        if (error) throw error;
+
+        return (data ?? [])
+          .map((row) => ({
+            capturedOn: row.captured_on,
+            rank: row.rank,
+            score: row.score_v2,
+            tier: row.tier as Tier,
+          }))
+          .reverse();
+      } catch {
+        return null;
+      }
+    },
+    ["gamification-score-history", login.toLowerCase(), period],
+    {
+      revalidate: TTL_SECONDS,
+      tags: [GAMIFICATION_CACHE_TAG, `public-profile:${login.toLowerCase()}`],
+    }
+  )();
+
 /**
  * Everything the README rank badge shows for one login, from the latest
  * snapshot. Null unless the profile is public and on the leaderboard; the

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { CopyFeedback } from "@/components/ui/copy-feedback";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import type { ResumeContent, ExportFormat } from "@/types/cv-types";
+import { contactItems } from "@/lib/cv/cv-export";
 
 interface ExportPanelProps {
   content: ResumeContent;
@@ -15,13 +16,16 @@ interface ExportPanelProps {
   disabled?: boolean;
 }
 
-function resumeAsText(
+export function resumeAsText(
   content: ResumeContent,
   t: (key: string) => string
 ): string {
   const name = content.profile?.name || content.profile?.login || "";
+  const contact = contactItems(content.profile)
+    .map((c) => c.label)
+    .join(" | ");
   const sections = [
-    [name, content.role].filter(Boolean).join("\n"),
+    [name, content.role, contact].filter(Boolean).join("\n"),
     `${t("export.summaryHeading")}\n${content.professionalSummary}`,
     content.skills.length
       ? `${t("export.skillsHeading")}\n${content.skills.map((c) => `${c.category}: ${c.skills.join(", ")}`).join("\n")}`

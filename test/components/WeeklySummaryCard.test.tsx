@@ -1,6 +1,7 @@
 import React from "react";
 import "@testing-library/jest-dom/vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -10,7 +11,9 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../../messages/en.json";
+import es from "../../messages/es.json";
 import WeeklySummaryCard from "@/components/WeeklySummaryCard";
+import { AccountProvider, useAccount } from "@/components/AccountContext";
 import { signIn, signOut } from "next-auth/react";
 
 function renderWithIntl(ui: React.ReactElement) {
@@ -20,11 +23,35 @@ function renderWithIntl(ui: React.ReactElement) {
     </NextIntlClientProvider>
   );
 }
+function TestAccountSwitcher() {
+  const { setSelectedAccount } = useAccount();
+
+  return (
+    <>
+      <button type="button" onClick={() => setSelectedAccount("123456")}>
+        Switch to linked account
+      </button>
+      <button type="button" onClick={() => setSelectedAccount(null)}>
+        Switch to default account
+      </button>
+    </>
+  );
+}
+const sessionMock = vi.hoisted(() => ({ githubLogin: "alice" }));
 
 vi.mock("next-auth/react", () => ({
   signOut: vi.fn().mockResolvedValue(undefined),
   signIn: vi.fn().mockResolvedValue(undefined),
+  useSession: () => ({
+    data: { githubLogin: sessionMock.githubLogin },
+    status: "authenticated",
+  }),
 }));
+
+const AI_SUMMARY_TEXT =
+  "Solid weekly velocity with 14 commits and 5 merged PRs.";
+const storedSummaryKey = (login: string) =>
+  `devtrack:weekly-ai-summary:${login}`;
 
 function reply(status: number, body: unknown) {
   return Promise.resolve(
@@ -60,6 +87,7 @@ const mockSummaryData = {
   },
   streak: 5,
   topRepo: "owner/cool-repo",
+  daysIntoWeek: 3,
 };
 
 const mockZeroSummaryData = {
@@ -86,6 +114,8 @@ describe("WeeklySummaryCard", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    window.localStorage.clear();
+    sessionMock.githubLogin = "alice";
     fetchMock = vi
       .fn()
       .mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
@@ -132,6 +162,28 @@ describe("WeeklySummaryCard", () => {
 
     expect(await screen.findByText("Commits")).toBeInTheDocument();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("tells the user when the totals are only partial", async () => {
+    fetchMock.mockReturnValue(
+      reply(200, {
+        ...mockSummaryData,
+        complete: false,
+        partialReason: "GitHub search reported incomplete results",
+      })
+    );
+
+    renderWithIntl(<WeeklySummaryCard />);
+
+    expect(
+      await screen.findByText(
+        "Partial data: GitHub search reported incomplete results"
+      )
+    ).toBeInTheDocument();
+    // An AI summary of undercounted totals would also use up the daily slot
+    expect(
+      screen.queryByRole("button", { name: "Generate AI summary" })
+    ).not.toBeInTheDocument();
   });
 
   it("displays error message on initial summary HTTP failure", async () => {
@@ -234,6 +286,7 @@ describe("WeeklySummaryCard", () => {
     expect(payload.prs.thisWeek.merged).toBe(5);
     expect(payload.streak).toBe(5);
     expect(payload.topRepo).toBe("owner/cool-repo");
+    expect(payload.daysIntoWeek).toBe(3);
 
     resolveAiPromise!(
       new Response(
@@ -309,6 +362,40 @@ describe("WeeklySummaryCard", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows the server's message when the shared hourly AI quota answers 429", async () => {
+    // checkAiQuota's 429 carries Retry-After but no rateLimitReset: the 24h
+    // window was given back, so no summary was generated today.
+    fetchMock.mockImplementation(
+      (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === "string" ? input : input.toString();
+        const method = init?.method ?? "GET";
+        if (url.includes("/api/metrics/weekly-summary") && method === "GET") {
+          return reply(200, mockSummaryData);
+        }
+        if (url.includes("/api/ai/weekly-summary") && method === "POST") {
+          return reply(429, {
+            error: "AI usage limit reached. Please try again later.",
+          });
+        }
+        return reply(404, {});
+      }
+    );
+
+    renderWithIntl(<WeeklySummaryCard />);
+
+    const generateBtn = await screen.findByRole("button", {
+      name: "Generate AI summary",
+    });
+    fireEvent.click(generateBtn);
+
+    expect(
+      await screen.findByText("AI usage limit reached. Please try again later.")
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Summary already generated today/i)
+    ).not.toBeInTheDocument();
+  });
+
   it("handles AI generation network rejection", async () => {
     fetchMock.mockImplementation(
       (input: RequestInfo | URL, init?: RequestInit) => {
@@ -336,6 +423,79 @@ describe("WeeklySummaryCard", () => {
         "Could not reach the summary service. Please try again."
       )
     ).toBeInTheDocument();
+  });
+
+  it("reports a failed generation when the error page is not JSON", async () => {
+    fetchMock.mockImplementation(
+      (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === "string" ? input : input.toString();
+        const method = init?.method ?? "GET";
+        if (url.includes("/api/metrics/weekly-summary") && method === "GET") {
+          return reply(200, mockSummaryData);
+        }
+        if (url.includes("/api/ai/weekly-summary") && method === "POST") {
+          return Promise.resolve(
+            new Response("<html>Gateway Timeout</html>", {
+              status: 504,
+              headers: { "content-type": "text/html" },
+            })
+          );
+        }
+        return reply(404, {});
+      }
+    );
+
+    renderWithIntl(<WeeklySummaryCard />);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Generate AI summary" })
+    );
+
+    expect(
+      await screen.findByText("Failed to generate summary")
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        "Could not reach the summary service. Please try again."
+      )
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows the AI error fallbacks in the user's language", async () => {
+    fetchMock.mockImplementation(
+      (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === "string" ? input : input.toString();
+        const method = init?.method ?? "GET";
+        if (url.includes("/api/metrics/weekly-summary") && method === "GET") {
+          return reply(200, mockSummaryData);
+        }
+        if (url.includes("/api/ai/weekly-summary") && method === "POST") {
+          return Promise.reject(new Error("Network disconnect"));
+        }
+        return reply(404, {});
+      }
+    );
+
+    render(
+      <NextIntlClientProvider locale="es" messages={es}>
+        <WeeklySummaryCard />
+      </NextIntlClientProvider>
+    );
+
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: es.activity.weeklySummary.generateAria,
+      })
+    );
+
+    expect(
+      await screen.findByText(es.activity.weeklySummary.serviceUnreachable)
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        "Could not reach the summary service. Please try again."
+      )
+    ).not.toBeInTheDocument();
   });
 
   it("copies AI summary to clipboard when copy button is clicked", async () => {
@@ -437,6 +597,429 @@ describe("WeeklySummaryCard", () => {
       expect(signIn).toHaveBeenCalledWith("github", {
         callbackUrl: "/dashboard",
       });
+    });
+  });
+
+  it("does not show a previous account's AI summary after switching accounts", async () => {
+    const linkedAccountMetrics = {
+      ...mockSummaryData,
+      commits: {
+        current: 27,
+        previous: 20,
+        delta: 7,
+        trend: "up" as const,
+      },
+      topRepo: "linked/another-repo",
+    };
+
+    const rateLimitReset = new Date(Date.now() + 3_600_000).toISOString();
+
+    fetchMock.mockImplementation(
+      (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === "string" ? input : input.toString();
+
+        const method = init?.method ?? "GET";
+
+        if (url.includes("/api/metrics/weekly-summary") && method === "GET") {
+          const params = new URL(url, "http://localhost").searchParams;
+
+          return reply(
+            200,
+            params.get("accountId") === "123456"
+              ? linkedAccountMetrics
+              : mockSummaryData
+          );
+        }
+
+        if (url.includes("/api/ai/weekly-summary") && method === "POST") {
+          return reply(200, {
+            summary: AI_SUMMARY_TEXT,
+            rateLimitReset,
+          });
+        }
+
+        return reply(404, {});
+      }
+    );
+
+    renderWithIntl(
+      <AccountProvider>
+        <TestAccountSwitcher />
+        <WeeklySummaryCard />
+      </AccountProvider>
+    );
+
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Generate AI summary",
+      })
+    );
+
+    expect(await screen.findByText(AI_SUMMARY_TEXT)).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Switch to linked account",
+      })
+    );
+
+    expect(await screen.findByText("another-repo")).toBeInTheDocument();
+
+    expect(screen.queryByText(AI_SUMMARY_TEXT)).not.toBeInTheDocument();
+
+    expect(
+      screen.getByText(/Summary already generated today/i)
+    ).toBeInTheDocument();
+
+    expect(
+      screen.queryByRole("button", {
+        name: "Generate AI summary",
+      })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Copy AI summary to clipboard" })
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Switch to default account" })
+    );
+    expect(await screen.findByText("cool-repo")).toBeInTheDocument();
+    expect(await screen.findByText(AI_SUMMARY_TEXT)).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.filter(([, init]) => init?.method === "POST")
+    ).toHaveLength(1);
+  });
+
+  it("does not display an AI response that resolves after switching accounts", async () => {
+    const linkedAccountMetrics = {
+      ...mockSummaryData,
+      commits: {
+        current: 27,
+        previous: 20,
+        delta: 7,
+        trend: "up" as const,
+      },
+      topRepo: "linked/another-repo",
+    };
+
+    let resolveAi!: (response: Response) => void;
+
+    const pendingAi = new Promise<Response>((resolve) => {
+      resolveAi = resolve;
+    });
+
+    const rateLimitReset = new Date(Date.now() + 3_600_000).toISOString();
+
+    fetchMock.mockImplementation(
+      (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = input.toString();
+        const method = init?.method ?? "GET";
+
+        if (url.includes("/api/metrics/weekly-summary") && method === "GET") {
+          const params = new URL(url, "http://localhost").searchParams;
+
+          return reply(
+            200,
+            params.get("accountId") === "123456"
+              ? linkedAccountMetrics
+              : mockSummaryData
+          );
+        }
+
+        if (url.includes("/api/ai/weekly-summary") && method === "POST") {
+          return pendingAi;
+        }
+
+        return reply(404, {});
+      }
+    );
+
+    renderWithIntl(
+      <AccountProvider>
+        <TestAccountSwitcher />
+        <WeeklySummaryCard />
+      </AccountProvider>
+    );
+
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Generate AI summary",
+      })
+    );
+
+    expect(await screen.findByText("Generating summary…")).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Switch to linked account",
+      })
+    );
+
+    expect(await screen.findByText("another-repo")).toBeInTheDocument();
+
+    resolveAi(
+      new Response(
+        JSON.stringify({
+          summary: AI_SUMMARY_TEXT,
+          rateLimitReset,
+        }),
+        {
+          status: 200,
+          headers: {
+            "content-type": "application/json",
+          },
+        }
+      )
+    );
+
+    expect(
+      await screen.findByText(/Summary already generated today/i)
+    ).toBeInTheDocument();
+
+    expect(screen.queryByText(AI_SUMMARY_TEXT)).not.toBeInTheDocument();
+
+    expect(
+      screen.queryByRole("button", {
+        name: "Generate AI summary",
+      })
+    ).not.toBeInTheDocument();
+  });
+  it("ignores an outdated metrics response after switching accounts", async () => {
+    const linkedAccountMetrics = {
+      ...mockSummaryData,
+      commits: {
+        current: 27,
+        previous: 20,
+        delta: 7,
+        trend: "up" as const,
+      },
+      topRepo: "linked/another-repo",
+    };
+
+    let resolveOriginalMetrics!: (response: Response) => void;
+
+    const pendingOriginalMetrics = new Promise<Response>((resolve) => {
+      resolveOriginalMetrics = resolve;
+    });
+
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const url = input.toString();
+
+      if (url.includes("/api/metrics/weekly-summary")) {
+        const params = new URL(url, "http://localhost").searchParams;
+
+        if (params.get("accountId") === "123456") {
+          return reply(200, linkedAccountMetrics);
+        }
+
+        return pendingOriginalMetrics;
+      }
+
+      return reply(404, {});
+    });
+
+    renderWithIntl(
+      <AccountProvider>
+        <TestAccountSwitcher />
+        <WeeklySummaryCard />
+      </AccountProvider>
+    );
+
+    expect(screen.getByText("Loading weekly summary")).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Switch to linked account",
+      })
+    );
+
+    expect(await screen.findByText("another-repo")).toBeInTheDocument();
+
+    await act(async () => {
+      resolveOriginalMetrics(
+        new Response(JSON.stringify(mockSummaryData), {
+          status: 200,
+          headers: {
+            "content-type": "application/json",
+          },
+        })
+      );
+    });
+
+    expect(screen.queryByText("cool-repo")).not.toBeInTheDocument();
+
+    expect(screen.getByText("another-repo")).toBeInTheDocument();
+  });
+  describe("AI report compatibility", () => {
+    const linkedMetrics = {
+      ...mockSummaryData,
+      commits: { current: 27, previous: 20, delta: 7, trend: "up" as const },
+      topRepo: "linked/another-repo",
+    };
+
+    function mountCard() {
+      return renderWithIntl(
+        <AccountProvider>
+          <TestAccountSwitcher />
+          <WeeklySummaryCard />
+        </AccountProvider>
+      );
+    }
+
+    function mockReports() {
+      const rateLimitReset = new Date(Date.now() + 3_600_000).toISOString();
+      fetchMock.mockImplementation(
+        (input: RequestInfo | URL, init?: RequestInit) => {
+          const url = input.toString();
+          if (url.includes("/api/metrics/weekly-summary")) {
+            const scope = new URL(url, "http://localhost").searchParams.get(
+              "accountId"
+            );
+            return reply(
+              200,
+              scope === "123456" ? linkedMetrics : mockSummaryData
+            );
+          }
+          if (
+            url.includes("/api/ai/weekly-summary") &&
+            init?.method === "POST"
+          ) {
+            return reply(200, { summary: AI_SUMMARY_TEXT, rateLimitReset });
+          }
+          return reply(404, {});
+        }
+      );
+    }
+
+    async function generate() {
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Generate AI summary" })
+      );
+      expect(await screen.findByText(AI_SUMMARY_TEXT)).toBeInTheDocument();
+    }
+
+    async function switchToLinked() {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Switch to linked account" })
+      );
+      expect(await screen.findByText("another-repo")).toBeInTheDocument();
+    }
+
+    it("exports only compatible AI text with the selected account metrics", async () => {
+      mockReports();
+      const createUrl = vi
+        .spyOn(URL, "createObjectURL")
+        .mockReturnValue("blob:mock-url");
+      const revokeUrl = vi.spyOn(URL, "revokeObjectURL").mockReturnValue();
+      const click = vi
+        .spyOn(HTMLAnchorElement.prototype, "click")
+        .mockImplementation(() => {});
+      try {
+        mountCard();
+        await generate();
+        fireEvent.click(
+          screen.getByRole("button", { name: "Download weekly report" })
+        );
+        const original = await (createUrl.mock.calls[0][0] as Blob).text();
+        expect(original).toContain(AI_SUMMARY_TEXT);
+        await switchToLinked();
+        fireEvent.click(
+          screen.getByRole("button", { name: "Download weekly report" })
+        );
+        const linked = await (createUrl.mock.calls[1][0] as Blob).text();
+        expect(linked).toContain("linked/another-repo");
+        expect(linked).toContain("Commits This Week   : 27");
+        expect(linked).not.toContain(AI_SUMMARY_TEXT);
+        expect(linked).not.toContain("AI Summary");
+      } finally {
+        createUrl.mockRestore();
+        revokeUrl.mockRestore();
+        click.mockRestore();
+      }
+    });
+  });
+
+  describe("AI summary after a reload", () => {
+    const aiPosts = () =>
+      fetchMock.mock.calls.filter(
+        ([url, init]) =>
+          typeof url === "string" &&
+          url.includes("/api/ai/weekly-summary") &&
+          init?.method === "POST"
+      );
+
+    it("keeps the generated summary when the card is mounted again with updated metrics", async () => {
+      const rateLimitReset = new Date(
+        Date.now() + 24 * 3_600_000
+      ).toISOString();
+      let metrics = mockSummaryData;
+      fetchMock.mockImplementation(
+        (input: RequestInfo | URL, init?: RequestInit) => {
+          const url = typeof input === "string" ? input : input.toString();
+          const method = init?.method ?? "GET";
+          if (url.includes("/api/metrics/weekly-summary") && method === "GET") {
+            return reply(200, metrics);
+          }
+          if (url.includes("/api/ai/weekly-summary") && method === "POST") {
+            return reply(200, { summary: AI_SUMMARY_TEXT, rateLimitReset });
+          }
+          return reply(404, {});
+        }
+      );
+
+      const first = renderWithIntl(<WeeklySummaryCard />);
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Generate AI summary" })
+      );
+      expect(await screen.findByText(AI_SUMMARY_TEXT)).toBeInTheDocument();
+
+      // A reload: the component state is gone, the server would answer 429.
+      first.unmount();
+      metrics = { ...mockSummaryData, streak: 6 };
+      renderWithIntl(<WeeklySummaryCard />);
+
+      expect(await screen.findByText("6 day streak")).toBeInTheDocument();
+      expect(await screen.findByText(AI_SUMMARY_TEXT)).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Generate AI summary" })
+      ).not.toBeInTheDocument();
+      expect(aiPosts()).toHaveLength(1);
+    });
+
+    it("drops a stored summary once a new one can be generated", async () => {
+      window.localStorage.setItem(
+        storedSummaryKey("alice"),
+        JSON.stringify({
+          text: AI_SUMMARY_TEXT,
+          rateLimitReset: new Date(Date.now() - 60_000).toISOString(),
+        })
+      );
+
+      renderWithIntl(<WeeklySummaryCard />);
+
+      expect(
+        await screen.findByRole("button", { name: "Generate AI summary" })
+      ).toBeInTheDocument();
+      expect(screen.queryByText(AI_SUMMARY_TEXT)).not.toBeInTheDocument();
+      expect(window.localStorage.getItem(storedSummaryKey("alice"))).toBeNull();
+    });
+
+    it("does not show a summary stored for another account", async () => {
+      window.localStorage.setItem(
+        storedSummaryKey("alice"),
+        JSON.stringify({
+          text: AI_SUMMARY_TEXT,
+          rateLimitReset: new Date(Date.now() + 3_600_000).toISOString(),
+        })
+      );
+      sessionMock.githubLogin = "bob";
+
+      renderWithIntl(<WeeklySummaryCard />);
+
+      expect(
+        await screen.findByRole("button", { name: "Generate AI summary" })
+      ).toBeInTheDocument();
+      expect(screen.queryByText(AI_SUMMARY_TEXT)).not.toBeInTheDocument();
     });
   });
 });

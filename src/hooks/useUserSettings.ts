@@ -46,6 +46,8 @@ let state: StoreState = {
 };
 
 let inFlightFetch: Promise<UserSettings> | null = null;
+// Requests, cache updates, and clears supersede all earlier requests.
+let cacheVersion = 0;
 const listeners = new Set<() => void>();
 
 function emitChange() {
@@ -60,6 +62,7 @@ export async function fetchUserSettings(force = false): Promise<UserSettings> {
     return inFlightFetch;
   }
 
+  const requestVersion = ++cacheVersion;
   state = {
     ...state,
     loading: true,
@@ -74,24 +77,30 @@ export async function fetchUserSettings(force = false): Promise<UserSettings> {
         throw new Error(`Failed to fetch user settings (${res.status})`);
       }
       const json = (await res.json()) as UserSettings;
-      state = {
-        data: json,
-        loading: false,
-        error: null,
-      };
+      if (requestVersion === cacheVersion) {
+        state = {
+          data: json,
+          loading: false,
+          error: null,
+        };
+      }
       return json;
     } catch (e) {
       const err =
         e instanceof Error ? e : new Error("Failed to fetch user settings");
-      state = {
-        data: null,
-        loading: false,
-        error: err,
-      };
+      if (requestVersion === cacheVersion) {
+        state = {
+          data: null,
+          loading: false,
+          error: err,
+        };
+      }
       throw err;
     } finally {
-      inFlightFetch = null;
-      emitChange();
+      if (requestVersion === cacheVersion) {
+        inFlightFetch = null;
+        emitChange();
+      }
     }
   })();
 
@@ -103,15 +112,19 @@ export function updateCachedUserSettings(
 ): void {
   const nextData =
     typeof updater === "function" ? updater(state.data) : updater;
+  cacheVersion++;
+  inFlightFetch = null;
   state = {
     ...state,
     data: nextData,
+    loading: false,
     error: null,
   };
   emitChange();
 }
 
 export function clearUserSettingsCache(): void {
+  cacheVersion++;
   state = {
     data: null,
     loading: false,

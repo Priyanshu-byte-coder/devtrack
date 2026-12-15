@@ -7,7 +7,13 @@ import { toast } from "sonner";
 import { useAccount } from "@/components/AccountContext";
 import { CopyFeedback } from "@/components/ui/copy-feedback";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
-import { signOut, signIn } from "next-auth/react";
+import { signOut, signIn, useSession } from "next-auth/react";
+import {
+  matchesSummaryIdentity,
+  type WeeklySummaryIdentity,
+  readStoredAiSummary,
+  storeAiSummary,
+} from "@/lib/weekly-ai-summary-storage";
 import { SkeletonBlock } from "./WidgetSkeleton";
 
 interface WeeklySummaryData {
@@ -32,19 +38,38 @@ interface WeeklySummaryData {
   activeDays: { thisWeek: number; lastWeek: number };
   streak: number;
   topRepo: string | null;
+  /** Days of this week so far; last week is counted up to the same point. */
+  daysIntoWeek?: number;
+  complete?: boolean;
+  partialReason?: string;
 }
 
 interface AiSummaryState {
   text: string | null;
+  identity: WeeklySummaryIdentity | null;
   loading: boolean;
   error: string | null;
+  errorIdentity: WeeklySummaryIdentity | null;
   rateLimitReset: Date | null;
 }
 
 export default function WeeklySummaryCard() {
+  const { data: session } = useSession();
+  const githubLogin = session?.githubLogin?.toLowerCase() ?? null;
+  return (
+    <WeeklySummaryContent key={githubLogin ?? ""} githubLogin={githubLogin} />
+  );
+}
+
+function WeeklySummaryContent({ githubLogin }: { githubLogin: string | null }) {
   const t = useTranslations("activity.weeklySummary");
   const { selectedAccount } = useAccount();
-  const [summary, setSummary] = useState<WeeklySummaryData | null>(null);
+  const [report, setReport] = useState<{
+    accountScope: string | null;
+    data: WeeklySummaryData;
+  } | null>(null);
+  const summary =
+    report && report.accountScope === selectedAccount ? report.data : null;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [githubAuthInvalid, setGithubAuthInvalid] = useState(false);
@@ -52,11 +77,52 @@ export default function WeeklySummaryCard() {
 
   const [ai, setAi] = useState<AiSummaryState>({
     text: null,
+    identity: null,
     loading: false,
     error: null,
+    errorIdentity: null,
     rateLimitReset: null,
   });
   const { copy, isCopied } = useCopyToClipboard();
+
+  // The API allows one summary per 24 hours and does not return it again, so
+  // bring back the one generated earlier instead of only showing the notice
+  // that today's summary is already used.
+  useEffect(() => {
+    if (!githubLogin) return;
+    const stored = readStoredAiSummary(githubLogin);
+    if (!stored) return;
+    setAi((prev) =>
+      prev.text || prev.loading
+        ? prev
+        : {
+            ...prev,
+            text: stored.text,
+            identity: stored.identity,
+            rateLimitReset: stored.rateLimitReset,
+          }
+    );
+  }, [githubLogin]);
+
+  const visibleAiText =
+    summary &&
+    !loading &&
+    summary.complete !== false &&
+    matchesSummaryIdentity(ai.identity, {
+      accountScope: selectedAccount,
+    }) &&
+    (!ai.rateLimitReset || ai.rateLimitReset.getTime() > Date.now())
+      ? ai.text
+      : null;
+
+  const visibleAiError =
+    summary &&
+    !loading &&
+    matchesSummaryIdentity(ai.errorIdentity, {
+      accountScope: selectedAccount,
+    })
+      ? ai.error
+      : null;
 
   const maxCommits = summary?.commits
     ? Math.max(summary.commits.current, summary.commits.previous, 1)
@@ -85,40 +151,46 @@ export default function WeeklySummaryCard() {
     ? Math.max(issuesThisWeek, issuesLastWeek, 1)
     : 1;
 
-  const fetchSummary = useCallback(() => {
+  useEffect(() => {
+    const controller = new AbortController();
     setLoading(true);
+    setReport(null);
     setError(null);
     setGithubAuthInvalid(false);
 
-    const url =
-      selectedAccount !== null
-        ? `/api/metrics/weekly-summary?accountId=${encodeURIComponent(selectedAccount)}`
-        : "/api/metrics/weekly-summary";
+    const params = new URLSearchParams({
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+    });
+    if (selectedAccount !== null) params.set("accountId", selectedAccount);
 
-    fetch(url)
+    fetch(`/api/metrics/weekly-summary?${params.toString()}`, {
+      signal: controller.signal,
+    })
       .then(async (r) => {
         const data = await r.json();
+        if (controller.signal.aborted) return;
         if (data?.error === "token_expired") {
           setGithubAuthInvalid(true);
-          return null;
+          return;
         }
         if (!r.ok) throw new Error("API error");
-        return data as WeeklySummaryData;
+        setReport({
+          accountScope: selectedAccount,
+          data: data as WeeklySummaryData,
+        });
       })
-      .then((data) => {
-        if (!data) return;
-        setSummary(data);
+      .catch(() => {
+        if (!controller.signal.aborted) setError(t("errorMessage"));
       })
-      .catch(() => setError(t("errorMessage")))
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+
+    return () => controller.abort();
   }, [selectedAccount, t]);
 
-  useEffect(() => {
-    fetchSummary();
-  }, [fetchSummary]);
-
   const handleDownload = () => {
-    if (!summary) return;
+    if (!summary || loading) return;
 
     const scoreDiff = summary.productivityScore
       ? summary.productivityScore.current - summary.productivityScore.previous
@@ -147,7 +219,7 @@ Active Days         : ${summary.activeDays.thisWeek} / 7
 Current Streak      : ${summary.streak} days
 Top Repository      : ${summary.topRepo ?? "-"}
 ${summary.productivityScore ? `\nProductivity Score  : ${summary.productivityScore.current} (${scoreSign}${scoreDiff} vs last week)` : ""}
-${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
+${visibleAiText ? `\nAI Summary\n----------\n${visibleAiText}` : ""}
 
 ========================================
     `.trim();
@@ -162,9 +234,25 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
   };
 
   const handleGenerateSummary = useCallback(() => {
-    if (!summary || ai.loading) return;
+    if (
+      !summary ||
+      loading ||
+      summary.complete === false ||
+      ai.loading ||
+      (ai.rateLimitReset && ai.rateLimitReset.getTime() > Date.now())
+    )
+      return;
 
-    setAi((prev) => ({ ...prev, loading: true, error: null }));
+    const identity: WeeklySummaryIdentity = {
+      accountScope: selectedAccount,
+    };
+
+    setAi((prev) => ({
+      ...prev,
+      loading: true,
+      error: null,
+      errorIdentity: null,
+    }));
 
     fetch("/api/ai/weekly-summary", {
       method: "POST",
@@ -175,14 +263,18 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
         streak: summary.streak,
         topRepo: summary.topRepo,
         activeDays: summary.activeDays,
+        daysIntoWeek: summary.daysIntoWeek,
       }),
     })
       .then(async (r) => {
-        const body = await r.json();
-        if (r.status === 429) {
-          const resetDate = body.rateLimitReset
-            ? new Date(body.rateLimitReset)
-            : null;
+        // A gateway timeout or crash can answer with an HTML page; that is a
+        // failed generation, not an unreachable service.
+        const body = await r.json().catch(() => ({}));
+        // Only the 24h window's 429 says when the next summary is due. The
+        // shared hourly AI quota answers 429 without rateLimitReset, and the
+        // route gives the 24h window back, so show its message as an error.
+        if (r.status === 429 && body.rateLimitReset) {
+          const resetDate = new Date(body.rateLimitReset);
           setAi((prev) => ({
             ...prev,
             loading: false,
@@ -195,35 +287,50 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
           setAi((prev) => ({
             ...prev,
             loading: false,
-            error: body.error ?? "Failed to generate summary",
+            error: body.error ?? t("generateFailed"),
+            errorIdentity: identity,
           }));
           return;
+        }
+        const resetDate = body.rateLimitReset
+          ? new Date(body.rateLimitReset)
+          : null;
+        if (githubLogin && body.summary && resetDate) {
+          storeAiSummary(githubLogin, body.summary, resetDate, identity);
         }
         setAi((prev) => ({
           ...prev,
           loading: false,
           error: null,
-          rateLimitReset: body.rateLimitReset
-            ? new Date(body.rateLimitReset)
-            : null,
+          rateLimitReset: resetDate,
           text: body.summary ?? null,
+          identity,
         }));
       })
       .catch(() => {
         setAi((prev) => ({
           ...prev,
           loading: false,
-          error: "Could not reach the summary service. Please try again.",
+          error: t("serviceUnreachable"),
+          errorIdentity: identity,
         }));
       });
-  }, [summary, ai.loading]);
+  }, [
+    summary,
+    loading,
+    selectedAccount,
+    ai.loading,
+    ai.rateLimitReset,
+    githubLogin,
+    t,
+  ]);
 
   const handleCopy = useCallback(async () => {
-    if (!ai.text) return;
-    if (!(await copy(ai.text))) {
+    if (!visibleAiText) return;
+    if (!(await copy(visibleAiText))) {
       toast.error(t("copyFailed"));
     }
-  }, [ai.text, copy, t]);
+  }, [visibleAiText, copy, t]);
 
   const rateLimitMessage = (() => {
     if (!ai.rateLimitReset) return null;
@@ -246,8 +353,9 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
         </h2>
         <div className="flex items-center gap-2">
           {summary &&
+            summary.complete !== false &&
             !loading &&
-            !ai.text &&
+            !visibleAiText &&
             !ai.loading &&
             !rateLimitMessage && (
               <button
@@ -261,7 +369,7 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
                 <span>{t("summarise")}</span>
               </button>
             )}
-          {summary && (
+          {summary && !loading && (
             <button
               type="button"
               onClick={handleDownload}
@@ -321,6 +429,18 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
           </div>
         ) : summary && summary.commits && summary.prs && summary.activeDays ? (
           <div className="mt-4 space-y-4">
+            {summary.complete === false && (
+              <p
+                role="status"
+                className="text-xs text-[var(--muted-foreground)]"
+              >
+                {t("partialData", {
+                  reason:
+                    summary.partialReason ?? t("partialDataDefaultReason"),
+                })}
+              </p>
+            )}
+
             {ai.loading && (
               <div
                 role="status"
@@ -335,9 +455,9 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
               </div>
             )}
 
-            {ai.error && !ai.loading && (
+            {visibleAiError && !ai.loading && (
               <div className="rounded-lg border border-destructive/20 bg-destructive/10 p-4 text-sm text-[var(--destructive)]">
-                {ai.error}
+                {visibleAiError}
               </div>
             )}
 
@@ -347,7 +467,7 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
               </div>
             )}
 
-            {ai.text && !ai.loading && (
+            {visibleAiText && !ai.loading && (
               <div className="border border-[var(--border)] bg-[var(--control)] p-4">
                 <div className="mb-2 flex items-center justify-between">
                   <span className="flex items-center gap-1.5 text-xs font-medium text-[var(--muted-foreground)]">
@@ -370,7 +490,7 @@ ${ai.text ? `\nAI Summary\n----------\n${ai.text}` : ""}
                   </button>
                 </div>
                 <p className="text-sm leading-relaxed text-[var(--card-foreground)]">
-                  {ai.text}
+                  {visibleAiText}
                 </p>
               </div>
             )}

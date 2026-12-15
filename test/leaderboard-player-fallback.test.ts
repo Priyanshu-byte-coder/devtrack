@@ -314,4 +314,59 @@ describe("leaderboard player stats when GitHub fails", () => {
       .commits;
     expect(entry).toMatchObject({ commits: 100, activeDays: 0, reviews: 0 });
   });
+
+  it("doesn't search again on the next build for a login GitHub can't find", async () => {
+    // A deleted or renamed login: GraphQL finds nobody and search answers 422.
+    const unprocessable = { ok: false, status: 422, json: async () => ({}) };
+    mocks.githubRequest.mockImplementation(async (url: string) =>
+      String(url).includes("/graphql") ? failed : unprocessable
+    );
+    const searches = () =>
+      mocks.githubRequest.mock.calls.filter(([url]) =>
+        String(url).includes("/search/")
+      ).length;
+
+    let { buildLeaderboard } = await import("@/lib/leaderboard");
+    await buildLeaderboard({ period: "month" });
+    const first = searches();
+    expect(first).toBeGreaterThan(0);
+
+    vi.resetModules();
+    ({ buildLeaderboard } = await import("@/lib/leaderboard"));
+    const [entry] = (await buildLeaderboard({ period: "month" })).leaders
+      .commits;
+
+    expect(searches()).toBe(first);
+    expect(entry).toMatchObject({ commits: 0, prs: 0 });
+  });
+
+  it.each([
+    ["is rate limited", async () => failed],
+    [
+      "can't be reached",
+      async () => {
+        throw new Error("fetch failed");
+      },
+    ],
+  ])(
+    "doesn't keep zeros for a new player when the search %s",
+    async (_, search) => {
+      mocks.githubRequest.mockImplementation(async (url: string) =>
+        String(url).includes("/graphql") ? failed : search()
+      );
+      let { buildLeaderboard } = await import("@/lib/leaderboard");
+      await buildLeaderboard({ period: "month" });
+
+      // Search answers again by the next build.
+      vi.resetModules();
+      mocks.githubRequest.mockImplementation(async (url: string) =>
+        String(url).includes("/graphql") ? failed : searchCount
+      );
+      ({ buildLeaderboard } = await import("@/lib/leaderboard"));
+      const [entry] = (await buildLeaderboard({ period: "month" })).leaders
+        .commits;
+
+      expect(entry).toMatchObject({ commits: 100, prs: 100 });
+    }
+  );
 });

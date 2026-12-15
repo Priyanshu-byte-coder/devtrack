@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { GET, POST } from "@/app/api/daily-note/route";
+import { DELETE, GET, POST } from "@/app/api/daily-note/route";
 
 const mocks = vi.hoisted(() => ({
   getServerSession: vi.fn(),
@@ -26,15 +26,61 @@ vi.mock("@/lib/supabase", () => ({
   },
 }));
 
-function makeRequest(method: string, body?: unknown): NextRequest {
+function makeRequest(
+  method: string,
+  body?: unknown,
+  url = "/api/daily-note"
+): NextRequest {
   if (body !== undefined) {
-    return new NextRequest("http://localhost/api/daily-note", {
+    return new NextRequest(`http://localhost${url}`, {
       method,
       headers: { "Content-Type": "application/json" },
       body: typeof body === "string" ? body : JSON.stringify(body),
     });
   }
-  return new NextRequest("http://localhost/api/daily-note", { method });
+  return new NextRequest(`http://localhost${url}`, { method });
+}
+
+function mockAuth() {
+  mocks.getServerSession.mockResolvedValue({
+    githubId: "12345",
+    githubLogin: "testuser",
+  });
+  mocks.resolveAppUser.mockResolvedValue({ id: "user-123" });
+}
+
+/**
+ * Mocks the two `daily_notes` selects (today, then yesterday) and records
+ * the `date` value each query asked for, so tests can assert the route
+ * queried the supplied local date rather than the server UTC date.
+ */
+function mockNotesQuery(
+  queriedDates: string[],
+  todayNote: string | null,
+  yesterdayNote: string | null
+) {
+  let callCount = 0;
+  const singleToday = vi.fn().mockResolvedValue({
+    data: todayNote ? { note: todayNote } : null,
+    error: null,
+  });
+  const singleYesterday = vi.fn().mockResolvedValue({
+    data: yesterdayNote ? { note: yesterdayNote } : null,
+    error: null,
+  });
+
+  mocks.supabaseFrom.mockImplementation(() => ({
+    select: vi.fn(() => ({
+      eq: vi.fn(() => ({
+        eq: vi.fn((_field: string, value: string) => {
+          queriedDates.push(value);
+          return {
+            single: ++callCount === 1 ? singleToday : singleYesterday,
+          };
+        }),
+      })),
+    })),
+  }));
 }
 
 describe("/api/daily-note route", () => {
@@ -186,9 +232,94 @@ describe("/api/daily-note route", () => {
       expect(res.status).toBe(200);
       const data = await res.json();
       expect(data).toEqual({
+        date: new Date().toISOString().split("T")[0],
         todayNote: "Shipped the authentication bug fix",
         yesterdayNote: "Worked on unit tests",
       });
+    });
+
+    it("reads the supplied local date instead of the server UTC date", async () => {
+      mockAuth();
+
+      const queriedDates: string[] = [];
+      mockNotesQuery(queriedDates, "Local today plan", "Local yesterday plan");
+
+      const req = makeRequest(
+        "GET",
+        undefined,
+        "/api/daily-note?date=2026-12-09"
+      );
+      const res = await GET(req);
+
+      expect(res.status).toBe(200);
+      const data = await res.json();
+      expect(data).toEqual({
+        date: "2026-12-09",
+        todayNote: "Local today plan",
+        yesterdayNote: "Local yesterday plan",
+      });
+      // Yesterday is derived from the supplied local date, not from UTC.
+      expect(queriedDates).toEqual(["2026-12-09", "2026-12-08"]);
+    });
+
+    it("derives yesterday across a month boundary from the supplied date", async () => {
+      mockAuth();
+
+      const queriedDates: string[] = [];
+      mockNotesQuery(queriedDates, "First of the month", "Last of last month");
+
+      const req = makeRequest(
+        "GET",
+        undefined,
+        "/api/daily-note?date=2026-12-01"
+      );
+      const res = await GET(req);
+
+      expect(res.status).toBe(200);
+      expect(queriedDates).toEqual(["2026-12-01", "2026-11-30"]);
+    });
+
+    it.each([
+      ["2026-13-40", "a month of 13"],
+      ["2026-02-30", "a non-existent calendar day"],
+      ["not-a-date", "a non-date string"],
+    ])("returns 400 when ?date is %s (%s)", async (date) => {
+      mockAuth();
+
+      const req = makeRequest("GET", undefined, `/api/daily-note?date=${date}`);
+      const res = await GET(req);
+
+      expect(res.status).toBe(400);
+      const data = await res.json();
+      expect(data).toEqual({
+        error: "Date must be a valid YYYY-MM-DD value",
+      });
+
+      expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+    });
+
+    it("falls back to the server UTC date when ?date is omitted", async () => {
+      mockAuth();
+
+      const queriedDates: string[] = [];
+      mockNotesQuery(queriedDates, "UTC today", "UTC yesterday");
+
+      const req = makeRequest("GET");
+      const res = await GET(req);
+
+      expect(res.status).toBe(200);
+      const utcToday = new Date().toISOString().split("T")[0];
+      const utcYesterday = new Date(`${utcToday}T00:00:00Z`);
+      utcYesterday.setUTCDate(utcYesterday.getUTCDate() - 1);
+      const utcYesterdayStr = utcYesterday.toISOString().split("T")[0];
+
+      const data = await res.json();
+      expect(data).toEqual({
+        date: utcToday,
+        todayNote: "UTC today",
+        yesterdayNote: "UTC yesterday",
+      });
+      expect(queriedDates).toEqual([utcToday, utcYesterdayStr]);
     });
 
     it("handles PGRST116 (row not found) by returning empty strings", async () => {
@@ -222,6 +353,7 @@ describe("/api/daily-note route", () => {
       expect(res.status).toBe(200);
       const data = await res.json();
       expect(data).toEqual({
+        date: new Date().toISOString().split("T")[0],
         todayNote: "",
         yesterdayNote: "",
       });
@@ -286,7 +418,7 @@ describe("/api/daily-note route", () => {
       expect(mocks.supabaseFrom).not.toHaveBeenCalled();
     });
 
-    it("returns 500 when request body contains malformed JSON", async () => {
+    it("returns 400 when request body contains malformed JSON", async () => {
       mocks.getServerSession.mockResolvedValue({
         githubId: "12345",
         githubLogin: "testuser",
@@ -296,10 +428,44 @@ describe("/api/daily-note route", () => {
       const req = makeRequest("POST", "{invalid-json");
       const res = await POST(req);
 
-      expect(res.status).toBe(500);
+      expect(res.status).toBe(400);
       const data = await res.json();
-      expect(data).toEqual({ error: "Something went wrong" });
+      expect(data).toEqual({ error: "Invalid request body" });
 
+      expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["null", null],
+      ["a JSON primitive", 7],
+      ["an array", []],
+    ])("returns 400 when the request body is %s", async (_label, body) => {
+      mocks.getServerSession.mockResolvedValue({
+        githubId: "12345",
+        githubLogin: "testuser",
+      });
+      mocks.resolveAppUser.mockResolvedValue({ id: "user-123" });
+
+      const req = makeRequest("POST", body);
+      const res = await POST(req);
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: "Invalid request body" });
+      expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+    });
+
+    it("returns 400 when note is not a string", async () => {
+      mocks.getServerSession.mockResolvedValue({
+        githubId: "12345",
+        githubLogin: "testuser",
+      });
+      mocks.resolveAppUser.mockResolvedValue({ id: "user-123" });
+
+      const req = makeRequest("POST", { note: 7 });
+      const res = await POST(req);
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: "Note must be a string" });
       expect(mocks.supabaseFrom).not.toHaveBeenCalled();
     });
 
@@ -428,6 +594,138 @@ describe("/api/daily-note route", () => {
         },
         { onConflict: "user_id,date" }
       );
+    });
+    it("saves the note under the supplied local date", async () => {
+      mocks.getServerSession.mockResolvedValue({
+        githubId: "12345",
+        githubLogin: "testuser",
+      });
+      mocks.resolveAppUser.mockResolvedValue({ id: "user-123" });
+
+      const savedNote = {
+        id: "note-1",
+        user_id: "user-123",
+        date: "2026-12-09",
+        note: "Local date note",
+        created_at: "2026-12-09T01:30:00Z",
+      };
+
+      const singleMock = vi.fn().mockResolvedValue({
+        data: savedNote,
+        error: null,
+      });
+      const selectMock = vi.fn().mockReturnValue({ single: singleMock });
+      const upsertMock = vi.fn().mockReturnValue({ select: selectMock });
+      mocks.supabaseFrom.mockReturnValue({ upsert: upsertMock });
+
+      const req = makeRequest("POST", {
+        note: "Local date note",
+        date: "2026-12-09",
+      });
+      const res = await POST(req);
+
+      expect(res.status).toBe(200);
+      const data = await res.json();
+      expect(data).toEqual(savedNote);
+
+      expect(mocks.supabaseFrom).toHaveBeenCalledWith("daily_notes");
+      expect(upsertMock).toHaveBeenCalledWith(
+        {
+          user_id: "user-123",
+          date: "2026-12-09",
+          note: "Local date note",
+        },
+        { onConflict: "user_id,date" }
+      );
+    });
+
+    it("returns 400 when the supplied date is invalid", async () => {
+      mocks.getServerSession.mockResolvedValue({
+        githubId: "12345",
+        githubLogin: "testuser",
+      });
+      mocks.resolveAppUser.mockResolvedValue({ id: "user-123" });
+
+      const req = makeRequest("POST", {
+        note: "Valid daily note",
+        date: "2026-13-40",
+      });
+      const res = await POST(req);
+
+      expect(res.status).toBe(400);
+      const data = await res.json();
+      expect(data).toEqual({
+        error: "Date must be a valid YYYY-MM-DD value",
+      });
+
+      expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("DELETE /api/daily-note", () => {
+    function mockDelete(error: { message: string } | null = null) {
+      const byDate = vi.fn().mockResolvedValue({ error });
+      const byUser = vi.fn().mockReturnValue({ eq: byDate });
+      const remove = vi.fn().mockReturnValue({ eq: byUser });
+      mocks.supabaseFrom.mockReturnValue({ delete: remove });
+      return { remove, byUser, byDate };
+    }
+
+    it("clears only the signed-in user's note for the requested local date", async () => {
+      mockAuth();
+      const { remove, byUser, byDate } = mockDelete();
+      const request = makeRequest(
+        "DELETE",
+        undefined,
+        "/api/daily-note?date=2026-12-10"
+      );
+
+      const response = await DELETE(request);
+      expect(response.status).toBe(204);
+      expect(await response.text()).toBe("");
+      expect(mocks.supabaseFrom).toHaveBeenCalledWith("daily_notes");
+      expect(remove).toHaveBeenCalledOnce();
+      expect(byUser).toHaveBeenCalledExactlyOnceWith("user_id", "user-123");
+      expect(byDate).toHaveBeenCalledExactlyOnceWith("date", "2026-12-10");
+    });
+
+    it("uses the same UTC fallback as other clients of the daily-note route", async () => {
+      mockAuth();
+      const { byDate } = mockDelete();
+      vi.useFakeTimers();
+      try {
+        vi.setSystemTime(new Date("2026-12-09T23:55:00Z"));
+        const response = await DELETE(makeRequest("DELETE"));
+        expect(response.status).toBe(204);
+        expect(byDate).toHaveBeenCalledWith("date", "2026-12-09");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("rejects an impossible date without deleting anything", async () => {
+      mockAuth();
+      const request = makeRequest(
+        "DELETE",
+        undefined,
+        "/api/daily-note?date=2026-02-29"
+      );
+      expect((await DELETE(request)).status).toBe(400);
+      expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+    });
+
+    it("rejects an unauthenticated request before accessing the database", async () => {
+      mocks.getServerSession.mockResolvedValue(null);
+
+      expect((await DELETE(makeRequest("DELETE"))).status).toBe(401);
+      expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+    });
+
+    it("reports a failed delete instead of returning success", async () => {
+      mockAuth();
+      mockDelete({ message: "Database unavailable" });
+
+      expect((await DELETE(makeRequest("DELETE"))).status).toBe(500);
     });
   });
 });

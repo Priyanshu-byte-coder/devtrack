@@ -1,8 +1,13 @@
-import { githubRateLimitResponse } from "@/lib/github-rate-limit";
+import { GitHubRateLimitError } from "@/lib/github-rate-limit";
 import { githubRequest } from "@/lib/github-request";
 import { NextRequest, NextResponse } from "next/server";
 import { renderCommitsBadge } from "@/lib/gamification/stat-badge";
 import { svgBadgeResponse } from "@/lib/gamification/badge-response";
+import {
+  getLastGoodBadge,
+  RATE_LIMITED_BADGE_CACHE_CONTROL,
+  setLastGoodBadge,
+} from "@/lib/gamification/badge-last-good";
 import { checkBadgeRateLimit, getBadgeClientIp } from "@/lib/badge-rate-limit";
 import { logError } from "@/lib/error-handler";
 import { normalizeGitHubUsername } from "@/lib/validate-github-username";
@@ -36,10 +41,10 @@ async function fetchGitHubWithToken(
 
 async function fetchCommitsThisMonth(
   username: string,
+  now: Date,
   token?: string
 ): Promise<number> {
-  const since = new Date();
-  since.setDate(1);
+  const since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
   const sinceStr = since.toISOString().slice(0, 10);
 
   const url = new URL(`${GITHUB_API}/search/commits`);
@@ -55,7 +60,8 @@ async function fetchCommitsThisMonth(
       url: url.toString(),
       body: errorBody,
     });
-    return 0;
+    // A failed search is not a zero count; let the route show the error badge.
+    throw new Error(`GitHub commit search failed with ${searchRes.status}`);
   }
 
   const data = (await searchRes.json()) as { total_count: number };
@@ -98,9 +104,8 @@ export async function GET(req: NextRequest) {
   // ── 4. Fetch and render ─────────────────────────────────────────────────────
   try {
     const githubToken = process.env.GITHUB_TOKEN;
-    const commits = await fetchCommitsThisMonth(username, githubToken);
-
     const now = new Date();
+    const commits = await fetchCommitsThisMonth(username, now, githubToken);
     const daysInMonth = new Date(
       Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)
     ).getUTCDate();
@@ -111,6 +116,7 @@ export async function GET(req: NextRequest) {
       year: now.getUTCFullYear(),
       monthProgress: now.getUTCDate() / daysInMonth,
     });
+    await setLastGoodBadge("commits", username, svg);
     return svgBadgeResponse(svg, req, {
       cacheControl: COMMITS_CACHE_CONTROL,
       extraHeaders: {
@@ -119,8 +125,21 @@ export async function GET(req: NextRequest) {
       },
     });
   } catch (error) {
-    const githubLimit = githubRateLimitResponse(error);
-    if (githubLimit) return githubLimit;
+    if (error instanceof GitHubRateLimitError) {
+      // Still an image with a 200, so a README (through GitHub's image proxy)
+      // shows the last count or a message instead of a broken icon.
+      const lastGood = await getLastGoodBadge("commits", username);
+      return svgBadgeResponse(
+        lastGood ?? renderCommitsBadge({ state: "rate-limited" }),
+        req,
+        {
+          cacheControl: RATE_LIMITED_BADGE_CACHE_CONTROL,
+          extraHeaders: {
+            "X-DevTrack-Badge": lastGood ? "stale" : "rate-limited",
+          },
+        }
+      );
+    }
 
     logError(error, {
       endpoint: "/api/badge/commits",

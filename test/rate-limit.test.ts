@@ -236,6 +236,29 @@ describe("createMemoryFixedWindowRateLimiter", () => {
     expect(limiter.check("key1", 5).remaining).toBe(3);
   });
 
+  it("refund gives back one slot for a request that was never served", () => {
+    const limiter = createMemoryFixedWindowRateLimiter({ windowMs: 1000 });
+    limiter.check("key1", 2);
+    limiter.check("key1", 2);
+    expect(limiter.check("key1", 2).allowed).toBe(false);
+
+    limiter.refund("key1");
+
+    expect(limiter.check("key1", 2).allowed).toBe(true);
+    expect(limiter.check("key1", 2).allowed).toBe(false);
+  });
+
+  it("refund ignores unknown keys and never takes a count below zero", () => {
+    const limiter = createMemoryFixedWindowRateLimiter({ windowMs: 1000 });
+    limiter.refund("never-seen");
+    limiter.check("key1", 1);
+    limiter.refund("key1");
+    limiter.refund("key1");
+
+    expect(limiter.check("key1", 1).remaining).toBe(0);
+    expect(limiter.check("key1", 1).allowed).toBe(false);
+  });
+
   it("prunes expired buckets", () => {
     const limiter = createMemoryFixedWindowRateLimiter({
       windowMs: 1000,

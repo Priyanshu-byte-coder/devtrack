@@ -1,4 +1,8 @@
 "use client";
+import {
+  registerDashboardRefresh,
+  waitForRefreshes,
+} from "@/lib/dashboard-sync";
 import SectionHeader from "@/components/SectionHeader";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { useAccount } from "@/components/AccountContext";
@@ -22,16 +26,61 @@ import {
 } from "lucide-react";
 import ConfirmModal from "@/components/ConfirmModal";
 import { SkeletonBlock } from "@/components/WidgetSkeleton";
+import { dateDiffDays } from "@/lib/date-utils";
 
 const DATA_WINDOW_DAYS = 90;
 const dataWindowLabel = `Last ${DATA_WINDOW_DAYS} days`;
 
+function getBrowserTimeZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+}
+
+function countActiveDaysInWindow(
+  contributionMap: Record<string, number> | undefined,
+  freezeDates: string[],
+  windowDays: number
+): number {
+  const timeZone = getBrowserTimeZone();
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+
+  const activeSet = new Set<string>();
+  if (contributionMap) {
+    for (const [date, count] of Object.entries(contributionMap)) {
+      if (count > 0) activeSet.add(date);
+    }
+  }
+  for (const date of freezeDates) {
+    activeSet.add(date);
+  }
+
+  let count = 0;
+  for (const date of activeSet) {
+    const diff = dateDiffDays(date, today);
+    if (diff >= 0 && diff < windowDays) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
 function buildStreakUrl(accountId: string | null): string {
   const params = new URLSearchParams({
-    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+    timezone: getBrowserTimeZone(),
   });
   if (accountId !== null) params.set("accountId", accountId);
   return `/api/metrics/streak?${params.toString()}`;
+}
+
+function buildFreezeUrl(): string {
+  const params = new URLSearchParams({
+    timezone: getBrowserTimeZone(),
+  });
+  return `/api/streak/freeze?${params.toString()}`;
 }
 
 const STREAK_MILESTONES = [7, 30, 50, 100, 200, 365];
@@ -43,6 +92,7 @@ interface StreakData {
   longest: number;
   lastCommitDate: string | null;
   totalActiveDays: number;
+  activeDays90d?: number;
   freezeDates: string[];
 }
 
@@ -55,9 +105,28 @@ interface ContributionData {
 interface FreezeData {
   hasFreeze: boolean;
   freezeDate?: string | null;
+  /** First day (YYYY-MM-DD) a new freeze may be created; null when allowed now. */
+  nextAvailable?: string | null;
 }
 
-export function useStreakTracker() {
+type Translate = (key: string, values?: Record<string, string>) => string;
+
+export interface UseStreakTrackerOptions {
+  /** `useTranslations("dashboard")` from the caller; English fallbacks are used without it. */
+  t?: Translate;
+  locale?: string;
+}
+
+/** Formats a "YYYY-MM-DD" calendar date without shifting it across timezones. */
+export function formatFreezeDate(day: string, locale?: string): string {
+  const [year, month, date] = day.split("-").map(Number);
+  return new Intl.DateTimeFormat(locale, {
+    dateStyle: "medium",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(year, month - 1, date)));
+}
+
+export function useStreakTracker({ t, locale }: UseStreakTrackerOptions = {}) {
   const { selectedAccount } = useAccount();
   const [data, setData] = useState<StreakData | null>(null);
   const [contributionData, setContributionData] =
@@ -82,9 +151,20 @@ export function useStreakTracker() {
 
   const containerRef = useRef<HTMLDivElement>(null);
 
+  const activeDaysInWindow =
+    typeof data?.activeDays90d === "number"
+      ? data.activeDays90d
+      : data
+        ? countActiveDaysInWindow(
+            contributionData?.data,
+            freezeDates,
+            DATA_WINDOW_DAYS
+          )
+        : 0;
+
   const animatedCurrent = useCountUp(data?.current ?? 0);
   const animatedLongest = useCountUp(data?.longest ?? 0);
-  const animatedActiveDays = useCountUp(data?.totalActiveDays ?? 0);
+  const animatedActiveDays = useCountUp(activeDaysInWindow);
 
   const handleDownload = useCallback(async () => {
     if (!containerRef.current) return;
@@ -105,68 +185,90 @@ export function useStreakTracker() {
     }
   }, []);
 
-  const fetchStreak = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const fetchStreakRequest = useRef(0);
+  const fetchStreak = useCallback(
+    async (sync = false) => {
+      const request = ++fetchStreakRequest.current;
+      setLoading(true);
+      setError(null);
 
-    try {
-      const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-      const streakUrl = buildStreakUrl(selectedAccount);
-      const contributionUrl =
-        selectedAccount !== null
-          ? `/api/metrics/contributions?days=365&accountId=${encodeURIComponent(selectedAccount)}&timezone=${encodeURIComponent(timezone)}`
-          : `/api/metrics/contributions?days=365&timezone=${encodeURIComponent(timezone)}`;
-      const [streakRes, contributionRes] = await Promise.all([
-        fetch(streakUrl),
-        fetch(contributionUrl),
-      ]);
+      try {
+        const timezone = getBrowserTimeZone();
+        const streakUrl = buildStreakUrl(selectedAccount);
+        const contributionUrl =
+          selectedAccount !== null
+            ? `/api/metrics/contributions?days=365&accountId=${encodeURIComponent(selectedAccount)}&timezone=${encodeURIComponent(timezone)}`
+            : `/api/metrics/contributions?days=365&timezone=${encodeURIComponent(timezone)}`;
+        const [streakRes, contributionRes] = await waitForRefreshes([
+          fetch(streakUrl),
+          fetch(contributionUrl),
+        ]);
 
-      if (!streakRes.ok || !contributionRes.ok) {
-        throw new Error("Failed to fetch data");
+        if (!streakRes.ok || !contributionRes.ok) {
+          throw new Error("Failed to fetch data");
+        }
+
+        const streakData = (await streakRes.json()) as StreakData;
+        const contribData = (await contributionRes.json()) as ContributionData;
+
+        if (request !== fetchStreakRequest.current) return;
+        setData(streakData);
+        setContributionData(contribData);
+        setFreezeDates(streakData.freezeDates || []);
+      } catch (err) {
+        if (request === fetchStreakRequest.current) {
+          console.error("Failed to fetch streak data:", err);
+          setError(
+            "We couldn't load your streak data right now. Please try again in a moment."
+          );
+        }
+        if (sync) throw err;
+      } finally {
+        if (request === fetchStreakRequest.current) {
+          setLoading(false);
+          setLastUpdated(new Date());
+          setMinutesAgo(0);
+        }
       }
+    },
+    [selectedAccount]
+  );
 
-      const streakData = (await streakRes.json()) as StreakData;
-      const contribData = (await contributionRes.json()) as ContributionData;
-
-      setData(streakData);
-      setContributionData(contribData);
-      setFreezeDates(streakData.freezeDates || []);
-    } catch (err) {
-      console.error("Failed to fetch streak data:", err);
-      setError(
-        "We couldn't load your streak data right now. Please try again in a moment."
-      );
-    } finally {
-      setLoading(false);
-      setLastUpdated(new Date());
-      setMinutesAgo(0);
-    }
-  }, [selectedAccount]);
-
-  const fetchFreeze = useCallback(() => {
+  const fetchFreezeRequest = useRef(0);
+  const fetchFreeze = useCallback(async (sync = false) => {
+    const request = ++fetchFreezeRequest.current;
     setFreezeLoading(true);
-    fetch("/api/streak/freeze")
-      .then((r) => r.json())
-      .then((d: FreezeData) => setFreeze(d))
-      .catch((err) => {
+    try {
+      const response = await fetch(buildFreezeUrl());
+      if (!response.ok) throw new Error("Failed to fetch freeze data");
+      const data = (await response.json()) as FreezeData;
+      if (request === fetchFreezeRequest.current) setFreeze(data);
+    } catch (err) {
+      if (request === fetchFreezeRequest.current) {
         console.error("Failed to fetch freeze data:", err);
         setFreeze(null);
-      })
-      .finally(() => setFreezeLoading(false));
+      }
+      if (sync) throw err;
+    } finally {
+      if (request === fetchFreezeRequest.current) {
+        setFreezeLoading(false);
+      }
+    }
   }, []);
+
+  useEffect(
+    () => registerDashboardRefresh(() => fetchStreak(true)),
+    [fetchStreak]
+  );
+  useEffect(
+    () => registerDashboardRefresh(() => fetchFreeze(true)),
+    [fetchFreeze]
+  );
 
   useEffect(() => {
     fetchStreak();
     fetchFreeze();
   }, [fetchStreak, fetchFreeze]);
-
-  useEffect(() => {
-    const handleSync = () => {
-      fetchStreak();
-    };
-    window.addEventListener("devtrack:sync", handleSync);
-    return () => window.removeEventListener("devtrack:sync", handleSync);
-  }, [fetchStreak]);
 
   useEffect(() => {
     if (typeof window === "undefined" || !window.localStorage) return;
@@ -198,23 +300,53 @@ export function useStreakTracker() {
     return () => clearInterval(interval);
   }, [lastUpdated]);
 
+  async function refreshAfterFreezeMutation(freezeUrl: string) {
+    const streakUrl = buildStreakUrl(selectedAccount);
+    const [streakRes, freezeRes] = await Promise.all([
+      fetch(streakUrl),
+      fetch(freezeUrl),
+    ]);
+    const [streakData, freezeData] = await Promise.all([
+      streakRes.json() as Promise<StreakData>,
+      freezeRes.json() as Promise<FreezeData>,
+    ]);
+    setData(streakData);
+    setFreeze(freezeData);
+    setFreezeDates(streakData.freezeDates || []);
+  }
+
   async function handleApplyFreeze() {
     setFreezeLoading(true);
     try {
-      const res = await fetch("/api/streak/freeze", { method: "POST" });
-      if (!res.ok) throw new Error("Failed to apply freeze");
+      const freezeUrl = buildFreezeUrl();
+      const res = await fetch(freezeUrl, { method: "POST" });
+      if (!res.ok) {
+        // Cooldown rejection: show the reason instead of a generic failure.
+        if (res.status === 409) {
+          const body = (await res.json().catch(() => null)) as {
+            code?: string;
+            next_available?: string;
+          } | null;
+          if (body?.code === "freeze_cooldown" && body.next_available) {
+            const date = formatFreezeDate(body.next_available, locale);
+            toast.error(
+              t
+                ? t("streakTracker.freezeCooldownError", { date })
+                : `Streak freezes are limited to one every 7 days. Next one available on ${date}.`
+            );
+            // Use the server's answer directly rather than a cached re-fetch.
+            setFreeze({
+              hasFreeze: false,
+              freezeDate: null,
+              nextAvailable: body.next_available,
+            });
+            return;
+          }
+        }
+        throw new Error("Failed to apply freeze");
+      }
 
-      const streakUrl = buildStreakUrl(selectedAccount);
-      const [streakRes, freezeRes] = await Promise.all([
-        fetch(streakUrl),
-        fetch("/api/streak/freeze"),
-      ]);
-      const [streakData, freezeData] = await Promise.all([
-        streakRes.json() as Promise<StreakData>,
-        freezeRes.json() as Promise<FreezeData>,
-      ]);
-      setData(streakData);
-      setFreeze(freezeData);
+      await refreshAfterFreezeMutation(freezeUrl);
       toast.success("Streak freeze activated for today!");
     } catch (err) {
       console.error("Failed to apply streak freeze:", err);
@@ -233,22 +365,12 @@ export function useStreakTracker() {
 
     setCancelling(true);
     try {
-      const res = await fetch("/api/streak/freeze", { method: "DELETE" });
+      const freezeUrl = buildFreezeUrl();
+      const res = await fetch(freezeUrl, { method: "DELETE" });
       if (!res.ok) throw new Error("Failed to cancel freeze");
 
       setConfirmCancel(false);
-
-      const streakUrl = buildStreakUrl(selectedAccount);
-      const [streakRes, freezeRes] = await Promise.all([
-        fetch(streakUrl),
-        fetch("/api/streak/freeze"),
-      ]);
-      const [streakData, freezeData] = await Promise.all([
-        streakRes.json() as Promise<StreakData>,
-        freezeRes.json() as Promise<FreezeData>,
-      ]);
-      setData(streakData);
-      setFreeze(freezeData);
+      await refreshAfterFreezeMutation(freezeUrl);
     } catch (err) {
       console.error("Failed to cancel streak freeze:", err);
       toast.error("Failed to cancel streak freeze.");

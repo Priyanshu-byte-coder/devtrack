@@ -1,0 +1,51 @@
+/**
+ * Daily open-source contributions sync: collects merged PRs into 1,000+ star
+ * public repositories for a bounded batch of public members.
+ *
+ * Triggered once a day by .github/workflows/hourly-jobs.yml, which calls
+ * again while the response says `hasMore: true`. Each call picks up where the
+ * last one stopped, so every member is refreshed within a few days.
+ */
+
+import { validateCronRequest } from "@/lib/cron-auth";
+import { CRON_TIME_BUDGET_MS } from "@/lib/cron-time-budget";
+import { claimCronBatch } from "@/lib/cron-batch";
+import { syncAllMembersOpenSourceContributions } from "@/lib/open-source-contributions";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 300;
+
+export async function GET(req: Request) {
+  const denied = validateCronRequest(req);
+  if (denied) return denied;
+
+  let batch: Awaited<ReturnType<typeof claimCronBatch>>;
+  try {
+    batch = await claimCronBatch("open-source");
+  } catch {
+    return Response.json({ error: "Cron state unavailable" }, { status: 503 });
+  }
+  if (!batch) {
+    return Response.json({ skipped: true, reason: "Job already running" });
+  }
+
+  try {
+    const summary = await syncAllMembersOpenSourceContributions(
+      new Date(),
+      undefined,
+      batch.cursor,
+      Date.now() + CRON_TIME_BUDGET_MS
+    );
+    await batch.finish(summary.nextCursor);
+    return Response.json({
+      ...summary,
+      // Once GitHub rate-limits the server token, every further call this
+      // run is refused at once (2026-12-14: ten calls in a row synced no
+      // one). Stop; the next daily run continues from the saved cursor.
+      hasMore: summary.nextCursor !== null && !summary.rateLimited,
+    });
+  } catch (error) {
+    console.error("[cron/open-source] failed:", error);
+    return Response.json({ error: "Open-source sync failed" }, { status: 500 });
+  }
+}

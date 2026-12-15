@@ -155,12 +155,13 @@ export async function sendMilestoneReached(
  * @param webhookUrl - The Discord webhook URL.
  * @param username - The GitHub username.
  * @param stats - An object containing the weekly commit, PR, and active days counts.
+ *   A `prs` of null means the count is unavailable, and its field is left out.
  * @returns A promise resolving to true on success.
  */
 export async function sendWeeklySummary(
   webhookUrl: string,
   username: string,
-  stats: { commits: number; prs: number; activeDays: number }
+  stats: { commits: number; prs: number | null; activeDays: number }
 ) {
   const payload = {
     username: "DevTrack Bot",
@@ -175,11 +176,15 @@ export async function sendWeeklySummary(
             value: `${stats.commits}`,
             inline: true,
           },
-          {
-            name: "Pull Requests",
-            value: `${stats.prs}`,
-            inline: true,
-          },
+          ...(stats.prs === null
+            ? []
+            : [
+                {
+                  name: "Pull Requests",
+                  value: `${stats.prs}`,
+                  inline: true,
+                },
+              ]),
           {
             name: "Active Days",
             value: `${stats.activeDays} / 7`,

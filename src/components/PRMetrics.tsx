@@ -19,6 +19,7 @@ import {
   arcadeTabGroupClass,
   hudLabelClass,
 } from "@/components/ui/arcade";
+import { nativeSelectClass } from "@/components/ui/select";
 import type { PullRequestRange, PullRequestSummary } from "@/lib/pull-requests";
 
 const OPENED = "#6ba8ff";
@@ -435,6 +436,63 @@ export default function PRMetrics() {
           </div>
 
           <Panel
+            title={t("insights.title")}
+            aside={
+              s.sampled ? (
+                <span className="text-xs text-[var(--muted-foreground)]">
+                  {t("stats.latestSampled")}
+                </span>
+              ) : undefined
+            }
+          >
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <StatTile
+                label={t("insights.medianSize")}
+                value={
+                  s.medianPRSize === null
+                    ? "—"
+                    : numberFormat.format(s.medianPRSize)
+                }
+                color="#22d3ee"
+                hint={t("insights.changedLines")}
+              />
+              <StatTile
+                label={t("insights.largePRs")}
+                value={numberFormat.format(s.largePRCount)}
+                color={STALE}
+                hint={
+                  s.largePRShare === null
+                    ? "—"
+                    : t("insights.largeShare", {
+                        share: Math.round(s.largePRShare * 100),
+                      })
+                }
+              />
+              {s.smallPRMedianHours !== null &&
+              s.largePRMedianHours !== null ? (
+                <>
+                  <StatTile
+                    label={t("insights.smallMergeTime")}
+                    value={formatDuration(s.smallPRMedianHours, locale)}
+                    color={OPENED}
+                    hint={t("insights.smallThreshold")}
+                  />
+                  <StatTile
+                    label={t("insights.largeMergeTime")}
+                    value={formatDuration(s.largePRMedianHours, locale)}
+                    color={MERGED}
+                    hint={t("insights.largeThreshold")}
+                  />
+                </>
+              ) : (
+                <div className="col-span-2 flex items-center text-xs leading-relaxed text-[var(--muted-foreground)] lg:col-span-2">
+                  {t("insights.comparisonHint")}
+                </div>
+              )}
+            </div>
+          </Panel>
+
+          <Panel
             title={t("chart.weeklyActivity")}
             aside={
               <div
@@ -485,7 +543,7 @@ export default function PRMetrics() {
                     <select
                       value={staleDays}
                       onChange={(e) => setStaleDays(Number(e.target.value))}
-                      className="border border-[var(--border)] bg-[var(--card)] px-1.5 py-0.5 text-[11px] text-[var(--foreground)]"
+                      className={`${nativeSelectClass} px-1.5 py-0.5 text-[11px]`}
                     >
                       {[7, 14, 30].map((d) => (
                         <option key={d} value={d}>
@@ -640,13 +698,18 @@ export default function PRMetrics() {
               title={t("reviews.title", { range: rangeLabel })}
             >
               {s.reviews.total === 0 ? (
-                <Empty>{t("reviews.empty")}</Empty>
+                <Empty>
+                  {s.reviews.totalSampled
+                    ? t("reviews.scopedSampleEmpty")
+                    : t("reviews.empty")}
+                </Empty>
               ) : (
                 <div className="space-y-4">
                   <div className="flex items-end justify-between gap-3">
                     <div>
                       <div className="stat-value text-3xl">
                         {numberFormat.format(s.reviews.total)}
+                        {s.reviews.totalSampled ? "+" : ""}
                       </div>
                       <div className="text-xs text-[var(--muted-foreground)]">
                         {t("reviews.submitted")}

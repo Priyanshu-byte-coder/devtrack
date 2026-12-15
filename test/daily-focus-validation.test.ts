@@ -9,7 +9,9 @@ const mocks = vi.hoisted(() => ({
   upsert: vi.fn(),
 }));
 
-vi.mock("@/lib/server-session", () => ({ getServerSession: mocks.getServerSession }));
+vi.mock("@/lib/server-session", () => ({
+  getServerSession: mocks.getServerSession,
+}));
 vi.mock("@/lib/auth", () => ({ authOptions: {} }));
 vi.mock("@/lib/resolve-user", () => ({ resolveAppUser: mocks.resolveAppUser }));
 vi.mock("@/lib/supabase", () => ({
@@ -31,14 +33,19 @@ function makeRequest(
 describe("daily focus input validation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.getServerSession.mockResolvedValue({ githubId: "gh-123", githubLogin: "alice" });
+    mocks.getServerSession.mockResolvedValue({
+      githubId: "gh-123",
+      githubLogin: "alice",
+    });
     mocks.resolveAppUser.mockResolvedValue({ id: "user-1" });
 
     const single = vi.fn().mockResolvedValue({
       data: { id: "focus-1", goal_text: "Plan", date: "2026-07-17" },
       error: null,
     });
-    mocks.upsert.mockReturnValue({ select: vi.fn().mockReturnValue({ single }) });
+    mocks.upsert.mockReturnValue({
+      select: vi.fn().mockReturnValue({ single }),
+    });
     mocks.supabaseFrom.mockReturnValue({
       upsert: mocks.upsert,
       select: vi.fn().mockReturnValue({
@@ -56,7 +63,10 @@ describe("daily focus input validation", () => {
 
   it("sanitizes a valid goal before saving", async () => {
     const response = await POST(
-      makeRequest("/api/daily-focus", { goal_text: "<b>Plan</b>", date: "2026-07-17" })
+      makeRequest("/api/daily-focus", {
+        goal_text: "<b>Plan</b>",
+        date: "2026-07-17",
+      })
     );
 
     expect(response.status).toBe(200);
@@ -68,7 +78,10 @@ describe("daily focus input validation", () => {
 
   it("rejects oversized or non-string goals", async () => {
     const oversized = await POST(
-      makeRequest("/api/daily-focus", { goal_text: "a".repeat(281), date: "2026-07-17" })
+      makeRequest("/api/daily-focus", {
+        goal_text: "a".repeat(281),
+        date: "2026-07-17",
+      })
     );
     const nonString = await POST(
       makeRequest("/api/daily-focus", { goal_text: 123, date: "2026-07-17" })
@@ -79,12 +92,32 @@ describe("daily focus input validation", () => {
     expect(mocks.upsert).not.toHaveBeenCalled();
   });
 
+  it("rejects malformed, null, and non-object JSON bodies with 400", async () => {
+    for (const raw of ["{ invalid json", "null", "[]", "42"]) {
+      const response = await POST(
+        new NextRequest("http://localhost/api/daily-focus", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: raw,
+        })
+      );
+
+      expect(response.status).toBe(400);
+      await expect(response.json()).resolves.toEqual({
+        error: "Invalid request body",
+      });
+    }
+    expect(mocks.upsert).not.toHaveBeenCalled();
+  });
+
   it("rejects invalid calendar dates for POST, GET, and DELETE", async () => {
     const post = await POST(
       makeRequest("/api/daily-focus", { goal_text: "Plan", date: "2026-02-30" })
     );
     const get = await GET(makeRequest("/api/daily-focus?date=not-a-date"));
-    const remove = await DELETE(makeRequest("/api/daily-focus?date=2026-13-01", undefined, "DELETE"));
+    const remove = await DELETE(
+      makeRequest("/api/daily-focus?date=2026-13-01", undefined, "DELETE")
+    );
 
     expect(post.status).toBe(400);
     expect(get.status).toBe(400);

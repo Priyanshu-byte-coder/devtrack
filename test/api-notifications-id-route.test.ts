@@ -255,6 +255,41 @@ describe("PATCH and DELETE /api/notifications/[id]", () => {
       expect(body).toEqual({ error: "Invalid request body" });
     });
 
+    it("returns 400 when request body is JSON null", async () => {
+      mocks.getServerSession.mockResolvedValueOnce(validSession);
+      mocks.resolveAppUser.mockResolvedValueOnce(mockUser);
+
+      mocks.supabaseFrom.mockImplementationOnce((table: string) => {
+        expect(table).toBe("notifications");
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: { id: notificationId, user_id: mockUser.id },
+                error: null,
+              }),
+            }),
+          }),
+        };
+      });
+
+      const req = new NextRequest(
+        `http://localhost/api/notifications/${notificationId}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: "null",
+        }
+      );
+
+      const params = Promise.resolve({ id: notificationId });
+      const res = await PATCH(req, { params });
+      const body = await res.json();
+
+      expect(res.status).toBe(400);
+      expect(body).toEqual({ error: "Invalid request body" });
+    });
+
     it("returns 400 when read field is missing from body", async () => {
       mocks.getServerSession.mockResolvedValueOnce(validSession);
       mocks.resolveAppUser.mockResolvedValueOnce(mockUser);

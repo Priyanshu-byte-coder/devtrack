@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { supabaseQueryStub } from "./supabase-query-stub";
 
 // ─── hoisted mocks ──────────────────────────────────────────────────────────
 
@@ -10,21 +11,28 @@ const mocks = vi.hoisted(() => ({
   metrics: vi.fn(),
 }));
 
-vi.mock("@/lib/server-session", () => ({ getServerSession: mocks.getServerSession }));
+vi.mock("@/lib/server-session", () => ({
+  getServerSession: mocks.getServerSession,
+}));
 vi.mock("@/lib/auth", () => ({ authOptions: {} }));
 vi.mock("@/lib/resolve-user", () => ({ resolveAppUser: mocks.resolveAppUser }));
 vi.mock("@/lib/supabase", () => ({
   supabaseAdmin: { from: mocks.supabaseFrom },
 }));
 vi.mock("@/lib/ai-prompts", () => ({
-  weeklyProductivityPrompt: vi.fn().mockReturnValue("prompt"),
+  weeklyProductivityPrompt: vi
+    .fn()
+    .mockReturnValue({ system: "system", data: "data" }),
 }));
 vi.mock("@/lib/ai-mentor", () => ({
   analyzePatterns: vi.fn().mockReturnValue([]),
   computeTrends: vi.fn().mockReturnValue({ direction: "up", percentage: 5 }),
 }));
 
-vi.mock("@/lib/insight-metrics",()=>({loadInsightMetrics:mocks.metrics,InsightMetricsUnavailableError:class extends Error {}}));
+vi.mock("@/lib/insight-metrics", () => ({
+  loadInsightMetrics: mocks.metrics,
+  InsightMetricsUnavailableError: class extends Error {},
+}));
 vi.stubGlobal("fetch", mocks.fetch);
 
 // ─── helpers ────────────────────────────────────────────────────────────────
@@ -50,28 +58,32 @@ function setupSupabaseCacheMiss() {
   const upsertChain = vi.fn().mockResolvedValue({ error: null });
 
   const maybeSingle = vi.fn().mockResolvedValue({ data: null, error: null });
-  const limit       = vi.fn().mockReturnValue({ maybeSingle });
-  const order       = vi.fn().mockReturnValue({ limit });
-  const gte         = vi.fn().mockReturnValue({ order });
-  const eqType      = vi.fn().mockReturnValue({ gte });
-  const eqUserId    = vi.fn().mockReturnValue({ eq: eqType });
+  const limit = vi.fn().mockReturnValue({ maybeSingle });
+  const order = vi.fn().mockReturnValue({ limit });
+  const gte = vi.fn().mockReturnValue({ order });
+  const eqType = vi.fn().mockReturnValue({ gte });
+  const eqUserId = vi.fn().mockReturnValue({ eq: eqType });
   const selectChain = vi.fn().mockReturnValue({ eq: eqUserId });
 
-  mocks.supabaseFrom.mockReturnValue({
-    select: selectChain,
-    upsert: upsertChain,
-  });
+  // The route also reads the saved time zone from `users`; none is saved here.
+  mocks.supabaseFrom.mockImplementation((table: string) =>
+    table === "users"
+      ? supabaseQueryStub({ data: null, error: null })
+      : { select: selectChain, upsert: upsertChain }
+  );
 
   return { upsertChain, selectChain, eqUserId };
 }
 
 function setupSupabaseCacheHit(content: object) {
-  const maybeSingle = vi.fn().mockResolvedValue({ data: { content }, error: null });
-  const limit       = vi.fn().mockReturnValue({ maybeSingle });
-  const order       = vi.fn().mockReturnValue({ limit });
-  const gte         = vi.fn().mockReturnValue({ order });
-  const eqType      = vi.fn().mockReturnValue({ gte });
-  const eqUserId    = vi.fn().mockReturnValue({ eq: eqType });
+  const maybeSingle = vi
+    .fn()
+    .mockResolvedValue({ data: { content }, error: null });
+  const limit = vi.fn().mockReturnValue({ maybeSingle });
+  const order = vi.fn().mockReturnValue({ limit });
+  const gte = vi.fn().mockReturnValue({ order });
+  const eqType = vi.fn().mockReturnValue({ gte });
+  const eqUserId = vi.fn().mockReturnValue({ eq: eqType });
   const selectChain = vi.fn().mockReturnValue({ eq: eqUserId });
 
   mocks.supabaseFrom.mockReturnValue({
@@ -95,7 +107,12 @@ describe("GET /api/ai-insights — ownership model", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     stubMetricsFetches();
-    mocks.metrics.mockResolvedValue([{data:{},total:0},{open:0,merged:0},{current:0,longest:0,totalActiveDays:0},{repos:[]}]);
+    mocks.metrics.mockResolvedValue([
+      { data: {}, total: 0 },
+      { open: 0, merged: 0 },
+      { current: 0, longest: 0, totalActiveDays: 0 },
+      { repos: [] },
+    ]);
 
     mocks.getServerSession.mockResolvedValue({
       githubId: GITHUB_ID,
@@ -230,10 +247,9 @@ describe("GET /api/ai-insights — ownership model", () => {
     const { GET } = await import("@/app/api/ai-insights/route");
     await GET(makeRequest());
 
-    expect(upsertChain).toHaveBeenCalledWith(
-      expect.any(Object),
-      { onConflict: "user_id,insight_type" }
-    );
+    expect(upsertChain).toHaveBeenCalledWith(expect.any(Object), {
+      onConflict: "user_id,insight_type",
+    });
   });
 
   // ── full cache-miss response shape ────────────────────────────────────────
@@ -249,7 +265,15 @@ describe("GET /api/ai-insights — ownership model", () => {
   });
 });
 
-it('does not cache insights when metric loading fails',async()=>{
- const {upsertChain}=setupSupabaseCacheMiss();mocks.getServerSession.mockResolvedValue({githubId:GITHUB_ID,githubLogin:'alice'});mocks.resolveAppUser.mockResolvedValue({id:freshUUID()});mocks.metrics.mockRejectedValue(new Error('Metrics unavailable'));
- const {GET}=await import('@/app/api/ai-insights/route');expect((await GET(makeRequest())).status).toBe(503);expect(upsertChain).not.toHaveBeenCalled();
+it("does not cache insights when metric loading fails", async () => {
+  const { upsertChain } = setupSupabaseCacheMiss();
+  mocks.getServerSession.mockResolvedValue({
+    githubId: GITHUB_ID,
+    githubLogin: "alice",
+  });
+  mocks.resolveAppUser.mockResolvedValue({ id: freshUUID() });
+  mocks.metrics.mockRejectedValue(new Error("Metrics unavailable"));
+  const { GET } = await import("@/app/api/ai-insights/route");
+  expect((await GET(makeRequest())).status).toBe(503);
+  expect(upsertChain).not.toHaveBeenCalled();
 });

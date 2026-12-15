@@ -2,7 +2,7 @@
 import { supabaseAdmin } from "@/lib/supabase";
 import { sendMilestoneReached, sendStreakAtRisk, sendWeeklySummary } from "@/lib/discord";
 import { fetchPublicStreak, fetchPublicContributions } from "@/lib/public-profile-data";
-import { toDateStr } from "@/lib/date-utils";
+import { fetchWeeklyMergedPrs } from "@/lib/weekly-digest";
 import { validateCronRequest } from "@/lib/cron-auth";
 
 export const dynamic = "force-dynamic";
@@ -38,21 +38,23 @@ export async function GET(req: Request) {
   const PAGE_SIZE = 50;
   const twentyHoursAgo = new Date(now.getTime() - 20 * 60 * 60 * 1000).toISOString();
   const nowIso = now.toISOString();
-  let page = 0;
+  // Page by the last id seen, not by offset: every user notified below drops
+  // out of the filter, so an offset would skip that many waiting users (#4172).
+  let lastId: string | null = null;
   let hasMore = true;
 
   while (hasMore) {
     // `.or()` for "not-notified-recently" — either the column is NULL or its
     // timestamp is >20h old. Same idea for the mute check: NULL or already
     // in the past.
-    const { data: users, error } = await supabaseAdmin
+    let query = supabaseAdmin
       .from("users")
       .select("id, github_login, discord_webhook_url, timezone, last_discord_notification_at, discord_muted_until")
       .not("discord_webhook_url", "is", null)
       .or(`last_discord_notification_at.is.null,last_discord_notification_at.lt.${twentyHoursAgo}`)
-      .or(`discord_muted_until.is.null,discord_muted_until.lt.${nowIso}`)
-      .order("id")
-      .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
+      .or(`discord_muted_until.is.null,discord_muted_until.lt.${nowIso}`);
+    if (lastId) query = query.gt("id", lastId);
+    const { data: users, error } = await query.order("id").limit(PAGE_SIZE);
 
     if (error) {
       return NextResponse.json({ error: "Database error" }, { status: 500 });
@@ -67,7 +69,7 @@ export async function GET(req: Request) {
       if (!user.discord_webhook_url) continue;
       if (!isValidDiscordWebhookUrl(user.discord_webhook_url)) continue;
 
-      const tz = user.timezone || "UTC";
+      let tz = user.timezone || "UTC";
       let localHour: number;
       let isSunday = false;
 
@@ -83,6 +85,7 @@ export async function GET(req: Request) {
 
         isSunday = weekdayPart === "Sun";
       } catch (e) {
+        tz = "UTC";
         localHour = now.getUTCHours();
         isSunday = now.getUTCDay() === 0;
       }
@@ -94,18 +97,15 @@ export async function GET(req: Request) {
       processed++;
 
       try {
-        const streakData = await fetchPublicStreak(user.github_login, token);
+        // The user's timezone, so `lastCommitDate` and `todayStr` below are
+        // dates on the same clock.
+        const streakData = await fetchPublicStreak(user.github_login, token, tz);
         let sentSomething = false;
 
-        // Determine "today" in the user`s timezone, or UTC if fallback
-        let todayStr: string;
-        try {
-          const dFmt = new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" });
-          const [{value: mo},,{value: da},,{value: ye}] = dFmt.formatToParts(now);
-          todayStr = `${ye}-${mo}-${da}`;
-        } catch (e) {
-          todayStr = toDateStr(now);
-        }
+        // Determine "today" in the user's timezone (UTC if theirs was invalid)
+        const dFmt = new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" });
+        const [{value: mo},,{value: da},,{value: ye}] = dFmt.formatToParts(now);
+        const todayStr = `${ye}-${mo}-${da}`;
 
         if (streakData.lastCommitDate !== todayStr && streakData.current > 0) {
           await sendStreakAtRisk(user.discord_webhook_url, user.github_login, streakData.current);
@@ -121,11 +121,19 @@ export async function GET(req: Request) {
         }
 
         if (isSunday) {
-          const contribData = await fetchPublicContributions(user.github_login, token, 7);
+          // A missing PR count is left out of the summary rather than sent as 0.
+          const [contribData, prs] = await Promise.all([
+            fetchPublicContributions(user.github_login, token, 7),
+            token
+              ? fetchWeeklyMergedPrs(user.github_login, token).catch(() => null)
+              : null,
+          ]);
           const stats = {
             commits: contribData.total,
-            prs: 0,
-            activeDays: Object.keys(contribData.data).length,
+            prs,
+            // The 7-day search spans today and the 7 days before it, so it can
+            // hold 8 dates; the summary shows active days out of 7.
+            activeDays: Math.min(Object.keys(contribData.data).length, 7),
           };
           await sendWeeklySummary(user.discord_webhook_url, user.github_login, stats);
           sentSomething = true;
@@ -147,7 +155,7 @@ export async function GET(req: Request) {
     if (users.length < PAGE_SIZE) {
       hasMore = false;
     } else {
-      page += 1;
+      lastId = users[users.length - 1].id;
     }
   }
 

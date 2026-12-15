@@ -1,28 +1,39 @@
-﻿import "server-only";
+import "server-only";
 import { dateDiffDays } from "@/lib/date-utils";
 import { STREAK_LOOKBACK_DAYS } from "@/lib/streak-config";
-import { collectAuthorCommits, collectGitHubSearch } from "@/lib/github-search";
+import {
+  type AuthorCommitItem,
+  collectAuthorCommits,
+  collectGitHubSearch,
+  scopeCommits,
+} from "@/lib/github-search";
 import {
   metricsCacheKey,
   withMetricsCache,
   METRICS_CACHE_TTL_SECONDS,
 } from "@/lib/metrics-cache";
+import { resolveStreakTimeZone } from "@/lib/streak-timezone";
+import { supabaseAdmin } from "@/lib/supabase";
+
 export type ActiveDates = Set<string> & {
   complete: boolean;
   partialReason?: string;
 };
+
 /** Commit-based streaks use the same 365-day window, timezone and completeness contract everywhere. */
 export async function fetchCommitStreakDates(
   login: string,
   token: string | undefined,
   context: { bypass: boolean; userId: string },
   timeZone = "UTC",
-  visibility: "all" | "public" = "all"
+  visibility: "all" | "public" = "all",
+  orgName?: string | null
 ): Promise<ActiveDates> {
   const key = metricsCacheKey(context.userId, "streak", {
     githubLogin: login,
     timeZone,
     visibility,
+    ...(orgName ? { orgName } : {}),
   });
   const result = await withMetricsCache(
     {
@@ -36,14 +47,22 @@ export async function fetchCommitStreakDates(
       const sinceStr = since.toISOString().slice(0, 10);
       const search =
         visibility === "public"
-          ? await collectGitHubSearch<{ commit: { author: { date: string } } }>(
+          ? await collectGitHubSearch<{
+              commit: { author: { date: string } };
+              repository?: { full_name: string };
+            }>(
               "commits",
               `author:${login} author-date:>=${sinceStr} is:public`,
               token
             )
-          : await collectAuthorCommits(login, sinceStr, token, {
+          : await collectAuthorCommits<
+              AuthorCommitItem & { repository?: { full_name: string } }
+            >(login, sinceStr, token, {
               fresh: context.bypass,
             });
+      const items = orgName
+        ? scopeCommits(search.items, { org: orgName })
+        : search.items;
       const dates = new Set<string>();
       const formatter = new Intl.DateTimeFormat("en-CA", {
         timeZone,
@@ -51,7 +70,7 @@ export async function fetchCommitStreakDates(
         month: "2-digit",
         day: "2-digit",
       });
-      for (const item of search.items)
+      for (const item of items)
         dates.add(formatter.format(new Date(item.commit.author.date)));
       return {
         dates: [...dates],
@@ -64,6 +83,47 @@ export async function fetchCommitStreakDates(
     complete: result.complete,
     partialReason: result.partialReason,
   });
+}
+
+export type StreakSettings = { freezeDates: Set<string>; timeZone: string };
+
+/**
+ * The freezes and calendar timezone a user's streak is counted with: the saved
+ * timezone preference, else the browser's, else UTC. Null when the browser
+ * timezone is invalid.
+ */
+export async function loadStreakSettings(
+  appUserId: string | null,
+  browserTimeZone: string | null
+): Promise<StreakSettings | null> {
+  const freezeDates = new Set<string>();
+  let savedTimeZone: string | null = null;
+  if (appUserId) {
+    const since = new Date();
+    since.setDate(since.getDate() - STREAK_LOOKBACK_DAYS);
+    const { data: freezes } = await supabaseAdmin
+      .from("streak_freezes")
+      .select("freeze_date")
+      .eq("user_id", appUserId)
+      .gte("freeze_date", since.toISOString().slice(0, 10));
+    if (Array.isArray(freezes))
+      for (const row of freezes) freezeDates.add(row.freeze_date);
+
+    const { data: user } = await supabaseAdmin
+      .from("users")
+      .select("timezone")
+      .eq("id", appUserId)
+      .single();
+    savedTimeZone = user?.timezone ?? null;
+  }
+  try {
+    return {
+      freezeDates,
+      timeZone: resolveStreakTimeZone(savedTimeZone, browserTimeZone),
+    };
+  } catch {
+    return null;
+  }
 }
 
 export type StreakCoverage = "exact" | "lower-bound" | "unknown";

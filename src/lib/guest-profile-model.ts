@@ -13,6 +13,11 @@ import {
   type ActivityStats,
   type Tier,
 } from "@/lib/gamification/scoring";
+import {
+  compareScoreV2Rank,
+  legacyLeaderboardScore,
+  rankEntriesByScoreV2,
+} from "@/lib/gamification/ranking";
 import { calculateStreakFromDates } from "@/lib/streak";
 
 export interface GuestRepo {
@@ -45,6 +50,8 @@ export interface GuestProfile {
   reposContributed: number;
   topRepos: GuestRepo[];
   topLanguages: PublicLanguage[];
+  /** Set when the all-time totals could not be read: don't cache this copy. */
+  partial?: boolean;
 }
 
 /** GitHub's GraphQL `user` shape for the guest query. */
@@ -57,6 +64,16 @@ export interface GuestUserNode {
   followers: { totalCount: number };
   repositories: {
     totalCount: number;
+    nodes: Array<{
+      name: string;
+      url: string;
+      description: string | null;
+      stargazerCount: number;
+      primaryLanguage: { name: string } | null;
+    } | null>;
+  };
+  /** Globally top-starred owned public repositories, independent of push recency. */
+  topRepositoriesByStars?: {
     nodes: Array<{
       name: string;
       url: string;
@@ -114,6 +131,9 @@ export function buildGuestProfile(
   const repos = user.repositories.nodes.filter(
     (r): r is NonNullable<typeof r> => r !== null
   );
+  const topRepos = (
+    user.topRepositoriesByStars?.nodes ?? user.repositories.nodes
+  ).filter((r): r is NonNullable<typeof r> => r !== null);
 
   return {
     login: user.login,
@@ -130,7 +150,7 @@ export function buildGuestProfile(
     streak: { current: streak.current, longest: streak.longest },
     lifetime,
     reposContributed: cc.totalRepositoriesWithContributedCommits,
-    topRepos: [...repos]
+    topRepos: [...topRepos]
       .sort((a, b) => b.stargazerCount - a.stargazerCount)
       .slice(0, 6)
       .map((r) => ({
@@ -208,14 +228,33 @@ export function estimateGuestRank(
   profile: GuestProfile,
   entries: LeaderboardEntry[]
 ): GuestRankEstimate {
+  // A demo profile can share a login with a fixture row, and a cached board
+  // can briefly outlive a registration change. In either case, estimating
+  // from a second set of activity totals would show a different score and
+  // tier for an account that already has an authoritative board entry.
+  const rankedEntries = rankEntriesByScoreV2(entries);
+  const listed = rankedEntries.find(
+    (entry) => entry.username.toLowerCase() === profile.login.toLowerCase()
+  );
+  if (listed) {
+    return {
+      rank: listed.rankV2,
+      total: rankedEntries.length,
+      scoreV2: listed.scoreV2,
+      tier: listed.tier,
+      xp: xpFromTotals(profile.lifetime),
+    };
+  }
+
   const byId = new Map<string, LeaderboardEntry>();
   for (const e of entries) if (!byId.has(e.id)) byId.set(e.id, e);
   const others = [...byId.values()].filter(
     (e) => e.username.toLowerCase() !== profile.login.toLowerCase()
   );
 
+  const guestStats = guestActivityStats(profile);
   const cohort: ActivityStats[] = [
-    guestActivityStats(profile),
+    guestStats,
     ...others.map((e) => ({
       activeDays: e.activeDays ?? 0,
       streak: e.streak,
@@ -226,7 +265,18 @@ export function estimateGuestRank(
     })),
   ];
   const [guestScore, ...otherScores] = scoreCohort(cohort, "all");
-  const ahead = otherScores.filter((s) => s > guestScore).length;
+  const guestRankKeys = {
+    scoreV2: guestScore,
+    score: legacyLeaderboardScore(guestStats),
+    username: profile.login,
+  };
+  const ahead = others.filter(
+    (entry, index) =>
+      compareScoreV2Rank(
+        { ...entry, scoreV2: otherScores[index] },
+        guestRankKeys
+      ) < 0
+  ).length;
 
   return {
     rank: ahead + 1,

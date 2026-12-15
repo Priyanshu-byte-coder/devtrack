@@ -43,6 +43,8 @@ export interface WrappedStats {
   personality: WrappedPersonality;
   generatedAt: string;
   partial: boolean;
+  partialReason?: string;
+  sampledMetrics?: string[];
 }
 
 const MONTH_NAMES = [
@@ -167,26 +169,6 @@ export function getPeakCodingHour(hours: number[]) {
   };
 }
 
-export function calculateLanguagePercentages(
-  langTotals: Record<string, number>,
-  limit = 3
-): WrappedLanguage[] {
-  const totalBytes = Object.values(langTotals).reduce(
-    (sum, bytes) => sum + bytes,
-    0
-  );
-
-  return Object.entries(langTotals)
-    .map(([name, bytes]) => ({
-      name,
-      bytes,
-      percentage:
-        totalBytes > 0 ? Math.round((bytes / totalBytes) * 1000) / 10 : 0,
-    }))
-    .sort((a, b) => b.bytes - a.bytes)
-    .slice(0, limit);
-}
-
 function formatHour(hour: number) {
   const normalized = hour % 24;
   const suffix = normalized >= 12 ? "pm" : "am";
@@ -197,29 +179,36 @@ function formatHour(hour: number) {
 export function calculatePersonality(
   contributionsByDate: Record<string, number>,
   totalCommits: number,
-  prsMerged: number,
+  /** Pull requests opened in the year, merged or not. */
+  prsOpened: number,
   peakCodingHour: { hour: number | null },
   longestStreak: number,
   activeDays: number
 ): WrappedPersonality {
-  // Weekend Warrior
-  let weekendCommits = 0;
+  // Weekend Warrior: compare weekend activity against TOTAL activity. The
+  // contributionsByDate map is GitHub's contribution calendar (commits, PRs,
+  // issues and reviews), so the denominator must be the calendar total, not
+  // the commit count alone. Dividing calendar contributions by commits could
+  // push the ratio above 100% and also mislabelled people as Weekend Warriors.
+  let weekendContributions = 0;
+  let totalContributions = 0;
   for (const [dateStr, count] of Object.entries(contributionsByDate)) {
-    const date = new Date(`${dateStr}T00:00:00Z`);
-    const day = date.getUTCDay();
+    totalContributions += count;
+    const day = new Date(`${dateStr}T00:00:00Z`).getUTCDay();
     if (day === 0 || day === 6) {
-      weekendCommits += count;
+      weekendContributions += count;
     }
   }
 
-  const weekendRatio = totalCommits > 0 ? weekendCommits / totalCommits : 0;
+  const weekendRatio =
+    totalContributions > 0 ? weekendContributions / totalContributions : 0;
   if (weekendRatio > 0.4) {
     return {
       id: "weekend_warrior",
       name: "Weekend Warrior",
       icon: "🔥",
       description: "You save your best work for the weekend.",
-      reason: `${Math.round(weekendRatio * 100)}% of your commits happened on Saturdays and Sundays.`,
+      reason: `${Math.round(weekendRatio * 100)}% of your contributions happened on Saturdays and Sundays.`,
     };
   }
 
@@ -250,7 +239,7 @@ export function calculatePersonality(
   }
 
   // Silent Architect
-  if (totalCommits > 500 && prsMerged < 5) {
+  if (totalCommits > 500 && prsOpened < 5) {
     return {
       id: "silent_architect",
       name: "Silent Architect",

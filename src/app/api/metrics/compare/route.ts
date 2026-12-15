@@ -1,4 +1,5 @@
 import { githubRequest } from "@/lib/github-request";
+import { githubRateLimitResponse } from "@/lib/github-rate-limit";
 import { getServerSession } from "@/lib/server-session";
 import { NextRequest } from "next/server";
 import { authOptions } from "@/lib/auth";
@@ -50,12 +51,25 @@ export async function GET(req: NextRequest) {
   const bypassCache = isMetricsCacheBypassed(req);
 
   if (!bypassCache) {
+    const cached = await cacheGet<Record<string, unknown>>(
+      cacheKey,
+      ttlSeconds
+    );
+    if (cached) {
+      return Response.json({ ...cached, fromCache: true });
+    }
+  }
+
+  try {
     const encodedUsername = encodeURIComponent(normalizedUsername);
 
-    const userRes = await githubRequest(`${GITHUB_API}/users/${encodedUsername}`, {
-      headers: { Authorization: `Bearer ${session.accessToken}` },
-      cache: "no-store",
-    });
+    const userRes = await githubRequest(
+      `${GITHUB_API}/users/${encodedUsername}`,
+      {
+        headers: { Authorization: `Bearer ${session.accessToken}` },
+        cache: "no-store",
+      }
+    );
 
     if (!userRes.ok) {
       if (userRes.status === 404)
@@ -90,34 +104,39 @@ export async function GET(req: NextRequest) {
       cache: "no-store",
     });
 
+    if (!commitsRes.ok) {
+      return Response.json({ error: "GitHub API error" }, { status: 502 });
+    }
+
     let streak = 0;
     let commits30d = 0;
     let topLanguage = "Unknown";
     const weeklyMap: Record<string, number> = {};
 
-    if (commitsRes.ok) {
-      const commitsData = await commitsRes.json();
-      const items: Array<{ commit: { author: { date: string } } }> =
-        commitsData.items || [];
+    const commitsData = await commitsRes.json();
+    const items: Array<{ commit: { author: { date: string } } }> =
+      commitsData.items || [];
 
-      const daySet: Record<string, true> = {};
-      for (const item of items) {
-        const dateStr = item.commit.author.date.slice(0, 10);
-        daySet[dateStr] = true;
-        if (dateStr >= since30Str) {
-          commits30d++;
-        }
-
-        const d = new Date(dateStr);
-        const day = d.getUTCDay();
-        const diff = day === 0 ? -6 : 1 - day;
-        d.setUTCDate(d.getUTCDate() + diff);
-        const weekKey = toDateStr(d);
-        weeklyMap[weekKey] = (weeklyMap[weekKey] ?? 0) + 1;
+    const daySet: Record<string, true> = {};
+    for (const item of items) {
+      // The date keeps the offset git recorded; read it in UTC like the streak.
+      const dateStr = new Date(item.commit.author.date)
+        .toISOString()
+        .slice(0, 10);
+      daySet[dateStr] = true;
+      if (dateStr >= since30Str) {
+        commits30d++;
       }
 
-      streak = calculateCurrentStreak(Object.keys(daySet));
+      const d = new Date(dateStr);
+      const day = d.getUTCDay();
+      const diff = day === 0 ? -6 : 1 - day;
+      d.setUTCDate(d.getUTCDate() + diff);
+      const weekKey = toDateStr(d);
+      weeklyMap[weekKey] = (weeklyMap[weekKey] ?? 0) + 1;
     }
+
+    streak = calculateCurrentStreak(Object.keys(daySet));
 
     const weeklyCommits: Array<{ week: string; commits: number }> = [];
     for (let i = 7; i >= 0; i--) {
@@ -138,20 +157,20 @@ export async function GET(req: NextRequest) {
       cache: "no-store",
     });
 
-    if (reposRes.ok) {
-      const reposData: Array<{ language: string | null; fork: boolean }> =
-        await reposRes.json();
-      const langCounts: Record<string, number> = {};
-      for (const repo of reposData) {
-        if (!repo.fork && repo.language) {
-          langCounts[repo.language] = (langCounts[repo.language] || 0) + 1;
-        }
-      }
-      const sortedLangs = Object.entries(langCounts).sort(
-        (a, b) => b[1] - a[1]
-      );
-      if (sortedLangs.length > 0) topLanguage = sortedLangs[0][0];
+    if (!reposRes.ok) {
+      return Response.json({ error: "GitHub API error" }, { status: 502 });
     }
+
+    const reposData: Array<{ language: string | null; fork: boolean }> =
+      await reposRes.json();
+    const langCounts: Record<string, number> = {};
+    for (const repo of reposData) {
+      if (!repo.fork && repo.language) {
+        langCounts[repo.language] = (langCounts[repo.language] || 0) + 1;
+      }
+    }
+    const sortedLangs = Object.entries(langCounts).sort((a, b) => b[1] - a[1]);
+    if (sortedLangs.length > 0) topLanguage = sortedLangs[0][0];
 
     const prsUrl = new URL(`${GITHUB_API}/search/issues`);
     prsUrl.searchParams.set("q", `type:pr author:${normalizedUsername}`);
@@ -161,11 +180,11 @@ export async function GET(req: NextRequest) {
       headers: { Authorization: `Bearer ${session.accessToken}` },
       cache: "no-store",
     });
-    let prs = 0;
-    if (prsRes.ok) {
-      const prsData = await prsRes.json();
-      prs = prsData.total_count || 0;
+    if (!prsRes.ok) {
+      return Response.json({ error: "GitHub API error" }, { status: 502 });
     }
+    const prsData = await prsRes.json();
+    const prs = prsData.total_count || 0;
 
     const payload = {
       username: normalizedUsername,
@@ -179,5 +198,12 @@ export async function GET(req: NextRequest) {
     await cacheSet(cacheKey, payload, ttlSeconds);
 
     return Response.json({ ...payload, fromCache: false });
+  } catch (error) {
+    const rateLimited = githubRateLimitResponse(error);
+    if (rateLimited) return rateLimited;
+    return Response.json(
+      { error: "Failed to fetch comparison metrics" },
+      { status: 502 }
+    );
   }
 }

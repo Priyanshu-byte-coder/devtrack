@@ -10,10 +10,14 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import RepoActivityDrawer from "@/components/RepoActivityDrawer";
 import { AccountContext } from "@/components/AccountContext";
+import { NextIntlClientProvider } from "next-intl";
+import en from "../../messages/en.json";
+import es from "../../messages/es.json";
 
 const summarizeMock = vi.hoisted(() => vi.fn());
 
-vi.mock("@/lib/coding-activity-insights", () => ({
+vi.mock("@/lib/coding-activity-insights", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/coding-activity-insights")>()),
   summarizeCodingActivity: summarizeMock,
 }));
 
@@ -33,6 +37,36 @@ function formatLocalDateKey(date: Date) {
   return `${y}-${m}-${d}`;
 }
 
+function IntlWrapper({
+  children,
+  locale = "en",
+  messages = en,
+}: {
+  children: React.ReactNode;
+  locale?: string;
+  messages?: typeof en;
+}) {
+  return (
+    <NextIntlClientProvider locale={locale} messages={messages}>
+      {children}
+    </NextIntlClientProvider>
+  );
+}
+
+function renderWithIntl(ui: React.ReactElement) {
+  return render(ui, { wrapper: IntlWrapper });
+}
+
+function renderInSpanish(ui: React.ReactElement) {
+  return render(ui, {
+    wrapper: ({ children }) => (
+      <IntlWrapper locale="es" messages={es}>
+        {children}
+      </IntlWrapper>
+    ),
+  });
+}
+
 function renderWithAccount(
   ui: React.ReactElement,
   selectedAccount: string | null = null
@@ -42,7 +76,8 @@ function renderWithAccount(
       value={{ selectedAccount, setSelectedAccount: vi.fn() }}
     >
       {ui}
-    </AccountContext.Provider>
+    </AccountContext.Provider>,
+    { wrapper: IntlWrapper }
   );
 }
 
@@ -224,6 +259,97 @@ describe("RepoActivityDrawer", () => {
     });
   });
 
+  it("clears previous repo data when switching to a repo whose fetch fails", async () => {
+    const { rerender } = renderWithAccount(
+      <RepoActivityDrawer
+        repoName="owner/good-repo"
+        isOpen={true}
+        onClose={onClose}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("42")).toBeInTheDocument();
+    });
+
+    fetchMock.mockImplementationOnce(() => reply(500, {}));
+    rerender(
+      <AccountContext.Provider
+        value={{ selectedAccount: null, setSelectedAccount: vi.fn() }}
+      >
+        <RepoActivityDrawer
+          repoName="owner/failing-repo"
+          isOpen={true}
+          onClose={onClose}
+        />
+      </AccountContext.Provider>
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Failed to load repository activity.")
+      ).toBeInTheDocument();
+    });
+    expect(screen.queryByText("42")).not.toBeInTheDocument();
+  });
+
+  it("URL-encodes selectedAccount in the commits request", async () => {
+    renderWithAccount(
+      <RepoActivityDrawer
+        repoName="owner/my-repo"
+        isOpen={true}
+        onClose={onClose}
+      />,
+      "org:my org"
+    );
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/metrics/repos/owner/my-repo/commits?accountId=org%3Amy%20org"
+      );
+    });
+  });
+
+  it("keeps keyboard focus in the drawer and restores it on Escape", async () => {
+    function Harness() {
+      const [open, setOpen] = React.useState(false);
+
+      return (
+        <>
+          <button onClick={() => setOpen(true)}>
+            Open repository activity
+          </button>
+          <button>Outside action</button>
+          <RepoActivityDrawer
+            repoName="owner/my-repo"
+            isOpen={open}
+            onClose={() => setOpen(false)}
+          />
+        </>
+      );
+    }
+
+    renderWithAccount(<Harness />);
+    const opener = screen.getByRole("button", {
+      name: "Open repository activity",
+    });
+    opener.focus();
+    fireEvent.click(opener);
+
+    const close = screen.getByRole("button", { name: "Close drawer" });
+    expect(close).toHaveFocus();
+    expect(fireEvent.keyDown(close, { key: "Tab" })).toBe(false);
+    expect(fireEvent.keyDown(close, { key: "Tab", shiftKey: true })).toBe(
+      false
+    );
+    expect(close).toHaveFocus();
+
+    await screen.findByText("42");
+    fireEvent.keyDown(close, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(opener).toHaveFocus();
+  });
+
   it("calls onClose on close button, backdrop click, and Escape key, and restores overflow on unmount", async () => {
     const { container, unmount } = renderWithAccount(
       <RepoActivityDrawer
@@ -253,5 +379,31 @@ describe("RepoActivityDrawer", () => {
 
     unmount();
     expect(document.body.style.overflow).toBe("unset");
+  });
+
+  it("shows Spanish text and a localized weekday when the locale is Spanish", async () => {
+    renderInSpanish(
+      <AccountContext.Provider
+        value={{ selectedAccount: null, setSelectedAccount: vi.fn() }}
+      >
+        <RepoActivityDrawer
+          repoName="owner/my-repo"
+          isOpen={true}
+          onClose={onClose}
+        />
+      </AccountContext.Provider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("42")).toBeInTheDocument();
+    });
+    expect(screen.getByText("Commits totales (90 d)")).toBeInTheDocument();
+    expect(screen.getByText("miércoles")).toBeInTheDocument();
+    expect(
+      screen.getByText("Mapa de calor de commits (últimos 90 días)")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Cerrar panel" })
+    ).toBeInTheDocument();
   });
 });

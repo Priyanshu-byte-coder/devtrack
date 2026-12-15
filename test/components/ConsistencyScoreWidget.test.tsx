@@ -10,6 +10,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../../messages/en.json";
+import es from "../../messages/es.json";
 import ConsistencyScoreWidget from "@/components/ConsistencyScoreWidget";
 import { AccountContext } from "@/components/AccountContext";
 
@@ -20,6 +21,39 @@ vi.mock("recharts", async () => {
     ResponsiveContainer: ({ children }: { children: React.ReactNode }) => (
       <div style={{ width: 400, height: 200 }}>{children}</div>
     ),
+    BarChart: ({
+      children,
+      data,
+    }: {
+      children: React.ReactNode;
+      data?: { label: string }[];
+    }) => (
+      <div data-testid="bar-chart">
+        {data?.map((entry) => (
+          <span key={entry.label} data-testid="month-label">
+            {entry.label}
+          </span>
+        ))}
+        {children}
+      </div>
+    ),
+    CartesianGrid: () => null,
+    XAxis: () => null,
+    YAxis: () => null,
+    Bar: () => null,
+    Tooltip: ({
+      formatter,
+    }: {
+      formatter?: (value: unknown) => [string, string];
+    }) => {
+      if (!formatter) return null;
+      const [valueLabel, nameLabel] = formatter(6);
+      return (
+        <div data-testid="chart-tooltip">
+          {nameLabel}: {valueLabel}
+        </div>
+      );
+    },
   };
 });
 
@@ -33,22 +67,35 @@ function reply(status: number, body: unknown) {
 }
 
 const sampleScore = {
-  score: 84,
+  score: 89,
   grade: "A" as const,
   weeklyConsistency: 88,
-  streakScore: 80,
-  longestGapDays: 2,
-  recentActivityRatio: 86,
-  weeklyBreakdown: [
-    { weekLabel: "W1", activeDays: 5, commits: 12 },
-    { weekLabel: "W2", activeDays: 6, commits: 15 },
+  monthlyTrend: [
+    { month: "2026-11", activeDays: 14 },
+    { month: "2026-12", activeDays: 6 },
   ],
-  isRecentlyActive: true,
+  longestGap: 2,
+  avgDailyCommits: 1,
+  streakQuality: 0.8,
+  improvementTip: "great" as const,
 };
 
-function renderWidget(selectedAccount: string | null = null) {
-  return render(
-    <NextIntlClientProvider locale="en" messages={en}>
+function renderWidget(
+  selectedAccount: string | null = null,
+  { locale, messages }: { locale: string; messages: typeof en } = {
+    locale: "en",
+    messages: en,
+  }
+) {
+  const intlErrors: Error[] = [];
+  const result = render(
+    <NextIntlClientProvider
+      locale={locale}
+      messages={messages}
+      onError={(err) => {
+        intlErrors.push(err);
+      }}
+    >
       <AccountContext.Provider
         value={{ selectedAccount, setSelectedAccount: vi.fn() }}
       >
@@ -56,6 +103,7 @@ function renderWidget(selectedAccount: string | null = null) {
       </AccountContext.Provider>
     </NextIntlClientProvider>
   );
+  return { ...result, intlErrors };
 }
 
 describe("ConsistencyScoreWidget", () => {
@@ -80,7 +128,7 @@ describe("ConsistencyScoreWidget", () => {
         })
     );
 
-    renderWidget();
+    const { intlErrors } = renderWidget();
 
     expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
     expect(fetchMock).toHaveBeenCalledWith("/api/metrics/consistency-score");
@@ -93,17 +141,68 @@ describe("ConsistencyScoreWidget", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText("84")).toBeInTheDocument();
+      expect(screen.getByText("89")).toBeInTheDocument();
     });
     expect(screen.getByText("/ 100")).toBeInTheDocument();
     expect(screen.getByText("88%")).toBeInTheDocument();
+    expect(screen.getByText("80%")).toBeInTheDocument();
+    expect(screen.getByText("2 days")).toBeInTheDocument();
+    expect(screen.getByText("Active")).toBeInTheDocument();
+    expect(screen.getByTestId("chart-tooltip")).toHaveTextContent(
+      "Active Days: 6 days"
+    );
+    expect(intlErrors).toEqual([]);
+  });
+
+  it("shows the tip and month labels in the UI language", async () => {
+    const { intlErrors } = renderWidget(null, {
+      locale: "en",
+      messages: en,
+    });
+    await waitFor(() => {
+      expect(screen.getByText("89")).toBeInTheDocument();
+    });
+    expect(
+      screen.getByText(
+        "Great work! Maintain your current streak to reach S tier"
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByTestId("month-label").map((el) => el.textContent)
+    ).toEqual(["Nov 2026", "Dec 2026"]);
+    expect(intlErrors).toEqual([]);
+
+    cleanup();
+
+    const spanish = renderWidget(null, { locale: "es", messages: es });
+    await waitFor(() => {
+      expect(screen.getByText("89")).toBeInTheDocument();
+    });
+    expect(
+      screen.getByText(
+        "¡Gran trabajo! Mantén tu racha actual para llegar al nivel S"
+      )
+    ).toBeInTheDocument();
+    const esMonth = new Intl.DateTimeFormat("es", {
+      month: "short",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+    expect(
+      screen.getAllByTestId("month-label").map((el) => el.textContent)
+    ).toEqual([
+      esMonth.format(new Date(Date.UTC(2026, 10, 1))),
+      esMonth.format(new Date(Date.UTC(2026, 11, 1))),
+    ]);
+    expect(screen.queryByText("Nov 2026")).not.toBeInTheDocument();
+    expect(spanish.intlErrors).toEqual([]);
   });
 
   it("forwards selectedAccount as accountId query parameter", async () => {
     renderWidget("acc-42");
 
     await waitFor(() => {
-      expect(screen.getByText("84")).toBeInTheDocument();
+      expect(screen.getByText("89")).toBeInTheDocument();
     });
 
     expect(fetchMock).toHaveBeenCalledWith(
@@ -127,7 +226,7 @@ describe("ConsistencyScoreWidget", () => {
     fireEvent.click(screen.getByRole("button", { name: /try again/i }));
 
     await waitFor(() => {
-      expect(screen.getByText("84")).toBeInTheDocument();
+      expect(screen.getByText("89")).toBeInTheDocument();
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
