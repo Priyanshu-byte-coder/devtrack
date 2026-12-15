@@ -2090,6 +2090,8 @@
     "loading": "Cargando hitos…",
     "empty": "Todavía no hay hitos. Fija un objetivo y sigue tu progreso.",
     "createError": "No se pudo crear el hito.",
+    "updateError": "No se pudo actualizar el hito. Inténtalo de nuevo.",
+    "deleteError": "No se pudo eliminar el hito. Inténtalo de nuevo.",
     "networkError": "Error de red. Inténtalo de nuevo.",
     "limitError": "Has alcanzado el límite de hitos.",
     "invalidDate": "La fecha objetivo no es válida.",
