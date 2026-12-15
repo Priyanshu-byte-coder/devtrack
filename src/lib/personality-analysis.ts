@@ -1,5 +1,9 @@
-import type { AppLocale } from "@/i18n/config";
+import { defaultLocale, type AppLocale } from "@/i18n/config";
 import { STREAK_LOOKBACK_DAYS } from "./streak-config";
+import enMessages from "../../messages/en.json";
+import esMessages from "../../messages/es.json";
+import hiMessages from "../../messages/hi.json";
+import ptBRMessages from "../../messages/pt-BR.json";
 
 /**
  * Deterministic scoring for the AI Code Personality Report.
@@ -227,6 +231,23 @@ export function computePersonalityDimensions(
   };
 }
 
+const FALLBACK_MESSAGES: Record<AppLocale, typeof enMessages> = {
+  en: enMessages,
+  es: esMessages,
+  hi: hiMessages,
+  "pt-BR": ptBRMessages,
+};
+
+/** Replaces `{name}` placeholders in a message-catalog template. */
+function fillTemplate(
+  template: string,
+  values: Record<string, string | number>
+): string {
+  return template.replace(/\{(\w+)\}/g, (match, key: string) =>
+    key in values ? String(values[key]) : match
+  );
+}
+
 const ARCHETYPE_BY_STYLE: Record<
   WorkingStyle,
   Record<CommitPattern, string>
@@ -252,36 +273,57 @@ const ARCHETYPE_BY_STYLE: Record<
  */
 export function buildFallbackReport(
   dims: PersonalityDimensions,
-  metrics: Pick<PersonalityInputMetrics, "longestStreak" | "prsMerged">
+  metrics: Pick<PersonalityInputMetrics, "longestStreak" | "prsMerged">,
+  locale: AppLocale = defaultLocale
 ): PersonalityReport {
   const archetype = ARCHETYPE_BY_STYLE[dims.workingStyle][dims.commitPattern];
   const { longestStreak, prsMerged } = metrics;
+  const messages = FALLBACK_MESSAGES[locale] ?? FALLBACK_MESSAGES.en;
+  const copy = messages.personality.fallback;
+  const enums = messages.personality.enums;
 
   const streakClause =
     longestStreak > 0
-      ? `, and your longest streak of ${longestStreak} ${longestStreak === 1 ? "day" : "days"} shows real follow-through`
+      ? fillTemplate(copy.streakClause, {
+          streak: longestStreak,
+          days: longestStreak === 1 ? copy.days.one : copy.days.other,
+        })
       : "";
 
   const funFact =
     prsMerged > 0
-      ? `${prsMerged} merged ${prsMerged === 1 ? "PR" : "PRs"} and counting — your commit history tells a clearer story than your resume.`
-      : "Your first merged PR is still ahead of you — your commit history already tells a clearer story than your resume.";
+      ? fillTemplate(
+          prsMerged === 1 ? copy.funFactMerged.one : copy.funFactMerged.other,
+          { count: prsMerged }
+        )
+      : copy.funFactNone;
 
+  // The English sentences lowercase these labels mid-sentence; scripts such
+  // as Devanagari are unchanged by toLowerCase().
   return {
     ...dims,
-    archetype,
-    tagline: `${dims.workingStyle} energy meets ${dims.commitPattern.toLowerCase()} habits.`,
-    description: `You do most of your best work as a ${dims.workingStyle.toLowerCase()}, with a ${dims.commitPattern.toLowerCase()} commit rhythm. Your collaboration style leans toward "${dims.collaborationStyle}"${streakClause}.`,
+    archetype:
+      copy.archetypes[archetype as keyof typeof copy.archetypes] ?? archetype,
+    tagline: fillTemplate(copy.tagline, {
+      workingStyle: enums.workingStyle[dims.workingStyle],
+      commitPattern: enums.commitPattern[dims.commitPattern].toLowerCase(),
+    }),
+    description: fillTemplate(copy.description, {
+      workingStyle: enums.workingStyle[dims.workingStyle].toLowerCase(),
+      commitPattern: enums.commitPattern[dims.commitPattern].toLowerCase(),
+      collaborationStyle: enums.collaborationStyle[dims.collaborationStyle],
+      streakClause,
+    }),
     strengths: [
       dims.commitPattern === "Sprinter"
-        ? "Fast under pressure"
-        : "Reliable, steady output",
+        ? copy.strengths.fastUnderPressure
+        : copy.strengths.steadyOutput,
       dims.collaborationStyle === "Solo Coder"
-        ? "Deep focus work"
-        : "Strong collaborator",
+        ? copy.strengths.deepFocus
+        : copy.strengths.strongCollaborator,
       dims.perfectionismScore >= 50
-        ? "Careful, thorough reviewer"
-        : "Ships quickly",
+        ? copy.strengths.thoroughReviewer
+        : copy.strengths.shipsQuickly,
     ],
     funFact,
     source: "fallback",

@@ -994,6 +994,36 @@
       "rateLimitWithRetry": "Límite de velocidad alcanzado. Inténtalo de nuevo en {minutes} min.",
       "rateLimit": "Límite de velocidad alcanzado. Inténtalo de nuevo más tarde.",
       "generateFailed": "Error al generar tu informe de personalidad"
+    },
+    "fallback": {
+      "archetypes": {
+        "The Midnight Architect": "El Arquitecto de Medianoche",
+        "The Nocturnal Craftsman": "El Artesano Nocturno",
+        "The Dawn Raider": "El Asaltante del Alba",
+        "The Sunrise Strategist": "El Estratega del Amanecer",
+        "The Deadline Sprinter": "El Velocista de los Plazos",
+        "The Steady Builder": "El Constructor Constante"
+      },
+      "tagline": "La energía de {workingStyle} se une a hábitos de {commitPattern}.",
+      "description": "Haces gran parte de tu mejor trabajo como {workingStyle}, con un ritmo de commits de {commitPattern}. Tu estilo de colaboración se inclina hacia \"{collaborationStyle}\"{streakClause}.",
+      "streakClause": ", y tu racha más larga de {streak} {days} demuestra verdadera constancia",
+      "days": {
+        "one": "día",
+        "other": "días"
+      },
+      "funFactMerged": {
+        "one": "{count} PR fusionado y sumando: tu historial de commits cuenta una historia más clara que tu currículum.",
+        "other": "{count} PRs fusionados y sumando: tu historial de commits cuenta una historia más clara que tu currículum."
+      },
+      "funFactNone": "Tu primer PR fusionado aún está por llegar: tu historial de commits ya cuenta una historia más clara que tu currículum.",
+      "strengths": {
+        "fastUnderPressure": "Rapidez bajo presión",
+        "steadyOutput": "Producción fiable y constante",
+        "deepFocus": "Trabajo de concentración profunda",
+        "strongCollaborator": "Gran capacidad de colaboración",
+        "thoroughReviewer": "Revisor cuidadoso y minucioso",
+        "shipsQuickly": "Entrega rápida"
+      }
     }
   },
   "repoHealth": {

@@ -994,6 +994,36 @@
       "rateLimitWithRetry": "Rate limit reached. Try again in {minutes} min.",
       "rateLimit": "Rate limit reached. Try again later.",
       "generateFailed": "Failed to generate your personality report"
+    },
+    "fallback": {
+      "archetypes": {
+        "The Midnight Architect": "The Midnight Architect",
+        "The Nocturnal Craftsman": "The Nocturnal Craftsman",
+        "The Dawn Raider": "The Dawn Raider",
+        "The Sunrise Strategist": "The Sunrise Strategist",
+        "The Deadline Sprinter": "The Deadline Sprinter",
+        "The Steady Builder": "The Steady Builder"
+      },
+      "tagline": "{workingStyle} energy meets {commitPattern} habits.",
+      "description": "You do most of your best work as a {workingStyle}, with a {commitPattern} commit rhythm. Your collaboration style leans toward \"{collaborationStyle}\"{streakClause}.",
+      "streakClause": ", and your longest streak of {streak} {days} shows real follow-through",
+      "days": {
+        "one": "day",
+        "other": "days"
+      },
+      "funFactMerged": {
+        "one": "{count} merged PR and counting — your commit history tells a clearer story than your resume.",
+        "other": "{count} merged PRs and counting — your commit history tells a clearer story than your resume."
+      },
+      "funFactNone": "Your first merged PR is still ahead of you — your commit history already tells a clearer story than your resume.",
+      "strengths": {
+        "fastUnderPressure": "Fast under pressure",
+        "steadyOutput": "Reliable, steady output",
+        "deepFocus": "Deep focus work",
+        "strongCollaborator": "Strong collaborator",
+        "thoroughReviewer": "Careful, thorough reviewer",
+        "shipsQuickly": "Ships quickly"
+      }
     }
   },
   "repoHealth": {

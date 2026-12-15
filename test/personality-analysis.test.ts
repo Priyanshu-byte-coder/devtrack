@@ -476,6 +476,77 @@ describe("buildFallbackReport", () => {
   });
 });
 
+describe("buildFallbackReport language", () => {
+  const metrics = { longestStreak: 2, prsMerged: 1 };
+  const dims = () => computePersonalityDimensions(makeMetrics());
+
+  it("keeps the English report when no locale is given", () => {
+    const report = buildFallbackReport(dims(), metrics);
+    expect(report).toEqual(buildFallbackReport(dims(), metrics, "en"));
+    expect(report.description).toContain(
+      "your longest streak of 2 days shows real follow-through"
+    );
+  });
+
+  it.each(["hi", "es", "pt-BR"] as const)(
+    "writes the %s fallback prose in that language",
+    (locale) => {
+      const english = buildFallbackReport(dims(), metrics, "en");
+      const report = buildFallbackReport(dims(), metrics, locale);
+
+      // Every piece of prose differs from the English template.
+      expect(report.archetype).not.toBe(english.archetype);
+      expect(report.tagline).not.toBe(english.tagline);
+      expect(report.description).not.toBe(english.description);
+      expect(report.funFact).not.toBe(english.funFact);
+      report.strengths.forEach((strength, i) => {
+        expect(strength).not.toBe(english.strengths[i]);
+      });
+      if (locale === "hi") {
+        expect(report.description).toMatch(/[\u0900-\u097F]/);
+      }
+      expect(report.description).toContain("2");
+      expect(report.funFact).toContain("1");
+      expect(report.description).not.toContain("follow-through");
+    }
+  );
+
+  it("keeps scores and enum identifiers unchanged in other languages", () => {
+    const english = buildFallbackReport(dims(), metrics, "en");
+    const hindi = buildFallbackReport(dims(), metrics, "hi");
+
+    expect(hindi.workingStyle).toBe(english.workingStyle);
+    expect(hindi.commitPattern).toBe(english.commitPattern);
+    expect(hindi.collaborationStyle).toBe(english.collaborationStyle);
+    expect(hindi.perfectionismScore).toBe(english.perfectionismScore);
+    expect(hindi.nightCommitPct).toBe(english.nightCommitPct);
+    expect(hindi.morningCommitPct).toBe(english.morningCommitPct);
+    expect(hindi.source).toBe("fallback");
+  });
+
+  it("uses singular day and PR wording in translated fallbacks", () => {
+    const report = buildFallbackReport(
+      dims(),
+      { longestStreak: 1, prsMerged: 1 },
+      "es"
+    );
+    expect(report.description).toContain("1 día ");
+    expect(report.funFact).toMatch(/^1 PR fusionado /);
+  });
+
+  it("leaves out the streak clause in every language when the streak is 0", () => {
+    for (const locale of ["en", "es", "hi", "pt-BR"] as const) {
+      const report = buildFallbackReport(
+        dims(),
+        { longestStreak: 0, prsMerged: 0 },
+        locale
+      );
+      expect(report.description).not.toContain("0");
+      expect(report.description).not.toMatch(/\{\w+\}/);
+    }
+  });
+});
+
 describe("hasEnoughActivityForPersonality", () => {
   it("is false with no commits in the window", () => {
     expect(hasEnoughActivityForPersonality({ commitsByDay: [] })).toBe(false);
