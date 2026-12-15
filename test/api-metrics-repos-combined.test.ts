@@ -78,6 +78,7 @@ vi.mock("@/lib/supabase", () => {
 });
 vi.mock("@/lib/ai-quota", () => ({
   checkAiQuota: vi.fn().mockResolvedValue(null),
+  refundAiQuota: vi.fn(),
 }));
 vi.mock("@/app/api/metrics/contributions/route", () => ({
   GET: mocks.contributions,
