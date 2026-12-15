@@ -1021,6 +1021,7 @@ export type Database = {
           preferred_locale: string | null;
           public_widgets: Json;
           last_weekly_webhook_at: string | null;
+          calendar_feed_secret_hash: string | null;
         };
         Insert: {
           id?: string;
@@ -1052,6 +1053,7 @@ export type Database = {
           preferred_locale?: string | null;
           public_widgets?: Json;
           last_weekly_webhook_at?: string | null;
+          calendar_feed_secret_hash?: string | null;
         };
         Update: {
           id?: string;
@@ -1083,6 +1085,7 @@ export type Database = {
           preferred_locale?: string | null;
           public_widgets?: Json;
           last_weekly_webhook_at?: string | null;
+          calendar_feed_secret_hash?: string | null;
         };
         Relationships: [];
       };

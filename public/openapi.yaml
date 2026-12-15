@@ -308,7 +308,9 @@ paths:
           required: false
           schema:
             type: string
-            enum: [arcade, classic]
+            enum:
+              - arcade
+              - classic
             default: arcade
           description: Card style. arcade is the pixel trophy shelf; classic is a plain, non-pixel layout
         - name: theme
@@ -316,8 +318,16 @@ paths:
           required: false
           schema:
             type: string
-            enum: [arcade, daylight, terminal, synthwave, dark, light]
-          description: Colour theme. arcade style takes arcade (default), daylight, terminal or synthwave; classic style takes dark (default) or light
+            enum:
+              - arcade
+              - daylight
+              - terminal
+              - synthwave
+              - dark
+              - light
+          description: >-
+            Colour theme. arcade style takes arcade (default), daylight, terminal or synthwave; classic style
+            takes dark (default) or light
       responses:
         '200':
           description: SVG card
@@ -377,6 +387,23 @@ paths:
           description: User not found
       operationId: get_api_badge_streak_shield
       security: []
+  /api/calendar/{secret}:
+    get:
+      operationId: get_api_calendar_secret_
+      summary: GET /api/calendar/{secret}
+      tags:
+        - calendar
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security: []
+      parameters:
+        - name: secret
+          in: path
+          required: true
+          schema:
+            type: string
   /api/contact:
     post:
       operationId: post_api_contact
@@ -1930,6 +1957,40 @@ paths:
           description: Successful response. See the route contract for the returned JSON fields.
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
       security: []
+  /api/user/calendar-feed:
+    delete:
+      operationId: delete_api_user_calendar_feed
+      summary: DELETE /api/user/calendar-feed
+      tags:
+        - user
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security:
+        - cookieAuth: []
+    get:
+      operationId: get_api_user_calendar_feed
+      summary: GET /api/user/calendar-feed
+      tags:
+        - user
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security:
+        - cookieAuth: []
+    post:
+      operationId: post_api_user_calendar_feed
+      summary: POST /api/user/calendar-feed
+      tags:
+        - user
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security:
+        - cookieAuth: []
   /api/user/data-export:
     delete:
       operationId: delete_api_user_data_export
