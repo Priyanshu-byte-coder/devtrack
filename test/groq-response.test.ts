@@ -179,12 +179,69 @@ describe("keepCompleteSentences", () => {
       ).toBe("Run the tests.");
     });
 
+    it.each(["    ", "\t"])(
+      "drops an unclosed fence nested under a list item with %j indentation",
+      (indent) => {
+        const reply = [
+          "- Install it:",
+          indent + "```bash",
+          indent + "npm install x.",
+        ].join("\n");
+        expect(keepCompleteSentences(reply)).toBe("- Install it:");
+      }
+    );
+
     it("keeps a code block that closed before the cut", () => {
       expect(
         keepCompleteSentences(
           "Run this:\n```bash\npnpm test\n```\n\nThen open the bro"
         )
       ).toBe("Run this:\n```bash\npnpm test\n```");
+    });
+
+    it("drops an unfinished tilde fence with sentence and list punctuation", () => {
+      const reply = [
+        "Try this.",
+        "",
+        "~~~ts",
+        "const value = 1.",
+        "- unfinished",
+        "const next =",
+      ].join("\n");
+      expect(keepCompleteSentences(reply)).toBe("Try this.");
+    });
+
+    it.each(["```", "~~~"])(
+      "keeps a %s fence closed on the final line",
+      (fence) => {
+        const reply = ["Run this:", fence + "sh", "pnpm test", fence].join(
+          "\n"
+        );
+        expect(keepCompleteSentences(reply)).toBe(reply);
+      }
+    );
+
+    it("requires matching fence characters and a long enough closing run", () => {
+      const reply = [
+        "Done.",
+        "",
+        "````md",
+        "~~~",
+        "```",
+        "```` trailing",
+        "Still code.",
+      ].join("\n");
+      expect(keepCompleteSentences(reply)).toBe("Done.");
+      expect(keepCompleteSentences(reply + "\n`````")).toBe(reply + "\n`````");
+    });
+
+    it("retains a closed CRLF block but trims a following incomplete block", () => {
+      const complete = ["Run this:", "  ~~~sh", "pnpm test", "  ~~~~"].join(
+        "\r\n"
+      );
+      expect(
+        keepCompleteSentences(complete + "\r\n\r\n```ts\r\nHalf a line.")
+      ).toBe(complete);
     });
 
     it("doesn't end a sentence at a plain line break", () => {
