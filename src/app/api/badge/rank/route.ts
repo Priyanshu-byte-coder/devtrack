@@ -24,6 +24,7 @@ import {
 import { rankMovement } from "@/lib/gamification/ranking";
 import { levelFromXp } from "@/lib/gamification/scoring";
 import { svgBadgeResponse } from "@/lib/gamification/badge-response";
+import { logError } from "@/lib/error-handler";
 
 export const dynamic = "force-dynamic";
 
@@ -42,7 +43,21 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  const row = await getRankBadgeRow(login, board);
+  let row: Awaited<ReturnType<typeof getRankBadgeRow>>;
+  try {
+    row = await getRankBadgeRow(login, board);
+  } catch (error) {
+    logError(error, {
+      endpoint: "/api/badge/rank",
+      operation: "read_rank",
+      additionalContext: { login, board },
+    });
+    // Short-lived, so the README shows the rank again once the read recovers.
+    return svgBadgeResponse(renderRankBadge({ state: "error" }), req, {
+      status: 500,
+      cacheControl: "public, max-age=60",
+    });
+  }
   if (!row)
     return svgBadgeResponse(renderRankBadge({ state: "unranked" }), req);
 
