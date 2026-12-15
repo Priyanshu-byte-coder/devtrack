@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  duelMarkdownSummary,
   duelPath,
   duelShareText,
   parseDuelSlug,
@@ -110,5 +111,55 @@ describe("duelShareText", () => {
     expect(duelShareText(left, right, scoreDuel(left, right))).toMatch(
       /^@a beats @b 1–0 \(flawless\)|^@a beats @b 1–0/
     );
+  });
+});
+
+describe("duelMarkdownSummary", () => {
+  it("formats a Markdown table with winner markers, hidden fields, and duel URL", () => {
+    const left = fighter("octocat", {
+      score: 1200,
+      streak: 15,
+      contributions: 100,
+      commits: 80,
+      prs: 12,
+      reviews: null,
+    });
+    const right = fighter("torvalds", {
+      score: 900,
+      streak: 5,
+      contributions: 100,
+      commits: 40,
+      prs: 20,
+      reviews: 10,
+    });
+    const result = scoreDuel(left, right);
+    const md = duelMarkdownSummary(
+      left,
+      right,
+      result,
+      "https://devtrack.live/compare/octocat-vs-torvalds"
+    );
+
+    expect(md).toContain("### @octocat vs @torvalds — DevTrack Duel");
+    expect(md).toContain("**@octocat** wins **3–1**");
+    expect(md).toContain("| Round | @octocat | @torvalds |");
+    expect(md).toContain("| DevTrack score | **1,200** ★ | 900 |");
+    expect(md).toContain("| Current streak | **15d** ★ | 5d |");
+    expect(md).toContain("| Code reviews | Hidden | 10 |");
+    expect(md).toContain(
+      "[View duel on DevTrack](https://devtrack.live/compare/octocat-vs-torvalds)"
+    );
+  });
+
+  it("formats draws without a winner", () => {
+    const left = fighter("a");
+    const right = fighter("b");
+    const md = duelMarkdownSummary(
+      left,
+      right,
+      scoreDuel(left, right),
+      "https://devtrack.live/compare/a-vs-b"
+    );
+    expect(md).toContain("**Draw (0–0)**");
   });
 });

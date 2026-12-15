@@ -154,3 +154,41 @@ export function duelShareText(
   const score = `${result.wins[result.winner]}–${result.wins[result.winner === "left" ? "right" : "left"]}`;
   return `@${w.login} beats @${l.login} ${score}${result.flawless ? " (flawless)" : ""} on DevTrack. Who'd win against you?`;
 }
+
+const markdownNumberFormat = new Intl.NumberFormat("en-US");
+
+function formatMarkdownRoundValue(round: DuelRound, side: Side): string {
+  const value = round[side];
+  if (value === null) return "Hidden";
+  const formatted = `${markdownNumberFormat.format(value)}${round.unit ?? ""}`;
+  return round.winner === side ? `**${formatted}** ★` : formatted;
+}
+
+/** Format a duel result as a copyable Markdown summary table. */
+export function duelMarkdownSummary(
+  left: DuelFighter,
+  right: DuelFighter,
+  result: DuelResult,
+  url: string
+): string {
+  const headline = result.winner
+    ? `**@${result.winner === "left" ? left.login : right.login}** wins **${result.wins.left}–${result.wins.right}**${result.flawless ? " (flawless)" : ""}`
+    : `**Draw (${result.wins.left}–${result.wins.right})**`;
+
+  const rows = result.rounds.map(
+    (round) =>
+      `| ${round.label} | ${formatMarkdownRoundValue(round, "left")} | ${formatMarkdownRoundValue(round, "right")} |`
+  );
+
+  return [
+    `### @${left.login} vs @${right.login} — DevTrack Duel`,
+    "",
+    `${headline}`,
+    "",
+    `| Round | @${left.login} | @${right.login} |`,
+    "| --- | ---: | ---: |",
+    ...rows,
+    "",
+    `[View duel on DevTrack](${url})`,
+  ].join("\n");
+}

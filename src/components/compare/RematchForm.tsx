@@ -2,6 +2,7 @@
 
 import { useId, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { ArrowLeftRight } from "lucide-react";
 import { duelPath } from "@/lib/duel";
 import { parseGitHubLookup } from "@/lib/parse-github-lookup";
 
@@ -35,6 +36,12 @@ export default function RematchForm({
     }
     setError(null);
     router.push(duelPath(a, b));
+  };
+
+  const swapPlayers = () => {
+    setLeft(right);
+    setRight(left);
+    setError(null);
   };
 
   const field = (
@@ -76,12 +83,24 @@ export default function RematchForm({
     <form onSubmit={submit} aria-label="Start a duel">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
         {field("Player 1", left, setLeft, "var(--accent)")}
-        <span
-          aria-hidden="true"
-          className="self-center font-pixel text-lg text-[var(--muted-foreground)] sm:pb-3"
-        >
-          VS
-        </span>
+        <div className="flex items-center justify-center gap-2 self-center sm:pb-2.5">
+          <span
+            aria-hidden="true"
+            className="font-pixel text-lg text-[var(--muted-foreground)]"
+          >
+            VS
+          </span>
+          <button
+            type="button"
+            onClick={swapPlayers}
+            disabled={!left.trim() && !right.trim()}
+            aria-label="Swap players"
+            title="Swap players"
+            className="inline-flex h-8 w-8 items-center justify-center border border-[var(--border)] bg-[var(--control)] text-[var(--muted-foreground)] transition-colors hover:text-[var(--foreground)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
         {field("Player 2", right, setRight, "#fb7185")}
         <button type="submit" className="px-btn shrink-0">
           {submitLabel}
