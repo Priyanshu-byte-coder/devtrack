@@ -403,6 +403,16 @@
       "fallbackMessage": "Não foi possível carregar o widget",
       "retry": "Tentar novamente"
     },
+    "languageBreakdown": {
+      "title": "Distribuição de linguagens",
+      "loading": "Carregando distribuição de linguagens",
+      "error": "Não foi possível carregar as estatísticas de linguagens. Tente novamente mais tarde.",
+      "emptyTitle": "Nenhum dado de linguagem disponível",
+      "emptyBody": "Comece a fazer commits em repositórios e analisaremos a distribuição de linguagens dos seus projetos.",
+      "createRepository": "Criar repositório",
+      "count": "{count, plural, one {# linguagem} other {# linguagens}}",
+      "summary": "Linguagem principal: {language}, {percentage}%. {count, plural, one {# linguagem rastreada} other {# linguagens rastreadas}}."
+    },
     "todayFocus": {
       "title": "Foco de hoje",
       "prompts": {

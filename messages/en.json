@@ -403,6 +403,16 @@
       "fallbackMessage": "Unable to load widget",
       "retry": "Retry"
     },
+    "languageBreakdown": {
+      "title": "Language Breakdown",
+      "loading": "Loading language breakdown",
+      "error": "Failed to load language statistics. Please try again later.",
+      "emptyTitle": "No language data available",
+      "emptyBody": "Start committing code to repositories and we'll analyze the language distribution across your projects.",
+      "createRepository": "Create Repository",
+      "count": "{count, plural, one {# language} other {# languages}}",
+      "summary": "Top language: {language}, {percentage}%. {count, plural, one {# language} other {# languages}} tracked."
+    },
     "todayFocus": {
       "title": "Today's focus",
       "prompts": {
