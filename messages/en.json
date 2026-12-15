@@ -404,6 +404,16 @@
       "fallbackMessage": "Unable to load widget",
       "retry": "Retry"
     },
+    "languageBreakdown": {
+      "title": "Language Breakdown",
+      "loading": "Loading language breakdown",
+      "error": "Failed to load language statistics. Please try again later.",
+      "emptyTitle": "No language data available",
+      "emptyBody": "Start committing code to repositories and we'll analyze the language distribution across your projects.",
+      "createRepository": "Create Repository",
+      "count": "{count, plural, one {# language} other {# languages}}",
+      "summary": "Top language: {language}, {percentage}%. {count, plural, one {# language} other {# languages}} tracked."
+    },
     "todayFocus": {
       "title": "Today's focus",
       "prompts": {
@@ -1867,7 +1877,8 @@
       },
       "trendMore": "↑ {count} more than last month",
       "trendFewer": "↓ {count} fewer than last month",
-      "mostActiveRepo": "Most active repo"
+      "mostActiveRepo": "Most active repo",
+      "partialResults": "Some issue metrics are based on a limited sample of search results."
     },
     "ciAnalytics": {
       "title": "CI Analytics",
@@ -2082,6 +2093,8 @@
     "loading": "Loading milestones…",
     "empty": "No milestones yet. Set a big target and track the climb.",
     "createError": "Failed to create milestone.",
+    "updateError": "Couldn't update the milestone. Try again.",
+    "deleteError": "Couldn't delete the milestone. Try again.",
     "networkError": "Network error. Please try again.",
     "limitError": "You have reached the milestone limit.",
     "invalidDate": "Invalid target date.",

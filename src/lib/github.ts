@@ -163,6 +163,9 @@ export interface IssuesMetrics {
   avgCloseTimeDays: number;
   trend: number;
   mostActiveRepo: string | null;
+  /** Present when GitHub Search could not return every matching issue. */
+  complete?: boolean;
+  partialReason?: string;
 }
 
 export interface IssuesMetricsDetails {
@@ -205,6 +208,7 @@ export function combineIssuesMetrics(
   let trend = 0;
   let totalCloseTimeMs = 0;
   let closedSampleCount = 0;
+  const partialReasons = new Set<string>();
   const combinedRepoCounts: Record<string, number> = {};
 
   for (const item of detailsList) {
@@ -212,6 +216,11 @@ export function combineIssuesMetrics(
     closed += item.metrics.closed;
     currentlyOpen += item.metrics.currentlyOpen;
     trend += item.metrics.trend;
+    if (item.metrics.complete === false) {
+      partialReasons.add(
+        item.metrics.partialReason ?? "Some issue results are incomplete"
+      );
+    }
     totalCloseTimeMs += item.totalCloseTimeMs;
     closedSampleCount += item.closedSampleCount;
 
@@ -231,6 +240,12 @@ export function combineIssuesMetrics(
     ),
     trend,
     mostActiveRepo: pickMostActiveRepo(combinedRepoCounts),
+    ...(partialReasons.size > 0
+      ? {
+          complete: false,
+          partialReason: [...partialReasons].join("; "),
+        }
+      : {}),
   };
 }
 
@@ -289,10 +304,25 @@ export async function fetchIssuesMetricsDetails(
     throw new Error(`GitHub API error: ${searchRes.status}`);
   }
 
-  const searchData = (await searchRes.json()) as { items: GitHubIssueItem[] };
-  const items = searchData.items;
+  const searchData = (await searchRes.json()) as {
+    items: GitHubIssueItem[];
+    total_count: number;
+    incomplete_results?: boolean;
+  };
+  if (
+    !Array.isArray(searchData.items) ||
+    !Number.isFinite(searchData.total_count)
+  ) {
+    throw new Error("Invalid GitHub issue search response");
+  }
+  const { items, total_count: opened } = searchData;
+  const partialReason =
+    searchData.incomplete_results === true
+      ? "GitHub Search reported incomplete issue results"
+      : items.length < opened
+        ? "Issue metrics use only the first 100 GitHub Search results"
+        : undefined;
 
-  const opened = items.length;
   const closedItems = items.filter((i) => i.state === "closed" && i.closed_at);
   const closed = closedItems.length;
   const currentlyOpen = items.filter((i) => i.state === "open").length;
@@ -355,6 +385,7 @@ export async function fetchIssuesMetricsDetails(
       avgCloseTimeDays,
       trend: thisMonthCount - lastMonthCount,
       mostActiveRepo,
+      ...(partialReason ? { complete: false, partialReason } : {}),
     },
     totalCloseTimeMs,
     closedSampleCount,

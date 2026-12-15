@@ -60,7 +60,7 @@ async function fetchCachedIssuesDetails(
 ): Promise<IssuesMetricsDetails> {
   const normalizedExcludedOrgs = orgName ? [] : [...excludedOrgs].sort();
   const key = metricsCacheKey(cache.userId, "issues", {
-    v: 2,
+    v: 3,
     githubLogin,
     orgName: orgName || undefined,
     excludedOrgs:

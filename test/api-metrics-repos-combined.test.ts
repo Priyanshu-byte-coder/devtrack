@@ -8,6 +8,9 @@ const mocks = vi.hoisted(() => ({
   getAllAccounts: vi.fn(),
   getAccountToken: vi.fn(),
   collectAuthorCommits: vi.fn(),
+  githubRequest: vi.fn(async () => Response.json({})),
+  githubGraphQL: vi.fn(),
+  withMetricsCache: vi.fn((_options: unknown, load: () => unknown) => load()),
   contributions: vi.fn(),
   prs: vi.fn(),
   streak: vi.fn(),
@@ -37,7 +40,11 @@ vi.mock("@/lib/github-search", async (importOriginal) => {
   };
 });
 vi.mock("@/lib/github-request", () => ({
-  githubRequest: vi.fn(async () => Response.json({})),
+  githubRequest: mocks.githubRequest,
+}));
+vi.mock("@/lib/github-fetch", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/github-fetch")>()),
+  githubGraphQL: mocks.githubGraphQL,
 }));
 vi.mock("@/lib/metrics-cache", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/metrics-cache")>();
@@ -46,7 +53,7 @@ vi.mock("@/lib/metrics-cache", async (importOriginal) => {
     isMetricsCacheBypassed: () => false,
     cacheGet: vi.fn().mockResolvedValue(null),
     cacheSet: vi.fn().mockResolvedValue(undefined),
-    withMetricsCache: (_options: unknown, load: () => unknown) => load(),
+    withMetricsCache: mocks.withMetricsCache,
   };
 });
 vi.mock("@/lib/supabase", () => {
@@ -98,6 +105,7 @@ function makeCommits(repoCounts: Record<string, number>) {
 describe("GET /api/metrics/repos?accountId=combined & downstream AI pipelines", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.withMetricsCache.mockImplementation((_options, load) => load());
     delete process.env.GROQ_API_KEY;
 
     mocks.getServerSession.mockResolvedValue({
@@ -126,6 +134,14 @@ describe("GET /api/metrics/repos?accountId=combined & downstream AI pipelines", 
         summary: { mergedExternal: 0 },
       })
     );
+    mocks.githubRequest.mockImplementation(async () => Response.json({}));
+    mocks.githubGraphQL.mockResolvedValue({
+      repository: {
+        issues: { totalCount: 0 },
+        recentPrs: { nodes: [] },
+        defaultBranchRef: null,
+      },
+    });
     mocks.streak.mockImplementation(async () =>
       Response.json({ current: 1, longest: 5, totalActiveDays: 30 })
     );
@@ -162,6 +178,7 @@ describe("GET /api/metrics/repos?accountId=combined & downstream AI pipelines", 
     const singleBody = await singleRes.json();
     expect(singleRes.status).toBe(200);
     expect("repoNames" in singleBody).toBe(false);
+    expect(singleBody.repos).toHaveLength(6);
     expect(singleBody.totalRepos).toBe(8);
     expect(singleBody.externalRepos).toBe(2);
 
@@ -181,6 +198,239 @@ describe("GET /api/metrics/repos?accountId=combined & downstream AI pipelines", 
     );
     expect(combinedBody.totalRepos).toBe(10);
     expect(combinedBody.externalRepos).toBe(3);
+    expect(combinedBody.repos).toHaveLength(6);
+    expect(combinedBody.repos.slice(0, 3)).toMatchObject([
+      { name: "alice/main", commits: 40 },
+      { name: "alice-work/company-repo", commits: 22 },
+      { name: "oss-org/shared-lib", commits: 11 },
+    ]);
+  });
+
+  it("ranks the global top six before fetching languages and matches repository health", async () => {
+    mocks.githubRequest.mockImplementation(async () =>
+      Response.json({ TypeScript: 100 })
+    );
+    const primary: Record<string, number> = { "oss/shared": 8 };
+    const work: Record<string, number> = { "OSS/Shared": 9 };
+    for (let i = 0; i < 6; i++) {
+      primary[`alice/repo-${i + 1}`] = 15 - i;
+      work[`alice-work/repo-${i + 1}`] = 15 - i;
+    }
+    mocks.collectAuthorCommits.mockImplementation(async (login: string) => ({
+      items: makeCommits(login === "alice" ? primary : work),
+      complete: true,
+    }));
+
+    const { GET } = await import("@/app/api/metrics/repos/route");
+    const response = await GET(
+      new NextRequest(
+        "http://localhost/api/metrics/repos?days=30&accountId=combined"
+      )
+    );
+    const body = await response.json();
+    expect(response.status).toBe(200);
+    expect(body.repos[0]).toMatchObject({
+      name: "oss/shared",
+      commits: 17,
+      languages: [{ name: "TypeScript", bytes: 100, percentage: 100 }],
+    });
+    expect(body.repos).toHaveLength(6);
+    expect(body.totalRepos).toBe(13);
+    expect(body.externalRepos).toBe(1);
+    expect(body.sampledCommits).toBe(167);
+    expect(body.repoNames).toBeUndefined();
+    expect(mocks.githubRequest).toHaveBeenCalledTimes(6);
+    expect(mocks.githubRequest).toHaveBeenCalledWith(
+      expect.stringContaining("/repos/oss/shared/languages"),
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          Authorization: "Bearer token-work",
+        }),
+      })
+    );
+
+    const { GET: getHealth } =
+      await import("@/app/api/metrics/repo-health/route");
+    const health = await getHealth(
+      new NextRequest(
+        "http://localhost/api/metrics/repo-health?days=30&accountId=combined"
+      )
+    );
+    expect(health.status).toBe(200);
+    const healthBody = await health.json();
+    expect(healthBody.repos.map((repo: { repo: string }) => repo.repo)).toEqual(
+      body.repos.map((repo: { name: string }) => repo.name)
+    );
+    expect(mocks.githubGraphQL).toHaveBeenCalledTimes(6);
+    expect(mocks.githubGraphQL).toHaveBeenCalledWith(
+      expect.any(String),
+      "token-work",
+      expect.objectContaining({ owner: "oss", name: "shared" })
+    );
+  });
+
+  it("keeps the same global top six when linked account order changes", async () => {
+    const primary = {
+      token: "token-primary",
+      githubId: "gh-1",
+      githubLogin: "alice",
+    };
+    const work = {
+      token: "token-work",
+      githubId: "gh-2",
+      githubLogin: "alice-work",
+    };
+    const other = {
+      token: "token-other",
+      githubId: "gh-3",
+      githubLogin: "alice-other",
+    };
+    mocks.getAllAccounts
+      .mockResolvedValueOnce([primary, work, other])
+      .mockResolvedValueOnce([primary, other, work]);
+
+    const primaryCounts: Record<string, number> = {
+      "alice/repo-1": 10,
+      "alice/repo-2": 9,
+      "alice/repo-3": 8,
+      "alice/repo-4": 7,
+      "alice/repo-5": 6,
+    };
+    mocks.collectAuthorCommits.mockImplementation(async (login: string) => ({
+      items: makeCommits(
+        login === "alice"
+          ? primaryCounts
+          : login === "alice-work"
+            ? { "oss/alpha": 5 }
+            : { "oss/beta": 5 }
+      ),
+      complete: true,
+    }));
+
+    const { GET } = await import("@/app/api/metrics/repos/route");
+    const { GET: getHealth } =
+      await import("@/app/api/metrics/repo-health/route");
+    const repos = await GET(
+      new NextRequest(
+        "http://localhost/api/metrics/repos?days=30&accountId=combined"
+      )
+    );
+    const health = await getHealth(
+      new NextRequest(
+        "http://localhost/api/metrics/repo-health?days=30&accountId=combined"
+      )
+    );
+    expect(repos.status).toBe(200);
+    expect(health.status).toBe(200);
+    const repoBody = await repos.json();
+    const healthBody = await health.json();
+    const names = [...Object.keys(primaryCounts), "oss/alpha"];
+    expect(repoBody.repos.map((repo: { name: string }) => repo.name)).toEqual(
+      names
+    );
+    expect(healthBody.repos.map((repo: { repo: string }) => repo.repo)).toEqual(
+      names
+    );
+  });
+
+  it("caches final language lookups separately for each contributing account", async () => {
+    const cache = new Map<string, unknown>();
+    mocks.withMetricsCache.mockImplementation(async (options, load) => {
+      const { key, bypass } = options as { key: string; bypass: boolean };
+      if (!bypass && cache.has(key)) return cache.get(key);
+      const value = await load();
+      cache.set(key, value);
+      return value;
+    });
+    mocks.collectAuthorCommits.mockImplementation(async (login: string) => ({
+      items: makeCommits({ "oss/shared": login === "alice" ? 2 : 3 }),
+      complete: true,
+    }));
+    mocks.githubRequest
+      .mockImplementationOnce(async () => Response.json({ TypeScript: 100 }))
+      .mockImplementationOnce(async () => Response.json({ Python: 100 }));
+
+    const { GET } = await import("@/app/api/metrics/repos/route");
+    const primary = await GET(
+      new NextRequest("http://localhost/api/metrics/repos?days=30")
+    );
+    const combinedRequest = () =>
+      new NextRequest(
+        "http://localhost/api/metrics/repos?days=30&accountId=combined"
+      );
+    const combined = await GET(combinedRequest());
+    const repeated = await GET(combinedRequest());
+    expect(primary.status).toBe(200);
+    expect(combined.status).toBe(200);
+    expect(repeated.status).toBe(200);
+    const primaryBody = await primary.json();
+    const combinedBody = await combined.json();
+    expect(primaryBody.repos[0]).toMatchObject({
+      name: "oss/shared",
+      commits: 2,
+      languages: [{ name: "TypeScript", bytes: 100, percentage: 100 }],
+    });
+    expect(combinedBody.repos[0]).toMatchObject({
+      name: "oss/shared",
+      commits: 5,
+      languages: [{ name: "Python", bytes: 100, percentage: 100 }],
+    });
+    expect(await repeated.json()).toEqual(combinedBody);
+    expect(mocks.collectAuthorCommits).toHaveBeenCalledTimes(2);
+    expect(mocks.githubRequest).toHaveBeenCalledTimes(2);
+    expect(mocks.githubRequest).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining("/repos/oss/shared/languages"),
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          Authorization: "Bearer token-primary",
+        }),
+      })
+    );
+    expect(mocks.githubRequest).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining("/repos/oss/shared/languages"),
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          Authorization: "Bearer token-work",
+        }),
+      })
+    );
+  });
+
+  it("keeps the correct contributing account when an earlier account fails and languages are unavailable", async () => {
+    mocks.collectAuthorCommits.mockImplementation(async (login: string) => {
+      if (login === "alice") throw new Error("Account search unavailable");
+      return {
+        items: makeCommits({ "oss/shared": 9 }),
+        complete: true,
+      };
+    });
+    mocks.githubRequest.mockRejectedValueOnce(
+      new Error("Language lookup unavailable")
+    );
+
+    const { GET } = await import("@/app/api/metrics/repos/route");
+    const response = await GET(
+      new NextRequest(
+        "http://localhost/api/metrics/repos?days=30&accountId=combined"
+      )
+    );
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.repos).toHaveLength(1);
+    expect(body.repos[0]).toMatchObject({ name: "oss/shared", commits: 9 });
+    expect(body.repos[0].languages).toBeUndefined();
+    expect(body.sampledCommits).toBe(9);
+    expect(mocks.githubRequest).toHaveBeenCalledTimes(1);
+    expect(mocks.githubRequest).toHaveBeenCalledWith(
+      expect.stringContaining("/repos/oss/shared/languages"),
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          Authorization: "Bearer token-work",
+        }),
+      })
+    );
   });
 
   it("blocks loadInsightMetrics with 503 when any account in combined repos search is incomplete", async () => {

@@ -58,6 +58,18 @@ export function toDateStr(d: Date): string {
 }
 
 /**
+ * Formats a Date as YYYY-MM-DD in the runtime's local timezone, e.g. for the
+ * `min` of an `<input type="date">`, which compares against the user's own
+ * calendar day rather than the UTC one.
+ */
+export function toLocalDateStr(d: Date = new Date()): string {
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+/**
  * Calculates the number of calendar days between two dates using UTC midnights
  * to avoid DST boundary errors.
  * @throws {Error} If either date is invalid.

@@ -404,6 +404,16 @@
       "fallbackMessage": "Não foi possível carregar o widget",
       "retry": "Tentar novamente"
     },
+    "languageBreakdown": {
+      "title": "Distribuição de linguagens",
+      "loading": "Carregando distribuição de linguagens",
+      "error": "Não foi possível carregar as estatísticas de linguagens. Tente novamente mais tarde.",
+      "emptyTitle": "Nenhum dado de linguagem disponível",
+      "emptyBody": "Comece a fazer commits em repositórios e analisaremos a distribuição de linguagens dos seus projetos.",
+      "createRepository": "Criar repositório",
+      "count": "{count, plural, one {# linguagem} other {# linguagens}}",
+      "summary": "Linguagem principal: {language}, {percentage}%. {count, plural, one {# linguagem rastreada} other {# linguagens rastreadas}}."
+    },
     "todayFocus": {
       "title": "Foco de hoje",
       "prompts": {
@@ -1867,7 +1877,8 @@
       },
       "trendMore": "↑ {count} a mais que no mês passado",
       "trendFewer": "↓ {count} a menos que no mês passado",
-      "mostActiveRepo": "Repo mais ativo"
+      "mostActiveRepo": "Repo mais ativo",
+      "partialResults": "Algumas métricas de issues são calculadas com base em uma amostra limitada dos resultados da busca."
     },
     "ciAnalytics": {
       "title": "Análise de CI",
@@ -2082,6 +2093,8 @@
     "loading": "Carregando metas…",
     "empty": "Ainda não há metas. Defina um objetivo e acompanhe seu progresso.",
     "createError": "Não foi possível criar a meta.",
+    "updateError": "Não foi possível atualizar a meta. Tente novamente.",
+    "deleteError": "Não foi possível excluir a meta. Tente novamente.",
     "networkError": "Erro de rede. Tente novamente.",
     "limitError": "Você atingiu o limite de metas.",
     "invalidDate": "A data-alvo é inválida.",

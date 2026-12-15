@@ -45,6 +45,7 @@ interface AccountFixture {
   }>;
   thisMonth: number;
   lastMonth: number;
+  totalCount?: number;
 }
 
 function jsonResponse(
@@ -135,7 +136,11 @@ function installAccountFetchMock(
       }
 
       if (url.includes("per_page=100")) {
-        return jsonResponse({ items: fixture.items });
+        return jsonResponse({
+          items: fixture.items,
+          total_count: fixture.totalCount ?? fixture.items.length,
+          incomplete_results: false,
+        });
       }
       // Last month uses a bounded `..` range; this month uses `created:>=`
       if (url.includes("..")) {
