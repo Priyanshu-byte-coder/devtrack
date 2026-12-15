@@ -15,8 +15,9 @@ import type { RepoHealthScore } from "@/types/repo-health";
 import en from "../../messages/en.json";
 import es from "../../messages/es.json";
 
+const account = vi.hoisted(() => ({ selectedAccount: null as string | null }));
 vi.mock("@/components/AccountContext", () => ({
-  useAccount: () => ({ selectedAccount: null }),
+  useAccount: () => account,
 }));
 vi.mock("@/components/Link", () => ({
   default: ({
@@ -66,6 +67,7 @@ const detailTitle = (name: string) =>
 
 describe("RepoHealthExplorer", () => {
   beforeEach(() => {
+    account.selectedAccount = null;
     localStorage.clear();
   });
   afterEach(() => {
@@ -81,6 +83,65 @@ describe("RepoHealthExplorer", () => {
     renderExplorer();
     await waitFor(() => expect(detailTitle("top")).toBeInTheDocument());
   });
+
+  it.each([
+    {
+      scenario:
+        "selects the highest score when the previous selection is absent",
+      nextRepos: [health("other/lower", 72), health("other/top", 95)],
+      expectedRepo: "other/top",
+    },
+    {
+      scenario: "keeps the previous selection when it is still present",
+      nextRepos: [health("other/top", 95), health("shared/selected", 72)],
+      expectedRepo: "shared/selected",
+    },
+    {
+      scenario: "clears the details when the new account has no repositories",
+      nextRepos: [],
+      expectedRepo: null,
+    },
+  ])(
+    "$scenario after an account switch",
+    async ({ nextRepos, expectedRepo }) => {
+      account.selectedAccount = "1";
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: string) => {
+          const id = new URL(input, "https://example.test").searchParams.get(
+            "accountId"
+          );
+          return reply(
+            id === "1"
+              ? [health("initial/top", 90), health("shared/selected", 72)]
+              : nextRepos
+          );
+        })
+      );
+
+      const { rerender } = renderExplorer();
+      await waitFor(() => expect(detailTitle("top")).toBeInTheDocument());
+      fireEvent.click(screen.getByRole("button", { name: /shared\/selected/ }));
+      expect(detailTitle("selected")).toBeInTheDocument();
+
+      account.selectedAccount = "2";
+      rerender(
+        <NextIntlClientProvider locale="en" messages={en}>
+          <RepoHealthExplorer />
+        </NextIntlClientProvider>
+      );
+
+      if (expectedRepo) {
+        const selected = await screen.findByRole("button", { pressed: true });
+        expect(selected.getAttribute("aria-label")).toContain(expectedRepo);
+        expect(screen.getByText(expectedRepo)).toBeInTheDocument();
+      } else {
+        const empty = en.repoHealth.explorer.selectPromptTitle;
+        await screen.findByRole("heading", { name: empty });
+        expect(screen.queryByText("shared/selected")).not.toBeInTheDocument();
+      }
+    }
+  );
 
   it("selects the top repository again after Refresh", async () => {
     vi.stubGlobal(
