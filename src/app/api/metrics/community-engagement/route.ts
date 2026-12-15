@@ -45,6 +45,9 @@ interface UserStats {
   issuesClosed: number;
 }
 
+// How long a result with failed GitHub calls is cached.
+const INCOMPLETE_TTL_SECONDS = 60;
+
 const BADGE_DEFINITIONS: BadgeDefinition[] = [
   {
     id: "streak-7",
@@ -125,7 +128,12 @@ async function fetchAuthoritativeStreak(
   token: string,
   streakSettings: StreakSettings,
   bypass: boolean
-): Promise<{ currentStreak: number; longestStreak: number }> {
+): Promise<{
+  currentStreak: number;
+  longestStreak: number;
+  /** True when GitHub could not be read, so the streak is only a floor. */
+  unavailable: boolean;
+}> {
   const [{ data: streakMilestones }, activeDates] = await Promise.all([
     supabaseAdmin
       .from("streak_milestones")
@@ -146,6 +154,7 @@ async function fetchAuthoritativeStreak(
     return {
       currentStreak: 0,
       longestStreak: milestoneLongest,
+      unavailable: true,
     };
   }
 
@@ -158,6 +167,7 @@ async function fetchAuthoritativeStreak(
   return {
     currentStreak: streakData.current,
     longestStreak: Math.max(streakData.longest, milestoneLongest),
+    unavailable: false,
   };
 }
 
@@ -168,7 +178,7 @@ async function fetchUserStats(
   token: string,
   streakSettings: StreakSettings,
   bypass: boolean
-): Promise<UserStats> {
+): Promise<{ stats: UserStats; incomplete: boolean }> {
   const GITHUB_API = "https://api.github.com";
   // Parallel streak + GitHub queries
   const headers = {
@@ -212,10 +222,16 @@ async function fetchUserStats(
     ]),
   ]);
 
+  // A search that fails reads as 0. Remember it, so the caller doesn't take
+  // those zeros for the user's real numbers.
+  let incomplete = streakStats.unavailable;
   const getCount = async (
     result: PromiseSettledResult<Response>
   ): Promise<number> => {
-    if (result.status !== "fulfilled" || !result.value.ok) return 0;
+    if (result.status !== "fulfilled" || !result.value.ok) {
+      incomplete = true;
+      return 0;
+    }
     const data = (await result.value.json()) as { total_count?: number };
     return data.total_count ?? 0;
   };
@@ -230,13 +246,16 @@ async function fetchUserStats(
     ]);
 
   return {
-    currentStreak: streakStats.currentStreak,
-    longestStreak: streakStats.longestStreak,
-    totalCommits,
-    totalPrs,
-    totalReviews,
-    openSourcePrs,
-    issuesClosed,
+    stats: {
+      currentStreak: streakStats.currentStreak,
+      longestStreak: streakStats.longestStreak,
+      totalCommits,
+      totalPrs,
+      totalReviews,
+      openSourcePrs,
+      issuesClosed,
+    },
+    incomplete,
   };
 }
 
@@ -262,10 +281,19 @@ export async function GET(req: NextRequest) {
     timeZone: streakSettings.timeZone,
   });
 
+  // Set while loading: true when a GitHub call failed and some numbers are 0.
+  let incomplete = false;
+
   const badges = await withMetricsCache(
-    { bypass, key, ttlSeconds: 60 * 60 },
+    {
+      bypass,
+      key,
+      // A result built from failed calls is kept only briefly, so a short rate
+      // limit doesn't leave the badges wrong for an hour.
+      ttlSeconds: () => (incomplete ? INCOMPLETE_TTL_SECONDS : 60 * 60),
+    },
     async () => {
-      const stats = await fetchUserStats(
+      const loaded = await fetchUserStats(
         user.id,
         session.githubId!,
         session.githubLogin!,
@@ -273,6 +301,8 @@ export async function GET(req: NextRequest) {
         streakSettings,
         bypass
       );
+      const stats = loaded.stats;
+      incomplete = loaded.incomplete;
 
       // Fetch previously-earned badge timestamps from DB
       const { data: earnedRows } = await supabaseAdmin
@@ -292,8 +322,11 @@ export async function GET(req: NextRequest) {
       const newlyEarned: string[] = [];
 
       for (const def of BADGE_DEFINITIONS) {
-        const earned = def.check(stats);
-        if (earned && !earnedMap.has(def.id)) {
+        // With a number missing, a badge already recorded stays earned. New
+        // badges are still decided only from numbers GitHub gave us.
+        const checked = def.check(stats);
+        const earned = checked || (incomplete && earnedMap.has(def.id));
+        if (checked && !earnedMap.has(def.id)) {
           newlyEarned.push(def.id);
           earnedMap.set(def.id, now);
         }
