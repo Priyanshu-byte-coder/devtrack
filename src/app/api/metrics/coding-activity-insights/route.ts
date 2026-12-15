@@ -111,7 +111,9 @@ async function buildInsightsForAccount(
     orgName
   );
 
-  return summarizeCodingActivity(timestamps, timeZone);
+  return summarizeCodingActivity(timestamps, timeZone, {
+    windowDays: SEARCH_WINDOW_DAYS,
+  });
 }
 
 export async function GET(req: NextRequest) {
@@ -194,7 +196,9 @@ export async function GET(req: NextRequest) {
       }
 
       const timestamps = fulfilled.flat();
-      const data = summarizeCodingActivity(timestamps, timeZone);
+      const data = summarizeCodingActivity(timestamps, timeZone, {
+        windowDays: SEARCH_WINDOW_DAYS,
+      });
       return Response.json(data);
     }
 

@@ -172,8 +172,12 @@ function calculateConsistencyScore(
   return Math.round((activeDays / 7) * 100);
 }
 
-function calculateAverageDailyCommits(totalActivities: number): number {
-  return Number((totalActivities / 7).toFixed(1));
+function calculateAverageDailyCommits(
+  totalActivities: number,
+  windowDays: number
+): number {
+  const days = windowDays > 0 ? windowDays : 1;
+  return Number((totalActivities / days).toFixed(1));
 }
 
 function determineProductivityLevel(score: number): string {
@@ -236,51 +240,58 @@ function generateSummary(
   return summary;
 }
 
-function calculateWeeklyTrend(dayCounts: CodingActivityInsightDayCount[]): {
+function calculateWeeklyTrend(
+  dates: Date[],
+  reference: Date
+): {
   direction: "up" | "down" | "stable";
   percentage: number;
 } {
-  const firstHalfDays = dayCounts.slice(0, 3);
-  const firstHalfSum = firstHalfDays.reduce((sum, day) => sum + day.count, 0);
-  const firstHalf = firstHalfSum / firstHalfDays.length;
-
-  const secondHalfDays = dayCounts.slice(3);
-  const secondHalfSum = secondHalfDays.reduce((sum, day) => sum + day.count, 0);
-  const secondHalf = secondHalfSum / secondHalfDays.length;
-
-  if (firstHalf === secondHalf) {
-    return {
-      direction: "stable",
-      percentage: 0,
-    };
+  // Compare the most recent 7 days with the 7 days before them, in
+  // chronological order. Weekday buckets (Sunday..Saturday) say nothing
+  // about whether activity is rising or falling week over week.
+  const DAY_MS = 86_400_000;
+  const refMs = reference.getTime();
+  let currentWeek = 0;
+  let previousWeek = 0;
+  for (const date of dates) {
+    const ageMs = refMs - date.getTime();
+    if (ageMs >= 0 && ageMs < 7 * DAY_MS) {
+      currentWeek += 1;
+    } else if (ageMs >= 7 * DAY_MS && ageMs < 14 * DAY_MS) {
+      previousWeek += 1;
+    }
   }
 
-  if (secondHalf > firstHalf) {
+  if (currentWeek === previousWeek) {
+    return { direction: "stable", percentage: 0 };
+  }
+
+  if (currentWeek > previousWeek) {
     const percentage =
-      firstHalf === 0
+      previousWeek === 0
         ? 100
-        : Math.round(((secondHalf - firstHalf) / firstHalf) * 100);
-
-    return {
-      direction: "up",
-      percentage,
-    };
+        : Math.round(((currentWeek - previousWeek) / previousWeek) * 100);
+    return { direction: "up", percentage };
   }
 
-  const percentage =
-    secondHalf === 0
-      ? 100
-      : Math.round(((firstHalf - secondHalf) / firstHalf) * 100);
+  const percentage = Math.round(
+    ((previousWeek - currentWeek) / previousWeek) * 100
+  );
+  return { direction: "down", percentage };
+}
 
-  return {
-    direction: "down",
-    percentage,
-  };
+export interface SummarizeCodingActivityOptions {
+  /** Length of the observation window the timestamps were fetched over. */
+  windowDays?: number;
+  /** Reference point for the weekly trend; defaults to the latest timestamp. */
+  now?: Date;
 }
 
 export function summarizeCodingActivity(
   timestamps: string[],
-  timeZone: string
+  timeZone: string,
+  options: SummarizeCodingActivityOptions = {}
 ): CodingActivityInsight {
   const hourlyCounts = Array.from({ length: 24 }, (_, hour) => ({
     hour,
@@ -289,12 +300,14 @@ export function summarizeCodingActivity(
   const dayCounts = DAY_NAMES.map((day) => ({ day, count: 0 }));
 
   let totalActivities = 0;
+  const validDates: Date[] = [];
 
   for (const timestamp of timestamps) {
     const date = new Date(timestamp);
     if (Number.isNaN(date.getTime())) {
       continue;
     }
+    validDates.push(date);
 
     totalActivities += 1;
     const hour = getHourInTimeZone(date, timeZone);
@@ -314,7 +327,22 @@ export function summarizeCodingActivity(
 
   const consistencyScore = calculateConsistencyScore(dayCounts);
 
-  const averageDailyCommits = calculateAverageDailyCommits(totalActivities);
+  // Average over the actual observation window, not a fixed week: the
+  // insights route fetches 90 days, so dividing by 7 inflated the figure
+  // roughly thirteen-fold. Without an explicit window, fall back to the
+  // span covered by the timestamps themselves.
+  const observedSpanDays =
+    validDates.length > 0
+      ? Math.floor(
+          (Math.max(...validDates.map((d) => d.getTime())) -
+            Math.min(...validDates.map((d) => d.getTime()))) /
+            86_400_000
+        ) + 1
+      : 1;
+  const averageDailyCommits = calculateAverageDailyCommits(
+    totalActivities,
+    options.windowDays ?? observedSpanDays
+  );
 
   const productivityLevel = determineProductivityLevel(consistencyScore);
 
@@ -323,7 +351,14 @@ export function summarizeCodingActivity(
     averageDailyCommits
   );
 
-  const weeklyTrend = calculateWeeklyTrend(dayCounts);
+  const latestDate =
+    validDates.length > 0
+      ? new Date(Math.max(...validDates.map((d) => d.getTime())))
+      : new Date();
+  const weeklyTrend = calculateWeeklyTrend(
+    validDates,
+    options.now ?? latestDate
+  );
 
   const summary = generateSummary(
     mostActiveDay && mostActiveDay.count > 0

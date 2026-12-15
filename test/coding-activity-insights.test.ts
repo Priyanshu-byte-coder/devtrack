@@ -78,4 +78,46 @@ describe("summarizeCodingActivity", () => {
       Array(24).fill(1)
     );
   });
+
+  it("averages daily commits over the observation window, not 7 days", () => {
+    // 90 commits fetched over a 90-day window is 1/day, not 90/7.
+    const timestamps = Array.from({ length: 90 }, (_, i) =>
+      new Date(Date.UTC(2024, 0, 1 + i, 12, 0, 0)).toISOString()
+    );
+
+    const insights = summarizeCodingActivity(timestamps, "UTC", {
+      windowDays: 90,
+    });
+
+    expect(insights.totalActivities).toBe(90);
+    expect(insights.averageDailyCommits).toBe(1);
+  });
+
+  it("compares the last 7 days with the previous 7 for the weekly trend", () => {
+    const now = new Date("2024-01-15T12:00:00Z");
+    const timestamps = [
+      // Previous week: 2 commits.
+      "2024-01-03T12:00:00Z",
+      "2024-01-04T12:00:00Z",
+      // Most recent week: 4 commits.
+      "2024-01-10T12:00:00Z",
+      "2024-01-11T12:00:00Z",
+      "2024-01-12T12:00:00Z",
+      "2024-01-13T12:00:00Z",
+    ];
+
+    const insights = summarizeCodingActivity(timestamps, "UTC", { now });
+
+    expect(insights.weeklyTrend).toEqual({ direction: "up", percentage: 100 });
+  });
+
+  it("reports a stable trend and zero average with no activity", () => {
+    const insights = summarizeCodingActivity([], "UTC", { windowDays: 90 });
+
+    expect(insights.averageDailyCommits).toBe(0);
+    expect(insights.weeklyTrend).toEqual({
+      direction: "stable",
+      percentage: 0,
+    });
+  });
 });
