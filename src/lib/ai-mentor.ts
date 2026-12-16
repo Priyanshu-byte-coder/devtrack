@@ -1,4 +1,6 @@
-import { toDateStr } from "@/lib/date-utils";
+import { toDateStr, utcToLocalDate } from "@/lib/date-utils";
+
+const DAY_MS = 86_400_000;
 
 export interface DeveloperMetrics {
   commits: { date: string; count: number }[];
@@ -33,7 +35,8 @@ export interface Insight {
 
 export function analyzePatterns(
   metrics: DeveloperMetrics,
-  now: Date = new Date()
+  now: Date = new Date(),
+  timeZone: string = "UTC"
 ): Insight[] {
   const insights: Insight[] = [];
 
@@ -58,9 +61,10 @@ export function analyzePatterns(
 
   // commits only holds days that had commits, so filter by date rather than
   // taking the last 30 entries (which can stretch back the whole 90-day window).
-  const windowStart = toDateStr(new Date(now.getTime() - 29 * 86_400_000));
+  const today = utcToLocalDate(now, timeZone);
+  const windowStart = toDateStr(new Date(Date.parse(today) - 29 * DAY_MS));
   const activeDaysLast30 = metrics.commits.filter(
-    (d) => d.count > 0 && d.date >= windowStart
+    (d) => d.count > 0 && d.date >= windowStart && d.date <= today
   ).length;
 
   if (activeDaysLast30 >= 20) {
@@ -145,17 +149,18 @@ export interface Trend {
 
 export function computeTrends(
   metrics: DeveloperMetrics,
-  now: Date = new Date()
+  now: Date = new Date(),
+  timeZone: string = "UTC"
 ): Trend {
   const commits = metrics.commits;
   if (commits.length === 0) return { direction: "up", percentage: 0 };
 
-  // Compare two 45-day UTC periods ending today. The contributions source can
+  // Compare two 45-day periods ending on the user's local date. The source can
   // also include the date 90 days ago, which falls outside both periods.
-  const halfWindowMs = 45 * 86_400_000;
-  const today = toDateStr(now);
-  const split = toDateStr(new Date(now.getTime() - halfWindowMs));
-  const beforeWindow = toDateStr(new Date(now.getTime() - 2 * halfWindowMs));
+  const today = utcToLocalDate(now, timeZone);
+  const todayMs = Date.parse(today);
+  const split = toDateStr(new Date(todayMs - 45 * DAY_MS));
+  const beforeWindow = toDateStr(new Date(todayMs - 90 * DAY_MS));
   const firstHalf = commits
     .filter((d) => d.date > beforeWindow && d.date <= split)
     .reduce((s, d) => s + d.count, 0);

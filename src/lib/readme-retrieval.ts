@@ -154,13 +154,18 @@ function stem(word: string): string {
 
 /** Lower-cased word stems, without stop words. Splits camelCase and paths. */
 export function tokenize(text: string): string[] {
-  return text
-    .normalize("NFKC")
-    .replace(/([a-z])([A-Z])/g, "$1 $2")
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter((w) => w.length > 1 && !STOPWORDS.has(w))
-    .map(stem);
+  return (
+    text
+      .normalize("NFKC")
+      // Emoji variation selectors and the keycap mark are \p{M}; dropped so an
+      // emoji before a word ("⚡️Quick") does not stick to it.
+      .replace(/[\uFE0E\uFE0F\u20E3]/g, "")
+      .replace(/([a-z])([A-Z])/g, "$1 $2")
+      .toLowerCase()
+      .split(/[^\p{L}\p{M}\p{N}]+/u)
+      .filter((w) => w.length > 1 && !STOPWORDS.has(w))
+      .map(stem)
+  );
 }
 
 const K1 = 1.2;

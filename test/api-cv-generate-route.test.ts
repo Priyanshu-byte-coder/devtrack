@@ -28,6 +28,7 @@ vi.mock("@/lib/github-request", () => ({
 }));
 vi.mock("@/lib/ai-quota", () => ({
   checkAiQuota: mocks.checkAiQuota,
+  refundAiQuota: vi.fn(),
 }));
 vi.mock("@/lib/cv/cv-ai-generator", () => ({
   generateResumeContent: mocks.generateResumeContent,
@@ -148,6 +149,9 @@ const preparedPrompts = {
   professionalSummary: expect.stringContaining(ROLE),
   skillSummary: expect.stringContaining(ROLE),
 };
+
+/** The route counts the Groq calls that were answered, to refund the rest. */
+const countsAnswers = { onAnswer: expect.any(Function) };
 
 const profile = {
   name: null,
@@ -297,7 +301,8 @@ describe("POST /api/cv/generate", () => {
     expect(mocks.generateResumeContent).toHaveBeenCalledWith(
       analysis,
       ROLE,
-      preparedPrompts
+      preparedPrompts,
+      countsAnswers
     );
   });
 
@@ -357,7 +362,8 @@ describe("POST /api/cv/generate", () => {
     expect(mocks.generateResumeContent).toHaveBeenCalledWith(
       analysis,
       ROLE,
-      preparedPrompts
+      preparedPrompts,
+      countsAnswers
     );
   });
 
@@ -388,7 +394,8 @@ describe("POST /api/cv/generate", () => {
     expect(mocks.generateResumeContent).toHaveBeenCalledWith(
       analysis,
       ROLE,
-      preparedPrompts
+      preparedPrompts,
+      countsAnswers
     );
     expect(mocks.upsert).toHaveBeenCalledTimes(1);
   });
@@ -442,7 +449,8 @@ describe("POST /api/cv/generate", () => {
       expect(mocks.generateResumeContent).toHaveBeenCalledWith(
         validFallbackAnalysis,
         ROLE,
-        preparedPrompts
+        preparedPrompts,
+        countsAnswers
       );
       expect(mocks.upsert).toHaveBeenCalledTimes(1);
     });
@@ -461,7 +469,8 @@ describe("POST /api/cv/generate", () => {
       expect(mocks.generateResumeContent).toHaveBeenCalledWith(
         analysis,
         ROLE,
-        preparedPrompts
+        preparedPrompts,
+        countsAnswers
       );
     });
 
@@ -561,7 +570,8 @@ describe("POST /api/cv/generate", () => {
       expect(mocks.generateResumeContent).toHaveBeenCalledWith(
         validFallbackAnalysis,
         ROLE,
-        preparedPrompts
+        preparedPrompts,
+        countsAnswers
       );
     });
   });
