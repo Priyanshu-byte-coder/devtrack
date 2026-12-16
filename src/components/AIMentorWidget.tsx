@@ -5,6 +5,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import DOMPurify from "dompurify";
 import { Sparkles } from "lucide-react";
 import { useAccount } from "@/components/AccountContext";
+import { AIFeedback } from "@/components/AIFeedback";
 
 interface Insight {
   id: string;
@@ -20,6 +21,7 @@ interface AIData {
   trend: { direction: "up" | "down"; percentage: number; fromZero?: boolean };
   aiSummary: string | null;
   generatedAt: string;
+  model?: string | null;
 }
 
 const severityClasses: Record<Insight["severity"], string> = {
@@ -261,6 +263,16 @@ export function AIMentorWidget() {
                 }}
               />
             </div>
+          )}
+
+          {(data.aiSummary || data.insights.length > 0) && (
+            <AIFeedback
+              key={data.generatedAt}
+              feature="ai_mentor_summary"
+              outputKey={data.generatedAt}
+              source={data.aiSummary ? "ai" : "fallback"}
+              model={data.model}
+            />
           )}
 
           {data.insights.length > 0 ? (

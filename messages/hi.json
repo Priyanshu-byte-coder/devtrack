@@ -2123,6 +2123,20 @@
       "behind": "पीछे"
     }
   },
+  "aiFeedback": {
+    "question": "क्या यह मददगार था?",
+    "up": "मददगार",
+    "down": "मददगार नहीं",
+    "reasonLabel": "क्या गलत था?",
+    "reasons": {
+      "inaccurate": "गलत जानकारी",
+      "too_generic": "बहुत सामान्य",
+      "wrong_numbers": "गलत आँकड़े",
+      "other": "अन्य"
+    },
+    "saved": "आपके फ़ीडबैक के लिए धन्यवाद",
+    "error": "सेव नहीं हो सका। फिर से कोशिश करें।"
+  },
   "aiMentorWidget": {
     "title": "AI मेंटर",
     "loading": "AI मेंटर की जानकारी लोड हो रही है",

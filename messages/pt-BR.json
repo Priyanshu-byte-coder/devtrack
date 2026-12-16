@@ -2123,6 +2123,20 @@
       "behind": "Atrasado"
     }
   },
+  "aiFeedback": {
+    "question": "Isso foi útil?",
+    "up": "Útil",
+    "down": "Não foi útil",
+    "reasonLabel": "O que houve de errado?",
+    "reasons": {
+      "inaccurate": "Impreciso",
+      "too_generic": "Genérico demais",
+      "wrong_numbers": "Números errados",
+      "other": "Outro"
+    },
+    "saved": "Obrigado pelo feedback",
+    "error": "Não foi possível salvar. Tente de novo."
+  },
   "aiMentorWidget": {
     "title": "Mentor de IA",
     "loading": "Carregando informações do mentor de IA",

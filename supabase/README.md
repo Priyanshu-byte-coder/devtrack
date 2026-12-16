@@ -12,6 +12,7 @@ The baseline migration is `migrations/20261011000000_canonical_schema.sql`. Its 
 | `20261110000000_weekly_digest_default_on.sql`  | `users.weekly_digest_opt_in` defaults to `true`, so new accounts get the weekly digest                                                                                    |
 | `20261125000000_allow_all_ui_locales.sql`      | `users.preferred_locale` allows every UI language (`en`, `es`, `hi`, `pt-BR`), not just `en`/`es`                                                                         |
 | `20261203000000_open_source_contributions.sql` | `open_source_contributions`: merged PRs into public 1,000+ star repos the user doesn't own, filled by `/api/cron/open-source`                                             |
+| `20261214000000_ai_feedback.sql`               | `ai_feedback`: thumbs up/down ratings on AI output, no output text                                                                                                        |
 | `20261204000000_cv_cache_user_fk.sql`          | Deletes AI Resume cache rows (`cv_analyses`, `cv_generated_content`) that don't point at a real `users.id`, then validates or adds their `ON DELETE CASCADE` foreign keys |
 | `20261204120000_personality_insight_type.sql`  | `ai_insights.insight_type` allows `personality`, so AI Personality reports are cached for 24 hours instead of regenerated                                                 |
 

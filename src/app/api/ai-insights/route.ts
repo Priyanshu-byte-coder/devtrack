@@ -350,6 +350,8 @@ export async function GET(request: Request) {
 
   let aiSummary: string | null = null;
   let aiEphemeral = false;
+  // Stays null when the summary comes from the AI cache.
+  let model: string | null = null;
   const aiAttempted = type === "weekly_summary" && !!process.env.GROQ_API_KEY;
 
   if (aiAttempted) {
@@ -414,10 +416,9 @@ export async function GET(request: Request) {
             );
             return null;
           }
-          const { content, truncated } = readGroqReply(
-            await groqRes.json(),
-            "ai-insights"
-          );
+          const reply = await groqRes.json();
+          model = typeof reply?.model === "string" ? reply.model : null;
+          const { content, truncated } = readGroqReply(reply, "ai-insights");
           // A reply cut off at max_tokens is still shown, trimmed to whole
           // sentences, without storing it in the 7-day AI cache; the outer
           // cache keeps it briefly so repeated visits don't hammer Groq.
@@ -442,6 +443,7 @@ export async function GET(request: Request) {
     insights,
     trend,
     aiSummary,
+    model,
     locale,
     generatedAt: new Date().toISOString(),
   };

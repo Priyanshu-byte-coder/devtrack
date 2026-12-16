@@ -2123,6 +2123,20 @@
       "behind": "Behind"
     }
   },
+  "aiFeedback": {
+    "question": "Was this helpful?",
+    "up": "Helpful",
+    "down": "Not helpful",
+    "reasonLabel": "What was wrong?",
+    "reasons": {
+      "inaccurate": "Inaccurate",
+      "too_generic": "Too generic",
+      "wrong_numbers": "Wrong numbers",
+      "other": "Other"
+    },
+    "saved": "Thanks for the feedback",
+    "error": "Could not save. Try again."
+  },
   "aiMentorWidget": {
     "title": "AI Mentor",
     "loading": "Loading AI Mentor insights",
