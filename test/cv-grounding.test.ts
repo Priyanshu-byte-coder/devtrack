@@ -96,6 +96,7 @@ describe("findUngroundedClaims", () => {
 
   it.each([
     ["Resolved level two hundred issues.", ["two"]],
+    ["Resolved level two-hundred issues.", ["two"]],
     ["Shipped React two hundred components.", ["two"]],
     ["Led level five engineers.", ["five"]],
     ["Led a team of five engineers.", ["five"]],

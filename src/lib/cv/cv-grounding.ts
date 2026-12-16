@@ -327,7 +327,7 @@ export function findUngroundedClaims(
     const unit = matchUnit(normalized.slice(index + m[0].length));
     const value = SPELLED.indexOf(m[1].toLowerCase()) + 1;
     if (
-      !/^\s+(?:hundred|thousand|million|billion)\b/i.test(
+      !/^(?:\s+|-)(?:hundred|thousand|million|billion)\b/i.test(
         normalized.slice(index + m[0].length)
       ) &&
       isVersionOrLabelToken(
