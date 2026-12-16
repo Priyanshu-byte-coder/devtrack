@@ -48,6 +48,7 @@ const mocks = vi.hoisted(() => ({
   supabaseUpdateMaybeSingle: vi.fn(),
   generateWeeklySummary: vi.fn(),
   checkAiQuota: vi.fn(),
+  refundAiQuota: vi.fn(),
   dispatchActivityAlert: vi.fn(),
 }));
 
@@ -77,7 +78,10 @@ vi.mock("@/lib/supabase", () => ({
 vi.mock("@/lib/anthropic", () => ({
   generateWeeklySummary: mocks.generateWeeklySummary,
 }));
-vi.mock("@/lib/ai-quota", () => ({ checkAiQuota: mocks.checkAiQuota }));
+vi.mock("@/lib/ai-quota", () => ({
+  checkAiQuota: mocks.checkAiQuota,
+  refundAiQuota: mocks.refundAiQuota,
+}));
 
 function makeClaimUnavailable() {
   mocks.supabaseUpdateMaybeSingle.mockResolvedValue({
@@ -126,6 +130,7 @@ describe("POST /api/ai/weekly-summary", () => {
       "Great week! You merged 2 pull requests and maintained a 7-day streak."
     );
     mocks.checkAiQuota.mockResolvedValue(null);
+    mocks.refundAiQuota.mockResolvedValue(undefined);
   });
 
   // ── Webhooks ────────────────────────────────────────────────────────────────
@@ -611,6 +616,50 @@ describe("POST /api/ai/weekly-summary", () => {
     expect(first.status).toBe(503);
     expect(second.status).toBe(503);
     expect(mocks.checkAiQuota).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives the hourly AI quota back when the AI returns no summary", async () => {
+    mocks.generateWeeklySummary.mockResolvedValue(null);
+
+    const { POST } = await import("@/app/api/ai/weekly-summary/route");
+    const res = await POST(makePostRequest(VALID_METRICS));
+
+    expect(res.status).toBe(503);
+    expect(mocks.checkAiQuota).toHaveBeenCalledTimes(1);
+    expect(mocks.refundAiQuota).toHaveBeenCalledTimes(1);
+    expect(mocks.refundAiQuota).toHaveBeenCalledWith("gh-123");
+  });
+
+  it("gives the hourly AI quota back when generation throws", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.generateWeeklySummary.mockRejectedValue(new Error("network down"));
+
+    const { POST } = await import("@/app/api/ai/weekly-summary/route");
+    const res = await POST(makePostRequest(VALID_METRICS));
+
+    expect(res.status).toBe(503);
+    expect(mocks.refundAiQuota).toHaveBeenCalledTimes(1);
+    expect(mocks.refundAiQuota).toHaveBeenCalledWith("gh-123");
+  });
+
+  it("keeps the hourly AI quota spent when a summary was delivered", async () => {
+    const { POST } = await import("@/app/api/ai/weekly-summary/route");
+    const res = await POST(makePostRequest(VALID_METRICS));
+
+    expect(res.status).toBe(200);
+    expect(mocks.refundAiQuota).not.toHaveBeenCalled();
+  });
+
+  it("refunds nothing when the shared quota refused the request", async () => {
+    mocks.checkAiQuota.mockResolvedValue(
+      Response.json({ error: "AI usage limit reached" }, { status: 429 })
+    );
+
+    const { POST } = await import("@/app/api/ai/weekly-summary/route");
+    const res = await POST(makePostRequest(VALID_METRICS));
+
+    expect(res.status).toBe(429);
+    expect(mocks.refundAiQuota).not.toHaveBeenCalled();
   });
 
   // ── Security ────────────────────────────────────────────────────────────────

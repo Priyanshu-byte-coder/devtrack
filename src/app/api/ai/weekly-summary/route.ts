@@ -38,7 +38,7 @@ import { resolveAppUser } from "@/lib/resolve-user";
 import { generateWeeklySummary, type WeeklyMetrics } from "@/lib/anthropic";
 import { readBoundedText, RequestBodyTooLargeError } from "@/lib/request-body";
 import { getAiLocaleFromRequest } from "@/lib/ai-language";
-import { checkAiQuota } from "@/lib/ai-quota";
+import { checkAiQuota, refundAiQuota } from "@/lib/ai-quota";
 
 export const dynamic = "force-dynamic";
 
@@ -380,6 +380,10 @@ export async function POST(req: Request): Promise<Response> {
 
   if (!summary) {
     await releaseClaim(user.id, generatedAtIso);
+    // The user got no summary, so give back the hourly AI quota that was
+    // charged above, as the AI insights route does. Best effort: it never
+    // throws, so the 503 below is still returned.
+    await refundAiQuota(session.githubId);
 
     // Anthropic unavailable — return a clear, non-blocking error so the UI
     // can show a helpful message without crashing.
