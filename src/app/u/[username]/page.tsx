@@ -286,10 +286,11 @@ export default async function PublicProfilePage({
   ] = await Promise.all([
     loadProfile(username),
     getLoggedInGitHubUsername(),
-    getProgressForLogin(username),
+    // Decoration: a database hiccup hides these sections, never the profile.
+    // The loaders throw instead of returning null, so the hiccup isn't cached.
+    getProgressForLogin(username).catch(() => null),
     getRankRow(username, "all"),
-    getScoreHistoryForLogin(username, scorePeriod),
-    // Decoration: a database hiccup hides the section, never the profile.
+    getScoreHistoryForLogin(username, scorePeriod).catch(() => null),
     getHallOfFameForLogin(username).catch(() => null),
   ]);
   const profileUrl = getProfileUrl(username);
