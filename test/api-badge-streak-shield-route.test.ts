@@ -459,6 +459,9 @@ describe("GET /api/badge/streak-shield route", () => {
     });
 
     it("renders lower-bound streak badge when coverage is lower-bound", async () => {
+      mocks.fetchCommitStreakDates.mockResolvedValue(
+        createMockActiveDates(undefined, false)
+      );
       mocks.currentStreakCoverage.mockReturnValue("lower-bound");
       mocks.calculateStreakFromDates.mockReturnValue({
         current: 1,
@@ -474,6 +477,21 @@ describe("GET /api/badge/streak-shield route", () => {
       expect(res.status).toBe(200);
       const body = await res.text();
       expect(body).toContain("1+-day streak, best 1+ day");
+    });
+
+    it("reports a sampled best as a lower bound even when current is exact", async () => {
+      mocks.fetchCommitStreakDates.mockResolvedValue(
+        createMockActiveDates(undefined, false)
+      );
+
+      const res = await GET(
+        createRequest("/api/badge/streak-shield?user=octocat")
+      );
+
+      expect(res.status).toBe(200);
+      expect(await res.text()).toContain(
+        "DevTrack: 7-day streak, best 21+ days"
+      );
     });
 
     it("renders syncing badge with short cache when coverage is unknown", async () => {
