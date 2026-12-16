@@ -84,6 +84,8 @@ describe("findUngroundedClaims", () => {
     "Migrated scripts to Python 3.11.",
     "Added OAuth 2.0 sign-in and Web3 wallets.",
     "Resolved level 2 issues during Hacktoberfest 2024.",
+    "Resolved level two issues during Hacktoberfest 2024.",
+    "Completed phase two projects.",
     "Built a one-click deploy flow, one of the first features.",
     "Selected as a GSSoC 2024 contributor.",
     "Merged 10+ pull requests, a lower bound of the real 12.",
@@ -92,6 +94,8 @@ describe("findUngroundedClaims", () => {
   });
 
   it.each([
+    ["Led a team of five engineers.", ["five"]],
+    ["Shipped five new projects.", ["five"]],
     ["Cut page load time by 40%.", ["40%"]],
     ["Cut load time by 40 percent.", ["40 percent"]],
     ["Made the API 3x faster.", ["3x"]],
