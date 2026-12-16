@@ -24,6 +24,7 @@ import {
 import { rankMovement } from "@/lib/gamification/ranking";
 import { levelFromXp } from "@/lib/gamification/scoring";
 import { svgBadgeResponse } from "@/lib/gamification/badge-response";
+import { RATE_LIMITED_BADGE_CACHE_CONTROL } from "@/lib/gamification/badge-last-good";
 import { logError } from "@/lib/error-handler";
 
 export const dynamic = "force-dynamic";
@@ -52,10 +53,11 @@ export async function GET(req: NextRequest) {
       operation: "read_rank",
       additionalContext: { login, board },
     });
-    // Short-lived, so the README shows the rank again once the read recovers.
+    // A 200 so GitHub's image proxy still shows it in READMEs (it drops
+    // non-2xx images), and short-lived so the rank returns once the read
+    // recovers.
     return svgBadgeResponse(renderRankBadge({ state: "error" }), req, {
-      status: 500,
-      cacheControl: "public, max-age=60",
+      cacheControl: RATE_LIMITED_BADGE_CACHE_CONTROL,
     });
   }
   if (!row)

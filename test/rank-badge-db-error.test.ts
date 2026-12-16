@@ -44,6 +44,7 @@ vi.mock("@/lib/error-handler", () => ({ logError: mocks.logError }));
 import { getRankBadgeRow } from "@/lib/gamification/queries";
 import { getRankRow } from "@/lib/gamification/live-rank";
 import { GET } from "@/app/api/badge/rank/route";
+import { RATE_LIMITED_BADGE_CACHE_CONTROL } from "@/lib/gamification/badge-last-good";
 
 const DB_ERROR = {
   code: "57014",
@@ -113,8 +114,10 @@ describe("GET /api/badge/rank when a read fails", () => {
     const res = await GET(req("user=dev"));
     const svg = await res.text();
 
-    expect(res.status).toBe(500);
-    expect(res.headers.get("cache-control")).toBe("public, max-age=60");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe(
+      RATE_LIMITED_BADGE_CACHE_CONTROL
+    );
     expect(svg).toContain("DevTrack: rank unavailable");
     expect(svg).not.toContain("not ranked yet");
     expect(mocks.logError).toHaveBeenCalledOnce();
