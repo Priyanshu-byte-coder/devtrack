@@ -787,11 +787,12 @@ describe("ProjectTutorClient", () => {
       });
       expect(toggleBtn).toHaveAttribute("aria-expanded", "false");
 
-      // Open answer form
+      // Open answer form inside the card's px-frame
       fireEvent.click(toggleBtn);
       expect(
         within(firstItem).getByRole("button", { name: "Hide practice" })
       ).toHaveAttribute("aria-expanded", "true");
+      expect(firstItem.closest("section")).toHaveClass("px-frame");
 
       const textarea = within(firstItem).getByLabelText("Your answer");
       expect(textarea).toHaveAttribute("maxlength", "2000");

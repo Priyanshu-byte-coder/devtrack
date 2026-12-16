@@ -977,10 +977,11 @@ function validateEvidenceList(
 /**
  * Strictly parses and grounds the model's `practice` JSON feedback.
  *
- * Requires the exact four array fields (`strengths`, `improvements`, `evidence`,
- * `unverifiableClaims`), rejects nonexistent paths, directories, and paths not
- * in the supplied context, strips line references outside supplied key-file
- * excerpts, and rebuilds GitHub URLs server-side without trusting model URLs.
+ * Requires the four array fields (`strengths`, `improvements`, `evidence`,
+ * `unverifiableClaims`), ignores unknown properties on the payload and evidence
+ * items, rejects nonexistent paths, directories, and paths not in the supplied
+ * context, strips line references outside supplied key-file excerpts, and
+ * rebuilds GitHub URLs server-side without trusting model URLs.
  */
 export function parsePracticeFeedback(
   raw: string,
@@ -989,11 +990,7 @@ export function parsePracticeFeedback(
   const record = parseQuestionObject(raw);
   if (!record) return null;
 
-  const keys = Object.keys(record);
-  if (
-    keys.length !== PRACTICE_FEEDBACK_KEYS.length ||
-    !PRACTICE_FEEDBACK_KEYS.every((k) => keys.includes(k))
-  ) {
+  if (!PRACTICE_FEEDBACK_KEYS.every((k) => Object.hasOwn(record, k))) {
     return null;
   }
 

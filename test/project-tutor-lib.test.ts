@@ -1121,8 +1121,7 @@ describe("parsePracticeFeedback", () => {
       strengths: ["ok"],
       improvements: ["ok"],
       evidence: [],
-      unverifiableClaims: [],
-      extra: ["nope"],
+      extra: ["still missing unverifiableClaims"],
     }),
     JSON.stringify({
       strengths: "not an array",
@@ -1144,5 +1143,86 @@ describe("parsePracticeFeedback", () => {
     }),
   ])("returns null for malformed or invalid feedback payload %j", (raw) => {
     expect(parsePracticeFeedback(raw, grounding)).toBeNull();
+  });
+
+  it("ignores extra top-level and evidence properties without leaking them or weakening validation", () => {
+    const raw = JSON.stringify({
+      strengths: ["Identifies src/index.ts exports."],
+      improvements: ["Explain why the constants are separated."],
+      evidence: [
+        {
+          path: "src/index.ts",
+          lineStart: 1,
+          lineEnd: 2,
+          reason: "Declares exported constants.",
+          url: "https://evil.example/forged-url",
+          confidence: 0.98,
+          snippet: "export const x = 1;",
+        },
+        {
+          path: "src/does-not-exist.ts",
+          lineStart: 1,
+          reason: "Hallucinated path must still be dropped.",
+          extraField: "ignored",
+        },
+        {
+          path: "src/",
+          reason: "Directory path must still be dropped.",
+        },
+        {
+          path: "src/unfetched.ts",
+          lineStart: 99,
+          reason:
+            "Line references for unexcerpted files must still be stripped.",
+          nested: { ignored: true },
+        },
+        {
+          path: "src/index.ts",
+          lineStart: 99,
+          reason: "Out-of-range line references must still be stripped.",
+        },
+      ],
+      unverifiableClaims: ["Claims 99.99% uptime."],
+      confidence: "high",
+      extraMetadata: { modelNote: "ignored" },
+    });
+
+    const parsed = parsePracticeFeedback(raw, grounding);
+    expect(parsed).toEqual({
+      strengths: ["Identifies src/index.ts exports."],
+      improvements: ["Explain why the constants are separated."],
+      evidence: [
+        {
+          path: "src/index.ts",
+          lineStart: 1,
+          lineEnd: 2,
+          reason: "Declares exported constants.",
+          url: "https://github.com/acme/demo/blob/main/src/index.ts#L1-L2",
+        },
+        {
+          path: "src/unfetched.ts",
+          reason:
+            "Line references for unexcerpted files must still be stripped.",
+          url: "https://github.com/acme/demo/blob/main/src/unfetched.ts",
+        },
+        {
+          path: "src/index.ts",
+          reason: "Out-of-range line references must still be stripped.",
+          url: "https://github.com/acme/demo/blob/main/src/index.ts",
+        },
+      ],
+      unverifiableClaims: ["Claims 99.99% uptime."],
+    });
+    expect(Object.keys(parsed!)).toEqual([
+      "strengths",
+      "improvements",
+      "evidence",
+      "unverifiableClaims",
+    ]);
+    expect("confidence" in parsed!).toBe(false);
+    expect("extraMetadata" in parsed!).toBe(false);
+    expect("confidence" in parsed!.evidence[0]).toBe(false);
+    expect("snippet" in parsed!.evidence[0]).toBe(false);
+    expect("nested" in parsed!.evidence[1]).toBe(false);
   });
 });
