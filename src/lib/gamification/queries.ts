@@ -290,6 +290,9 @@ export const getScoreHistoryForLogin = (
  * snapshot. Null unless the profile is public and on the leaderboard; the
  * badge then reads "not ranked yet" without saying why, so it never reveals
  * whether a private account exists.
+ *
+ * Throws when a read fails, so a database error is never cached as "not
+ * ranked yet" (unstable_cache keeps returned values, not thrown errors).
  */
 export const getRankBadgeRow = (login: string, board: BadgeBoardPeriod) =>
   unstable_cache(
@@ -312,56 +315,57 @@ export const getRankBadgeRow = (login: string, board: BadgeBoardPeriod) =>
           : null;
       }
       if (!isSupabaseAdminAvailable) return null;
-      try {
-        const { data: user } = await supabaseAdmin
-          .from("users")
-          .select("id")
-          .ilike("github_login", login)
-          .eq("is_public", true)
-          .eq("leaderboard_opt_in", true)
-          .maybeSingle();
-        if (!user) return null;
 
-        const { data: latest } = await supabaseAdmin
+      const { data: user, error: userError } = await supabaseAdmin
+        .from("users")
+        .select("id")
+        .ilike("github_login", login)
+        .eq("is_public", true)
+        .eq("leaderboard_opt_in", true)
+        .maybeSingle();
+      if (userError) throw userError;
+      if (!user) return null;
+
+      const { data: latest, error: latestError } = await supabaseAdmin
+        .from("leaderboard_snapshots")
+        .select("captured_on, rank, tier, score_v2, streak, commits, prs")
+        .eq("user_id", user.id)
+        .eq("period", board)
+        .order("captured_on", { ascending: false })
+        .limit(2);
+      if (latestError) throw latestError;
+      const current = latest?.[0];
+      if (!current) return null;
+      const previous = latest?.[1] ?? null;
+
+      const [{ count, error: countError }, progress] = await Promise.all([
+        supabaseAdmin
           .from("leaderboard_snapshots")
-          .select("captured_on, rank, tier, score_v2, streak, commits, prs")
-          .eq("user_id", user.id)
+          .select("user_id", { count: "exact", head: true })
           .eq("period", board)
-          .order("captured_on", { ascending: false })
-          .limit(2);
-        const current = latest?.[0];
-        if (!current) return null;
-        const previous = latest?.[1] ?? null;
+          .eq("captured_on", current.captured_on),
+        supabaseAdmin
+          .from("user_progress")
+          .select("xp, level")
+          .eq("user_id", user.id)
+          .maybeSingle(),
+      ]);
+      if (countError) throw countError;
+      if (progress.error) throw progress.error;
 
-        const [{ count }, progress] = await Promise.all([
-          supabaseAdmin
-            .from("leaderboard_snapshots")
-            .select("user_id", { count: "exact", head: true })
-            .eq("period", board)
-            .eq("captured_on", current.captured_on),
-          supabaseAdmin
-            .from("user_progress")
-            .select("xp, level")
-            .eq("user_id", user.id)
-            .maybeSingle(),
-        ]);
-
-        return {
-          rank: current.rank,
-          total: count ?? current.rank,
-          tier: current.tier as Tier,
-          scoreV2: current.score_v2,
-          previousRank: previous?.rank ?? null,
-          hasPrevious: previous !== null,
-          level: progress.data?.level ?? null,
-          xp: progress.data ? Number(progress.data.xp) : null,
-          streak: current.streak,
-          commits: current.commits,
-          prs: current.prs,
-        };
-      } catch {
-        return null;
-      }
+      return {
+        rank: current.rank,
+        total: count ?? current.rank,
+        tier: current.tier as Tier,
+        scoreV2: current.score_v2,
+        previousRank: previous?.rank ?? null,
+        hasPrevious: previous !== null,
+        level: progress.data?.level ?? null,
+        xp: progress.data ? Number(progress.data.xp) : null,
+        streak: current.streak,
+        commits: current.commits,
+        prs: current.prs,
+      };
     },
     ["gamification-rank-badge", login.toLowerCase(), board],
     {
