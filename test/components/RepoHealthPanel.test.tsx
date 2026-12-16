@@ -87,6 +87,26 @@ describe("RepoHealthPanel", () => {
     expect(screen.queryByText("Health Breakdown")).not.toBeInTheDocument();
   });
 
+  it("explains when PR statistics could not be fully retrieved", () => {
+    renderPanel(
+      <RepoHealthPanel
+        health={{
+          ...health,
+          signals: {
+            ...health.signals,
+            prMergeRate: null,
+            avgPrOpenTimeHours: null,
+            prStatsIncomplete: true,
+          },
+        }}
+        isOpen
+        onClose={vi.fn()}
+      />
+    );
+    expect(screen.getByText(en.repoHealth.prStatsIncomplete)).toBeInTheDocument();
+    expect(screen.getAllByText("Not measured")).toHaveLength(2);
+  });
+
   it("labels unavailable contributor and documentation signals as not measured", () => {
     renderPanel(
       <RepoHealthPanel

@@ -998,6 +998,7 @@
     }
   },
   "repoHealth": {
+    "prStatsIncomplete": "As estatísticas de PR estão indisponíveis porque não foi possível obter todo o período. Elas não entram nesta pontuação.",
     "explorer": {
       "backToDashboard": "Voltar ao painel",
       "dashboard": "Painel",

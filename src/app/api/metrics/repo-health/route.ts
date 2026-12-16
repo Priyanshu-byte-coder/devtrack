@@ -164,6 +164,7 @@ const REPO_SIGNALS_QUERY = `
       issues(states: OPEN) { totalCount }
       recentPrs: pullRequests(first: 100, orderBy: { field: CREATED_AT, direction: DESC }) {
         nodes { createdAt closedAt mergedAt }
+        pageInfo { hasNextPage endCursor }
       }
       defaultBranchRef {
         target {
@@ -177,10 +178,27 @@ const REPO_SIGNALS_QUERY = `
   }
 `;
 
+interface PrPage {
+  nodes: RepoHealthPrNode[];
+  pageInfo: { hasNextPage: boolean; endCursor: string | null };
+}
+
+const PR_PAGE_QUERY = `
+  query RepoPrPage($owner: String!, $name: String!, $after: String!) {
+    repository(owner: $owner, name: $name) {
+      recentPrs: pullRequests(first: 100, after: $after, orderBy: { field: CREATED_AT, direction: DESC }) {
+        nodes { createdAt closedAt mergedAt }
+        pageInfo { hasNextPage endCursor }
+      }
+    }
+  }
+`;
+const MAX_PR_PAGES = 10;
+
 interface RepoSignalsData {
   repository: {
     issues: { totalCount: number };
-    recentPrs: { nodes: RepoHealthPrNode[] };
+    recentPrs: PrPage;
     defaultBranchRef: {
       target: {
         window?: { totalCount: number };
@@ -190,8 +208,46 @@ interface RepoSignalsData {
   } | null;
 }
 
-// One GraphQL request per repo replaces four Search API calls: six repos used to
-// spend 24 of the 30 searches/minute shared by the whole dashboard.
+// PR pages are ordered newest first, so stop once the window boundary is reached.
+async function collectWindowPrs(
+  first: PrPage,
+  sinceMs: number,
+  token: string,
+  owner: string,
+  name: string
+): Promise<RepoHealthPrNode[] | null> {
+  const nodes: RepoHealthPrNode[] = [];
+  const cursors = new Set<string>();
+  let page = first;
+  for (let count = 1; count <= MAX_PR_PAGES; count++) {
+    if (!page || !Array.isArray(page.nodes) || !page.pageInfo) return null;
+    nodes.push(...page.nodes);
+    const last = page.nodes.at(-1);
+    if (
+      !page.pageInfo.hasNextPage ||
+      (last && Date.parse(last.createdAt) <= sinceMs)
+    ) {
+      return nodes;
+    }
+    const cursor = page.pageInfo.endCursor;
+    if (!cursor || !last || cursors.has(cursor) || count === MAX_PR_PAGES)
+      return null;
+    cursors.add(cursor);
+    try {
+      const result = await githubGraphQL<{
+        repository: { recentPrs: PrPage } | null;
+      }>(PR_PAGE_QUERY, token, { owner, name, after: cursor });
+      if (!result.repository) return null;
+      page = result.repository.recentPrs;
+    } catch {
+      // Keep the other signals, but do not score a partial PR cohort.
+      return null;
+    }
+  }
+  return null;
+}
+
+// The initial request collects all non-PR signals as well as the first PR page.
 async function fetchSignalsForRepo(
   token: string,
   repoFullName: string,
@@ -212,10 +268,16 @@ async function fetchSignalsForRepo(
 
   // Merge rate and open time both use the PRs opened in the window, so the
   // rate stays within 0–1 (see computePrStats).
-  const { prMergeRate, avgPrOpenTimeHours } = computePrStats(
-    repository.recentPrs.nodes,
-    sinceMs
+  const prs = await collectWindowPrs(
+    repository.recentPrs,
+    sinceMs,
+    token,
+    owner,
+    name
   );
+  const { prMergeRate, avgPrOpenTimeHours } = prs
+    ? computePrStats(prs, sinceMs)
+    : { prMergeRate: null, avgPrOpenTimeHours: null };
 
   const target = repository.defaultBranchRef?.target;
   const lastCommitDate = target?.latest?.nodes[0]?.committedDate ?? null;
@@ -224,6 +286,7 @@ async function fetchSignalsForRepo(
     commitFrequency: target?.window?.totalCount ?? 0,
     prMergeRate,
     avgPrOpenTimeHours,
+    ...(prs === null ? { prStatsIncomplete: true } : {}),
     openIssuesCount: repository.issues.totalCount,
     // 9999 signals "no commits found" — treated as maximum staleness by computeHealthScore.
     daysSinceLastCommit: lastCommitDate ? daysSince(lastCommitDate) : 9999,
@@ -323,10 +386,11 @@ export async function GET(req: NextRequest) {
     session.githubId ?? session.githubLogin,
     "repo-health" as any,
     {
-      v: 2,
+      v: 3,
       days,
       accountId: accountId || undefined,
-      excludedOrgs: excludedOrgs.length > 0 ? excludedOrgs.join(",") : undefined,
+      excludedOrgs:
+        excludedOrgs.length > 0 ? excludedOrgs.join(",") : undefined,
     }
   );
 
