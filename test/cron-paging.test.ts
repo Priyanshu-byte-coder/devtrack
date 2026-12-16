@@ -52,6 +52,7 @@ function usersTable(rows: Row[]) {
     let limit = Infinity;
     let patch: Record<string, unknown> | null = null;
     let countOnly = false;
+    let returning = false;
 
     const run = () => {
       const hits = heap.filter((r) => filters.every((f) => f(r)));
@@ -62,7 +63,10 @@ function usersTable(rows: Row[]) {
           heap.splice(heap.indexOf(r), 1);
           heap.push(r);
         }
-        return { data: null, error: null };
+        return {
+          data: returning ? hits.map((r) => ({ id: r.id })) : null,
+          error: null,
+        };
       }
       if (byId) hits.sort((a, b) => a.id.localeCompare(b.id));
       return {
@@ -73,7 +77,8 @@ function usersTable(rows: Row[]) {
 
     const q = {
       select: (_cols?: string, opts?: { head?: boolean }) => {
-        countOnly = Boolean(opts?.head);
+        if (patch) returning = true;
+        else countOnly = Boolean(opts?.head);
         return q;
       },
       update: (p: Record<string, unknown>) => {
@@ -82,6 +87,10 @@ function usersTable(rows: Row[]) {
       },
       eq: (col: string, v: unknown) => {
         filters.push((r) => r[col] === v);
+        return q;
+      },
+      is: (col: string, v: null) => {
+        filters.push((r) => (r[col] ?? null) === v);
         return q;
       },
       gt: (col: string, v: string) => {

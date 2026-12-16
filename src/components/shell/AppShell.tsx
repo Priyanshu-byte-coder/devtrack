@@ -31,7 +31,7 @@ import {
   isNavItemActive,
 } from "@/components/shell/nav";
 import { DashboardWidgetA11yProvider } from "@/components/dashboard/DashboardWidgetA11yContext";
-import { normalizeGitHubUsername } from "@/lib/validate-github-username";
+import { parseGitHubLookup } from "@/lib/parse-github-lookup";
 import MobileTabBar from "@/components/shell/MobileTabBar";
 
 function Brand() {
@@ -162,7 +162,7 @@ function SidebarLookup() {
       className="mx-3 mt-3"
       onSubmit={(event) => {
         event.preventDefault();
-        const login = normalizeGitHubUsername(value.replace(/^@/, ""));
+        const login = parseGitHubLookup(value);
         if (!login) {
           setInvalid(true);
           return;

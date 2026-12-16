@@ -354,6 +354,7 @@
       "tryRefreshing": "Please try refreshing.",
       "emptyState": "No commits in the last {days} days.",
       "allRepos": "All repos",
+      "rangeGroupAria": "Time range",
       "rangeAria": "Show {days}-day range",
       "customButton": "Custom…",
       "customAria": "Select custom date range",
@@ -402,6 +403,16 @@
     "widgetError": {
       "fallbackMessage": "Unable to load widget",
       "retry": "Retry"
+    },
+    "languageBreakdown": {
+      "title": "Language Breakdown",
+      "loading": "Loading language breakdown",
+      "error": "Failed to load language statistics. Please try again later.",
+      "emptyTitle": "No language data available",
+      "emptyBody": "Start committing code to repositories and we'll analyze the language distribution across your projects.",
+      "createRepository": "Create Repository",
+      "count": "{count, plural, one {# language} other {# languages}}",
+      "summary": "Top language: {language}, {percentage}%. {count, plural, one {# language} other {# languages}} tracked."
     },
     "todayFocus": {
       "title": "Today's focus",
@@ -1273,6 +1284,7 @@
         "futureDate": "End date can't be in the future.",
         "maxRange": "Max range is 2 years."
       },
+      "themeGroupAria": "Heatmap theme",
       "themeDefault": "Default",
       "themeColourBlind": "Colour-blind",
       "themeCustom": "Theme",
@@ -1405,6 +1417,7 @@
         "futureDate": "End date can't be in the future.",
         "maxRange": "Max range is 2 years."
       },
+      "themeGroupAria": "Chart theme",
       "themeDefault": "Default",
       "themeColourBlind": "Colour-blind",
       "themeCustom": "Theme",
@@ -2102,6 +2115,8 @@
     "loading": "Loading milestones…",
     "empty": "No milestones yet. Set a big target and track the climb.",
     "createError": "Failed to create milestone.",
+    "updateError": "Couldn't update the milestone. Try again.",
+    "deleteError": "Couldn't delete the milestone. Try again.",
     "networkError": "Network error. Please try again.",
     "limitError": "You have reached the milestone limit.",
     "invalidDate": "Invalid target date.",
