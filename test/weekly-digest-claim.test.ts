@@ -7,7 +7,7 @@
  * old timestamp and both sent. A failed write was also ignored, so the next run
  * (the digest is called up to five times a day) sent the same email again.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/cron/weekly-digest/route";
 
 type Row = {
@@ -126,6 +126,7 @@ function user(id: string, lastSent: string | null = null): Row {
 }
 
 describe("weekly digest claims a user before sending", () => {
+  afterEach(() => vi.useRealTimers());
   beforeEach(() => {
     vi.clearAllMocks();
     vi.unstubAllEnvs();
@@ -180,6 +181,41 @@ describe("weekly digest claims a user before sending", () => {
 
     const again = await (await GET(request())).json();
     expect(again.emailsSent).toBe(1);
+  });
+
+  it("aborts a stalled send and retains the claim when delivery is uncertain", async () => {
+    vi.useFakeTimers();
+    table = [user("a")];
+    mocks.resendFetch.mockImplementation(
+      (_url: string, options: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          options.signal!.addEventListener(
+            "abort",
+            () => reject(new Error("aborted")),
+            { once: true }
+          );
+        })
+    );
+
+    const run = GET(request());
+    await vi.advanceTimersByTimeAsync(8000);
+    const json = await (await run).json();
+    expect(json.emailsFailed).toBe(1);
+    expect(table[0].last_digest_sent_at).not.toBeNull();
+    const again = await (await GET(request())).json();
+    expect(again.skippedCount).toBe(1);
+    expect(mocks.resendFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("passes an abort signal and retains the claim on a network error", async () => {
+    table = [user("a")];
+    mocks.resendFetch.mockRejectedValueOnce(new Error("connection lost"));
+    const json = await (await GET(request())).json();
+    expect(json.emailsFailed).toBe(1);
+    expect(mocks.resendFetch.mock.calls[0][1].signal).toBeInstanceOf(
+      AbortSignal
+    );
+    expect(table[0].last_digest_sent_at).not.toBeNull();
   });
 
   it("gives the claim back when no mailer is configured", async () => {
