@@ -43,6 +43,13 @@ import { getHallOfFameForLogin } from "@/lib/gamification/hall-of-fame";
 import { rankMovement } from "@/lib/gamification/ranking";
 import { JsonLd, breadcrumbJsonLd, profilePageJsonLd } from "@/lib/seo/json-ld";
 
+/** Stands in for a profile section whose read failed. */
+const READ_FAILED: unique symbol = Symbol("read failed");
+
+function orReadFailed<T>(read: Promise<T>): Promise<T | typeof READ_FAILED> {
+  return read.catch(() => READ_FAILED);
+}
+
 function isScoreHistoryPeriod(
   value: string | string[] | undefined
 ): value is BadgeBoardPeriod {
@@ -279,20 +286,26 @@ export default async function PublicProfilePage({
   const [
     profile,
     loggedInUsername,
-    progress,
+    progressRead,
     globalRank,
-    scoreHistory,
+    scoreHistoryRead,
     hallOfFame,
   ] = await Promise.all([
     loadProfile(username),
     getLoggedInGitHubUsername(),
     // Decoration: a database hiccup hides these sections, never the profile.
-    // The loaders throw instead of returning null, so the hiccup isn't cached.
-    getProgressForLogin(username).catch(() => null),
+    // The loaders throw instead of returning null, so the hiccup isn't cached,
+    // and the busy marker below keeps the CDN from holding it for six hours.
+    orReadFailed(getProgressForLogin(username)),
     getRankRow(username, "all"),
-    getScoreHistoryForLogin(username, scorePeriod).catch(() => null),
+    orReadFailed(getScoreHistoryForLogin(username, scorePeriod)),
     getHallOfFameForLogin(username).catch(() => null),
   ]);
+  const progress = progressRead === READ_FAILED ? null : progressRead;
+  const scoreHistory =
+    scoreHistoryRead === READ_FAILED ? null : scoreHistoryRead;
+  const sectionsFailed =
+    progressRead === READ_FAILED || scoreHistoryRead === READ_FAILED;
   const profileUrl = getProfileUrl(username);
 
   if (!profile) notFound();
@@ -379,6 +392,11 @@ export default async function PublicProfilePage({
         ]}
       />
       <main className="mx-auto w-full max-w-6xl px-4 py-8 text-[var(--foreground)] sm:px-6 lg:px-8">
+        {sectionsFailed && (
+          // data-github-busy: the page cache keeps a profile missing its
+          // Level or score history for two minutes instead of six hours.
+          <span data-github-busy="" hidden />
+        )}
         {isOwner && (
           <Link
             href="/dashboard"
