@@ -149,6 +149,29 @@ describe("submitGoalWithRefresh", () => {
     expect(loadGoals).not.toHaveBeenCalled();
   });
 
+  it.each(["reviews", "issues_closed", "issues_opened", "open_source_prs"])(
+    "calls handleSync for the activity-derived unit %s",
+    async (unit) => {
+      const fetchImpl = vi.fn().mockResolvedValue({ ok: true });
+      const handleSync = vi.fn().mockResolvedValue(undefined);
+      const loadGoals = vi.fn();
+
+      const result = await submitGoalWithRefresh({
+        fetchImpl,
+        payload: { ...basePayload, unit },
+        handleSync,
+        loadGoals,
+      });
+
+      expect(result).toEqual({
+        created: true,
+        error: null,
+      });
+      expect(handleSync).toHaveBeenCalledTimes(1);
+      expect(loadGoals).not.toHaveBeenCalled();
+    }
+  );
+
   it("handles network error during fetch", async () => {
     const fetchImpl = vi.fn().mockRejectedValue(new Error("Network error"));
     const handleSync = vi.fn();
