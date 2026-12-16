@@ -370,7 +370,7 @@ describe("i18n translation lookup", () => {
     };
 
     const enKeys = getKeys(en).sort();
-    expect(enKeys.length).toBe(206);
+    expect(enKeys.length).toBe(208);
     expect(getKeys(es).sort()).toEqual(enKeys);
     expect(getKeys(hi).sort()).toEqual(enKeys);
     expect(getKeys(ptBR).sort()).toEqual(enKeys);
@@ -525,7 +525,7 @@ describe("i18n translation lookup", () => {
       expect(getKeys(hi).sort()).toEqual(enKeys);
       expect(getKeys(ptBR).sort()).toEqual(enKeys);
     }
-    expect(totalKeys).toBe(37);
+    expect(totalKeys).toBe(38);
   });
 
   it("renders commits chart and sync button strings in Spanish and Hindi", async () => {
@@ -825,7 +825,6 @@ describe("Portuguese (Brazil) locale", () => {
   });
 });
 
-
 describe("browser locale quality weights", () => {
   it("ignores zero and invalid quality weights", () => {
     expect(detectBrowserLocale("fr, hi;q=0")).toBeNull();
@@ -837,4 +836,56 @@ describe("browser locale quality weights", () => {
   it("accepts whitespace after the semicolon and case-insensitive quality", () => {
     expect(detectBrowserLocale("es; Q=0.9,en;q=0.8")).toBe("es");
   });
+});
+
+describe("language breakdown and goal history catalogue parity", () => {
+  const catalogues = {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    en: require("../messages/en.json"),
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    es: require("../messages/es.json"),
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    hi: require("../messages/hi.json"),
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    "pt-BR": require("../messages/pt-BR.json"),
+  };
+
+  const section = (messages: unknown, path: string): Record<string, string> =>
+    path
+      .split(".")
+      .reduce<unknown>(
+        (node, key) => (node as Record<string, unknown>)[key],
+        messages
+      ) as Record<string, string>;
+
+  const placeholderSignature = (text: string) =>
+    Array.from(
+      text.matchAll(/\{\s*(\w+)(?:\s*,\s*(\w+))?(?=\s*[,}])/g),
+      ([, name, type]) => (type ? `${name}:${type}` : name)
+    ).sort();
+
+  it.each(["dashboard.languageBreakdown", "goals.history"])(
+    "verifies %s key and placeholder parity across all locales",
+    (path) => {
+      const [en, es, hi, ptBR] = [
+        catalogues.en,
+        catalogues.es,
+        catalogues.hi,
+        catalogues["pt-BR"],
+      ].map((catalogue) => section(catalogue, path));
+
+      const enKeys = Object.keys(en).sort();
+      expect(enKeys.length).toBeGreaterThan(0);
+      expect(Object.keys(es).sort()).toEqual(enKeys);
+      expect(Object.keys(hi).sort()).toEqual(enKeys);
+      expect(Object.keys(ptBR).sort()).toEqual(enKeys);
+
+      for (const key of enKeys) {
+        const expected = placeholderSignature(en[key]);
+        expect(placeholderSignature(es[key])).toEqual(expected);
+        expect(placeholderSignature(hi[key])).toEqual(expected);
+        expect(placeholderSignature(ptBR[key])).toEqual(expected);
+      }
+    }
+  );
 });

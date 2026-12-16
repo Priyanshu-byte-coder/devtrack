@@ -37,6 +37,7 @@ vi.mock("@/lib/ai-mentor", () => ({
 }));
 vi.mock("@/lib/ai-quota", () => ({
   checkAiQuota: vi.fn().mockResolvedValue(null),
+  refundAiQuota: vi.fn(),
 }));
 vi.mock("@/lib/groq", () => ({
   groqChatCompletion: mocks.groq,

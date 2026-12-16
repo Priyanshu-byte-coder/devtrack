@@ -129,7 +129,13 @@ export default function MilestonePlanner() {
   const [saving, setSaving] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [error, setError] = useState<
-    "createError" | "networkError" | "limitError" | "invalidDate" | null
+    | "createError"
+    | "updateError"
+    | "deleteError"
+    | "networkError"
+    | "limitError"
+    | "invalidDate"
+    | null
   >(null);
   const [form, setForm] = useState({
     title: "",
@@ -216,22 +222,35 @@ export default function MilestonePlanner() {
       const milestone = milestones.find((m) => m.id === id);
       if (!milestone || milestone.current_value >= milestone.target_value)
         return;
-      const next = milestone.current_value + 1;
+      const previousValue = milestone.current_value;
+      const next = previousValue + 1;
+      setError(null);
       setMilestones((prev) =>
         prev.map((m) => (m.id === id ? { ...m, current_value: next } : m))
       );
+
+      const restoreValue = () => {
+        setMilestones((prev) =>
+          prev.map((m) =>
+            m.id === id ? { ...m, current_value: previousValue } : m
+          )
+        );
+      };
+
       try {
-        await fetch(`/api/milestones/${id}`, {
+        const res = await fetch(`/api/milestones/${id}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ currentValue: next }),
         });
+        if (!res.ok) {
+          restoreValue();
+          setError("updateError");
+          return;
+        }
       } catch {
-        setMilestones((prev) =>
-          prev.map((m) =>
-            m.id === id ? { ...m, current_value: milestone.current_value } : m
-          )
-        );
+        restoreValue();
+        setError("networkError");
       }
     },
     [milestones]
@@ -239,20 +258,42 @@ export default function MilestonePlanner() {
 
   const handleDelete = useCallback(
     async (id: string) => {
+      const index = milestones.findIndex((m) => m.id === id);
+      if (index === -1) return;
+      const deletedMilestone = milestones[index];
+
+      setError(null);
       setMilestones((prev) => prev.filter((m) => m.id !== id));
+
+      const restoreMilestone = () => {
+        setMilestones((prev) => {
+          if (prev.some((m) => m.id === id)) return prev;
+          const next = [...prev];
+          next.splice(Math.min(index, next.length), 0, deletedMilestone);
+          return next;
+        });
+      };
+
       try {
-        await fetch(`/api/milestones/${id}`, { method: "DELETE" });
+        const res = await fetch(`/api/milestones/${id}`, { method: "DELETE" });
+        if (!res.ok) {
+          restoreMilestone();
+          setError("deleteError");
+          return;
+        }
       } catch {
-        loadMilestones();
+        restoreMilestone();
+        setError("networkError");
       }
     },
-    [loadMilestones]
+    [milestones]
   );
 
   const handleDuplicate = useCallback(
     async (id: string) => {
       const milestone = milestones.find((m) => m.id === id);
       if (!milestone) return;
+      setError(null);
       try {
         const res = await fetch("/api/milestones", {
           method: "POST",
@@ -270,9 +311,12 @@ export default function MilestonePlanner() {
         if (res.ok) {
           const data = await res.json();
           setMilestones((prev) => [data.milestone, ...prev]);
+        } else {
+          setError("createError");
         }
       } catch {
         loadMilestones();
+        setError("networkError");
       }
     },
     [milestones, loadMilestones, t]

@@ -28,10 +28,12 @@ vi.mock("@/lib/resolve-user", () => ({
 vi.mock("@/lib/groq", () => ({ groqChatCompletion: consumers.groq }));
 vi.mock("@/lib/ai-quota", () => ({
   checkAiQuota: vi.fn().mockResolvedValue(null),
+  refundAiQuota: vi.fn(),
 }));
 vi.mock("@/lib/upstash-rest", () => ({
   getUpstashConfig: vi.fn().mockReturnValue(null),
   upstashRateLimitFixedWindow: vi.fn(),
+  upstashRateLimitRefund: vi.fn(),
 }));
 vi.mock("@/lib/supabase", () => {
   const cacheLookup = {
