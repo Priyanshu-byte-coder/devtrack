@@ -36,8 +36,12 @@ vi.mock("@/lib/github-request", () => ({
 vi.mock("@/lib/upstash-rest", () => ({
   getUpstashConfig: () => true,
   upstashRateLimitFixedWindow: async () => ({ allowed: true }),
+  upstashRateLimitRefund: async () => {},
 }));
-vi.mock("@/lib/ai-quota", () => ({ checkAiQuota: mocks.quota }));
+vi.mock("@/lib/ai-quota", () => ({
+  checkAiQuota: mocks.quota,
+  refundAiQuota: vi.fn(),
+}));
 vi.mock("@/lib/resolve-user", () => ({
   resolveAppUser: async (githubId: string) => ({ id: `user-${githubId}` }),
 }));

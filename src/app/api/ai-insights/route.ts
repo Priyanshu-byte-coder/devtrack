@@ -14,7 +14,7 @@ import {
   keepBriefly,
   showOnce,
 } from "@/lib/ai-cache";
-import { checkAiQuota } from "@/lib/ai-quota";
+import { checkAiQuota, refundAiQuota } from "@/lib/ai-quota";
 import { toDatabaseJson } from "@/lib/database-json";
 import { NextResponse } from "next/server";
 import { getServerSession } from "@/lib/server-session";
@@ -36,6 +36,7 @@ import {
 } from "@/lib/ai-mentor";
 import {
   upstashRateLimitFixedWindow,
+  upstashRateLimitRefund,
   getUpstashConfig,
 } from "@/lib/upstash-rest";
 import { createMemoryFixedWindowRateLimiter } from "@/lib/rate-limit";
@@ -228,10 +229,12 @@ export async function GET(request: Request) {
   // fall back to an in-memory limiter for local development without Redis.
   let rateLimitDenied = false;
   let retryAfterSeconds = AI_INSIGHTS_WINDOW_SECONDS;
+  const rateLimitKey = `ai-insights:${userId}`;
+  const usesUpstash = Boolean(getUpstashConfig());
 
-  if (getUpstashConfig()) {
+  if (usesUpstash) {
     const result = await upstashRateLimitFixedWindow({
-      key: `ai-insights:${userId}`,
+      key: rateLimitKey,
       limit: AI_INSIGHTS_LIMIT,
       windowSeconds: AI_INSIGHTS_WINDOW_SECONDS,
     });
@@ -241,10 +244,7 @@ export async function GET(request: Request) {
       retryAfterSeconds = result.retryAfter ?? AI_INSIGHTS_WINDOW_SECONDS;
     }
   } else {
-    const result = memoryLimiter.check(
-      `ai-insights:${userId}`,
-      AI_INSIGHTS_LIMIT
-    );
+    const result = memoryLimiter.check(rateLimitKey, AI_INSIGHTS_LIMIT);
 
     if (!result.allowed) {
       rateLimitDenied = true;
@@ -280,6 +280,17 @@ export async function GET(request: Request) {
       upstreamStatus === 429
         ? upstreamStatus
         : 503;
+    // Our side couldn't load the metrics, so nothing was generated: give the
+    // hourly unit back. Answers about the request itself (400, 401, 404) and
+    // GitHub's own 429 keep it, so retrying them stays rate limited.
+    if (status === 503) {
+      if (usesUpstash)
+        await upstashRateLimitRefund({
+          key: rateLimitKey,
+          windowSeconds: AI_INSIGHTS_WINDOW_SECONDS,
+        });
+      else memoryLimiter.refund(rateLimitKey);
+    }
     const retryAfter =
       error instanceof InsightMetricsUnavailableError
         ? (error.response?.headers?.get("retry-after") ?? null)
@@ -373,6 +384,9 @@ export async function GET(request: Request) {
     };
 
     const quotaUser = session.githubId;
+    // Set when this request's quota check charged a unit, so a summary that
+    // never arrives (Groq error, timeout, empty reply) can give it back.
+    let charged = false;
     try {
       // Same numbers and language as the last summary (the row above
       // expired, but nothing moved): reuse it without a Groq call or any AI
@@ -385,6 +399,7 @@ export async function GET(request: Request) {
             console.warn(
               `[ai-insights] AI quota check returned ${quota.status} — falling back to rule-based summary`
             );
+          charged = !quota;
           return !quota;
         },
         generate: async () => {
@@ -420,6 +435,7 @@ export async function GET(request: Request) {
     } catch (err) {
       console.error("Groq API error — falling back to rule-based summary", err);
     }
+    if (charged && aiSummary === null) await refundAiQuota(quotaUser);
   }
 
   const payload = {
