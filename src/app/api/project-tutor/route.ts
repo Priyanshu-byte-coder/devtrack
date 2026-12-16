@@ -15,7 +15,7 @@ import {
 } from "@/lib/ai-cache";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
-import { checkAiQuota } from "@/lib/ai-quota";
+import { checkAiQuota, refundAiQuota } from "@/lib/ai-quota";
 import { aiMaxTokensFor, getAiLocaleFromRequest } from "@/lib/ai-language";
 import { readBoundedText, RequestBodyTooLargeError } from "@/lib/request-body";
 import {
@@ -73,6 +73,11 @@ const TUTOR_TEMPERATURE = 0.7;
 type GroqReplyResult = {
   text: string | null;
   truncated: boolean;
+  /**
+   * Groq sent back some content, even if it was too cut off to show. False
+   * for an error, a timeout or an empty reply, which shouldn't cost AI quota.
+   */
+  answered: boolean;
   retryAfter?: string;
   /** A stand-in model wrote it while the preferred one was briefly unavailable. */
   temporaryFallback?: boolean;
@@ -106,12 +111,12 @@ async function callGroqReply(
     );
   } catch (err) {
     console.error("[project-tutor] Groq request failed:", err);
-    return { text: null, truncated: false };
+    return { text: null, truncated: false, answered: false };
   }
 
   if (!res) {
     console.error("[project-tutor] Groq request returned no response");
-    return { text: null, truncated: false };
+    return { text: null, truncated: false, answered: false };
   }
 
   if (!res.ok) {
@@ -120,7 +125,7 @@ async function callGroqReply(
       res.status === 429 && rawRetryAfter ? rawRetryAfter : undefined;
     const errorBody = await res.text?.().catch(() => "");
     console.error("[project-tutor] Groq API error", res.status, errorBody);
-    return { text: null, truncated: false, retryAfter };
+    return { text: null, truncated: false, answered: false, retryAfter };
   }
 
   let data: unknown;
@@ -128,7 +133,7 @@ async function callGroqReply(
     data = await res.json();
   } catch (err) {
     console.error("[project-tutor] Invalid Groq JSON response:", err);
-    return { text: null, truncated: false };
+    return { text: null, truncated: false, answered: false };
   }
 
   // A reply cut off at max_tokens keeps only its complete sentences; a
@@ -139,6 +144,7 @@ async function callGroqReply(
   return {
     text: text || null,
     truncated,
+    answered: content.trim() !== "",
     temporaryFallback: isTemporaryFallback(res),
   };
 }
@@ -153,6 +159,8 @@ async function callGroqReply(
  * `parse` returns null for output that must not be reused. That, a failed
  * call, and a reply cut off at max_tokens are never stored (a cut-off reply
  * is still returned once, as before).
+ *
+ * The AI quota unit is given back when Groq never answered.
  */
 async function sharedRepoAnswer<T>(
   feature: string,
@@ -163,6 +171,8 @@ async function sharedRepoAnswer<T>(
 ): Promise<{ value: T | null; retryAfter?: string } | { quota: Response }> {
   let refusal: Response | null = null;
   let retryAfter: string | undefined;
+  let charged = false;
+  let answered = false;
   const answer = await getOrGenerate<T>({
     key: aiCacheKey(feature, {
       messages,
@@ -171,11 +181,13 @@ async function sharedRepoAnswer<T>(
     }),
     allowCall: async () => {
       refusal = await checkAiQuota(quotaUser);
+      charged = !refusal;
       return !refusal;
     },
     generate: async () => {
       const reply = await callGroqReply(messages, maxTokens);
       retryAfter = reply.retryAfter;
+      answered = reply.answered;
       const parsed = reply.text ? parse(reply.text) : null;
       // Every caller sharing this request gets the cut-off reply; none
       // stores it.
@@ -188,6 +200,7 @@ async function sharedRepoAnswer<T>(
     },
   });
   if (answer.refused && refusal) return { quota: refusal };
+  if (charged && !answered) await refundAiQuota(quotaUser);
   return { value: answer.value, retryAfter };
 }
 
@@ -672,6 +685,7 @@ export async function POST(req: NextRequest) {
       buildTutorMessages("chat", context, chatQuestion, locale, chatHistory),
       aiMaxTokensFor(locale, 400)
     );
+    if (!reply.answered) await refundAiQuota(quotaUser);
     if (!reply.text) return tutorUnavailableResponse(reply.retryAfter);
     return NextResponse.json({ answer: reply.text });
   } catch (error) {

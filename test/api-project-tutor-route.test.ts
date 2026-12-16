@@ -10,12 +10,14 @@ const mocks = vi.hoisted(() => ({
   getUpstashConfig: vi.fn(),
   upstashRateLimitFixedWindow: vi.fn(),
   checkAiQuota: vi.fn(),
+  refundAiQuota: vi.fn(),
   cacheGet: vi.fn(),
   cacheSet: vi.fn(),
 }));
 
 vi.mock("@/lib/ai-quota", () => ({
   checkAiQuota: mocks.checkAiQuota,
+  refundAiQuota: mocks.refundAiQuota,
 }));
 
 vi.mock("@/lib/server-session", () => ({
