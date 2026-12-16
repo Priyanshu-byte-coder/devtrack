@@ -113,6 +113,7 @@ async function buildInsightsForAccount(
 
   return summarizeCodingActivity(timestamps, timeZone, {
     windowDays: SEARCH_WINDOW_DAYS,
+    now: new Date(),
   });
 }
 
@@ -198,6 +199,7 @@ export async function GET(req: NextRequest) {
       const timestamps = fulfilled.flat();
       const data = summarizeCodingActivity(timestamps, timeZone, {
         windowDays: SEARCH_WINDOW_DAYS,
+        now: new Date(),
       });
       return Response.json(data);
     }

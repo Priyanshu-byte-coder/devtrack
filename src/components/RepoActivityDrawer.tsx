@@ -124,7 +124,9 @@ export default function RepoActivityDrawer({
           setData(null);
         } else {
           const userTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-          const summary = summarizeCodingActivity(d.timestamps, userTimeZone);
+          const summary = summarizeCodingActivity(d.timestamps, userTimeZone, {
+            now: new Date(),
+          });
           setData({ heatmapData: d.heatmapData, summary });
         }
         setLoading(false);

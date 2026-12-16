@@ -111,6 +111,24 @@ describe("summarizeCodingActivity", () => {
     expect(insights.weeklyTrend).toEqual({ direction: "up", percentage: 100 });
   });
 
+  it("reports a stable trend when all activity is older than two weeks", () => {
+    const now = new Date("2024-02-01T12:00:00Z");
+    const timestamps = [
+      "2023-12-28T12:00:00Z",
+      "2024-01-07T12:00:00Z",
+      "2024-01-08T12:00:00Z",
+      "2024-01-09T12:00:00Z",
+      "2024-01-10T12:00:00Z",
+    ];
+
+    const insights = summarizeCodingActivity(timestamps, "UTC", { now });
+
+    expect(insights.weeklyTrend).toEqual({
+      direction: "stable",
+      percentage: 0,
+    });
+  });
+
   it("reports a stable trend and zero average with no activity", () => {
     const insights = summarizeCodingActivity([], "UTC", { windowDays: 90 });
 
