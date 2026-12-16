@@ -121,7 +121,7 @@ Good first changes:
 
 **How it works:** pick an [open issue](https://github.com/Priyanshu-byte-coder/devtrack/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) and comment to get assigned, branch from `main`, run `pnpm run lint && pnpm run type-check && pnpm test`, then open a PR. [CONTRIBUTING.md](./CONTRIBUTING.md) covers code style, the arcade design system and reviews, and [DEVELOPMENT.md](./DEVELOPMENT.md) the full signed-in setup.
 
-> **Winter of Code Social 2026:** DevTrack is a [WOCS](https://woc.codesocial.tech) project. Register there first, then see [how points and labels work](./CONTRIBUTING.md#winter-of-code-social-wocs-2026).
+> **Winter of Code Social 2026:** Register for [WOCS](https://woc.codesocial.tech) only if you want to earn event points. You can contribute to DevTrack without registering. See [how WOCS points and labels work](./CONTRIBUTING.md#winter-of-code-social-wocs-2026).
 
 ### Tech stack
 
