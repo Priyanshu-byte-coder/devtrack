@@ -94,6 +94,10 @@ describe("findUngroundedClaims", () => {
     "Merged 12 Hacktoberfest 2024 pull requests.",
     "Merged 12 pull requests, including GSSoC 2024 PRs.",
     "Shipped 230 commits in 2024 releases and 1999 before it.",
+    // A time word before the year, and an acronym at the start of a sentence:
+    // each needs its own rule in isYear.
+    "Merged 12 PRs in 2024 open source pull requests.",
+    "GSSoC 2024 PRs: 12 merged.",
     "Merged 10+ pull requests, a lower bound of the real 12.",
   ])("accepts an honest line: %s", (text) => {
     expect(findUngroundedClaims(text, facts)).toEqual([]);
