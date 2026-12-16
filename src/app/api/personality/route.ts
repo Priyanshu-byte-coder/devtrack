@@ -7,7 +7,7 @@ import { groqChatCompletion } from "@/lib/groq";
 import { isTemporaryFallback, readGroqReply } from "@/lib/groq-response";
 import { aiCacheKey, getOrGenerate, keepBriefly } from "@/lib/ai-cache";
 import { aiMaxTokensFor, getAiLocaleFromRequest } from "@/lib/ai-language";
-import { checkAiQuota } from "@/lib/ai-quota";
+import { checkAiQuota, refundAiQuota } from "@/lib/ai-quota";
 import { NextResponse } from "next/server";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
@@ -328,6 +328,11 @@ export async function GET(request: Request) {
     };
 
     const quotaUser = session.githubId;
+    // A unit this request was charged is given back when Groq never answered
+    // (error, timeout, empty reply). An answer that can't be used keeps the
+    // charge: Groq did the work, and the global cap has to count it.
+    let charged = false;
+    let answered = false;
     try {
       // The 24h row above expired but the numbers didn't move: reuse the
       // last report instead of paying for it again, with no AI quota. The
@@ -342,6 +347,7 @@ export async function GET(request: Request) {
             console.warn(
               `[personality] AI quota check returned ${quota.status} — falling back to rule-based report`
             );
+          charged = !quota;
           return !quota;
         },
         generate: async () => {
@@ -360,6 +366,7 @@ export async function GET(request: Request) {
             await groqRes.json(),
             "personality"
           );
+          answered = content.trim() !== "";
           // Cut-off JSON can't be parsed; keep the rule-based report instead.
           // null is never stored, so a cut-off reply is asked for again.
           const parsed =
@@ -383,6 +390,7 @@ export async function GET(request: Request) {
     } catch (err) {
       console.error("Groq API error — falling back to rule-based report", err);
     }
+    if (charged && !answered) await refundAiQuota(quotaUser);
   }
 
   const now = new Date();
