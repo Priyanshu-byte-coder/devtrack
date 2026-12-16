@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { useAccount } from "@/components/AccountContext";
 import { SkeletonBlock } from "./WidgetSkeleton";
-import { arcadeTabClass, arcadeTabGroupClass } from "@/components/ui/arcade";
+import { arcadeTabClass, arcadeToggleBarClass } from "@/components/ui/arcade";
 import { nativeSelectClass } from "@/components/ui/select";
 
 interface ContributionHeatmapProps {
@@ -586,16 +586,17 @@ export default function ContributionHeatmap({
           </p>
         </div>
 
-        <div className="flex w-full flex-wrap items-center gap-2">
+        <div className="flex w-full flex-wrap items-center gap-3 sm:gap-4">
           {/* Range buttons */}
           <div
-            className={arcadeTabGroupClass}
+            className={arcadeToggleBarClass}
             role="group"
             aria-label={t("rangeGroupAria")}
           >
             {PRESET_RANGES.map((r) => (
               <button
                 key={r.days}
+                type="button"
                 onClick={() => handleRangeChange(r.days)}
                 aria-label={t("showRangeAria", { days: r.days })}
                 aria-pressed={selectedDays === r.days && !customLabel}
@@ -610,21 +611,24 @@ export default function ContributionHeatmap({
 
           {/* Keep the picker in the card's flow on narrow screens. */}
           <div className="contents sm:relative sm:block" ref={popoverRef}>
-            <button
-              onClick={() => setShowPopover((v) => !v)}
-              aria-label={
-                customLabel
-                  ? `${t("customPopoverTitle")}: ${customLabel}`
-                  : t("customButton")
-              }
-              aria-expanded={showPopover}
-              className={arcadeTabClass(Boolean(customLabel))}
-            >
-              {customLabel ?? t("customButton")}
-            </button>
+            <div className={arcadeToggleBarClass}>
+              <button
+                type="button"
+                onClick={() => setShowPopover((v) => !v)}
+                aria-label={
+                  customLabel
+                    ? `${t("customPopoverTitle")}: ${customLabel}`
+                    : t("customButton")
+                }
+                aria-expanded={showPopover}
+                className={arcadeTabClass(Boolean(customLabel))}
+              >
+                {customLabel ?? t("customButton")}
+              </button>
+            </div>
 
             {showPopover && (
-              <div className="w-full rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg sm:absolute sm:right-0 sm:top-10 sm:z-50 sm:w-72">
+              <div className="w-full rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg sm:absolute sm:right-0 sm:top-full sm:z-50 sm:mt-1.5 sm:w-72">
                 <p className="text-sm font-medium text-[var(--foreground)] mb-3">
                   {t("customPopoverTitle")}
                 </p>
@@ -670,45 +674,41 @@ export default function ContributionHeatmap({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => setTheme("default")}
-            style={
-              theme === "default"
-                ? { backgroundColor: themeConfig.accent, color: "#fff" }
-                : undefined
-            }
-            className="px-2 py-1 font-pixel text-[10px] uppercase tracking-[0.08em] text-[var(--muted-foreground)]"
+          <div
+            className={arcadeToggleBarClass}
+            role="group"
+            aria-label={t("themeGroupAria")}
           >
-            {t("themeDefault")}
-          </button>
-          <button
-            type="button"
-            onClick={() => setTheme("colour-blind-friendly")}
-            style={
-              theme === "colour-blind-friendly"
-                ? { backgroundColor: themeConfig.accent, color: "#fff" }
-                : undefined
-            }
-            className="px-2 py-1 font-pixel text-[10px] uppercase tracking-[0.08em] text-[var(--muted-foreground)]"
-          >
-            {t("themeColourBlind")}
-          </button>
-          <button
-            type="button"
-            onClick={() => setTheme("theme")}
-            style={
-              theme === "theme"
-                ? { backgroundColor: themeConfig.accent, color: "var(--card)" }
-                : undefined
-            }
-            className="px-2 py-1 font-pixel text-[10px] uppercase tracking-[0.08em] text-[var(--muted-foreground)]"
-          >
-            {t("themeCustom")}
-          </button>
+            {(
+              [
+                { key: "default", label: t("themeDefault"), color: "#fff" },
+                {
+                  key: "colour-blind-friendly",
+                  label: t("themeColourBlind"),
+                  color: "#fff",
+                },
+                { key: "theme", label: t("themeCustom"), color: "var(--card)" },
+              ] as const
+            ).map(({ key, label, color }) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setTheme(key)}
+                aria-pressed={theme === key}
+                style={
+                  theme === key
+                    ? { backgroundColor: themeConfig.accent, color }
+                    : undefined
+                }
+                className={arcadeTabClass(false)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
 
           {/* Repository and Language Filters */}
-          <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border)] pt-2 mt-1 w-full sm:border-t-0 sm:border-l sm:pt-0 sm:mt-0 sm:pl-2 sm:w-auto">
+          <div className="flex flex-wrap items-center gap-2.5 border-t border-[var(--border)] pt-2 mt-1 w-full sm:border-t-0 sm:border-l sm:pt-0 sm:mt-0 sm:pl-4 sm:w-auto">
             <div className="flex items-center gap-1 text-[11px] text-[var(--muted-foreground)]">
               <Filter className="h-3 w-3" />
               <span>{t("filterLabel")}</span>

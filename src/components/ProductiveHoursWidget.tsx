@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useAccount } from "@/components/AccountContext";
 import { useHeatmapTheme } from "@/hooks/useHeatmapTheme";
 import { useMinutesAgo } from "@/hooks/useMinutesAgo";
-import { arcadeTabClass, arcadeTabGroupClass } from "@/components/ui/arcade";
+import { arcadeTabClass, arcadeToggleBarClass } from "@/components/ui/arcade";
 
 const DEFAULT_DAYS = 90;
 
@@ -331,16 +331,17 @@ export default function ProductiveHoursWidget() {
         </div>
 
         {/* On narrow screens the wrapped controls row anchors the popover. */}
-        <div className="relative flex w-full flex-wrap items-center gap-2 sm:w-auto">
+        <div className="relative flex w-full flex-wrap items-center gap-3 sm:w-auto sm:gap-4">
           {/* Preset range pills */}
           <div
-            className={arcadeTabGroupClass}
+            className={arcadeToggleBarClass}
             role="group"
             aria-label={t("rangeGroupAria")}
           >
             {PRESET_RANGES.map((r) => (
               <button
                 key={r.days}
+                type="button"
                 onClick={() => handleRangeChange(r.days)}
                 aria-label={t("showRangeAria", { days: r.days })}
                 aria-pressed={selectedDays === r.days && !customLabel}
@@ -353,8 +354,12 @@ export default function ProductiveHoursWidget() {
             ))}
           </div>
 
-          <div className="sm:relative" ref={popoverRef}>
+          <div
+            className={`sm:relative ${arcadeToggleBarClass}`}
+            ref={popoverRef}
+          >
             <button
+              type="button"
               onClick={() => setShowPopover((v) => !v)}
               className={arcadeTabClass(Boolean(customLabel))}
               aria-label={customLabel ?? t("customButton")}
@@ -363,7 +368,7 @@ export default function ProductiveHoursWidget() {
             </button>
 
             {showPopover && (
-              <div className="absolute left-0 top-full z-50 mt-2 w-72 max-w-full rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg sm:left-auto sm:right-0 sm:top-10 sm:mt-0 sm:max-w-none">
+              <div className="absolute left-0 top-full z-50 mt-2 w-72 max-w-full rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg sm:left-auto sm:right-0 sm:top-full sm:mt-1.5 sm:max-w-none">
                 <p className="mb-3 text-sm font-medium text-[var(--foreground)]">
                   {t("customPopoverTitle")}
                 </p>
@@ -409,42 +414,38 @@ export default function ProductiveHoursWidget() {
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => setTheme("default")}
-            style={
-              theme === "default"
-                ? { backgroundColor: themeConfig.accent, color: "#fff" }
-                : undefined
-            }
-            className="px-2 py-1 font-pixel text-[10px] uppercase tracking-[0.08em] text-[var(--muted-foreground)]"
+          <div
+            className={arcadeToggleBarClass}
+            role="group"
+            aria-label={t("themeGroupAria")}
           >
-            {t("themeDefault")}
-          </button>
-          <button
-            type="button"
-            onClick={() => setTheme("colour-blind-friendly")}
-            style={
-              theme === "colour-blind-friendly"
-                ? { backgroundColor: themeConfig.accent, color: "#fff" }
-                : undefined
-            }
-            className="px-2 py-1 font-pixel text-[10px] uppercase tracking-[0.08em] text-[var(--muted-foreground)]"
-          >
-            {t("themeColourBlind")}
-          </button>
-          <button
-            type="button"
-            onClick={() => setTheme("theme")}
-            style={
-              theme === "theme"
-                ? { backgroundColor: themeConfig.accent, color: "var(--card)" }
-                : undefined
-            }
-            className="px-2 py-1 font-pixel text-[10px] uppercase tracking-[0.08em] text-[var(--muted-foreground)]"
-          >
-            {t("themeCustom")}
-          </button>
+            {(
+              [
+                { key: "default", label: t("themeDefault"), color: "#fff" },
+                {
+                  key: "colour-blind-friendly",
+                  label: t("themeColourBlind"),
+                  color: "#fff",
+                },
+                { key: "theme", label: t("themeCustom"), color: "var(--card)" },
+              ] as const
+            ).map(({ key, label, color }) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setTheme(key)}
+                aria-pressed={theme === key}
+                style={
+                  theme === key
+                    ? { backgroundColor: themeConfig.accent, color }
+                    : undefined
+                }
+                className={arcadeTabClass(false)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="flex items-center gap-2 text-xs text-[var(--muted-foreground)]">

@@ -354,6 +354,7 @@
       "tryRefreshing": "Tente atualizar a página.",
       "emptyState": "Nenhum commit nos últimos {days} dias.",
       "allRepos": "Todos os repositórios",
+      "rangeGroupAria": "Período",
       "rangeAria": "Mostrar o intervalo de {days} dias",
       "customButton": "Personalizado…",
       "customAria": "Selecionar intervalo de datas personalizado",
@@ -1291,6 +1292,7 @@
         "futureDate": "A data de término não pode ser no futuro.",
         "maxRange": "O intervalo máximo é de 2 anos."
       },
+      "themeGroupAria": "Tema do mapa de calor",
       "themeDefault": "Padrão",
       "themeColourBlind": "Acessível para daltônicos",
       "themeCustom": "Tema",
@@ -1423,6 +1425,7 @@
         "futureDate": "A data de término não pode ser no futuro.",
         "maxRange": "O intervalo máximo é de 2 anos."
       },
+      "themeGroupAria": "Tema do gráfico",
       "themeDefault": "Padrão",
       "themeColourBlind": "Acessível para daltônicos",
       "themeCustom": "Tema",
@@ -2120,6 +2123,8 @@
     "loading": "Carregando metas…",
     "empty": "Ainda não há metas. Defina um objetivo e acompanhe seu progresso.",
     "createError": "Não foi possível criar a meta.",
+    "updateError": "Não foi possível atualizar a meta. Tente novamente.",
+    "deleteError": "Não foi possível excluir a meta. Tente novamente.",
     "networkError": "Erro de rede. Tente novamente.",
     "limitError": "Você atingiu o limite de metas.",
     "invalidDate": "A data-alvo é inválida.",
