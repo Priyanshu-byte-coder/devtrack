@@ -99,7 +99,7 @@ Depending on what you changed, also run:
 | You changed                          | Run                                                                                                                           |
 | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
 | An API route under `src/app/api`     | `pnpm api:generate` to update `public/openapi.yaml` (CI checks it with `pnpm api:check`)                                      |
-| A migration in `supabase/migrations` | Update `supabase/schema.sql`, then `pnpm test:db` and `pnpm supabase:generate-types` (see [DEVELOPMENT.md](./DEVELOPMENT.md)) |
+| A migration in `supabase/migrations` | Leave `supabase/schema.sql` unchanged and follow the [schema synchronization guide](./DEVELOPMENT.md#schema-synchronization-important) to document the migration, run `pnpm test:db`, and regenerate types. |
 | Build config, dependencies or env    | `pnpm build`                                                                                                                  |
 | A user flow covered by e2e tests     | `pnpm test:e2e`                                                                                                               |
 
