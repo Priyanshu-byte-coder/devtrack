@@ -1,4 +1,4 @@
-﻿import "server-only";
+import "server-only";
 import { githubRequest } from "@/lib/github-request";
 import { GitHubAuthError } from "@/lib/github-fetch";
 import { GitHubRateLimitError } from "@/lib/github-rate-limit";
@@ -58,19 +58,30 @@ type RepoHistory = {
 };
 
 type CommitRepos = {
+  totalRepositoriesWithContributedCommits?: number;
   commitContributionsByRepository: Array<{
     repository: { nameWithOwner: string };
   }>;
 };
+
+function isRepoCollectionTruncated(collection: CommitRepos): boolean {
+  const count = collection.commitContributionsByRepository.length;
+  if (typeof collection.totalRepositoriesWithContributedCommits === "number") {
+    return collection.totalRepositoriesWithContributedCommits > count;
+  }
+  return count >= 100;
+}
 
 const COMMIT_REPOS_QUERY = `
   query CommitRepos($login: String!, $year: DateTime!, $recent: DateTime!) {
     user(login: $login) {
       id
       year: contributionsCollection(from: $year) {
+        totalRepositoriesWithContributedCommits
         commitContributionsByRepository(maxRepositories: 100) { repository { nameWithOwner } }
       }
       recent: contributionsCollection(from: $recent) {
+        totalRepositoriesWithContributedCommits
         commitContributionsByRepository(maxRepositories: 100) { repository { nameWithOwner } }
       }
     }
@@ -146,6 +157,9 @@ async function fetchCommitTimeline(
     fresh
   );
   if (!user) throw new Error("GitHub user not found");
+  const truncatedRepos =
+    isRepoCollectionTruncated(user.year) ||
+    isRepoCollectionTruncated(user.recent);
   const names = new Set(
     [
       ...user.year.commitContributionsByRepository,
@@ -154,6 +168,7 @@ async function fetchCommitTimeline(
   );
 
   const items: TimelineCommit[] = [];
+  let skippedRepos = 0;
   let pending = [...names].map((name) => ({
     name,
     after: null as string | null,
@@ -181,7 +196,10 @@ async function fetchCommitTimeline(
       batch.forEach((pendingRepo, j) => {
         const repo = data[`r${j}`];
         const history = repo?.defaultBranchRef?.target.history;
-        if (!repo || !history) return;
+        if (!repo || !history) {
+          skippedRepos += 1;
+          return;
+        }
         for (const node of history.nodes)
           items.push({
             sha: node.oid,
@@ -209,13 +227,22 @@ async function fetchCommitTimeline(
     (a, b) =>
       Date.parse(b.commit.author.date) - Date.parse(a.commit.author.date)
   );
-  return pending.length === 0
+  let partialReason: string | undefined;
+  if (pending.length > 0) {
+    partialReason = "Commit history exceeds the per-request page budget";
+  } else if (truncatedRepos) {
+    partialReason = "Commit history exceeds the 100-repository limit";
+  } else if (skippedRepos > 0) {
+    partialReason = "Some repositories were missing or inaccessible";
+  }
+
+  return partialReason === undefined
     ? { items, total: items.length, complete: true }
     : {
         items,
         total: items.length,
         complete: false,
-        partialReason: "Commit history exceeds the per-request page budget",
+        partialReason,
       };
 }
 
@@ -262,21 +289,27 @@ export function resetCommitTimelines() {
  * instead of a search per window: the Search API allows only 30
  * requests/minute, and per-window queries multiplied one dashboard load into
  * ~100 searches.
+ *
+ * `searchUntil`, when supplied, bounds only the older Search fallback.
  */
+
 export async function collectAuthorCommits<T extends AuthorCommitItem>(
   login: string,
   since: string,
   token?: string,
-  options: { fresh?: boolean } = {}
+  options: { fresh?: boolean; searchUntil?: string } = {}
 ): Promise<SearchResult<T>> {
   const start = new Date(Date.now() - COMMIT_TIMELINE_DAYS * 86_400_000)
     .toISOString()
     .slice(0, 10);
   const author = login.toLowerCase();
+
   if (since < start)
     return collectGitHubSearch<T>(
       "commits",
-      `author:${author} author-date:>=${since}`,
+      options.searchUntil
+        ? `author:${author} author-date:${since}..${options.searchUntil}`
+        : `author:${author} author-date:>=${since}`,
       token,
       {
         fresh: options.fresh,
@@ -304,10 +337,12 @@ export async function collectAuthorCommits<T extends AuthorCommitItem>(
     (item) => Date.parse(item.commit.author.date) >= sinceMs
   );
   const oldest = timeline.items.at(-1);
-  // Newest-first: once the fetched tail is older than the window, the window is whole.
-  const covered =
-    timeline.complete ||
-    (oldest !== undefined && Date.parse(oldest.commit.author.date) < sinceMs);
+  // Newest-first: for global search, once the fetched tail is older than the window, the window is whole.
+  // For GraphQL timelines, missing or truncated repositories affect the whole window regardless of oldest commit.
+  const covered = token
+    ? timeline.complete
+    : timeline.complete ||
+      (oldest !== undefined && Date.parse(oldest.commit.author.date) < sinceMs);
   return covered
     ? { items, total: items.length, complete: true }
     : {

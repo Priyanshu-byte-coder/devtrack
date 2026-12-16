@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useAccount } from "@/components/AccountContext";
 import type { InactiveRepo } from "@/types/inactive-repos";
+import { nativeSelectClass } from "@/components/ui/select";
 
 const THRESHOLDS = [30, 60, 90] as const;
 type ThresholdDays = (typeof THRESHOLDS)[number];
@@ -35,6 +36,7 @@ export default function InactiveRepositoriesCard() {
   const [repos, setRepos] = useState<InactiveRepo[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const requestIdRef = useRef(0);
 
   const formatVisibility = useCallback(
     (value: InactiveRepo["visibility"]): string => {
@@ -53,6 +55,7 @@ export default function InactiveRepositoriesCard() {
   );
 
   const fetchInactiveRepos = useCallback(() => {
+    const requestId = ++requestIdRef.current;
     setLoading(true);
     setError(null);
 
@@ -70,16 +73,23 @@ export default function InactiveRepositoriesCard() {
         return response.json();
       })
       .then((payload: { repos?: InactiveRepo[] }) => {
+        if (requestId !== requestIdRef.current) return;
         setRepos(payload.repos ?? []);
       })
       .catch(() => {
+        if (requestId !== requestIdRef.current) return;
         setError(t("inactiveRepos.failedToLoad"));
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (requestId === requestIdRef.current) setLoading(false);
+      });
   }, [selectedAccount, thresholdDays, t]);
 
   useEffect(() => {
     fetchInactiveRepos();
+    return () => {
+      requestIdRef.current += 1;
+    };
   }, [fetchInactiveRepos]);
 
   return (
@@ -100,7 +110,7 @@ export default function InactiveRepositoriesCard() {
               setThresholdDays(Number(event.target.value) as ThresholdDays)
             }
             aria-label={t("inactiveRepos.thresholdAria")}
-            className="rounded-lg border border-[var(--border)] bg-[var(--control)] px-2 py-1 text-sm text-[var(--card-foreground)]"
+            className={`${nativeSelectClass} px-2 py-1 text-sm`}
           >
             {THRESHOLDS.map((days) => (
               <option key={days} value={days}>

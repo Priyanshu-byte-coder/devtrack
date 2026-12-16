@@ -1,6 +1,7 @@
 /**
- * Arcade README badges for the streak and monthly commits, in the same frame
- * and pixel font as the rank badge so a README row of them reads as one set.
+ * Arcade README badges for the streak, monthly commits and open source, in
+ * the same frame and pixel font as the rank badge so a README row of them
+ * reads as one set.
  *
  * Pure: data in, SVG string out.
  */
@@ -9,6 +10,7 @@ import { pixelTextWidth } from "./pixel-font";
 import {
   BADGE_HEIGHT as H,
   MUTED,
+  UP,
   WHITE,
   frame,
   sheen,
@@ -100,12 +102,15 @@ export type StreakBadgeData =
       state: "ok";
       current: number;
       longest: number;
-      /** The counts are lower bounds (GitHub search capped the history). */
-      lowerBound: boolean;
+      /** Whether a partial search may have truncated the current run. */
+      currentLowerBound: boolean;
+      /** Whether earlier missing history could contain a longer run. */
+      bestLowerBound: boolean;
       /** The last seven days, oldest first: was there a contribution? */
       lastWeek: boolean[];
     }
   | { state: "syncing" }
+  | { state: "rate-limited" }
   | { state: "error" };
 
 /** The seven days ending today, oldest first, as YYYY-MM-DD. */
@@ -126,6 +131,15 @@ export function renderStreakBadge(data: StreakBadgeData): string {
       "DevTrack streak: syncing"
     );
   }
+  if (data.state === "rate-limited") {
+    return messageBadge(
+      flame(false),
+      "#1a2440",
+      "DEVTRACK",
+      "TOO MANY REQUESTS",
+      "DevTrack streak: too many requests, try again soon"
+    );
+  }
   if (data.state === "error") {
     return messageBadge(
       flame(false),
@@ -137,8 +151,9 @@ export function renderStreakBadge(data: StreakBadgeData): string {
   }
 
   const lit = data.current > 0;
-  const plus = data.lowerBound ? "+" : "";
-  const count = `${fmt.format(data.current)}${plus}`;
+  const currentPlus = data.currentLowerBound ? "+" : "";
+  const bestPlus = data.bestLowerBound ? "+" : "";
+  const count = `${fmt.format(data.current)}${currentPlus}`;
   const unit = "DAY STREAK";
   const parts: string[] = [tile(lit ? "#5c1d06" : "#1a2440"), flame(lit)];
 
@@ -154,7 +169,7 @@ export function renderStreakBadge(data: StreakBadgeData): string {
 
   // Right: personal best, and the last week as seven cells.
   const rightX = midEnd + 18;
-  const best = `${fmt.format(data.longest)}D${plus}`;
+  const best = `${fmt.format(data.longest)}D${bestPlus}`;
   parts.push(text("BEST", rightX, 12, 2, MUTED));
   parts.push(text(best, rightX, 28, 2, WHITE));
   const cell = 8;
@@ -179,9 +194,8 @@ export function renderStreakBadge(data: StreakBadgeData): string {
 
   const W = rightX + rightW + 16;
   const body = frame(W, H) + parts.join("") + (lit ? sheen(W, H) : "");
-  const days = (n: number) =>
-    `${fmt.format(n)}${plus} day${n === 1 ? "" : "s"}`;
-  const title = `DevTrack: ${fmt.format(data.current)}${plus}-day streak, best ${days(data.longest)}`;
+  const bestDays = `${fmt.format(data.longest)}${bestPlus} day${data.longest === 1 ? "" : "s"}`;
+  const title = `DevTrack: ${count}-day streak, best ${bestDays}`;
   return wrap(W, H, title, body);
 }
 
@@ -234,9 +248,19 @@ export type CommitsBadgeData =
       /** How far through the month we are, 0..1, drawn as a bar. */
       monthProgress: number;
     }
+  | { state: "rate-limited" }
   | { state: "error" };
 
 export function renderCommitsBadge(data: CommitsBadgeData): string {
+  if (data.state === "rate-limited") {
+    return messageBadge(
+      bars(),
+      "#10224a",
+      "DEVTRACK",
+      "TOO MANY REQUESTS",
+      "DevTrack commits: too many requests, try again soon"
+    );
+  }
   if (data.state === "error") {
     return messageBadge(
       bars(),
@@ -283,4 +307,130 @@ export function renderCommitsBadge(data: CommitsBadgeData): string {
   const body = frame(W, H) + parts.join("") + sheen(W, H);
   const title = `DevTrack: ${count} ${unit.toLowerCase()} in ${monthText.charAt(0)}${monthText.slice(1, 3).toLowerCase()} ${data.year}`;
   return wrap(W, H, title, body);
+}
+
+// ── Open source ─────────────────────────────────────────────────────────
+
+const MERGE_TILE = "#0b3324";
+const MERGE_LINE = "#22a35a";
+const MERGE_LIGHT = "#d6fbe4";
+
+// Two branches (B) run down and join a trunk (T) that ends in a merge
+// commit (M); W marks highlight pixels on the commit nodes.
+const MERGE = [
+  "WB...WB",
+  "BB...BB",
+  ".B...B.",
+  "..B.B..",
+  "...T...",
+  "...T...",
+  "..WMM..",
+  "..MMM..",
+  "..MMM..",
+];
+
+/** Pixel "git merge" icon: the branches appear, then the trunk, then the merge commit. */
+function mergeIcon(lit: boolean): string {
+  const px = 4;
+  const x0 = 4 + (TILE - 4 - 7 * px) / 2;
+  const y0 = (H - MERGE.length * px) / 2;
+  const paths: Record<string, string> = { B: "", T: "", M: "", W: "", WM: "" };
+  MERGE.forEach((row, ry) =>
+    [...row].forEach((c, rx) => {
+      if (c === ".") return;
+      const key = c === "W" && ry > 4 ? "WM" : c;
+      paths[key] += `M${x0 + rx * px} ${y0 + ry * px}h${px}v${px}h${-px}z`;
+    })
+  );
+  if (!lit) {
+    return (
+      `<path d="${paths.B}${paths.T}${paths.M}" fill="${COLD}"/>` +
+      `<path d="${paths.W}${paths.WM}" fill="${COLD_LIGHT}"/>`
+    );
+  }
+  // Each step starts hidden and ends fully shown, so a renderer that skips
+  // animation draws the finished icon.
+  const reveal = (from: number) =>
+    `<animate attributeName="opacity" values="0;0;1" keyTimes="0;${from};1" dur="0.9s" fill="freeze"/>`;
+  return (
+    `<g><path d="${paths.B}" fill="${UP}"/><path d="${paths.W}" fill="${MERGE_LIGHT}"/>${reveal(0.15)}</g>` +
+    `<path d="${paths.T}" fill="${MERGE_LINE}">${reveal(0.45)}</path>` +
+    `<g><path d="${paths.M}" fill="${UP}"/><path d="${paths.WM}" fill="${MERGE_LIGHT}"/>${reveal(0.75)}</g>`
+  );
+}
+
+export type OpenSourceBadgeData =
+  | {
+      state: "ok";
+      /** Owners (orgs or users) of 1,000+ star repos with a merged PR from the member. */
+      orgs: number;
+      /** Merged PRs across all of those repos. */
+      mergedPrs: number;
+    }
+  | { state: "rate-limited" }
+  | { state: "error" };
+
+export function renderOpenSourceBadge(data: OpenSourceBadgeData): string {
+  if (data.state === "rate-limited") {
+    return messageBadge(
+      mergeIcon(false),
+      MERGE_TILE,
+      "DEVTRACK",
+      "TOO MANY REQUESTS",
+      "DevTrack open source: too many requests, try again soon"
+    );
+  }
+  if (data.state === "error") {
+    return messageBadge(
+      mergeIcon(false),
+      MERGE_TILE,
+      "DEVTRACK",
+      "OPEN SOURCE UNAVAILABLE",
+      "DevTrack open source: unavailable"
+    );
+  }
+
+  const lit = data.orgs > 0;
+  const parts: string[] = [tile(lit ? MERGE_TILE : "#1a2440"), mergeIcon(lit)];
+  const midX = TILE + 12;
+  const count = fmt.format(data.orgs);
+  const unit = data.orgs === 1 ? "ORG" : "ORGS";
+  parts.push(text("DEVTRACK", midX, 12, 2, MUTED));
+  parts.push(text(count, midX, 30, 3, lit ? WHITE : COLD_LIGHT));
+  const unitX = midX + pixelTextWidth(count, 3) + 8;
+  parts.push(text(unit, unitX, 37, 2, MUTED));
+  const midEnd = Math.max(
+    unitX + pixelTextWidth(unit, 2),
+    midX + pixelTextWidth("DEVTRACK", 2)
+  );
+
+  // Right: merged PRs, and one lit cell per org (up to six).
+  const rightX = midEnd + 18;
+  const label = lit ? "MERGED PRS" : "1K+ STAR REPOS";
+  const value = lit ? fmt.format(data.mergedPrs) : "NO MERGES YET";
+  parts.push(text(label, rightX, 12, 2, MUTED));
+  parts.push(text(value, rightX, 28, 2, lit ? UP : COLD_LIGHT));
+  const cell = 8;
+  const gap = 2;
+  const cells = Math.min(data.orgs, 6);
+  for (let i = 0; i < cells; i++) {
+    const x = rightX + i * (cell + gap);
+    const from = (0.5 + i * 0.06).toFixed(2);
+    parts.push(
+      `<rect x="${x}" y="44" width="${cell}" height="${cell}" fill="#000000"/>` +
+        `<rect x="${x + 1}" y="45" width="${cell - 2}" height="${cell - 2}" fill="${UP}">` +
+        `<animate attributeName="opacity" values="0;0;1" keyTimes="0;${from};1" dur="1s" fill="freeze"/></rect>`
+    );
+  }
+  const rightW = Math.max(
+    pixelTextWidth(label, 2),
+    pixelTextWidth(value, 2),
+    cells * (cell + gap) - gap
+  );
+
+  const W = rightX + rightW + 16;
+  const body = frame(W, H) + parts.join("") + (lit ? sheen(W, H) : "");
+  const orgs = `${count} ${data.orgs === 1 ? "org" : "orgs"}`;
+  const prs = `${fmt.format(data.mergedPrs)} merged ${data.mergedPrs === 1 ? "PR" : "PRs"}`;
+  return wrap(W, H, `DevTrack: merged into ${orgs} (1k+ stars), ${prs}`, body);
 }

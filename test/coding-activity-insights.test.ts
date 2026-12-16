@@ -187,3 +187,42 @@ describe("summarizeCodingActivity over a 90-day window", () => {
     expect(kolkata.totalActivities).toBe(0);
   });
 });
+
+describe("summarizeCodingActivity hour buckets", () => {
+  it("counts a midnight commit in hour 0 instead of throwing", () => {
+    const insights = summarizeCodingActivity(["2024-01-01T00:30:00Z"], "UTC", {
+      now: new Date("2024-01-01T12:00:00Z"),
+    });
+
+    expect(insights.totalActivities).toBe(1);
+    expect(insights.hourlyCounts[0].count).toBe(1);
+    expect(insights.hourlyCounts).toHaveLength(24);
+  });
+
+  it("counts a midnight commit in hour 0 for a non-UTC timezone", () => {
+    // 18:30 UTC is 00:00 IST the next day. `now` keeps that local day inside the window.
+    const insights = summarizeCodingActivity(
+      ["2024-01-01T18:30:00Z"],
+      "Asia/Kolkata",
+      { now: new Date("2024-01-02T06:00:00Z") }
+    );
+
+    expect(insights.hourlyCounts[0].count).toBe(1);
+    expect(insights.mostActiveHour.hour).toBe(0);
+  });
+
+  it("reports every bucket within 0-23 for a full day of commits", () => {
+    const timestamps = Array.from({ length: 24 }, (_, h) =>
+      new Date(Date.UTC(2024, 0, 1, h, 15, 0)).toISOString()
+    );
+
+    const insights = summarizeCodingActivity(timestamps, "UTC", {
+      now: new Date("2024-01-01T23:30:00Z"),
+    });
+
+    expect(insights.totalActivities).toBe(24);
+    expect(insights.hourlyCounts.map((bucket) => bucket.count)).toEqual(
+      Array(24).fill(1)
+    );
+  });
+});

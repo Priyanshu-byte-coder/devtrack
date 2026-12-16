@@ -14,6 +14,10 @@ interface StreakAtRiskBannerProps {
 
 const DISMISSAL_KEY = "streak-banner-dismissed-date";
 
+function getBrowserTimeZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+}
+
 function getTodayDate() {
   const now = new Date();
   const year = now.getFullYear();
@@ -56,12 +60,14 @@ export default function StreakAtRiskBanner({
   // Fetch streak data when props aren't provided.
   useEffect(() => {
     if (propsLastCommitDate === undefined || propsCurrentStreak === undefined) {
-      const url =
-        selectedAccount !== null
-          ? `/api/metrics/streak?accountId=${encodeURIComponent(selectedAccount)}`
-          : "/api/metrics/streak";
+      const params = new URLSearchParams({
+        timezone: getBrowserTimeZone(),
+      });
+      if (selectedAccount !== null) {
+        params.set("accountId", selectedAccount);
+      }
 
-      fetch(url)
+      fetch(`/api/metrics/streak?${params.toString()}`)
         .then((r) => {
           if (!r.ok) throw new Error("Failed to fetch streak");
           return r.json();
@@ -80,7 +86,10 @@ export default function StreakAtRiskBanner({
   // Check streak freeze status.
   useEffect(() => {
     if (hasStreakFreeze === undefined) {
-      fetch("/api/streak/freeze")
+      const params = new URLSearchParams({
+        timezone: getBrowserTimeZone(),
+      });
+      fetch(`/api/streak/freeze?${params.toString()}`)
         .then((r) => {
           if (!r.ok) throw new Error("Failed to fetch streak freeze");
           return r.json();

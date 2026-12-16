@@ -57,6 +57,8 @@ interface ContributionResponse {
   data: Record<string, number>;
   commits: CommitItem[];
   timeBlocks: TimeBlocks;
+  /** Commits at 05:00–08:59 and 21:00–04:59 (the Personality Report's "before 9am" / "after 9pm"). */
+  edgeHours?: { before9am: number; after9pm: number };
   sources?: {
     github: Record<string, number>;
     gitlab?: Record<string, number>;
@@ -72,6 +74,37 @@ interface GitLabEvent {
 
 function toLocalDateStr(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function shiftDateKey(dateKey: string, days: number): string {
+  const date = new Date(`${dateKey}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+function customRangeSince(fromDate: string, timezone: string): string {
+  const previousDay = shiftDateKey(fromDate, -1);
+  const start = `${previousDay}T00:00:00Z`;
+  const end = `${previousDay}T23:59:59.999Z`;
+
+  const formatter = new Intl.DateTimeFormat("en-US", {
+    timeZone: timezone,
+    timeZoneName: "longOffset",
+  });
+
+  const offsetAt = (timestamp: string) =>
+    formatter
+      .formatToParts(new Date(timestamp))
+      .find((part) => part.type === "timeZoneName")?.value;
+
+  // Keep conservative padding across timezone offset transitions.
+  if (offsetAt(start) !== offsetAt(end)) {
+    return previousDay;
+  }
+
+  // Only collect the preceding UTC day when it overlaps the
+  // requested local calendar range.
+  return getDateInTimezone(end, timezone) >= fromDate ? previousDay : fromDate;
 }
 
 function getDateInTimezone(dateString: string, timezone: string): string {
@@ -131,6 +164,7 @@ async function fetchContributionsForAccount(
   toDate?: string
 ): Promise<ContributionResponse> {
   const key = metricsCacheKey(cacheContext.userId, "contributions", {
+    v: fromDate && toDate ? 2 : undefined,
     days,
     githubLogin,
     timezone,
@@ -150,28 +184,39 @@ async function fetchContributionsForAccount(
     async () => {
       const since = new Date();
       since.setDate(since.getDate() - days);
-      const sinceStr = fromDate ?? toLocalDateStr(since);
 
-      let allItems: GitHubCommitSearchItem[] = [];
+      // A local calendar day can overlap adjacent UTC dates. Collect
+      // enough candidates before applying the exact local-date filter.
+      const sinceStr =
+        fromDate && toDate && timezone !== "UTC"
+          ? customRangeSince(fromDate, timezone)
+          : (fromDate ?? toLocalDateStr(since));
+
+      const until =
+        fromDate && toDate && timezone !== "UTC"
+          ? shiftDateKey(toDate, 1)
+          : toDate;
+
       const commitItems: CommitItem[] = [];
-      let totalCount = 0;
 
-      // Every view is a slice of the shared commit timeline, so filters cost no searches.
+      // Recent windows share the commit timeline. Bound older Search
+      // requests so unrelated commits cannot exhaust the result budget.
       const search = await collectAuthorCommits<GitHubCommitSearchItem>(
         githubLogin,
         sinceStr,
         token,
-        { fresh: cacheContext.bypass }
+        {
+          fresh: cacheContext.bypass,
+          searchUntil: until,
+        }
       );
-      search.items = scopeCommits(search.items, {
+
+      const allItems = scopeCommits(search.items, {
         repo,
         org: orgName,
         excludedOrgs: orgName ? [] : excludedOrgs,
-        until: toDate,
+        until,
       });
-      search.total = search.items.length;
-      allItems = search.items;
-      totalCount = search.total;
 
       const commitsByDay: Record<string, number> = {};
       const timeBlocks: TimeBlocks = {
@@ -180,8 +225,12 @@ async function fetchContributionsForAccount(
         evening: 0,
         night: 0,
       };
+      const edgeHours = { before9am: 0, after9pm: 0 };
       for (const item of allItems) {
         const date = getDateInTimezone(item.commit.author.date, timezone);
+        if (fromDate && toDate && (date < fromDate || date > toDate)) {
+          continue;
+        }
         commitsByDay[date] = (commitsByDay[date] ?? 0) + 1;
         commitItems.push({
           sha: item.sha,
@@ -196,16 +245,19 @@ async function fetchContributionsForAccount(
         else if (hour >= 12 && hour < 18) timeBlocks.afternoon++;
         else if (hour >= 18 && hour < 22) timeBlocks.evening++;
         else timeBlocks.night++;
+        if (hour >= 5 && hour < 9) edgeHours.before9am++;
+        else if (hour >= 21 || hour < 5) edgeHours.after9pm++;
       }
 
       return {
         days,
-        total: totalCount,
+        total: commitItems.length,
         data: commitsByDay,
         commits: commitItems,
         timeBlocks,
+        edgeHours,
         complete: search.complete,
-        sampledCommits: search.items.length,
+        sampledCommits: commitItems.length,
         partialReason: search.partialReason,
       };
     }
@@ -544,6 +596,11 @@ export async function GET(req: NextRequest) {
         evening: a.timeBlocks.evening + b.timeBlocks.evening,
         night: a.timeBlocks.night + b.timeBlocks.night,
       },
+      edgeHours: {
+        before9am:
+          (a.edgeHours?.before9am ?? 0) + (b.edgeHours?.before9am ?? 0),
+        after9pm: (a.edgeHours?.after9pm ?? 0) + (b.edgeHours?.after9pm ?? 0),
+      },
     }));
 
     if (!merged) {
@@ -619,7 +676,8 @@ export async function GET(req: NextRequest) {
       fromDate,
       repoParam,
       orgName,
-      excludedOrgs
+      excludedOrgs,
+      toParam ?? undefined
     );
     return Response.json(result);
   } catch (error) {

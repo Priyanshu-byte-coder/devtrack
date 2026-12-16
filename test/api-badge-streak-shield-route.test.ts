@@ -13,6 +13,16 @@ const mocks = vi.hoisted(() => ({
   calculateStreakFromDates: vi.fn(),
   logError: vi.fn(),
   supabaseFrom: vi.fn(),
+  redisStore: new Map<string, unknown>(),
+}));
+
+vi.mock("@/lib/redis-cache-helper", () => ({
+  getCachedData: vi.fn(
+    async (key: string) => mocks.redisStore.get(key) ?? null
+  ),
+  setCachedData: vi.fn(async (key: string, value: unknown) => {
+    mocks.redisStore.set(key, value);
+  }),
 }));
 
 vi.mock("@/lib/badge-rate-limit", async (importOriginal) => {
@@ -124,6 +134,7 @@ function createMockActiveDates(
 describe("GET /api/badge/streak-shield route", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.redisStore.clear();
 
     // Default rate limit: allowed
     mocks.checkBadgeRateLimit.mockReturnValue({
@@ -371,9 +382,9 @@ describe("GET /api/badge/streak-shield route", () => {
       );
     });
 
-    it("returns 429 JSON response when fetchCommitStreakDates throws GitHubRateLimitError", async () => {
+    function githubRateLimit() {
       const resetEpoch = Math.floor(Date.now() / 1000) + 45;
-      const rateLimitError = new GitHubRateLimitError(
+      return new GitHubRateLimitError(
         {
           code: "GITHUB_RATE_LIMITED",
           message: "GitHub API rate limit reached. Please try again later.",
@@ -382,23 +393,45 @@ describe("GET /api/badge/streak-shield route", () => {
         },
         45
       );
+    }
 
-      mocks.fetchCommitStreakDates.mockRejectedValue(rateLimitError);
+    it("shows a 'too many requests' image, not JSON, when GitHub rate-limits and no earlier badge exists", async () => {
+      mocks.fetchCommitStreakDates.mockRejectedValue(githubRateLimit());
 
-      const req = createRequest("/api/badge/streak-shield?user=octocat");
-      const res = await GET(req);
+      const res = await GET(
+        createRequest("/api/badge/streak-shield?user=octocat")
+      );
 
-      expect(res.status).toBe(429);
-      expect(res.headers.get("Retry-After")).toBe("45");
+      // A README fetches this through GitHub's image proxy, which shows a
+      // broken icon for anything but a 2xx image.
+      expect(res.status).toBe(200);
+      expect(res.headers.get("Content-Type")).toContain("image/svg+xml");
+      expect(res.headers.get("Cache-Control")).toBe(
+        "public, max-age=60, s-maxage=60"
+      );
+      expect(res.headers.get("X-DevTrack-Badge")).toBe("rate-limited");
+      expect(await res.text()).toContain("too many requests");
+      expect(mocks.logError).not.toHaveBeenCalled();
+    });
 
-      const body = await res.json();
-      expect(body).toMatchObject({
-        error: "GITHUB_RATE_LIMITED",
-        rateLimit: {
-          resetAtEpoch: resetEpoch,
-        },
-      });
-      // logError should NOT be called for clean rate limit handling
+    it("serves the member's last good badge for a minute when GitHub rate-limits", async () => {
+      const first = await GET(
+        createRequest("/api/badge/streak-shield?user=octocat")
+      );
+      const goodSvg = await first.text();
+      expect(goodSvg).toContain("7-day streak");
+
+      mocks.fetchCommitStreakDates.mockRejectedValue(githubRateLimit());
+      const res = await GET(
+        createRequest("/api/badge/streak-shield?user=OctoCat")
+      );
+
+      expect(res.status).toBe(200);
+      expect(res.headers.get("X-DevTrack-Badge")).toBe("stale");
+      expect(res.headers.get("Cache-Control")).toBe(
+        "public, max-age=60, s-maxage=60"
+      );
+      expect(await res.text()).toBe(goodSvg);
       expect(mocks.logError).not.toHaveBeenCalled();
     });
   });
@@ -426,6 +459,9 @@ describe("GET /api/badge/streak-shield route", () => {
     });
 
     it("renders lower-bound streak badge when coverage is lower-bound", async () => {
+      mocks.fetchCommitStreakDates.mockResolvedValue(
+        createMockActiveDates(undefined, false)
+      );
       mocks.currentStreakCoverage.mockReturnValue("lower-bound");
       mocks.calculateStreakFromDates.mockReturnValue({
         current: 1,
@@ -441,6 +477,21 @@ describe("GET /api/badge/streak-shield route", () => {
       expect(res.status).toBe(200);
       const body = await res.text();
       expect(body).toContain("1+-day streak, best 1+ day");
+    });
+
+    it("reports a sampled best as a lower bound even when current is exact", async () => {
+      mocks.fetchCommitStreakDates.mockResolvedValue(
+        createMockActiveDates(undefined, false)
+      );
+
+      const res = await GET(
+        createRequest("/api/badge/streak-shield?user=octocat")
+      );
+
+      expect(res.status).toBe(200);
+      expect(await res.text()).toContain(
+        "DevTrack: 7-day streak, best 21+ days"
+      );
     });
 
     it("renders syncing badge with short cache when coverage is unknown", async () => {

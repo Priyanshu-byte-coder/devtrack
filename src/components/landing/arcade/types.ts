@@ -28,6 +28,8 @@ export interface LandingLeader {
 export interface LandingBoard {
   leaders: LandingLeader[];
   playerCount: number;
+  /** The leaderboard failed or timed out, so the counts above aren't real. */
+  unavailable?: boolean;
 }
 
 export const SIGN_IN_HREF = "/api/auth/signin/github?callbackUrl=/dashboard";

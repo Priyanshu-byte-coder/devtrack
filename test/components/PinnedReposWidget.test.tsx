@@ -9,6 +9,9 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import PinnedReposWidget from "@/components/PinnedReposWidget";
+import { NextIntlClientProvider } from "next-intl";
+import en from "../../messages/en.json";
+import es from "../../messages/es.json";
 import type { PinnedRepoDetails } from "@/lib/pinned-repos";
 
 function reply(status: number, body: unknown) {
@@ -31,6 +34,36 @@ const sampleRepos: PinnedRepoDetails[] = [
     sparkline: [1, 2, 0, 4, 3, 5],
   },
 ];
+
+function IntlWrapper({
+  children,
+  locale = "en",
+  messages = en,
+}: {
+  children: React.ReactNode;
+  locale?: string;
+  messages?: typeof en;
+}) {
+  return (
+    <NextIntlClientProvider locale={locale} messages={messages}>
+      {children}
+    </NextIntlClientProvider>
+  );
+}
+
+function renderWithIntl(ui: React.ReactElement) {
+  return render(ui, { wrapper: IntlWrapper });
+}
+
+function renderInSpanish(ui: React.ReactElement) {
+  return render(ui, {
+    wrapper: ({ children }) => (
+      <IntlWrapper locale="es" messages={es}>
+        {children}
+      </IntlWrapper>
+    ),
+  });
+}
 
 describe("PinnedReposWidget", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
@@ -56,7 +89,7 @@ describe("PinnedReposWidget", () => {
         })
     );
 
-    const { container } = render(<PinnedReposWidget />);
+    const { container } = renderWithIntl(<PinnedReposWidget />);
 
     expect(screen.getByText("Repository Spotlight 🚀")).toBeInTheDocument();
     expect(container.querySelectorAll(".animate-pulse").length).toBeGreaterThan(
@@ -75,9 +108,10 @@ describe("PinnedReposWidget", () => {
       expect(screen.getByText("devtrack")).toBeInTheDocument();
     });
 
-    expect(
-      screen.getByRole("link", { name: "Manage Pins" })
-    ).toHaveAttribute("href", "/dashboard/settings");
+    expect(screen.getByRole("link", { name: "Manage Pins" })).toHaveAttribute(
+      "href",
+      "/dashboard/settings"
+    );
   });
 
   it("renders error state and retries on button click", async () => {
@@ -86,7 +120,7 @@ describe("PinnedReposWidget", () => {
       .mockImplementationOnce(() => reply(500, { error: "Server error" }))
       .mockImplementationOnce(() => reply(200, { pinnedRepos: sampleRepos }));
 
-    render(<PinnedReposWidget />);
+    renderWithIntl(<PinnedReposWidget />);
 
     await waitFor(() => {
       expect(
@@ -105,7 +139,7 @@ describe("PinnedReposWidget", () => {
   it("renders empty state on private dashboard and returns null on public profile", async () => {
     fetchMock.mockImplementation(() => reply(200, { pinnedRepos: [] }));
 
-    render(<PinnedReposWidget />);
+    renderWithIntl(<PinnedReposWidget />);
 
     await waitFor(() => {
       expect(
@@ -118,17 +152,32 @@ describe("PinnedReposWidget", () => {
 
     cleanup();
 
-    const { container } = render(
+    const { container } = renderWithIntl(
       <PinnedReposWidget initialRepos={[]} isPublic={true} />
     );
     expect(container.firstChild).toBeNull();
   });
 
   it("uses initialRepos without fetching and hides Manage Pins when isPublic is true", () => {
-    render(<PinnedReposWidget initialRepos={sampleRepos} isPublic={true} />);
+    renderWithIntl(
+      <PinnedReposWidget initialRepos={sampleRepos} isPublic={true} />
+    );
 
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.getByText("devtrack")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Manage Pins" })).toBeNull();
+  });
+
+  it("shows Spanish text when the locale is Spanish", () => {
+    renderInSpanish(<PinnedReposWidget initialRepos={sampleRepos} />);
+
+    expect(screen.getByText("Repositorios destacados 🚀")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Gestionar fijados" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Abrir en GitHub" })
+    ).toBeInTheDocument();
+    expect(screen.getByText("15 commits")).toBeInTheDocument();
   });
 });

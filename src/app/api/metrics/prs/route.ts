@@ -30,6 +30,7 @@ export const dynamic = "force-dynamic";
 interface QueryResult {
   inRange: { issueCount: number; nodes: PullRequestNode[] };
   openNow: { issueCount: number; nodes: PullRequestNode[] };
+  openDrafts?: { issueCount: number } | null;
   user: {
     contributionsCollection: {
       pullRequestReviewContributions: {
@@ -74,16 +75,49 @@ async function fetchPullRequestRaw(
 
   // Search can return non-PR nodes as empty objects; keep real PRs only.
   const prs = (nodes: PullRequestNode[]) => nodes.filter((n) => n?.url);
+  const openNow = prs(json.data.openNow.nodes);
+  const openTotal = json.data.openNow.issueCount;
+  const draftCount = json.data.openDrafts?.issueCount;
+  // A partial GraphQL result can omit the draft search. A truncated list
+  // cannot substitute for it, but the other PR metrics are still usable.
+  const openDraftTotal =
+    typeof draftCount === "number" &&
+    Number.isInteger(draftCount) &&
+    draftCount >= 0 &&
+    draftCount <= openTotal
+      ? draftCount
+      : openNow.length === openTotal
+        ? openNow.filter((pr) => pr.isDraft).length
+        : null;
   const reviews =
     json.data.user?.contributionsCollection.pullRequestReviewContributions;
+  const reviewNodes = reviews?.nodes ?? [];
+  const reviewTotal = reviews?.totalCount ?? 0;
+  const org = scope.org?.toLowerCase();
+  const excludedOrgs = new Set(scope.excludedOrgs.map((name) => name.toLowerCase()));
+  const scoped = Boolean(org || excludedOrgs.size);
+  const ownerOf = (node: ReviewContributionNode | null) =>
+    node?.repository?.nameWithOwner.split("/")[0]?.toLowerCase();
+  const scopedReviews = scoped
+    ? reviewNodes.filter((node) => {
+        const owner = ownerOf(node);
+        return Boolean(owner && (org ? owner === org : !excludedOrgs.has(owner)));
+      })
+    : reviewNodes;
+  // GitHub's total is account-wide. Never substitute it for a scoped total.
+  const totalSampled = scoped && (
+    reviewTotal > reviewNodes.length || reviewNodes.some((node) => !ownerOf(node))
+  );
   return {
     login,
     inRange: prs(json.data.inRange.nodes),
     inRangeTotal: json.data.inRange.issueCount,
-    openNow: prs(json.data.openNow.nodes),
-    openTotal: json.data.openNow.issueCount,
-    reviews: reviews?.nodes ?? [],
-    reviewsTotal: reviews?.totalCount ?? 0,
+    openNow,
+    openTotal,
+    openDraftTotal,
+    reviews: scopedReviews,
+    reviewsTotal: scoped ? scopedReviews.length : reviewTotal,
+    reviewsTotalSampled: totalSampled,
   };
 }
 
@@ -95,7 +129,7 @@ function cachedRaw(
   cache: { bypass: boolean; userId: string }
 ) {
   const key = metricsCacheKey(cache.userId, "prs", {
-    v: 3,
+    v: 5,
     range,
     githubLogin: login,
     orgName: scope.org ?? undefined,

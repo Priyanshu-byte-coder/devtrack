@@ -14,6 +14,9 @@ import {
   ChevronUp,
 } from "lucide-react";
 
+import { useFormatter, useTranslations } from "next-intl";
+import { nativeSelectClass } from "@/components/ui/select";
+
 interface Milestone {
   id: string;
   title: string;
@@ -28,12 +31,21 @@ interface Milestone {
 
 type MilestoneStatus = "completed" | "on-track" | "at-risk" | "behind";
 
+// Keep these original values in storage regardless of the display locale.
 const CATEGORY_OPTIONS = [
-  { value: "commits", label: "Commits", icon: "📝" },
-  { value: "streak", label: "Streak Days", icon: "🔥" },
-  { value: "projects", label: "Projects", icon: "🚀" },
-  { value: "custom", label: "Custom", icon: "🎯" },
-];
+  { value: "commits", icon: "📝" },
+  { value: "streak", icon: "🔥" },
+  { value: "projects", icon: "🚀" },
+  { value: "custom", icon: "🎯" },
+] as const;
+
+const DEFAULT_UNITS = {
+  commits: "Commits",
+  streak: "Streak Days",
+  projects: "Projects",
+  custom: "Custom",
+} as const;
+const dateStyle = { month: "short", day: "numeric", year: "numeric" } as const;
 
 function getStatus(milestone: Milestone): MilestoneStatus {
   const progress = milestone.current_value / milestone.target_value;
@@ -52,7 +64,7 @@ function getStatus(milestone: Milestone): MilestoneStatus {
   return "behind";
 }
 
-function getForecastDate(milestone: Milestone): string | null {
+function getForecastDate(milestone: Milestone): Date | null {
   const { current_value, target_value, created_at } = milestone;
   if (current_value <= 0) return null;
 
@@ -62,34 +74,27 @@ function getForecastDate(milestone: Milestone): string | null {
   if (rate <= 0) return null;
 
   const msNeeded = remaining / rate;
-  const forecastDate = new Date(Date.now() + msNeeded);
-  return forecastDate.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
+  const date = new Date(Date.now() + msNeeded);
+  return Number.isNaN(date.getTime()) ? null : date;
 }
 
 const STATUS_CONFIG: Record<
   MilestoneStatus,
-  { label: string; color: string; icon: ReactNode }
+  { color: string; icon: ReactNode }
 > = {
   completed: {
-    label: "Completed",
     color: "#10b981",
     icon: <CheckCircle2 size={12} />,
   },
   "on-track": {
-    label: "On track",
     color: "#6ba8ff",
     icon: <TrendingUp size={12} />,
   },
   "at-risk": {
-    label: "At risk",
     color: "#f59e0b",
     icon: <AlertTriangle size={12} />,
   },
-  behind: { label: "Behind", color: "#ef4444", icon: <Clock size={12} /> },
+  behind: { color: "#ef4444", icon: <Clock size={12} /> },
 };
 
 function StatusBadge({
@@ -99,25 +104,39 @@ function StatusBadge({
   status: MilestoneStatus;
   count?: number;
 }) {
+  const t = useTranslations("milestonePlanner");
+  const format = useFormatter();
   const config = STATUS_CONFIG[status];
   return (
     <span
       className="inline-flex items-center gap-1 px-2 py-0.5 font-pixel text-[10px] uppercase tracking-[0.1em]"
       style={{ background: `${config.color}22`, color: config.color }}
     >
-      {config.icon} {config.label}
-      {count !== undefined && <span className="tabular-nums">× {count}</span>}
+      {config.icon} {t(`status.${status}`)}
+      {count !== undefined && (
+        <span className="tabular-nums">× {format.number(count)}</span>
+      )}
     </span>
   );
 }
 
 export default function MilestonePlanner() {
+  const t = useTranslations("milestonePlanner");
+  const format = useFormatter();
   const [milestones, setMilestones] = useState<Milestone[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<
+    | "createError"
+    | "updateError"
+    | "deleteError"
+    | "networkError"
+    | "limitError"
+    | "invalidDate"
+    | null
+  >(null);
   const [form, setForm] = useState({
     title: "",
     description: "",
@@ -158,19 +177,25 @@ export default function MilestonePlanner() {
           description: form.description,
           targetValue: Number(form.targetValue),
           currentValue: Number(form.currentValue) || 0,
-          unit:
-            form.unit ||
-            CATEGORY_OPTIONS.find((c) => c.value === form.category)?.label ||
-            "units",
+          unit: form.unit || DEFAULT_UNITS[form.category],
           targetDate: form.targetDate,
           category: form.category,
         }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        setError(
-          (data as { error?: string }).error ?? "Failed to create milestone."
-        );
+        const message = (data as { error?: string }).error;
+        if (
+          res.status === 409 ||
+          (typeof message === "string" &&
+            message.startsWith("You can have at most "))
+        ) {
+          setError("limitError");
+        } else if (message === "targetDate must be a valid date string") {
+          setError("invalidDate");
+        } else {
+          setError("createError");
+        }
         return;
       }
       const data = await res.json();
@@ -186,7 +211,7 @@ export default function MilestonePlanner() {
       });
       setShowForm(false);
     } catch {
-      setError("Network error. Please try again.");
+      setError("networkError");
     } finally {
       setSaving(false);
     }
@@ -197,22 +222,35 @@ export default function MilestonePlanner() {
       const milestone = milestones.find((m) => m.id === id);
       if (!milestone || milestone.current_value >= milestone.target_value)
         return;
-      const next = milestone.current_value + 1;
+      const previousValue = milestone.current_value;
+      const next = previousValue + 1;
+      setError(null);
       setMilestones((prev) =>
         prev.map((m) => (m.id === id ? { ...m, current_value: next } : m))
       );
+
+      const restoreValue = () => {
+        setMilestones((prev) =>
+          prev.map((m) =>
+            m.id === id ? { ...m, current_value: previousValue } : m
+          )
+        );
+      };
+
       try {
-        await fetch(`/api/milestones/${id}`, {
+        const res = await fetch(`/api/milestones/${id}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ currentValue: next }),
         });
+        if (!res.ok) {
+          restoreValue();
+          setError("updateError");
+          return;
+        }
       } catch {
-        setMilestones((prev) =>
-          prev.map((m) =>
-            m.id === id ? { ...m, current_value: milestone.current_value } : m
-          )
-        );
+        restoreValue();
+        setError("networkError");
       }
     },
     [milestones]
@@ -220,26 +258,48 @@ export default function MilestonePlanner() {
 
   const handleDelete = useCallback(
     async (id: string) => {
+      const index = milestones.findIndex((m) => m.id === id);
+      if (index === -1) return;
+      const deletedMilestone = milestones[index];
+
+      setError(null);
       setMilestones((prev) => prev.filter((m) => m.id !== id));
+
+      const restoreMilestone = () => {
+        setMilestones((prev) => {
+          if (prev.some((m) => m.id === id)) return prev;
+          const next = [...prev];
+          next.splice(Math.min(index, next.length), 0, deletedMilestone);
+          return next;
+        });
+      };
+
       try {
-        await fetch(`/api/milestones/${id}`, { method: "DELETE" });
+        const res = await fetch(`/api/milestones/${id}`, { method: "DELETE" });
+        if (!res.ok) {
+          restoreMilestone();
+          setError("deleteError");
+          return;
+        }
       } catch {
-        loadMilestones();
+        restoreMilestone();
+        setError("networkError");
       }
     },
-    [loadMilestones]
+    [milestones]
   );
 
   const handleDuplicate = useCallback(
     async (id: string) => {
       const milestone = milestones.find((m) => m.id === id);
       if (!milestone) return;
+      setError(null);
       try {
         const res = await fetch("/api/milestones", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            title: `${milestone.title} (Copy)`,
+            title: t("copyTitle", { title: milestone.title }),
             description: milestone.description,
             targetValue: milestone.target_value,
             currentValue: milestone.current_value,
@@ -251,12 +311,15 @@ export default function MilestonePlanner() {
         if (res.ok) {
           const data = await res.json();
           setMilestones((prev) => [data.milestone, ...prev]);
+        } else {
+          setError("createError");
         }
       } catch {
         loadMilestones();
+        setError("networkError");
       }
     },
-    [milestones, loadMilestones]
+    [milestones, loadMilestones, t]
   );
 
   const statusCounts = milestones.reduce(
@@ -272,12 +335,6 @@ export default function MilestonePlanner() {
   const labelClass = "mb-1 block text-xs text-[var(--muted-foreground)]";
   const iconButton =
     "inline-flex h-7 min-w-7 items-center justify-center border border-[var(--border)] px-1.5 text-xs text-[var(--foreground)] transition-colors hover:bg-[var(--control)] disabled:cursor-not-allowed disabled:opacity-40";
-  const dueLabel = (date: string) =>
-    new Date(date).toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    });
 
   return (
     <div className="px-frame bg-[var(--card)] p-6">
@@ -286,11 +343,11 @@ export default function MilestonePlanner() {
         <div className="flex items-center gap-2.5">
           <Target className="h-5 w-5 text-[var(--accent)]" aria-hidden="true" />
           <h2 className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-            Milestone Planner
+            {t("title")}
           </h2>
           {milestones.length > 0 && (
             <span className="bg-[var(--control)] px-2 py-0.5 font-pixel text-[10px] text-[var(--accent)]">
-              {milestones.length}
+              {format.number(milestones.length)}
             </span>
           )}
         </div>
@@ -300,7 +357,7 @@ export default function MilestonePlanner() {
           aria-expanded={showForm}
           className="px-btn px-btn-sm"
         >
-          <Plus className="h-3.5 w-3.5" aria-hidden="true" /> Add milestone
+          <Plus className="h-3.5 w-3.5" aria-hidden="true" /> {t("add")}
         </button>
       </div>
 
@@ -320,7 +377,7 @@ export default function MilestonePlanner() {
       {/* Error message */}
       {error && (
         <p role="alert" className="mb-3 text-sm text-[var(--destructive)]">
-          {error}
+          {t(error)}
         </p>
       )}
 
@@ -330,7 +387,7 @@ export default function MilestonePlanner() {
           <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <label htmlFor="milestone-title" className={labelClass}>
-                Title *
+                {t("name")} *
               </label>
               <input
                 id="milestone-title"
@@ -341,20 +398,20 @@ export default function MilestonePlanner() {
                 onChange={(e) =>
                   setForm((f) => ({ ...f, title: e.target.value }))
                 }
-                placeholder="e.g. Reach 500 commits"
+                placeholder={t("nameExample")}
                 maxLength={100}
-                aria-label="Title"
+                aria-label={t("name")}
                 className={fieldClass}
               />
             </div>
             <div>
               <label htmlFor="milestone-category" className={labelClass}>
-                Category
+                {t("category")}
               </label>
               <select
                 id="milestone-category"
                 name="category"
-                aria-label="Category"
+                aria-label={t("category")}
                 value={form.category}
                 onChange={(e) =>
                   setForm((f) => ({
@@ -362,18 +419,18 @@ export default function MilestonePlanner() {
                     category: e.target.value as Milestone["category"],
                   }))
                 }
-                className={fieldClass}
+                className={`${nativeSelectClass} w-full px-2.5 py-2 text-sm`}
               >
                 {CATEGORY_OPTIONS.map((c) => (
                   <option key={c.value} value={c.value}>
-                    {c.icon} {c.label}
+                    {c.icon} {t(`categories.${c.value}`)}
                   </option>
                 ))}
               </select>
             </div>
             <div>
               <label htmlFor="milestone-date" className={labelClass}>
-                Target date *
+                {t("targetDate")} *
               </label>
               <input
                 id="milestone-date"
@@ -384,13 +441,13 @@ export default function MilestonePlanner() {
                 onChange={(e) =>
                   setForm((f) => ({ ...f, targetDate: e.target.value }))
                 }
-                aria-label="Target date"
+                aria-label={t("targetDate")}
                 className={fieldClass}
               />
             </div>
             <div>
               <label htmlFor="milestone-target" className={labelClass}>
-                Target value *
+                {t("targetValue")} *
               </label>
               <input
                 id="milestone-target"
@@ -402,15 +459,15 @@ export default function MilestonePlanner() {
                 onChange={(e) =>
                   setForm((f) => ({ ...f, targetValue: e.target.value }))
                 }
-                placeholder="100"
+                placeholder={format.number(100)}
                 min={1}
-                aria-label="Target value"
+                aria-label={t("targetValue")}
                 className={fieldClass}
               />
             </div>
             <div>
               <label htmlFor="milestone-current" className={labelClass}>
-                Current value
+                {t("currentValue")}
               </label>
               <input
                 id="milestone-current"
@@ -422,9 +479,9 @@ export default function MilestonePlanner() {
                 onChange={(e) =>
                   setForm((f) => ({ ...f, currentValue: e.target.value }))
                 }
-                placeholder="0"
+                placeholder={format.number(0)}
                 min={0}
-                aria-label="Current value"
+                aria-label={t("currentValue")}
                 className={fieldClass}
               />
             </div>
@@ -435,7 +492,7 @@ export default function MilestonePlanner() {
               onClick={() => setShowForm(false)}
               className="px-btn px-btn-sm px-btn-ghost"
             >
-              Cancel
+              {t("cancel")}
             </button>
             <button
               type="button"
@@ -443,7 +500,7 @@ export default function MilestonePlanner() {
               disabled={saving}
               className="px-btn px-btn-sm disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {saving ? "Saving…" : "Add milestone"}
+              {saving ? t("saving") : t("add")}
             </button>
           </div>
         </div>
@@ -452,7 +509,7 @@ export default function MilestonePlanner() {
       {/* Milestone list */}
       {loading ? (
         <div className="py-8 text-center text-sm text-[var(--muted-foreground)]">
-          Loading milestones…
+          {t("loading")}
         </div>
       ) : milestones.length === 0 ? (
         <div className="flex flex-col items-center py-8 text-center">
@@ -460,9 +517,7 @@ export default function MilestonePlanner() {
             className="mb-2 h-8 w-8 text-[var(--muted-foreground)] opacity-40"
             aria-hidden="true"
           />
-          <p className="text-sm text-[var(--muted-foreground)]">
-            No milestones yet. Set a big target and track the climb.
-          </p>
+          <p className="text-sm text-[var(--muted-foreground)]">{t("empty")}</p>
         </div>
       ) : (
         <ul className="flex flex-col gap-2.5">
@@ -493,8 +548,19 @@ export default function MilestonePlanner() {
                       <StatusBadge status={status} />
                     </div>
                     <div className="mt-0.5 text-xs text-[var(--muted-foreground)]">
-                      {m.current_value}/{m.target_value} {m.unit} · Due{" "}
-                      {dueLabel(m.target_date)}
+                      {t("progress", {
+                        current: format.number(m.current_value),
+                        target: format.number(m.target_value),
+                        unit:
+                          m.unit === DEFAULT_UNITS[m.category]
+                            ? t(`categories.${m.category}`)
+                            : m.unit,
+                        // Milestone targets are calendar dates, not local instants.
+                        date: format.dateTime(new Date(m.target_date), {
+                          ...dateStyle,
+                          timeZone: "UTC",
+                        }),
+                      })}
                     </div>
                   </div>
                   <div className="flex gap-1">
@@ -502,10 +568,13 @@ export default function MilestonePlanner() {
                       type="button"
                       onClick={() => handleIncrement(m.id)}
                       disabled={status === "completed"}
-                      aria-label={`Add 1 to ${m.title}`}
+                      aria-label={t("incrementLabel", {
+                        title: m.title,
+                        count: format.number(1),
+                      })}
                       className={`${iconButton} font-pixel`}
                     >
-                      +1
+                      {format.number(1, { signDisplay: "always" })}
                     </button>
                     <button
                       type="button"
@@ -513,8 +582,8 @@ export default function MilestonePlanner() {
                       aria-expanded={isExpanded}
                       aria-label={
                         isExpanded
-                          ? `Hide details for ${m.title}`
-                          : `Show details for ${m.title}`
+                          ? t("hideDetails", { title: m.title })
+                          : t("showDetails", { title: m.title })
                       }
                       className={iconButton}
                     >
@@ -527,8 +596,8 @@ export default function MilestonePlanner() {
                     <button
                       type="button"
                       onClick={() => handleDuplicate(m.id)}
-                      aria-label={`Duplicate ${m.title}`}
-                      title="Duplicate milestone"
+                      aria-label={t("duplicateLabel", { title: m.title })}
+                      title={t("duplicate")}
                       className={iconButton}
                     >
                       <Copy size={14} />
@@ -536,7 +605,7 @@ export default function MilestonePlanner() {
                     <button
                       type="button"
                       onClick={() => handleDelete(m.id)}
-                      aria-label={`Delete ${m.title}`}
+                      aria-label={t("deleteLabel", { title: m.title })}
                       className={`${iconButton} border-transparent text-[var(--destructive)]`}
                     >
                       <Trash2 size={14} />
@@ -556,9 +625,17 @@ export default function MilestonePlanner() {
                   <span className="pointer-events-none absolute inset-0 bg-[repeating-linear-gradient(90deg,transparent_0_10px,var(--background)_10px_12px)]" />
                 </div>
                 <div className="mt-1 flex justify-between text-[11px] text-[var(--muted-foreground)]">
-                  <span>{pct}% complete</span>
+                  <span>
+                    {t("complete", {
+                      percent: format.number(pct / 100, { style: "percent" }),
+                    })}
+                  </span>
                   {forecast && status !== "completed" && (
-                    <span>Forecast: {forecast}</span>
+                    <span>
+                      {t("forecast", {
+                        date: format.dateTime(forecast, dateStyle),
+                      })}
+                    </span>
                   )}
                 </div>
 
@@ -567,11 +644,16 @@ export default function MilestonePlanner() {
                   <div className="mt-3 bg-[var(--control)] p-2.5 text-xs text-[var(--muted-foreground)]">
                     {m.description && <p className="mb-1.5">{m.description}</p>}
                     <p>
-                      Created: {new Date(m.created_at).toLocaleDateString()}
+                      {t("created", {
+                        date: format.dateTime(
+                          new Date(m.created_at),
+                          dateStyle
+                        ),
+                      })}
                     </p>
                     {status === "completed" && (
                       <p className="mt-1 font-pixel text-[10px] uppercase tracking-[0.12em] text-[var(--success)]">
-                        ★ Milestone achieved
+                        ★ {t("achieved")}
                       </p>
                     )}
                   </div>

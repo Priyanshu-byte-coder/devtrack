@@ -1,3 +1,7 @@
+import { toDateStr, utcToLocalDate } from "@/lib/date-utils";
+
+const DAY_MS = 86_400_000;
+
 export interface DeveloperMetrics {
   commits: { date: string; count: number }[];
 
@@ -10,10 +14,13 @@ export interface DeveloperMetrics {
   streak: {
     current: number;
     longest: number;
+    /** Days with commits in the last 90 days. */
     activeDays: number;
   };
 
   repos: { name: string; commits: number }[];
+  // Commits across every repo; `repos` may hold only the top few.
+  totalRepoCommits?: number;
 }
 
 export interface Insight {
@@ -22,29 +29,43 @@ export interface Insight {
   title: string;
   description: string;
   severity: "positive" | "neutral" | "warning";
+  /** Values for the client's translated copy of this insight; title and description stay as the English fallback. */
+  params: Record<string, string | number>;
 }
 
-export function analyzePatterns(metrics: DeveloperMetrics): Insight[] {
+export function analyzePatterns(
+  metrics: DeveloperMetrics,
+  now: Date = new Date(),
+  timeZone: string = "UTC"
+): Insight[] {
   const insights: Insight[] = [];
 
   const totalCommits = metrics.commits.reduce((s, d) => s + d.count, 0);
-  const avgCommitsPerActiveDay =
-    totalCommits / Math.max(metrics.streak.activeDays, 1);
+  const daysWithCommits = metrics.commits.filter(
+    ({ count }) => count > 0
+  ).length;
+  const avgCommitsPerActiveDay = totalCommits / Math.max(daysWithCommits, 1);
 
   if (avgCommitsPerActiveDay > 8) {
     insights.push({
       id: "large-commits",
       type: "recommendation",
-      title: "Consider smaller, more focused commits",
-      description: `You're averaging ${avgCommitsPerActiveDay.toFixed(
+      title: "High commit frequency",
+      description: `On days you commit, you average ${avgCommitsPerActiveDay.toFixed(
         1
-      )} commits per active day. Splitting large changesets into atomic commits makes code review easier and history cleaner.`,
+      )} commits.`,
       severity: "neutral",
+      params: { avg: Math.round(avgCommitsPerActiveDay * 10) / 10 },
     });
   }
 
-  const last30Days = metrics.commits.slice(-30);
-  const activeDaysLast30 = last30Days.filter((d) => d.count > 0).length;
+  // commits only holds days that had commits, so filter by date rather than
+  // taking the last 30 entries (which can stretch back the whole 90-day window).
+  const today = utcToLocalDate(now, timeZone);
+  const windowStart = toDateStr(new Date(Date.parse(today) - 29 * DAY_MS));
+  const activeDaysLast30 = metrics.commits.filter(
+    (d) => d.count > 0 && d.date >= windowStart && d.date <= today
+  ).length;
 
   if (activeDaysLast30 >= 20) {
     insights.push({
@@ -53,6 +74,7 @@ export function analyzePatterns(metrics: DeveloperMetrics): Insight[] {
       title: "Excellent coding consistency",
       description: `You coded on ${activeDaysLast30} of the last 30 days. Consistent practice is one of the strongest predictors of long-term skill growth.`,
       severity: "positive",
+      params: { activeDays: activeDaysLast30 },
     });
   } else if (activeDaysLast30 < 10) {
     insights.push({
@@ -61,12 +83,15 @@ export function analyzePatterns(metrics: DeveloperMetrics): Insight[] {
       title: "Coding consistency needs attention",
       description: `Only ${activeDaysLast30} active days in the last month. Even 20–30 minutes daily compounds significantly over time.`,
       severity: "warning",
+      params: { activeDays: activeDaysLast30 },
     });
   }
 
   if (metrics.repos.length > 0) {
     const topRepo = metrics.repos[0];
-    const repoTotal = metrics.repos.reduce((s, r) => s + r.commits, 0);
+    const repoTotal =
+      metrics.totalRepoCommits ??
+      metrics.repos.reduce((s, r) => s + r.commits, 0);
     const concentration =
       repoTotal > 0 ? (topRepo.commits / repoTotal) * 100 : 0;
 
@@ -79,18 +104,21 @@ export function analyzePatterns(metrics: DeveloperMetrics): Insight[] {
           topRepo.name
         }". Diversifying across projects or open source can broaden your skill set.`,
         severity: "neutral",
+        params: { percent: Math.round(concentration), repo: topRepo.name },
       });
     }
   }
 
-  if (metrics.prs.avgMergeTimeDays > 0 && metrics.prs.avgMergeTimeDays < 2) {
+  // avgMergeTimeDays comes from a median rounded to whole hours, so merges
+  // under 30 minutes read as 0. Whether any PR merged is what makes it valid.
+  if (metrics.prs.merged > 0 && metrics.prs.avgMergeTimeDays < 2) {
     insights.push({
       id: "fast-prs",
       type: "productivity",
       title: "Fast PR turnaround",
-      description:
-        "Your PRs are merging in under 2 days on average — a sign of good scoping and clear commit messages.",
+      description: "Your PRs have a median merge time under 2 days.",
       severity: "positive",
+      params: {},
     });
   }
 
@@ -101,22 +129,48 @@ export function analyzePatterns(metrics: DeveloperMetrics): Insight[] {
       title: `${metrics.streak.current}-day coding streak 🔥`,
       description: `You've been coding every day for ${metrics.streak.current} days. Keep the momentum — streaks build habits.`,
       severity: "positive",
+      params: { days: metrics.streak.current },
     });
   }
 
   return insights;
 }
 
-export function computeTrends(metrics: DeveloperMetrics): {
+export interface Trend {
   direction: "up" | "down";
   percentage: number;
-} {
+  /**
+   * True when the prior period had no commits but the recent one does. A
+   * percentage change from zero is undefined, so callers should say "new
+   * activity" rather than showing `percentage` (which is 0 in this case).
+   */
+  fromZero?: boolean;
+}
+
+export function computeTrends(
+  metrics: DeveloperMetrics,
+  now: Date = new Date(),
+  timeZone: string = "UTC"
+): Trend {
   const commits = metrics.commits;
   if (commits.length === 0) return { direction: "up", percentage: 0 };
 
-  const mid = Math.floor(commits.length / 2);
-  const firstHalf = commits.slice(0, mid).reduce((s, d) => s + d.count, 0);
-  const secondHalf = commits.slice(mid).reduce((s, d) => s + d.count, 0);
+  // Compare two 45-day periods ending on the user's local date. The source can
+  // also include the date 90 days ago, which falls outside both periods.
+  const today = utcToLocalDate(now, timeZone);
+  const todayMs = Date.parse(today);
+  const split = toDateStr(new Date(todayMs - 45 * DAY_MS));
+  const beforeWindow = toDateStr(new Date(todayMs - 90 * DAY_MS));
+  const firstHalf = commits
+    .filter((d) => d.date > beforeWindow && d.date <= split)
+    .reduce((s, d) => s + d.count, 0);
+  const secondHalf = commits
+    .filter((d) => d.date > split && d.date <= today)
+    .reduce((s, d) => s + d.count, 0);
+
+  if (firstHalf === 0 && secondHalf > 0) {
+    return { direction: "up", percentage: 0, fromZero: true };
+  }
   const trendPercent =
     firstHalf > 0 ? ((secondHalf - firstHalf) / firstHalf) * 100 : 0;
 

@@ -55,10 +55,24 @@ export default function ShortcutsModal({
 
   // Recalculate position whenever the modal opens or the window resizes
   useEffect(() => {
-    if (!isOpen || !anchorRef?.current) return;
+    if (!isOpen || !anchorRef?.current) {
+      setPosition(null);
+      return;
+    }
 
     const calculate = () => {
-      const rect = anchorRef.current!.getBoundingClientRect();
+      const el = anchorRef.current;
+      if (!el) {
+        setPosition(null);
+        return;
+      }
+      const rect = el.getBoundingClientRect();
+      // Hidden elements (e.g., desktop-only button on mobile viewports) have a
+      // zero-sized rect; fall back to the default viewport corner position.
+      if (rect.width === 0 && rect.height === 0) {
+        setPosition(null);
+        return;
+      }
       setPosition({
         top: rect.bottom + 8,
         right: window.innerWidth - rect.right,
@@ -96,7 +110,11 @@ export default function ShortcutsModal({
     }
 
     const handleClickOutside = (e: MouseEvent | TouchEvent) => {
-      if (modalRef.current && !modalRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (anchorRef?.current?.contains(target)) {
+        return;
+      }
+      if (modalRef.current && !modalRef.current.contains(target)) {
         onClose();
       }
     };
@@ -148,7 +166,7 @@ export default function ShortcutsModal({
       document.removeEventListener("touchstart", handleClickOutside);
       document.removeEventListener("focusin", handleFocusIn);
     };
-  }, [isOpen, onClose, mounted]);
+  }, [isOpen, onClose, mounted, anchorRef]);
 
   if (!isOpen || !mounted) return null;
 
@@ -193,7 +211,11 @@ export default function ShortcutsModal({
               {t(`actions.${item.actionKey}`)}
             </span>
             <kbd className="min-w-[28px] rounded-md border border-[var(--border)] bg-[var(--control)] px-2 py-1 text-center text-xs font-semibold text-[var(--card-foreground)] shadow-sm">
-              {item.key === "T" ? (isMac ? "Option + T" : "Alt + T") : item.key}
+              {item.actionKey === "toggleTheme"
+                ? isMac
+                  ? "Option + T"
+                  : "Alt + T"
+                : item.key}
             </kbd>
           </div>
         ))}

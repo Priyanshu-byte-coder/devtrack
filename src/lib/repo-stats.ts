@@ -2,6 +2,33 @@ import "server-only";
 import { supabaseAdmin } from "@/lib/supabase";
 import type { RepoStats } from "@/components/landing/arcade/types";
 
+const GITHUB_API_ORIGIN = "https://api.github.com";
+
+/**
+ * GitHub returns at most 100 contributors per page, and DevTrack has more
+ * than that, so the list is read page by page. 10 pages = 1,000 contributors.
+ */
+const MAX_CONTRIBUTOR_PAGES = 10;
+
+/**
+ * The `rel="next"` URL from a GitHub `Link` header, or null on the last page.
+ * Only api.github.com URLs are followed, so the token never goes elsewhere.
+ */
+function nextPageUrl(linkHeader: string | null): string | null {
+  if (!linkHeader) return null;
+  for (const part of linkHeader.split(",")) {
+    const match = /<([^>]+)>\s*;\s*rel="next"/.exec(part);
+    if (!match) continue;
+    try {
+      const url = new URL(match[1]);
+      return url.origin === GITHUB_API_ORIGIN ? url.toString() : null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 /**
  * DevTrack's own repository stats (stars, contributors, merged PRs) for the
  * landing and sponsor pages. Each GitHub call is cached by fetch for up to
@@ -44,6 +71,42 @@ export async function fetchRepoStats(): Promise<RepoStats> {
       return null;
     }
   };
+  const fetchPage = async (
+    url: string,
+    ttl: number
+  ): Promise<{ items: unknown[]; next: string | null } | null> => {
+    try {
+      const res = await fetch(url, OPTS(ttl));
+      if (!res.ok) return null;
+      const body: unknown = await res.json();
+      if (!Array.isArray(body)) return null;
+      return { items: body, next: nextPageUrl(res.headers.get("link")) };
+    } catch {
+      return null;
+    }
+  };
+  /**
+   * Every item of a paginated GitHub list, following `Link: rel="next"`.
+   * Null when the first page fails, so callers keep their zero fallback; if a
+   * later page fails, the pages already read are kept.
+   */
+  const fetchAllPages = async (
+    url: string,
+    ttl: number,
+    maxPages: number
+  ): Promise<unknown[] | null> => {
+    const items: unknown[] = [];
+    let next: string | null = url;
+    let pages = 0;
+    while (next && pages < maxPages) {
+      const page = await fetchPage(next, ttl);
+      if (!page) break;
+      items.push(...page.items);
+      next = page.next;
+      pages++;
+    }
+    return pages > 0 ? items : null;
+  };
 
   try {
     const [repoRaw, contribRaw, gfiRaw, prsRaw] = await Promise.all([
@@ -51,9 +114,10 @@ export async function fetchRepoStats(): Promise<RepoStats> {
         "https://api.github.com/repos/Priyanshu-byte-coder/devtrack",
         3600
       ),
-      fetchJson(
+      fetchAllPages(
         "https://api.github.com/repos/Priyanshu-byte-coder/devtrack/contributors?per_page=100",
-        3600
+        3600,
+        MAX_CONTRIBUTOR_PAGES
       ),
       // Search API supports is:issue so pull requests with the label are excluded.
       fetchJson(

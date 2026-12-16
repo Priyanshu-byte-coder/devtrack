@@ -45,7 +45,12 @@ export default function PrivacyPolicyPage() {
             {
               title: "Third-Party Services",
               content:
-                "DevTrack integrates with services such as GitHub, Supabase, Resend (email delivery), and other tools required for authentication, data storage, and analytics. These services operate under their own privacy policies.",
+                "DevTrack integrates with services such as GitHub, Supabase, Resend (email delivery), the AI providers Groq, Anthropic and Google Gemini (see AI Features below), and other tools required for authentication, data storage, and analytics. These services operate under their own privacy policies.",
+            },
+            {
+              title: "AI Features",
+              content:
+                "DevTrack's AI Mentor, Code Personality Report, Project Tutor and AI resume generator send data to Groq, and the weekly AI summary sends data to Anthropic. A separate AI roast endpoint uses Google Gemini and is not reachable from the interface. Each feature calls its provider only when you use it and only when the operator has configured that provider's API key; without the key the feature either falls back to output DevTrack computes itself or is unavailable. AI Mentor, the Code Personality Report and the weekly summary send activity statistics such as commit and pull request counts, active days, streaks, merge times and the times of day you commit, together with your top repository's name. The Project Tutor only works with public repositories: it sends the name, description, languages, topics, star count and a README excerpt for the public repository you ask about, read with your own GitHub token, along with the questions you type. The AI resume generator sends the target role you choose and, for public repositories you own or contribute to, their names (including the owner), descriptions, URLs, languages, topics, merged pull request counts and lines changed. Your email address and access tokens are not sent to these providers, which process what they receive under their own terms. AI Mentor, Code Personality and AI resume results are stored with your account and reused for up to 24 hours; Project Tutor replies, roasts and the weekly summary text are not stored.",
             },
             {
               title: "Analytics",

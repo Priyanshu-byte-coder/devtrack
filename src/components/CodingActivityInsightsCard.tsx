@@ -131,7 +131,7 @@ export default function CodingActivityInsightsCard() {
     setTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone ?? null);
   }, []);
 
-  const fetchInsights = useCallback(() => {
+  const fetchInsights = useCallback((forceRefresh = false) => {
     if (!timezone) {
       return;
     }
@@ -144,6 +144,9 @@ export default function CodingActivityInsightsCard() {
     params.set("timeZone", timezone);
     if (selectedAccount !== null) {
       params.set("accountId", selectedAccount);
+    }
+    if (forceRefresh) {
+      params.set("refresh", "true");
     }
 
     fetch(`/api/metrics/coding-activity-insights?${params.toString()}`)
@@ -316,7 +319,7 @@ export default function CodingActivityInsightsCard() {
         </div>
         <button
           type="button"
-          onClick={fetchInsights}
+          onClick={() => fetchInsights(true)}
           disabled={loading}
           aria-label={t("refreshAria")}
           className="flex items-center gap-2 rounded-md border border-[var(--border)] px-3 py-1.5 text-xs font-medium text-[var(--muted-foreground)] transition-colors hover:bg-[var(--control)] disabled:cursor-not-allowed disabled:opacity-50"
@@ -355,7 +358,7 @@ export default function CodingActivityInsightsCard() {
           <p>{error}</p>
           <button
             type="button"
-            onClick={fetchInsights}
+            onClick={() => fetchInsights()}
             className="mt-3 rounded-md border border-destructive/30 px-3 py-1.5 text-xs font-medium text-[var(--destructive)] transition-colors hover:bg-destructive/10"
           >
             {t("tryAgain")}

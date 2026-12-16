@@ -28,6 +28,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
   }
 
+  // JSON like null or [] parses fine but is not a form submission
+  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
+    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+  }
+
   // Honeypot check for bots
   if (payload.website) {
     // Silently ignore spam by returning a mock success response

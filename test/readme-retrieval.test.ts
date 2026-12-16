@@ -1,0 +1,313 @@
+import { describe, expect, it } from "vitest";
+import {
+  FOLLOW_UP_TURNS,
+  SECTION_GAP,
+  scoreSections,
+  scoreSectionsWithHistory,
+  selectReadmeExcerpt,
+  splitReadmeSections,
+  tokenize,
+} from "@/lib/readme-retrieval";
+
+const filler = (word: string, n: number) =>
+  Array.from({ length: n }, (_, i) => `${word} sentence number ${i}.`).join(
+    " "
+  );
+
+const README = [
+  "# Demo",
+  "",
+  `Demo is a tool for tracking things. ${filler("Intro", 40)}`,
+  "",
+  "## Features",
+  "",
+  filler("Feature", 40),
+  "",
+  "## Installation",
+  "",
+  "Run `npm install` and then `npm start` to launch the server.",
+  "",
+  "```bash",
+  "# install dependencies",
+  "npm install",
+  "```",
+  "",
+  "## Testing",
+  "",
+  "Run the tests with `npm test`.",
+  "",
+].join("\n");
+
+describe("splitReadmeSections", () => {
+  it("splits at ATX headings and keeps code comments inside their section", () => {
+    const sections = splitReadmeSections(README);
+    expect(sections.map((s) => s.heading)).toEqual([
+      "Demo",
+      "Features",
+      "Installation",
+      "Testing",
+    ]);
+    expect(sections[2].text).toContain("# install dependencies");
+    expect(sections.map((s) => s.index)).toEqual([0, 1, 2, 3]);
+  });
+
+  it("understands setext headings and keeps text before the first heading", () => {
+    const sections = splitReadmeSections(
+      "Badges here\n\nTitle\n=====\n\nIntro\n\nUsage\n-----\n\nCall it.\n\n---\n\nAfter a rule."
+    );
+    expect(sections.map((s) => s.heading)).toEqual(["", "Title", "Usage"]);
+    expect(sections[2].text).toContain("After a rule.");
+  });
+
+  it("handles Windows line endings", () => {
+    const sections = splitReadmeSections("# A\r\none\r\n## B\r\ntwo\r\n");
+    expect(sections.map((s) => s.heading)).toEqual(["A", "B"]);
+  });
+});
+
+describe("tokenize", () => {
+  it("drops stop words and stems simple suffixes", () => {
+    expect(tokenize("How do I run the tests?")).toEqual(["run", "test"]);
+    expect(tokenize("Running tests")).toEqual(["run", "test"]);
+    expect(tokenize("installing dependencies")).toEqual([
+      "install",
+      "dependency",
+    ]);
+  });
+
+  it.each([
+    ["file", "files"],
+    ["variable", "variables"],
+    ["route", "routes"],
+    ["cache", "caches cached caching"],
+    ["configure", "configured configuring"],
+    ["create", "creates created creating"],
+    ["class", "classes"],
+    ["process", "processes"],
+    ["speed", "speeds"],
+    ["string", "strings"],
+  ])("gives %s the same stem as %s", (base, forms) => {
+    const [stem] = tokenize(base);
+    expect(tokenize(forms)).toEqual(forms.split(" ").map(() => stem));
+  });
+
+  it("keeps the stems of words without a trailing e", () => {
+    expect(tokenize("box boxes patches logging things")).toEqual([
+      "box",
+      "box",
+      "patch",
+      "log",
+      "thing",
+    ]);
+  });
+
+  it("keeps Hindi words whole instead of splitting at vowel signs", () => {
+    // Devanagari vowel signs are combining marks (\p{M}), not letters.
+    expect(tokenize("डेटाबेस माइग्रेशन चलाएं")).toEqual([
+      "डेटाबेस",
+      "माइग्रेशन",
+      "चलाएं",
+    ]);
+  });
+
+  it("ignores emoji variation selectors so headings still match", () => {
+    // U+FE0F is a combining mark; it must not attach to the next word.
+    expect(tokenize("⚡️Quick start")).toEqual(["quick", "start"]);
+    expect(tokenize("1️⃣ Install")).toEqual(["install"]);
+  });
+
+  it("splits camelCase and paths", () => {
+    expect(tokenize("buildTutorContext in src/lib")).toEqual([
+      "build",
+      "tutor",
+      "context",
+      "src",
+      "lib",
+    ]);
+  });
+});
+
+describe("scoreSections", () => {
+  it("scores the matching section highest and unrelated ones at 0", () => {
+    const sections = splitReadmeSections(README);
+    const scores = scoreSections(sections, "How do I run the tests?");
+    const best = scores.indexOf(Math.max(...scores));
+    expect(sections[best].heading).toBe("Testing");
+    expect(scores[1]).toBe(0);
+  });
+
+  it("returns zeros for a question with only stop words", () => {
+    const sections = splitReadmeSections(README);
+    expect(scoreSections(sections, "what is this?")).toEqual([0, 0, 0, 0]);
+  });
+});
+
+describe("selectReadmeExcerpt", () => {
+  it("keeps the opening when there is no question", () => {
+    const excerpt = selectReadmeExcerpt(README, undefined, 500);
+    expect(excerpt).toEqual({
+      text: README.slice(0, 500),
+      strategy: "start",
+      sectionIndexes: [],
+    });
+  });
+
+  it("keeps the opening when the README already fits", () => {
+    const excerpt = selectReadmeExcerpt("# Tiny\n\nSmall.", "install?", 500);
+    expect(excerpt.strategy).toBe("start");
+    expect(excerpt.text).toBe("# Tiny\n\nSmall.");
+  });
+
+  it("keeps the opening when nothing matches the question", () => {
+    const excerpt = selectReadmeExcerpt(README, "kubernetes helm chart", 500);
+    expect(excerpt.strategy).toBe("start");
+    expect(excerpt.text).toBe(README.slice(0, 500));
+  });
+
+  it("sends a section that sits past the budget when it answers the question", () => {
+    expect(README.indexOf("npm test")).toBeGreaterThan(1000);
+    const excerpt = selectReadmeExcerpt(
+      README,
+      "How do I run the tests?",
+      1000
+    );
+    expect(excerpt.strategy).toBe("ranked");
+    expect(excerpt.text).toContain("npm test");
+    expect(excerpt.text.length).toBeLessThanOrEqual(1000);
+  });
+
+  it("keeps README order, marks gaps and fills spare room with the opening", () => {
+    const excerpt = selectReadmeExcerpt(README, "How do I install it?", 1500);
+    expect(excerpt.sectionIndexes).toEqual([...excerpt.sectionIndexes].sort());
+    expect(excerpt.sectionIndexes[0]).toBe(0);
+    expect(excerpt.sectionIndexes).toContain(2);
+    expect(excerpt.text.startsWith("# Demo")).toBe(true);
+    expect(excerpt.text).toContain(SECTION_GAP.trim());
+    expect(excerpt.text.indexOf("# Demo")).toBeLessThan(
+      excerpt.text.indexOf("## Installation")
+    );
+  });
+
+  it("finds a section whose heading uses another form of the question's word", () => {
+    const readme = [
+      "# Acme",
+      "",
+      `Acme is a tool for tracking things. ${filler("Intro", 40)}`,
+      "",
+      "## Variables",
+      "",
+      "Set DATABASE_URL and REDIS_URL before you start the server.",
+      "",
+      "## Contributing",
+      "",
+      filler("Contributing", 40),
+      "",
+    ].join("\n");
+    expect(readme.indexOf("DATABASE_URL")).toBeGreaterThan(1000);
+
+    const excerpt = selectReadmeExcerpt(
+      readme,
+      "Which environment variable do I need?",
+      1000
+    );
+    expect(excerpt.strategy).toBe("ranked");
+    expect(excerpt.text).toContain("DATABASE_URL");
+  });
+
+  it("never goes over the budget", () => {
+    for (const budget of [50, 200, 333, 800, 1999]) {
+      const excerpt = selectReadmeExcerpt(
+        README,
+        "install test features",
+        budget
+      );
+      expect(excerpt.text.length).toBeLessThanOrEqual(budget);
+    }
+  });
+});
+
+describe("follow-up questions", () => {
+  const sections = splitReadmeSections(README);
+  const best = (scores: number[]) => scores.indexOf(Math.max(...scores));
+
+  it("scores exactly like scoreSections without earlier questions", () => {
+    for (const earlier of [[], ["", "   "]]) {
+      expect(
+        scoreSectionsWithHistory(sections, "How do I install it?", earlier)
+      ).toEqual(scoreSections(sections, "How do I install it?"));
+      expect(
+        selectReadmeExcerpt(README, "How do I install it?", 1000, earlier)
+      ).toEqual(selectReadmeExcerpt(README, "How do I install it?", 1000));
+    }
+  });
+
+  it("keeps the earlier topic when the follow-up matches nothing", () => {
+    const alone = selectReadmeExcerpt(README, "How do I stop it?", 1000);
+    expect(alone.strategy).toBe("start");
+    expect(alone.text).not.toContain("npm test");
+
+    const followUp = selectReadmeExcerpt(README, "How do I stop it?", 1000, [
+      "How do I run the tests?",
+    ]);
+    expect(followUp.strategy).toBe("ranked");
+    expect(followUp.text).toContain("npm test");
+  });
+
+  it("uses the earlier topic to choose between sections the follow-up matches", () => {
+    const question = "Which command do I run?";
+    expect(
+      best(
+        scoreSectionsWithHistory(sections, question, ["How do I install it?"])
+      )
+    ).toBe(2);
+    expect(
+      best(
+        scoreSectionsWithHistory(sections, question, [
+          "How do I run the tests?",
+        ])
+      )
+    ).toBe(3);
+  });
+
+  it("never ranks the earlier topic above the best match for a new topic", () => {
+    const earlier = ["How do I run the tests?"];
+    for (const question of [
+      "What features does it have?",
+      "How do I install it?",
+      "What is Demo for?",
+    ]) {
+      const current = scoreSections(sections, question);
+      expect(
+        best(scoreSectionsWithHistory(sections, question, earlier)),
+        question
+      ).toBe(best(current));
+    }
+  });
+
+  it(`only counts the last ${FOLLOW_UP_TURNS} earlier questions`, () => {
+    const recent = ["What features does it have?", "Is that all of them?"];
+    expect(
+      scoreSectionsWithHistory(sections, "How do I stop it?", [
+        "How do I run the tests?",
+        ...recent,
+      ])
+    ).toEqual(scoreSectionsWithHistory(sections, "How do I stop it?", recent));
+  });
+
+  it("keeps the opening when there is no current question", () => {
+    expect(
+      selectReadmeExcerpt(README, "  ", 1000, ["How do I run the tests?"])
+        .strategy
+    ).toBe("start");
+  });
+
+  it("never goes over the budget", () => {
+    for (const budget of [50, 200, 333, 800, 1999]) {
+      const excerpt = selectReadmeExcerpt(README, "How do I stop it?", budget, [
+        "How do I install it?",
+        "How do I run the tests?",
+      ]);
+      expect(excerpt.text.length).toBeLessThanOrEqual(budget);
+    }
+  });
+});

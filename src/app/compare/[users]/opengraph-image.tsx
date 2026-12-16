@@ -2,6 +2,7 @@ import { ImageResponse } from "next/og";
 import { isValidGitHubUsername } from "@/lib/validate-github-username";
 import { parseDuelSlug, scoreDuel } from "@/lib/duel";
 import { getDuelFighter } from "@/lib/duel-data";
+import { profileCacheTagHeaders } from "@/lib/public-profile-tags";
 import { DuelCard } from "@/lib/gamification/duel-card";
 import { SHARE_CARD_SIZE, ShareCard } from "@/lib/gamification/share-card";
 
@@ -33,10 +34,12 @@ export default async function Image({
     );
   return new ImageResponse(body, {
     ...SHARE_CARD_SIZE,
-    // `revalidate` doesn't reach the CDN for a dynamic segment.
+    // `revalidate` doesn't reach the CDN for a dynamic segment. The tags let
+    // either fighter's settings change or account deletion purge the card.
     headers: {
       "Cache-Control":
         "public, max-age=300, s-maxage=86400, stale-while-revalidate=604800",
+      ...profileCacheTagHeaders(parsed ?? []),
     },
   });
 }

@@ -1,4 +1,9 @@
-import { defaultLocale, isValidLocale, type AppLocale } from "./config";
+import {
+  defaultLocale,
+  isValidLocale,
+  locales,
+  type AppLocale,
+} from "./config";
 
 type LocaleSource = "preference" | "cookie" | "browser" | "default";
 
@@ -7,10 +12,26 @@ export type LocaleResolution = {
   source: LocaleSource;
 };
 
-export function normalizeLocale(value: string | null | undefined): AppLocale | null {
+// Match a tag to a supported locale. An exact tag wins ("pt-BR"). Otherwise the
+// language part maps to a bare locale ("en-US" -> "en") or to the one region
+// locale for that language ("pt" or "pt-PT" -> "pt-BR"). Case is ignored.
+export function normalizeLocale(
+  value: string | null | undefined
+): AppLocale | null {
   if (!value) return null;
-  const [language] = value.trim().toLowerCase().split("-");
-  return isValidLocale(language) ? language : null;
+  const tag = value.trim().toLowerCase();
+  if (!tag) return null;
+
+  const exact = locales.find((locale) => locale.toLowerCase() === tag);
+  if (exact) return exact;
+
+  const [language] = tag.split("-");
+  if (isValidLocale(language)) return language;
+
+  return (
+    locales.find((locale) => locale.toLowerCase().split("-")[0] === language) ??
+    null
+  );
 }
 
 export function detectLocale(options: {
@@ -36,16 +57,21 @@ export function detectLocale(options: {
   return { locale: defaultLocale, source: "default" };
 }
 
-export function detectBrowserLocale(acceptLanguage: string | null | undefined): AppLocale | null {
+export function detectBrowserLocale(
+  acceptLanguage: string | null | undefined
+): AppLocale | null {
   if (!acceptLanguage) return null;
 
   const candidates = acceptLanguage
     .split(",")
     .map((part) => {
       const [tag, quality = "q=1"] = part.trim().split(";");
-      const q = Number(quality.replace(/^q=/, ""));
-      return { tag, q: Number.isFinite(q) ? q : 0 };
+      const weight = /^q=(0(?:\.[0-9]{0,3})?|1(?:\.0{0,3})?)$/i.exec(
+        quality.trim()
+      );
+      return { tag, q: weight ? Number(weight[1]) : 0 };
     })
+    .filter(({ q }) => q > 0)
     .sort((a, b) => b.q - a.q);
 
   for (const candidate of candidates) {

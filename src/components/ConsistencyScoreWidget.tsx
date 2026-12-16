@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { useTranslations } from "next-intl";
+import { registerDashboardRefresh } from "@/lib/dashboard-sync";
+import { useCallback, useEffect, useState, useRef } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import {
   Bar,
   BarChart,
@@ -117,48 +118,68 @@ function ConsistencyScoreSkeleton() {
   );
 }
 
+/** Formats a `yyyy-MM` month key as a short month in the UI language. */
+function formatMonth(monthKey: string, locale: string): string {
+  const [year, month] = monthKey.split("-").map(Number);
+  if (!year || !month) return monthKey;
+  return new Intl.DateTimeFormat(locale, {
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(year, month - 1, 1)));
+}
+
 export default function ConsistencyScoreWidget() {
   const t = useTranslations("activity.consistencyScore");
+  const locale = useLocale();
   const { selectedAccount } = useAccount();
   const [data, setData] = useState<ConsistencyScoreResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchScore = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const fetchScoreRequest = useRef(0);
+  const fetchScore = useCallback(
+    async (sync = false) => {
+      const request = ++fetchScoreRequest.current;
+      setLoading(true);
+      setError(null);
 
-    try {
-      const url =
-        selectedAccount !== null
-          ? `/api/metrics/consistency-score?accountId=${encodeURIComponent(selectedAccount)}`
-          : "/api/metrics/consistency-score";
-      const res = await fetch(url);
+      try {
+        const url =
+          selectedAccount !== null
+            ? `/api/metrics/consistency-score?accountId=${encodeURIComponent(selectedAccount)}`
+            : "/api/metrics/consistency-score";
+        const res = await fetch(url);
 
-      if (!res.ok) {
-        throw new Error("Failed to fetch consistency score");
+        if (!res.ok) {
+          throw new Error("Failed to fetch consistency score");
+        }
+
+        const json = (await res.json()) as ConsistencyScoreResult;
+        if (request !== fetchScoreRequest.current) return;
+        setData(json);
+      } catch (err) {
+        if (request === fetchScoreRequest.current) {
+          console.error("Failed to fetch consistency score:", err);
+          setError(t("errorMessage"));
+        }
+        if (sync) throw err;
+      } finally {
+        if (request === fetchScoreRequest.current) {
+          setLoading(false);
+        }
       }
+    },
+    [selectedAccount, t]
+  );
 
-      const json = (await res.json()) as ConsistencyScoreResult;
-      setData(json);
-    } catch (err) {
-      console.error("Failed to fetch consistency score:", err);
-      setError(t("errorMessage"));
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedAccount, t]);
+  useEffect(
+    () => registerDashboardRefresh(() => fetchScore(true)),
+    [fetchScore]
+  );
 
   useEffect(() => {
     fetchScore();
-  }, [fetchScore]);
-
-  useEffect(() => {
-    const handleSync = () => {
-      fetchScore();
-    };
-    window.addEventListener("devtrack:sync", handleSync);
-    return () => window.removeEventListener("devtrack:sync", handleSync);
   }, [fetchScore]);
 
   if (loading) {
@@ -173,7 +194,7 @@ export default function ConsistencyScoreWidget() {
           <p>{error}</p>
           <button
             type="button"
-            onClick={fetchScore}
+            onClick={() => fetchScore()}
             className="mt-3 rounded-md border border-destructive/30 px-3 py-1.5 text-xs font-medium text-[var(--destructive)] transition-colors hover:bg-destructive/10"
           >
             {t("tryAgain")}
@@ -198,6 +219,11 @@ export default function ConsistencyScoreWidget() {
     );
   }
 
+  const monthlyTrend = data.monthlyTrend.map((entry) => ({
+    ...entry,
+    label: formatMonth(entry.month, locale),
+  }));
+
   const stats = [
     {
       label: t("weeklyConsistency"),
@@ -209,7 +235,7 @@ export default function ConsistencyScoreWidget() {
     },
     {
       label: t("longestGap"),
-      value: t("daysUnit", { count: data.longestGap }),
+      value: t("days", { count: data.longestGap }),
     },
     {
       label: t("recentActivity"),
@@ -248,7 +274,7 @@ export default function ConsistencyScoreWidget() {
       <div className="mb-4 h-44 w-full">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart
-            data={data.monthlyTrend}
+            data={monthlyTrend}
             margin={{ top: 4, right: 4, left: -16, bottom: 0 }}
           >
             <CartesianGrid
@@ -257,7 +283,7 @@ export default function ConsistencyScoreWidget() {
               vertical={false}
             />
             <XAxis
-              dataKey="month"
+              dataKey="label"
               tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
               axisLine={false}
               tickLine={false}
@@ -277,8 +303,8 @@ export default function ConsistencyScoreWidget() {
                 color: "var(--card-foreground)",
               }}
               formatter={(value: any) => [
-                t("daysUnit", { count: Number(value) }),
-                t("activeDaysTooltip"),
+                t("days", { count: Number(value) }),
+                t("activeDays"),
               ]}
             />
             <Bar
@@ -291,7 +317,7 @@ export default function ConsistencyScoreWidget() {
       </div>
 
       <div className="rounded-lg border border-[var(--border)] bg-[var(--control)] px-4 py-3 text-sm text-[var(--muted-foreground)]">
-        {data.improvementTip}
+        {t(`tips.${data.improvementTip}`)}
       </div>
     </div>
   );

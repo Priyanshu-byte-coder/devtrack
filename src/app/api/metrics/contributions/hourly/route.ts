@@ -9,6 +9,7 @@ import {
   metricsCacheKey,
   withMetricsCache,
 } from "@/lib/metrics-cache";
+import { hourInTimeZone, parseTimeZoneParam } from "@/lib/request-time-zone";
 
 export const dynamic = "force-dynamic";
 
@@ -23,11 +24,12 @@ export async function GET(req: NextRequest) {
   const days = Number.isNaN(parsedDays)
     ? 30
     : Math.max(1, Math.min(365, parsedDays));
+  const timeZone = parseTimeZoneParam(req.nextUrl.searchParams.get("timeZone"));
   const bypass = isMetricsCacheBypassed(req);
   const key = metricsCacheKey(
     session.githubId ?? session.githubLogin,
     "contributions",
-    { days }
+    { days, timeZone }
   );
 
   try {
@@ -59,7 +61,7 @@ export async function GET(req: NextRequest) {
 
         for (const item of allItems) {
           const date = new Date(item.commit.author.date);
-          const hour = date.getHours();
+          const hour = hourInTimeZone(date, timeZone);
           hourMap[hour]++;
         }
 
@@ -68,7 +70,7 @@ export async function GET(req: NextRequest) {
           commits: hourMap[i],
         }));
 
-        return { days, hours };
+        return { days, timeZone, hours };
       }
     );
 

@@ -3,14 +3,32 @@ import {
   InsightMetricsUnavailableError,
 } from "@/lib/insight-metrics";
 import { groqChatCompletion } from "@/lib/groq";
-import { checkAiQuota } from "@/lib/ai-quota";
+import {
+  isTemporaryFallback,
+  keepCompleteSentences,
+  readGroqReply,
+} from "@/lib/groq-response";
+import {
+  aiCacheKey,
+  getOrGenerate,
+  keepBriefly,
+  showOnce,
+} from "@/lib/ai-cache";
+import { checkAiQuota, refundAiQuota } from "@/lib/ai-quota";
 import { toDatabaseJson } from "@/lib/database-json";
 import { NextResponse } from "next/server";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
+import {
+  invalidAccountParamResponse,
+  parseAccountParam,
+} from "@/lib/account-param";
+import { getAccountToken } from "@/lib/github-accounts";
+import { cacheGet, cacheSet, metricsCacheKey } from "@/lib/metrics-cache";
 import { weeklyProductivityPrompt } from "@/lib/ai-prompts";
+import { aiMaxTokensFor, getAiLocaleFromRequest } from "@/lib/ai-language";
 import {
   analyzePatterns,
   computeTrends,
@@ -18,12 +36,19 @@ import {
 } from "@/lib/ai-mentor";
 import {
   upstashRateLimitFixedWindow,
+  upstashRateLimitRefund,
   getUpstashConfig,
 } from "@/lib/upstash-rest";
 import { createMemoryFixedWindowRateLimiter } from "@/lib/rate-limit";
+import { resolveStreakTimeZone } from "@/lib/streak-timezone";
 
 const AI_INSIGHTS_LIMIT = 5;
 const AI_INSIGHTS_WINDOW_SECONDS = 60 * 60; // 1 hour
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+// When the AI summary was attempted but failed (timeout, rate limit, bad
+// response), cache the rule-based result only briefly so the user gets the
+// AI summary on a later visit instead of being stuck without it for a day.
+const FALLBACK_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
 // In-memory fallback used only when Upstash Redis is not configured.
 const memoryLimiter = createMemoryFixedWindowRateLimiter({
@@ -57,7 +82,7 @@ interface PRsApiResponse {
 interface StreakApiResponse {
   current?: number;
   longest?: number;
-  totalActiveDays?: number;
+  activeDays90d?: number;
 }
 
 interface RepoSummary {
@@ -67,6 +92,7 @@ interface RepoSummary {
 
 interface ReposApiResponse {
   repos?: RepoSummary[];
+  sampledCommits?: number;
 }
 
 export async function GET(request: Request) {
@@ -105,21 +131,97 @@ export async function GET(request: Request) {
   }
 
   const type = rawType as InsightType;
+  const parsedAccount = parseAccountParam(searchParams.get("accountId"));
+  if (!parsedAccount) {
+    return invalidAccountParamResponse();
+  }
+
+  const targetAccountId = parsedAccount.accountId?.trim() || null;
+  if (targetAccountId && /[\s/?#]/.test(targetAccountId)) {
+    return invalidAccountParamResponse();
+  }
+
+  // Validate ownership of any linked single-account scope before reading cache
+  // or touching rate limits so unowned/revoked accounts cannot read stale cache.
+  if (targetAccountId && targetAccountId !== session.githubId) {
+    const accountToken = await getAccountToken(userId, targetAccountId);
+    if (!accountToken) {
+      return NextResponse.json({ error: "Account not found" }, { status: 404 });
+    }
+  }
+
+  const scopedAccountId = parsedAccount.isCombined
+    ? "combined"
+    : parsedAccount.orgName && targetAccountId
+      ? `org:${targetAccountId}:${parsedAccount.orgName}`
+      : targetAccountId && targetAccountId !== session.githubId
+        ? targetAccountId
+        : null;
+
+  // The weekly summary is written in the user's UI language, so a summary
+  // cached in another language (rows from before this field default to "en")
+  // is regenerated rather than served.
+  const locale = getAiLocaleFromRequest(request);
+  const scopedCacheKey = scopedAccountId
+    ? metricsCacheKey(userId, "insights", {
+        type,
+        accountId: scopedAccountId,
+        ...(type === "weekly_summary" ? { locale } : {}),
+      })
+    : null;
 
   // Check the cache before touching the rate-limit counter so that repeated
   // reads of already-generated insights never consume quota.
-  const { data: cached } = await supabaseAdmin
-    .from("ai_insights")
-    .select("*")
-    .eq("user_id", userId)
-    .eq("insight_type", type)
-    .gte("expires_at", new Date().toISOString())
-    .order("generated_at", { ascending: false })
-    .limit(1)
+  // Primary (unscoped) insights use Supabase `ai_insights` (keyed uniquely on
+  // `(user_id, insight_type)`), while linked/combined/org views use isolated
+  // per-scope `metrics-cache` entries so accounts never overwrite or leak.
+  if (scopedCacheKey) {
+    const cachedScoped = await cacheGet<unknown>(scopedCacheKey);
+    if (cachedScoped) {
+      return NextResponse.json({ data: cachedScoped, cached: true });
+    }
+  } else {
+    const { data: cached } = await supabaseAdmin
+      .from("ai_insights")
+      .select("*")
+      .eq("user_id", userId)
+      .eq("insight_type", type)
+      .gte("expires_at", new Date().toISOString())
+      .order("generated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    const cachedLocale =
+      cached?.content &&
+      typeof cached.content === "object" &&
+      !Array.isArray(cached.content) &&
+      typeof (cached.content as { locale?: unknown }).locale === "string"
+        ? (cached.content as { locale: string }).locale
+        : "en";
+
+    if (cached && (type !== "weekly_summary" || cachedLocale === locale)) {
+      return NextResponse.json({ data: cached.content, cached: true });
+    }
+  }
+
+  // The streak and the 90-day daily commit counts are calendar-day buckets,
+  // so they have to be read on the developer's clock, not UTC. Same
+  // precedence as the streak card and the personality report: a saved
+  // non-UTC preference wins, then the browser's time zone.
+  const { data: timezoneRow } = await supabaseAdmin
+    .from("users")
+    .select("timezone")
+    .eq("id", userId)
     .maybeSingle();
 
-  if (cached) {
-    return NextResponse.json({ data: cached.content, cached: true });
+  let timeZone: string;
+  try {
+    timeZone = resolveStreakTimeZone(
+      timezoneRow?.timezone ?? null,
+      searchParams.get("timezone")
+    );
+  } catch {
+    return NextResponse.json({ error: "Invalid timezone" }, { status: 400 });
   }
 
   // No valid cache — enforce the rate limit only when a fresh generation is needed.
@@ -127,10 +229,12 @@ export async function GET(request: Request) {
   // fall back to an in-memory limiter for local development without Redis.
   let rateLimitDenied = false;
   let retryAfterSeconds = AI_INSIGHTS_WINDOW_SECONDS;
+  const rateLimitKey = `ai-insights:${userId}`;
+  const usesUpstash = Boolean(getUpstashConfig());
 
-  if (getUpstashConfig()) {
+  if (usesUpstash) {
     const result = await upstashRateLimitFixedWindow({
-      key: `ai-insights:${userId}`,
+      key: rateLimitKey,
       limit: AI_INSIGHTS_LIMIT,
       windowSeconds: AI_INSIGHTS_WINDOW_SECONDS,
     });
@@ -140,10 +244,7 @@ export async function GET(request: Request) {
       retryAfterSeconds = result.retryAfter ?? AI_INSIGHTS_WINDOW_SECONDS;
     }
   } else {
-    const result = memoryLimiter.check(
-      `ai-insights:${userId}`,
-      AI_INSIGHTS_LIMIT
-    );
+    const result = memoryLimiter.check(rateLimitKey, AI_INSIGHTS_LIMIT);
 
     if (!result.allowed) {
       rateLimitDenied = true;
@@ -166,20 +267,45 @@ export async function GET(request: Request) {
 
   let loaded: Awaited<ReturnType<typeof loadInsightMetrics>>;
   try {
-    loaded = await loadInsightMetrics(request);
+    loaded = await loadInsightMetrics(request, { timeZone });
   } catch (error) {
+    const upstreamStatus =
+      error instanceof InsightMetricsUnavailableError
+        ? error.response?.status
+        : undefined;
     const status =
-      error instanceof InsightMetricsUnavailableError &&
-      error.response.status === 429
-        ? 429
+      upstreamStatus === 400 ||
+      upstreamStatus === 401 ||
+      upstreamStatus === 404 ||
+      upstreamStatus === 429
+        ? upstreamStatus
         : 503;
+    // Our side couldn't load the metrics, so nothing was generated: give the
+    // hourly unit back. Answers about the request itself (400, 401, 404) and
+    // GitHub's own 429 keep it, so retrying them stays rate limited.
+    if (status === 503) {
+      if (usesUpstash)
+        await upstashRateLimitRefund({
+          key: rateLimitKey,
+          windowSeconds: AI_INSIGHTS_WINDOW_SECONDS,
+        });
+      else memoryLimiter.refund(rateLimitKey);
+    }
     const retryAfter =
       error instanceof InsightMetricsUnavailableError
-        ? error.response.headers.get("retry-after")
+        ? (error.response?.headers?.get("retry-after") ?? null)
         : null;
+    const errorMessage =
+      status === 404
+        ? "Account not found"
+        : status === 401
+          ? "Unauthorized"
+          : status === 400
+            ? "Invalid organization account ID"
+            : "Complete metrics are unavailable; insights were not generated";
     return NextResponse.json(
       {
-        error: "Complete metrics are unavailable; insights were not generated",
+        error: errorMessage,
       },
       {
         status,
@@ -209,79 +335,140 @@ export async function GET(request: Request) {
     streak: {
       current: streakRaw.current ?? 0,
       longest: streakRaw.longest ?? 0,
-      activeDays: streakRaw.totalActiveDays ?? 0,
+      // The 90-day count, to match the 90-day commits it is shown beside.
+      activeDays: streakRaw.activeDays90d ?? 0,
     },
     repos: (reposRaw.repos ?? []).map((r) => ({
       name: r.name,
       commits: r.commits,
     })),
+    totalRepoCommits: reposRaw.sampledCommits,
   };
 
-  const insights = analyzePatterns(metrics);
-  const trend = computeTrends(metrics);
+  const now = new Date();
+  const insights = analyzePatterns(metrics, now, timeZone);
+  const trend = computeTrends(metrics, now, timeZone);
 
   let aiSummary: string | null = null;
+  let aiEphemeral = false;
+  const aiAttempted = type === "weekly_summary" && !!process.env.GROQ_API_KEY;
 
-  if (type === "weekly_summary" && process.env.GROQ_API_KEY) {
-    const quota = await checkAiQuota(session.githubId);
-    if (quota) return quota;
+  if (aiAttempted) {
+    const topRepoName = metrics.repos[0]?.name ?? null;
+    const totalCommits = metrics.commits.reduce((s, d) => s + d.count, 0);
+    const trendLabel = trend.fromZero
+      ? "up from zero commits"
+      : trend.direction === "up"
+        ? `+${trend.percentage}%`
+        : `-${trend.percentage}%`;
+
+    const { system, data } = weeklyProductivityPrompt({
+      activeDays: metrics.streak.activeDays,
+      currentStreak: metrics.streak.current,
+      totalCommits,
+      prsMerged: metrics.prs.merged,
+      prsOpen: metrics.prs.open,
+      medianMergeTimeDays:
+        metrics.prs.merged > 0 ? metrics.prs.avgMergeTimeDays : null,
+      topRepoName,
+      trendLabel,
+      locale,
+    });
+    const groqRequest = {
+      max_tokens: aiMaxTokensFor(locale, 300),
+      // Instructions and untrusted metrics are sent as separate roles so a
+      // crafted repository name cannot be read as an instruction.
+      messages: [
+        { role: "system" as const, content: system },
+        { role: "user" as const, content: data },
+      ],
+    };
+
+    const quotaUser = session.githubId;
+    // Set when this request's quota check charged a unit, so a summary that
+    // never arrives (Groq error, timeout, empty reply) can give it back.
+    let charged = false;
     try {
-      const topRepoName = metrics.repos[0]?.name ?? "unknown";
-      const totalCommits = metrics.commits.reduce((s, d) => s + d.count, 0);
-      const trendLabel =
-        trend.direction === "up"
-          ? `+${trend.percentage}%`
-          : `-${trend.percentage}%`;
-
-      const prompt = weeklyProductivityPrompt({
-        activeDays: metrics.streak.activeDays,
-        currentStreak: metrics.streak.current,
-        totalCommits,
-        prsMerged: metrics.prs.merged,
-        prsOpen: metrics.prs.open,
-        avgMergeTimeDays: metrics.prs.avgMergeTimeDays,
-        topRepoName,
-        trendLabel,
+      // Same numbers and language as the last summary (the row above
+      // expired, but nothing moved): reuse it without a Groq call or any AI
+      // quota. The quota is only checked when a call is needed.
+      const answer = await getOrGenerate<string>({
+        key: aiCacheKey("mentor-weekly-summary", groqRequest, userId),
+        allowCall: async () => {
+          const quota = await checkAiQuota(quotaUser);
+          if (quota)
+            console.warn(
+              `[ai-insights] AI quota check returned ${quota.status} — falling back to rule-based summary`
+            );
+          charged = !quota;
+          return !quota;
+        },
+        generate: async () => {
+          const groqRes = await groqChatCompletion(groqRequest, {
+            signal: AbortSignal.timeout(15_000),
+          });
+          if (!groqRes.ok) {
+            console.error(
+              "Groq API error",
+              groqRes.status,
+              await groqRes.text()
+            );
+            return null;
+          }
+          const { content, truncated } = readGroqReply(
+            await groqRes.json(),
+            "ai-insights"
+          );
+          // A reply cut off at max_tokens is still shown, trimmed to whole
+          // sentences, without storing it in the 7-day AI cache; the outer
+          // cache keeps it briefly so repeated visits don't hammer Groq.
+          if (truncated)
+            return showOnce(keepCompleteSentences(content) || null);
+          // One a stand-in model wrote while the preferred one was rate
+          // limited is kept for 10 minutes only, in both caches.
+          if (isTemporaryFallback(groqRes))
+            return keepBriefly(content.trim() || null);
+          return content.trim() || null;
+        },
       });
-
-      const groqRes = await groqChatCompletion(
-        { max_tokens: 300, messages: [{ role: "user", content: prompt }] },
-        { signal: AbortSignal.timeout(15_000) }
-      );
-
-      if (groqRes.ok) {
-        const groqData = (await groqRes.json()) as {
-          choices?: Array<{ message?: { content?: string } }>;
-        };
-        aiSummary = groqData.choices?.[0]?.message?.content ?? null;
-      } else {
-        console.error("Groq API error", groqRes.status, await groqRes.text());
-      }
+      aiSummary = answer.value;
+      aiEphemeral = Boolean(answer.ephemeral && answer.value !== null);
     } catch (err) {
       console.error("Groq API error — falling back to rule-based summary", err);
     }
+    if (charged && aiSummary === null) await refundAiQuota(quotaUser);
   }
 
   const payload = {
     insights,
     trend,
     aiSummary,
+    locale,
     generatedAt: new Date().toISOString(),
   };
 
-  const now = new Date();
-  const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+  const ttl =
+    aiEphemeral || (aiAttempted && !aiSummary)
+      ? FALLBACK_CACHE_TTL_MS
+      : CACHE_TTL_MS;
 
-  await supabaseAdmin.from("ai_insights").upsert(
-    {
-      user_id: userId,
-      insight_type: type,
-      content: toDatabaseJson(payload),
-      generated_at: now.toISOString(),
-      expires_at: expiresAt.toISOString(),
-    },
-    { onConflict: "user_id,insight_type" }
-  );
+  if (scopedCacheKey) {
+    await cacheSet(scopedCacheKey, payload, Math.ceil(ttl / 1000));
+  } else {
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + ttl);
+
+    await supabaseAdmin.from("ai_insights").upsert(
+      {
+        user_id: userId,
+        insight_type: type,
+        content: toDatabaseJson(payload),
+        generated_at: now.toISOString(),
+        expires_at: expiresAt.toISOString(),
+      },
+      { onConflict: "user_id,insight_type" }
+    );
+  }
 
   return NextResponse.json({ data: payload, cached: false });
 }

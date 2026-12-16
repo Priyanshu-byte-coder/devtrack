@@ -5,9 +5,18 @@ import {
   fetchPublicStreak,
   fetchTopLanguage,
   fetchPublicGists,
+  fetchPublicProfile,
   filterPublicProfileData,
   type PublicProfileData,
 } from "../src/lib/public-profile-data";
+
+import { getUserByUsername, supabaseAdmin } from "@/lib/supabase";
+import { resolveServerGitHubToken } from "@/lib/github-app";
+
+vi.mock("@/lib/github-app", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/github-app")>()),
+  resolveServerGitHubToken: vi.fn(),
+}));
 
 vi.mock("@/lib/supabase", () => ({getUserByUsername: vi.fn().mockResolvedValue(null), supabaseAdmin: {from: vi.fn()}}));
 
@@ -18,6 +27,77 @@ describe("public-profile-data", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    vi.mocked(supabaseAdmin.from).mockReset();
+  });
+
+  describe("Playwright profile fixture", () => {
+    it("keeps recent contributions and streak details on one timeline", async () => {
+      vi.stubEnv("PLAYWRIGHT_TEST", "true");
+
+      const profile = await fetchPublicProfile("playwright-user");
+
+      expect(profile).not.toBeNull();
+      if (!profile) return;
+
+      const activity = Object.entries(profile.contributions.data).sort(
+        ([first], [second]) => first.localeCompare(second)
+      );
+      const activityTotal = activity.reduce((sum, [, count]) => sum + count, 0);
+      const lastActivityDate = activity.at(-1)?.[0] ?? null;
+
+      expect(activityTotal).toBe(profile.contributions.total);
+      expect(activity).toHaveLength(profile.streak.current);
+      expect(profile.streak.longest).toBeGreaterThanOrEqual(
+        profile.streak.current
+      );
+      expect(profile.streak.totalActiveDays).toBeGreaterThanOrEqual(
+        activity.length
+      );
+      for (let index = 1; index < activity.length; index += 1) {
+        const previousDate = new Date(`${activity[index - 1][0]}T00:00:00Z`);
+        const currentDate = new Date(`${activity[index][0]}T00:00:00Z`);
+        expect(currentDate.getTime() - previousDate.getTime()).toBe(
+          24 * 60 * 60 * 1000
+        );
+      }
+      expect(profile.streak.lastCommitDate).toBe(lastActivityDate);
+      expect(lastActivityDate).toBe(new Date().toISOString().slice(0, 10));
+    });
+  });
+
+  it.each([
+    { stored: ["opensource", "unknown"], expected: ["opensource"] },
+    { stored: ["streak"], expected: ["streak"] },
+    { stored: [], expected: [] },
+  ])("returns only recognized stored widgets: $stored", async ({ stored, expected }) => {
+    vi.mocked(resolveServerGitHubToken).mockResolvedValueOnce(undefined);
+    const user = {
+      id: "widget-owner-id",
+      github_login: "widget-owner",
+    } as NonNullable<Awaited<ReturnType<typeof getUserByUsername>>>;
+    vi.mocked(getUserByUsername).mockResolvedValueOnce(user);
+    const builder = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      order: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockResolvedValue({ data: [] }),
+      single: vi.fn().mockResolvedValue({ data: { public_widgets: stored } }),
+    };
+    vi.mocked(supabaseAdmin.from).mockImplementation(
+      () => builder as unknown as ReturnType<typeof supabaseAdmin.from>
+    );
+    vi.mocked(fetch).mockImplementation(async (input) =>
+      Response.json(String(input).includes("/repos?") ? [] : {
+        total_count: 0,
+        items: [],
+      })
+    );
+
+    const profile = await fetchPublicProfile("widget-owner");
+
+    expect(profile?.publicWidgets).toEqual(expected);
+    expect(builder.single).toHaveBeenCalledOnce();
   });
 
   describe("fetchPublicTopRepos", () => {

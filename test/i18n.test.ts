@@ -4,6 +4,7 @@ import {
   detectLocale,
   normalizeLocale,
 } from "@/i18n/detection";
+import { localeMetadata, locales } from "@/i18n/config";
 import { translateMessage } from "@/i18n/translate";
 
 describe("normalizeLocale", () => {
@@ -156,7 +157,37 @@ describe("i18n translation lookup", () => {
     };
 
     const enKeys = getKeys(en).sort();
-    expect(enKeys.length).toBe(31);
+    expect(enKeys.length).toBe(37);
+    expect(getKeys(es).sort()).toEqual(enKeys);
+    expect(getKeys(hi).sort()).toEqual(enKeys);
+    expect(getKeys(ptBR).sort()).toEqual(enKeys);
+  });
+
+  it("verifies languageShares dictionary parity across all locales", () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const en = require("../messages/en.json").languageShares;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const es = require("../messages/es.json").languageShares;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const hi = require("../messages/hi.json").languageShares;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const ptBR = require("../messages/pt-BR.json").languageShares;
+
+    const getKeys = (obj: Record<string, unknown>, prefix = ""): string[] => {
+      let keys: string[] = [];
+      for (const [k, v] of Object.entries(obj)) {
+        const full = prefix ? `${prefix}.${k}` : k;
+        if (v && typeof v === "object" && !Array.isArray(v)) {
+          keys = keys.concat(getKeys(v as Record<string, unknown>, full));
+        } else {
+          keys.push(full);
+        }
+      }
+      return keys;
+    };
+
+    const enKeys = getKeys(en).sort();
+    expect(enKeys.length).toBe(6);
     expect(getKeys(es).sort()).toEqual(enKeys);
     expect(getKeys(hi).sort()).toEqual(enKeys);
     expect(getKeys(ptBR).sort()).toEqual(enKeys);
@@ -339,7 +370,7 @@ describe("i18n translation lookup", () => {
     };
 
     const enKeys = getKeys(en).sort();
-    expect(enKeys.length).toBe(197);
+    expect(enKeys.length).toBe(208);
     expect(getKeys(es).sort()).toEqual(enKeys);
     expect(getKeys(hi).sort()).toEqual(enKeys);
     expect(getKeys(ptBR).sort()).toEqual(enKeys);
@@ -374,6 +405,48 @@ describe("i18n translation lookup", () => {
       expect(getKeys(es).sort()).toEqual(enKeys);
       expect(getKeys(hi).sort()).toEqual(enKeys);
       expect(getKeys(ptBR).sort()).toEqual(enKeys);
+    }
+  });
+
+  it("verifies claim and dashboard.throttleBanner key and placeholder parity across all locales", () => {
+    const extractPlaceholders = (text: string): string[] =>
+      (text.match(/\{[^}]+\}/g) ?? []).sort();
+
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const enMsg = require("../messages/en.json");
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const esMsg = require("../messages/es.json");
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const hiMsg = require("../messages/hi.json");
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const ptBRMsg = require("../messages/pt-BR.json");
+
+    const pairs: Array<[string, Record<string, string>[]]> = [
+      ["claim", [enMsg.claim, esMsg.claim, hiMsg.claim, ptBRMsg.claim]],
+      [
+        "dashboard.throttleBanner",
+        [
+          enMsg.dashboard.throttleBanner,
+          esMsg.dashboard.throttleBanner,
+          hiMsg.dashboard.throttleBanner,
+          ptBRMsg.dashboard.throttleBanner,
+        ],
+      ],
+    ];
+
+    for (const [, [en, es, hi, ptBR]] of pairs) {
+      const enKeys = Object.keys(en).sort();
+      expect(enKeys.length).toBeGreaterThan(0);
+      expect(Object.keys(es).sort()).toEqual(enKeys);
+      expect(Object.keys(hi).sort()).toEqual(enKeys);
+      expect(Object.keys(ptBR).sort()).toEqual(enKeys);
+
+      for (const key of enKeys) {
+        const expectedPlaceholders = extractPlaceholders(en[key]);
+        expect(extractPlaceholders(es[key])).toEqual(expectedPlaceholders);
+        expect(extractPlaceholders(hi[key])).toEqual(expectedPlaceholders);
+        expect(extractPlaceholders(ptBR[key])).toEqual(expectedPlaceholders);
+      }
     }
   });
 
@@ -452,7 +525,7 @@ describe("i18n translation lookup", () => {
       expect(getKeys(hi).sort()).toEqual(enKeys);
       expect(getKeys(ptBR).sort()).toEqual(enKeys);
     }
-    expect(totalKeys).toBe(37);
+    expect(totalKeys).toBe(38);
   });
 
   it("renders commits chart and sync button strings in Spanish and Hindi", async () => {
@@ -686,4 +759,133 @@ describe("pullRequests translations", () => {
       "आपकी पुल रिक्वेस्ट"
     );
   });
+
+  it("renders goals strings across locales", async () => {
+    await expect(translateMessage("en", "goals.title")).resolves.toBe("Goals");
+    await expect(translateMessage("es", "goals.title")).resolves.toBe("Metas");
+    await expect(translateMessage("hi", "goals.title")).resolves.toBe("लक्ष्य");
+    await expect(translateMessage("pt-BR", "goals.title")).resolves.toBe(
+      "Metas"
+    );
+    await expect(translateMessage("es", "goals.summary")).resolves.toBe(
+      "{active, plural, one {# meta activa} other {# metas activas}}. {completed, plural, one {# completada} other {# completadas}}."
+    );
+    await expect(translateMessage("es", "goals.status.daysLeft")).resolves.toBe(
+      "{count, plural, one {Queda # día} other {Quedan # días}}"
+    );
+  });
+});
+
+describe("Portuguese (Brazil) locale", () => {
+  it("is offered in the language picker", () => {
+    expect(locales).toEqual(["en", "es", "hi", "pt-BR"]);
+    expect(localeMetadata["pt-BR"].nativeLabel).toBe("Português (Brasil)");
+  });
+
+  it("keeps the region tag instead of cutting it to pt", () => {
+    expect(normalizeLocale("pt-BR")).toBe("pt-BR");
+    expect(normalizeLocale("pt-br")).toBe("pt-BR");
+    expect(normalizeLocale("PT-BR")).toBe("pt-BR");
+  });
+
+  it("maps other Portuguese tags to pt-BR", () => {
+    expect(normalizeLocale("pt")).toBe("pt-BR");
+    expect(normalizeLocale("pt-PT")).toBe("pt-BR");
+  });
+
+  it("still maps region tags of bare locales to the bare locale", () => {
+    expect(normalizeLocale("en-US")).toBe("en");
+    expect(normalizeLocale("es-MX")).toBe("es");
+    expect(normalizeLocale("hi-IN")).toBe("hi");
+  });
+
+  it("uses pt-BR from a saved preference or cookie", () => {
+    expect(detectLocale({ preferredLocale: "pt-BR" })).toEqual({
+      locale: "pt-BR",
+      source: "preference",
+    });
+    expect(detectLocale({ cookieLocale: "pt-BR" })).toEqual({
+      locale: "pt-BR",
+      source: "cookie",
+    });
+  });
+
+  it("detects pt-BR from Accept-Language", () => {
+    expect(detectBrowserLocale("pt-BR,pt;q=0.9,en;q=0.8")).toBe("pt-BR");
+    expect(detectLocale({ acceptLanguage: "pt-BR" })).toEqual({
+      locale: "pt-BR",
+      source: "browser",
+    });
+  });
+
+  it("loads the Portuguese message bundle", async () => {
+    await expect(
+      translateMessage("pt-BR", "pullRequests.heading")
+    ).resolves.toBe("Suas pull requests");
+  });
+});
+
+describe("browser locale quality weights", () => {
+  it("ignores zero and invalid quality weights", () => {
+    expect(detectBrowserLocale("fr, hi;q=0")).toBeNull();
+    expect(detectBrowserLocale("hi;q=garbage")).toBeNull();
+    expect(detectBrowserLocale("hi;q=2,en;q=1")).toBe("en");
+    expect(detectBrowserLocale("hi;q=0.1234,es;q=0.1")).toBe("es");
+  });
+
+  it("accepts whitespace after the semicolon and case-insensitive quality", () => {
+    expect(detectBrowserLocale("es; Q=0.9,en;q=0.8")).toBe("es");
+  });
+});
+
+describe("language breakdown and goal history catalogue parity", () => {
+  const catalogues = {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    en: require("../messages/en.json"),
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    es: require("../messages/es.json"),
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    hi: require("../messages/hi.json"),
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    "pt-BR": require("../messages/pt-BR.json"),
+  };
+
+  const section = (messages: unknown, path: string): Record<string, string> =>
+    path
+      .split(".")
+      .reduce<unknown>(
+        (node, key) => (node as Record<string, unknown>)[key],
+        messages
+      ) as Record<string, string>;
+
+  const placeholderSignature = (text: string) =>
+    Array.from(
+      text.matchAll(/\{\s*(\w+)(?:\s*,\s*(\w+))?(?=\s*[,}])/g),
+      ([, name, type]) => (type ? `${name}:${type}` : name)
+    ).sort();
+
+  it.each(["dashboard.languageBreakdown", "goals.history"])(
+    "verifies %s key and placeholder parity across all locales",
+    (path) => {
+      const [en, es, hi, ptBR] = [
+        catalogues.en,
+        catalogues.es,
+        catalogues.hi,
+        catalogues["pt-BR"],
+      ].map((catalogue) => section(catalogue, path));
+
+      const enKeys = Object.keys(en).sort();
+      expect(enKeys.length).toBeGreaterThan(0);
+      expect(Object.keys(es).sort()).toEqual(enKeys);
+      expect(Object.keys(hi).sort()).toEqual(enKeys);
+      expect(Object.keys(ptBR).sort()).toEqual(enKeys);
+
+      for (const key of enKeys) {
+        const expected = placeholderSignature(en[key]);
+        expect(placeholderSignature(es[key])).toEqual(expected);
+        expect(placeholderSignature(hi[key])).toEqual(expected);
+        expect(placeholderSignature(ptBR[key])).toEqual(expected);
+      }
+    }
+  );
 });

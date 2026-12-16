@@ -48,6 +48,9 @@ query GuestProfile($login: String!) {
       totalCount
       nodes { name url description stargazerCount primaryLanguage { name } }
     }
+    topRepositoriesByStars: repositories(ownerAffiliations: OWNER, isFork: false, privacy: PUBLIC, first: 6, orderBy: { field: STARGAZERS, direction: DESC }) {
+      nodes { name url description stargazerCount primaryLanguage { name } }
+    }
     contributionsCollection {
       contributionYears
       totalCommitContributions
@@ -78,7 +81,10 @@ async function graphql<T>(
     body: JSON.stringify({ query, variables }),
   });
 
-  const remaining = Number(res.headers.get("x-ratelimit-remaining"));
+  // A response without the header (a 502 from GitHub's edge) says nothing
+  // about the budget; Number(null) would read as 0 and pause every guest page.
+  const remainingHeader = res.headers.get("x-ratelimit-remaining");
+  const remaining = remainingHeader === null ? NaN : Number(remainingHeader);
   const reset = Number(res.headers.get("x-ratelimit-reset"));
   if (Number.isFinite(remaining) && remaining < GUEST_RESERVE_POINTS) {
     pausedUntil =
@@ -87,6 +93,12 @@ async function graphql<T>(
         : Date.now() + 15 * 60_000;
   }
 
+  // GitHub's own 5xx is a hiccup: show the "try again" state, not a 500.
+  if (res.status >= 500) {
+    throw new GuestProfileUnavailableError(
+      `GitHub GraphQL failed: ${res.status}`
+    );
+  }
   if (!res.ok) throw new Error(`GitHub GraphQL failed: ${res.status}`);
   const json = (await res.json()) as {
     data?: T;
@@ -94,6 +106,19 @@ async function graphql<T>(
   };
   // An unknown login comes back as `user: null` with a NOT_FOUND error.
   const fatal = json.errors?.filter((e) => e.type !== "NOT_FOUND");
+  // "Resource limits for this query exceeded" comes and goes with GitHub's
+  // load, so it is a "try again" too.
+  if (
+    fatal?.some(
+      (e) =>
+        e.type === "RESOURCE_LIMITS_EXCEEDED" ||
+        /resource limits/i.test(e.message ?? "")
+    )
+  ) {
+    throw new GuestProfileUnavailableError(
+      `GitHub GraphQL error: ${fatal[0]?.message ?? "resource limits"}`
+    );
+  }
   if (fatal?.length || !json.data) {
     throw new Error(
       `GitHub GraphQL error: ${fatal?.[0]?.message ?? "no data"}`
@@ -171,7 +196,15 @@ export async function fetchGuestProfile(
     ),
     fetchPublicGists(data.user.login, token),
   ]);
-  return buildGuestProfile(data.user, lifetime, publicGists);
+  const profile = buildGuestProfile(data.user, lifetime, publicGists);
+  return lifetime ? profile : { ...profile, partial: true };
+}
+
+/** Carries a partial profile out of the cache: what throws is not stored. */
+class PartialGuestProfile extends Error {
+  constructor(readonly profile: GuestProfile) {
+    super("Guest profile is missing its all-time totals");
+  }
 }
 
 const PLAYWRIGHT_GUEST = "playwright-guest";
@@ -273,10 +306,21 @@ export async function getGuestProfile(
     if (process.env.DEVTRACK_DEMO === "true") return demoGuest(key);
     return null;
   }
-  return unstable_cache(() => fetchGuestProfile(key), ["guest-profile", key], {
-    revalidate: GUEST_TTL_SECONDS,
-    tags: [publicProfileTag(key)],
-  })();
+  const cached = unstable_cache(
+    async () => {
+      const profile = await fetchGuestProfile(key);
+      if (profile?.partial) throw new PartialGuestProfile(profile);
+      return profile;
+    },
+    ["guest-profile", key],
+    { revalidate: GUEST_TTL_SECONDS, tags: [publicProfileTag(key)] }
+  );
+  try {
+    return await cached();
+  } catch (error) {
+    if (error instanceof PartialGuestProfile) return error.profile;
+    throw error;
+  }
 }
 
 export type Registration = { isPublic: boolean } | null;

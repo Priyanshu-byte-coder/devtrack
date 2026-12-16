@@ -4,6 +4,8 @@ import {
   mergeCIAnalytics,
   CIAnalyticsResponse,
 } from "../src/lib/ci-analytics";
+import { GitHubAuthError } from "@/lib/github-fetch";
+import { GitHubRateLimitError } from "@/lib/github-rate-limit";
 
 // Mock the route's dependencies to prevent resolution failures during import
 vi.mock("@/lib/supabase", () => ({ supabaseAdmin: {} as any }));
@@ -66,6 +68,7 @@ describe("CI Metrics Route Helpers", () => {
                 {
                   conclusion: "success",
                   created_at: "2026-05-20T10:00:00Z",
+                  run_started_at: "2026-05-20T10:01:00Z",
                   name: "CI Workflow",
                   updated_at: "2026-05-20T10:05:00Z",
                 },
@@ -79,11 +82,110 @@ describe("CI Metrics Route Helpers", () => {
 
       const result = await fetchCIAnalyticsForAccount("fake-token", "user");
       expect(result.successRate).toBe(100);
-      expect(result.averageDurationMinutes).toBe(5);
+      expect(result.averageDurationMinutes).toBe(4);
       expect(result.totalRuns).toBe(2);
       expect(result.reposChecked).toBe(2);
       expect(result.failedRepos).toEqual([]);
       expect(consoleErrorSpy).not.toHaveBeenCalled();
+    });
+
+    it("aggregates runs across pages but caps requests at three per repo", async () => {
+      const requestUrls: string[] = [];
+      const mockFetch = vi.fn().mockImplementation((url: string) => {
+        if (url.includes("/search/commits")) {
+          return Promise.resolve({
+            ok: true,
+            json: async () => ({
+              items: [
+                {
+                  repository: { full_name: "user/repo-a" },
+                  commit: { author: { date: new Date().toISOString() } },
+                },
+              ],
+              total_count: 1,
+            }),
+          });
+        }
+        requestUrls.push(url);
+        const page = Number(new URL(url).searchParams.get("page") ?? "1");
+        return Promise.resolve({
+          ok: true,
+          headers: {
+            get: (name: string) =>
+              name === "Link" && page < 4
+                ? `<https://api.github.com/repos/user/repo-a/actions/runs?per_page=100&page=${page + 1}>; rel="next", <https://api.github.com/repos/user/repo-a/actions/runs?per_page=100&page=4>; rel="last"`
+                : null,
+          },
+          json: async () => ({
+            workflow_runs: [
+              {
+                conclusion: page === 1 ? "success" : "failure",
+                created_at: "2026-05-20T10:00:00Z",
+                name: "CI",
+                updated_at: "2026-05-20T10:05:00Z",
+              },
+            ],
+          }),
+        });
+      });
+      vi.stubGlobal("fetch", mockFetch);
+
+      const result = await fetchCIAnalyticsForAccount("fake-token", "user");
+
+      expect(requestUrls).toHaveLength(3);
+      expect(requestUrls[1]).toContain("page=2");
+      expect(requestUrls[2]).toContain("page=3");
+      expect(result.totalRuns).toBe(3);
+      expect(result.successRate).toBe(33);
+    });
+
+    it("should only count runs that reached a pass or fail result", async () => {
+      const run = (conclusion: string, name: string, minutes: number) => ({
+        conclusion,
+        name,
+        created_at: "2026-05-20T10:00:00Z",
+        run_started_at: "2026-05-20T10:00:00Z",
+        updated_at: `2026-05-20T10:0${minutes}:00Z`,
+      });
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockImplementation((url: string) =>
+          Promise.resolve({
+            ok: true,
+            json: async () =>
+              url.includes("/search/commits")
+                ? {
+                    items: [
+                      {
+                        repository: { full_name: "user/repo-a" },
+                        commit: { author: { date: new Date().toISOString() } },
+                      },
+                    ],
+                    total_count: 1,
+                  }
+                : {
+                    workflow_runs: [
+                      run("success", "Build", 4),
+                      run("failure", "Build", 4),
+                      run("timed_out", "E2E", 6),
+                      run("startup_failure", "E2E", 2),
+                      run("skipped", "Deploy", 0),
+                      run("cancelled", "Deploy", 1),
+                      run("neutral", "Deploy", 1),
+                      run("action_required", "Deploy", 0),
+                      run("stale", "Deploy", 0),
+                    ],
+                  },
+          })
+        )
+      );
+
+      const result = await fetchCIAnalyticsForAccount("fake-token", "user");
+
+      expect(result.totalRuns).toBe(4);
+      expect(result.successRate).toBe(25);
+      expect(result.averageDurationMinutes).toBe(4);
+      expect(result.flakiestWorkflow).toBe("E2E");
     });
 
     it("should handle partial failures gracefully when some repo fetches throw an error", async () => {
@@ -114,6 +216,7 @@ describe("CI Metrics Route Helpers", () => {
                 {
                   conclusion: "success",
                   created_at: "2026-05-20T10:00:00Z",
+                  run_started_at: "2026-05-20T10:00:00Z",
                   name: "CI Workflow",
                   updated_at: "2026-05-20T10:05:00Z",
                 },
@@ -233,6 +336,114 @@ describe("CI Metrics Route Helpers", () => {
       expect(result.reposChecked).toBe(2);
       expect(result.failedRepos).toEqual([]);
       expect(consoleErrorSpy).not.toHaveBeenCalled();
+    });
+
+    it("rethrows GitHubRateLimitError instead of swallowing it into failedRepos", async () => {
+      const rateLimitErr = new GitHubRateLimitError(
+        {
+          code: "GITHUB_RATE_LIMITED",
+          message: "Rate limit exceeded",
+          resetAt: null,
+          resetAtEpoch: null,
+        },
+        45
+      );
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockImplementation((url: string) => {
+          if (url.includes("/search/commits")) {
+            return Promise.resolve({
+              ok: true,
+              json: async () => ({
+                items: [
+                  {
+                    repository: { full_name: "user/repo-a" },
+                    commit: { author: { date: new Date().toISOString() } },
+                  },
+                ],
+                total_count: 1,
+              }),
+            });
+          }
+          if (url.includes("/repos/user/repo-a/actions/runs")) {
+            return Promise.reject(rateLimitErr);
+          }
+          return Promise.resolve({ ok: false, status: 404 });
+        })
+      );
+
+      await expect(
+        fetchCIAnalyticsForAccount("fake-token-rl-1", "user")
+      ).rejects.toThrow(GitHubRateLimitError);
+    });
+
+    it("rethrows GitHubRateLimitError when /actions/runs returns HTTP 429", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockImplementation((url: string) => {
+          if (url.includes("/search/commits")) {
+            return Promise.resolve({
+              ok: true,
+              json: async () => ({
+                items: [
+                  {
+                    repository: { full_name: "user/repo-a" },
+                    commit: { author: { date: new Date().toISOString() } },
+                  },
+                ],
+                total_count: 1,
+              }),
+            });
+          }
+          if (url.includes("/repos/user/repo-a/actions/runs")) {
+            return Promise.resolve(
+              new Response(JSON.stringify({ message: "rate limited" }), {
+                status: 429,
+                headers: { "retry-after": "90" },
+              })
+            );
+          }
+          return Promise.resolve({ ok: false, status: 404 });
+        })
+      );
+
+      await expect(
+        fetchCIAnalyticsForAccount("fake-token-rl-2", "user")
+      ).rejects.toThrow(GitHubRateLimitError);
+    });
+
+    it("rethrows GitHubAuthError on 401 or thrown auth failure instead of swallowing it into failedRepos", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockImplementation((url: string) => {
+          if (url.includes("/search/commits")) {
+            return Promise.resolve({
+              ok: true,
+              json: async () => ({
+                items: [
+                  {
+                    repository: { full_name: "user/repo-a" },
+                    commit: { author: { date: new Date().toISOString() } },
+                  },
+                ],
+                total_count: 1,
+              }),
+            });
+          }
+          if (url.includes("/repos/user/repo-a/actions/runs")) {
+            return Promise.resolve({
+              ok: false,
+              status: 401,
+              headers: new Headers(),
+            });
+          }
+          return Promise.resolve({ ok: false, status: 404 });
+        })
+      );
+
+      await expect(
+        fetchCIAnalyticsForAccount("fake-token-auth-1", "user")
+      ).rejects.toThrow(GitHubAuthError);
     });
   });
 

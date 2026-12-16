@@ -1,5 +1,6 @@
 "use client";
 
+import { X } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 type Props = {
@@ -14,11 +15,7 @@ export default function StreakMilestoneBanner({ streak, onDismiss }: Props) {
     <div
       role="status"
       aria-live="polite"
-      className="rounded-xl p-4 mb-4 flex items-center justify-between"
-      style={{
-        background: "var(--accent)",
-        color: "var(--accent-foreground)",
-      }}
+      className="mb-4 flex items-center justify-between gap-3 border-2 border-[var(--accent)] bg-[var(--accent-soft)] p-4 text-[var(--card-foreground)]"
     >
       <div>{t("celebration", { streak })}</div>
 
@@ -26,9 +23,9 @@ export default function StreakMilestoneBanner({ streak, onDismiss }: Props) {
         type="button"
         onClick={() => onDismiss?.()}
         aria-label={t("dismiss")}
-        className="ml-4 rounded-md p-1 opacity-70 hover:opacity-100 transition-opacity"
+        className="inline-flex h-8 w-8 shrink-0 items-center justify-center border border-[var(--accent)] text-[var(--card-foreground)] transition-colors hover:bg-[var(--control)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
       >
-        ✕
+        <X size={16} aria-hidden="true" />
       </button>
     </div>
   );

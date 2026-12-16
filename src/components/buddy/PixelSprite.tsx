@@ -2,13 +2,13 @@ import {
   FRAMES,
   SPRITE_HEIGHT,
   SPRITE_WIDTH,
-  frameToRuns,
+  frameToPaths,
   type FrameName,
 } from "./sprites";
 
-const RUNS = Object.fromEntries(
-  Object.entries(FRAMES).map(([name, rows]) => [name, frameToRuns(rows)])
-) as Record<FrameName, ReturnType<typeof frameToRuns>>;
+const PATHS = Object.fromEntries(
+  Object.entries(FRAMES).map(([name, rows]) => [name, frameToPaths(rows)])
+) as Record<FrameName, ReturnType<typeof frameToPaths>>;
 
 interface PixelSpriteProps {
   frame?: FrameName;
@@ -37,15 +37,8 @@ export default function PixelSprite({
       className={className}
       style={flip ? { transform: "scaleX(-1)" } : undefined}
     >
-      {RUNS[frame].map((run) => (
-        <rect
-          key={`${run.x}-${run.y}`}
-          x={run.x}
-          y={run.y}
-          width={run.width}
-          height={1}
-          fill={run.color}
-        />
+      {PATHS[frame].map((path) => (
+        <path key={path.color} d={path.d} fill={path.color} />
       ))}
     </svg>
   );
