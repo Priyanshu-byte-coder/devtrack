@@ -2,11 +2,7 @@ import type { NextRequest } from "next/server";
 
 const STATE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
-const WEBHOOK_PREFIXES = [
-  "/api/webhooks/github",
-  "/api/webhooks/custom",
-  "/api/webhooks/dispatch",
-];
+const WEBHOOK_PREFIXES = ["/api/webhooks/github", "/api/webhooks/custom"];
 
 const RATE_LIMIT_API_PREFIXES = [
   "/api/metrics",
@@ -25,9 +21,8 @@ function getAllowedOrigins(): string[] {
   }
   if (nextauthUrl) origins.push(nextauthUrl.replace(/\/+$/, ""));
   if (appUrl) origins.push(appUrl.replace(/\/+$/, ""));
-  const devOrigin = process.env.NODE_ENV === "development"
-    ? "http://localhost:3000"
-    : null;
+  const devOrigin =
+    process.env.NODE_ENV === "development" ? "http://localhost:3000" : null;
   if (devOrigin && !origins.some((o) => o === devOrigin)) {
     origins.push(devOrigin);
   }
@@ -67,7 +62,9 @@ export function validateCsrf(req: NextRequest): {
   }
 
   if (origin) {
-    const match = allowed.some((a) => origin === a || origin.startsWith(a + "/"));
+    const match = allowed.some(
+      (a) => origin === a || origin.startsWith(a + "/")
+    );
     if (!match) {
       return { valid: false, reason: "Forbidden" };
     }
@@ -75,7 +72,9 @@ export function validateCsrf(req: NextRequest): {
   }
 
   if (referer) {
-    const match = allowed.some((a) => referer === a || referer.startsWith(a + "/"));
+    const match = allowed.some(
+      (a) => referer === a || referer.startsWith(a + "/")
+    );
     if (!match) {
       return { valid: false, reason: "Forbidden" };
     }

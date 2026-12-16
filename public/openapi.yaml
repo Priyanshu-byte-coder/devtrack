@@ -308,7 +308,9 @@ paths:
           required: false
           schema:
             type: string
-            enum: [arcade, classic]
+            enum:
+              - arcade
+              - classic
             default: arcade
           description: Card style. arcade is the pixel trophy shelf; classic is a plain, non-pixel layout
         - name: theme
@@ -316,8 +318,16 @@ paths:
           required: false
           schema:
             type: string
-            enum: [arcade, daylight, terminal, synthwave, dark, light]
-          description: Colour theme. arcade style takes arcade (default), daylight, terminal or synthwave; classic style takes dark (default) or light
+            enum:
+              - arcade
+              - daylight
+              - terminal
+              - synthwave
+              - dark
+              - light
+          description: >-
+            Colour theme. arcade style takes arcade (default), daylight, terminal or synthwave; classic style
+            takes dark (default) or light
       responses:
         '200':
           description: SVG card
@@ -2348,16 +2358,6 @@ paths:
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
       security: []
   /api/webhooks/dispatch:
-    get:
-      operationId: get_api_webhooks_dispatch
-      summary: GET /api/webhooks/dispatch
-      tags:
-        - webhooks
-      responses:
-        '200':
-          description: Successful response. See the route contract for the returned JSON fields.
-      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
-      security: []
     post:
       operationId: post_api_webhooks_dispatch
       summary: POST /api/webhooks/dispatch
