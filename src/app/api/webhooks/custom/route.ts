@@ -29,7 +29,9 @@ async function requireUser(): Promise<{ user: AppUser } | { error: Response }> {
   const userRow = await resolveAppUser(session.githubId, session.githubLogin);
 
   if (!userRow) {
-    return { error: Response.json({ error: "User not found" }, { status: 404 }) };
+    return {
+      error: Response.json({ error: "User not found" }, { status: 404 }),
+    };
   }
 
   return { user: userRow };
@@ -76,10 +78,7 @@ export async function POST(req: NextRequest) {
   const validatedName = validateTextInput(name, "Webhook name", 100);
 
   if (!validatedName.ok) {
-    return Response.json(
-      { error: validatedName.error },
-      { status: 400 }
-    );
+    return Response.json({ error: validatedName.error }, { status: 400 });
   }
 
   if (!url || typeof url !== "string") {
@@ -92,7 +91,10 @@ export async function POST(req: NextRequest) {
   const safe = await isSafeUrl(url);
   if (!safe) {
     return Response.json(
-      { error: "Webhook URL is not allowed. Private, loopback, and internal addresses are blocked." },
+      {
+        error:
+          "Webhook URL is not allowed. Private, loopback, and internal addresses are blocked.",
+      },
       { status: 400 }
     );
   }
@@ -123,18 +125,6 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const { data: existingWebhooks } = await supabaseAdmin
-    .from("webhook_configs")
-    .select("id")
-    .eq("user_id", result.user.id);
-
-  if (existingWebhooks && existingWebhooks.length >= MAX_WEBHOOKS_PER_USER) {
-    return Response.json(
-      { error: `Webhook limit reached. Maximum ${MAX_WEBHOOKS_PER_USER} webhooks per user.` },
-      { status: 400 }
-    );
-  }
-
   const rawToken =
     typeof secret_token === "string" && secret_token.trim()
       ? secret_token.trim()
@@ -161,6 +151,14 @@ export async function POST(req: NextRequest) {
     .single();
 
   if (error) {
+    if (error.code === "P0001" && error.message === "webhook_limit_reached") {
+      return Response.json(
+        {
+          error: `Webhook limit reached. Maximum ${MAX_WEBHOOKS_PER_USER} webhooks per user.`,
+        },
+        { status: 400 }
+      );
+    }
     console.error("Error creating webhook:", error);
     return Response.json(
       { error: "Failed to create webhook" },
