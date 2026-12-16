@@ -680,6 +680,15 @@ export function mapToDomains(
 /* ------------------------------------------------------------------ */
 
 /**
+ * The user's commits in a repository. The fetcher samples at most 30 commits
+ * per repository (`commits`) but keeps the real count (`commitCount`), so use
+ * the sample size only when the count is missing.
+ */
+function repoCommitCount(repo: RepositoryData): number {
+  return repo.commitCount ?? repo.commits.length;
+}
+
+/**
  * Quantify a developer's overall contribution impact from raw data.
  *
  * @param data - Raw GitHub contribution data
@@ -708,8 +717,8 @@ export function scoreContributions(
       }
     }
 
+    totalCommits += repoCommitCount(repo);
     for (const commit of repo.commits) {
-      totalCommits++;
       totalAdditions += commit.additions;
       totalDeletions += commit.deletions;
     }
@@ -856,7 +865,7 @@ export function analyzeRepository(repo: RepositoryData): RepositoryAnalysis {
 
   // Determine complexity
   let complexity: "low" | "medium" | "high";
-  const commitCount = repo.commitCount ?? repo.commits.length;
+  const commitCount = repoCommitCount(repo);
   if (
     totalLines > 5000 ||
     prsMerged > 10 ||
