@@ -70,6 +70,7 @@ describe("GET /api/ai-insights — time zone", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllEnvs();
   });
 
@@ -93,6 +94,26 @@ describe("GET /api/ai-insights — time zone", () => {
 
     expect(mocks.metrics).toHaveBeenCalledWith(expect.anything(), {
       timeZone: "America/New_York",
+    });
+  });
+
+  it("includes local-today contributions in the trend near midnight", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-15T20:00:00Z"));
+    stubTables("Asia/Kolkata");
+    mocks.metrics.mockResolvedValue([
+      { data: { "2026-10-20": 1, "2026-12-16": 1 }, total: 2 },
+      { open: 0, merged: 0, avgReviewHours: 0 },
+      { current: 1, longest: 1, activeDays90d: 2 },
+      { repos: [] },
+    ]);
+    const { GET } = await import("@/app/api/ai-insights/route");
+
+    const res = await GET(request());
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      trend: { direction: "up", percentage: 0 },
     });
   });
 
