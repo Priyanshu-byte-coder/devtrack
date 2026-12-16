@@ -113,7 +113,7 @@ describe("GET /api/ai-insights — time zone", () => {
 
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({
-      trend: { direction: "up", percentage: 0 },
+      data: { trend: { direction: "up", percentage: 0 } },
     });
   });
 
