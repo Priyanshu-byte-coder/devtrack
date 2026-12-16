@@ -123,6 +123,28 @@ export async function upstashRateLimitFixedWindow(options: {
   return { allowed: true };
 }
 
+const FIXED_WINDOW_REFUND_LUA =
+  "local c = tonumber(redis.call('GET', KEYS[1]) or '0'); if c > 0 then return redis.call('DECR', KEYS[1]) end; return 0";
+
+/**
+ * Gives back one unit that upstashRateLimitFixedWindow charged for `key`,
+ * never below zero. DECR keeps the key's TTL, so the window is unchanged.
+ * When Redis can't be reached the in-memory fallback bucket is refunded
+ * instead, matching where the charge most likely went.
+ */
+export async function upstashRateLimitRefund(options: {
+  key: string;
+  windowSeconds: number;
+}): Promise<void> {
+  const results = await upstashPipeline([
+    ["EVAL", FIXED_WINDOW_REFUND_LUA, 1, options.key],
+  ]);
+  if (results[0] && !results[0].error) return;
+
+  const bucket = fallbackBuckets.get(`${options.windowSeconds}:${options.key}`);
+  if (bucket && bucket.count > 0) bucket.count -= 1;
+}
+
 export async function upstashTryAcquireLock(options: {
   key: string;
   ttlSeconds: number;

@@ -354,6 +354,7 @@
       "tryRefreshing": "Please try refreshing.",
       "emptyState": "No commits in the last {days} days.",
       "allRepos": "All repos",
+      "rangeGroupAria": "Time range",
       "rangeAria": "Show {days}-day range",
       "customButton": "Custom…",
       "customAria": "Select custom date range",
@@ -1261,6 +1262,7 @@
         "futureDate": "End date can't be in the future.",
         "maxRange": "Max range is 2 years."
       },
+      "themeGroupAria": "Heatmap theme",
       "themeDefault": "Default",
       "themeColourBlind": "Colour-blind",
       "themeCustom": "Theme",
@@ -1393,6 +1395,7 @@
         "futureDate": "End date can't be in the future.",
         "maxRange": "Max range is 2 years."
       },
+      "themeGroupAria": "Chart theme",
       "themeDefault": "Default",
       "themeColourBlind": "Colour-blind",
       "themeCustom": "Theme",
