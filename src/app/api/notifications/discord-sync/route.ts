@@ -107,7 +107,10 @@ export async function GET(req: Request) {
         const [{value: mo},,{value: da},,{value: ye}] = dFmt.formatToParts(now);
         const todayStr = `${ye}-${mo}-${da}`;
 
-        if (streakData.lastCommitDate !== todayStr && streakData.current > 0) {
+        // A freeze-only day keeps the streak alive without a commit, so
+        // lastCommitDate is before today even though nothing is at risk.
+        const frozeToday = (streakData.freezeDates ?? []).includes(todayStr);
+        if (!frozeToday && streakData.lastCommitDate !== todayStr && streakData.current > 0) {
           await sendStreakAtRisk(user.discord_webhook_url, user.github_login, streakData.current);
           sentSomething = true;
         }
