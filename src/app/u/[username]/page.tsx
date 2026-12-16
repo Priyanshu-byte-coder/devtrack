@@ -20,6 +20,7 @@ import {
   getPublicProfileForPage,
 } from "@/lib/public-profile-cache";
 import { getLeaderboardData } from "@/lib/leaderboard";
+import { duelPath } from "@/lib/duel";
 import {
   estimateGuestRank,
   isIndexableGuest,
@@ -309,7 +310,7 @@ export default async function PublicProfilePage({
     loggedInUsername !== null &&
     loggedInUsername.toLowerCase() !== profile.username.toLowerCase();
   const compareHref = showCompareButton
-    ? `/compare/${encodeURIComponent(loggedInUsername)}-vs-${encodeURIComponent(profile.username)}`
+    ? duelPath(loggedInUsername, profile.username)
     : null;
 
   const widgets = profile.publicWidgets ?? ["streak", "contributions"];

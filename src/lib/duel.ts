@@ -111,12 +111,30 @@ export function scoreDuel(left: DuelFighter, right: DuelFighter): DuelResult {
   };
 }
 
+/**
+ * Logins can contain hyphens, so a pair is joined with "-vs-". A login can also
+ * contain "-vs-" itself ("me-vs-you"), which makes that separator ambiguous, so
+ * those pairs are joined with "--" instead: GitHub logins cannot contain two
+ * hyphens in a row, so the split point is never in doubt.
+ */
+const DUEL_SEPARATOR = "-vs-";
+const DUEL_SEPARATOR_WHEN_AMBIGUOUS = "--";
+
 /** `/compare/a-vs-b`, lowercased so every pair has one URL per order. */
 export function duelPath(left: string, right: string) {
-  return `/compare/${encodeURIComponent(left.toLowerCase())}-vs-${encodeURIComponent(right.toLowerCase())}`;
+  const a = left.toLowerCase();
+  const b = right.toLowerCase();
+  const separator =
+    a.includes(DUEL_SEPARATOR) || b.includes(DUEL_SEPARATOR)
+      ? DUEL_SEPARATOR_WHEN_AMBIGUOUS
+      : DUEL_SEPARATOR;
+  return `/compare/${encodeURIComponent(a)}${separator}${encodeURIComponent(b)}`;
 }
 
-/** Parses "a-vs-b". Logins can contain hyphens, so split on the last "-vs-" that leaves two valid names. */
+/**
+ * Parses a duel slug. "--" is tried first because it is unambiguous; "-vs-" stays
+ * supported for links shared before it was introduced, and for plain pairs.
+ */
 export function parseDuelSlug(
   slug: string,
   isValid: (login: string) => boolean
@@ -127,17 +145,27 @@ export function parseDuelSlug(
   } catch {
     return null;
   }
-  const parts = decoded.split("-vs-");
+
+  const pair = (left: string, right: string): [string, string] | null =>
+    isValid(left) &&
+    isValid(right) &&
+    left.toLowerCase() !== right.toLowerCase()
+      ? [left, right]
+      : null;
+
+  const unambiguous = decoded.split(DUEL_SEPARATOR_WHEN_AMBIGUOUS);
+  if (unambiguous.length === 2) {
+    const parsed = pair(unambiguous[0], unambiguous[1]);
+    if (parsed) return parsed;
+  }
+
+  const parts = decoded.split(DUEL_SEPARATOR);
   for (let i = 1; i < parts.length; i++) {
-    const left = parts.slice(0, i).join("-vs-");
-    const right = parts.slice(i).join("-vs-");
-    if (
-      isValid(left) &&
-      isValid(right) &&
-      left.toLowerCase() !== right.toLowerCase()
-    ) {
-      return [left, right];
-    }
+    const parsed = pair(
+      parts.slice(0, i).join(DUEL_SEPARATOR),
+      parts.slice(i).join(DUEL_SEPARATOR)
+    );
+    if (parsed) return parsed;
   }
   return null;
 }

@@ -101,6 +101,40 @@ describe("duel URLs", () => {
     expect(parseDuelSlug("nope", isValidGitHubUsername)).toBeNull();
     expect(parseDuelSlug("%E0%A4%A", isValidGitHubUsername)).toBeNull();
   });
+
+  it("joins a pair with -- when a login contains -vs-", () => {
+    expect(duelPath("Me-vs-You", "octocat")).toBe(
+      "/compare/me-vs-you--octocat"
+    );
+    expect(duelPath("octocat", "Me-vs-You")).toBe(
+      "/compare/octocat--me-vs-you"
+    );
+  });
+
+  it("round-trips a login that contains -vs- in both orders", () => {
+    const pairs: Array<[string, string]> = [
+      ["Me-vs-You", "octocat"],
+      ["octocat", "Me-vs-You"],
+    ];
+    for (const [left, right] of pairs) {
+      const slug = duelPath(left, right).replace("/compare/", "");
+      expect(parseDuelSlug(slug, isValidGitHubUsername)).toEqual([
+        left.toLowerCase(),
+        right.toLowerCase(),
+      ]);
+    }
+  });
+
+  it("still reads links shared in the -vs- format", () => {
+    expect(parseDuelSlug("octocat-vs-torvalds", isValidGitHubUsername)).toEqual(
+      ["octocat", "torvalds"]
+    );
+  });
+
+  it("rejects malformed -- slugs", () => {
+    expect(parseDuelSlug("a--A", isValidGitHubUsername)).toBeNull();
+    expect(parseDuelSlug("a--", isValidGitHubUsername)).toBeNull();
+  });
 });
 
 describe("duelShareText", () => {
