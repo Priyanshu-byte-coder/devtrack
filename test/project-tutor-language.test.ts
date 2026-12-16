@@ -13,7 +13,10 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/ai-quota", () => ({ checkAiQuota: mocks.checkAiQuota }));
+vi.mock("@/lib/ai-quota", () => ({
+  checkAiQuota: mocks.checkAiQuota,
+  refundAiQuota: vi.fn(),
+}));
 vi.mock("@/lib/server-session", () => ({
   getServerSession: mocks.getServerSession,
 }));
