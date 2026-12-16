@@ -1,9 +1,6 @@
 import { defaultLocale, type AppLocale } from "@/i18n/config";
+import { getMessagesForLocale } from "@/i18n/messages";
 import { STREAK_LOOKBACK_DAYS } from "./streak-config";
-import enMessages from "../../messages/en.json";
-import esMessages from "../../messages/es.json";
-import hiMessages from "../../messages/hi.json";
-import ptBRMessages from "../../messages/pt-BR.json";
 
 /**
  * Deterministic scoring for the AI Code Personality Report.
@@ -231,12 +228,40 @@ export function computePersonalityDimensions(
   };
 }
 
-const FALLBACK_MESSAGES: Record<AppLocale, typeof enMessages> = {
-  en: enMessages,
-  es: esMessages,
-  hi: hiMessages,
-  "pt-BR": ptBRMessages,
-};
+interface PersonalityCatalog {
+  personality: {
+    fallback: {
+      archetypes: Record<string, string>;
+      tagline: string;
+      description: string;
+      streakClause: string;
+      days: { one: string; other: string };
+      funFactMerged: { one: string; other: string };
+      funFactNone: string;
+      strengths: {
+        fastUnderPressure: string;
+        steadyOutput: string;
+        deepFocus: string;
+        strongCollaborator: string;
+        thoroughReviewer: string;
+        shipsQuickly: string;
+      };
+    };
+    enums: {
+      workingStyle: Record<WorkingStyle, string>;
+      commitPattern: Record<CommitPattern, string>;
+      collaborationStyle: Record<CollaborationStyle, string>;
+    };
+  };
+}
+
+/** The request locale's catalog, with English filling any missing keys. */
+async function loadPersonalityCatalog(
+  locale: AppLocale
+): Promise<PersonalityCatalog["personality"]> {
+  const messages = await getMessagesForLocale(locale);
+  return (messages as unknown as PersonalityCatalog).personality;
+}
 
 /** Replaces `{name}` placeholders in a message-catalog template. */
 function fillTemplate(
@@ -271,16 +296,14 @@ const ARCHETYPE_BY_STYLE: Record<
  * output. Keeps the dimensions identical to the AI path — only the prose
  * is templated instead of generated — so the report is never empty.
  */
-export function buildFallbackReport(
+export async function buildFallbackReport(
   dims: PersonalityDimensions,
   metrics: Pick<PersonalityInputMetrics, "longestStreak" | "prsMerged">,
   locale: AppLocale = defaultLocale
-): PersonalityReport {
+): Promise<PersonalityReport> {
   const archetype = ARCHETYPE_BY_STYLE[dims.workingStyle][dims.commitPattern];
   const { longestStreak, prsMerged } = metrics;
-  const messages = FALLBACK_MESSAGES[locale] ?? FALLBACK_MESSAGES.en;
-  const copy = messages.personality.fallback;
-  const enums = messages.personality.enums;
+  const { fallback: copy, enums } = await loadPersonalityCatalog(locale);
 
   const streakClause =
     longestStreak > 0
@@ -290,6 +313,8 @@ export function buildFallbackReport(
         })
       : "";
 
+  // prsMerged counts pull requests opened in the metrics window (30 days by
+  // default), not lifetime merges, so zero means none in this period.
   const funFact =
     prsMerged > 0
       ? fillTemplate(
@@ -298,18 +323,24 @@ export function buildFallbackReport(
         )
       : copy.funFactNone;
 
-  // The English sentences lowercase these labels mid-sentence; scripts such
-  // as Devanagari are unchanged by toLowerCase().
+  const workingStyleLabel = enums.workingStyle[dims.workingStyle];
+  // English and Hindi taglines open with the label. Spanish and Portuguese
+  // place it mid-sentence, so it is lowercased there. Devanagari is unchanged
+  // by toLowerCase(); the description always uses it mid-sentence.
+  const taglineWorkingStyle =
+    locale === "es" || locale === "pt-BR"
+      ? workingStyleLabel.toLowerCase()
+      : workingStyleLabel;
+
   return {
     ...dims,
-    archetype:
-      copy.archetypes[archetype as keyof typeof copy.archetypes] ?? archetype,
+    archetype: copy.archetypes[archetype] ?? archetype,
     tagline: fillTemplate(copy.tagline, {
-      workingStyle: enums.workingStyle[dims.workingStyle],
+      workingStyle: taglineWorkingStyle,
       commitPattern: enums.commitPattern[dims.commitPattern].toLowerCase(),
     }),
     description: fillTemplate(copy.description, {
-      workingStyle: enums.workingStyle[dims.workingStyle].toLowerCase(),
+      workingStyle: workingStyleLabel.toLowerCase(),
       commitPattern: enums.commitPattern[dims.commitPattern].toLowerCase(),
       collaborationStyle: enums.collaborationStyle[dims.collaborationStyle],
       streakClause,

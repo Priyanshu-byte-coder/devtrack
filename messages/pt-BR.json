@@ -1015,7 +1015,7 @@
         "one": "{count} PR mesclado e contando — seu histórico de commits conta uma história mais clara do que seu currículo.",
         "other": "{count} PRs mesclados e contando — seu histórico de commits conta uma história mais clara do que seu currículo."
       },
-      "funFactNone": "Seu primeiro PR mesclado ainda está por vir — seu histórico de commits já conta uma história mais clara do que seu currículo.",
+      "funFactNone": "Nenhum PR foi mesclado neste período — seu histórico de commits já conta uma história mais clara do que seu currículo.",
       "strengths": {
         "fastUnderPressure": "Rápido sob pressão",
         "steadyOutput": "Entrega confiável e constante",

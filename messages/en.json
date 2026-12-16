@@ -1015,7 +1015,7 @@
         "one": "{count} merged PR and counting — your commit history tells a clearer story than your resume.",
         "other": "{count} merged PRs and counting — your commit history tells a clearer story than your resume."
       },
-      "funFactNone": "Your first merged PR is still ahead of you — your commit history already tells a clearer story than your resume.",
+      "funFactNone": "No PRs were merged in this period — your commit history already tells a clearer story than your resume.",
       "strengths": {
         "fastUnderPressure": "Fast under pressure",
         "steadyOutput": "Reliable, steady output",

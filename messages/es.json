@@ -1015,7 +1015,7 @@
         "one": "{count} PR fusionado y sumando: tu historial de commits cuenta una historia más clara que tu currículum.",
         "other": "{count} PRs fusionados y sumando: tu historial de commits cuenta una historia más clara que tu currículum."
       },
-      "funFactNone": "Tu primer PR fusionado aún está por llegar: tu historial de commits ya cuenta una historia más clara que tu currículum.",
+      "funFactNone": "No se fusionó ningún PR en este período: tu historial de commits ya cuenta una historia más clara que tu currículum.",
       "strengths": {
         "fastUnderPressure": "Rapidez bajo presión",
         "steadyOutput": "Producción fiable y constante",
