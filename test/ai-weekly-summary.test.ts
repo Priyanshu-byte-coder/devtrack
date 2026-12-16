@@ -421,6 +421,7 @@ describe("POST /api/ai/weekly-summary", () => {
     expect(res.status).toBe(200);
     expect(mocks.generateWeeklySummary).toHaveBeenCalledWith(metrics, {
       locale: "en",
+      onAnswer: expect.any(Function),
     });
   });
 
@@ -452,6 +453,7 @@ describe("POST /api/ai/weekly-summary", () => {
     expect(res.status).toBe(200);
     expect(mocks.generateWeeklySummary).toHaveBeenCalledWith(VALID_METRICS, {
       locale: "es",
+      onAnswer: expect.any(Function),
     });
   });
 
@@ -461,6 +463,7 @@ describe("POST /api/ai/weekly-summary", () => {
 
     expect(mocks.generateWeeklySummary).toHaveBeenCalledWith(VALID_METRICS, {
       locale: "en",
+      onAnswer: expect.any(Function),
     });
   });
 
@@ -640,6 +643,40 @@ describe("POST /api/ai/weekly-summary", () => {
     expect(res.status).toBe(503);
     expect(mocks.refundAiQuota).toHaveBeenCalledTimes(1);
     expect(mocks.refundAiQuota).toHaveBeenCalledWith("gh-123");
+  });
+
+  it("keeps the hourly AI quota spent when Anthropic replied but the reply was unusable", async () => {
+    // e.g. the reply was cut off at max_tokens, refused or empty: the call was
+    // billed, so refunding it would let a user retry paid calls without limit.
+    mocks.generateWeeklySummary.mockImplementation(
+      async (_metrics: unknown, options?: { onAnswer?: () => void }) => {
+        options?.onAnswer?.();
+        return null;
+      }
+    );
+
+    const { POST } = await import("@/app/api/ai/weekly-summary/route");
+    const res = await POST(makePostRequest(VALID_METRICS));
+
+    expect(res.status).toBe(503);
+    expect(mocks.refundAiQuota).not.toHaveBeenCalled();
+  });
+
+  it("still gives the 24h window back when a reply was unusable", async () => {
+    mocks.generateWeeklySummary.mockImplementation(
+      async (_metrics: unknown, options?: { onAnswer?: () => void }) => {
+        options?.onAnswer?.();
+        return null;
+      }
+    );
+
+    const { POST } = await import("@/app/api/ai/weekly-summary/route");
+    await POST(makePostRequest(VALID_METRICS));
+
+    expect(mocks.supabaseUpdateEqAgain).toHaveBeenCalledWith(
+      "last_ai_summary_at",
+      expect.any(String)
+    );
   });
 
   it("keeps the hourly AI quota spent when a summary was delivered", async () => {
