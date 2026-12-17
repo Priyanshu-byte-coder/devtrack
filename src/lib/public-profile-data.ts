@@ -627,35 +627,31 @@ export async function fetchPublicProfile(
     .order("streak_count", { ascending: false })
     .limit(5);
 
-  // Fetch public_widgets preference (added by 20260608000000 migration; falls back gracefully)
+  // Which widgets the member shows on their public profile.
+  const { data: widgetsRow, error: widgetsError } = await supabaseAdmin
+    .from("users")
+    .select("public_widgets")
+    .eq("id", user.id)
+    .single();
+  // Throw rather than fall back to the defaults: that would show widgets the
+  // member hid, and the profile cache would keep them for hours.
+  if (widgetsError) throw new Error("Public widgets unavailable");
   let publicWidgets: PublicWidgetKey[] = [
     "streak",
     "contributions",
     "opensource",
   ];
-  try {
-    const { data: widgetsRow } = await supabaseAdmin
-      .from("users")
-      .select("public_widgets")
-      .eq("id", user.id)
-      .single();
-    if (
-      widgetsRow?.public_widgets &&
-      Array.isArray(widgetsRow.public_widgets)
-    ) {
-      const valid: PublicWidgetKey[] = [
-        "streak",
-        "contributions",
-        "languages",
-        "prs",
-        "opensource",
-      ];
-      publicWidgets = (widgetsRow.public_widgets as string[]).filter(
-        (w): w is PublicWidgetKey => valid.includes(w as PublicWidgetKey)
-      );
-    }
-  } catch {
-    // Column may not exist yet; use defaults
+  if (Array.isArray(widgetsRow?.public_widgets)) {
+    const valid: PublicWidgetKey[] = [
+      "streak",
+      "contributions",
+      "languages",
+      "prs",
+      "opensource",
+    ];
+    publicWidgets = (widgetsRow.public_widgets as string[]).filter(
+      (w): w is PublicWidgetKey => valid.includes(w as PublicWidgetKey)
+    );
   }
 
   return {
