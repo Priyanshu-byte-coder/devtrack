@@ -16,7 +16,7 @@ vi.mock("@/lib/webhooks", () => ({
   dispatchToAllWebhooks: mocks.dispatchToAllWebhooks,
 }));
 
-import { GET } from "@/app/api/webhooks/dispatch/route";
+import { POST } from "@/app/api/webhooks/dispatch/route";
 
 const FIXED_NOW = new Date("2026-12-06T12:30:00.000Z");
 
@@ -27,6 +27,7 @@ function searchQuery(callIndex: number) {
 
 describe("summary webhook exact time windows", () => {
   beforeEach(() => {
+    vi.stubEnv("WEBHOOK_DISPATCH_SECRET", "test-secret");
     vi.useFakeTimers();
     vi.setSystemTime(FIXED_NOW);
     vi.clearAllMocks();
@@ -47,14 +48,26 @@ describe("summary webhook exact time windows", () => {
     mocks.dispatchToAllWebhooks.mockResolvedValue(undefined);
   });
 
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
 
   it.each([
     ["daily", "2026-12-05T12:30:00.000Z..2026-12-06T12:30:00.000Z"],
     ["weekly", "2026-11-29T12:30:00.000Z..2026-12-06T12:30:00.000Z"],
   ])("requests exact %s commit and PR windows", async (period, range) => {
-    const response = await GET(
-      new Request(`http://localhost/api/webhooks/dispatch?period=${period}`)
+    const response = await POST(
+      new Request("http://localhost/api/webhooks/dispatch", {
+        method: "POST",
+        headers: { authorization: "Bearer test-secret" },
+        body: JSON.stringify({
+          event: `${period}.summary`,
+          userId: "user-1",
+          githubLogin: "alice",
+          accessToken: "token",
+        }),
+      })
     );
 
     expect(response.status).toBe(200);
