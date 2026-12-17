@@ -748,7 +748,7 @@ function PublicStreakTracker({
       icon: "📅",
     },
     {
-      label: "Last Commit",
+      label: "Last Active",
       value: streak.lastCommitDate
         ? new Date(streak.lastCommitDate).toLocaleDateString("en-US", {
             month: "short",
@@ -764,7 +764,7 @@ function PublicStreakTracker({
   return (
     <div className="px-frame bg-[var(--card)] p-6">
       <h2 className="mb-4 font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-        Commit Streaks
+        Streaks
       </h2>
       {streak.complete === false && (
         <p role="status" className="mb-3 text-sm text-warning">

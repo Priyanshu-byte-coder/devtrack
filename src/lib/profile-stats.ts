@@ -24,11 +24,6 @@ query ProfileStats($login: String!, $since: DateTime!, $prQuery: String!) {
       nodes { primaryLanguage { name } }
       pageInfo { endCursor hasNextPage }
     }
-    year: contributionsCollection {
-      contributionCalendar {
-        weeks { contributionDays { date contributionCount } }
-      }
-    }
     recent: contributionsCollection(from: $since) {
       totalRepositoriesWithContributedCommits
       commitContributionsByRepository(maxRepositories: 100) {
@@ -55,13 +50,6 @@ export interface ProfileStatsNode {
     nodes: Array<{ primaryLanguage: { name: string } | null } | null>;
     pageInfo?: { endCursor: string | null; hasNextPage: boolean };
   };
-  year: {
-    contributionCalendar: {
-      weeks: Array<{
-        contributionDays: Array<{ date: string; contributionCount: number }>;
-      }>;
-    };
-  };
   recent: {
     totalRepositoriesWithContributedCommits?: number;
     commitContributionsByRepository: Array<{
@@ -80,8 +68,6 @@ export interface ProfileStats {
   /** Up to six public repositories by commits in the window. */
   repos: TopRepo[];
   topLanguages: PublicLanguage[];
-  /** Days with any contribution in the last year, for the streak. */
-  activeDates: Set<string>;
 }
 
 export function buildProfileStats(
@@ -139,13 +125,6 @@ export function buildProfileStats(
           .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
           .slice(0, 5);
 
-  const activeDates = new Set(
-    user.year.contributionCalendar.weeks
-      .flatMap((w) => w.contributionDays)
-      .filter((d) => d.contributionCount > 0)
-      .map((d) => d.date)
-  );
-
   return {
     hasSponsorsListing: Boolean(user.hasSponsorsListing),
     contributions: {
@@ -162,6 +141,5 @@ export function buildProfileStats(
     },
     repos: repos.slice(0, 6),
     topLanguages,
-    activeDates,
   };
 }

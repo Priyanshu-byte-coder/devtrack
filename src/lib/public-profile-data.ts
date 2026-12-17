@@ -1,5 +1,5 @@
 import { collectGitHubSearch } from "@/lib/github-search";
-import { fetchCommitStreakDates } from "@/lib/streak-data";
+import { fetchPublicContributionDays } from "@/lib/contribution-days";
 import { githubRequest } from "@/lib/github-request";
 import { calculateStreakFromDates } from "@/lib/streak";
 import type { GitHubAchievement } from "@/lib/github-achievements";
@@ -203,36 +203,26 @@ export async function fetchPublicContributions(
 }
 
 /**
- * Fetches the user's current and longest contribution streaks over the last year.
+ * A member's current and longest streak as everyone sees it: contribution
+ * days counted like the leaderboard (lib/contribution-days), plus their
+ * streak freezes, in their timezone. The badge, profile, digest and Discord
+ * all show this number.
  * @param username - The GitHub username.
- * @param token - Optional GitHub personal access token.
- * @returns Streak data including current and longest lengths.
+ * @param member - The DevTrack user, when the caller already has it; looked
+ *   up from the public profile otherwise. Its timezone, else UTC.
  */
 export async function fetchPublicStreak(
   username: string,
-  token?: string,
-  timezone?: string
+  member?: { id: string; timezone?: string | null } | null
 ): Promise<StreakData> {
-  const tz = timezone || "UTC";
-  const dates = await fetchCommitStreakDates(
-    username,
-    token,
-    { bypass: false, userId: `public-login:${username}` },
-    tz,
-    "public"
-  );
-  const user = await getUserByUsername(username);
-  let freezes = new Set<string>();
-  if (user) {
-    const { data, error } = await supabaseAdmin
-      .from("streak_freezes")
-      .select("freeze_date")
-      .eq("user_id", user.id);
-    if (error) throw new Error("Public streak freezes unavailable");
-    freezes = new Set((data ?? []).map((row) => row.freeze_date));
-  }
+  const user = member === undefined ? await getUserByUsername(username) : member;
+  const timeZone = user?.timezone || "UTC";
+  const [dates, freezes] = await Promise.all([
+    fetchPublicContributionDays(username),
+    user ? fetchStreakFreezes(user.id) : new Set<string>(),
+  ]);
   return {
-    ...calculateStreakFromDates(dates, freezes, tz),
+    ...calculateStreakFromDates(dates, freezes, timeZone),
     complete: dates.complete,
     partialReason: dates.partialReason,
   };
@@ -348,8 +338,9 @@ async function fetchStreakFreezes(userId: string): Promise<Set<string>> {
 }
 
 /**
- * Gists, PRs, 30-day commits by day and repository, languages and the
- * year's active days, in one GraphQL request (see lib/profile-stats.ts).
+ * Gists, PRs, 30-day commits by day and repository and languages, in one
+ * GraphQL request (see lib/profile-stats.ts). The streak comes from
+ * fetchPublicStreak, shared with the badge.
  */
 export async function fetchProfileStatsGraphql(login: string, token: string) {
   const since = new Date(Date.now() - PROFILE_WINDOW_DAYS * 86_400_000);
@@ -533,32 +524,34 @@ export async function fetchPublicProfile(
   // Prefer a GitHub App installation token (5 000 req/hr per installation)
   // over a plain PAT, then fall back to unauthenticated (60 req/hr per IP).
   const githubToken = await resolveServerGitHubToken();
-  const timeZone = user.timezone || "UTC";
 
   // With a token, one GraphQL request covers the stats. Without one (a
   // self-hosted instance with no GitHub App or PAT) GraphQL is unavailable,
-  // so fall back to the REST and search requests.
+  // so fall back to the REST and search requests; the streak then can't be
+  // counted and comes back marked incomplete.
   const statsPromise = githubToken
     ? Promise.all([
         fetchProfileStatsGraphql(user.github_login, githubToken),
-        fetchStreakFreezes(user.id),
+        // Kept as a value so a deleted GitHub account still ends in "no
+        // profile" below rather than a streak error.
+        fetchPublicStreak(user.github_login, user).catch((error: unknown) =>
+          error instanceof Error ? error : new Error(String(error))
+        ),
         // GraphQL's gists field refuses GitHub App tokens; REST doesn't.
         fetchPublicGists(user.github_login, githubToken).catch(() => 0),
-      ]).then(
-        ([stats, freezes, publicGists]) =>
-          stats && {
-            publicGists,
-            hasSponsorsListing: stats.hasSponsorsListing,
-            repos: stats.repos,
-            contributions: stats.contributions,
-            streak: {
-              ...calculateStreakFromDates(stats.activeDates, freezes, timeZone),
-              complete: true,
-            } as StreakData,
-            topLanguages: stats.topLanguages,
-            pullRequests: stats.pullRequests,
-          }
-      )
+      ]).then(([stats, streak, publicGists]) => {
+        if (!stats) return null;
+        if (streak instanceof Error) throw streak;
+        return {
+          publicGists,
+          hasSponsorsListing: stats.hasSponsorsListing,
+          repos: stats.repos,
+          contributions: stats.contributions,
+          streak,
+          topLanguages: stats.topLanguages,
+          pullRequests: stats.pullRequests,
+        };
+      })
     : Promise.all([
         fetchPublicGists(user.github_login).catch(() => 0),
         fetchPublicTopRepos(user.github_login, undefined, PROFILE_WINDOW_DAYS),
@@ -567,7 +560,7 @@ export async function fetchPublicProfile(
           undefined,
           PROFILE_WINDOW_DAYS
         ),
-        fetchPublicStreak(user.github_login, undefined, user.timezone),
+        fetchPublicStreak(user.github_login, user),
         fetchPublicTopLanguages(user.github_login),
         fetchPublicPullRequests(user.github_login),
       ]).then(

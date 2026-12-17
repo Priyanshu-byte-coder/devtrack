@@ -30,7 +30,7 @@ vi.mock("@/lib/streak-milestone", () => ({
 }));
 vi.mock("@/lib/streak-data", () => ({
   loadStreakSettings: async () => ({ freezeDates: [], timeZone: "UTC" }),
-  fetchCommitStreakDates: async () =>
+  fetchStreakDays: async () =>
     Object.assign(new Set<string>(), { complete: true }),
 }));
 vi.mock("@/lib/streak", () => ({
