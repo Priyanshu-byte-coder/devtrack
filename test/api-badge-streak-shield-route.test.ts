@@ -8,8 +8,7 @@ const mocks = vi.hoisted(() => ({
   checkBadgeRateLimit: vi.fn(),
   getBadgeClientIp: vi.fn(),
   isRegisteredDevTrackUser: vi.fn(),
-  fetchCommitStreakDates: vi.fn(),
-  currentStreakCoverage: vi.fn(),
+  fetchPublicContributionDays: vi.fn(),
   calculateStreakFromDates: vi.fn(),
   logError: vi.fn(),
   supabaseFrom: vi.fn(),
@@ -44,14 +43,9 @@ vi.mock("@/lib/badge-validation", async (importOriginal) => {
   };
 });
 
-vi.mock("@/lib/streak-data", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/streak-data")>();
-  return {
-    ...actual,
-    fetchCommitStreakDates: mocks.fetchCommitStreakDates,
-    currentStreakCoverage: mocks.currentStreakCoverage,
-  };
-});
+vi.mock("@/lib/contribution-days", () => ({
+  fetchPublicContributionDays: mocks.fetchPublicContributionDays,
+}));
 
 vi.mock("@/lib/streak", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/streak")>();
@@ -127,7 +121,7 @@ function createMockActiveDates(
 ): ActiveDates {
   return Object.assign(new Set(dates), {
     complete,
-    partialReason: complete ? undefined : "search capped",
+    partialReason: complete ? undefined : "no server token",
   });
 }
 
@@ -150,8 +144,10 @@ describe("GET /api/badge/streak-shield route", () => {
     // Default Supabase: user found, no freezes
     setupSupabase();
 
-    // Default commit streak dates
-    mocks.fetchCommitStreakDates.mockResolvedValue(createMockActiveDates());
+    // Default contribution days
+    mocks.fetchPublicContributionDays.mockResolvedValue(
+      createMockActiveDates()
+    );
 
     // Default streak calculation
     mocks.calculateStreakFromDates.mockReturnValue({
@@ -161,9 +157,6 @@ describe("GET /api/badge/streak-shield route", () => {
       totalActiveDays: 30,
       freezeDates: [],
     });
-
-    // Default coverage: exact
-    mocks.currentStreakCoverage.mockReturnValue("exact");
   });
 
   describe("Public access", () => {
@@ -364,9 +357,9 @@ describe("GET /api/badge/streak-shield route", () => {
     });
   });
 
-  describe("GitHub commit streak fetch errors", () => {
-    it("returns 500 SVG error and logs when fetchCommitStreakDates throws general error", async () => {
-      mocks.fetchCommitStreakDates.mockRejectedValue(
+  describe("GitHub contribution days fetch errors", () => {
+    it("returns 500 SVG error and logs when fetchPublicContributionDays throws general error", async () => {
+      mocks.fetchPublicContributionDays.mockRejectedValue(
         new Error("GitHub API network failure")
       );
 
@@ -396,7 +389,7 @@ describe("GET /api/badge/streak-shield route", () => {
     }
 
     it("shows a 'too many requests' image, not JSON, when GitHub rate-limits and no earlier badge exists", async () => {
-      mocks.fetchCommitStreakDates.mockRejectedValue(githubRateLimit());
+      mocks.fetchPublicContributionDays.mockRejectedValue(githubRateLimit());
 
       const res = await GET(
         createRequest("/api/badge/streak-shield?user=octocat")
@@ -421,7 +414,7 @@ describe("GET /api/badge/streak-shield route", () => {
       const goodSvg = await first.text();
       expect(goodSvg).toContain("7-day streak");
 
-      mocks.fetchCommitStreakDates.mockRejectedValue(githubRateLimit());
+      mocks.fetchPublicContributionDays.mockRejectedValue(githubRateLimit());
       const res = await GET(
         createRequest("/api/badge/streak-shield?user=OctoCat")
       );
@@ -436,8 +429,8 @@ describe("GET /api/badge/streak-shield route", () => {
     });
   });
 
-  describe("Streak coverage and badge rendering", () => {
-    it("renders exact streak badge with standard cache headers", async () => {
+  describe("Badge rendering", () => {
+    it("renders the streak badge with standard cache headers", async () => {
       const req = createRequest("/api/badge/streak-shield?user=octocat");
       const res = await GET(req);
 
@@ -458,44 +451,37 @@ describe("GET /api/badge/streak-shield route", () => {
       expect(body).toContain("DevTrack: 7-day streak, best 21 days");
     });
 
-    it("renders lower-bound streak badge when coverage is lower-bound", async () => {
-      mocks.fetchCommitStreakDates.mockResolvedValue(
-        createMockActiveDates(undefined, false)
-      );
-      mocks.currentStreakCoverage.mockReturnValue("lower-bound");
-      mocks.calculateStreakFromDates.mockReturnValue({
-        current: 1,
-        longest: 1,
-        lastCommitDate: "2026-11-27",
-        totalActiveDays: 1,
-        freezeDates: [],
+    it("counts the member's freezes on their clock", async () => {
+      setupSupabase({
+        user: { id: "user-uuid-1", timezone: "Asia/Kolkata", github_id: "1" },
+        freezes: [{ freeze_date: "2026-11-24" }],
       });
 
-      const req = createRequest("/api/badge/streak-shield?user=octocat");
-      const res = await GET(req);
+      await GET(createRequest("/api/badge/streak-shield?user=octocat"));
 
-      expect(res.status).toBe(200);
-      const body = await res.text();
-      expect(body).toContain("1+-day streak, best 1+ day");
-    });
-
-    it("reports a sampled best as a lower bound even when current is exact", async () => {
-      mocks.fetchCommitStreakDates.mockResolvedValue(
-        createMockActiveDates(undefined, false)
+      expect(mocks.fetchPublicContributionDays).toHaveBeenCalledWith(
+        "octocat"
       );
-
-      const res = await GET(
-        createRequest("/api/badge/streak-shield?user=octocat")
-      );
-
-      expect(res.status).toBe(200);
-      expect(await res.text()).toContain(
-        "DevTrack: 7-day streak, best 21+ days"
+      expect(mocks.calculateStreakFromDates).toHaveBeenCalledWith(
+        expect.any(Set),
+        new Set(["2026-11-24"]),
+        "Asia/Kolkata"
       );
     });
 
-    it("renders syncing badge with short cache when coverage is unknown", async () => {
-      mocks.currentStreakCoverage.mockReturnValue("unknown");
+    it("shows exact numbers, never a '+' lower bound", async () => {
+      const body = await (
+        await GET(createRequest("/api/badge/streak-shield?user=octocat"))
+      ).text();
+
+      expect(body).toContain("DevTrack: 7-day streak, best 21 days");
+      expect(body).not.toContain("+");
+    });
+
+    it("renders syncing badge with short cache when there is no contribution data", async () => {
+      mocks.fetchPublicContributionDays.mockResolvedValue(
+        createMockActiveDates([], false)
+      );
 
       const req = createRequest("/api/badge/streak-shield?user=octocat");
       const res = await GET(req);

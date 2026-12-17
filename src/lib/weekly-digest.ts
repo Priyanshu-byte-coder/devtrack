@@ -101,7 +101,8 @@ export async function fetchWeeklyMergedPrs(
  */
 export async function buildDigestMetrics(
   githubLogin: string,
-  token: string
+  token: string,
+  member?: { id: string; timezone?: string | null }
 ): Promise<DigestMetrics> {
   const [
     streakResult,
@@ -110,7 +111,9 @@ export async function buildDigestMetrics(
     reposResult,
     prsResult,
   ] = await Promise.allSettled([
-    fetchPublicStreak(githubLogin, token),
+    // The streak the badge and profile show (contribution days, freezes and
+    // the member's timezone), not one counted from this token's view.
+    fetchPublicStreak(githubLogin, member),
     fetchPublicContributions(githubLogin, token, 7),
     fetchPublicTopLanguages(githubLogin, token),
     fetchPublicTopRepos(githubLogin, token, 7),
@@ -126,13 +129,12 @@ export async function buildDigestMetrics(
     throw new Error("Weekly digest metrics unavailable or incomplete");
   }
 
-  // The rest is best-effort. GitHub search often flags results incomplete, and
-  // a busy year of commits can outrun the streak lookup's time budget; failing
-  // on either left the most active users with an empty digest. A partial streak
-  // lookup is cut off at the oldest end, so the current streak stays right and
-  // only the longest can be short, never shorter than the current one.
+  // The rest is best-effort: GitHub search often flags results incomplete,
+  // and failing on that left the most active users with an empty digest. A
+  // streak that couldn't be counted is left out rather than sent as 0.
   const streak: DigestStreak =
-    streakResult.status === "fulfilled"
+    streakResult.status === "fulfilled" &&
+    streakResult.value.complete !== false
       ? {
           current: streakResult.value.current,
           longest: Math.max(

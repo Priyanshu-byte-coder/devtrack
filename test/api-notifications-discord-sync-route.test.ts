@@ -203,11 +203,12 @@ describe("GET /api/notifications/discord-sync streak timezone", () => {
       );
       await GET(cronRequest());
 
-      expect(mocks.fetchPublicStreak).toHaveBeenCalledWith(
-        "octocat",
-        "gh-token",
-        used
-      );
+      // The public streak (server token inside), with the member's freezes
+      // looked up by id.
+      expect(mocks.fetchPublicStreak).toHaveBeenCalledWith("octocat", {
+        id: "u1",
+        timezone: used,
+      });
     }
   );
 });

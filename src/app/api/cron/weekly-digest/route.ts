@@ -281,7 +281,11 @@ async function sendDigest(
     );
   } else if (githubToken) {
     try {
-      metrics = await buildDigestMetrics(user.github_login, githubToken);
+      metrics = await buildDigestMetrics(
+        user.github_login,
+        githubToken,
+        user.id ? { id: user.id, timezone: user.timezone } : undefined
+      );
     } catch (err) {
       // Log and continue — the email is still delivered without live metrics.
       console.warn(

@@ -117,14 +117,20 @@ describe("fetchPublicProfile authenticated public pull request count", () => {
         publicGists: 3,
       });
       const graphqlCalls = mocks.githubRequest.mock.calls.filter(
-        ([url]) => url === "https://api.github.com/graphql"
+        ([url, request]) =>
+          url === "https://api.github.com/graphql" &&
+          String(request.body).includes("query ProfileStats")
       );
       expect(graphqlCalls).toHaveLength(1);
-      expect(mocks.githubRequest.mock.calls.map(([url]) => url).sort()).toEqual(
-        [
+      // Besides the stats query: gists, and the streak's contribution days
+      // (GraphQL, cached across these cases). No REST search.
+      expect(
+        new Set(mocks.githubRequest.mock.calls.map(([url]) => url))
+      ).toEqual(
+        new Set([
           "https://api.github.com/graphql",
           "https://api.github.com/users/gone-user",
-        ]
+        ])
       );
       const [, request] = graphqlCalls[0];
       expect(request.headers.Authorization).toBe("Bearer token");

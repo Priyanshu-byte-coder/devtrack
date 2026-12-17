@@ -98,9 +98,12 @@ export async function GET(req: Request) {
 
       let sentSomething = false;
       try {
-        // The user's timezone, so `lastCommitDate` and `todayStr` below are
-        // dates on the same clock.
-        const streakData = await fetchPublicStreak(user.github_login, token, tz);
+        // The streak the badge and profile show, with the user's timezone
+        // deciding which day is today, like `todayStr` below.
+        const streakData = await fetchPublicStreak(user.github_login, {
+          id: user.id,
+          timezone: tz,
+        });
 
         // Determine "today" in the user's timezone (UTC if theirs was invalid)
         const dFmt = new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" });
