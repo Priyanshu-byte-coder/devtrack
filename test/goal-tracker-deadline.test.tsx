@@ -12,6 +12,7 @@ vi.mock("next-auth/react", () => ({
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 const deadline = "2026-12-20T23:59:59.999Z";
@@ -58,9 +59,31 @@ it.each([
   ["2026-12-19T12:00:00Z", /1d left/],
   ["2026-12-20T12:00:00Z", /Due today/],
   ["2026-12-21T00:00:00Z", /Overdue/],
-] as const)("uses the stored UTC calendar date at %s", async (now, label) => {
+] as const)(
+  "uses the local calendar date when the timezone is UTC at %s",
+  async (now, label) => {
+    const card = await showGoal(now);
+    expect(card).toHaveAccessibleName(label);
+  }
+);
+
+it.each([
+  ["2026-12-21T01:00:00Z", /Due today/],
+  ["2026-12-21T07:59:59Z", /Due today/],
+  ["2026-12-21T08:00:00Z", /Overdue/],
+] as const)("uses the Los Angeles calendar date at %s", async (now, label) => {
+  vi.stubEnv("TZ", "America/Los_Angeles");
+  expect(new Date(now).getTimezoneOffset()).toBe(480);
   const card = await showGoal(now);
   expect(card).toHaveAccessibleName(label);
+});
+
+it("does not shift the stored deadline day in Kolkata", async () => {
+  vi.stubEnv("TZ", "Asia/Kolkata");
+  const now = "2026-12-20T19:00:00Z";
+  expect(new Date(now).getTimezoneOffset()).toBe(-330);
+  const card = await showGoal(now);
+  expect(card).toHaveAccessibleName(/Overdue/);
 });
 
 it("keeps completion ahead of the overdue label", async () => {

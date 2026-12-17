@@ -65,8 +65,8 @@ const CATEGORY_OPTIONS: GoalCategory[] = [
 const STATUS_FILTER_VALUES: GoalStatusFilter[] = ["all", "active", "completed"];
 
 function getDeadlineDaysLeft(deadline: string): number {
-  // The API stores the selected day at 23:59:59.999 UTC.
-  return daysBetween(Date.now(), deadline);
+  // The UTC timestamp encodes the date selected in the user's local picker.
+  return daysBetween(toLocalDateStr(), deadline.slice(0, 10));
 }
 
 export function useGoalTracker() {
