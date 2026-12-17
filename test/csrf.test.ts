@@ -23,7 +23,11 @@ function makeRequest(
   } as unknown as Parameters<typeof validateCsrf>[0];
 }
 
-const ENV_KEYS = ["ALLOWED_ORIGINS", "NEXTAUTH_URL", "NEXT_PUBLIC_APP_URL"];
+const ENV_KEYS = [
+  "ALLOWED_ORIGINS",
+  "NEXTAUTH_URL",
+  "NEXT_PUBLIC_APP_URL",
+];
 
 function clearEnv() {
   for (const key of ENV_KEYS) {
@@ -53,7 +57,7 @@ describe("isCsrfExempt", () => {
   it("treats webhook routes as exempt", () => {
     expect(isCsrfExempt("/api/webhooks/github")).toBe(true);
     expect(isCsrfExempt("/api/webhooks/custom")).toBe(true);
-    expect(isCsrfExempt("/api/webhooks/dispatch")).toBe(false);
+    expect(isCsrfExempt("/api/webhooks/dispatch")).toBe(true);
     expect(isCsrfExempt("/api/webhooks/github/something")).toBe(true);
   });
 

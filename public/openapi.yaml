@@ -308,9 +308,7 @@ paths:
           required: false
           schema:
             type: string
-            enum:
-              - arcade
-              - classic
+            enum: [arcade, classic]
             default: arcade
           description: Card style. arcade is the pixel trophy shelf; classic is a plain, non-pixel layout
         - name: theme
@@ -318,16 +316,8 @@ paths:
           required: false
           schema:
             type: string
-            enum:
-              - arcade
-              - daylight
-              - terminal
-              - synthwave
-              - dark
-              - light
-          description: >-
-            Colour theme. arcade style takes arcade (default), daylight, terminal or synthwave; classic style
-            takes dark (default) or light
+            enum: [arcade, daylight, terminal, synthwave, dark, light]
+          description: Colour theme. arcade style takes arcade (default), daylight, terminal or synthwave; classic style takes dark (default) or light
       responses:
         '200':
           description: SVG card
