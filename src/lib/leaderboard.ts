@@ -970,9 +970,10 @@ export async function leaderboardPlayerRows(
 
   return mapWithConcurrency(
     users,
-    // With a deadline, only as many players as GitHub calls run at once, so
-    // few are still waiting on GitHub when it passes.
-    deadline === undefined ? CACHE_READ_CONCURRENCY : USER_CONCURRENCY,
+    // Most players' stats are a cheap cache read, so a chunked build walks
+    // players as fast as a full one; with a deadline, no new player starts
+    // once it passes and only the ones already in flight finish.
+    CACHE_READ_CONCURRENCY,
     async (user): Promise<LeaderboardEntry> => {
       // Each user's own token spreads the load across their rate limits.
       const token = userTokens.get(user.id) ?? serverToken;

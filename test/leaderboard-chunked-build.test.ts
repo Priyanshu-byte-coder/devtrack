@@ -312,7 +312,7 @@ describe("chunked leaderboard refresh", () => {
       k.startsWith("leaderboard:chunked-build:")
     );
     expect(buildKeys.length).toBe(2);
-    for (const key of buildKeys) expect(mocks.ttls.get(key)).toBe(10_800);
+    for (const key of buildKeys) expect(mocks.ttls.get(key)).toBe(12 * 60 * 60);
   });
 
   it("a call that fails part-way leaves the board alone and the next run finishes it", async () => {
@@ -404,14 +404,14 @@ describe("chunked leaderboard refresh", () => {
 
   it("drops players who left during the build and marks a board missing a newcomer as outdated", async () => {
     resetRedis();
-    mocks.players = players(12);
+    mocks.players = players(40);
     await callRoute();
     expect(mocks.leaseCursor).not.toBeNull();
 
-    // dev2 hides their profile and dev13 joins while "all" is building.
+    // dev2 hides their profile and dev41 joins while "all" is building.
     mocks.players = [
-      ...players(12).filter((p) => p.id !== "u2"),
-      { id: "u13", github_login: "dev13", is_sponsor: false },
+      ...players(40).filter((p) => p.id !== "u2"),
+      { id: "u41", github_login: "dev41", is_sponsor: false },
     ];
     for (let i = 0; i < 10 && !savedBoard("all").leaders.commits.length; i++)
       await callRoute();
@@ -421,8 +421,8 @@ describe("chunked leaderboard refresh", () => {
       (e: { username: string }) => e.username
     );
     expect(names).not.toContain("dev2");
-    expect(names).not.toContain("dev13");
-    expect(names).toHaveLength(11);
+    expect(names).not.toContain("dev41");
+    expect(names).toHaveLength(39);
     expect(all.outdated).toBe(true);
   });
 });

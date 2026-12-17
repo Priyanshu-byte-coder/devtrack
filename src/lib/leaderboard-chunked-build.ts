@@ -23,7 +23,6 @@
 
 import { cacheGet, cacheSet } from "@/lib/metrics-cache";
 import {
-  CACHE_REFRESH_SECONDS,
   LEADERBOARD_PERIODS,
   assembleLeaderboard,
   isFresh,
@@ -38,11 +37,13 @@ import {
 import { revalidateTag } from "next/cache";
 
 /**
- * How long an unfinished build is kept. A build left longer than a board
- * stays fresh starts over: its early parts would be older than the board it
- * replaces is allowed to be.
+ * How long an unfinished build is kept. Runs are up to 10 hours apart
+ * (20:00 to 06:05 UTC), so a build that doesn't finish in one run must
+ * survive until the next; otherwise a big board would start over every run
+ * and never be saved. A board finished from older parts is dated by when its
+ * build started, so it is simply refreshed again on a later run.
  */
-const BUILD_KEEP_SECONDS = CACHE_REFRESH_SECONDS;
+const BUILD_KEEP_SECONDS = 12 * 60 * 60;
 const BUILD_PREFIX = "leaderboard:chunked-build:v1";
 /** Players whose tokens and saved stats are read together. */
 const PLAYER_WINDOW = 100;
