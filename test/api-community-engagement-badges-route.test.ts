@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   resolveAppUser: vi.fn(),
   supabaseFrom: vi.fn(),
   fetchFn: vi.fn(),
+  badgeCacheTtls: [] as number[],
 }));
 
 vi.mock("@/lib/server-session", () => ({
@@ -26,7 +27,23 @@ vi.mock("@/lib/metrics-cache", async (importOriginal) => {
     ...actual,
     isMetricsCacheBypassed: vi.fn(() => true),
     withMetricsCache: vi.fn(
-      async (_opts: unknown, callback: () => Promise<unknown>) => callback()
+      async (
+        opts: {
+          key: string;
+          ttlSeconds: number | ((fresh: unknown) => number);
+        },
+        callback: () => Promise<unknown>
+      ) => {
+        const result = await callback();
+        if (opts.key.includes("devtrack-badges")) {
+          mocks.badgeCacheTtls.push(
+            typeof opts.ttlSeconds === "function"
+              ? opts.ttlSeconds(result)
+              : opts.ttlSeconds
+          );
+        }
+        return result;
+      }
     ),
   };
 });
@@ -133,6 +150,7 @@ function setupSupabase({
 interface GitHubFetchOptions {
   commitDates?: string[];
   commitSearchStatus?: number;
+  commitCountStatus?: number;
   totalCommits?: number;
   totalPrs?: number;
   totalReviews?: number;
@@ -143,6 +161,7 @@ interface GitHubFetchOptions {
 function setupGitHubFetch({
   commitDates = [],
   commitSearchStatus = 200,
+  commitCountStatus = 200,
   totalCommits = commitDates.length,
   totalPrs = 0,
   totalReviews = 0,
@@ -173,7 +192,7 @@ function setupGitHubFetch({
       }
 
       return new Response(JSON.stringify({ total_count: totalCommits }), {
-        status: 200,
+        status: commitCountStatus,
         headers: { "content-type": "application/json" },
       });
     }
@@ -219,6 +238,7 @@ function findBadge(badges: DevTrackBadge[], id: string): DevTrackBadge {
 describe("GET /api/metrics/community-engagement — streak badge calculation (#4278)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.badgeCacheTtls.length = 0;
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-09T12:00:00Z"));
     mocks.getServerSession.mockResolvedValue(SESSION);
@@ -227,6 +247,41 @@ describe("GET /api/metrics/community-engagement — streak badge calculation (#4
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("preserves recorded badges and retries partial count responses sooner", async () => {
+    const earnedAt = "2026-12-01T07:00:00.000Z";
+    const upsertedRows: BadgeUpsertRow[] = [];
+    setupSupabase({
+      existingBadges: [{ badge_id: "commits-100", earned_at: earnedAt }],
+      upsertedRows,
+    });
+    setupGitHubFetch({ commitCountStatus: 403, totalPrs: 12 });
+
+    const response = await GET(makeRequest());
+    const { badges } = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(findBadge(badges, "commits-100")).toMatchObject({
+      earned: true,
+      earnedAt,
+    });
+    expect(findBadge(badges, "commits-500").earned).toBe(false);
+    expect(findBadge(badges, "pr-10").earned).toBe(true);
+    expect(upsertedRows.map((row) => row.badge_id)).toEqual(["pr-10"]);
+    expect(mocks.badgeCacheTtls).toEqual([60]);
+  });
+
+  it("keeps the normal cache TTL for a genuine zero-count response", async () => {
+    setupSupabase();
+    setupGitHubFetch({ totalCommits: 0 });
+
+    const response = await GET(makeRequest());
+
+    expect(
+      findBadge((await response.json()).badges, "commits-100").earned
+    ).toBe(false);
+    expect(mocks.badgeCacheTtls).toEqual([3600]);
   });
 
   it("does not award streak-7 when user has 7 non-consecutive freeze rows and sub-7 longest commit streak", async () => {

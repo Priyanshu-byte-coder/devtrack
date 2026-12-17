@@ -125,7 +125,7 @@ async function fetchAuthoritativeStreak(
   token: string,
   streakSettings: StreakSettings,
   bypass: boolean
-): Promise<{ currentStreak: number; longestStreak: number }> {
+): Promise<{ currentStreak: number; longestStreak: number; partial: boolean }> {
   const [{ data: streakMilestones }, activeDates] = await Promise.all([
     supabaseAdmin
       .from("streak_milestones")
@@ -146,6 +146,7 @@ async function fetchAuthoritativeStreak(
     return {
       currentStreak: 0,
       longestStreak: milestoneLongest,
+      partial: true,
     };
   }
 
@@ -158,6 +159,7 @@ async function fetchAuthoritativeStreak(
   return {
     currentStreak: streakData.current,
     longestStreak: Math.max(streakData.longest, milestoneLongest),
+    partial: !activeDates.complete,
   };
 }
 
@@ -168,7 +170,7 @@ async function fetchUserStats(
   token: string,
   streakSettings: StreakSettings,
   bypass: boolean
-): Promise<UserStats> {
+): Promise<{ stats: UserStats; partial: boolean }> {
   const GITHUB_API = "https://api.github.com";
   // Parallel streak + GitHub queries
   const headers = {
@@ -214,29 +216,48 @@ async function fetchUserStats(
 
   const getCount = async (
     result: PromiseSettledResult<Response>
-  ): Promise<number> => {
-    if (result.status !== "fulfilled" || !result.value.ok) return 0;
-    const data = (await result.value.json()) as { total_count?: number };
-    return data.total_count ?? 0;
+  ): Promise<number | null> => {
+    if (result.status !== "fulfilled" || !result.value.ok) return null;
+    try {
+      const data = (await result.value.json()) as {
+        total_count?: number;
+        incomplete_results?: boolean;
+      };
+      if (
+        data.incomplete_results ||
+        typeof data.total_count !== "number" ||
+        !Number.isSafeInteger(data.total_count) ||
+        data.total_count < 0
+      ) {
+        return null;
+      }
+      return data.total_count;
+    } catch {
+      return null;
+    }
   };
 
+  const counts = await Promise.all([
+    getCount(commitsRes),
+    getCount(prsRes),
+    getCount(reviewsRes),
+    getCount(openSourceRes),
+    getCount(issuesRes),
+  ]);
   const [totalCommits, totalPrs, totalReviews, openSourcePrs, issuesClosed] =
-    await Promise.all([
-      getCount(commitsRes),
-      getCount(prsRes),
-      getCount(reviewsRes),
-      getCount(openSourceRes),
-      getCount(issuesRes),
-    ]);
+    counts.map((count) => count ?? 0);
 
   return {
-    currentStreak: streakStats.currentStreak,
-    longestStreak: streakStats.longestStreak,
-    totalCommits,
-    totalPrs,
-    totalReviews,
-    openSourcePrs,
-    issuesClosed,
+    partial: streakStats.partial || counts.includes(null),
+    stats: {
+      currentStreak: streakStats.currentStreak,
+      longestStreak: streakStats.longestStreak,
+      totalCommits,
+      totalPrs,
+      totalReviews,
+      openSourcePrs,
+      issuesClosed,
+    },
   };
 }
 
@@ -260,12 +281,16 @@ export async function GET(req: NextRequest) {
   const bypass = isMetricsCacheBypassed(req);
   const key = metricsCacheKey(user.id, "devtrack-badges" as any, {
     timeZone: streakSettings.timeZone,
+    version: 2,
   });
 
-  const badges = await withMetricsCache(
-    { bypass, key, ttlSeconds: 60 * 60 },
+  const { badges } = await withMetricsCache<{
+    badges: DevTrackBadge[];
+    partial: boolean;
+  }>(
+    { bypass, key, ttlSeconds: ({ partial }) => (partial ? 60 : 60 * 60) },
     async () => {
-      const stats = await fetchUserStats(
+      const { stats, partial } = await fetchUserStats(
         user.id,
         session.githubId!,
         session.githubLogin!,
@@ -292,8 +317,9 @@ export async function GET(req: NextRequest) {
       const newlyEarned: string[] = [];
 
       for (const def of BADGE_DEFINITIONS) {
-        const earned = def.check(stats);
-        if (earned && !earnedMap.has(def.id)) {
+        const qualifies = def.check(stats);
+        const earned = qualifies || (partial && earnedMap.has(def.id));
+        if (qualifies && !earnedMap.has(def.id)) {
           newlyEarned.push(def.id);
           earnedMap.set(def.id, now);
         }
@@ -319,7 +345,7 @@ export async function GET(req: NextRequest) {
         );
       }
 
-      return results;
+      return { badges: results, partial };
     }
   );
 
