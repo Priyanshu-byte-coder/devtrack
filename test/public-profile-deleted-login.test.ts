@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
 // Every query builder call returns the builder; awaiting it gives no rows.
 function emptyQuery(): unknown {
   const q: Record<string, unknown> = {};
-  for (const m of ["select", "eq", "order", "limit"]) q[m] = () => q;
+  for (const m of ["select", "eq", "order", "limit", "single"]) q[m] = () => q;
   q.then = (resolve: (v: unknown) => void) =>
     resolve({ data: [], error: null });
   return q;
