@@ -198,8 +198,9 @@ describe("GET /api/notifications/discord-sync streak timezone", () => {
       vi.setSystemTime(new Date(at));
       mocks.fetchWeeklyMergedPrs.mockResolvedValue(0);
 
-      const { GET } =
-        await import("@/app/api/notifications/discord-sync/route");
+      const { GET } = await import(
+        "@/app/api/notifications/discord-sync/route"
+      );
       await GET(cronRequest());
 
       expect(mocks.fetchPublicStreak).toHaveBeenCalledWith(
