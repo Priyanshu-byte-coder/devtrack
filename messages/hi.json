@@ -16,7 +16,12 @@
     "cancel": "रद्द करें",
     "language": "भाषा",
     "updatedJustNow": "अभी अपडेट किया गया",
-    "updatedMinAgo": "{minutes} मिनट पहले अपडेट किया गया"
+    "updatedMinAgo": "{minutes} मिनट पहले अपडेट किया गया",
+    "addBadgesToReadme": "अपने README में बैज जोड़ें",
+    "allBadges": "सभी बैज",
+    "copyAll": "सभी कॉपी करें",
+    "copyReadmeSnippet": "README स्निपेट कॉपी करें",
+    "copyMarkdownFailed": "Markdown कॉपी नहीं हो सका। कृपया इसे मैन्युअल रूप से कॉपी करें।"
   },
   "navigation": {
     "main": "मुख्य नेविगेशन",

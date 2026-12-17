@@ -585,16 +585,14 @@ test.describe("Spanish dashboard widgets", () => {
         await mockDashboardApis(page);
         await setTheme(page, "arcade");
         await page.clock.setFixedTime(new Date("2026-06-15T12:00:00Z"));
-        await page
-          .context()
-          .addCookies([
-            {
-              name: "devtrack-locale",
-              value: "es",
-              domain: "127.0.0.1",
-              path: "/",
-            },
-          ]);
+        await page.context().addCookies([
+          {
+            name: "devtrack-locale",
+            value: "es",
+            domain: "127.0.0.1",
+            path: "/",
+          },
+        ]);
         await page.route("**/api/milestones", (route) =>
           route.fulfill({
             json: {
@@ -666,7 +664,8 @@ test.describe("Spanish dashboard widgets", () => {
           await locator.screenshot({
             path: testInfo.outputPath(filename),
             animations: "disabled",
-            style: ".back-to-top, .mobile-tabbar, header.sticky { visibility: hidden !important; }",
+            style:
+              ".back-to-top, .mobile-tabbar, header.sticky { visibility: hidden !important; }",
           });
           await testInfo.attach(filename, {
             path: testInfo.outputPath(filename),
@@ -706,7 +705,8 @@ test.describe("Spanish dashboard widgets", () => {
         await mentor.screenshot({
           path: testInfo.outputPath(filename),
           animations: "disabled",
-          style: ".back-to-top, .mobile-tabbar, header.sticky { visibility: hidden !important; }",
+          style:
+            ".back-to-top, .mobile-tabbar, header.sticky { visibility: hidden !important; }",
         });
         await testInfo.attach(filename, {
           path: testInfo.outputPath(filename),
@@ -715,4 +715,64 @@ test.describe("Spanish dashboard widgets", () => {
       }
     );
   }
+});
+
+test("owner profile shows the README guide link", async ({
+  page,
+}, testInfo) => {
+  await mockDashboardApis(page);
+  await mockAuthenticatedSession(page);
+  await setTheme(page, "arcade");
+  await page.goto("/u/playwright-user", { waitUntil: "load" });
+
+  const guideLink = page.getByRole("link", {
+    name: "Add badges to your README",
+  });
+
+  await expect(guideLink).toBeVisible({ timeout: 30_000 });
+  await expect(guideLink).toHaveAttribute(
+    "href",
+    "/guides/github-stats-readme"
+  );
+
+  await stabilize(page);
+  const screenshot = testInfo.outputPath("owner-profile-readme-link.png");
+  await page.screenshot({ path: screenshot, fullPage: true });
+  await testInfo.attach("owner-profile-readme-link", {
+    path: screenshot,
+    contentType: "image/png",
+  });
+});
+
+test("dashboard settings shows the README guide link", async ({
+  page,
+}, testInfo) => {
+  await mockDashboardApis(page);
+  await mockAuthenticatedSession(page);
+  await setTheme(page, "arcade");
+  await page.goto("/dashboard/settings", { waitUntil: "load" });
+
+  const profileSection = page.locator("#settings-profile");
+  const guideLink = profileSection.getByRole("link", {
+    name: "Add badges to your README",
+  });
+
+  await expect(
+    profileSection.getByRole("heading", {
+      name: "Public Profile",
+    })
+  ).toBeVisible({ timeout: 30_000 });
+  await expect(guideLink).toBeVisible();
+  await expect(guideLink).toHaveAttribute(
+    "href",
+    "/guides/github-stats-readme"
+  );
+
+  await stabilize(page);
+  const screenshot = testInfo.outputPath("settings-readme-link.png");
+  await profileSection.screenshot({ path: screenshot });
+  await testInfo.attach("settings-readme-link", {
+    path: screenshot,
+    contentType: "image/png",
+  });
 });

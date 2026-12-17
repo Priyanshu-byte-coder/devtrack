@@ -5,6 +5,9 @@ import { GUIDES, findGuide } from "@/content/guides";
 import { JsonLd, SITE_NAME, SITE_URL } from "@/lib/seo/json-ld";
 import { pageOpenGraph } from "@/lib/seo/metadata";
 import Breadcrumbs from "@/components/seo/Breadcrumbs";
+import { getUserByGithubId } from "@/lib/supabase";
+import { authOptions } from "@/lib/auth";
+import { getServerSession } from "@/lib/server-session";
 
 export const dynamicParams = false;
 
@@ -55,6 +58,24 @@ export default async function GuidePage({
   const { slug } = await params;
   const guide = findGuide(slug);
   if (!guide) notFound();
+
+  let login: string | null = null;
+  if (guide.slug === "github-stats-readme") {
+    const session = await getServerSession(authOptions);
+
+    if (
+      typeof session?.githubLogin === "string" &&
+      session.githubLogin.trim()
+    ) {
+      login = session.githubLogin;
+    } else if (
+      typeof session?.githubId === "string" &&
+      session.githubId.trim()
+    ) {
+      const user = await getUserByGithubId(session.githubId);
+      login = user?.github_login ?? null;
+    }
+  }
 
   const path = `/guides/${guide.slug}`;
   const others = GUIDES.filter((g) => g.slug !== guide.slug);
@@ -108,7 +129,7 @@ export default async function GuidePage({
       </p>
 
       <div className="mt-8 text-[15px] leading-7 text-[var(--foreground)] [&_code]:bg-[var(--control)] [&_code]:px-1 [&_code]:font-mono [&_code]:text-[13px] [&_h2]:mt-10 [&_h2]:font-pixel [&_h2]:text-sm [&_h2]:uppercase [&_h2]:tracking-[0.12em] [&_h2]:text-[var(--accent)] [&_li]:mt-1.5 [&_p]:mt-4 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_ol]:mt-4 [&_ol]:list-decimal [&_ol]:pl-6 [&_ul]:mt-4 [&_ul]:list-disc [&_ul]:pl-6">
-        {guide.body()}
+        {guide.body({ login })}
       </div>
 
       <section

@@ -1,4 +1,5 @@
 import Link from "@/components/Link";
+import CopyGuideCode from "@/components/guides/CopyGuideCode";
 import type { ReactNode } from "react";
 import {
   SELF_MERGED_PR_CREDIT,
@@ -26,7 +27,7 @@ export interface Guide {
   description: string;
   published: string;
   updated: string;
-  body: () => ReactNode;
+  body: (context?: { login?: string | null }) => ReactNode;
   faq: Array<{ q: string; a: string }>;
 }
 
@@ -281,61 +282,107 @@ export const GUIDES: Guide[] = [
       "Add live, auto-updating badges for your rank, coding streak and monthly commits to your GitHub profile README. Copy-paste Markdown included.",
     published: "2026-11-03",
     updated: "2026-11-03",
-    body: () => (
-      <>
-        <p>
-          Your GitHub profile README is the repository named after your username
-          (for example <code>octocat/octocat</code>). Whatever is in its{" "}
-          <code>README.md</code> shows at the top of your profile, which makes
-          it the best place for stats that update themselves.
-        </p>
-        <h2>1. Create your profile README</h2>
-        <p>
-          On GitHub, create a new public repository with exactly your username
-          as its name and tick &quot;Add a README file&quot;. GitHub will tell
-          you it&apos;s a special repository when the name matches.
-        </p>
-        <h2>2. Put your stats on DevTrack</h2>
-        <p>
-          The badges below are rendered from your real GitHub activity.{" "}
-          <A href="/claim">Sign in with GitHub</A> and your profile, streak and
-          rank are built for you. The rank badge needs you on the public
-          leaderboard, which you can turn on in Settings.
-        </p>
-        <h2>3. Paste the badges</h2>
-        <p>
-          Replace <code>YOUR_LOGIN</code> with your GitHub username:
-        </p>
-        <Code>{`[![DevTrack rank](${SITE}/api/badge/rank?user=YOUR_LOGIN)](${SITE}/u/YOUR_LOGIN)
-[![Coding streak](${SITE}/api/badge/streak-shield?user=YOUR_LOGIN)](${SITE}/u/YOUR_LOGIN)
-[![Commits this month](${SITE}/api/badge/commits?user=YOUR_LOGIN)](${SITE}/u/YOUR_LOGIN)`}</Code>
-        <p>
-          The rank badge also takes <code>&amp;board=month</code> or{" "}
-          <code>&amp;board=week</code> to show this month&apos;s or this
-          week&apos;s board instead of all time.
-        </p>
-        <h2>4. Commit, and you&apos;re done</h2>
-        <p>
-          The badges are SVG images served with short caches, so they refresh on
-          their own. GitHub proxies README images through its camo cache, so a
-          change can take a little while to appear.
-        </p>
-        <h2>Tips</h2>
-        <ul>
-          <li>
-            Keep it to two or three badges; a wall of badges reads as noise.
-          </li>
-          <li>
-            Link each badge to your DevTrack profile so visitors can see the
-            full card.
-          </li>
-          <li>
-            Want to see where you&apos;d rank first? Try any username in the{" "}
-            <A href="/">score attack</A> on the home page.
-          </li>
-        </ul>
-      </>
-    ),
+    body: ({ login } = {}) => {
+      const readmeLogin = typeof login === "string" ? login.trim() : "";
+      const readmeUser = readmeLogin
+        ? encodeURIComponent(readmeLogin)
+        : "YOUR_LOGIN";
+      const readmeSnippet = [
+        "[![DevTrack rank](" +
+          SITE +
+          "/api/badge/rank?user=" +
+          readmeUser +
+          ")](" +
+          SITE +
+          "/u/" +
+          readmeUser +
+          ")",
+        "[![Coding streak](" +
+          SITE +
+          "/api/badge/streak-shield?user=" +
+          readmeUser +
+          ")](" +
+          SITE +
+          "/u/" +
+          readmeUser +
+          ")",
+        "[![Commits this month](" +
+          SITE +
+          "/api/badge/commits?user=" +
+          readmeUser +
+          ")](" +
+          SITE +
+          "/u/" +
+          readmeUser +
+          ")",
+      ].join("\n");
+
+      return (
+        <>
+          <p>
+            Your GitHub profile README is the repository named after your
+            username (for example <code>octocat/octocat</code>). Whatever is in
+            its <code>README.md</code> shows at the top of your profile, which
+            makes it the best place for stats that update themselves.
+          </p>
+          <h2>1. Create your profile README</h2>
+          <p>
+            On GitHub, create a new public repository with exactly your username
+            as its name and tick &quot;Add a README file&quot;. GitHub will tell
+            you it&apos;s a special repository when the name matches.
+          </p>
+          <h2>2. Put your stats on DevTrack</h2>
+          <p>
+            The badges below are rendered from your real GitHub activity.{" "}
+            <A href="/claim">Sign in with GitHub</A> and your profile, streak
+            and rank are built for you. The rank badge needs you on the public
+            leaderboard, which you can turn on in Settings.
+          </p>
+          <h2>3. Paste the badges</h2>
+          {readmeLogin ? (
+            <p>
+              Your GitHub username has been filled in. Copy this snippet into
+              your profile README:
+            </p>
+          ) : (
+            <p>
+              Replace <code>YOUR_LOGIN</code> with your GitHub username, or{" "}
+              <A href="/claim">sign in</A> to get your snippet filled in
+              automatically.
+            </p>
+          )}
+          <div className="my-4">
+            <Code>{readmeSnippet}</Code>
+            {readmeLogin && <CopyGuideCode value={readmeSnippet} />}
+          </div>
+          <p>
+            The rank badge also takes <code>&amp;board=month</code> or{" "}
+            <code>&amp;board=week</code> to show this month&apos;s or this
+            week&apos;s board instead of all time.
+          </p>
+          <h2>4. Commit, and you&apos;re done</h2>
+          <p>
+            The badges are SVG images served with short caches, so they refresh
+            on their own. GitHub proxies README images through its camo cache,
+            so a change can take a little while to appear.
+          </p>
+          <h2>Tips</h2>
+          <ul>
+            <li>
+              Keep it to two or three badges; a wall of badges reads as noise.
+            </li>
+            <li>
+              Link each badge to your DevTrack profile so visitors can see the
+              full card.
+            </li>
+            <li>
+              Want to see where you&apos;d rank first? Try any username in the{" "}
+              <A href="/">score attack</A> on the home page.
+            </li>
+          </ul>
+        </>
+      );
+    },
     faq: [
       {
         q: "How do I show GitHub stats in my README?",
@@ -1449,11 +1496,11 @@ Could you please assign this issue to me?`}
           score. Within that signal, a pull request contributes one unit and a
           review half a unit. On the weekly and monthly boards only merged pull
           requests count, and one nobody else merged or approved contributes{" "}
-          {SELF_MERGED_PCT}% of a unit. This means reviews are
-          recognized, but they do not count as much as a pull request in the
-          impact calculation. The scoring model also uses period targets and
-          cohort-relative scoring, so the exact points shown on a leaderboard
-          depend on the period and the other contributors being ranked.
+          {SELF_MERGED_PCT}% of a unit. This means reviews are recognized, but
+          they do not count as much as a pull request in the impact calculation.
+          The scoring model also uses period targets and cohort-relative
+          scoring, so the exact points shown on a leaderboard depend on the
+          period and the other contributors being ranked.
         </p>
         <p>
           DevTrack&apos;s lifetime XP system awards 15 XP per review. XP is
@@ -1521,12 +1568,12 @@ Could you please assign this issue to me?`}
       <>
         <p>
           A small stats section can make a portfolio feel more personal, but it
-          should support your work rather than compete with it. DevTrack provides
-          image badges for your coding streak, commits this month, and leaderboard
-          rank. You can place them on a personal website, a project page, or a
-          developer blog. Each badge is an SVG image generated by DevTrack, so your
-          site can display it with an ordinary image element instead of fetching
-          GitHub data in the browser.
+          should support your work rather than compete with it. DevTrack
+          provides image badges for your coding streak, commits this month, and
+          leaderboard rank. You can place them on a personal website, a project
+          page, or a developer blog. Each badge is an SVG image generated by
+          DevTrack, so your site can display it with an ordinary image element
+          instead of fetching GitHub data in the browser.
         </p>
         <p>
           Below are copy-ready examples for HTML, Markdown, and React, plus the
@@ -1538,28 +1585,29 @@ Could you please assign this issue to me?`}
           Start with one or two metrics. The <strong>streak badge</strong> shows
           your current streak, personal best, and a small view of recent active
           days. The <strong>monthly commits badge</strong> shows the number of
-          commits DevTrack has counted for the current month. The <strong>rank
-          badge</strong> shows your position, tier, and level on a DevTrack
-          leaderboard. The rank endpoint accepts <code>board=all</code>,
-          <code>board=month</code>, or <code>board=week</code>; without that
+          commits DevTrack has counted for the current month. The{" "}
+          <strong>rank badge</strong> shows your position, tier, and level on a
+          DevTrack leaderboard. The rank endpoint accepts <code>board=all</code>
+          ,<code>board=month</code>, or <code>board=week</code>; without that
           parameter it uses the all-time board.
         </p>
         <p>
           These are DevTrack activity summaries, not official GitHub badges or a
           measure of code quality. Choose only metrics you are comfortable
-          sharing, and let your projects and contributions do most of the talking.
+          sharing, and let your projects and contributions do most of the
+          talking.
         </p>
 
         <h2>Check your DevTrack profile first</h2>
         <p>
           The streak and monthly-commit routes look up a DevTrack user record
           before returning a personalised badge. If the image says that the user
-          was not found, start at the <A href="/claim">DevTrack claim page</A> and
-          sign in with the GitHub account you want to display. The rank badge has
-          a separate privacy rule: it shows a rank only when the profile is
-          public and has opted into the leaderboard. Otherwise the image says
-          &quot;not ranked yet&quot;; it does not reveal whether a private profile
-          exists.
+          was not found, start at the <A href="/claim">DevTrack claim page</A>{" "}
+          and sign in with the GitHub account you want to display. The rank
+          badge has a separate privacy rule: it shows a rank only when the
+          profile is public and has opted into the leaderboard. Otherwise the
+          image says &quot;not ranked yet&quot;; it does not reveal whether a
+          private profile exists.
         </p>
         <p>
           You can preview the profile at
@@ -1567,7 +1615,10 @@ Could you please assign this issue to me?`}
           to your site. Replace <code>YOUR_LOGIN</code> in the examples below
           with your GitHub username. If you are also building a GitHub profile
           README, see our companion guide on
-          <A href="/guides/github-stats-readme">adding DevTrack stats to a profile README</A>.
+          <A href="/guides/github-stats-readme">
+            adding DevTrack stats to a profile README
+          </A>
+          .
         </p>
 
         <h2>Embed a badge with plain HTML</h2>
@@ -1578,37 +1629,44 @@ Could you please assign this issue to me?`}
           The SVG also contains its own title, but the surrounding page should
           still provide an informative <code>alt</code> attribute.
         </p>
-        <Code>{[
-          '<a href="https://devtrack.live/u/YOUR_LOGIN">',
-          '  <img',
-          '    src="https://devtrack.live/api/badge/streak-shield?user=YOUR_LOGIN"',
-          '    alt="YOUR_LOGIN current and longest DevTrack coding streak"',
-          '    height="64"',
-          '    loading="lazy"',
-          '    decoding="async"',
-          '  />',
-          '</a>',
-        ].join("\n")}</Code>
+        <Code>
+          {[
+            '<a href="https://devtrack.live/u/YOUR_LOGIN">',
+            "  <img",
+            '    src="https://devtrack.live/api/badge/streak-shield?user=YOUR_LOGIN"',
+            '    alt="YOUR_LOGIN current and longest DevTrack coding streak"',
+            '    height="64"',
+            '    loading="lazy"',
+            '    decoding="async"',
+            "  />",
+            "</a>",
+          ].join("\n")}
+        </Code>
         <p>
           To show monthly commits instead, change the image source to
           <code>https://devtrack.live/api/badge/commits?user=YOUR_LOGIN</code>
-          and update the alt text to describe the monthly commit count. For rank,
-          use <code>https://devtrack.live/api/badge/rank?user=YOUR_LOGIN</code>.
-          Add <code>&amp;board=month</code> or <code>&amp;board=week</code> when
-          you want a seasonal rank. Keep the username in the query string the
-          same as the profile link.
+          and update the alt text to describe the monthly commit count. For
+          rank, use{" "}
+          <code>https://devtrack.live/api/badge/rank?user=YOUR_LOGIN</code>. Add{" "}
+          <code>&amp;board=month</code> or <code>&amp;board=week</code> when you
+          want a seasonal rank. Keep the username in the query string the same
+          as the profile link.
         </p>
 
         <h2>Use a badge in Markdown</h2>
         <p>
           Markdown portfolios and README files can use linked-image syntax.
           GitHub documents this format in its
-          <A href="https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#images">image syntax guide</A>.
-          For example, this creates a clickable streak badge:
+          <A href="https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#images">
+            image syntax guide
+          </A>
+          . For example, this creates a clickable streak badge:
         </p>
-        <Code>{[
-          '[![YOUR_LOGIN current DevTrack streak](https://devtrack.live/api/badge/streak-shield?user=YOUR_LOGIN)](https://devtrack.live/u/YOUR_LOGIN)',
-        ].join("\n")}</Code>
+        <Code>
+          {[
+            "[![YOUR_LOGIN current DevTrack streak](https://devtrack.live/api/badge/streak-shield?user=YOUR_LOGIN)](https://devtrack.live/u/YOUR_LOGIN)",
+          ].join("\n")}
+        </Code>
         <p>
           To add more than one metric, put each linked image on its own line.
           Keep the labels distinct, such as &quot;DevTrack streak&quot;,
@@ -1621,37 +1679,41 @@ Could you please assign this issue to me?`}
           If you are making a GitHub profile README, GitHub displays it when the
           repository is public, has the same name as your username, and contains
           a non-empty <code>README.md</code> in its root. Follow
-          <A href="https://docs.github.com/en/account-and-profile/how-tos/profile-customization/managing-your-profile-readme">GitHub&apos;s profile README instructions</A>
+          <A href="https://docs.github.com/en/account-and-profile/how-tos/profile-customization/managing-your-profile-readme">
+            GitHub&apos;s profile README instructions
+          </A>
           for the setup steps. The same Markdown badge syntax can then be used
           alongside your introduction and pinned projects.
         </p>
 
         <h2>Render the badge in React or Next.js</h2>
         <p>
-          In a React component, the badge is still just an image. You do not need
-          a special SDK, a client-side GitHub token, or a request from the
+          In a React component, the badge is still just an image. You do not
+          need a special SDK, a client-side GitHub token, or a request from the
           browser to the GitHub API. Build the URL from the username prop and
           choose an alt description that matches the selected badge:
         </p>
-        <Code>{[
-          'type Props = { username: string };',
-          '',
-          'export function StreakBadge({ username }: Props) {',
-          '  const login = encodeURIComponent(username);',
-          '  return (',
-          '    <a href={"https://devtrack.live/u/" + login}>',
-          '      <img',
-          '        src={"https://devtrack.live/api/badge/streak-shield?user=" + login}',
-          '        alt={username + " current and longest DevTrack coding streak"}',
-          '        height={64}',
-          '        loading="lazy"',
-          '        decoding="async"',
-          '        style={{ height: 64, width: "auto", maxWidth: "100%" }}',
-          '      />',
-          '    </a>',
-          '  );',
-          '}',
-        ].join("\n")}</Code>
+        <Code>
+          {[
+            "type Props = { username: string };",
+            "",
+            "export function StreakBadge({ username }: Props) {",
+            "  const login = encodeURIComponent(username);",
+            "  return (",
+            '    <a href={"https://devtrack.live/u/" + login}>',
+            "      <img",
+            '        src={"https://devtrack.live/api/badge/streak-shield?user=" + login}',
+            '        alt={username + " current and longest DevTrack coding streak"}',
+            "        height={64}",
+            '        loading="lazy"',
+            '        decoding="async"',
+            '        style={{ height: 64, width: "auto", maxWidth: "100%" }}',
+            "      />",
+            "    </a>",
+            "  );",
+            "}",
+          ].join("\n")}
+        </Code>
         <p>
           Use the same pattern for the commits and rank endpoints. If the
           username comes from a profile setting or form, encode it before
@@ -1663,7 +1725,8 @@ Could you please assign this issue to me?`}
 
         <h2>Keep the images fast with caching</h2>
         <p>
-          DevTrack returns SVG responses with an explicit <code>Cache-Control</code>
+          DevTrack returns SVG responses with an explicit{" "}
+          <code>Cache-Control</code>
           header and an <code>ETag</code>. The streak and monthly-commit badges
           use <code>max-age=300</code> for browser caches and
           <code>s-maxage=3600</code> for shared caches, with
@@ -1685,7 +1748,8 @@ Could you please assign this issue to me?`}
           For images below the fold, <code>loading=&quot;lazy&quot;</code> and
           <code>decoding=&quot;async&quot;</code> are reasonable defaults. If a
           badge is the main content at the top of the page, load it normally
-          instead of delaying it. Set its height and use <code>width: auto</code>
+          instead of delaying it. Set its height and use{" "}
+          <code>width: auto</code>
           so the browser can preserve the SVG&apos;s natural proportions; the
           badge widths vary with the text in the metric.
         </p>
@@ -1699,7 +1763,8 @@ Could you please assign this issue to me?`}
           </li>
           <li>
             <strong>Link to a meaningful destination:</strong> The image link
-            should open the matching DevTrack profile, not an unrelated home page.
+            should open the matching DevTrack profile, not an unrelated home
+            page.
           </li>
           <li>
             <strong>Keep it readable:</strong> Check the badge at mobile sizes
@@ -1716,7 +1781,10 @@ Could you please assign this issue to me?`}
           Use a small number of badges near your activity section. Keep your
           projects and the problems you solved easy to find. For more ways to
           compare activity, see the
-          <A href="/guides/github-activity-tracker">GitHub activity tracker guide</A>.
+          <A href="/guides/github-activity-tracker">
+            GitHub activity tracker guide
+          </A>
+          .
         </p>
       </>
     ),

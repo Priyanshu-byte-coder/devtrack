@@ -16,7 +16,12 @@
     "cancel": "Cancel",
     "language": "Language",
     "updatedJustNow": "Updated just now",
-    "updatedMinAgo": "Updated {minutes} min ago"
+    "updatedMinAgo": "Updated {minutes} min ago",
+    "addBadgesToReadme": "Add badges to your README",
+    "allBadges": "All badges",
+    "copyAll": "Copy all",
+    "copyReadmeSnippet": "Copy README snippet",
+    "copyMarkdownFailed": "Failed to copy Markdown. Please copy it manually."
   },
   "navigation": {
     "main": "Main navigation",
