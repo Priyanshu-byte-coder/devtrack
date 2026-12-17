@@ -748,7 +748,7 @@ export default function GoalTracker() {
               const completionLabel = getCompletionLabel(goal);
               const isOverdue =
                 !completed &&
-                goal.deadline !== null &&
+                !!goal.deadline &&
                 getDeadlineDaysLeft(goal.deadline) < 0;
               const isAutoSynced =
                 goal.unit === "commits" || goal.unit === "prs";
