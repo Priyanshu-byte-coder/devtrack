@@ -60,7 +60,13 @@ async function fetchGitHubWithToken(
 async function fetchStreak(
   username: string,
   token?: string
-): Promise<StreakData & { coverage: StreakCoverage; lastWeek: boolean[] }> {
+): Promise<
+  StreakData & {
+    coverage: StreakCoverage;
+    bestLowerBound: boolean;
+    lastWeek: boolean[];
+  }
+> {
   const { data: user, error } = await supabaseAdmin
     .from("users")
     .select("id,timezone,github_id")
@@ -94,6 +100,9 @@ async function fetchStreak(
   return {
     ...streak,
     coverage: currentStreakCoverage(dates, streak.current, today),
+    // A recent gap can prove the current streak exact, but it cannot
+    // rule out a longer run in the part of history we did not fetch.
+    bestLowerBound: !dates.complete,
     lastWeek: lastSevenDays(today).map(
       (day) => dates.has(day) || freezeDates.has(day)
     ),
@@ -150,7 +159,8 @@ export async function GET(req: NextRequest) {
       state: "ok",
       current: streak.current,
       longest: streak.longest,
-      lowerBound: streak.coverage === "lower-bound",
+      currentLowerBound: streak.coverage === "lower-bound",
+      bestLowerBound: streak.bestLowerBound,
       lastWeek: streak.lastWeek,
     });
     await setLastGoodBadge("streak", username, svg);

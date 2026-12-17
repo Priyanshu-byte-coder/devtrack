@@ -1,5 +1,5 @@
 import { toDatabaseJson } from "@/lib/database-json";
-import { checkAiQuota } from "@/lib/ai-quota";
+import { checkAiQuota, refundAiQuota } from "@/lib/ai-quota";
 import { githubRequest } from "@/lib/github-request";
 import { NextResponse } from "next/server";
 import { getServerSession, type ServerSession } from "@/lib/server-session";
@@ -252,9 +252,12 @@ export async function POST(request: Request) {
 
     /* ── 7. Shared AI quota & generate resume content ─────────── */
     let quotaDenied = false;
+    let chargedCalls = 0;
+    let answeredCalls = 0;
     if (process.env.GROQ_API_KEY) {
       const quota = await checkAiQuota(session.githubId, CV_AI_CALL_COUNT);
       if (quota) quotaDenied = true;
+      else chargedCalls = CV_AI_CALL_COUNT;
     }
 
     const { generateResumeContent } = await import("@/lib/cv/cv-ai-generator");
@@ -262,9 +265,18 @@ export async function POST(request: Request) {
     const [generated, profile] = await Promise.all([
       quotaDenied
         ? generateResumeContent(analysis, role, prompts, { useAi: false })
-        : generateResumeContent(analysis, role, prompts),
+        : generateResumeContent(analysis, role, prompts, {
+            onAnswer: () => {
+              answeredCalls += 1;
+            },
+          }),
       fetchResumeProfile(session),
     ]);
+    // Give back the units of calls Groq never answered (error, timeout, empty
+    // reply) and of sections that needed no call. An answer that was rejected
+    // later keeps its charge: Groq did the work.
+    const unusedCalls = chargedCalls - answeredCalls;
+    if (unusedCalls > 0) await refundAiQuota(session.githubId, unusedCalls);
     const content: ResumeContent = { ...generated, profile };
 
     /* ── 8. Cache in Supabase (skip 24h cache on fallback) ──── */
