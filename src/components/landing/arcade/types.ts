@@ -3,7 +3,7 @@ import type { Tier } from "@/lib/gamification/scoring";
 export type RepoStats = {
   stars: number;
   forks: number;
-  openIssues: number;
+  openIssues: number | null;
   contributorCount: number;
   goodFirstIssues: number;
   contributors: Array<{

@@ -43,7 +43,7 @@ export interface RepoAnalyticsResponse {
     description: string | null;
     stars: number;
     forks: number;
-    openIssues: number;
+    openIssues: number | null;
     watchers: number;
     license: string;
     defaultBranch: string;
@@ -52,7 +52,7 @@ export interface RepoAnalyticsResponse {
   };
   contributors: RepoContributorData[];
   timeline: { date: string; events: number }[];
-  health: RepoHealth;
+  health: RepoHealth | null;
   primaryStack: string[];
   languageBreakdown: LanguageSlice[];
   prActivity?: { total: number };

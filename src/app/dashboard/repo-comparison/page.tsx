@@ -1,5 +1,6 @@
 "use client";
 
+import { openIssueCountUrl, readOpenIssueCount } from "@/lib/open-issue-count";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useLocale, useTranslations } from "next-intl";
@@ -96,13 +97,19 @@ export default function RepoComparisonPage() {
           if (!res.ok) return null;
 
           const data = await res.json();
+          const issuesRes = await fetch(
+            openIssueCountUrl(data.full_name)
+          ).catch(() => null);
+          const issues = issuesRes?.ok
+            ? readOpenIssueCount(await issuesRes.json().catch(() => null))
+            : null;
 
           return {
             name: data.full_name,
             stars: data.stargazers_count,
             forks: data.forks_count,
             watchers: data.subscribers_count,
-            issues: data.open_issues_count,
+            issues,
           };
         })
       );
@@ -198,7 +205,10 @@ export default function RepoComparisonPage() {
               </p>
               <p>
                 {t("metrics.issues", {
-                  count: numberFormatter.format(repo.issues),
+                  count:
+                    repo.issues === null
+                      ? "—"
+                      : numberFormatter.format(repo.issues),
                 })}
               </p>
             </div>
@@ -216,7 +226,10 @@ export default function RepoComparisonPage() {
             aria-label={t("chartAria")}
           >
             <BarChart data={chartData} aria-label={t("chartAria")}>
-              <XAxis dataKey="name" tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} />
+              <XAxis
+                dataKey="name"
+                tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
+              />
               <YAxis />
               <Tooltip />
               <Bar

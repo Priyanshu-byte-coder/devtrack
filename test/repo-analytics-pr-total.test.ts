@@ -34,6 +34,8 @@ function json(body: unknown, headers: Record<string, string> = {}) {
 
 function mockGitHub(pullsResponse: Response) {
   mocks.githubRequest.mockImplementation(async (url: string) => {
+    if (url.includes("/search/issues"))
+      return json({ total_count: 2, incomplete_results: false });
     if (url.includes("/pulls")) return pullsResponse;
     if (url.includes("/contributors")) return json([]);
     if (url.includes("/languages")) return json({});
@@ -44,7 +46,9 @@ function mockGitHub(pullsResponse: Response) {
 
 async function getPrTotal() {
   const res = await GET(
-    new NextRequest("http://localhost/api/metrics/repo-analytics?repo=octocat/empty")
+    new NextRequest(
+      "http://localhost/api/metrics/repo-analytics?repo=octocat/empty"
+    )
   );
   const body = await res.json();
   return body.prActivity.total;
@@ -85,5 +89,37 @@ describe("GET /api/metrics/repo-analytics - prActivity.total", () => {
   it("returns 0 when the pulls request fails", async () => {
     mockGitHub(new Response("nope", { status: 500 }));
     expect(await getPrTotal()).toBe(0);
+  });
+  it("uses the issue-only count instead of the repository count", async () => {
+    mockGitHub(json([]));
+    const res = await GET(
+      new NextRequest(
+        "http://localhost/api/metrics/repo-analytics?repo=octocat/empty"
+      )
+    );
+    const body = await res.json();
+    expect(body.overview.openIssues).toBe(2);
+    expect(mocks.githubRequest).toHaveBeenCalledWith(
+      expect.stringContaining("is%3Aissue"),
+      expect.anything()
+    );
+  });
+
+  it("marks an incomplete issue search as unavailable", async () => {
+    mockGitHub(json([]));
+    const original = mocks.githubRequest.getMockImplementation()!;
+    mocks.githubRequest.mockImplementation(async (url: string) =>
+      url.includes("/search/issues")
+        ? json({ total_count: 50, incomplete_results: true })
+        : original(url)
+    );
+    const res = await GET(
+      new NextRequest(
+        "http://localhost/api/metrics/repo-analytics?repo=octocat/empty"
+      )
+    );
+    const body = await res.json();
+    expect(body.overview.openIssues).toBeNull();
+    expect(body.health).toBeNull();
   });
 });
