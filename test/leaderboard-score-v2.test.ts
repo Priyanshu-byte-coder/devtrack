@@ -64,7 +64,11 @@ type Outcome = {
 const user = (login: string): Actor => ({ __typename: "User", login });
 const bot = (login: string): Actor => ({ __typename: "Bot", login });
 
-function graphqlResponse(profile: Profile, prOutcomes = false) {
+function graphqlResponse(
+  profile: Profile,
+  prOutcomes = false,
+  hasNextPage = false
+) {
   return {
     ok: true,
     json: async () => ({
@@ -91,6 +95,10 @@ function graphqlResponse(profile: Profile, prOutcomes = false) {
             ...(prOutcomes && profile.outcomes
               ? {
                   pullRequestContributions: {
+                    pageInfo: {
+                      hasNextPage,
+                      endCursor: hasNextPage ? "next" : null,
+                    },
                     nodes: profile.outcomes.map((outcome) => ({
                       pullRequest: {
                         merged: outcome !== null,
@@ -399,5 +407,80 @@ describe("score v2 impact from merged PRs", () => {
     // Outcomes are ignored: the same 8 opened PRs score the same, above none.
     expect(new Set(Object.values(withPrs)).size).toBe(1);
     expect(noprs).toBeLessThan(withPrs.accepted!);
+  });
+  it("counts merged PRs from later contribution pages", async () => {
+    mocks.users = [{ id: "u-paged", github_login: "paged", is_sponsor: false }];
+    const profile: Profile = {
+      days: [],
+      commits: 0,
+      prs: 101,
+      reviews: 0,
+      repos: 0,
+      outcomes: Array(100).fill(null),
+    };
+    mocks.githubRequest.mockImplementation(
+      async (_url: string, init: { body: string }) => {
+        const { query, variables } = JSON.parse(init.body);
+        if (query.includes("LeaderboardPrPage")) {
+          expect(variables.after).toBe("next");
+          return {
+            ok: true,
+            json: async () => ({
+              data: {
+                user: {
+                  period: {
+                    pullRequestContributions: {
+                      pageInfo: { hasNextPage: false, endCursor: null },
+                      nodes: [
+                        {
+                          pullRequest: {
+                            merged: true,
+                            mergedBy: user("maintainer"),
+                            reviews: null,
+                          },
+                        },
+                      ],
+                    },
+                  },
+                },
+              },
+            }),
+          };
+        }
+        return graphqlResponse(profile, true, true);
+      }
+    );
+    const { buildLeaderboard } = await import("@/lib/leaderboard");
+    const result = await buildLeaderboard({ period: "month" });
+    const entry = result.leaders.prs[0];
+    expect(entry.mergedPrs).toBe(1);
+    expect(entry.selfMergedPrs).toBe(0);
+  });
+  it("does not use partial outcomes when a later page fails", async () => {
+    mocks.users = [
+      { id: "u-failed", github_login: "failed", is_sponsor: false },
+    ];
+    const profile: Profile = {
+      days: [],
+      commits: 0,
+      prs: 101,
+      reviews: 0,
+      repos: 0,
+      outcomes: Array(100).fill(null),
+    };
+    mocks.githubRequest.mockImplementation(
+      async (url: string, init?: { body?: string }) => {
+        if (url.includes("/search/")) {
+          return { ok: true, json: async () => ({ total_count: 0 }) };
+        }
+        const { query } = JSON.parse(init?.body ?? "{}");
+        if (query.includes("LeaderboardPrPage"))
+          return { ok: false, status: 500 };
+        return graphqlResponse(profile, true, true);
+      }
+    );
+    const { buildLeaderboard } = await import("@/lib/leaderboard");
+    const result = await buildLeaderboard({ period: "month" });
+    expect(result.leaders.prs[0].mergedPrs).toBeUndefined();
   });
 });

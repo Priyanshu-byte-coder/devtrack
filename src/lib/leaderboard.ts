@@ -451,8 +451,7 @@ export type UserStats = Pick<ActivityStats, "mergedPrs" | "selfMergedPrs"> & {
 
 /**
  * Week and month also ask for each PR's outcome: who merged it and who
- * approved it. Only the newest 100 PRs of the period are read, so merged PRs
- * are missed only behind 100 newer ones, and the impact target is far lower.
+ * approved it. Additional contribution pages are read for busy periods.
  */
 const CONTRIBUTIONS_QUERY = `
 query LeaderboardStats($login: String!, $yearAgo: DateTime!, $from: DateTime!, $prOutcomes: Boolean!) {
@@ -474,6 +473,7 @@ query LeaderboardStats($login: String!, $yearAgo: DateTime!, $from: DateTime!, $
       totalPullRequestReviewContributions
       totalRepositoriesWithContributedCommits
       pullRequestContributions(first: 100) @include(if: $prOutcomes) {
+        pageInfo { hasNextPage endCursor }
         nodes {
           pullRequest {
             merged
@@ -492,6 +492,7 @@ type Totals = {
   totalPullRequestReviewContributions?: number;
   totalRepositoriesWithContributedCommits?: number;
   pullRequestContributions?: {
+    pageInfo?: { hasNextPage: boolean; endCursor: string | null };
     nodes: Array<{
       pullRequest: {
         merged: boolean;
@@ -601,10 +602,55 @@ async function githubGraphQLData<T>(
   }
 }
 
+// Keep the extra work bounded. An incomplete result must never be saved as a
+// complete set of PR outcomes.
+async function allPrContributions(
+  first: NonNullable<Totals["pullRequestContributions"]>,
+  login: string,
+  from: string,
+  token: string
+): Promise<NonNullable<Totals["pullRequestContributions"]> | null> {
+  const nodes = [...first.nodes];
+  let page = first.pageInfo;
+  const seen = new Set<string>();
+  while (page?.hasNextPage) {
+    const cursor = page.endCursor;
+    if (!cursor || seen.has(cursor) || seen.size >= 9) return null;
+    seen.add(cursor);
+    const data = await githubGraphQLData<{
+      user: { period: Pick<Totals, "pullRequestContributions"> } | null;
+    }>(
+      `query LeaderboardPrPage($login: String!, $from: DateTime!, $after: String!) {
+        user(login: $login) {
+          period: contributionsCollection(from: $from) {
+            pullRequestContributions(first: 100, after: $after) {
+              pageInfo { hasNextPage endCursor }
+              nodes {
+                pullRequest {
+                  merged
+                  mergedBy { __typename login }
+                  reviews(states: APPROVED, first: 5) { nodes { author { __typename login } } }
+                }
+              }
+            }
+          }
+        }
+      }`,
+      { login, from, after: cursor },
+      token
+    );
+    const next = data?.user?.period?.pullRequestContributions;
+    if (!next?.pageInfo || !Array.isArray(next.nodes)) return null;
+    nodes.push(...next.nodes);
+    page = next.pageInfo;
+  }
+  return { nodes, pageInfo: page };
+}
+
 /**
- * Streak, commits and PRs from GitHub's contribution data: two GraphQL
- * requests at most per user. Paging a year of commit search per user tripped
- * GitHub's secondary rate limit and left the leaderboard empty.
+ * Streak, commits and PRs come from GitHub's contribution data. Busy periods
+ * can require additional pages of PR outcomes. Paging a year of commit
+ * search per user tripped GitHub's secondary rate limit.
  */
 async function fetchUserStats(
   username: string,
@@ -677,8 +723,17 @@ async function fetchUserStats(
 
   const prContributions = data.user.period.pullRequestContributions;
   // Only present for week and month: the query asks for it with `prOutcomes`.
-  const merged = prContributions
-    ? countMergedPrs(username, prContributions)
+  const allContributions = prContributions
+    ? await allPrContributions(
+        prContributions,
+        username,
+        `${periodStart}T00:00:00Z`,
+        token
+      )
+    : null;
+  if (prContributions && !allContributions) return null;
+  const merged = allContributions
+    ? countMergedPrs(username, allContributions)
     : {};
 
   // All time: GitHub reports contributions per calendar year.
