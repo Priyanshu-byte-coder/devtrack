@@ -227,7 +227,7 @@ describe("POST /api/cv/generate cache freshness against analysis timestamp", () 
         professionalSummary: expect.stringContaining("Frontend Developer"),
         skillSummary: expect.stringContaining("Frontend Developer"),
       },
-      { onAnswer: expect.any(Function) }
+      { locale: "en", onAnswer: expect.any(Function) }
     );
     expect(mocks.contentUpsertResult).toHaveBeenCalledTimes(1);
   });
@@ -296,7 +296,7 @@ describe("POST /api/cv/generate cache freshness against analysis timestamp", () 
         professionalSummary: expect.stringContaining("Backend Developer"),
         skillSummary: expect.stringContaining("Backend Developer"),
       },
-      { onAnswer: expect.any(Function) }
+      { locale: "en", onAnswer: expect.any(Function) }
     );
     expect(mocks.generateResumeContent.mock.calls[0]?.[0]).not.toEqual(
       dbAnalysis
@@ -367,7 +367,7 @@ describe("POST /api/cv/generate cache freshness against analysis timestamp", () 
         professionalSummary: expect.stringContaining("Backend Developer"),
         skillSummary: expect.stringContaining("Backend Developer"),
       },
-      { onAnswer: expect.any(Function) }
+      { locale: "en", onAnswer: expect.any(Function) }
     );
     expect(mocks.generateResumeContent.mock.calls[0]?.[0]).not.toEqual(
       clientAnalysis
@@ -586,7 +586,7 @@ describe("POST /api/cv/generate cache freshness against analysis timestamp", () 
         professionalSummary: expect.stringContaining("Backend Developer"),
         skillSummary: expect.stringContaining("Backend Developer"),
       },
-      { onAnswer: expect.any(Function) }
+      { locale: "en", onAnswer: expect.any(Function) }
     );
     expect(mocks.generateResumeContent.mock.calls[0]?.[0]).not.toEqual(
       futureClientAnalysis
@@ -657,7 +657,7 @@ describe("POST /api/cv/generate cache freshness against analysis timestamp", () 
         professionalSummary: expect.stringContaining("Backend Developer"),
         skillSummary: expect.stringContaining("Backend Developer"),
       },
-      { onAnswer: expect.any(Function) }
+      { locale: "en", onAnswer: expect.any(Function) }
     );
   });
 });

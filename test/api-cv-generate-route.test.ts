@@ -151,7 +151,7 @@ const preparedPrompts = {
 };
 
 /** The route counts the Groq calls that were answered, to refund the rest. */
-const countsAnswers = { onAnswer: expect.any(Function) };
+const countsAnswers = { locale: "en", onAnswer: expect.any(Function) };
 
 const profile = {
   name: null,
