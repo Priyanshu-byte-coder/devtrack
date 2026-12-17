@@ -132,23 +132,23 @@ const PLAYWRIGHT_PROGRESS: Record<string, Progress> = {
   },
 };
 
-/** Progress for many users at once (one query), keyed by user id. */
+/**
+ * Progress for many users at once (one query), keyed by user id. Throws when
+ * the read fails, so an empty map isn't cached in place of real progress.
+ */
 export const getProgressByUserIds = (ids: string[]) =>
   unstable_cache(
     async (): Promise<Record<string, Progress>> => {
       if (isPlaywright()) return PLAYWRIGHT_PROGRESS;
       if (!isSupabaseAdminAvailable || ids.length === 0) return {};
-      try {
-        const { data } = await supabaseAdmin
-          .from("user_progress")
-          .select("user_id, xp, level, tier, best_tier, best_rank")
-          .in("user_id", ids);
-        return Object.fromEntries(
-          (data ?? []).map((r) => [r.user_id, toProgress(r)])
-        );
-      } catch {
-        return {};
-      }
+      const { data, error } = await supabaseAdmin
+        .from("user_progress")
+        .select("user_id, xp, level, tier, best_tier, best_rank")
+        .in("user_id", ids);
+      if (error) throw error;
+      return Object.fromEntries(
+        (data ?? []).map((r) => [r.user_id, toProgress(r)])
+      );
     },
     ["gamification-progress", [...ids].sort().join(",")],
     { revalidate: TTL_SECONDS, tags: [GAMIFICATION_CACHE_TAG] }
