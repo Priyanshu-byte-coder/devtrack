@@ -19,7 +19,11 @@ name: Scheduled jobs
 # - leaderboard-refresh: on every schedule except 00:05, when the daily
 #   gamification run rebuilds the boards itself. Pages serve the saved
 #   boards; this rebuilds the ones that are old or outdated (a player joined),
-#   and does nothing when all are fresh.
+#   and does nothing when all are fresh. A board is built over several calls
+#   of about 20 seconds each and only replaced when done. The biggest period
+#   ran past 60 seconds in one call, so 3-4 calls a period when most players'
+#   stats are due, about 12 for all three; 15 calls (about 6 minutes) leaves
+#   room, and a build left unfinished carries on at the next run.
 #
 # Netlify's edge drops a response that sends nothing for 30 seconds, so
 # batched jobs stop after 20, return hasMore: true and are called again (up
@@ -79,7 +83,7 @@ jobs:
             emails: false
           - path: /api/cron/leaderboard-refresh
             schedules: "5 6,12,18 * * *|0 9 * * *|0 20 * * *"
-            max_calls: 4
+            max_calls: 15
             emails: false
           - path: /api/sponsors/sync
             schedules: "5 0 * * *"
