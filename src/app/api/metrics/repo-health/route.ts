@@ -193,7 +193,7 @@ const PR_PAGE_QUERY = `
     }
   }
 `;
-const MAX_PR_PAGES = 10;
+const MAX_PR_PAGES = 3;
 
 interface RepoSignalsData {
   repository: {
@@ -215,7 +215,7 @@ async function collectWindowPrs(
   token: string,
   owner: string,
   name: string
-): Promise<RepoHealthPrNode[] | null> {
+): Promise<{ nodes: RepoHealthPrNode[]; sampled: boolean } | null> {
   const nodes: RepoHealthPrNode[] = [];
   const cursors = new Set<string>();
   let page = first;
@@ -227,11 +227,11 @@ async function collectWindowPrs(
       !page.pageInfo.hasNextPage ||
       (last && Date.parse(last.createdAt) <= sinceMs)
     ) {
-      return nodes;
+      return { nodes, sampled: false };
     }
     const cursor = page.pageInfo.endCursor;
-    if (!cursor || !last || cursors.has(cursor) || count === MAX_PR_PAGES)
-      return null;
+    if (!cursor || !last || cursors.has(cursor)) return null;
+    if (count === MAX_PR_PAGES) return { nodes, sampled: true };
     cursors.add(cursor);
     try {
       const result = await githubGraphQL<{
@@ -276,7 +276,7 @@ async function fetchSignalsForRepo(
     name
   );
   const { prMergeRate, avgPrOpenTimeHours } = prs
-    ? computePrStats(prs, sinceMs)
+    ? computePrStats(prs.nodes, sinceMs)
     : { prMergeRate: null, avgPrOpenTimeHours: null };
 
   const target = repository.defaultBranchRef?.target;
@@ -287,6 +287,7 @@ async function fetchSignalsForRepo(
     prMergeRate,
     avgPrOpenTimeHours,
     ...(prs === null ? { prStatsIncomplete: true } : {}),
+    ...(prs?.sampled ? { prStatsSampled: true } : {}),
     openIssuesCount: repository.issues.totalCount,
     // 9999 signals "no commits found" — treated as maximum staleness by computeHealthScore.
     daysSinceLastCommit: lastCommitDate ? daysSince(lastCommitDate) : 9999,
@@ -386,7 +387,7 @@ export async function GET(req: NextRequest) {
     session.githubId ?? session.githubLogin,
     "repo-health" as any,
     {
-      v: 3,
+      v: 4,
       days,
       accountId: accountId || undefined,
       excludedOrgs:
@@ -408,23 +409,20 @@ export async function GET(req: NextRequest) {
           excludedOrgs,
         });
 
-        const scores: RepoHealthScore[] = [];
-        for (const repo of topRepos) {
-          try {
-            // Step 2: fetch health signals for each repo (one GraphQL request per repo).
-            // Individual repo failures are silently skipped — a rate limit on one repo
-            // should not prevent health scores for the remaining repos from loading.
-            const signals = await fetchSignalsForRepo(
-              repo.token,
-              repo.name,
-              days
-            );
-            scores.push(computeHealthScore(repo.name, signals));
-          } catch (e) {
-            // Swallow per-repo errors (rate limit, private repo, network blip).
-            // The repo is simply omitted from the scores array rather than failing the request.
-          }
-        }
+        // At most six repositories are ranked. Fetch them concurrently so the
+        // bounded PR pages do not accumulate across every repository.
+        const results = await Promise.all(
+          topRepos.map(async (repo): Promise<RepoHealthScore | null> => {
+            try {
+              const signals = await fetchSignalsForRepo(repo.token, repo.name, days);
+              return computeHealthScore(repo.name, signals);
+            } catch {
+              // A failure for one repository should not hide the others.
+              return null;
+            }
+          })
+        );
+        const scores = results.filter((score): score is RepoHealthScore => score !== null);
         return { repos: scores };
       }
     );

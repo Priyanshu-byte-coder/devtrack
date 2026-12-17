@@ -998,6 +998,7 @@
     }
   },
   "repoHealth": {
+    "prStatsSampled": "अवधि पेज सीमा से अधिक होने के कारण PR आँकड़े सबसे हाल के 300 पुल अनुरोधों पर आधारित हैं।",
     "prStatsIncomplete": "पूरी अवधि का डेटा नहीं मिल सका, इसलिए PR आँकड़े उपलब्ध नहीं हैं। इन्हें इस स्कोर में शामिल नहीं किया गया है।",
     "explorer": {
       "backToDashboard": "डैशबोर्ड पर वापस जाएं",
@@ -1654,6 +1655,7 @@
       "timeRangeAria": "शीर्ष रिपॉजिटरी के लिए समय सीमा चुनें",
       "viewHealthAria": "{name} के स्वास्थ्य विवरण देखें",
       "healthBadgeTitle": "कमिट: {commitFrequency} | पीआर मर्ज दर: {prMergeRate} | औसत पीआर समय: {avgPrTime}घं | खुले मुद्दे: {openIssues} | अंतिम कमिट: {daysSinceLastCommit} दिन पहले",
+      "healthBadgeTitleNoTime": "कमिट: {commitFrequency} | पीआर मर्ज दर: {prMergeRate} | औसत पीआर समय: {avgPrTime} | खुले मुद्दे: {openIssues} | अंतिम कमिट: {daysSinceLastCommit} दिन पहले",
       "languageTooltip": "भाषा: {language}",
       "noDescription": "कोई विवरण नहीं",
       "pinnedBadge": "पिन किया गया",

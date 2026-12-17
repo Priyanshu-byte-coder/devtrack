@@ -87,6 +87,17 @@ describe("RepoHealthPanel", () => {
     expect(screen.queryByText("Health Breakdown")).not.toBeInTheDocument();
   });
 
+  it("labels sampled PR statistics", () => {
+    renderPanel(
+      <RepoHealthPanel
+        health={{ ...health, signals: { ...health.signals, prStatsSampled: true } }}
+        isOpen
+        onClose={vi.fn()}
+      />
+    );
+    expect(screen.getByText(en.repoHealth.prStatsSampled)).toBeInTheDocument();
+  });
+
   it("explains when PR statistics could not be fully retrieved", () => {
     renderPanel(
       <RepoHealthPanel

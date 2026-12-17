@@ -55,7 +55,9 @@ const RepoItem = memo(
     const locale = useLocale();
     const numberFormat = new Intl.NumberFormat(locale);
     const badgeTitle = health
-      ? t("topRepos.healthBadgeTitle", {
+      ? t(health.signals.avgPrOpenTimeHours === null
+          ? "topRepos.healthBadgeTitleNoTime"
+          : "topRepos.healthBadgeTitle", {
           commitFrequency: numberFormat.format(health.signals.commitFrequency),
           prMergeRate:
             health.signals.prMergeRate === null

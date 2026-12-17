@@ -998,6 +998,7 @@
     }
   },
   "repoHealth": {
+    "prStatsSampled": "PR statistics use the newest 300 pull requests because the reporting period exceeds the page limit.",
     "prStatsIncomplete": "PR statistics are unavailable because the full reporting period could not be retrieved. They are excluded from this score.",
     "explorer": {
       "backToDashboard": "Back to dashboard",
@@ -1654,6 +1655,7 @@
       "timeRangeAria": "Select time range for top repositories",
       "viewHealthAria": "View health breakdown for {name}",
       "healthBadgeTitle": "Commits: {commitFrequency} | PR Merge Rate: {prMergeRate} | Avg PR Time: {avgPrTime}h | Open Issues: {openIssues} | Last Commit: {daysSinceLastCommit} days ago",
+      "healthBadgeTitleNoTime": "Commits: {commitFrequency} | PR Merge Rate: {prMergeRate} | Avg PR Time: {avgPrTime} | Open Issues: {openIssues} | Last Commit: {daysSinceLastCommit} days ago",
       "languageTooltip": "Language: {language}",
       "noDescription": "No description",
       "pinnedBadge": "Pinned",

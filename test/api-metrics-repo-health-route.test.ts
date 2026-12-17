@@ -139,6 +139,79 @@ describe("GET /api/metrics/repo-health", () => {
     });
   });
 
+  it("fetches repository signals concurrently", async () => {
+    mocks.collectAuthorCommits.mockResolvedValue({
+      items: ["acme/app", "acme/other"].map((full_name) => ({
+        commit: { author: { date: new Date().toISOString() } },
+        repository: { full_name, html_url: `https://github.com/${full_name}` },
+      })),
+      total: 2,
+      complete: true,
+    });
+    const resolvers: Array<(value: unknown) => void> = [];
+    mocks.githubGraphQL.mockImplementation(
+      () => new Promise((resolve) => resolvers.push(resolve))
+    );
+    const { GET } = await import("@/app/api/metrics/repo-health/route");
+    const response = GET(request());
+    try {
+      await vi.waitFor(() => expect(resolvers).toHaveLength(2));
+    } finally {
+      for (const resolve of resolvers) {
+        resolve({
+          repository: {
+            issues: { totalCount: 0 },
+            defaultBranchRef: null,
+            recentPrs: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
+          },
+        });
+      }
+    }
+    expect((await (await response).json()).repos).toHaveLength(2);
+  });
+
+  it("caps pagination at three pages and marks the resulting stats as sampled", async () => {
+    const now = new Date().toISOString();
+    const open = { createdAt: now, closedAt: null, mergedAt: null };
+    const merged = { createdAt: now, closedAt: now, mergedAt: now };
+    mocks.githubGraphQL
+      .mockResolvedValueOnce({
+        repository: {
+          issues: { totalCount: 0 },
+          defaultBranchRef: null,
+          recentPrs: {
+            nodes: Array(100).fill(open),
+            pageInfo: { hasNextPage: true, endCursor: "page-1" },
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        repository: {
+          recentPrs: {
+            nodes: Array(100).fill(open),
+            pageInfo: { hasNextPage: true, endCursor: "page-2" },
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        repository: {
+          recentPrs: {
+            nodes: Array(100).fill(merged),
+            pageInfo: { hasNextPage: true, endCursor: "page-3" },
+          },
+        },
+      });
+    const { GET } = await import("@/app/api/metrics/repo-health/route");
+    const body = await (await GET(request())).json();
+    expect(mocks.githubGraphQL).toHaveBeenCalledTimes(3);
+    expect(body.repos[0].signals).toMatchObject({
+      prMergeRate: 1 / 3,
+      avgPrOpenTimeHours: 0,
+      prStatsSampled: true,
+    });
+    expect(body.repos[0].signals.prStatsIncomplete).toBeUndefined();
+  });
+
   it("marks PR stats unavailable when a later page fails", async () => {
     mocks.githubGraphQL
       .mockResolvedValueOnce({
