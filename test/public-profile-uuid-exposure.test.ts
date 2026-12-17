@@ -25,6 +25,12 @@ vi.mock("@/lib/supabase", () => ({
           order: vi.fn(() => ({
             limit: vi.fn(() => Promise.resolve({ data: [], error: null })),
           })),
+          single: vi.fn(() =>
+            Promise.resolve({
+              data: { public_widgets: ["streak", "contributions"] },
+              error: null,
+            })
+          ),
         })),
       })),
     })),

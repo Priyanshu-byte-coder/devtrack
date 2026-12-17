@@ -200,6 +200,49 @@ function matchUnit(rest: string): UnitMatch | null {
   return null;
 }
 
+const YEAR = /^(?:19[89]\d|20[0-4]\d)$/;
+
+// Units that count the user's work. "2040 lines" is a count, not a year.
+const COUNT_KINDS = new Set<Kind>([
+  "prs",
+  "lines",
+  "commits",
+  "repos",
+  "reviews",
+]);
+
+// "in 2024 pull requests", "since 2021 commits": the year names a time.
+const TIME_WORDS = new Set(
+  "in since during from until till before after through circa".split(" ")
+);
+
+/**
+ * Whether a year-shaped number ("2024") names a time rather than counting
+ * something. Followed by a count unit it is a count ("Added 2040 lines"),
+ * unless the word before it names a time or an event: "in 2024",
+ * "GSSoC 2024 PRs", "merged Hacktoberfest 2024 pull requests".
+ */
+function isYear(
+  digits: string,
+  unit: UnitMatch | null,
+  text: string,
+  index: number
+): boolean {
+  if (!YEAR.test(digits)) return false;
+  if (!unit || !COUNT_KINDS.has(unit.kind)) return true;
+
+  const head = text.slice(0, index).trimEnd();
+  const word = rawWordBefore(text, index);
+  if (TIME_WORDS.has(word.toLowerCase())) return true;
+  // An acronym or brand ("GSSoC", "WoC") names an event.
+  if (/[A-Z]/.test(word.slice(1))) return true;
+  // A capitalized word mid-sentence is a name ("Hacktoberfest"); at the start
+  // of a sentence it is usually the verb ("Added 2040 lines").
+  const prefix = head.slice(0, head.search(/\S+$/)).trimEnd();
+  const atSentenceStart = prefix === "" || /[.!?:;]$/.test(prefix);
+  return /^[A-Z]/.test(word) && !atSentenceStart;
+}
+
 function rawWordBefore(text: string, index: number): string {
   const before = text.slice(0, index).trimEnd().split(/\s+/).pop() ?? "";
   return before.replace(/^[^a-zA-Z0-9.+#]+|[^a-zA-Z0-9.+#]+$/g, "");
@@ -299,7 +342,7 @@ export function findUngroundedClaims(
       !currency &&
       !suffix &&
       !ratio &&
-      /^(?:19[89]\d|20[0-4]\d)$/.test(digits)
+      isYear(digits, unit, normalized, index)
     )
       continue;
 

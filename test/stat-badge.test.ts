@@ -34,7 +34,8 @@ describe("renderStreakBadge", () => {
       state: "ok",
       current: 12,
       longest: 40,
-      lowerBound: false,
+      currentLowerBound: false,
+      bestLowerBound: false,
       lastWeek: week,
     });
     expect(svg).toMatch(/^<svg [^>]*role="img"/);
@@ -46,7 +47,8 @@ describe("renderStreakBadge", () => {
       state: "ok",
       current: 1,
       longest: 1,
-      lowerBound: true,
+      currentLowerBound: true,
+      bestLowerBound: true,
       lastWeek: week,
     });
     expect(title(svg)).toBe("DevTrack: 1+-day streak, best 1+ day");
@@ -57,7 +59,8 @@ describe("renderStreakBadge", () => {
       state: "ok",
       current: 4,
       longest: 9,
-      lowerBound: false,
+      currentLowerBound: false,
+      bestLowerBound: false,
       lastWeek: week,
     });
     expect(svg.match(/fill="#ff7a1a"><animate/g)).toHaveLength(6);
@@ -68,7 +71,8 @@ describe("renderStreakBadge", () => {
       state: "ok",
       current: 0,
       longest: 9,
-      lowerBound: false,
+      currentLowerBound: false,
+      bestLowerBound: false,
       lastWeek: Array(7).fill(false),
     });
     expect(svg).not.toContain("#ff7a1a");
@@ -87,7 +91,8 @@ describe("renderStreakBadge", () => {
       state: "ok",
       current: 30,
       longest: 30,
-      lowerBound: false,
+      currentLowerBound: false,
+      bestLowerBound: false,
       lastWeek: week,
     });
     expect(svg).not.toContain("indefinite");
