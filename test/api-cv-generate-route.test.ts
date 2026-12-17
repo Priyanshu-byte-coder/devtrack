@@ -346,6 +346,7 @@ describe("POST /api/cv/generate", () => {
         preparedPrompts,
         {
           useAi: false,
+          locale: "en",
         }
       );
       expect(mocks.upsert).not.toHaveBeenCalled();
