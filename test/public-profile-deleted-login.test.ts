@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
 // Every query builder call returns the builder; awaiting it gives no rows.
 function emptyQuery(): unknown {
   const q: Record<string, unknown> = {};
-  for (const m of ["select", "eq", "order", "limit"]) q[m] = () => q;
+  for (const m of ["select", "eq", "order", "limit", "single"]) q[m] = () => q;
   q.then = (resolve: (v: unknown) => void) =>
     resolve({ data: [], error: null });
   return q;
@@ -120,10 +120,12 @@ describe("fetchPublicProfile authenticated public pull request count", () => {
         ([url]) => url === "https://api.github.com/graphql"
       );
       expect(graphqlCalls).toHaveLength(1);
-      expect(mocks.githubRequest.mock.calls.map(([url]) => url).sort()).toEqual([
-        "https://api.github.com/graphql",
-        "https://api.github.com/users/gone-user",
-      ]);
+      expect(mocks.githubRequest.mock.calls.map(([url]) => url).sort()).toEqual(
+        [
+          "https://api.github.com/graphql",
+          "https://api.github.com/users/gone-user",
+        ]
+      );
       const [, request] = graphqlCalls[0];
       expect(request.headers.Authorization).toBe("Bearer token");
       const { query, variables } = JSON.parse(request.body);
