@@ -4,9 +4,6 @@ import {
 } from "@/lib/github-rate-limit";
 import { githubRequest } from "@/lib/github-request";
 import { NextResponse } from "next/server";
-import { getSessionWithToken } from "@/lib/get-session-token";
-import { supabaseAdmin } from "@/lib/supabase";
-import { resolveAppUser } from "@/lib/resolve-user";
 import { GITHUB_API } from "@/lib/github";
 import { dispatchToAllWebhooks } from "@/lib/webhooks";
 
@@ -126,70 +123,6 @@ async function dispatchEventForUser(
       activeDays: metrics.activeDays,
     },
   });
-}
-
-export async function GET(req: Request) {
-  const sessionData = await getSessionWithToken();
-
-  if (
-    !sessionData ||
-    !sessionData.session.githubId ||
-    !sessionData.session.githubLogin
-  ) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const session = sessionData.session;
-  const accessToken = sessionData.accessToken;
-  const githubLogin = session.githubLogin as string;
-  const githubId = session.githubId as string;
-
-  const user = await resolveAppUser(githubId, githubLogin);
-  if (!user)
-    return NextResponse.json({ error: "User not found" }, { status: 404 });
-
-  const { searchParams } = new URL(req.url);
-  const period = searchParams.get("period") || "daily";
-
-  try {
-    if (period === "daily") {
-      await dispatchEventForUser(
-        user.id,
-        githubLogin,
-        accessToken,
-        "daily.summary",
-        1
-      );
-    } else if (period === "weekly") {
-      await dispatchEventForUser(
-        user.id,
-        githubLogin,
-        accessToken,
-        "weekly.summary",
-        7
-      );
-    } else {
-      return NextResponse.json(
-        { error: "Invalid period. Use 'daily' or 'weekly'" },
-        { status: 400 }
-      );
-    }
-
-    return NextResponse.json({
-      success: true,
-      event: period === "daily" ? "daily.summary" : "weekly.summary",
-      message: "Summary webhook dispatched",
-    });
-  } catch (err) {
-    const githubLimit = githubRateLimitResponse(err);
-    if (githubLimit) return githubLimit;
-
-    console.error("Failed to dispatch summary:", err);
-    return NextResponse.json(
-      { error: "Failed to dispatch summary" },
-      { status: 500 }
-    );
-  }
 }
 
 export async function POST(req: Request) {

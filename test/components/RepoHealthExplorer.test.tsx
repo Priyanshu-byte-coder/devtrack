@@ -143,6 +143,89 @@ describe("RepoHealthExplorer", () => {
     }
   );
 
+  it.each(["account", "window"] as const)(
+    "does not show old scores when a new %s fails to load",
+    async (scope) => {
+      account.selectedAccount = "1";
+      const fetchScores = vi
+        .fn()
+        .mockResolvedValueOnce(reply([health("old/previous", 90)]))
+        .mockResolvedValueOnce({ ok: false, status: 502 })
+        .mockResolvedValueOnce(reply([health("new/current", 77)]));
+      vi.stubGlobal("fetch", fetchScores);
+      const { rerender } = renderExplorer();
+      await act(async () => {});
+      expect(detailTitle("previous")).toBeInTheDocument();
+
+      await act(async () => {
+        if (scope === "account") {
+          account.selectedAccount = "2";
+          rerender(
+            <NextIntlClientProvider locale="en" messages={en}>
+              <RepoHealthExplorer />
+            </NextIntlClientProvider>
+          );
+        } else {
+          fireEvent.change(
+            screen.getByLabelText("Analysis window", { selector: "select" }),
+            {
+              target: { value: "7" },
+            }
+          );
+        }
+      });
+
+      expect(
+        screen.getByText(en.repoHealth.explorer.loadError)
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: /old\/previous/ })
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("heading", { level: 2, name: "previous" })
+      ).not.toBeInTheDocument();
+
+      await act(async () => {
+        fireEvent.click(
+          screen.getByRole("button", { name: en.repoHealth.explorer.tryAgain })
+        );
+      });
+      expect(detailTitle("current")).toBeInTheDocument();
+      expect(
+        screen.queryByText(en.repoHealth.explorer.loadError)
+      ).not.toBeInTheDocument();
+      expect(fetchScores).toHaveBeenNthCalledWith(
+        3,
+        scope === "account"
+          ? "/api/metrics/repo-health?days=30&accountId=2"
+          : "/api/metrics/repo-health?days=7&accountId=1"
+      );
+    }
+  );
+
+  it("keeps same-scope cards when Refresh fails", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(reply([health("o/keep", 83)]))
+        .mockResolvedValueOnce({ ok: false, status: 502 })
+    );
+    renderExplorer();
+    await act(async () => {});
+    expect(detailTitle("keep")).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Refresh health scores" })
+      );
+    });
+    expect(
+      screen.getByText(en.repoHealth.explorer.loadError)
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /o\/keep/ })).toBeInTheDocument();
+  });
+
   it("selects the top repository again after Refresh", async () => {
     vi.stubGlobal(
       "fetch",
