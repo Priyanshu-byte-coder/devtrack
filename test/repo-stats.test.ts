@@ -11,11 +11,12 @@ vi.mock("@/lib/supabase", () => ({
 
 import { fetchRepoStats } from "@/lib/repo-stats";
 
-type CallKey = "repo" | "contributors" | "gfi" | "prs";
+type CallKey = "repo" | "contributors" | "gfi" | "prs" | "issues";
 type FailureMode = "network error" | "non-200" | "malformed JSON";
 
 function classifyUrl(input: string | URL | Request): CallKey {
   const url = typeof input === "string" ? input : input.toString();
+  if (url.includes("is%3Aissue")) return "issues";
   if (url.includes("/contributors")) return "contributors";
   if (url.includes("good+first+issue")) return "gfi";
   if (url.includes("type:pr+is:merged")) return "prs";
@@ -50,6 +51,7 @@ function makeFailure(mode: FailureMode): Promise<Response> {
 }
 
 const DEFAULT_FIXTURES: Record<CallKey, unknown> = {
+  issues: { total_count: 9, incomplete_results: false },
   repo: {
     stargazers_count: 120,
     forks_count: 34,
@@ -177,7 +179,7 @@ describe("fetchRepoStats", () => {
       mergedPRs: 88,
     });
 
-    expect(mocks.fetch).toHaveBeenCalledTimes(4);
+    expect(mocks.fetch).toHaveBeenCalledTimes(5);
     for (const [, init] of mocks.fetch.mock.calls) {
       expect(init.headers).toMatchObject({
         Accept: "application/vnd.github.v3+json",
@@ -298,7 +300,7 @@ describe("fetchRepoStats", () => {
 
         expect(stats.stars).toBe(0);
         expect(stats.forks).toBe(0);
-        expect(stats.openIssues).toBe(0);
+        expect(stats.openIssues).toBe(9);
         expect(stats.contributorCount).toBe(2);
         expect(stats.totalCommits).toBe(45);
         expect(stats.contributors).toHaveLength(2);
@@ -351,13 +353,13 @@ describe("fetchRepoStats", () => {
     }
   );
 
-  it("returns all zeros without throwing when every GitHub call fails", async () => {
+  it("returns unavailable issue counts when every GitHub call fails", async () => {
     mocks.fetch.mockRejectedValue(new TypeError("network down"));
 
     await expect(fetchRepoStats()).resolves.toEqual({
       stars: 0,
       forks: 0,
-      openIssues: 0,
+      openIssues: null,
       contributorCount: 0,
       goodFirstIssues: 0,
       contributors: [],
@@ -368,6 +370,7 @@ describe("fetchRepoStats", () => {
 
   it("falls back to zeros when JSON payloads have unexpected shapes", async () => {
     stubGitHub({
+      issues: () => Promise.resolve(jsonResponse({ total_count: "bad" })),
       repo: () =>
         Promise.resolve(
           jsonResponse({
@@ -384,7 +387,7 @@ describe("fetchRepoStats", () => {
     await expect(fetchRepoStats()).resolves.toEqual({
       stars: 0,
       forks: 0,
-      openIssues: 0,
+      openIssues: null,
       contributorCount: 0,
       goodFirstIssues: 0,
       contributors: [],

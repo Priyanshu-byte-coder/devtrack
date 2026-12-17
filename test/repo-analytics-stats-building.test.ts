@@ -44,6 +44,7 @@ describe("GET /api/metrics/repo-analytics while GitHub computes stats", () => {
     mocks.githubRequest.mockImplementation(async (url: string) => {
       if (url.includes("/stats/commit_activity"))
         return statsReady ? json([WEEK]) : json({}, 202);
+      if (url.includes("/search/issues")) return json({ total_count: 0 });
       if (url.includes("/pulls")) return json([]);
       if (url.includes("/contributors")) return json([]);
       if (url.includes("/languages")) return json({});

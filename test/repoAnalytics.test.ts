@@ -34,7 +34,9 @@ describe("repoAnalytics Type Structure Validation", () => {
       expect(mockRepoCard.createdAt).toBeTypeOf("string");
       expect(mockRepoCard.updatedAt).toBeTypeOf("string");
       expect(mockRepoCard.primaryLanguage).toBe("TypeScript");
-      expect(mockRepoCard.htmlUrl).toBe("https://github.com/Priyanshu-byte-coder/devtrack");
+      expect(mockRepoCard.htmlUrl).toBe(
+        "https://github.com/Priyanshu-byte-coder/devtrack"
+      );
       expect(mockRepoCard.activity7d).toBeInstanceOf(Array);
       expect(mockRepoCard.activity7d?.[0].commits).toBe(5);
     });
@@ -168,7 +170,9 @@ describe("repoAnalytics Type Structure Validation", () => {
 
       // Overview Assertions
       expect(mockResponse.overview).toBeTypeOf("object");
-      expect(mockResponse.overview.description).toBe("A developer productivity dashboard");
+      expect(mockResponse.overview.description).toBe(
+        "A developer productivity dashboard"
+      );
       expect(mockResponse.overview.stars).toBe(124);
       expect(mockResponse.overview.forks).toBe(32);
       expect(mockResponse.overview.openIssues).toBe(5);
@@ -190,8 +194,8 @@ describe("repoAnalytics Type Structure Validation", () => {
 
       // Health Assertions
       expect(mockResponse.health).toBeTypeOf("object");
-      expect(mockResponse.health.score).toBe(88);
-      expect(mockResponse.health.grade).toBe("B+");
+      expect(mockResponse.health?.score).toBe(88);
+      expect(mockResponse.health?.grade).toBe("B+");
 
       // Language & Stack Assertions
       expect(mockResponse.primaryStack).toContain("TypeScript");
@@ -226,7 +230,7 @@ describe("repoAnalytics Type Structure Validation", () => {
       expect(mockResponse.overview.description).toBeNull();
       expect(mockResponse.contributors).toHaveLength(0);
       expect(mockResponse.timeline).toHaveLength(0);
-      expect(mockResponse.health.score).toBe(100);
+      expect(mockResponse.health?.score).toBe(100);
       expect(mockResponse.languageBreakdown).toHaveLength(0);
     });
   });
