@@ -345,8 +345,9 @@ export async function GET(request: Request) {
     totalRepoCommits: reposRaw.sampledCommits,
   };
 
-  const insights = analyzePatterns(metrics);
-  const trend = computeTrends(metrics);
+  const now = new Date();
+  const insights = analyzePatterns(metrics, now, timeZone);
+  const trend = computeTrends(metrics, now, timeZone);
 
   let aiSummary: string | null = null;
   let aiEphemeral = false;

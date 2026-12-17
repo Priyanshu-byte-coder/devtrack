@@ -101,6 +101,21 @@ describe("tokenize", () => {
     ]);
   });
 
+  it("keeps Hindi words whole instead of splitting at vowel signs", () => {
+    // Devanagari vowel signs are combining marks (\p{M}), not letters.
+    expect(tokenize("डेटाबेस माइग्रेशन चलाएं")).toEqual([
+      "डेटाबेस",
+      "माइग्रेशन",
+      "चलाएं",
+    ]);
+  });
+
+  it("ignores emoji variation selectors so headings still match", () => {
+    // U+FE0F is a combining mark; it must not attach to the next word.
+    expect(tokenize("⚡️Quick start")).toEqual(["quick", "start"]);
+    expect(tokenize("1️⃣ Install")).toEqual(["install"]);
+  });
+
   it("splits camelCase and paths", () => {
     expect(tokenize("buildTutorContext in src/lib")).toEqual([
       "build",
