@@ -31,11 +31,14 @@ async function publicWidgets(login: string): Promise<PublicWidgetKey[]> {
   const key = login.toLowerCase();
   return unstable_cache(
     async () => {
-      const { data } = await supabaseAdmin
+      const { data, error } = await supabaseAdmin
         .from("users")
         .select("public_widgets")
         .ilike("github_login", key)
         .limit(1);
+      // Throw rather than fall back to the defaults: that would show rounds
+      // the member hid, and the cache would keep them for 5 minutes.
+      if (error) throw new Error("Public widgets lookup failed");
       const raw = data?.[0]?.public_widgets;
       return Array.isArray(raw)
         ? (raw.filter((w) => typeof w === "string") as PublicWidgetKey[])
