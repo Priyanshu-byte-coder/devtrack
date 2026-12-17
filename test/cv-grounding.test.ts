@@ -88,6 +88,9 @@ describe("findUngroundedClaims", () => {
     "Migrated scripts to Python 3.11.",
     "Added OAuth 2.0 sign-in and Web3 wallets.",
     "Resolved level 2 issues during Hacktoberfest 2024.",
+    "Resolved level two issues during Hacktoberfest 2024.",
+    "Completed phase two features.",
+    "Built React two components.",
     "Built a one-click deploy flow, one of the first features.",
     "Selected as a GSSoC 2024 contributor.",
     // Year-shaped numbers before a count unit that still name a time or event.
@@ -104,6 +107,12 @@ describe("findUngroundedClaims", () => {
   });
 
   it.each([
+    ["Resolved level two hundred issues.", ["two"]],
+    ["Resolved level two-hundred issues.", ["two"]],
+    ["Shipped React two hundred components.", ["two"]],
+    ["Led level five engineers.", ["five"]],
+    ["Led a team of five engineers.", ["five"]],
+    ["Shipped five new projects.", ["five"]],
     ["Cut page load time by 40%.", ["40%"]],
     ["Cut load time by 40 percent.", ["40 percent"]],
     ["Made the API 3x faster.", ["3x"]],
