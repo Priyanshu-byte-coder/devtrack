@@ -289,21 +289,27 @@ export function resetCommitTimelines() {
  * instead of a search per window: the Search API allows only 30
  * requests/minute, and per-window queries multiplied one dashboard load into
  * ~100 searches.
+ *
+ * `searchUntil`, when supplied, bounds only the older Search fallback.
  */
+
 export async function collectAuthorCommits<T extends AuthorCommitItem>(
   login: string,
   since: string,
   token?: string,
-  options: { fresh?: boolean } = {}
+  options: { fresh?: boolean; searchUntil?: string } = {}
 ): Promise<SearchResult<T>> {
   const start = new Date(Date.now() - COMMIT_TIMELINE_DAYS * 86_400_000)
     .toISOString()
     .slice(0, 10);
   const author = login.toLowerCase();
+
   if (since < start)
     return collectGitHubSearch<T>(
       "commits",
-      `author:${author} author-date:>=${since}`,
+      options.searchUntil
+        ? `author:${author} author-date:${since}..${options.searchUntil}`
+        : `author:${author} author-date:>=${since}`,
       token,
       {
         fresh: options.fresh,
