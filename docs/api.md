@@ -325,7 +325,6 @@ Webhook target URLs are checked against SSRF (`src/lib/ssrf-protection.ts`) befo
 
 | Method | Route                            | Auth     | Description                                                                                  |
 | ------ | -------------------------------- | -------- | -------------------------------------------------------------------------------------------- |
-| GET    | `/api/webhooks/dispatch`         | Session  | Send your `daily.summary` or `weekly.summary` to your webhooks now (`?period=daily\|weekly`) |
 | POST   | `/api/webhooks/dispatch`         | Dispatch | Send a summary event for a given user                                                        |
 | POST   | `/api/webhooks/dispatch/metrics` | Dispatch | Send a `metrics.updated` event to a user's webhooks                                          |
 
