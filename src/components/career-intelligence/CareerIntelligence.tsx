@@ -118,7 +118,7 @@ export default function CareerIntelligence() {
   );
   const [selectedRole, setSelectedRole] = useState<TargetRole | null>(null);
   const [draftsByRole, setDraftsByRole] = useState(
-    () => new Map<TargetRole, ResumeDraft>()
+    () => new Map<string, ResumeDraft>()
   );
   const [regenerateOnConfirm, setRegenerateOnConfirm] = useState<
     boolean | null
@@ -126,8 +126,9 @@ export default function CareerIntelligence() {
   const [error, setError] = useState<string | null>(null);
   const progressTimer = useRef<ReturnType<typeof setInterval> | null>(null);
 
+  const draftKey = (role: TargetRole) => JSON.stringify([locale, role]);
   const selectedDraft = selectedRole
-    ? draftsByRole.get(selectedRole)
+    ? draftsByRole.get(draftKey(selectedRole))
     : undefined;
   const resumeContent = selectedDraft?.content;
 
@@ -181,7 +182,7 @@ export default function CareerIntelligence() {
       if (currentStep === "analyzing" || currentStep === "generating") {
         return currentStep;
       }
-      return draftsByRole.has(role) ? "generated" : "analyzed";
+      return draftsByRole.has(draftKey(role)) ? "generated" : "analyzed";
     });
   };
 
@@ -189,7 +190,9 @@ export default function CareerIntelligence() {
     const role = selectedRole ?? updated.role;
     const draft = { content: updated, edited: true };
     setDraftsByRole((prev) =>
-      new Map(prev).set(role, draft).set(updated.role, draft)
+      new Map(prev)
+        .set(draftKey(role), draft)
+        .set(draftKey(updated.role), draft)
     );
   };
 
@@ -268,7 +271,10 @@ export default function CareerIntelligence() {
       }
       const data = (await res.json()) as { content: ResumeContent };
       setDraftsByRole((prev) =>
-        new Map(prev).set(targetRole, { content: data.content, edited: false })
+        new Map(prev).set(draftKey(targetRole), {
+          content: data.content,
+          edited: false,
+        })
       );
       setStep("generated");
       requestAnimationFrame(() =>
@@ -277,7 +283,9 @@ export default function CareerIntelligence() {
           ?.scrollIntoView?.({ behavior: "smooth", block: "start" })
       );
     } catch (err) {
-      setStep(draftsByRole.has(targetRole) ? "generated" : "analyzed");
+      setStep(
+        draftsByRole.has(draftKey(targetRole)) ? "generated" : "analyzed"
+      );
       const message = err instanceof Error ? err.message : String(err);
       setError(message);
       toast.error(message);
@@ -286,7 +294,7 @@ export default function CareerIntelligence() {
 
   const openResume = (content: ResumeContent) => {
     setDraftsByRole((prev) =>
-      new Map(prev).set(content.role, { content, edited: true })
+      new Map(prev).set(draftKey(content.role), { content, edited: true })
     );
     setSelectedRole(content.role);
     setStep("generated");
@@ -301,7 +309,7 @@ export default function CareerIntelligence() {
     setError(null);
     try {
       const content = parseResumeExport(await file.text());
-      if (draftsByRole.get(content.role)?.edited) {
+      if (draftsByRole.get(draftKey(content.role))?.edited) {
         setPendingImport(content);
       } else {
         openResume(content);
