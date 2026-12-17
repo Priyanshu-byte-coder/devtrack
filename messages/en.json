@@ -1634,6 +1634,7 @@
       "computingStats": "Computing stats… GitHub is preparing line counts for your repositories. Check again in a minute.",
       "rateLimited": "GitHub is rate limiting your account right now. Try again in a few minutes.",
       "failedToLoad": "We couldn't load your line changes right now. Please try again in a moment.",
+      "unavailable": "Line counts are unavailable for {repos}. The chart may be incomplete.",
       "noChanges": "No line changes in the last {weeks} weeks.",
       "stillComputingPending": "Still computing stats for {repos}. Check again in a minute.",
       "addedStat": "Added",
