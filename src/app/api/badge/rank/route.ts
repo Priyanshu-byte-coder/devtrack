@@ -24,6 +24,8 @@ import {
 import { rankMovement } from "@/lib/gamification/ranking";
 import { levelFromXp } from "@/lib/gamification/scoring";
 import { svgBadgeResponse } from "@/lib/gamification/badge-response";
+import { RATE_LIMITED_BADGE_CACHE_CONTROL } from "@/lib/gamification/badge-last-good";
+import { logError } from "@/lib/error-handler";
 
 export const dynamic = "force-dynamic";
 
@@ -42,7 +44,22 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  const row = await getRankBadgeRow(login, board);
+  let row: Awaited<ReturnType<typeof getRankBadgeRow>>;
+  try {
+    row = await getRankBadgeRow(login, board);
+  } catch (error) {
+    logError(error, {
+      endpoint: "/api/badge/rank",
+      operation: "read_rank",
+      additionalContext: { login, board },
+    });
+    // A 200 so GitHub's image proxy still shows it in READMEs (it drops
+    // non-2xx images), and short-lived so the rank returns once the read
+    // recovers.
+    return svgBadgeResponse(renderRankBadge({ state: "error" }), req, {
+      cacheControl: RATE_LIMITED_BADGE_CACHE_CONTROL,
+    });
+  }
   if (!row)
     return svgBadgeResponse(renderRankBadge({ state: "unranked" }), req);
 

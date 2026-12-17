@@ -85,7 +85,20 @@ function setupSupabase(
   auditRow: unknown = null,
   streakMilestonesData: unknown[] = []
 ) {
-  const auditInsert = vi.fn().mockResolvedValue({ data: null, error: null });
+  // The route claims the hourly slot by inserting its audit row first, so
+  // the insert resolves to the claim and the earliest-row lookup returns
+  // either the pre-existing auditRow (rate-limited) or the claim itself.
+  const claimRow = { id: "claim-1", created_at: new Date().toISOString() };
+  const auditInsert = vi.fn().mockImplementation(() => {
+    const inserted = Promise.resolve({ data: claimRow, error: null });
+    return {
+      then: inserted.then.bind(inserted),
+      select: () => ({ single: () => inserted }),
+    };
+  });
+  const auditDelete = vi.fn().mockReturnValue({
+    eq: vi.fn().mockResolvedValue({ data: null, error: null }),
+  });
   const emptyResult = { data: [], error: null };
   const userResult = {
     data: {
@@ -106,10 +119,15 @@ function setupSupabase(
             eq: vi.fn().mockReturnValue({
               gte: vi.fn().mockReturnValue({
                 order: vi.fn().mockReturnValue({
-                  limit: vi.fn().mockReturnValue({
-                    maybeSingle: vi
-                      .fn()
-                      .mockResolvedValue({ data: auditRow, error: null }),
+                  order: vi.fn().mockReturnValue({
+                    limit: vi.fn().mockReturnValue({
+                      maybeSingle: vi.fn().mockResolvedValue({
+                        data: auditRow
+                          ? { id: "earlier-export", ...(auditRow as object) }
+                          : claimRow,
+                        error: null,
+                      }),
+                    }),
                   }),
                 }),
               }),
@@ -117,6 +135,7 @@ function setupSupabase(
           }),
         }),
         insert: auditInsert,
+        delete: auditDelete,
       };
     }
     if (table === "users") {
@@ -132,7 +151,7 @@ function setupSupabase(
     return { select: vi.fn().mockReturnValue(chain) };
   });
 
-  return { auditInsert };
+  return { auditInsert, auditDelete };
 }
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
@@ -493,7 +512,7 @@ it("fails explicitly when an export dataset cannot be read", async () => {
     githubLogin: "alice",
   });
   mocks.resolveAppUser.mockResolvedValue({ id: "user-1" });
-  const { auditInsert } = setupSupabase();
+  const { auditDelete } = setupSupabase();
   const original = mocks.supabaseFrom.getMockImplementation()!;
   mocks.supabaseFrom.mockImplementation((table: string) =>
     table === "goals"
@@ -508,5 +527,98 @@ it("fails explicitly when an export dataset cannot be read", async () => {
   expect(await response.json()).toEqual({
     error: "Export data is unavailable",
   });
-  expect(auditInsert).not.toHaveBeenCalled();
+  // The failed export releases the claim it took up front, so the user
+  // can retry instead of being rate-limited by an export they never got.
+  expect(auditDelete).toHaveBeenCalledOnce();
+});
+
+it("lets only one of two concurrent exports through the hourly limit", async () => {
+  mocks.getServerSession.mockResolvedValue({
+    githubId: "gh-1",
+    githubLogin: "alice",
+  });
+  mocks.resolveAppUser.mockResolvedValue({ id: "user-1" });
+  setupSupabase(null);
+  const original = mocks.supabaseFrom.getMockImplementation()!;
+
+  // A tiny in-memory data_export_audit table. Inserts land after a tick so
+  // both requests are genuinely in flight at the same time.
+  type AuditRow = Record<string, string>;
+  const rows: AuditRow[] = [];
+  let nextId = 0;
+  const auditTable = () => ({
+    insert: (row: AuditRow) => {
+      const inserted = (async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        const stored = {
+          ...row,
+          id: `audit-${++nextId}`,
+          created_at: new Date().toISOString(),
+        };
+        rows.push(stored);
+        return { data: stored, error: null };
+      })();
+      return {
+        then: inserted.then.bind(inserted),
+        select: () => ({ single: () => inserted }),
+      };
+    },
+    select: () => {
+      const filters: Array<[string, string]> = [];
+      let since = "";
+      const orders: Array<[string, boolean]> = [];
+      const chain: any = {
+        eq: (column: string, value: string) => {
+          filters.push([column, value]);
+          return chain;
+        },
+        gte: (_column: string, value: string) => {
+          since = value;
+          return chain;
+        },
+        order: (column: string, opts: { ascending: boolean }) => {
+          orders.push([column, opts.ascending]);
+          return chain;
+        },
+        limit: () => chain,
+        maybeSingle: async () => {
+          const matching = rows
+            .filter(
+              (row) =>
+                filters.every(([column, value]) => row[column] === value) &&
+                row.created_at >= since
+            )
+            .sort((a, b) => {
+              for (const [column, ascending] of orders) {
+                const cmp = a[column].localeCompare(b[column]);
+                if (cmp !== 0) return ascending ? cmp : -cmp;
+              }
+              return 0;
+            });
+          return { data: matching[0] ?? null, error: null };
+        },
+      };
+      return chain;
+    },
+    delete: () => ({
+      eq: async (column: string, value: string) => {
+        const index = rows.findIndex((row) => row[column] === value);
+        if (index >= 0) rows.splice(index, 1);
+        return { data: null, error: null };
+      },
+    }),
+  });
+  mocks.supabaseFrom.mockImplementation((table: string) =>
+    table === "data_export_audit" ? auditTable() : original(table)
+  );
+
+  const { GET } = await import("@/app/api/user/data-export/route");
+  const [first, second] = await Promise.all([
+    GET(makeRequest()),
+    GET(makeRequest()),
+  ]);
+
+  expect([first.status, second.status].sort()).toEqual([200, 429]);
+  // Only the winning export leaves an audit row behind.
+  expect(rows).toHaveLength(1);
 });
