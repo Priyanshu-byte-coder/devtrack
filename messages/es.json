@@ -708,7 +708,8 @@
       "minRepos": "Agrega al menos 2 repositorios para comparar.",
       "notFound": "Ese repositorio no existe en GitHub.",
       "networkCheck": "No se pudo conectar con GitHub para verificar ese repositorio. Inténtalo de nuevo.",
-      "loadData": "No se pudieron cargar los datos del repositorio. Inténtalo de nuevo."
+      "loadData": "No se pudieron cargar los datos del repositorio. Inténtalo de nuevo.",
+      "unavailableRepos": "No se pudieron cargar estos repositorios:"
     },
     "loading": {
       "label": "Cargando comparación de repositorios"
