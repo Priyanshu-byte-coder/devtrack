@@ -223,26 +223,45 @@ export default function ShortcutsModal({
       </div>
 
       <div className="px-4 py-3">
-        {SHORTCUTS.map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            onClick={() => onShortcutSelect?.(item.actionKey)}
-            className="flex w-full items-center justify-between rounded-md border-b border-border/50 py-2 text-left transition-colors hover:bg-[var(--control)] last:border-0"
-          >
-            <span className="text-sm text-[var(--muted-foreground)]">
-              {t(`actions.${item.actionKey}`)}
-            </span>
+        {SHORTCUTS.map((item) => {
+          const isClickable =
+            item.actionKey !== "closeModal" &&
+            item.actionKey !== "showShortcuts";
 
-            <kbd className="min-w-[28px] rounded-md border border-[var(--border)] bg-[var(--control)] px-2 py-1 text-center text-xs font-semibold text-[var(--card-foreground)] shadow-sm">
-              {item.actionKey === "toggleTheme"
-                ? isMac
-                  ? "Option + T"
-                  : "Alt + T"
-                : item.key}
-            </kbd>
-          </button>
-        ))}
+          const content = (
+            <>
+              <span className="text-sm text-[var(--muted-foreground)]">
+                {t(`actions.${item.actionKey}`)}
+              </span>
+
+              <kbd className="min-w-[28px] rounded-md border border-[var(--border)] bg-[var(--control)] px-2 py-1 text-center text-xs font-semibold text-[var(--card-foreground)] shadow-sm">
+                {item.actionKey === "toggleTheme"
+                  ? isMac
+                    ? "Option + T"
+                    : "Alt + T"
+                  : item.key}
+              </kbd>
+            </>
+          );
+
+          return isClickable ? (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => onShortcutSelect?.(item.actionKey)}
+              className="flex w-full items-center justify-between border-b border-border/50 py-2 text-left transition-colors hover:bg-[var(--control)] last:border-0"
+            >
+              {content}
+            </button>
+          ) : (
+            <div
+              key={item.key}
+              className="flex w-full items-center justify-between border-b border-border/50 py-2 last:border-0"
+            >
+              {content}
+            </div>
+          );
+        })}
       </div>
 
       <div className="flex justify-end border-t border-[var(--border)] px-4 py-3">

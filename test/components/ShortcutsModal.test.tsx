@@ -37,6 +37,40 @@ describe("ShortcutsModal Accessibility", () => {
     expect(dialog).toHaveAttribute("aria-modal", "true");
   });
 
+  it("calls the toggle theme action when clicked", () => {
+    const onShortcutSelectMock = vi.fn();
+
+    renderWithIntl(
+      <ShortcutsModal
+        isOpen={true}
+        onClose={onCloseMock}
+        onShortcutSelect={onShortcutSelectMock}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /toggle theme/i }));
+
+    expect(onShortcutSelectMock).toHaveBeenCalledWith("toggleTheme");
+    expect(onShortcutSelectMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("calls the go to dashboard action when clicked", () => {
+    const onShortcutSelectMock = vi.fn();
+
+    renderWithIntl(
+      <ShortcutsModal
+        isOpen={true}
+        onClose={onCloseMock}
+        onShortcutSelect={onShortcutSelectMock}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /go to dashboard/i }));
+
+    expect(onShortcutSelectMock).toHaveBeenCalledWith("goToDashboard");
+    expect(onShortcutSelectMock).toHaveBeenCalledTimes(1);
+  });
+
   it("renders outside a clipped dashboard stacking context", () => {
     const { container } = renderWithIntl(
       <div

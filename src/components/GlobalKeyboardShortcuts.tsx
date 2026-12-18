@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useRouter } from "next/navigation";
@@ -77,11 +76,7 @@ function isEditableElement(el: Element | null): boolean {
 
   const tagName = el.tagName.toLowerCase();
 
-  if (
-    tagName === "input" ||
-    tagName === "textarea" ||
-    tagName === "select"
-  ) {
+  if (tagName === "input" || tagName === "textarea" || tagName === "select") {
     return true;
   }
 
@@ -207,7 +202,6 @@ export default function GlobalKeyboardShortcuts() {
           gTimer = null;
         }, 1000);
 
-        e.preventDefault();
         return;
       }
 
