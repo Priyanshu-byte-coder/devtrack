@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   resolveAppUser: vi.fn(),
   supabaseFrom: vi.fn(),
   fetchFn: vi.fn(),
+  badgeCacheTtl: vi.fn(),
 }));
 
 vi.mock("@/lib/server-session", () => ({
@@ -26,7 +27,23 @@ vi.mock("@/lib/metrics-cache", async (importOriginal) => {
     ...actual,
     isMetricsCacheBypassed: vi.fn(() => true),
     withMetricsCache: vi.fn(
-      async (_opts: unknown, callback: () => Promise<unknown>) => callback()
+      async (
+        opts: {
+          key: string;
+          ttlSeconds: number | ((fresh: unknown) => number);
+        },
+        callback: () => Promise<unknown>
+      ) => {
+        const fresh = await callback();
+        if (opts.key.includes(":devtrack-badges:")) {
+          mocks.badgeCacheTtl(
+            typeof opts.ttlSeconds === "function"
+              ? opts.ttlSeconds(fresh)
+              : opts.ttlSeconds
+          );
+        }
+        return fresh;
+      }
     ),
   };
 });
@@ -134,6 +151,7 @@ interface GitHubFetchOptions {
   commitDates?: string[];
   commitSearchStatus?: number;
   totalCommits?: number;
+  commitCountFailure?: "rate-limit" | "network" | "invalid-json" | "incomplete";
   totalPrs?: number;
   totalReviews?: number;
   openSourcePrs?: number;
@@ -144,6 +162,7 @@ function setupGitHubFetch({
   commitDates = [],
   commitSearchStatus = 200,
   totalCommits = commitDates.length,
+  commitCountFailure,
   totalPrs = 0,
   totalReviews = 0,
   openSourcePrs = 0,
@@ -170,6 +189,21 @@ function setupGitHubFetch({
           }),
           { status: 200, headers: { "content-type": "application/json" } }
         );
+      }
+
+      if (commitCountFailure === "rate-limit") {
+        return new Response(JSON.stringify({ message: "Rate limited" }), {
+          status: 403,
+        });
+      }
+      if (commitCountFailure === "network") {
+        throw new Error("GitHub request timed out");
+      }
+      if (commitCountFailure === "invalid-json") {
+        return new Response("not JSON", { status: 200 });
+      }
+      if (commitCountFailure === "incomplete") {
+        return Response.json({ total_count: 500, incomplete_results: true });
       }
 
       return new Response(JSON.stringify({ total_count: totalCommits }), {
@@ -386,6 +420,7 @@ describe("GET /api/metrics/community-engagement — streak badge calculation (#4
     expect(res.status).toBe(200);
     expect(lifetimeCountQuery?.searchParams.get("q")).toBe("author:alice");
     expect(findBadge(body.badges, "commits-100").earned).toBe(true);
+    expect(mocks.badgeCacheTtl).toHaveBeenCalledWith(3600);
   });
 
   it("returns 401 when unauthenticated and 404 when user is not found", async () => {
@@ -415,6 +450,9 @@ describe("GET /api/metrics/community-engagement — streak badge calculation (#4
         "2026-11-20",
         "2026-12-01",
       ],
+      existingBadges: [
+        { badge_id: "streak-30", earned_at: "2026-10-01T00:00:00Z" },
+      ],
       upsertedRows,
     });
     setupGitHubFetch({
@@ -427,7 +465,56 @@ describe("GET /api/metrics/community-engagement — streak badge calculation (#4
     const body = (await res.json()) as { badges: DevTrackBadge[] };
 
     expect(findBadge(body.badges, "streak-7").earned).toBe(false);
+    expect(findBadge(body.badges, "streak-30")).toMatchObject({
+      earned: true,
+      earnedAt: "2026-10-01T00:00:00Z",
+    });
     expect(findBadge(body.badges, "commits-100").earned).toBe(true);
     expect(upsertedRows.map((r) => r.badge_id)).toEqual(["commits-100"]);
+    expect(mocks.badgeCacheTtl).toHaveBeenCalledWith(60);
+  });
+
+  it.each(["rate-limit", "network", "invalid-json", "incomplete"] as const)(
+    "preserves recorded badges and uses a one-minute cache on %s (#4980)",
+    async (commitCountFailure) => {
+      const earnedAt = "2026-10-01T00:00:00Z";
+      const upsertedRows: BadgeUpsertRow[] = [];
+      setupSupabase({
+        existingBadges: [{ badge_id: "commits-100", earned_at: earnedAt }],
+        upsertedRows,
+      });
+      setupGitHubFetch({ commitCountFailure, totalPrs: 10 });
+
+      const res = await GET(makeRequest());
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { badges: DevTrackBadge[] };
+
+      expect(findBadge(body.badges, "commits-100")).toMatchObject({
+        earned: true,
+        earnedAt,
+      });
+      expect(findBadge(body.badges, "commits-500")).toMatchObject({
+        earned: false,
+        earnedAt: null,
+      });
+      // A successful independent metric can still award a new badge.
+      expect(findBadge(body.badges, "pr-10").earned).toBe(true);
+      expect(upsertedRows.map((r) => r.badge_id)).toEqual(["pr-10"]);
+      expect(mocks.badgeCacheTtl).toHaveBeenCalledWith(60);
+    }
+  );
+
+  it("treats a genuine zero-count response as complete (#4980)", async () => {
+    const upsertedRows: BadgeUpsertRow[] = [];
+    setupSupabase({ upsertedRows });
+    setupGitHubFetch({ totalCommits: 0 });
+
+    const res = await GET(makeRequest());
+    const body = (await res.json()) as { badges: DevTrackBadge[] };
+
+    expect(res.status).toBe(200);
+    expect(body.badges.every((badge) => !badge.earned)).toBe(true);
+    expect(upsertedRows).toEqual([]);
+    expect(mocks.badgeCacheTtl).toHaveBeenCalledWith(3600);
   });
 });
