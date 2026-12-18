@@ -1242,6 +1242,7 @@
       "tutorUnavailable": "O tutor está indisponível no momento.",
       "unauthorized": "Não autorizado",
       "rateLimitExceeded": "Limite de taxa excedido. Tente novamente mais tarde.",
+      "githubRateLimited": "O GitHub está limitando as solicitações da sua conta. Tente novamente em alguns minutos.",
       "repoUrlRequired": "URL do repositório obrigatória",
       "invalidGithubUrl": "URL do GitHub inválida",
       "repoNotPublic": "O tutor só funciona com repositórios públicos, e sua conta do GitHub não vê nenhum nesse endereço.",

@@ -1,6 +1,7 @@
 "use client";
 
 import { registerDashboardRefresh } from "@/lib/dashboard-sync";
+import { parseGitHubRateLimit } from "@/lib/github-rate-limit-client";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { useSession } from "next-auth/react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
@@ -145,7 +146,9 @@ export function useGoalTracker() {
         } catch (_) {}
 
         if (res.status === 429) {
-          setSyncError(errData.error ?? t("errors.rateLimit"));
+          // GitHub's limit comes with a code, not a message to show.
+          const message = parseGitHubRateLimit(errData) ? null : errData.error;
+          setSyncError(message ?? t("errors.rateLimit"));
         } else if (res.status === 401) {
           setSyncError(t("errors.unauthorized"));
         } else if (res.status === 502) {
