@@ -131,12 +131,16 @@ export async function GET(req: NextRequest) {
   }
 
   let page: Response;
+  let body: string;
   try {
     page = await fetch(pageUrl, {
       redirect: "manual",
       cache: "no-store",
       headers: { accept: "text/html", "accept-language": "en" },
     });
+    // Read the body here too: the render can drop the connection halfway
+    // ("TypeError: terminated"), which must be a 502, not a crash.
+    body = await page.text();
   } catch {
     return new Response("Page unavailable", {
       status: 502,
@@ -158,7 +162,6 @@ export async function GET(req: NextRequest) {
       next.origin === target.origin ? next.pathname + next.search : next.href
     );
   }
-  const body = await page.text();
   // Errors aren't cached, so a failed render can't stick for everyone, and a
   // "GitHub is busy" page is kept only briefly.
   const cacheable =
@@ -174,8 +177,13 @@ export async function GET(req: NextRequest) {
         : cdnCacheControlFor(target.pathname);
   headers.set("Cache-Control", cacheControl);
   // Netlify's CDN ignores Cache-Control on function responses and only caches
-  // what carries its own header. Vercel ignores this one.
-  headers.set("Netlify-CDN-Cache-Control", cacheControl);
+  // what carries its own header. Vercel ignores this one. "durable" stores the
+  // page in Netlify's shared cache, so one render serves every edge node
+  // instead of each node rendering (and billing) its own copy.
+  headers.set(
+    "Netlify-CDN-Cache-Control",
+    cacheable ? `${cacheControl},durable` : cacheControl
+  );
   if (cacheable) {
     const tags = profileCacheTagHeaders(pageLogins(target.pathname));
     for (const [name, value] of Object.entries(tags)) headers.set(name, value);

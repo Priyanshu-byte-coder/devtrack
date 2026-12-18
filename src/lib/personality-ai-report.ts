@@ -21,8 +21,10 @@ function nonBlank(value: unknown): string | null {
 export function parsePersonalityAiReport(
   raw: string
 ): PersonalityAiProse | null {
-  const parsed = extractJson<Record<string, unknown>>(raw);
-  if (!parsed || Array.isArray(parsed) || !Array.isArray(parsed.strengths)) {
+  const parsed = extractJson<Record<string, unknown>>(raw, {
+    expect: "object",
+  });
+  if (!parsed || !Array.isArray(parsed.strengths)) {
     return null;
   }
 

@@ -3,9 +3,18 @@ import {
   InsightMetricsUnavailableError,
 } from "@/lib/insight-metrics";
 import { groqChatCompletion } from "@/lib/groq";
-import { keepCompleteSentences, readGroqReply } from "@/lib/groq-response";
-import { aiCacheKey, getOrGenerate, showOnce } from "@/lib/ai-cache";
-import { checkAiQuota } from "@/lib/ai-quota";
+import {
+  isTemporaryFallback,
+  keepCompleteSentences,
+  readGroqReply,
+} from "@/lib/groq-response";
+import {
+  aiCacheKey,
+  getOrGenerate,
+  keepBriefly,
+  showOnce,
+} from "@/lib/ai-cache";
+import { checkAiQuota, refundAiQuota } from "@/lib/ai-quota";
 import { toDatabaseJson } from "@/lib/database-json";
 import { NextResponse } from "next/server";
 import { getServerSession } from "@/lib/server-session";
@@ -27,9 +36,11 @@ import {
 } from "@/lib/ai-mentor";
 import {
   upstashRateLimitFixedWindow,
+  upstashRateLimitRefund,
   getUpstashConfig,
 } from "@/lib/upstash-rest";
 import { createMemoryFixedWindowRateLimiter } from "@/lib/rate-limit";
+import { resolveStreakTimeZone } from "@/lib/streak-timezone";
 
 const AI_INSIGHTS_LIMIT = 5;
 const AI_INSIGHTS_WINDOW_SECONDS = 60 * 60; // 1 hour
@@ -71,7 +82,7 @@ interface PRsApiResponse {
 interface StreakApiResponse {
   current?: number;
   longest?: number;
-  totalActiveDays?: number;
+  activeDays90d?: number;
 }
 
 interface RepoSummary {
@@ -147,14 +158,39 @@ export async function GET(request: Request) {
         ? targetAccountId
         : null;
 
+  // The streak and the 90-day daily commit counts are calendar-day buckets,
+  // so they have to be read on the developer's clock, not UTC. Same
+  // precedence as the streak card and the personality report: a saved
+  // non-UTC preference wins, then the browser's time zone. Resolve and
+  // validate before cache lookups so invalid time zones fail 400 and cached
+  // insights never cross time-zone boundaries.
+  const { data: timezoneRow } = await supabaseAdmin
+    .from("users")
+    .select("timezone")
+    .eq("id", userId)
+    .maybeSingle();
+
+  let timeZone: string;
+  try {
+    timeZone = resolveStreakTimeZone(
+      timezoneRow?.timezone ?? null,
+      searchParams.get("timezone")
+    );
+  } catch {
+    return NextResponse.json({ error: "Invalid timezone" }, { status: 400 });
+  }
+
   // The weekly summary is written in the user's UI language, so a summary
   // cached in another language (rows from before this field default to "en")
-  // is regenerated rather than served.
+  // is regenerated rather than served; every insight type also checks timeZone
+  // when present, while legacy rows without timeZone are accepted as-is until
+  // they expire so non-UTC users are not regenerated on deploy.
   const locale = getAiLocaleFromRequest(request);
   const scopedCacheKey = scopedAccountId
     ? metricsCacheKey(userId, "insights", {
         type,
         accountId: scopedAccountId,
+        timeZone,
         ...(type === "weekly_summary" ? { locale } : {}),
       })
     : null;
@@ -180,15 +216,24 @@ export async function GET(request: Request) {
       .limit(1)
       .maybeSingle();
 
-    const cachedLocale =
+    const cachedContent =
       cached?.content &&
       typeof cached.content === "object" &&
-      !Array.isArray(cached.content) &&
-      typeof (cached.content as { locale?: unknown }).locale === "string"
-        ? (cached.content as { locale: string }).locale
-        : "en";
+      !Array.isArray(cached.content)
+        ? (cached.content as { locale?: unknown; timeZone?: unknown })
+        : null;
+    const cachedLocale =
+      typeof cachedContent?.locale === "string" ? cachedContent.locale : "en";
+    const cachedTimeZone =
+      typeof cachedContent?.timeZone === "string"
+        ? cachedContent.timeZone
+        : null;
 
-    if (cached && (type !== "weekly_summary" || cachedLocale === locale)) {
+    if (
+      cached &&
+      (type !== "weekly_summary" || cachedLocale === locale) &&
+      (cachedTimeZone === null || cachedTimeZone === timeZone)
+    ) {
       return NextResponse.json({ data: cached.content, cached: true });
     }
   }
@@ -198,10 +243,12 @@ export async function GET(request: Request) {
   // fall back to an in-memory limiter for local development without Redis.
   let rateLimitDenied = false;
   let retryAfterSeconds = AI_INSIGHTS_WINDOW_SECONDS;
+  const rateLimitKey = `ai-insights:${userId}`;
+  const usesUpstash = Boolean(getUpstashConfig());
 
-  if (getUpstashConfig()) {
+  if (usesUpstash) {
     const result = await upstashRateLimitFixedWindow({
-      key: `ai-insights:${userId}`,
+      key: rateLimitKey,
       limit: AI_INSIGHTS_LIMIT,
       windowSeconds: AI_INSIGHTS_WINDOW_SECONDS,
     });
@@ -211,10 +258,7 @@ export async function GET(request: Request) {
       retryAfterSeconds = result.retryAfter ?? AI_INSIGHTS_WINDOW_SECONDS;
     }
   } else {
-    const result = memoryLimiter.check(
-      `ai-insights:${userId}`,
-      AI_INSIGHTS_LIMIT
-    );
+    const result = memoryLimiter.check(rateLimitKey, AI_INSIGHTS_LIMIT);
 
     if (!result.allowed) {
       rateLimitDenied = true;
@@ -237,7 +281,7 @@ export async function GET(request: Request) {
 
   let loaded: Awaited<ReturnType<typeof loadInsightMetrics>>;
   try {
-    loaded = await loadInsightMetrics(request);
+    loaded = await loadInsightMetrics(request, { timeZone });
   } catch (error) {
     const upstreamStatus =
       error instanceof InsightMetricsUnavailableError
@@ -250,6 +294,17 @@ export async function GET(request: Request) {
       upstreamStatus === 429
         ? upstreamStatus
         : 503;
+    // Our side couldn't load the metrics, so nothing was generated: give the
+    // hourly unit back. Answers about the request itself (400, 401, 404) and
+    // GitHub's own 429 keep it, so retrying them stays rate limited.
+    if (status === 503) {
+      if (usesUpstash)
+        await upstashRateLimitRefund({
+          key: rateLimitKey,
+          windowSeconds: AI_INSIGHTS_WINDOW_SECONDS,
+        });
+      else memoryLimiter.refund(rateLimitKey);
+    }
     const retryAfter =
       error instanceof InsightMetricsUnavailableError
         ? (error.response?.headers?.get("retry-after") ?? null)
@@ -294,7 +349,8 @@ export async function GET(request: Request) {
     streak: {
       current: streakRaw.current ?? 0,
       longest: streakRaw.longest ?? 0,
-      activeDays: streakRaw.totalActiveDays ?? 0,
+      // The 90-day count, to match the 90-day commits it is shown beside.
+      activeDays: streakRaw.activeDays90d ?? 0,
     },
     repos: (reposRaw.repos ?? []).map((r) => ({
       name: r.name,
@@ -303,10 +359,12 @@ export async function GET(request: Request) {
     totalRepoCommits: reposRaw.sampledCommits,
   };
 
-  const insights = analyzePatterns(metrics);
-  const trend = computeTrends(metrics);
+  const now = new Date();
+  const insights = analyzePatterns(metrics, now, timeZone);
+  const trend = computeTrends(metrics, now, timeZone);
 
   let aiSummary: string | null = null;
+  let aiEphemeral = false;
   const aiAttempted = type === "weekly_summary" && !!process.env.GROQ_API_KEY;
 
   if (aiAttempted) {
@@ -318,7 +376,7 @@ export async function GET(request: Request) {
         ? `+${trend.percentage}%`
         : `-${trend.percentage}%`;
 
-    const prompt = weeklyProductivityPrompt({
+    const { system, data } = weeklyProductivityPrompt({
       activeDays: metrics.streak.activeDays,
       currentStreak: metrics.streak.current,
       totalCommits,
@@ -332,10 +390,18 @@ export async function GET(request: Request) {
     });
     const groqRequest = {
       max_tokens: aiMaxTokensFor(locale, 300),
-      messages: [{ role: "user" as const, content: prompt }],
+      // Instructions and untrusted metrics are sent as separate roles so a
+      // crafted repository name cannot be read as an instruction.
+      messages: [
+        { role: "system" as const, content: system },
+        { role: "user" as const, content: data },
+      ],
     };
 
     const quotaUser = session.githubId;
+    // Set when this request's quota check charged a unit, so a summary that
+    // never arrives (Groq error, timeout, empty reply) can give it back.
+    let charged = false;
     try {
       // Same numbers and language as the last summary (the row above
       // expired, but nothing moved): reuse it without a Groq call or any AI
@@ -348,6 +414,7 @@ export async function GET(request: Request) {
             console.warn(
               `[ai-insights] AI quota check returned ${quota.status} — falling back to rule-based summary`
             );
+          charged = !quota;
           return !quota;
         },
         generate: async () => {
@@ -367,16 +434,23 @@ export async function GET(request: Request) {
             "ai-insights"
           );
           // A reply cut off at max_tokens is still shown, trimmed to whole
-          // sentences, but never stored: the next visit asks again.
+          // sentences, without storing it in the 7-day AI cache; the outer
+          // cache keeps it briefly so repeated visits don't hammer Groq.
           if (truncated)
             return showOnce(keepCompleteSentences(content) || null);
+          // One a stand-in model wrote while the preferred one was rate
+          // limited is kept for 10 minutes only, in both caches.
+          if (isTemporaryFallback(groqRes))
+            return keepBriefly(content.trim() || null);
           return content.trim() || null;
         },
       });
       aiSummary = answer.value;
+      aiEphemeral = Boolean(answer.ephemeral && answer.value !== null);
     } catch (err) {
       console.error("Groq API error — falling back to rule-based summary", err);
     }
+    if (charged && aiSummary === null) await refundAiQuota(quotaUser);
   }
 
   const payload = {
@@ -384,10 +458,14 @@ export async function GET(request: Request) {
     trend,
     aiSummary,
     locale,
+    timeZone,
     generatedAt: new Date().toISOString(),
   };
 
-  const ttl = aiAttempted && !aiSummary ? FALLBACK_CACHE_TTL_MS : CACHE_TTL_MS;
+  const ttl =
+    aiEphemeral || (aiAttempted && !aiSummary)
+      ? FALLBACK_CACHE_TTL_MS
+      : CACHE_TTL_MS;
 
   if (scopedCacheKey) {
     await cacheSet(scopedCacheKey, payload, Math.ceil(ttl / 1000));

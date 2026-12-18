@@ -47,12 +47,14 @@ describe("checkAndRecordMilestone", () => {
   it("fires the milestone webhook the first time a milestone is reached", async () => {
     await checkAndRecordMilestone("user-1", 7);
 
-    expect(dispatch).toHaveBeenCalledTimes(1);
-    expect(dispatch).toHaveBeenCalledWith(
-      "user-1",
-      "streak.milestone",
-      expect.objectContaining({ streakCount: 7 })
-    );
+    // Once for each name a webhook can subscribe to.
+    expect(dispatch).toHaveBeenCalledTimes(2);
+    for (const event of ["streak.milestone", "streak.milestone_reached"])
+      expect(dispatch).toHaveBeenCalledWith(
+        "user-1",
+        event,
+        expect.objectContaining({ streakCount: 7 })
+      );
   });
 
   it("does not fire again when the same milestone is checked on later page loads", async () => {
@@ -61,7 +63,7 @@ describe("checkAndRecordMilestone", () => {
     await checkAndRecordMilestone("user-1", 14);
 
     expect(upsert).toHaveBeenCalledTimes(3);
-    expect(dispatch).toHaveBeenCalledTimes(1);
+    expect(dispatch).toHaveBeenCalledTimes(2);
   });
 
   it("fires once for each new milestone", async () => {
@@ -69,7 +71,7 @@ describe("checkAndRecordMilestone", () => {
     await checkAndRecordMilestone("user-1", 14);
     await checkAndRecordMilestone("user-2", 7);
 
-    expect(dispatch).toHaveBeenCalledTimes(3);
+    expect(dispatch).toHaveBeenCalledTimes(6);
   });
 
   it("does not fire when the database write fails", async () => {
@@ -80,8 +82,27 @@ describe("checkAndRecordMilestone", () => {
     expect(dispatch).not.toHaveBeenCalled();
   });
 
-  it("skips streaks that are not a weekly milestone", async () => {
-    for (const streak of [0, 1, 6, 8, 13, 15]) {
+  it("records a milestone first seen after its exact day", async () => {
+    // The dashboard wasn't opened on day 7 or day 14.
+    await checkAndRecordMilestone("user-1", 16);
+
+    expect(dispatch).toHaveBeenCalledWith(
+      "user-1",
+      "streak.milestone_reached",
+      expect.objectContaining({ streakCount: 14 })
+    );
+  });
+
+  it("does not fire again on the days after a recorded milestone", async () => {
+    await checkAndRecordMilestone("user-1", 7);
+    await checkAndRecordMilestone("user-1", 8);
+    await checkAndRecordMilestone("user-1", 13);
+
+    expect(dispatch).toHaveBeenCalledTimes(2);
+  });
+
+  it("skips streaks that have not reached a week", async () => {
+    for (const streak of [0, 1, 6]) {
       await checkAndRecordMilestone("user-1", streak);
     }
 

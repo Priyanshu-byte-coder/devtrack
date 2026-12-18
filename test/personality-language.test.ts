@@ -51,7 +51,17 @@ function stubCache(content: object | null) {
     order: () => chain,
     limit: () => ({ maybeSingle }),
   };
-  mocks.supabaseFrom.mockReturnValue({ select: () => chain, upsert });
+  // The route also reads the saved time zone from `users`; no saved zone here.
+  const users = {
+    select: () => ({
+      eq: () => ({
+        maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+      }),
+    }),
+  };
+  mocks.supabaseFrom.mockImplementation((table: string) =>
+    table === "users" ? users : { select: () => chain, upsert }
+  );
   return { upsert };
 }
 
@@ -98,8 +108,8 @@ describe("GET /api/personality — reply language", () => {
     });
     mocks.metrics.mockResolvedValue([
       {
-        data: { "2026-12-01": 3 },
-        total: 3,
+        data: { "2026-12-01": 3, "2026-12-02": 4, "2026-12-03": 3 },
+        total: 10,
         timeBlocks: { morning: 0, afternoon: 0, evening: 1, night: 2 },
       },
       { open: 1, merged: 2, avgReviewHours: 30 },
@@ -177,5 +187,31 @@ describe("GET /api/personality — reply language", () => {
 
     expect(body).toEqual({ data: cached, cached: true });
     expect(mocks.groq).not.toHaveBeenCalled();
+  });
+
+  it("writes the fallback report in Hindi when Groq is not configured", async () => {
+    vi.stubEnv("GROQ_API_KEY", "");
+    stubCache(null);
+    const { GET } = await import("@/app/api/personality/route");
+
+    const body = await (await GET(hindiRequest())).json();
+
+    expect(body.data.source).toBe("fallback");
+    expect(body.data.locale).toBe("hi");
+    expect(body.data.description).toMatch(/[\u0900-\u097F]/);
+    expect(body.data.description).not.toContain("follow-through");
+    expect(mocks.groq).not.toHaveBeenCalled();
+  });
+
+  it("keeps the fallback report in English for English users", async () => {
+    vi.stubEnv("GROQ_API_KEY", "");
+    stubCache(null);
+    const { GET } = await import("@/app/api/personality/route");
+
+    const body = await (await GET(request())).json();
+
+    expect(body.data.source).toBe("fallback");
+    expect(body.data.locale).toBe("en");
+    expect(body.data.description).toContain("commit rhythm");
   });
 });

@@ -2,7 +2,6 @@
 import { supabaseAdmin } from "@/lib/supabase";
 import { sendMilestoneReached, sendStreakAtRisk, sendWeeklySummary } from "@/lib/discord";
 import { fetchPublicStreak, fetchPublicContributions } from "@/lib/public-profile-data";
-import { toDateStr } from "@/lib/date-utils";
 import { fetchWeeklyMergedPrs } from "@/lib/weekly-digest";
 import { validateCronRequest } from "@/lib/cron-auth";
 
@@ -70,7 +69,7 @@ export async function GET(req: Request) {
       if (!user.discord_webhook_url) continue;
       if (!isValidDiscordWebhookUrl(user.discord_webhook_url)) continue;
 
-      const tz = user.timezone || "UTC";
+      let tz = user.timezone || "UTC";
       let localHour: number;
       let isSunday = false;
 
@@ -86,6 +85,7 @@ export async function GET(req: Request) {
 
         isSunday = weekdayPart === "Sun";
       } catch (e) {
+        tz = "UTC";
         localHour = now.getUTCHours();
         isSunday = now.getUTCDay() === 0;
       }
@@ -96,21 +96,24 @@ export async function GET(req: Request) {
 
       processed++;
 
+      let sentSomething = false;
       try {
-        const streakData = await fetchPublicStreak(user.github_login, token);
-        let sentSomething = false;
+        // The streak the badge and profile show, with the user's timezone
+        // deciding which day is today, like `todayStr` below.
+        const streakData = await fetchPublicStreak(user.github_login, {
+          id: user.id,
+          timezone: tz,
+        });
 
-        // Determine "today" in the user`s timezone, or UTC if fallback
-        let todayStr: string;
-        try {
-          const dFmt = new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" });
-          const [{value: mo},,{value: da},,{value: ye}] = dFmt.formatToParts(now);
-          todayStr = `${ye}-${mo}-${da}`;
-        } catch (e) {
-          todayStr = toDateStr(now);
-        }
+        // Determine "today" in the user's timezone (UTC if theirs was invalid)
+        const dFmt = new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" });
+        const [{value: mo},,{value: da},,{value: ye}] = dFmt.formatToParts(now);
+        const todayStr = `${ye}-${mo}-${da}`;
 
-        if (streakData.lastCommitDate !== todayStr && streakData.current > 0) {
+        // A freeze-only day keeps the streak alive without a commit, so
+        // lastCommitDate is before today even though nothing is at risk.
+        const frozeToday = (streakData.freezeDates ?? []).includes(todayStr);
+        if (!frozeToday && streakData.lastCommitDate !== todayStr && streakData.current > 0) {
           await sendStreakAtRisk(user.discord_webhook_url, user.github_login, streakData.current);
           sentSomething = true;
         }
@@ -122,8 +125,12 @@ export async function GET(req: Request) {
             sentSomething = true;
           }
         }
+      } catch (err) {
+        console.error(`Failed to process Discord streak notification for ${user.github_login}`, err);
+      }
 
-        if (isSunday) {
+      if (isSunday) {
+        try {
           // A missing PR count is left out of the summary rather than sent as 0.
           const [contribData, prs] = await Promise.all([
             fetchPublicContributions(user.github_login, token, 7),
@@ -140,17 +147,22 @@ export async function GET(req: Request) {
           };
           await sendWeeklySummary(user.discord_webhook_url, user.github_login, stats);
           sentSomething = true;
+        } catch (err) {
+          console.error(`Failed to process Discord weekly summary for ${user.github_login}`, err);
         }
+      }
 
-        if (sentSomething) {
-          await supabaseAdmin
+      if (sentSomething) {
+        try {
+          const { error } = await supabaseAdmin
             .from("users")
             .update({ last_discord_notification_at: now.toISOString() })
             .eq("id", user.id);
+          if (error) throw error;
           notificationsSent++;
+        } catch (err) {
+          console.error(`Failed to record Discord notification for ${user.github_login}`, err);
         }
-      } catch (err) {
-        console.error(`Failed to process discord notifications for user ${user.github_login}`, err);
       }
     }
 

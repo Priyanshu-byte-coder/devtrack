@@ -105,6 +105,11 @@ export default function RepoActivityDrawer({
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", handleEsc);
+    return () => window.removeEventListener("keydown", handleEsc);
+  }, [isOpen, repoName, onClose]);
+
+  useEffect(() => {
+    if (!isOpen || !repoName) return;
 
     let active = true;
     setLoading(true);
@@ -149,9 +154,8 @@ export default function RepoActivityDrawer({
 
     return () => {
       active = false;
-      window.removeEventListener("keydown", handleEsc);
     };
-  }, [isOpen, repoName, selectedAccount, onClose]);
+  }, [isOpen, repoName, selectedAccount]);
 
   useEffect(() => {
     if (isOpen) {

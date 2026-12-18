@@ -1,22 +1,4 @@
 {
-  "crons": [
-    {
-      "path": "/api/cron/weekly-digest",
-      "schedule": "0 9 * * *"
-    },
-    {
-      "path": "/api/sponsors/sync",
-      "schedule": "0 0 * * *"
-    },
-    {
-      "path": "/api/notifications/discord-sync",
-      "schedule": "0 20 * * *"
-    },
-    {
-      "path": "/api/cron/gamification",
-      "schedule": "15 0 * * *"
-    }
-  ],
   "git": {
     "deploymentEnabled": {
       "main": false

@@ -12,14 +12,14 @@ Live: [devtrack.live](https://devtrack.live) · Code: [github.com/Priyanshu-byte
 - **A contributor magnet.** Hundreds of developers, many making their first open-source contribution, read this repository and its README.
 - **A technical audience.** Players and contributors work with Next.js, TypeScript, React, Supabase and the GitHub API.
 
-## Traction (November 2026)
+## Traction (December 2026)
 
 | Metric       | Count  |
 | ------------ | ------ |
-| Contributors | 280+   |
-| Merged PRs   | 1,100+ |
-| Forks        | 430+   |
-| GitHub stars | 270+   |
+| Contributors | 450+   |
+| Merged PRs   | 1,500+ |
+| Forks        | 700+   |
+| GitHub stars | ~400   |
 
 Live numbers are always on the [sponsor page](https://devtrack.live/sponsor) and the repository badges.
 
@@ -30,7 +30,8 @@ Live numbers are always on the [sponsor page](https://devtrack.live/sponsor) and
 | Placement                | Details                                                                                                                                                     |
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Leaderboard sponsor slot | One clearly labelled placement on the leaderboard, the page players revisit most. One sponsor at a time, `rel="sponsored"`, no tracking scripts or pop-ups. |
-| README logo              | Your logo in the "For sponsors" section of the GitHub README.                                                                                               |
+| README logo              | Your logo in the "Sponsor" section of the GitHub README.                                                                                                    |
+| Sponsor badge            | GitHub Sponsors get a sponsor badge on their public profile and next to their name on the leaderboard.                                                      |
 | Sponsor page and wall    | A thank-you on [devtrack.live/sponsor](https://devtrack.live/sponsor).                                                                                      |
 
 ## Tiers
@@ -45,11 +46,11 @@ Live numbers are always on the [sponsor page](https://devtrack.live/sponsor) and
 
 ## What your sponsorship funds
 
-| Area                 | Details                                                           |
-| -------------------- | ----------------------------------------------------------------- |
-| Hosting and database | Vercel and Supabase for devtrack.live, its crons and badges       |
-| AI features          | Anthropic and Groq API costs for insights, resume and personality |
-| Maintainer time      | Reviews, mentoring new contributors, issue triage and releases    |
+| Area                 | Details                                                                           |
+| -------------------- | --------------------------------------------------------------------------------- |
+| Hosting and database | Netlify and Supabase for devtrack.live, its jobs and badges                       |
+| AI features          | Groq, Gemini and Anthropic API costs for insights, resume, personality and roasts |
+| Maintainer time      | Reviews, mentoring new contributors, issue triage and releases                    |
 
 ## What it accelerates
 
@@ -65,9 +66,9 @@ Live numbers are always on the [sponsor page](https://devtrack.live/sponsor) and
 
 - **GitHub Sponsors (recurring):** https://github.com/sponsors/Priyanshu-byte-coder
 - **Buy Me a Chai (one-time, UPI-friendly):** https://www.buymeachai.in/devtrack
-- **Companies and the leaderboard slot:** email doshipriyanshu3@gmail.com
+- **Companies and the leaderboard slot:** email contact@devtrack.live
 
 ## Contact
 
-- Email: doshipriyanshu3@gmail.com
+- Email: contact@devtrack.live
 - Discussions: https://github.com/Priyanshu-byte-coder/devtrack/discussions

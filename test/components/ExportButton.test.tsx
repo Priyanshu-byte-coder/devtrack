@@ -707,6 +707,9 @@ describe("ExportButton", () => {
       expect(csvText).toContain("Total commits,20");
       expect(csvText).toContain("Active coding days,3");
       expect(csvText).toContain("PR Metrics");
+      // The PR time is the median time to merge, not a review time.
+      expect(csvText).toContain("Open,Merged,Median Hours to Merge,Merge Rate");
+      expect(csvText).not.toContain("Avg Review Hours");
       expect(csvText).toContain("Goals Tracker");
       expect(csvText).toContain("Commit Activity");
       expect(csvText).toContain("Monthly Summary");
@@ -747,6 +750,13 @@ describe("ExportButton", () => {
       expect(mockDoc.setPage).toHaveBeenCalled();
 
       expect(autoTable).toHaveBeenCalled();
+      const headers = vi
+        .mocked(autoTable)
+        .mock.calls.map(([, options]) => JSON.stringify(options?.head));
+      expect(headers.some((h) => h.includes("Median Hours to Merge"))).toBe(
+        true
+      );
+      expect(headers.some((h) => h.includes("Avg Review Hours"))).toBe(false);
       expect(mockDoc.save).toHaveBeenCalledWith(
         expect.stringMatching(/^devtrack-export-alice-\d{4}-\d{2}-\d{2}\.pdf$/)
       );

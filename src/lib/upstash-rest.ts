@@ -17,22 +17,74 @@ export async function upstashPipeline(
     return [];
   }
 
-  const res = await fetch(`${config.url}/pipeline`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${config.token}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(commands),
-    cache: "no-store",
-    signal: AbortSignal.timeout(2000),
-  });
+  try {
+    const res = await fetch(`${config.url}/pipeline`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${config.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(commands),
+      cache: "no-store",
+      signal: AbortSignal.timeout(2000),
+    });
 
-  if (!res.ok) {
+    if (!res.ok) {
+      return [];
+    }
+
+    return (await res.json()) as Array<{ result?: unknown; error?: string }>;
+  } catch {
     return [];
   }
+}
 
-  return (await res.json()) as Array<{ result?: unknown; error?: string }>;
+const FIXED_WINDOW_RATE_LIMIT_LUA =
+  "local c = redis.call('INCR', KEYS[1]); local ttl = redis.call('TTL', KEYS[1]); if c == 1 or ttl < 0 then redis.call('EXPIRE', KEYS[1], tonumber(ARGV[1])); ttl = tonumber(ARGV[1]); end; return {c, ttl}";
+
+type LocalBucket = { count: number; resetAtMs: number };
+
+const FALLBACK_MAX_ENTRIES = 10_000;
+const fallbackBuckets = new Map<string, LocalBucket>();
+
+function pruneFallbackBuckets(nowMs: number) {
+  if (fallbackBuckets.size < FALLBACK_MAX_ENTRIES) return;
+  for (const [k, b] of fallbackBuckets) {
+    if (b.resetAtMs <= nowMs) fallbackBuckets.delete(k);
+  }
+  while (fallbackBuckets.size >= FALLBACK_MAX_ENTRIES) {
+    const oldest = fallbackBuckets.keys().next().value;
+    if (oldest === undefined) break;
+    fallbackBuckets.delete(oldest);
+  }
+}
+
+function checkLocalFallback(options: {
+  key: string;
+  limit: number;
+  windowSeconds: number;
+}): { allowed: boolean; retryAfter?: number } {
+  const nowMs = Date.now();
+  pruneFallbackBuckets(nowMs);
+
+  const windowMs = Math.max(options.windowSeconds, 1) * 1000;
+  const scopedKey = `${options.windowSeconds}:${options.key}`;
+  const existing = fallbackBuckets.get(scopedKey);
+
+  if (!existing || existing.resetAtMs <= nowMs) {
+    fallbackBuckets.set(scopedKey, { count: 1, resetAtMs: nowMs + windowMs });
+    return { allowed: true };
+  }
+
+  if (existing.count >= options.limit) {
+    return {
+      allowed: false,
+      retryAfter: Math.max(Math.ceil((existing.resetAtMs - nowMs) / 1000), 1),
+    };
+  }
+
+  existing.count += 1;
+  return { allowed: true };
 }
 
 export async function upstashRateLimitFixedWindow(options: {
@@ -41,36 +93,56 @@ export async function upstashRateLimitFixedWindow(options: {
   windowSeconds: number;
 }): Promise<{ allowed: boolean; retryAfter?: number }> {
   const results = await upstashPipeline([
-    ["INCR", options.key],
-    ["TTL", options.key],
+    [
+      "EVAL",
+      FIXED_WINDOW_RATE_LIMIT_LUA,
+      1,
+      options.key,
+      options.windowSeconds,
+    ],
   ]);
 
-  const count = Number(results[0]?.result ?? NaN);
-  const ttl = Number(results[1]?.result ?? NaN);
+  const rawResult = results[0]?.result;
+  if (!Array.isArray(rawResult) || rawResult.length < 2) {
+    return checkLocalFallback(options);
+  }
+
+  const count = Number(rawResult[0] ?? NaN);
+  const ttl = Number(rawResult[1] ?? NaN);
 
   if (!Number.isFinite(count)) {
-    return { allowed: true };
-  }
-
-  // ttl values: -2 (no key), -1 (no expiry), or >= 0
-  if (!Number.isFinite(ttl) || ttl < 0) {
-    // Best-effort: ensure the key expires to avoid leaks.
-    await upstashPipeline([["EXPIRE", options.key, options.windowSeconds]]);
-    if (count > options.limit) {
-      return { allowed: false, retryAfter: options.windowSeconds };
-    }
-    return { allowed: true };
-  }
-
-  if (count === 1) {
-    await upstashPipeline([["EXPIRE", options.key, options.windowSeconds]]);
+    return checkLocalFallback(options);
   }
 
   if (count > options.limit) {
-    return { allowed: false, retryAfter: Math.max(ttl, 1) };
+    const retryAfter =
+      Number.isFinite(ttl) && ttl > 0 ? ttl : options.windowSeconds;
+    return { allowed: false, retryAfter };
   }
 
   return { allowed: true };
+}
+
+const FIXED_WINDOW_REFUND_LUA =
+  "local c = tonumber(redis.call('GET', KEYS[1]) or '0'); if c > 0 then return redis.call('DECR', KEYS[1]) end; return 0";
+
+/**
+ * Gives back one unit that upstashRateLimitFixedWindow charged for `key`,
+ * never below zero. DECR keeps the key's TTL, so the window is unchanged.
+ * When Redis can't be reached the in-memory fallback bucket is refunded
+ * instead, matching where the charge most likely went.
+ */
+export async function upstashRateLimitRefund(options: {
+  key: string;
+  windowSeconds: number;
+}): Promise<void> {
+  const results = await upstashPipeline([
+    ["EVAL", FIXED_WINDOW_REFUND_LUA, 1, options.key],
+  ]);
+  if (results[0] && !results[0].error) return;
+
+  const bucket = fallbackBuckets.get(`${options.windowSeconds}:${options.key}`);
+  if (bucket && bucket.count > 0) bucket.count -= 1;
 }
 
 export async function upstashTryAcquireLock(options: {

@@ -325,6 +325,36 @@ describe("CareerIntelligence", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("shows the localized session-expired message when analysis returns 401 token_expired", async () => {
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (
+        url === "/api/cv/analyze" &&
+        (!init?.method || init.method === "GET")
+      ) {
+        return jsonResponse(404, { error: "No analysis yet" });
+      }
+      if (url === "/api/cv/analyze" && init?.method === "POST") {
+        return jsonResponse(401, { error: "token_expired" });
+      }
+      throw new Error(`Unexpected fetch: ${init?.method ?? "GET"} ${url}`);
+    });
+
+    renderPage();
+
+    const analyzeBtn = await screen.findByRole("button", {
+      name: "Analyze GitHub activity",
+    });
+    fireEvent.click(analyzeBtn);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Your session expired. Sign in again.");
+    expect(alert).not.toHaveTextContent("token_expired");
+    expect(toastMocks.error).toHaveBeenCalledWith(
+      "Your session expired. Sign in again."
+    );
+  });
+
   it("hides mismatched previews when switching roles and restores edited drafts per role", async () => {
     const analysis = makeAnalysis(
       "2026-12-04T10:00:00.000Z",

@@ -1,6 +1,7 @@
 import { toDatabaseJson } from "@/lib/database-json";
-import { checkAiQuota } from "@/lib/ai-quota";
+import { checkAiQuota, refundAiQuota } from "@/lib/ai-quota";
 import { githubRequest } from "@/lib/github-request";
+import { isTemporaryFallback } from "@/lib/groq-response";
 import { NextResponse } from "next/server";
 import { getServerSession, type ServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
@@ -22,6 +23,13 @@ export const dynamic = "force-dynamic";
 const MAX_REQUESTS = process.env.NODE_ENV === "development" ? 100 : 5;
 /** `generateResumeContent` fires 4 parallel Groq requests (bullets, projects, summary, skills). */
 const CV_AI_CALL_COUNT = 4;
+/** Maximum allowed clock skew for client-provided analysis timestamps. */
+const CLIENT_ANALYSIS_CLOCK_SKEW_MS = 60_000;
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+// Matches /api/personality and /api/ai-insights: a resume written while the
+// preferred Groq model was briefly failing is cached only briefly so the
+// primary model is retried soon after it recovers.
+const FALLBACK_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
 function isClassification(value: unknown): value is ContributionClassification {
   const v = value as ContributionClassification | null | undefined;
@@ -105,10 +113,11 @@ export async function POST(request: Request) {
     }
 
     /* ── 2. Parse request body ───────────────────────────────── */
-    const body = (await request.json().catch(() => ({}))) as CVGenerateRequest;
-    const role = body.role?.trim().slice(0, 80);
+    const body = ((await request.json().catch(() => ({}))) ??
+      {}) as CVGenerateRequest;
+    const role =
+      typeof body.role === "string" ? body.role.trim().slice(0, 80) : undefined;
     const regenerate = body.regenerate === true;
-
     if (!role) {
       return NextResponse.json(
         { error: "Missing required field: role" },
@@ -117,21 +126,52 @@ export async function POST(request: Request) {
     }
 
     /* ── 3. Load cached analysis ─────────────────────────────── */
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+
     const { data: analysisRow } = await supabaseAdmin
       .from("cv_analyses")
       .select("analysis_data, generated_at")
       .eq("user_id", appUser.id)
+      .gte("expires_at", nowIso)
       .order("generated_at", { ascending: false })
       .limit(1)
       .maybeSingle();
 
-    // If the analysis could not be cached (the cache write is non-fatal),
-    // fall back to the copy the client already holds.
-    const cachedAnalysis = analysisRow?.analysis_data as unknown as
-      ContributionClassification | undefined;
-    const analysis =
-      cachedAnalysis ??
-      (isClassification(body.analysis) ? body.analysis : null);
+    // If the analysis could not be cached (the cache write is non-fatal), or
+    // the client holds a fresher re-scan than the stored row, prefer the newer
+    // valid analysis. Ignore client analyses stamped in the future beyond the
+    // clock-skew allowance so they cannot override stored rows or invalidate
+    // cached resumes.
+    const cachedAnalysis =
+      (analysisRow?.analysis_data as unknown as
+        ContributionClassification | undefined) ?? null;
+    const rawClientAnalysis = isClassification(body.analysis)
+      ? body.analysis
+      : null;
+    const rawClientAnalysisAt =
+      rawClientAnalysis && typeof rawClientAnalysis.generatedAt === "string"
+        ? Date.parse(rawClientAnalysis.generatedAt)
+        : NaN;
+    const isFutureClientAnalysis =
+      Number.isFinite(rawClientAnalysisAt) &&
+      rawClientAnalysisAt > nowMs + CLIENT_ANALYSIS_CLOCK_SKEW_MS;
+    const clientAnalysis = isFutureClientAnalysis ? null : rawClientAnalysis;
+
+    const dbAnalysisAt = cachedAnalysis
+      ? Date.parse(
+          (analysisRow as { generated_at?: string | null } | null)
+            ?.generated_at ?? ""
+        )
+      : NaN;
+    const clientAnalysisAt = clientAnalysis ? rawClientAnalysisAt : NaN;
+
+    const useClientAnalysis =
+      clientAnalysis !== null &&
+      (!cachedAnalysis ||
+        (Number.isFinite(clientAnalysisAt) &&
+          (!Number.isFinite(dbAnalysisAt) || clientAnalysisAt > dbAnalysisAt)));
+    const analysis = useClientAnalysis ? clientAnalysis : cachedAnalysis;
 
     if (!analysis) {
       return NextResponse.json(
@@ -143,19 +183,9 @@ export async function POST(request: Request) {
       );
     }
 
-    const dbAnalysisAt = Date.parse(
-      (analysisRow as { generated_at?: string | null } | null)?.generated_at ??
-        ""
-    );
-    const clientAnalysisAt = isClassification(body.analysis)
-      ? Date.parse(body.analysis.generatedAt ?? "")
-      : NaN;
-    const latestAnalysisAt =
-      Number.isFinite(dbAnalysisAt) && Number.isFinite(clientAnalysisAt)
-        ? Math.max(dbAnalysisAt, clientAnalysisAt)
-        : Number.isFinite(dbAnalysisAt)
-          ? dbAnalysisAt
-          : clientAnalysisAt;
+    const latestAnalysisAt = useClientAnalysis
+      ? clientAnalysisAt
+      : dbAnalysisAt;
 
     /* ── 4. Check for cached generation for this role ────────── */
     const { data: cachedContent } = await supabaseAdmin
@@ -163,7 +193,7 @@ export async function POST(request: Request) {
       .select("content, generated_at")
       .eq("user_id", appUser.id)
       .eq("role", role)
-      .gte("expires_at", new Date().toISOString())
+      .gte("expires_at", nowIso)
       .limit(1)
       .maybeSingle();
 
@@ -197,7 +227,7 @@ export async function POST(request: Request) {
     } catch (err) {
       // A cached analysis is trusted input: failing on it is a server bug,
       // so let the outer handler report it as a 500.
-      if (cachedAnalysis) throw err;
+      if (!useClientAnalysis) throw err;
       console.warn("CV generate: unusable client analysis:", err);
       return NextResponse.json(
         {
@@ -228,9 +258,12 @@ export async function POST(request: Request) {
 
     /* ── 7. Shared AI quota & generate resume content ─────────── */
     let quotaDenied = false;
+    let chargedCalls = 0;
+    let answeredCalls = 0;
     if (process.env.GROQ_API_KEY) {
       const quota = await checkAiQuota(session.githubId, CV_AI_CALL_COUNT);
       if (quota) quotaDenied = true;
+      else chargedCalls = CV_AI_CALL_COUNT;
     }
 
     const { generateResumeContent } = await import("@/lib/cv/cv-ai-generator");
@@ -238,15 +271,27 @@ export async function POST(request: Request) {
     const [generated, profile] = await Promise.all([
       quotaDenied
         ? generateResumeContent(analysis, role, prompts, { useAi: false })
-        : generateResumeContent(analysis, role, prompts),
+        : generateResumeContent(analysis, role, prompts, {
+            onAnswer: () => {
+              answeredCalls += 1;
+            },
+          }),
       fetchResumeProfile(session),
     ]);
+    // Give back the units of calls Groq never answered (error, timeout, empty
+    // reply) and of sections that needed no call. An answer that was rejected
+    // later keeps its charge: Groq did the work.
+    const unusedCalls = chargedCalls - answeredCalls;
+    if (unusedCalls > 0) await refundAiQuota(session.githubId, unusedCalls);
     const content: ResumeContent = { ...generated, profile };
 
-    /* ── 8. Cache in Supabase (skip 24h cache on fallback) ──── */
+    /* ── 8. Cache in Supabase (skip 24h cache on fallback; keep temporary fallbacks briefly) ──── */
     if (generated.source !== "fallback") {
       const now = new Date();
-      const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+      const ttl = isTemporaryFallback(generated)
+        ? FALLBACK_CACHE_TTL_MS
+        : CACHE_TTL_MS;
+      const expiresAt = new Date(now.getTime() + ttl);
 
       const { error: cacheError } = await supabaseAdmin
         .from("cv_generated_content")

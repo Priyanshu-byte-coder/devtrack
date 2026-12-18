@@ -35,7 +35,9 @@ const mocks = vi.hoisted(() => ({
   cacheDelete: vi.fn(),
 }));
 
-vi.mock("@/lib/server-session", () => ({ getServerSession: mocks.getServerSession }));
+vi.mock("@/lib/server-session", () => ({
+  getServerSession: mocks.getServerSession,
+}));
 vi.mock("@/lib/auth", () => ({ authOptions: {} }));
 vi.mock("@/lib/resolve-user", () => ({ resolveAppUser: mocks.resolveAppUser }));
 vi.mock("@/lib/crypto", () => ({ encryptToken: vi.fn() }));
@@ -63,7 +65,9 @@ const DB_USER = {
 };
 
 function setupSupabase(updatedFields: Partial<typeof DB_USER> = {}) {
-  const selectSingle = vi.fn().mockResolvedValue({ data: DB_USER, error: null });
+  const selectSingle = vi
+    .fn()
+    .mockResolvedValue({ data: DB_USER, error: null });
   const selectEq = vi.fn().mockReturnValue({ single: selectSingle });
   const selectChain = vi.fn().mockReturnValue({ eq: selectEq });
 
@@ -95,7 +99,10 @@ function patchRequest(body: Record<string, unknown>): NextRequest {
 describe("PATCH /api/user/settings — leaderboard cache invalidation (#1779)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.getServerSession.mockResolvedValue({ githubId: "gh-1", githubLogin: "alice" });
+    mocks.getServerSession.mockResolvedValue({
+      githubId: "gh-1",
+      githubLogin: "alice",
+    });
     mocks.resolveAppUser.mockResolvedValue({ id: "user-uuid" });
     mocks.clearLeaderboardCache.mockResolvedValue(undefined);
   });
@@ -131,7 +138,10 @@ describe("PATCH /api/user/settings — leaderboard cache invalidation (#1779)", 
     const res = await PATCH(patchRequest({ leaderboard_opt_in: false }));
 
     expect(res.status).toBe(200);
-    expect(mocks.clearLeaderboardCache).toHaveBeenCalledOnce();
+    // Someone opting out comes off the saved boards at once.
+    expect(mocks.clearLeaderboardCache).toHaveBeenCalledExactlyOnceWith({
+      remove: ["alice"],
+    });
   });
 
   it("clears the leaderboard cache when leaderboard_opt_in is set to true", async () => {
@@ -141,17 +151,24 @@ describe("PATCH /api/user/settings — leaderboard cache invalidation (#1779)", 
     const res = await PATCH(patchRequest({ leaderboard_opt_in: true }));
 
     expect(res.status).toBe(200);
-    expect(mocks.clearLeaderboardCache).toHaveBeenCalledOnce();
+    // Joining removes no one; the refresh job adds them.
+    expect(mocks.clearLeaderboardCache).toHaveBeenCalledExactlyOnceWith({
+      remove: [],
+    });
   });
 
   it("clears the cache once even when both is_public and leaderboard_opt_in change", async () => {
     setupSupabase({ is_public: false, leaderboard_opt_in: false });
     const { PATCH } = await import("@/app/api/user/settings/route");
 
-    const res = await PATCH(patchRequest({ is_public: false, leaderboard_opt_in: false }));
+    const res = await PATCH(
+      patchRequest({ is_public: false, leaderboard_opt_in: false })
+    );
 
     expect(res.status).toBe(200);
-    expect(mocks.clearLeaderboardCache).toHaveBeenCalledOnce();
+    expect(mocks.clearLeaderboardCache).toHaveBeenCalledExactlyOnceWith({
+      remove: ["alice"],
+    });
   });
 
   // ── irrelevant changes — cache must NOT be cleared ────────────────────────
@@ -189,7 +206,9 @@ describe("PATCH /api/user/settings — leaderboard cache invalidation (#1779)", 
   // ── error resilience ──────────────────────────────────────────────────────
 
   it("still returns 200 when clearLeaderboardCache throws — invalidation is best-effort", async () => {
-    mocks.clearLeaderboardCache.mockRejectedValue(new Error("Redis unavailable"));
+    mocks.clearLeaderboardCache.mockRejectedValue(
+      new Error("Redis unavailable")
+    );
     setupSupabase({ is_public: false });
     const { PATCH } = await import("@/app/api/user/settings/route");
 
@@ -221,4 +240,3 @@ describe("PATCH /api/user/settings — leaderboard cache invalidation (#1779)", 
     expect(mocks.clearLeaderboardCache).not.toHaveBeenCalled();
   });
 });
-

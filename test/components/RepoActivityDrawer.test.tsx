@@ -179,6 +179,28 @@ describe("RepoActivityDrawer", () => {
     expect(screen.getByTitle(`${todayKey}: 5 commits`)).toBeInTheDocument();
   });
 
+  it("keeps loaded activity when only the close callback changes", async () => {
+    const { rerender } = renderWithIntl(
+      <RepoActivityDrawer repoName="owner/my-repo" isOpen onClose={onClose} />
+    );
+    await screen.findByText("42");
+
+    const latestOnClose = vi.fn();
+    rerender(
+      <RepoActivityDrawer
+        repoName="owner/my-repo"
+        isOpen
+        onClose={latestOnClose}
+      />
+    );
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("42")).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(latestOnClose).toHaveBeenCalledOnce();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("includes accountId query parameter when an account is selected", async () => {
     renderWithAccount(
       <RepoActivityDrawer

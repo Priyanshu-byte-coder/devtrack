@@ -45,7 +45,7 @@ export default function BackToTopButton() {
   return (
     <>
       {isVisible && (
-        <div className="back-to-top fixed bottom-8 right-8 z-50">
+        <div className="back-to-top fixed bottom-8 right-8 z-40">
           <div className="relative flex items-center justify-center">
             <svg className="absolute h-14 w-14 -rotate-90" viewBox="0 0 56 56">
               <circle

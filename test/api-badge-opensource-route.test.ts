@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   checkBadgeRateLimit: vi.fn(),
   getBadgeClientIp: vi.fn(),
   getOpenSourceContributionsForUser: vi.fn(),
+  logError: vi.fn(),
 }));
 
 vi.mock("@/lib/badge-rate-limit", () => ({
@@ -13,9 +14,17 @@ vi.mock("@/lib/badge-rate-limit", () => ({
   getBadgeClientIp: mocks.getBadgeClientIp,
 }));
 
+vi.mock("@/lib/error-handler", () => ({
+  logError: mocks.logError,
+}));
+
 vi.mock("@/lib/open-source-contributions", () => ({
   getOpenSourceContributionsForUser: mocks.getOpenSourceContributionsForUser,
 }));
+
+function title(svg: string) {
+  return svg.match(/<title>(.*?)<\/title>/)?.[1];
+}
 
 function makeRequest(user = "octocat") {
   return new NextRequest(
@@ -27,7 +36,11 @@ describe("GET /api/badge/opensource", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getBadgeClientIp.mockReturnValue("127.0.0.1");
-    mocks.checkBadgeRateLimit.mockResolvedValue({ allowed: true });
+    mocks.checkBadgeRateLimit.mockReturnValue({
+      allowed: true,
+      remaining: 19,
+      reset: Math.floor(Date.now() / 1000) + 60,
+    });
     mocks.getOpenSourceContributionsForUser.mockResolvedValue({
       isMember: true,
       hidden: false,
@@ -52,22 +65,36 @@ describe("GET /api/badge/opensource", () => {
     });
   });
 
-  it("returns 429 when rate limited", async () => {
-    mocks.checkBadgeRateLimit.mockResolvedValueOnce({ allowed: false });
+  it("returns 429 as a no-store SVG badge when rate limited", async () => {
+    mocks.checkBadgeRateLimit.mockReturnValueOnce({
+      allowed: false,
+      remaining: 0,
+      reset: Math.floor(Date.now() / 1000) + 30,
+    });
 
     const res = await GET(makeRequest());
+    const body = await res.text();
 
     expect(res.status).toBe(429);
+    expect(res.headers.get("content-type")).toContain("image/svg+xml");
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect(title(body)).toContain("too many requests");
+    expect(mocks.getOpenSourceContributionsForUser).not.toHaveBeenCalled();
   });
 
-  it("renders SVG badge for member with contributions", async () => {
+  it("renders the arcade badge with the org count and summed merged PRs", async () => {
     const res = await GET(makeRequest("octocat"));
     const body = await res.text();
 
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("image/svg+xml");
     expect(res.headers.get("cache-control")).toContain("s-maxage=3600");
-    expect(body).toContain("merged into 2 orgs");
+    expect(res.headers.get("netlify-vary")).toBe("query");
+    expect(body).toMatch(/^<svg [^>]*height="64"/);
+    expect(title(body)).toBe(
+      "DevTrack: merged into 2 orgs (1k+ stars), 6 merged PRs"
+    );
   });
 
   it("renders 0 orgs for member with no contributions", async () => {
@@ -81,7 +108,24 @@ describe("GET /api/badge/opensource", () => {
     const body = await res.text();
 
     expect(res.status).toBe(200);
-    expect(body).toContain("merged into 0 orgs");
+    expect(title(body)).toBe(
+      "DevTrack: merged into 0 orgs (1k+ stars), 0 merged PRs"
+    );
+  });
+
+  it("shows the short-lived error badge when the lookup throws", async () => {
+    mocks.getOpenSourceContributionsForUser.mockRejectedValueOnce(
+      new Error("db down")
+    );
+
+    const res = await GET(makeRequest("octocat"));
+    const body = await res.text();
+
+    expect(res.status).toBe(500);
+    expect(res.headers.get("content-type")).toContain("image/svg+xml");
+    expect(res.headers.get("cache-control")).toBe("public, max-age=60");
+    expect(title(body)).toBe("DevTrack open source: unavailable");
+    expect(mocks.logError).toHaveBeenCalledOnce();
   });
 
   it("returns neutral not-on-DevTrack badge for guests and hidden sections", async () => {

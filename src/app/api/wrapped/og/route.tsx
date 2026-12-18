@@ -8,6 +8,7 @@ import {
   SHARE_CARD_SIZE,
   WHITE,
 } from "@/lib/gamification/share-card";
+import { VARY_ON_QUERY } from "@/lib/cdn-vary";
 
 export const runtime = "nodejs";
 
@@ -199,9 +200,11 @@ export async function GET(req: NextRequest) {
     </div>,
     {
       ...SHARE_CARD_SIZE,
-      // Drawn only from the query string, so the same URL is the same image.
+      // Drawn only from the query string, so the same URL is the same image,
+      // and the CDN has to key on the query to keep one card per URL.
       headers: {
         "Cache-Control": "public, max-age=86400, s-maxage=31536000, immutable",
+        ...VARY_ON_QUERY,
       },
     }
   );

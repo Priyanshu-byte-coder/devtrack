@@ -1,4 +1,8 @@
-import type { WeeklyProductivityPromptParams } from "../../../src/lib/ai-prompts";
+import {
+  mergeTimeLabel,
+  type WeeklyProductivityPromptParams,
+} from "../../../src/lib/ai-prompts";
+import { asciiHyphens } from "../text";
 
 const NUMBER_WORDS = [
   "two",
@@ -21,14 +25,21 @@ function supportedNumbers(params: WeeklyProductivityPromptParams): Set<number> {
     params.totalCommits,
     params.prsMerged,
     params.prsOpen,
-    // Prompt period labels (90d, 30d)
+    // Prompt period labels (90d, 30d, 45-day trend periods)
     90,
     30,
+    45,
   ]);
 
   if (params.medianMergeTimeDays !== null) {
-    supported.add(Number(params.medianMergeTimeDays.toFixed(1)));
-    supported.add(Math.round(params.medianMergeTimeDays));
+    // The figure as the prompt states it: hours under a day, else days.
+    const label = mergeTimeLabel(params.medianMergeTimeDays);
+    for (const m of label.matchAll(/\d+(\.\d+)?/g)) {
+      supported.add(Number(m[0]));
+    }
+    if (label.endsWith("days")) {
+      supported.add(Math.round(params.medianMergeTimeDays));
+    }
   }
 
   for (const m of params.trendLabel.matchAll(/\d+/g)) {
@@ -57,7 +68,7 @@ export function gradeMentorSummary(
   params: WeeklyProductivityPromptParams
 ): string[] {
   const failures: string[] = [];
-  const text = summary.trim();
+  const text = asciiHyphens(summary.trim());
   if (!text) return ["empty summary"];
 
   if (!/[.!?]["')]?$/.test(text)) {

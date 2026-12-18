@@ -224,6 +224,7 @@ describe("User Settings API Endpoints", () => {
       expect((await res.json()).public_widgets).toEqual([
         "streak",
         "contributions",
+        "opensource",
       ]);
       expect(mockSingle).toHaveBeenCalledTimes(2);
       expect(mockCacheSet).toHaveBeenCalledOnce();
@@ -287,7 +288,7 @@ describe("User Settings API Endpoints", () => {
         bio: "",
         discord_muted_until: null,
         preferred_locale: "en",
-        public_widgets: ["streak", "contributions"],
+        public_widgets: ["streak", "contributions", "opensource"],
         seen_onboarding: false,
       });
     });
@@ -474,7 +475,7 @@ describe("User Settings API Endpoints", () => {
         bio: "",
         discord_muted_until: null,
         preferred_locale: "en",
-        public_widgets: ["streak", "contributions"],
+        public_widgets: ["streak", "contributions", "opensource"],
       });
 
       // Verify that no database updates were triggered (mockUpdate not called because updates is empty)
@@ -507,13 +508,81 @@ describe("User Settings API Endpoints", () => {
         bio: "",
         discord_muted_until: null,
         preferred_locale: "en",
-        public_widgets: ["streak", "contributions"],
+        public_widgets: ["streak", "contributions", "opensource"],
       });
 
       expect(mockUpdate).toHaveBeenCalledWith({
         is_public: false,
         public_since: null,
         pinned_repos: ["test-user/repo-2", "test-user/repo-3"],
+      });
+    });
+
+    it("accepts the open-source visibility preference and removes unknown keys", async () => {
+      const req = new NextRequest("http://localhost/api/user/settings", {
+        method: "PATCH",
+        body: JSON.stringify({
+          public_widgets: ["streak", "opensource", "unknown"],
+        }),
+      });
+
+      const res = await PATCH(req);
+
+      expect(res.status).toBe(200);
+      expect((await res.json()).public_widgets).toEqual([
+        "streak",
+        "opensource",
+      ]);
+      expect(mockUpdate).toHaveBeenCalledWith({
+        public_widgets: ["streak", "opensource"],
+      });
+    });
+
+    it("echoes cleared fields as null instead of the pre-update value", async () => {
+      // Regression: `updates.x ?? stored.x` echoed the stale value for cleared fields.
+      mockSingle.mockResolvedValue({
+        data: {
+          id: "user-uuid-123",
+          github_login: "test-user",
+          is_public: true,
+          public_since: "2026-01-01T00:00:00.000Z",
+          show_weekly_goals: false,
+          leaderboard_opt_in: true,
+          pinned_repos: [],
+          wakatime_api_key_encrypted: "encrypted-key",
+          wakatime_api_key_iv: "iv",
+          weekly_digest_opt_in: false,
+          discord_webhook_url: "https://discord.com/api/webhooks/stale",
+          webhook_url: "https://example.com/stale-hook",
+          timezone: "UTC",
+          preferred_locale: "en",
+        },
+        error: null,
+      });
+
+      const req = new NextRequest("http://localhost/api/user/settings", {
+        method: "PATCH",
+        body: JSON.stringify({
+          is_public: false,
+          webhook_url: null,
+          discord_webhook_url: null,
+        }),
+      });
+      const res = await PATCH(req);
+      expect(res.status).toBe(200);
+
+      expect(await res.json()).toMatchObject({
+        is_public: false,
+        public_since: null,
+        webhook_url: null,
+        discord_webhook_url: null,
+      });
+
+      expect(mockUpdate).toHaveBeenCalledWith({
+        is_public: false,
+        public_since: null,
+        webhook_url: null,
+        discord_webhook_url: null,
       });
     });
 

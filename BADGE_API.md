@@ -25,7 +25,7 @@ A step-by-step version lives at [devtrack.live/guides/github-stats-readme](https
 
 ## Endpoints
 
-All endpoints are public `GET` requests that return `image/svg+xml`. Usernames are case-insensitive.
+All endpoints are public `GET` requests that return `image/svg+xml` (a `429` can be JSON or plain text). Usernames are case-insensitive.
 
 ### Rank badge
 
@@ -58,30 +58,67 @@ Commits so far this month, with a bar for how far through the month we are.
 
 For both the streak and commits badges:
 
-- The user must have a DevTrack account. Other usernames get a "not on DevTrack" badge; invalid ones get an "invalid username" badge.
-- They call the GitHub API, so they are rate limited per IP (see below).
+- The user must have a DevTrack account. Other usernames get a "user not found" badge (status `404`); invalid ones get an "invalid user" badge (status `400`).
+- They call the GitHub API, so they are rate limited per IP (see below). If GitHub's own rate limit is hit, the response is a JSON `429` with `Retry-After` instead of an image.
 
 Implementation: `src/app/api/badge/streak-shield/route.ts`, `src/app/api/badge/commits/route.ts`, rendered by `src/lib/gamification/stat-badge.ts` with the shared pixel primitives in `pixel-badge.ts`.
+
+### Open-source badge
+
+`GET /api/badge/opensource?user=<login>`
+
+A flat badge: how many owners (organizations or users) have merged your PRs into their repositories with 1,000+ stars.
+
+- Reads the `open_source_contributions` table filled by the daily `/api/cron/open-source` job, not the GitHub API.
+- Non-members, and members who hid the open-source widget on their profile, get the "user not found" badge.
+- Shares the per-IP rate limit with the streak and commits badges.
+
+Implementation: `src/app/api/badge/opensource/route.ts`.
+
+### Hall of Fame card
+
+`GET /api/badge/hall-of-fame?user=<login>[&style=classic][&theme=<theme>]`
+
+A full card: avatar, tier, six trophy tracks (commits, pull requests, code reviews in the last 12 months, best streak, merged PRs into 1k+ star repos, best all-time rank) and the logos of the 1,000+ star projects you've contributed to.
+
+| Parameter | Required | Values                                                                          | Default           |
+| --------- | -------- | ------------------------------------------------------------------------------- | ----------------- |
+| `user`    | yes      | GitHub username                                                                 |                   |
+| `style`   | no       | `classic` for the plain card; anything else is the arcade trophy shelf          | arcade            |
+| `theme`   | no       | arcade: `arcade`, `daylight`, `terminal`, `synthwave`; classic: `dark`, `light` | `arcade` / `dark` |
+
+```md
+[![DevTrack Hall of Fame](https://devtrack.live/api/badge/hall-of-fame?user=YOUR_LOGIN)](https://devtrack.live/u/YOUR_LOGIN)
+[![DevTrack Hall of Fame](https://devtrack.live/api/badge/hall-of-fame?user=YOUR_LOGIN&style=classic&theme=light)](https://devtrack.live/u/YOUR_LOGIN)
+```
+
+- Built only from stored DevTrack data, so it never calls the GitHub API; project logos come from the avatar CDN. The project list fills in as the daily `/api/cron/open-source` job reaches you, which can take a few days for a new player.
+- Unknown and private profiles get a "No public DevTrack profile" card (status `404`); a missing or invalid `user` gets status `400`.
+- Shares the per-IP rate limit with the streak, commits and open-source badges.
+
+Implementation: `src/app/api/badge/hall-of-fame/route.ts`, rendered by `src/lib/gamification/hall-of-fame-card.ts` (arcade) and `hall-of-fame-classic.ts` (classic).
 
 ## Caching
 
 GitHub serves README images through its camo proxy and would otherwise keep them for a long time, so every badge sends an explicit, short `Cache-Control` and an `ETag`:
 
-| Badge   | Cache-Control                                                      |
-| ------- | ------------------------------------------------------------------ |
-| Rank    | `public, max-age=300, s-maxage=1800, stale-while-revalidate=86400` |
-| Streak  | `public, max-age=300, s-maxage=3600, stale-while-revalidate=86400` |
-| Commits | `public, max-age=300, s-maxage=3600, stale-while-revalidate=86400` |
+| Badge        | Cache-Control                                                        |
+| ------------ | -------------------------------------------------------------------- |
+| Rank         | `public, max-age=300, s-maxage=1800, stale-while-revalidate=86400`   |
+| Streak       | `public, max-age=300, s-maxage=3600, stale-while-revalidate=86400`   |
+| Commits      | `public, max-age=300, s-maxage=3600, stale-while-revalidate=86400`   |
+| Open source  | `public, max-age=300, s-maxage=3600, stale-while-revalidate=86400`   |
+| Hall of Fame | `public, max-age=3600, s-maxage=21600, stale-while-revalidate=86400` |
 
-Expect a change to show up within a few minutes on DevTrack, and a little longer inside a GitHub README. Error badges use shorter caches so a fixed problem clears quickly.
+Expect a change to show up within a few minutes on DevTrack, and a little longer inside a GitHub README. Error badges use shorter caches (`max-age=60`), and the "invalid user" and "user not found" badges are not cached (`no-store`), so a fixed problem clears quickly.
 
 ## Rate limits
 
-The streak and commits badges allow **20 requests per minute per IP**, then return `429` with a `Retry-After` header. The rank badge has no per-IP limit. Details, headers and environment variables: [docs/badge-rate-limits.md](./docs/badge-rate-limits.md).
+The streak, commits, open-source and Hall of Fame badges share one limit of **20 requests per minute per IP**, then return `429`. The rank badge has no per-IP limit. Details, headers and environment variables: [docs/badge-rate-limits.md](./docs/badge-rate-limits.md).
 
 ## Self-hosting
 
-Badges work on any DevTrack deployment: swap `https://devtrack.live` for your own domain. The streak and commits badges need a GitHub token (`GITHUB_TOKEN` or a GitHub App) for reasonable API limits; the rank badge needs the daily gamification cron (`/api/cron/gamification`) to have written snapshots.
+Badges work on any DevTrack deployment: swap `https://devtrack.live` for your own domain. The streak and commits badges call GitHub with `GITHUB_TOKEN` when it is set; without it they use GitHub's much lower unauthenticated search limit. The rank badge needs the daily gamification job (`/api/cron/gamification`) to have written snapshots, and the open-source badge and Hall of Fame project logos need `/api/cron/open-source`.
 
 ## Support
 

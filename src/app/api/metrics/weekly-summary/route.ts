@@ -22,7 +22,7 @@ import { getAccountToken, getAllAccounts } from "@/lib/github-accounts";
 import { resolveGitHubAccountCredentials } from "@/lib/resolve-metrics-account";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { calculateStreakFromDates } from "@/lib/streak";
-import { fetchCommitStreakDates, loadStreakSettings } from "@/lib/streak-data";
+import { fetchStreakDays, loadStreakSettings } from "@/lib/streak-data";
 import { toDateStr } from "@/lib/date-utils";
 import { countWeeklyIssueActivity } from "@/lib/weekly-summary-issues";
 
@@ -50,10 +50,11 @@ function daysIntoWeekUtc(now: Date = new Date()): number {
 }
 
 /**
- * The current streak as /api/metrics/streak counts it: a year of commits in the
- * user's calendar timezone plus their streak freezes, with one set of active
- * days across every account in view, scoped to an organization when one is
- * selected. Null when the browser timezone is invalid.
+ * The current streak as /api/metrics/streak counts it: a year of contribution
+ * days plus their streak freezes, in the user's calendar timezone, with one
+ * set of active days across every account in view. With an organization
+ * selected it counts commit days in that organization instead (see
+ * fetchStreakDays). Null when the browser timezone is invalid.
  */
 async function currentStreak(
   req: NextRequest,
@@ -70,12 +71,11 @@ async function currentStreak(
 
   const results = await Promise.allSettled(
     accounts.map((account) =>
-      fetchCommitStreakDates(
+      fetchStreakDays(
         account.githubLogin,
         account.token,
         { bypass, userId: account.userId },
         settings.timeZone,
-        "all",
         orgName
       )
     )
