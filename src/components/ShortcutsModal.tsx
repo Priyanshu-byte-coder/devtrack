@@ -19,7 +19,8 @@ interface ShortcutItem {
 interface ShortcutsModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onShortcutSelect: (actionKey: ShortcutItem["actionKey"]) => void;
+  onShortcutSelect?: (actionKey: ShortcutItem["actionKey"]) => void;
+  anchorRef?: React.RefObject<HTMLElement | null>;
 }
 
 const SHORTCUTS: ShortcutItem[] = [
@@ -37,10 +38,9 @@ export default function ShortcutsModal({
   onClose,
   onShortcutSelect,
   anchorRef,
-}: ShortcutsModalProps & {
-  anchorRef?: React.RefObject<HTMLElement | null>;
-}) {
+}: ShortcutsModalProps) {
   const t = useTranslations("navigation.shortcuts");
+
   const modalRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
@@ -60,34 +60,33 @@ export default function ShortcutsModal({
     }
   }, []);
 
-  // Recalculate position whenever the modal opens or the window resizes
+  // Recalculate position whenever the modal opens or the window resizes.
   useEffect(() => {
     if (!isOpen || !anchorRef?.current) {
       setPosition(null);
       return;
     }
 
-   
-const calculate = () => {
-  const el = anchorRef.current;
-  if (!el) {
-    setPosition(null);
-    return;
-  }
+    const calculate = () => {
+      const el = anchorRef.current;
 
-  const rect = el.getBoundingClientRect();
+      if (!el) {
+        setPosition(null);
+        return;
+      }
 
-  if (rect.width === 0 && rect.height === 0) {
-    setPosition(null);
-    return;
-  }
+      const rect = el.getBoundingClientRect();
 
-  setPosition({
-    top: rect.bottom + 8,
-    right: window.innerWidth - rect.right,
-  });
-};
-     
+      if (rect.width === 0 && rect.height === 0) {
+        setPosition(null);
+        return;
+      }
+
+      setPosition({
+        top: rect.bottom + 8,
+        right: window.innerWidth - rect.right,
+      });
+    };
 
     calculate();
 
@@ -102,7 +101,7 @@ const calculate = () => {
 
   useEffect(() => {
     if (!isOpen) {
-      // Restore focus on close
+      // Restore focus on close.
       if (previousFocusRef.current) {
         previousFocusRef.current.focus();
         previousFocusRef.current = null;
@@ -111,10 +110,10 @@ const calculate = () => {
       return;
     }
 
-    // Wait for the modal DOM to exist before moving focus
+    // Wait for the modal DOM to exist before moving focus.
     if (!mounted) return;
 
-    // Save previous active element and focus the close button
+    // Save previous active element and focus the close button.
     if (!previousFocusRef.current) {
       previousFocusRef.current = document.activeElement as HTMLElement | null;
       closeBtnRef.current?.focus();
@@ -122,9 +121,11 @@ const calculate = () => {
 
     const handleClickOutside = (e: MouseEvent | TouchEvent) => {
       const target = e.target as Node;
+
       if (anchorRef?.current?.contains(target)) {
         return;
       }
+
       if (modalRef.current && !modalRef.current.contains(target)) {
         onClose();
       }
@@ -159,7 +160,7 @@ const calculate = () => {
       }
     };
 
-    // Prevent focus from escaping the modal
+    // Prevent focus from escaping the modal.
     const handleFocusIn = (e: FocusEvent) => {
       if (modalRef.current && !modalRef.current.contains(e.target as Node)) {
         closeBtnRef.current?.focus();
@@ -182,8 +183,16 @@ const calculate = () => {
   if (!isOpen || !mounted) return null;
 
   const style: React.CSSProperties = position
-    ? { position: "fixed", top: position.top, right: position.right }
-    : { position: "fixed", top: 64, right: 16 };
+    ? {
+        position: "fixed",
+        top: position.top,
+        right: position.right,
+      }
+    : {
+        position: "fixed",
+        top: 64,
+        right: 16,
+      };
 
   const modal = (
     <div
@@ -218,7 +227,7 @@ const calculate = () => {
           <button
             key={item.key}
             type="button"
-            onClick={() => onShortcutSelect(item.actionKey)}
+            onClick={() => onShortcutSelect?.(item.actionKey)}
             className="flex w-full items-center justify-between rounded-md border-b border-border/50 py-2 text-left transition-colors hover:bg-[var(--control)] last:border-0"
           >
             <span className="text-sm text-[var(--muted-foreground)]">
