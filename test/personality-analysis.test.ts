@@ -291,7 +291,7 @@ describe("computePersonalityDimensions", () => {
     expect(tenCommitsPerActiveDay.perfectionismScore).toBe(8);
   });
 
-  it("does not score review thoroughness from how long the user's own PRs wait to merge", () => {
+  it("does not score review thoroughness from how long the user's own PRs wait to merge", async () => {
     const dims = computePersonalityDimensions(
       makeMetrics({ avgMergeTimeDays: 3, activeDays: 73 })
     );
@@ -299,10 +299,12 @@ describe("computePersonalityDimensions", () => {
     // Only the consistency half: 73 / 365 * 40 = 8.
     expect(dims.perfectionismScore).toBe(8);
     expect(
-      buildFallbackReport(dims, {
-        longestStreak: 10,
-        prsMerged: 3,
-      }).strengths
+      (
+        await buildFallbackReport(dims, {
+          longestStreak: 10,
+          prsMerged: 3,
+        })
+      ).strengths
     ).not.toContain("Careful, thorough reviewer");
   });
 
@@ -337,7 +339,7 @@ describe("computePersonalityDimensions", () => {
     expect(dims.perfectionismScore).toBe(6);
   });
 
-  it("calls a regular, critical reviewer a careful, thorough reviewer", () => {
+  it("calls a regular, critical reviewer a careful, thorough reviewer", async () => {
     const dims = computePersonalityDimensions(
       makeMetrics({ activeDays: 146, prsReviewed: 12, changesRequested: 6 })
     );
@@ -345,10 +347,12 @@ describe("computePersonalityDimensions", () => {
     // 40 * 1 + 20 * 0.5 = 50 for reviews, 146 / 365 * 40 = 16 for consistency.
     expect(dims.perfectionismScore).toBe(66);
     expect(
-      buildFallbackReport(dims, {
-        longestStreak: 10,
-        prsMerged: 3,
-      }).strengths
+      (
+        await buildFallbackReport(dims, {
+          longestStreak: 10,
+          prsMerged: 3,
+        })
+      ).strengths
     ).toContain("Careful, thorough reviewer");
   });
 
@@ -361,7 +365,7 @@ describe("computePersonalityDimensions", () => {
 });
 
 describe("buildFallbackReport", () => {
-  it("includes archetype from ARCHETYPE_BY_STYLE lookup", () => {
+  it("includes archetype from ARCHETYPE_BY_STYLE lookup", async () => {
     const dims = computePersonalityDimensions(
       makeMetrics({
         timeBlocks: { morning: 0, afternoon: 0, evening: 0, night: 100 },
@@ -372,7 +376,7 @@ describe("buildFallbackReport", () => {
         })),
       })
     );
-    const report = buildFallbackReport(dims, {
+    const report = await buildFallbackReport(dims, {
       longestStreak: 7,
       prsMerged: 20,
     });
@@ -380,14 +384,14 @@ describe("buildFallbackReport", () => {
     expect(report.source).toBe("fallback");
   });
 
-  it("includes a tagline mentioning working style and commit pattern", () => {
+  it("includes a tagline mentioning working style and commit pattern", async () => {
     const dims = computePersonalityDimensions(
       makeMetrics({
         timeBlocks: { morning: 100, afternoon: 0, evening: 0, night: 0 },
         commitsByDay: makeCommitsByDay([5, 5, 5]),
       })
     );
-    const report = buildFallbackReport(dims, {
+    const report = await buildFallbackReport(dims, {
       longestStreak: 3,
       prsMerged: 1,
     });
@@ -395,18 +399,18 @@ describe("buildFallbackReport", () => {
     expect(report.tagline).toContain("marathoner");
   });
 
-  it("includes at least three strengths", () => {
+  it("includes at least three strengths", async () => {
     const dims = computePersonalityDimensions(makeMetrics({ prsMerged: 20 }));
-    const report = buildFallbackReport(dims, {
+    const report = await buildFallbackReport(dims, {
       longestStreak: 5,
       prsMerged: 20,
     });
     expect(report.strengths.length).toBeGreaterThanOrEqual(3);
   });
 
-  it("does not name a repository in the description when there is none", () => {
+  it("does not name a repository in the description when there is none", async () => {
     const dims = computePersonalityDimensions(makeMetrics());
-    const report = buildFallbackReport(dims, {
+    const report = await buildFallbackReport(dims, {
       longestStreak: 4,
       prsMerged: 0,
     });
@@ -414,30 +418,30 @@ describe("buildFallbackReport", () => {
     expect(report.description).not.toMatch(/follow-through on/);
   });
 
-  it("does not attribute the longest streak to the top repository", () => {
+  it("does not attribute the longest streak to the top repository", async () => {
     const metrics = makeMetrics({
       topRepoName: "new-repo",
       longestStreak: 7,
       prsMerged: 2,
     });
     const dims = computePersonalityDimensions(metrics);
-    const report = buildFallbackReport(dims, metrics);
+    const report = await buildFallbackReport(dims, metrics);
     expect(report.description).toContain("longest streak of 7 days");
     expect(report.description).not.toContain("new-repo");
   });
 
-  it("funFact mentions the merged PR count", () => {
+  it("funFact mentions the merged PR count", async () => {
     const dims = computePersonalityDimensions(makeMetrics({ prsMerged: 12 }));
-    const report = buildFallbackReport(dims, {
+    const report = await buildFallbackReport(dims, {
       longestStreak: 5,
       prsMerged: 12,
     });
     expect(report.funFact).toContain("12");
   });
 
-  it("uses the singular 'day' for a 1-day longest streak", () => {
+  it("uses the singular 'day' for a 1-day longest streak", async () => {
     const dims = computePersonalityDimensions(makeMetrics());
-    const report = buildFallbackReport(dims, {
+    const report = await buildFallbackReport(dims, {
       longestStreak: 1,
       prsMerged: 3,
     });
@@ -445,9 +449,9 @@ describe("buildFallbackReport", () => {
     expect(report.description).not.toContain("1 days");
   });
 
-  it("leaves out the streak clause when the longest streak is 0", () => {
+  it("leaves out the streak clause when the longest streak is 0", async () => {
     const dims = computePersonalityDimensions(makeMetrics());
-    const report = buildFallbackReport(dims, {
+    const report = await buildFallbackReport(dims, {
       longestStreak: 0,
       prsMerged: 3,
     });
@@ -456,23 +460,128 @@ describe("buildFallbackReport", () => {
     expect(report.description.endsWith(".")).toBe(true);
   });
 
-  it("uses the singular 'merged PR' when one PR is merged", () => {
+  it("uses the singular 'merged PR' when one PR is merged", async () => {
     const dims = computePersonalityDimensions(makeMetrics({ prsMerged: 1 }));
-    const report = buildFallbackReport(dims, {
+    const report = await buildFallbackReport(dims, {
       longestStreak: 5,
       prsMerged: 1,
     });
     expect(report.funFact).toContain("1 merged PR and counting");
   });
 
-  it("does not count up from zero merged PRs", () => {
+  it("scopes a zero merge count to this period", async () => {
     const dims = computePersonalityDimensions(makeMetrics({ prsMerged: 0 }));
-    const report = buildFallbackReport(dims, {
+    const report = await buildFallbackReport(dims, {
       longestStreak: 5,
       prsMerged: 0,
     });
+    expect(report.funFact).toBe(
+      "No PRs were merged in this period — your commit history already tells a clearer story than your resume."
+    );
     expect(report.funFact).not.toContain("0 merged PRs");
     expect(report.funFact).not.toContain("and counting");
+    expect(report.funFact).not.toMatch(/first merged PR/i);
+  });
+});
+
+describe("buildFallbackReport language", () => {
+  const metrics = { longestStreak: 2, prsMerged: 1 };
+  const dims = () => computePersonalityDimensions(makeMetrics());
+
+  it("keeps the English report when no locale is given", async () => {
+    const report = await buildFallbackReport(dims(), metrics);
+    expect(report).toEqual(await buildFallbackReport(dims(), metrics, "en"));
+    expect(report.description).toContain(
+      "your longest streak of 2 days shows real follow-through"
+    );
+  });
+
+  it.each(["hi", "es", "pt-BR"] as const)(
+    "writes the %s fallback prose in that language",
+    async (locale) => {
+      const english = await buildFallbackReport(dims(), metrics, "en");
+      const report = await buildFallbackReport(dims(), metrics, locale);
+
+      // Every piece of prose differs from the English template.
+      expect(report.archetype).not.toBe(english.archetype);
+      expect(report.tagline).not.toBe(english.tagline);
+      expect(report.description).not.toBe(english.description);
+      expect(report.funFact).not.toBe(english.funFact);
+      report.strengths.forEach((strength, i) => {
+        expect(strength).not.toBe(english.strengths[i]);
+      });
+      if (locale === "hi") {
+        expect(report.description).toMatch(/[\u0900-\u097F]/);
+      }
+      expect(report.description).toContain("2");
+      expect(report.funFact).toContain("1");
+      expect(report.description).not.toContain("follow-through");
+    }
+  );
+
+  it("keeps scores and enum identifiers unchanged in other languages", async () => {
+    const english = await buildFallbackReport(dims(), metrics, "en");
+    const hindi = await buildFallbackReport(dims(), metrics, "hi");
+
+    expect(hindi.workingStyle).toBe(english.workingStyle);
+    expect(hindi.commitPattern).toBe(english.commitPattern);
+    expect(hindi.collaborationStyle).toBe(english.collaborationStyle);
+    expect(hindi.perfectionismScore).toBe(english.perfectionismScore);
+    expect(hindi.nightCommitPct).toBe(english.nightCommitPct);
+    expect(hindi.morningCommitPct).toBe(english.morningCommitPct);
+    expect(hindi.source).toBe("fallback");
+  });
+
+  it("uses singular day and PR wording in translated fallbacks", async () => {
+    const report = await buildFallbackReport(
+      dims(),
+      { longestStreak: 1, prsMerged: 1 },
+      "es"
+    );
+    expect(report.description).toContain("1 día ");
+    expect(report.funFact).toMatch(/^1 PR fusionado /);
+  });
+
+  it("leaves out the streak clause in every language when the streak is 0", async () => {
+    for (const locale of ["en", "es", "hi", "pt-BR"] as const) {
+      const report = await buildFallbackReport(
+        dims(),
+        { longestStreak: 0, prsMerged: 0 },
+        locale
+      );
+      expect(report.description).not.toContain("0");
+      expect(report.description).not.toMatch(/\{\w+\}/);
+    }
+  });
+
+  it("lowercases the working style in Spanish and Portuguese taglines", async () => {
+    const es = await buildFallbackReport(dims(), metrics, "es");
+    const pt = await buildFallbackReport(dims(), metrics, "pt-BR");
+    const en = await buildFallbackReport(dims(), metrics, "en");
+    const hi = await buildFallbackReport(dims(), metrics, "hi");
+
+    expect(es.tagline).toContain("desarrollador de 9 a 5");
+    expect(es.tagline).not.toMatch(/Desarrollador/);
+    expect(pt.tagline).toContain("desenvolvedor das 9 às 17");
+    expect(pt.tagline).not.toMatch(/Desenvolvedor/);
+    expect(en.tagline.startsWith("9-to-5 Developer")).toBe(true);
+    expect(hi.tagline.startsWith("9-से-5 डेवलपर")).toBe(true);
+  });
+
+  it("says no PRs were merged in this period in every language", async () => {
+    const none = { longestStreak: 5, prsMerged: 0 };
+    const expected = {
+      en: "No PRs were merged in this period — your commit history already tells a clearer story than your resume.",
+      es: "No se fusionó ningún PR en este período: tu historial de commits ya cuenta una historia más clara que tu currículum.",
+      hi: "इस अवधि में कोई PR मर्ज नहीं हुआ — आपका कमिट इतिहास पहले से ही आपके रिज़्यूमे से कहीं साफ़ कहानी बताता है।",
+      "pt-BR":
+        "Nenhum PR foi mesclado neste período — seu histórico de commits já conta uma história mais clara do que seu currículo.",
+    } as const;
+
+    for (const locale of ["en", "es", "hi", "pt-BR"] as const) {
+      const report = await buildFallbackReport(dims(), none, locale);
+      expect(report.funFact).toBe(expected[locale]);
+    }
   });
 });
 
@@ -523,7 +632,7 @@ describe("hasEnoughActivityForPersonality", () => {
   });
 
   // The defaults this guards against: no commits reads as a steady 9-to-5 builder.
-  it("guards the input that would otherwise become The Steady Builder", () => {
+  it("guards the input that would otherwise become The Steady Builder", async () => {
     const metrics = makeMetrics({
       totalCommits: 0,
       activeDays: 0,
@@ -534,7 +643,7 @@ describe("hasEnoughActivityForPersonality", () => {
       windowDays: 90,
     });
     const dims = computePersonalityDimensions(metrics);
-    expect(buildFallbackReport(dims, metrics).archetype).toBe(
+    expect((await buildFallbackReport(dims, metrics)).archetype).toBe(
       "The Steady Builder"
     );
     expect(hasEnoughActivityForPersonality(metrics)).toBe(false);

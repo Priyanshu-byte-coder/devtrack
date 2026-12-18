@@ -450,7 +450,7 @@ export async function scrollToWidget(page, headingName) {
 
 export function streakSection(page) {
   return page
-    .getByRole("heading", { name: "Commit Streaks" })
+    .getByRole("heading", { name: "Streaks", exact: true })
     .first()
     .locator("xpath=ancestor::div[contains(@class,'px-frame')][1]");
 }

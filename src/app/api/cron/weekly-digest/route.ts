@@ -72,6 +72,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 // Resend allows a few requests per second; a 429 is retried after this pause.
 const RATE_LIMIT_RETRY_MS = 1100;
+// Leave room within the cron budget for the rest of the batch and its response.
+const RESEND_TIMEOUT_MS = 8000;
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -91,6 +93,7 @@ interface SendError {
 type SendResult = {
   ok: boolean;
   skipped?: boolean;
+  uncertain?: boolean;
   error?: string;
 };
 
@@ -131,10 +134,13 @@ async function sendEmail(params: {
   const from =
     process.env.RESEND_FROM_EMAIL ?? "DevTrack <digest@devtrack.live>";
 
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), RESEND_TIMEOUT_MS);
   try {
     const send = () =>
       fetch("https://api.resend.com/emails", {
         method: "POST",
+        signal: controller.signal,
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${apiKey}`,
@@ -170,8 +176,12 @@ async function sendEmail(params: {
   } catch (err) {
     return {
       ok: false,
+      // A network error can occur after Resend accepted the message.
+      uncertain: true,
       error: err instanceof Error ? err.message : String(err),
     };
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
@@ -256,6 +266,7 @@ async function sendDigest(
 ): Promise<{
   status: "sent" | "failed" | "skipped_unconfigured";
   error?: string;
+  retainClaim?: boolean;
 }> {
   // ── Metric aggregation ────────────────────────────────────────────────────
   // Prefer the week the leaderboard already computed; search GitHub only for
@@ -270,7 +281,11 @@ async function sendDigest(
     );
   } else if (githubToken) {
     try {
-      metrics = await buildDigestMetrics(user.github_login, githubToken);
+      metrics = await buildDigestMetrics(
+        user.github_login,
+        githubToken,
+        user.id ? { id: user.id, timezone: user.timezone } : undefined
+      );
     } catch (err) {
       // Log and continue — the email is still delivered without live metrics.
       console.warn(
@@ -311,6 +326,7 @@ async function sendDigest(
     return {
       status: "failed",
       error: result.error,
+      retainClaim: result.uncertain,
     };
   }
 
@@ -377,7 +393,8 @@ async function processUser(
       boardEntry,
       place
     );
-    if (result.status !== "sent") await release();
+    // Do not immediately retry an email whose delivery is unknown.
+    if (result.status !== "sent" && !result.retainClaim) await release();
     return result;
   } catch (err) {
     await release();

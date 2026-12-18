@@ -38,7 +38,7 @@ import { resolveAppUser } from "@/lib/resolve-user";
 import { generateWeeklySummary, type WeeklyMetrics } from "@/lib/anthropic";
 import { readBoundedText, RequestBodyTooLargeError } from "@/lib/request-body";
 import { getAiLocaleFromRequest } from "@/lib/ai-language";
-import { checkAiQuota } from "@/lib/ai-quota";
+import { checkAiQuota, refundAiQuota } from "@/lib/ai-quota";
 
 export const dynamic = "force-dynamic";
 
@@ -369,9 +369,15 @@ export async function POST(req: Request): Promise<Response> {
   // Release the claim if generation fails so a temporary provider outage
   // does not consume the user's daily allowance.
   let summary: string | null;
+  // Set when Anthropic sent a reply, even one that cannot be used. That call
+  // was billed, so its quota unit stays spent.
+  let answered = false;
   try {
     summary = await generateWeeklySummary(validation.metrics, {
       locale: getAiLocaleFromRequest(req),
+      onAnswer: () => {
+        answered = true;
+      },
     });
   } catch (error) {
     console.error("[ai/weekly-summary] AI generation failed:", error);
@@ -380,6 +386,12 @@ export async function POST(req: Request): Promise<Response> {
 
   if (!summary) {
     await releaseClaim(user.id, generatedAtIso);
+    // Give back the hourly AI quota charged above only when no reply came
+    // back at all (no key, error, timeout). A reply that was dropped (cut off
+    // at max_tokens, refused or empty) was a paid call, and refunding it would
+    // let a user retry paid calls without limit. Best effort: it never throws,
+    // so the 503 below is still returned.
+    if (!answered) await refundAiQuota(session.githubId);
 
     // Anthropic unavailable — return a clear, non-blocking error so the UI
     // can show a helpful message without crashing.
