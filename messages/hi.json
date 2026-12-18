@@ -1622,6 +1622,7 @@
       }
     },
     "sections": {
+      "impactMap": "ओपन-सोर्स इम्पैक्ट मैप",
       "commitsDestination": "आपके कमिट कहाँ जाते हैं",
       "languagesAndShowcase": "भाषाएँ और शोकेस",
       "needsAttention": "ध्यान देने की आवश्यकता है"
