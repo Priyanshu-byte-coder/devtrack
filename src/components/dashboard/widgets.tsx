@@ -26,6 +26,7 @@ import WeeklySummaryCard from "@/components/WeeklySummaryCard";
 import CIAnalyticsWidget from "@/components/CIAnalytics";
 import MilestonePlannerWidget from "@/components/MilestonePlanner";
 import { AIMentorWidget } from "@/components/AIMentorWidget";
+import ImpactMapDashboardCard from "@/components/impact-map/ImpactMapDashboardCard";
 
 function Skeleton({ tall = false }: { tall?: boolean }) {
   return (
@@ -67,6 +68,9 @@ const PRMetricsChart = lazy(() => import("@/components/PRMetrics"));
 const AchievementProgress = lazy(
   () => import("@/components/GitHubAchievementProgress"),
   false
+);
+const ImpactMapChart = lazy(
+  () => import("@/components/impact-map/ImpactMapWidget")
 );
 
 /** Labelled region and error boundary always; mount-on-scroll for widgets below the fold. */
@@ -206,6 +210,14 @@ export const RepoAnalytics = slot(
   "repo-analytics",
   "Repository Analytics",
   () => <RepoAnalyticsExplorer />
+);
+export const ImpactMap = slot("impact-map", "Open-Source Impact Map", () => (
+  <ImpactMapChart />
+));
+export const ImpactMapSummary = slot(
+  "impact-map-summary",
+  "Open-Source Impact Map Summary",
+  () => <ImpactMapDashboardCard />
 );
 export const TopRepos = slot(
   "top-repos",
