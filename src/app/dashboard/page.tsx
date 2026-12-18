@@ -9,6 +9,7 @@ import WrappedSpotlight from "@/components/dashboard/WrappedSpotlight";
 import {
   AIMentor,
   ContributionGraph,
+  ImpactMapSummary,
   PersonalRecords,
 } from "@/components/dashboard/widgets";
 import { authOptions } from "@/lib/auth";
@@ -125,6 +126,7 @@ export default async function DashboardPage() {
               />
             </Suspense>
             <AIMentor />
+            <ImpactMapSummary />
           </div>
         </div>
       </div>
