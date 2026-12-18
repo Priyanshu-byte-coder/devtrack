@@ -1,6 +1,6 @@
 import React from "react";
 import "@testing-library/jest-dom/vitest";
-import { render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import messages from "../../messages/en.json";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -93,6 +93,39 @@ describe("PRMetrics review participation", () => {
       "1.5 PRs reviewed for every PR you opened."
     );
     expect(ratio).not.toHaveTextContent("%");
+  });
+
+  it("ignores a slower response from the previously selected range", async () => {
+    localStorage.removeItem("devtrack:pr-metrics:range");
+    let finishFirst!: (value: Response) => void;
+    fetchMock
+      .mockReturnValueOnce(
+        new Promise<Response>((resolve) => {
+          finishFirst = resolve;
+        })
+      )
+      .mockReturnValueOnce(
+        reply({
+          summary: { ...summary({ prsReviewed: 2 }), range: "7d" },
+        })
+      );
+    renderWithIntl(<PRMetrics />);
+
+    fireEvent.click(screen.getByRole("button", { name: "7d" }));
+    const reviewed = await screen.findByTitle(
+      "PRs where you left a review comment or approval"
+    );
+    expect(within(reviewed).getByText("2")).toBeInTheDocument();
+
+    await act(async () => {
+      finishFirst(
+        new Response(JSON.stringify({ summary: summary({ prsReviewed: 9 }) }))
+      );
+    });
+
+    expect(within(reviewed).getByText("2")).toBeInTheDocument();
+    expect(within(reviewed).queryByText("9")).not.toBeInTheDocument();
+    localStorage.removeItem("devtrack:pr-metrics:range");
   });
 
   it("shows a ratio below one", async () => {
