@@ -6,6 +6,7 @@ import { githubRequest } from "@/lib/github-request";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { withMetricsCache } from "@/lib/metrics-cache";
 import { syncGitHubAchievementsForUser } from "@/lib/github-achievements";
+import { GitHubRateLimitError } from "@/lib/github-rate-limit";
 
 vi.mock("@/lib/server-session", () => ({
   getServerSession: vi.fn(),
@@ -220,5 +221,61 @@ describe("GET /api/metrics/achievement-progress", () => {
     const body = (await res.json()) as Array<{ slug: string }>;
     expect(body.map(({ slug }) => slug)).toContain("pull-shark");
     consoleSpy.mockRestore();
+  });
+
+  it("does not leak an unhandled rejection when metrics returns 401 and achievement sync rejects", async () => {
+    const syncError = new Error("Achievement source unavailable");
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => unhandled.push(reason);
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    process.on("unhandledRejection", onUnhandled);
+
+    try {
+      vi.mocked(githubRequest).mockResolvedValue(
+        new Response("Bad credentials", { status: 401 })
+      );
+      vi.mocked(syncGitHubAchievementsForUser).mockRejectedValue(syncError);
+
+      const res = await GET(makeRequest());
+      await new Promise((resolve) => setImmediate(resolve));
+
+      expect(res.status).toBe(401);
+      expect(unhandled).toEqual([]);
+      expect(consoleSpy).toHaveBeenCalledWith(
+        "[achievement-progress] achievement sync error",
+        syncError
+      );
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+      consoleSpy.mockRestore();
+    }
+  });
+
+  it("does not leak an unhandled rejection when metrics returns 429 and achievement sync rejects", async () => {
+    const syncError = new Error("Achievement source rate limited");
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => unhandled.push(reason);
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    process.on("unhandledRejection", onUnhandled);
+
+    try {
+      vi.mocked(githubRequest).mockRejectedValue(
+        new GitHubRateLimitError(new Date(Date.now() + 60_000), 60)
+      );
+      vi.mocked(syncGitHubAchievementsForUser).mockRejectedValue(syncError);
+
+      const res = await GET(makeRequest());
+      await new Promise((resolve) => setImmediate(resolve));
+
+      expect(res.status).toBe(429);
+      expect(unhandled).toEqual([]);
+      expect(consoleSpy).toHaveBeenCalledWith(
+        "[achievement-progress] achievement sync error",
+        syncError
+      );
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+      consoleSpy.mockRestore();
+    }
   });
 });

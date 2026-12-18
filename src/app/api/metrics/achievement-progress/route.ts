@@ -118,6 +118,12 @@ export async function GET(req: NextRequest) {
     userId: user.id,
     githubLogin: session.githubLogin,
     token: session.accessToken,
+  }).catch((err) => {
+    // Achievement scraping is best-effort; keep progress metrics available if
+    // the separate achievement source is temporarily unavailable, and ensure
+    // early 401/429 returns below never leave an unhandled rejection.
+    console.error("[achievement-progress] achievement sync error", err);
+    return null;
   });
 
   let metrics: { mergedPRs: number; acceptedAnswers: number } | null;
@@ -139,15 +145,10 @@ export async function GET(req: NextRequest) {
     metrics = null;
   }
 
-  let unlockedSlugs = new Set<string>();
-  try {
-    const achievements = await achievementSync;
-    unlockedSlugs = new Set(achievements.achievements.map(({ slug }) => slug));
-  } catch (err) {
-    // Achievement scraping is best-effort; keep progress metrics available if
-    // the separate achievement source is temporarily unavailable.
-    console.error("[achievement-progress] achievement sync error", err);
-  }
+  const achievements = await achievementSync;
+  const unlockedSlugs = new Set(
+    achievements?.achievements.map(({ slug }) => slug) ?? []
+  );
 
   const progress: AchievementProgressInfo[] = buildLockedAchievementProgress(
     metrics,
