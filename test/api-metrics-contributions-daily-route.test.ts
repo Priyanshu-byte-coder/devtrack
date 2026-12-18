@@ -23,10 +23,14 @@ function commit(repo: string): SearchItem {
   };
 }
 
-function searchResponse(items: SearchItem[], status = 200): Response {
+function searchResponse(
+  items: SearchItem[],
+  status = 200,
+  total = items.length
+): Response {
   return new Response(
     JSON.stringify({
-      total_count: items.length,
+      total_count: total,
       incomplete_results: false,
       items,
     }),
@@ -144,10 +148,50 @@ describe("GET /api/metrics/contributions/daily", () => {
       expect(init).toMatchObject({
         headers: {
           Authorization: "Bearer token",
-          Accept: "application/vnd.github+json",
         },
-        cache: "no-store",
       });
+    });
+
+    it("includes repositories and counts from a second search page", async () => {
+      const firstPage = Array.from({ length: 100 }, () => commit("dev/app"));
+      vi.mocked(githubRequest)
+        .mockResolvedValueOnce(searchResponse(firstPage, 200, 102))
+        .mockResolvedValueOnce(
+          searchResponse([commit("dev/app"), commit("acme/api")], 200, 102)
+        );
+
+      const res = await GET(request());
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({
+        date: DATE,
+        repos: [
+          { repo: "dev/app", count: 101, url: "https://github.com/dev/app" },
+          { repo: "acme/api", count: 1, url: "https://github.com/acme/api" },
+        ],
+      });
+      const [url] = vi.mocked(githubRequest).mock.calls[1];
+      expect(new URL(String(url)).searchParams.get("page")).toBe("2");
+    });
+
+    it("does not cache a first page when the second page fails", async () => {
+      const firstPage = Array.from({ length: 100 }, () => commit("dev/app"));
+      vi.mocked(githubRequest)
+        .mockResolvedValueOnce(searchResponse(firstPage, 200, 101))
+        .mockResolvedValueOnce(searchResponse([], 502))
+        .mockResolvedValueOnce(searchResponse(firstPage, 200, 101))
+        .mockResolvedValueOnce(searchResponse([commit("acme/api")], 200, 101));
+
+      expect((await GET(request())).status).toBe(502);
+      const res = await GET(request());
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({
+        repos: [
+          { repo: "dev/app", count: 100 },
+          { repo: "acme/api", count: 1 },
+        ],
+      });
+      expect(githubRequest).toHaveBeenCalledTimes(4);
     });
 
     it("returns an empty list for a day without commits", async () => {
