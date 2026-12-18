@@ -86,7 +86,7 @@ Useful links:
 
 ## Before you push
 
-Run the same checks CI runs:
+Run these local pnpm checks before pushing. See the [CI workflow](./.github/workflows/ci.yml) for the full set of checks:
 
 ```bash
 pnpm run lint
