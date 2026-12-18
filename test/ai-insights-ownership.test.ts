@@ -86,10 +86,12 @@ function setupSupabaseCacheHit(content: object) {
   const eqUserId = vi.fn().mockReturnValue({ eq: eqType });
   const selectChain = vi.fn().mockReturnValue({ eq: eqUserId });
 
-  mocks.supabaseFrom.mockReturnValue({
-    select: selectChain,
-    upsert: vi.fn(),
-  });
+  // The route also reads the saved time zone from `users`; none is saved here.
+  mocks.supabaseFrom.mockImplementation((table: string) =>
+    table === "users"
+      ? supabaseQueryStub({ data: null, error: null })
+      : { select: selectChain, upsert: vi.fn() }
+  );
 }
 
 function stubMetricsFetches() {
