@@ -215,7 +215,8 @@ export async function fetchPublicStreak(
   username: string,
   member?: { id: string; timezone?: string | null } | null
 ): Promise<StreakData> {
-  const user = member === undefined ? await getUserByUsername(username) : member;
+  const user =
+    member === undefined ? await getUserByUsername(username) : member;
   const timeZone = user?.timezone || "UTC";
   const [dates, freezes] = await Promise.all([
     fetchPublicContributionDays(username),
@@ -448,25 +449,22 @@ async function fetchPublicWeeklyGoalProgress(
 ): Promise<WeeklyGoalProgress | null> {
   if (!showOnProfile) return null;
 
-  try {
-    const { data: goals, error } = await supabaseAdmin
-      .from("goals")
-      .select("current, target")
-      .eq("user_id", userId)
-      .eq("recurrence", "weekly");
+  const { data: goals, error } = await supabaseAdmin
+    .from("goals")
+    .select("current, target")
+    .eq("user_id", userId)
+    .eq("recurrence", "weekly");
+  // Throw rather than hide the card: the profile cache would keep it hidden
+  // for hours although the member chose to show it.
+  if (error) throw new Error("Public weekly goals unavailable");
 
-    if (error || !goals) return null;
+  if (!goals?.length) return null;
 
-    const total = goals.length;
-    if (total === 0) return null;
+  const total = goals.length;
+  const completed = goals.filter((g) => g.current >= g.target).length;
+  const percentage = Math.round((completed / total) * 100);
 
-    const completed = goals.filter((g) => g.current >= g.target).length;
-    const percentage = Math.round((completed / total) * 100);
-
-    return { completed, total, percentage };
-  } catch {
-    return null;
-  }
+  return { completed, total, percentage };
 }
 
 /**
