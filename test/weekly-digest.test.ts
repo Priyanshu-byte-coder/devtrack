@@ -692,10 +692,22 @@ describe("GET /api/cron/weekly-digest — new behaviours", () => {
 
   it("fetches metrics when GITHUB_TOKEN is set", async () => {
     vi.stubEnv("GITHUB_TOKEN", "gh-token");
-    stubCronUsers([{ github_login: "eve", email: "eve@example.com" }]);
+    stubCronUsers([
+      {
+        id: "eve-id",
+        github_login: "eve",
+        email: "eve@example.com",
+        timezone: "Europe/Berlin",
+      },
+    ]);
     const { GET } = await import("@/app/api/cron/weekly-digest/route");
     await GET(makeCronRequest("Bearer secret"));
-    expect(mocks.buildDigestMetrics).toHaveBeenCalledWith("eve", "gh-token");
+    // The member's id and timezone, so the streak counts their freezes on
+    // their clock, like the badge and profile.
+    expect(mocks.buildDigestMetrics).toHaveBeenCalledWith("eve", "gh-token", {
+      id: "eve-id",
+      timezone: "Europe/Berlin",
+    });
   });
 
   it("uses the weekly leaderboard instead of searching GitHub", async () => {

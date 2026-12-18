@@ -203,8 +203,9 @@ export async function GET(req: NextRequest) {
       return Response.json({ error: "GitHub API error" }, { status: 502 });
     }
 
+    // A grade for a subset would look like a complete combined score.
     if (fulfilledCount < accounts.length) {
-      return Response.json(calculateConsistencyScore(unifiedDates, timeZone));
+      return Response.json({ error: "GitHub API error" }, { status: 502 });
     }
 
     const scoreData = await getConsistencyScoreForDates(

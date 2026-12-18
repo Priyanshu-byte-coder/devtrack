@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextResponse } from "next/server";
+import { markTemporaryFallback } from "@/lib/groq-response";
 import type {
   ContributionClassification,
   ResumeContent,
@@ -9,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   getServerSession: vi.fn(),
   githubRequest: vi.fn(),
   checkAiQuota: vi.fn(),
+  refundAiQuota: vi.fn(),
   generateResumeContent: vi.fn(),
   analysisResult: vi.fn(),
   cachedContentResult: vi.fn(),
@@ -28,7 +30,7 @@ vi.mock("@/lib/github-request", () => ({
 }));
 vi.mock("@/lib/ai-quota", () => ({
   checkAiQuota: mocks.checkAiQuota,
-  refundAiQuota: vi.fn(),
+  refundAiQuota: mocks.refundAiQuota,
 }));
 vi.mock("@/lib/cv/cv-ai-generator", () => ({
   generateResumeContent: mocks.generateResumeContent,
@@ -171,6 +173,18 @@ const content = {
   skills: [],
   generatedAt: "2026-11-29T10:00:00.000Z",
 } as unknown as ResumeContent;
+
+const MINUTE = 60 * 1000;
+const DAY = 24 * 60 * MINUTE;
+
+function savedCacheTtlMs(): number {
+  expect(mocks.upsert).toHaveBeenCalledTimes(1);
+  const saved = mocks.upsert.mock.calls[0]?.[0] as {
+    generated_at: string;
+    expires_at: string;
+  };
+  return Date.parse(saved.expires_at) - Date.parse(saved.generated_at);
+}
 
 const request = (body: unknown) =>
   new Request("http://localhost/api/cv/generate", {
@@ -397,7 +411,50 @@ describe("POST /api/cv/generate", () => {
       preparedPrompts,
       countsAnswers
     );
-    expect(mocks.upsert).toHaveBeenCalledTimes(1);
+    expect(savedCacheTtlMs()).toBe(DAY);
+  });
+
+  it("caches temporary Groq fallback resumes for 10 minutes while keeping source='ai' and quota charge", async () => {
+    process.env.GROQ_API_KEY = "test-groq-key";
+    const tempResume = markTemporaryFallback({
+      ...content,
+      source: "ai" as const,
+    });
+    mocks.generateResumeContent.mockImplementationOnce(
+      async (_a, _r, _p, opts?: { onAnswer?: () => void }) => {
+        for (let i = 0; i < 4; i++) opts?.onAnswer?.();
+        return tempResume;
+      }
+    );
+
+    const res = await POST(request({ role: ROLE }));
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.cached).toBe(false);
+    expect(body.content.source).toBe("ai");
+    expect(mocks.checkAiQuota).toHaveBeenCalledWith(userId, 4);
+    expect(mocks.refundAiQuota).not.toHaveBeenCalled();
+    expect(savedCacheTtlMs()).toBe(10 * MINUTE);
+  });
+
+  it("skips caching when generateResumeContent returns a deterministic fallback", async () => {
+    process.env.GROQ_API_KEY = "test-groq-key";
+    mocks.generateResumeContent.mockImplementationOnce(
+      async (_a, _r, _p, opts?: { onAnswer?: () => void }) => {
+        for (let i = 0; i < 3; i++) opts?.onAnswer?.();
+        return { ...content, source: "fallback" as const };
+      }
+    );
+
+    const res = await POST(request({ role: ROLE }));
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.cached).toBe(false);
+    expect(body.content.source).toBe("fallback");
+    expect(mocks.refundAiQuota).toHaveBeenCalledWith(userId, 1);
+    expect(mocks.upsert).not.toHaveBeenCalled();
   });
 
   // Regression tests for #4351: the client copy of the analysis is untrusted,
@@ -574,5 +631,241 @@ describe("POST /api/cv/generate", () => {
         countsAnswers
       );
     });
+  });
+});
+
+describe("POST /api/cv/generate Groq model fallback cache TTL", () => {
+  const PRIMARY = "llama-3.3-70b-versatile";
+  type Failure = 404 | 429 | 503 | "network";
+
+  const jsonResponse = (data: unknown, status = 200) =>
+    new Response(JSON.stringify(data), {
+      status,
+      headers: { "Content-Type": "application/json" },
+    });
+
+  const failureResponse = (kind: Failure): Response => {
+    if (kind === "network") throw new TypeError("fetch failed");
+    if (kind === 404) {
+      return jsonResponse(
+        { error: { code: "model_not_found", message: "does not exist" } },
+        404
+      );
+    }
+    return jsonResponse({ error: { message: "try again later" } }, kind);
+  };
+
+  let primaryFails: Failure | null;
+  let primaryFailPromptMatch: string | null;
+  let allFail: Failure | null;
+  let fallbackSummaryOverride: string | null;
+  let fallbackFinishReasonOverride: string | null;
+  let routePost: typeof POST;
+
+  const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body)) as {
+      model: string;
+      messages: { content: string }[];
+    };
+    const prompt = body.messages.map((m) => m.content).join("\n");
+    if (allFail) return failureResponse(allFail);
+    if (
+      body.model === PRIMARY &&
+      primaryFails &&
+      (!primaryFailPromptMatch || prompt.includes(primaryFailPromptMatch))
+    ) {
+      return failureResponse(primaryFails);
+    }
+
+    let replyContent: string;
+    let finishReason = "stop";
+    if (prompt.includes("RELEVANT REPOSITORIES AND CONTRIBUTIONS:")) {
+      replyContent = JSON.stringify([
+        {
+          text: "Built typed TypeScript features across 3 merged pull requests.",
+          repository: "owner/demo",
+          confidence: 90,
+          technologies: ["TypeScript"],
+        },
+      ]);
+      if (body.model !== PRIMARY && fallbackFinishReasonOverride) {
+        finishReason = fallbackFinishReasonOverride;
+      }
+    } else if (prompt.includes("RELEVANT PROJECTS:")) {
+      replyContent = JSON.stringify([
+        {
+          name: "demo",
+          description: "A TypeScript developer sample project.",
+          highlights: ["Merged 3 pull requests adding TypeScript improvements"],
+          technologies: ["TypeScript"],
+        },
+      ]);
+    } else if (prompt.includes("DEVELOPER CONTRIBUTION PROFILE:")) {
+      replyContent =
+        body.model !== PRIMARY && fallbackSummaryOverride
+          ? fallbackSummaryOverride
+          : "Full-stack developer with 12 TypeScript commits and 3 merged pull requests.";
+    } else {
+      replyContent = JSON.stringify({
+        summary: "Strong TypeScript background across sample project work.",
+        skills: [{ category: "Languages", skills: ["TypeScript"] }],
+      });
+    }
+
+    return jsonResponse({
+      model: body.model,
+      choices: [
+        { message: { content: replyContent }, finish_reason: finishReason },
+      ],
+    });
+  });
+
+  beforeEach(async () => {
+    vi.resetModules();
+    vi.doUnmock("@/lib/cv/cv-ai-generator");
+    vi.clearAllMocks();
+    mocks.analysisGte.mockReset();
+    fetchMock.mockClear();
+    counter += 1;
+    userId = `gh-${counter}`;
+    mocks.getServerSession.mockResolvedValue({
+      githubId: userId,
+      githubLogin: "alice",
+    });
+    mocks.checkAiQuota.mockResolvedValue(null);
+    mocks.refundAiQuota.mockResolvedValue(undefined);
+    mocks.analysisResult.mockReturnValue({
+      data: { analysis_data: validFallbackAnalysis },
+      error: null,
+    });
+    mocks.cachedContentResult.mockReturnValue({ data: null, error: null });
+    mocks.upsert.mockResolvedValue({ error: null });
+    mocks.resolveAppUser.mockResolvedValue({ id: "app-user-1" });
+    mocks.upstashConfig.mockReturnValue({
+      url: "https://upstash.test",
+      token: "t",
+    });
+    mocks.upstashLimit.mockResolvedValue({ allowed: true });
+
+    primaryFails = null;
+    primaryFailPromptMatch = null;
+    allFail = null;
+    fallbackSummaryOverride = null;
+    fallbackFinishReasonOverride = null;
+
+    vi.stubEnv("GROQ_API_KEY", "test-groq-key");
+    vi.stubEnv("GROQ_MODEL", "");
+    vi.stubGlobal("fetch", fetchMock);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    ({ POST: routePost } = await import("@/app/api/cv/generate/route"));
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it("caches a resume written by the primary model for 24 hours", async () => {
+    const res = await routePost(request({ role: ROLE }));
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.content.source).toBe("ai");
+    expect(savedCacheTtlMs()).toBe(DAY);
+    expect(mocks.checkAiQuota).toHaveBeenCalledWith(userId, 4);
+    expect(mocks.refundAiQuota).not.toHaveBeenCalled();
+  });
+
+  it.each([429, 503, "network"] as const)(
+    "caches a resume written after a %s failure for 10 minutes while keeping source='ai' and quota charge",
+    async (kind) => {
+      primaryFails = kind;
+
+      const res = await routePost(request({ role: ROLE }));
+      const body = await res.json();
+
+      expect(res.status).toBe(200);
+      expect(body.content.source).toBe("ai");
+      expect(savedCacheTtlMs()).toBe(10 * MINUTE);
+      expect(mocks.checkAiQuota).toHaveBeenCalledWith(userId, 4);
+      expect(mocks.refundAiQuota).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    ["bulletPoints", "RELEVANT REPOSITORIES AND CONTRIBUTIONS:"],
+    ["projectDescriptions", "RELEVANT PROJECTS:"],
+    ["professionalSummary", "DEVELOPER CONTRIBUTION PROFILE:"],
+    ["skillSummary", "DETECTED TECHNICAL PROFILE:"],
+  ] as const)(
+    "uses a 10-minute TTL when only %s falls back temporarily",
+    async (_section, promptMarker) => {
+      primaryFails = 429;
+      primaryFailPromptMatch = promptMarker;
+
+      const res = await routePost(request({ role: ROLE }));
+      const body = await res.json();
+
+      expect(res.status).toBe(200);
+      expect(body.content.source).toBe("ai");
+      expect(savedCacheTtlMs()).toBe(10 * MINUTE);
+      expect(mocks.refundAiQuota).not.toHaveBeenCalled();
+    }
+  );
+
+  it("caches a resume from the replacement of a retired (404) model for 24 hours", async () => {
+    primaryFails = 404;
+
+    const res = await routePost(request({ role: ROLE }));
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.content.source).toBe("ai");
+    expect(savedCacheTtlMs()).toBe(DAY);
+    expect(mocks.refundAiQuota).not.toHaveBeenCalled();
+  });
+
+  it("does not cache deterministic fallbacks when every model fails and refunds AI quota", async () => {
+    allFail = 503;
+
+    const res = await routePost(request({ role: ROLE }));
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.content.source).toBe("fallback");
+    expect(mocks.upsert).not.toHaveBeenCalled();
+    expect(mocks.refundAiQuota).toHaveBeenCalledWith(userId, 4);
+  });
+
+  it("does not cache when an accepted temporary fallback response is rejected by grounding", async () => {
+    primaryFails = 429;
+    primaryFailPromptMatch = "DEVELOPER CONTRIBUTION PROFILE:";
+    fallbackSummaryOverride =
+      "Engineered platforms serving 50,000 daily active users with 99.99% uptime.";
+
+    const res = await routePost(request({ role: ROLE }));
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.content.source).toBe("fallback");
+    expect(mocks.upsert).not.toHaveBeenCalled();
+    expect(mocks.refundAiQuota).not.toHaveBeenCalled();
+  });
+
+  it("does not cache when a temporary fallback JSON response is truncated", async () => {
+    primaryFails = 429;
+    primaryFailPromptMatch = "RELEVANT REPOSITORIES AND CONTRIBUTIONS:";
+    fallbackFinishReasonOverride = "length";
+
+    const res = await routePost(request({ role: ROLE }));
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.content.source).toBe("fallback");
+    expect(mocks.upsert).not.toHaveBeenCalled();
+    expect(mocks.refundAiQuota).not.toHaveBeenCalled();
   });
 });

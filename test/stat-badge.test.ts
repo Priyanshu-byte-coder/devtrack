@@ -34,33 +34,18 @@ describe("renderStreakBadge", () => {
       state: "ok",
       current: 12,
       longest: 40,
-      currentLowerBound: false,
-      bestLowerBound: false,
       lastWeek: week,
     });
     expect(svg).toMatch(/^<svg [^>]*role="img"/);
     expect(title(svg)).toBe("DevTrack: 12-day streak, best 40 days");
   });
 
-  it("marks capped history as a lower bound", () => {
-    const svg = renderStreakBadge({
-      state: "ok",
-      current: 1,
-      longest: 1,
-      currentLowerBound: true,
-      bestLowerBound: true,
-      lastWeek: week,
-    });
-    expect(title(svg)).toBe("DevTrack: 1+-day streak, best 1+ day");
-  });
 
   it("lights one cell per active day of the last week", () => {
     const svg = renderStreakBadge({
       state: "ok",
       current: 4,
       longest: 9,
-      currentLowerBound: false,
-      bestLowerBound: false,
       lastWeek: week,
     });
     expect(svg.match(/fill="#ff7a1a"><animate/g)).toHaveLength(6);
@@ -71,8 +56,6 @@ describe("renderStreakBadge", () => {
       state: "ok",
       current: 0,
       longest: 9,
-      currentLowerBound: false,
-      bestLowerBound: false,
       lastWeek: Array(7).fill(false),
     });
     expect(svg).not.toContain("#ff7a1a");
@@ -91,8 +74,6 @@ describe("renderStreakBadge", () => {
       state: "ok",
       current: 30,
       longest: 30,
-      currentLowerBound: false,
-      bestLowerBound: false,
       lastWeek: week,
     });
     expect(svg).not.toContain("indefinite");

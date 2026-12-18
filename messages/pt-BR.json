@@ -276,15 +276,15 @@
       "topTierDescription": "Esse é o nível mais alto. Mantenha sua pontuação acima de {score} para continuar nele nesta temporada."
     },
     "streakTracker": {
-      "title": "Sequências de Commits",
+      "title": "Sequências",
       "currentStreak": "Sequência Atual",
       "longestStreak": "Maior Sequência",
       "activeDaysWindow": "Dias Ativos ({days}d)",
-      "lastCommit": "Último Commit",
+      "lastCommit": "Último Dia Ativo",
       "currentStreakTooltip": "Dias consecutivos atuais programando",
       "longestStreakTooltip": "Sua maior sequência histórica",
-      "activeDaysTooltip": "Dias em que você fez commits nos {window}",
-      "lastCommitTooltip": "Seu commit mais recente",
+      "activeDaysTooltip": "Dias em que você contribuiu no GitHub nos {window}",
+      "lastCommitTooltip": "Seu dia mais recente com uma contribuição",
       "dataWindowLabel": "Últimos {days} dias",
       "daysUnit": "dias",
       "dayUnit": "dia",
@@ -996,9 +996,41 @@
       "rateLimitWithRetry": "Limite de taxa atingido. Tente novamente em {minutes} min.",
       "rateLimit": "Limite de taxa atingido. Tente novamente mais tarde.",
       "generateFailed": "Falha ao gerar seu relatório de personalidade"
+    },
+    "fallback": {
+      "archetypes": {
+        "The Midnight Architect": "O Arquiteto da Meia-Noite",
+        "The Nocturnal Craftsman": "O Artesão Noturno",
+        "The Dawn Raider": "O Invasor do Alvorecer",
+        "The Sunrise Strategist": "O Estrategista do Amanhecer",
+        "The Deadline Sprinter": "O Velocista dos Prazos",
+        "The Steady Builder": "O Construtor Constante"
+      },
+      "tagline": "A energia de {workingStyle} encontra hábitos de {commitPattern}.",
+      "description": "Você faz grande parte do seu melhor trabalho como {workingStyle}, com um ritmo de commits de {commitPattern}. Seu estilo de colaboração tende a \"{collaborationStyle}\"{streakClause}.",
+      "streakClause": ", e sua maior sequência de {streak} {days} mostra verdadeira perseverança",
+      "days": {
+        "one": "dia",
+        "other": "dias"
+      },
+      "funFactMerged": {
+        "one": "{count} PR mesclado e contando — seu histórico de commits conta uma história mais clara do que seu currículo.",
+        "other": "{count} PRs mesclados e contando — seu histórico de commits conta uma história mais clara do que seu currículo."
+      },
+      "funFactNone": "Nenhum PR foi mesclado neste período — seu histórico de commits já conta uma história mais clara do que seu currículo.",
+      "strengths": {
+        "fastUnderPressure": "Rápido sob pressão",
+        "steadyOutput": "Entrega confiável e constante",
+        "deepFocus": "Trabalho de foco profundo",
+        "strongCollaborator": "Ótimo colaborador",
+        "thoroughReviewer": "Revisor cuidadoso e detalhista",
+        "shipsQuickly": "Entrega rápido"
+      }
     }
   },
   "repoHealth": {
+    "prStatsSampled": "As estatísticas usam as 300 solicitações de alteração mais recentes porque o período excede o limite de páginas.",
+    "prStatsIncomplete": "As estatísticas de PR estão indisponíveis porque não foi possível obter todo o período. Elas não entram nesta pontuação.",
     "explorer": {
       "backToDashboard": "Voltar ao painel",
       "dashboard": "Painel",
@@ -1654,6 +1686,7 @@
       "timeRangeAria": "Selecionar período para os principais repositórios",
       "viewHealthAria": "Ver detalhamento de saúde de {name}",
       "healthBadgeTitle": "Commits: {commitFrequency} | Taxa de merge de PR: {prMergeRate} | Tempo médio de PR: {avgPrTime}h | Issues abertas: {openIssues} | Último commit: há {daysSinceLastCommit} dias",
+      "healthBadgeTitleNoTime": "Commits: {commitFrequency} | Taxa de merge de PR: {prMergeRate} | Tempo médio de PR: {avgPrTime} | Issues abertas: {openIssues} | Último commit: há {daysSinceLastCommit} dias",
       "languageTooltip": "Linguagem: {language}",
       "noDescription": "Sem descrição",
       "pinnedBadge": "Fixado",

@@ -115,39 +115,11 @@ export async function GET(request: Request) {
   const forceRefresh = searchParams.get("refresh") === "true";
   const locale = getAiLocaleFromRequest(request);
 
-  // Check the cache before touching the rate-limit counter so repeated
-  // reads of an already-generated report never consume quota.
-  if (!forceRefresh) {
-    const { data: cached } = await supabaseAdmin
-      .from("ai_insights")
-      .select("*")
-      .eq("user_id", userId)
-      .eq("insight_type", PERSONALITY_INSIGHT_TYPE)
-      .gte("expires_at", new Date().toISOString())
-      .order("generated_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    // Reports are written in the user's UI language, so a report cached in
-    // another language (rows from before this field default to "en") is
-    // regenerated rather than served.
-    const cachedLocale =
-      cached?.content &&
-      typeof cached.content === "object" &&
-      !Array.isArray(cached.content) &&
-      typeof (cached.content as { locale?: unknown }).locale === "string"
-        ? (cached.content as { locale: string }).locale
-        : "en";
-
-    if (cached && cachedLocale === locale) {
-      return NextResponse.json({ data: cached.content, cached: true });
-    }
-  }
-
   // "Night Owl" / "Early Bird" are decided by the hour each commit was made,
   // so the hours have to be read on the developer's clock, not the server's.
   // Same precedence as the streak: a saved non-UTC preference wins, then the
-  // browser's time zone.
+  // browser's time zone. Resolve and validate before reading the cache so an
+  // invalid time zone never gets a cached 200 and stale-timezone rows miss.
   const { data: timezoneRow } = await supabaseAdmin
     .from("users")
     .select("timezone")
@@ -162,6 +134,45 @@ export async function GET(request: Request) {
     );
   } catch {
     return NextResponse.json({ error: "Invalid timezone" }, { status: 400 });
+  }
+
+  // Check the cache before touching the rate-limit counter so repeated
+  // reads of an already-generated report never consume quota.
+  if (!forceRefresh) {
+    const { data: cached } = await supabaseAdmin
+      .from("ai_insights")
+      .select("*")
+      .eq("user_id", userId)
+      .eq("insight_type", PERSONALITY_INSIGHT_TYPE)
+      .gte("expires_at", new Date().toISOString())
+      .order("generated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    // Reports depend on both UI language and the developer's clock, so a row
+    // cached under a different locale ("en" for legacy rows) or a different
+    // time zone (legacy rows without timeZone are accepted until they expire)
+    // is regenerated rather than served.
+    const cachedContent =
+      cached?.content &&
+      typeof cached.content === "object" &&
+      !Array.isArray(cached.content)
+        ? (cached.content as { locale?: unknown; timeZone?: unknown })
+        : null;
+    const cachedLocale =
+      typeof cachedContent?.locale === "string" ? cachedContent.locale : "en";
+    const cachedTimeZone =
+      typeof cachedContent?.timeZone === "string"
+        ? cachedContent.timeZone
+        : null;
+
+    if (
+      cached &&
+      cachedLocale === locale &&
+      (cachedTimeZone === null || cachedTimeZone === timeZone)
+    ) {
+      return NextResponse.json({ data: cached.content, cached: true });
+    }
   }
 
   // No valid cache (or refresh requested) — enforce the rate limit only
@@ -285,11 +296,16 @@ export async function GET(request: Request) {
 
   const dimensions = computePersonalityDimensions(metrics);
   let report: PersonalityReport = {
-    ...buildFallbackReport(dimensions, {
-      longestStreak: metrics.longestStreak,
-      prsMerged: metrics.prsMerged,
-    }),
+    ...(await buildFallbackReport(
+      dimensions,
+      {
+        longestStreak: metrics.longestStreak,
+        prsMerged: metrics.prsMerged,
+      },
+      locale
+    )),
     locale,
+    timeZone,
   };
   // A stand-in model wrote the AI report, so the AI cache keeps it only
   // briefly: the 24h row does too.
@@ -385,6 +401,7 @@ export async function GET(request: Request) {
           ...parsed,
           source: "ai",
           locale,
+          timeZone,
         } as PersonalityReport;
       }
     } catch (err) {

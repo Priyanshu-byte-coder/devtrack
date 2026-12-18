@@ -11,24 +11,24 @@
  * marks them; callers read the mark with isTemporaryFallback(). A WeakSet
  * leaves the Response itself untouched.
  */
-const temporaryFallbacks = new WeakSet<Response>();
+const temporaryFallbacks = new WeakSet<object>();
 
-/** Marks `res` as answered by a stand-in model during a temporary failure. */
-export function markTemporaryFallback(res: Response): Response {
-  temporaryFallbacks.add(res);
-  return res;
+/** Marks `value` as produced by a stand-in model during a temporary failure. */
+export function markTemporaryFallback<T extends object>(value: T): T {
+  temporaryFallbacks.add(value);
+  return value;
 }
 
 /**
- * True when a stand-in model wrote this reply because the preferred model
- * was rate limited (429), failing (5xx) or unreachable. Store such a reply
- * only briefly (see keepBriefly() in ai-cache.ts): kept for the usual 7 days,
- * it would still be served long after the preferred model is back. A fallback
- * from a retired or blocked model is not marked, since that model isn't
- * coming back.
+ * True when a stand-in model wrote this reply (or a resume built from one)
+ * because the preferred model was rate limited (429), failing (5xx) or
+ * unreachable. Store such a reply only briefly (see keepBriefly() in
+ * ai-cache.ts): kept for the usual 24 hours–7 days, it would still be served
+ * long after the preferred model is back. A fallback from a retired or
+ * blocked model is not marked, since that model isn't coming back.
  */
-export function isTemporaryFallback(res: Response): boolean {
-  return temporaryFallbacks.has(res);
+export function isTemporaryFallback(value: object | null | undefined): boolean {
+  return value != null && temporaryFallbacks.has(value);
 }
 
 export interface GroqReply {

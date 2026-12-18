@@ -23,6 +23,13 @@ vi.mock("@/lib/github-accounts", () => ({
   getAllAccounts: vi.fn(),
 }));
 vi.mock("@/lib/supabase", () => ({ supabaseAdmin: { from: vi.fn() } }));
+// The streak comes from the contribution calendar; these tests are about the
+// PR and issue searches.
+vi.mock("@/lib/contribution-days", () => ({
+  fetchContributionDays: vi
+    .fn()
+    .mockResolvedValue(Object.assign(new Set<string>(), { complete: true })),
+}));
 vi.mock("@/lib/github-search", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/github-search")>()),
   collectAuthorCommits: vi

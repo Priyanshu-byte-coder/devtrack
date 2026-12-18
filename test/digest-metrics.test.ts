@@ -80,18 +80,25 @@ describe("buildDigestMetrics", () => {
     expect(m.streak).toMatchObject({ current: null, longest: null });
   });
 
-  it("uses a partial streak, never reporting longest below current", async () => {
+  it("leaves a streak that couldn't be counted unknown rather than zero", async () => {
+    // No server token: no contribution data to count from.
     mocks.streak.mockResolvedValue({
-      current: 30,
-      longest: 12,
-      lastCommitDate: "2026-11-10",
+      current: 0,
+      longest: 0,
+      lastCommitDate: null,
       complete: false,
-      partialReason: "Request deadline",
+      partialReason: "Streaks need GitHub contribution data",
     });
 
     const m = await buildDigestMetrics("octocat", "t");
 
-    expect(m.streak).toMatchObject({ current: 30, longest: 30 });
+    expect(m.streak).toMatchObject({ current: null, longest: null });
+  });
+
+  it("reads the member's public streak with their id and timezone", async () => {
+    const member = { id: "user-1", timezone: "Asia/Kolkata" };
+    await buildDigestMetrics("octocat", "t", member);
+    expect(mocks.streak).toHaveBeenCalledWith("octocat", member);
   });
 
   it("refuses to report the week's commits when they're incomplete", async () => {

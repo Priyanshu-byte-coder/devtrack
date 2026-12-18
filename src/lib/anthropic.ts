@@ -181,10 +181,16 @@ function recordAttempt(
  *  - The API returns an unusable response
  *
  * Callers should display a rule-based fallback message when null is returned.
+ *
+ * `options.onAnswer` is called once for every reply that comes back from
+ * Anthropic, including a reply that is then discarded as unusable (cut off at
+ * max_tokens, refused or empty). It is not called when no reply arrives: a
+ * missing key, an error or a timeout. A caller that must not charge for a
+ * paid call can use it to tell "nothing came back" from "a reply was dropped".
  */
 export async function generateWeeklySummary(
   metrics: WeeklyMetrics,
-  options: { locale?: AppLocale } = {}
+  options: { locale?: AppLocale; onAnswer?: () => void } = {}
 ): Promise<string | null> {
   const client = getClient();
   if (!client) {
@@ -233,6 +239,10 @@ export async function generateWeeklySummary(
         },
         { signal: controller.signal }
       );
+      // A reply arrived, so Anthropic billed this call even if the reply turns
+      // out to be unusable below. Tell the caller, so it never refunds the
+      // quota for a call that was paid for.
+      options.onAnswer?.();
       const usage = {
         model: response.model ?? MODEL,
         inputTokens: response.usage?.input_tokens,

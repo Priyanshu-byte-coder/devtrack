@@ -88,7 +88,7 @@ export async function sendTestNotification(
 }
 
 /**
- * Sends a warning notification to a user whose current commit streak is at risk of expiring.
+ * Sends a warning notification to a user whose current streak is at risk of expiring.
  * @param webhookUrl - The Discord webhook URL.
  * @param username - The GitHub username.
  * @param currentStreak - The user's current streak length.
@@ -134,7 +134,7 @@ export async function sendMilestoneReached(
     embeds: [
       {
         title: "🎉 Milestone Reached!",
-        description: `Incredible work, **${username}**! You've just hit a **${streak}-day** commit streak! Keep up the amazing consistency! 🚀`,
+        description: `Incredible work, **${username}**! You've just hit a **${streak}-day** streak! Keep up the amazing consistency! 🚀`,
         color: 16761095, // Gold
         thumbnail: {
           url: "https://github.githubassets.com/images/modules/profile/achievements/pull-shark-default.png", // Just a placeholder fun image
