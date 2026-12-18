@@ -5,6 +5,7 @@ import { GitCompare, HeartPulse } from "lucide-react";
 import PageHeader, { SectionTitle } from "@/components/shell/PageHeader";
 import {
   DiffTrend,
+  ImpactMap,
   InactiveRepos,
   LanguageBreakdown,
   PinnedRepos,
@@ -43,6 +44,9 @@ export default async function RepositoriesPage() {
       />
 
       <RepoAnalytics />
+
+      <SectionTitle>{t("sections.impactMap")}</SectionTitle>
+      <ImpactMap />
 
       <SectionTitle>{t("sections.commitsDestination")}</SectionTitle>
       <div className="grid gap-4 xl:grid-cols-2">
