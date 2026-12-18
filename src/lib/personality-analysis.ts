@@ -86,6 +86,7 @@ export interface PersonalityReport extends PersonalityDimensions {
   funFact: string;
   source: "ai" | "fallback";
   locale?: AppLocale;
+  timeZone?: string;
 }
 
 function pct(part: number, total: number): number {
