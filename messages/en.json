@@ -2346,6 +2346,7 @@
       "createFailed": "Failed to create goal. Please try again.",
       "refreshFailed": "Goal created, but refreshing goals failed. Please try refreshing.",
       "deleteFailed": "Failed to delete goal. Please try again.",
+      "incrementFailed": "Could not update goal progress. Try again.",
       "deleteNetwork": "Failed to delete goal. Please check your connection.",
       "shareUpdateFailed": "Failed to update goal sharing. Please try again.",
       "shareUpdateNetwork": "Failed to update goal sharing. Please check your connection.",

@@ -2346,6 +2346,7 @@
       "createFailed": "No se pudo crear la meta. Inténtalo de nuevo.",
       "refreshFailed": "Meta creada, pero falló la actualización. Intenta recargar.",
       "deleteFailed": "No se pudo eliminar la meta. Inténtalo de nuevo.",
+      "incrementFailed": "No se pudo actualizar el progreso de la meta. Inténtalo de nuevo.",
       "deleteNetwork": "No se pudo eliminar la meta. Revisa tu conexión.",
       "shareUpdateFailed": "No se pudo actualizar el estado compartido. Inténtalo de nuevo.",
       "shareUpdateNetwork": "No se pudo actualizar el estado compartido. Revisa tu conexión.",
