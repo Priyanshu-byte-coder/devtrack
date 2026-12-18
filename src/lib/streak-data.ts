@@ -1,10 +1,9 @@
 import "server-only";
-import { dateDiffDays } from "@/lib/date-utils";
 import { STREAK_LOOKBACK_DAYS } from "@/lib/streak-config";
+import { fetchContributionDays } from "@/lib/contribution-days";
 import {
   type AuthorCommitItem,
   collectAuthorCommits,
-  collectGitHubSearch,
   scopeCommits,
 } from "@/lib/github-search";
 import {
@@ -20,20 +19,24 @@ export type ActiveDates = Set<string> & {
   partialReason?: string;
 };
 
-/** Commit-based streaks use the same 365-day window, timezone and completeness contract everywhere. */
-export async function fetchCommitStreakDates(
+/**
+ * Days with a commit to one organization's repositories, from commit search,
+ * in the user's timezone. Only for the dashboard's organization filter: the
+ * contribution calendar every other streak uses can't be scoped to an
+ * organization.
+ */
+async function fetchOrgCommitStreakDates(
   login: string,
-  token: string | undefined,
+  token: string,
   context: { bypass: boolean; userId: string },
-  timeZone = "UTC",
-  visibility: "all" | "public" = "all",
-  orgName?: string | null
+  timeZone: string,
+  orgName: string
 ): Promise<ActiveDates> {
   const key = metricsCacheKey(context.userId, "streak", {
     githubLogin: login,
     timeZone,
-    visibility,
-    ...(orgName ? { orgName } : {}),
+    visibility: "all",
+    orgName,
   });
   const result = await withMetricsCache(
     {
@@ -45,24 +48,12 @@ export async function fetchCommitStreakDates(
       const since = new Date();
       since.setUTCDate(since.getUTCDate() - STREAK_LOOKBACK_DAYS);
       const sinceStr = since.toISOString().slice(0, 10);
-      const search =
-        visibility === "public"
-          ? await collectGitHubSearch<{
-              commit: { author: { date: string } };
-              repository?: { full_name: string };
-            }>(
-              "commits",
-              `author:${login} author-date:>=${sinceStr} is:public`,
-              token
-            )
-          : await collectAuthorCommits<
-              AuthorCommitItem & { repository?: { full_name: string } }
-            >(login, sinceStr, token, {
-              fresh: context.bypass,
-            });
-      const items = orgName
-        ? scopeCommits(search.items, { org: orgName })
-        : search.items;
+      const search = await collectAuthorCommits<
+        AuthorCommitItem & { repository?: { full_name: string } }
+      >(login, sinceStr, token, {
+        fresh: context.bypass,
+      });
+      const items = scopeCommits(search.items, { org: orgName });
       const dates = new Set<string>();
       const formatter = new Intl.DateTimeFormat("en-CA", {
         timeZone,
@@ -83,6 +74,25 @@ export async function fetchCommitStreakDates(
     complete: result.complete,
     partialReason: result.partialReason,
   });
+}
+
+/**
+ * The days a signed-in member's own streak is counted from on the
+ * dashboard: contribution days like the leaderboard, read with their token
+ * (so GitHub's calendar includes the private contributions it can see).
+ * An organization filter can't be applied to the calendar, so that case
+ * alone counts commit days in the organization's repositories instead.
+ */
+export function fetchStreakDays(
+  login: string,
+  token: string,
+  context: { bypass: boolean; userId: string },
+  timeZone: string,
+  orgName?: string | null
+): Promise<ActiveDates> {
+  return orgName
+    ? fetchOrgCommitStreakDates(login, token, context, timeZone, orgName)
+    : fetchContributionDays(login, token, context);
 }
 
 export type StreakSettings = { freezeDates: Set<string>; timeZone: string };
@@ -124,33 +134,4 @@ export async function loadStreakSettings(
   } catch {
     return null;
   }
-}
-
-export type StreakCoverage = "exact" | "lower-bound" | "unknown";
-
-/**
- * Whether a current streak worked out from possibly partial dates is exact.
- *
- * Commit search caps at 1,000 results, so very active users rarely get a full
- * year. That doesn't matter for the current streak: search returns newest
- * first, so a partial result still covers every day after the oldest date it
- * reached. The streak is exact as long as the day that broke it falls inside
- * that window; otherwise the true streak is at least what was counted.
- *
- * When GitHub reports the search itself timed out, gaps could be anywhere,
- * so the result can't be trusted at all.
- */
-export function currentStreakCoverage(
-  dates: ActiveDates,
-  current: number,
-  today: string
-): StreakCoverage {
-  if (dates.complete) return "exact";
-  if (dates.partialReason?.includes("reported incomplete")) return "unknown";
-  if (dates.size === 0) return "unknown";
-  const oldest = [...dates].sort()[0];
-  // Days strictly after the oldest fetched day are fully covered. The day
-  // that ended a streak sits current + 1 days before today at the latest.
-  const coveredDays = Math.round(dateDiffDays(oldest, today));
-  return current <= coveredDays - 2 ? "exact" : "lower-bound";
 }

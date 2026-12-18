@@ -285,10 +285,14 @@ export async function GET(request: Request) {
 
   const dimensions = computePersonalityDimensions(metrics);
   let report: PersonalityReport = {
-    ...buildFallbackReport(dimensions, {
-      longestStreak: metrics.longestStreak,
-      prsMerged: metrics.prsMerged,
-    }),
+    ...(await buildFallbackReport(
+      dimensions,
+      {
+        longestStreak: metrics.longestStreak,
+        prsMerged: metrics.prsMerged,
+      },
+      locale
+    )),
     locale,
   };
   // A stand-in model wrote the AI report, so the AI cache keeps it only
