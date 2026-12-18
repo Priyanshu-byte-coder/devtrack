@@ -1622,6 +1622,7 @@
       }
     },
     "sections": {
+      "impactMap": "Mapa de Impacto Open-Source",
       "commitsDestination": "Dónde van tus commits",
       "languagesAndShowcase": "Lenguajes y destacados",
       "needsAttention": "Necesita atención"
