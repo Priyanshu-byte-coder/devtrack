@@ -213,4 +213,47 @@ describe("GET /api/metrics/consistency-score", () => {
     const body = await res.json();
     expect(body.error).toBe("GITHUB_RATE_LIMITED");
   });
+  it("does not return a combined grade when one account fails", async () => {
+    mocks.getAllAccounts.mockResolvedValue([
+      { githubId: "gh-1", githubLogin: "octo-1", token: "tok-1" },
+      { githubId: "gh-2", githubLogin: "octo-2", token: "tok-2" },
+    ]);
+    mocks.collectAuthorCommits
+      .mockResolvedValueOnce({
+        items: [{ commit: { author: { date: "2026-11-20T10:00:00Z" } } }],
+        complete: true,
+      })
+      .mockRejectedValueOnce(new Error("GitHub unavailable"));
+
+    const res = await GET(
+      request(
+        "http://localhost/api/metrics/consistency-score?accountId=combined"
+      )
+    );
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ error: "GitHub API error" });
+  });
+
+  it("combines dates when all accounts succeed", async () => {
+    mocks.getAllAccounts.mockResolvedValue([
+      { githubId: "gh-1", githubLogin: "octo-1", token: "tok-1" },
+      { githubId: "gh-2", githubLogin: "octo-2", token: "tok-2" },
+    ]);
+    mocks.collectAuthorCommits
+      .mockResolvedValueOnce({
+        items: [{ commit: { author: { date: "2026-11-20T10:00:00Z" } } }],
+      })
+      .mockResolvedValueOnce({
+        items: [{ commit: { author: { date: "2026-11-21T10:00:00Z" } } }],
+      });
+    const res = await GET(
+      request(
+        "http://localhost/api/metrics/consistency-score?accountId=combined"
+      )
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(
+      expect.objectContaining({ score: expect.any(Number) })
+    );
+  });
 });
