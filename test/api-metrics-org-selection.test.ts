@@ -133,6 +133,14 @@ function setupGitHubFetch() {
               repositoryDiscussionComments: {
                 nodes: [],
               },
+              discussions: {
+                nodes: [],
+                pageInfo: { hasNextPage: false, endCursor: null },
+              },
+              comments: {
+                nodes: [],
+                pageInfo: { hasNextPage: false, endCursor: null },
+              },
             },
           },
         }),

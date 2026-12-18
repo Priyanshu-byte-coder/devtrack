@@ -29,22 +29,132 @@ interface DiscussionsMetrics {
   commentsPosted: number;
 }
 
+const MAX_DISCUSSION_PAGES = 30;
 const DISCUSSIONS_QUERY = `
-  query DiscussionsMetrics($from: DateTime!, $to: DateTime!) {
+  query DiscussionsMetrics($discussionsAfter: String, $commentsAfter: String, $readDiscussions: Boolean!, $readComments: Boolean!) {
     viewer {
-      contributionsCollection(from: $from, to: $to) {
-        totalDiscussionContributions
-        totalDiscussionCommentContributions
-        totalDiscussionAnswerContributions
+      discussions: repositoryDiscussions(first: 100, after: $discussionsAfter, orderBy: { field: CREATED_AT, direction: DESC }) @include(if: $readDiscussions) {
+        nodes { createdAt }
+        pageInfo { hasNextPage endCursor }
+      }
+      comments: repositoryDiscussionComments(first: 100, after: $commentsAfter) @include(if: $readComments) {
+        nodes { createdAt isAnswer }
+        pageInfo { hasNextPage endCursor }
       }
     }
   }
 `;
 
-function getWindowDates(days: number) {
-  const to = new Date();
-  const from = new Date(to.getTime() - days * 24 * 60 * 60 * 1000);
-  return { from: from.toISOString(), to: to.toISOString() };
+type DiscussionNode = { createdAt: string; isAnswer?: boolean };
+type DiscussionPage = {
+  nodes?: Array<DiscussionNode | null> | null;
+  pageInfo?: { hasNextPage: boolean; endCursor: string | null } | null;
+};
+
+function readPage(
+  page: DiscussionPage | null | undefined,
+  seen: Set<string>,
+  countNode: (node: DiscussionNode) => void,
+  stopAt?: number
+): string | null {
+  if (
+    !Array.isArray(page?.nodes) ||
+    typeof page.pageInfo?.hasNextPage !== "boolean"
+  ) {
+    throw new Error("Incomplete GitHub discussion page");
+  }
+  for (const node of page.nodes) {
+    if (!node) continue;
+    const createdAt = Date.parse(node.createdAt);
+    if (!Number.isFinite(createdAt))
+      throw new Error("Invalid discussion timestamp");
+    if (stopAt !== undefined && createdAt < stopAt) return null;
+    countNode(node);
+  }
+  if (!page.pageInfo.hasNextPage) return null;
+  const cursor = page.pageInfo.endCursor;
+  if (!cursor || seen.has(cursor)) throw new Error("Invalid discussion cursor");
+  seen.add(cursor);
+  return cursor;
+}
+
+async function countDiscussions(
+  token: string,
+  days: number
+): Promise<DiscussionsMetrics> {
+  const to = Date.now();
+  const from = to - days * 24 * 60 * 60 * 1000;
+  const inWindow = (node: DiscussionNode) => {
+    const createdAt = Date.parse(node.createdAt);
+    return createdAt >= from && createdAt <= to;
+  };
+  let discussionsAfter: string | null = null;
+  let commentsAfter: string | null = null;
+  let readDiscussions = true;
+  let readComments = true;
+  const discussionsSeen = new Set<string>();
+  const commentsSeen = new Set<string>();
+  const metrics = {
+    discussionsStarted: 0,
+    commentsPosted: 0,
+    acceptedAnswers: 0,
+  };
+
+  for (let page = 0; page < MAX_DISCUSSION_PAGES; page += 1) {
+    const response = await githubRequest("https://api.github.com/graphql", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        query: DISCUSSIONS_QUERY,
+        variables: {
+          discussionsAfter,
+          commentsAfter,
+          readDiscussions,
+          readComments,
+        },
+      }),
+      cache: "no-store",
+    });
+    if (!response.ok) {
+      if (response.status === 401) throw new GitHubAuthError();
+      throw new Error("GitHub API error");
+    }
+    const data = (await response.json()) as {
+      errors?: unknown[];
+      data?: {
+        viewer?: { discussions?: DiscussionPage; comments?: DiscussionPage };
+      };
+    };
+    if (data.errors?.length || !data.data?.viewer)
+      throw new Error("GitHub GraphQL error");
+    const viewer = data.data.viewer;
+
+    if (readDiscussions) {
+      discussionsAfter = readPage(
+        viewer.discussions,
+        discussionsSeen,
+        (node) => {
+          if (inWindow(node)) metrics.discussionsStarted += 1;
+        },
+        from
+      );
+      readDiscussions = discussionsAfter !== null;
+    }
+    if (readComments) {
+      // GitHub does not expose ordering on this connection.
+      commentsAfter = readPage(viewer.comments, commentsSeen, (node) => {
+        if (!inWindow(node)) return;
+        metrics.commentsPosted += 1;
+        if (node.isAnswer) metrics.acceptedAnswers += 1;
+      });
+      readComments = commentsAfter !== null;
+    }
+    if (!readDiscussions && !readComments) return metrics;
+  }
+  throw new Error("GitHub discussion pagination limit exceeded");
 }
 
 async function fetchDiscussionsMetrics(
@@ -52,7 +162,10 @@ async function fetchDiscussionsMetrics(
   days: number,
   cacheContext: { bypass: boolean; userId: string }
 ): Promise<DiscussionsMetrics> {
-  const key = metricsCacheKey(cacheContext.userId, "discussions", { days });
+  const key = metricsCacheKey(cacheContext.userId, "discussions", {
+    days,
+    version: 2,
+  });
 
   return withMetricsCache(
     {
@@ -68,44 +181,7 @@ async function fetchDiscussionsMetrics(
           commentsPosted: 14,
         };
       }
-      const { from, to } = getWindowDates(days);
-      const response = await githubRequest("https://api.github.com/graphql", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          query: DISCUSSIONS_QUERY,
-          variables: { from, to },
-        }),
-        cache: "no-store",
-      });
-
-      if (!response.ok) {
-        if (response.status === 401) throw new GitHubAuthError();
-        throw new Error("GitHub API error");
-      }
-
-      const data = (await response.json()) as {
-        data?: {
-          viewer?: {
-            contributionsCollection?: {
-              totalDiscussionContributions?: number | null;
-              totalDiscussionCommentContributions?: number | null;
-              totalDiscussionAnswerContributions?: number | null;
-            } | null;
-          } | null;
-        };
-      };
-
-      const collection = data.data?.viewer?.contributionsCollection;
-
-      return {
-        discussionsStarted: collection?.totalDiscussionContributions ?? 0,
-        acceptedAnswers: collection?.totalDiscussionAnswerContributions ?? 0,
-        commentsPosted: collection?.totalDiscussionCommentContributions ?? 0,
-      };
+      return countDiscussions(token, days);
     }
   );
 }
