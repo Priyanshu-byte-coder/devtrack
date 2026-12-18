@@ -586,6 +586,101 @@ describe("User Settings API Endpoints", () => {
       });
     });
 
+    it("returns has_wakatime_key true when saving a new WakaTime API key", async () => {
+      mockSingle.mockResolvedValueOnce({
+        data: {
+          id: "user-uuid-123",
+          github_login: "test-user",
+          is_public: true,
+          public_since: null,
+          show_weekly_goals: false,
+          leaderboard_opt_in: true,
+          pinned_repos: [],
+          wakatime_api_key_encrypted: null,
+          wakatime_api_key_iv: null,
+          weekly_digest_opt_in: false,
+          discord_webhook_url: null,
+          timezone: "UTC",
+          preferred_locale: "en",
+        },
+        error: null,
+      });
+
+      const req = new NextRequest("http://localhost/api/user/settings", {
+        method: "PATCH",
+        body: JSON.stringify({ wakatime_api_key: "waka_new_key" }),
+      });
+      const res = await PATCH(req);
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ has_wakatime_key: true });
+      expect(encryptToken).toHaveBeenCalledWith("waka_new_key");
+      expect(mockUpdate).toHaveBeenCalledWith({
+        wakatime_api_key_encrypted: "encrypted-val",
+        wakatime_api_key_iv: "iv-val",
+      });
+    });
+
+    it("returns has_wakatime_key false when clearing an existing WakaTime API key", async () => {
+      const req = new NextRequest("http://localhost/api/user/settings", {
+        method: "PATCH",
+        body: JSON.stringify({ wakatime_api_key: "" }),
+      });
+      const res = await PATCH(req);
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ has_wakatime_key: false });
+      expect(mockUpdate).toHaveBeenCalledWith({
+        wakatime_api_key_encrypted: null,
+        wakatime_api_key_iv: null,
+      });
+    });
+
+    it("preserves existing has_wakatime_key when updating unrelated settings", async () => {
+      const req = new NextRequest("http://localhost/api/user/settings", {
+        method: "PATCH",
+        body: JSON.stringify({ bio: "Updated bio" }),
+      });
+      const res = await PATCH(req);
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({
+        bio: "Updated bio",
+        has_wakatime_key: true,
+      });
+      expect(mockUpdate).toHaveBeenCalledWith({ bio: "Updated bio" });
+    });
+
+    it("returns has_wakatime_key false when stored IV is missing", async () => {
+      mockSingle.mockResolvedValueOnce({
+        data: {
+          id: "user-uuid-123",
+          github_login: "test-user",
+          is_public: true,
+          public_since: null,
+          show_weekly_goals: false,
+          leaderboard_opt_in: true,
+          pinned_repos: [],
+          wakatime_api_key_encrypted: "encrypted-key",
+          wakatime_api_key_iv: null,
+          weekly_digest_opt_in: false,
+          discord_webhook_url: null,
+          timezone: "UTC",
+          preferred_locale: "en",
+        },
+        error: null,
+      });
+
+      const req = new NextRequest("http://localhost/api/user/settings", {
+        method: "PATCH",
+        body: JSON.stringify({ bio: "Updated bio" }),
+      });
+      const res = await PATCH(req);
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ has_wakatime_key: false });
+    });
+
     it("persists preferred locale and sets the locale cookie", async () => {
       const req = new NextRequest("http://localhost/api/user/settings", {
         method: "PATCH",
