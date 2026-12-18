@@ -44,6 +44,7 @@ export interface StreakData {
   longest: number;
   lastCommitDate: string | null;
   totalActiveDays: number;
+  freezeDates: string[];
   complete?: boolean;
   partialReason?: string;
 }
@@ -504,6 +505,7 @@ export async function fetchPublicProfile(
         longest: 10,
         lastCommitDate: activeDays.at(-1) ?? null,
         totalActiveDays: 50,
+        freezeDates: [],
       },
       topLanguages: [{ name: "TypeScript", count: 10, percentage: 100 }],
       pullRequests: 2,
