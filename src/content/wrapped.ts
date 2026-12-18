@@ -15,6 +15,22 @@ export function recapYear(now = new Date()): number {
   return now.getUTCMonth() >= 10 ? year : year - 1;
 }
 
+export function resolveRecapYear(
+  requestedYear: string | string[] | undefined,
+  now = new Date()
+): number {
+  const rawYear = Array.isArray(requestedYear)
+    ? requestedYear[0]
+    : requestedYear;
+  const currentYear = now.getFullYear();
+
+  if (!rawYear || !/^\d{4}$/.test(rawYear)) return recapYear(now);
+
+  const year = Number(rawYear);
+  const earliestYear = Math.max(2008, currentYear - 8);
+  return year >= earliestYear && year <= currentYear ? year : recapYear(now);
+}
+
 /** Sign in, then land on that year's recap (WrappedExperience reads ?year=). */
 export function wrappedSignInHref(year: number): string {
   return `/api/auth/signin/github?callbackUrl=${encodeURIComponent(`/wrapped?year=${year}`)}`;

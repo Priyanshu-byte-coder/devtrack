@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { GET, POST } from "@/app/api/webhooks/dispatch/metrics/route";
+import * as route from "@/app/api/webhooks/dispatch/metrics/route";
+import { POST } from "@/app/api/webhooks/dispatch/metrics/route";
 
 const mocks = vi.hoisted(() => ({
   getServerSession: vi.fn(),
@@ -133,73 +134,8 @@ describe("/api/webhooks/dispatch/metrics", () => {
   });
 
   describe("GET", () => {
-    it("returns 401 when unauthenticated", async () => {
-      mocks.getServerSession.mockResolvedValueOnce(null);
-
-      const res = await GET(
-        new Request("http://localhost/api/webhooks/dispatch/metrics")
-      );
-
-      expect(res.status).toBe(401);
-      expect(await res.json()).toEqual({ error: "Unauthorized" });
-    });
-
-    it("returns 404 when user is not found", async () => {
-      mocks.resolveAppUser.mockResolvedValueOnce(null);
-
-      const res = await GET(
-        new Request("http://localhost/api/webhooks/dispatch/metrics")
-      );
-
-      expect(res.status).toBe(404);
-      expect(await res.json()).toEqual({ error: "User not found" });
-    });
-
-    it("returns 400 when metrics query param is invalid JSON", async () => {
-      const res = await GET(
-        new Request(
-          "http://localhost/api/webhooks/dispatch/metrics?metrics=%7Bbad"
-        )
-      );
-
-      expect(res.status).toBe(400);
-      expect(await res.json()).toEqual({ error: "Invalid metrics JSON" });
-    });
-
-    it("dispatches with parsed metrics and returns 200", async () => {
-      const res = await GET(
-        new Request(
-          `http://localhost/api/webhooks/dispatch/metrics?metrics=${encodeURIComponent(
-            JSON.stringify({ streak: 7 })
-          )}`
-        )
-      );
-
-      expect(res.status).toBe(200);
-      expect(await res.json()).toEqual({
-        success: true,
-        event: "metrics.updated",
-      });
-      expect(mocks.dispatchToAllWebhooks).toHaveBeenCalledWith(
-        "user-1",
-        "metrics.updated",
-        expect.objectContaining({
-          timestamp: expect.any(String),
-          metrics: { streak: 7 },
-        })
-      );
-    });
-
-    it("returns 500 when dispatchToAllWebhooks throws on GET", async () => {
-      vi.spyOn(console, "error").mockImplementation(() => {});
-      mocks.dispatchToAllWebhooks.mockRejectedValueOnce(new Error("boom"));
-
-      const res = await GET(
-        new Request("http://localhost/api/webhooks/dispatch/metrics")
-      );
-
-      expect(res.status).toBe(500);
-      expect(await res.json()).toEqual({ error: "Failed to dispatch" });
+    it("is not exported, so a cross-site link cannot dispatch webhooks", () => {
+      expect("GET" in route).toBe(false);
     });
   });
 });

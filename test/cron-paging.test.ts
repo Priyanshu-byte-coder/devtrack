@@ -32,7 +32,7 @@ vi.mock("@/lib/discord", () => ({
 }));
 
 vi.mock("@/lib/leaderboard", () => ({
-  getLeaderboardData: vi.fn().mockResolvedValue(null),
+  savedLeaderboard: vi.fn().mockResolvedValue(null),
 }));
 
 /**
@@ -51,16 +51,22 @@ function usersTable(rows: Row[]) {
     let offset = 0;
     let limit = Infinity;
     let patch: Record<string, unknown> | null = null;
+    let countOnly = false;
+    let returning = false;
 
     const run = () => {
       const hits = heap.filter((r) => filters.every((f) => f(r)));
+      if (countOnly) return { data: null, count: hits.length, error: null };
       if (patch) {
         for (const r of hits) {
           Object.assign(r, patch);
           heap.splice(heap.indexOf(r), 1);
           heap.push(r);
         }
-        return { data: null, error: null };
+        return {
+          data: returning ? hits.map((r) => ({ id: r.id })) : null,
+          error: null,
+        };
       }
       if (byId) hits.sort((a, b) => a.id.localeCompare(b.id));
       return {
@@ -70,7 +76,11 @@ function usersTable(rows: Row[]) {
     };
 
     const q = {
-      select: () => q,
+      select: (_cols?: string, opts?: { head?: boolean }) => {
+        if (patch) returning = true;
+        else countOnly = Boolean(opts?.head);
+        return q;
+      },
       update: (p: Record<string, unknown>) => {
         patch = p;
         return q;
@@ -79,8 +89,16 @@ function usersTable(rows: Row[]) {
         filters.push((r) => r[col] === v);
         return q;
       },
+      is: (col: string, v: null) => {
+        filters.push((r) => (r[col] ?? null) === v);
+        return q;
+      },
       gt: (col: string, v: string) => {
         filters.push((r) => String(r[col]) > v);
+        return q;
+      },
+      gte: (col: string, v: string) => {
+        filters.push((r) => r[col] != null && String(r[col]) >= v);
         return q;
       },
       not: (col: string, op: string, v: unknown) => {

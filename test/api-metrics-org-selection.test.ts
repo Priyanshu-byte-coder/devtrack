@@ -256,7 +256,7 @@ function setupGitHubFetch() {
       );
     }
 
-    if (url.includes("/user/events")) {
+    if (/\/users\/[^/]+\/events\?/.test(url)) {
       return new Response(
         JSON.stringify([
           {

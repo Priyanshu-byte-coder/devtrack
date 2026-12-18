@@ -27,7 +27,7 @@ function makeResult(
     longestGap: 0,
     avgDailyCommits: 1,
     streakQuality: 0.5,
-    improvementTip: "",
+    improvementTip: "start",
     ...overrides,
   };
 }
@@ -174,14 +174,14 @@ describe("calculateConsistencyScore time zone handling", () => {
       "Pacific/Kiritimati"
     );
     expect(kiritimati.monthlyTrend[5]).toEqual({
-      month: "Jul 2024",
+      month: "2024-07",
       activeDays: 1,
     });
     const pago = calculateConsistencyScore(
       new Set(["2024-06-30"]),
       "Pacific/Pago_Pago"
     );
-    expect(pago.monthlyTrend[5]).toEqual({ month: "Jun 2024", activeDays: 1 });
+    expect(pago.monthlyTrend[5]).toEqual({ month: "2024-06", activeDays: 1 });
   });
 });
 
@@ -208,6 +208,26 @@ describe("calculateConsistencyScore gap since the last commit", () => {
 
   it("gives no points when there is no activity", () => {
     expect(calculateConsistencyScore(new Set()).score).toBe(0);
+  });
+
+  it("returns the tip as a tier the widget translates, not English text", () => {
+    expect(calculateConsistencyScore(new Set()).improvementTip).toBe("start");
+    const daily = calculateConsistencyScore(daysAgo(...range(0, 364)));
+    expect(daily.score).toBeGreaterThanOrEqual(90);
+    expect(daily.improvementTip).toBe("top");
+  });
+
+  it("sends months as yyyy-MM keys, oldest first", () => {
+    expect(
+      calculateConsistencyScore(new Set()).monthlyTrend.map((m) => m.month)
+    ).toEqual([
+      "2026-01",
+      "2026-02",
+      "2026-03",
+      "2026-04",
+      "2026-05",
+      "2026-06",
+    ]);
   });
 
   it("counts the days since a single commit", () => {

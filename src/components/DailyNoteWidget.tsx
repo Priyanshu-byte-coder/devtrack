@@ -1,19 +1,43 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
+
+/**
+ * The user's local date as YYYY-MM-DD, built from the browser's local
+ * calendar fields. `toISOString()` would give the UTC date instead, which
+ * is the bug in #4715: east of UTC the widget showed yesterday's plan as
+ * today's and edits overwrote yesterday's note. Same helper shape as
+ * TodayFocusHero's `getTodayKey`, without the storage prefix.
+ */
+function getLocalDateString(date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
 
 export default function DailyNoteWidget() {
+  const t = useTranslations("goals.dailyNote");
   const [loading, setLoading] = useState(false);
   const [note, setNote] = useState("");
   const [yesterdayNote, setYesterdayNote] = useState("");
   const [showYesterday, setShowYesterday] = useState(false);
+  const editRevision = useRef(0);
+  const saveQueue = useRef<Promise<void>>(Promise.resolve());
+  const pendingEdit = useRef<{ note: string; date: string } | null>(null);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined
+  );
 
   useEffect(() => {
     const fetchNotes = async () => {
       try {
         setLoading(true);
 
-        const response = await fetch("/api/daily-note");
+        const response = await fetch(
+          `/api/daily-note?date=${getLocalDateString()}`
+        );
 
         const data = await response.json();
         setNote(data.todayNote || "");
@@ -27,35 +51,48 @@ export default function DailyNoteWidget() {
     fetchNotes();
   }, []);
 
-  // auto save with debounce
-  // Wrapped in useCallback so the function reference is stable across renders.
-  // Without this, the auto-save useEffect would capture a stale closure of
-  // debounceFunction on any re-render that isn't caused by `note` changing,
-  // silently saving the wrong value or skipping the save entirely.
-  const debounceFunction = useCallback(async () => {
-    if (!note.trim()) return;
+  const savePendingEdit = useCallback(() => {
+    clearTimeout(saveTimer.current);
+    saveTimer.current = undefined;
+    const edit = pendingEdit.current;
+    pendingEdit.current = null;
+    if (!edit) return;
+    const revision = editRevision.current;
 
-    try {
-      await fetch("/api/daily-note", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          note,
-        }),
-      });
-    } catch (error) {
-      console.error("Failed to save note");
-    }
-  }, [note]);
+    // An older POST must finish before a later DELETE (or the note could
+    // reappear). Queue both operations in the order they were flushed.
+    saveQueue.current = saveQueue.current.then(async () => {
+      try {
+        const response = edit.note.trim()
+          ? await fetch("/api/daily-note", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(edit),
+            })
+          : await fetch(`/api/daily-note?date=${edit.date}`, {
+              method: "DELETE",
+            });
+        if (!response.ok) throw new Error("Failed to save note");
+      } catch {
+        // A later blur can retry this edit, but never resurrect it over new input.
+        if (revision === editRevision.current) pendingEdit.current = edit;
+        console.error("Failed to save note");
+      }
+    });
+  }, []);
 
-  useEffect(() => {
-    const timeout = setTimeout(() => {
-      debounceFunction();
-    }, 500);
-    return () => clearTimeout(timeout);
-  }, [note, debounceFunction]);
+  useEffect(() => () => clearTimeout(saveTimer.current), []);
+
+  function editNote(value: string) {
+    if (value.length > 280) return;
+    setNote(value);
+    // Loading an existing note never queues a save. Blur and the debounce
+    // share one pending edit, so either can flush it, but not both.
+    editRevision.current++;
+    pendingEdit.current = { note: value, date: getLocalDateString() };
+    clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => void savePendingEdit(), 500);
+  }
 
   if (loading) {
     return (
@@ -73,31 +110,27 @@ export default function DailyNoteWidget() {
     <div className="px-frame bg-[var(--card)] p-6">
       <div className="m-3 w-40 rounded mb-4 ml-0">
         <h2 className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-          Today&apos;s Plan
+          {t("title")}
         </h2>
 
         <p className="text-sm text-[var(--muted-foreground)]">
-          Plan your coding session.
+          {t("description")}
         </p>
       </div>
       <div className="space-y-2">
         <textarea
           value={note}
-          onChange={(e) => {
-            if (e.target.value.length <= 280) {
-              setNote(e.target.value);
-            }
-          }}
-          onBlur={debounceFunction}
-          placeholder="What will you code today?"
-          aria-label="Today's coding plan"
+          onChange={(e) => editNote(e.target.value)}
+          onBlur={() => void savePendingEdit()}
+          placeholder={t("placeholder")}
+          aria-label={t("ariaLabel")}
           rows={3}
           className="w-full resize-y rounded-md border border-[var(--border)] bg-[var(--control)] p-2 text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] transition-colors focus:border-[var(--focus-ring)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
         />
 
         <div className="mt-2 flex items-center justify-between">
           <p className="text-xs text-[var(--muted-foreground)]">
-            Auto-saves automatically
+            {t("autoSave")}
           </p>
           <p className="text-xs text-[var(--muted-foreground)]">
             {note.length}/280
@@ -111,11 +144,11 @@ export default function DailyNoteWidget() {
             onClick={() => setShowYesterday((prev) => !prev)}
             aria-expanded={showYesterday}
           >
-            Yesterday you planned to:
+            {t("yesterdayPrompt")}
           </button>
           {showYesterday && (
             <p className="mt-1 text-sm text-[var(--foreground)]">
-              {yesterdayNote || "No plan from yesterday"}
+              {yesterdayNote || t("yesterdayEmpty")}
             </p>
           )}
         </div>

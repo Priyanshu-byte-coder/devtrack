@@ -1,10 +1,6 @@
-import {
-  currentStreakCoverage,
-  fetchCommitStreakDates,
-  type StreakCoverage,
-} from "@/lib/streak-data";
+import { fetchPublicContributionDays } from "@/lib/contribution-days";
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { githubRateLimitResponse } from "@/lib/github-rate-limit";
+import { GitHubRateLimitError } from "@/lib/github-rate-limit";
 import { githubRequest } from "@/lib/github-request";
 import { NextRequest, NextResponse } from "next/server";
 import {
@@ -12,6 +8,11 @@ import {
   renderStreakBadge,
 } from "@/lib/gamification/stat-badge";
 import { svgBadgeResponse } from "@/lib/gamification/badge-response";
+import {
+  getLastGoodBadge,
+  RATE_LIMITED_BADGE_CACHE_CONTROL,
+  setLastGoodBadge,
+} from "@/lib/gamification/badge-last-good";
 import { checkBadgeRateLimit, getBadgeClientIp } from "@/lib/badge-rate-limit";
 import { calculateStreakFromDates } from "@/lib/streak";
 import { logError } from "@/lib/error-handler";
@@ -26,8 +27,8 @@ import {
 export const dynamic = "force-dynamic";
 
 const GITHUB_API = "https://api.github.com";
-// Streaks come from GitHub search, so the CDN keeps them for an hour; the
-// short max-age stops GitHub's image proxy holding a stale day count.
+// The CDN keeps a streak for an hour; the short max-age stops GitHub's image
+// proxy holding a stale day count.
 const STREAK_CACHE_CONTROL =
   "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400";
 
@@ -52,13 +53,16 @@ async function fetchGitHubWithToken(
   return githubRequest(url, { headers, cache: "no-store" });
 }
 
+/**
+ * The member's streak as the profile and leaderboard count it: contribution
+ * days (shared with fetchPublicStreak), their freezes and their timezone.
+ */
 async function fetchStreak(
-  username: string,
-  token?: string
-): Promise<StreakData & { coverage: StreakCoverage; lastWeek: boolean[] }> {
+  username: string
+): Promise<StreakData & { complete: boolean; lastWeek: boolean[] }> {
   const { data: user, error } = await supabaseAdmin
     .from("users")
-    .select("id,timezone,github_id")
+    .select("id,timezone")
     .ilike("github_login", username)
     .single();
   if (error || !user) throw new Error("Badge user unavailable");
@@ -67,19 +71,10 @@ async function fetchStreak(
     .select("freeze_date")
     .eq("user_id", user.id);
   if (freezeError) throw new Error("Badge freezes unavailable");
-  const dates = await fetchCommitStreakDates(
-    username,
-    token,
-    { bypass: false, userId: `public:${user.github_id}` },
-    user.timezone ?? "UTC",
-    "public"
-  );
+  const dates = await fetchPublicContributionDays(username);
   const timeZone = user.timezone ?? "UTC";
   const freezeDates = new Set((freezes ?? []).map((row) => row.freeze_date));
   const streak = calculateStreakFromDates(dates, freezeDates, timeZone);
-  // Very active users exceed GitHub search's 1,000-result cap, so their year
-  // of commits comes back partial. The current streak can still be exact, or
-  // at worst a lower bound; only refuse when search itself timed out.
   const today = new Intl.DateTimeFormat("en-CA", {
     timeZone,
     year: "numeric",
@@ -88,7 +83,7 @@ async function fetchStreak(
   }).format(new Date());
   return {
     ...streak,
-    coverage: currentStreakCoverage(dates, streak.current, today),
+    complete: dates.complete,
     lastWeek: lastSevenDays(today).map(
       (day) => dates.has(day) || freezeDates.has(day)
     ),
@@ -130,12 +125,11 @@ export async function GET(req: NextRequest) {
 
   // ── 4. Fetch and render ─────────────────────────────────────────────────────
   try {
-    const githubToken = process.env.GITHUB_TOKEN;
-    const streak = await fetchStreak(username, githubToken);
+    const streak = await fetchStreak(username);
 
-    if (streak.coverage === "unknown") {
-      // GitHub's search timed out partway; show a neutral badge and let
-      // caches retry soon rather than publishing a wrong number.
+    if (!streak.complete) {
+      // No contribution data to count from (no server GitHub token); show a
+      // neutral badge and let caches retry soon rather than publish a 0.
       return svgBadgeResponse(renderStreakBadge({ state: "syncing" }), req, {
         cacheControl: "public, max-age=300, s-maxage=300",
       });
@@ -145,9 +139,9 @@ export async function GET(req: NextRequest) {
       state: "ok",
       current: streak.current,
       longest: streak.longest,
-      lowerBound: streak.coverage === "lower-bound",
       lastWeek: streak.lastWeek,
     });
+    await setLastGoodBadge("streak", username, svg);
     return svgBadgeResponse(svg, req, {
       cacheControl: STREAK_CACHE_CONTROL,
       extraHeaders: {
@@ -156,8 +150,21 @@ export async function GET(req: NextRequest) {
       },
     });
   } catch (error) {
-    const githubLimit = githubRateLimitResponse(error);
-    if (githubLimit) return githubLimit;
+    if (error instanceof GitHubRateLimitError) {
+      // Still an image with a 200, so a README (through GitHub's image proxy)
+      // shows the last streak or a message instead of a broken icon.
+      const lastGood = await getLastGoodBadge("streak", username);
+      return svgBadgeResponse(
+        lastGood ?? renderStreakBadge({ state: "rate-limited" }),
+        req,
+        {
+          cacheControl: RATE_LIMITED_BADGE_CACHE_CONTROL,
+          extraHeaders: {
+            "X-DevTrack-Badge": lastGood ? "stale" : "rate-limited",
+          },
+        }
+      );
+    }
 
     logError(error, {
       endpoint: "/api/badge/streak-shield",

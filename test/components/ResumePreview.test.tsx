@@ -99,4 +99,19 @@ describe("ResumePreview", () => {
       })
     );
   });
+
+  it("shows no empty quotes when there is no skill summary", () => {
+    renderWithIntl(
+      <ResumePreview
+        content={{ ...baseContent, skillSummary: "", skills: [] }}
+        onContentChange={vi.fn()}
+      />
+    );
+
+    const skillsTab = screen.getByRole("tab", { name: "Skills & Tech" });
+    fireEvent.mouseDown(skillsTab);
+    fireEvent.click(skillsTab);
+
+    expect(screen.queryByText("“”")).not.toBeInTheDocument();
+  });
 });

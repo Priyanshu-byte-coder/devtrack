@@ -1,10 +1,16 @@
 import React from "react";
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import messages from "../messages/en.json";
-import { WeeklyChart, formatDuration, type MetricStatusFilter } from "@/components/PRMetrics";
-import type { PullRequestSummary } from "@/lib/pull-requests";
+import PRMetrics, { WeeklyChart, formatDuration, type MetricStatusFilter } from "@/components/PRMetrics";
+import { summarizePullRequests, type PullRequestSummary } from "@/lib/pull-requests";
+
+vi.mock("@/components/AccountContext", () => ({
+  useAccount: () => ({ selectedAccount: "org::acme" }),
+}));
+
+afterEach(() => vi.unstubAllGlobals());
 
 function renderWithIntl(ui: React.ReactElement) {
   return render(
@@ -56,5 +62,31 @@ describe("PRMetrics - formatDuration", () => {
     expect(formatDuration(12)).toBe("12h");
     expect(formatDuration(48)).toBe("2d");
     expect(formatDuration(60)).toBe("2.5d");
+  });
+});
+
+describe("PRMetrics - scoped review samples", () => {
+  it("distinguishes an empty sample from no reviews", async () => {
+    const summary = summarizePullRequests([], "30d");
+    summary.reviews.totalSampled = true;
+    summary.reviews.sampled = true;
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ summary })));
+
+    renderWithIntl(<PRMetrics />);
+
+    expect(await screen.findByText("No matching reviews in the available sample."))
+      .toBeDefined();
+    expect(screen.queryByText(messages.pullRequests.reviews.empty)).toBeNull();
+  });
+  it("adds a lower-bound marker to a nonempty scoped count", async () => {
+    const summary = summarizePullRequests([], "30d");
+    summary.reviews.total = 1;
+    summary.reviews.totalSampled = true;
+    summary.reviews.sampled = true;
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ summary })));
+
+    renderWithIntl(<PRMetrics />);
+
+    expect(await screen.findByText("1+")).toBeDefined();
   });
 });

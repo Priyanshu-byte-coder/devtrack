@@ -16,6 +16,12 @@ describe("parsePersonalityAiReport", () => {
     expect(parsePersonalityAiReport(raw)).toEqual(valid);
   });
 
+  it("accepts a report that follows a bracketed citation", () => {
+    const raw =
+      "Based on your data [1], here is the report: " + JSON.stringify(valid);
+    expect(parsePersonalityAiReport(raw)).toEqual(valid);
+  });
+
   it("trims whitespace from every field", () => {
     const parsed = parsePersonalityAiReport(
       JSON.stringify({

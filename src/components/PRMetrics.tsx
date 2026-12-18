@@ -16,9 +16,10 @@ import { SkeletonBlock } from "./WidgetSkeleton";
 import { safeExternalHref } from "@/lib/safe-url";
 import {
   arcadeTabClass,
-  arcadeTabGroupClass,
+  arcadeToggleBarClass,
   hudLabelClass,
 } from "@/components/ui/arcade";
+import { nativeSelectClass } from "@/components/ui/select";
 import type { PullRequestRange, PullRequestSummary } from "@/lib/pull-requests";
 
 const OPENED = "#6ba8ff";
@@ -86,7 +87,7 @@ function Panel({
 }) {
   return (
     <section className="min-w-0 bg-[var(--control)] p-4">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <h3 className={hudLabelClass}>{title}</h3>
         {aside}
       </div>
@@ -322,9 +323,9 @@ export default function PRMetrics() {
             {t("summaryDescription", { range: rangeLabel })}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-3 sm:gap-4">
           <div
-            className={arcadeTabGroupClass}
+            className={arcadeToggleBarClass}
             role="group"
             aria-label={t("accessibility.timeRange")}
           >
@@ -345,7 +346,7 @@ export default function PRMetrics() {
             onClick={() => load(true)}
             disabled={loading}
             aria-label={t("accessibility.refresh")}
-            className="p-2 text-[var(--muted-foreground)] hover:bg-[var(--control)] hover:text-[var(--foreground)] disabled:opacity-50"
+            className="border border-[var(--border)] bg-[var(--background)] p-2.5 text-[var(--muted-foreground)] transition-colors hover:bg-[var(--control)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-50"
           >
             <RefreshCw
               className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
@@ -435,10 +436,67 @@ export default function PRMetrics() {
           </div>
 
           <Panel
+            title={t("insights.title")}
+            aside={
+              s.sampled ? (
+                <span className="text-xs text-[var(--muted-foreground)]">
+                  {t("stats.latestSampled")}
+                </span>
+              ) : undefined
+            }
+          >
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <StatTile
+                label={t("insights.medianSize")}
+                value={
+                  s.medianPRSize === null
+                    ? "—"
+                    : numberFormat.format(s.medianPRSize)
+                }
+                color="#22d3ee"
+                hint={t("insights.changedLines")}
+              />
+              <StatTile
+                label={t("insights.largePRs")}
+                value={numberFormat.format(s.largePRCount)}
+                color={STALE}
+                hint={
+                  s.largePRShare === null
+                    ? "—"
+                    : t("insights.largeShare", {
+                        share: Math.round(s.largePRShare * 100),
+                      })
+                }
+              />
+              {s.smallPRMedianHours !== null &&
+              s.largePRMedianHours !== null ? (
+                <>
+                  <StatTile
+                    label={t("insights.smallMergeTime")}
+                    value={formatDuration(s.smallPRMedianHours, locale)}
+                    color={OPENED}
+                    hint={t("insights.smallThreshold")}
+                  />
+                  <StatTile
+                    label={t("insights.largeMergeTime")}
+                    value={formatDuration(s.largePRMedianHours, locale)}
+                    color={MERGED}
+                    hint={t("insights.largeThreshold")}
+                  />
+                </>
+              ) : (
+                <div className="col-span-2 flex items-center text-xs leading-relaxed text-[var(--muted-foreground)] lg:col-span-2">
+                  {t("insights.comparisonHint")}
+                </div>
+              )}
+            </div>
+          </Panel>
+
+          <Panel
             title={t("chart.weeklyActivity")}
             aside={
               <div
-                className={arcadeTabGroupClass}
+                className={arcadeToggleBarClass}
                 role="group"
                 aria-label={t("accessibility.filterStatus")}
               >
@@ -485,7 +543,7 @@ export default function PRMetrics() {
                     <select
                       value={staleDays}
                       onChange={(e) => setStaleDays(Number(e.target.value))}
-                      className="border border-[var(--border)] bg-[var(--card)] px-1.5 py-0.5 text-[11px] text-[var(--foreground)]"
+                      className={`${nativeSelectClass} px-1.5 py-0.5 text-[11px]`}
                     >
                       {[7, 14, 30].map((d) => (
                         <option key={d} value={d}>
@@ -640,13 +698,18 @@ export default function PRMetrics() {
               title={t("reviews.title", { range: rangeLabel })}
             >
               {s.reviews.total === 0 ? (
-                <Empty>{t("reviews.empty")}</Empty>
+                <Empty>
+                  {s.reviews.totalSampled
+                    ? t("reviews.scopedSampleEmpty")
+                    : t("reviews.empty")}
+                </Empty>
               ) : (
                 <div className="space-y-4">
                   <div className="flex items-end justify-between gap-3">
                     <div>
                       <div className="stat-value text-3xl">
                         {numberFormat.format(s.reviews.total)}
+                        {s.reviews.totalSampled ? "+" : ""}
                       </div>
                       <div className="text-xs text-[var(--muted-foreground)]">
                         {t("reviews.submitted")}

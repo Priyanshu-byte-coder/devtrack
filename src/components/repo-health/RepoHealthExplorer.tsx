@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, memo } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, memo } from "react";
 import dynamic from "next/dynamic";
 import Link from "@/components/Link";
 import { ArrowLeft, ExternalLink, RefreshCw } from "lucide-react";
@@ -16,6 +16,8 @@ import {
 import RepoHealthCard from "@/components/repo-health/RepoHealthCard";
 import RepoHealthBreakdown from "@/components/repo-health/RepoHealthBreakdown";
 import RepoHealthInsights from "@/components/repo-health/RepoHealthInsights";
+import { nativeSelectClass } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 
 // Lazy-load recharts-backed components so the charting bundle is only fetched
 // when the explorer page is actually visited.
@@ -191,17 +193,35 @@ function CardSkeleton() {
 // Main explorer
 // ---------------------------------------------------------------------------
 
+type HealthSnapshot = {
+  account: string | null;
+  days: number;
+  scores: RepoHealthScore[];
+};
+
+const EMPTY_SCORES: RepoHealthScore[] = [];
+
 export default function RepoHealthExplorer() {
   const t = useTranslations("repoHealth");
   const locale = useLocale();
   const { selectedAccount } = useAccount();
-  const [healthScores, setHealthScores] = useState<RepoHealthScore[]>([]);
+  const [snapshot, setSnapshot] = useState<HealthSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [days, setDays] = useState(30);
+  // A failed load must not relabel the last successful account/window's data.
+  const healthScores =
+    snapshot?.account === selectedAccount && snapshot.days === days
+      ? snapshot.scores
+      : EMPTY_SCORES;
   const [selectedRepo, setSelectedRepo] = useState<string | null>(null);
+  // Only the newest request may update the page, so a slow response for an
+  // earlier window can't overwrite the scores for the window now selected.
+  const latestRequest = useRef(0);
 
   const fetchScores = useCallback(() => {
+    const requestId = ++latestRequest.current;
+    const isCurrent = () => requestId === latestRequest.current;
     setLoading(true);
     setError(null);
 
@@ -212,27 +232,28 @@ export default function RepoHealthExplorer() {
 
     fetch(`/api/metrics/repo-health?days=${days}${accountParam}`)
       .then((r) => {
-        if (!r.ok) throw new Error("Failed to load repo health");
+        if (!r.ok) throw new Error("repo health request failed");
         return r.json();
       })
       .then((d: { repos?: RepoHealthScore[]; error?: string }) => {
         if (d.error) throw new Error(d.error);
+        if (!isCurrent()) return;
         const repos = (d.repos ?? []).sort((a, b) => b.score - a.score);
-        setHealthScores(repos);
-        // Auto-select the top-scoring repo on first load
-        if (!selectedRepo && repos.length > 0) {
-          setSelectedRepo(repos[0].repo);
-        }
-      })
-      .catch((err: unknown) => {
-        setError(
-          err instanceof Error && err.message !== "GitHub API error"
-            ? err.message
-            : t("explorer.loadError")
+        setSnapshot({ account: selectedAccount, days, scores: repos });
+        // Keep the selection only if it exists in the latest results.
+        setSelectedRepo((current) =>
+          current && repos.some(({ repo }) => repo === current)
+            ? current
+            : (repos[0]?.repo ?? null)
         );
       })
-      .finally(() => setLoading(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+      .catch(() => {
+        // The message from a failed request is English, so it is never shown.
+        if (isCurrent()) setError(t("explorer.loadError"));
+      })
+      .finally(() => {
+        if (isCurrent()) setLoading(false);
+      });
   }, [days, selectedAccount, t]);
 
   // Persist selected days range across sessions
@@ -290,7 +311,7 @@ export default function RepoHealthExplorer() {
               setDays(Number(e.target.value));
               setSelectedRepo(null);
             }}
-            className="border-2 border-[var(--border)] bg-[var(--control)] px-3 py-1.5 text-sm text-[var(--card-foreground)]"
+            className={cn(nativeSelectClass, "border-2 px-3 py-1.5 text-sm")}
             aria-label={t("explorer.analysisWindow")}
           >
             <option value={7}>{t("explorer.windowOptions.7")}</option>

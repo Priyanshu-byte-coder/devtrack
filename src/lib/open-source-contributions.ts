@@ -13,6 +13,13 @@ const SEARCH_PER_PAGE = 100;
 const MAX_GRAPHQL_REPOS_PER_BATCH = 20;
 const MAX_GRAPHQL_PRS_PER_BATCH = 50;
 const STALE_DELETE_CHUNK_SIZE = 100;
+const MAX_REPO_META_PER_BATCH = 50;
+const MERGED_LABEL = "merged";
+/**
+ * Extra time the landed-PR check may run past the cron budget for a member
+ * whose sync already started, kept under Netlify's 30s edge timeout.
+ */
+const LANDED_PASS_GRACE_MS = 5_000;
 
 export type OwnerType = "Organization" | "User";
 
@@ -160,17 +167,16 @@ interface PrRef {
   number: number;
 }
 
+interface SearchPrRef extends PrRef {
+  /** Label names from the Search item, used by the bot-landed check. */
+  labels: string[];
+}
+
 interface RepoPrChunk {
   fullName: string;
   owner: string;
   name: string;
   numbers: number[];
-}
-
-interface GraphQLErrorItem {
-  type?: unknown;
-  path?: unknown;
-  message?: unknown;
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -189,16 +195,28 @@ function parseRepoFromUrl(repositoryUrl: string): {
   return { owner, name, fullName: `${owner}/${name}` };
 }
 
-async function fetchMergedPrRefs(
-  login: string,
-  token: string
-): Promise<PrRef[]> {
-  const refs: PrRef[] = [];
+function parseLabelNames(labels: unknown): string[] {
+  if (!Array.isArray(labels)) return [];
+  const names: string[] = [];
+  for (const label of labels) {
+    if (isPlainObject(label) && typeof label.name === "string") {
+      names.push(label.name);
+    }
+  }
+  return names;
+}
+
+async function searchPrRefs(
+  q: string,
+  token: string,
+  shouldStop: () => boolean = () => false
+): Promise<SearchPrRef[]> {
+  const refs: SearchPrRef[] = [];
   const seen = new Set<string>();
-  const q = `type:pr is:merged author:${login} -user:${login}`;
   const maxPages = Math.ceil(MAX_SEARCH_RESULTS / SEARCH_PER_PAGE);
 
   for (let page = 1; page <= maxPages; page++) {
+    if (page > 1 && shouldStop()) break;
     const params = new URLSearchParams({
       q,
       per_page: String(SEARCH_PER_PAGE),
@@ -257,7 +275,11 @@ async function fetchMergedPrRefs(
       const dedupeKey = `${parsed.fullName.toLowerCase()}#${item.number}`;
       if (!seen.has(dedupeKey)) {
         seen.add(dedupeKey);
-        refs.push({ ...parsed, number: item.number });
+        refs.push({
+          ...parsed,
+          number: item.number,
+          labels: parseLabelNames(item.labels),
+        });
       }
     }
 
@@ -271,6 +293,13 @@ async function fetchMergedPrRefs(
   }
 
   return refs;
+}
+
+function fetchMergedPrRefs(login: string, token: string): Promise<PrRef[]> {
+  return searchPrRefs(
+    `type:pr is:merged author:${login} -user:${login}`,
+    token
+  );
 }
 
 function buildGraphQLBatches(refs: PrRef[]): RepoPrChunk[][] {
@@ -394,43 +423,19 @@ async function fetchRepoAndPrMetadataBatch(
     })
     .join("\n");
 
-  const query = `query { ${repoFields} }`;
-  const res = await githubRequest(`${GITHUB_API}/graphql`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ query }),
-    cache: "no-store",
-  });
-  if (!res.ok) {
-    throwIfGitHubRateLimited(res);
-    throw new Error(`GitHub GraphQL API error: ${res.status}`);
-  }
-
-  const payload: unknown = await res.json();
-  if (!isPlainObject(payload)) {
-    throw new Error("Invalid GitHub GraphQL payload");
-  }
-
-  validateGraphQLErrors(payload.errors as GraphQLErrorItem[] | undefined);
-
-  if (!isPlainObject(payload.data)) {
-    throw new Error("Missing data in GitHub GraphQL response");
-  }
+  const data = await postGraphQL(`query { ${repoFields} }`, token);
 
   const results: OpenSourcePrInput[] = [];
   for (let rIdx = 0; rIdx < batch.length; rIdx++) {
     const chunk = batch[rIdx];
     const repoAlias = `r${rIdx}`;
-    if (!Object.prototype.hasOwnProperty.call(payload.data, repoAlias)) {
+    if (!Object.prototype.hasOwnProperty.call(data, repoAlias)) {
       throw new Error(
         `Missing repository node ${repoAlias} in GitHub GraphQL response`
       );
     }
 
-    const repoNode = payload.data[repoAlias];
+    const repoNode = data[repoAlias];
     if (repoNode === null) continue;
     if (!isPlainObject(repoNode)) {
       throw new Error(
@@ -520,19 +525,473 @@ async function fetchRepoAndPrMetadata(
   return results;
 }
 
+/**
+ * What GitHub tells us about a closed, unmerged PR. Some large projects
+ * (PyTorch, for one) never press the merge button: a bot lands the commit on
+ * the default branch and closes the PR, so GitHub reports `merged: false`.
+ */
+export interface ClosedPrEvidence {
+  state: string;
+  merged: boolean;
+  closedAt: string | null;
+  /** PR author login, when GitHub returns one. */
+  authorLogin: string | null;
+  /** Actor of the last ClosedEvent (the person or bot who closed the PR). */
+  closedBy: string | null;
+  /** `__typename` of the last ClosedEvent's closer, or null if none. */
+  closerType: string | null;
+  /** Logins of the closing commit's author and co-authors. */
+  closerCommitAuthors: string[];
+  labels: string[];
+}
+
+/**
+ * A closed, unmerged PR counts as landed when either:
+ * (a) the last ClosedEvent was caused by a commit the PR author wrote, or
+ * (b) it carries a label named "Merged" and someone other than the author
+ *     closed it.
+ * A PR the author closed themselves never counts.
+ */
+export function isBotLandedPr(login: string, pr: ClosedPrEvidence): boolean {
+  if (pr.state !== "CLOSED" || pr.merged || !pr.closedAt) return false;
+  const me = login.toLowerCase();
+  if (pr.authorLogin !== null && pr.authorLogin.toLowerCase() !== me) {
+    return false;
+  }
+  const closer = pr.closedBy?.toLowerCase() ?? null;
+  if (closer === me) return false;
+
+  if (
+    pr.closerType === "Commit" &&
+    pr.closerCommitAuthors.some((author) => author.toLowerCase() === me)
+  ) {
+    return true;
+  }
+
+  return (
+    closer !== null &&
+    pr.labels.some((label) => label.toLowerCase() === MERGED_LABEL)
+  );
+}
+
+interface RepoMeta {
+  owner: string;
+  ownerType: OwnerType;
+  stars: number;
+  isPrivate: boolean;
+  isFork: boolean;
+  isArchived: boolean;
+}
+
+function isEligibleRepo(meta: RepoMeta, login: string): boolean {
+  return (
+    !meta.isPrivate &&
+    !meta.isFork &&
+    !meta.isArchived &&
+    meta.stars >= MIN_STARS &&
+    meta.owner.toLowerCase() !== login.toLowerCase()
+  );
+}
+
+async function postGraphQL(
+  query: string,
+  token: string
+): Promise<Record<string, unknown>> {
+  const res = await githubRequest(`${GITHUB_API}/graphql`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ query }),
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    throwIfGitHubRateLimited(res);
+    throw new Error(`GitHub GraphQL API error: ${res.status}`);
+  }
+  const payload: unknown = await res.json();
+  if (!isPlainObject(payload)) {
+    throw new Error("Invalid GitHub GraphQL payload");
+  }
+  validateGraphQLErrors(payload.errors);
+  if (!isPlainObject(payload.data)) {
+    throw new Error("Missing data in GitHub GraphQL response");
+  }
+  return payload.data;
+}
+
+function parseRepoMeta(node: unknown): RepoMeta | null {
+  if (!isPlainObject(node)) return null;
+  const ownerNode = node.owner;
+  if (
+    typeof node.isPrivate !== "boolean" ||
+    typeof node.isFork !== "boolean" ||
+    typeof node.isArchived !== "boolean" ||
+    typeof node.stargazerCount !== "number" ||
+    !Number.isFinite(node.stargazerCount) ||
+    !isPlainObject(ownerNode) ||
+    typeof ownerNode.login !== "string" ||
+    ownerNode.login.length === 0 ||
+    (ownerNode.__typename !== "Organization" && ownerNode.__typename !== "User")
+  ) {
+    return null;
+  }
+  return {
+    owner: ownerNode.login,
+    ownerType: ownerNode.__typename === "User" ? "User" : "Organization",
+    stars: node.stargazerCount,
+    isPrivate: node.isPrivate,
+    isFork: node.isFork,
+    isArchived: node.isArchived,
+  };
+}
+
+/** Star and visibility lookup for repos the merged pass did not already cover. */
+async function fetchRepoMetaBatch(
+  repos: Array<{ owner: string; name: string; fullName: string }>,
+  token: string
+): Promise<Map<string, RepoMeta>> {
+  const fields = repos
+    .map(
+      (repo, idx) =>
+        `r${idx}: repository(owner: ${JSON.stringify(repo.owner)}, name: ${JSON.stringify(
+          repo.name
+        )}) { isPrivate isFork isArchived stargazerCount owner { login __typename } }`
+    )
+    .join("\n");
+  const data = await postGraphQL(`query { ${fields} }`, token);
+  const result = new Map<string, RepoMeta>();
+  repos.forEach((repo, idx) => {
+    const meta = parseRepoMeta(data[`r${idx}`]);
+    if (meta) result.set(repo.fullName.toLowerCase(), meta);
+  });
+  return result;
+}
+
+function collectCommitAuthors(closer: Record<string, unknown>): string[] {
+  const logins: string[] = [];
+  const pushUserLogin = (actor: unknown) => {
+    if (!isPlainObject(actor) || !isPlainObject(actor.user)) return;
+    if (typeof actor.user.login === "string") logins.push(actor.user.login);
+  };
+  pushUserLogin(closer.author);
+  if (isPlainObject(closer.authors) && Array.isArray(closer.authors.nodes)) {
+    closer.authors.nodes.forEach(pushUserLogin);
+  }
+  return logins;
+}
+
+function parseClosedPrEvidence(
+  node: unknown,
+  labels: string[]
+): ClosedPrEvidence | null {
+  if (!isPlainObject(node)) return null;
+  const timeline = node.timelineItems;
+  const events =
+    isPlainObject(timeline) && Array.isArray(timeline.nodes)
+      ? timeline.nodes
+      : [];
+  const lastClose = events.length > 0 ? events[events.length - 1] : null;
+
+  let closedBy: string | null = null;
+  let closerType: string | null = null;
+  let closerCommitAuthors: string[] = [];
+  if (isPlainObject(lastClose)) {
+    if (
+      isPlainObject(lastClose.actor) &&
+      typeof lastClose.actor.login === "string"
+    ) {
+      closedBy = lastClose.actor.login;
+    }
+    if (isPlainObject(lastClose.closer)) {
+      closerType =
+        typeof lastClose.closer.__typename === "string"
+          ? lastClose.closer.__typename
+          : null;
+      if (closerType === "Commit") {
+        closerCommitAuthors = collectCommitAuthors(lastClose.closer);
+      }
+    }
+  }
+
+  return {
+    state: typeof node.state === "string" ? node.state : "",
+    merged: node.merged === true,
+    closedAt: typeof node.closedAt === "string" ? node.closedAt : null,
+    authorLogin:
+      isPlainObject(node.author) && typeof node.author.login === "string"
+        ? node.author.login
+        : null,
+    closedBy,
+    closerType,
+    closerCommitAuthors,
+    labels,
+  };
+}
+
+const CLOSED_PR_FIELDS = `state merged closedAt author { login }
+  timelineItems(itemTypes: [CLOSED_EVENT], last: 1) {
+    nodes {
+      ... on ClosedEvent {
+        actor { login }
+        closer {
+          __typename
+          ... on Commit {
+            author { user { login } }
+            authors(first: 5) { nodes { user { login } } }
+          }
+        }
+      }
+    }
+  }`;
+
+async function fetchLandedPrBatch(
+  batch: RepoPrChunk[],
+  login: string,
+  labelsByKey: Map<string, string[]>,
+  metaByRepo: Map<string, RepoMeta>,
+  token: string
+): Promise<OpenSourcePrInput[]> {
+  const fields = batch
+    .map((chunk, rIdx) => {
+      const prFields = chunk.numbers
+        .map(
+          (num, pIdx) =>
+            `pr${pIdx}: pullRequest(number: ${num}) { ${CLOSED_PR_FIELDS} }`
+        )
+        .join(" ");
+      return `r${rIdx}: repository(owner: ${JSON.stringify(
+        chunk.owner
+      )}, name: ${JSON.stringify(chunk.name)}) { ${prFields} }`;
+    })
+    .join("\n");
+  const data = await postGraphQL(`query { ${fields} }`, token);
+
+  const landed: OpenSourcePrInput[] = [];
+  batch.forEach((chunk, rIdx) => {
+    const repoNode = data[`r${rIdx}`];
+    const meta = metaByRepo.get(chunk.fullName.toLowerCase());
+    if (!isPlainObject(repoNode) || !meta) return;
+    chunk.numbers.forEach((num, pIdx) => {
+      const key = `${chunk.fullName.toLowerCase()}#${num}`;
+      const evidence = parseClosedPrEvidence(
+        repoNode[`pr${pIdx}`],
+        labelsByKey.get(key) ?? []
+      );
+      if (!evidence || !isBotLandedPr(login, evidence)) return;
+      landed.push({
+        owner: meta.owner,
+        ownerType: meta.ownerType,
+        repo: chunk.fullName,
+        stars: meta.stars,
+        isPrivate: meta.isPrivate,
+        isFork: meta.isFork,
+        isArchived: meta.isArchived,
+        mergedAt: evidence.closedAt,
+        mergedBy: evidence.closedBy,
+      });
+    });
+  });
+  return landed;
+}
+
+interface BotLandedResult {
+  prs: OpenSourcePrInput[];
+  /**
+   * False when a failure or the time budget cut the check short, so PRs it
+   * would have confirmed may be missing from `prs`.
+   */
+  complete: boolean;
+}
+
+/**
+ * Finds closed, unmerged PRs that a project landed outside GitHub's merge
+ * button (see isBotLandedPr). Never throws: on any failure it logs and
+ * returns what it confirmed so far, so the merged results still get saved.
+ */
+async function fetchBotLandedPrs(
+  login: string,
+  token: string,
+  mergedPrs: OpenSourcePrInput[],
+  deadline?: number
+): Promise<BotLandedResult> {
+  const landed: OpenSourcePrInput[] = [];
+  let stopped = false;
+  const outOfTime = () => {
+    if (deadline !== undefined && Date.now() > deadline) stopped = true;
+    return stopped;
+  };
+
+  try {
+    if (outOfTime()) return { prs: landed, complete: false };
+    const candidates = await searchPrRefs(
+      `type:pr is:closed is:unmerged author:${login} -user:${login}`,
+      token,
+      outOfTime
+    );
+    if (candidates.length === 0) return { prs: landed, complete: !stopped };
+
+    // Reuse what the merged pass already learned about each repo.
+    const metaByRepo = new Map<string, RepoMeta>();
+    for (const pr of mergedPrs) {
+      metaByRepo.set(pr.repo.toLowerCase(), {
+        owner: pr.owner,
+        ownerType: pr.ownerType,
+        stars: pr.stars,
+        isPrivate: pr.isPrivate,
+        isFork: pr.isFork,
+        isArchived: pr.isArchived,
+      });
+    }
+
+    const unknownRepos = new Map<
+      string,
+      { owner: string; name: string; fullName: string }
+    >();
+    for (const ref of candidates) {
+      const key = ref.fullName.toLowerCase();
+      if (!metaByRepo.has(key) && !unknownRepos.has(key)) {
+        unknownRepos.set(key, {
+          owner: ref.owner,
+          name: ref.name,
+          fullName: ref.fullName,
+        });
+      }
+    }
+    const unknownList = Array.from(unknownRepos.values());
+    for (let i = 0; i < unknownList.length; i += MAX_REPO_META_PER_BATCH) {
+      if (outOfTime()) break;
+      const found = await fetchRepoMetaBatch(
+        unknownList.slice(i, i + MAX_REPO_META_PER_BATCH),
+        token
+      );
+      for (const [key, meta] of found) metaByRepo.set(key, meta);
+    }
+
+    // Only PRs in public 1,000+ star repos the member doesn't own are checked.
+    const eligible = candidates.filter((ref) => {
+      const meta = metaByRepo.get(ref.fullName.toLowerCase());
+      return meta !== undefined && isEligibleRepo(meta, login);
+    });
+    const labelsByKey = new Map<string, string[]>();
+    for (const ref of eligible) {
+      labelsByKey.set(
+        `${ref.fullName.toLowerCase()}#${ref.number}`,
+        ref.labels
+      );
+    }
+
+    for (const batch of buildGraphQLBatches(eligible)) {
+      if (outOfTime()) break;
+      landed.push(
+        ...(await fetchLandedPrBatch(
+          batch,
+          login,
+          labelsByKey,
+          metaByRepo,
+          token
+        ))
+      );
+    }
+    if (stopped) {
+      console.warn(
+        `[open-source-sync] landed-PR check for ${login} stopped at the time budget`
+      );
+    }
+  } catch (err) {
+    console.error(
+      `[open-source-sync] landed-PR check failed for ${login}, keeping merged results:`,
+      err
+    );
+    return { prs: landed, complete: false };
+  }
+  return { prs: landed, complete: !stopped };
+}
+
+/**
+ * Rows to save when the landed-PR check didn't finish. A stored repo can owe
+ * some or all of its count to landed PRs this sync couldn't confirm, so a
+ * repo keeps its stored count, first date and stars when they're higher, and
+ * a stored repo missing from `rows` is left as it is. The next sync whose
+ * check finishes writes exact counts and removes stale repos.
+ */
+function keepStoredLandedCounts(
+  rows: OpenSourceContributionRow[],
+  stored: OpenSourceContributionRow[]
+): OpenSourceContributionRow[] {
+  const storedByRepo = new Map(stored.map((row) => [row.repo, row]));
+  return rows.map((row) => {
+    const previous = storedByRepo.get(row.repo);
+    if (!previous || previous.merged_prs <= row.merged_prs) return row;
+    return {
+      ...row,
+      stars: Math.max(row.stars, previous.stars),
+      merged_prs: previous.merged_prs,
+      first_merged_at:
+        previous.first_merged_at < row.first_merged_at
+          ? previous.first_merged_at
+          : row.first_merged_at,
+      last_merged_at:
+        previous.last_merged_at > row.last_merged_at
+          ? previous.last_merged_at
+          : row.last_merged_at,
+    };
+  });
+}
+
 export async function syncOpenSourceContributionsForUser(
   user: { id: string; github_login: string },
   token: string,
-  now: Date = new Date()
+  now: Date = new Date(),
+  /** Epoch ms after which the landed-PR check starts no new requests. */
+  landedDeadline?: number
 ): Promise<number> {
   const refs = await fetchMergedPrRefs(user.github_login, token);
   const prs = await fetchRepoAndPrMetadata(refs, token);
-  const rows = aggregateOpenSourceContributions(
+  const landed = await fetchBotLandedPrs(
+    user.github_login,
+    token,
+    prs,
+    landedDeadline
+  );
+  let rows = aggregateOpenSourceContributions(
     user.id,
     user.github_login,
-    prs,
+    [...prs, ...landed.prs],
     now
   );
+
+  // An unfinished landed-PR check must not shrink or delete what an earlier
+  // sync confirmed: save the merged results on top of the stored rows.
+  if (!landed.complete) {
+    const { data: storedRows, error: storedErr } = await supabaseAdmin
+      .from("open_source_contributions")
+      .select(
+        "user_id, owner, owner_type, repo, stars, merged_prs, first_merged_at, last_merged_at, synced_at"
+      )
+      .eq("user_id", user.id);
+    if (storedErr) {
+      throw new Error(
+        `Failed to list open_source_contributions for ${user.id}: ${storedErr.message}`
+      );
+    }
+    rows = keepStoredLandedCounts(
+      rows,
+      (storedRows ?? []) as OpenSourceContributionRow[]
+    );
+    if (rows.length > 0) {
+      const { error: upsertErr } = await supabaseAdmin
+        .from("open_source_contributions")
+        .upsert(rows, { onConflict: "user_id,repo" });
+      if (upsertErr) {
+        throw new Error(
+          `Failed to upsert open_source_contributions for ${user.id}: ${upsertErr.message}`
+        );
+      }
+    }
+    return rows.length;
+  }
 
   if (rows.length === 0) {
     const { error: deleteErr } = await supabaseAdmin
@@ -594,11 +1053,17 @@ const DEFAULT_SYNC_BATCH_SIZE = 25;
 export async function syncAllMembersOpenSourceContributions(
   now: Date = new Date(),
   batchSize: number = DEFAULT_SYNC_BATCH_SIZE,
-  cursor: string | null = null
+  cursor: string | null = null,
+  /** Epoch ms after which no new user is started (host function limits). */
+  deadline?: number
 ): Promise<{
   syncedUsers: number;
   failedUsers: number;
   nextCursor: string | null;
+  /** True when the deadline cut the batch short; call again to continue. */
+  hasMore?: boolean;
+  /** True when GitHub refused more requests; the cursor is kept for later. */
+  rateLimited?: boolean;
 }> {
   const usersTable = supabaseAdmin.from("users");
   if (typeof usersTable?.select !== "function") {
@@ -624,8 +1089,13 @@ export async function syncAllMembersOpenSourceContributions(
   let failedUsers = 0;
   let lastId: string | null = null;
   let hitRateLimit = false;
+  let outOfTime = false;
 
   for (const user of users) {
+    if (deadline !== undefined && Date.now() > deadline) {
+      outOfTime = true;
+      break;
+    }
     if (!user.github_login) {
       lastId = user.id;
       continue;
@@ -639,7 +1109,8 @@ export async function syncAllMembersOpenSourceContributions(
       await syncOpenSourceContributionsForUser(
         { id: user.id, github_login: user.github_login },
         token,
-        now
+        now,
+        deadline === undefined ? undefined : deadline + LANDED_PASS_GRACE_MS
       );
       syncedUsers += 1;
       lastId = user.id;
@@ -661,10 +1132,16 @@ export async function syncAllMembersOpenSourceContributions(
     }
   }
 
-  const reachedEnd = !hitRateLimit && users.length < batchSize;
+  const reachedEnd = !hitRateLimit && !outOfTime && users.length < batchSize;
   const nextCursor = reachedEnd ? null : (lastId ?? cursor);
 
-  return { syncedUsers, failedUsers, nextCursor };
+  return {
+    syncedUsers,
+    failedUsers,
+    nextCursor,
+    ...(outOfTime ? { hasMore: true } : {}),
+    ...(hitRateLimit ? { rateLimited: true } : {}),
+  };
 }
 
 export async function getOpenSourceContributionsForUser(
@@ -693,13 +1170,13 @@ export async function getOpenSourceContributionsForUser(
     .eq("user_id", user.id)
     .order("stars", { ascending: false });
 
-  if (error || !data) {
-    return { isMember: true, hidden: false, owners: [] };
-  }
+  // A failed read is not "no contributions": throw so callers don't cache an
+  // empty result for a member who has merged PRs.
+  if (error) throw error;
 
   return {
     isMember: true,
     hidden: false,
-    owners: groupContributionsByOwner(data),
+    owners: groupContributionsByOwner(data ?? []),
   };
 }

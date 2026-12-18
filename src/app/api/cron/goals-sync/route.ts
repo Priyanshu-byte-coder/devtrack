@@ -3,6 +3,7 @@ import { claimCronBatch } from "@/lib/cron-batch";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { decryptToken } from "@/lib/crypto";
 import { syncGoalsForUser } from "@/lib/goals-sync";
+import { CRON_TIME_BUDGET_MS } from "@/lib/cron-time-budget";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 export async function GET(req: Request) {
@@ -26,7 +27,7 @@ export async function GET(req: Request) {
       const { data, error } = await query;
       if (error) throw new Error("Sync recipients unavailable");
       for (const row of data ?? []) {
-        if (Date.now() - started > 240_000) break;
+        if (Date.now() - started > CRON_TIME_BUDGET_MS) break;
         const token = decryptToken(row.encrypted_token, row.token_iv);
         if (!token || !row.users?.github_login) failed++;
         else {

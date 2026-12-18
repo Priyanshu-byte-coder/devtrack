@@ -13,6 +13,11 @@ const db = vi.hoisted(() => ({
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
+// after() needs a request scope; here its task just runs straight away.
+vi.mock("next/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/server")>()),
+  after: (task: () => unknown) => task(),
+}));
 vi.mock("@/lib/server-session", () => ({ getServerSession: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ authOptions: {} }));
 
@@ -64,14 +69,21 @@ const commit = (date: string, repo = "org/repo-a"): Commit => ({
   repository: { full_name: repo },
 });
 
-// 00:30 in India on 14, 15 and 16 June, which is still the previous day in UTC.
-const indiaAfterMidnight = [
-  commit("2026-06-15T19:00:00Z"),
-  commit("2026-06-14T19:00:00Z"),
-  commit("2026-06-13T19:00:00Z"),
+// Contributions on 13, 14 and 15 June. The streak is counted from GitHub's
+// contribution calendar, whose days don't move with the viewer's timezone;
+// the timezone decides which day is today.
+const thirteenToFifteen = [
+  commit("2026-06-15T08:00:00Z"),
+  commit("2026-06-14T08:00:00Z"),
+  commit("2026-06-13T08:00:00Z"),
 ];
+// 02:00 UTC on 17 June is still the evening of 16 June in Los Angeles.
+const losAngelesEvening = new Date("2026-06-17T02:00:00Z");
 
-/** Commit search answers per login; every other GitHub search is empty. */
+/**
+ * Commit search answers per login, and the contribution calendar is built
+ * from it (see commit-timeline-shim); every other GitHub search is empty.
+ */
 function mockCommits(byLogin: Record<string, Commit[]>) {
   mockFetch.mockImplementation(async (rawUrl: string) => {
     const url = decodeURIComponent(String(rawUrl));
@@ -159,17 +171,22 @@ describe("GET /api/metrics/weekly-summary streak", () => {
     expect(await streakWidgetCurrent()).toBe(121);
   });
 
-  it("counts days in the browser time zone", async () => {
-    mockCommits({ "primary-login": indiaAfterMidnight });
+  it("judges today on the browser's clock", async () => {
+    vi.setSystemTime(losAngelesEvening);
+    mockCommits({ "primary-login": thirteenToFifteen });
 
-    expect(await weeklyStreak("?timezone=Asia%2FKolkata")).toBe(3);
-    expect(await streakWidgetCurrent("?timezone=Asia%2FKolkata")).toBe(3);
+    // 15 June is yesterday in Los Angeles but two days ago in UTC.
+    expect(await weeklyStreak("?timezone=America%2FLos_Angeles")).toBe(3);
+    expect(
+      await streakWidgetCurrent("?timezone=America%2FLos_Angeles")
+    ).toBe(3);
     expect(await weeklyStreak()).toBe(0);
   });
 
   it("prefers the saved time zone over the browser's", async () => {
-    db.timezone = "Asia/Kolkata";
-    mockCommits({ "primary-login": indiaAfterMidnight });
+    vi.setSystemTime(losAngelesEvening);
+    db.timezone = "America/Los_Angeles";
+    mockCommits({ "primary-login": thirteenToFifteen });
 
     expect(await weeklyStreak("?timezone=UTC")).toBe(3);
   });

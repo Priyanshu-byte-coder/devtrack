@@ -3,10 +3,10 @@
 import { useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useTranslations } from "next-intl";
-import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";
+import type { jsPDF } from "jspdf";
 import { toast } from "sonner";
 import { useAccount } from "@/components/AccountContext";
+import { useKeepInViewport } from "@/hooks/useKeepInViewport";
 
 interface PRData {
   open: number;
@@ -293,6 +293,8 @@ export default function ExportButton() {
   const { data: session } = useSession();
   const { selectedAccount } = useAccount();
   const [isExportingCSV, setIsExportingCSV] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useKeepInViewport<HTMLDivElement>(menuOpen);
   const [isExportingPDF, setIsExportingPDF] = useState(false);
   const [isExportingJSON, setIsExportingJSON] = useState(false);
 
@@ -387,7 +389,12 @@ export default function ExportButton() {
       ]);
 
       csv += "\nPR Metrics\n";
-      csv += appendCsvRow(["Open", "Merged", "Avg Review Hours", "Merge Rate"]);
+      csv += appendCsvRow([
+        "Open",
+        "Merged",
+        "Median Hours to Merge",
+        "Merge Rate",
+      ]);
       if (prData) {
         csv += appendCsvRow([
           prData.open,
@@ -471,8 +478,18 @@ export default function ExportButton() {
   const exportPDF = async () => {
     setIsExportingPDF(true);
     try {
-      const { prData, goalsData, contribData } = await fetchData();
-      const doc = new jsPDF();
+      // The PDF library is large; load it only when someone exports a PDF,
+      // not on every dashboard visit.
+      const [
+        { prData, goalsData, contribData },
+        { default: JsPDF },
+        { default: autoTable },
+      ] = await Promise.all([
+        fetchData(),
+        import("jspdf"),
+        import("jspdf-autotable"),
+      ]);
+      const doc = new JsPDF();
       const generatedAt = formatGeneratedTimestamp();
       const totalCommits = getTotalCommits(contribData);
       const activeDays = getActiveDays(contribData);
@@ -644,7 +661,7 @@ export default function ExportButton() {
         currentY = drawMetricTable(
           "PR Metrics",
           currentY,
-          [["Open", "Merged", "Avg Review Hours", "Merge Rate"]],
+          [["Open", "Merged", "Median Hours to Merge", "Merge Rate"]],
           [
             [
               prData.open,
@@ -760,7 +777,9 @@ export default function ExportButton() {
       if (dbExportRes.status === 429) {
         const errorBody: unknown = await dbExportRes.json().catch(() => null);
         const retryAfterValue =
-          errorBody && typeof errorBody === "object" && "retryAfterSeconds" in errorBody
+          errorBody &&
+          typeof errorBody === "object" &&
+          "retryAfterSeconds" in errorBody
             ? (errorBody as { retryAfterSeconds?: unknown }).retryAfterSeconds
             : null;
         const retryAfterHeader = dbExportRes.headers.get("Retry-After");
@@ -834,7 +853,10 @@ export default function ExportButton() {
   ];
 
   return (
-    <details className="group relative">
+    <details
+      className="group relative"
+      onToggle={(e) => setMenuOpen(e.currentTarget.open)}
+    >
       <summary
         className="flex cursor-pointer list-none items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--control)] px-4 py-2 text-sm font-medium text-[var(--card-foreground)] transition-colors hover:border-[var(--accent)] [&::-webkit-details-marker]:hidden"
         suppressHydrationWarning
@@ -869,7 +891,10 @@ export default function ExportButton() {
           />
         </svg>
       </summary>
-      <div className="absolute right-0 z-30 mt-2 flex w-44 flex-col overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--card)] py-1 shadow-lg">
+      <div
+        ref={menuRef}
+        className={`absolute right-0 z-30 mt-2 flex w-44 flex-col overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--card)] py-1 shadow-lg`}
+      >
         {formats.map(({ label, run, pending }) => (
           <button
             key={label}

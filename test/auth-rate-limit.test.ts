@@ -109,6 +109,13 @@ describe("checkAuthRateLimit — basic behaviour", () => {
     expect(blocked.remaining).toBe(0);
   });
 
+  it("doesn't share one bucket between clients whose IP is unknown", async () => {
+    const { checkAuthRateLimit: check } = await freshLimiter();
+    for (let i = 0; i < AUTH_LIMIT * 3; i++) {
+      expect(check("unknown").allowed).toBe(true);
+    }
+  });
+
   it("returns a future reset timestamp when blocked", async () => {
     const { checkAuthRateLimit: check } = await freshLimiter();
     const ip = "10.0.0.3";

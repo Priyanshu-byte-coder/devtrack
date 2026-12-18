@@ -1,4 +1,6 @@
-import { toDateStr } from "@/lib/date-utils";
+import { toDateStr, utcToLocalDate } from "@/lib/date-utils";
+
+const DAY_MS = 86_400_000;
 
 export interface DeveloperMetrics {
   commits: { date: string; count: number }[];
@@ -12,6 +14,7 @@ export interface DeveloperMetrics {
   streak: {
     current: number;
     longest: number;
+    /** Days with commits in the last 90 days. */
     activeDays: number;
   };
 
@@ -26,11 +29,14 @@ export interface Insight {
   title: string;
   description: string;
   severity: "positive" | "neutral" | "warning";
+  /** Values for the client's translated copy of this insight; title and description stay as the English fallback. */
+  params: Record<string, string | number>;
 }
 
 export function analyzePatterns(
   metrics: DeveloperMetrics,
-  now: Date = new Date()
+  now: Date = new Date(),
+  timeZone: string = "UTC"
 ): Insight[] {
   const insights: Insight[] = [];
 
@@ -49,14 +55,16 @@ export function analyzePatterns(
         1
       )} commits.`,
       severity: "neutral",
+      params: { avg: Math.round(avgCommitsPerActiveDay * 10) / 10 },
     });
   }
 
   // commits only holds days that had commits, so filter by date rather than
   // taking the last 30 entries (which can stretch back the whole 90-day window).
-  const windowStart = toDateStr(new Date(now.getTime() - 29 * 86_400_000));
+  const today = utcToLocalDate(now, timeZone);
+  const windowStart = toDateStr(new Date(Date.parse(today) - 29 * DAY_MS));
   const activeDaysLast30 = metrics.commits.filter(
-    (d) => d.count > 0 && d.date >= windowStart
+    (d) => d.count > 0 && d.date >= windowStart && d.date <= today
   ).length;
 
   if (activeDaysLast30 >= 20) {
@@ -66,6 +74,7 @@ export function analyzePatterns(
       title: "Excellent coding consistency",
       description: `You coded on ${activeDaysLast30} of the last 30 days. Consistent practice is one of the strongest predictors of long-term skill growth.`,
       severity: "positive",
+      params: { activeDays: activeDaysLast30 },
     });
   } else if (activeDaysLast30 < 10) {
     insights.push({
@@ -74,6 +83,7 @@ export function analyzePatterns(
       title: "Coding consistency needs attention",
       description: `Only ${activeDaysLast30} active days in the last month. Even 20–30 minutes daily compounds significantly over time.`,
       severity: "warning",
+      params: { activeDays: activeDaysLast30 },
     });
   }
 
@@ -94,6 +104,7 @@ export function analyzePatterns(
           topRepo.name
         }". Diversifying across projects or open source can broaden your skill set.`,
         severity: "neutral",
+        params: { percent: Math.round(concentration), repo: topRepo.name },
       });
     }
   }
@@ -105,9 +116,9 @@ export function analyzePatterns(
       id: "fast-prs",
       type: "productivity",
       title: "Fast PR turnaround",
-      description:
-        "Your PRs are merging in under 2 days on average — a sign of good scoping and clear commit messages.",
+      description: "Your PRs have a median merge time under 2 days.",
       severity: "positive",
+      params: {},
     });
   }
 
@@ -118,6 +129,7 @@ export function analyzePatterns(
       title: `${metrics.streak.current}-day coding streak 🔥`,
       description: `You've been coding every day for ${metrics.streak.current} days. Keep the momentum — streaks build habits.`,
       severity: "positive",
+      params: { days: metrics.streak.current },
     });
   }
 
@@ -137,17 +149,18 @@ export interface Trend {
 
 export function computeTrends(
   metrics: DeveloperMetrics,
-  now: Date = new Date()
+  now: Date = new Date(),
+  timeZone: string = "UTC"
 ): Trend {
   const commits = metrics.commits;
   if (commits.length === 0) return { direction: "up", percentage: 0 };
 
-  // Compare two 45-day UTC periods ending today. The contributions source can
+  // Compare two 45-day periods ending on the user's local date. The source can
   // also include the date 90 days ago, which falls outside both periods.
-  const halfWindowMs = 45 * 86_400_000;
-  const today = toDateStr(now);
-  const split = toDateStr(new Date(now.getTime() - halfWindowMs));
-  const beforeWindow = toDateStr(new Date(now.getTime() - 2 * halfWindowMs));
+  const today = utcToLocalDate(now, timeZone);
+  const todayMs = Date.parse(today);
+  const split = toDateStr(new Date(todayMs - 45 * DAY_MS));
+  const beforeWindow = toDateStr(new Date(todayMs - 90 * DAY_MS));
   const firstHalf = commits
     .filter((d) => d.date > beforeWindow && d.date <= split)
     .reduce((s, d) => s + d.count, 0);

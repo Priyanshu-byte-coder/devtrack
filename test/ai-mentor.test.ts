@@ -75,6 +75,25 @@ describe("ai-mentor utility functions", () => {
       expect(insights.some((i) => i.id === "low-consistency")).toBe(false);
     });
 
+    it("counts consistency days in the user's local calendar", () => {
+      const metrics = createBaseMetrics();
+      metrics.commits = [
+        { date: "2026-11-16", count: 1 },
+        { date: "2026-11-17", count: 1 },
+        { date: "2026-12-16", count: 1 },
+        { date: "2026-12-17", count: 1 },
+      ];
+
+      const insights = analyzePatterns(
+        metrics,
+        new Date("2026-12-15T20:00:00Z"),
+        "Asia/Kolkata"
+      );
+
+      const consistency = insights.find((insight) => insight.id === "low-consistency");
+      expect(consistency?.params).toEqual({ activeDays: 2 });
+    });
+
     it("counts active days in the last 30 calendar days, not the last 30 entries", () => {
       // The contributions API only returns days that had commits. 30 active
       // days spread every third day over 90 days is ~10 in the last 30.
@@ -132,14 +151,17 @@ describe("ai-mentor utility functions", () => {
       expect(insights.some((i) => i.id === "repo-concentration")).toBe(false);
     });
 
-    it("should trigger fast-prs when avgMergeTimeDays < 2", () => {
+    it("describes fast-prs using the median merge time without attributing a cause", () => {
       const metrics = createBaseMetrics();
-      metrics.prs.avgMergeTimeDays = 1.5;
+      metrics.prs = { merged: 3, open: 0, avgMergeTimeDays: 0.5 };
 
       const insights = analyzePatterns(metrics);
       const fastPrs = insights.find((i) => i.id === "fast-prs");
       expect(fastPrs).toBeDefined();
       expect(fastPrs?.severity).toBe("positive");
+      expect(fastPrs?.description).toBe(
+        "Your PRs have a median merge time under 2 days."
+      );
     });
 
     it("should trigger fast-prs when PRs merge in under 30 minutes (median rounds to 0)", () => {
@@ -167,6 +189,31 @@ describe("ai-mentor utility functions", () => {
       const streak = insights.find((i) => i.id === "streak-milestone");
       expect(streak).toBeDefined();
       expect(streak?.title).toContain("10-day coding streak");
+    });
+
+    it("returns the values each insight's translation needs", () => {
+      const metrics = createBaseMetrics();
+      metrics.commits = [{ date: "2026-05-01", count: 19 }];
+      metrics.repos = [
+        { name: "devtrack", commits: 92 },
+        { name: "other", commits: 8 },
+      ];
+      metrics.prs.avgMergeTimeDays = 1;
+      metrics.streak.current = 9;
+
+      const params = Object.fromEntries(
+        analyzePatterns(metrics, new Date("2026-05-10")).map((i) => [
+          i.id,
+          i.params,
+        ])
+      );
+      expect(params).toEqual({
+        "large-commits": { avg: 19 },
+        "low-consistency": { activeDays: 1 },
+        "repo-concentration": { percent: 92, repo: "devtrack" },
+        "fast-prs": {},
+        "streak-milestone": { days: 9 },
+      });
     });
   });
 
@@ -284,6 +331,26 @@ describe("ai-mentor utility functions", () => {
         direction: "up",
         percentage: 0,
       });
+    });
+
+    it("includes today's local commits when their date is ahead of UTC", () => {
+      const metrics: DeveloperMetrics = {
+        commits: [
+          { date: "2026-10-20", count: 1 },
+          { date: "2026-12-16", count: 1 },
+        ],
+        prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
+        streak: { current: 0, longest: 0, activeDays: 0 },
+        repos: [],
+      };
+
+      const trend = computeTrends(
+        metrics,
+        new Date("2026-12-15T20:00:00Z"),
+        "Asia/Kolkata"
+      );
+
+      expect(trend).toEqual({ direction: "up", percentage: 0 });
     });
 
     it("does not flag fromZero when both periods are empty", () => {

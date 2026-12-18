@@ -34,7 +34,10 @@ export default async function RankCard({ githubId }: { githubId?: string }) {
 
   const [board, progress] = await Promise.all([
     getLeaderboardData(false, { period: "month" }),
-    user ? getProgressForUser(user.id) : Promise.resolve(null),
+    // A failed read shows the card without XP for this request only.
+    user
+      ? getProgressForUser(user.id).catch(() => null)
+      : Promise.resolve(null),
   ]);
   const ranked = board
     ? rankEntriesByScoreV2(Object.values(board.leaders).flat())
