@@ -4,17 +4,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   claim: vi.fn(),
   finish: vi.fn(),
-  saved: vi.fn(),
   refresh: vi.fn(),
-  fresh: new Set<string>(),
 }));
 
 vi.mock("@/lib/cron-batch", () => ({ claimCronBatch: mocks.claim }));
-vi.mock("@/lib/leaderboard", () => ({
-  LEADERBOARD_PERIODS: ["all", "month", "week"],
-  savedLeaderboard: mocks.saved,
-  refreshLeaderboardCache: mocks.refresh,
-  isFresh: (board: { period: string }) => mocks.fresh.has(board.period),
+vi.mock("@/lib/leaderboard-chunked-build", () => ({
+  refreshStaleLeaderboards: mocks.refresh,
 }));
 
 const SECRET = "test-cron-secret";
@@ -31,10 +26,7 @@ describe("GET /api/cron/leaderboard-refresh", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     process.env.CRON_SECRET = SECRET;
-    mocks.fresh = new Set();
     mocks.claim.mockResolvedValue({ cursor: null, finish: mocks.finish });
-    mocks.saved.mockImplementation(async (period: string) => ({ period }));
-    mocks.refresh.mockResolvedValue({});
   });
 
   it("rejects calls without the cron secret", async () => {
@@ -46,30 +38,46 @@ describe("GET /api/cron/leaderboard-refresh", () => {
     expect(mocks.refresh).not.toHaveBeenCalled();
   });
 
-  it("rebuilds one stale board per call and asks to be called again", async () => {
-    mocks.fresh = new Set(["all"]);
+  it("continues from the lease's cursor within the time budget and saves the next one", async () => {
+    mocks.claim.mockResolvedValue({
+      cursor: "all:b1:40:1",
+      finish: mocks.finish,
+    });
+    mocks.refresh.mockResolvedValue({
+      nextCursor: "all:b1:90:2",
+      refreshed: [],
+      building: { period: "all", done: 90, total: 500 },
+      hasMore: true,
+    });
+    const before = Date.now();
     const res = await call();
-    expect(mocks.refresh).toHaveBeenCalledTimes(1);
-    expect(mocks.refresh).toHaveBeenCalledWith({ period: "month" });
-    expect(await res.json()).toEqual({ refreshed: "month", hasMore: true });
+
+    const [cursor, deadline] = mocks.refresh.mock.calls[0];
+    expect(cursor).toBe("all:b1:40:1");
+    expect(deadline).toBeGreaterThanOrEqual(before + 20_000);
+    expect(deadline).toBeLessThanOrEqual(Date.now() + 20_000);
+    expect(mocks.finish).toHaveBeenCalledWith("all:b1:90:2");
+    expect(await res.json()).toEqual({
+      refreshed: [],
+      building: { period: "all", done: 90, total: 500 },
+      hasMore: true,
+    });
+  });
+
+  it("clears the cursor and stops once every board is fresh", async () => {
+    mocks.refresh.mockResolvedValue({
+      nextCursor: null,
+      refreshed: ["week"],
+      building: null,
+      hasMore: false,
+    });
+    const res = await call();
     expect(mocks.finish).toHaveBeenCalledWith(null);
-  });
-
-  it("rebuilds a board that was never saved", async () => {
-    mocks.fresh = new Set(["all", "month"]);
-    mocks.saved.mockImplementation(async (period: string) =>
-      period === "week" ? null : { period }
-    );
-    const res = await call();
-    expect(mocks.refresh).toHaveBeenCalledWith({ period: "week" });
-    expect(await res.json()).toEqual({ refreshed: "week", hasMore: false });
-  });
-
-  it("does nothing when every board is fresh", async () => {
-    mocks.fresh = new Set(["all", "month", "week"]);
-    const res = await call();
-    expect(mocks.refresh).not.toHaveBeenCalled();
-    expect(await res.json()).toEqual({ refreshed: null, hasMore: false });
+    expect(await res.json()).toEqual({
+      refreshed: ["week"],
+      building: null,
+      hasMore: false,
+    });
   });
 
   it("reports a failed build without releasing the lease", async () => {

@@ -782,3 +782,87 @@ describe("generateWeeklySummary — usage records (src/lib/ai-usage.ts)", () => 
     expect(logged).not.toContain("HTTP 529");
   });
 });
+
+describe("generateWeeklySummary — onAnswer option", () => {
+  const SUMMARY = "Great week! You shipped 2 PRs.";
+
+  function reply(overrides: Record<string, unknown> = {}) {
+    return {
+      model: "claude-haiku-4-5-20251001",
+      stop_reason: "end_turn",
+      usage: { input_tokens: 180, output_tokens: 42 },
+      content: [{ type: "text", text: SUMMARY }],
+      ...overrides,
+    };
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.unstubAllEnvs();
+    vi.resetModules();
+    loggerInfo.mockReset();
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test-key");
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("calls onAnswer once when a usable reply arrives", async () => {
+    messagesCreate.mockResolvedValue(reply());
+    const onAnswer = vi.fn();
+
+    const { generateWeeklySummary } = await import("@/lib/anthropic");
+    expect(await generateWeeklySummary(VALID_METRICS, { onAnswer })).toBe(
+      SUMMARY
+    );
+    expect(onAnswer).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["max_tokens", "refusal"])(
+    "calls onAnswer for a %s reply, which is paid for but returns null",
+    async (stopReason) => {
+      messagesCreate.mockResolvedValue(reply({ stop_reason: stopReason }));
+      const onAnswer = vi.fn();
+
+      const { generateWeeklySummary } = await import("@/lib/anthropic");
+      expect(
+        await generateWeeklySummary(VALID_METRICS, { onAnswer })
+      ).toBeNull();
+      expect(onAnswer).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it("calls onAnswer for an empty reply", async () => {
+    messagesCreate.mockResolvedValue(
+      reply({ content: [{ type: "text", text: "   " }] })
+    );
+    const onAnswer = vi.fn();
+
+    const { generateWeeklySummary } = await import("@/lib/anthropic");
+    expect(await generateWeeklySummary(VALID_METRICS, { onAnswer })).toBeNull();
+    expect(onAnswer).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not call onAnswer when the request fails with an error", async () => {
+    messagesCreate.mockRejectedValue(
+      Object.assign(new Error("HTTP 401"), { status: 401 })
+    );
+    const onAnswer = vi.fn();
+
+    const { generateWeeklySummary } = await import("@/lib/anthropic");
+    expect(await generateWeeklySummary(VALID_METRICS, { onAnswer })).toBeNull();
+    expect(onAnswer).not.toHaveBeenCalled();
+  });
+
+  it("does not call onAnswer when the API key is not set", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "");
+    const onAnswer = vi.fn();
+
+    const { generateWeeklySummary } = await import("@/lib/anthropic");
+    expect(await generateWeeklySummary(VALID_METRICS, { onAnswer })).toBeNull();
+    expect(onAnswer).not.toHaveBeenCalled();
+  });
+});

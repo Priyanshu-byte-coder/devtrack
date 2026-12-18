@@ -23,6 +23,10 @@ import {
   generateResumeContent,
   safeParseJSON,
 } from "@/lib/cv/cv-ai-generator";
+import {
+  isTemporaryFallback,
+  markTemporaryFallback,
+} from "@/lib/groq-response";
 
 const role = "Full Stack Developer";
 
@@ -1050,5 +1054,154 @@ describe("extractJson and CV validation hardening", () => {
     expect(result.skills).toEqual([
       { category: "Languages", skills: ["TypeScript"] },
     ]);
+  });
+});
+
+describe("temporary Groq model fallback propagation", () => {
+  const validReplies = [
+    JSON.stringify([
+      {
+        text: "Built typed TypeScript features across 3 merged pull requests.",
+        repository: "owner/demo",
+        confidence: 90,
+        technologies: ["TypeScript"],
+      },
+    ]),
+    JSON.stringify([
+      {
+        name: "demo",
+        description: "A TypeScript developer sample project.",
+        highlights: ["Merged 3 pull requests adding TypeScript improvements"],
+        technologies: ["TypeScript"],
+      },
+    ]),
+    "Full-stack developer with 12 TypeScript commits and 3 merged pull requests.",
+    JSON.stringify({
+      summary: "Strong TypeScript background across sample project work.",
+      skills: [{ category: "Languages", skills: ["TypeScript"] }],
+    }),
+  ] as const;
+
+  beforeEach(() => {
+    mocks.groqChatCompletion.mockReset();
+    vi.stubEnv("GROQ_API_KEY", "test-key");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    mocks.groqChatCompletion.mockReset();
+  });
+
+  it("does not mark the resume as temporary fallback when all four sections come from primary responses", async () => {
+    queueModelReplies(...validReplies);
+    const onAnswer = vi.fn();
+
+    const result = await generateResumeContent(
+      classification,
+      role,
+      undefined,
+      { onAnswer }
+    );
+
+    expect(result.source).toBe("ai");
+    expect(isTemporaryFallback(result)).toBe(false);
+    expect(onAnswer).toHaveBeenCalledTimes(4);
+  });
+
+  it.each([
+    ["bulletPoints", 0],
+    ["projectDescriptions", 1],
+    ["professionalSummary", 2],
+    ["skillSummary", 3],
+  ] as const)(
+    "propagates temporary fallback from %s while keeping source='ai' and onAnswer count",
+    async (_section, fallbackIndex) => {
+      validReplies.forEach((replyText, index) => {
+        const res = modelReply(replyText);
+        mocks.groqChatCompletion.mockResolvedValueOnce(
+          index === fallbackIndex ? markTemporaryFallback(res) : res
+        );
+      });
+      const onAnswer = vi.fn();
+
+      const result = await generateResumeContent(
+        classification,
+        role,
+        undefined,
+        { onAnswer }
+      );
+
+      expect(result.source).toBe("ai");
+      expect(isTemporaryFallback(result)).toBe(true);
+      expect(onAnswer).toHaveBeenCalledTimes(4);
+    }
+  );
+
+  it("preserves deterministic fallback classification when temporary-fallback output fails grounding", async () => {
+    const replies = [...validReplies];
+    // Ungrounded hallucinated metric triggers deterministic fallback on summary.
+    replies[2] =
+      "Engineered platforms serving 50,000 daily active users with 99.99% uptime across clouds.";
+    replies.forEach((replyText, index) => {
+      const res = modelReply(replyText);
+      mocks.groqChatCompletion.mockResolvedValueOnce(
+        index === 2 ? markTemporaryFallback(res) : res
+      );
+    });
+    const onAnswer = vi.fn();
+
+    const result = await generateResumeContent(
+      classification,
+      role,
+      undefined,
+      { onAnswer }
+    );
+
+    expect(result.source).toBe("fallback");
+    expect(isTemporaryFallback(result)).toBe(false);
+    expect(onAnswer).toHaveBeenCalledTimes(4);
+  });
+
+  it("keeps source='fallback' and does not mark temporary fallback when another section fails", async () => {
+    mocks.groqChatCompletion
+      .mockResolvedValueOnce(new Response("down", { status: 503 }))
+      .mockResolvedValueOnce(modelReply(validReplies[1]))
+      .mockResolvedValueOnce(markTemporaryFallback(modelReply(validReplies[2])))
+      .mockResolvedValueOnce(modelReply(validReplies[3]));
+    const onAnswer = vi.fn();
+
+    const result = await generateResumeContent(
+      classification,
+      role,
+      undefined,
+      { onAnswer }
+    );
+
+    expect(result.source).toBe("fallback");
+    expect(isTemporaryFallback(result)).toBe(false);
+    expect(onAnswer).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not mark temporary fallback when a temporary-fallback JSON response is truncated or invalid", async () => {
+    mocks.groqChatCompletion
+      .mockResolvedValueOnce(
+        markTemporaryFallback(modelReply(validReplies[0], "length"))
+      )
+      .mockResolvedValueOnce(modelReply(validReplies[1]))
+      .mockResolvedValueOnce(modelReply(validReplies[2]))
+      .mockResolvedValueOnce(modelReply(validReplies[3]));
+    const onAnswer = vi.fn();
+
+    const result = await generateResumeContent(
+      classification,
+      role,
+      undefined,
+      { onAnswer }
+    );
+
+    expect(result.source).toBe("fallback");
+    expect(isTemporaryFallback(result)).toBe(false);
+    expect(onAnswer).toHaveBeenCalledTimes(4);
   });
 });

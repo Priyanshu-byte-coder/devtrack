@@ -102,10 +102,6 @@ export type StreakBadgeData =
       state: "ok";
       current: number;
       longest: number;
-      /** Whether a partial search may have truncated the current run. */
-      currentLowerBound: boolean;
-      /** Whether earlier missing history could contain a longer run. */
-      bestLowerBound: boolean;
       /** The last seven days, oldest first: was there a contribution? */
       lastWeek: boolean[];
     }
@@ -151,9 +147,7 @@ export function renderStreakBadge(data: StreakBadgeData): string {
   }
 
   const lit = data.current > 0;
-  const currentPlus = data.currentLowerBound ? "+" : "";
-  const bestPlus = data.bestLowerBound ? "+" : "";
-  const count = `${fmt.format(data.current)}${currentPlus}`;
+  const count = fmt.format(data.current);
   const unit = "DAY STREAK";
   const parts: string[] = [tile(lit ? "#5c1d06" : "#1a2440"), flame(lit)];
 
@@ -169,7 +163,7 @@ export function renderStreakBadge(data: StreakBadgeData): string {
 
   // Right: personal best, and the last week as seven cells.
   const rightX = midEnd + 18;
-  const best = `${fmt.format(data.longest)}D${bestPlus}`;
+  const best = `${fmt.format(data.longest)}D`;
   parts.push(text("BEST", rightX, 12, 2, MUTED));
   parts.push(text(best, rightX, 28, 2, WHITE));
   const cell = 8;
@@ -194,7 +188,7 @@ export function renderStreakBadge(data: StreakBadgeData): string {
 
   const W = rightX + rightW + 16;
   const body = frame(W, H) + parts.join("") + (lit ? sheen(W, H) : "");
-  const bestDays = `${fmt.format(data.longest)}${bestPlus} day${data.longest === 1 ? "" : "s"}`;
+  const bestDays = `${fmt.format(data.longest)} day${data.longest === 1 ? "" : "s"}`;
   const title = `DevTrack: ${count}-day streak, best ${bestDays}`;
   return wrap(W, H, title, body);
 }

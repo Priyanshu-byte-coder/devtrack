@@ -276,15 +276,15 @@
       "topTierDescription": "That's the top tier. Keep your score above {score} to hold it this season."
     },
     "streakTracker": {
-      "title": "Commit Streaks",
+      "title": "Streaks",
       "currentStreak": "Current Streak",
       "longestStreak": "Longest Streak",
       "activeDaysWindow": "Active Days ({days}d)",
-      "lastCommit": "Last Commit",
+      "lastCommit": "Last Active",
       "currentStreakTooltip": "Current consecutive coding days",
       "longestStreakTooltip": "Your longest streak ever",
-      "activeDaysTooltip": "Days you made commits in the {window}",
-      "lastCommitTooltip": "Your most recent commit",
+      "activeDaysTooltip": "Days you contributed on GitHub in the {window}",
+      "lastCommitTooltip": "Your most recent day with a contribution",
       "dataWindowLabel": "Last {days} days",
       "daysUnit": "days",
       "dayUnit": "day",
@@ -995,6 +995,36 @@
       "rateLimitWithRetry": "Rate limit reached. Try again in {minutes} min.",
       "rateLimit": "Rate limit reached. Try again later.",
       "generateFailed": "Failed to generate your personality report"
+    },
+    "fallback": {
+      "archetypes": {
+        "The Midnight Architect": "The Midnight Architect",
+        "The Nocturnal Craftsman": "The Nocturnal Craftsman",
+        "The Dawn Raider": "The Dawn Raider",
+        "The Sunrise Strategist": "The Sunrise Strategist",
+        "The Deadline Sprinter": "The Deadline Sprinter",
+        "The Steady Builder": "The Steady Builder"
+      },
+      "tagline": "{workingStyle} energy meets {commitPattern} habits.",
+      "description": "You do most of your best work as a {workingStyle}, with a {commitPattern} commit rhythm. Your collaboration style leans toward \"{collaborationStyle}\"{streakClause}.",
+      "streakClause": ", and your longest streak of {streak} {days} shows real follow-through",
+      "days": {
+        "one": "day",
+        "other": "days"
+      },
+      "funFactMerged": {
+        "one": "{count} merged PR and counting — your commit history tells a clearer story than your resume.",
+        "other": "{count} merged PRs and counting — your commit history tells a clearer story than your resume."
+      },
+      "funFactNone": "No PRs were merged in this period — your commit history already tells a clearer story than your resume.",
+      "strengths": {
+        "fastUnderPressure": "Fast under pressure",
+        "steadyOutput": "Reliable, steady output",
+        "deepFocus": "Deep focus work",
+        "strongCollaborator": "Strong collaborator",
+        "thoroughReviewer": "Careful, thorough reviewer",
+        "shipsQuickly": "Ships quickly"
+      }
     }
   },
   "repoHealth": {

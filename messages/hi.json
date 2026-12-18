@@ -276,15 +276,15 @@
       "topTierDescription": "यह सबसे ऊँचा टियर है। इस सीज़न इसे बनाए रखने के लिए अपना स्कोर {score} से ऊपर रखें।"
     },
     "streakTracker": {
-      "title": "कमिट स्ट्रीक्स",
+      "title": "स्ट्रीक्स",
       "currentStreak": "वर्तमान स्ट्रीक",
       "longestStreak": "सबसे लंबी स्ट्रीक",
       "activeDaysWindow": "सक्रिय दिन ({days}दिन)",
-      "lastCommit": "अंतिम कमिट",
+      "lastCommit": "अंतिम सक्रिय दिन",
       "currentStreakTooltip": "वर्तमान लगातार कोडिंग दिन",
       "longestStreakTooltip": "आपकी अब तक की सबसे लंबी स्ट्रीक",
-      "activeDaysTooltip": "{window} में आपके द्वारा कमिट किए गए दिन",
-      "lastCommitTooltip": "आपका सबसे हालिया कमिट",
+      "activeDaysTooltip": "{window} में GitHub पर आपके योगदान वाले दिन",
+      "lastCommitTooltip": "आपके सबसे हालिया योगदान का दिन",
       "dataWindowLabel": "पिछले {days} दिन",
       "daysUnit": "दिन",
       "dayUnit": "दिन",
@@ -995,6 +995,36 @@
       "rateLimitWithRetry": "दर सीमा पार हो गई। {minutes} मिनट में पुनः प्रयास करें।",
       "rateLimit": "दर सीमा पार हो गई। कृपया बाद में पुन: प्रयास करें।",
       "generateFailed": "आपकी पर्सनालिटी रिपोर्ट जनरेट करने में विफल"
+    },
+    "fallback": {
+      "archetypes": {
+        "The Midnight Architect": "द मिडनाइट आर्किटेक्ट",
+        "The Nocturnal Craftsman": "द नॉक्टर्नल क्राफ्ट्समैन",
+        "The Dawn Raider": "द डॉन रेडर",
+        "The Sunrise Strategist": "द सनराइज़ स्ट्रैटेजिस्ट",
+        "The Deadline Sprinter": "द डेडलाइन स्प्रिंटर",
+        "The Steady Builder": "द स्टेडी बिल्डर"
+      },
+      "tagline": "{workingStyle} की ऊर्जा, {commitPattern} जैसी आदतें।",
+      "description": "आप अपना ज़्यादातर बेहतरीन काम {workingStyle} के रूप में करते हैं, {commitPattern} जैसी कमिट लय के साथ। आपकी सहयोग शैली \"{collaborationStyle}\" की ओर झुकती है{streakClause}।",
+      "streakClause": ", और आपकी {streak} {days} की सबसे लंबी स्ट्रीक असली लगन दिखाती है",
+      "days": {
+        "one": "दिन",
+        "other": "दिन"
+      },
+      "funFactMerged": {
+        "one": "{count} मर्ज किया गया PR और गिनती जारी है — आपका कमिट इतिहास आपके रिज़्यूमे से कहीं साफ़ कहानी बताता है।",
+        "other": "{count} मर्ज किए गए PR और गिनती जारी है — आपका कमिट इतिहास आपके रिज़्यूमे से कहीं साफ़ कहानी बताता है।"
+      },
+      "funFactNone": "इस अवधि में कोई PR मर्ज नहीं हुआ — आपका कमिट इतिहास पहले से ही आपके रिज़्यूमे से कहीं साफ़ कहानी बताता है।",
+      "strengths": {
+        "fastUnderPressure": "दबाव में तेज़",
+        "steadyOutput": "भरोसेमंद, स्थिर काम",
+        "deepFocus": "गहन फोकस वाला काम",
+        "strongCollaborator": "मज़बूत सहयोगी",
+        "thoroughReviewer": "सावधान, बारीकी से समीक्षा करने वाले",
+        "shipsQuickly": "जल्दी शिप करते हैं"
+      }
     }
   },
   "repoHealth": {

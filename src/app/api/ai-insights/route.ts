@@ -158,14 +158,39 @@ export async function GET(request: Request) {
         ? targetAccountId
         : null;
 
+  // The streak and the 90-day daily commit counts are calendar-day buckets,
+  // so they have to be read on the developer's clock, not UTC. Same
+  // precedence as the streak card and the personality report: a saved
+  // non-UTC preference wins, then the browser's time zone. Resolve and
+  // validate before cache lookups so invalid time zones fail 400 and cached
+  // insights never cross time-zone boundaries.
+  const { data: timezoneRow } = await supabaseAdmin
+    .from("users")
+    .select("timezone")
+    .eq("id", userId)
+    .maybeSingle();
+
+  let timeZone: string;
+  try {
+    timeZone = resolveStreakTimeZone(
+      timezoneRow?.timezone ?? null,
+      searchParams.get("timezone")
+    );
+  } catch {
+    return NextResponse.json({ error: "Invalid timezone" }, { status: 400 });
+  }
+
   // The weekly summary is written in the user's UI language, so a summary
   // cached in another language (rows from before this field default to "en")
-  // is regenerated rather than served.
+  // is regenerated rather than served; every insight type also checks timeZone
+  // when present, while legacy rows without timeZone are accepted as-is until
+  // they expire so non-UTC users are not regenerated on deploy.
   const locale = getAiLocaleFromRequest(request);
   const scopedCacheKey = scopedAccountId
     ? metricsCacheKey(userId, "insights", {
         type,
         accountId: scopedAccountId,
+        timeZone,
         ...(type === "weekly_summary" ? { locale } : {}),
       })
     : null;
@@ -191,37 +216,26 @@ export async function GET(request: Request) {
       .limit(1)
       .maybeSingle();
 
-    const cachedLocale =
+    const cachedContent =
       cached?.content &&
       typeof cached.content === "object" &&
-      !Array.isArray(cached.content) &&
-      typeof (cached.content as { locale?: unknown }).locale === "string"
-        ? (cached.content as { locale: string }).locale
-        : "en";
+      !Array.isArray(cached.content)
+        ? (cached.content as { locale?: unknown; timeZone?: unknown })
+        : null;
+    const cachedLocale =
+      typeof cachedContent?.locale === "string" ? cachedContent.locale : "en";
+    const cachedTimeZone =
+      typeof cachedContent?.timeZone === "string"
+        ? cachedContent.timeZone
+        : null;
 
-    if (cached && (type !== "weekly_summary" || cachedLocale === locale)) {
+    if (
+      cached &&
+      (type !== "weekly_summary" || cachedLocale === locale) &&
+      (cachedTimeZone === null || cachedTimeZone === timeZone)
+    ) {
       return NextResponse.json({ data: cached.content, cached: true });
     }
-  }
-
-  // The streak and the 90-day daily commit counts are calendar-day buckets,
-  // so they have to be read on the developer's clock, not UTC. Same
-  // precedence as the streak card and the personality report: a saved
-  // non-UTC preference wins, then the browser's time zone.
-  const { data: timezoneRow } = await supabaseAdmin
-    .from("users")
-    .select("timezone")
-    .eq("id", userId)
-    .maybeSingle();
-
-  let timeZone: string;
-  try {
-    timeZone = resolveStreakTimeZone(
-      timezoneRow?.timezone ?? null,
-      searchParams.get("timezone")
-    );
-  } catch {
-    return NextResponse.json({ error: "Invalid timezone" }, { status: 400 });
   }
 
   // No valid cache — enforce the rate limit only when a fresh generation is needed.
@@ -444,6 +458,7 @@ export async function GET(request: Request) {
     trend,
     aiSummary,
     locale,
+    timeZone,
     generatedAt: new Date().toISOString(),
   };
 
