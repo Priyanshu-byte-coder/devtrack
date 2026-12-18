@@ -78,3 +78,6 @@ playwright-report/
 
 .vercel
 .env*
+
+*.js.map
+*.css.map
