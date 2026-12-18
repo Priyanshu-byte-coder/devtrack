@@ -13,6 +13,7 @@ export const METRICS_CACHE_TTL_SECONDS = {
   "productive-hours": 30 * 60,
   discussions: 30 * 60,
   repos: 30 * 60,
+  "impact-map": 30 * 60,
   "pinned-repos": 60 * 60,
   "inactive-repos": 60 * 60,
   prs: 30 * 60,
