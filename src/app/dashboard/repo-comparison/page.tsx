@@ -60,7 +60,8 @@ export default function RepoComparisonPage() {
       return;
     }
 
-    if (repos.includes(trimmed)) return;
+    if (repos.some((name) => name.toLowerCase() === trimmed.toLowerCase()))
+      return;
 
     if (repos.length >= 5) {
       toast.error(t("errors.maxRepos"));
@@ -77,15 +78,21 @@ export default function RepoComparisonPage() {
 
       const data = await res.json();
 
-      setRepos([...repos, data.full_name]);
-      setInput("");
+      const name: string = data.full_name;
+      setRepos((current) =>
+        current.length >= 5 ||
+        current.some((repo) => repo.toLowerCase() === name.toLowerCase())
+          ? current
+          : [...current, name]
+      );
+      setInput((current) => (current.trim() === trimmed ? "" : current));
     } catch {
       toast.error(t("errors.networkCheck"));
     }
   };
 
   const removeRepo = (repo: string) => {
-    setRepos(repos.filter((r) => r !== repo));
+    setRepos((current) => current.filter((r) => r !== repo));
   };
 
   const fetchRepoData = async () => {
