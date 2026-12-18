@@ -19,7 +19,7 @@ import { nativeSelectClass } from "@/components/ui/select";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { useMinutesAgo } from "@/hooks/useMinutesAgo";
 import { buildPublicGoalShareUrl } from "@/lib/goals/share";
-import { toLocalDateStr } from "@/lib/date-utils";
+import { daysBetween, toLocalDateStr } from "@/lib/date-utils";
 import GoalHistory from "@/components/GoalHistory";
 import WidgetSkeleton, { SkeletonBlock } from "./WidgetSkeleton";
 
@@ -65,8 +65,8 @@ const CATEGORY_OPTIONS: GoalCategory[] = [
 const STATUS_FILTER_VALUES: GoalStatusFilter[] = ["all", "active", "completed"];
 
 function getDeadlineDaysLeft(deadline: string): number {
-  const msLeft = new Date(deadline).getTime() - Date.now();
-  return Math.ceil(msLeft / (1000 * 60 * 60 * 24));
+  // The UTC timestamp encodes the date selected in the user's local picker.
+  return daysBetween(toLocalDateStr(), deadline.slice(0, 10));
 }
 
 export function useGoalTracker() {
@@ -748,7 +748,7 @@ export default function GoalTracker() {
               const completionLabel = getCompletionLabel(goal);
               const isOverdue =
                 !completed &&
-                goal.deadline !== null &&
+                !!goal.deadline &&
                 getDeadlineDaysLeft(goal.deadline) < 0;
               const isAutoSynced =
                 goal.unit === "commits" || goal.unit === "prs";

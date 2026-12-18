@@ -762,10 +762,14 @@ async function fetchSearchCounts(
 async function loadUserTokens(userIds: string[]): Promise<Map<string, string>> {
   const tokens = new Map<string, string>();
   if (userIds.length === 0) return tokens;
-  const { data } = await supabaseAdmin
+  const { data, error } = await supabaseAdmin
     .from("user_tokens")
     .select("user_id, encrypted_token, token_iv")
     .in("user_id", userIds);
+  // Without the tokens every player would look like one with no token of
+  // their own, and the shared token's public-only stats would be saved over
+  // their last good ones.
+  if (error) throw new Error("Failed to load leaderboard tokens");
   for (const row of data ?? []) {
     try {
       const token = decryptToken(row.encrypted_token, row.token_iv);

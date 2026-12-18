@@ -212,3 +212,41 @@ describe("GET /api/notifications/discord-sync streak timezone", () => {
     }
   );
 });
+
+describe("GET /api/notifications/discord-sync streak-at-risk alert", () => {
+  it("stays quiet on a freeze-only day (#4382)", async () => {
+    // Committed yesterday, froze today: streak alive, lastCommitDate is
+    // yesterday, but the freeze means nothing is at risk.
+    mocks.fetchPublicStreak.mockResolvedValue({
+      current: 5,
+      lastCommitDate: "2026-12-05",
+      freezeDates: ["2026-12-06"],
+    });
+    mocks.fetchWeeklyMergedPrs.mockResolvedValue(0);
+
+    const { GET } = await import("@/app/api/notifications/discord-sync/route");
+    const res = await GET(cronRequest());
+
+    expect(res.status).toBe(200);
+    expect(mocks.sendStreakAtRisk).not.toHaveBeenCalled();
+  });
+
+  it("still warns when today has neither a commit nor a freeze", async () => {
+    mocks.fetchPublicStreak.mockResolvedValue({
+      current: 5,
+      lastCommitDate: "2026-12-05",
+      freezeDates: ["2026-12-01"],
+    });
+    mocks.fetchWeeklyMergedPrs.mockResolvedValue(0);
+
+    const { GET } = await import("@/app/api/notifications/discord-sync/route");
+    const res = await GET(cronRequest());
+
+    expect(res.status).toBe(200);
+    expect(mocks.sendStreakAtRisk).toHaveBeenCalledWith(
+      user.discord_webhook_url,
+      "octocat",
+      5
+    );
+  });
+});
