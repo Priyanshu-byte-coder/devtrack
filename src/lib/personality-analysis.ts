@@ -1,4 +1,5 @@
-import type { AppLocale } from "@/i18n/config";
+import { defaultLocale, type AppLocale } from "@/i18n/config";
+import { getMessagesForLocale } from "@/i18n/messages";
 import { STREAK_LOOKBACK_DAYS } from "./streak-config";
 
 /**
@@ -85,6 +86,7 @@ export interface PersonalityReport extends PersonalityDimensions {
   funFact: string;
   source: "ai" | "fallback";
   locale?: AppLocale;
+  timeZone?: string;
 }
 
 function pct(part: number, total: number): number {
@@ -227,6 +229,51 @@ export function computePersonalityDimensions(
   };
 }
 
+interface PersonalityCatalog {
+  personality: {
+    fallback: {
+      archetypes: Record<string, string>;
+      tagline: string;
+      description: string;
+      streakClause: string;
+      days: { one: string; other: string };
+      funFactMerged: { one: string; other: string };
+      funFactNone: string;
+      strengths: {
+        fastUnderPressure: string;
+        steadyOutput: string;
+        deepFocus: string;
+        strongCollaborator: string;
+        thoroughReviewer: string;
+        shipsQuickly: string;
+      };
+    };
+    enums: {
+      workingStyle: Record<WorkingStyle, string>;
+      commitPattern: Record<CommitPattern, string>;
+      collaborationStyle: Record<CollaborationStyle, string>;
+    };
+  };
+}
+
+/** The request locale's catalog, with English filling any missing keys. */
+async function loadPersonalityCatalog(
+  locale: AppLocale
+): Promise<PersonalityCatalog["personality"]> {
+  const messages = await getMessagesForLocale(locale);
+  return (messages as unknown as PersonalityCatalog).personality;
+}
+
+/** Replaces `{name}` placeholders in a message-catalog template. */
+function fillTemplate(
+  template: string,
+  values: Record<string, string | number>
+): string {
+  return template.replace(/\{(\w+)\}/g, (match, key: string) =>
+    key in values ? String(values[key]) : match
+  );
+}
+
 const ARCHETYPE_BY_STYLE: Record<
   WorkingStyle,
   Record<CommitPattern, string>
@@ -250,38 +297,65 @@ const ARCHETYPE_BY_STYLE: Record<
  * output. Keeps the dimensions identical to the AI path — only the prose
  * is templated instead of generated — so the report is never empty.
  */
-export function buildFallbackReport(
+export async function buildFallbackReport(
   dims: PersonalityDimensions,
-  metrics: Pick<PersonalityInputMetrics, "longestStreak" | "prsMerged">
-): PersonalityReport {
+  metrics: Pick<PersonalityInputMetrics, "longestStreak" | "prsMerged">,
+  locale: AppLocale = defaultLocale
+): Promise<PersonalityReport> {
   const archetype = ARCHETYPE_BY_STYLE[dims.workingStyle][dims.commitPattern];
   const { longestStreak, prsMerged } = metrics;
+  const { fallback: copy, enums } = await loadPersonalityCatalog(locale);
 
   const streakClause =
     longestStreak > 0
-      ? `, and your longest streak of ${longestStreak} ${longestStreak === 1 ? "day" : "days"} shows real follow-through`
+      ? fillTemplate(copy.streakClause, {
+          streak: longestStreak,
+          days: longestStreak === 1 ? copy.days.one : copy.days.other,
+        })
       : "";
 
+  // prsMerged counts pull requests opened in the metrics window (30 days by
+  // default), not lifetime merges, so zero means none in this period.
   const funFact =
     prsMerged > 0
-      ? `${prsMerged} merged ${prsMerged === 1 ? "PR" : "PRs"} and counting — your commit history tells a clearer story than your resume.`
-      : "Your first merged PR is still ahead of you — your commit history already tells a clearer story than your resume.";
+      ? fillTemplate(
+          prsMerged === 1 ? copy.funFactMerged.one : copy.funFactMerged.other,
+          { count: prsMerged }
+        )
+      : copy.funFactNone;
+
+  const workingStyleLabel = enums.workingStyle[dims.workingStyle];
+  // English and Hindi taglines open with the label. Spanish and Portuguese
+  // place it mid-sentence, so it is lowercased there. Devanagari is unchanged
+  // by toLowerCase(); the description always uses it mid-sentence.
+  const taglineWorkingStyle =
+    locale === "es" || locale === "pt-BR"
+      ? workingStyleLabel.toLowerCase()
+      : workingStyleLabel;
 
   return {
     ...dims,
-    archetype,
-    tagline: `${dims.workingStyle} energy meets ${dims.commitPattern.toLowerCase()} habits.`,
-    description: `You do most of your best work as a ${dims.workingStyle.toLowerCase()}, with a ${dims.commitPattern.toLowerCase()} commit rhythm. Your collaboration style leans toward "${dims.collaborationStyle}"${streakClause}.`,
+    archetype: copy.archetypes[archetype] ?? archetype,
+    tagline: fillTemplate(copy.tagline, {
+      workingStyle: taglineWorkingStyle,
+      commitPattern: enums.commitPattern[dims.commitPattern].toLowerCase(),
+    }),
+    description: fillTemplate(copy.description, {
+      workingStyle: workingStyleLabel.toLowerCase(),
+      commitPattern: enums.commitPattern[dims.commitPattern].toLowerCase(),
+      collaborationStyle: enums.collaborationStyle[dims.collaborationStyle],
+      streakClause,
+    }),
     strengths: [
       dims.commitPattern === "Sprinter"
-        ? "Fast under pressure"
-        : "Reliable, steady output",
+        ? copy.strengths.fastUnderPressure
+        : copy.strengths.steadyOutput,
       dims.collaborationStyle === "Solo Coder"
-        ? "Deep focus work"
-        : "Strong collaborator",
+        ? copy.strengths.deepFocus
+        : copy.strengths.strongCollaborator,
       dims.perfectionismScore >= 50
-        ? "Careful, thorough reviewer"
-        : "Ships quickly",
+        ? copy.strengths.thoroughReviewer
+        : copy.strengths.shipsQuickly,
     ],
     funFact,
     source: "fallback",

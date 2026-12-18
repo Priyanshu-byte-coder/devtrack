@@ -38,12 +38,17 @@ export interface ReadmeExcerpt {
 
 const ATX_HEADING = /^ {0,3}(#{1,6})[ \t]+(.+?)[ \t#]*$/;
 const SETEXT_UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/;
-const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+// CommonMark fences: a backtick opener's info string has no backticks, so a
+// one-line ```npm install``` is an inline code span, not a fence. A closing
+// fence is the marker alone, so ```bash inside a block does not end it.
+const FENCE_OPEN = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
+const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
 
 /**
  * Splits a README into sections at Markdown headings (`#` style, and `===` /
  * `---` underlines). Lines inside fenced code blocks are never treated as
  * headings, so a shell comment such as `# install deps` stays in its section.
+ * Fences follow CommonMark, the way GitHub renders the README.
  */
 export function splitReadmeSections(readme: string): ReadmeSection[] {
   const lines = readme.replace(/\r\n?/g, "\n").split("\n");
@@ -59,17 +64,17 @@ export function splitReadmeSections(readme: string): ReadmeSection[] {
 
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
-    const fenceMatch = FENCE.exec(line);
-    if (fenceMatch) {
-      const marker = fenceMatch[1];
-      if (fence === null) fence = marker;
-      else if (marker[0] === fence[0] && marker.length >= fence.length) {
+    if (fence !== null) {
+      const close = FENCE_CLOSE.exec(line)?.[1];
+      if (close && close[0] === fence[0] && close.length >= fence.length) {
         fence = null;
       }
       buffer.push(line);
       continue;
     }
-    if (fence !== null) {
+    const open = FENCE_OPEN.exec(line);
+    if (open) {
+      fence = open[1];
       buffer.push(line);
       continue;
     }
