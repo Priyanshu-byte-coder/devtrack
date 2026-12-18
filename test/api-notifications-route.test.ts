@@ -53,6 +53,8 @@ interface SupabaseMockOptions {
   userError?: { code?: string; message: string } | null;
   notificationsData?: any[] | null;
   notificationsError?: { message: string } | null;
+  unreadCount?: number;
+  unreadError?: { message: string } | null;
   patchError?: { message: string } | null;
   deleteError?: { message: string } | null;
 }
@@ -62,6 +64,8 @@ function setupSupabase({
   userError = null,
   notificationsData = mockNotificationsData,
   notificationsError = null,
+  unreadCount = notificationsData?.filter((n) => !n.read).length ?? 0,
+  unreadError = null,
   patchError = null,
   deleteError = null,
 }: SupabaseMockOptions = {}) {
@@ -81,16 +85,34 @@ function setupSupabase({
 
     if (table === "notifications") {
       return {
-        select: vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            order: vi.fn().mockReturnValue({
-              limit: vi.fn().mockResolvedValue({
-                data: notificationsData,
-                error: notificationsError,
+        select: vi.fn((_fields, options) => ({
+          eq: vi.fn((column, value) => {
+            expect([column, value]).toEqual(["user_id", userData?.id]);
+            if (options) {
+              expect(options).toEqual({ count: "exact", head: true });
+              return {
+                eq: vi.fn((filterColumn, filterValue) => {
+                  expect([filterColumn, filterValue]).toEqual(["read", false]);
+                  return Promise.resolve({
+                    count: unreadCount,
+                    error: unreadError,
+                  });
+                }),
+              };
+            }
+            return {
+              order: vi.fn().mockReturnValue({
+                limit: vi.fn((limit) => {
+                  expect(limit).toBe(10);
+                  return Promise.resolve({
+                    data: notificationsData,
+                    error: notificationsError,
+                  });
+                }),
               }),
-            }),
+            };
           }),
-        }),
+        })),
         update: vi.fn().mockReturnValue({
           eq: vi.fn().mockReturnValue({
             eq: vi.fn().mockResolvedValue({
@@ -187,6 +209,32 @@ describe("/api/notifications route", () => {
       expect(body.notifications).toEqual(mockNotificationsData);
       // 2 unread out of 3 in mockNotificationsData
       expect(body.unreadCount).toBe(2);
+    });
+
+    it("counts unread notifications outside the ten displayed rows", async () => {
+      const latest = Array.from({ length: 10 }, (_, index) => ({
+        ...mockNotificationsData[0],
+        id: `read-${index}`,
+        read: true,
+      }));
+      setupSupabase({ notificationsData: latest, unreadCount: 12 });
+
+      const res = await GET();
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({
+        notifications: latest,
+        unreadCount: 12,
+      });
+    });
+
+    it("does not report zero unread when the count query fails", async () => {
+      setupSupabase({ unreadError: { message: "Database connection failed" } });
+
+      const res = await GET();
+      expect(res.status).toBe(500);
+      expect(await res.json()).toEqual({
+        error: "Failed to fetch notifications",
+      });
     });
 
     it("handles null notification list gracefully", async () => {

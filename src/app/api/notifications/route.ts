@@ -19,7 +19,10 @@ async function getUserId(githubId: string): Promise<string | null> {
         // No rows found
         return null;
       }
-      console.error("Error fetching user ID from GitHub ID:", { githubId, error });
+      console.error("Error fetching user ID from GitHub ID:", {
+        githubId,
+        error,
+      });
       return null;
     }
 
@@ -29,7 +32,6 @@ async function getUserId(githubId: string): Promise<string | null> {
     return null;
   }
 }
-
 
 // GET — fetch 10 most recent notifications
 export async function GET() {
@@ -44,23 +46,32 @@ export async function GET() {
       return NextResponse.json({ notifications: [], unreadCount: 0 });
     }
 
-    const { data, error } = await supabaseAdmin
-      .from("notifications")
-      .select("id, type, message, read, created_at")
-      .eq("user_id", userId)
-      .order("created_at", { ascending: false })
-      .limit(10);
+    const [{ data, error }, { count, error: countError }] = await Promise.all([
+      supabaseAdmin
+        .from("notifications")
+        .select("id, type, message, read, created_at")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false })
+        .limit(10),
+      supabaseAdmin
+        .from("notifications")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", userId)
+        .eq("read", false),
+    ]);
 
-    if (error) {
-      console.error("Failed to fetch notifications:", error);
+    if (error || countError) {
+      console.error("Failed to fetch notifications:", error ?? countError);
       return NextResponse.json(
         { error: "Failed to fetch notifications" },
         { status: 500 }
       );
     }
 
-    const unreadCount = (data ?? []).filter((n) => !n.read).length;
-    return NextResponse.json({ notifications: data ?? [], unreadCount });
+    return NextResponse.json({
+      notifications: data ?? [],
+      unreadCount: count ?? 0,
+    });
   } catch (error) {
     console.error("Unexpected error in notifications GET:", error);
     return NextResponse.json(
