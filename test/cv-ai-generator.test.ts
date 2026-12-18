@@ -1052,3 +1052,60 @@ describe("extractJson and CV validation hardening", () => {
     ]);
   });
 });
+
+describe("resume language", () => {
+  it.each([
+    [
+      "es",
+      "Perfil",
+      "Contribuciones",
+      "Tecnologías",
+      "Proyecto",
+      "Spanish",
+      3000,
+    ],
+    ["hi", "भूमिका", "योगदान", "तकनीकी कौशल", "प्रोजेक्ट", "Hindi", 6000],
+    [
+      "pt-BR",
+      "Perfil",
+      "Contribuições",
+      "Tecnologias",
+      "Projeto",
+      "Portuguese",
+      3000,
+    ],
+  ] as const)(
+    "localizes AI instructions and all fallback sections for %s",
+    async (
+      locale,
+      profile,
+      contributions,
+      skills,
+      project,
+      language,
+      tokens
+    ) => {
+      mocks.groqChatCompletion.mockResolvedValue(
+        new Response(null, { status: 503 })
+      );
+      const resume = await generateResumeContent(
+        classification,
+        role,
+        undefined,
+        { locale }
+      );
+      expect(mocks.groqChatCompletion).toHaveBeenCalledTimes(4);
+      for (const [payload] of mocks.groqChatCompletion.mock.calls) {
+        expect(payload.max_tokens).toBe(tokens);
+        expect(payload.messages[0].content).toContain(language);
+      }
+      expect(resume.professionalSummary).toContain(profile);
+      expect(resume.bulletPoints[0].text).toContain(contributions);
+      expect(resume.bulletPoints[0].text).toContain("demo");
+      expect(resume.bulletPoints[0].text).toContain("350");
+      expect(resume.projectDescriptions[0].description).toContain(project);
+      expect(resume.skillSummary).toContain(skills);
+      expect(resume.skills[0].skills).toContain("TypeScript");
+    }
+  );
+});

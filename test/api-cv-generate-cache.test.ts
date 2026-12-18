@@ -133,6 +133,37 @@ describe("POST /api/cv/generate cache key", () => {
     );
   });
 
+  it.each([
+    [undefined, "hi", false],
+    ["es", "hi", false],
+    ["hi", "hi", true],
+  ] as const)(
+    "checks cached locale %s against the request locale %s",
+    async (cachedLocale, locale, hit) => {
+      mocks.contentRow.mockReturnValue({
+        data: { content: { ...resume, locale: cachedLocale } },
+      });
+      const req = request({ role: resume.role });
+      req.headers.set("cookie", `devtrack-locale=${locale}`);
+      const result = await POST(req);
+      expect((await result.json()).cached).toBe(hit);
+      if (!hit) {
+        expect(mocks.generateResumeContent).toHaveBeenCalledWith(
+          analysis,
+          resume.role,
+          expect.anything(),
+          expect.objectContaining({ locale })
+        );
+        expect(mocks.builders.cv_generated_content.upsert).toHaveBeenCalledWith(
+          expect.objectContaining({
+            content: expect.objectContaining({ locale }),
+          }),
+          expect.anything()
+        );
+      }
+    }
+  );
+
   it("serves a cached resume without calling the AI again", async () => {
     mocks.contentRow.mockReturnValue({
       data: { content: { ...resume, profile: { login: "octocat" } } },

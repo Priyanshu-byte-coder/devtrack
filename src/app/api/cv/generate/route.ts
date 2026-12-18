@@ -1,3 +1,4 @@
+import { getAiLocaleFromRequest } from "@/lib/ai-language";
 import { toDatabaseJson } from "@/lib/database-json";
 import { checkAiQuota, refundAiQuota } from "@/lib/ai-quota";
 import { githubRequest } from "@/lib/github-request";
@@ -111,6 +112,7 @@ export async function POST(request: Request) {
       {}) as CVGenerateRequest;
     const role =
       typeof body.role === "string" ? body.role.trim().slice(0, 80) : undefined;
+    const locale = getAiLocaleFromRequest(request);
     const regenerate = body.regenerate === true;
     if (!role) {
       return NextResponse.json(
@@ -200,7 +202,14 @@ export async function POST(request: Request) {
       Number.isFinite(cachedGeneratedAt) &&
       cachedGeneratedAt < latestAnalysisAt;
 
-    if (cachedContent && !regenerate && !isStaleAgainstAnalysis) {
+    const cachedLocale =
+      (cachedContent?.content as { locale?: string } | null)?.locale ?? "en";
+    if (
+      cachedContent &&
+      cachedLocale === locale &&
+      !regenerate &&
+      !isStaleAgainstAnalysis
+    ) {
       const cached = cachedContent.content as unknown as ResumeContent;
       const response: CVGenerateResponse = {
         content: cached.profile
@@ -264,8 +273,12 @@ export async function POST(request: Request) {
 
     const [generated, profile] = await Promise.all([
       quotaDenied
-        ? generateResumeContent(analysis, role, prompts, { useAi: false })
+        ? generateResumeContent(analysis, role, prompts, {
+            useAi: false,
+            locale,
+          })
         : generateResumeContent(analysis, role, prompts, {
+            locale,
             onAnswer: () => {
               answeredCalls += 1;
             },
@@ -290,7 +303,7 @@ export async function POST(request: Request) {
           {
             user_id: appUser.id,
             role,
-            content: toDatabaseJson(content),
+            content: toDatabaseJson({ ...content, locale }),
             generated_at: now.toISOString(),
             expires_at: expiresAt.toISOString(),
           },
