@@ -94,7 +94,8 @@ async function getConsistencyScoreForDates(
   timeZone: string,
   cacheContext: { bypass: boolean; userId: string; accountKey: string }
 ) {
-  const key = `metrics:${cacheContext.userId}:consistency-score:${cacheContext.accountKey}:${timeZone}`;
+  // v2: the tip and month labels are sent as data, not English text.
+  const key = `metrics:${cacheContext.userId}:consistency-score:v2:${cacheContext.accountKey}:${timeZone}`;
   return withMetricsCache(
     {
       bypass: cacheContext.bypass,

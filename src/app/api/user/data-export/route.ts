@@ -62,6 +62,49 @@ function redactSensitiveFields(value: unknown): unknown {
   return value;
 }
 
+/** Rows asked for per request; the API returns at most 1,000 however many are asked for. */
+const DELIVERY_PAGE_SIZE = 1000;
+/** Most deliveries one export carries, the same bound the ZIP export puts on history. */
+const MAX_DELIVERY_ROWS = 20_000;
+
+/**
+ * The deliveries for the given webhooks, newest first, up to MAX_DELIVERY_ROWS
+ * so a very busy webhook cannot run the request past its time limit. Deliveries pile up with
+ * every event sent and are never pruned, and a single query is cut off at the
+ * API's row limit, so a busy webhook's history was exported only in part.
+ * `id` breaks ties so pages neither overlap nor skip rows, and each page
+ * continues after the rows already read in case the server returns fewer than
+ * were asked for.
+ */
+async function readWebhookDeliveries(webhookIds: string[]) {
+  const rows: unknown[] = [];
+  // One row past the bound tells a full history from a cut one.
+  while (rows.length <= MAX_DELIVERY_ROWS) {
+    const { data } = checkedExportQuery(
+      await supabaseAdmin
+        .from("webhook_deliveries")
+        // `payload` and `response_body` may contain tokens embedded in JSON; the
+        // redactSensitiveFields pass below will scrub any recognised key names.
+        .select(
+          "id, webhook_id, event, payload, status_code, success, error_message, delivered_at"
+        )
+        .in("webhook_id", webhookIds)
+        .order("delivered_at", { ascending: false })
+        .order("id", { ascending: true })
+        .range(
+          rows.length,
+          Math.min(rows.length + DELIVERY_PAGE_SIZE, MAX_DELIVERY_ROWS + 1) - 1
+        )
+    );
+    if (!data || data.length === 0) break;
+    rows.push(...data);
+  }
+  return {
+    deliveries: rows.slice(0, MAX_DELIVERY_ROWS),
+    truncated: rows.length > MAX_DELIVERY_ROWS,
+  };
+}
+
 /**
  * Writes an audit row to `data_export_audit`.  Non-fatal — a logging failure
  * must never block the export or the delete.
@@ -102,26 +145,65 @@ async function writeAuditLog(
 }
 
 /**
- * Checks whether the user has exported data recently.
- * Returns the Date of the last export if within the rate-limit window, or
- * null if the user is allowed to export now.
+ * Claims this hour's export slot by writing the audit row up front.
+ *
+ * Checking for a recent export and only writing the audit row after the
+ * data was collected let two concurrent requests both pass the check
+ * before either wrote anything. Instead, every request inserts its claim
+ * first and then looks at the earliest claim in the window: the earliest
+ * one (created_at, then id, so the answer is the same for every racer)
+ * wins, and a losing request deletes its own claim and is rate-limited.
+ * The winning claim doubles as the audit row, so a successful export
+ * still leaves exactly one row. Returns the claim id, or the Date the
+ * winning export started when this request loses.
  */
-async function getRecentExport(userId: string): Promise<Date | null> {
-  const since = new Date(Date.now() - EXPORT_RATE_LIMIT_MS).toISOString();
+async function claimExport(
+  userId: string,
+  req: NextRequest
+): Promise<{ claimId: string } | { blockedSince: Date }> {
+  const ip =
+    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+    req.headers.get("x-real-ip") ??
+    null;
 
-  const { data } = checkedExportQuery(
+  const { data: claim } = checkedExportQuery(
     await supabaseAdmin
       .from("data_export_audit")
-      .select("created_at")
+      .insert({
+        user_id: userId,
+        action: "export",
+        ip,
+        user_agent: req.headers.get("user-agent") ?? null,
+      })
+      .select("id, created_at")
+      .single()
+  );
+  if (!claim) throw new Error("Export data is unavailable");
+
+  const since = new Date(Date.now() - EXPORT_RATE_LIMIT_MS).toISOString();
+  const { data: earliest } = checkedExportQuery(
+    await supabaseAdmin
+      .from("data_export_audit")
+      .select("id, created_at")
       .eq("user_id", userId)
       .eq("action", "export")
       .gte("created_at", since)
-      .order("created_at", { ascending: false })
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
       .limit(1)
       .maybeSingle()
   );
 
-  return data ? new Date(data.created_at as string) : null;
+  if (earliest && earliest.id !== claim.id) {
+    await releaseExportClaim(claim.id as string);
+    return { blockedSince: new Date(earliest.created_at as string) };
+  }
+  return { claimId: claim.id as string };
+}
+
+/** Removes a claim whose export never completed, so it can be retried. */
+async function releaseExportClaim(claimId: string): Promise<void> {
+  await supabaseAdmin.from("data_export_audit").delete().eq("id", claimId);
 }
 
 // ---------------------------------------------------------------------------
@@ -147,6 +229,7 @@ async function getRecentExport(userId: string): Promise<Date | null> {
  * `requiresRecentAuth()` guard here before the rate-limit check.
  */
 export async function GET(req: NextRequest) {
+  let claimId: string | null = null;
   try {
     // --- Authentication --------------------------------------------------
     const session = await getServerSession(authOptions);
@@ -162,10 +245,12 @@ export async function GET(req: NextRequest) {
     const format = req.nextUrl.searchParams.get("format"); // "csv" | null (default: json)
 
     // --- Rate limiting ---------------------------------------------------
-    const lastExport = await getRecentExport(user.id);
-    if (lastExport) {
+    // Claim the slot before collecting anything, so a concurrent request
+    // sees this export instead of also passing the check.
+    const claim = await claimExport(user.id, req);
+    if ("blockedSince" in claim) {
       const retryAfterMs =
-        EXPORT_RATE_LIMIT_MS - (Date.now() - lastExport.getTime());
+        EXPORT_RATE_LIMIT_MS - (Date.now() - claim.blockedSince.getTime());
       const retryAfterSecs = Math.ceil(retryAfterMs / 1000);
       return NextResponse.json(
         {
@@ -180,6 +265,7 @@ export async function GET(req: NextRequest) {
         }
       );
     }
+    claimId = claim.claimId;
 
     // --- Data collection -------------------------------------------------
     // Every query is scoped to `user.id` which was resolved from the
@@ -248,17 +334,17 @@ export async function GET(req: NextRequest) {
     sections.webhooks = webhooks || [];
 
     const webhookIds = webhooks?.map((w) => w.id) ?? [];
-    const { data: webhookDeliveries } = checkedExportQuery(
-      await supabaseAdmin
-        .from("webhook_deliveries")
-        // `payload` and `response_body` may contain tokens embedded in JSON; the
-        // redactSensitiveFields pass below will scrub any recognised key names.
-        .select(
-          "id, webhook_id, event, payload, status_code, success, error_message, delivered_at"
-        )
-        .in("webhook_id", webhookIds)
-    );
-    sections.webhookDeliveries = webhookDeliveries || [];
+    // PostgREST rejects an empty `in` filter, which would fail the whole export
+    // with a 503 for a user who has no webhooks, so only query deliveries when
+    // there is a webhook to match.
+    const { deliveries, truncated } =
+      webhookIds.length > 0
+        ? await readWebhookDeliveries(webhookIds)
+        : { deliveries: [], truncated: false };
+    sections.webhookDeliveries = deliveries;
+    // Only present when older deliveries were left out, so it can't pass for
+    // the whole history.
+    if (truncated) sections.webhookDeliveriesTruncated = true;
 
     const { data: streakFreezes } = checkedExportQuery(
       await supabaseAdmin
@@ -370,10 +456,12 @@ export async function GET(req: NextRequest) {
       response = NextResponse.json(exportPayload);
     }
 
-    // Count only exports whose data was successfully collected and serialized.
-    await writeAuditLog(user.id, "export", req);
+    // The claim row written up front is this export's audit record.
     return response;
   } catch {
+    // Count only exports whose data was successfully collected and
+    // serialized: a failed export releases its claim for a retry.
+    if (claimId) await releaseExportClaim(claimId).catch(() => {});
     return NextResponse.json(
       { error: "Export data is unavailable" },
       { status: 503 }
@@ -452,16 +540,16 @@ export async function DELETE(req: NextRequest) {
   // without this a deleted account stays listed and its profile stays
   // viewable until the caches expire. The account is already gone, so a
   // failed eviction is logged rather than reported as a failed deletion.
-  try {
-    await clearLeaderboardCache();
-  } catch (err) {
-    console.error("[account-deletion] Failed to clear leaderboard cache:", err);
-  }
   const logins = new Set(
     [storedLogin, session.githubLogin]
       .filter((login): login is string => Boolean(login))
       .map((login) => login.toLowerCase())
   );
+  try {
+    await clearLeaderboardCache({ remove: [...logins] });
+  } catch (err) {
+    console.error("[account-deletion] Failed to clear leaderboard cache:", err);
+  }
   for (const login of logins) {
     try {
       invalidatePublicProfile(login);

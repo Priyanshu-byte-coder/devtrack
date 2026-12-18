@@ -8,7 +8,24 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextIntlClientProvider, createTranslator } from "next-intl";
 import GoalHistory from "@/components/GoalHistory";
+import enMessages from "../../messages/en.json";
+import esMessages from "../../messages/es.json";
+
+const enT = createTranslator({ locale: "en", messages: enMessages });
+
+function renderWithIntl(
+  ui: React.ReactElement,
+  locale = "en",
+  messages: Record<string, unknown> = enMessages
+) {
+  return render(
+    <NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
+      {ui}
+    </NextIntlClientProvider>
+  );
+}
 
 function reply(status: number, body: unknown) {
   return Promise.resolve(
@@ -69,9 +86,11 @@ describe("GoalHistory", () => {
   });
 
   it("renders collapsed by default and does not fetch until opened", () => {
-    render(<GoalHistory />);
+    renderWithIntl(<GoalHistory />);
 
-    const toggle = screen.getByRole("button", { name: /past goals/i });
+    const toggle = screen.getByRole("button", {
+      name: enMessages.goals.history.toggle,
+    });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(toggle).toHaveAttribute("aria-controls", "goal-history-panel");
     expect(document.getElementById("goal-history-panel")).toBeNull();
@@ -87,14 +106,18 @@ describe("GoalHistory", () => {
         })
     );
 
-    render(<GoalHistory />);
+    renderWithIntl(<GoalHistory />);
 
-    const toggle = screen.getByRole("button", { name: /past goals/i });
+    const toggle = screen.getByRole("button", {
+      name: enMessages.goals.history.toggle,
+    });
     fireEvent.click(toggle);
 
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
-    expect(screen.getByText("Loading goal history")).toBeInTheDocument();
+    expect(
+      screen.getByText(enMessages.goals.history.loading)
+    ).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledWith("/api/goals/history");
 
@@ -120,14 +143,14 @@ describe("GoalHistory", () => {
   it("renders empty state when history is empty", async () => {
     fetchMock.mockImplementation(() => reply(200, { history: [] }));
 
-    render(<GoalHistory />);
-    fireEvent.click(screen.getByRole("button", { name: /past goals/i }));
+    renderWithIntl(<GoalHistory />);
+    fireEvent.click(
+      screen.getByRole("button", { name: enMessages.goals.history.toggle })
+    );
 
     await waitFor(() => {
       expect(
-        screen.getByText(
-          /No past goals yet\. Completed or expired recurring goals will appear here\./i
-        )
+        screen.getByText(enMessages.goals.history.empty)
       ).toBeInTheDocument();
     });
   });
@@ -135,30 +158,54 @@ describe("GoalHistory", () => {
   it("renders completed and missed entries with progress bars and formatted details", async () => {
     fetchMock.mockImplementation(() => reply(200, { history: mockHistory }));
 
-    render(<GoalHistory />);
-    fireEvent.click(screen.getByRole("button", { name: /past goals/i }));
+    renderWithIntl(<GoalHistory />);
+    fireEvent.click(
+      screen.getByRole("button", { name: enMessages.goals.history.toggle })
+    );
 
-    const list = await screen.findByRole("list", { name: "Past goals" });
+    const list = await screen.findByRole("list", {
+      name: enMessages.goals.history.listAriaLabel,
+    });
     const items = list.querySelectorAll("li");
     expect(items).toHaveLength(3);
 
     // Completed entry (12/10 capped at 100%)
     expect(screen.getByText("Daily Commits")).toBeInTheDocument();
-    expect(screen.getAllByText("Completed").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText(/12\/10 commits/)).toBeInTheDocument();
+    expect(
+      screen.getAllByText(enMessages.goals.history.completed).length
+    ).toBeGreaterThanOrEqual(1);
+    expect(
+      screen.getByText(`12/10 ${enT("goals.units.commits", { count: 10 })}`, {
+        exact: false,
+      })
+    ).toBeInTheDocument();
     const completedBar = items[0].querySelector(".bg-success");
     expect(completedBar).toHaveStyle({ width: "100%" });
 
     // Missed entry (2/4 -> 50%)
     expect(screen.getByText("PR Reviews")).toBeInTheDocument();
-    expect(screen.getByText("Missed (2/4)")).toBeInTheDocument();
-    expect(screen.getByText(/2\/4 reviews/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        enT("goals.history.missedCount", { achieved: 2, target: 4 })
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        // "reviews" is not a translatable unit, so it passes through verbatim.
+        "2/4 reviews",
+        { exact: false }
+      )
+    ).toBeInTheDocument();
     const missedBar = items[1].querySelector(".bg-accent\\/50");
     expect(missedBar).toHaveStyle({ width: "50%" });
 
     // Zero target edge case -> 0%
     expect(screen.getByText("Zero Target Edge")).toBeInTheDocument();
-    expect(screen.getByText("Missed (3/0)")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        enT("goals.history.missedCount", { achieved: 3, target: 0 })
+      )
+    ).toBeInTheDocument();
     const zeroBar = items[2].querySelector(".bg-accent\\/50");
     expect(zeroBar).toHaveStyle({ width: "0%" });
   });
@@ -168,14 +215,18 @@ describe("GoalHistory", () => {
       .mockImplementationOnce(() => reply(500, { error: "Database down" }))
       .mockImplementationOnce(() => reply(200, { history: [mockHistory[0]] }));
 
-    render(<GoalHistory />);
-    fireEvent.click(screen.getByRole("button", { name: /past goals/i }));
+    renderWithIntl(<GoalHistory />);
+    fireEvent.click(
+      screen.getByRole("button", { name: enMessages.goals.history.toggle })
+    );
 
     await waitFor(() => {
       expect(screen.getByText(/Database down/)).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: enMessages.goals.history.retry })
+    );
 
     await waitFor(() => {
       expect(screen.getByText("Daily Commits")).toBeInTheDocument();
@@ -186,22 +237,44 @@ describe("GoalHistory", () => {
   it("displays fallback error on network failure and non-JSON error responses", async () => {
     fetchMock.mockRejectedValueOnce(new Error("Network failure"));
 
-    render(<GoalHistory />);
-    fireEvent.click(screen.getByRole("button", { name: /past goals/i }));
+    renderWithIntl(<GoalHistory />);
+    fireEvent.click(
+      screen.getByRole("button", { name: enMessages.goals.history.toggle })
+    );
 
     await waitFor(() => {
       expect(
-        screen.getByText(/Network error\. Could not load goal history\./)
+        screen.getByText(enMessages.goals.history.loadNetwork, {
+          exact: false,
+        })
       ).toBeInTheDocument();
     });
 
     fetchMock.mockResolvedValueOnce(new Response("oops", { status: 502 }));
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: enMessages.goals.history.retry })
+    );
 
     await waitFor(() => {
       expect(
-        screen.getByText(/Failed to load goal history\./)
+        screen.getByText(enMessages.goals.history.loadFailed, {
+          exact: false,
+        })
       ).toBeInTheDocument();
     });
+  });
+
+  it("renders Spanish history labels and translated units when locale is es", async () => {
+    fetchMock.mockImplementation(() =>
+      reply(200, { history: [mockHistory[0]] })
+    );
+
+    renderWithIntl(<GoalHistory />, "es", esMessages);
+    fireEvent.click(screen.getByRole("button", { name: /metas pasadas/i }));
+
+    const list = await screen.findByRole("list", { name: "Metas pasadas" });
+    expect(list).toBeInTheDocument();
+    expect(screen.getByText("Completada")).toBeInTheDocument();
+    expect(screen.getByText(/Semana del/)).toBeInTheDocument();
   });
 });

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { parseLeaderboardLanguage } from "@/lib/leaderboard-languages";
 import Link from "@/components/Link";
 import Image from "next/image";
 import { Fragment, Suspense } from "react";
@@ -33,6 +34,7 @@ import {
 import {
   getBaselineRanks,
   getProgressByUserIds,
+  type Progress,
 } from "@/lib/gamification/queries";
 import TierBadge from "@/components/gamification/TierBadge";
 import LevelChip from "@/components/gamification/LevelChip";
@@ -224,9 +226,10 @@ async function LeaderboardTable({
     showMovement
       ? getBaselineRanks(filters.period, new Date().toISOString().slice(0, 10))
       : Promise.resolve({ date: null, ranks: {} as Record<string, number> }),
+    // A failed read falls back to the level stored on each row.
     getProgressByUserIds(
       (viewerBelow ? [...shown, viewerBelow] : shown).map((r) => r.id)
-    ),
+    ).catch((): Record<string, Progress> => ({})),
   ]);
   const baselineLabel = baseline.date
     ? new Date(`${baseline.date}T00:00:00Z`).toLocaleDateString("en-US", {
@@ -314,8 +317,8 @@ async function LeaderboardTable({
                 ? "Try a broader language or time filter, or clear filters to view the full leaderboard."
                 : "No public profiles yet - be the first to enable yours in Settings!"
             }
-            actionLabel="Go to Settings"
-            actionHref="/dashboard/settings"
+            actionLabel={hasFilters ? undefined : "Go to Settings"}
+            actionHref={hasFilters ? undefined : "/dashboard/settings"}
           />
         </div>
       ) : (
@@ -650,7 +653,8 @@ export default async function LeaderboardPage({
   const view: LeaderboardView =
     resolvedSearchParams.view === "following" ? "following" : "everyone";
   const filters: LeaderboardFiltersState = {
-    lang: resolvedSearchParams.lang,
+    // Unsupported values are ignored: see parseLeaderboardLanguage.
+    lang: parseLeaderboardLanguage(resolvedSearchParams.lang) ?? undefined,
     period,
     view,
   };

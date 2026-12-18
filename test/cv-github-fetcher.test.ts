@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { classifyContributions } from "@/lib/cv/cv-classifier";
+import { generateResumeContent } from "@/lib/cv/cv-ai-generator";
 import { fetchContributionData } from "@/lib/cv/cv-github-fetcher";
-import { githubGraphQL, GitHubRateLimitError } from "@/lib/github-fetch";
+import {
+  GitHubAuthError,
+  githubGraphQL,
+  GitHubRateLimitError,
+} from "@/lib/github-fetch";
 
 vi.mock("@/lib/github-fetch", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/github-fetch")>();
@@ -9,6 +15,11 @@ vi.mock("@/lib/github-fetch", async (importOriginal) => {
     githubGraphQL: vi.fn(),
   };
 });
+
+/** The fetcher's first GitHub call looks up the user's node ID. */
+function mockUserId(id = "U_octocat") {
+  vi.mocked(githubGraphQL).mockResolvedValueOnce({ user: { id } });
+}
 
 function createMockRepo(index: number) {
   return {
@@ -42,6 +53,7 @@ function createMockRepo(index: number) {
           mergedAt: "2026-05-01T12:00:00Z",
           createdAt: "2026-04-28T10:00:00Z",
           labels: { nodes: [{ name: "enhancement" }] },
+          author: { login: "octocat" },
         },
       ],
     },
@@ -94,11 +106,12 @@ describe("cv-github-fetcher", () => {
       },
     };
 
+    mockUserId();
     vi.mocked(githubGraphQL).mockResolvedValueOnce(mockResponse);
 
     const result = await fetchContributionData(mockToken, mockUsername);
 
-    expect(githubGraphQL).toHaveBeenCalledTimes(1);
+    expect(githubGraphQL).toHaveBeenCalledTimes(2);
     expect(result.user).toEqual({
       login: "octocat",
       avatarUrl: "https://github.com/octocat.png",
@@ -176,6 +189,7 @@ describe("cv-github-fetcher", () => {
       },
     };
 
+    mockUserId();
     vi.mocked(githubGraphQL).mockResolvedValueOnce(mockResponse);
 
     const result = await fetchContributionData(mockToken, mockUsername);
@@ -237,24 +251,14 @@ describe("cv-github-fetcher", () => {
       },
     };
 
+    mockUserId();
     vi.mocked(githubGraphQL)
       .mockResolvedValueOnce(page1Response)
       .mockResolvedValueOnce(page2Response);
 
     const result = await fetchContributionData(mockToken, mockUsername);
 
-    expect(githubGraphQL).toHaveBeenCalledTimes(2);
-
-    expect(githubGraphQL).toHaveBeenNthCalledWith(
-      1,
-      expect.any(String),
-      mockToken,
-      {
-        login: mockUsername,
-        first: 10,
-        after: null,
-      }
-    );
+    expect(githubGraphQL).toHaveBeenCalledTimes(3);
 
     expect(githubGraphQL).toHaveBeenNthCalledWith(
       2,
@@ -262,6 +266,19 @@ describe("cv-github-fetcher", () => {
       mockToken,
       {
         login: mockUsername,
+        authorId: "U_octocat",
+        first: 10,
+        after: null,
+      }
+    );
+
+    expect(githubGraphQL).toHaveBeenNthCalledWith(
+      3,
+      expect.any(String),
+      mockToken,
+      {
+        login: mockUsername,
+        authorId: "U_octocat",
         first: 10,
         after: "cursor_page_1",
       }
@@ -298,6 +315,7 @@ describe("cv-github-fetcher", () => {
       },
     });
 
+    mockUserId();
     vi.mocked(githubGraphQL)
       .mockResolvedValueOnce(createPage(1, "c1"))
       .mockResolvedValueOnce(createPage(11, "c2"))
@@ -307,12 +325,13 @@ describe("cv-github-fetcher", () => {
 
     const result = await fetchContributionData(mockToken, mockUsername);
 
-    // Loop must terminate at 50 repositories (5 requests), without making a 6th request
-    expect(githubGraphQL).toHaveBeenCalledTimes(5);
+    // ID lookup plus 5 pages: the loop stops at 50 repositories, no 6th page
+    expect(githubGraphQL).toHaveBeenCalledTimes(6);
     expect(result.repositories).toHaveLength(50);
   });
 
   it("asks GitHub for public repositories only", async () => {
+    mockUserId();
     vi.mocked(githubGraphQL).mockResolvedValueOnce({
       user: {
         login: "octocat",
@@ -328,7 +347,7 @@ describe("cv-github-fetcher", () => {
 
     await fetchContributionData(mockToken, mockUsername);
 
-    const query = vi.mocked(githubGraphQL).mock.calls[0][0];
+    const query = vi.mocked(githubGraphQL).mock.calls[1][0];
     expect(query).toMatch(/repositories\([^)]*privacy: PUBLIC/);
   });
 
@@ -346,6 +365,7 @@ describe("cv-github-fetcher", () => {
       visibility: "INTERNAL" as const,
     };
 
+    mockUserId();
     vi.mocked(githubGraphQL).mockResolvedValueOnce({
       user: {
         login: "octocat",
@@ -393,6 +413,7 @@ describe("cv-github-fetcher", () => {
 
     // Five pages of 10 with 2 private each give 40 public repositories, so
     // the fetcher must ask for a sixth page to fill the cap.
+    mockUserId();
     vi.mocked(githubGraphQL)
       .mockResolvedValueOnce(page(1, "c1", 2))
       .mockResolvedValueOnce(page(11, "c2", 2))
@@ -403,7 +424,7 @@ describe("cv-github-fetcher", () => {
 
     const result = await fetchContributionData(mockToken, mockUsername);
 
-    expect(githubGraphQL).toHaveBeenCalledTimes(6);
+    expect(githubGraphQL).toHaveBeenCalledTimes(7);
     expect(result.repositories).toHaveLength(50);
   });
 
@@ -424,6 +445,7 @@ describe("cv-github-fetcher", () => {
       },
     };
 
+    mockUserId();
     vi.mocked(githubGraphQL).mockResolvedValueOnce(mockResponse as any);
 
     const result = await fetchContributionData(mockToken, mockUsername);
@@ -465,6 +487,7 @@ describe("cv-github-fetcher", () => {
       },
     };
 
+    mockUserId();
     vi.mocked(githubGraphQL).mockResolvedValueOnce(mockResponse);
 
     const result = await fetchContributionData(mockToken, mockUsername);
@@ -473,6 +496,287 @@ describe("cv-github-fetcher", () => {
     expect(result.repositories[0].commits).toEqual([]);
     expect(result.repositories[0].commitCount).toBe(0);
   });
+
+  it("asks GitHub only for commits the user wrote", async () => {
+    mockUserId("U_kgDOabc");
+    vi.mocked(githubGraphQL).mockResolvedValueOnce({
+      user: {
+        login: "octocat",
+        avatarUrl: "https://github.com/octocat.png",
+        bio: null,
+        repositories: {
+          nodes: [],
+          pageInfo: { hasNextPage: false, endCursor: null },
+        },
+        contributionsCollection: null,
+      },
+    });
+
+    await fetchContributionData(mockToken, mockUsername);
+
+    const [idQuery, , idVars] = vi.mocked(githubGraphQL).mock.calls[0];
+    expect(idQuery).toMatch(/user\(login: \$login\) \{ id \}/);
+    expect(idVars).toEqual({ login: mockUsername });
+
+    const [pageQuery, , pageVars] = vi.mocked(githubGraphQL).mock.calls[1];
+    expect(pageQuery).toMatch(
+      /history\(first: 30, author: \{ id: \$authorId \}\)/
+    );
+    expect(pageVars).toMatchObject({ authorId: "U_kgDOabc" });
+  });
+
+  it("keeps only pull requests the user opened", async () => {
+    const basePR = createMockRepo(1).pullRequests.nodes[0];
+    const repo = {
+      ...createMockRepo(1),
+      pullRequests: {
+        nodes: [
+          { ...basePR, title: "Mine", author: { login: "octocat" } },
+          {
+            ...basePR,
+            title: "Mine, other case",
+            author: { login: "OctoCat" },
+          },
+          { ...basePR, title: "Teammate's", author: { login: "hubot" } },
+          { ...basePR, title: "Deleted account's", author: null },
+        ],
+      },
+    };
+    mockUserId();
+    vi.mocked(githubGraphQL).mockResolvedValueOnce({
+      user: {
+        login: "octocat",
+        avatarUrl: "https://github.com/octocat.png",
+        bio: null,
+        repositories: {
+          nodes: [repo],
+          pageInfo: { hasNextPage: false, endCursor: null },
+        },
+        contributionsCollection: null,
+      },
+    });
+
+    const result = await fetchContributionData(mockToken, mockUsername);
+
+    expect(result.repositories[0].pullRequests.map((pr) => pr.title)).toEqual([
+      "Mine",
+      "Mine, other case",
+    ]);
+  });
+
+  function mockRepositories(...nodes: unknown[]) {
+    mockUserId();
+    vi.mocked(githubGraphQL).mockResolvedValueOnce({
+      user: {
+        login: mockUsername,
+        repositories: {
+          nodes,
+          pageInfo: { hasNextPage: false, endCursor: null },
+        },
+      },
+    });
+  }
+
+  function busyRepo(index: number) {
+    const repo = createMockRepo(index);
+    return {
+      ...repo,
+      defaultBranchRef: null,
+      pullRequests: {
+        pageInfo: { hasNextPage: true },
+        nodes: Array.from({ length: 20 }, (_, i) => ({
+          ...repo.pullRequests.nodes[0],
+          number: i + 2,
+          author: { login: "hubot" },
+        })),
+      },
+    };
+  }
+
+  function authoredPR(index: number, number = 1) {
+    return {
+      ...createMockRepo(index).pullRequests.nodes[0],
+      number,
+      repository: {
+        nameWithOwner: `octocat/repo-${index}`,
+        visibility: "PUBLIC",
+      },
+    };
+  }
+
+  it("recovers authored merges beyond 20 teammate PRs in one bounded batch", async () => {
+    const busy = busyRepo(1);
+    mockRepositories(busy, busyRepo(2), {
+      ...busyRepo(3),
+      visibility: "PRIVATE",
+    });
+    const mine = {
+      ...authoredPR(1),
+      additions: 42,
+      author: { login: "OctoCat" },
+    };
+    vi.mocked(githubGraphQL).mockResolvedValueOnce({
+      r0: {
+        nodes: [
+          mine,
+          null,
+          { ...mine, number: 2, author: null },
+          { ...mine, number: 3, author: { login: "hubot" } },
+          { ...mine, number: 4, state: "OPEN" },
+          {
+            ...mine,
+            number: 5,
+            repository: { ...mine.repository, visibility: "INTERNAL" },
+          },
+          authoredPR(2, 6),
+        ],
+      },
+      r1: { nodes: [authoredPR(2)] },
+    });
+
+    const data = await fetchContributionData(mockToken, mockUsername);
+    expect(githubGraphQL).toHaveBeenCalledTimes(3);
+    const [query, , variables] = vi.mocked(githubGraphQL).mock.calls[2];
+    expect(vi.mocked(githubGraphQL).mock.calls[1][0]).toMatch(
+      /pullRequests\([^)]*\)\s*\{\s*pageInfo\s*\{\s*hasNextPage/
+    );
+    expect(
+      query.match(/search\(query: \$q\d, type: ISSUE, first: 20\)/g)
+    ).toHaveLength(2);
+    expect(variables).toEqual({
+      q0: "is:pr is:merged is:public author:octocat repo:octocat/repo-1 sort:updated-desc",
+      q1: "is:pr is:merged is:public author:octocat repo:octocat/repo-2 sort:updated-desc",
+    });
+    expect(data.repositories[0].pullRequests.map((pr) => pr.title)).toEqual([
+      "PR 1",
+    ]);
+    expect(classifyContributions(data).contributionScores).toMatchObject({
+      totalPRsMerged: 2,
+      totalAdditions: 142,
+      totalReposContributed: 2,
+    });
+  });
+
+  it("merges direct and indexed results once, preserving newer PRs at the per-repo cap", async () => {
+    const busy = busyRepo(1);
+    busy.pullRequests.nodes[0] = { ...authoredPR(1, 22), title: "Fresh merge" };
+    busy.pullRequests.nodes[1] = {
+      ...authoredPR(1, 21),
+      title: "Updated title",
+    };
+    mockRepositories(busy);
+    vi.mocked(githubGraphQL).mockResolvedValueOnce({
+      r0: {
+        nodes: Array.from({ length: 20 }, (_, i) => ({
+          ...authoredPR(1, 21 - i),
+          title: `Indexed ${21 - i}`,
+        })),
+      },
+    });
+    const data = await fetchContributionData(mockToken, mockUsername);
+    const prs = data.repositories[0].pullRequests;
+    expect(prs).toHaveLength(20);
+    expect(prs.slice(0, 3).map((pr) => pr.title)).toEqual([
+      "Fresh merge",
+      "Updated title",
+      "Indexed 20",
+    ]);
+    expect(prs.at(-1)?.title).toBe("Indexed 3");
+  });
+
+  it("excludes metadata-only projects from classification and fallback CV while retaining authored work", async () => {
+    const unknown = {
+      ...createMockRepo(1),
+      defaultBranchRef: null,
+      languages: {
+        totalSize: 80,
+        edges: [{ size: 80, node: { name: "Rust" } }],
+      },
+      repositoryTopics: { nodes: [{ topic: { name: "kubernetes" } }] },
+      pullRequests: { nodes: [{ ...authoredPR(1), author: null }] },
+    };
+    const commitsOnly = { ...createMockRepo(2), pullRequests: { nodes: [] } };
+    const fork = { ...createMockRepo(3), isFork: true, defaultBranchRef: null };
+    mockRepositories(unknown, commitsOnly, fork);
+    const data = await fetchContributionData(mockToken, mockUsername);
+    expect(githubGraphQL).toHaveBeenCalledTimes(2);
+    const analysis = classifyContributions(data);
+    expect(analysis.repositoryAnalyses.map((repo) => repo.name)).toEqual([
+      "repo-2",
+      "repo-3",
+    ]);
+    expect(analysis.contributionScores).toMatchObject({
+      totalReposContributed: 2,
+      // repo-2's history reports 122 commits by the user (one is sampled).
+      totalCommits: 122,
+      totalPRsMerged: 1,
+    });
+    const cv = await generateResumeContent(analysis, "Full Stack Developer");
+    expect(cv.projectDescriptions.map((repo) => repo.name).sort()).toEqual([
+      "repo-2",
+      "repo-3",
+    ]);
+    expect(JSON.stringify({ analysis, cv })).not.toMatch(
+      /repo-1|Rust|kubernetes/i
+    );
+  });
+
+  it("keeps direct contributions and fetches later pages when PR search fails", async () => {
+    const busy = busyRepo(1);
+    busy.pullRequests.nodes[0] = {
+      ...authoredPR(1, 22),
+      title: "Direct merge",
+    };
+    mockUserId();
+    vi.mocked(githubGraphQL)
+      .mockResolvedValueOnce({
+        user: {
+          login: mockUsername,
+          repositories: {
+            nodes: [busy],
+            pageInfo: { hasNextPage: true, endCursor: "page-2" },
+          },
+        },
+      })
+      .mockRejectedValueOnce(new Error("GitHub search unavailable"))
+      .mockResolvedValueOnce({
+        user: {
+          login: mockUsername,
+          repositories: {
+            nodes: [createMockRepo(2)],
+            pageInfo: { hasNextPage: false, endCursor: null },
+          },
+        },
+      });
+
+    const data = await fetchContributionData(mockToken, mockUsername);
+
+    expect(data.repositories.map((repo) => repo.name)).toEqual([
+      "repo-1",
+      "repo-2",
+    ]);
+    expect(data.repositories[0].pullRequests.map((pr) => pr.title)).toEqual([
+      "Direct merge",
+    ]);
+    expect(data.repositories[1].commits).toHaveLength(1);
+    expect(githubGraphQL).toHaveBeenNthCalledWith(
+      4,
+      expect.stringContaining("CvContributions"),
+      mockToken,
+      expect.objectContaining({ after: "page-2" })
+    );
+  });
+
+  it.each([new GitHubAuthError(), new GitHubRateLimitError(new Date(), 30)])(
+    "propagates %s rather than caching incomplete authored PRs",
+    async (error) => {
+      mockRepositories(busyRepo(1));
+      vi.mocked(githubGraphQL).mockRejectedValueOnce(error);
+      await expect(fetchContributionData(mockToken, mockUsername)).rejects.toBe(
+        error
+      );
+    }
+  );
 
   it("throws specific not found error when user is null", async () => {
     vi.mocked(githubGraphQL).mockResolvedValueOnce({ user: null });
@@ -492,6 +796,14 @@ describe("cv-github-fetcher", () => {
     await expect(
       fetchContributionData(mockToken, mockUsername)
     ).rejects.toThrow(GitHubRateLimitError);
+  });
+
+  it("propagates GitHubAuthError without generic wrapping", async () => {
+    vi.mocked(githubGraphQL).mockRejectedValueOnce(new GitHubAuthError());
+
+    await expect(
+      fetchContributionData(mockToken, mockUsername)
+    ).rejects.toThrow(GitHubAuthError);
   });
 
   it("wraps generic network errors with descriptive context message", async () => {

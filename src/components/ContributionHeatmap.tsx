@@ -17,7 +17,8 @@ import {
 } from "lucide-react";
 import { useAccount } from "@/components/AccountContext";
 import { SkeletonBlock } from "./WidgetSkeleton";
-import { arcadeTabClass, arcadeTabGroupClass } from "@/components/ui/arcade";
+import { arcadeTabClass, arcadeToggleBarClass } from "@/components/ui/arcade";
+import { nativeSelectClass } from "@/components/ui/select";
 
 interface ContributionHeatmapProps {
   days?: number;
@@ -185,6 +186,8 @@ export default function ContributionHeatmap({
   const [showPopover, setShowPopover] = useState(false);
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
+  const [appliedFrom, setAppliedFrom] = useState("");
+  const [appliedTo, setAppliedTo] = useState("");
   const [customLabel, setCustomLabel] = useState<string | null>(null);
   const [customError, setCustomError] = useState<string | null>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -238,6 +241,8 @@ export default function ContributionHeatmap({
     setCustomLabel(null);
     setCustomFrom("");
     setCustomTo("");
+    setAppliedFrom("");
+    setAppliedTo("");
     setCustomError(null);
     if (typeof window !== "undefined") {
       try {
@@ -276,12 +281,15 @@ export default function ContributionHeatmap({
         month: "short",
         day: "numeric",
       });
+
+    setAppliedFrom(customFrom);
+    setAppliedTo(customTo);
     setCustomLabel(`${fmt(customFrom)} - ${fmt(customTo)}`);
     setShowPopover(false);
   };
 
   const currentFrom = customLabel
-    ? customFrom
+    ? appliedFrom
     : (() => {
         const endDate = new Date();
         const startDate = new Date(endDate);
@@ -289,7 +297,7 @@ export default function ContributionHeatmap({
         return formatDateKey(startDate);
       })();
 
-  const currentTo = customLabel ? customTo : formatDateKey(new Date());
+  const currentTo = customLabel ? appliedTo : formatDateKey(new Date());
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
   useEffect(() => {
@@ -348,17 +356,17 @@ export default function ContributionHeatmap({
   const { themeConfig, theme, setTheme } = useHeatmapTheme();
 
   const displayDays = useMemo(() => {
-    if (customLabel && customFrom && customTo) {
+    if (customLabel && appliedFrom && appliedTo) {
       const msPerDay = 1000 * 60 * 60 * 24;
       return (
         Math.ceil(
-          (new Date(customTo).getTime() - new Date(customFrom).getTime()) /
+          (new Date(appliedTo).getTime() - new Date(appliedFrom).getTime()) /
             msPerDay
         ) + 1
       );
     }
     return selectedDays;
-  }, [customLabel, customFrom, customTo, selectedDays]);
+  }, [customLabel, appliedFrom, appliedTo, selectedDays]);
 
   // Extract unique repositories
   const uniqueRepos = useMemo(() => {
@@ -421,10 +429,10 @@ export default function ContributionHeatmap({
       buildHeatmap(
         displayDays,
         filteredData,
-        customLabel ? customFrom : undefined,
-        customLabel ? customTo : undefined
+        customLabel ? appliedFrom : undefined,
+        customLabel ? appliedTo : undefined
       ),
-    [displayDays, filteredData, customLabel, customFrom, customTo]
+    [displayDays, filteredData, customLabel, appliedFrom, appliedTo]
   );
   const weekCount = Math.ceil(cells.length / 7);
   const maxCommits = Math.max(...cells.map((cell) => cell.count), 1);
@@ -578,16 +586,17 @@ export default function ContributionHeatmap({
           </p>
         </div>
 
-        <div className="flex w-full flex-wrap items-center gap-2">
+        <div className="flex w-full flex-wrap items-center gap-3 sm:gap-4">
           {/* Range buttons */}
           <div
-            className={arcadeTabGroupClass}
+            className={arcadeToggleBarClass}
             role="group"
             aria-label={t("rangeGroupAria")}
           >
             {PRESET_RANGES.map((r) => (
               <button
                 key={r.days}
+                type="button"
                 onClick={() => handleRangeChange(r.days)}
                 aria-label={t("showRangeAria", { days: r.days })}
                 aria-pressed={selectedDays === r.days && !customLabel}
@@ -600,23 +609,26 @@ export default function ContributionHeatmap({
             ))}
           </div>
 
-          {/* Custom date range popover */}
-          <div className="relative" ref={popoverRef}>
-            <button
-              onClick={() => setShowPopover((v) => !v)}
-              aria-label={
-                customLabel
-                  ? `${t("customPopoverTitle")}: ${customLabel}`
-                  : t("customButton")
-              }
-              aria-expanded={showPopover}
-              className={arcadeTabClass(Boolean(customLabel))}
-            >
-              {customLabel ?? t("customButton")}
-            </button>
+          {/* Keep the picker in the card's flow on narrow screens. */}
+          <div className="contents sm:relative sm:block" ref={popoverRef}>
+            <div className={arcadeToggleBarClass}>
+              <button
+                type="button"
+                onClick={() => setShowPopover((v) => !v)}
+                aria-label={
+                  customLabel
+                    ? `${t("customPopoverTitle")}: ${customLabel}`
+                    : t("customButton")
+                }
+                aria-expanded={showPopover}
+                className={arcadeTabClass(Boolean(customLabel))}
+              >
+                {customLabel ?? t("customButton")}
+              </button>
+            </div>
 
             {showPopover && (
-              <div className="absolute right-0 top-10 z-50 w-72 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg">
+              <div className="w-full rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg sm:absolute sm:right-0 sm:top-full sm:z-50 sm:mt-1.5 sm:w-72">
                 <p className="text-sm font-medium text-[var(--foreground)] mb-3">
                   {t("customPopoverTitle")}
                 </p>
@@ -662,45 +674,41 @@ export default function ContributionHeatmap({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => setTheme("default")}
-            style={
-              theme === "default"
-                ? { backgroundColor: themeConfig.accent, color: "#fff" }
-                : undefined
-            }
-            className="px-2 py-1 font-pixel text-[10px] uppercase tracking-[0.08em] text-[var(--muted-foreground)]"
+          <div
+            className={arcadeToggleBarClass}
+            role="group"
+            aria-label={t("themeGroupAria")}
           >
-            {t("themeDefault")}
-          </button>
-          <button
-            type="button"
-            onClick={() => setTheme("colour-blind-friendly")}
-            style={
-              theme === "colour-blind-friendly"
-                ? { backgroundColor: themeConfig.accent, color: "#fff" }
-                : undefined
-            }
-            className="px-2 py-1 font-pixel text-[10px] uppercase tracking-[0.08em] text-[var(--muted-foreground)]"
-          >
-            {t("themeColourBlind")}
-          </button>
-          <button
-            type="button"
-            onClick={() => setTheme("theme")}
-            style={
-              theme === "theme"
-                ? { backgroundColor: themeConfig.accent, color: "var(--card)" }
-                : undefined
-            }
-            className="px-2 py-1 font-pixel text-[10px] uppercase tracking-[0.08em] text-[var(--muted-foreground)]"
-          >
-            {t("themeCustom")}
-          </button>
+            {(
+              [
+                { key: "default", label: t("themeDefault"), color: "#fff" },
+                {
+                  key: "colour-blind-friendly",
+                  label: t("themeColourBlind"),
+                  color: "#fff",
+                },
+                { key: "theme", label: t("themeCustom"), color: "var(--card)" },
+              ] as const
+            ).map(({ key, label, color }) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setTheme(key)}
+                aria-pressed={theme === key}
+                style={
+                  theme === key
+                    ? { backgroundColor: themeConfig.accent, color }
+                    : undefined
+                }
+                className={arcadeTabClass(false)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
 
           {/* Repository and Language Filters */}
-          <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border)] pt-2 mt-1 w-full sm:border-t-0 sm:border-l sm:pt-0 sm:mt-0 sm:pl-2 sm:w-auto">
+          <div className="flex flex-wrap items-center gap-2.5 border-t border-[var(--border)] pt-2 mt-1 w-full sm:border-t-0 sm:border-l sm:pt-0 sm:mt-0 sm:pl-4 sm:w-auto">
             <div className="flex items-center gap-1 text-[11px] text-[var(--muted-foreground)]">
               <Filter className="h-3 w-3" />
               <span>{t("filterLabel")}</span>
@@ -709,7 +717,7 @@ export default function ContributionHeatmap({
             <select
               value={selectedRepo}
               onChange={(e) => setSelectedRepo(e.target.value)}
-              className="rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-0.5 text-xs text-[var(--foreground)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] hover:border-muted-foreground transition-colors max-w-[150px] truncate"
+              className={`${nativeSelectClass} max-w-[150px] truncate px-2 py-0.5 text-xs hover:border-[var(--muted-foreground)]`}
               aria-label={t("filterRepoAria")}
             >
               <option value="all">{t("allRepos")}</option>
@@ -723,7 +731,7 @@ export default function ContributionHeatmap({
             <select
               value={selectedLanguage}
               onChange={(e) => setSelectedLanguage(e.target.value)}
-              className="rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-0.5 text-xs text-[var(--foreground)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] hover:border-muted-foreground transition-colors"
+              className={`${nativeSelectClass} px-2 py-0.5 text-xs hover:border-[var(--muted-foreground)]`}
               aria-label={t("filterLangAria")}
             >
               <option value="all">{t("allLangs")}</option>

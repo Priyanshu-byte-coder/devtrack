@@ -82,6 +82,37 @@ describe("GET /api/leaderboard distributed build lock", () => {
     });
   });
 
+  it("leaves saving the base board to the builder, which keeps it for two days", async () => {
+    // Rewriting it here with a 6-hour TTL meant one missed refresh left no
+    // board, and the next visitor had to build one (2026-12-12 outage).
+    mocks.getLeaderboardData.mockResolvedValue(boardPayload);
+
+    const res = await GET(
+      new NextRequest("http://localhost/api/leaderboard?period=week")
+    );
+
+    expect(res.status).toBe(200);
+    expect(mocks.cacheSet).not.toHaveBeenCalled();
+  });
+
+  it("saves a language board under its own key", async () => {
+    mocks.getLeaderboardData.mockResolvedValue(boardPayload);
+    mocks.filterLeaderboardByLanguage.mockResolvedValue(boardPayload);
+
+    const res = await GET(
+      new NextRequest(
+        "http://localhost/api/leaderboard?period=week&lang=typescript"
+      )
+    );
+
+    expect(res.status).toBe(200);
+    expect(mocks.cacheSet).toHaveBeenCalledExactlyOnceWith(
+      "leaderboard:v1:week:public:typescript",
+      boardPayload,
+      21600
+    );
+  });
+
   it("releases the build lock when getLeaderboardData returns null", async () => {
     mocks.getLeaderboardData.mockResolvedValue(null);
 

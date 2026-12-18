@@ -19,6 +19,10 @@ describe("parseGitHubRepoUrl", () => {
     ["http://github.com/vercel/next.js.git", "vercel", "next.js"],
     ["github.com/vercel/next.js/blob/canary/README.md", "vercel", "next.js"],
     ["  https://github.com/a-b/c_d?tab=readme#top  ", "a-b", "c_d"],
+    ["https://github.com/github/.github", "github", ".github"],
+    ["github.com/vercel/.github/tree/main/profile", "vercel", ".github"],
+    ["https://github.com/suprsvn/_vimrc.git", "suprsvn", "_vimrc"],
+    ["https://github.com/acme/x", "acme", "x"],
   ])("parses %s", (input, owner, repo) => {
     expect(parseGitHubRepoUrl(input)).toEqual({ owner, repo });
   });
@@ -31,6 +35,12 @@ describe("parseGitHubRepoUrl", () => {
     "https://github.com/acme",
     "https://github.com/../etc",
     "https://github.com/acme/-bad-",
+    "https://github.com/acme/.",
+    "https://github.com/acme/..",
+    "https://github.com/acme/%2E%2E",
+    "https://github.com/acme/.git",
+    "https://github.com/acme/.github.",
+    "https://github.com/.github/demo",
     "javascript:alert(1)//github.com/acme/demo",
     "ftp://github.com/acme/demo",
   ])("rejects %s", (input) => {
@@ -124,6 +134,16 @@ describe("buildRepoContext / buildTutorMessages", () => {
       "<student_question>\nwhy?\n</student_question>"
     );
   });
+
+  it("tells the model that folders end in / and the structure is partial", () => {
+    for (const action of ["analyze", "questions", "chat"] as const) {
+      const [system] = buildTutorMessages(action, "ctx", "why?");
+      expect(system.content).toContain("paths ending in / are folders");
+      expect(system.content).toContain(
+        "never say the project lacks something just because it is not listed"
+      );
+    }
+  });
 });
 
 describe("parseInterviewQuestions", () => {
@@ -137,6 +157,16 @@ describe("parseInterviewQuestions", () => {
       easy: ["a", "b", "c", "d", "e"],
       medium: ["m"],
       advanced: ["z"],
+    });
+  });
+
+  it("keeps the questions when a bracketed note comes first", () => {
+    const raw =
+      'Based on the README [1], here are the questions: {"easy":["e"],"medium":["m"],"advanced":["a"]}';
+    expect(parseInterviewQuestions(raw)).toEqual({
+      easy: ["e"],
+      medium: ["m"],
+      advanced: ["a"],
     });
   });
 

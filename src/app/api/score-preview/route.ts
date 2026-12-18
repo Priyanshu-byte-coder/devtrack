@@ -9,6 +9,7 @@ import {
   getClientIp,
 } from "@/lib/rate-limit";
 import type { ScorePreview } from "@/lib/score-preview";
+import { VARY_ON_QUERY } from "@/lib/cdn-vary";
 
 export const dynamic = "force-dynamic";
 
@@ -28,12 +29,15 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "invalid" }, { status: 400 });
   }
 
-  const rate = limiter.check(`score:${getClientIp(req)}`, LIMIT_PER_MINUTE);
-  if (!rate.allowed) {
-    return NextResponse.json(
-      { error: "slow-down" },
-      { status: 429, headers: { "Retry-After": "60" } }
-    );
+  const ip = getClientIp(req);
+  if (ip && ip !== "unknown") {
+    const rate = limiter.check(`score:${ip}`, LIMIT_PER_MINUTE);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: "slow-down" },
+        { status: 429, headers: { "Retry-After": "60" } }
+      );
+    }
   }
 
   try {
@@ -66,6 +70,7 @@ export async function GET(req: NextRequest) {
       headers: {
         "Cache-Control":
           "public, max-age=300, s-maxage=1800, stale-while-revalidate=86400",
+        ...VARY_ON_QUERY,
       },
     });
   } catch (error) {

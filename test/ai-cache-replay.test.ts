@@ -6,7 +6,7 @@
  * their 24h row expired. The numbers asserted here are the calls made now;
  * the comment on each test gives the count the same replay produced before.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 const mocks = vi.hoisted(() => ({
@@ -26,8 +26,12 @@ vi.mock("@/lib/github-request", () => ({
 vi.mock("@/lib/upstash-rest", () => ({
   getUpstashConfig: () => true,
   upstashRateLimitFixedWindow: async () => ({ allowed: true }),
+  upstashRateLimitRefund: async () => {},
 }));
-vi.mock("@/lib/ai-quota", () => ({ checkAiQuota: mocks.quota }));
+vi.mock("@/lib/ai-quota", () => ({
+  checkAiQuota: mocks.quota,
+  refundAiQuota: vi.fn(),
+}));
 vi.mock("@/lib/resolve-user", () => ({
   resolveAppUser: async (githubId: string) => ({ id: `user-${githubId}` }),
 }));
@@ -189,7 +193,10 @@ beforeEach(() => {
     },
   };
   metricsNow = [
-    { data: { "2026-12-01": 3, "2026-12-02": 2 }, timeBlocks: { night: 5 } },
+    {
+      data: { "2026-12-01": 3, "2026-12-02": 2, "2026-12-03": 5 },
+      timeBlocks: { night: 10 },
+    },
     { open: 1, merged: 4, avgReviewHours: 24 },
     { current: 2, longest: 9, totalActiveDays: 2 },
     { repos: [{ name: "devtrack", commits: 5 }] },
@@ -437,6 +444,40 @@ describe("AI Mentor weekly summary", () => {
 
     const second = await visit(mentor, "/api/ai-insights?type=weekly_summary");
     expect((await second.json()).data.aiSummary).toBe("An answer.");
+    expect(groqCalls()).toBe(2);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("a summary cut off at max_tokens is cached briefly in scoped metrics-cache for 10 minutes before retrying", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-01T00:00:00.000Z"));
+    as("mia");
+    mocks.groq.mockImplementationOnce(async () =>
+      cutOff("Great week. You shipped")
+    );
+    const path = "/api/ai-insights?type=weekly_summary&accountId=combined";
+    const first = await (await visit(mentor, path)).json();
+    expect(first.cached).toBe(false);
+    expect(first.data.aiSummary).toBe("Great week.");
+    expect(groqCalls()).toBe(1);
+
+    const reused = await (await visit(mentor, path)).json();
+    expect(reused.cached).toBe(true);
+    expect(reused.data.aiSummary).toBe("Great week.");
+    expect(groqCalls()).toBe(1);
+
+    vi.advanceTimersByTime(10 * 60 * 1000 + 1);
+    const second = await (await visit(mentor, path)).json();
+    expect(second.cached).toBe(false);
+    expect(second.data.aiSummary).toBe("An answer.");
+    expect(groqCalls()).toBe(2);
+
+    const third = await (await visit(mentor, path)).json();
+    expect(third.cached).toBe(true);
+    expect(third.data.aiSummary).toBe("An answer.");
     expect(groqCalls()).toBe(2);
   });
 

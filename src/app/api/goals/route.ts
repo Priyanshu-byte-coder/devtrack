@@ -1,11 +1,13 @@
 import { extractValidRepoFromGoal } from "@/lib/goals-sync-utils";
+import { after } from "next/server";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { dispatchToAllWebhooks } from "@/lib/webhooks";
 import { stripHtml } from "@/lib/sanitize";
-import { normalizeGoalUnit } from "@/lib/goal-units";
+import { isActivityDerivedGoalUnit, normalizeGoalUnit } from "@/lib/goal-units";
+import { createGoalActivityCounter } from "@/lib/goals-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -67,8 +69,18 @@ function getPeriodStart(recurrence: Recurrence): string {
   return now.toISOString(); // Non-recurring goals start at creation and never reset.
 }
 
-function getPreviousPeriodEnd(periodStart: Date): string {
-  return new Date(periodStart.getTime() - 1).toISOString();
+function getArchivedPeriodEnd(
+  start: Date,
+  currentStart: Date,
+  recurrence: string
+): string {
+  const next = new Date(start);
+  if (recurrence === "weekly") {
+    next.setUTCDate(next.getUTCDate() + 7);
+  } else {
+    next.setUTCMonth(next.getUTCMonth() + 1, 1);
+  }
+  return new Date(Math.min(next.getTime(), currentStart.getTime()) - 1).toISOString();
 }
 
 export async function GET() {
@@ -93,6 +105,15 @@ export async function GET() {
     return Response.json({ error: "Failed to fetch goals" }, { status: 500 });
   }
 
+  const countActivity =
+    session.githubLogin && session.accessToken
+      ? createGoalActivityCounter(
+          session.githubLogin,
+          session.accessToken,
+          AbortSignal.timeout(5_000)
+        )
+      : null;
+
   // Reset progress if we're in a new period
   const processedGoals = await Promise.all(
     (goals ?? []).map(async (goal) => {
@@ -105,17 +126,29 @@ export async function GET() {
 
       if (storedPeriodStart < periodStart) {
         const oldVersion = goal.goal_reset_version ?? 0;
+        const archivedStart = storedPeriodStart.toISOString();
+        const archivedEnd = goal.period_start
+          ? getArchivedPeriodEnd(storedPeriodStart, periodStart, goal.recurrence)
+          : new Date(periodStart.getTime() - 1).toISOString();
+        let achieved = goal.current;
+        if (goal.period_start && countActivity && isActivityDerivedGoalUnit(goal.unit)) {
+          try {
+            achieved = await countActivity(goal, archivedStart, archivedEnd);
+          } catch {
+            // Keep the last synced progress if GitHub is temporarily unavailable.
+          }
+        }
 
         const { error: historyError } = await supabaseAdmin
           .from("goal_history")
           .insert({
             goal_id: goal.id,
             user_id: goal.user_id,
-            period_start: storedPeriodStart.toISOString(),
-            period_end: getPreviousPeriodEnd(periodStart),
+            period_start: archivedStart,
+            period_end: archivedEnd,
             target: goal.target,
-            achieved: goal.current,
-            completed: goal.current >= goal.target,
+            achieved,
+            completed: achieved >= goal.target,
           });
         
         if (historyError && historyError.code !== "23505") {
@@ -313,14 +346,17 @@ try {
   if (error) {
   return Response.json({ error: error.message }, { status: 500 });
 }
-  dispatchToAllWebhooks(user.id, "goal.created", {
-    goalId: goal.id,
-    title: goal.title,
-    target: goal.target,
-    unit: goal.unit,
-    recurrence: goal.recurrence,
-    category: goal.category,
-  }).catch(() => {});
+  // after() keeps a serverless function alive until the webhook is delivered.
+  after(() =>
+    dispatchToAllWebhooks(user.id, "goal.created", {
+      goalId: goal.id,
+      title: goal.title,
+      target: goal.target,
+      unit: goal.unit,
+      recurrence: goal.recurrence,
+      category: goal.category,
+    }).catch(() => {})
+  );
 
   return Response.json({ goal }, { status: 201 });
 }

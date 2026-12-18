@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import { resolveAppUser } from "@/lib/resolve-user";
@@ -63,11 +63,12 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     );
   }
 
-  dispatchActivityAlert(user.id, event, {
+  const payload = {
     ...data,
     github_login: session.githubLogin,
     triggered_at: new Date().toISOString(),
-  });
+  };
+  after(() => dispatchActivityAlert(user.id, event, payload));
 
   return NextResponse.json({
     success: true,

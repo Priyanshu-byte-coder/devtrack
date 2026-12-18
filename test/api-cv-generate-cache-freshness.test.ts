@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   ContributionClassification,
   ResumeContent,
@@ -164,6 +164,10 @@ describe("POST /api/cv/generate cache freshness against analysis timestamp", () 
     });
   });
 
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("regenerates instead of serving cached resume when analysis was re-scanned more recently", async () => {
     const freshAnalysisAt = "2026-12-04T12:00:00.000Z";
     const staleResumeAt = "2026-12-04T10:00:00.000Z";
@@ -222,7 +226,8 @@ describe("POST /api/cv/generate cache freshness against analysis timestamp", () 
         projectDescriptions: expect.stringContaining("Frontend Developer"),
         professionalSummary: expect.stringContaining("Frontend Developer"),
         skillSummary: expect.stringContaining("Frontend Developer"),
-      }
+      },
+      { onAnswer: expect.any(Function) }
     );
     expect(mocks.contentUpsertResult).toHaveBeenCalledTimes(1);
   });
@@ -282,6 +287,91 @@ describe("POST /api/cv/generate cache freshness against analysis timestamp", () 
       "Fresh backend resume matching new client scan."
     );
     expect(mocks.generateResumeContent).toHaveBeenCalledTimes(1);
+    expect(mocks.generateResumeContent).toHaveBeenCalledWith(
+      clientAnalysis,
+      "Backend Developer",
+      {
+        bulletPoints: expect.stringContaining("Backend Developer"),
+        projectDescriptions: expect.stringContaining("Backend Developer"),
+        professionalSummary: expect.stringContaining("Backend Developer"),
+        skillSummary: expect.stringContaining("Backend Developer"),
+      },
+      { onAnswer: expect.any(Function) }
+    );
+    expect(mocks.generateResumeContent.mock.calls[0]?.[0]).not.toEqual(
+      dbAnalysis
+    );
+  });
+
+  it("prefers newer DB analysis over older client analysis", async () => {
+    const olderClientAt = "2026-12-04T09:00:00.000Z";
+    const staleResumeAt = "2026-12-04T10:00:00.000Z";
+    const newerDbAt = "2026-12-04T14:00:00.000Z";
+    const freshResumeAt = "2026-12-04T14:01:00.000Z";
+
+    const clientAnalysis = makeClassification(olderClientAt);
+    const dbAnalysis = makeClassification(newerDbAt);
+    const staleResume = makeResume(
+      "Backend Developer",
+      "Stale backend resume.",
+      staleResumeAt
+    );
+    const freshResume = makeResume(
+      "Backend Developer",
+      "Fresh backend resume from newer DB scan.",
+      freshResumeAt
+    );
+
+    mocks.getServerSession.mockResolvedValueOnce({
+      githubId: "gh-newer-db",
+      githubLogin: "dev",
+      accessToken: "gho_token",
+    });
+    mocks.analysisSelectResult.mockReturnValueOnce({
+      data: {
+        analysis_data: dbAnalysis,
+        generated_at: newerDbAt,
+      },
+      error: null,
+    });
+    mocks.contentSelectResult.mockReturnValueOnce({
+      data: {
+        content: staleResume,
+        generated_at: staleResumeAt,
+      },
+      error: null,
+    });
+    mocks.generateResumeContent.mockResolvedValueOnce(freshResume);
+
+    const res = await POST(
+      makeGenerateRequest({
+        role: "Backend Developer",
+        regenerate: false,
+        analysis: clientAnalysis,
+      })
+    );
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.cached).toBe(false);
+    expect(body.content.professionalSummary).toBe(
+      "Fresh backend resume from newer DB scan."
+    );
+    expect(mocks.generateResumeContent).toHaveBeenCalledTimes(1);
+    expect(mocks.generateResumeContent).toHaveBeenCalledWith(
+      dbAnalysis,
+      "Backend Developer",
+      {
+        bulletPoints: expect.stringContaining("Backend Developer"),
+        projectDescriptions: expect.stringContaining("Backend Developer"),
+        professionalSummary: expect.stringContaining("Backend Developer"),
+        skillSummary: expect.stringContaining("Backend Developer"),
+      },
+      { onAnswer: expect.any(Function) }
+    );
+    expect(mocks.generateResumeContent.mock.calls[0]?.[0]).not.toEqual(
+      clientAnalysis
+    );
   });
 
   it("serves cached resume when it is newer than or equal to the latest analysis", async () => {
@@ -382,5 +472,192 @@ describe("POST /api/cv/generate cache freshness against analysis timestamp", () 
       "Explicitly regenerated draft."
     );
     expect(mocks.generateResumeContent).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores future client analysis (> 60s skew) so valid cached resume is not treated as stale", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-04T12:00:00.000Z"));
+
+    const dbAnalysisAt = "2026-12-04T10:00:00.000Z";
+    const cachedResumeAt = "2026-12-04T11:00:00.000Z";
+    const futureClientAt = "2026-12-04T12:01:01.000Z";
+
+    const dbAnalysis = makeClassification(dbAnalysisAt);
+    const futureClientAnalysis = makeClassification(futureClientAt);
+    const cachedResume = makeResume(
+      "Frontend Developer",
+      "Valid cached summary.",
+      cachedResumeAt
+    );
+
+    mocks.getServerSession.mockResolvedValueOnce({
+      githubId: "gh-future-client-cache-hit",
+      githubLogin: "dev",
+      accessToken: "gho_token",
+    });
+    mocks.analysisSelectResult.mockReturnValueOnce({
+      data: {
+        analysis_data: dbAnalysis,
+        generated_at: dbAnalysisAt,
+      },
+      error: null,
+    });
+    mocks.contentSelectResult.mockReturnValueOnce({
+      data: {
+        content: cachedResume,
+        generated_at: cachedResumeAt,
+      },
+      error: null,
+    });
+
+    const res = await POST(
+      makeGenerateRequest({
+        role: "Frontend Developer",
+        regenerate: false,
+        analysis: futureClientAnalysis,
+      })
+    );
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body).toEqual({
+      content: cachedResume,
+      cached: true,
+    });
+    expect(mocks.generateResumeContent).not.toHaveBeenCalled();
+    expect(mocks.contentUpsertResult).not.toHaveBeenCalled();
+  });
+
+  it("ignores future client analysis (> 60s skew) and selects the stored DB analysis for generation", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-04T12:00:00.000Z"));
+
+    const dbAnalysisAt = "2026-12-04T10:00:00.000Z";
+    const futureClientAt = "2026-12-04T12:05:00.000Z";
+    const freshResumeAt = "2026-12-04T12:00:00.000Z";
+
+    const dbAnalysis = makeClassification(dbAnalysisAt);
+    const futureClientAnalysis = makeClassification(futureClientAt);
+    const generatedResume = makeResume(
+      "Backend Developer",
+      "Generated from stored DB analysis.",
+      freshResumeAt
+    );
+
+    mocks.getServerSession.mockResolvedValueOnce({
+      githubId: "gh-future-client-db-selected",
+      githubLogin: "dev",
+      accessToken: "gho_token",
+    });
+    mocks.analysisSelectResult.mockReturnValueOnce({
+      data: {
+        analysis_data: dbAnalysis,
+        generated_at: dbAnalysisAt,
+      },
+      error: null,
+    });
+    mocks.contentSelectResult.mockReturnValueOnce({
+      data: null,
+      error: null,
+    });
+    mocks.generateResumeContent.mockResolvedValueOnce(generatedResume);
+
+    const res = await POST(
+      makeGenerateRequest({
+        role: "Backend Developer",
+        regenerate: false,
+        analysis: futureClientAnalysis,
+      })
+    );
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.cached).toBe(false);
+    expect(body.content.professionalSummary).toBe(
+      "Generated from stored DB analysis."
+    );
+    expect(mocks.generateResumeContent).toHaveBeenCalledTimes(1);
+    expect(mocks.generateResumeContent).toHaveBeenCalledWith(
+      dbAnalysis,
+      "Backend Developer",
+      {
+        bulletPoints: expect.stringContaining("Backend Developer"),
+        projectDescriptions: expect.stringContaining("Backend Developer"),
+        professionalSummary: expect.stringContaining("Backend Developer"),
+        skillSummary: expect.stringContaining("Backend Developer"),
+      },
+      { onAnswer: expect.any(Function) }
+    );
+    expect(mocks.generateResumeContent.mock.calls[0]?.[0]).not.toEqual(
+      futureClientAnalysis
+    );
+  });
+
+  it("accepts client analysis at the 60s clock-skew boundary", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-04T12:00:00.000Z"));
+
+    const dbAnalysisAt = "2026-12-04T10:00:00.000Z";
+    const staleResumeAt = "2026-12-04T11:00:00.000Z";
+    const skewedClientAt = "2026-12-04T12:01:00.000Z";
+    const freshResumeAt = "2026-12-04T12:00:00.000Z";
+
+    const dbAnalysis = makeClassification(dbAnalysisAt);
+    const skewedClientAnalysis = makeClassification(skewedClientAt);
+    const staleResume = makeResume(
+      "Backend Developer",
+      "Stale backend resume.",
+      staleResumeAt
+    );
+    const freshResume = makeResume(
+      "Backend Developer",
+      "Generated from skewed client analysis.",
+      freshResumeAt
+    );
+
+    mocks.getServerSession.mockResolvedValueOnce({
+      githubId: "gh-skew-boundary-client",
+      githubLogin: "dev",
+      accessToken: "gho_token",
+    });
+    mocks.analysisSelectResult.mockReturnValueOnce({
+      data: {
+        analysis_data: dbAnalysis,
+        generated_at: dbAnalysisAt,
+      },
+      error: null,
+    });
+    mocks.contentSelectResult.mockReturnValueOnce({
+      data: {
+        content: staleResume,
+        generated_at: staleResumeAt,
+      },
+      error: null,
+    });
+    mocks.generateResumeContent.mockResolvedValueOnce(freshResume);
+
+    const res = await POST(
+      makeGenerateRequest({
+        role: "Backend Developer",
+        regenerate: false,
+        analysis: skewedClientAnalysis,
+      })
+    );
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.cached).toBe(false);
+    expect(mocks.generateResumeContent).toHaveBeenCalledTimes(1);
+    expect(mocks.generateResumeContent).toHaveBeenCalledWith(
+      skewedClientAnalysis,
+      "Backend Developer",
+      {
+        bulletPoints: expect.stringContaining("Backend Developer"),
+        projectDescriptions: expect.stringContaining("Backend Developer"),
+        professionalSummary: expect.stringContaining("Backend Developer"),
+        skillSummary: expect.stringContaining("Backend Developer"),
+      },
+      { onAnswer: expect.any(Function) }
+    );
   });
 });

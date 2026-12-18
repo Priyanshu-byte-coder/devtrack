@@ -1,0 +1,72 @@
+{
+  "$schema": "https://fundingjson.org/schema/v1.1.1.json",
+  "version": "v1.1.1",
+  "entity": {
+    "type": "individual",
+    "role": "owner",
+    "name": "Priyanshu Kamlesh Doshi",
+    "email": "contact@devtrack.live",
+    "phone": "",
+    "description": "Priyanshu Kamlesh Doshi is the founder and maintainer of DevTrack, a free, MIT-licensed open-source platform that turns GitHub activity into a 0-1000 score, a tier and a global leaderboard. DevTrack is built in public with a large contributor community and is supported by the Netlify and Sentry open-source programs.",
+    "webpageUrl": {
+      "url": "https://devtrack.live",
+      "wellKnown": "https://devtrack.live/.well-known/funding-manifest-urls"
+    }
+  },
+  "projects": [
+    {
+      "guid": "devtrack",
+      "name": "DevTrack",
+      "description": "DevTrack turns GitHub activity into a 0-1000 score, a tier and a global leaderboard by measuring commits, pull requests, reviews and streaks, with language and country boards that reward consistency, impact, volume and breadth. It is free, MIT licensed and built in public: more than 400 people have contributed code, over 1,500 pull requests have been merged, and the repository has about 400 stars and 700 forks. DevTrack takes part in Winter of Code Social 2026 and is supported by the Netlify and Sentry open-source programs. Funding keeps it free for everyone: hosting and infrastructure, AI costs, and maintainer time for reviewing contributions and shipping features.",
+      "webpageUrl": {
+        "url": "https://devtrack.live",
+        "wellKnown": "https://devtrack.live/.well-known/funding-manifest-urls"
+      },
+      "repositoryUrl": {
+        "url": "https://github.com/Priyanshu-byte-coder/devtrack",
+        "wellKnown": "https://github.com/Priyanshu-byte-coder/devtrack/blob/main/.well-known/funding-manifest-urls"
+      },
+      "licenses": ["spdx:MIT"],
+      "tags": [
+        "developer-tools",
+        "github",
+        "leaderboard",
+        "open-source",
+        "analytics",
+        "education"
+      ]
+    }
+  ],
+  "funding": {
+    "channels": [
+      {
+        "guid": "github-sponsors",
+        "type": "payment-provider",
+        "address": "https://github.com/sponsors/Priyanshu-byte-coder",
+        "description": "GitHub Sponsors, monthly or one-time."
+      }
+    ],
+    "plans": [
+      {
+        "guid": "hosting-and-ai",
+        "status": "active",
+        "name": "Hosting and AI costs",
+        "description": "Covers hosting, database, email, monitoring and AI costs so DevTrack stays free.",
+        "amount": 0,
+        "currency": "USD",
+        "frequency": "monthly",
+        "channels": ["github-sponsors"]
+      },
+      {
+        "guid": "maintainer-time",
+        "status": "active",
+        "name": "Maintainer time",
+        "description": "Pays for time spent reviewing pull requests, mentoring new contributors and building features.",
+        "amount": 0,
+        "currency": "USD",
+        "frequency": "monthly",
+        "channels": ["github-sponsors"]
+      }
+    ]
+  }
+}

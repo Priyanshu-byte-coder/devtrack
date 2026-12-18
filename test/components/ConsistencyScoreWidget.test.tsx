@@ -10,6 +10,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../../messages/en.json";
+import es from "../../messages/es.json";
 import ConsistencyScoreWidget from "@/components/ConsistencyScoreWidget";
 import { AccountContext } from "@/components/AccountContext";
 
@@ -20,8 +21,21 @@ vi.mock("recharts", async () => {
     ResponsiveContainer: ({ children }: { children: React.ReactNode }) => (
       <div style={{ width: 400, height: 200 }}>{children}</div>
     ),
-    BarChart: ({ children }: { children: React.ReactNode }) => (
-      <div data-testid="bar-chart">{children}</div>
+    BarChart: ({
+      children,
+      data,
+    }: {
+      children: React.ReactNode;
+      data?: { label: string }[];
+    }) => (
+      <div data-testid="bar-chart">
+        {data?.map((entry) => (
+          <span key={entry.label} data-testid="month-label">
+            {entry.label}
+          </span>
+        ))}
+        {children}
+      </div>
     ),
     CartesianGrid: () => null,
     XAxis: () => null,
@@ -57,21 +71,27 @@ const sampleScore = {
   grade: "A" as const,
   weeklyConsistency: 88,
   monthlyTrend: [
-    { month: "Nov 2026", activeDays: 14 },
-    { month: "Dec 2026", activeDays: 6 },
+    { month: "2026-11", activeDays: 14 },
+    { month: "2026-12", activeDays: 6 },
   ],
   longestGap: 2,
   avgDailyCommits: 1,
   streakQuality: 0.8,
-  improvementTip: "Great work! Maintain your current streak to reach S tier",
+  improvementTip: "great" as const,
 };
 
-function renderWidget(selectedAccount: string | null = null) {
+function renderWidget(
+  selectedAccount: string | null = null,
+  { locale, messages }: { locale: string; messages: typeof en } = {
+    locale: "en",
+    messages: en,
+  }
+) {
   const intlErrors: Error[] = [];
   const result = render(
     <NextIntlClientProvider
-      locale="en"
-      messages={en}
+      locale={locale}
+      messages={messages}
       onError={(err) => {
         intlErrors.push(err);
       }}
@@ -132,6 +152,50 @@ describe("ConsistencyScoreWidget", () => {
       "Active Days: 6 days"
     );
     expect(intlErrors).toEqual([]);
+  });
+
+  it("shows the tip and month labels in the UI language", async () => {
+    const { intlErrors } = renderWidget(null, {
+      locale: "en",
+      messages: en,
+    });
+    await waitFor(() => {
+      expect(screen.getByText("89")).toBeInTheDocument();
+    });
+    expect(
+      screen.getByText(
+        "Great work! Maintain your current streak to reach S tier"
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByTestId("month-label").map((el) => el.textContent)
+    ).toEqual(["Nov 2026", "Dec 2026"]);
+    expect(intlErrors).toEqual([]);
+
+    cleanup();
+
+    const spanish = renderWidget(null, { locale: "es", messages: es });
+    await waitFor(() => {
+      expect(screen.getByText("89")).toBeInTheDocument();
+    });
+    expect(
+      screen.getByText(
+        "¡Gran trabajo! Mantén tu racha actual para llegar al nivel S"
+      )
+    ).toBeInTheDocument();
+    const esMonth = new Intl.DateTimeFormat("es", {
+      month: "short",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+    expect(
+      screen.getAllByTestId("month-label").map((el) => el.textContent)
+    ).toEqual([
+      esMonth.format(new Date(Date.UTC(2026, 10, 1))),
+      esMonth.format(new Date(Date.UTC(2026, 11, 1))),
+    ]);
+    expect(screen.queryByText("Nov 2026")).not.toBeInTheDocument();
+    expect(spanish.intlErrors).toEqual([]);
   });
 
   it("forwards selectedAccount as accountId query parameter", async () => {

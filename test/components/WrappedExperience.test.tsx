@@ -381,7 +381,7 @@ describe("WrappedExperience Component", () => {
           name: "Weekend Warrior",
           icon: "🔥",
           description: "You save your best work for the weekend.",
-          reason: "52% of your commits happened on Saturdays and Sundays.",
+          reason: "52% of your contributions happened on Saturdays and Sundays.",
         },
       };
 

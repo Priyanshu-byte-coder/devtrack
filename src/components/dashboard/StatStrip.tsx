@@ -1,5 +1,6 @@
 "use client";
 
+import { registerDashboardRefresh } from "@/lib/dashboard-sync";
 import { useEffect, useState } from "react";
 import {
   CalendarCheck,
@@ -91,16 +92,25 @@ export default function StatStrip() {
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
     });
     if (selectedAccount) params.set("accountId", selectedAccount);
-    setFailed(false);
-    fetch(`/api/metrics/weekly-summary?${params.toString()}`)
-      .then((res) => (res.ok ? res.json() : Promise.reject(res.status)))
-      .then((json: unknown) => {
-        if (cancelled) return;
-        if (isWeeklySummary(json)) setData(json);
-        else setFailed(true);
-      })
-      .catch(() => !cancelled && setFailed(true));
+    let latest = 0;
+    async function refresh(sync = false) {
+      const request = ++latest;
+      setFailed(false);
+      try {
+        const res = await fetch(`/api/metrics/weekly-summary?${params}`);
+        if (!res.ok) throw new Error("Failed to fetch weekly summary");
+        const json: unknown = await res.json();
+        if (!isWeeklySummary(json)) throw new Error("Invalid weekly summary");
+        if (!cancelled && request === latest) setData(json);
+      } catch (error) {
+        if (!cancelled && request === latest) setFailed(true);
+        if (sync) throw error;
+      }
+    }
+    void refresh();
+    const unregister = registerDashboardRefresh(() => refresh(true));
     return () => {
+      unregister();
       cancelled = true;
     };
   }, [selectedAccount]);
@@ -195,8 +205,10 @@ export default function StatStrip() {
               className="absolute inset-x-0 top-0 h-1"
               style={{ background: tile.color }}
             />
-            <div className="flex items-center justify-between gap-2">
-              <span className="truncate font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]">
+            <div className="flex items-start justify-between gap-2">
+              {/* Wraps instead of truncating: "PRs merged" and "Active days"
+                  don't fit one line in a two-column grid on a phone. */}
+              <span className="min-w-0 pt-1 font-pixel text-[10px] uppercase leading-relaxed tracking-[0.14em] text-[var(--muted-foreground)]">
                 {tile.label}
                 <span className="sr-only"> {t("thisWeekAriaLabel")}</span>
               </span>
@@ -232,7 +244,7 @@ export default function StatStrip() {
               </p>
             )}
             {tile.meter !== undefined && <WeekMeter days={tile.meter} />}
-            <p className="mt-2 truncate text-xs">{tile.note}</p>
+            <p className="mt-2 text-xs">{tile.note}</p>
           </div>
         );
       })}

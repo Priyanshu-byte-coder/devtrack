@@ -14,7 +14,10 @@ vi.mock("@/lib/server-session", () => ({
 }));
 vi.mock("@/lib/auth", () => ({ authOptions: {} }));
 vi.mock("@/lib/resolve-user", () => ({ resolveAppUser: mocks.resolveAppUser }));
-vi.mock("@/lib/ai-quota", () => ({ checkAiQuota: mocks.quota }));
+vi.mock("@/lib/ai-quota", () => ({
+  checkAiQuota: mocks.quota,
+  refundAiQuota: vi.fn(),
+}));
 vi.mock("@/lib/groq", () => ({ groqChatCompletion: mocks.groq }));
 vi.mock("@/lib/insight-metrics", () => ({
   loadInsightMetrics: mocks.metrics,
@@ -70,7 +73,7 @@ describe("GET /api/personality — Groq failure handling", () => {
     mocks.upsert.mockResolvedValue({ error: null });
     mocks.metrics.mockResolvedValue([
       {
-        data: { "2026-11-01": 3 },
+        data: { "2026-11-01": 3, "2026-11-02": 4, "2026-11-03": 3 },
         timeBlocks: { morning: 1, afternoon: 1, evening: 1, night: 0 },
       },
       { open: 0, merged: 2, avgReviewHours: 10 },

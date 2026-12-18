@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GET, POST } from "@/app/api/cv/analyze/route";
+import { GitHubAuthError } from "@/lib/github-fetch";
 import { GitHubRateLimitError } from "@/lib/github-rate-limit";
 import type { ContributionClassification } from "@/types/cv-types";
 
@@ -221,6 +222,46 @@ describe("GET & POST /api/cv/analyze", () => {
       expect(res.status).toBe(401);
       expect(body).toEqual({ error: "Unauthorized" });
     });
+
+    it("returns 401 token_expired without consuming rate-limit quota when session is TokenRevoked", async () => {
+      mocks.upstashConfig.mockReturnValue({
+        url: "https://upstash.test",
+        token: "t",
+      });
+      mocks.getServerSession.mockResolvedValueOnce({
+        githubId: "gh-revoked-user",
+        githubLogin: "revoked-user",
+        accessToken: "gho_revoked",
+        error: "TokenRevoked",
+      });
+
+      const res = await POST(postRequest());
+      const body = await res.json();
+
+      expect(res.status).toBe(401);
+      expect(body).toEqual({ error: "token_expired" });
+      expect(mocks.upstashLimit).not.toHaveBeenCalled();
+      expect(mocks.fetchContributionData).not.toHaveBeenCalled();
+    });
+
+    it("returns 401 token_expired without consuming rate-limit quota when accessToken is missing", async () => {
+      mocks.upstashConfig.mockReturnValue({
+        url: "https://upstash.test",
+        token: "t",
+      });
+      mocks.getServerSession.mockResolvedValueOnce({
+        githubId: "gh-missing-token-user",
+        githubLogin: "missing-token-user",
+      });
+
+      const res = await POST(postRequest());
+      const body = await res.json();
+
+      expect(res.status).toBe(401);
+      expect(body).toEqual({ error: "token_expired" });
+      expect(mocks.upstashLimit).not.toHaveBeenCalled();
+      expect(mocks.fetchContributionData).not.toHaveBeenCalled();
+    });
   });
 
   describe("Supabase & Caching behavior", () => {
@@ -378,7 +419,7 @@ describe("GET & POST /api/cv/analyze", () => {
       expect(body.cached).toBe(false);
     });
 
-    it("returns 500 when GitHub user resolution fails", async () => {
+    it("returns 401 token_expired when GitHub user resolution receives 401", async () => {
       mocks.getServerSession.mockResolvedValueOnce({
         githubId: "gh-numeric-fail",
         githubLogin: "999999",
@@ -394,11 +435,71 @@ describe("GET & POST /api/cv/analyze", () => {
       const res = await POST(postRequest());
       const body = await res.json();
 
+      expect(res.status).toBe(401);
+      expect(body).toEqual({ error: "token_expired" });
+    });
+
+    it("returns 429 when GitHub user resolution hits a rate limit", async () => {
+      mocks.getServerSession.mockResolvedValueOnce({
+        githubId: "gh-numeric-rl",
+        githubLogin: "999999",
+        accessToken: "gho_token",
+      });
+
+      mocks.githubRequest.mockResolvedValueOnce(
+        new Response(JSON.stringify({ message: "API rate limit exceeded" }), {
+          status: 403,
+          headers: {
+            "x-ratelimit-remaining": "0",
+            "x-ratelimit-reset": String(Math.floor(Date.now() / 1000) + 120),
+          },
+        })
+      );
+
+      const res = await POST(postRequest());
+      const body = await res.json();
+
+      expect(res.status).toBe(429);
+      expect(body.error).toBe("GITHUB_RATE_LIMITED");
+    });
+
+    it("returns 500 when GitHub user resolution fails with a non-auth server error", async () => {
+      mocks.getServerSession.mockResolvedValueOnce({
+        githubId: "gh-numeric-502",
+        githubLogin: "999999",
+        accessToken: "gho_token",
+      });
+
+      mocks.githubRequest.mockResolvedValueOnce(
+        new Response(JSON.stringify({ message: "Bad Gateway" }), {
+          status: 502,
+        })
+      );
+
+      const res = await POST(postRequest());
+      const body = await res.json();
+
       expect(res.status).toBe(500);
       expect(body).toEqual({
         error:
           "Could not analyze your GitHub activity right now. Please try again in a minute.",
       });
+    });
+
+    it("returns 401 token_expired when contribution fetch throws GitHubAuthError", async () => {
+      mocks.getServerSession.mockResolvedValueOnce({
+        githubId: "gh-expired-token-user",
+        githubLogin: "expired-dev",
+        accessToken: "gho_expired",
+      });
+
+      mocks.fetchContributionData.mockRejectedValueOnce(new GitHubAuthError());
+
+      const res = await POST(postRequest());
+      const body = await res.json();
+
+      expect(res.status).toBe(401);
+      expect(body).toEqual({ error: "token_expired" });
     });
 
     it("returns 429 when GitHub throws a rate limit error", async () => {

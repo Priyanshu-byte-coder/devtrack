@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import PageHeader, { SectionTitle } from "@/components/shell/PageHeader";
 import TodayFocusHero from "@/components/TodayFocusHero";
 import {
@@ -8,15 +9,17 @@ import {
   MilestonePlanner,
 } from "@/components/dashboard/widgets";
 
-export const metadata: Metadata = { title: "Goals" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("goals");
+  return { title: t("title") };
+}
 
-export default function GoalsPage() {
+export default async function GoalsPage() {
+  const t = await getTranslations("goals");
+
   return (
     <>
-      <PageHeader
-        title="Goals"
-        description="What you are aiming for, and how far along you are."
-      />
+      <PageHeader title={t("title")} description={t("pageDescription")} />
 
       <div className="grid gap-4 xl:grid-cols-3">
         <div className="min-w-0 xl:col-span-2">
@@ -28,7 +31,7 @@ export default function GoalsPage() {
         </div>
       </div>
 
-      <SectionTitle>Milestones &amp; achievements</SectionTitle>
+      <SectionTitle>{t("milestonesSectionTitle")}</SectionTitle>
       <div className="grid gap-4 xl:grid-cols-2">
         <MilestonePlanner />
         <Achievements />

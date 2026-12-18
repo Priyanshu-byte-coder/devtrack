@@ -126,4 +126,128 @@ describe("keepCompleteSentences", () => {
       )
     ).toBe("आपकी स्ट्रीक 6 दिन की है।");
   });
+
+  describe("markdown replies", () => {
+    it("keeps finished list items and sections of a cut-off reply", () => {
+      const reply = [
+        "## Project Summary",
+        "DevTrack turns GitHub activity into stats. It uses Next.js.",
+        "",
+        "## Key Features",
+        "- Contribution heatmap with filters",
+        "- Pull request analytics",
+        "",
+        "## Tech Stack",
+        "- **Next.js**: server rendering and API routes",
+        "- **Tail",
+      ].join("\n");
+      expect(keepCompleteSentences(reply)).toBe(
+        [
+          "## Project Summary",
+          "DevTrack turns GitHub activity into stats. It uses Next.js.",
+          "",
+          "## Key Features",
+          "- Contribution heatmap with filters",
+          "- Pull request analytics",
+          "",
+          "## Tech Stack",
+          "- **Next.js**: server rendering and API routes",
+        ].join("\n")
+      );
+    });
+
+    it("keeps a cut-off list that has no full stops at all", () => {
+      expect(
+        keepCompleteSentences("- Write more tests\n- Review PRs weekly\n- Shi")
+      ).toBe("- Write more tests\n- Review PRs weekly");
+    });
+
+    it("drops a heading or list marker that nothing follows", () => {
+      expect(
+        keepCompleteSentences("Done. Well done.\n\n## Next steps\n- ")
+      ).toBe("Done. Well done.");
+      expect(
+        keepCompleteSentences(
+          "Try these:\n1. Write tests\n2. Review PRs\n3. Shi"
+        )
+      ).toBe("Try these:\n1. Write tests\n2. Review PRs");
+    });
+
+    it("drops a code block that was cut off before it closed", () => {
+      expect(
+        keepCompleteSentences("Run the tests.\n\n```bash\npnpm test.\npnpm li")
+      ).toBe("Run the tests.");
+    });
+
+    it.each(["    ", "\t"])(
+      "drops an unclosed fence nested under a list item with %j indentation",
+      (indent) => {
+        const reply = [
+          "- Install it:",
+          indent + "```bash",
+          indent + "npm install x.",
+        ].join("\n");
+        expect(keepCompleteSentences(reply)).toBe("- Install it:");
+      }
+    );
+
+    it("keeps a code block that closed before the cut", () => {
+      expect(
+        keepCompleteSentences(
+          "Run this:\n```bash\npnpm test\n```\n\nThen open the bro"
+        )
+      ).toBe("Run this:\n```bash\npnpm test\n```");
+    });
+
+    it("drops an unfinished tilde fence with sentence and list punctuation", () => {
+      const reply = [
+        "Try this.",
+        "",
+        "~~~ts",
+        "const value = 1.",
+        "- unfinished",
+        "const next =",
+      ].join("\n");
+      expect(keepCompleteSentences(reply)).toBe("Try this.");
+    });
+
+    it.each(["```", "~~~"])(
+      "keeps a %s fence closed on the final line",
+      (fence) => {
+        const reply = ["Run this:", fence + "sh", "pnpm test", fence].join(
+          "\n"
+        );
+        expect(keepCompleteSentences(reply)).toBe(reply);
+      }
+    );
+
+    it("requires matching fence characters and a long enough closing run", () => {
+      const reply = [
+        "Done.",
+        "",
+        "````md",
+        "~~~",
+        "```",
+        "```` trailing",
+        "Still code.",
+      ].join("\n");
+      expect(keepCompleteSentences(reply)).toBe("Done.");
+      expect(keepCompleteSentences(reply + "\n`````")).toBe(reply + "\n`````");
+    });
+
+    it("retains a closed CRLF block but trims a following incomplete block", () => {
+      const complete = ["Run this:", "  ~~~sh", "pnpm test", "  ~~~~"].join(
+        "\r\n"
+      );
+      expect(
+        keepCompleteSentences(complete + "\r\n\r\n```ts\r\nHalf a line.")
+      ).toBe(complete);
+    });
+
+    it("doesn't end a sentence at a plain line break", () => {
+      expect(
+        keepCompleteSentences("You merged five PRs\nthis week and then")
+      ).toBe("");
+    });
+  });
 });

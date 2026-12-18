@@ -527,6 +527,56 @@ test("[Dashboard E2E] weekly summary widget renders", async ({ page }) => {
   ).toBeVisible({ timeout: 10_000 });
 });
 
+test("[Dashboard E2E] the Contribution Heatmap date picker stays inside its card", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/dashboard/activity", { waitUntil: "load" });
+  const heatmap = page.getByRole("region", {
+    name: "Contribution Heatmap",
+    exact: true,
+  });
+  const customButton = heatmap.getByRole("button", { name: /^Custom/ });
+  const picker = heatmap
+    .getByText("Custom range", { exact: true })
+    .locator("..");
+
+  for (const width of [320, 1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await customButton.click({ timeout: 30_000 });
+    await expect(picker).toBeVisible();
+
+    const { left, right, cardLeft, cardRight } = await picker.evaluate(
+      (element) => {
+        const { left, right } = element.getBoundingClientRect();
+        const card = element.closest(".px-frame");
+        if (!card)
+          throw new Error("Expected the picker inside the heatmap card");
+        const bounds = card.getBoundingClientRect();
+        return { left, right, cardLeft: bounds.left, cardRight: bounds.right };
+      }
+    );
+    expect
+      .soft(left, `picker left edge at ${width}px`)
+      .toBeGreaterThanOrEqual(cardLeft);
+    expect
+      .soft(right, `picker right edge at ${width}px`)
+      .toBeLessThanOrEqual(cardRight);
+
+    await page.keyboard.press("Escape");
+    await expect(customButton).toHaveAttribute("aria-expanded", "false");
+  }
+
+  await customButton.click();
+  await picker.getByLabel("Start date").fill("2025-01-01");
+  await picker.getByLabel("End date").fill("2025-01-07");
+  await picker.getByRole("button", { name: "Apply" }).click();
+  await expect(picker).toBeHidden();
+  await expect(
+    heatmap.getByRole("button", { name: /^Custom range:/ })
+  ).toBeVisible();
+});
+
 test("[Dashboard E2E] the Productive Hours date picker stays inside the viewport", async ({
   page,
 }) => {

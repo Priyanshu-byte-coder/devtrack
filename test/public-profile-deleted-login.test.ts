@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
 // Every query builder call returns the builder; awaiting it gives no rows.
 function emptyQuery(): unknown {
   const q: Record<string, unknown> = {};
-  for (const m of ["select", "eq", "order", "limit"]) q[m] = () => q;
+  for (const m of ["select", "eq", "order", "limit", "single"]) q[m] = () => q;
   q.then = (resolve: (v: unknown) => void) =>
     resolve({ data: [], error: null });
   return q;
@@ -85,4 +85,63 @@ describe("fetchPublicProfile for a member whose GitHub account is gone", () => {
       /Public profile stats unavailable/
     );
   });
+});
+
+describe("fetchPublicProfile authenticated public pull request count", () => {
+  it.each([17, 42])(
+    "uses the GraphQL public-only count (%i) without a REST search",
+    async (issueCount) => {
+      mocks.githubRequest.mockReset();
+      mocks.githubRequest.mockImplementation(async (url: string) => {
+        if (url === "https://api.github.com/users/gone-user") {
+          return graphqlResponse({ public_gists: 3 });
+        }
+        if (url !== "https://api.github.com/graphql") {
+          throw new Error(`Unexpected GitHub request: ${url}`);
+        }
+        return graphqlResponse({
+          data: {
+            publicPrs: { issueCount },
+            user: {
+              pullRequests: { totalCount: 999 },
+              repositories: { nodes: [] },
+              year: { contributionCalendar: { weeks: [] } },
+              recent: { commitContributionsByRepository: [] },
+            },
+          },
+        });
+      });
+
+      await expect(fetchPublicProfile("gone-user")).resolves.toMatchObject({
+        pullRequests: issueCount,
+        publicGists: 3,
+      });
+      const graphqlCalls = mocks.githubRequest.mock.calls.filter(
+        ([url, request]) =>
+          url === "https://api.github.com/graphql" &&
+          String(request.body).includes("query ProfileStats")
+      );
+      expect(graphqlCalls).toHaveLength(1);
+      // Besides the stats query: gists, and the streak's contribution days
+      // (GraphQL, cached across these cases). No REST search.
+      expect(
+        new Set(mocks.githubRequest.mock.calls.map(([url]) => url))
+      ).toEqual(
+        new Set([
+          "https://api.github.com/graphql",
+          "https://api.github.com/users/gone-user",
+        ])
+      );
+      const [, request] = graphqlCalls[0];
+      expect(request.headers.Authorization).toBe("Bearer token");
+      const { query, variables } = JSON.parse(request.body);
+      expect(query).toMatch(
+        /publicPrs:\s*search\(query: \$prQuery, type: ISSUE, first: 0\)\s*\{\s*issueCount\s*\}/
+      );
+      expect(variables).toMatchObject({
+        login: "gone-user",
+        prQuery: "type:pr author:gone-user is:public",
+      });
+    }
+  );
 });

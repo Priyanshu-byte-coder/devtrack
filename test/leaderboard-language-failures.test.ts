@@ -53,6 +53,7 @@ import {
   type LeaderboardPayload,
 } from "@/lib/leaderboard";
 import { resetGitHubRequestState } from "@/lib/github-request";
+import { LEADERBOARD_LANGUAGES } from "@/lib/leaderboard-languages";
 import { GET } from "@/app/api/leaderboard/route";
 
 function entry(id: string, rank: number): LeaderboardEntry {
@@ -119,13 +120,45 @@ const unchecked = (p: LeaderboardPayload) =>
 
 let lang = 0;
 // A language per test, so GitHub responses stored by earlier tests don't apply.
-const nextLang = () => `lang${++lang}`;
+// Only listed languages are accepted (see leaderboard-languages.ts).
+const nextLang = () =>
+  LEADERBOARD_LANGUAGES[lang++ % LEADERBOARD_LANGUAGES.length].value;
 
 beforeEach(() => {
   dataCache.clear();
   redis.clear();
   resetGitHubRequestState();
   vi.mocked(getLeaderboardData).mockReset();
+});
+
+describe("filterLeaderboardByLanguage input", () => {
+  it("never sends an unlisted language to GitHub", async () => {
+    const fetchSpy = vi.fn(async () => match());
+    vi.stubGlobal("fetch", fetchSpy);
+    const input = board("alice", "bob");
+    const out = await filterLeaderboardByLanguage(
+      input,
+      "python is:private payments in:name"
+    );
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(names(out)).toEqual(names(input));
+  });
+});
+
+describe("filterLeaderboardByLanguage searches public repositories only", () => {
+  it("adds is:public, since the search can run with the player's own token", async () => {
+    const urls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        urls.push(decodeURIComponent(String(url)));
+        return match();
+      })
+    );
+    await filterLeaderboardByLanguage(board("alice"), nextLang());
+    expect(urls.length).toBeGreaterThan(0);
+    for (const url of urls) expect(url).toMatch(/is:public/);
+  });
 });
 
 describe("filterLeaderboardByLanguage when GitHub can't answer", () => {

@@ -35,6 +35,40 @@
     "openDashboard": "Open dashboard",
     "compare": "Compare",
     "dashboard": "Dashboard",
+    "mobileMenu": {
+      "menuButton": "Menu",
+      "closeButton": "Close",
+      "selectStage": "Select stage",
+      "signInWithGitHub": "Sign in with GitHub",
+      "theme": "Theme",
+      "starOnGitHub": "Star on GitHub",
+      "stages": {
+        "leaderboard": {
+          "label": "Leaderboard",
+          "blurb": "Global ranks"
+        },
+        "duel": {
+          "label": "Duel",
+          "blurb": "You vs a friend"
+        },
+        "topDevs": {
+          "label": "Top devs",
+          "blurb": "By language & country"
+        },
+        "guides": {
+          "label": "Guides",
+          "blurb": "Badges, streaks, score"
+        },
+        "powerUps": {
+          "label": "Power-ups",
+          "blurb": "Everything you get"
+        },
+        "yearInCode": {
+          "label": "Year in Code",
+          "blurb": "Your year as slides"
+        }
+      }
+    },
     "sections": {
       "play": "Play",
       "stats": "Stats",
@@ -242,15 +276,15 @@
       "topTierDescription": "That's the top tier. Keep your score above {score} to hold it this season."
     },
     "streakTracker": {
-      "title": "Commit Streaks",
+      "title": "Streaks",
       "currentStreak": "Current Streak",
       "longestStreak": "Longest Streak",
       "activeDaysWindow": "Active Days ({days}d)",
-      "lastCommit": "Last Commit",
+      "lastCommit": "Last Active",
       "currentStreakTooltip": "Current consecutive coding days",
       "longestStreakTooltip": "Your longest streak ever",
-      "activeDaysTooltip": "Days you made commits in the {window}",
-      "lastCommitTooltip": "Your most recent commit",
+      "activeDaysTooltip": "Days you contributed on GitHub in the {window}",
+      "lastCommitTooltip": "Your most recent day with a contribution",
       "dataWindowLabel": "Last {days} days",
       "daysUnit": "days",
       "dayUnit": "day",
@@ -320,6 +354,7 @@
       "tryRefreshing": "Please try refreshing.",
       "emptyState": "No commits in the last {days} days.",
       "allRepos": "All repos",
+      "rangeGroupAria": "Time range",
       "rangeAria": "Show {days}-day range",
       "customButton": "Custom…",
       "customAria": "Select custom date range",
@@ -369,6 +404,16 @@
       "fallbackMessage": "Unable to load widget",
       "retry": "Retry"
     },
+    "languageBreakdown": {
+      "title": "Language Breakdown",
+      "loading": "Loading language breakdown",
+      "error": "Failed to load language statistics. Please try again later.",
+      "emptyTitle": "No language data available",
+      "emptyBody": "Start committing code to repositories and we'll analyze the language distribution across your projects.",
+      "createRepository": "Create Repository",
+      "count": "{count, plural, one {# language} other {# languages}}",
+      "summary": "Top language: {language}, {percentage}%. {count, plural, one {# language} other {# languages}} tracked."
+    },
     "todayFocus": {
       "title": "Today's focus",
       "prompts": {
@@ -383,7 +428,9 @@
       "saving": "Saving…",
       "edit": "Edit",
       "done": "Done",
-      "clearing": "Clearing…"
+      "clearing": "Clearing…",
+      "saveFailed": "Couldn't save your focus. Try again.",
+      "clearFailed": "Couldn't clear your focus. Try again."
     },
     "throttleBanner": {
       "message": "Some features are temporarily unavailable due to usage limits. Data may be stale or missing — it will recover automatically.",
@@ -440,6 +487,12 @@
     "demoModeExplore": "Explore the leaderboard"
   },
   "careerIntelligence": {
+    "openSavedResume": {
+      "button": "Open saved résumé",
+      "invalidFile": "Choose a valid résumé JSON file exported from DevTrack.",
+      "replaceTitle": "Replace your edited résumé?",
+      "replaceMessage": "This file will replace the draft you edited for the same role."
+    },
     "header": {
       "title": "Resume",
       "description": "Turn your GitHub work into an ATS-friendly resume tailored to a role.",
@@ -666,6 +719,11 @@
     }
   },
   "settings": {
+    "loadError": {
+      "title": "Settings unavailable",
+      "description": "We couldn't load your settings. Try again to reconnect.",
+      "retry": "Retry"
+    },
     "title": "Settings",
     "loadingLabel": "Loading settings",
     "languageTitle": "Language",
@@ -832,6 +890,12 @@
       "testing": "Testing…",
       "deleteWebhook": "Delete webhook",
       "confirmDeleteDialog": "Are you sure you want to delete this webhook?",
+      "deleteDialog": {
+        "title": "Delete Webhook",
+        "message": "Are you sure you want to delete this webhook? This action cannot be undone.",
+        "confirm": "Delete Webhook",
+        "cancel": "Keep Webhook"
+      },
       "testSuccess": "Test delivery successful",
       "testFailed": "Failed to send test",
       "detailsTitle": "Webhook Details: {name}",
@@ -839,6 +903,11 @@
       "sending": "Sending…",
       "rotateSecret": "Rotate Secret",
       "confirmRotateSecret": "Rotate secret key? Your endpoint will need to use the new key.",
+      "rotateDialog": {
+        "title": "Rotate Secret Key",
+        "message": "Your endpoint will need to use the new key.",
+        "confirm": "Rotate Secret"
+      },
       "recentDeliveries": "Recent Deliveries",
       "noDeliveries": "No deliveries yet",
       "deliveryError": "Error"
@@ -917,11 +986,45 @@
       "templateNotice": "This report was written from a template, not by AI.",
       "successToast": "Your code personality report is ready!"
     },
+    "insufficient": {
+      "title": "Not enough activity yet",
+      "description": "Your personality report needs at least {commits} commits spread over {activeDays} different days in the last 90 days. Keep shipping and check back soon."
+    },
     "errors": {
       "errorPrefix": "Error:",
       "rateLimitWithRetry": "Rate limit reached. Try again in {minutes} min.",
       "rateLimit": "Rate limit reached. Try again later.",
       "generateFailed": "Failed to generate your personality report"
+    },
+    "fallback": {
+      "archetypes": {
+        "The Midnight Architect": "The Midnight Architect",
+        "The Nocturnal Craftsman": "The Nocturnal Craftsman",
+        "The Dawn Raider": "The Dawn Raider",
+        "The Sunrise Strategist": "The Sunrise Strategist",
+        "The Deadline Sprinter": "The Deadline Sprinter",
+        "The Steady Builder": "The Steady Builder"
+      },
+      "tagline": "{workingStyle} energy meets {commitPattern} habits.",
+      "description": "You do most of your best work as a {workingStyle}, with a {commitPattern} commit rhythm. Your collaboration style leans toward \"{collaborationStyle}\"{streakClause}.",
+      "streakClause": ", and your longest streak of {streak} {days} shows real follow-through",
+      "days": {
+        "one": "day",
+        "other": "days"
+      },
+      "funFactMerged": {
+        "one": "{count} merged PR and counting — your commit history tells a clearer story than your resume.",
+        "other": "{count} merged PRs and counting — your commit history tells a clearer story than your resume."
+      },
+      "funFactNone": "No PRs were merged in this period — your commit history already tells a clearer story than your resume.",
+      "strengths": {
+        "fastUnderPressure": "Fast under pressure",
+        "steadyOutput": "Reliable, steady output",
+        "deepFocus": "Deep focus work",
+        "strongCollaborator": "Strong collaborator",
+        "thoroughReviewer": "Careful, thorough reviewer",
+        "shipsQuickly": "Ships quickly"
+      }
     }
   },
   "repoHealth": {
@@ -1113,6 +1216,10 @@
       "empty": "No overview was generated for this repository."
     },
     "questions": {
+      "onDemand": "Generate practice questions for this repository when you’re ready.",
+      "generate": "Generate questions",
+      "generating": "Generating questions…",
+      "retry": "Retry questions",
       "levels": {
         "easy": "Warm-up",
         "medium": "Core",
@@ -1129,6 +1236,7 @@
       "noResponse": "No response."
     },
     "errors": {
+      "questionsFailed": "Could not generate interview questions. Please try again.",
       "analyzeFailed": "Failed to analyze repository. Please try again.",
       "chatFailed": "Failed to get a response. Please try again.",
       "tutorUnavailable": "The tutor is unavailable right now.",
@@ -1184,6 +1292,7 @@
         "futureDate": "End date can't be in the future.",
         "maxRange": "Max range is 2 years."
       },
+      "themeGroupAria": "Heatmap theme",
       "themeDefault": "Default",
       "themeColourBlind": "Colour-blind",
       "themeCustom": "Theme",
@@ -1256,6 +1365,8 @@
       "reconnectButton": "Reconnect GitHub",
       "errorMessage": "We couldn't load your weekly summary right now. Please try again in a moment.",
       "generatingSummary": "Generating summary…",
+      "generateFailed": "Failed to generate summary",
+      "serviceUnreachable": "Could not reach the summary service. Please try again.",
       "copyFailed": "Failed to copy the summary.",
       "aiSummaryHeading": "AI Summary",
       "copyAria": "Copy AI summary to clipboard",
@@ -1287,7 +1398,14 @@
       "active": "Active",
       "inactive": "Inactive",
       "days": "{count} days",
-      "activeDays": "Active Days"
+      "activeDays": "Active Days",
+      "tips": {
+        "start": "Try committing at least once every 2-3 days to build consistency",
+        "progress": "You are making progress! Aim for 4+ active days per week",
+        "good": "Good consistency! Try to reduce gaps between coding sessions",
+        "great": "Great work! Maintain your current streak to reach S tier",
+        "top": "Outstanding consistency! You are in the top tier of developers"
+      }
     },
     "productiveHours": {
       "title": "Most Productive Hours",
@@ -1307,6 +1425,7 @@
         "futureDate": "End date can't be in the future.",
         "maxRange": "Max range is 2 years."
       },
+      "themeGroupAria": "Chart theme",
       "themeDefault": "Default",
       "themeColourBlind": "Colour-blind",
       "themeCustom": "Theme",
@@ -1563,7 +1682,7 @@
       "tableHeaderCommits": "Commits",
       "timeRangeAria": "Select time range for top repositories",
       "viewHealthAria": "View health breakdown for {name}",
-      "healthBadgeTitle": "Commits: {commitFrequency} | PR Merge Rate: {prMergeRate}% | Avg PR Time: {avgPrTime}h | Open Issues: {openIssues} | Last Commit: {daysSinceLastCommit} days ago",
+      "healthBadgeTitle": "Commits: {commitFrequency} | PR Merge Rate: {prMergeRate} | Avg PR Time: {avgPrTime}h | Open Issues: {openIssues} | Last Commit: {daysSinceLastCommit} days ago",
       "languageTooltip": "Language: {language}",
       "noDescription": "No description",
       "pinnedBadge": "Pinned",
@@ -1705,6 +1824,18 @@
       "lines": "Lines",
       "linesRemoved": "{count} removed"
     },
+    "insights": {
+      "title": "PR size insights",
+      "medianSize": "Median PR size",
+      "changedLines": "Added + removed lines in merged PRs",
+      "largePRs": "Large PRs",
+      "largeShare": "{share}% of merged PRs",
+      "smallMergeTime": "Small PR merge time",
+      "largeMergeTime": "Large PR merge time",
+      "smallThreshold": "400 or fewer changed lines",
+      "largeThreshold": "More than 400 changed lines",
+      "comparisonHint": "Merge-time comparison requires at least 3 merged PRs with valid merge times in each size group."
+    },
     "filters": {
       "all": "All",
       "open": "Open",
@@ -1751,6 +1882,7 @@
       "comparePrompt": "Open a PR in this range to compare reviews given with PRs opened.",
       "ratioOne": "<num>{ratio}</num> PR reviewed for every PR you opened",
       "ratioMany": "<num>{ratio}</num> PRs reviewed for every PR you opened",
+      "scopedSampleEmpty": "No matching reviews in the available sample.",
       "latestSampled": "latest 100 reviews",
       "approved": "Approved",
       "changesRequested": "Changes requested",
@@ -1764,6 +1896,7 @@
       "title": "Issue Analytics",
       "loading": "Loading issue analytics",
       "loadError": "We couldn't load your Issues analytics right now. Please try again in a moment.",
+      "emptyTitle": "No issue activity yet",
       "emptyText": "Open or manage GitHub Issues to see issue analytics and trends here.",
       "exploreIssues": "Explore Issues",
       "tiles": {
@@ -1774,7 +1907,8 @@
       },
       "trendMore": "↑ {count} more than last month",
       "trendFewer": "↓ {count} fewer than last month",
-      "mostActiveRepo": "Most active repo"
+      "mostActiveRepo": "Most active repo",
+      "partialResults": "Some issue metrics are based on a limited sample of search results."
     },
     "ciAnalytics": {
       "title": "CI Analytics",
@@ -1861,6 +1995,8 @@
       "bestMonth": {
         "eyebrow": "Best month",
         "body": "{commits} contributions landed in your busiest month.",
+        "emptyTitle": "No activity this year",
+        "emptyBody": "There were no GitHub contributions to rank.",
         "metric": "Most productive month"
       },
       "languages": {
@@ -1895,7 +2031,7 @@
       "weekend_warrior": {
         "name": "Weekend Warrior",
         "description": "You save your best work for the weekend.",
-        "reason": "{percent}% of your commits happened on Saturdays and Sundays."
+        "reason": "{percent}% of your contributions happened on Saturdays and Sundays."
       },
       "night_architect": {
         "name": "Night Architect",
@@ -1987,6 +2123,8 @@
     "loading": "Loading milestones…",
     "empty": "No milestones yet. Set a big target and track the climb.",
     "createError": "Failed to create milestone.",
+    "updateError": "Couldn't update the milestone. Try again.",
+    "deleteError": "Couldn't delete the milestone. Try again.",
     "networkError": "Network error. Please try again.",
     "limitError": "You have reached the milestone limit.",
     "invalidDate": "Invalid target date.",
@@ -2025,7 +2163,33 @@
     "expand": "Expand AI Mentor",
     "collapse": "Collapse AI Mentor",
     "weeklySummary": "Weekly summary · AI",
-    "noInsights": "Keep coding — insights appear once you have more activity data."
+    "noInsights": "Keep coding — insights appear once you have more activity data.",
+    "insights": {
+      "large-commits": {
+        "title": "High commit frequency",
+        "description": "On days you commit, you average {avg, number} commits."
+      },
+      "high-consistency": {
+        "title": "Excellent coding consistency",
+        "description": "You coded on {activeDays, number} of the last 30 days. Consistent practice is one of the strongest predictors of long-term skill growth."
+      },
+      "low-consistency": {
+        "title": "Coding consistency needs attention",
+        "description": "Only {activeDays, plural, one {# active day} other {# active days}} in the last month. Even 20–30 minutes daily compounds significantly over time."
+      },
+      "repo-concentration": {
+        "title": "Most activity concentrated in one repo",
+        "description": "{percent, number}% of your commits are in \"{repo}\". Diversifying across projects or open source can broaden your skill set."
+      },
+      "fast-prs": {
+        "title": "Fast PR turnaround",
+        "description": "Your PRs have a median merge time under 2 days."
+      },
+      "streak-milestone": {
+        "title": "{days, number}-day coding streak 🔥",
+        "description": "You've been coding every day for {days, number} days. Keep the momentum — streaks build habits."
+      }
+    }
   },
   "achievementProgress": {
     "title": "Achievement Progress",
@@ -2057,5 +2221,154 @@
     "example": "10 commits × 80% TypeScript\n= 8 for TypeScript",
     "scopeRecent": "Repos you committed to in the last 90 days.",
     "scopeYear": "Your 10 most-committed repos in {year}."
+  },
+  "goals": {
+    "title": "Goals",
+    "pageDescription": "What you are aiming for, and how far along you are.",
+    "milestonesSectionTitle": "Milestones & achievements",
+    "widgets": {
+      "goalTracker": "Goal Tracker",
+      "dailyNote": "Daily Note"
+    },
+    "kicker": "Quest log",
+    "skeletonTitle": "weekly goals",
+    "refreshButton": "Refresh",
+    "refreshingButton": "Syncing…",
+    "refreshLabel": "Refresh commit-based goals from GitHub",
+    "dismissError": "Dismiss error",
+    "empty": "No goals yet. Set your first one below and it will update from your GitHub activity.",
+    "noMatches": "No goals match your search",
+    "summary": "{active, plural, one {# active goal} other {# active goals}}. {completed, plural, one {# completed} other {# completed}}.",
+    "filters": {
+      "categoryAriaLabel": "Filter goals by category",
+      "searchPlaceholder": "Search goals…",
+      "searchAriaLabel": "Search goals",
+      "clearSearchAriaLabel": "Clear search",
+      "statusAriaLabel": "Filter goals by status",
+      "statuses": {
+        "all": "All",
+        "active": "Active",
+        "completed": "Completed"
+      }
+    },
+    "categories": {
+      "side-project": "Side Project",
+      "work": "Work",
+      "dsa": "DSA",
+      "open-source": "Open Source"
+    },
+    "recurrence": {
+      "none": "One-time",
+      "weekly": "Weekly",
+      "monthly": "Monthly",
+      "weeklyHint": "Resets every Monday.",
+      "monthlyHint": "Resets on the 1st of each month."
+    },
+    "status": {
+      "surpassed": "Goal surpassed! 🎯",
+      "completedWeekly": "Completed this week ✓",
+      "completedMonthly": "Completed this month ✓",
+      "completed": "Completed ✓",
+      "overdue": "Overdue ⚠️",
+      "dueToday": "Due today ⏳",
+      "daysLeft": "{count, plural, one {#d left} other {#d left}}",
+      "inProgress": "In progress",
+      "questComplete": "★ Quest complete"
+    },
+    "badges": {
+      "autoSynced": "Auto-synced",
+      "lastSynced": "Last synced: {time}",
+      "autoSyncedTooltip": "Auto-synced from GitHub commits"
+    },
+    "weekRange": "Week: {start} – {end}",
+    "lastPeriod": "Last period: {icon} {achieved}/{target} {unit}",
+    "lastPeriodTitle": "Previous period ended {date}",
+    "goalAriaLabel": "Goal: {title}. {current} of {target} {unit}. {status}",
+    "progressAriaLabel": "Goal progress: {current} of {target} {unit}",
+    "incrementAriaLabel": "Increment \"{title}\" progress by 1",
+    "deleteAriaLabel": "Delete goal: {title}",
+    "deleteTitle": "Delete goal",
+    "share": {
+      "title": "Share this goal",
+      "description": "Make this goal visible on a public share page.",
+      "publicLabel": "Public",
+      "publicAriaLabel": "Make \"{title}\" public",
+      "copyLink": "Copy share link",
+      "copied": "Copied!"
+    },
+    "form": {
+      "titleLabel": "Goal title",
+      "titlePlaceholder": "Make 10 commits",
+      "targetLabel": "Target",
+      "unitLabel": "Unit",
+      "unitOptions": {
+        "commits": "Commits ⚡",
+        "prs": "PRs ⚡",
+        "hours": "Hours",
+        "streak": "Streak (days)",
+        "language": "Lines of Code"
+      },
+      "categoryLabel": "Category (Optional)",
+      "noCategory": "No category",
+      "deadlineLabel": "Deadline (Optional)",
+      "recurrenceLabel": "Recurrence",
+      "autoSyncHint": "⚡ This goal will auto-update from your GitHub activity.",
+      "submit": "Create goal",
+      "submitting": "Creating Goal…"
+    },
+    "units": {
+      "commits": "{count, plural, one {commit} other {commits}}",
+      "prs": "{count, plural, one {PR} other {PRs}}",
+      "hours": "{count, plural, one {hour} other {hours}}",
+      "streak": "{count, plural, one {day} other {days}}",
+      "language": "{count, plural, one {line} other {lines}}"
+    },
+    "deleteModal": {
+      "title": "Delete Tracking Goal",
+      "message": "Are you sure you want to permanently remove your \"{title}\" goal? This will erase all gathered progress history numbers parameters.",
+      "fallbackTitle": "active coding",
+      "confirm": "Permanently Delete",
+      "deleting": "Deleting…",
+      "cancel": "Keep Goal"
+    },
+    "errors": {
+      "rateLimit": "GitHub rate limit reached. Please try again later.",
+      "unauthorized": "Unauthorized. Please log in again.",
+      "badGateway": "GitHub sync failed: Expired token or missing repo scope.",
+      "syncFailed": "Sync failed. Please try again.",
+      "syncNetwork": "Network error. Failed to sync goals.",
+      "loadFailed": "Failed to load goals. Please try again.",
+      "targetPositive": "Target must be greater than 0.",
+      "createFailed": "Failed to create goal. Please try again.",
+      "refreshFailed": "Goal created, but refreshing goals failed. Please try refreshing.",
+      "deleteFailed": "Failed to delete goal. Please try again.",
+      "deleteNetwork": "Failed to delete goal. Please check your connection.",
+      "shareUpdateFailed": "Failed to update goal sharing. Please try again.",
+      "shareUpdateNetwork": "Failed to update goal sharing. Please check your connection.",
+      "shareBuildFailed": "Unable to build share link for this account.",
+      "shareCopyFailed": "Failed to copy share link. Please copy it manually."
+    },
+    "history": {
+      "toggle": "Past Goals",
+      "listAriaLabel": "Past goals",
+      "loading": "Loading goal history",
+      "loadFailed": "Failed to load goal history.",
+      "loadNetwork": "Network error. Could not load goal history.",
+      "retry": "Retry",
+      "empty": "No past goals yet. Completed or expired recurring goals will appear here.",
+      "completed": "Completed",
+      "missed": "Missed",
+      "missedCount": "Missed ({achieved}/{target})",
+      "weekOf": "Week of {date}"
+    },
+    "dailyNote": {
+      "title": "Today's Plan",
+      "description": "Plan your coding session.",
+      "placeholder": "What will you code today?",
+      "ariaLabel": "Today's coding plan",
+      "autoSave": "Auto-saves automatically",
+      "yesterdayPrompt": "Yesterday you planned to:",
+      "yesterdayEmpty": "No plan from yesterday"
+    }
   }
 }

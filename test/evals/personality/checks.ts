@@ -1,5 +1,9 @@
-import type { PersonalityReportPromptParams } from "../../../src/lib/ai-prompts";
+import {
+  mergeTimeLabel,
+  type PersonalityReportPromptParams,
+} from "../../../src/lib/ai-prompts";
 import { parsePersonalityAiReport } from "../../../src/lib/personality-ai-report";
+import { asciiHyphens } from "../text";
 
 const NUMBER_WORDS = [
   "two",
@@ -27,16 +31,23 @@ function supportedNumbers(params: PersonalityReportPromptParams): Set<number> {
     params.repoCount,
     params.prsReviewed,
     params.changesRequested,
-    // Prompt period / scale constants (90d, 30d, 100 scale, 9pm/9am)
+    // Prompt period / scale constants (90d, 30d, 365d, 100 scale, 9pm/9am)
     90,
     30,
+    365,
     100,
     9,
   ]);
 
   if (params.medianMergeTimeDays !== null) {
-    supported.add(Number(params.medianMergeTimeDays.toFixed(1)));
-    supported.add(Math.round(params.medianMergeTimeDays));
+    // The figure as the prompt states it: hours under a day, else days.
+    const label = mergeTimeLabel(params.medianMergeTimeDays);
+    for (const m of label.matchAll(/\d+(\.\d+)?/g)) {
+      supported.add(Number(m[0]));
+    }
+    if (label.endsWith("days")) {
+      supported.add(Math.round(params.medianMergeTimeDays));
+    }
   }
 
   if (params.workingStyle.includes("9-to-5")) {
@@ -104,13 +115,15 @@ export function gradePersonalityReport(
     failures.push(`expected 1-4 strengths, got ${parsed.strengths.length}`);
   }
 
-  const combinedProse = [
-    parsed.archetype,
-    parsed.tagline,
-    parsed.description,
-    ...parsed.strengths,
-    parsed.funFact,
-  ].join(" ");
+  const combinedProse = asciiHyphens(
+    [
+      parsed.archetype,
+      parsed.tagline,
+      parsed.description,
+      ...parsed.strengths,
+      parsed.funFact,
+    ].join(" ")
+  );
 
   if (/^\s*([-*•#]|\d+\.)\s|\*\*|`{3}|\[[^\]]+\]\(/m.test(combinedProse)) {
     failures.push("prose contains markdown or bullet points");

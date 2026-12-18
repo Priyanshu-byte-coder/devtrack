@@ -31,12 +31,23 @@ async function githubFetch(
 }
 
 /**
- * Fetches recent events for the authenticated user from the GitHub API.
- * @param token - The user's GitHub personal access token.
+ * Fetches recent events for a GitHub user, including events from private
+ * repositories when `token` belongs to that user.
+ *
+ * GitHub has no `/user/events` route; the documented endpoint for "events for
+ * the authenticated user" is `/users/{username}/events`, which returns
+ * private events only when the token owner and `username` match.
+ *
+ * @param token - The user's GitHub OAuth token.
+ * @param githubLogin - The login of the account that owns `token`.
  * @returns A promise that resolves to an array of GitHub events.
  */
-export async function fetchUserEvents(token: string): Promise<GitHubEvent[]> {
-  const res = await githubFetch(`${GITHUB_API}/user/events?per_page=100`, {
+export async function fetchUserEvents(
+  token: string,
+  githubLogin: string
+): Promise<GitHubEvent[]> {
+  const url = `${GITHUB_API}/users/${encodeURIComponent(githubLogin)}/events?per_page=100`;
+  const res = await githubFetch(url, {
     headers: {
       Authorization: `Bearer ${token}`,
       Accept: "application/vnd.github+json",
@@ -152,6 +163,9 @@ export interface IssuesMetrics {
   avgCloseTimeDays: number;
   trend: number;
   mostActiveRepo: string | null;
+  /** Present when GitHub Search could not return every matching issue. */
+  complete?: boolean;
+  partialReason?: string;
 }
 
 export interface IssuesMetricsDetails {
@@ -194,6 +208,7 @@ export function combineIssuesMetrics(
   let trend = 0;
   let totalCloseTimeMs = 0;
   let closedSampleCount = 0;
+  const partialReasons = new Set<string>();
   const combinedRepoCounts: Record<string, number> = {};
 
   for (const item of detailsList) {
@@ -201,6 +216,11 @@ export function combineIssuesMetrics(
     closed += item.metrics.closed;
     currentlyOpen += item.metrics.currentlyOpen;
     trend += item.metrics.trend;
+    if (item.metrics.complete === false) {
+      partialReasons.add(
+        item.metrics.partialReason ?? "Some issue results are incomplete"
+      );
+    }
     totalCloseTimeMs += item.totalCloseTimeMs;
     closedSampleCount += item.closedSampleCount;
 
@@ -220,6 +240,12 @@ export function combineIssuesMetrics(
     ),
     trend,
     mostActiveRepo: pickMostActiveRepo(combinedRepoCounts),
+    ...(partialReasons.size > 0
+      ? {
+          complete: false,
+          partialReason: [...partialReasons].join("; "),
+        }
+      : {}),
   };
 }
 
@@ -239,13 +265,21 @@ export async function fetchIssuesMetricsDetails(
   };
 
   const now = new Date();
-  const thisMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-  const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  // Both windows are serialized as UTC for the GitHub search, so they are
+  // built in UTC too. Boundaries built from local-time components drift by
+  // the host's offset on any host that is not on UTC, which leaves the two
+  // windows overlapping or a day apart.
+  const thisMonthStart = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)
+  );
+  const lastMonthStart = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)
+  );
   // This month is only partly over, so last month is counted up to the same
   // day and time, or its last second when it's shorter.
   const lastMonthSoFar = new Date(
     Math.min(
-      new Date(now).setMonth(now.getMonth() - 1),
+      new Date(now).setUTCMonth(now.getUTCMonth() - 1),
       thisMonthStart.getTime() - 1000
     )
   );
@@ -270,10 +304,25 @@ export async function fetchIssuesMetricsDetails(
     throw new Error(`GitHub API error: ${searchRes.status}`);
   }
 
-  const searchData = (await searchRes.json()) as { items: GitHubIssueItem[] };
-  const items = searchData.items;
+  const searchData = (await searchRes.json()) as {
+    items: GitHubIssueItem[];
+    total_count: number;
+    incomplete_results?: boolean;
+  };
+  if (
+    !Array.isArray(searchData.items) ||
+    !Number.isFinite(searchData.total_count)
+  ) {
+    throw new Error("Invalid GitHub issue search response");
+  }
+  const { items, total_count: opened } = searchData;
+  const partialReason =
+    searchData.incomplete_results === true
+      ? "GitHub Search reported incomplete issue results"
+      : items.length < opened
+        ? "Issue metrics use only the first 100 GitHub Search results"
+        : undefined;
 
-  const opened = items.length;
   const closedItems = items.filter((i) => i.state === "closed" && i.closed_at);
   const closed = closedItems.length;
   const currentlyOpen = items.filter((i) => i.state === "open").length;
@@ -336,6 +385,7 @@ export async function fetchIssuesMetricsDetails(
       avgCloseTimeDays,
       trend: thisMonthCount - lastMonthCount,
       mostActiveRepo,
+      ...(partialReason ? { complete: false, partialReason } : {}),
     },
     totalCloseTimeMs,
     closedSampleCount,

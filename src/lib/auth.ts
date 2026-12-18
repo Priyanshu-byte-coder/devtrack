@@ -48,8 +48,8 @@ async function enrolNewPlayer(userId: string, login: string) {
       console.error("[auth] Could not enrol new player:", error.code);
       return;
     }
-    // Show them on the board at once, and tell search engines about the
-    // new public profile.
+    // Mark the boards outdated so the refresh job adds them, and tell search
+    // engines about the new public profile.
     const [{ clearLeaderboardCache }, { submitToIndexNow }] = await Promise.all(
       [import("@/lib/leaderboard"), import("@/lib/indexnow")]
     );

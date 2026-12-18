@@ -228,6 +228,24 @@ describe("combineIssuesMetrics", () => {
     });
   });
 
+  it("preserves partial status when any account is capped", () => {
+    const result = combineIssuesMetrics([
+      makeDetails({ opened: 2, currentlyOpen: 2 }),
+      makeDetails({
+        opened: 1205,
+        currentlyOpen: 1000,
+        complete: false,
+        partialReason:
+          "Issue metrics use only the first 100 GitHub Search results",
+      }),
+    ]);
+
+    expect(result?.complete).toBe(false);
+    expect(result?.partialReason).toBe(
+      "Issue metrics use only the first 100 GitHub Search results"
+    );
+  });
+
   it("computes weighted avgCloseTimeDays across 3 accounts without rounding drift", () => {
     // Individual rounded days would be [1, 1, 2] -> mean 1.33 -> 1,
     // whereas exact raw close durations average (1.2 + 1.4 + 2.4) / 3 = 1.67 -> 2.
@@ -375,6 +393,8 @@ describe("fetchIssuesMetrics and fetchIssuesMetricsDetails", () => {
       if (url.includes("per_page=100")) {
         return new Response(
           JSON.stringify({
+            total_count: 2,
+            incomplete_results: false,
             items: [
               {
                 state: "closed",
@@ -435,6 +455,90 @@ describe("fetchIssuesMetrics and fetchIssuesMetricsDetails", () => {
       "trend",
     ]);
   });
+
+  it.each([100, 150, 1205])(
+    "uses one search page and marks the sample partial only when smaller than the total (%i)",
+    async (total) => {
+      const items = Array.from({ length: 100 }, (_, i): GitHubIssueItem => ({
+        state: i < 25 ? "closed" : "open",
+        created_at: "2026-11-01T00:00:00Z",
+        closed_at: i < 25 ? "2026-11-03T00:00:00Z" : null,
+        repository_url: `https://api.github.com/repos/org/${i < 75 ? "app" : "other"}`,
+      }));
+      const mockFetch = vi.fn().mockImplementation(async (rawUrl: string) => {
+        const url = new URL(rawUrl);
+        if (url.searchParams.get("per_page") === "100") {
+          const page = url.searchParams.get("page");
+          if (page && page !== "1") return new Response(null, { status: 500 });
+          return Response.json({
+            total_count: total,
+            items,
+            incomplete_results: false,
+          });
+        }
+        return Response.json({ total_count: 0 });
+      });
+      vi.stubGlobal("fetch", mockFetch);
+
+      const details = await fetchIssuesMetricsDetails("tok-1", "alice");
+      expect(
+        mockFetch.mock.calls.map(([url]) =>
+          new URL(String(url)).searchParams.get("per_page")
+        )
+      ).toEqual(["100", "1", "1"]);
+      expect(details.metrics).toMatchObject({
+        opened: total,
+        closed: 25,
+        currentlyOpen: 75,
+        avgCloseTimeDays: 2,
+        mostActiveRepo: "app",
+      });
+      if (total > items.length) {
+        expect(details.metrics).toMatchObject({
+          complete: false,
+          partialReason:
+            "Issue metrics use only the first 100 GitHub Search results",
+        });
+      } else {
+        expect(details.metrics.complete).toBeUndefined();
+        expect(details.metrics.partialReason).toBeUndefined();
+      }
+    }
+  );
+
+  it("surfaces GitHub Search incomplete_results even when below the result cap", async () => {
+    const mockFetch = vi.fn().mockImplementation(async (rawUrl: string) => {
+      const url = String(rawUrl);
+      return new Response(
+        JSON.stringify(
+          url.includes("per_page=100")
+            ? {
+                total_count: 1,
+                incomplete_results: true,
+                items: [
+                  {
+                    state: "open",
+                    created_at: "2026-11-01T00:00:00Z",
+                    closed_at: null,
+                    repository_url: "https://api.github.com/repos/org/app",
+                  },
+                ],
+              }
+            : { total_count: 0 }
+        ),
+        { status: 200 }
+      );
+    });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const details = await fetchIssuesMetricsDetails("tok-1", "alice");
+
+    expect(details.metrics).toMatchObject({
+      complete: false,
+      partialReason: "GitHub Search reported incomplete issue results",
+    });
+  });
+
   it.each([
     ["2026-12-07T11:00:00Z", "created:2026-11-01..2026-11-07T11:00:00Z"],
     // November has no 31st, so last month stops at its last second.
@@ -459,6 +563,41 @@ describe("fetchIssuesMetrics and fetchIssuesMetricsDetails", () => {
       expect(calledUrls).toContainEqual(
         expect.stringContaining(lastMonthRange)
       );
+    }
+  );
+  // The suite pins TZ=UTC, which hides boundaries built in local time: they
+  // only drift once the host is not on UTC.
+  it.each([["Asia/Kolkata"], ["America/New_York"], ["Pacific/Apia"]])(
+    "builds both month windows in UTC on a %s host",
+    async (tz) => {
+      const originalTz = process.env.TZ;
+      process.env.TZ = tz;
+      try {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(new Date("2026-12-31T11:00:00Z"));
+        const mockFetch = vi.fn().mockImplementation(
+          async () =>
+            new Response(JSON.stringify({ items: [], total_count: 0 }), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            })
+        );
+        vi.stubGlobal("fetch", mockFetch);
+
+        await fetchIssuesMetricsDetails("tok-1", "alice");
+
+        const calledUrls = mockFetch.mock.calls.map(([u]) => String(u));
+        expect(calledUrls).toContainEqual(
+          expect.stringContaining("created:>=2026-12-01")
+        );
+        // Ends a second before this month starts, so the windows never overlap
+        // and never leave a gap.
+        expect(calledUrls).toContainEqual(
+          expect.stringContaining("created:2026-11-01..2026-11-30T23:59:59Z")
+        );
+      } finally {
+        process.env.TZ = originalTz;
+      }
     }
   );
 });

@@ -112,23 +112,8 @@ describe("ProjectTutorClient", () => {
   });
 
   it("displays loading state while analysis is pending", async () => {
-    let resolveAnalysis: (val: Response) => void;
-    let resolveQuestions: (val: Response) => void;
-
-    fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
-      const body = JSON.parse((init?.body as string) || "{}");
-      if (body.action === "analyze") {
-        return new Promise<Response>((resolve) => {
-          resolveAnalysis = resolve;
-        });
-      }
-      if (body.action === "questions") {
-        return new Promise<Response>((resolve) => {
-          resolveQuestions = resolve;
-        });
-      }
-      return mockResponse({});
-    });
+    const overview = Promise.withResolvers<Response>();
+    fetchMock.mockReturnValue(overview.promise);
 
     renderWithIntl(<ProjectTutorClient />);
 
@@ -146,19 +131,9 @@ describe("ProjectTutorClient", () => {
       )
     ).not.toBeInTheDocument();
 
-    // Resolve requests to clean up
-    resolveAnalysis!(
-      new Response(JSON.stringify({ analysis: SAMPLE_ANALYSIS }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      })
-    );
-    resolveQuestions!(
-      new Response(JSON.stringify({ questions: SAMPLE_QUESTIONS }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      })
-    );
+    overview.resolve(await mockResponse({ analysis: SAMPLE_ANALYSIS }));
+    expect(await screen.findByText(SAMPLE_ANALYSIS)).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
 
     await waitFor(() => {
       expect(
@@ -271,7 +246,66 @@ describe("ProjectTutorClient", () => {
     expect(screen.getByText(SAMPLE_ANALYSIS)).toBeInTheDocument();
   });
 
-  it("renders interview questions grouped by level when navigating to questions tab", async () => {
+  it("renders the Markdown overview as formatted text, not raw markers", async () => {
+    fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
+      const body = JSON.parse((init?.body as string) || "{}");
+      if (body.action === "analyze") {
+        return mockResponse({
+          analysis:
+            "## Project Summary\n\nBuilt with **Next.js**.\n\n- Auth\n- Caching",
+        });
+      }
+      return mockResponse({ questions: SAMPLE_QUESTIONS });
+    });
+
+    renderWithIntl(<ProjectTutorClient />);
+
+    fireEvent.change(screen.getByLabelText("GitHub repository URL"), {
+      target: { value: "https://github.com/facebook/react" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Analyze" }));
+
+    expect(
+      await screen.findByRole("heading", { level: 3, name: "Project Summary" })
+    ).toBeInTheDocument();
+    expect(screen.getByText("Next.js").tagName).toBe("STRONG");
+    expect(screen.getByText("Auth").tagName).toBe("LI");
+    expect(screen.queryByText(/##|\*\*/)).not.toBeInTheDocument();
+  });
+
+  it("formats Markdown in tutor replies but keeps the user's message literal", async () => {
+    fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
+      const body = JSON.parse((init?.body as string) || "{}");
+      if (body.action === "analyze") {
+        return mockResponse({ analysis: SAMPLE_ANALYSIS });
+      }
+      if (body.action === "questions") {
+        return mockResponse({ questions: SAMPLE_QUESTIONS });
+      }
+      return mockResponse({ answer: "Use **memoization** here." });
+    });
+
+    renderWithIntl(<ProjectTutorClient />);
+
+    fireEvent.change(screen.getByLabelText("GitHub repository URL"), {
+      target: { value: "https://github.com/facebook/react" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Analyze" }));
+    fireEvent.click(await screen.findByRole("tab", { name: "Ask the tutor" }));
+
+    fireEvent.change(screen.getByPlaceholderText("Ask about this project…"), {
+      target: { value: "Should I use **useMemo**?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    expect(await screen.findByText("memoization")).toHaveProperty(
+      "tagName",
+      "STRONG"
+    );
+    expect(screen.getByText("Should I use **useMemo**?")).toBeInTheDocument();
+  });
+
+  it("generates questions only on request and keeps them when changing tabs", async () => {
     fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
       const body = JSON.parse((init?.body as string) || "{}");
       if (body.action === "analyze") {
@@ -297,9 +331,11 @@ describe("ProjectTutorClient", () => {
     fireEvent.click(questionsTab);
 
     expect(questionsTab).toHaveAttribute("aria-selected", "true");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Generate questions" }));
 
     expect(
-      screen.getByRole("heading", { level: 2, name: "Warm-up" })
+      await screen.findByRole("heading", { level: 2, name: "Warm-up" })
     ).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { level: 2, name: "Core" })
@@ -321,9 +357,15 @@ describe("ProjectTutorClient", () => {
         "Explain how React Fiber achieves incremental rendering and concurrency."
       )
     ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    expect(screen.getByText(SAMPLE_ANALYSIS)).toBeInTheDocument();
+    fireEvent.click(questionsTab);
+    expect(screen.getByText(SAMPLE_QUESTIONS.easy[0])).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("handles empty overview and questions gracefully", async () => {
+  it("keeps the questions action available when the overview is empty", async () => {
     fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
       const body = JSON.parse((init?.body as string) || "{}");
       if (body.action === "analyze") {
@@ -343,17 +385,16 @@ describe("ProjectTutorClient", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Analyze" }));
 
-    // When both analysis is empty and questions is null, hasResults is false
-    await waitFor(() => {
-      expect(
-        screen.getByText(
-          "Works best with your own projects: the tutor reads the README, languages and structure."
-        )
-      ).toBeInTheDocument();
-    });
+    expect(
+      await screen.findByText("No overview was generated for this repository.")
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Interview questions" }));
+    expect(
+      screen.getByRole("button", { name: "Generate questions" })
+    ).toBeEnabled();
   });
 
-  it("handles partial results where analysis exists but questions is null", async () => {
+  it("offers a retry when question generation returns no questions", async () => {
     fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
       const body = JSON.parse((init?.body as string) || "{}");
       if (body.action === "analyze") {
@@ -377,100 +418,104 @@ describe("ProjectTutorClient", () => {
       name: "Interview questions",
     });
     fireEvent.click(questionsTab);
+    fireEvent.click(screen.getByRole("button", { name: "Generate questions" }));
 
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "No questions were generated for this repository."
+    );
     expect(
-      screen.getByText("No questions were generated for this repository.")
-    ).toBeInTheDocument();
+      screen.getByRole("button", { name: "Retry questions" })
+    ).toBeEnabled();
   });
 
-  it("handles partial results where questions exist but analysis is empty", async () => {
-    fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
-      const body = JSON.parse((init?.body as string) || "{}");
-      if (body.action === "analyze") {
-        return mockResponse({ analysis: "" });
-      }
-      if (body.action === "questions") {
-        return mockResponse({ questions: SAMPLE_QUESTIONS });
-      }
-      return mockResponse({});
-    });
+  it("retries a failed questions request without losing the overview", async () => {
+    const repoUrl = "https://github.com/example/project";
+    fetchMock
+      .mockImplementationOnce(() => mockResponse({ analysis: SAMPLE_ANALYSIS }))
+      .mockImplementationOnce(() =>
+        mockResponse({ error: "Temporary failure" }, 503)
+      )
+      .mockImplementationOnce(() =>
+        mockResponse({ questions: SAMPLE_QUESTIONS })
+      );
 
-    renderWithIntl(<ProjectTutorClient />);
-
-    const input = screen.getByLabelText("GitHub repository URL");
-    fireEvent.change(input, {
-      target: { value: "https://github.com/partial/repo" },
+    renderWithIntl();
+    fireEvent.change(screen.getByLabelText("GitHub repository URL"), {
+      target: { value: repoUrl },
     });
     fireEvent.click(screen.getByRole("button", { name: "Analyze" }));
+    expect(await screen.findByText(SAMPLE_ANALYSIS)).toBeInTheDocument();
 
-    await waitFor(() => {
-      expect(screen.getByRole("tablist")).toBeInTheDocument();
+    const questionsTab = screen.getByRole("tab", {
+      name: "Interview questions",
     });
+    fireEvent.click(questionsTab);
+    fireEvent.click(screen.getByRole("button", { name: "Generate questions" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Temporary failure"
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    expect(screen.getByText(SAMPLE_ANALYSIS)).toBeInTheDocument();
+    fireEvent.click(questionsTab);
+    fireEvent.click(screen.getByRole("button", { name: "Retry questions" }));
 
     expect(
-      screen.getByText("No overview was generated for this repository.")
+      await screen.findByText(SAMPLE_QUESTIONS.easy[0])
     ).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body))
+    ).toEqual([
+      { repoUrl, action: "analyze" },
+      { repoUrl, action: "questions" },
+      { repoUrl, action: "questions" },
+    ]);
   });
 
-  it.each([
-    {
-      failedAction: "questions",
-      availableTab: "Overview",
-      availableContent: SAMPLE_ANALYSIS,
-    },
-    {
-      failedAction: "analyze",
-      availableTab: "Interview questions",
-      availableContent: SAMPLE_QUESTIONS.easy[0],
-    },
-  ])(
-    "opens $availableTab when the $failedAction request fails",
-    async ({ failedAction, availableTab, availableContent }) => {
-      const repoUrl = "https://github.com/facebook/react";
-      fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
-        const body = JSON.parse(init?.body as string);
-        if (body.action === failedAction) {
-          return mockResponse(
-            { error: "Rate limit exceeded. Try again later." },
-            429
-          );
-        }
-        if (body.action === "analyze")
-          return mockResponse({ analysis: SAMPLE_ANALYSIS });
-        if (body.action === "questions")
-          return mockResponse({ questions: SAMPLE_QUESTIONS });
-        return mockResponse({ answer: "This answer is about React." });
-      });
-
-      renderWithIntl();
-      fireEvent.change(screen.getByLabelText("GitHub repository URL"), {
-        target: { value: repoUrl },
-      });
-      fireEvent.click(screen.getByRole("button", { name: "Analyze" }));
-
-      expect(await screen.findByText(availableContent)).toBeInTheDocument();
-      expect(screen.getByRole("tab", { name: availableTab })).toHaveAttribute(
-        "aria-selected",
-        "true"
+  it("ignores questions that return after switching to another repository", async () => {
+    const oldQuestions = Promise.withResolvers<Response>();
+    fetchMock
+      .mockImplementationOnce(() =>
+        mockResponse({ analysis: "First overview" })
+      )
+      .mockReturnValueOnce(oldQuestions.promise)
+      .mockImplementationOnce(() =>
+        mockResponse({ analysis: "Second overview" })
       );
-      expect(screen.getByRole("alert")).toHaveTextContent(/rate limit/i);
 
-      fireEvent.click(screen.getByRole("tab", { name: "Ask the tutor" }));
-      fireEvent.change(screen.getByPlaceholderText("Ask about this project…"), {
-        target: { value: "How is it structured?" },
-      });
-      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    renderWithIntl();
+    const input = screen.getByLabelText("GitHub repository URL");
+    fireEvent.change(input, {
+      target: { value: "https://github.com/example/first" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Analyze" }));
+    fireEvent.click(
+      await screen.findByRole("tab", { name: "Interview questions" })
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Generate questions" }));
+    expect(
+      screen.getByRole("button", { name: "Generating questions…" })
+    ).toBeDisabled();
 
-      expect(
-        await screen.findByText("This answer is about React.")
-      ).toBeInTheDocument();
-      const chatRequest = fetchMock.mock.lastCall?.[1] as RequestInit;
-      expect(JSON.parse(chatRequest.body as string)).toMatchObject({
-        action: "chat",
-        repoUrl,
-      });
-    }
-  );
+    const { signal } = fetchMock.mock.calls[1][1] as RequestInit;
+    fireEvent.change(input, {
+      target: { value: "https://github.com/example/second" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Analyze" }));
+    expect(await screen.findByText("Second overview")).toBeInTheDocument();
+    expect(signal?.aborted).toBe(true);
+
+    await act(async () => {
+      oldQuestions.resolve(await mockResponse({ questions: SAMPLE_QUESTIONS }));
+    });
+    fireEvent.click(screen.getByRole("tab", { name: "Interview questions" }));
+    expect(
+      screen.queryByText(SAMPLE_QUESTIONS.easy[0])
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Generate questions" })
+    ).toBeEnabled();
+  });
 
   it.each([200, 503])(
     "keeps the new repository's chat isolated when the previous chat returns %i",
@@ -608,6 +653,7 @@ describe("ProjectTutorClient", () => {
           repoUrl: "https://github.com/facebook/react",
           action: "chat",
           question: "How does Fiber pause and resume work?",
+          history: [],
         }),
       })
     );

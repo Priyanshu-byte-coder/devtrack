@@ -20,6 +20,8 @@ type Kind = "prs" | "lines" | "commits" | "repos" | "reviews" | "other";
 export interface GroundingFacts {
   prs: number[];
   lines: number[];
+  /** Additions minus deletions, which only a "net" count can claim. */
+  netLines: number[];
   commits: number[];
   reviews: number[];
   /** No count of repositories above this is true. */
@@ -52,6 +54,13 @@ const UNITS: Array<[Kind, RegExp, boolean]> = [
   ["other", QUANTITY_OTHER_RE, false],
 ];
 
+// Words that end a run of describing words between a number and its unit.
+const FUNCTION_WORDS = new Set(
+  "a an the of to in on at for from by with and or but nor as than per via into onto over under across about after before during while that which who whose its it their our my his her your this these those".split(
+    " "
+  )
+);
+
 // Tech names that also appear as everyday lowercase English words ("next 6
 // months", "on the go 5 days"); only treated as tech names when capitalized or
 // punctuated (e.g. "Next", "Next.js", "Go", "C++", "ES6").
@@ -76,6 +85,10 @@ const SPELLED =
 
 const NUMBER =
   /(?<![\w.#/])([$₹€£])?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)([km](?![a-z]))?\+?(?:\s*\/\s*-?(\d{1,3}(?:,\d{3})+|\d+))?(\s*(?:%|percent\b)|[x×](?![\w]))?/gi;
+// "net increase of 360 lines", "netting +360 lines". Not ".NET" or "ASP.NET".
+const NET_BEFORE = /(?<![.\w])net(?:s|ted|ting)?(?:[\s-]+\w+){0,3}\s+\+?$/i;
+// "360 net new lines", "360 lines net", "360 lines of net new code".
+const NET_AFTER = /^(?:\s+\w+){0,2}?\s+net\b/i;
 const SPELLED_NUMBER = new RegExp(`\\b(${SPELLED.join("|")})\\b`, "gi");
 
 function toNumber(digits: string, suffix = ""): number {
@@ -126,6 +139,10 @@ export function buildGroundingFacts(
       scores.totalAdditions + scores.totalDeletions,
       ...(scores.avgPRSize > 0 ? [scores.avgPRSize] : []),
     ],
+    // Absolute, since a cleanup is a net reduction.
+    netLines: [...repos, scores].map((s) =>
+      Math.abs(s.totalAdditions - s.totalDeletions)
+    ),
     commits: [scores.totalCommits],
     reviews: [scores.totalReviews],
     maxRepos: Math.max(scores.totalReposContributed, repos.length),
@@ -160,21 +177,70 @@ interface UnitMatch {
 /** The quantity a number counts, read from the word or two after it. */
 function matchUnit(rest: string): UnitMatch | null {
   const words: string[] = [];
-  for (const token of rest.trimStart().split(/\s+/).slice(0, 4)) {
+  for (const token of rest.trimStart().split(/\s+/).slice(0, 5)) {
     if (/\d/.test(token)) break;
     const word = token.toLowerCase().replace(/[^a-z'’-]+$/, "");
     if (!word) break;
     words.push(word);
     if (word !== token.toLowerCase()) break; // punctuation ends the phrase
   }
-  // The unit may follow describing words: "20 new unit tests".
-  for (const start of [0, 1, 2]) {
+  // The unit may follow describing words: "20 new unit tests". Past two of
+  // them, only a run of describing words counts ("50 major open source
+  // projects"): a function word means the phrase has moved on to something
+  // else ("one of the first features"), so the unit isn't what was counted.
+  for (let start = 0; start < words.length; start++) {
+    if (start > 2 && words.slice(0, start).some((w) => FUNCTION_WORDS.has(w))) {
+      break;
+    }
     const phrase = words.slice(start).join(" ");
     for (const [kind, re, versionCompatible] of UNITS) {
       if (re.test(phrase)) return { kind, versionCompatible };
     }
   }
   return null;
+}
+
+const YEAR = /^(?:19[89]\d|20[0-4]\d)$/;
+
+// Units that count the user's work. "2040 lines" is a count, not a year.
+const COUNT_KINDS = new Set<Kind>([
+  "prs",
+  "lines",
+  "commits",
+  "repos",
+  "reviews",
+]);
+
+// "in 2024 pull requests", "since 2021 commits": the year names a time.
+const TIME_WORDS = new Set(
+  "in since during from until till before after through circa".split(" ")
+);
+
+/**
+ * Whether a year-shaped number ("2024") names a time rather than counting
+ * something. Followed by a count unit it is a count ("Added 2040 lines"),
+ * unless the word before it names a time or an event: "in 2024",
+ * "GSSoC 2024 PRs", "merged Hacktoberfest 2024 pull requests".
+ */
+function isYear(
+  digits: string,
+  unit: UnitMatch | null,
+  text: string,
+  index: number
+): boolean {
+  if (!YEAR.test(digits)) return false;
+  if (!unit || !COUNT_KINDS.has(unit.kind)) return true;
+
+  const head = text.slice(0, index).trimEnd();
+  const word = rawWordBefore(text, index);
+  if (TIME_WORDS.has(word.toLowerCase())) return true;
+  // An acronym or brand ("GSSoC", "WoC") names an event.
+  if (/[A-Z]/.test(word.slice(1))) return true;
+  // A capitalized word mid-sentence is a name ("Hacktoberfest"); at the start
+  // of a sentence it is usually the verb ("Added 2040 lines").
+  const prefix = head.slice(0, head.search(/\S+$/)).trimEnd();
+  const atSentenceStart = prefix === "" || /[.!?:;]$/.test(prefix);
+  return /^[A-Z]/.test(word) && !atSentenceStart;
 }
 
 function rawWordBefore(text: string, index: number): string {
@@ -276,7 +342,7 @@ export function findUngroundedClaims(
       !currency &&
       !suffix &&
       !ratio &&
-      /^(?:19[89]\d|20[0-4]\d)$/.test(digits)
+      isYear(digits, unit, normalized, index)
     )
       continue;
 
@@ -289,23 +355,37 @@ export function findUngroundedClaims(
     if (!kind) continue;
 
     const allowQuoted = !currency;
-    if (claims.some((c) => !grounded(kind, c, abbreviated, facts, allowQuoted)))
-      ungrounded.push(whole.trim());
+    const isNetLines =
+      kind === "lines" &&
+      (NET_BEFORE.test(normalized.slice(0, index)) ||
+        NET_AFTER.test(normalized.slice(index + whole.length)));
+    const isGrounded = (claim: number) =>
+      grounded(kind, claim, abbreviated, facts, allowQuoted) ||
+      (isNetLines && facts.netLines.some((n) => covers(claim, n, abbreviated)));
+    if (!claims.every(isGrounded)) ungrounded.push(whole.trim());
   }
 
   for (const m of normalized.matchAll(SPELLED_NUMBER)) {
     const index = m.index ?? 0;
     const unit = matchUnit(normalized.slice(index + m[0].length));
+    const value = SPELLED.indexOf(m[1].toLowerCase()) + 1;
     if (
-      unit &&
-      !grounded(
-        unit.kind,
-        SPELLED.indexOf(m[1].toLowerCase()) + 1,
-        false,
-        facts,
-        true
+      !/^(?:\s+|-)(?:hundred|thousand|million|billion)\b/i.test(
+        normalized.slice(index + m[0].length)
+      ) &&
+      isVersionOrLabelToken(
+        rawWordBefore(normalized, index),
+        m[0],
+        String(value),
+        undefined,
+        undefined,
+        undefined,
+        unit,
+        facts
       )
     )
+      continue;
+    if (unit && !grounded(unit.kind, value, false, facts, true))
       ungrounded.push(m[0]);
   }
 

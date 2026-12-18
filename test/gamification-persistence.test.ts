@@ -3,12 +3,14 @@ import type { LeaderboardEntry, LeaderboardPayload } from "@/lib/leaderboard";
 
 const mocks = vi.hoisted(() => ({
   refresh: vi.fn(),
+  saved: vi.fn(),
   upserts: [] as Array<{
     table: string;
     rows: Record<string, unknown>[];
     options: unknown;
   }>,
   failTable: null as string | null,
+  stored: {} as Record<string, Record<string, unknown>[]>,
   revalidateTag: vi.fn(),
 }));
 
@@ -18,11 +20,14 @@ vi.mock("next/cache", () => ({
 }));
 
 vi.mock("@/lib/leaderboard", () => ({
+  MAX_LEADERBOARD_PLAYERS: 1000,
   refreshLeaderboardCache: mocks.refresh,
+  savedLeaderboard: mocks.saved,
 }));
 vi.mock("@/lib/supabase-admin", () => ({
   supabaseAdmin: {
     from: (table: string) => ({
+      select: () => storedQuery(table),
       upsert: async (rows: Record<string, unknown>[], options: unknown) => {
         mocks.upserts.push({ table, rows, options });
         return {
@@ -32,6 +37,35 @@ vi.mock("@/lib/supabase-admin", () => ({
     }),
   },
 }));
+
+/** A read of `mocks.stored[table]` honouring the filters the job uses. */
+function storedQuery(table: string) {
+  let rows = [...(mocks.stored[table] ?? [])];
+  const narrow = (keep: (row: Record<string, unknown>) => boolean) => {
+    rows = rows.filter(keep);
+    return query;
+  };
+  const query = {
+    eq: (column: string, value: unknown) =>
+      narrow((row) => row[column] === value),
+    gte: (column: string, value: string) =>
+      narrow((row) => String(row[column]) >= value),
+    lte: (column: string, value: string) =>
+      narrow((row) => String(row[column]) <= value),
+    order: (column: string, { ascending }: { ascending: boolean }) => {
+      rows.sort((a, b) => {
+        const order = String(a[column]).localeCompare(String(b[column]), "en", {
+          numeric: true,
+        });
+        return ascending ? order : -order;
+      });
+      return query;
+    },
+    limit: (count: number) =>
+      Promise.resolve({ data: rows.slice(0, count), error: null }),
+  };
+  return query;
+}
 
 function entry(
   id: string,
@@ -121,6 +155,7 @@ describe("captureGamification", () => {
     vi.resetModules();
     mocks.upserts = [];
     mocks.failTable = null;
+    mocks.stored = {};
     mocks.refresh.mockImplementation(async ({ period }: { period: string }) =>
       payload([
         entry("u1", {
@@ -197,6 +232,67 @@ describe("captureGamification", () => {
     });
   });
 
+  const snapshot = (captured_on: string, user_id: string, rank: number) => ({
+    user_id,
+    period: "month",
+    captured_on,
+    rank,
+    score_v2: 1000 - rank,
+    tier: "gold",
+  });
+
+  it("closes a season the 1st missed, from the standings stored for its end", async () => {
+    mocks.stored.leaderboard_snapshots = [
+      snapshot("2026-11-29", "u2", 1),
+      snapshot("2026-11-30", "u1", 2),
+      snapshot("2026-11-30", "u9", 1),
+    ];
+    const { captureGamification } =
+      await import("@/lib/gamification/persistence");
+    const summary = await captureGamification(new Date("2026-12-03T00:15:00Z"));
+
+    expect(summary.seasonClosed).toBe("2026-11");
+    expect(summary.seasonResults).toBe(2);
+    const [season] = tables("season_results");
+    expect(season.rows).toEqual([
+      {
+        season: "2026-11",
+        user_id: "u9",
+        rank: 1,
+        score_v2: 999,
+        tier: "gold",
+      },
+      {
+        season: "2026-11",
+        user_id: "u1",
+        rank: 2,
+        score_v2: 998,
+        tier: "gold",
+      },
+    ]);
+  });
+
+  it("leaves a season that is already closed alone", async () => {
+    mocks.stored.season_results = [{ season: "2026-11", user_id: "u1" }];
+    mocks.stored.leaderboard_snapshots = [snapshot("2026-11-30", "u1", 1)];
+    const { captureGamification } =
+      await import("@/lib/gamification/persistence");
+    const summary = await captureGamification(new Date("2026-12-03T00:15:00Z"));
+
+    expect(summary.seasonClosed).toBeNull();
+    expect(tables("season_results")).toHaveLength(0);
+  });
+
+  it("does not pass off mid-month standings as a season", async () => {
+    mocks.stored.leaderboard_snapshots = [snapshot("2026-11-14", "u1", 1)];
+    const { captureGamification } =
+      await import("@/lib/gamification/persistence");
+    const summary = await captureGamification(new Date("2026-12-03T00:15:00Z"));
+
+    expect(summary.seasonClosed).toBeNull();
+    expect(tables("season_results")).toHaveLength(0);
+  });
+
   it("closes December into the right year", async () => {
     const { captureGamification } =
       await import("@/lib/gamification/persistence");
@@ -221,5 +317,77 @@ describe("captureGamification", () => {
     await expect(
       captureGamification(new Date("2026-11-02T00:15:00Z"))
     ).rejects.toThrow(/Saving progress failed/);
+  });
+});
+
+describe("runGamificationSteps", () => {
+  const now = new Date("2026-11-02T00:15:00Z");
+  // The budget runs on the real clock; `now` only names the day.
+  const later = Date.now() + 60_000;
+  const board = (period: string) =>
+    payload([
+      entry("u1", { scoreV2: period === "all" ? 800 : 700, tier: "platinum" }),
+      entry("u2", { scoreV2: 400, tier: "gold" }),
+    ]);
+
+  beforeEach(() => {
+    vi.resetModules();
+    mocks.upserts = [];
+    mocks.failTable = null;
+    mocks.refresh.mockReset();
+    mocks.refresh.mockImplementation(async ({ period }: { period: string }) =>
+      board(period)
+    );
+    mocks.saved.mockReset();
+    mocks.saved.mockImplementation(async (period: string) => board(period));
+  });
+
+  it("rebuilds one board per call, then saves the day from the saved boards", async () => {
+    const { runGamificationSteps } =
+      await import("@/lib/gamification/persistence");
+    const calls: string[][] = [];
+    let cursor: string | null = null;
+    do {
+      const result = await runGamificationSteps(cursor, later, now);
+      calls.push(result.ran);
+      cursor = result.nextCursor;
+    } while (cursor && calls.length < 10);
+
+    expect(calls).toEqual([["week"], ["month"], ["all", "save"]]);
+    expect(mocks.refresh).toHaveBeenCalledTimes(3);
+    expect(tables("leaderboard_snapshots")).toHaveLength(3);
+    expect(tables("leaderboard_snapshots")[0].rows[0]).toMatchObject({
+      captured_on: "2026-11-02",
+    });
+  });
+
+  it("starts over when the cursor is from an earlier day", async () => {
+    const { runGamificationSteps } =
+      await import("@/lib/gamification/persistence");
+    const result = await runGamificationSteps("2026-11-01:3", later, now);
+    expect(result.ran).toEqual(["week"]);
+    expect(result.nextCursor).toBe("2026-11-02:1");
+    expect(tables("leaderboard_snapshots")).toHaveLength(0);
+  });
+
+  it("rebuilds a board whose saved copy is gone instead of saving without it", async () => {
+    mocks.saved.mockImplementation(async (period: string) =>
+      period === "month" ? null : board(period)
+    );
+    const { runGamificationSteps } =
+      await import("@/lib/gamification/persistence");
+    const result = await runGamificationSteps("2026-11-02:3", later, now);
+    expect(result.ran).toEqual(["month"]);
+    expect(result.nextCursor).toBe("2026-11-02:2");
+    expect(tables("leaderboard_snapshots")).toHaveLength(0);
+  });
+
+  it("starts no rebuild once the time budget is spent", async () => {
+    const { runGamificationSteps } =
+      await import("@/lib/gamification/persistence");
+    const result = await runGamificationSteps(null, Date.now() - 1, now);
+    expect(result.ran).toEqual([]);
+    expect(result.nextCursor).toBe("2026-11-02:0");
+    expect(mocks.refresh).not.toHaveBeenCalled();
   });
 });
