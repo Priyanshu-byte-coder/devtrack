@@ -16,19 +16,6 @@ function node(): ProfileStatsNode {
         null,
       ],
     },
-    year: {
-      contributionCalendar: {
-        weeks: [
-          {
-            contributionDays: [
-              { date: "2026-10-30", contributionCount: 0 },
-              { date: "2026-10-31", contributionCount: 4 },
-              { date: "2026-11-01", contributionCount: 2 },
-            ],
-          },
-        ],
-      },
-    },
     recent: {
       commitContributionsByRepository: [
         {
@@ -124,9 +111,10 @@ describe("buildProfileStats", () => {
     expect(langs.reduce((s, l) => s + l.percentage, 0)).toBeCloseTo(100, 0);
   });
 
-  it("keeps active days for the streak", () => {
-    const stats = buildProfileStats(node(), 30);
-    expect([...stats.activeDates].sort()).toEqual(["2026-10-31", "2026-11-01"]);
+  it("leaves the streak to the shared contribution-days lookup", () => {
+    // The profile's streak comes from lib/contribution-days, like the badge
+    // and leaderboard, so this query no longer pays for the calendar.
+    expect(PROFILE_STATS_QUERY).not.toMatch(/contributionCalendar/);
   });
 
   it("doesn't ask GraphQL for gists, which GitHub App tokens can't read", () => {

@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   fetchPublicContributions: vi.fn(),
   fetchWeeklyMergedPrs: vi.fn(),
   sendWeeklySummary: vi.fn(),
+  sendStreakAtRisk: vi.fn(),
+  sendMilestoneReached: vi.fn(),
 }));
 
 vi.mock("@/lib/supabase", () => ({
@@ -26,8 +28,8 @@ vi.mock("@/lib/weekly-digest", () => ({
 }));
 
 vi.mock("@/lib/discord", () => ({
-  sendStreakAtRisk: vi.fn(),
-  sendMilestoneReached: vi.fn(),
+  sendStreakAtRisk: mocks.sendStreakAtRisk,
+  sendMilestoneReached: mocks.sendMilestoneReached,
   sendWeeklySummary: mocks.sendWeeklySummary,
 }));
 
@@ -98,6 +100,57 @@ afterEach(() => {
 });
 
 describe("GET /api/notifications/discord-sync weekly summary", () => {
+  it.each(["streak lookup", "streak alert", "milestone alert"])(
+    "still sends the weekly summary after a failed %s",
+    async (failure) => {
+      const log = vi.spyOn(console, "error").mockImplementation(() => {});
+      if (failure === "streak lookup") {
+        mocks.fetchPublicStreak.mockRejectedValueOnce(
+          new Error("lookup failed")
+        );
+      } else if (failure === "streak alert") {
+        mocks.fetchPublicStreak.mockResolvedValueOnce({
+          current: 4,
+          lastCommitDate: "2026-12-05",
+        });
+        mocks.sendStreakAtRisk.mockRejectedValueOnce(
+          new Error("Discord failed")
+        );
+      } else {
+        mocks.fetchPublicStreak.mockResolvedValueOnce({
+          current: 7,
+          lastCommitDate: "2026-12-06",
+        });
+        mocks.sendMilestoneReached.mockRejectedValueOnce(
+          new Error("Discord failed")
+        );
+      }
+      mocks.fetchWeeklyMergedPrs.mockResolvedValue(3);
+      const { GET } =
+        await import("@/app/api/notifications/discord-sync/route");
+      const res = await GET(cronRequest());
+      expect(mocks.sendWeeklySummary).toHaveBeenCalledOnce();
+      expect((await res.json()).notificationsSent).toBe(1);
+      expect(log).toHaveBeenCalled();
+      log.mockRestore();
+    }
+  );
+
+  it("records a successful streak alert even when the summary fails", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.fetchPublicStreak.mockResolvedValueOnce({
+      current: 4,
+      lastCommitDate: "2026-12-05",
+    });
+    mocks.sendWeeklySummary.mockRejectedValueOnce(new Error("Discord failed"));
+    mocks.fetchWeeklyMergedPrs.mockResolvedValue(3);
+    const { GET } = await import("@/app/api/notifications/discord-sync/route");
+    const res = await GET(cronRequest());
+    expect(mocks.sendStreakAtRisk).toHaveBeenCalledOnce();
+    expect((await res.json()).notificationsSent).toBe(1);
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
+  });
   it("sends the PRs merged this week and at most 7 active days", async () => {
     mocks.fetchWeeklyMergedPrs.mockResolvedValue(3);
 
@@ -150,11 +203,12 @@ describe("GET /api/notifications/discord-sync streak timezone", () => {
       );
       await GET(cronRequest());
 
-      expect(mocks.fetchPublicStreak).toHaveBeenCalledWith(
-        "octocat",
-        "gh-token",
-        used
-      );
+      // The public streak (server token inside), with the member's freezes
+      // looked up by id.
+      expect(mocks.fetchPublicStreak).toHaveBeenCalledWith("octocat", {
+        id: "u1",
+        timezone: used,
+      });
     }
   );
 });

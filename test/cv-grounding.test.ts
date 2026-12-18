@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { classifyContributions } from "@/lib/cv/cv-classifier";
 import {
   buildGroundingFacts,
   findUngroundedClaims,
 } from "@/lib/cv/cv-grounding";
-import type { ContributionClassification } from "@/types/cv-types";
+import type {
+  ContributionClassification,
+  GitHubContributionData,
+} from "@/types/cv-types";
 
 const facts = buildGroundingFacts({
   techStack: {
@@ -84,14 +88,31 @@ describe("findUngroundedClaims", () => {
     "Migrated scripts to Python 3.11.",
     "Added OAuth 2.0 sign-in and Web3 wallets.",
     "Resolved level 2 issues during Hacktoberfest 2024.",
+    "Resolved level two issues during Hacktoberfest 2024.",
+    "Completed phase two features.",
+    "Built React two components.",
     "Built a one-click deploy flow, one of the first features.",
     "Selected as a GSSoC 2024 contributor.",
+    // Year-shaped numbers before a count unit that still name a time or event.
+    "Merged 12 Hacktoberfest 2024 pull requests.",
+    "Merged 12 pull requests, including GSSoC 2024 PRs.",
+    "Shipped 230 commits in 2024 releases and 1999 before it.",
+    // A time word before the year, and an acronym at the start of a sentence:
+    // each needs its own rule in isYear.
+    "Merged 12 PRs in 2024 open source pull requests.",
+    "GSSoC 2024 PRs: 12 merged.",
     "Merged 10+ pull requests, a lower bound of the real 12.",
   ])("accepts an honest line: %s", (text) => {
     expect(findUngroundedClaims(text, facts)).toEqual([]);
   });
 
   it.each([
+    ["Resolved level two hundred issues.", ["two"]],
+    ["Resolved level two-hundred issues.", ["two"]],
+    ["Shipped React two hundred components.", ["two"]],
+    ["Led level five engineers.", ["five"]],
+    ["Led a team of five engineers.", ["five"]],
+    ["Shipped five new projects.", ["five"]],
     ["Cut page load time by 40%.", ["40%"]],
     ["Cut load time by 40 percent.", ["40 percent"]],
     ["Made the API 3x faster.", ["3x"]],
@@ -120,6 +141,12 @@ describe("findUngroundedClaims", () => {
     ["Maintained port 8080 requests per second.", ["8080"]],
     ["Built React 500 components for internal tools.", ["500"]],
     ["Authored 0 commits and 0 pull requests.", ["0", "0"]],
+    // Counts between 1980 and 2049 used to be skipped as years.
+    ["Added 2040 lines of code.", ["2040"]],
+    ["Merged 2023 pull requests.", ["2023"]],
+    ["Made 1999 commits.", ["1999"]],
+    ["Contributed to 2024 repositories.", ["2024"]],
+    ["Shipped a release with 2040 new lines.", ["2040"]],
     ["Built with 0% downtime for 0 repositories.", ["0%", "0"]],
   ])("flags an invented number: %s", (text, expected) => {
     expect(findUngroundedClaims(text, facts)).toEqual(expected);
@@ -364,5 +391,54 @@ describe("findUngroundedClaims", () => {
     expect(
       findUngroundedClaims("Averaged 0 changed lines per pull request.", facts)
     ).toEqual(["0"]);
+  });
+});
+
+describe("commit totals from the classifier", () => {
+  // 400 commits in one repository; the fetcher's sample holds only 30.
+  const data: GitHubContributionData = {
+    user: { login: "octocat", avatarUrl: "", bio: null },
+    repositories: [
+      {
+        name: "app",
+        nameWithOwner: "octocat/app",
+        description: null,
+        url: "https://github.com/octocat/app",
+        stargazerCount: 0,
+        forkCount: 0,
+        isForked: false,
+        languages: ["TypeScript"],
+        topics: [],
+        pullRequests: [],
+        commits: Array.from({ length: 30 }, () => ({
+          message: "feat: update",
+          committedDate: "2026-01-01T00:00:00.000Z",
+          additions: 0,
+          deletions: 0,
+        })),
+        commitCount: 400,
+      },
+    ],
+    contributionStats: {
+      totalCommitContributions: 0,
+      totalPullRequestContributions: 0,
+      totalIssueContributions: 0,
+      totalPullRequestReviewContributions: 0,
+      totalContributions: 0,
+    },
+    fetchedAt: "2026-01-01T00:00:00.000Z",
+  };
+  const commitFacts = buildGroundingFacts(classifyContributions(data));
+
+  it("accepts the user's real commit total", () => {
+    expect(
+      findUngroundedClaims("Made 400 commits to one repository.", commitFacts)
+    ).toEqual([]);
+  });
+
+  it("rejects the size of the fetched sample as the total", () => {
+    expect(
+      findUngroundedClaims("Made 30 commits to one repository.", commitFacts)
+    ).toEqual(["30"]);
   });
 });
