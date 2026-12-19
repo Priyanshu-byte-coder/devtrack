@@ -128,6 +128,37 @@ describe("PRMetrics review participation", () => {
     localStorage.removeItem("devtrack:pr-metrics:range");
   });
 
+  it("keeps the previous range dimmed until the selected range loads", async () => {
+    localStorage.removeItem("devtrack:pr-metrics:range");
+    let finishNext!: (value: Response) => void;
+    fetchMock
+      .mockReturnValueOnce(reply({ summary: summary() }))
+      .mockReturnValueOnce(new Promise<Response>((resolve) => {
+        finishNext = resolve;
+      }));
+    renderWithIntl(<PRMetrics />);
+
+    const reviewTitle = "PRs where you left a review comment or approval";
+    const previous = await screen.findByTitle(reviewTitle);
+    fireEvent.click(screen.getByRole("button", { name: "7d" }));
+
+    const pending = screen.getByTitle(reviewTitle);
+    expect(pending).toBe(previous);
+    expect(within(pending).getByText("6")).toBeInTheDocument();
+    expect(pending.closest('[aria-busy="true"]')).toHaveClass("opacity-60");
+
+    await act(async () => {
+      finishNext(new Response(JSON.stringify({
+        summary: { ...summary({ prsReviewed: 2 }), range: "7d" },
+      })));
+    });
+
+    const updated = screen.getByTitle(reviewTitle);
+    expect(within(updated).getByText("2")).toBeInTheDocument();
+    expect(updated.closest('[aria-busy="false"]')).not.toHaveClass("opacity-60");
+    localStorage.removeItem("devtrack:pr-metrics:range");
+  });
+
   it("shows a ratio below one", async () => {
     fetchMock.mockReturnValue(
       reply({

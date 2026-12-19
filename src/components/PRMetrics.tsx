@@ -141,20 +141,13 @@ export function WeeklyChart({
   const locale = useLocale();
   const numberFormat = new Intl.NumberFormat(locale);
   const filterLabel =
-    filter === "open"
-      ? t("filters.open")
-      : filter === "merged"
-        ? t("filters.merged")
-        : t("filters.all");
+    filter === "open" ? t("filters.open") :
+    filter === "merged" ? t("filters.merged") : t("filters.all");
   const describeCounts = (week: PullRequestSummary["weeks"][number]) =>
     filter === "open"
-      ? t("chart.weekCounts.opened", {
-          opened: numberFormat.format(week.opened),
-        })
+      ? t("chart.weekCounts.opened", { opened: numberFormat.format(week.opened) })
       : filter === "merged"
-        ? t("chart.weekCounts.merged", {
-            merged: numberFormat.format(week.merged),
-          })
+        ? t("chart.weekCounts.merged", { merged: numberFormat.format(week.merged) })
         : t("chart.weekCounts.all", {
             opened: numberFormat.format(week.opened),
             merged: numberFormat.format(week.merged),
@@ -192,14 +185,10 @@ export function WeeklyChart({
         role="img"
         aria-label={t("accessibility.weeklyChart", {
           filter: filterLabel,
-          weeks: weeks
-            .map((w) =>
-              t("chart.weekTitle", {
-                date: weekLabel(w.weekStart, locale),
-                summary: describeCounts(w),
-              })
-            )
-            .join("; "),
+          weeks: weeks.map((w) => t("chart.weekTitle", {
+            date: weekLabel(w.weekStart, locale),
+            summary: describeCounts(w),
+          })).join("; "),
         })}
       >
         {weeks.map((w) => (
@@ -237,9 +226,7 @@ export function WeeklyChart({
             className="min-w-0 flex-1 truncate text-center text-[10px] text-[var(--muted-foreground)]"
           >
             {/* Every label on short ranges; every other one on 90 days. */}
-            {weeks.length <= 6 || i % 2 === 0
-              ? weekLabel(w.weekStart, locale)
-              : ""}
+            {weeks.length <= 6 || i % 2 === 0 ? weekLabel(w.weekStart, locale) : ""}
           </div>
         ))}
       </div>
@@ -270,6 +257,7 @@ export default function PRMetrics() {
   const numberFormat = new Intl.NumberFormat(locale);
   const [result, setResult] = useState<{
     scope: string;
+    account: typeof selectedAccount;
     summary: PullRequestSummary | null;
     loading: boolean;
     error: string | null;
@@ -284,10 +272,6 @@ export default function PRMetrics() {
     "devtrack:pr-metrics:staleThreshold",
     14
   );
-  const rangeLabel = t("range.days", {
-    count: numberFormat.format(Number(range.replace("d", ""))),
-  });
-
   const scope = JSON.stringify([selectedAccount, range]);
 
   const load = useCallback(
@@ -297,7 +281,8 @@ export default function PRMetrics() {
       activeRequest.current = controller;
       setResult((previous) => ({
         scope,
-        summary: previous?.scope === scope ? previous.summary : null,
+        account: selectedAccount,
+        summary: previous?.account === selectedAccount ? previous.summary : null,
         loading: true,
         error: null,
       }));
@@ -317,6 +302,7 @@ export default function PRMetrics() {
         if (controller.signal.aborted) return;
         setResult({
           scope,
+          account: selectedAccount,
           summary: data.summary,
           loading: false,
           error: null,
@@ -329,7 +315,10 @@ export default function PRMetrics() {
             : t("errors.loadFailed");
         setResult((previous) => ({
           scope,
-          summary: previous?.scope === scope ? previous.summary : null,
+          account: selectedAccount,
+          summary: previous?.scope === scope && previous.summary?.range === range
+            ? previous.summary
+            : null,
           loading: false,
           error,
         }));
@@ -344,8 +333,13 @@ export default function PRMetrics() {
   }, [load]);
 
   const currentResult = result?.scope === scope ? result : null;
-  const s = currentResult?.summary ?? null;
   const loading = currentResult?.loading ?? true;
+  const s = loading && result?.account === selectedAccount
+    ? result.summary
+    : currentResult?.summary ?? null;
+  const rangeLabel = t("range.days", {
+    count: numberFormat.format(Number((s?.range ?? range).replace("d", ""))),
+  });
   const error = currentResult?.error ?? null;
   const reviewTotal = s
     ? s.reviews.approved + s.reviews.changesRequested + s.reviews.commented
@@ -639,16 +633,11 @@ export default function PRMetrics() {
                               }}
                               title={
                                 stale
-                                  ? t("open.staleTitle", {
-                                      days: numberFormat.format(staleDays),
-                                    })
+                                  ? t("open.staleTitle", { days: numberFormat.format(staleDays) })
                                   : undefined
                               }
                             >
-                              {t("units.daysShort", {
-                                count: numberFormat.format(p.ageDays),
-                              })}
-                              {stale ? " ⚠" : ""}
+                              {t("units.daysShort", { count: numberFormat.format(p.ageDays) })}{stale ? " ⚠" : ""}
                             </span>
                           </a>
                         </li>
@@ -683,8 +672,7 @@ export default function PRMetrics() {
                               {p.title}
                             </span>
                             <span className="block truncate text-[11px] text-[var(--muted-foreground)]">
-                              {p.repo} #{p.number} ·{" "}
-                              {timeAgo(p.mergedAt, locale)}
+                              {p.repo} #{p.number} · {timeAgo(p.mergedAt, locale)}
                             </span>
                           </span>
                           <span
@@ -744,7 +732,9 @@ export default function PRMetrics() {
               )}
             </Panel>
 
-            <Panel title={t("reviews.title", { range: rangeLabel })}>
+            <Panel
+              title={t("reviews.title", { range: rangeLabel })}
+            >
               {s.reviews.total === 0 ? (
                 <Empty>
                   {s.reviews.totalSampled
@@ -796,8 +786,7 @@ export default function PRMetrics() {
                         )}
                         {s.reviews.sampled
                           ? ` (${t("reviews.latestSampled")})`
-                          : ""}
-                        .
+                          : ""}.
                       </>
                     )}
                   </p>
