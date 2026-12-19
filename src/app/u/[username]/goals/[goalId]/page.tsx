@@ -82,71 +82,84 @@ export default async function PublicGoalPage({
   return (
     <ProfileThemeWrapper>
       <main className="min-h-screen bg-[var(--background)] px-4 py-10 text-[var(--foreground)] md:px-8">
-        <div className="mx-auto max-w-2xl rounded-2xl border border-[var(--border)] bg-[var(--card)] p-6 shadow-[var(--shadow-soft)] md:p-8">
-          <div className="mb-6">
-            <p className="text-sm font-medium text-[var(--muted-foreground)]">
-              Shared DevTrack Goal
-            </p>
-            <h1 className="mt-2 text-3xl font-bold text-[var(--card-foreground)]">
-              {sharedGoal.title}
-            </h1>
-            <p className="mt-2 text-sm text-[var(--muted-foreground)]">
-              @{user.github_login}
-            </p>
-          </div>
-
-          <div className="mb-6">
-            <div className="mb-2 flex items-center justify-between text-sm">
-              <span className="font-medium text-[var(--card-foreground)]">
-                Progress
-              </span>
-              <span className="text-[var(--muted-foreground)]">
-                {progress}%
-              </span>
+        <div className="mx-auto w-full max-w-2xl">
+          <div className="px-frame bg-[var(--card)] p-5 text-[var(--card-foreground)] sm:p-6 md:p-8">
+            <div className="mb-6">
+              <p className="font-pixel text-[10px] uppercase tracking-[0.16em] text-[var(--accent)]">
+                Shared DevTrack Goal
+              </p>
+              <h1 className="mt-2 break-words font-pixel text-[clamp(1.25rem,4vw,1.875rem)] uppercase leading-snug tracking-[0.04em] text-[var(--card-foreground)] [overflow-wrap:anywhere]">
+                {sharedGoal.title}
+              </h1>
+              <p className="mt-2 break-words text-sm text-[var(--muted-foreground)] [overflow-wrap:anywhere]">
+                @{user.github_login}
+              </p>
             </div>
 
-            <div className="h-3 overflow-hidden rounded-full bg-[var(--control)]">
+            <div className="mb-6">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="font-pixel text-[11px] uppercase tracking-[0.14em] text-[var(--card-foreground)]">
+                  Progress
+                </span>
+                <span className="font-pixel text-xs tabular-nums text-[var(--accent)]">
+                  {progress}%
+                </span>
+              </div>
+
               <div
-                className="h-full rounded-full bg-[var(--accent)]"
-                style={{ width: `${progress}%` }}
-              />
-            </div>
+                role="progressbar"
+                aria-label="Goal progress"
+                aria-valuenow={progress}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                className="h-3 w-full overflow-hidden border border-[var(--border)] bg-[var(--control)]"
+              >
+                <div
+                  className="h-full bg-[var(--accent)]"
+                  style={{ width: `${progress}%` }}
+                />
+              </div>
 
-            <p className="mt-3 text-sm text-[var(--muted-foreground)]">
-              {sharedGoal.current} / {sharedGoal.target} {sharedGoal.unit}
-            </p>
-          </div>
-
-          <div className="grid gap-3 rounded-xl border border-[var(--border)] bg-[var(--control)] p-4 text-sm md:grid-cols-2">
-            <div>
-              <p className="text-[var(--muted-foreground)]">Deadline</p>
-              <p className="font-medium text-[var(--card-foreground)]">
-                {formatDate(sharedGoal.deadline)}
+              <p className="mt-3 break-words text-sm text-[var(--muted-foreground)]">
+                {sharedGoal.current} / {sharedGoal.target} {sharedGoal.unit}
               </p>
             </div>
 
-            <div>
-              <p className="text-[var(--muted-foreground)]">Recurrence</p>
-              <p className="font-medium capitalize text-[var(--card-foreground)]">
-                {sharedGoal.recurrence ?? "none"}
-              </p>
+            <div className="grid gap-3 border border-[var(--border)] bg-[var(--control)] p-4 text-sm md:grid-cols-2">
+              <div>
+                <p className="font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]">
+                  Deadline
+                </p>
+                <p className="mt-1 font-medium text-[var(--card-foreground)]">
+                  {formatDate(sharedGoal.deadline)}
+                </p>
+              </div>
+
+              <div>
+                <p className="font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]">
+                  Recurrence
+                </p>
+                <p className="mt-1 font-medium capitalize text-[var(--card-foreground)]">
+                  {sharedGoal.recurrence ?? "none"}
+                </p>
+              </div>
             </div>
-          </div>
 
-          <div className="mt-6 flex flex-wrap gap-3">
-            <Link
-              href={`/u/${encodeURIComponent(user.github_login)}`}
-              className="secondary-button rounded-lg px-4 py-2 text-sm font-semibold"
-            >
-              View public profile
-            </Link>
+            <div className="mt-6 flex flex-wrap gap-3">
+              <Link
+                href={`/u/${encodeURIComponent(user.github_login)}`}
+                className="px-btn px-btn-sm px-btn-ghost w-[calc(100%-8px)] max-w-full justify-center whitespace-normal text-center sm:w-auto"
+              >
+                View public profile
+              </Link>
 
-            <Link
-              href="/"
-              className="primary-button rounded-lg px-4 py-2 text-sm font-semibold"
-            >
-              Create your own goals
-            </Link>
+              <Link
+                href="/"
+                className="px-btn px-btn-sm w-[calc(100%-8px)] max-w-full justify-center whitespace-normal text-center sm:w-auto"
+              >
+                Create your own goals
+              </Link>
+            </div>
           </div>
         </div>
       </main>
@@ -157,20 +170,22 @@ export default async function PublicGoalPage({
 function GoalUnavailable({ username }: { username: string }) {
   return (
     <ProfileThemeWrapper>
-      <main className="flex min-h-screen items-center justify-center bg-[var(--background)] px-4 text-[var(--foreground)]">
-        <div className="max-w-md rounded-2xl border border-[var(--border)] bg-[var(--card)] p-8 text-center shadow-[var(--shadow-soft)]">
-          <h1 className="text-3xl font-bold text-[var(--card-foreground)]">
-            Goal Not Available
-          </h1>
-          <p className="mt-3 text-sm text-[var(--muted-foreground)]">
-            This goal is private, revoked, or does not exist.
-          </p>
-          <Link
-            href={`/u/${encodeURIComponent(username)}`}
-            className="primary-button mt-6 inline-block rounded-lg px-5 py-2 text-sm font-semibold"
-          >
-            Back to profile
-          </Link>
+      <main className="flex min-h-screen items-center justify-center bg-[var(--background)] px-4 py-10 text-[var(--foreground)]">
+        <div className="w-full max-w-md">
+          <div className="px-frame bg-[var(--card)] p-6 text-center text-[var(--card-foreground)] sm:p-8">
+            <h1 className="font-pixel text-[clamp(1.25rem,4vw,1.75rem)] uppercase leading-snug tracking-[0.04em] text-[var(--card-foreground)]">
+              Goal Not Available
+            </h1>
+            <p className="mt-3 text-sm leading-relaxed text-[var(--muted-foreground)]">
+              This goal is private, revoked, or does not exist.
+            </p>
+            <Link
+              href={`/u/${encodeURIComponent(username)}`}
+              className="px-btn px-btn-sm mt-6 w-[calc(100%-8px)] max-w-full justify-center whitespace-normal text-center sm:w-auto"
+            >
+              Back to profile
+            </Link>
+          </div>
         </div>
       </main>
     </ProfileThemeWrapper>
