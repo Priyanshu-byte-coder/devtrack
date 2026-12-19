@@ -26,6 +26,7 @@ import {
 import { parsePersonalityAiReport } from "@/lib/personality-ai-report";
 import {
   upstashRateLimitFixedWindow,
+  upstashRateLimitRefund,
   getUpstashConfig,
 } from "@/lib/upstash-rest";
 import { createMemoryFixedWindowRateLimiter } from "@/lib/rate-limit";
@@ -179,10 +180,12 @@ export async function GET(request: Request) {
   // when a fresh generation is actually needed.
   let rateLimitDenied = false;
   let retryAfterSeconds = PERSONALITY_WINDOW_SECONDS;
+  const rateLimitKey = `personality:${userId}`;
+  const usesUpstash = Boolean(getUpstashConfig());
 
-  if (getUpstashConfig()) {
+  if (usesUpstash) {
     const result = await upstashRateLimitFixedWindow({
-      key: `personality:${userId}`,
+      key: rateLimitKey,
       limit: PERSONALITY_LIMIT,
       windowSeconds: PERSONALITY_WINDOW_SECONDS,
     });
@@ -191,10 +194,7 @@ export async function GET(request: Request) {
       retryAfterSeconds = result.retryAfter ?? PERSONALITY_WINDOW_SECONDS;
     }
   } else {
-    const result = memoryLimiter.check(
-      `personality:${userId}`,
-      PERSONALITY_LIMIT
-    );
+    const result = memoryLimiter.check(rateLimitKey, PERSONALITY_LIMIT);
     if (!result.allowed) {
       rateLimitDenied = true;
       retryAfterSeconds = Math.max(
@@ -223,6 +223,16 @@ export async function GET(request: Request) {
       error.response.status === 429
         ? 429
         : 503;
+    // Our side couldn't load the metrics, so nothing was generated: give the
+    // hourly unit back. GitHub's own 429 keeps it, so retrying stays limited.
+    if (status === 503) {
+      if (usesUpstash)
+        await upstashRateLimitRefund({
+          key: rateLimitKey,
+          windowSeconds: PERSONALITY_WINDOW_SECONDS,
+        });
+      else memoryLimiter.refund(rateLimitKey);
+    }
     const retryAfter =
       error instanceof InsightMetricsUnavailableError
         ? error.response.headers.get("retry-after")

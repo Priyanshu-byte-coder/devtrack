@@ -15,6 +15,9 @@ const mocks = vi.hoisted(() => {
     supabaseFrom: vi.fn(),
     metrics: vi.fn(),
     checkAiQuota: vi.fn(),
+    getUpstashConfig: vi.fn(),
+    upstashRateLimitFixedWindow: vi.fn(),
+    upstashRateLimitRefund: vi.fn(),
     fetch: vi.fn(),
     InsightMetricsUnavailableError,
   };
@@ -32,6 +35,11 @@ vi.mock("@/lib/ai-quota", () => ({
 vi.mock("@/lib/insight-metrics", () => ({
   loadInsightMetrics: mocks.metrics,
   InsightMetricsUnavailableError: mocks.InsightMetricsUnavailableError,
+}));
+vi.mock("@/lib/upstash-rest", () => ({
+  getUpstashConfig: mocks.getUpstashConfig,
+  upstashRateLimitFixedWindow: mocks.upstashRateLimitFixedWindow,
+  upstashRateLimitRefund: mocks.upstashRateLimitRefund,
 }));
 vi.mock("@/lib/supabase", () => ({
   supabaseAdmin: {
@@ -71,6 +79,7 @@ describe("GET /api/personality — metric loading", () => {
     // Unique user per test so the in-memory rate limiter never interferes.
     mocks.resolveAppUser.mockResolvedValue({ id: `user-${counter}` });
     mocks.checkAiQuota.mockResolvedValue(null);
+    mocks.getUpstashConfig.mockReturnValue(null);
     mocks.upsert.mockResolvedValue({ error: null });
     mocks.maybeSingle.mockResolvedValue({ data: null, error: null });
     const chain: Record<string, unknown> = {};
@@ -437,6 +446,7 @@ describe("GET /api/personality — time zone caching & validation", () => {
     });
     mocks.resolveAppUser.mockResolvedValue({ id: `user-tz-cache-${counter}` });
     mocks.checkAiQuota.mockResolvedValue(null);
+    mocks.getUpstashConfig.mockReturnValue(null);
     mocks.metrics.mockResolvedValue([
       {
         data: { "2026-01-01": 3, "2026-01-02": 4, "2026-01-03": 3 },
@@ -591,5 +601,124 @@ describe("GET /api/personality — time zone caching & validation", () => {
     expect(mocks.metrics).not.toHaveBeenCalled();
     expect(upsert).not.toHaveBeenCalled();
     expect(savedTzUpsert).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /api/personality — rate-limit refunds on metric failures", () => {
+  let userId: string;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    delete process.env.GROQ_API_KEY;
+    counter += 1;
+    userId = `user-rl-refund-${counter}`;
+    mocks.getServerSession.mockResolvedValue({
+      githubId: "1",
+      githubLogin: "alice",
+    });
+    mocks.resolveAppUser.mockResolvedValue({ id: userId });
+    mocks.checkAiQuota.mockResolvedValue(null);
+    mocks.getUpstashConfig.mockReturnValue(null);
+    mocks.upstashRateLimitFixedWindow.mockResolvedValue({ allowed: true });
+    mocks.upstashRateLimitRefund.mockResolvedValue(undefined);
+    mocks.upsert.mockResolvedValue({ error: null });
+    mocks.maybeSingle.mockResolvedValue({ data: null, error: null });
+    const chain: Record<string, unknown> = {};
+    for (const m of ["eq", "gte", "order", "limit"]) {
+      chain[m] = vi.fn().mockReturnValue(chain);
+    }
+    chain.maybeSingle = mocks.maybeSingle;
+    mocks.supabaseFrom.mockImplementation(() => ({
+      select: vi.fn().mockReturnValue(chain),
+      upsert: mocks.upsert,
+    }));
+  });
+
+  it("refunds the in-memory rate-limit slot on 503 so repeated failures do not lock the user out", async () => {
+    mocks.metrics.mockRejectedValue(
+      new mocks.InsightMetricsUnavailableError(
+        Response.json({ error: "down" }, { status: 502 })
+      )
+    );
+    const { GET } = await import("@/app/api/personality/route");
+
+    for (let i = 0; i < 5; i++) {
+      const res = await GET(request());
+      expect(res.status).toBe(503);
+    }
+
+    mocks.metrics.mockResolvedValue(completeMetrics);
+    const recovered = await GET(request());
+    expect(recovered.status).toBe(200);
+    expect(mocks.upstashRateLimitRefund).not.toHaveBeenCalled();
+  });
+
+  it("refunds the Upstash rate-limit slot on 503 with the personality key and 3600s window", async () => {
+    mocks.getUpstashConfig.mockReturnValue({
+      url: "https://redis.example",
+      token: "tok",
+    });
+    mocks.metrics.mockRejectedValue(
+      new mocks.InsightMetricsUnavailableError(
+        Response.json({ error: "down" }, { status: 502 })
+      )
+    );
+    const { GET } = await import("@/app/api/personality/route");
+
+    const res = await GET(request());
+    expect(res.status).toBe(503);
+    expect(mocks.upstashRateLimitRefund).toHaveBeenCalledTimes(1);
+    expect(mocks.upstashRateLimitRefund).toHaveBeenCalledWith({
+      key: `personality:${userId}`,
+      windowSeconds: 3600,
+    });
+  });
+
+  it("does not refund the Upstash rate-limit slot when loadInsightMetrics returns 429", async () => {
+    mocks.getUpstashConfig.mockReturnValue({
+      url: "https://redis.example",
+      token: "tok",
+    });
+    mocks.metrics.mockRejectedValue(
+      new mocks.InsightMetricsUnavailableError(
+        Response.json(
+          { error: "quota" },
+          { status: 429, headers: { "Retry-After": "90" } }
+        )
+      )
+    );
+    const { GET } = await import("@/app/api/personality/route");
+
+    const res = await GET(request());
+    expect(res.status).toBe(429);
+    expect(res.headers.get("Retry-After")).toBe("90");
+    expect(mocks.upstashRateLimitRefund).not.toHaveBeenCalled();
+  });
+
+  it("does not refund the in-memory rate-limit slot when loadInsightMetrics returns 429", async () => {
+    mocks.metrics.mockRejectedValue(
+      new mocks.InsightMetricsUnavailableError(
+        Response.json(
+          { error: "quota" },
+          { status: 429, headers: { "Retry-After": "90" } }
+        )
+      )
+    );
+    const { GET } = await import("@/app/api/personality/route");
+
+    for (let i = 0; i < 5; i++) {
+      const res = await GET(request());
+      expect(res.status).toBe(429);
+      expect(res.headers.get("Retry-After")).toBe("90");
+    }
+
+    mocks.metrics.mockClear();
+    const limited = await GET(request());
+    expect(limited.status).toBe(429);
+    expect(await limited.json()).toEqual({
+      error: "Rate limit exceeded. Try again later.",
+    });
+    expect(mocks.metrics).not.toHaveBeenCalled();
+    expect(mocks.upstashRateLimitRefund).not.toHaveBeenCalled();
   });
 });
