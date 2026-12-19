@@ -100,10 +100,19 @@ async function graphql<T>(
     );
   }
   if (!res.ok) throw new Error(`GitHub GraphQL failed: ${res.status}`);
-  const json = (await res.json()) as {
+  let json: {
     data?: T;
     errors?: Array<{ type?: string; message?: string }>;
   };
+  try {
+    json = await res.json();
+  } catch {
+    // A 200 whose body was cut off mid-stream ("Unexpected end of JSON
+    // input") is a network hiccup, not a bug: show "try again".
+    throw new GuestProfileUnavailableError(
+      "GitHub GraphQL returned an unreadable body"
+    );
+  }
   // An unknown login comes back as `user: null` with a NOT_FOUND error.
   const fatal = json.errors?.filter((e) => e.type !== "NOT_FOUND");
   // "Resource limits for this query exceeded" comes and goes with GitHub's

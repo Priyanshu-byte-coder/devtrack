@@ -1722,41 +1722,281 @@ html.booted .boot-intro {
   }
 }
 
-/* ── Year in Code: an always-dark cabinet, one coloured level per slide ── */
-.wrapped-screen {
+/* ── Year in Code: full-screen stories, one loud colour per level ── */
+.wrapped-stage {
   color-scheme: dark;
   --control: #0b1024;
   --foreground: #ffffff;
   --border: rgba(255, 255, 255, 0.25);
-  --focus-ring: #6ba8ff;
-  background: radial-gradient(ellipse at top, #0d1430 0%, #05070f 70%);
-  box-shadow: inset 0 0 0 2px #1c2744;
+  --focus-ring: #ffffff;
+  background: #03040a;
 }
 
-.wrapped-level {
-  border-color: var(--level-c, #6ba8ff);
-  background:
-    radial-gradient(
-      circle at 85% 15%,
-      color-mix(in srgb, var(--level-c, #6ba8ff) 22%, transparent),
-      transparent 55%
-    ),
-    #070b1c;
-  box-shadow: 6px 6px 0 0
-    color-mix(in srgb, var(--level-c, #6ba8ff) 35%, transparent);
+/* A soft wash of the current level's colour behind the phone frame (desktop). */
+.wrapped-backdrop {
+  background: radial-gradient(
+    circle at 50% 45%,
+    color-mix(in srgb, var(--story-bg, #6ba8ff) 38%, transparent),
+    transparent 65%
+  );
+  transition: background 0.6s steps(6, end);
 }
 
-/* Each new slide wipes in from the left, in pixel steps. */
-.wrapped-wipe {
-  animation: wrapped-wipe 0.4s steps(8, end) both;
+.wrapped-frame {
+  /* Story heroes size themselves with cqw against the frame. */
+  container-type: inline-size;
+  background: var(--story-bg, #05070f);
+  color: var(--story-fg, #ffffff);
+  transition: background 0.3s steps(4, end);
 }
 
-.wrapped-pickup {
-  display: inline-flex;
-  animation: hud-bob 1.2s steps(2, end) infinite;
+@media (min-width: 768px) {
+  .wrapped-frame {
+    border: 4px solid #000;
+    box-shadow: 10px 10px 0 0
+      color-mix(in srgb, var(--story-bg, #6ba8ff) 45%, #000);
+  }
 }
 
-@keyframes wrapped-wipe {
+/* Dotted pixel texture over every slide. */
+.wrapped-dots {
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--story-fg, #fff) 14%, transparent) 1px,
+    transparent 1.5px
+  );
+  background-size: 14px 14px;
+}
+
+.story-fill {
+  transform-origin: left center;
+  animation: story-fill var(--story-ms, 6000ms) linear forwards;
+}
+
+[data-paused="true"] .story-fill,
+[data-paused="true"] .story-anim {
+  animation-play-state: paused;
+}
+
+@keyframes story-fill {
+  from {
+    transform: scaleX(0);
+  }
+
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.story-enter {
+  animation: story-enter 0.42s steps(6, end) both;
+}
+
+@keyframes story-enter {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.96);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Pieces of a slide arrive one after another (delay set inline as --d). */
+.story-in {
+  animation: story-enter 0.4s steps(5, end) both;
+  animation-delay: var(--d, 0ms);
+}
+
+.story-pop {
+  animation: story-pop 0.6s steps(6, end) both;
+  animation-delay: var(--d, 0ms);
+}
+
+@keyframes story-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+
+  60% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.story-grow {
+  transform-origin: bottom;
+  animation: story-grow 0.7s steps(7, end) both;
+  animation-delay: var(--d, 0ms);
+}
+
+@keyframes story-grow {
+  from {
+    transform: scaleY(0);
+  }
+
+  to {
+    transform: scaleY(1);
+  }
+}
+
+.story-grow-x {
+  transform-origin: left;
+  animation: story-grow-x 0.8s steps(8, end) both;
+  animation-delay: var(--d, 0ms);
+}
+
+@keyframes story-grow-x {
+  from {
+    transform: scaleX(0);
+  }
+
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.story-cell {
+  animation: story-cell 0.2s steps(2, end) both;
+  animation-delay: var(--d, 0ms);
+}
+
+@keyframes story-cell {
+  from {
+    opacity: 0;
+    transform: scale(0);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Coins and gems raining down behind a big number. */
+.story-rain {
+  animation: story-rain var(--t, 2.4s) steps(12, end) infinite;
+  animation-delay: var(--d, 0ms);
+}
+
+@keyframes story-rain {
+  from {
+    transform: translateY(-15vh);
+  }
+
+  to {
+    transform: translateY(115vh);
+  }
+}
+
+.story-flicker {
+  animation: story-flicker 0.45s steps(2, end) infinite;
+  animation-delay: var(--d, 0ms);
+}
+
+@keyframes story-flicker {
+  50% {
+    transform: scaleY(0.82);
+  }
+}
+
+.story-bob {
+  animation: hud-bob 1s steps(2, end) infinite;
+}
+
+.story-blink {
+  animation: story-blink 1s steps(1, end) infinite;
+}
+
+@keyframes story-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+.story-shake {
+  animation: story-shake 0.5s steps(5, end) both;
+  animation-delay: var(--d, 0ms);
+}
+
+@keyframes story-shake {
+  0%,
+  100% {
+    transform: none;
+  }
+
+  20% {
+    transform: translate(-6px, 3px);
+  }
+
+  40% {
+    transform: translate(5px, -4px);
+  }
+
+  60% {
+    transform: translate(-4px, -2px);
+  }
+
+  80% {
+    transform: translate(3px, 4px);
+  }
+}
+
+.story-confetti {
+  animation: story-confetti var(--t, 2.6s) steps(14, end) infinite;
+  animation-delay: var(--d, 0ms);
+}
+
+@keyframes story-confetti {
+  from {
+    transform: translateY(-10vh) rotate(0deg);
+  }
+
+  to {
+    transform: translateY(110vh) rotate(540deg);
+  }
+}
+
+.story-flip {
+  animation: story-flip 0.8s steps(8, end) both;
+  animation-delay: var(--d, 0ms);
+}
+
+@keyframes story-flip {
+  0% {
+    opacity: 0;
+    transform: perspective(900px) rotateY(-90deg) scale(0.8);
+  }
+
+  70% {
+    opacity: 1;
+    transform: perspective(900px) rotateY(12deg) scale(1.03);
+  }
+
+  100% {
+    opacity: 1;
+    transform: perspective(900px) rotateY(0) scale(1);
+  }
+}
+
+/* Typed text: the width steps open one character at a time. */
+.story-type {
+  display: inline-block;
+  overflow: hidden;
+  white-space: nowrap;
+  vertical-align: bottom;
+  animation: story-type var(--type-ms, 1200ms) steps(var(--chars, 20), end) both;
+  animation-delay: var(--d, 0ms);
+}
+
+@keyframes story-type {
   from {
     clip-path: inset(0 100% 0 0);
   }
@@ -1767,9 +2007,124 @@ html.booted .boot-intro {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .wrapped-wipe,
-  .wrapped-pickup {
+  .story-fill,
+  .story-enter,
+  .story-in,
+  .story-pop,
+  .story-grow,
+  .story-grow-x,
+  .story-cell,
+  .story-flicker,
+  .story-bob,
+  .story-blink,
+  .story-shake,
+  .story-flip,
+  .story-type {
     animation: none;
+  }
+
+  .story-rain,
+  .story-confetti {
+    display: none;
+  }
+
+  .story-fill {
+    transform: scaleX(0);
+  }
+
+  .wrapped-backdrop,
+  .wrapped-frame {
+    transition: none;
+  }
+}
+
+/* Year in Code share screen: the card floats under a sweep of light, a
+   burst of pixels flies out once as it lands, and the app tiles press into
+   their shadow like arcade buttons. */
+.share-float {
+  animation: share-float 3.2s ease-in-out infinite;
+}
+
+@keyframes share-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.share-shine {
+  background: linear-gradient(
+    115deg,
+    transparent 38%,
+    rgb(255 255 255 / 0.2) 48%,
+    rgb(255 255 255 / 0.05) 53%,
+    transparent 62%
+  );
+  background-size: 260% 100%;
+  animation: share-shine 4s ease-in-out 1.2s infinite;
+}
+
+@keyframes share-shine {
+  0% {
+    background-position: 140% 0;
+  }
+
+  55%,
+  100% {
+    background-position: -60% 0;
+  }
+}
+
+.share-burst {
+  opacity: 0;
+  animation: share-burst 0.9s steps(9, end) both;
+  animation-delay: var(--d, 0ms);
+}
+
+@keyframes share-burst {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(var(--x), var(--y)) scale(0.4);
+  }
+}
+
+.share-tile {
+  transition:
+    transform 0.08s steps(2, end),
+    box-shadow 0.08s steps(2, end);
+}
+
+.share-btn:hover:not(:disabled) .share-tile {
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0 0 #000;
+}
+
+.share-btn:active:not(:disabled) .share-tile {
+  transform: translate(4px, 4px);
+  box-shadow: 0 0 0 0 #000;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .share-float,
+  .share-shine {
+    animation: none;
+  }
+
+  .share-burst {
+    display: none;
+  }
+
+  .share-tile {
+    transition: none;
   }
 }
 
