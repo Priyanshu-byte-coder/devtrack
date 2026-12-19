@@ -5,7 +5,7 @@ import { revalidateTag } from "next/cache";
  * of their profile and duel pages (api/public-page) and share cards.
  */
 export function publicProfileTag(username: string) {
-  return `public-profile:${username.toLowerCase()}`;
+  return `public-profile:${username.trim().toLowerCase()}`;
 }
 
 /**
@@ -17,8 +17,15 @@ export function publicProfileTag(username: string) {
 export function profileCacheTagHeaders(
   logins: string[]
 ): Record<string, string> {
-  if (logins.length === 0) return {};
-  const tags = logins.map(publicProfileTag).join(",");
+  const tags = [
+    ...new Set(
+      logins
+        .map((login) => login.trim())
+        .filter(Boolean)
+        .map(publicProfileTag)
+    ),
+  ].join(",");
+  if (!tags) return {};
   return { "Vercel-Cache-Tag": tags, "Netlify-Cache-Tag": tags };
 }
 
