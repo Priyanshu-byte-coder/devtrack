@@ -24,7 +24,16 @@ const mocks = vi.hoisted(() => ({
   fetchGlobal: vi.fn(),
   buildDigestMetrics: vi.fn(),
   savedLeaderboard: vi.fn().mockResolvedValue(null),
+  cacheDelete: vi.fn(),
 }));
+
+vi.mock("@/lib/metrics-cache", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/lib/metrics-cache")>();
+  return {
+    ...original,
+    cacheDelete: mocks.cacheDelete,
+  };
+});
 
 vi.mock("@/lib/leaderboard", () => ({
   savedLeaderboard: mocks.savedLeaderboard,
@@ -273,6 +282,7 @@ describe("GET /api/unsubscribe", () => {
     await GET(makeUnsubRequest({ uid, token: generateUnsubscribeToken(uid) }));
 
     expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+    expect(mocks.cacheDelete).not.toHaveBeenCalled();
   });
 });
 
@@ -282,6 +292,7 @@ describe("POST /api/unsubscribe", () => {
   beforeEach(() => {
     vi.resetModules();
     vi.clearAllMocks();
+    mocks.cacheDelete.mockResolvedValue(undefined);
     vi.stubEnv("NEXTAUTH_SECRET", "test-secret-for-unsub");
   });
   afterEach(() => {
@@ -314,6 +325,7 @@ describe("POST /api/unsubscribe", () => {
     expect(await res.text()).toBe("");
     expect(updFn).toHaveBeenCalledWith({ weekly_digest_opt_in: false });
     expect(eqFn).toHaveBeenCalledWith("id", uid);
+    expect(mocks.cacheDelete).toHaveBeenCalledWith(`settings:${uid}`);
   });
 
   function confirmForm(params: Record<string, string>): Request {
@@ -346,6 +358,7 @@ describe("POST /api/unsubscribe", () => {
     expect(await res.text()).toContain("You have been unsubscribed");
     expect(updFn).toHaveBeenCalledWith({ weekly_digest_opt_in: false });
     expect(eqFn).toHaveBeenCalledWith("id", uid);
+    expect(mocks.cacheDelete).toHaveBeenCalledWith(`settings:${uid}`);
   });
 
   it("answers an empty 200 to a POST with no body", async () => {
@@ -373,6 +386,33 @@ describe("POST /api/unsubscribe", () => {
       confirmForm({ uid, token: generateUnsubscribeToken(uid) })
     );
     expect(res.status).toBe(500);
+    expect(mocks.cacheDelete).not.toHaveBeenCalled();
+  });
+
+  it("logs cache invalidation errors without failing the unsubscribe", async () => {
+    const { generateUnsubscribeToken } = await import("@/lib/weekly-digest");
+    const { POST } = await import("@/app/api/unsubscribe/route");
+    const uid = "00000000-0000-0000-0000-00000000000c";
+    const cacheError = new Error("Redis unavailable");
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    stubUnsubUpdate();
+    mocks.cacheDelete.mockRejectedValueOnce(cacheError);
+
+    try {
+      const res = await POST(
+        confirmForm({ uid, token: generateUnsubscribeToken(uid) })
+      );
+
+      expect(res.status).toBe(200);
+      expect(await res.text()).toContain("You have been unsubscribed");
+      expect(mocks.cacheDelete).toHaveBeenCalledWith(`settings:${uid}`);
+      expect(errorSpy).toHaveBeenCalledWith(
+        "[unsubscribe] Failed to invalidate settings cache:",
+        cacheError
+      );
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 
   it("returns 400 for a malformed uid without touching the database", async () => {

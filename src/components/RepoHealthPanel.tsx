@@ -186,6 +186,16 @@ export default function RepoHealthPanel({ health, isOpen, onClose }: Props) {
             </button>
           </div>
         </div>
+        {s.prStatsSampled && (
+          <p className="mb-4 text-xs text-[var(--muted-foreground)]">
+            {tHealth("prStatsSampled")}
+          </p>
+        )}
+        {s.prStatsIncomplete && (
+          <p className="mb-4 text-xs text-[var(--muted-foreground)]">
+            {tHealth("prStatsIncomplete")}
+          </p>
+        )}
         <div className="space-y-4">
           {dimensions.map((dim) => (
             <div key={dim.label}>
