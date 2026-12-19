@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import AiMarkdown from "@/components/AiMarkdown";
 import PageHeader from "@/components/shell/PageHeader";
 import { Button } from "@/components/ui/button";
+import { GITHUB_RATE_LIMITED } from "@/lib/github-rate-limit-client";
 import { cn } from "@/lib/utils";
 import {
   toTutorHistory,
@@ -94,6 +95,8 @@ export default function ProjectTutorClient() {
     switch (serverMessage) {
       case "Unauthorized":
         return t("errors.unauthorized");
+      case GITHUB_RATE_LIMITED:
+        return t("errors.githubRateLimited");
       case "Rate limit exceeded. Try again later.":
         return t("errors.rateLimitExceeded");
       case "repo URL required":

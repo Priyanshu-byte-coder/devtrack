@@ -1245,6 +1245,7 @@
       "tutorUnavailable": "The tutor is unavailable right now.",
       "unauthorized": "Unauthorized",
       "rateLimitExceeded": "Rate limit exceeded. Try again later.",
+      "githubRateLimited": "GitHub is rate limiting your account right now. Try again in a few minutes.",
       "repoUrlRequired": "repo URL required",
       "invalidGithubUrl": "Invalid GitHub URL",
       "repoNotPublic": "The tutor works with public repositories only, and there isn't one your GitHub account can see at that address.",
@@ -1951,13 +1952,6 @@
       "message": "We could not build your Year in Code right now.",
       "retry": "▶ Continue"
     },
-    "regionAria": "Year in Code slides",
-    "navAria": "Wrapped slides",
-    "goToSlideAria": "Go to slide {number}: {metric}",
-    "levelLabel": "Level {level} · {eyebrow}",
-    "slideCounter": "Slide {current} of {total}",
-    "previous": "◀ Previous",
-    "next": "Next ▶",
     "noPeakHour": "Not enough data yet",
     "noPublicRepo": "No public repository",
     "noRepoData": "No repository data",
@@ -1966,70 +1960,11 @@
       "personaPrefix": "I'm a {icon} {name}! ",
       "text": "My {year} Year in Code: {persona}{commits} commits, {streak}-day streak, and {language} on top.",
       "defaultLanguage": "code",
-      "fallbackText": "My Year in Code on DevTrack"
-    },
-    "shareCard": {
-      "stageClear": "★ Stage clear",
-      "yourReward": "Your reward",
-      "title": "Share card",
-      "description": "Generated from your selected year.",
-      "imageAlt": "{year} Year in Code share card for {username}",
-      "shareOnX": "Share on X",
-      "linkedIn": "LinkedIn"
-    },
-    "miniStats": {
-      "commits": "Commits",
-      "activeDays": "Active days",
-      "mergedPrs": "Merged PRs",
-      "peakHour": "Peak hour"
-    },
-    "slides": {
-      "recap": {
-        "eyebrow": "{year} recap",
-        "title": "{commits} commits",
-        "body": "{days} active coding days captured by DevTrack.",
-        "metric": "Total commits"
-      },
-      "consistency": {
-        "eyebrow": "Consistency",
-        "title": "{days} day streak",
-        "body": "Your longest run of back-to-back coding days this year.",
-        "metric": "Longest streak"
-      },
-      "bestMonth": {
-        "eyebrow": "Best month",
-        "body": "{commits} contributions landed in your busiest month.",
-        "emptyTitle": "No activity this year",
-        "emptyBody": "There were no GitHub contributions to rank.",
-        "metric": "Most productive month"
-      },
-      "languages": {
-        "eyebrow": "Languages",
-        "emptyTitle": "No clear leader",
-        "emptyBody": "No language data yet",
-        "metric": "Top 3 languages"
-      },
-      "pullRequests": {
-        "eyebrow": "Pull requests",
-        "title": "{prs} merged",
-        "body": "Merged pull requests authored by you during the selected year.",
-        "metric": "Total PRs merged"
-      },
-      "repository": {
-        "eyebrow": "Repository",
-        "body": "{commits} of your commits went to this repository.",
-        "metric": "Most contributed repo"
-      },
-      "codingClock": {
-        "eyebrow": "Coding clock",
-        "body": "You coded at {hour} most often.",
-        "sparseBody": "Commit timestamps were too sparse for a peak-hour insight.",
-        "metric": "Peak coding time"
-      },
-      "persona": {
-        "eyebrow": "Your Coding Persona",
-        "metric": "Coding Personality"
-      }
+      "fallbackText": "My Year in Code on DevTrack",
+      "xText": "My {year} #YearInCode on @Devtracklive 👾\n\n{personaLine}📦 {commits} commits\n🔥 {streak}-day streak\n🔀 {prs} PRs merged\n💻 {language} on top\n\nWhat did your year in code look like? 👇",
+      "linkedinText": "🎮 My {year} in code, wrapped.\n\n{personaLine}\n📦 {commits} commits across {days} active days\n🔥 Longest streak: {streak} days\n🔀 {prs} pull requests merged\n💻 Top language: {language}\n🕐 Peak coding hour: {hour}\n📅 Best month: {month}\n\nEvery commit counted. Here's to shipping even more next year. 🚀\n\nGet your own free GitHub Wrapped on DevTrack 👉 {url}\n\nMade with @Devtrack.live 👾\n\n#YearInCode #GitHubWrapped #DevTrack #OpenSource #Developers #100DaysOfCode",
+      "whatsappText": "👾 *My {year} Year in Code*\n\n{personaLine}📦 {commits} commits\n🔥 {streak}-day streak\n🔀 {prs} PRs merged\n💻 {language} on top\n🕐 Most active at {hour}\n📅 Best month: {month}\n\nMake yours free on DevTrack 👇\n{url}",
+      "instagramText": "My {year} #YearInCode 👾\n\n{personaLine}📦 {commits} commits\n🔥 {streak}-day streak\n🔀 {prs} PRs merged\n💻 {language} on top\n🕐 Peak hour: {hour}\n📅 Best month: {month}\n\nMade with @devtrack.live 👾 Get yours free 👉 devtrack.live/wrapped\n\n#GitHubWrapped #DevTrack #100DaysOfCode #coding #developer #programmer #codinglife #opensource"
     },
     "personas": {
       "weekend_warrior": {
@@ -2058,6 +1993,148 @@
         "reasonStreak": "You achieved an amazing {days}-day streak.",
         "reasonDays": "You showed up to code on {days} different days.",
         "reasonSteady": "You maintain steady, reliable habits across your projects."
+      }
+    },
+    "stories": {
+      "startEyebrow": "Player 1 ready",
+      "startTitle": "Your {year} in code",
+      "startBody": "A one-minute replay of your year on GitHub. Turn the sound up.",
+      "start": "▶ Press start",
+      "yearLabel": "Year",
+      "soundOn": "Turn sound off",
+      "soundOff": "Turn sound on",
+      "pause": "Pause",
+      "resume": "Resume",
+      "close": "Exit Year in Code",
+      "previous": "Previous story",
+      "next": "Next story",
+      "tapHint": "Tap right for next, left to go back, hold to pause",
+      "storyAria": "Story {current} of {total}",
+      "progressAria": "Story progress",
+      "slides": {
+        "hello": {
+          "eyebrow": "Save file found",
+          "title": "Hey @{username}",
+          "body": "Let's replay your {year}, one level at a time."
+        },
+        "commits": {
+          "eyebrow": "Commits",
+          "lead": "This year you pushed",
+          "unit": "commits",
+          "caption": "About {perDay} on every day you showed up.",
+          "captionNone": "A quiet year. Next year's save file is empty and waiting."
+        },
+        "days": {
+          "eyebrow": "Active days",
+          "lead": "You showed up on",
+          "unit": "days",
+          "caption": "Every lit square is a day you contributed."
+        },
+        "streak": {
+          "eyebrow": "Longest streak",
+          "lead": "Your best combo",
+          "unit": "days in a row",
+          "caption": "Back-to-back coding days, no breaks.",
+          "captionShort": "Every streak starts with one day."
+        },
+        "month": {
+          "eyebrow": "Best month",
+          "lead": "Your power-up month",
+          "caption": "{count} contributions landed in {month}.",
+          "empty": "No activity to rank yet."
+        },
+        "weekday": {
+          "eyebrow": "Favourite day",
+          "lead": "You code most on",
+          "caption": "{share}% of your contributions landed on this day.",
+          "empty": "Not enough activity to pick a day."
+        },
+        "languages": {
+          "eyebrow": "Languages",
+          "lead": "Your main weapon",
+          "caption": "Share of the code in the repositories you committed to.",
+          "empty": "No language data yet."
+        },
+        "prs": {
+          "eyebrow": "Pull requests",
+          "lead": "You got",
+          "unit": "PRs merged",
+          "caption": "Merged pull requests you authored this year.",
+          "captionNone": "No merged PRs yet. Your first one is a quest waiting to happen."
+        },
+        "repo": {
+          "eyebrow": "Home base",
+          "lead": "Most of your commits went to",
+          "caption": "{commits} commits",
+          "empty": "Your top repository is private, so it stays secret."
+        },
+        "clock": {
+          "eyebrow": "Coding clock",
+          "lead": "You code best at",
+          "early": "Early bird. You get it done before the world wakes up.",
+          "day": "Daylight builder. Peak focus in working hours.",
+          "evening": "Evening grinder. You warm up after sunset.",
+          "night": "Night owl. The best code comes after midnight.",
+          "sparse": "Not enough commit times to read your clock."
+        },
+        "persona": {
+          "eyebrow": "Your class",
+          "lead": "This year you played as"
+        },
+        "final": {
+          "eyebrow": "Stage clear",
+          "title": "Your {year} card",
+          "body": "Share it to your story or save it."
+        }
+      },
+      "share": {
+        "story": "Story",
+        "post": "Post",
+        "share": "Share",
+        "download": "Download",
+        "copyLink": "Copy link",
+        "copied": "Link copied",
+        "preparing": "Making your card…",
+        "failed": "Couldn't make the image. Try again.",
+        "replay": "↺ Replay",
+        "shareOnX": "Post on X",
+        "linkedIn": "LinkedIn",
+        "formatAria": "Card size",
+        "more": "More",
+        "hint": {
+          "instagram": "Story · Post",
+          "whatsapp": "Status · Chat",
+          "x": "Post",
+          "linkedin": "Post"
+        },
+        "pick": {
+          "instagram": "Tap Instagram, then Story or Post. Caption copied with @devtrack.live: paste it in a post, or add a Mention sticker for @devtrack.live on a story.",
+          "whatsapp": "Tap WhatsApp, then My status or a chat.",
+          "x": "Tap X. Your card and post text go in together.",
+          "linkedin": "Tap LinkedIn. Your caption is also copied, in case it's missing."
+        },
+        "imageSaved": "Card saved to your downloads.",
+        "upload": {
+          "x": "✓ Card downloaded. In the X post, click the 🖼 photo icon and pick {file}, or press {key}+V. @Devtracklive is already tagged.",
+          "linkedin": "✓ Card downloaded. In LinkedIn, click 🖼 Media and pick {file}, or press {key}+V. To make @Devtrack.live a blue tag, delete its last letter, retype it and pick the DevTrack page.",
+          "whatsapp": "✓ Card downloaded. In WhatsApp, click 📎 Attach → Photos & videos and pick {file}, or press {key}+V.",
+          "instagram": "✓ Card downloaded and caption copied, with @devtrack.live tagged. On Instagram, click ➕ Create → Post, pick {file}, then press {key}+V in the caption box: it's already copied."
+        }
+      },
+      "card": {
+        "title": "Year in Code",
+        "commits": "Commits",
+        "streak": "Best streak",
+        "days": "Active days",
+        "prs": "PRs merged",
+        "topLanguage": "Top language",
+        "peakHour": "Peak hour",
+        "daysUnit": "{days}d",
+        "footer": "devtrack.live/wrapped",
+        "imageAlt": "{year} Year in Code card for {username}",
+        "bestMonth": "Best month",
+        "topRepo": "Top repo",
+        "cta": "Get yours"
       }
     }
   },
