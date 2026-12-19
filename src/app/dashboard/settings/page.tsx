@@ -1,7 +1,7 @@
 "use client";
 
 import ThemePresetPicker from "@/components/ThemePresetPicker";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
 import { redirect, useSearchParams } from "next/navigation";
 import { useHeatmapTheme } from "@/hooks/useHeatmapTheme";
@@ -227,6 +227,8 @@ function SettingsPageContent() {
   const [orgAccounts, setOrgAccounts] = useState<any[]>([]);
   const [orgsConfig, setOrgsConfig] = useState<Record<string, boolean>>({});
   const [loadingOrgs, setLoadingOrgs] = useState(true);
+  const [savingOrgs, setSavingOrgs] = useState(false);
+  const orgSaveInFlight = useRef(false);
   const [isDirty, setIsDirty] = useState(false);
   const [publicWidgets, setPublicWidgets] = useState<string[]>([
     "streak",
@@ -431,8 +433,11 @@ function SettingsPageContent() {
   }, [status]);
 
   const handleToggleOrg = async (orgLogin: string, enabled: boolean) => {
+    // The API replaces the entire config. Do not overlap writes from this panel.
+    if (orgSaveInFlight.current) return;
+    orgSaveInFlight.current = true;
+    setSavingOrgs(true);
     const newConfig = { ...orgsConfig, [orgLogin]: enabled };
-    setOrgsConfig(newConfig);
     try {
       const res = await fetch("/api/user/orgs", {
         method: "POST",
@@ -440,6 +445,7 @@ function SettingsPageContent() {
         body: JSON.stringify({ config: newConfig }),
       });
       if (res.ok) {
+        setOrgsConfig(newConfig);
         toast.success(
           `Organization ${orgLogin} sync ${enabled ? "enabled" : "disabled"}.`
         );
@@ -449,6 +455,9 @@ function SettingsPageContent() {
     } catch (err) {
       console.error(err);
       toast.error("Error updating organization settings.");
+    } finally {
+      orgSaveInFlight.current = false;
+      setSavingOrgs(false);
     }
   };
 
@@ -1894,7 +1903,9 @@ function SettingsPageContent() {
                                     {org.login}
                                   </span>
                                 </div>
-                                <label className="flex items-center cursor-pointer select-none">
+                                <label
+                                  className={`flex items-center select-none ${savingOrgs ? "cursor-wait opacity-60" : "cursor-pointer"}`}
+                                >
                                   <span className="sr-only">
                                     Toggle {org.login}
                                   </span>
@@ -1905,6 +1916,7 @@ function SettingsPageContent() {
                                       value={org.login}
                                       aria-label={`Toggle ${org.login}`}
                                       checked={isEnabled}
+                                      disabled={savingOrgs}
                                       onChange={(e) =>
                                         handleToggleOrg(
                                           org.login,

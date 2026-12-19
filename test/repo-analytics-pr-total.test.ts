@@ -34,8 +34,8 @@ function json(body: unknown, headers: Record<string, string> = {}) {
 
 function mockGitHub(pullsResponse: Response) {
   mocks.githubRequest.mockImplementation(async (url: string) => {
-    if (url.includes("/search/issues"))
-      return json({ total_count: 2, incomplete_results: false });
+    if (url.endsWith("/graphql"))
+      return json({ data: { repository: { issues: { totalCount: 2 } } } });
     if (url.includes("/pulls")) return pullsResponse;
     if (url.includes("/contributors")) return json([]);
     if (url.includes("/languages")) return json({});
@@ -46,9 +46,7 @@ function mockGitHub(pullsResponse: Response) {
 
 async function getPrTotal() {
   const res = await GET(
-    new NextRequest(
-      "http://localhost/api/metrics/repo-analytics?repo=octocat/empty"
-    )
+    new NextRequest("http://localhost/api/metrics/repo-analytics?repo=octocat/empty")
   );
   const body = await res.json();
   return body.prActivity.total;
@@ -100,17 +98,19 @@ describe("GET /api/metrics/repo-analytics - prActivity.total", () => {
     const body = await res.json();
     expect(body.overview.openIssues).toBe(2);
     expect(mocks.githubRequest).toHaveBeenCalledWith(
-      expect.stringContaining("is%3Aissue"),
-      expect.anything()
+      "https://api.github.com/graphql",
+      expect.objectContaining({
+        body: expect.stringContaining("issues(states: OPEN)"),
+      })
     );
   });
 
-  it("marks an incomplete issue search as unavailable", async () => {
+  it("keeps health available when the issue count cannot be fetched", async () => {
     mockGitHub(json([]));
     const original = mocks.githubRequest.getMockImplementation()!;
     mocks.githubRequest.mockImplementation(async (url: string) =>
-      url.includes("/search/issues")
-        ? json({ total_count: 50, incomplete_results: true })
+      url.endsWith("/graphql")
+        ? new Response("unavailable", { status: 500 })
         : original(url)
     );
     const res = await GET(
@@ -120,6 +120,6 @@ describe("GET /api/metrics/repo-analytics - prActivity.total", () => {
     );
     const body = await res.json();
     expect(body.overview.openIssues).toBeNull();
-    expect(body.health).toBeNull();
+    expect(body.health).toEqual({ score: 90, grade: "A", signals: {} });
   });
 });

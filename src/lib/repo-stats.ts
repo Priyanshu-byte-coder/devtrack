@@ -1,6 +1,5 @@
 import "server-only";
 import { supabaseAdmin } from "@/lib/supabase";
-import { openIssueCountUrl, readOpenIssueCount } from "@/lib/open-issue-count";
 import type { RepoStats } from "@/components/landing/arcade/types";
 
 const GITHUB_API_ORIGIN = "https://api.github.com";
@@ -110,8 +109,7 @@ export async function fetchRepoStats(): Promise<RepoStats> {
   };
 
   try {
-    const [issuesRaw, repoRaw, contribRaw, gfiRaw, prsRaw] = await Promise.all([
-      fetchJson(openIssueCountUrl("Priyanshu-byte-coder/devtrack"), 1800),
+    const [repoRaw, contribRaw, gfiRaw, prsRaw] = await Promise.all([
       fetchJson(
         "https://api.github.com/repos/Priyanshu-byte-coder/devtrack",
         3600
@@ -199,7 +197,10 @@ export async function fetchRepoStats(): Promise<RepoStats> {
       stars:
         typeof repo?.stargazers_count === "number" ? repo.stargazers_count : 0,
       forks: typeof repo?.forks_count === "number" ? repo.forks_count : 0,
-      openIssues: readOpenIssueCount(issuesRaw),
+      openIssues:
+        typeof repo?.open_issues_count === "number"
+          ? repo.open_issues_count
+          : 0,
       contributorCount: contributors.length,
       goodFirstIssues: gfiCount,
       contributors: mappedContributors,
@@ -210,7 +211,7 @@ export async function fetchRepoStats(): Promise<RepoStats> {
     return {
       stars: 0,
       forks: 0,
-      openIssues: null,
+      openIssues: 0,
       contributorCount: 0,
       goodFirstIssues: 0,
       contributors: [],

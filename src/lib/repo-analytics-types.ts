@@ -52,7 +52,7 @@ export interface RepoAnalyticsResponse {
   };
   contributors: RepoContributorData[];
   timeline: { date: string; events: number }[];
-  health: RepoHealth | null;
+  health: RepoHealth;
   primaryStack: string[];
   languageBreakdown: LanguageSlice[];
   prActivity?: { total: number };

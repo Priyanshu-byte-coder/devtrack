@@ -708,7 +708,8 @@
       "minRepos": "तुलना करने के लिए कम से कम 2 रिपॉजिटरी जोड़ें।",
       "notFound": "वह रिपॉजिटरी GitHub पर मौजूद नहीं है।",
       "networkCheck": "उस रिपॉजिटरी की जांच के लिए GitHub से संपर्क नहीं हो सका। पुनः प्रयास करें।",
-      "loadData": "रिपॉजिटरी डेटा लोड नहीं किया जा सका। पुनः प्रयास करें।"
+      "loadData": "रिपॉजिटरी डेटा लोड नहीं किया जा सका। पुनः प्रयास करें।",
+      "unavailableRepos": "इन रिपॉजिटरी को लोड नहीं किया जा सका:"
     },
     "loading": {
       "label": "रिपॉजिटरी तुलना लोड हो रही है"
@@ -1028,6 +1029,8 @@
     }
   },
   "repoHealth": {
+    "prStatsSampled": "अवधि पेज सीमा से अधिक होने के कारण PR आँकड़े सबसे हाल के 300 पुल अनुरोधों पर आधारित हैं।",
+    "prStatsIncomplete": "पूरी अवधि का डेटा नहीं मिल सका, इसलिए PR आँकड़े उपलब्ध नहीं हैं। इन्हें इस स्कोर में शामिल नहीं किया गया है।",
     "explorer": {
       "backToDashboard": "डैशबोर्ड पर वापस जाएं",
       "dashboard": "डैशबोर्ड",
@@ -1242,6 +1245,7 @@
       "tutorUnavailable": "ट्यूटर अभी उपलब्ध नहीं है।",
       "unauthorized": "अनधिकृत",
       "rateLimitExceeded": "दर सीमा पार हो गई। बाद में पुन: प्रयास करें।",
+      "githubRateLimited": "GitHub अभी आपके खाते की अनुरोध सीमा सीमित कर रहा है। कुछ मिनट बाद फिर कोशिश करें।",
       "repoUrlRequired": "रिपॉजिटरी URL आवश्यक है",
       "invalidGithubUrl": "अमान्य GitHub URL",
       "repoNotPublic": "ट्यूटर केवल सार्वजनिक रिपॉज़िटरी के साथ काम करता है, और उस पते पर आपके GitHub खाते को कोई सार्वजनिक रिपॉज़िटरी नहीं दिखी।",
@@ -1683,6 +1687,7 @@
       "timeRangeAria": "शीर्ष रिपॉजिटरी के लिए समय सीमा चुनें",
       "viewHealthAria": "{name} के स्वास्थ्य विवरण देखें",
       "healthBadgeTitle": "कमिट: {commitFrequency} | पीआर मर्ज दर: {prMergeRate} | औसत पीआर समय: {avgPrTime}घं | खुले मुद्दे: {openIssues} | अंतिम कमिट: {daysSinceLastCommit} दिन पहले",
+      "healthBadgeTitleNoTime": "कमिट: {commitFrequency} | पीआर मर्ज दर: {prMergeRate} | औसत पीआर समय: {avgPrTime} | खुले मुद्दे: {openIssues} | अंतिम कमिट: {daysSinceLastCommit} दिन पहले",
       "languageTooltip": "भाषा: {language}",
       "noDescription": "कोई विवरण नहीं",
       "pinnedBadge": "पिन किया गया",
@@ -1947,13 +1952,6 @@
       "message": "हम अभी आपका कोड में साल तैयार नहीं कर सके।",
       "retry": "▶ जारी रखें"
     },
-    "regionAria": "कोड में आपका साल स्लाइड्स",
-    "navAria": "रीकैप स्लाइड्स",
-    "goToSlideAria": "स्लाइड {number} पर जाएँ: {metric}",
-    "levelLabel": "लेवल {level} · {eyebrow}",
-    "slideCounter": "स्लाइड {current} / {total}",
-    "previous": "◀ पिछला",
-    "next": "अगला ▶",
     "noPeakHour": "अभी पर्याप्त डेटा नहीं है",
     "noPublicRepo": "कोई सार्वजनिक रिपॉज़िटरी नहीं",
     "noRepoData": "कोई रिपॉज़िटरी डेटा नहीं",
@@ -1962,70 +1960,11 @@
       "personaPrefix": "मैं {icon} {name} हूँ! ",
       "text": "मेरा {year} कोड में साल: {persona}{commits} कमिट, {streak} दिन की स्ट्रीक और शीर्ष पर {language}।",
       "defaultLanguage": "कोड",
-      "fallbackText": "DevTrack पर मेरा कोड में साल"
-    },
-    "shareCard": {
-      "stageClear": "★ स्टेज क्लियर",
-      "yourReward": "आपका इनाम",
-      "title": "शेयर कार्ड",
-      "description": "आपके चुने हुए वर्ष से तैयार किया गया।",
-      "imageAlt": "{username} के लिए {year} कोड में साल शेयर कार्ड",
-      "shareOnX": "X पर शेयर करें",
-      "linkedIn": "LinkedIn"
-    },
-    "miniStats": {
-      "commits": "कमिट",
-      "activeDays": "सक्रिय दिन",
-      "mergedPrs": "मर्ज किए गए PRs",
-      "peakHour": "पीक समय"
-    },
-    "slides": {
-      "recap": {
-        "eyebrow": "{year} रीकैप",
-        "title": "{commits} कमिट",
-        "body": "DevTrack द्वारा दर्ज किए गए {days} सक्रिय कोडिंग दिन।",
-        "metric": "कुल कमिट"
-      },
-      "consistency": {
-        "eyebrow": "निरंतरता",
-        "title": "{days} दिन की स्ट्रीक",
-        "body": "इस वर्ष लगातार कोडिंग दिनों का आपका सबसे लंबा सिलसिला।",
-        "metric": "सबसे लंबी स्ट्रीक"
-      },
-      "bestMonth": {
-        "eyebrow": "सर्वश्रेष्ठ महीना",
-        "body": "आपके सबसे व्यस्त महीने में {commits} योगदान दर्ज हुए।",
-        "emptyTitle": "इस साल कोई गतिविधि नहीं",
-        "emptyBody": "तुलना के लिए GitHub पर कोई योगदान दर्ज नहीं हुआ।",
-        "metric": "सबसे उत्पादक महीना"
-      },
-      "languages": {
-        "eyebrow": "भाषाएँ",
-        "emptyTitle": "कोई स्पष्ट शीर्ष भाषा नहीं",
-        "emptyBody": "अभी तक कोई भाषा डेटा नहीं",
-        "metric": "शीर्ष 3 भाषाएँ"
-      },
-      "pullRequests": {
-        "eyebrow": "पुल रिक्वेस्ट",
-        "title": "{prs} मर्ज किए गए",
-        "body": "चयनित वर्ष के दौरान आपके द्वारा बनाए गए मर्ज किए गए पुल रिक्वेस्ट।",
-        "metric": "कुल मर्ज किए गए PRs"
-      },
-      "repository": {
-        "eyebrow": "रिपॉज़िटरी",
-        "body": "आपके {commits} कमिट इस रिपॉज़िटरी में गए।",
-        "metric": "सबसे अधिक योगदान वाली रिपॉज़िटरी"
-      },
-      "codingClock": {
-        "eyebrow": "कोडिंग घड़ी",
-        "body": "आपने सबसे अधिक {hour} पर कोडिंग की।",
-        "sparseBody": "पीक-आवर विश्लेषण के लिए कमिट टाइमस्टैम्प पर्याप्त नहीं थे।",
-        "metric": "पीक कोडिंग समय"
-      },
-      "persona": {
-        "eyebrow": "आपकी कोडिंग पहचान",
-        "metric": "कोडिंग व्यक्तित्व"
-      }
+      "fallbackText": "DevTrack पर मेरा कोड में साल",
+      "xText": "@Devtracklive पर मेरा {year} #YearInCode 👾\n\n{personaLine}📦 {commits} कमिट\n🔥 {streak} दिन की स्ट्रीक\n🔀 {prs} PR मर्ज\n💻 शीर्ष पर {language}\n\nआपका कोड वाला साल कैसा रहा? 👇",
+      "linkedinText": "🎮 कोड में मेरा {year}, एक नज़र में।\n\n{personaLine}\n📦 {days} सक्रिय दिनों में {commits} कमिट\n🔥 सबसे लंबी स्ट्रीक: {streak} दिन\n🔀 {prs} पुल रिक्वेस्ट मर्ज\n💻 शीर्ष भाषा: {language}\n🕐 सबसे सक्रिय समय: {hour}\n📅 सबसे अच्छा महीना: {month}\n\nहर कमिट मायने रखता है। अगले साल और ज़्यादा शिप करेंगे। 🚀\n\nDevTrack पर अपना मुफ़्त GitHub Wrapped बनाएं 👉 {url}\n\n@Devtrack.live के साथ बनाया 👾\n\n#YearInCode #GitHubWrapped #DevTrack #OpenSource #Developers #100DaysOfCode",
+      "whatsappText": "👾 *मेरा {year} कोड में साल*\n\n{personaLine}📦 {commits} कमिट\n🔥 {streak} दिन की स्ट्रीक\n🔀 {prs} PR मर्ज\n💻 शीर्ष पर {language}\n🕐 सबसे सक्रिय: {hour}\n📅 सबसे अच्छा महीना: {month}\n\nDevTrack पर अपना मुफ़्त में बनाएं 👇\n{url}",
+      "instagramText": "मेरा {year} #YearInCode 👾\n\n{personaLine}📦 {commits} कमिट\n🔥 {streak} दिन की स्ट्रीक\n🔀 {prs} PR मर्ज\n💻 शीर्ष पर {language}\n🕐 सबसे सक्रिय: {hour}\n📅 सबसे अच्छा महीना: {month}\n\n@devtrack.live के साथ बनाया 👾 अपना मुफ़्त में बनाएं 👉 devtrack.live/wrapped\n\n#GitHubWrapped #DevTrack #100DaysOfCode #coding #developer #programmer #codinglife #opensource"
     },
     "personas": {
       "weekend_warrior": {
@@ -2054,6 +1993,148 @@
         "reasonStreak": "आपने {days} दिनों की शानदार स्ट्रीक हासिल की।",
         "reasonDays": "आपने {days} अलग-अलग दिनों में कोडिंग की।",
         "reasonSteady": "आप अपने प्रोजेक्ट्स में स्थिर और भरोसेमंद आदतें बनाए रखते हैं।"
+      }
+    },
+    "stories": {
+      "startEyebrow": "प्लेयर 1 तैयार",
+      "startTitle": "कोड में आपका {year}",
+      "startBody": "GitHub पर आपके साल का एक मिनट का रीप्ले। आवाज़ बढ़ा लीजिए।",
+      "start": "▶ स्टार्ट दबाएँ",
+      "yearLabel": "साल",
+      "soundOn": "आवाज़ बंद करें",
+      "soundOff": "आवाज़ चालू करें",
+      "pause": "रोकें",
+      "resume": "जारी रखें",
+      "close": "Year in Code से बाहर निकलें",
+      "previous": "पिछली स्टोरी",
+      "next": "अगली स्टोरी",
+      "tapHint": "आगे के लिए दाईं ओर, पीछे के लिए बाईं ओर टैप करें, रोकने के लिए दबाए रखें",
+      "storyAria": "स्टोरी {current} / {total}",
+      "progressAria": "स्टोरी की प्रगति",
+      "slides": {
+        "hello": {
+          "eyebrow": "सेव फ़ाइल मिली",
+          "title": "नमस्ते @{username}",
+          "body": "चलिए आपके {year} को एक-एक लेवल करके दोबारा देखें।"
+        },
+        "commits": {
+          "eyebrow": "कमिट",
+          "lead": "इस साल आपने पुश किए",
+          "unit": "कमिट",
+          "caption": "जिस दिन भी आप आए, औसतन {perDay} कमिट।",
+          "captionNone": "शांत साल रहा। अगले साल की सेव फ़ाइल आपका इंतज़ार कर रही है।"
+        },
+        "days": {
+          "eyebrow": "सक्रिय दिन",
+          "lead": "आप आए",
+          "unit": "दिन",
+          "caption": "हर जलता हुआ खाना एक दिन है जब आपने योगदान दिया।"
+        },
+        "streak": {
+          "eyebrow": "सबसे लंबी स्ट्रीक",
+          "lead": "आपका सबसे अच्छा कॉम्बो",
+          "unit": "दिन लगातार",
+          "caption": "लगातार कोडिंग के दिन, बिना रुके।",
+          "captionShort": "हर स्ट्रीक एक दिन से शुरू होती है।"
+        },
+        "month": {
+          "eyebrow": "सबसे अच्छा महीना",
+          "lead": "आपका पावर-अप महीना",
+          "caption": "{month} में {count} योगदान हुए।",
+          "empty": "अभी तुलना के लिए कोई गतिविधि नहीं है।"
+        },
+        "weekday": {
+          "eyebrow": "पसंदीदा दिन",
+          "lead": "आप सबसे ज़्यादा कोड करते हैं",
+          "caption": "आपके {share}% योगदान इसी दिन हुए।",
+          "empty": "दिन चुनने के लिए काफ़ी गतिविधि नहीं है।"
+        },
+        "languages": {
+          "eyebrow": "भाषाएँ",
+          "lead": "आपका मुख्य हथियार",
+          "caption": "जिन रिपॉज़िटरी में आपने कमिट किए, उनमें कोड का हिस्सा।",
+          "empty": "अभी भाषा का डेटा नहीं है।"
+        },
+        "prs": {
+          "eyebrow": "पुल रिक्वेस्ट",
+          "lead": "आपके",
+          "unit": "PR मर्ज हुए",
+          "caption": "इस साल आपके लिखे मर्ज हुए पुल रिक्वेस्ट।",
+          "captionNone": "अभी कोई PR मर्ज नहीं हुआ। आपका पहला PR एक क्वेस्ट है।"
+        },
+        "repo": {
+          "eyebrow": "होम बेस",
+          "lead": "आपके ज़्यादातर कमिट यहाँ गए",
+          "caption": "{commits} कमिट",
+          "empty": "आपकी मुख्य रिपॉज़िटरी प्राइवेट है, इसलिए यह राज़ रहेगा।"
+        },
+        "clock": {
+          "eyebrow": "कोडिंग घड़ी",
+          "lead": "आप सबसे अच्छा कोड करते हैं",
+          "early": "सुबह के योद्धा। दुनिया जागने से पहले काम पूरा।",
+          "day": "दिन के बिल्डर। काम के घंटों में सबसे ज़्यादा फ़ोकस।",
+          "evening": "शाम के योद्धा। सूरज ढलने के बाद रफ़्तार पकड़ते हैं।",
+          "night": "रात के उल्लू। सबसे अच्छा कोड आधी रात के बाद आता है।",
+          "sparse": "आपकी घड़ी पढ़ने के लिए कमिट के समय काफ़ी नहीं हैं।"
+        },
+        "persona": {
+          "eyebrow": "आपकी क्लास",
+          "lead": "इस साल आप खेले"
+        },
+        "final": {
+          "eyebrow": "स्टेज क्लियर",
+          "title": "आपका {year} कार्ड",
+          "body": "इसे अपनी स्टोरी पर शेयर करें या सेव करें।"
+        }
+      },
+      "share": {
+        "story": "स्टोरी",
+        "post": "पोस्ट",
+        "share": "शेयर करें",
+        "download": "डाउनलोड करें",
+        "copyLink": "लिंक कॉपी करें",
+        "copied": "लिंक कॉपी हो गया",
+        "preparing": "आपका कार्ड बन रहा है…",
+        "failed": "इमेज नहीं बन पाई। फिर कोशिश करें।",
+        "replay": "↺ फिर से देखें",
+        "shareOnX": "X पर पोस्ट करें",
+        "linkedIn": "LinkedIn",
+        "formatAria": "कार्ड का आकार",
+        "more": "और",
+        "hint": {
+          "instagram": "स्टोरी · पोस्ट",
+          "whatsapp": "स्टेटस · चैट",
+          "x": "पोस्ट",
+          "linkedin": "पोस्ट"
+        },
+        "pick": {
+          "instagram": "Instagram चुनें, फिर स्टोरी या पोस्ट। @devtrack.live वाला कैप्शन कॉपी हो गया है: पोस्ट में पेस्ट करें, या स्टोरी पर @devtrack.live का Mention स्टिकर लगाएं।",
+          "whatsapp": "WhatsApp चुनें, फिर माई स्टेटस या कोई चैट।",
+          "x": "X चुनें। आपका कार्ड और टेक्स्ट साथ जाएंगे।",
+          "linkedin": "LinkedIn चुनें। कैप्शन भी कॉपी हो गया है, अगर न दिखे तो पेस्ट करें।"
+        },
+        "imageSaved": "कार्ड आपके डाउनलोड में सेव हो गया।",
+        "upload": {
+          "x": "✓ कार्ड डाउनलोड हो गया। X पोस्ट में 🖼 फ़ोटो आइकन पर क्लिक करके {file} चुनें, या {key}+V दबाएं। @Devtracklive पहले से टैग है।",
+          "linkedin": "✓ कार्ड डाउनलोड हो गया। LinkedIn में 🖼 Media पर क्लिक करके {file} चुनें, या {key}+V दबाएं। @Devtrack.live को नीला टैग बनाने के लिए उसका आख़िरी अक्षर मिटाकर दोबारा लिखें और DevTrack पेज चुनें।",
+          "whatsapp": "✓ कार्ड डाउनलोड हो गया। WhatsApp में 📎 Attach → Photos & videos पर क्लिक करके {file} चुनें, या {key}+V दबाएं।",
+          "instagram": "✓ कार्ड डाउनलोड हो गया और कैप्शन कॉपी हो गया, @devtrack.live टैग के साथ। Instagram पर ➕ Create → Post दबाएं, {file} चुनें, फिर कैप्शन बॉक्स में {key}+V दबाएं: कैप्शन पहले से कॉपी है।"
+        }
+      },
+      "card": {
+        "title": "Year in Code",
+        "commits": "कमिट",
+        "streak": "सबसे अच्छी स्ट्रीक",
+        "days": "सक्रिय दिन",
+        "prs": "मर्ज हुए PR",
+        "topLanguage": "मुख्य भाषा",
+        "peakHour": "पीक समय",
+        "daysUnit": "{days} दिन",
+        "footer": "devtrack.live/wrapped",
+        "imageAlt": "{username} का {year} Year in Code कार्ड",
+        "bestMonth": "सबसे अच्छा महीना",
+        "topRepo": "टॉप रिपो",
+        "cta": "अपना बनाएं"
       }
     }
   },
@@ -2342,6 +2423,7 @@
       "createFailed": "लक्ष्य बनाने में विफल। कृपया पुनः प्रयास करें।",
       "refreshFailed": "लक्ष्य बन गया, लेकिन रीफ़्रेश करना विफल रहा। कृपया रीफ़्रेश करने का प्रयास करें।",
       "deleteFailed": "लक्ष्य हटाने में विफल। कृपया पुनः प्रयास करें।",
+      "incrementFailed": "लक्ष्य की प्रगति अपडेट नहीं हो सकी। फिर से कोशिश करें।",
       "deleteNetwork": "लक्ष्य हटाने में विफल। कृपया अपना कनेक्शन जाँचें।",
       "shareUpdateFailed": "लक्ष्य साझाकरण अपडेट करने में विफल। कृपया पुनः प्रयास करें।",
       "shareUpdateNetwork": "लक्ष्य साझाकरण अपडेट करने में विफल। कृपया अपना कनेक्शन जाँचें।",

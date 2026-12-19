@@ -8,7 +8,7 @@ import {
   metricsCacheKey,
   withMetricsCache,
 } from "@/lib/metrics-cache";
-import { openIssueCountUrl, readOpenIssueCount } from "@/lib/open-issue-count";
+import { githubGraphQL } from "@/lib/github-fetch";
 import { computeHealthScore } from "@/lib/repo-health";
 import { LANGUAGE_COLORS } from "@/lib/language-colors";
 import { RepoAnalyticsResponse } from "@/lib/repo-analytics-types";
@@ -17,6 +17,14 @@ import { parseRepoParam } from "@/lib/repo-analytics-utils";
 
 export const dynamic = "force-dynamic";
 const GITHUB_API = "https://api.github.com";
+
+const OPEN_ISSUES_QUERY = `
+  query OpenIssues($owner: String!, $name: String!) {
+    repository(owner: $owner, name: $name) {
+      issues(states: OPEN) { totalCount }
+    }
+  }
+`;
 
 const COLORS = [
   "#3b82f6",
@@ -92,19 +100,16 @@ export async function GET(req: NextRequest) {
         });
         if (!repoRes.ok) throw new Error("API error fetching repo overview");
         const repoData = await repoRes.json();
-        const issueRes = await githubRequest(
-          openIssueCountUrl(`${owner}/${repo}`),
-          {
-            headers: {
-              Authorization: `Bearer ${session.accessToken}`,
-              Accept: "application/vnd.github+json",
-            },
-            cache: "no-store",
-          }
-        ).catch(() => null);
-        const openIssues = issueRes?.ok
-          ? readOpenIssueCount(await issueRes.json().catch(() => null))
-          : null;
+        const issueData = await githubGraphQL<{
+          repository: { issues: { totalCount: number } } | null;
+        }>(OPEN_ISSUES_QUERY, session.accessToken, { owner, name: repo }).catch(
+          () => null
+        );
+        const count = issueData?.repository?.issues?.totalCount;
+        const openIssues =
+          typeof count === "number" && Number.isSafeInteger(count) && count >= 0
+            ? count
+            : null;
 
         const contribRes = await githubRequest(
           `${GITHUB_API}/repos/${safeRepoPath}/contributors?per_page=10`,
@@ -201,16 +206,13 @@ export async function GET(req: NextRequest) {
           commitFrequency: timeline.reduce((a, b) => a + b.events, 0),
           prMergeRate: 0.8,
           avgPrOpenTimeHours: 24,
-          openIssuesCount: openIssues ?? 0,
+          openIssuesCount: openIssues ?? repoData.open_issues_count ?? 0,
           daysSinceLastCommit: 1,
           contributorCount: 0,
           documentationScore: 0,
         };
 
-        const health =
-          openIssues === null
-            ? null
-            : computeHealthScore(repoData.name, healthSignals);
+        const health = computeHealthScore(repoData.name, healthSignals);
 
         // Fetch PR activity for this repo (Issue 1: top repos by PR activity)
         const prRes = await githubRequest(

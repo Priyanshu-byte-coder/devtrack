@@ -7,6 +7,10 @@ import {
   getPeakCodingHour,
   getCommitLocalHour,
   calculatePersonality,
+  getMonthlyContributions,
+  getWeekdayContributions,
+  getHourCounts,
+  getDailyLevels,
 } from "@/lib/wrapped";
 import { calculateStreak } from "@/lib/streak";
 
@@ -418,5 +422,53 @@ describe("wrapped", () => {
       expect(typeof result.description).toBe("string");
       expect(typeof result.reason).toBe("string");
     });
+  });
+});
+
+describe("story series", () => {
+  const byDate = {
+    "2024-01-01": 3, // Monday
+    "2024-01-07": 2, // Sunday
+    "2024-02-29": 5, // Thursday
+    "2024-12-31": 1, // Tuesday
+    "2024-06-15": 0, // Saturday, no work
+  };
+
+  it("totals contributions per month, January first", () => {
+    const months = getMonthlyContributions(byDate);
+    expect(months).toHaveLength(12);
+    expect(months[0]).toBe(5);
+    expect(months[1]).toBe(5);
+    expect(months[5]).toBe(0);
+    expect(months[11]).toBe(1);
+  });
+
+  it("totals contributions per weekday in UTC, Sunday first", () => {
+    expect(getWeekdayContributions(byDate)).toEqual([2, 3, 1, 0, 5, 0, 0]);
+  });
+
+  it("counts commit hours and ignores out-of-range values", () => {
+    const counts = getHourCounts([0, 23, 23, 14, -1, 24, 3.5]);
+    expect(counts).toHaveLength(24);
+    expect(counts[0]).toBe(1);
+    expect(counts[23]).toBe(2);
+    expect(counts[14]).toBe(1);
+    expect(counts.reduce((sum, value) => sum + value, 0)).toBe(4);
+  });
+
+  it("encodes one level per day from start to end, scaled to the busiest day", () => {
+    const levels = getDailyLevels(
+      { "2024-01-01": 8, "2024-01-02": 1, "2024-01-04": 4, "2024-01-05": 7 },
+      "2024-01-01",
+      "2024-01-05"
+    );
+    expect(levels).toBe("41024");
+  });
+
+  it("covers a leap year and returns nothing for a bad range", () => {
+    expect(getDailyLevels({}, "2024-01-01", "2024-12-31")).toHaveLength(366);
+    expect(getDailyLevels({}, "2024-01-01", "2024-12-31")).toMatch(/^0+$/);
+    expect(getDailyLevels({}, "2024-02-01", "2024-01-01")).toBe("");
+    expect(getDailyLevels({}, "nope", "2024-01-01")).toBe("");
   });
 });
