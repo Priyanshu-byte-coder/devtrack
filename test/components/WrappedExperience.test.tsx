@@ -437,23 +437,34 @@ describe("WrappedExperience", () => {
       expect(
         screen.getByRole("img", { name: "2026 Year in Code card for octocat" })
       ).toBeInTheDocument();
-      expect(screen.getByRole("radio", { name: "Story" })).toBeChecked();
-      fireEvent.click(screen.getByRole("radio", { name: "Post" }));
-      expect(screen.getByRole("radio", { name: "Post" })).toBeChecked();
+      expect(screen.getByRole("radio", { name: /Story/ })).toBeChecked();
+      fireEvent.click(screen.getByRole("radio", { name: /Post/ }));
+      expect(screen.getByRole("radio", { name: /Post/ })).toBeChecked();
 
-      const x = screen.getByRole("link", { name: "Post on X" });
-      expect(x.getAttribute("href")).toContain("twitter.com/intent/tweet");
-      expect(decodeURIComponent(x.getAttribute("href")!)).toContain(
-        "/wrapped?year=2026"
+      // Each network opens its own composer with the caption; the card is
+      // downloaded alongside it for upload.
+      const open = vi.spyOn(window, "open").mockReturnValue(null);
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: /^X:/ }));
+      });
+      const xUrl = decodeURIComponent(String(open.mock.calls[0][0]));
+      expect(xUrl).toContain("x.com/intent/post");
+      expect(xUrl).toContain("@Devtracklive");
+      // A localhost link can't be previewed by X, so it points at the site.
+      expect(xUrl).toContain("https://devtrack.live/wrapped?year=2026");
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: /^LinkedIn:/ }));
+      });
+      expect(String(open.mock.calls[1][0])).toContain(
+        "linkedin.com/feed/?shareActive=true"
       );
+      open.mockRestore();
+      for (const name of [/^Instagram:/, /^WhatsApp:/]) {
+        expect(screen.getByRole("button", { name })).toBeInTheDocument();
+      }
+      expect(screen.getByRole("button", { name: "More" })).toBeInTheDocument();
       expect(
-        screen.getByRole("link", { name: "LinkedIn" }).getAttribute("href")
-      ).toContain("linkedin.com");
-      expect(
-        screen.getByRole("button", { name: "↗ Share" })
-      ).toBeInTheDocument();
-      expect(
-        screen.getByRole("button", { name: "↓ Download" })
+        screen.getByRole("button", { name: "Download" })
       ).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole("button", { name: "↺ Replay" }));
@@ -473,10 +484,13 @@ describe("WrappedExperience", () => {
       await act(async () => {
         fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
       });
+      // Shared links from a local server point at the live site.
       expect(writeText).toHaveBeenCalledWith(
-        `${window.location.origin}/wrapped?year=2026`
+        "https://devtrack.live/wrapped?year=2026"
       );
-      expect(await screen.findByText("Link copied")).toBeInTheDocument();
+      expect(
+        await screen.findByRole("button", { name: "Link copied" })
+      ).toBeInTheDocument();
     });
   });
 

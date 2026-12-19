@@ -105,14 +105,22 @@ export async function GET(req: NextRequest) {
   });
   const bypass = isMetricsCacheBypassed(req);
 
-  const status = await withMetricsCache(
-    {
-      bypass,
-      key: cacheKey,
-      ttlSeconds: METRICS_CACHE_TTL_SECONDS.streak,
-    },
-    async () => getFreezeStatus(ctx.userId, ctx.timeZone)
-  );
+  let status: Awaited<ReturnType<typeof getFreezeStatus>>;
+  try {
+    status = await withMetricsCache(
+      {
+        bypass,
+        key: cacheKey,
+        ttlSeconds: METRICS_CACHE_TTL_SECONDS.streak,
+      },
+      async () => getFreezeStatus(ctx.userId, ctx.timeZone)
+    );
+  } catch {
+    return Response.json(
+      { error: "Failed to fetch freeze status" },
+      { status: 500 }
+    );
+  }
 
   return Response.json(status);
 }
@@ -120,25 +128,33 @@ export async function GET(req: NextRequest) {
 async function getFreezeStatus(userId: string, timeZone: string) {
   const today = getLocalDateString(timeZone);
 
-  const { data: pending } = await supabaseAdmin
+  const { data: pending, error: pendingError } = await supabaseAdmin
     .from("streak_freezes")
     .select("id, freeze_date")
     .eq("user_id", userId)
     .gte("freeze_date", today)
     .limit(1);
 
+  if (pendingError) {
+    throw pendingError;
+  }
+
   const hasFreeze = Array.isArray(pending) && pending.length > 0;
 
   // The most recent freeze still inside the cooldown window (today counts,
   // since a freeze is dated today). While one exists no new freeze can be
   // created, so tell the client when the next one becomes available.
-  const { data: recent } = await supabaseAdmin
+  const { data: recent, error: recentError } = await supabaseAdmin
     .from("streak_freezes")
     .select("freeze_date")
     .eq("user_id", userId)
     .gte("freeze_date", shiftDay(today, -(FREEZE_COOLDOWN_DAYS - 1)))
     .order("freeze_date", { ascending: false })
     .limit(1);
+
+  if (recentError) {
+    throw recentError;
+  }
 
   const nextAvailable =
     Array.isArray(recent) && recent.length > 0
@@ -163,19 +179,27 @@ export async function POST(req: NextRequest) {
 
   // Look up today's freeze first so a repeat request for the same day stays
   // idempotent (200 already_existed) instead of tripping the stockpile limit.
-  const { data: existing } = await supabaseAdmin
+  const { data: existing, error: existingError } = await supabaseAdmin
     .from("streak_freezes")
     .select("id")
     .eq("user_id", ctx.userId)
     .eq("freeze_date", today)
     .maybeSingle();
 
+  if (existingError) {
+    return Response.json({ error: "Failed to apply freeze." }, { status: 500 });
+  }
+
   // Prevent users from stockpiling unused freezes
-  const { count } = await supabaseAdmin
+  const { count, error: countError } = await supabaseAdmin
     .from("streak_freezes")
     .select("*", { count: "exact", head: true })
     .eq("user_id", ctx.userId)
     .gte("freeze_date", today);
+
+  if (countError) {
+    return Response.json({ error: "Failed to apply freeze." }, { status: 500 });
+  }
 
   const MAX_PENDING_FREEZES = 1;
 
