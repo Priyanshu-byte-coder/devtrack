@@ -185,11 +185,13 @@ export function metricsCacheKey(
  * Retrieves a cached value, checking in-memory first and falling back to Redis.
  * @param key - The cache key.
  * @param ttlSeconds - Optional TTL to refresh the in-memory cache if a Redis hit occurs.
+ * @param wasInvalidated - Skip the memory refill if eviction raced the Redis read.
  * @returns A promise resolving to the cached value, or null if a cache miss.
  */
 export async function cacheGet<T>(
   key: string,
-  ttlSeconds?: number
+  ttlSeconds?: number,
+  wasInvalidated?: () => boolean
 ): Promise<T | null> {
   const memoryValue = getMemoryCacheValue<T>(key);
   if (memoryValue !== null) {
@@ -201,7 +203,11 @@ export async function cacheGet<T>(
   if (redis) {
     try {
       const redisValue = await redis.get<T>(key);
-      if (redisValue !== null && ttlSeconds !== undefined) {
+      if (
+        redisValue !== null &&
+        ttlSeconds !== undefined &&
+        !wasInvalidated?.()
+      ) {
         setMemoryCacheValue(key, redisValue, ttlSeconds);
       }
       return redisValue;
@@ -230,14 +236,16 @@ export async function cacheGetMany<T>(keys: string[]): Promise<(T | null)[]> {
  * @param key - The cache key.
  * @param value - The value to store.
  * @param ttlSeconds - The time-to-live in seconds.
+ * @param wasInvalidated - Check before starting each write for an in-flight load.
  * @returns A promise that resolves when caching completes.
  */
 export async function cacheSet<T>(
   key: string,
   value: T,
-  ttlSeconds: number
+  ttlSeconds: number,
+  wasInvalidated?: () => boolean
 ): Promise<void> {
-  if (!isValidTtl(ttlSeconds)) {
+  if (!isValidTtl(ttlSeconds) || wasInvalidated?.()) {
     return;
   }
 
@@ -251,7 +259,7 @@ export async function cacheSet<T>(
     }
   }
 
-  setMemoryCacheValue(key, value, ttlSeconds);
+  if (!wasInvalidated?.()) setMemoryCacheValue(key, value, ttlSeconds);
 }
 
 /**
@@ -262,14 +270,15 @@ export async function cacheSet<T>(
  */
 async function loadMetricsCache<T>(
   options: MetricsCacheOptions<T>,
-  loadFresh: () => Promise<T>
+  loadFresh: () => Promise<T>,
+  wasInvalidated: () => boolean
 ): Promise<T> {
   let staleValue: T | null = null;
 
   if (!options.bypass) {
     const defaultTtl =
       typeof options.ttlSeconds === "number" ? options.ttlSeconds : undefined;
-    const cached = await cacheGet<T>(options.key, defaultTtl);
+    const cached = await cacheGet<T>(options.key, defaultTtl, wasInvalidated);
 
     if (cached !== null) {
       return cached;
@@ -287,7 +296,7 @@ async function loadMetricsCache<T>(
         ? options.ttlSeconds(fresh)
         : options.ttlSeconds;
 
-    await cacheSet(options.key, fresh, ttlSeconds);
+    await cacheSet(options.key, fresh, ttlSeconds, wasInvalidated);
 
     if (options.fallbackToStaleOnError) {
       const staleGraceSeconds =
@@ -297,7 +306,8 @@ async function loadMetricsCache<T>(
         await cacheSet(
           staleMetricsCacheKey(options.key),
           fresh,
-          ttlSeconds + staleGraceSeconds
+          ttlSeconds + staleGraceSeconds,
+          wasInvalidated
         );
       }
     }
@@ -320,7 +330,13 @@ export async function withMetricsCache<T>(
 ): Promise<T> {
   const existing = metricFlights.get(options.key);
   if (existing) return existing as Promise<T>;
-  const work = loadMetricsCache(options, loadFresh);
+  // An eviction detaches this load. Only its original callers should see
+  // the result, even if a replacement load has already finished.
+  const work: Promise<T> = loadMetricsCache(
+    options,
+    loadFresh,
+    () => metricFlights.get(options.key) !== work
+  );
   metricFlights.set(options.key, work);
   try {
     return await work;
@@ -338,6 +354,7 @@ export async function withMetricsCache<T>(
 export async function cacheDelete(key: string): Promise<void> {
   const keys = [key, staleMetricsCacheKey(key)];
 
+  metricFlights.delete(key);
   for (const cacheKey of keys) {
     memoryCache.delete(cacheKey);
   }
@@ -361,6 +378,10 @@ export async function invalidateUserMetricsCache(
   userId: string
 ): Promise<void> {
   const prefix = `metrics:${userId}:`;
+
+  for (const key of metricFlights.keys()) {
+    if (key.startsWith(prefix)) metricFlights.delete(key);
+  }
 
   for (const key of memoryCache.keys()) {
     if (key.startsWith(prefix)) {
