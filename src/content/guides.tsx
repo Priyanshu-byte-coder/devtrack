@@ -1,5 +1,5 @@
 import Link from "@/components/Link";
-import CopyGuideCode from "@/components/guides/CopyGuideCode";
+import ReadmeGuideBody from "@/components/guides/ReadmeGuideBody";
 import type { ReactNode } from "react";
 import {
   SELF_MERGED_PR_CREDIT,
@@ -27,7 +27,7 @@ export interface Guide {
   description: string;
   published: string;
   updated: string;
-  body: (context?: { login?: string | null }) => ReactNode;
+  body: () => ReactNode;
   faq: Array<{ q: string; a: string }>;
 }
 
@@ -282,107 +282,56 @@ export const GUIDES: Guide[] = [
       "Add live, auto-updating badges for your rank, coding streak and monthly commits to your GitHub profile README. Copy-paste Markdown included.",
     published: "2026-11-03",
     updated: "2026-11-03",
-    body: ({ login } = {}) => {
-      const readmeLogin = typeof login === "string" ? login.trim() : "";
-      const readmeUser = readmeLogin
-        ? encodeURIComponent(readmeLogin)
-        : "YOUR_LOGIN";
-      const readmeSnippet = [
-        "[![DevTrack rank](" +
-          SITE +
-          "/api/badge/rank?user=" +
-          readmeUser +
-          ")](" +
-          SITE +
-          "/u/" +
-          readmeUser +
-          ")",
-        "[![Coding streak](" +
-          SITE +
-          "/api/badge/streak-shield?user=" +
-          readmeUser +
-          ")](" +
-          SITE +
-          "/u/" +
-          readmeUser +
-          ")",
-        "[![Commits this month](" +
-          SITE +
-          "/api/badge/commits?user=" +
-          readmeUser +
-          ")](" +
-          SITE +
-          "/u/" +
-          readmeUser +
-          ")",
-      ].join("\n");
-
-      return (
-        <>
-          <p>
-            Your GitHub profile README is the repository named after your
-            username (for example <code>octocat/octocat</code>). Whatever is in
-            its <code>README.md</code> shows at the top of your profile, which
-            makes it the best place for stats that update themselves.
-          </p>
-          <h2>1. Create your profile README</h2>
-          <p>
-            On GitHub, create a new public repository with exactly your username
-            as its name and tick &quot;Add a README file&quot;. GitHub will tell
-            you it&apos;s a special repository when the name matches.
-          </p>
-          <h2>2. Put your stats on DevTrack</h2>
-          <p>
-            The badges below are rendered from your real GitHub activity.{" "}
-            <A href="/claim">Sign in with GitHub</A> and your profile, streak
-            and rank are built for you. The rank badge needs you on the public
-            leaderboard, which you can turn on in Settings.
-          </p>
-          <h2>3. Paste the badges</h2>
-          {readmeLogin ? (
-            <p>
-              Your GitHub username has been filled in. Copy this snippet into
-              your profile README:
-            </p>
-          ) : (
-            <p>
-              Replace <code>YOUR_LOGIN</code> with your GitHub username, or{" "}
-              <A href="/claim">sign in</A> to get your snippet filled in
-              automatically.
-            </p>
-          )}
-          <div className="my-4">
-            <Code>{readmeSnippet}</Code>
-            {readmeLogin && <CopyGuideCode value={readmeSnippet} />}
-          </div>
-          <p>
-            The rank badge also takes <code>&amp;board=month</code> or{" "}
-            <code>&amp;board=week</code> to show this month&apos;s or this
-            week&apos;s board instead of all time.
-          </p>
-          <h2>4. Commit, and you&apos;re done</h2>
-          <p>
-            The badges are SVG images served with short caches, so they refresh
-            on their own. GitHub proxies README images through its camo cache,
-            so a change can take a little while to appear.
-          </p>
-          <h2>Tips</h2>
-          <ul>
-            <li>
-              Keep it to two or three badges; a wall of badges reads as noise.
-            </li>
-            <li>
-              Link each badge to your DevTrack profile so visitors can see the
-              full card.
-            </li>
-            <li>
-              Want to see where you&apos;d rank first? Try any username in the{" "}
-              <A href="/">score attack</A> on the home page.
-            </li>
-          </ul>
-        </>
-      );
-    },
+    body: () => (
+      <>
+        <p>
+          Your GitHub profile README is the repository named after your username
+          (for example <code>octocat/octocat</code>). Whatever is in its{" "}
+          <code>README.md</code> shows at the top of your profile, which makes
+          it the best place for stats that update themselves.
+        </p>
+        <h2>1. Create your profile README</h2>
+        <p>
+          On GitHub, create a new public repository with exactly your username
+          as its name and tick &quot;Add a README file&quot;. GitHub will tell
+          you it&apos;s a special repository when the name matches.
+        </p>
+        <h2>2. Put your stats on DevTrack</h2>
+        <p>
+          The badges below are rendered from your real GitHub activity.{" "}
+          <A href="/claim">Sign in with GitHub</A> and your profile, streak and
+          rank are built for you. The rank badge needs you on the public
+          leaderboard, which you can turn on in Settings.
+        </p>
+        <h2>3. Paste the badges</h2>
+        <ReadmeGuideBody />
+        <p>
+          The rank badge also takes <code>&amp;board=month</code> or{" "}
+          <code>&amp;board=week</code> to show this month&apos;s or this
+          week&apos;s board instead of all time.
+        </p>
+        <h2>4. Commit, and you&apos;re done</h2>
+        <p>
+          The badges are SVG images served with short caches, so they refresh on
+          their own. GitHub proxies README images through its camo cache, so a
+          change can take a little while to appear.
+        </p>
+        <h2>Tips</h2>
+        <ul>
+          <li>
+            Keep it to two or three badges; a wall of badges reads as noise.
+          </li>
+          <li>
+            Link each badge to your DevTrack profile so visitors can see the
+            full card.
+          </li>
+          <li>
+            Want to see where you&apos;d rank first? Try any username in the{" "}
+            <A href="/">score attack</A> on the home page.
+          </li>
+        </ul>
+      </>
+    ),
     faq: [
       {
         q: "How do I show GitHub stats in my README?",

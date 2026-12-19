@@ -1,8 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
+import { useSession } from "next-auth/react";
 import { findGuide, GUIDES } from "@/content/guides";
 import { renderToStaticMarkup } from "react-dom/server";
 import { FAQ } from "@/content/faq";
 import { SELF_MERGED_PR_CREDIT, XP_PER } from "@/lib/gamification/scoring";
+
+vi.mock("next-auth/react", () => ({
+  useSession: vi.fn(() => ({ data: null })),
+}));
 
 vi.mock("next-intl", () => ({
   useTranslations: () => (key: string) => {
@@ -30,9 +35,10 @@ describe("github-stats-readme guide (#4982)", () => {
     const guide = findGuide("github-stats-readme");
     expect(guide).toBeDefined();
 
-    const html = renderToStaticMarkup(
-      guide!.body({ login: "Ashu R+Dev" }) as any
-    );
+    vi.mocked(useSession).mockReturnValue({
+      data: { githubLogin: "Ashu R+Dev" },
+    } as any);
+    const html = renderToStaticMarkup(guide!.body() as any);
 
     expect(html).toContain("user=Ashu%20R%2BDev");
     expect(html).toContain("/u/Ashu%20R%2BDev");
