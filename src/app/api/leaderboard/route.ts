@@ -147,7 +147,7 @@ export async function GET(req: NextRequest) {
         value: candidateToken,
       });
 
-      if (!locked) {
+      if (locked === false) {
         if (cached) {
           return NextResponse.json(cached, {
             headers: { "x-devtrack-leaderboard-cache": "stale" },
@@ -160,8 +160,13 @@ export async function GET(req: NextRequest) {
         );
       }
 
-      lockKey = candidateKey;
-      lockToken = candidateToken;
+      // null: Redis didn't answer (down, or over its request quota). A lock
+      // nobody can see would turn every request into a 503, so serve the
+      // board the way the page does (its saved copy, or a build), unlocked.
+      if (locked) {
+        lockKey = candidateKey;
+        lockToken = candidateToken;
+      }
     }
   }
 
