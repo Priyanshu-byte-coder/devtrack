@@ -94,7 +94,7 @@ async function fetchDiffTrend(
       bypass: cacheContext.bypass,
       key,
       ttlSeconds: (data: DiffTrendResponse) =>
-        data.pending?.length || data.unavailable?.length
+        data.pending?.length
           ? DIFF_TREND_PARTIAL_TTL_SECONDS
           : METRICS_CACHE_TTL_SECONDS["diff-trend"],
     },

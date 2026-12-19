@@ -221,19 +221,12 @@ function DiffTrendChartContent({
           </button>
         </div>
       ) : totals.additions + totals.deletions === 0 &&
-        unavailable.length > 0 ? (
+        unavailable.length > 0 && pending.length === 0 ? (
         <div
           role="status"
           className="border-2 border-[var(--border)] p-4 text-sm"
         >
           <p>{t("diffTrend.unavailable", { repos: unavailable.join(", ") })}</p>
-          <button
-            type="button"
-            onClick={() => load(true)}
-            className="px-btn px-btn-sm px-btn-ghost mt-3"
-          >
-            {t("actions.tryAgain")}
-          </button>
         </div>
       ) : totals.additions + totals.deletions === 0 && pending.length === 0 ? (
         <div className="flex h-72 items-center justify-center border-2 border-dashed border-[var(--border)] px-4 text-center text-sm text-[var(--muted-foreground)]">

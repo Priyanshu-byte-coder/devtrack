@@ -334,7 +334,7 @@ describe("GET /api/metrics/diff-trend", () => {
       deletions: 20,
     });
   });
-  it("marks all unavailable repositories and retries on the next request", async () => {
+  it("caches unavailable repositories for the normal TTL", async () => {
     commits = [{ repo: "dev/app", count: 2 }];
     stats = {
       "dev/app": {
@@ -350,6 +350,10 @@ describe("GET /api/metrics/diff-trend", () => {
       body: [contributors("dev", [{ w: CURRENT, a: 9, d: 1, c: 2 }])],
     };
     vi.advanceTimersByTime(65_000);
+    const cached = await (await GET(request())).json();
+    expect(cached.unavailable).toEqual(["dev/app"]);
+
+    vi.advanceTimersByTime(30 * 60_000);
     const second = await (await GET(request())).json();
     expect(second.unavailable).toBeUndefined();
     expect(second.weeks.at(-1)).toMatchObject({ additions: 9, deletions: 1 });
