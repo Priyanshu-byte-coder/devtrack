@@ -7,6 +7,7 @@ import {
   cacheGet,
   cacheGetMany,
   cacheSet,
+  invalidateUserMetricsCache,
   withMetricsCache,
 } from "../src/lib/metrics-cache";
 
@@ -27,6 +28,8 @@ vi.mock("@upstash/redis", () => {
       return {
         get: mockRedisGet,
         set: mockRedisSet,
+        del: vi.fn(),
+        scan: vi.fn().mockResolvedValue(["0", []]),
         mget: mockRedisMget,
       };
     }),
@@ -215,6 +218,47 @@ describe("metrics-cache", () => {
       expect(loadCount).toBe(2);
     });
 
+    it("does not join a pre-webhook load or let it replace newer data", async () => {
+      const key = metricsCacheKey("hook", "prs");
+      const options = {
+        key,
+        bypass: false,
+        ttlSeconds: 1800,
+        fallbackToStaleOnError: () => true,
+      };
+      const old = Promise.withResolvers<string>();
+      const started = Promise.withResolvers<void>();
+      const first = withMetricsCache(options, () => {
+        started.resolve();
+        return old.promise;
+      });
+      await started.promise;
+      await invalidateUserMetricsCache("hook");
+      const second = withMetricsCache(options, async () => "after");
+      old.resolve("before");
+
+      expect(await first).toBe("before");
+      expect(await second).toBe("after");
+      expect(await cacheGet(key)).toBe("after");
+      expect(await cacheGet(`${key}:stale`)).toBe("after");
+    });
+
+    it("discards a late refresh only for the invalidated user", async () => {
+      const key = metricsCacheKey("42", "streak");
+      const peer = metricsCacheKey("420", "streak");
+      const options = { bypass: true, ttlSeconds: 60 };
+      const old = Promise.withResolvers<string>();
+      const load = () => old.promise;
+      const first = withMetricsCache({ ...options, key }, load);
+      const other = withMetricsCache({ ...options, key: peer }, load);
+      await invalidateUserMetricsCache("42");
+      old.resolve("previous");
+      await Promise.all([first, other]);
+
+      expect(await cacheGet(key)).toBeNull();
+      expect(await cacheGet(peer)).toBe("previous");
+    });
+
     it("verify fallback to loadFresh on cache miss", async () => {
       const loadFresh = vi.fn().mockResolvedValue("new-data");
       const options = { bypass: false, key: "miss-key", ttlSeconds: 60 };
@@ -307,6 +351,60 @@ describe("metrics-cache", () => {
           vi.fn().mockRejectedValue(rateLimitError)
         )
       ).rejects.toThrow("GitHub rate limit exceeded");
+    });
+  });
+
+  describe("invalidation during Redis calls", () => {
+    beforeEach(() => {
+      process.env.UPSTASH_REDIS_REST_URL = "https://example.upstash.io";
+      process.env.UPSTASH_REDIS_REST_TOKEN = "test-token";
+      vi.resetModules();
+    });
+
+    it("does not promote a Redis hit that crossed a webhook into memory", async () => {
+      const cache = await import("../src/lib/metrics-cache");
+      const key = metricsCacheKey("reader", "prs");
+      const read = Promise.withResolvers<string>();
+      mockRedisGet
+        .mockReturnValueOnce(read.promise)
+        .mockResolvedValueOnce(null);
+      const result = cache.withMetricsCache(
+        { key, bypass: false, ttlSeconds: 1800 },
+        async () => "unexpected"
+      );
+      await cache.invalidateUserMetricsCache("reader");
+      read.resolve("before");
+
+      expect(await result).toBe("before");
+      expect(await cache.cacheGet(key)).toBeNull();
+      expect(mockRedisGet).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not refill memory or write the stale copy after a pending SET", async () => {
+      const cache = await import("../src/lib/metrics-cache");
+      const key = metricsCacheKey("writer", "prs");
+      const started = Promise.withResolvers<void>();
+      const write = Promise.withResolvers<void>();
+      mockRedisSet.mockImplementationOnce(() => {
+        started.resolve();
+        return write.promise;
+      });
+      const result = cache.withMetricsCache(
+        {
+          key,
+          bypass: true,
+          ttlSeconds: 1800,
+          fallbackToStaleOnError: () => true,
+        },
+        async () => "before"
+      );
+      await started.promise;
+      await cache.cacheDelete(key);
+      write.resolve();
+      expect(await result).toBe("before");
+      mockRedisGet.mockResolvedValueOnce(null);
+      expect(await cache.cacheGet(key)).toBeNull();
+      expect(mockRedisSet).toHaveBeenCalledTimes(1);
     });
   });
 
