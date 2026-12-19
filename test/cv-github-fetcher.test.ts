@@ -564,6 +564,82 @@ describe("cv-github-fetcher", () => {
     ]);
   });
 
+  it("excludes a collaborator repository with only teammates' merged PRs and no authored commits (#4270)", async () => {
+    const basePR = createMockRepo(1).pullRequests.nodes[0];
+    const collaboratorRepo = {
+      ...createMockRepo(1),
+      name: "team-project",
+      nameWithOwner: "acme/team-project",
+      description: "Teammate-only collaborator project",
+      url: "https://github.com/acme/team-project",
+      repositoryTopics: { nodes: [{ topic: { name: "teammate-topic" } }] },
+      pullRequests: {
+        nodes: [
+          {
+            ...basePR,
+            title: "Teammate launch",
+            body: "Teammate launch details",
+            labels: { nodes: [{ name: "teammate-label" }] },
+            author: { login: "hubot" },
+          },
+          {
+            ...basePR,
+            title: "Another teammate's migration",
+            body: "Migration details from a teammate",
+            author: { login: "teammate-two" },
+          },
+          {
+            ...basePR,
+            title: "Deleted author's cleanup",
+            body: "Cleanup details from a deleted account",
+            author: null,
+          },
+        ],
+      },
+      // The author-filtered history is empty: none of the default-branch
+      // commits are octocat's, however many the repository has in total.
+      defaultBranchRef: {
+        target: { history: { totalCount: 0, nodes: [] } },
+      },
+    };
+
+    mockUserId("U_kgDO4270");
+    vi.mocked(githubGraphQL).mockResolvedValueOnce({
+      user: {
+        login: "octocat",
+        avatarUrl: "https://github.com/octocat.png",
+        bio: null,
+        repositories: {
+          nodes: [collaboratorRepo],
+          pageInfo: { hasNextPage: false, endCursor: null },
+        },
+        contributionsCollection: null,
+      },
+    });
+
+    const result = await fetchContributionData(mockToken, mockUsername);
+
+    // Commit history must be filtered by the user's node ID, so an empty
+    // history really means the user authored no commits here.
+    const [pageQuery, , pageVars] = vi.mocked(githubGraphQL).mock.calls[1];
+    expect(pageQuery).toMatch(
+      /history\(first: 30, author: \{ id: \$authorId \}\)/
+    );
+    expect(pageVars).toMatchObject({ authorId: "U_kgDO4270" });
+
+    expect(result.repositories).toEqual([]);
+    const serialized = JSON.stringify(result);
+    expect(serialized).not.toContain("acme/team-project");
+    expect(serialized).not.toContain("Teammate-only collaborator project");
+    expect(serialized).not.toContain("teammate-topic");
+    expect(serialized).not.toContain("Teammate launch");
+    expect(serialized).not.toContain("Another teammate's migration");
+    expect(serialized).not.toContain("Migration details from a teammate");
+    expect(serialized).not.toContain("Deleted author's cleanup");
+    expect(serialized).not.toContain("Cleanup details from a deleted account");
+    expect(serialized).not.toContain("teammate-label");
+  });
+
   function mockRepositories(...nodes: unknown[]) {
     mockUserId();
     vi.mocked(githubGraphQL).mockResolvedValueOnce({
