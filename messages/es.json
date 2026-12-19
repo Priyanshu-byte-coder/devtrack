@@ -1959,7 +1959,11 @@
       "personaPrefix": "¡Soy {icon} {name}! ",
       "text": "Mi Año en código {year}: {persona}{commits} commits, racha de {streak} días y {language} en primer lugar.",
       "defaultLanguage": "código",
-      "fallbackText": "Mi Año en código en DevTrack"
+      "fallbackText": "Mi Año en código en DevTrack",
+      "xText": "Mi #YearInCode {year} en @Devtracklive 👾\n\n{personaLine}📦 {commits} commits\n🔥 racha de {streak} días\n🔀 {prs} PRs fusionados\n💻 {language} en primer lugar\n\n¿Cómo fue tu año en código? 👇",
+      "linkedinText": "🎮 Mi {year} en código, resumido.\n\n{personaLine}\n📦 {commits} commits en {days} días activos\n🔥 Racha más larga: {streak} días\n🔀 {prs} pull requests fusionados\n💻 Lenguaje principal: {language}\n🕐 Hora pico: {hour}\n📅 Mejor mes: {month}\n\nCada commit contó. Por enviar aún más el próximo año. 🚀\n\nConsigue tu GitHub Wrapped gratis en DevTrack 👉 {url}\n\nHecho con @Devtrack.live 👾\n\n#YearInCode #GitHubWrapped #DevTrack #OpenSource #Developers #100DaysOfCode",
+      "whatsappText": "👾 *Mi Año en código {year}*\n\n{personaLine}📦 {commits} commits\n🔥 racha de {streak} días\n🔀 {prs} PRs fusionados\n💻 {language} en primer lugar\n🕐 Más activo a las {hour}\n📅 Mejor mes: {month}\n\nHaz el tuyo gratis en DevTrack 👇\n{url}",
+      "instagramText": "Mi #YearInCode {year} 👾\n\n{personaLine}📦 {commits} commits\n🔥 racha de {streak} días\n🔀 {prs} PRs fusionados\n💻 {language} en primer lugar\n🕐 Hora pico: {hour}\n📅 Mejor mes: {month}\n\nHecho con @devtrack.live 👾 Consigue el tuyo gratis 👉 devtrack.live/wrapped\n\n#GitHubWrapped #DevTrack #100DaysOfCode #coding #developer #programmer #codinglife #opensource"
     },
     "personas": {
       "weekend_warrior": {
@@ -2094,7 +2098,27 @@
         "replay": "↺ Repetir",
         "shareOnX": "Publicar en X",
         "linkedIn": "LinkedIn",
-        "formatAria": "Tamaño de la tarjeta"
+        "formatAria": "Tamaño de la tarjeta",
+        "more": "Más",
+        "hint": {
+          "instagram": "Historia · Post",
+          "whatsapp": "Estado · Chat",
+          "x": "Post",
+          "linkedin": "Post"
+        },
+        "pick": {
+          "instagram": "Toca Instagram y luego Historia o Publicación. Texto copiado con @devtrack.live: pégalo en la publicación, o añade un sticker de Mención a @devtrack.live en la historia.",
+          "whatsapp": "Toca WhatsApp y luego Mi estado o un chat.",
+          "x": "Toca X. Tu tarjeta y el texto van juntos.",
+          "linkedin": "Toca LinkedIn. El texto también está copiado, por si falta."
+        },
+        "imageSaved": "Tarjeta guardada en tus descargas.",
+        "upload": {
+          "x": "✓ Tarjeta descargada. En el post de X, haz clic en el icono 🖼 de foto y elige {file}, o pulsa {key}+V. @Devtracklive ya está etiquetado.",
+          "linkedin": "✓ Tarjeta descargada. En LinkedIn, haz clic en 🖼 Multimedia y elige {file}, o pulsa {key}+V. Para que @Devtrack.live sea una etiqueta azul, borra su última letra, vuelve a escribirla y elige la página de DevTrack.",
+          "whatsapp": "✓ Tarjeta descargada. En WhatsApp, haz clic en 📎 Adjuntar → Fotos y videos y elige {file}, o pulsa {key}+V.",
+          "instagram": "✓ Tarjeta descargada y texto copiado, con @devtrack.live etiquetado. En Instagram, haz clic en ➕ Crear → Publicación, elige {file} y pulsa {key}+V en el cuadro del texto: ya está copiado."
+        }
       },
       "card": {
         "title": "Year in Code",
@@ -2106,7 +2130,10 @@
         "peakHour": "Hora pico",
         "daysUnit": "{days} d",
         "footer": "devtrack.live/wrapped",
-        "imageAlt": "Tarjeta Year in Code {year} de {username}"
+        "imageAlt": "Tarjeta Year in Code {year} de {username}",
+        "bestMonth": "Mejor mes",
+        "topRepo": "Repo principal",
+        "cta": "Consigue el tuyo"
       }
     }
   },

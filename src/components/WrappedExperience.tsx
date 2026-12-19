@@ -23,7 +23,9 @@ import {
   type Story,
   type StoryHelpers,
 } from "@/components/wrapped/WrappedStorySlides";
-import WrappedShareCard from "@/components/wrapped/WrappedShareCard";
+import WrappedShareCard, {
+  type ShareCaptions,
+} from "@/components/wrapped/WrappedShareCard";
 
 const MUTE_KEY = "devtrack:wrapped-muted";
 const HOLD_MS = 180;
@@ -57,6 +59,25 @@ function readMuted() {
     return false;
   }
 }
+
+/** English month names, as the API sends the best month. */
+const MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+/** Stagger for the `.story-in` entrance (read by the CSS as --d). */
+const delayStyle = (ms: number) => ({ "--d": `${ms}ms` }) as CSSProperties;
 
 export default function WrappedExperience() {
   const t = useTranslations("wrapped");
@@ -229,23 +250,56 @@ export default function WrappedExperience() {
     return () => controller.abort();
   }, [selectedYear, reloadKey]);
 
-  const shareUrl = `${origin}/wrapped?year=${selectedYear}`;
-  const shareText = useMemo(() => {
-    if (!stats || !helpers) return t("share.fallbackText");
+  // A link from a local or preview copy of DevTrack is useless to the people
+  // it's sent to, so those share the public site instead.
+  const shareOrigin =
+    /^https?:\/\/(localhost|127\.|\[::1\]|[^/]*\.local(:|$))/.test(origin)
+      ? "https://devtrack.live"
+      : origin;
+  const shareUrl = `${shareOrigin}/wrapped?year=${selectedYear}`;
+  const shareCaptions = useMemo<ShareCaptions>(() => {
+    if (!stats || !helpers) {
+      const fallback = t("share.fallbackText");
+      return {
+        text: fallback,
+        x: fallback,
+        linkedin: fallback,
+        whatsapp: fallback,
+        instagram: fallback,
+      };
+    }
     const persona = helpers.persona
       ? t("share.personaPrefix", {
           icon: stats.personality.icon,
           name: helpers.persona.name,
         })
       : "";
-    return t("share.text", {
+    const values = {
       year: String(stats.year),
       persona,
+      // Own line in the X post, so it doesn't run into the stats.
+      personaLine: helpers.persona
+        ? `${stats.personality.icon} ${helpers.persona.name}\n`
+        : "",
       commits: formatNumber(stats.totalCommits),
       streak: formatNumber(stats.longestStreak),
+      prs: formatNumber(stats.prsMerged),
+      days: formatNumber(stats.activeDays),
       language: stats.topLanguages[0]?.name ?? t("share.defaultLanguage"),
-    });
-  }, [formatNumber, helpers, stats, t]);
+      hour: formatPeakHour(stats.peakCodingHour),
+      month: helpers.formatMonth(
+        Math.max(0, MONTH_NAMES.indexOf(stats.mostProductiveMonth?.name ?? ""))
+      ),
+      url: shareUrl,
+    };
+    return {
+      text: t("share.text", values),
+      x: t("share.xText", values),
+      linkedin: t("share.linkedinText", values),
+      whatsapp: t("share.whatsappText", values),
+      instagram: t("share.instagramText", values),
+    };
+  }, [formatNumber, formatPeakHour, helpers, shareUrl, stats, t]);
 
   const avatarUrl = session?.user?.image
     ? `/_next/image?url=${encodeURIComponent(session.user.image)}&w=128&q=75`
@@ -261,41 +315,51 @@ export default function WrappedExperience() {
         fg: "#ffffff",
         durationMs: null,
         content: (
-          <div className="flex h-full flex-col overflow-y-auto px-5 pb-8 pt-20">
-            {/* my-auto centres it, and drops to 0 when the card overflows. */}
-            <div className="my-auto flex flex-col">
-              <p className="story-in text-center font-pixel text-[11px] uppercase tracking-[0.22em] text-[#f2c14e]">
-                ★ {t("stories.slides.final.eyebrow")}
+          // Fits the frame without scrolling: the card preview shrinks to
+          // whatever room the header and buttons leave.
+          <div className="flex h-full flex-col items-center overflow-hidden px-4 pb-4 pt-[68px] [@media(max-height:720px)]:pb-3 [@media(max-height:720px)]:pt-[58px]">
+            <div className="flex shrink-0 flex-col items-center">
+              <p className="story-in flex items-center gap-2 border-2 border-[#f2c14e] bg-[#f2c14e]/10 px-3 py-1 [@media(max-height:720px)]:hidden font-pixel text-[9px] uppercase tracking-[0.22em] text-[#f2c14e]">
+                <span className="story-blink" aria-hidden="true">
+                  ★
+                </span>
+                {t("stories.slides.final.eyebrow")}
+                <span className="story-blink" aria-hidden="true">
+                  ★
+                </span>
               </p>
-              <h2 className="story-in mt-2 text-center font-display text-[26px] font-extrabold leading-tight">
+              <h2
+                className="story-in mb-3 mt-2 text-center font-display text-[24px] font-extrabold leading-tight [@media(max-height:720px)]:mt-0 [@media(max-height:720px)]:text-[19px]"
+                style={delayStyle(120)}
+              >
                 {t("stories.slides.final.title", { year: String(stats.year) })}
               </h2>
-              <p className="story-in mb-4 mt-1 text-center text-sm text-white/70">
-                {t("stories.slides.final.body")}
-              </p>
-              <WrappedShareCard
-                stats={stats}
-                helpers={helpers}
-                avatarUrl={avatarUrl}
-                shareUrl={shareUrl}
-                shareText={shareText}
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  setIndex(0);
-                  setRun((value) => value + 1);
-                }}
-                className="mx-auto mt-2 min-h-10 px-4 font-pixel text-[11px] uppercase tracking-[0.14em] text-white/70 hover:text-white"
-              >
-                {t("stories.share.replay")}
-              </button>
             </div>
+            <WrappedShareCard
+              stats={stats}
+              helpers={helpers}
+              avatarUrl={avatarUrl}
+              displayName={session?.user?.name}
+              shareUrl={shareUrl}
+              captions={shareCaptions}
+              onReplay={() => {
+                setIndex(0);
+                setRun((value) => value + 1);
+              }}
+            />
           </div>
         ),
       },
     ];
-  }, [avatarUrl, helpers, shareText, shareUrl, stats, t]);
+  }, [
+    avatarUrl,
+    helpers,
+    session?.user?.name,
+    shareCaptions,
+    shareUrl,
+    stats,
+    t,
+  ]);
 
   const story = stories[Math.min(index, Math.max(0, stories.length - 1))];
   const isLast = index >= stories.length - 1;

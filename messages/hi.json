@@ -1959,7 +1959,11 @@
       "personaPrefix": "मैं {icon} {name} हूँ! ",
       "text": "मेरा {year} कोड में साल: {persona}{commits} कमिट, {streak} दिन की स्ट्रीक और शीर्ष पर {language}।",
       "defaultLanguage": "कोड",
-      "fallbackText": "DevTrack पर मेरा कोड में साल"
+      "fallbackText": "DevTrack पर मेरा कोड में साल",
+      "xText": "@Devtracklive पर मेरा {year} #YearInCode 👾\n\n{personaLine}📦 {commits} कमिट\n🔥 {streak} दिन की स्ट्रीक\n🔀 {prs} PR मर्ज\n💻 शीर्ष पर {language}\n\nआपका कोड वाला साल कैसा रहा? 👇",
+      "linkedinText": "🎮 कोड में मेरा {year}, एक नज़र में।\n\n{personaLine}\n📦 {days} सक्रिय दिनों में {commits} कमिट\n🔥 सबसे लंबी स्ट्रीक: {streak} दिन\n🔀 {prs} पुल रिक्वेस्ट मर्ज\n💻 शीर्ष भाषा: {language}\n🕐 सबसे सक्रिय समय: {hour}\n📅 सबसे अच्छा महीना: {month}\n\nहर कमिट मायने रखता है। अगले साल और ज़्यादा शिप करेंगे। 🚀\n\nDevTrack पर अपना मुफ़्त GitHub Wrapped बनाएं 👉 {url}\n\n@Devtrack.live के साथ बनाया 👾\n\n#YearInCode #GitHubWrapped #DevTrack #OpenSource #Developers #100DaysOfCode",
+      "whatsappText": "👾 *मेरा {year} कोड में साल*\n\n{personaLine}📦 {commits} कमिट\n🔥 {streak} दिन की स्ट्रीक\n🔀 {prs} PR मर्ज\n💻 शीर्ष पर {language}\n🕐 सबसे सक्रिय: {hour}\n📅 सबसे अच्छा महीना: {month}\n\nDevTrack पर अपना मुफ़्त में बनाएं 👇\n{url}",
+      "instagramText": "मेरा {year} #YearInCode 👾\n\n{personaLine}📦 {commits} कमिट\n🔥 {streak} दिन की स्ट्रीक\n🔀 {prs} PR मर्ज\n💻 शीर्ष पर {language}\n🕐 सबसे सक्रिय: {hour}\n📅 सबसे अच्छा महीना: {month}\n\n@devtrack.live के साथ बनाया 👾 अपना मुफ़्त में बनाएं 👉 devtrack.live/wrapped\n\n#GitHubWrapped #DevTrack #100DaysOfCode #coding #developer #programmer #codinglife #opensource"
     },
     "personas": {
       "weekend_warrior": {
@@ -2094,7 +2098,27 @@
         "replay": "↺ फिर से देखें",
         "shareOnX": "X पर पोस्ट करें",
         "linkedIn": "LinkedIn",
-        "formatAria": "कार्ड का आकार"
+        "formatAria": "कार्ड का आकार",
+        "more": "और",
+        "hint": {
+          "instagram": "स्टोरी · पोस्ट",
+          "whatsapp": "स्टेटस · चैट",
+          "x": "पोस्ट",
+          "linkedin": "पोस्ट"
+        },
+        "pick": {
+          "instagram": "Instagram चुनें, फिर स्टोरी या पोस्ट। @devtrack.live वाला कैप्शन कॉपी हो गया है: पोस्ट में पेस्ट करें, या स्टोरी पर @devtrack.live का Mention स्टिकर लगाएं।",
+          "whatsapp": "WhatsApp चुनें, फिर माई स्टेटस या कोई चैट।",
+          "x": "X चुनें। आपका कार्ड और टेक्स्ट साथ जाएंगे।",
+          "linkedin": "LinkedIn चुनें। कैप्शन भी कॉपी हो गया है, अगर न दिखे तो पेस्ट करें।"
+        },
+        "imageSaved": "कार्ड आपके डाउनलोड में सेव हो गया।",
+        "upload": {
+          "x": "✓ कार्ड डाउनलोड हो गया। X पोस्ट में 🖼 फ़ोटो आइकन पर क्लिक करके {file} चुनें, या {key}+V दबाएं। @Devtracklive पहले से टैग है।",
+          "linkedin": "✓ कार्ड डाउनलोड हो गया। LinkedIn में 🖼 Media पर क्लिक करके {file} चुनें, या {key}+V दबाएं। @Devtrack.live को नीला टैग बनाने के लिए उसका आख़िरी अक्षर मिटाकर दोबारा लिखें और DevTrack पेज चुनें।",
+          "whatsapp": "✓ कार्ड डाउनलोड हो गया। WhatsApp में 📎 Attach → Photos & videos पर क्लिक करके {file} चुनें, या {key}+V दबाएं।",
+          "instagram": "✓ कार्ड डाउनलोड हो गया और कैप्शन कॉपी हो गया, @devtrack.live टैग के साथ। Instagram पर ➕ Create → Post दबाएं, {file} चुनें, फिर कैप्शन बॉक्स में {key}+V दबाएं: कैप्शन पहले से कॉपी है।"
+        }
       },
       "card": {
         "title": "Year in Code",
@@ -2106,7 +2130,10 @@
         "peakHour": "पीक समय",
         "daysUnit": "{days} दिन",
         "footer": "devtrack.live/wrapped",
-        "imageAlt": "{username} का {year} Year in Code कार्ड"
+        "imageAlt": "{username} का {year} Year in Code कार्ड",
+        "bestMonth": "सबसे अच्छा महीना",
+        "topRepo": "टॉप रिपो",
+        "cta": "अपना बनाएं"
       }
     }
   },

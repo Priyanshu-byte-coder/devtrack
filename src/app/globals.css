@@ -2038,6 +2038,96 @@ html.booted .boot-intro {
   }
 }
 
+/* Year in Code share screen: the card floats under a sweep of light, a
+   burst of pixels flies out once as it lands, and the app tiles press into
+   their shadow like arcade buttons. */
+.share-float {
+  animation: share-float 3.2s ease-in-out infinite;
+}
+
+@keyframes share-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.share-shine {
+  background: linear-gradient(
+    115deg,
+    transparent 38%,
+    rgb(255 255 255 / 0.2) 48%,
+    rgb(255 255 255 / 0.05) 53%,
+    transparent 62%
+  );
+  background-size: 260% 100%;
+  animation: share-shine 4s ease-in-out 1.2s infinite;
+}
+
+@keyframes share-shine {
+  0% {
+    background-position: 140% 0;
+  }
+
+  55%,
+  100% {
+    background-position: -60% 0;
+  }
+}
+
+.share-burst {
+  opacity: 0;
+  animation: share-burst 0.9s steps(9, end) both;
+  animation-delay: var(--d, 0ms);
+}
+
+@keyframes share-burst {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(var(--x), var(--y)) scale(0.4);
+  }
+}
+
+.share-tile {
+  transition:
+    transform 0.08s steps(2, end),
+    box-shadow 0.08s steps(2, end);
+}
+
+.share-btn:hover:not(:disabled) .share-tile {
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0 0 #000;
+}
+
+.share-btn:active:not(:disabled) .share-tile {
+  transform: translate(4px, 4px);
+  box-shadow: 0 0 0 0 #000;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .share-float,
+  .share-shine {
+    animation: none;
+  }
+
+  .share-burst {
+    display: none;
+  }
+
+  .share-tile {
+    transition: none;
+  }
+}
+
 /* ─────────────────────────────────────────
    MOBILE: the pause menu, swipe rows and tap feedback
    ───────────────────────────────────────── */
