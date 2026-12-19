@@ -1,6 +1,13 @@
 import React from "react";
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import en from "../../messages/en.json";
@@ -8,6 +15,43 @@ import es from "../../messages/es.json";
 import hi from "../../messages/hi.json";
 import WrappedExperience from "../../src/components/WrappedExperience";
 import type { WrappedStats } from "../../src/lib/wrapped";
+
+const mocks = vi.hoisted(() => ({
+  back: vi.fn(),
+  push: vi.fn(),
+  start: vi.fn(async () => {}),
+  stop: vi.fn(),
+  setMuted: vi.fn(),
+  blip: vi.fn(),
+  dispose: vi.fn(),
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ back: mocks.back, push: mocks.push }),
+}));
+
+vi.mock("next-auth/react", () => ({
+  useSession: () => ({
+    data: { user: { image: "https://avatars.githubusercontent.com/u/1?v=4" } },
+    status: "authenticated",
+  }),
+}));
+
+// jsdom has no Web Audio; the player only needs to call the tune.
+vi.mock("../../src/components/wrapped/chiptune", () => ({
+  Chiptune: class {
+    start = mocks.start;
+    stop = mocks.stop;
+    setMuted = mocks.setMuted;
+    blip = mocks.blip;
+    dispose = mocks.dispose;
+  },
+  isChiptuneSupported: () => true,
+}));
+
+vi.mock("html-to-image", () => ({
+  toBlob: vi.fn(async () => new Blob(["png"], { type: "image/png" })),
+}));
 
 const messagesByLocale = { en, es, hi } as const;
 
@@ -28,6 +72,8 @@ function reply(status: number, body: unknown) {
   );
 }
 
+const monthly = [40, 60, 80, 90, 100, 120, 130, 110, 150, 140, 230, 150];
+
 const mockStats: WrappedStats = {
   username: "octocat",
   year: 2026,
@@ -35,24 +81,14 @@ const mockStats: WrappedStats = {
   longestStreak: 42,
   prsMerged: 88,
   activeDays: 215,
-  mostProductiveMonth: {
-    name: "November",
-    commits: 230,
-  },
-  mostContributedRepo: {
-    name: "devtrack/core",
-    commits: 650,
-  },
+  mostProductiveMonth: { name: "November", commits: 230 },
+  mostContributedRepo: { name: "devtrack/core", commits: 650 },
   topLanguages: [
     { name: "TypeScript", bytes: 65000, percentage: 65 },
     { name: "Rust", bytes: 25000, percentage: 25 },
     { name: "Python", bytes: 10000, percentage: 10 },
   ],
-  peakCodingHour: {
-    hour: 14,
-    label: "2 PM",
-    commits: 340,
-  },
+  peakCodingHour: { hour: 14, label: "2 PM", commits: 340 },
   personality: {
     id: "crusader",
     name: "Code Crusader",
@@ -62,15 +98,43 @@ const mockStats: WrappedStats = {
   },
   generatedAt: "2026-11-26T00:00:00Z",
   partial: false,
+  monthlyContributions: monthly,
+  weekdayContributions: [100, 300, 250, 200, 180, 220, 170],
+  hourCounts: Array.from({ length: 24 }, (_, hour) =>
+    hour === 14 ? 340 : hour % 5
+  ),
+  dailyLevels: "0123401234".repeat(36) + "01234",
 };
 
-describe("WrappedExperience Component", () => {
+const nextButton = () => screen.getByRole("button", { name: "Next story" });
+const previousButton = () =>
+  screen.getByRole("button", { name: "Previous story" });
+
+async function startStories(locale: keyof typeof messagesByLocale = "en") {
+  renderWrapped(locale);
+  const start = await screen.findByRole("button", {
+    name: messagesByLocale[locale].wrapped.stories.start as string,
+  });
+  fireEvent.click(start);
+}
+
+/** Presses Next until `text` is on screen (or the stories run out). */
+function advanceUntil(text: string | RegExp) {
+  for (let step = 0; step < 15; step += 1) {
+    if (screen.queryAllByText(text).length > 0) return;
+    fireEvent.click(nextButton());
+  }
+  throw new Error(`Never reached a story showing ${String(text)}`);
+}
+
+describe("WrappedExperience", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     window.history.replaceState({}, "", "/wrapped");
+    window.localStorage.clear();
   });
 
   afterEach(() => {
@@ -79,386 +143,399 @@ describe("WrappedExperience Component", () => {
     vi.clearAllMocks();
   });
 
-  describe("Loading State", () => {
-    it("displays the loader while request is pending and clears it upon completion", async () => {
+  describe("before the stories start", () => {
+    it("shows the loader, then the start screen for the year", async () => {
       fetchMock.mockReturnValue(reply(200, mockStats));
-
       renderWrapped();
 
       expect(screen.getByRole("status")).toBeInTheDocument();
-
-      await waitFor(() => {
-        expect(screen.queryByRole("status")).not.toBeInTheDocument();
-      });
-
-      expect(screen.getByText("1,420 commits")).toBeInTheDocument();
+      expect(await screen.findByText("Your 2026 in code")).toBeInTheDocument();
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/wrapped?year=2026",
+        expect.objectContaining({ cache: "no-store" })
+      );
+      expect(
+        screen.getByRole("button", { name: "▶ Press start" })
+      ).toBeInTheDocument();
+      // No music until the player presses start.
+      expect(mocks.start).not.toHaveBeenCalled();
     });
 
-    it("transitions from loading to error when the request fails", async () => {
-      fetchMock.mockRejectedValue(new Error("Network failed"));
-
+    it("shows the error screen when the request fails, and retries on Continue", async () => {
+      fetchMock.mockRejectedValueOnce(new Error("Network failed"));
+      fetchMock.mockReturnValueOnce(reply(200, mockStats));
       renderWrapped();
 
-      expect(screen.getByRole("status")).toBeInTheDocument();
-
-      await waitFor(() => {
-        expect(screen.queryByRole("status")).not.toBeInTheDocument();
-      });
-
       expect(
-        screen.getByText("Wrapped is taking a breather")
+        await screen.findByText("Wrapped is taking a breather")
       ).toBeInTheDocument();
       expect(
         screen.getByText("We could not build your Year in Code right now.")
       ).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: /continue/i }));
+      expect(await screen.findByText("Your 2026 in code")).toBeInTheDocument();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
     });
-  });
 
-  describe("Error State and Recovery", () => {
-    it("renders error state when HTTP response is not ok", async () => {
-      fetchMock.mockReturnValue(reply(500, { error: "Internal Server Error" }));
-
+    it("treats an HTTP error or a malformed payload as an error", async () => {
+      fetchMock.mockReturnValueOnce(reply(500, { error: "boom" }));
       renderWrapped();
-
-      await waitFor(() => {
-        expect(
-          screen.getByText("Wrapped is taking a breather")
-        ).toBeInTheDocument();
-      });
-
       expect(
-        screen.getByRole("button", { name: /continue/i })
+        await screen.findByText("Wrapped is taking a breather")
+      ).toBeInTheDocument();
+      cleanup();
+
+      const { topLanguages: _dropped, ...withoutLanguages } = mockStats;
+      fetchMock.mockReturnValueOnce(reply(200, withoutLanguages));
+      renderWrapped();
+      expect(
+        await screen.findByText("Wrapped is taking a breather")
       ).toBeInTheDocument();
     });
 
-    it("retries fetching when the continue button is clicked", async () => {
-      fetchMock.mockReturnValueOnce(reply(500, { error: "Server down" }));
-
+    it("notes an in-progress year", async () => {
+      fetchMock.mockReturnValue(reply(200, { ...mockStats, partial: true }));
       renderWrapped();
-
-      await waitFor(() => {
-        expect(
-          screen.getByText("Wrapped is taking a breather")
-        ).toBeInTheDocument();
-      });
-
-      fetchMock.mockReturnValueOnce(reply(200, mockStats));
-
-      const continueBtn = screen.getByRole("button", { name: /continue/i });
-      fireEvent.click(continueBtn);
-
-      await waitFor(() => {
-        expect(screen.getByText("1,420 commits")).toBeInTheDocument();
-      });
+      expect(await screen.findByText(/still in progress/i)).toBeInTheDocument();
     });
 
-    it("shows error state when API returns malformed payload missing topLanguages", async () => {
-      fetchMock.mockReturnValue(reply(200, { invalid: "payload" }));
-
+    it("refetches for the chosen year and reads ?year from the URL", async () => {
+      const lastYear = new Date().getFullYear() - 1;
+      window.history.replaceState({}, "", `/wrapped?year=${lastYear}`);
+      fetchMock.mockImplementation((url: string) =>
+        reply(200, { ...mockStats, year: Number(url.split("=")[1]) })
+      );
       renderWrapped();
 
-      await waitFor(() => {
-        expect(
-          screen.getByText("Wrapped is taking a breather")
-        ).toBeInTheDocument();
-      });
-    });
-  });
-
-  describe("Empty / Edge Data States", () => {
-    it("handles empty top languages and sparse peak hour correctly", async () => {
-      const sparseStats: WrappedStats = {
-        ...mockStats,
-        topLanguages: [],
-        peakCodingHour: {
-          hour: null,
-          label: "Unknown",
-          commits: 0,
-        },
-      };
-
-      fetchMock.mockReturnValue(reply(200, sparseStats));
-
-      renderWrapped();
-
-      await waitFor(() => {
-        expect(screen.getByText("1,420 commits")).toBeInTheDocument();
-      });
-
-      // Navigate to languages slide (slide index 3)
-      const languageSlideBtn = screen.getByRole("button", {
-        name: "Go to slide 4: Top 3 languages",
-      });
-      fireEvent.click(languageSlideBtn);
-
-      expect(screen.getByText("No clear leader")).toBeInTheDocument();
-      expect(screen.getByText("No language data yet")).toBeInTheDocument();
-
-      // Navigate to coding clock slide (slide index 6)
-      const clockSlideBtn = screen.getByRole("button", {
-        name: "Go to slide 7: Peak coding time",
-      });
-      fireEvent.click(clockSlideBtn);
-
-      expect(
-        screen.getByText(
-          "Commit timestamps were too sparse for a peak-hour insight."
+      await waitFor(() =>
+        expect(fetchMock).toHaveBeenLastCalledWith(
+          `/api/wrapped?year=${lastYear}`,
+          expect.anything()
         )
+      );
+      const select = await screen.findByLabelText("Year");
+      expect(select).toHaveValue(String(lastYear));
+
+      fireEvent.change(select, { target: { value: String(lastYear - 1) } });
+      await waitFor(() =>
+        expect(fetchMock).toHaveBeenLastCalledWith(
+          `/api/wrapped?year=${lastYear - 1}`,
+          expect.anything()
+        )
+      );
+      expect(
+        await screen.findByText(`Your ${lastYear - 1} in code`)
       ).toBeInTheDocument();
-    });
-
-    it("displays partial year banner when year is in progress", async () => {
-      const partialStats: WrappedStats = {
-        ...mockStats,
-        partial: true,
-      };
-
-      fetchMock.mockReturnValue(reply(200, partialStats));
-
-      renderWrapped();
-
-      await waitFor(() => {
-        expect(screen.getByText(/is still in progress/i)).toBeInTheDocument();
-      });
     });
   });
 
-  describe("Main Content Rendering and Navigation", () => {
-    it("renders header, initial slide, share card preview, and mini stats", async () => {
+  describe("the story player", () => {
+    it("starts the tune and the first story on Press start", async () => {
       fetchMock.mockReturnValue(reply(200, mockStats));
+      await startStories();
 
-      renderWrapped();
-
-      await waitFor(() => {
-        expect(screen.getByText("1,420 commits")).toBeInTheDocument();
-      });
-
-      // Header
+      expect(mocks.start).toHaveBeenCalledTimes(1);
+      expect(screen.getByText("Hey @octocat")).toBeInTheDocument();
+      expect(screen.getByText("Story 1 of 12")).toBeInTheDocument();
       expect(
-        screen.getByRole("heading", { name: "Year in Code" })
+        screen.getByRole("group", { name: "Story progress" })
       ).toBeInTheDocument();
-      expect(screen.getByLabelText("Select year")).toBeInTheDocument();
-
-      // Slide 1
-      expect(screen.getByText("Level 01 · 2026 recap")).toBeInTheDocument();
-      expect(
-        screen.getByText("215 active coding days captured by DevTrack.")
-      ).toBeInTheDocument();
-      expect(screen.getByText("Slide 1 of 8")).toBeInTheDocument();
-
-      // Mini stats
-      expect(screen.getByText("Commits")).toBeInTheDocument();
-      expect(screen.getByText("Active days")).toBeInTheDocument();
-      expect(screen.getByText("Merged PRs")).toBeInTheDocument();
-      expect(screen.getByText("Peak hour")).toBeInTheDocument();
-
-      // Share links
-      expect(screen.getByRole("link", { name: "Share on X" })).toHaveAttribute(
-        "target",
-        "_blank"
-      );
-      expect(screen.getByRole("link", { name: "LinkedIn" })).toHaveAttribute(
-        "target",
-        "_blank"
-      );
+      expect(previousButton()).toBeDisabled();
     });
 
-    it("navigates forward and backward using Next and Previous buttons", async () => {
+    it("moves with the arrow buttons and the keyboard, with a blip each time", async () => {
       fetchMock.mockReturnValue(reply(200, mockStats));
+      await startStories();
 
-      renderWrapped();
+      fireEvent.click(nextButton());
+      expect(screen.getByText("This year you pushed")).toBeInTheDocument();
+      expect(screen.getByText("1,420")).toBeInTheDocument();
+      expect(mocks.blip).toHaveBeenCalledTimes(1);
 
-      await waitFor(() => {
-        expect(screen.getByText("1,420 commits")).toBeInTheDocument();
-      });
-
-      expect(screen.getByRole("button", { name: /previous/i })).toBeDisabled();
-
-      // Advance to Slide 2 (Streak)
-      fireEvent.click(screen.getByRole("button", { name: /next/i }));
-      expect(screen.getByText("42 day streak")).toBeInTheDocument();
-      expect(screen.getByText("Level 02 · Consistency")).toBeInTheDocument();
-      expect(
-        screen.getByRole("button", { name: /previous/i })
-      ).not.toBeDisabled();
-
-      // Go back to Slide 1
-      fireEvent.click(screen.getByRole("button", { name: /previous/i }));
-      expect(screen.getByText("1,420 commits")).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: /previous/i })).toBeDisabled();
-    });
-
-    it("navigates directly through the pagination slide buttons", async () => {
-      fetchMock.mockReturnValue(reply(200, mockStats));
-
-      renderWrapped();
-
-      await waitFor(() => {
-        expect(screen.getByText("1,420 commits")).toBeInTheDocument();
-      });
-
-      // Jump to personality slide (Slide 8)
-      const personaBtn = screen.getByRole("button", {
-        name: "Go to slide 8: Coding Personality",
-      });
-      fireEvent.click(personaBtn);
-
-      expect(screen.getByText("⚔️ Code Crusader")).toBeInTheDocument();
-      expect(
-        screen.getByText(/Always ready to conquer new codebases/i)
-      ).toBeInTheDocument();
-
-      const nextBtn = screen.getByRole("button", { name: /next/i });
-      expect(nextBtn).toBeDisabled();
-      expect(screen.getByText("★ Stage clear")).toBeInTheDocument();
-    });
-
-    it("handles keyboard navigation (ArrowRight, ArrowLeft, End, Home)", async () => {
-      fetchMock.mockReturnValue(reply(200, mockStats));
-
-      renderWrapped();
-
-      await waitFor(() => {
-        expect(screen.getByText("1,420 commits")).toBeInTheDocument();
-      });
-
-      // ArrowRight -> Slide 2
       fireEvent.keyDown(window, { key: "ArrowRight" });
-      expect(screen.getByText("42 day streak")).toBeInTheDocument();
+      expect(screen.getByText("You showed up on")).toBeInTheDocument();
+      expect(screen.getByText("215")).toBeInTheDocument();
 
-      // End -> Last slide (Slide 8)
-      fireEvent.keyDown(window, { key: "End" });
-      expect(screen.getByText("⚔️ Code Crusader")).toBeInTheDocument();
-
-      // ArrowLeft -> Slide 7
       fireEvent.keyDown(window, { key: "ArrowLeft" });
-      expect(screen.getByText("Peak coding time")).toBeInTheDocument();
-
-      // Home -> Slide 1
-      fireEvent.keyDown(window, { key: "Home" });
-      expect(screen.getByText("1,420 commits")).toBeInTheDocument();
+      fireEvent.keyDown(window, { key: "ArrowLeft" });
+      expect(screen.getByText("Hey @octocat")).toBeInTheDocument();
+      expect(mocks.blip).toHaveBeenCalledTimes(4);
     });
 
-    it("updates selected year when dropdown selection changes", async () => {
+    it("advances when the progress bar finishes", async () => {
       fetchMock.mockReturnValue(reply(200, mockStats));
+      await startStories();
 
-      renderWrapped();
-
-      await waitFor(() => {
-        expect(screen.getByText("1,420 commits")).toBeInTheDocument();
-      });
-
-      const yearSelect = screen.getByLabelText("Select year");
-      fireEvent.change(yearSelect, { target: { value: "2024" } });
-
-      await waitFor(() => {
-        expect(fetchMock).toHaveBeenCalledWith(
-          expect.stringContaining("year=2024"),
-          expect.anything()
-        );
-      });
+      const fill = document.querySelector(".story-fill");
+      expect(fill).not.toBeNull();
+      // jsdom has no AnimationEvent, so React listens for the prefixed name.
+      const name =
+        "AnimationEvent" in window ? "animationend" : "webkitAnimationEnd";
+      fireEvent(fill!, new Event(name, { bubbles: true }));
+      expect(screen.getByText("This year you pushed")).toBeInTheDocument();
     });
 
-    it("reads initial year from query parameter if present", async () => {
-      window.history.replaceState({}, "", "/wrapped?year=2023");
+    it("pauses with the button and with Space", async () => {
       fetchMock.mockReturnValue(reply(200, mockStats));
+      await startStories();
+      const frame = () => document.querySelector(".wrapped-frame")!;
 
-      renderWrapped();
+      fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+      expect(frame()).toHaveAttribute("data-paused", "true");
+      fireEvent.click(screen.getByRole("button", { name: "Resume" }));
+      expect(frame()).toHaveAttribute("data-paused", "false");
 
-      await waitFor(() => {
-        expect(fetchMock).toHaveBeenCalledWith(
-          expect.stringContaining("year=2023"),
-          expect.anything()
-        );
-      });
+      fireEvent.keyDown(window, { key: " " });
+      expect(frame()).toHaveAttribute("data-paused", "true");
     });
 
-    it("translates slides, months, numbers, and personas for Spanish and Hindi locales", async () => {
-      const builtInPersonaStats: WrappedStats = {
+    it("remembers a muted choice and starts silently next time", async () => {
+      fetchMock.mockImplementation(() => reply(200, mockStats));
+      await startStories();
+
+      fireEvent.click(screen.getByRole("button", { name: "Turn sound off" }));
+      expect(mocks.setMuted).toHaveBeenCalledWith(true);
+      expect(window.localStorage.getItem("devtrack:wrapped-muted")).toBe("1");
+      cleanup();
+      mocks.start.mockClear();
+
+      await startStories();
+      expect(mocks.start).not.toHaveBeenCalled();
+      expect(
+        screen.getByRole("button", { name: "Turn sound on" })
+      ).toBeInTheDocument();
+    });
+
+    it("closes on Escape, going back to where the player came from", async () => {
+      fetchMock.mockReturnValue(reply(200, mockStats));
+      await startStories();
+
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(mocks.stop).toHaveBeenCalled();
+      expect(mocks.back.mock.calls.length + mocks.push.mock.calls.length).toBe(
+        1
+      );
+    });
+
+    it("tells each part of the year in order", async () => {
+      fetchMock.mockReturnValue(reply(200, mockStats));
+      await startStories();
+
+      advanceUntil("Your best combo");
+      expect(screen.getByText("42")).toBeInTheDocument();
+
+      advanceUntil("Your power-up month");
+      expect(screen.getByText("November")).toBeInTheDocument();
+      expect(
+        screen.getByText("230 contributions landed in November.")
+      ).toBeInTheDocument();
+
+      advanceUntil("You code most on");
+      expect(screen.getByText("Monday")).toBeInTheDocument();
+
+      advanceUntil("Your main weapon");
+      expect(screen.getByText("TypeScript")).toBeInTheDocument();
+
+      advanceUntil("You got");
+      expect(screen.getByText("88")).toBeInTheDocument();
+
+      advanceUntil("Most of your commits went to");
+      expect(screen.getByText("650 commits")).toBeInTheDocument();
+
+      advanceUntil("You code best at");
+      expect(screen.getByText("2 PM")).toBeInTheDocument();
+      expect(screen.getByText(/Daylight builder/)).toBeInTheDocument();
+
+      advanceUntil("This year you played as");
+      expect(screen.getByText("Code Crusader")).toBeInTheDocument();
+      expect(
+        screen.getByText("Always ready to conquer new codebases.")
+      ).toBeInTheDocument();
+    });
+
+    it("skips the weekday story for older cached recaps without the series", async () => {
+      const { weekdayContributions: _w, ...older } = mockStats;
+      fetchMock.mockReturnValue(reply(200, older));
+      await startStories();
+
+      expect(screen.getByText("Story 1 of 11")).toBeInTheDocument();
+      advanceUntil("Your main weapon");
+      expect(screen.queryByText("You code most on")).not.toBeInTheDocument();
+    });
+
+    it("covers empty languages and an unknown peak hour", async () => {
+      fetchMock.mockReturnValue(
+        reply(200, {
+          ...mockStats,
+          topLanguages: [],
+          peakCodingHour: { hour: null, label: "", commits: 0 },
+        })
+      );
+      await startStories();
+
+      advanceUntil("Your main weapon");
+      expect(screen.getByText("No language data yet.")).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "How languages are counted" })
+      ).not.toBeInTheDocument();
+
+      advanceUntil("You code best at");
+      expect(
+        screen.getByText("Not enough commit times to read your clock.")
+      ).toBeInTheDocument();
+    });
+
+    it("explains the language shares on the languages story, holding the story while open", async () => {
+      fetchMock.mockReturnValue(reply(200, mockStats));
+      await startStories();
+      advanceUntil("Your main weapon");
+
+      const info = screen.getByRole("button", {
+        name: "How languages are counted",
+      });
+      fireEvent.focus(info);
+      expect(document.querySelector(".wrapped-frame")).toHaveAttribute(
+        "data-paused",
+        "true"
+      );
+      fireEvent.click(info);
+      expect(info).toHaveAttribute("aria-expanded", "true");
+      expect(
+        screen.getByText("Your 10 most-committed repos in 2026.")
+      ).toBeInTheDocument();
+
+      // Escape closes the tooltip, not the whole recap.
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(mocks.back).not.toHaveBeenCalled();
+      expect(mocks.push).not.toHaveBeenCalled();
+    });
+
+    it("hides a private top repository's name", async () => {
+      fetchMock.mockReturnValue(
+        reply(200, {
+          ...mockStats,
+          mostContributedRepo: { name: "No public repository", commits: 0 },
+        })
+      );
+      await startStories();
+      advanceUntil("Most of your commits went to");
+      expect(
+        screen.getByText("Your top repository is private, so it stays secret.")
+      ).toBeInTheDocument();
+    });
+  });
+
+  describe("the share card", () => {
+    it("ends on a card to share, with both sizes, links and a replay", async () => {
+      fetchMock.mockReturnValue(reply(200, mockStats));
+      await startStories();
+      advanceUntil("Your 2026 card");
+
+      expect(nextButton()).toBeDisabled();
+      expect(
+        screen.getByRole("img", { name: "2026 Year in Code card for octocat" })
+      ).toBeInTheDocument();
+      expect(screen.getByRole("radio", { name: "Story" })).toBeChecked();
+      fireEvent.click(screen.getByRole("radio", { name: "Post" }));
+      expect(screen.getByRole("radio", { name: "Post" })).toBeChecked();
+
+      const x = screen.getByRole("link", { name: "Post on X" });
+      expect(x.getAttribute("href")).toContain("twitter.com/intent/tweet");
+      expect(decodeURIComponent(x.getAttribute("href")!)).toContain(
+        "/wrapped?year=2026"
+      );
+      expect(
+        screen.getByRole("link", { name: "LinkedIn" }).getAttribute("href")
+      ).toContain("linkedin.com");
+      expect(
+        screen.getByRole("button", { name: "↗ Share" })
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "↓ Download" })
+      ).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "↺ Replay" }));
+      expect(screen.getByText("Hey @octocat")).toBeInTheDocument();
+    });
+
+    it("copies the recap link", async () => {
+      const writeText = vi.fn(async () => {});
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText },
+        configurable: true,
+      });
+      fetchMock.mockReturnValue(reply(200, mockStats));
+      await startStories();
+      advanceUntil("Your 2026 card");
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
+      });
+      expect(writeText).toHaveBeenCalledWith(
+        `${window.location.origin}/wrapped?year=2026`
+      );
+      expect(await screen.findByText("Link copied")).toBeInTheDocument();
+    });
+  });
+
+  describe("translations", () => {
+    it("formats numbers, months and personas for Spanish and Hindi", async () => {
+      const weekend = {
         ...mockStats,
         personality: {
           id: "weekend_warrior",
           name: "Weekend Warrior",
           icon: "🔥",
-          description: "You save your best work for the weekend.",
-          reason: "52% of your contributions happened on Saturdays and Sundays.",
+          description: "x",
+          reason: "45% of commits on weekends",
         },
       };
-
-      fetchMock.mockImplementation(() => reply(200, builtInPersonaStats));
-
-      renderWrapped("es");
-
-      expect(
-        await screen.findByRole("heading", { name: "Año en código" })
-      ).toBeInTheDocument();
-      const expectedEsCommits = new Intl.NumberFormat("es").format(1420);
-      expect(
-        screen.getByText(`${expectedEsCommits} commits`)
-      ).toBeInTheDocument();
+      fetchMock.mockReturnValue(reply(200, weekend));
+      await startStories("es");
 
       fireEvent.click(
-        screen.getByRole("button", {
-          name: "Ir a la diapositiva 3: Mes más productivo",
-        })
+        screen.getByRole("button", { name: es.wrapped.stories.next })
       );
       expect(
-        screen.getByRole("heading", { name: /^noviembre$/i })
+        screen.getByText(new Intl.NumberFormat("es").format(1420))
       ).toBeInTheDocument();
+      advanceUntilLocale(
+        es.wrapped.stories.next,
+        es.wrapped.stories.slides.month.lead
+      );
+      expect(screen.getByText("noviembre")).toBeInTheDocument();
+      advanceUntilLocale(
+        es.wrapped.stories.next,
+        es.wrapped.stories.slides.clock.lead
+      );
       expect(screen.getByText("14:00")).toBeInTheDocument();
-
-      fireEvent.click(
-        screen.getByRole("button", {
-          name: "Ir a la diapositiva 8: Personalidad de programación",
-        })
+      advanceUntilLocale(
+        es.wrapped.stories.next,
+        es.wrapped.stories.slides.persona.lead
       );
       expect(
-        screen.getByText("🔥 Guerrero de fin de semana")
+        screen.getByText(es.wrapped.personas.weekend_warrior.name)
       ).toBeInTheDocument();
-
       cleanup();
-      renderWrapped("hi");
 
-      expect(
-        await screen.findByRole("heading", { name: "कोड में आपका साल" })
-      ).toBeInTheDocument();
-      const expectedHiCommits = new Intl.NumberFormat("hi").format(1420);
-      expect(screen.getByText(`${expectedHiCommits} कमिट`)).toBeInTheDocument();
-    });
-  });
-  describe("How languages are counted", () => {
-    const info = () =>
-      screen.queryByRole("button", { name: "How languages are counted" });
-
-    it("sits on the languages slide only and names the year it covers", async () => {
       fetchMock.mockReturnValue(reply(200, mockStats));
-      renderWrapped();
-      await screen.findByText("1,420 commits");
-
-      expect(info()).not.toBeInTheDocument();
-
+      await startStories("hi");
       fireEvent.click(
-        screen.getByRole("button", { name: "Go to slide 4: Top 3 languages" })
+        screen.getByRole("button", { name: hi.wrapped.stories.next })
       );
-      fireEvent.click(info()!);
-
-      expect(info()).toHaveAttribute("aria-expanded", "true");
       expect(
-        screen.getByText("Your 10 most-committed repos in 2026.")
+        screen.getByText(new Intl.NumberFormat("hi").format(1420))
       ).toBeInTheDocument();
-    });
-
-    it("is left out when there are no languages to explain", async () => {
-      fetchMock.mockReturnValue(reply(200, { ...mockStats, topLanguages: [] }));
-      renderWrapped();
-      await screen.findByText("1,420 commits");
-
-      fireEvent.click(
-        screen.getByRole("button", { name: "Go to slide 4: Top 3 languages" })
-      );
-
-      expect(screen.getByText("No clear leader")).toBeInTheDocument();
-      expect(info()).not.toBeInTheDocument();
     });
   });
 });
+
+function advanceUntilLocale(nextLabel: string, text: string) {
+  for (let step = 0; step < 15; step += 1) {
+    if (screen.queryAllByText(text).length > 0) return;
+    fireEvent.click(screen.getByRole("button", { name: nextLabel }));
+  }
+  throw new Error(`Never reached a story showing ${text}`);
+}
