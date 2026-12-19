@@ -314,8 +314,7 @@ export async function buildFallbackReport(
         })
       : "";
 
-  // prsMerged counts pull requests opened in the metrics window (30 days by
-  // default), not lifetime merges, so zero means none in this period.
+  // prsMerged counts merges during the reporting window, regardless of opening date.
   const funFact =
     prsMerged > 0
       ? fillTemplate(
