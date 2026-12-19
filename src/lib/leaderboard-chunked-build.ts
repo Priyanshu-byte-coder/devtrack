@@ -30,7 +30,7 @@ import {
   loadLeaderboardPlayers,
   saveRebuiltLeaderboard,
   savedLeaderboard,
-  type LeaderboardEntry,
+  type LeaderboardPlayerRow,
   type LeaderboardPeriod,
   type PublicUser,
 } from "@/lib/leaderboard";
@@ -62,7 +62,7 @@ interface BuildMeta {
 interface BuildPart {
   /** Index of the part's first player. */
   start: number;
-  rows: LeaderboardEntry[];
+  rows: LeaderboardPlayerRow[];
 }
 
 interface BuildCursor {
@@ -126,7 +126,7 @@ async function buildPart(
   meta: BuildMeta,
   deadline: number
 ): Promise<BuildCursor> {
-  const rows: LeaderboardEntry[] = [];
+  const rows: LeaderboardPlayerRow[] = [];
   let next = cursor.next;
   // The first window always runs, so every call moves the build on.
   while (
@@ -136,6 +136,8 @@ async function buildPart(
     const window = meta.players.slice(next, next + PLAYER_WINDOW);
     const done = await leaderboardPlayerRows(window, cursor.period, {
       deadline,
+      // Every part uses the date window from the start of this build.
+      asOf: Date.parse(meta.startedAt),
     });
     rows.push(...done);
     next += done.length;
@@ -163,7 +165,7 @@ async function finishBuild(
       cacheGet<BuildPart>(partKey(cursor.build, i))
     )
   );
-  const rows: LeaderboardEntry[] = [];
+  const rows: LeaderboardPlayerRow[] = [];
   for (const part of parts) {
     if (!part || part.start !== rows.length) return false;
     rows.push(...part.rows);
