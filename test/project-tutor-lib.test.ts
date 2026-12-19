@@ -312,6 +312,37 @@ describe("selectKeyFiles", () => {
     expect(picked).toContain("src/dist.ts");
     expect(picked).toContain("lib/distance/index.ts");
   });
+
+  it.each([
+    ["C", ["src/main.c", "src/list.h"]],
+    ["C++", ["src/engine.cpp", "src/engine.hpp", "main.cc"]],
+    ["C#", ["Program.cs"]],
+    ["Kotlin", ["src/Main.kt"]],
+    ["Swift", ["ContentView.swift"]],
+    ["Dart", ["main.dart"]],
+    ["Vue", ["src/App.vue"]],
+    ["Svelte", ["src/App.svelte"]],
+  ])("picks %s source files", (_language, sources) => {
+    const picked = selectKeyFiles(
+      ["README.md", "styles.css", ...sources].map((path) => ({
+        path,
+        size: 100,
+      }))
+    );
+
+    expect([...picked].sort()).toEqual([...sources].sort());
+  });
+
+  it("skips generated C# and Dart files, even when they are the largest", () => {
+    const picked = selectKeyFiles([
+      { path: "Form1.Designer.cs", size: 90000 },
+      { path: "Form1.cs", size: 400 },
+      { path: "src/user.g.dart", size: 80000 },
+      { path: "src/user.dart", size: 300 },
+    ]);
+
+    expect(picked).toEqual(["src/user.dart", "Form1.cs"]);
+  });
 });
 
 describe("parseInterviewQuestionsStrict", () => {
