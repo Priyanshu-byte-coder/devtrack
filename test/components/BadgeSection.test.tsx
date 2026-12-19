@@ -18,6 +18,17 @@ vi.mock("sonner", () => ({
   },
 }));
 
+vi.mock("next-intl", () => ({
+  useTranslations: () => (key: string) => {
+    const translations: Record<string, string> = {
+      addBadgesToReadme: "Add badges to your README",
+      allBadges: "All badges",
+      copyAll: "Copy all",
+    };
+    return translations[key] ?? key;
+  },
+}));
+
 describe("BadgeSection", () => {
   let writeTextMock: ReturnType<typeof vi.fn>;
 
@@ -68,17 +79,25 @@ describe("BadgeSection", () => {
     const expectedRankMd = `[![DevTrack rank](${origin}/api/badge/rank?user=OctoCat)](${origin}/u/octocat?utm_source=github&utm_medium=readme&utm_campaign=rank-badge)`;
     const expectedStreakMd = `[![DevTrack Streak](${origin}/api/badge/streak-shield?user=OctoCat)](${origin}/u/octocat?utm_source=github&utm_medium=readme&utm_campaign=streak-badge)`;
     const expectedCommitsMd = `[![DevTrack Commits](${origin}/api/badge/commits?user=OctoCat)](${origin}/u/octocat?utm_source=github&utm_medium=readme&utm_campaign=commits-badge)`;
+    const expectedHallOfFameMd = `[![DevTrack Hall of Fame](${origin}/api/badge/hall-of-fame?user=OctoCat)](${origin}/u/octocat?utm_source=github&utm_medium=readme&utm_campaign=hall-of-fame)`;
 
     expect(screen.getByText(expectedRankMd)).toBeInTheDocument();
     expect(screen.getByText(expectedStreakMd)).toBeInTheDocument();
     expect(screen.getByText(expectedCommitsMd)).toBeInTheDocument();
     expect(
-      screen.getByText(
-        `[![DevTrack Open Source](${origin}/api/badge/opensource?user=OctoCat)](${origin}/u/octocat?utm_source=github&utm_medium=readme&utm_campaign=opensource-badge)`
+      Array.from(document.querySelectorAll("code")).some(
+        (element) =>
+          element.textContent ===
+          [
+            expectedRankMd,
+            expectedStreakMd,
+            expectedCommitsMd,
+            expectedHallOfFameMd,
+          ].join("\n")
       )
-    ).toBeInTheDocument();
+    ).toBe(true);
     expect(
-      screen.getByText(`${expectedStreakMd} ${expectedCommitsMd}`)
+      screen.getByRole("button", { name: "Copy all" })
     ).toBeInTheDocument();
   });
 
@@ -139,6 +158,33 @@ describe("BadgeSection", () => {
     });
 
     expect(toastEl).toHaveClass("opacity-0");
+  });
+
+  it("copies all four badges with the Copy all button", async () => {
+    render(<BadgeSection username="Alice" />);
+    const origin = window.location.origin;
+
+    const expectedMarkdown = [
+      `[![DevTrack rank](${origin}/api/badge/rank?user=Alice)](${origin}/u/alice?utm_source=github&utm_medium=readme&utm_campaign=rank-badge)`,
+      `[![DevTrack Streak] (${origin}/api/badge/streak-shield?user=Alice)](${origin}/u/alice?utm_source=github&utm_medium=readme&utm_campaign=streak-badge)`.replace(
+        "] (",
+        "]("
+      ),
+      `[![DevTrack Commits] (${origin}/api/badge/commits?user=Alice)](${origin}/u/alice?utm_source=github&utm_medium=readme&utm_campaign=commits-badge)`.replace(
+        "] (",
+        "]("
+      ),
+      `[![DevTrack Hall of Fame] (${origin}/api/badge/hall-of-fame?user=Alice)](${origin}/u/alice?utm_source=github&utm_medium=readme&utm_campaign=hall-of-fame)`.replace(
+        "] (",
+        "]("
+      ),
+    ].join("\n");
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Copy all" }));
+    });
+
+    expect(writeTextMock).toHaveBeenCalledWith(expectedMarkdown);
   });
 
   it("calls toast.error when clipboard copy fails", async () => {

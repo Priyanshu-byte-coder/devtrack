@@ -980,6 +980,12 @@ function SettingsPageContent() {
                 <p className="text-sm text-[var(--muted-foreground)] mt-1">
                   Share your GitHub stats with a public profile link
                 </p>
+                <Link
+                  href="/guides/github-stats-readme"
+                  className="mt-2 inline-block text-sm text-[var(--accent)] underline underline-offset-4"
+                >
+                  {common("addBadgesToReadme")}
+                </Link>
               </div>
 
               {/* Toggle Switch */}

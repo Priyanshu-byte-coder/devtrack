@@ -5,6 +5,7 @@ import { GUIDES, findGuide } from "@/content/guides";
 import { JsonLd, SITE_NAME, SITE_URL } from "@/lib/seo/json-ld";
 import { pageOpenGraph } from "@/lib/seo/metadata";
 import Breadcrumbs from "@/components/seo/Breadcrumbs";
+import ReadmeGuideBody from "@/components/guides/ReadmeGuideBody";
 
 export const dynamicParams = false;
 
