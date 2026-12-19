@@ -26,6 +26,9 @@ interface WorkflowRun {
 export interface CIAnalyticsResponse {
   successRate: number;
   averageDurationMinutes: number;
+  /** Raw duration samples, retained when combining accounts. */
+  durationSampleCount?: number;
+  durationTotalMinutes?: number;
   flakiestWorkflow: string | null;
   totalRuns: number;
   reposChecked: number;
@@ -96,12 +99,17 @@ export function mergeCIAnalytics(
 ): CIAnalyticsResponse {
   const totalRuns = a.totalRuns + b.totalRuns;
 
+  // Older cached responses and callers may not have sample metadata.
+  // Preserve their previous weighting while new responses use valid samples.
+  const sampleCount = (value: CIAnalyticsResponse) =>
+    value.durationSampleCount ?? value.totalRuns;
+  const durationTotal = (value: CIAnalyticsResponse) =>
+    value.durationTotalMinutes ??
+    value.averageDurationMinutes * sampleCount(value);
+  const durationSampleCount = sampleCount(a) + sampleCount(b);
+  const durationTotalMinutes = durationTotal(a) + durationTotal(b);
   const weightedDuration =
-    totalRuns === 0
-      ? 0
-      : (a.averageDurationMinutes * a.totalRuns +
-          b.averageDurationMinutes * b.totalRuns) /
-        totalRuns;
+    durationSampleCount === 0 ? 0 : durationTotalMinutes / durationSampleCount;
 
   const successes =
     Math.round((a.successRate / 100) * a.totalRuns) +
@@ -125,6 +133,8 @@ export function mergeCIAnalytics(
     successRate:
       totalRuns === 0 ? 0 : Math.round((successes / totalRuns) * 100),
     averageDurationMinutes: Math.round(weightedDuration * 10) / 10,
+    durationSampleCount,
+    durationTotalMinutes,
     flakiestWorkflow: hasWorkflowStats
       ? selectFlakiestWorkflow(workflowStats)
       : (a.flakiestWorkflow ?? b.flakiestWorkflow),
@@ -267,6 +277,8 @@ export async function fetchCIAnalyticsForAccount(
         : durations.length === 0
           ? 0
           : Math.round((totalDuration / durations.length) * 10) / 10,
+    durationSampleCount: durations.length,
+    durationTotalMinutes: totalDuration,
     flakiestWorkflow,
     totalRuns: runs.length,
     reposChecked: repos.length,
