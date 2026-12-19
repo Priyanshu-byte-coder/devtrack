@@ -41,6 +41,7 @@ export async function GET(req: NextRequest) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const accessToken = session.accessToken;
   const rawRepo = req.nextUrl.searchParams.get("repo");
   if (!rawRepo) {
     return Response.json({ error: "Missing repo parameter" }, { status: 400 });
@@ -102,7 +103,7 @@ export async function GET(req: NextRequest) {
         const repoData = await repoRes.json();
         const issueData = await githubGraphQL<{
           repository: { issues: { totalCount: number } } | null;
-        }>(OPEN_ISSUES_QUERY, session.accessToken, { owner, name: repo }).catch(
+        }>(OPEN_ISSUES_QUERY, accessToken, { owner, name: repo }).catch(
           () => null
         );
         const count = issueData?.repository?.issues?.totalCount;

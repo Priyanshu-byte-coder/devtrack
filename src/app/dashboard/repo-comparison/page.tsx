@@ -18,7 +18,7 @@ type RepoComparisonRow = {
   stars: number;
   forks: number;
   watchers: number;
-  issues: number;
+  issues: number | null;
 };
 
 export default function RepoComparisonPage() {
