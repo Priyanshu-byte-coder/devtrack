@@ -708,7 +708,8 @@
       "minRepos": "Agrega al menos 2 repositorios para comparar.",
       "notFound": "Ese repositorio no existe en GitHub.",
       "networkCheck": "No se pudo conectar con GitHub para verificar ese repositorio. Inténtalo de nuevo.",
-      "loadData": "No se pudieron cargar los datos del repositorio. Inténtalo de nuevo."
+      "loadData": "No se pudieron cargar los datos del repositorio. Inténtalo de nuevo.",
+      "unavailableRepos": "No se pudieron cargar estos repositorios:"
     },
     "loading": {
       "label": "Cargando comparación de repositorios"
@@ -1028,6 +1029,8 @@
     }
   },
   "repoHealth": {
+    "prStatsSampled": "Las estadísticas usan las 300 solicitudes de cambios más recientes porque el período supera el límite de páginas.",
+    "prStatsIncomplete": "Las estadísticas de PR no están disponibles porque no se pudo obtener todo el período. Se excluyen de esta puntuación.",
     "explorer": {
       "backToDashboard": "Volver al panel",
       "dashboard": "Panel",
@@ -1684,6 +1687,7 @@
       "timeRangeAria": "Seleccionar rango de tiempo para los repositorios principales",
       "viewHealthAria": "Ver desglose de salud de {name}",
       "healthBadgeTitle": "Commits: {commitFrequency} | Tasa de fusión de PR: {prMergeRate} | Tiempo medio de PR: {avgPrTime}h | Issues abiertos: {openIssues} | Último commit: hace {daysSinceLastCommit} días",
+      "healthBadgeTitleNoTime": "Commits: {commitFrequency} | Tasa de fusión de PR: {prMergeRate} | Tiempo medio de PR: {avgPrTime} | Issues abiertos: {openIssues} | Último commit: hace {daysSinceLastCommit} días",
       "languageTooltip": "Lenguaje: {language}",
       "noDescription": "Sin descripción",
       "pinnedBadge": "Fijado",

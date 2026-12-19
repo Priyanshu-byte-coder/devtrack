@@ -63,6 +63,39 @@ describe("splitReadmeSections", () => {
     const sections = splitReadmeSections("# A\r\none\r\n## B\r\ntwo\r\n");
     expect(sections.map((s) => s.heading)).toEqual(["A", "B"]);
   });
+
+  it.each([
+    "```npm install```",
+    "```bash npm install```",
+    "  ```npm install``` then ```npm start```",
+  ])("keeps the headings after a one-line %s code span", (line) => {
+    const sections = splitReadmeSections(`# A\n\n${line}\n\n## B\n\ntwo`);
+    expect(sections.map((s) => s.heading)).toEqual(["A", "B"]);
+  });
+
+  it("does not end a code block at a fence line with an info string", () => {
+    const sections = splitReadmeSections(
+      [
+        "# A",
+        "",
+        "```md",
+        "```bash",
+        "# not a heading",
+        "```",
+        "",
+        "## B",
+      ].join("\n")
+    );
+    expect(sections.map((s) => s.heading)).toEqual(["A", "B"]);
+    expect(sections[0].text).toContain("# not a heading");
+  });
+
+  it("still opens a ~~~ block whose info string has backticks", () => {
+    const sections = splitReadmeSections(
+      ["# A", "", "~~~ `js`", "# a comment", "~~~", "", "## B"].join("\n")
+    );
+    expect(sections.map((s) => s.heading)).toEqual(["A", "B"]);
+  });
 });
 
 describe("tokenize", () => {
@@ -174,6 +207,32 @@ describe("selectReadmeExcerpt", () => {
     expect(excerpt.strategy).toBe("ranked");
     expect(excerpt.text).toContain("npm test");
     expect(excerpt.text.length).toBeLessThanOrEqual(1000);
+  });
+
+  it("still finds a later section when a one-line ```code``` span comes first", () => {
+    const readme = [
+      "# Demo",
+      "",
+      `Demo is a tool for tracking things. ${filler("Intro", 40)}`,
+      "",
+      "## Installation",
+      "",
+      "```npm install```",
+      "",
+      filler("Setup", 40),
+      "",
+      "## Testing",
+      "",
+      "Run the tests with `npm test`.",
+      "",
+    ].join("\n");
+    const excerpt = selectReadmeExcerpt(
+      readme,
+      "How do I run the tests?",
+      1000
+    );
+    expect(excerpt.strategy).toBe("ranked");
+    expect(excerpt.text).toContain("npm test");
   });
 
   it("keeps README order, marks gaps and fills spare room with the opening", () => {

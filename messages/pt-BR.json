@@ -708,7 +708,8 @@
       "minRepos": "Adicione pelo menos 2 repositórios para comparar.",
       "notFound": "Esse repositório não existe no GitHub.",
       "networkCheck": "Não foi possível conectar ao GitHub para verificar esse repositório. Tente novamente.",
-      "loadData": "Não foi possível carregar os dados do repositório. Tente novamente."
+      "loadData": "Não foi possível carregar os dados do repositório. Tente novamente.",
+      "unavailableRepos": "Não foi possível carregar estes repositórios:"
     },
     "loading": {
       "label": "Carregando comparação de repositórios"
@@ -1028,6 +1029,8 @@
     }
   },
   "repoHealth": {
+    "prStatsSampled": "As estatísticas usam as 300 solicitações de alteração mais recentes porque o período excede o limite de páginas.",
+    "prStatsIncomplete": "As estatísticas de PR estão indisponíveis porque não foi possível obter todo o período. Elas não entram nesta pontuação.",
     "explorer": {
       "backToDashboard": "Voltar ao painel",
       "dashboard": "Painel",
@@ -1684,6 +1687,7 @@
       "timeRangeAria": "Selecionar período para os principais repositórios",
       "viewHealthAria": "Ver detalhamento de saúde de {name}",
       "healthBadgeTitle": "Commits: {commitFrequency} | Taxa de merge de PR: {prMergeRate} | Tempo médio de PR: {avgPrTime}h | Issues abertas: {openIssues} | Último commit: há {daysSinceLastCommit} dias",
+      "healthBadgeTitleNoTime": "Commits: {commitFrequency} | Taxa de merge de PR: {prMergeRate} | Tempo médio de PR: {avgPrTime} | Issues abertas: {openIssues} | Último commit: há {daysSinceLastCommit} dias",
       "languageTooltip": "Linguagem: {language}",
       "noDescription": "Sem descrição",
       "pinnedBadge": "Fixado",

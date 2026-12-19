@@ -8,6 +8,7 @@ import {
 } from "@/lib/coding-activity-insights";
 import { useHeatmapTheme } from "@/hooks/useHeatmapTheme";
 import { useAccount } from "@/components/AccountContext";
+import { utcToLocalDate } from "@/lib/date-utils";
 
 const DATA_WINDOW_DAYS = 90;
 
@@ -129,8 +130,18 @@ export default function RepoActivityDrawer({
           setData(null);
         } else {
           const userTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-          const summary = summarizeCodingActivity(d.timestamps, userTimeZone);
-          setData({ heatmapData: d.heatmapData, summary });
+          const timestamps: string[] = d.timestamps;
+          const summary = summarizeCodingActivity(timestamps, userTimeZone);
+          // The grid uses browser-local days. The API's day keys can differ
+          // from those local dates for commits near midnight.
+          const heatmapData: Record<string, number> = {};
+          for (const timestamp of timestamps) {
+            const date = new Date(timestamp);
+            if (!Number.isFinite(date.getTime())) continue;
+            const dateKey = utcToLocalDate(date, userTimeZone);
+            heatmapData[dateKey] = (heatmapData[dateKey] ?? 0) + 1;
+          }
+          setData({ heatmapData, summary });
         }
         setLoading(false);
       })

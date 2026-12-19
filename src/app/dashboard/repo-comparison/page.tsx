@@ -12,6 +12,14 @@ import {
   ResponsiveContainer,
 } from "recharts";
 
+type RepoComparisonRow = {
+  name: string;
+  stars: number;
+  forks: number;
+  watchers: number;
+  issues: number;
+};
+
 export default function RepoComparisonPage() {
   const t = useTranslations("repoComparison");
   const locale = useLocale();
@@ -19,7 +27,8 @@ export default function RepoComparisonPage() {
 
   const [input, setInput] = useState("");
   const [repos, setRepos] = useState<string[]>([]);
-  const [repoData, setRepoData] = useState<any[]>([]);
+  const [repoData, setRepoData] = useState<RepoComparisonRow[]>([]);
+  const [unavailable, setUnavailable] = useState<string[]>([]);
   const chartData = repoData?.length
     ? repoData.map((repo) => ({
         name: repo.name.split("/")[1],
@@ -87,16 +96,15 @@ export default function RepoComparisonPage() {
 
     setLoading(true);
     setRepoData([]);
+    setUnavailable([]);
 
     try {
-      const results = await Promise.all(
-        repos.map(async (fullName) => {
+      const results = await Promise.allSettled(
+        repos.map(async (fullName): Promise<RepoComparisonRow> => {
           const res = await fetch(`https://api.github.com/repos/${fullName}`);
-
-          if (!res.ok) return null;
+          if (!res.ok) throw new Error("Repository lookup failed");
 
           const data = await res.json();
-
           return {
             name: data.full_name,
             stars: data.stargazers_count,
@@ -107,14 +115,18 @@ export default function RepoComparisonPage() {
         })
       );
 
-      setRepoData(
-        results.filter((r): r is NonNullable<typeof r> => r !== null)
-      );
-    } catch {
-      toast.error(t("errors.loadData"));
+      const loaded: RepoComparisonRow[] = [];
+      const failed: string[] = [];
+      results.forEach((result, index) => {
+        if (result.status === "fulfilled") loaded.push(result.value);
+        else failed.push(repos[index]);
+      });
+      setRepoData(loaded);
+      setUnavailable(failed);
+      if (loaded.length === 0) toast.error(t("errors.loadData"));
+    } finally {
+      setLoading(false);
     }
-
-    setLoading(false);
   };
 
   return (
@@ -173,6 +185,17 @@ export default function RepoComparisonPage() {
         <div className="text-muted-foreground">{t("emptyState")}</div>
       )}
 
+      {unavailable.length > 0 && (
+        <div role="status" className="text-sm text-muted-foreground">
+          <p>{t("errors.unavailableRepos")}</p>
+          <ul className="list-disc pl-5">
+            {unavailable.map((repo) => (
+              <li key={repo}>{repo}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {/* RESULTS */}
       {repoData.length > 0 && (
         <div className="border rounded p-4">
@@ -216,7 +239,10 @@ export default function RepoComparisonPage() {
             aria-label={t("chartAria")}
           >
             <BarChart data={chartData} aria-label={t("chartAria")}>
-              <XAxis dataKey="name" tick={{ fill: "var(--muted-foreground)", fontSize: 12 }} />
+              <XAxis
+                dataKey="name"
+                tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
+              />
               <YAxis />
               <Tooltip />
               <Bar
