@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { checkContactRateLimit, getContactClientIp } from "@/lib/contact-rate-limit";
+import {
+  checkContactRateLimit,
+  getContactClientIp,
+} from "@/lib/contact-rate-limit";
 
 export const dynamic = "force-dynamic";
+
+const RESEND_TIMEOUT_MS = 10_000;
 
 type ContactPayload = {
   name?: unknown;
@@ -25,12 +30,22 @@ export async function POST(request: NextRequest) {
   try {
     payload = (await request.json()) as ContactPayload;
   } catch (e) {
-    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid request body" },
+      { status: 400 }
+    );
   }
 
   // JSON like null or [] parses fine but is not a form submission
-  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
-    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+  if (
+    typeof payload !== "object" ||
+    payload === null ||
+    Array.isArray(payload)
+  ) {
+    return NextResponse.json(
+      { error: "Invalid request body" },
+      { status: 400 }
+    );
   }
 
   // Honeypot check for bots
@@ -49,7 +64,9 @@ export async function POST(request: NextRequest) {
       {
         status: 429,
         headers: {
-          "Retry-After": String(Math.max(rateLimitResult.reset - Math.ceil(Date.now() / 1000), 1)),
+          "Retry-After": String(
+            Math.max(rateLimitResult.reset - Math.ceil(Date.now() / 1000), 1)
+          ),
         },
       }
     );
@@ -57,16 +74,23 @@ export async function POST(request: NextRequest) {
 
   const name = typeof payload.name === "string" ? payload.name.trim() : "";
   const email = typeof payload.email === "string" ? payload.email.trim() : "";
-  const message = typeof payload.message === "string" ? payload.message.trim() : "";
+  const message =
+    typeof payload.message === "string" ? payload.message.trim() : "";
 
   if (!name || !email || !message) {
-    return NextResponse.json({ error: "Name, email, and message are required." }, { status: 400 });
+    return NextResponse.json(
+      { error: "Name, email, and message are required." },
+      { status: 400 }
+    );
   }
 
   // Bound length before regex to prevent ReDoS on pathological inputs
   const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   if (email.length > 254 || !emailPattern.test(email)) {
-    return NextResponse.json({ error: "Please enter a valid email address." }, { status: 400 });
+    return NextResponse.json(
+      { error: "Please enter a valid email address." },
+      { status: 400 }
+    );
   }
 
   const apiKey = process.env.RESEND_API_KEY;
@@ -102,21 +126,33 @@ export async function POST(request: NextRequest) {
 
   const text = `Name: ${name}\nEmail: ${email}\n\nMessage:\n${message}`;
 
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      from: fromEmail,
-      to: toEmail,
-      subject,
-      html,
-      text,
-      reply_to: email,
-    }),
-  });
+  let response: Response;
+
+  try {
+    response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      signal: AbortSignal.timeout(RESEND_TIMEOUT_MS),
+      body: JSON.stringify({
+        from: fromEmail,
+        to: toEmail,
+        subject,
+        html,
+        text,
+        reply_to: email,
+      }),
+    });
+  } catch (error) {
+    console.error("Contact email send failed:", error);
+
+    return NextResponse.json(
+      { error: "Failed to send your message. Please try again later." },
+      { status: 502 }
+    );
+  }
 
   if (!response.ok) {
     const errorText = await response.text();

@@ -136,6 +136,53 @@ describe("POST /api/contact", () => {
     consoleSpy.mockRestore();
   });
 
+  it("returns 502 and logs when the Resend fetch fails with a network error", async () => {
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const networkError = new TypeError("fetch failed");
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(networkError));
+
+    try {
+      const res = await POST(
+        makeRequest({ name: "Ada", email: "ada@example.com", message: "Hello" })
+      );
+      expect(res.status).toBe(502);
+      expect(await res.json()).toEqual({
+        error: "Failed to send your message. Please try again later.",
+      });
+      expect(consoleSpy).toHaveBeenCalledWith(
+        "Contact email send failed:",
+        networkError
+      );
+    } finally {
+      consoleSpy.mockRestore();
+    }
+  });
+
+  it("returns 502 and logs when the Resend fetch times out or aborts", async () => {
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const timeoutError = new DOMException(
+      "The operation was aborted due to timeout",
+      "TimeoutError"
+    );
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(timeoutError));
+
+    try {
+      const res = await POST(
+        makeRequest({ name: "Ada", email: "ada@example.com", message: "Hello" })
+      );
+      expect(res.status).toBe(502);
+      expect(await res.json()).toEqual({
+        error: "Failed to send your message. Please try again later.",
+      });
+      expect(consoleSpy).toHaveBeenCalledWith(
+        "Contact email send failed:",
+        timeoutError
+      );
+    } finally {
+      consoleSpy.mockRestore();
+    }
+  });
+
   it("sends email and returns 200 { success: true } on valid submission", async () => {
     const fetchMock = vi
       .fn()
@@ -156,6 +203,7 @@ describe("POST /api/contact", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(url).toBe("https://api.resend.com/emails");
+    expect((init as RequestInit).signal).toBeInstanceOf(AbortSignal);
     const sent = JSON.parse((init as RequestInit).body as string);
     expect(sent.reply_to).toBe("ada@example.com");
     expect(sent.html).toContain("Ada &lt;Lovelace&gt;");
