@@ -6,6 +6,7 @@ import { authOptions } from "@/lib/auth";
 const mocks = vi.hoisted(() => ({
   getServerSession: vi.fn(),
   resolveAppUser: vi.fn(),
+  invalidateUserMetricsCache: vi.fn(),
   supabaseFrom: vi.fn(),
   deleteFn: vi.fn(),
   eqFn: vi.fn(),
@@ -23,6 +24,10 @@ vi.mock("@/lib/auth", () => ({
 
 vi.mock("@/lib/resolve-user", () => ({
   resolveAppUser: mocks.resolveAppUser,
+}));
+
+vi.mock("@/lib/metrics-cache", () => ({
+  invalidateUserMetricsCache: mocks.invalidateUserMetricsCache,
 }));
 
 vi.mock("@/lib/supabase", () => ({
@@ -58,6 +63,8 @@ describe("DELETE /api/accounts/[githubLogin]", () => {
       github_id: "gh-primary-123",
       github_login: "primary-user",
     });
+
+    mocks.invalidateUserMetricsCache.mockResolvedValue(undefined);
 
     mocks.selectFn.mockResolvedValue({
       data: [{ github_login: "secondary-dev" }],
@@ -96,6 +103,7 @@ describe("DELETE /api/accounts/[githubLogin]", () => {
 
       expect(mocks.resolveAppUser).not.toHaveBeenCalled();
       expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+      expect(mocks.invalidateUserMetricsCache).not.toHaveBeenCalled();
     });
 
     it("returns 401 Unauthorized when session has no githubId", async () => {
@@ -112,6 +120,7 @@ describe("DELETE /api/accounts/[githubLogin]", () => {
 
       expect(mocks.resolveAppUser).not.toHaveBeenCalled();
       expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+      expect(mocks.invalidateUserMetricsCache).not.toHaveBeenCalled();
     });
 
     it("returns 401 Unauthorized when resolveAppUser returns null", async () => {
@@ -126,6 +135,7 @@ describe("DELETE /api/accounts/[githubLogin]", () => {
 
       expect(mocks.resolveAppUser).toHaveBeenCalledWith("gh-primary-123", "primary-user");
       expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+      expect(mocks.invalidateUserMetricsCache).not.toHaveBeenCalled();
     });
   });
 
@@ -140,6 +150,7 @@ describe("DELETE /api/accounts/[githubLogin]", () => {
 
       expect(mocks.resolveAppUser).not.toHaveBeenCalled();
       expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+      expect(mocks.invalidateUserMetricsCache).not.toHaveBeenCalled();
     });
 
     it("returns 400 when githubLogin contains invalid special characters", async () => {
@@ -152,6 +163,7 @@ describe("DELETE /api/accounts/[githubLogin]", () => {
 
       expect(mocks.resolveAppUser).not.toHaveBeenCalled();
       expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+      expect(mocks.invalidateUserMetricsCache).not.toHaveBeenCalled();
     });
 
     it("returns 400 when attempting to remove the primary account", async () => {
@@ -164,6 +176,7 @@ describe("DELETE /api/accounts/[githubLogin]", () => {
 
       expect(mocks.resolveAppUser).not.toHaveBeenCalled();
       expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+      expect(mocks.invalidateUserMetricsCache).not.toHaveBeenCalled();
     });
 
     it("returns 400 when attempting to remove the primary account with different casing", async () => {
@@ -176,6 +189,7 @@ describe("DELETE /api/accounts/[githubLogin]", () => {
 
       expect(mocks.resolveAppUser).not.toHaveBeenCalled();
       expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+      expect(mocks.invalidateUserMetricsCache).not.toHaveBeenCalled();
     });
   });
 
@@ -199,6 +213,7 @@ describe("DELETE /api/accounts/[githubLogin]", () => {
       expect(mocks.eqFn).toHaveBeenCalledWith("user_id", "user-app-uuid-1");
       expect(mocks.ilikeFn).toHaveBeenCalledWith("github_login", "secondary-dev");
       expect(mocks.selectFn).toHaveBeenCalledWith("github_login");
+      expect(mocks.invalidateUserMetricsCache).not.toHaveBeenCalled();
 
       expect(consoleErrorSpy).toHaveBeenCalledWith(
         "DELETE /api/accounts/link/:githubLogin error:",
@@ -222,6 +237,7 @@ describe("DELETE /api/accounts/[githubLogin]", () => {
       expect(res.status).toBe(404);
       const body = await res.json();
       expect(body).toEqual({ error: "Account not found" });
+      expect(mocks.invalidateUserMetricsCache).not.toHaveBeenCalled();
     });
 
     it("returns 404 when deletedRows is null", async () => {
@@ -236,6 +252,7 @@ describe("DELETE /api/accounts/[githubLogin]", () => {
       expect(res.status).toBe(404);
       const body = await res.json();
       expect(body).toEqual({ error: "Account not found" });
+      expect(mocks.invalidateUserMetricsCache).not.toHaveBeenCalled();
     });
   });
 
@@ -254,6 +271,8 @@ describe("DELETE /api/accounts/[githubLogin]", () => {
       expect(mocks.eqFn).toHaveBeenCalledWith("user_id", "user-app-uuid-1");
       expect(mocks.ilikeFn).toHaveBeenCalledWith("github_login", "secondary-dev");
       expect(mocks.selectFn).toHaveBeenCalledWith("github_login");
+      expect(mocks.invalidateUserMetricsCache).toHaveBeenCalledTimes(1);
+      expect(mocks.invalidateUserMetricsCache).toHaveBeenCalledWith("user-app-uuid-1");
     });
   });
 });
