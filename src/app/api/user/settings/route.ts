@@ -463,6 +463,11 @@ export async function PATCH(req: NextRequest) {
     timezone !== undefined &&
     typeof timezone === "string"
   ) {
+    try {
+      new Intl.DateTimeFormat("en", { timeZone: timezone });
+    } catch {
+      return NextResponse.json({ error: "Invalid timezone" }, { status: 400 });
+    }
     updates.timezone = timezone;
   }
 

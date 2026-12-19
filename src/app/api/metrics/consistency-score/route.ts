@@ -21,6 +21,7 @@ import {
 } from "@/lib/metrics-cache";
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
+import { resolveStreakTimeZone } from "@/lib/streak-timezone";
 import { calculateConsistencyScore } from "@/lib/consistency-score";
 
 export const dynamic = "force-dynamic";
@@ -132,7 +133,7 @@ export async function GET(req: NextRequest) {
       .select("timezone")
       .eq("id", appUserId)
       .single();
-    if (tzRow?.timezone) timeZone = tzRow.timezone;
+    timeZone = resolveStreakTimeZone(tzRow?.timezone, null);
   }
 
   if (!parsed.isCombined && !parsed.accountId) {
