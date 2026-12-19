@@ -267,6 +267,9 @@ pnpm lint && pnpm type-check && pnpm test
 4. **Register it** in the [widget registry](./src/components/dashboard/widgets.tsx). Every slot provides a labelled region and an error boundary. Choose when the widget should mount:
    - For a widget that should start rendering as soon as the page renders, use `slot(id, title, render)`, as `ContributionGraph` does. The fourth argument, `deferred`, defaults to `false`.
    - For a below-the-fold widget, pass `true` as the fourth argument, as `PersonalRecords` does. [LazyWidget](./src/components/LazyWidget.tsx) shows a skeleton until the slot approaches the viewport, so data fetching triggered on mount also waits.
+
+   Chart code can load separately in either case. For example, `ContributionGraph` starts rendering immediately and uses `next/dynamic` to load its chart module in a separate JavaScript chunk. The slot's `deferred` argument controls whether rendering waits for the viewport.
+
 5. **Place it** on the right page in `src/app/dashboard/*/page.tsx`, under a `SectionTitle`.
 
 Pattern for an API route:
