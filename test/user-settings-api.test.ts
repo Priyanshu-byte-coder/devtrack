@@ -621,5 +621,65 @@ describe("User Settings API Endpoints", () => {
       expect(res.status).toBe(400);
       expect(await res.json()).toEqual({ error: "Unsupported locale" });
     });
+
+    it("accepts a valid Discord webhook URL", async () => {
+      const webhookUrl =
+        "https://discord.com/api/webhooks/123456789/abc-DEF_123";
+      const req = new NextRequest("http://localhost/api/user/settings", {
+        method: "PATCH",
+        body: JSON.stringify({ discord_webhook_url: webhookUrl }),
+      });
+      const res = await PATCH(req);
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({
+        discord_webhook_url: webhookUrl,
+      });
+      expect(mockUpdate).toHaveBeenCalledWith({
+        discord_webhook_url: webhookUrl,
+      });
+    });
+
+    it.each([null, ""])(
+      "clears discord_webhook_url when given %j",
+      async (value) => {
+        const req = new NextRequest("http://localhost/api/user/settings", {
+          method: "PATCH",
+          body: JSON.stringify({ discord_webhook_url: value }),
+        });
+        const res = await PATCH(req);
+
+        expect(res.status).toBe(200);
+        expect(await res.json()).toMatchObject({ discord_webhook_url: null });
+        expect(mockUpdate).toHaveBeenCalledWith({ discord_webhook_url: null });
+      }
+    );
+
+    it.each([
+      "https://example.com/hook",
+      "https://discordapp.com/api/webhooks/123456/token",
+      "https://discord.com/api/webhooks/123456/token/",
+      "http://discord.com/api/webhooks/123456/token",
+      "not-a-url",
+      123,
+      true,
+      { url: "https://discord.com/api/webhooks/123456/token" },
+      [],
+    ])(
+      "rejects invalid discord_webhook_url %j before updating the database",
+      async (value) => {
+        const req = new NextRequest("http://localhost/api/user/settings", {
+          method: "PATCH",
+          body: JSON.stringify({ discord_webhook_url: value }),
+        });
+        const res = await PATCH(req);
+
+        expect(res.status).toBe(400);
+        expect(await res.json()).toEqual({
+          error: "Invalid Discord Webhook URL",
+        });
+        expect(mockUpdate).not.toHaveBeenCalled();
+      }
+    );
   });
 });
