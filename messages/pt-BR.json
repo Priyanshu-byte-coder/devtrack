@@ -1230,6 +1230,24 @@
       },
       "empty": "Nenhuma pergunta foi gerada para este repositório."
     },
+    "practice": {
+      "open": "Praticar resposta",
+      "close": "Ocultar prática",
+      "answerLabel": "Sua resposta",
+      "answerPlaceholder": "Escreva como você responderia a isso em uma entrevista…",
+      "charCount": "{count} / {max} caracteres",
+      "checkAnswer": "Verificar resposta",
+      "checking": "Verificando resposta…",
+      "answerRequired": "Escreva uma resposta antes de verificar.",
+      "none": "Nenhum",
+      "noEvidence": "Nenhuma evidência correspondente do repositório foi citada.",
+      "sections": {
+        "strengths": "O que você explicou bem",
+        "improvements": "O que pode ser melhorado",
+        "evidence": "Evidências do repositório",
+        "unverifiableClaims": "Afirmações que não puderam ser verificadas"
+      }
+    },
     "chat": {
       "empty": "Pergunte sobre decisões de design, compensações ou como uma parte do projeto funciona.",
       "thinking": "Pensando…",
@@ -1242,6 +1260,10 @@
       "questionsFailed": "Não foi possível gerar as perguntas de entrevista. Tente novamente.",
       "analyzeFailed": "Falha ao analisar o repositório. Tente novamente.",
       "chatFailed": "Falha ao obter uma resposta. Tente novamente.",
+      "practiceFailed": "Não foi possível revisar sua resposta. Tente novamente.",
+      "interviewQuestionRequired": "A pergunta de entrevista é obrigatória.",
+      "interviewQuestionTooLong": "A pergunta de entrevista deve ter no máximo {max} caracteres.",
+      "answerTooLong": "A resposta deve ter no máximo {max} caracteres.",
       "tutorUnavailable": "O tutor está indisponível no momento.",
       "unauthorized": "Não autorizado",
       "rateLimitExceeded": "Limite de taxa excedido. Tente novamente mais tarde.",

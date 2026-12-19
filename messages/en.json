@@ -1230,6 +1230,24 @@
       },
       "empty": "No questions were generated for this repository."
     },
+    "practice": {
+      "open": "Practice answer",
+      "close": "Hide practice",
+      "answerLabel": "Your answer",
+      "answerPlaceholder": "Write how you would answer this in an interview…",
+      "charCount": "{count} / {max} characters",
+      "checkAnswer": "Check answer",
+      "checking": "Checking answer…",
+      "answerRequired": "Write an answer before checking.",
+      "none": "None",
+      "noEvidence": "No matching repository evidence cited.",
+      "sections": {
+        "strengths": "What you explained well",
+        "improvements": "What could be improved",
+        "evidence": "Repository evidence",
+        "unverifiableClaims": "Claims that couldn't be verified"
+      }
+    },
     "chat": {
       "empty": "Ask about design decisions, trade-offs or how a part of the project works.",
       "thinking": "Thinking…",
@@ -1242,6 +1260,10 @@
       "questionsFailed": "Could not generate interview questions. Please try again.",
       "analyzeFailed": "Failed to analyze repository. Please try again.",
       "chatFailed": "Failed to get a response. Please try again.",
+      "practiceFailed": "Could not review your answer. Please try again.",
+      "interviewQuestionRequired": "Interview question is required.",
+      "interviewQuestionTooLong": "Interview question must be at most {max} characters.",
+      "answerTooLong": "Answer must be at most {max} characters.",
       "tutorUnavailable": "The tutor is unavailable right now.",
       "unauthorized": "Unauthorized",
       "rateLimitExceeded": "Rate limit exceeded. Try again later.",

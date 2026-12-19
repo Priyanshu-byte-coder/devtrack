@@ -262,14 +262,14 @@ describe("POST /api/project-tutor", () => {
     // 3 primary reads + root tree + src tree + commits + 2 file contents.
     expect(mocks.githubRequest).toHaveBeenCalledTimes(8);
     expect(mocks.groqChatCompletion).toHaveBeenCalledTimes(1);
-    // Cache miss: the grounded snapshot is stored per owner/repo for an
-    // hour, keyed by repo only (never per-user).
+    // Cache miss: the grounded snapshot is stored per owner/repo and default
+    // branch for an hour (never per-user).
     expect(mocks.cacheGet).toHaveBeenCalledWith(
-      "project-tutor:grounded:acme/demo",
+      "project-tutor:grounded:acme/demo:main",
       3600
     );
     expect(mocks.cacheSet).toHaveBeenCalledWith(
-      "project-tutor:grounded:acme/demo",
+      "project-tutor:grounded:acme/demo:main",
       expect.objectContaining({
         fileTree: expect.arrayContaining(["package.json", "src/index.ts"]),
         keyFiles: expect.arrayContaining([
@@ -1188,7 +1188,7 @@ describe("POST /api/project-tutor", () => {
       expect(user).not.toContain("Key files:");
       expect(snapshotWrites()).toEqual([
         [
-          "project-tutor:grounded:acme/demo",
+          "project-tutor:grounded:acme/demo:main",
           {
             fileTree: [".github/", "pom.xml", "src/", "src/main/", "src/test/"],
             keyFiles: [],
@@ -1737,6 +1737,871 @@ describe("POST /api/project-tutor", () => {
       } finally {
         consoleError.mockRestore();
       }
+    });
+  });
+
+  describe("interview practice", () => {
+    const REPO = "https://github.com/acme/demo";
+    const QUESTION = "What does src/index.ts export?";
+    const ANSWER = "It exports x from src/index.ts.";
+    const aiAnswerCacheWrites = () =>
+      mocks.cacheSet.mock.calls.filter(([key]) =>
+        String(key).startsWith("ai:")
+      );
+
+    function practiceRequest(overrides: Record<string, unknown> = {}) {
+      return makeRequest({
+        repoUrl: REPO,
+        action: "practice",
+        interviewQuestion: QUESTION,
+        answer: ANSWER,
+        ...overrides,
+      });
+    }
+
+    function validPracticeModelJson() {
+      return JSON.stringify({
+        strengths: [
+          "Accurately identifies the exported symbol in src/index.ts.",
+        ],
+        improvements: ["Explain how other modules consume this export."],
+        evidence: [
+          {
+            path: "src/index.ts",
+            lineStart: 1,
+            reason: "Exports x.",
+            url: "https://evil.example/forged",
+          },
+          {
+            path: "src/does-not-exist.ts",
+            lineStart: 1,
+            reason: "Hallucinated path",
+          },
+        ],
+        unverifiableClaims: ["Claims it scales to 10k req/s."],
+      });
+    }
+
+    it("evaluates an answer in one Groq call and returns grounded feedback without caching model output", async () => {
+      mockSuccessfulGitHubResponses();
+      mocks.groqChatCompletion.mockResolvedValueOnce(
+        jsonResponse({
+          choices: [{ message: { content: validPracticeModelJson() } }],
+        })
+      );
+
+      const response = await POST(practiceRequest());
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({
+        feedback: {
+          strengths: [
+            "Accurately identifies the exported symbol in src/index.ts.",
+          ],
+          improvements: ["Explain how other modules consume this export."],
+          evidence: [
+            {
+              path: "src/index.ts",
+              lineStart: 1,
+              reason: "Exports x.",
+              url: "https://github.com/acme/demo/blob/main/src/index.ts#L1",
+            },
+          ],
+          unverifiableClaims: ["Claims it scales to 10k req/s."],
+        },
+      });
+
+      expect(mocks.groqChatCompletion).toHaveBeenCalledTimes(1);
+      expect(mocks.checkAiQuota).toHaveBeenCalledTimes(1);
+      expect(aiAnswerCacheWrites()).toEqual([]);
+
+      const [{ messages }] = mocks.groqChatCompletion.mock.calls[0];
+      expect(messages).toHaveLength(2);
+      expect(messages[0].role).toBe("system");
+      const user = messages[1].content as string;
+      expect(user).toContain("<repository_context>");
+      expect(user).toContain("1: export const x = 1;");
+      expect(user).toContain(
+        `<interview_question>\n${QUESTION}\n</interview_question>`
+      );
+      expect(user).toContain(`<student_answer>\n${ANSWER}\n</student_answer>`);
+
+      // Submitting the same answer again makes a fresh Groq call (no answer cache).
+      mockSuccessfulGitHubResponses();
+      mocks.groqChatCompletion.mockResolvedValueOnce(
+        jsonResponse({
+          choices: [{ message: { content: validPracticeModelJson() } }],
+        })
+      );
+      const second = await POST(practiceRequest());
+      expect(second.status).toBe(200);
+      expect(mocks.groqChatCompletion).toHaveBeenCalledTimes(2);
+    });
+
+    it("reuses a cached grounded snapshot with 0 extra GitHub reads and uses default_branch for URLs", async () => {
+      const cachedSnapshot = {
+        fileTree: ["package.json", "src/index.ts"],
+        keyFiles: [
+          { path: "package.json", excerpt: '{"name": "demo"}' },
+          { path: "src/index.ts", excerpt: "export const x = 1;" },
+        ],
+        recentCommits: [{ message: "Add demo feature", sha: "abc1234" }],
+      };
+      mocks.cacheGet.mockImplementation(async (key: string) =>
+        key.startsWith("project-tutor:grounded:") ? cachedSnapshot : null
+      );
+      mocks.githubRequest
+        .mockResolvedValueOnce(
+          jsonResponse({
+            name: "demo",
+            description: "Demo repository",
+            topics: ["nextjs"],
+            stargazers_count: 12,
+            private: false,
+            visibility: "public",
+            default_branch: "feature/auth",
+          })
+        )
+        .mockResolvedValueOnce(
+          jsonResponse({ content: Buffer.from("# Demo").toString("base64") })
+        )
+        .mockResolvedValueOnce(jsonResponse({ TypeScript: 1000 }));
+      mocks.groqChatCompletion.mockResolvedValueOnce(
+        jsonResponse({
+          choices: [{ message: { content: validPracticeModelJson() } }],
+        })
+      );
+
+      const response = await POST(practiceRequest());
+
+      expect(response.status).toBe(200);
+      expect(mocks.githubRequest).toHaveBeenCalledTimes(3);
+      expect(snapshotWrites()).toHaveLength(0);
+      expect(aiAnswerCacheWrites()).toEqual([]);
+      expect(mocks.groqChatCompletion).toHaveBeenCalledTimes(1);
+
+      const body = await response.json();
+      expect(body.feedback.evidence[0].url).toBe(
+        "https://github.com/acme/demo/blob/feature/auth/src/index.ts#L1"
+      );
+    });
+
+    it.each([
+      [
+        "missing interviewQuestion",
+        { interviewQuestion: undefined },
+        "Interview question required",
+      ],
+      [
+        "blank interviewQuestion",
+        { interviewQuestion: "   \n  " },
+        "Interview question required",
+      ],
+      [
+        "non-string interviewQuestion",
+        { interviewQuestion: { text: "hi" } },
+        "Interview question required",
+      ],
+      [
+        "interviewQuestion over limit",
+        { interviewQuestion: "q".repeat(1001) },
+        "Interview question must be at most 1000 characters",
+      ],
+      ["missing answer", { answer: undefined }, "Answer required"],
+      ["blank answer", { answer: "   \t " }, "Answer required"],
+      ["non-string answer", { answer: ["ok"] }, "Answer required"],
+      [
+        "answer over limit",
+        { answer: "a".repeat(2001) },
+        "Answer must be at most 2000 characters",
+      ],
+    ])(
+      "rejects %s before touching rate limits, GitHub, quota, or Groq",
+      async (_label, overrides, expectedError) => {
+        const response = await POST(practiceRequest(overrides));
+
+        expect(response.status).toBe(400);
+        expect(await response.json()).toEqual({ error: expectedError });
+        expect(mocks.upstashRateLimitFixedWindow).not.toHaveBeenCalled();
+        expect(mocks.githubRequest).not.toHaveBeenCalled();
+        expect(mocks.checkAiQuota).not.toHaveBeenCalled();
+        expect(mocks.groqChatCompletion).not.toHaveBeenCalled();
+      }
+    );
+
+    it("returns 503 on malformed model JSON with no second repair call", async () => {
+      mockSuccessfulGitHubResponses();
+      mocks.groqChatCompletion.mockResolvedValueOnce(
+        jsonResponse({
+          choices: [{ message: { content: "Here is feedback: {not json" } }],
+        })
+      );
+
+      const response = await POST(practiceRequest());
+
+      expect(response.status).toBe(503);
+      expect(await response.json()).toEqual({
+        error: "The tutor is unavailable right now.",
+      });
+      expect(mocks.groqChatCompletion).toHaveBeenCalledTimes(1);
+      expect(aiAnswerCacheWrites()).toEqual([]);
+    });
+
+    it.each([
+      [
+        "Groq 429",
+        () =>
+          new Response(JSON.stringify({ error: "rate limited" }), {
+            status: 429,
+            headers: { "Retry-After": "45" },
+          }),
+        "45",
+      ],
+      ["Groq 503", () => jsonResponse({ error: "unavailable" }, 503), null],
+      ["network error", () => Promise.reject(new Error("ECONNRESET")), null],
+    ])(
+      "returns 503 on %s without caching or retrying",
+      async (_label, mockProvider, expectedRetryAfter) => {
+        const consoleError = vi
+          .spyOn(console, "error")
+          .mockImplementation(() => {});
+        try {
+          mockSuccessfulGitHubResponses();
+          mocks.groqChatCompletion.mockImplementationOnce(mockProvider);
+
+          const response = await POST(practiceRequest());
+
+          expect(response.status).toBe(503);
+          expect(response.headers.get("Retry-After")).toBe(expectedRetryAfter);
+          expect(await response.json()).toEqual({
+            error: "The tutor is unavailable right now.",
+          });
+          expect(mocks.groqChatCompletion).toHaveBeenCalledTimes(1);
+          expect(aiAnswerCacheWrites()).toEqual([]);
+        } finally {
+          consoleError.mockRestore();
+        }
+      }
+    );
+
+    it("returns 429 when AI quota rejects the practice submission", async () => {
+      mockSuccessfulGitHubResponses();
+      mocks.checkAiQuota.mockResolvedValueOnce(
+        Response.json(
+          { error: "AI usage limit reached. Please try again later." },
+          { status: 429, headers: { "Retry-After": "120" } }
+        )
+      );
+
+      const response = await POST(practiceRequest());
+
+      expect(response.status).toBe(429);
+      expect(response.headers.get("Retry-After")).toBe("120");
+      expect(mocks.groqChatCompletion).not.toHaveBeenCalled();
+    });
+
+    it("rejects private/non-public repositories before spending quota or calling Groq", async () => {
+      mocks.githubRequest.mockResolvedValueOnce(
+        jsonResponse({
+          name: "secret",
+          private: true,
+          visibility: "private",
+        })
+      );
+
+      const response = await POST(
+        practiceRequest({ repoUrl: "https://github.com/acme/secret" })
+      );
+
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({
+        error: "Repository not found or not public",
+      });
+      expect(mocks.checkAiQuota).not.toHaveBeenCalled();
+      expect(mocks.groqChatCompletion).not.toHaveBeenCalled();
+    });
+
+    it("returns 401 on expired GitHub token before spending quota or calling Groq", async () => {
+      mocks.githubRequest.mockResolvedValueOnce(
+        jsonResponse({ message: "Bad credentials" }, 401)
+      );
+
+      const response = await POST(practiceRequest());
+
+      expect(response.status).toBe(401);
+      expect(await response.json()).toEqual({ error: "Unauthorized" });
+      expect(mocks.checkAiQuota).not.toHaveBeenCalled();
+      expect(mocks.groqChatCompletion).not.toHaveBeenCalled();
+    });
+
+    it("returns 500 when the repository metadata endpoint returns HTTP 500", async () => {
+      const consoleError = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => {});
+      try {
+        mocks.githubRequest.mockResolvedValueOnce(
+          jsonResponse({ message: "Internal Server Error" }, 500)
+        );
+
+        const response = await POST(practiceRequest());
+
+        expect(response.status).toBe(500);
+        expect(await response.json()).toEqual({
+          error: "Something went wrong",
+        });
+        expect(mocks.checkAiQuota).not.toHaveBeenCalled();
+        expect(mocks.groqChatCompletion).not.toHaveBeenCalled();
+      } finally {
+        consoleError.mockRestore();
+      }
+    });
+
+    it.each(["readme", "languages"] as const)(
+      "returns 500 when the %s endpoint returns HTTP 500 without touching quota or Groq",
+      async (which) => {
+        const consoleError = vi
+          .spyOn(console, "error")
+          .mockImplementation(() => {});
+        try {
+          const failed = jsonResponse(
+            { message: "Internal Server Error" },
+            500
+          );
+          mocks.githubRequest
+            .mockResolvedValueOnce(
+              jsonResponse({
+                name: "demo",
+                description: "Demo repository",
+                private: false,
+                visibility: "public",
+                default_branch: "main",
+              })
+            )
+            .mockResolvedValueOnce(
+              which === "readme"
+                ? failed
+                : jsonResponse({ content: "IyBEZW1v" })
+            )
+            .mockResolvedValueOnce(
+              which === "languages"
+                ? failed
+                : jsonResponse({ TypeScript: 1000 })
+            );
+
+          const response = await POST(practiceRequest());
+
+          expect(response.status).toBe(500);
+          expect(await response.json()).toEqual({
+            error: "Something went wrong",
+          });
+          expect(mocks.githubRequest).toHaveBeenCalledTimes(3);
+          expect(mocks.checkAiQuota).not.toHaveBeenCalled();
+          expect(mocks.groqChatCompletion).not.toHaveBeenCalled();
+        } finally {
+          consoleError.mockRestore();
+        }
+      }
+    );
+
+    it.each(["metadata", "readme"] as const)(
+      "returns 500 when a primary GitHub %s request throws a network error",
+      async (stage) => {
+        const consoleError = vi
+          .spyOn(console, "error")
+          .mockImplementation(() => {});
+        try {
+          if (stage === "metadata") {
+            mocks.githubRequest.mockRejectedValueOnce(new Error("ECONNRESET"));
+          } else {
+            mocks.githubRequest
+              .mockResolvedValueOnce(
+                jsonResponse({
+                  name: "demo",
+                  description: "Demo repository",
+                  private: false,
+                  visibility: "public",
+                  default_branch: "main",
+                })
+              )
+              .mockRejectedValueOnce(new Error("ECONNRESET"))
+              .mockResolvedValueOnce(jsonResponse({ TypeScript: 1000 }));
+          }
+
+          const response = await POST(practiceRequest());
+
+          expect(response.status).toBe(500);
+          expect(await response.json()).toEqual({
+            error: "Something went wrong",
+          });
+          expect(mocks.checkAiQuota).not.toHaveBeenCalled();
+          expect(mocks.groqChatCompletion).not.toHaveBeenCalled();
+        } finally {
+          consoleError.mockRestore();
+        }
+      }
+    );
+
+    it.each(["metadata", "readme"] as const)(
+      "handles GitHub rate-limit errors on %s before AI quota consumption",
+      async (stage) => {
+        const rateLimitErr = new GitHubRateLimitError(
+          new Date(Date.now() + 60_000),
+          30
+        );
+        if (stage === "metadata") {
+          mocks.githubRequest.mockRejectedValueOnce(rateLimitErr);
+        } else {
+          mocks.githubRequest
+            .mockResolvedValueOnce(
+              jsonResponse({
+                name: "demo",
+                description: "Demo repository",
+                private: false,
+                visibility: "public",
+                default_branch: "main",
+              })
+            )
+            .mockRejectedValueOnce(rateLimitErr)
+            .mockResolvedValueOnce(jsonResponse({ TypeScript: 1000 }));
+        }
+
+        const response = await POST(practiceRequest());
+
+        expect(response.status).toBe(429);
+        expect(response.headers.get("Retry-After")).toBe("30");
+        const body = await response.json();
+        expect(body.error).toBe("GITHUB_RATE_LIMITED");
+        expect(body.rateLimit).toHaveProperty("resetAt");
+        expect(mocks.checkAiQuota).not.toHaveBeenCalled();
+        expect(mocks.groqChatCompletion).not.toHaveBeenCalled();
+      }
+    );
+
+    it("proceeds without caching snapshot or validating missing line evidence when a secondary key-file read fails", async () => {
+      const consoleWarn = vi
+        .spyOn(console, "warn")
+        .mockImplementation(() => {});
+      try {
+        mocks.githubRequest
+          .mockResolvedValueOnce(
+            jsonResponse({
+              name: "demo",
+              description: "Demo repository",
+              topics: ["nextjs"],
+              stargazers_count: 12,
+              private: false,
+              visibility: "public",
+              default_branch: "main",
+            })
+          )
+          .mockResolvedValueOnce(
+            jsonResponse({ content: "IyBEZW1vIFJFQURNRQ==" })
+          )
+          .mockResolvedValueOnce(jsonResponse({ TypeScript: 1000, CSS: 100 }))
+          .mockResolvedValueOnce(
+            jsonResponse({
+              tree: [
+                { path: "package.json", type: "blob", size: 800 },
+                { path: "src", type: "tree", sha: "src-tree-sha" },
+                { path: "README.md", type: "blob", size: 5000 },
+              ],
+              truncated: false,
+            })
+          )
+          .mockResolvedValueOnce(
+            jsonResponse([
+              { sha: "abc1234", commit: { message: "Add demo feature" } },
+            ])
+          )
+          .mockResolvedValueOnce(
+            jsonResponse({
+              tree: [{ path: "index.ts", type: "blob", size: 500 }],
+            })
+          )
+          .mockResolvedValueOnce(
+            jsonResponse({
+              content: Buffer.from('{"name": "demo"}').toString("base64"),
+            })
+          )
+          .mockResolvedValueOnce(
+            jsonResponse({ message: "Internal Server Error" }, 500)
+          );
+
+        mocks.groqChatCompletion.mockResolvedValueOnce(
+          jsonResponse({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    strengths: ["Mentions package metadata."],
+                    improvements: ["Clarify the entry point export."],
+                    evidence: [
+                      {
+                        path: "package.json",
+                        lineStart: 1,
+                        reason: "Defines package name.",
+                      },
+                      {
+                        path: "src/index.ts",
+                        lineStart: 1,
+                        reason: "Cited line in unread file.",
+                      },
+                      {
+                        path: "src/invented.ts",
+                        lineStart: 3,
+                        reason: "Unsupported path.",
+                      },
+                    ],
+                    unverifiableClaims: ["Claims src/index.ts exports x."],
+                  }),
+                },
+              },
+            ],
+          })
+        );
+
+        const response = await POST(practiceRequest());
+
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({
+          feedback: {
+            strengths: ["Mentions package metadata."],
+            improvements: ["Clarify the entry point export."],
+            evidence: [
+              {
+                path: "package.json",
+                lineStart: 1,
+                reason: "Defines package name.",
+                url: "https://github.com/acme/demo/blob/main/package.json#L1",
+              },
+              {
+                path: "src/index.ts",
+                reason: "Cited line in unread file.",
+                url: "https://github.com/acme/demo/blob/main/src/index.ts",
+              },
+            ],
+            unverifiableClaims: ["Claims src/index.ts exports x."],
+          },
+        });
+        expect(snapshotWrites()).toHaveLength(0);
+        expect(aiAnswerCacheWrites()).toEqual([]);
+        expect(mocks.groqChatCompletion).toHaveBeenCalledTimes(1);
+
+        const promptUser = mocks.groqChatCompletion.mock.calls[0][0].messages[1]
+          .content as string;
+        expect(promptUser).toContain('{"name": "demo"}');
+        expect(promptUser).not.toContain("export const x = 1;");
+      } finally {
+        consoleWarn.mockRestore();
+      }
+    });
+
+    it("omits missing file evidence when a secondary src subtree read fails", async () => {
+      const consoleWarn = vi
+        .spyOn(console, "warn")
+        .mockImplementation(() => {});
+      try {
+        mocks.githubRequest
+          .mockResolvedValueOnce(
+            jsonResponse({
+              name: "demo",
+              description: "Demo repository",
+              topics: ["nextjs"],
+              stargazers_count: 12,
+              private: false,
+              visibility: "public",
+              default_branch: "main",
+            })
+          )
+          .mockResolvedValueOnce(
+            jsonResponse({ content: "IyBEZW1vIFJFQURNRQ==" })
+          )
+          .mockResolvedValueOnce(jsonResponse({ TypeScript: 1000, CSS: 100 }))
+          .mockResolvedValueOnce(
+            jsonResponse({
+              tree: [
+                { path: "package.json", type: "blob", size: 800 },
+                { path: "src", type: "tree", sha: "src-tree-sha" },
+              ],
+              truncated: false,
+            })
+          )
+          .mockResolvedValueOnce(
+            jsonResponse([
+              { sha: "abc1234", commit: { message: "Add demo feature" } },
+            ])
+          )
+          .mockResolvedValueOnce(
+            jsonResponse({ message: "Internal Server Error" }, 500)
+          )
+          .mockResolvedValueOnce(
+            jsonResponse({
+              content: Buffer.from('{"name": "demo"}').toString("base64"),
+            })
+          );
+
+        mocks.groqChatCompletion.mockResolvedValueOnce(
+          jsonResponse({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    strengths: ["Describes package setup."],
+                    improvements: [],
+                    evidence: [
+                      {
+                        path: "package.json",
+                        lineStart: 1,
+                        reason: "Present in root tree.",
+                      },
+                      {
+                        path: "src/index.ts",
+                        lineStart: 1,
+                        reason: "Unavailable because src subtree failed.",
+                      },
+                    ],
+                    unverifiableClaims: ["Claims src/index.ts exports x."],
+                  }),
+                },
+              },
+            ],
+          })
+        );
+
+        const response = await POST(practiceRequest());
+
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({
+          feedback: {
+            strengths: ["Describes package setup."],
+            improvements: [],
+            evidence: [
+              {
+                path: "package.json",
+                lineStart: 1,
+                reason: "Present in root tree.",
+                url: "https://github.com/acme/demo/blob/main/package.json#L1",
+              },
+            ],
+            unverifiableClaims: ["Claims src/index.ts exports x."],
+          },
+        });
+        expect(snapshotWrites()).toHaveLength(0);
+        expect(mocks.groqChatCompletion).toHaveBeenCalledTimes(1);
+      } finally {
+        consoleWarn.mockRestore();
+      }
+    });
+
+    it("reuses cache on the same default branch and refetches fresh context when default branch changes", async () => {
+      const store = new Map<string, unknown>();
+      mocks.cacheGet.mockImplementation(async (key: string) =>
+        store.has(key) ? store.get(key) : null
+      );
+      mocks.cacheSet.mockImplementation(async (key: string, value: unknown) => {
+        store.set(key, value);
+      });
+
+      const queuePrimary = (defaultBranch: string) => {
+        mocks.githubRequest
+          .mockResolvedValueOnce(
+            jsonResponse({
+              name: "demo",
+              description: "Demo repository",
+              topics: ["nextjs"],
+              stargazers_count: 12,
+              private: false,
+              visibility: "public",
+              default_branch: defaultBranch,
+            })
+          )
+          .mockResolvedValueOnce(
+            jsonResponse({ content: Buffer.from("# Demo").toString("base64") })
+          )
+          .mockResolvedValueOnce(jsonResponse({ TypeScript: 1000 }));
+      };
+
+      // 1. Cold cache on default branch `main`.
+      queuePrimary("main");
+      mocks.githubRequest
+        .mockResolvedValueOnce(
+          jsonResponse({
+            tree: [
+              { path: "package.json", type: "blob", size: 800 },
+              { path: "src", type: "tree", sha: "main-src-sha" },
+            ],
+            truncated: false,
+          })
+        )
+        .mockResolvedValueOnce(
+          jsonResponse([{ sha: "aaa1111", commit: { message: "Main commit" } }])
+        )
+        .mockResolvedValueOnce(
+          jsonResponse({
+            tree: [{ path: "index.ts", type: "blob", size: 500 }],
+          })
+        )
+        .mockResolvedValueOnce(
+          jsonResponse({
+            content: Buffer.from('{"name": "demo"}').toString("base64"),
+          })
+        )
+        .mockResolvedValueOnce(
+          jsonResponse({
+            content: Buffer.from("export const mainBranch = 1;").toString(
+              "base64"
+            ),
+          })
+        );
+      mocks.groqChatCompletion.mockResolvedValueOnce(
+        jsonResponse({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  strengths: ["Explains main entry."],
+                  improvements: [],
+                  evidence: [
+                    { path: "src/index.ts", lineStart: 1, reason: "On main." },
+                  ],
+                  unverifiableClaims: [],
+                }),
+              },
+            },
+          ],
+        })
+      );
+
+      const first = await POST(practiceRequest());
+      expect(first.status).toBe(200);
+      expect((await first.json()).feedback.evidence[0].url).toBe(
+        "https://github.com/acme/demo/blob/main/src/index.ts#L1"
+      );
+      expect(mocks.githubRequest).toHaveBeenCalledTimes(8);
+      expect(store.has("project-tutor:grounded:acme/demo:main")).toBe(true);
+
+      // 2. Second request on same `main` branch reuses cached snapshot (3 GitHub reads only).
+      queuePrimary("main");
+      mocks.groqChatCompletion.mockResolvedValueOnce(
+        jsonResponse({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  strengths: ["Reused main entry."],
+                  improvements: [],
+                  evidence: [
+                    {
+                      path: "src/index.ts",
+                      lineStart: 1,
+                      reason: "Still main.",
+                    },
+                  ],
+                  unverifiableClaims: [],
+                }),
+              },
+            },
+          ],
+        })
+      );
+
+      const second = await POST(practiceRequest());
+      expect(second.status).toBe(200);
+      expect((await second.json()).feedback.evidence[0].url).toBe(
+        "https://github.com/acme/demo/blob/main/src/index.ts#L1"
+      );
+      expect(mocks.githubRequest).toHaveBeenCalledTimes(11);
+      expect(snapshotWrites()).toHaveLength(1);
+      expect(
+        mocks.groqChatCompletion.mock.calls[1][0].messages[1].content
+      ).toContain("export const mainBranch = 1;");
+
+      // 3. Default branch changes to `feature/auth`: old snapshot is bypassed and fresh branch content is fetched.
+      queuePrimary("feature/auth");
+      mocks.githubRequest
+        .mockResolvedValueOnce(
+          jsonResponse({
+            tree: [
+              { path: "package.json", type: "blob", size: 800 },
+              { path: "src", type: "tree", sha: "auth-src-sha" },
+            ],
+            truncated: false,
+          })
+        )
+        .mockResolvedValueOnce(
+          jsonResponse([
+            { sha: "bbb2222", commit: { message: "Auth branch commit" } },
+          ])
+        )
+        .mockResolvedValueOnce(
+          jsonResponse({
+            tree: [{ path: "auth.ts", type: "blob", size: 600 }],
+          })
+        )
+        .mockResolvedValueOnce(
+          jsonResponse({
+            content: Buffer.from('{"name": "demo"}').toString("base64"),
+          })
+        )
+        .mockResolvedValueOnce(
+          jsonResponse({
+            content: Buffer.from("export const featureAuth = true;").toString(
+              "base64"
+            ),
+          })
+        );
+      mocks.groqChatCompletion.mockResolvedValueOnce(
+        jsonResponse({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  strengths: ["Explains auth module."],
+                  improvements: [],
+                  evidence: [
+                    {
+                      path: "src/auth.ts",
+                      lineStart: 1,
+                      reason: "On feature/auth.",
+                    },
+                    {
+                      path: "src/index.ts",
+                      lineStart: 1,
+                      reason: "Stale file from old branch.",
+                    },
+                  ],
+                  unverifiableClaims: [],
+                }),
+              },
+            },
+          ],
+        })
+      );
+
+      const third = await POST(practiceRequest());
+      expect(third.status).toBe(200);
+      expect((await third.json()).feedback.evidence).toEqual([
+        {
+          path: "src/auth.ts",
+          lineStart: 1,
+          reason: "On feature/auth.",
+          url: "https://github.com/acme/demo/blob/feature/auth/src/auth.ts#L1",
+        },
+      ]);
+      expect(mocks.githubRequest).toHaveBeenCalledTimes(19);
+      expect(mocks.githubRequest).toHaveBeenCalledWith(
+        "https://api.github.com/repos/acme/demo/git/trees/feature%2Fauth",
+        expect.any(Object)
+      );
+      expect(store.has("project-tutor:grounded:acme/demo:feature%2Fauth")).toBe(
+        true
+      );
+      expect(store.has("project-tutor:grounded:acme/demo:main")).toBe(true);
+
+      const thirdPrompt = mocks.groqChatCompletion.mock.calls[2][0].messages[1]
+        .content as string;
+      expect(thirdPrompt).toContain("export const featureAuth = true;");
+      expect(thirdPrompt).not.toContain("export const mainBranch = 1;");
     });
   });
 });

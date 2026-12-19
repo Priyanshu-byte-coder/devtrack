@@ -5,6 +5,14 @@ import { MessageSquare, ListChecks, FileText, Send } from "lucide-react";
 import { useTranslations } from "next-intl";
 import AiMarkdown from "@/components/AiMarkdown";
 import PageHeader from "@/components/shell/PageHeader";
+import PracticePanel, {
+  EMPTY_PRACTICE_ENTRY,
+  isVerifiedGitHubUrl,
+  MAX_ANSWER_CHARS,
+  type PracticeEntry,
+  type PracticeEvidence,
+  type PracticeFeedback,
+} from "@/components/PracticePanel";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
@@ -19,6 +27,52 @@ interface Questions {
   easy: string[];
   medium: string[];
   advanced: string[];
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) && value.every((item) => typeof item === "string")
+  );
+}
+
+function isPositiveInt(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1;
+}
+
+function isPracticeEvidence(value: unknown): value is PracticeEvidence {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+  const item = value as Record<string, unknown>;
+  if (typeof item.path !== "string" || !item.path.trim()) return false;
+  if (item.lineStart !== undefined && !isPositiveInt(item.lineStart)) {
+    return false;
+  }
+  if (item.lineEnd !== undefined) {
+    if (!isPositiveInt(item.lineEnd)) return false;
+    if (typeof item.lineStart !== "number" || item.lineEnd < item.lineStart) {
+      return false;
+    }
+  }
+  if (item.reason !== undefined && typeof item.reason !== "string") {
+    return false;
+  }
+  if (item.url !== undefined && !isVerifiedGitHubUrl(item.url)) {
+    return false;
+  }
+  return true;
+}
+
+function isPracticeFeedback(value: unknown): value is PracticeFeedback {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const v = value as Record<string, unknown>;
+  return (
+    isStringArray(v.strengths) &&
+    isStringArray(v.improvements) &&
+    Array.isArray(v.evidence) &&
+    v.evidence.every(isPracticeEvidence) &&
+    isStringArray(v.unverifiableClaims)
+  );
 }
 
 type QuestionState =
@@ -40,6 +94,8 @@ const LEVEL_CONFIG: { id: keyof Questions; dot: string }[] = [
   { id: "advanced", dot: "bg-destructive" },
 ];
 
+class TutorApiError extends Error {}
+
 async function postTutor(body: Record<string, unknown>, signal?: AbortSignal) {
   const res = await fetch("/api/project-tutor", {
     method: "POST",
@@ -49,10 +105,12 @@ async function postTutor(body: Record<string, unknown>, signal?: AbortSignal) {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(
+    throw new TutorApiError(
       typeof data.error === "string"
         ? data.error
-        : "The tutor is unavailable right now."
+        : res.status === 401
+          ? "Unauthorized"
+          : "The tutor is unavailable right now."
     );
   }
   return data;
@@ -76,20 +134,31 @@ export default function ProjectTutorClient() {
   const [chatHistory, setChatHistory] = useState<TutorChatEntry[]>([]);
   const [chatLoading, setChatLoading] = useState(false);
   const chatRequest = useRef<AbortController | null>(null);
+  const [practiceState, setPracticeState] = useState<
+    Record<string, PracticeEntry>
+  >({});
+  const practiceRequests = useRef<Map<string, AbortController>>(new Map());
   const [error, setError] = useState("");
   const [activeTab, setActiveTab] = useState<Tab>("analysis");
+
+  const abortAllPracticeRequests = () => {
+    practiceRequests.current.forEach((controller) => controller.abort());
+    practiceRequests.current.clear();
+  };
 
   useEffect(
     () => () => {
       questionsRequest.current?.abort();
       chatRequest.current?.abort();
+      abortAllPracticeRequests();
     },
     []
   );
 
   const getTranslatedError = (
     serverMessage: string,
-    fallbackKey: "analyzeFailed" | "questionsFailed" | "chatFailed"
+    fallbackKey:
+      "analyzeFailed" | "questionsFailed" | "chatFailed" | "practiceFailed"
   ) => {
     switch (serverMessage) {
       case "Unauthorized":
@@ -104,6 +173,16 @@ export default function ProjectTutorClient() {
         return t("errors.repoNotPublic");
       case "AI usage limit reached. Please try again later.":
         return t("errors.rateLimitExceeded");
+      case "Interview question required":
+        return t("errors.interviewQuestionRequired");
+      case "Answer required":
+        return t("practice.answerRequired");
+      case `Interview question must be at most ${MAX_QUESTION_CHARS} characters`:
+        return t("errors.interviewQuestionTooLong", {
+          max: MAX_QUESTION_CHARS,
+        });
+      case `Answer must be at most ${MAX_ANSWER_CHARS} characters`:
+        return t("errors.answerTooLong", { max: MAX_ANSWER_CHARS });
       case "Something went wrong":
         return t("errors.somethingWentWrong");
       case "The tutor is unavailable right now.":
@@ -151,6 +230,8 @@ export default function ProjectTutorClient() {
     setChatLoading(false);
     setChatInput("");
     setChatHistory([]);
+    abortAllPracticeRequests();
+    setPracticeState({});
 
     try {
       const overview = await postTutor({ repoUrl: url, action: "analyze" });
@@ -171,6 +252,8 @@ export default function ProjectTutorClient() {
     if (!analyzedRepo || questionsRequest.current) return;
     const request = new AbortController();
     questionsRequest.current = request;
+    abortAllPracticeRequests();
+    setPracticeState({});
     setQuestionState({ status: "loading" });
 
     try {
@@ -237,6 +320,109 @@ export default function ProjectTutorClient() {
       if (!request.signal.aborted) {
         chatRequest.current = null;
         setChatLoading(false);
+      }
+    }
+  };
+
+  const updatePracticeEntry = (
+    key: string,
+    updater: (prev: PracticeEntry) => PracticeEntry
+  ) => {
+    setPracticeState((prev) => ({
+      ...prev,
+      [key]: updater(prev[key] ?? EMPTY_PRACTICE_ENTRY),
+    }));
+  };
+
+  const togglePractice = (key: string) => {
+    updatePracticeEntry(key, (entry) => ({ ...entry, open: !entry.open }));
+  };
+
+  const updatePracticeDraft = (key: string, value: string) => {
+    const nextDraft = value.slice(0, MAX_ANSWER_CHARS);
+    updatePracticeEntry(key, (entry) => {
+      if (entry.loading || entry.draft === nextDraft) return entry;
+      return {
+        ...entry,
+        draft: nextDraft,
+        error: "",
+        feedback: null,
+      };
+    });
+  };
+
+  const handlePracticeSubmit = async (
+    key: string,
+    interviewQuestion: string
+  ) => {
+    if (!analyzedRepo || practiceRequests.current.has(key)) return;
+    const current = practiceState[key] ?? EMPTY_PRACTICE_ENTRY;
+    const answer = current.draft.trim();
+    if (!answer) {
+      updatePracticeEntry(key, (entry) => ({
+        ...entry,
+        error: t("practice.answerRequired"),
+      }));
+      return;
+    }
+
+    const request = new AbortController();
+    practiceRequests.current.set(key, request);
+    updatePracticeEntry(key, (entry) => ({
+      ...entry,
+      loading: true,
+      error: "",
+    }));
+
+    try {
+      const data = await postTutor(
+        {
+          repoUrl: analyzedRepo,
+          action: "practice",
+          interviewQuestion,
+          answer,
+        },
+        request.signal
+      );
+      if (
+        request.signal.aborted ||
+        practiceRequests.current.get(key) !== request
+      ) {
+        return;
+      }
+      if (!isPracticeFeedback(data.feedback)) {
+        updatePracticeEntry(key, (entry) => ({
+          ...entry,
+          error: t("errors.practiceFailed"),
+        }));
+        return;
+      }
+      const feedback = data.feedback;
+      updatePracticeEntry(key, (entry) => ({
+        ...entry,
+        error: "",
+        feedback,
+      }));
+    } catch (err) {
+      if (
+        request.signal.aborted ||
+        practiceRequests.current.get(key) !== request
+      ) {
+        return;
+      }
+      updatePracticeEntry(key, (entry) => ({
+        ...entry,
+        error:
+          err instanceof TutorApiError
+            ? getTranslatedError(err.message, "practiceFailed")
+            : t("errors.practiceFailed"),
+      }));
+    } finally {
+      if (practiceRequests.current.get(key) === request) {
+        practiceRequests.current.delete(key);
+        if (!request.signal.aborted) {
+          updatePracticeEntry(key, (entry) => ({ ...entry, loading: false }));
+        }
       }
     }
   };
@@ -349,7 +535,10 @@ export default function ProjectTutorClient() {
             <div className="grid gap-4">
               {questionState.status === "ready" ? (
                 LEVEL_CONFIG.map(({ id, dot }) => (
-                  <section key={id} className="px-frame bg-[var(--card)] p-5">
+                  <section
+                    key={id}
+                    className="px-frame min-w-0 bg-[var(--card)] p-5"
+                  >
                     <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-[var(--foreground)]">
                       <span
                         className={cn("h-2 w-2 rounded-full", dot)}
@@ -357,10 +546,25 @@ export default function ProjectTutorClient() {
                       />
                       {getLevelLabel(id)}
                     </h2>
-                    <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed text-[var(--card-foreground)]">
-                      {(questionState.questions[id] ?? []).map((q, i) => (
-                        <li key={i}>{q}</li>
-                      ))}
+                    <ol className="list-decimal space-y-3 pl-5 text-sm leading-relaxed text-[var(--card-foreground)]">
+                      {(questionState.questions[id] ?? []).map((q, i) => {
+                        const key = `${id}:${i}`;
+                        return (
+                          <li key={i} className="min-w-0">
+                            <PracticePanel
+                              level={id}
+                              index={i}
+                              question={q}
+                              entry={practiceState[key] ?? EMPTY_PRACTICE_ENTRY}
+                              onToggle={() => togglePractice(key)}
+                              onDraftChange={(value) =>
+                                updatePracticeDraft(key, value)
+                              }
+                              onSubmit={() => void handlePracticeSubmit(key, q)}
+                            />
+                          </li>
+                        );
+                      })}
                     </ol>
                   </section>
                 ))

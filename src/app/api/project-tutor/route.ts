@@ -26,13 +26,16 @@ import { createMemoryFixedWindowRateLimiter } from "@/lib/rate-limit";
 import { cacheGet, cacheSet } from "@/lib/metrics-cache";
 import { README_SOURCE_CHARS } from "@/lib/readme-retrieval";
 import {
+  buildPracticeRepoContext,
   buildRepoContext,
   buildRepoSpecificFallbackQuestions,
   buildTutorMessages,
   isTutorAction,
+  MAX_ANSWER_CHARS,
   MAX_QUESTION_CHARS,
   parseGitHubRepoUrl,
   parseInterviewQuestionsStrict,
+  parsePracticeFeedback,
   selectKeyFiles,
   type ChatMessage,
   type GroundedCommit,
@@ -266,11 +269,15 @@ function decodeBase64Content(data: unknown, maxChars: number): string {
 
 /**
  * Cache key for a grounded snapshot. The snapshot is public-repo data,
- * identical for every user, so it is keyed by owner/repo only — never by
- * user (metricsCacheKey is per-user and does not apply here).
+ * identical for every user, so it is keyed by owner/repo and default branch —
+ * never by user (metricsCacheKey is per-user and does not apply here).
  */
-function groundedCacheKey(owner: string, repo: string): string {
-  return `project-tutor:grounded:${owner.toLowerCase()}/${repo.toLowerCase()}`;
+function groundedCacheKey(
+  owner: string,
+  repo: string,
+  defaultBranch: string
+): string {
+  return `project-tutor:grounded:${owner.toLowerCase()}/${repo.toLowerCase()}:${encodeURIComponent(defaultBranch)}`;
 }
 
 type GitHubTreeEntry = {
@@ -384,7 +391,13 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
   // implausibly large tree skips tree-derived grounding — no multi-MB JSON
   // is ever parsed. Every call is fail-soft (see fetchJsonSafely) and the
   // values are sanitised in buildRepoContext before they reach the model.
-  const cacheKey = groundedCacheKey(owner, repo);
+  const defaultBranch =
+    typeof repoData.default_branch === "string" &&
+    repoData.default_branch.length > 0
+      ? repoData.default_branch
+      : "main";
+
+  const cacheKey = groundedCacheKey(owner, repo, defaultBranch);
   const cachedSnapshot = await cacheGet<GroundedSnapshot>(
     cacheKey,
     GROUNDED_CACHE_TTL_SECONDS
@@ -397,11 +410,6 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
   if (isGroundedSnapshot(cachedSnapshot)) {
     ({ fileTree, keyFiles, recentCommits } = cachedSnapshot);
   } else {
-    const defaultBranch =
-      typeof repoData.default_branch === "string" &&
-      repoData.default_branch.length > 0
-        ? repoData.default_branch
-        : "main";
     // A section whose read failed is left out of this answer, and the
     // snapshot is then not cached, so the next request reads it again.
     let complete = true;
@@ -518,6 +526,7 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
       typeof repoData.stargazers_count === "number"
         ? roughStars(repoData.stargazers_count)
         : 0,
+    defaultBranch,
     readme,
     fileTree,
     keyFiles,
@@ -542,10 +551,8 @@ export async function POST(req: NextRequest) {
   if (!body || typeof body !== "object" || Array.isArray(body))
     return NextResponse.json({ error: "Invalid input" }, { status: 400 });
 
-  const { repoUrl, action, question, history } = body as Record<
-    string,
-    unknown
-  >;
+  const { repoUrl, action, question, history, interviewQuestion, answer } =
+    body as Record<string, unknown>;
 
   if (typeof repoUrl !== "string" || !repoUrl.trim())
     return NextResponse.json({ error: "repo URL required" }, { status: 400 });
@@ -572,6 +579,33 @@ export async function POST(req: NextRequest) {
     if (!parsedHistory.ok)
       return NextResponse.json({ error: parsedHistory.error }, { status: 400 });
     chatHistory = parsedHistory.history;
+  }
+
+  let practiceQuestion = "";
+  let practiceAnswer = "";
+  if (action === "practice") {
+    practiceQuestion =
+      typeof interviewQuestion === "string" ? interviewQuestion.trim() : "";
+    if (!practiceQuestion)
+      return NextResponse.json(
+        { error: "Interview question required" },
+        { status: 400 }
+      );
+    if (practiceQuestion.length > MAX_QUESTION_CHARS)
+      return NextResponse.json(
+        {
+          error: `Interview question must be at most ${MAX_QUESTION_CHARS} characters`,
+        },
+        { status: 400 }
+      );
+    practiceAnswer = typeof answer === "string" ? answer.trim() : "";
+    if (!practiceAnswer)
+      return NextResponse.json({ error: "Answer required" }, { status: 400 });
+    if (practiceAnswer.length > MAX_ANSWER_CHARS)
+      return NextResponse.json(
+        { error: `Answer must be at most ${MAX_ANSWER_CHARS} characters` },
+        { status: 400 }
+      );
   }
 
   if (!process.env.GROQ_API_KEY) return tutorUnavailableResponse();
@@ -607,6 +641,51 @@ export async function POST(req: NextRequest) {
     );
     if (!repo)
       return NextResponse.json({ error: REPO_NOT_PUBLIC }, { status: 404 });
+    // Every model call below shares the durable per-user and global AI
+    // budget used by the other AI routes (fails closed in production without
+    // Redis). Checked after the repository is found, so a mistyped or private
+    // repo does not use up the budget, and skipped when a stored answer is
+    // reused, since that costs no model call.
+    const quotaUser =
+      session.githubId ??
+      session.githubLogin ??
+      session.user?.email ??
+      "unknown";
+
+    const locale = getAiLocaleFromRequest(req);
+
+    if (action === "practice") {
+      // Practice answers are user-specific, so they bypass sharedRepoAnswer
+      // and make at most one Groq call with no repair retry.
+      const built = buildPracticeRepoContext(
+        repo,
+        practiceQuestion,
+        practiceAnswer,
+        {
+          owner: target.owner,
+          repo: target.repo,
+          defaultBranch: repo.defaultBranch,
+        }
+      );
+      const quota = await checkAiQuota(quotaUser);
+      if (quota) return quota;
+      const reply = await callGroqReply(
+        buildTutorMessages(
+          "practice",
+          built.context,
+          practiceQuestion,
+          locale,
+          [],
+          practiceAnswer
+        ),
+        aiMaxTokensFor(locale, 800)
+      );
+      if (!reply.text) return tutorUnavailableResponse(reply.retryAfter);
+      const feedback = parsePracticeFeedback(reply.text, built.grounding);
+      if (!feedback) return tutorUnavailableResponse();
+      return NextResponse.json({ feedback });
+    }
+
     const techStack = repo.languages.join(", ") || "Unknown";
     // Chat picks the README sections that match the question, and the
     // student's earlier questions so follow-ups keep their topic; analysis
@@ -620,19 +699,6 @@ export async function POST(req: NextRequest) {
             chatHistory.filter((m) => m.role === "user").map((m) => m.content)
           )
         : buildRepoContext(repo);
-
-    // Every model call below shares the durable per-user and global AI
-    // budget used by the other AI routes (fails closed in production without
-    // Redis). Checked after the repository is found, so a mistyped or private
-    // repo does not use up the budget, and skipped when a stored answer is
-    // reused, since that costs no model call.
-    const quotaUser =
-      session.githubId ??
-      session.githubLogin ??
-      session.user?.email ??
-      "unknown";
-
-    const locale = getAiLocaleFromRequest(req);
 
     if (action === "analyze") {
       const result = await sharedRepoAnswer(
