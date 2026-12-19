@@ -1951,13 +1951,6 @@
       "message": "No pudimos generar tu Año en código en este momento.",
       "retry": "▶ Continuar"
     },
-    "regionAria": "Diapositivas del Año en código",
-    "navAria": "Diapositivas del resumen",
-    "goToSlideAria": "Ir a la diapositiva {number}: {metric}",
-    "levelLabel": "Nivel {level} · {eyebrow}",
-    "slideCounter": "Diapositiva {current} de {total}",
-    "previous": "◀ Anterior",
-    "next": "Siguiente ▶",
     "noPeakHour": "Aún no hay suficientes datos",
     "noPublicRepo": "Sin repositorio público",
     "noRepoData": "Sin datos de repositorios",
@@ -1967,69 +1960,6 @@
       "text": "Mi Año en código {year}: {persona}{commits} commits, racha de {streak} días y {language} en primer lugar.",
       "defaultLanguage": "código",
       "fallbackText": "Mi Año en código en DevTrack"
-    },
-    "shareCard": {
-      "stageClear": "★ Nivel superado",
-      "yourReward": "Tu recompensa",
-      "title": "Tarjeta para compartir",
-      "description": "Generada a partir del año seleccionado.",
-      "imageAlt": "Tarjeta para compartir del Año en código {year} de {username}",
-      "shareOnX": "Compartir en X",
-      "linkedIn": "LinkedIn"
-    },
-    "miniStats": {
-      "commits": "Commits",
-      "activeDays": "Días activos",
-      "mergedPrs": "PRs fusionados",
-      "peakHour": "Hora pico"
-    },
-    "slides": {
-      "recap": {
-        "eyebrow": "Resumen de {year}",
-        "title": "{commits} commits",
-        "body": "{days} días activos programando registrados por DevTrack.",
-        "metric": "Commits totales"
-      },
-      "consistency": {
-        "eyebrow": "Constancia",
-        "title": "Racha de {days} días",
-        "body": "Tu racha más larga de días seguidos programando este año.",
-        "metric": "Racha más larga"
-      },
-      "bestMonth": {
-        "eyebrow": "Mejor mes",
-        "body": "{commits} contribuciones realizadas en tu mes más activo.",
-        "emptyTitle": "Sin actividad este año",
-        "emptyBody": "No hubo contribuciones en GitHub para comparar.",
-        "metric": "Mes más productivo"
-      },
-      "languages": {
-        "eyebrow": "Lenguajes",
-        "emptyTitle": "Sin líder claro",
-        "emptyBody": "Aún no hay datos de lenguajes",
-        "metric": "Top 3 lenguajes"
-      },
-      "pullRequests": {
-        "eyebrow": "Pull requests",
-        "title": "{prs} fusionados",
-        "body": "Pull requests fusionados creados por ti durante el año seleccionado.",
-        "metric": "Total de PRs fusionados"
-      },
-      "repository": {
-        "eyebrow": "Repositorio",
-        "body": "{commits} de tus commits fueron a este repositorio.",
-        "metric": "Repositorio con más contribuciones"
-      },
-      "codingClock": {
-        "eyebrow": "Reloj de código",
-        "body": "Programaste a las {hour} con mayor frecuencia.",
-        "sparseBody": "Las marcas de tiempo de tus commits fueron muy escasas para calcular una hora pico.",
-        "metric": "Hora pico de programación"
-      },
-      "persona": {
-        "eyebrow": "Tu arquetipo de código",
-        "metric": "Personalidad de programación"
-      }
     },
     "personas": {
       "weekend_warrior": {
@@ -2058,6 +1988,125 @@
         "reasonStreak": "Lograste una increíble racha de {days} días.",
         "reasonDays": "Apareciste a programar en {days} días distintos.",
         "reasonSteady": "Mantienes hábitos constantes y confiables en tus proyectos."
+      }
+    },
+    "stories": {
+      "startEyebrow": "Jugador 1 listo",
+      "startTitle": "Tu {year} en código",
+      "startBody": "Un repaso de un minuto de tu año en GitHub. Sube el volumen.",
+      "start": "▶ Pulsa start",
+      "yearLabel": "Año",
+      "soundOn": "Silenciar",
+      "soundOff": "Activar sonido",
+      "pause": "Pausa",
+      "resume": "Continuar",
+      "close": "Salir de Year in Code",
+      "previous": "Historia anterior",
+      "next": "Historia siguiente",
+      "tapHint": "Toca a la derecha para avanzar, a la izquierda para volver, mantén pulsado para pausar",
+      "storyAria": "Historia {current} de {total}",
+      "progressAria": "Progreso de las historias",
+      "slides": {
+        "hello": {
+          "eyebrow": "Partida guardada",
+          "title": "Hola, @{username}",
+          "body": "Repasemos tu {year}, nivel a nivel."
+        },
+        "commits": {
+          "eyebrow": "Commits",
+          "lead": "Este año subiste",
+          "unit": "commits",
+          "caption": "Unos {perDay} cada día que programaste.",
+          "captionNone": "Un año tranquilo. La partida del próximo año te espera."
+        },
+        "days": {
+          "eyebrow": "Días activos",
+          "lead": "Apareciste",
+          "unit": "días",
+          "caption": "Cada cuadro encendido es un día en que contribuiste."
+        },
+        "streak": {
+          "eyebrow": "Racha más larga",
+          "lead": "Tu mejor combo",
+          "unit": "días seguidos",
+          "caption": "Días de código consecutivos, sin pausa.",
+          "captionShort": "Toda racha empieza con un día."
+        },
+        "month": {
+          "eyebrow": "Mejor mes",
+          "lead": "Tu mes de power-up",
+          "caption": "{count} contribuciones llegaron en {month}.",
+          "empty": "Aún no hay actividad para comparar."
+        },
+        "weekday": {
+          "eyebrow": "Día favorito",
+          "lead": "Programas más los",
+          "caption": "El {share}% de tus contribuciones llegó este día.",
+          "empty": "No hay suficiente actividad para elegir un día."
+        },
+        "languages": {
+          "eyebrow": "Lenguajes",
+          "lead": "Tu arma principal",
+          "caption": "Proporción del código en los repositorios donde hiciste commits.",
+          "empty": "Aún no hay datos de lenguajes."
+        },
+        "prs": {
+          "eyebrow": "Pull requests",
+          "lead": "Conseguiste",
+          "unit": "PRs fusionados",
+          "caption": "Pull requests tuyos fusionados este año.",
+          "captionNone": "Aún no hay PRs fusionados. Tu primero es una misión pendiente."
+        },
+        "repo": {
+          "eyebrow": "Base de operaciones",
+          "lead": "La mayoría de tus commits fueron a",
+          "caption": "{commits} commits",
+          "empty": "Tu repositorio principal es privado, así que queda en secreto."
+        },
+        "clock": {
+          "eyebrow": "Reloj de código",
+          "lead": "Programas mejor a las",
+          "early": "Madrugador. Terminas antes de que el mundo despierte.",
+          "day": "Constructor diurno. Tu mejor foco es en horario laboral.",
+          "evening": "Guerrero vespertino. Arrancas al caer el sol.",
+          "night": "Búho nocturno. El mejor código llega después de medianoche.",
+          "sparse": "No hay suficientes horas de commits para leer tu reloj."
+        },
+        "persona": {
+          "eyebrow": "Tu clase",
+          "lead": "Este año jugaste como"
+        },
+        "final": {
+          "eyebrow": "Nivel superado",
+          "title": "Tu tarjeta {year}",
+          "body": "Compártela en tu historia o guárdala."
+        }
+      },
+      "share": {
+        "story": "Historia",
+        "post": "Publicación",
+        "share": "Compartir",
+        "download": "Descargar",
+        "copyLink": "Copiar enlace",
+        "copied": "Enlace copiado",
+        "preparing": "Creando tu tarjeta…",
+        "failed": "No pudimos crear la imagen. Inténtalo de nuevo.",
+        "replay": "↺ Repetir",
+        "shareOnX": "Publicar en X",
+        "linkedIn": "LinkedIn",
+        "formatAria": "Tamaño de la tarjeta"
+      },
+      "card": {
+        "title": "Year in Code",
+        "commits": "Commits",
+        "streak": "Mejor racha",
+        "days": "Días activos",
+        "prs": "PRs fusionados",
+        "topLanguage": "Lenguaje principal",
+        "peakHour": "Hora pico",
+        "daysUnit": "{days} d",
+        "footer": "devtrack.live/wrapped",
+        "imageAlt": "Tarjeta Year in Code {year} de {username}"
       }
     }
   },
