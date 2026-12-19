@@ -256,4 +256,27 @@ describe("GET /api/metrics/consistency-score", () => {
       expect.objectContaining({ score: expect.any(Number) })
     );
   });
+
+  it.each(["Mars/Olympus", ""])(
+    "falls back to UTC when stored timezone is %j",
+    async (timezone) => {
+      mocks.supabaseFrom.mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            single: vi.fn().mockResolvedValue({
+              data: { timezone },
+              error: null,
+            }),
+          }),
+        }),
+      });
+
+      const res = await GET(request());
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual(
+        expect.objectContaining({ score: expect.any(Number) })
+      );
+    }
+  );
 });

@@ -459,15 +459,37 @@ describe("GET /api/badge/streak-shield route", () => {
 
       await GET(createRequest("/api/badge/streak-shield?user=octocat"));
 
-      expect(mocks.fetchPublicContributionDays).toHaveBeenCalledWith(
-        "octocat"
-      );
+      expect(mocks.fetchPublicContributionDays).toHaveBeenCalledWith("octocat");
       expect(mocks.calculateStreakFromDates).toHaveBeenCalledWith(
         expect.any(Set),
         new Set(["2026-11-24"]),
         "Asia/Kolkata"
       );
     });
+
+    it.each(["Mars/Olympus", ""])(
+      "falls back to UTC when stored timezone is %j",
+      async (timezone) => {
+        setupSupabase({
+          user: { id: "user-uuid-1", timezone, github_id: "1" },
+          freezes: [],
+        });
+
+        const res = await GET(
+          createRequest("/api/badge/streak-shield?user=octocat")
+        );
+
+        expect(res.status).toBe(200);
+        expect(mocks.calculateStreakFromDates).toHaveBeenCalledWith(
+          expect.any(Set),
+          new Set(),
+          "UTC"
+        );
+        expect(await res.text()).toContain(
+          "DevTrack: 7-day streak, best 21 days"
+        );
+      }
+    );
 
     it("shows exact numbers, never a '+' lower bound", async () => {
       const body = await (
