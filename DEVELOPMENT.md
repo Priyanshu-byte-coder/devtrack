@@ -264,7 +264,9 @@ pnpm lint && pnpm type-check && pnpm test
 1. **Check it isn't already shown.** Each chart or stat should appear once; look through the dashboard pages first.
 2. **Build the component** in `src/components/MyWidget.tsx` (`"use client"`), wrapped in `px-frame` with a `font-pixel` title, following the arcade design system in [CONTRIBUTING.md](./CONTRIBUTING.md).
 3. **Add an API route** in `src/app/api/metrics/my-widget/route.ts` if it needs data, then run `pnpm api:generate`.
-4. **Register it** in `src/components/dashboard/widgets.tsx` with `slot(id, title, render)`, which adds the error boundary, lazy loading and accessible region.
+4. **Register it** in the [widget registry](./src/components/dashboard/widgets.tsx). Every slot provides a labelled region and an error boundary. Choose when the widget should mount:
+   - For a widget that should start rendering as soon as the page renders, use `slot(id, title, render)`, as `ContributionGraph` does. The fourth argument, `deferred`, defaults to `false`.
+   - For a below-the-fold widget, pass `true` as the fourth argument, as `PersonalRecords` does. [LazyWidget](./src/components/LazyWidget.tsx) shows a skeleton until the slot approaches the viewport, so data fetching triggered on mount also waits.
 5. **Place it** on the right page in `src/app/dashboard/*/page.tsx`, under a `SectionTitle`.
 
 Pattern for an API route:
