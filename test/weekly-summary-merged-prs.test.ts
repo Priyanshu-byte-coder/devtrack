@@ -116,6 +116,42 @@ describe("GET /api/metrics/weekly-summary pull requests", () => {
     expect(data.prs.lastWeek).toEqual({ opened: 1, merged: 1 });
   });
 
+  it("buckets commits by their UTC date, not the author's local date", async () => {
+    // GitHub keeps the offset git recorded. 20:00 Sunday in California is
+    // 04:00 Monday UTC, so it is this week; 01:00 Monday in India is still
+    // Sunday UTC, so it is last week.
+    const commits = [
+      "2026-06-14T20:00:00-08:00",
+      "2026-06-15T01:00:00+05:30",
+    ].map((date) => ({
+      commit: { author: { date } },
+      repository: { full_name: "octo/app" },
+    }));
+    mockFetch.mockImplementation(async (rawUrl: string) => {
+      const items = String(rawUrl).includes("search/commits") ? commits : [];
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ total_count: items.length, items }),
+      } as any;
+    });
+    const { GET } = await import("@/app/api/metrics/weekly-summary/route");
+    const data = await (
+      await GET(new NextRequest("http://localhost/api/metrics/weekly-summary"))
+    ).json();
+
+    expect(data.activeDates).toEqual({
+      thisWeek: ["2026-06-15"],
+      lastWeek: ["2026-06-14"],
+    });
+    expect(
+      data.dailyCommits.reduce(
+        (s: number, d: { commits: number }) => s + d.commits,
+        0
+      )
+    ).toBe(2);
+  });
+
   it("searches by update date so older PRs merged recently are included", async () => {
     const { GET } = await import("@/app/api/metrics/weekly-summary/route");
     await GET(new NextRequest("http://localhost/api/metrics/weekly-summary"));
