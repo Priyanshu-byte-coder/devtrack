@@ -10,10 +10,16 @@ import { toast } from "sonner";
 import PixelSprite from "@/components/buddy/PixelSprite";
 import PixelArt, { type PixelIconName } from "@/components/pixel/PixelArt";
 import { isDemoMode } from "@/lib/demo-mode";
+import { safeCallbackPath } from "@/lib/safe-callback-url";
+
+/**
+ * NextAuth answers a GET to /api/auth/signin/github (our "Sign in" links) by
+ * sending people here with `error=github`: the provider id, not a failure.
+ */
+const PROVIDER_IDS = new Set(["github"]);
 
 /** Maps NextAuth error codes → `auth` translation keys. */
 const AUTH_ERROR_KEYS: Record<string, string> = {
-  github: "githubError",
   OAuthCallback: "oauthCallbackError",
   OAuthSignin: "oauthSigninError",
   Configuration: "configurationError",
@@ -87,25 +93,30 @@ function DemoModeNotice() {
 function SignInContent() {
   const t = useTranslations("auth");
   const searchParams = useSearchParams();
-  const error = searchParams.get("error");
+  const rawError = searchParams.get("error");
+  const error = rawError && !PROVIDER_IDS.has(rawError) ? rawError : null;
   const [starting, setStarting] = useState(false);
 
   // Clear the ?error= param from the URL immediately after reading it so
   // that refreshing the page or navigating back doesn't show a stale error
   // from a previous sign-in attempt.
   useEffect(() => {
-    if (error && typeof window !== "undefined") {
+    if (rawError && typeof window !== "undefined") {
       const url = new URL(window.location.href);
       url.searchParams.delete("error");
       window.history.replaceState({}, "", url.toString());
     }
-  }, [error]);
+  }, [rawError]);
 
   const start = async () => {
     setStarting(true);
     try {
       const res = await signIn("github", {
-        callbackUrl: "/dashboard",
+        // Back to the page that sent them here (/wrapped, a claim link…).
+        callbackUrl: safeCallbackPath(
+          searchParams.get("callbackUrl"),
+          window.location.origin
+        ),
         redirect: false,
       });
 
