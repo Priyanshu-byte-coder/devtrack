@@ -110,35 +110,41 @@ function DiffTrendChartContent({
   );
   const [state, setState] = useState<State>({ status: "loading" });
 
-  const load = useCallback(() => {
-    setState({ status: "loading" });
+  const load = useCallback(
+    (refresh = false) => {
+      setState({ status: "loading" });
 
-    const url =
-      selectedAccount !== null
-        ? `/api/metrics/diff-trend?accountId=${encodeURIComponent(selectedAccount)}`
-        : "/api/metrics/diff-trend";
+      const url =
+        selectedAccount !== null
+          ? `/api/metrics/diff-trend?accountId=${encodeURIComponent(selectedAccount)}`
+          : "/api/metrics/diff-trend";
 
-    fetch(url)
-      .then(async (r) => {
-        if (r.status === 429) throw new Error(t("diffTrend.rateLimited"));
-        const data = (await r.json()) as Partial<DiffTrendResponse> & {
-          computing?: boolean;
-        };
-        if (r.status === 202 && data.computing) {
-          setState({ status: "computing" });
-          return;
-        }
-        if (!r.ok || !Array.isArray(data.weeks) || !Array.isArray(data.repos))
-          throw new Error();
-        setState({ status: "ready", data: data as DiffTrendResponse });
-      })
-      .catch((e: Error) =>
-        setState({
-          status: "error",
-          message: e.message || t("diffTrend.failedToLoad"),
+      const requestUrl = refresh
+        ? `${url}${url.includes("?") ? "&" : "?"}refresh=true`
+        : url;
+      fetch(requestUrl)
+        .then(async (r) => {
+          if (r.status === 429) throw new Error(t("diffTrend.rateLimited"));
+          const data = (await r.json()) as Partial<DiffTrendResponse> & {
+            computing?: boolean;
+          };
+          if (r.status === 202 && data.computing) {
+            setState({ status: "computing" });
+            return;
+          }
+          if (!r.ok || !Array.isArray(data.weeks) || !Array.isArray(data.repos))
+            throw new Error();
+          setState({ status: "ready", data: data as DiffTrendResponse });
         })
-      );
-  }, [selectedAccount, t]);
+        .catch((e: Error) =>
+          setState({
+            status: "error",
+            message: e.message || t("diffTrend.failedToLoad"),
+          })
+        );
+    },
+    [selectedAccount, t]
+  );
 
   useEffect(() => {
     load();
@@ -169,6 +175,7 @@ function DiffTrendChartContent({
   const net = totals.additions - totals.deletions;
   const repos = data?.repos ?? [];
   const pending = data?.pending ?? [];
+  const unavailable = data?.unavailable ?? [];
 
   return (
     <section className="px-frame bg-[var(--card)] p-5">
@@ -196,7 +203,7 @@ function DiffTrendChartContent({
           <p role="status">{t("diffTrend.computingStats")}</p>
           <button
             type="button"
-            onClick={load}
+            onClick={() => load(true)}
             className="px-btn px-btn-sm px-btn-ghost"
           >
             {t("actions.checkAgain")}
@@ -207,7 +214,22 @@ function DiffTrendChartContent({
           <p>{state.message}</p>
           <button
             type="button"
-            onClick={load}
+            onClick={() => load(true)}
+            className="px-btn px-btn-sm px-btn-ghost mt-3"
+          >
+            {t("actions.tryAgain")}
+          </button>
+        </div>
+      ) : totals.additions + totals.deletions === 0 &&
+        unavailable.length > 0 ? (
+        <div
+          role="status"
+          className="border-2 border-[var(--border)] p-4 text-sm"
+        >
+          <p>{t("diffTrend.unavailable", { repos: unavailable.join(", ") })}</p>
+          <button
+            type="button"
+            onClick={() => load(true)}
             className="px-btn px-btn-sm px-btn-ghost mt-3"
           >
             {t("actions.tryAgain")}
@@ -219,6 +241,14 @@ function DiffTrendChartContent({
         </div>
       ) : (
         <>
+          {unavailable.length > 0 && (
+            <p
+              role="status"
+              className="mb-4 text-xs text-[var(--muted-foreground)]"
+            >
+              {t("diffTrend.unavailable", { repos: unavailable.join(", ") })}
+            </p>
+          )}
           {pending.length > 0 && (
             <p className="mb-4 text-xs text-[var(--muted-foreground)]">
               {t("diffTrend.stillComputingPending", {
