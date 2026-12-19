@@ -2450,7 +2450,10 @@
       "ariaLabel": "Plano de programação de hoje",
       "autoSave": "Salvo automaticamente",
       "yesterdayPrompt": "Ontem você planejou:",
-      "yesterdayEmpty": "Nenhum plano de ontem"
+      "yesterdayEmpty": "Nenhum plano de ontem",
+      "loadFailed": "Não foi possível carregar seu plano. Tente novamente.",
+      "saveFailed": "Não foi possível salvar seu plano. Tente novamente.",
+      "tryAgain": "Tentar novamente"
     }
   }
 }
