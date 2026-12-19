@@ -49,12 +49,19 @@ export async function GET(req: NextRequest) {
     if (dateError)
       return NextResponse.json({ error: dateError }, { status: 400 });
 
-    const { data } = await supabaseAdmin
+    const { data, error } = await supabaseAdmin
       .from("daily_focus")
       .select("*")
       .eq("user_id", user.id)
       .eq("date", date)
       .single();
+
+    if (error && error.code !== "PGRST116") {
+      return NextResponse.json(
+        { error: "Failed to fetch goal" },
+        { status: 500 }
+      );
+    }
 
     return NextResponse.json({
       goal: data?.goal_text || "",

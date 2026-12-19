@@ -156,4 +156,22 @@ describe("GET /api/leaderboard distributed build lock", () => {
     expect(mocks.getLeaderboardData).not.toHaveBeenCalled();
     expect(mocks.upstashReleaseLock).not.toHaveBeenCalled();
   });
+
+  it("serves the board without a lock when Redis doesn't answer", async () => {
+    // Over its request quota, Upstash answers every command with an error:
+    // no saved board and no lock. That used to be a 503 on every request.
+    mocks.upstashTryAcquireLock.mockResolvedValue(null);
+    mocks.getLeaderboardData.mockResolvedValue(boardPayload);
+
+    const res = await GET(
+      new NextRequest("http://localhost/api/leaderboard?period=all")
+    );
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(boardPayload);
+    expect(mocks.getLeaderboardData).toHaveBeenCalledWith(false, {
+      period: "all",
+    });
+    expect(mocks.upstashReleaseLock).not.toHaveBeenCalled();
+  });
 });

@@ -66,7 +66,9 @@ function stubSupabase(opts: {
     const result =
       table === "users"
         ? { data: { organizations_config: opts.excluded ?? {} } }
-        : { data: opts.linkedLogin ? { github_login: opts.linkedLogin } : null };
+        : {
+            data: opts.linkedLogin ? { github_login: opts.linkedLogin } : null,
+          };
     const chain = {
       select: () => chain,
       eq: () => chain,
@@ -92,7 +94,10 @@ beforeEach(() => {
   mocks.githubGraphQL.mockResolvedValue({
     repository: {
       issues: { totalCount: 0 },
-      recentPrs: { nodes: [] },
+      recentPrs: {
+        nodes: [],
+        pageInfo: { hasNextPage: false, endCursor: null },
+      },
       mergedPrs: { nodes: [] },
       defaultBranchRef: {
         target: {

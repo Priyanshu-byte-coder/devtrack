@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import enMessages from "../../messages/en.json";
@@ -74,6 +74,54 @@ describe("SignInPage", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       esMessages.auth.accessDeniedError
     );
+  });
+
+  it("shows no error when NextAuth passes the provider id as ?error=github", () => {
+    // Every "Sign in" link GETs /api/auth/signin/github, which NextAuth
+    // answers with /auth/signin?callbackUrl=…&error=github.
+    mockGet.mockImplementation((key) => (key === "error" ? "github" : null));
+
+    render(
+      <NextIntlClientProvider locale="en" messages={enMessages}>
+        <SignInPage />
+      </NextIntlClientProvider>
+    );
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("signs in back to the page in ?callbackUrl=, and only to this site", async () => {
+    const { signIn } = await import("next-auth/react");
+    const signInMock = vi.mocked(signIn);
+    signInMock.mockResolvedValue(undefined as never);
+    const origin = window.location.origin;
+    const cases: Array<[string | null, string]> = [
+      ["/wrapped?year=2026", "/wrapped?year=2026"],
+      [`${origin}/wrapped`, "/wrapped"],
+      ["https://evil.example/steal", "/dashboard"],
+      ["//evil.example", "/dashboard"],
+      [null, "/dashboard"],
+    ];
+
+    for (const [callbackUrl, expected] of cases) {
+      signInMock.mockClear();
+      mockGet.mockImplementation((key) =>
+        key === "callbackUrl" ? callbackUrl : null
+      );
+      const { unmount } = render(
+        <NextIntlClientProvider locale="en" messages={enMessages}>
+          <SignInPage />
+        </NextIntlClientProvider>
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "Sign in with GitHub" })
+      );
+      await waitFor(() => expect(signInMock).toHaveBeenCalled());
+      expect(signInMock.mock.calls[0][1]).toMatchObject({
+        callbackUrl: expected,
+      });
+      unmount();
+    }
   });
 
   describe("in demo mode (pnpm dev:demo)", () => {
