@@ -240,8 +240,46 @@ describe("GitHub Accounts API Endpoints", () => {
       const res = await DELETE(req, { params: Promise.resolve({ githubId: "999"  }) });
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({ success: true });
-      expect(invalidateUserMetricsCache).toHaveBeenCalledTimes(1);
+      expect(invalidateUserMetricsCache).toHaveBeenCalledTimes(2);
       expect(invalidateUserMetricsCache).toHaveBeenCalledWith("user-uuid-123");
+      expect(invalidateUserMetricsCache).toHaveBeenCalledWith("12345");
+    });
+
+    it("invalidates both cache keys only after deletion completes", async () => {
+      let markDeleteStarted!: () => void;
+      const deleteStarted = new Promise<void>((resolve) => {
+        markDeleteStarted = resolve;
+      });
+      let resolveDelete!: (value: { data: { github_id: string }[]; error: null }) => void;
+      const deletePromise = new Promise<{ data: { github_id: string }[]; error: null }>((resolve) => {
+        resolveDelete = resolve;
+      });
+
+      mockDelete.mockReturnValue({
+        eq: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            select: vi.fn().mockImplementation(() => {
+              markDeleteStarted();
+              return deletePromise;
+            }),
+          }),
+        }),
+      });
+
+      const req = new NextRequest("http://localhost/api/user/github-accounts/999", { method: "DELETE" });
+      const resPromise = DELETE(req, { params: Promise.resolve({ githubId: "999" }) });
+
+      await deleteStarted;
+      expect(invalidateUserMetricsCache).not.toHaveBeenCalled();
+
+      resolveDelete({ data: [{ github_id: "999" }], error: null });
+      const res = await resPromise;
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ success: true });
+      expect(invalidateUserMetricsCache).toHaveBeenCalledTimes(2);
+      expect(invalidateUserMetricsCache).toHaveBeenCalledWith("user-uuid-123");
+      expect(invalidateUserMetricsCache).toHaveBeenCalledWith("12345");
     });
   });
 });

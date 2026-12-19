@@ -51,7 +51,10 @@ export async function DELETE(
     return NextResponse.json({ error: "Account not found" }, { status: 404 });
   }
 
-  await invalidateUserMetricsCache(userRow.id);
+  await Promise.all([
+    invalidateUserMetricsCache(userRow.id),
+    invalidateUserMetricsCache(session.githubId),
+  ]);
 
   return NextResponse.json({ success: true });
 }
