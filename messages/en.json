@@ -2450,7 +2450,10 @@
       "ariaLabel": "Today's coding plan",
       "autoSave": "Auto-saves automatically",
       "yesterdayPrompt": "Yesterday you planned to:",
-      "yesterdayEmpty": "No plan from yesterday"
+      "yesterdayEmpty": "No plan from yesterday",
+      "loadFailed": "Couldn't load your plan. Try again.",
+      "saveFailed": "Couldn't save your plan. Try again.",
+      "tryAgain": "Try again"
     }
   }
 }
