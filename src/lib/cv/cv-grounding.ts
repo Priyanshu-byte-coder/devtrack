@@ -257,9 +257,8 @@ export function buildGroundingFacts(
       ...repos.map((r) => r.prsMerged),
       sum((r) => r.prsMerged),
       scores.totalPRsMerged,
-      // "Reviewed 6 pull requests" counts reviews.
-      scores.totalReviews,
     ],
+
     lines: [
       ...repos.flatMap((r) => [
         r.totalAdditions,
@@ -419,6 +418,36 @@ function isVersionOrLabelToken(
   return digits.includes(".") || toNumber(digits) < 50;
 }
 
+function resolveClaimKind(
+  unit: UnitMatch | null,
+  text: string,
+  index: number,
+  length: number
+): Kind | null {
+  if (!unit || unit.kind !== "prs") {
+    return unit?.kind ?? null;
+  }
+
+  const before = text.slice(0, index);
+  const after = text.slice(index + length);
+
+  if (/\b(?:merged|merging)\s*$/i.test(before)) {
+    return "prs";
+  }
+
+  const reviewBefore =
+    /\b(?:reviewed|reviewing)(?:\s+(?:a total of|at least|over|about|approximately|roughly))?\s*$/i;
+
+  const reviewAfter =
+    /^\s+(?:reviewed\s+(?:pull requests?|prs?)|(?:pull requests?|prs?)\s+(?:were\s+)?reviewed)\b/i;
+
+  if (reviewBefore.test(before) || reviewAfter.test(after)) {
+    return "reviews";
+  }
+
+  return "prs";
+}
+
 function grounded(
   kind: Kind,
   claim: number,
@@ -485,7 +514,11 @@ export function findUngroundedClaims(
     if (pairDigits) claims.push(toNumber(pairDigits));
 
     // %, x and money are never in the data, whatever word follows.
-    const kind = currency || ratio ? "other" : (unit?.kind ?? null);
+    const kind =
+      currency || ratio
+        ? "other"
+        : resolveClaimKind(unit, normalized, index, whole.length);
+
     if (!kind) continue;
 
     const allowQuoted = !currency;
@@ -514,7 +547,14 @@ export function findUngroundedClaims(
       )
     )
       continue;
-    if (unit && !grounded(unit.kind, spelled.value, false, facts, true))
+    const kind = resolveClaimKind(
+      unit,
+      normalized,
+      spelled.index,
+      spelled.end - spelled.index
+    );
+
+    if (kind && !grounded(kind, spelled.value, false, facts, true))
       ungrounded.push(spelled.phrase);
   }
 
