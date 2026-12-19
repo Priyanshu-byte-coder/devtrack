@@ -1,5 +1,6 @@
 import type { Database } from "@/types/supabase";
 import { isSafeUrl } from "@/lib/ssrf-protection";
+import { isValidDiscordWebhookUrl } from "@/lib/discord";
 import { getServerSession } from "@/lib/server-session";
 import { NextRequest, NextResponse, after } from "next/server";
 import { authOptions } from "@/lib/auth";
@@ -455,7 +456,16 @@ export async function PATCH(req: NextRequest) {
   }
 
   if (hasDiscordSettings && discord_webhook_url !== undefined) {
-    updates.discord_webhook_url = discord_webhook_url || null;
+    if (discord_webhook_url === null || discord_webhook_url === "") {
+      updates.discord_webhook_url = null;
+    } else if (!isValidDiscordWebhookUrl(discord_webhook_url)) {
+      return NextResponse.json(
+        { error: "Invalid Discord Webhook URL" },
+        { status: 400 }
+      );
+    } else {
+      updates.discord_webhook_url = discord_webhook_url;
+    }
   }
 
   if (
