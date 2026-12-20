@@ -24,6 +24,7 @@ import {
   getLeaderboardData,
   filterLeaderboardByLanguage,
   type LeaderboardEntry,
+  type LeaderboardPayload,
 } from "@/lib/leaderboard";
 import {
   biggestClimbers,
@@ -40,6 +41,28 @@ import TierBadge from "@/components/gamification/TierBadge";
 import LevelChip from "@/components/gamification/LevelChip";
 import RankMovementBadge from "@/components/gamification/RankMovementBadge";
 import { JsonLd, leaderboardJsonLd } from "@/lib/seo/json-ld";
+import {
+  PLACE_SCOPES,
+  hasPlaceFilter,
+  loadBoardPlaces,
+  loadPlacePlayers,
+  loadViewerPlace,
+  myRanks,
+  narrowToPlayers,
+  parsePlaceFilter,
+  placeFilterKey,
+  placeScope,
+  rankInPlace,
+  type MyRank,
+  type PlaceFilter,
+  type PlaceRank,
+  type PlaceScope as Scope,
+} from "@/lib/leaderboard-places";
+import { countryName, placeLabel } from "@/lib/places";
+import PlaceScope, {
+  PlacePicker,
+  SCOPE_LABELS,
+} from "@/components/leaderboard/PlaceScope";
 import { pageOpenGraph } from "@/lib/seo/metadata";
 
 export const metadata: Metadata = {
@@ -64,6 +87,9 @@ type LeaderboardFiltersState = {
   lang?: string;
   period: LeaderboardPeriod;
   view: LeaderboardView;
+  place: PlaceFilter;
+  /** A scope tab with no board picked yet: its picker is shown. */
+  pick?: Exclude<Scope, "world">;
 };
 
 const tabs: Array<{ id: LeaderboardTab; label: string; metric: string }> = [
@@ -119,7 +145,32 @@ function leaderboardHref(
     params.set("view", "following");
   }
 
+  if (filters.place.country) params.set("country", filters.place.country);
+  if (filters.place.region) params.set("region", filters.place.region);
+  if (filters.place.city) params.set("city", filters.place.city);
+  if (filters.place.college) params.set("college", filters.place.college);
+  if (filters.pick && !hasPlaceFilter(filters.place)) {
+    params.set("scope", filters.pick);
+  }
+
   return `/leaderboard?${params.toString()}`;
+}
+
+/**
+ * A board's rows for a tab, in rank order. Overall ranks everyone by score
+ * v2. A cached board built before score v2 existed has nothing to rank by, so
+ * it falls back to the commits board rather than showing an empty table
+ * until the cache refreshes.
+ */
+function boardRows(
+  board: LeaderboardPayload,
+  tab: LeaderboardTab
+): LeaderboardEntry[] {
+  if (tab !== "overall") return board.leaders[tab];
+  const overall = rankEntriesByScoreV2(Object.values(board.leaders).flat());
+  return overall.length > 0
+    ? overall.map((e) => ({ ...e, rank: e.rankV2 }))
+    : board.leaders.commits;
 }
 
 function getMetricValue(entry: LeaderboardEntry, tab: LeaderboardTab): number {
@@ -159,12 +210,16 @@ async function LeaderboardTable({
   activeTab,
   filters,
   viewer,
+  viewerPlace,
 }: {
   activeTab: LeaderboardTab;
   filters: LeaderboardFiltersState;
   viewer: Viewer;
+  viewerPlace: PlaceFilter | null;
 }) {
-  const hasFilters = Boolean(filters.lang) || filters.period !== "all";
+  const placed = hasPlaceFilter(filters.place);
+  const hasFilters =
+    Boolean(filters.lang) || filters.period !== "all" || placed;
   const followingView = filters.view === "following";
 
   if (followingView && !viewer) return <FollowingSignIn />;
@@ -179,26 +234,41 @@ async function LeaderboardTable({
     leaderboard = await filterLeaderboardByLanguage(leaderboard, filters.lang);
   }
 
+  // A region or college board, and where the viewer stands in it: their
+  // rank there, or the rank they'd have if they were in it, measured
+  // against the whole board in this tab's order.
+  let placeRank: PlaceRank | null = null;
+  // The viewer's rank on the world board and on each of their own boards.
+  const ranks: MyRank[] =
+    leaderboard && viewer && !followingView
+      ? await myRanks(
+          boardRows(leaderboard, activeTab),
+          viewer.login,
+          viewerPlace
+        )
+      : [];
+  if (leaderboard && placed) {
+    const placeLogins = await loadPlacePlayers(filters.place).catch(() => null);
+    if (viewer && placeLogins) {
+      placeRank = rankInPlace(
+        boardRows(leaderboard, activeTab),
+        placeLogins,
+        viewer.login
+      );
+    }
+    leaderboard = placeLogins
+      ? narrowToPlayers(leaderboard, placeLogins)
+      : null;
+  }
+
   const activeMeta = tabs.find((tab) => tab.id === activeTab) ?? tabs[0];
 
-  // Overall ranks everyone by score v2. A cached board built before score v2
-  // existed has nothing to rank by, so it falls back to the commits board
-  // rather than showing an empty table until the cache refreshes.
   const overall = leaderboard
-    ? rankEntriesByScoreV2(Object.values(leaderboard.leaders).flat()).map(
-        (e) => ({
-          ...e,
-          rank: e.rankV2,
-        })
-      )
+    ? rankEntriesByScoreV2(Object.values(leaderboard.leaders).flat())
     : [];
-  const rows: LeaderboardEntry[] = !leaderboard
-    ? []
-    : activeTab === "overall"
-      ? overall.length > 0
-        ? overall
-        : leaderboard.leaders.commits
-      : leaderboard.leaders[activeTab];
+  const rows: LeaderboardEntry[] = leaderboard
+    ? boardRows(leaderboard, activeTab)
+    : [];
   const metricLabel =
     activeTab === "streak" || activeTab === "overall"
       ? activeMeta.metric
@@ -207,7 +277,7 @@ async function LeaderboardTable({
   // Movement compares overall ranks with the last daily snapshot. A language
   // filter re-ranks a subset, which isn't comparable to the global snapshot.
   const showMovement =
-    activeTab === "overall" && overall.length > 0 && !filters.lang;
+    activeTab === "overall" && overall.length > 0 && !filters.lang && !placed;
   const isYou = (entry: LeaderboardEntry) =>
     viewer !== null && entry.username.toLowerCase() === viewer.login;
   const isFollowed = (entry: LeaderboardEntry) =>
@@ -271,6 +341,7 @@ async function LeaderboardTable({
     activeMeta.label,
     activeTab === "streak" ? null : periods[filters.period],
     filters.lang ?? null,
+    placed ? placeLabel(filters.place) : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -313,9 +384,11 @@ async function LeaderboardTable({
                 : "No public profiles yet"
             }
             description={
-              hasFilters
-                ? "Try a broader language or time filter, or clear filters to view the full leaderboard."
-                : "No public profiles yet - be the first to enable yours in Settings!"
+              placed
+                ? `Nobody on the board has set ${placeLabel(filters.place)} yet. Add yours in Settings, or clear the filter to view the full leaderboard.`
+                : hasFilters
+                  ? "Try a broader language or time filter, or clear filters to view the full leaderboard."
+                  : "No public profiles yet - be the first to enable yours in Settings!"
             }
             actionLabel={hasFilters ? undefined : "Go to Settings"}
             actionHref={hasFilters ? undefined : "/dashboard/settings"}
@@ -323,6 +396,29 @@ async function LeaderboardTable({
         </div>
       ) : (
         <>
+          {ranks.length > 0 && (
+            <MyRanksStrip
+              ranks={ranks}
+              current={filters.place}
+              hasPlace={viewerPlace !== null}
+              hrefFor={(place) =>
+                leaderboardHref(activeTab, {
+                  ...filters,
+                  place,
+                  pick: undefined,
+                })
+              }
+            />
+          )}
+
+          {placed && !followingView && (
+            <PlaceRankBanner
+              label={placeLabel(filters.place)}
+              rank={placeRank}
+              signedIn={viewer !== null}
+            />
+          )}
+
           {followingView ? (
             <FollowingHeader count={followedOnBoard} />
           ) : (
@@ -559,6 +655,127 @@ function Climbers({
   );
 }
 
+/** A rank's board, in a few words: "World", "India", "Gujarat", "Pune". */
+function rankLabel(rank: MyRank): string {
+  if (rank.scope === "world") return "World";
+  if (rank.scope === "country") return countryName(rank.filter.country ?? "");
+  if (rank.scope === "state") return rank.filter.region ?? "";
+  if (rank.scope === "city") return rank.filter.city ?? "";
+  return rank.filter.college ?? "";
+}
+
+/**
+ * The signed-in player's rank on every board they belong to, in this tab's
+ * order, each linking to its board.
+ */
+function MyRanksStrip({
+  ranks,
+  current,
+  hasPlace,
+  hrefFor,
+}: {
+  ranks: MyRank[];
+  current: PlaceFilter;
+  hasPlace: boolean;
+  hrefFor: (place: PlaceFilter) => string;
+}) {
+  const currentKey = placeFilterKey(current);
+  return (
+    <section
+      aria-label="My ranks"
+      className="px-frame mb-4 flex flex-wrap items-center gap-2 bg-[var(--card)] px-4 py-3 sm:px-6"
+    >
+      <span className="mr-1 font-pixel text-[10px] uppercase tracking-[0.16em] text-[var(--accent-secondary)]">
+        My ranks
+      </span>
+      {ranks.map((rank) => {
+        const active = placeFilterKey(rank.filter) === currentKey;
+        return (
+          <Link
+            key={rank.scope}
+            href={hrefFor(rank.filter)}
+            aria-current={active ? "page" : undefined}
+            title={`${SCOPE_LABELS[rank.scope]}: #${rank.rank} of ${fmt.format(rank.total)}`}
+            className={`px-frame inline-flex items-baseline gap-1.5 px-2.5 py-1 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${
+              active
+                ? "bg-[var(--accent)] text-[var(--accent-foreground)]"
+                : "bg-[var(--control)] text-[var(--card-foreground)] hover:bg-[var(--control-hover)]"
+            }`}
+          >
+            <span className="font-pixel text-xs">#{fmt.format(rank.rank)}</span>
+            <span className="max-w-[10rem] truncate">{rankLabel(rank)}</span>
+          </Link>
+        );
+      })}
+      {!hasPlace && (
+        <Link
+          href="/dashboard/settings#settings-leaderboard"
+          className="text-sm text-[var(--accent)] underline-offset-2 hover:underline"
+        >
+          Add your state, city and college to see your ranks →
+        </Link>
+      )}
+    </section>
+  );
+}
+
+/**
+ * On a region or college board: the viewer's rank there, or the rank they'd
+ * have if they were from there.
+ */
+function PlaceRankBanner({
+  label,
+  rank,
+  signedIn,
+}: {
+  label: string;
+  rank: PlaceRank | null;
+  signedIn: boolean;
+}) {
+  let text: string;
+  let action: { href: string; label: string } | null = null;
+  if (rank?.inPlace) {
+    text = `You're #${fmt.format(rank.rank)} of ${fmt.format(rank.total)} in ${label}.`;
+  } else if (rank) {
+    text = `If you were in ${label}, you'd be #${fmt.format(rank.rank)} of ${fmt.format(rank.total)}.`;
+    action = {
+      href: "/dashboard/settings#settings-leaderboard",
+      label: "Set your place",
+    };
+  } else if (signedIn) {
+    text = `Join the leaderboard to see where you'd rank in ${label}.`;
+    action = { href: "/claim", label: "Join the leaderboard" };
+  } else {
+    text = `Sign in to see where you'd rank in ${label}.`;
+    action = { href: SIGN_IN_HREF, label: "Press start" };
+  }
+  return (
+    <section
+      aria-label={`Your rank in ${label}`}
+      className="px-frame mb-8 flex flex-wrap items-center justify-between gap-3 bg-[var(--card)] px-4 py-4 sm:px-6"
+    >
+      <div className="min-w-0">
+        <p className="font-pixel text-xs uppercase tracking-[0.16em] text-[var(--accent-secondary)]">
+          {rank?.inPlace ? "Your rank here" : "Where would you rank?"}
+        </p>
+        <p className="mt-2 text-sm leading-6 text-[var(--card-foreground)]">
+          {text}
+        </p>
+      </div>
+      {action &&
+        (action.href.startsWith("/") ? (
+          <Link href={action.href} className="px-btn px-btn-sm shrink-0">
+            {action.label}
+          </Link>
+        ) : (
+          <a href={action.href} className="px-btn px-btn-sm shrink-0">
+            {action.label}
+          </a>
+        ))}
+    </section>
+  );
+}
+
 /** Heading for the Following view: how many people you follow are ranked. */
 function FollowingHeader({ count }: { count: number }) {
   return (
@@ -641,6 +858,11 @@ export default async function LeaderboardPage({
     lang?: string;
     period?: string;
     view?: string;
+    country?: string;
+    region?: string;
+    city?: string;
+    college?: string;
+    scope?: string;
   }>;
 }) {
   const resolvedSearchParams = await searchParams;
@@ -657,8 +879,41 @@ export default async function LeaderboardPage({
     lang: parseLeaderboardLanguage(resolvedSearchParams.lang) ?? undefined,
     period,
     view,
+    // A bad place link shows the full board rather than an error.
+    place:
+      parsePlaceFilter({
+        country: resolvedSearchParams.country,
+        region: resolvedSearchParams.region,
+        city: resolvedSearchParams.city,
+        college: resolvedSearchParams.college,
+      }) ?? {},
   };
+  const pickParam = resolvedSearchParams.scope;
+  if (
+    !hasPlaceFilter(filters.place) &&
+    pickParam &&
+    pickParam !== "world" &&
+    (PLACE_SCOPES as readonly string[]).includes(pickParam)
+  ) {
+    filters.pick = pickParam as Exclude<Scope, "world">;
+  }
+  const activeScope: Scope = filters.pick ?? placeScope(filters.place);
+  const hrefForPlace = (place: PlaceFilter, pick?: Scope) =>
+    leaderboardHref(activeTab, {
+      ...filters,
+      place,
+      pick: pick && pick !== "world" ? pick : undefined,
+    });
   const viewer = await viewerSession();
+  const [places, viewerPlace] = await Promise.all([
+    loadBoardPlaces(),
+    viewer ? loadViewerPlace(viewer.login) : Promise.resolve(null),
+  ]);
+  const scope = hasPlaceFilter(filters.place)
+    ? placeLabel(filters.place)
+    : filters.pick
+      ? `pick a ${SCOPE_LABELS[filters.pick].toLowerCase()}`
+      : "worldwide";
   const daysLeft = seasonDaysLeft();
   const seasonName = new Date().toLocaleDateString("en-US", {
     month: "short",
@@ -671,7 +926,7 @@ export default async function LeaderboardPage({
       <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <p className="font-pixel text-xs uppercase tracking-[0.18em] text-[var(--accent)]">
-            Hi-scores · worldwide
+            Hi-scores · {scope}
           </p>
           <h1 className="mt-2 font-pixel text-[clamp(2rem,5vw,3.25rem)] uppercase leading-none text-[var(--foreground)]">
             Leaderboard
@@ -740,16 +995,34 @@ export default async function LeaderboardPage({
         </div>
       </div>
 
-      <Suspense
-        key={`${activeTab}-${filters.lang ?? ""}-${filters.period}-${filters.view}`}
-        fallback={<LeaderboardSkeleton />}
-      >
-        <LeaderboardTable
-          activeTab={activeTab}
-          filters={filters}
-          viewer={viewer}
+      <PlaceScope
+        scope={activeScope}
+        filter={filters.place}
+        places={places}
+        viewerPlace={viewerPlace}
+        hrefFor={hrefForPlace}
+      />
+
+      {filters.pick ? (
+        <PlacePicker
+          scope={filters.pick}
+          places={places}
+          hrefFor={(place) => hrefForPlace(place)}
+          signedIn={viewer !== null}
         />
-      </Suspense>
+      ) : (
+        <Suspense
+          key={`${activeTab}-${filters.lang ?? ""}-${filters.period}-${filters.view}-${placeFilterKey(filters.place)}`}
+          fallback={<LeaderboardSkeleton />}
+        >
+          <LeaderboardTable
+            activeTab={activeTab}
+            filters={filters}
+            viewer={viewer}
+            viewerPlace={viewerPlace}
+          />
+        </Suspense>
+      )}
     </>
   );
 }

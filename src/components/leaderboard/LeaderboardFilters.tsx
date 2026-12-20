@@ -13,6 +13,9 @@ type Period = "week" | "month" | "all";
 
 const STORAGE_KEY = "leaderboard-filters";
 
+/** The place scope (PlaceScope tabs); Clear resets it with the rest. */
+const PLACE_PARAMS = ["scope", "country", "region", "city", "college"];
+
 /** The page's query, minus the proxy's cache marker (lib/public-page-cache). */
 function withoutCacheMarker(current: { toString(): string }) {
   const params = new URLSearchParams(current.toString());
@@ -57,7 +60,10 @@ export default function LeaderboardFilters() {
   const rawPeriod = searchParams.get("period");
   const period: Period = isPeriod(rawPeriod) ? rawPeriod : "all";
 
-  const hasFilters = searchParams.has("lang") || searchParams.has("period");
+  const hasFilters =
+    searchParams.has("lang") ||
+    searchParams.has("period") ||
+    PLACE_PARAMS.some((key) => searchParams.has(key));
 
   // Bring back the last filters once, when the page opens without any.
   // Only then: "All time" and "All languages" are the defaults, so picking
@@ -127,6 +133,7 @@ export default function LeaderboardFilters() {
     const params = withoutCacheMarker(searchParams);
     params.delete("lang");
     params.delete("period");
+    for (const key of PLACE_PARAMS) params.delete(key);
     saveFilters({ lang: "", period: "all" });
 
     const query = params.toString();
