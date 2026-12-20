@@ -335,10 +335,10 @@ Webhook target URLs are checked against SSRF (`src/lib/ssrf-protection.ts`) befo
 
 #### Dispatch
 
-| Method | Route                            | Auth     | Description                                         |
-| ------ | -------------------------------- | -------- | --------------------------------------------------- |
-| POST   | `/api/webhooks/dispatch`         | Dispatch | Send a summary event for a given user               |
-| POST   | `/api/webhooks/dispatch/metrics` | Dispatch | Send a `metrics.updated` event to a user's webhooks |
+| Method | Route                            | Auth     | Description                                                                                  |
+| ------ | -------------------------------- | -------- | -------------------------------------------------------------------------------------------- |
+| POST   | `/api/webhooks/dispatch`         | Dispatch | Send a summary event for a given user                                                        |
+| POST   | `/api/webhooks/dispatch/metrics` | Dispatch | Send a `metrics.updated` event to a user's webhooks                                          |
 
 ---
 
