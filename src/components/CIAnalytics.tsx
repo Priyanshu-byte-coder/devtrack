@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useAccount } from "@/components/AccountContext";
+import { parseGitHubRateLimit } from "@/lib/github-rate-limit-client";
 import { SkeletonBlock } from "./WidgetSkeleton";
 
 interface CIAnalyticsData {
@@ -66,12 +67,14 @@ export default function CIAnalytics() {
         : "";
 
     fetch(`/api/metrics/ci${accountParam}`)
-      .then((res) => {
-        if (res.status === 403) {
+      .then(async (res) => {
+        if (res.status === 429) {
           rateLimited = true;
-          const resetHeader = res.headers.get("X-RateLimit-Reset");
-          if (resetHeader) {
-            const resetDate = new Date(parseInt(resetHeader, 10) * 1000);
+          const body: unknown = await res.json().catch(() => null);
+          const resetDate = parseGitHubRateLimit(body)?.resetAt;
+          // The card loads again when the countdown ends, so counting down to
+          // a time already past (a clock running ahead) would ask in a loop.
+          if (resetDate && resetDate.getTime() > Date.now()) {
             const resetTimeStr = resetDate.toLocaleTimeString(locale, {
               hour: "2-digit",
               minute: "2-digit",

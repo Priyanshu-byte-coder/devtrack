@@ -149,7 +149,7 @@ export async function upstashTryAcquireLock(options: {
   key: string;
   ttlSeconds: number;
   value?: string;
-}): Promise<boolean> {
+}): Promise<boolean | null> {
   // The lock value is an ownership token — whoever holds it may release the
   // lock, so it must not be guessable from the clock. Math.random() is not.
   // Web Crypto rather than node:crypto so this stays usable from the edge runtime.
@@ -159,8 +159,12 @@ export async function upstashTryAcquireLock(options: {
     ["SET", options.key, value, "NX", "EX", options.ttlSeconds],
   ]);
 
-  // Upstash returns "OK" when set, null when not set.
-  return results[0]?.result === "OK";
+  // Upstash returns "OK" when set and null when someone else holds it. No
+  // answer at all (Redis down, or over its request quota) is not "held":
+  // null tells the caller to carry on as if there were no Redis.
+  const reply = results[0];
+  if (!reply || reply.error !== undefined) return null;
+  return reply.result === "OK";
 }
 
 const RELEASE_LOCK_LUA =

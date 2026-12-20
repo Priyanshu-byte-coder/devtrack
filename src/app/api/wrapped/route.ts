@@ -15,8 +15,12 @@ import {
   calculateLongestStreak,
   calculatePersonality,
   getCommitLocalHour,
+  getDailyLevels,
+  getHourCounts,
+  getMonthlyContributions,
   getMostProductiveMonth,
   getPeakCodingHour,
+  getWeekdayContributions,
   getYearRange,
 } from "@/lib/wrapped";
 
@@ -163,7 +167,10 @@ async function fetchYearSummary(
   return {
     totalCommits: collection.totalCommitContributions,
     contributionsByDate,
-    topLanguages: languages.slice(0, 3),
+    // Up to five; the 4th and 5th only when they round to a visible share.
+    topLanguages: languages
+      .slice(0, 5)
+      .filter((language, rank) => rank < 3 || language.percentage > 0),
     mostContributedRepo: topPublic
       ? {
           name: topPublic.repository.nameWithOwner,
@@ -234,8 +241,8 @@ export async function GET(req: NextRequest) {
   } = getYearRange(year);
 
   const userId = session.githubId ?? session.githubLogin;
-  // v2: Silent Architect is decided by PRs opened, so cached personas are stale.
-  const key = metricsCacheKey(userId, "wrapped", { year, v: 2 });
+  // v3: the story recap adds monthly, weekday, hourly and daily series.
+  const key = metricsCacheKey(userId, "wrapped", { year, v: 3 });
 
   // Set when the coding clock could not be read, so that recap is not kept.
   let hoursFailed = false;
@@ -312,6 +319,10 @@ export async function GET(req: NextRequest) {
             longestStreak,
             activeDays
           ),
+          monthlyContributions: getMonthlyContributions(contributionsByDate),
+          weekdayContributions: getWeekdayContributions(contributionsByDate),
+          hourCounts: getHourCounts(hoursResult.hours),
+          dailyLevels: getDailyLevels(contributionsByDate, startDate, endDate),
           generatedAt: new Date().toISOString(),
           partial,
           ...(partialReason ? { partialReason, sampledMetrics } : {}),

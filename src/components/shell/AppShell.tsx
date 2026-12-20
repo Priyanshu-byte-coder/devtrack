@@ -23,6 +23,7 @@ import KeyboardShortcuts from "@/components/KeyboardShortcuts";
 import NotificationBell from "@/components/NotificationBell";
 import OnboardingTour from "@/components/OnboardingTour";
 import BoardWelcome from "@/components/dashboard/BoardWelcome";
+import PlacePrompt from "@/components/dashboard/PlacePrompt";
 import SyncDataButton from "@/components/SyncDataButton";
 import ThemeToggle from "@/components/ThemeToggle";
 import {
@@ -400,6 +401,12 @@ export default function AppShell({ children }: { children: ReactNode }) {
               }
             />
           )}
+          {onLeaderboard &&
+            pathname.startsWith("/dashboard") &&
+            // Settings is where it sends people; don't repeat it there.
+            !pathname.startsWith("/dashboard/settings") && (
+              <PlacePrompt publicSince={publicSince} />
+            )}
           <DashboardWidgetA11yProvider>{children}</DashboardWidgetA11yProvider>
         </main>
       </div>

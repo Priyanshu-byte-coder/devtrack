@@ -13,6 +13,17 @@ vi.mock("@/lib/server-session", () => ({
 
 vi.mock("@/lib/auth", () => ({ authOptions: {} }));
 
+vi.mock("next-intl/server", () => ({
+  getTranslations: async () => (key: string) => key,
+}));
+
+// Signed-out visitors are sent to sign-in on mount; jsdom can't navigate.
+vi.mock("@/components/wrapped/WrappedSignInRedirect", () => ({
+  default: ({ href }: { href: string }) => (
+    <div data-testid="signin-redirect" data-href={href} />
+  ),
+}));
+
 vi.mock("@/components/WrappedExperience", () => ({
   default: () => <div data-testid="wrapped-experience" />,
 }));
@@ -52,7 +63,11 @@ describe("WrappedPage", () => {
       screen.getByRole("link", { name: "See your 2024 recap" })
     ).toHaveAttribute(
       "href",
-      "/api/auth/signin/github?callbackUrl=%2Fwrapped%3Fyear%3D2024"
+      "/auth/signin?callbackUrl=%2Fwrapped%3Fyear%3D2024"
+    );
+    expect(screen.getByTestId("signin-redirect")).toHaveAttribute(
+      "data-href",
+      "/auth/signin?callbackUrl=%2Fwrapped%3Fyear%3D2024"
     );
   });
 
@@ -76,7 +91,7 @@ describe("WrappedPage", () => {
         screen.getByRole("link", { name: `See your ${expected} recap` })
       ).toHaveAttribute(
         "href",
-        `/api/auth/signin/github?callbackUrl=${encodeURIComponent(
+        `/auth/signin?callbackUrl=${encodeURIComponent(
           `/wrapped?year=${expected}`
         )}`
       );
@@ -89,6 +104,7 @@ describe("WrappedPage", () => {
     await renderPage("2024");
 
     expect(screen.getByTestId("wrapped-experience")).toBeInTheDocument();
+    expect(screen.queryByTestId("signin-redirect")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("heading", { name: /GitHub Wrapped/ })
     ).not.toBeInTheDocument();

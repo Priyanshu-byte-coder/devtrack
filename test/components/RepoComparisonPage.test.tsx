@@ -109,3 +109,50 @@ it("reports the general error when neither repo loads", async () => {
     screen.queryByRole("heading", { name: "Comparison Results" })
   ).toBeNull();
 });
+
+it("does not re-add a selected repository with different casing", async () => {
+  const { fetch } = await setup();
+  const input = screen.getByRole("textbox", { name: /repository identifier/i });
+  const add = screen.getByRole("button", {
+    name: /add repository to comparison/i,
+  });
+  fetch.mockResolvedValueOnce(repoResponse(alpha, 10));
+  fireEvent.change(input, { target: { value: "OWNER/Alpha" } });
+  await act(async () => {
+    fireEvent.click(add);
+  });
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(
+    screen.getAllByRole("button", { name: `Remove ${alpha} from comparison` })
+  ).toHaveLength(1);
+});
+
+it("keeps distinct repositories when lookups finish out of order", async () => {
+  const { fetch } = await setup();
+  const input = screen.getByRole("textbox", { name: /repository identifier/i });
+  const add = screen.getByRole("button", {
+    name: /add repository to comparison/i,
+  });
+  let finishFirst!: (response: Response) => void;
+  fetch.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finishFirst = resolve;
+      })
+  );
+  fetch.mockResolvedValueOnce(repoResponse("owner/delta", 30));
+  fireEvent.change(input, { target: { value: "owner/gamma" } });
+  fireEvent.click(add);
+  fireEvent.change(input, { target: { value: "owner/delta" } });
+  await act(async () => {
+    fireEvent.click(add);
+  });
+  await act(async () => {
+    finishFirst(repoResponse("owner/gamma", 40));
+  });
+  for (const name of ["owner/gamma", "owner/delta"]) {
+    expect(
+      screen.getByRole("button", { name: `Remove ${name} from comparison` })
+    ).toBeTruthy();
+  }
+});
