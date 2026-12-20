@@ -146,6 +146,24 @@ describe("generateResumeContent", () => {
     );
   });
 
+  it("cleanPlainText removes typographic-apostrophe, polite and heading preambles", () => {
+    expect(
+      cleanPlainText("Here’s a professional summary:\nBuilt scalable apps.")
+    ).toBe("Built scalable apps.");
+    expect(
+      cleanPlainText("Sure! Here’s your summary: Built scalable apps.")
+    ).toBe("Built scalable apps.");
+    expect(
+      cleanPlainText("Certainly! Here is a summary:\nBuilt scalable apps.")
+    ).toBe("Built scalable apps.");
+    expect(
+      cleanPlainText("Of course, here is the summary:\n“Built scalable apps.”")
+    ).toBe("Built scalable apps.");
+    expect(
+      cleanPlainText("## Professional Summary\nBuilt scalable apps.")
+    ).toBe("Built scalable apps.");
+  });
+
   it("uses valid model output and filters unsupported technologies", async () => {
     queueModelReplies(
       JSON.stringify([
