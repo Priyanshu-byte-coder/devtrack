@@ -20,6 +20,8 @@ function getLocalDateString(date = new Date()): string {
 export default function DailyNoteWidget() {
   const t = useTranslations("goals.dailyNote");
   const [loading, setLoading] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [note, setNote] = useState("");
   const [yesterdayNote, setYesterdayNote] = useState("");
   const [showYesterday, setShowYesterday] = useState(false);
@@ -30,26 +32,30 @@ export default function DailyNoteWidget() {
     undefined
   );
 
-  useEffect(() => {
-    const fetchNotes = async () => {
-      try {
-        setLoading(true);
+  const fetchNotes = useCallback(async () => {
+    try {
+      setLoading(true);
+      setLoadFailed(false);
 
-        const response = await fetch(
-          `/api/daily-note?date=${getLocalDateString()}`
-        );
+      const response = await fetch(
+        `/api/daily-note?date=${getLocalDateString()}`
+      );
+      if (!response.ok) throw new Error("Failed to fetch notes");
 
-        const data = await response.json();
-        setNote(data.todayNote || "");
-        setYesterdayNote(data.yesterdayNote || "");
-      } catch (error) {
-        console.error("Failed to fetch notes");
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchNotes();
+      const data = await response.json();
+      setNote(data.todayNote || "");
+      setYesterdayNote(data.yesterdayNote || "");
+    } catch (error) {
+      setLoadFailed(true);
+      console.error("Failed to fetch notes");
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    void fetchNotes();
+  }, [fetchNotes]);
 
   const savePendingEdit = useCallback(() => {
     clearTimeout(saveTimer.current);
@@ -73,9 +79,14 @@ export default function DailyNoteWidget() {
               method: "DELETE",
             });
         if (!response.ok) throw new Error("Failed to save note");
+        setSaveFailed(false);
       } catch {
-        // A later blur can retry this edit, but never resurrect it over new input.
-        if (revision === editRevision.current) pendingEdit.current = edit;
+        // A later blur or the retry button can send this edit again, but never
+        // resurrect it over new input.
+        if (revision === editRevision.current) {
+          pendingEdit.current = edit;
+          setSaveFailed(true);
+        }
         console.error("Failed to save note");
       }
     });
@@ -102,6 +113,28 @@ export default function DailyNoteWidget() {
           <div className="h-4 bg-[var(--card-muted)] rounded animate-pulse w-3/4" />
           <div className="h-4 bg-[var(--card-muted)] rounded animate-pulse w-1/2" />
         </div>
+      </div>
+    );
+  }
+
+  // An empty box here would look like an empty note, and typing in it would
+  // overwrite the saved note that failed to load.
+  if (loadFailed) {
+    return (
+      <div className="px-frame bg-[var(--card)] p-6">
+        <h2 className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
+          {t("title")}
+        </h2>
+        <p role="alert" className="my-4 text-sm text-[var(--destructive)]">
+          {t("loadFailed")}
+        </p>
+        <button
+          type="button"
+          onClick={() => void fetchNotes()}
+          className="px-btn px-btn-sm px-btn-ghost"
+        >
+          {t("tryAgain")}
+        </button>
       </div>
     );
   }
@@ -136,6 +169,21 @@ export default function DailyNoteWidget() {
             {note.length}/280
           </p>
         </div>
+
+        {saveFailed && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p role="alert" className="text-xs text-[var(--destructive)]">
+              {t("saveFailed")}
+            </p>
+            <button
+              type="button"
+              onClick={() => savePendingEdit()}
+              className="px-btn px-btn-sm px-btn-ghost"
+            >
+              {t("tryAgain")}
+            </button>
+          </div>
+        )}
 
         <div className="mt-4 rounded-md bg-[var(--control)] p-3">
           <button
