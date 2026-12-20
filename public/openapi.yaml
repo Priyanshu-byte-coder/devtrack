@@ -2063,6 +2063,29 @@ paths:
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
       security:
         - cookieAuth: []
+  /api/user/place:
+    get:
+      operationId: get_api_user_place
+      summary: GET /api/user/place
+      tags:
+        - user
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security:
+        - cookieAuth: []
+    put:
+      operationId: put_api_user_place
+      summary: PUT /api/user/place
+      tags:
+        - user
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security:
+        - cookieAuth: []
   /api/user/settings/discord-test:
     post:
       operationId: post_api_user_settings_discord_test
