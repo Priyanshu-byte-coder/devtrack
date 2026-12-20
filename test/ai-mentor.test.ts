@@ -90,8 +90,32 @@ describe("ai-mentor utility functions", () => {
         "Asia/Kolkata"
       );
 
-      const consistency = insights.find((insight) => insight.id === "low-consistency");
+      const consistency = insights.find(
+        (insight) => insight.id === "low-consistency"
+      );
       expect(consistency?.params).toEqual({ activeDays: 2 });
+    });
+
+    it("excludes future dates from consistency in the default UTC window (#4857)", () => {
+      const metrics = createBaseMetrics();
+      metrics.commits = [
+        { date: "2026-04-30", count: 1 },
+        { date: "2026-05-01", count: 1 },
+        { date: "2026-05-15", count: 0 },
+        { date: "2026-05-30", count: 1 },
+        { date: "2026-05-31", count: 1 },
+      ];
+
+      const insights = analyzePatterns(
+        metrics,
+        new Date("2026-05-30T12:00:00Z")
+      );
+
+      const consistency = insights.find(
+        (insight) => insight.id === "low-consistency"
+      );
+      expect(consistency?.params).toEqual({ activeDays: 2 });
+      expect(insights.some((i) => i.id === "high-consistency")).toBe(false);
     });
 
     it("counts active days in the last 30 calendar days, not the last 30 entries", () => {
