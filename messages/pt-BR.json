@@ -78,6 +78,7 @@
     "items": {
       "hq": "QG",
       "leaderboard": "Classificação",
+      "places": "Lugares",
       "duel": "Desafiar um amigo",
       "topDevs": "Top devs",
       "yearInCode": "Ano em código",
@@ -323,6 +324,7 @@
       "freezeStreakButton": "Congelar Sequência",
       "freezeCooldownNote": "Próximo congelamento disponível em {date}",
       "freezeCooldownError": "Os congelamentos de sequência são limitados a um a cada 7 dias. Seu próximo congelamento estará disponível em {date}.",
+      "freezeRefreshError": "A alteração do seu congelamento foi salva, mas não foi possível atualizar sua sequência. Tente novamente em instantes.",
       "freezeModalTitle": "❄️ Usar Congelamento de Sequência?",
       "freezeModalMessage": "Isso consumirá 1 dos seus congelamentos disponíveis. Sua sequência estará protegida por hoje.",
       "freezeModalConfirm": "Sim, congelar",
@@ -881,6 +883,12 @@
       "creating": "Criando…",
       "createWebhook": "Criar webhook",
       "createFailed": "Falha ao criar webhook",
+      "loadFailed": "Não foi possível carregar seus webhooks. Tente novamente.",
+      "tryAgain": "Tentar novamente",
+      "deleteFailed": "Não foi possível excluir o webhook. Tente novamente.",
+      "updateFailed": "Não foi possível atualizar o webhook. Tente novamente.",
+      "rotateFailed": "Não foi possível girar o segredo. Tente novamente.",
+      "detailsFailed": "Não foi possível carregar os detalhes do webhook. Tente novamente.",
       "empty": "Nenhum webhook configurado ainda",
       "disabled": "Desativado",
       "disableWebhook": "Desativar webhook",
@@ -1638,6 +1646,7 @@
       "computingStats": "Calculando estatísticas… O GitHub está preparando as contagens de linhas dos seus repositórios. Verifique novamente em um minuto.",
       "rateLimited": "O GitHub está limitando sua conta agora. Tente novamente em alguns minutos.",
       "failedToLoad": "Não foi possível carregar suas alterações de linhas agora. Tente novamente em um momento.",
+      "unavailable": "As contagens de linhas não estão disponíveis para {repos}. O gráfico pode estar incompleto.",
       "noChanges": "Sem alterações de linhas nas últimas {weeks} semanas.",
       "stillComputingPending": "Ainda calculando estatísticas de {repos}. Verifique novamente em um minuto.",
       "addedStat": "Adicionadas",
@@ -2450,7 +2459,10 @@
       "ariaLabel": "Plano de programação de hoje",
       "autoSave": "Salvo automaticamente",
       "yesterdayPrompt": "Ontem você planejou:",
-      "yesterdayEmpty": "Nenhum plano de ontem"
+      "yesterdayEmpty": "Nenhum plano de ontem",
+      "loadFailed": "Não foi possível carregar seu plano. Tente novamente.",
+      "saveFailed": "Não foi possível salvar seu plano. Tente novamente.",
+      "tryAgain": "Tentar novamente"
     }
   }
 }

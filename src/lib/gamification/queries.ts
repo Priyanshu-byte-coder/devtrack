@@ -3,6 +3,11 @@ import { unstable_cache } from "next/cache";
 import { isSupabaseAdminAvailable, supabaseAdmin } from "@/lib/supabase-admin";
 import type { LeaderboardPeriod } from "@/lib/leaderboard";
 import type { Tier } from "@/lib/gamification/scoring";
+import {
+  DEMO_PLAYERS,
+  demoBaseline,
+  isLeaderboardDemo,
+} from "@/lib/leaderboard-demo";
 
 /** Every read below is cached under this tag; the daily cron revalidates it. */
 export const GAMIFICATION_CACHE_TAG = "gamification";
@@ -33,6 +38,7 @@ export interface Progress {
 export const getBaselineRanks = (period: LeaderboardPeriod, today: string) =>
   unstable_cache(
     async (): Promise<Baseline> => {
+      if (isLeaderboardDemo()) return demoBaselineRanks();
       if (isPlaywright()) {
         return {
           date: "2026-01-01",
@@ -74,6 +80,21 @@ export const getBaselineRanks = (period: LeaderboardPeriod, today: string) =>
     ["gamification-baseline", period, today],
     { revalidate: TTL_SECONDS, tags: [GAMIFICATION_CACHE_TAG] }
   )();
+
+/** Demo movement: each player's overall rank, nudged up or down a little. */
+function demoBaselineRanks(): Baseline {
+  const fixtureScores = [929, 794, 710, 512, 265];
+  const players = [
+    ...fixtureScores.map((score, i) => ({ id: `fixture-${i + 1}`, score })),
+    ...DEMO_PLAYERS.map((p) => ({ id: `demo-${p.login}`, score: p.score })),
+  ].sort((a, b) => b.score - a.score);
+  const ranks: Record<string, number> = {};
+  players.forEach((player, index) => {
+    const rank = demoBaseline(index + 1, player.id);
+    if (rank !== null) ranks[player.id] = rank;
+  });
+  return { date: "2026-01-01", ranks };
+}
 
 type ProgressRow = {
   user_id: string;

@@ -1,10 +1,10 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
 import { LEADERBOARD_LANGUAGES } from "@/lib/leaderboard-languages";
-import { arcadeTabClass, arcadeTabGroupClass } from "@/components/ui/arcade";
 import { nativeSelectClass } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import BarMenu from "@/components/leaderboard/BarMenu";
+import { barCaptionClass, barControlClass } from "@/components/leaderboard/bar";
 import { useEffect, useRef } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { PUBLIC_CACHE_PARAM } from "@/lib/public-page-cache";
@@ -23,9 +23,9 @@ function withoutCacheMarker(current: { toString(): string }) {
 const languages = LEADERBOARD_LANGUAGES;
 
 const periods: Array<{ label: string; value: Period }> = [
-  { label: "This Week", value: "week" },
-  { label: "This Month", value: "month" },
-  { label: "All Time", value: "all" },
+  { label: "This week", value: "week" },
+  { label: "This month", value: "month" },
+  { label: "All time", value: "all" },
 ];
 
 function isPeriod(value: string | null): value is Period {
@@ -57,6 +57,8 @@ export default function LeaderboardFilters() {
   const rawPeriod = searchParams.get("period");
   const period: Period = isPeriod(rawPeriod) ? rawPeriod : "all";
 
+  // The board (World, a place, Places) is picked above the bar, so Clear
+  // leaves it alone and resets only these two.
   const hasFilters = searchParams.has("lang") || searchParams.has("period");
 
   // Bring back the last filters once, when the page opens without any.
@@ -134,50 +136,47 @@ export default function LeaderboardFilters() {
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <label className="sr-only" htmlFor="leaderboard-language">
-        Language
-      </label>
-      <select
-        id="leaderboard-language"
-        value={language}
-        onChange={(event) => updateFilters({ lang: event.target.value })}
-        className={cn(
-          nativeSelectClass,
-          "px-frame h-9 px-2.5 font-mono text-sm hover:bg-[var(--control-hover)]"
-        )}
-      >
-        <option value="">All languages</option>
-        {languages.map((item) => (
-          <option key={item.value} value={item.value}>
-            {item.label}
-          </option>
-        ))}
-      </select>
+    <>
+      <BarMenu
+        caption="Range"
+        groupLabel="Time range"
+        items={periods.map((item) => ({
+          key: item.value,
+          label: item.label,
+          active: item.value === period,
+          onSelect: () => updateFilters({ period: item.value }),
+        }))}
+      />
 
-      <div role="group" aria-label="Time range" className={arcadeTabGroupClass}>
-        {periods.map((item) => (
-          <button
-            key={item.value}
-            type="button"
-            aria-pressed={item.value === period}
-            onClick={() => updateFilters({ period: item.value })}
-            // Tighter on phones so the three ranges stay on one row.
-            className={arcadeTabClass(
-              item.value === period,
-              "px-2 text-[10px] sm:px-3 sm:text-xs"
-            )}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
+      <label className={cn(barControlClass, "relative")}>
+        <span className={barCaptionClass}>Language</span>
+        <select
+          id="leaderboard-language"
+          value={language}
+          onChange={(event) => updateFilters({ lang: event.target.value })}
+          className={cn(
+            nativeSelectClass,
+            "min-w-0 flex-1 border-0 bg-transparent py-0 pl-0 pr-6 text-sm sm:flex-none"
+          )}
+        >
+          <option value="">All languages</option>
+          {languages.map((item) => (
+            <option key={item.value} value={item.value}>
+              {item.label}
+            </option>
+          ))}
+        </select>
+      </label>
 
       {hasFilters && (
-        <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
+        <button
+          type="button"
+          onClick={clearFilters}
+          className="px-1 py-1.5 text-left text-sm text-[var(--accent)] underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] sm:ml-auto"
+        >
           Clear
-        </Button>
+        </button>
       )}
-    </div>
+    </>
   );
 }

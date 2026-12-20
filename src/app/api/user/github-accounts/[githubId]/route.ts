@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
+import { invalidateUserMetricsCache } from "@/lib/metrics-cache";
 
 export const dynamic = "force-dynamic";
 
@@ -49,6 +50,11 @@ export async function DELETE(
   if (!deletedRows || deletedRows.length === 0) {
     return NextResponse.json({ error: "Account not found" }, { status: 404 });
   }
+
+  await Promise.all([
+    invalidateUserMetricsCache(userRow.id),
+    invalidateUserMetricsCache(session.githubId),
+  ]);
 
   return NextResponse.json({ success: true });
 }
