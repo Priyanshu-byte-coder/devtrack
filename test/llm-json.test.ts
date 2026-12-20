@@ -85,6 +85,42 @@ describe("extractJson", () => {
       ).toBeNull();
     });
 
+    it("skips nested objects inside a rejected array", () => {
+      expect(
+        extractJson('Example: [{"a":1}]. Actual report: {"summary":"ok"}', {
+          expect: "object",
+        })
+      ).toEqual({ summary: "ok" });
+    });
+
+    it("skips nested arrays inside a rejected object", () => {
+      expect(
+        extractJson('Example: {"numbers":[1,2]}. Actual answer: ["right"]', {
+          expect: "array",
+        })
+      ).toEqual(["right"]);
+    });
+
+    it("rejects a whole array even if an inner object matches", () => {
+      expect(extractJson('[{"a":1}]', { expect: "object" })).toBeNull();
+    });
+
+    it("rejects a whole object even if an inner array matches", () => {
+      expect(extractJson('{"numbers":[1,2]}', { expect: "array" })).toBeNull();
+    });
+
+    it("skips nested values inside a fenced wrong-shape reply", () => {
+      expect(
+        extractJson('```json\n[{"a":1}]\n```', { expect: "object" })
+      ).toBeNull();
+    });
+
+    it("still recovers the next candidate after malformed JSON", () => {
+      expect(
+        extractJson('{oops} then {"ok": true}', { expect: "object" })
+      ).toEqual({ ok: true });
+    });
+
     it("keeps the outer value when it already has the requested shape", () => {
       expect(
         extractJson('{"n": [1], "o": {"b": 2}}', { expect: "object" })

@@ -8,7 +8,7 @@
  * Returns the first JSON object or array that parses, or null. A reply can
  * also hold an unrelated fragment that parses ("based on your data [1]: {…}"),
  * so a caller that knows what it needs should pass `expect`: values of the
- * other shape are skipped instead of returned.
+ * other shape are skipped in full, including any nested values.
  */
 export function extractJson<T = unknown>(
   raw: string,
@@ -18,33 +18,36 @@ export function extractJson<T = unknown>(
   // around the JSON, and removing fences everywhere also erased them from
   // inside string values, changing what the model wrote.
   const text = raw.trim();
-  const whole = tryParse(text, options.expect);
-  if (whole !== undefined) return whole as T;
+  const whole = tryParse(text);
+  if (whole !== undefined) {
+    return matchesShape(whole, options.expect) ? (whole as T) : null;
+  }
 
   for (let start = 0; start < text.length; start++) {
     if (text[start] !== "{" && text[start] !== "[") continue;
     const end = findClosingIndex(text, start);
     if (end === -1) continue;
-    const candidate = tryParse(text.slice(start, end + 1), options.expect);
-    if (candidate !== undefined) return candidate as T;
+    const candidate = tryParse(text.slice(start, end + 1));
+    if (candidate === undefined) continue;
+    if (matchesShape(candidate, options.expect)) return candidate as T;
+    // Do not mistake nested data inside a valid, rejected value for a new
+    // standalone candidate. Malformed values still allow recovery above.
+    start = end;
   }
   return null;
 }
 
-/**
- * Parses text as a JSON object or array, or only the requested one of those;
- * undefined for anything else.
- */
-function tryParse(
-  text: string,
-  expected?: "object" | "array"
-): object | undefined {
+function matchesShape(value: object, expected?: "object" | "array"): boolean {
+  return (
+    expected === undefined || Array.isArray(value) === (expected === "array")
+  );
+}
+
+/** Parses a JSON object or array; undefined for anything else. */
+function tryParse(text: string): object | undefined {
   try {
     const value: unknown = JSON.parse(text);
     if (typeof value !== "object" || value === null) return undefined;
-    if (expected && Array.isArray(value) !== (expected === "array")) {
-      return undefined;
-    }
     return value;
   } catch {
     return undefined;
