@@ -71,8 +71,8 @@ declare global {
 }
 
 // The first two of groq.ts's candidate models.
-const PRIMARY = "llama-3.3-70b-versatile";
-const SECOND = "openai/gpt-oss-120b";
+const PRIMARY = "openai/gpt-oss-120b";
+const SECOND = "openai/gpt-oss-20b";
 
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), {

@@ -78,6 +78,7 @@
     "items": {
       "hq": "QG",
       "leaderboard": "Classificação",
+      "places": "Lugares",
       "duel": "Desafiar um amigo",
       "topDevs": "Top devs",
       "yearInCode": "Ano em código",

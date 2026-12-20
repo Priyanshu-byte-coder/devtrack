@@ -4,6 +4,7 @@ import GitHubProvider from "next-auth/providers/github";
 import { syncGitHubAchievementsForUser } from "./github-achievements";
 import { supabaseAdmin, isSupabaseAdminAvailable } from "./supabase";
 import { encryptToken } from "./crypto";
+import { autofillPlaceFromGitHub } from "./place-autofill";
 
 const SESSION_MAX_AGE = 30 * 24 * 60 * 60;
 const SESSION_UPDATE_AGE = 24 * 60 * 60;
@@ -148,6 +149,12 @@ export const authOptions: NextAuthOptions = {
 
           if (firstSignIn && user?.id) {
             await enrolNewPlayer(user.id, p.login);
+          }
+
+          // Country, state, city and college for the place boards, from what
+          // the profile says, unless the player set their own in Settings.
+          if (user?.id) {
+            await autofillPlaceFromGitHub(user.id, profile as never);
           }
 
           if (user?.id && account.access_token) {

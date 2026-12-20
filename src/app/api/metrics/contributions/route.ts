@@ -1,4 +1,8 @@
 import { extractValidRepoFromGoal } from "@/lib/goals-sync-utils";
+import {
+  contributionRangeDays,
+  MAX_CUSTOM_RANGE_DAYS,
+} from "@/lib/contribution-range";
 import { collectAuthorCommits, scopeCommits } from "@/lib/github-search";
 import { githubRequest } from "@/lib/github-request";
 import {
@@ -26,6 +30,11 @@ import { isSupabaseAdminAvailable } from "@/lib/supabase-admin";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { normalizeGitHubUsername } from "@/lib/validate-github-username";
 import { logError } from "@/lib/error-handler";
+import {
+  customRangeSince,
+  getDateInTimezone,
+  shiftDateKey,
+} from "@/lib/request-time-zone";
 // ─── GitHub API Rate Limiting ──────────────────────────────────────────────────
 // Unauthenticated requests: 60 req/hr (shared per IP).
 // Authenticated requests (OAuth token or PAT): 5,000 req/hr per user.
@@ -74,46 +83,6 @@ interface GitLabEvent {
 
 function toLocalDateStr(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-function shiftDateKey(dateKey: string, days: number): string {
-  const date = new Date(`${dateKey}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
-}
-
-function customRangeSince(fromDate: string, timezone: string): string {
-  const previousDay = shiftDateKey(fromDate, -1);
-  const start = `${previousDay}T00:00:00Z`;
-  const end = `${previousDay}T23:59:59.999Z`;
-
-  const formatter = new Intl.DateTimeFormat("en-US", {
-    timeZone: timezone,
-    timeZoneName: "longOffset",
-  });
-
-  const offsetAt = (timestamp: string) =>
-    formatter
-      .formatToParts(new Date(timestamp))
-      .find((part) => part.type === "timeZoneName")?.value;
-
-  // Keep conservative padding across timezone offset transitions.
-  if (offsetAt(start) !== offsetAt(end)) {
-    return previousDay;
-  }
-
-  // Only collect the preceding UTC day when it overlaps the
-  // requested local calendar range.
-  return getDateInTimezone(end, timezone) >= fromDate ? previousDay : fromDate;
-}
-
-function getDateInTimezone(dateString: string, timezone: string): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: timezone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date(dateString));
 }
 
 function getHourInTimezone(dateString: string, timezone: string): number {
@@ -392,11 +361,7 @@ export async function GET(req: NextRequest) {
 
   if (fromParam && toParam) {
     fromDate = fromParam;
-    const msPerDay = 1000 * 60 * 60 * 24;
-    days =
-      Math.ceil(
-        (new Date(toParam).getTime() - new Date(fromParam).getTime()) / msPerDay
-      ) + 1;
+    days = contributionRangeDays(fromParam, toParam);
   } else {
     const daysParam = req.nextUrl.searchParams.get("days");
     const parsedDays = daysParam ? parseInt(daysParam, 10) : NaN;
@@ -413,7 +378,7 @@ export async function GET(req: NextRequest) {
   if (
     !Number.isFinite(days) ||
     days < 1 ||
-    days > 365 ||
+    days > MAX_CUSTOM_RANGE_DAYS ||
     (fromParam && !/^\d{4}-\d{2}-\d{2}$/.test(fromParam)) ||
     (toParam && !/^\d{4}-\d{2}-\d{2}$/.test(toParam)) ||
     Boolean(fromParam) !== Boolean(toParam)
