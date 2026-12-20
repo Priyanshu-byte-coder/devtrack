@@ -323,6 +323,7 @@
       "freezeStreakButton": "Congelar racha",
       "freezeCooldownNote": "Próxima congelación disponible el {date}",
       "freezeCooldownError": "Las congelaciones de racha se limitan a una cada 7 días. Tu próxima congelación estará disponible el {date}.",
+      "freezeRefreshError": "El cambio de tu congelación se guardó, pero no pudimos actualizar tu racha. Inténtalo de nuevo en un momento.",
       "freezeModalTitle": "❄️ ¿Usar una congelación de racha?",
       "freezeModalMessage": "Esto consumirá 1 de tus congelaciones disponibles. Tu racha estará protegida durante el día de hoy.",
       "freezeModalConfirm": "Sí, congelar",
