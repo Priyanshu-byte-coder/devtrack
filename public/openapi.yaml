@@ -308,7 +308,9 @@ paths:
           required: false
           schema:
             type: string
-            enum: [arcade, classic]
+            enum:
+              - arcade
+              - classic
             default: arcade
           description: Card style. arcade is the pixel trophy shelf; classic is a plain, non-pixel layout
         - name: theme
@@ -316,8 +318,16 @@ paths:
           required: false
           schema:
             type: string
-            enum: [arcade, daylight, terminal, synthwave, dark, light]
-          description: Colour theme. arcade style takes arcade (default), daylight, terminal or synthwave; classic style takes dark (default) or light
+            enum:
+              - arcade
+              - daylight
+              - terminal
+              - synthwave
+              - dark
+              - light
+          description: >-
+            Colour theme. arcade style takes arcade (default), daylight, terminal or synthwave; classic style
+            takes dark (default) or light
       responses:
         '200':
           description: SVG card
@@ -2055,6 +2065,29 @@ paths:
     get:
       operationId: get_api_user_pinned_repos_details
       summary: GET /api/user/pinned-repos/details
+      tags:
+        - user
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security:
+        - cookieAuth: []
+  /api/user/place:
+    get:
+      operationId: get_api_user_place
+      summary: GET /api/user/place
+      tags:
+        - user
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security:
+        - cookieAuth: []
+    put:
+      operationId: put_api_user_place
+      summary: PUT /api/user/place
       tags:
         - user
       responses:

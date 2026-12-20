@@ -78,6 +78,7 @@
     "items": {
       "hq": "HQ",
       "leaderboard": "Leaderboard",
+      "places": "Places",
       "duel": "Duel a friend",
       "topDevs": "Top devs",
       "yearInCode": "Year in Code",
@@ -882,6 +883,12 @@
       "creating": "Creating…",
       "createWebhook": "Create Webhook",
       "createFailed": "Failed to create webhook",
+      "loadFailed": "Couldn't load your webhooks. Try again.",
+      "tryAgain": "Try again",
+      "deleteFailed": "Couldn't delete the webhook. Try again.",
+      "updateFailed": "Couldn't update the webhook. Try again.",
+      "rotateFailed": "Couldn't rotate the secret. Try again.",
+      "detailsFailed": "Couldn't load the webhook's details. Try again.",
       "empty": "No webhooks configured yet",
       "disabled": "Disabled",
       "disableWebhook": "Disable webhook",
@@ -2451,7 +2458,10 @@
       "ariaLabel": "Today's coding plan",
       "autoSave": "Auto-saves automatically",
       "yesterdayPrompt": "Yesterday you planned to:",
-      "yesterdayEmpty": "No plan from yesterday"
+      "yesterdayEmpty": "No plan from yesterday",
+      "loadFailed": "Couldn't load your plan. Try again.",
+      "saveFailed": "Couldn't save your plan. Try again.",
+      "tryAgain": "Try again"
     }
   }
 }
