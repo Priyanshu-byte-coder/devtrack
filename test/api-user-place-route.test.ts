@@ -134,6 +134,7 @@ describe("PUT /api/user/place", () => {
       region: "Gujarat",
       city: "Vadodara",
       college: "Nirma University",
+      place_source: "user",
     });
     expect(mocks.revalidateTag).toHaveBeenCalledWith("leaderboard-places", {
       expire: 0,
@@ -159,6 +160,7 @@ describe("PUT /api/user/place", () => {
       country: "DE",
       region: null,
       city: null,
+      place_source: "user",
     });
   });
 
@@ -169,12 +171,16 @@ describe("PUT /api/user/place", () => {
       country: "DE",
       region: null,
       city: "Berlin",
+      place_source: "user",
     });
   });
 
   it("drops a city without a country and rejects one too long", async () => {
     await put({ city: "Pune" });
-    expect(mocks.update).toHaveBeenLastCalledWith({ city: null });
+    expect(mocks.update).toHaveBeenLastCalledWith({
+      city: null,
+      place_source: "user",
+    });
     stored({ country: "IN" });
     expect((await put({ city: "x".repeat(81) })).status).toBe(400);
   });
@@ -182,7 +188,11 @@ describe("PUT /api/user/place", () => {
   it("keeps the region when the same country is sent", async () => {
     stored({ country: "IN", region: "Gujarat" });
     await put({ country: "IN", college: "" });
-    expect(mocks.update).toHaveBeenCalledWith({ country: "IN", college: null });
+    expect(mocks.update).toHaveBeenCalledWith({
+      country: "IN",
+      college: null,
+      place_source: "user",
+    });
   });
 
   it("validates a region against the stored country", async () => {
@@ -190,7 +200,10 @@ describe("PUT /api/user/place", () => {
     expect((await put({ region: "Bavaria" })).status).toBe(400);
     stored({ country: "DE" });
     expect((await put({ region: "bavaria" })).status).toBe(200);
-    expect(mocks.update).toHaveBeenLastCalledWith({ region: "Bavaria" });
+    expect(mocks.update).toHaveBeenLastCalledWith({
+      region: "Bavaria",
+      place_source: "user",
+    });
   });
 
   it("refuses a name that can't be shown publicly, and says why", async () => {
