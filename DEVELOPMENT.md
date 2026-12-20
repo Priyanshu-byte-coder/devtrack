@@ -582,4 +582,3 @@ The Husky pre-commit hook runs ESLint and Prettier on staged files. See [docs/HU
 ## Questions?
 
 Open a [GitHub Discussion](https://github.com/Priyanshu-byte-coder/devtrack/discussions) — not an issue.
-   - 
