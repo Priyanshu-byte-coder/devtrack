@@ -7,6 +7,10 @@ import { useMinutesAgo } from "@/hooks/useMinutesAgo";
 import DailyBreakdownSheet from "@/components/DailyBreakdownSheet";
 import { getContributionInsights } from "@/lib/contribution-insights";
 import {
+  contributionRangeDays,
+  MAX_CUSTOM_RANGE_DAYS,
+} from "@/lib/contribution-range";
+import {
   Calendar,
   TrendingUp,
   Zap,
@@ -267,11 +271,7 @@ export default function ContributionHeatmap({
       setCustomError(t("errors.futureDate"));
       return;
     }
-    const msPerDay = 1000 * 60 * 60 * 24;
-    const diff =
-      (new Date(customTo).getTime() - new Date(customFrom).getTime()) /
-      msPerDay;
-    if (diff > 365 * 2) {
+    if (contributionRangeDays(customFrom, customTo) > MAX_CUSTOM_RANGE_DAYS) {
       setCustomError(t("errors.maxRange"));
       return;
     }
@@ -357,13 +357,7 @@ export default function ContributionHeatmap({
 
   const displayDays = useMemo(() => {
     if (customLabel && appliedFrom && appliedTo) {
-      const msPerDay = 1000 * 60 * 60 * 24;
-      return (
-        Math.ceil(
-          (new Date(appliedTo).getTime() - new Date(appliedFrom).getTime()) /
-            msPerDay
-        ) + 1
-      );
+      return contributionRangeDays(appliedFrom, appliedTo);
     }
     return selectedDays;
   }, [customLabel, appliedFrom, appliedTo, selectedDays]);
