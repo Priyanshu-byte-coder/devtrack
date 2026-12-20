@@ -431,12 +431,22 @@ export async function loadViewerPlace(
       if (error) throw error;
       row = data ?? undefined;
     }
-    if (!row || (!row.country && !row.college)) return null;
+    if (!row) return null;
+    // Same checks as a board link (parsePlaceFilter) plus the hidden-name
+    // list, field by field: a name that opens no board (hidden, or a legacy
+    // region the parser no longer knows) would send "Local" to World.
+    const clean = withoutHiddenNames({ id: "", github_login: "", ...row });
+    const country = clean.country ? parseCountry(clean.country) : null;
+    const region =
+      country && clean.region ? parseRegion(country, clean.region) : null;
+    const city = country && clean.city ? parseCity(clean.city) : null;
+    const college = clean.college ? parseCollege(clean.college) : null;
+    if (!country && !college) return null;
     return {
-      ...(row.country && { country: row.country }),
-      ...(row.country && row.region && { region: row.region }),
-      ...(row.country && row.city && { city: row.city }),
-      ...(row.college && { college: row.college }),
+      ...(country && { country }),
+      ...(region && { region }),
+      ...(city && { city }),
+      ...(college && { college }),
     };
   } catch (error) {
     console.error("[Leaderboard] Viewer place unavailable:", error);
