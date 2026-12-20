@@ -43,7 +43,7 @@ function makeRequest(url: string): NextRequest {
   return new NextRequest(url, { method: "GET" });
 }
 
-describe("GET /api/metrics/contributions — linked account date bounds", () => {
+describe("GET /api/metrics/contributions — date bounds", () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
@@ -107,6 +107,32 @@ describe("GET /api/metrics/contributions — linked account date bounds", () => 
     });
   });
 
+  it.each([
+    ["from=2024-01-01&to=2024-12-30", 365],
+    ["from=2024-01-01&to=2024-12-31", 366],
+    ["from=2024-01-01&to=2025-12-31", 731],
+    ["days=731", 365],
+  ])("returns the correct inclusive length for %s", async (query, days) => {
+    const { GET } = await import("@/app/api/metrics/contributions/route");
+    const res = await GET(
+      makeRequest(`http://localhost/api/metrics/contributions?${query}`)
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ days });
+  });
+
+  it("rejects one day beyond the custom picker limit before fetching", async () => {
+    const { GET } = await import("@/app/api/metrics/contributions/route");
+    const res = await GET(
+      makeRequest(
+        "http://localhost/api/metrics/contributions?from=2024-01-01&to=2026-01-01"
+      )
+    );
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "Invalid date range" });
+    expect(mocks.fetchFn).not.toHaveBeenCalled();
+  });
+
   it("excludes commits after `to` for a linked secondary account", async () => {
     const { GET } = await import("@/app/api/metrics/contributions/route");
     const req = makeRequest(
@@ -134,12 +160,10 @@ describe("GET /api/metrics/contributions — edgeHours", () => {
     mocks.supabaseFrom.mockImplementation(() => {
       const chain = {
         eq: () => chain,
-        single: vi
-          .fn()
-          .mockResolvedValue({
-            data: { organizations_config: {} },
-            error: null,
-          }),
+        single: vi.fn().mockResolvedValue({
+          data: { organizations_config: {} },
+          error: null,
+        }),
       };
       return { select: () => chain };
     });
