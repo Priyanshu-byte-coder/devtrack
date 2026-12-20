@@ -2,7 +2,12 @@ import { Fragment } from "react";
 import Image from "next/image";
 import { GraduationCap } from "lucide-react";
 import Link from "@/components/Link";
-import { arcadeTabClass, arcadeTabGroupClass } from "@/components/ui/arcade";
+import RowsToggle from "@/components/leaderboard/RowsToggle";
+import {
+  COLLAPSED_ROWS,
+  collapsedOnlyClass,
+  moreRowClass,
+} from "@/components/leaderboard/bar";
 import { countryName, placeLabel } from "@/lib/places";
 import {
   PLACE_KINDS,
@@ -164,103 +169,57 @@ function SlotPips({ filled }: { filled: number }) {
   );
 }
 
-/** Countries · States · Cities · Colleges, each with how many there are. */
-export function PlaceKindTabs({
-  kind,
-  counts,
-  hrefFor,
-}: {
-  kind: PlaceKind;
-  counts: Record<PlaceKind, number>;
-  hrefFor: (kind: PlaceKind) => string;
-}) {
-  return (
-    <div className="mb-8 flex flex-wrap items-center gap-2">
-      <span className="font-pixel text-[10px] uppercase tracking-[0.16em] text-[var(--muted-foreground)]">
-        Rank places by
-      </span>
-      {/* Wraps on phones, so the open tab is never off screen. */}
-      <nav aria-label="Rank places by" className={arcadeTabGroupClass}>
-        {PLACE_KINDS.map((item) => (
-          <Link
-            key={item}
-            href={hrefFor(item)}
-            aria-current={item === kind ? "page" : undefined}
-            className={arcadeTabClass(item === kind)}
-          >
-            {PLACE_KIND_LABELS[item].many}
-            {counts[item] > 0 && (
-              <span className="ml-1.5 opacity-60">
-                {fmt.format(counts[item])}
-              </span>
-            )}
-          </Link>
-        ))}
-      </nav>
-    </div>
-  );
-}
-
 export type YourPlace = {
   kind: PlaceKind;
   standing: PlaceStanding;
   of: number;
 };
 
-/** The viewer's places and their ranks, each opening that kind's ranking. */
-export function YourPlacesStrip({
+/**
+ * The viewer's places on every kind of ranking, each opening that kind: one
+ * row inside the Your place card, so their ranks show in one spot.
+ */
+function YourPlaceChips({
   places,
   kind,
-  hasPlace,
   hrefFor,
 }: {
   places: YourPlace[];
   kind: PlaceKind;
-  hasPlace: boolean;
   hrefFor: (kind: PlaceKind) => string;
 }) {
-  // Places set but none ranked yet: the card below says what's missing.
-  if (places.length === 0 && hasPlace) return null;
+  if (!places.some((place) => place.kind !== kind)) return null;
   return (
-    <section
+    <nav
       aria-label="Your places"
-      className="px-frame mb-4 flex flex-wrap items-center gap-2 bg-[var(--card)] px-4 py-3 sm:px-6"
+      className="flex min-w-0 flex-wrap gap-1.5 sm:gap-2"
     >
-      <span className="mr-1 font-pixel text-[10px] uppercase tracking-[0.16em] text-[var(--accent-secondary)]">
-        Your places
-      </span>
-      {places.map((place) => {
-        const active = place.kind === kind;
-        return (
-          <Link
-            key={place.kind}
-            href={hrefFor(place.kind)}
-            aria-current={active ? "page" : undefined}
-            title={`#${place.standing.rank} of ${fmt.format(place.of)} ${PLACE_KIND_LABELS[place.kind].many.toLowerCase()}`}
-            className={`px-frame inline-flex items-baseline gap-1.5 px-2.5 py-1 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${
-              active
-                ? "bg-[var(--accent)] text-[var(--accent-foreground)]"
-                : "bg-[var(--control)] text-[var(--card-foreground)] hover:bg-[var(--control-hover)]"
-            }`}
-          >
-            <span className="font-pixel text-xs">
-              #{fmt.format(place.standing.rank)}
-            </span>
-            <span className="max-w-[10rem] truncate">
-              {standingLabel(place.standing.filter, place.kind)}
-            </span>
-          </Link>
-        );
-      })}
-      {!hasPlace && (
-        <Link
-          href="/dashboard/settings#settings-leaderboard"
-          className="text-sm text-[var(--accent)] underline-offset-2 hover:underline"
-        >
-          Add your state, city and college to play for them →
-        </Link>
-      )}
-    </section>
+      {places
+        .filter((place) => place.kind !== kind)
+        .map((place) => {
+          const active = place.kind === kind;
+          return (
+            <Link
+              key={place.kind}
+              href={hrefFor(place.kind)}
+              aria-current={active ? "page" : undefined}
+              title={`#${place.standing.rank} of ${fmt.format(place.of)} ${PLACE_KIND_LABELS[place.kind].many.toLowerCase()}`}
+              className={`px-frame inline-flex min-w-0 max-w-full items-baseline gap-1.5 px-2 py-0.5 text-xs sm:px-2.5 sm:py-1 sm:text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${
+                active
+                  ? "bg-[var(--accent)] text-[var(--accent-foreground)]"
+                  : "bg-[var(--control)] text-[var(--card-foreground)] hover:bg-[var(--control-hover)]"
+              }`}
+            >
+              <span className="shrink-0 font-pixel text-xs">
+                #{fmt.format(place.standing.rank)}
+              </span>{" "}
+              <span className="min-w-0 break-words">
+                {standingLabel(place.standing.filter, place.kind)}
+              </span>
+            </Link>
+          );
+        })}
+    </nav>
   );
 }
 
@@ -275,6 +234,8 @@ function YourPlaceCard({
   pending,
   unit,
   boardHref,
+  yours,
+  kindHref,
 }: {
   kind: PlaceKind;
   standings: PlaceStanding[];
@@ -282,8 +243,14 @@ function YourPlaceCard({
   pending: PlaceStanding | null;
   unit: string;
   boardHref: (filter: PlaceFilter) => string;
+  /** The viewer's ranked places of every kind. */
+  yours: YourPlace[];
+  kindHref: (kind: PlaceKind) => string;
 }) {
   const noun = PLACE_KIND_LABELS[kind].one;
+  const chips = (
+    <YourPlaceChips places={yours} kind={kind} hrefFor={kindHref} />
+  );
   if (!mine && pending) {
     const short = PLACE_MIN_PLAYERS - pending.players;
     return (
@@ -305,6 +272,7 @@ function YourPlaceCard({
         <Link href={boardHref(pending.filter)} className="px-btn px-btn-sm">
           Open its board
         </Link>
+        <div className="w-full empty:hidden">{chips}</div>
       </section>
     );
   }
@@ -324,6 +292,7 @@ function YourPlaceCard({
         >
           Add your {noun} in Settings
         </Link>
+        <div className="w-full empty:hidden">{chips}</div>
       </section>
     );
   }
@@ -348,7 +317,7 @@ function YourPlaceCard({
           </p>
           <Link
             href={boardHref(mine.filter)}
-            className="block truncate text-base font-semibold text-[var(--card-foreground)] hover:text-[var(--accent)]"
+            className="block break-words text-base font-semibold text-[var(--card-foreground)] hover:text-[var(--accent)]"
           >
             {name}
           </Link>
@@ -388,6 +357,7 @@ function YourPlaceCard({
               : `All ${PLACE_TOP_PLAYERS} spots filled by its best players.`}
           </span>
         </div>
+        {chips}
       </div>
     </section>
   );
@@ -410,7 +380,7 @@ function PlacePodium({
   return (
     <section
       aria-label="Top three places"
-      className="px-frame relative mb-8 overflow-hidden bg-[radial-gradient(ellipse_at_50%_0%,#2a1f63_0%,#120c2b_55%,#07051a_100%)] px-3 pt-6 sm:px-8 sm:pt-8"
+      className="px-frame relative mb-8 overflow-hidden bg-[#120c2b] px-3 pt-6 sm:px-8 sm:pt-8"
     >
       <p className="font-pixel text-[10px] uppercase tracking-[0.18em] text-[#f5b52a]">
         Hall of fame · {PLACE_KIND_LABELS[kind].many}
@@ -441,7 +411,7 @@ function PlacePodium({
                 <span className="transition-transform duration-200 motion-safe:group-hover:-translate-y-1">
                   <Crest filter={standing.filter} kind={kind} size="lg" />
                 </span>
-                <span className="line-clamp-2 block max-w-full break-words px-1 text-sm font-semibold leading-tight text-white group-hover:underline sm:text-base">
+                <span className="block max-w-full break-words px-1 text-sm font-semibold leading-tight text-white group-hover:underline sm:text-base">
                   {name}
                 </span>
                 {yours && (
@@ -498,6 +468,8 @@ export default function PlaceRankings({
   metric,
   signedIn,
   boardHref,
+  yours,
+  kindHref,
 }: {
   kind: PlaceKind;
   standings: PlaceStanding[];
@@ -511,6 +483,9 @@ export default function PlaceRankings({
   metric: { label: string; unit: string };
   signedIn: boolean;
   boardHref: (filter: PlaceFilter) => string;
+  /** The viewer's ranked places of every kind. */
+  yours: YourPlace[];
+  kindHref: (kind: PlaceKind) => string;
 }) {
   const kindLabel = PLACE_KIND_LABELS[kind];
   const podium = standings.length >= 3 ? standings.slice(0, 3) : [];
@@ -521,6 +496,11 @@ export default function PlaceRankings({
       ? mine
       : null;
   const rows = mineBelow ? [...listed, mineBelow] : listed;
+  // The table opens on the top COLLAPSED_ROWS places (podium included).
+  const collapseAt = Math.max(0, COLLAPSED_ROWS - podium.length);
+  const hiddenRows = rows.filter(
+    (standing, index) => index >= collapseAt && standing !== mine
+  ).length;
   const leader = standings[0]?.total || 1;
   const players = standings.reduce((sum, s) => sum + s.players, 0);
 
@@ -534,6 +514,8 @@ export default function PlaceRankings({
           pending={pending}
           unit={metric.unit}
           boardHref={boardHref}
+          yours={yours}
+          kindHref={kindHref}
         />
       )}
 
@@ -579,80 +561,99 @@ export default function PlaceRankings({
                 <span className="w-16 shrink-0 text-right">Players</span>
                 <span className="w-28 shrink-0 text-right">{metric.label}</span>
               </div>
-              <ul className="divide-y-2 divide-dashed divide-[var(--border)]">
-                {rows.map((standing) => {
-                  const yours = standing === mine;
-                  const name = standingLabel(standing.filter, kind);
-                  const share = Math.max(
-                    2,
-                    Math.round((standing.total / leader) * 100)
-                  );
-                  return (
-                    <Fragment key={standing.key}>
-                      {standing === mineBelow && (
-                        <li className="px-4 py-2 text-center font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]">
-                          · · · {fmt.format(standing.rank - shownCount - 1)}{" "}
-                          more · · ·
-                        </li>
-                      )}
-                      <li
-                        className={`relative flex items-center gap-3 px-4 py-3 transition-colors hover:bg-[var(--control)] ${
-                          yours
-                            ? "bg-accent/10 shadow-[inset_4px_0_0_0_var(--accent)]"
-                            : ""
-                        }`}
-                      >
-                        <span className="w-9 shrink-0 font-pixel text-sm tabular-nums text-[var(--muted-foreground)] sm:w-12 sm:text-base">
-                          {String(standing.rank).padStart(2, "0")}
-                        </span>
-                        <Crest filter={standing.filter} kind={kind} />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5">
-                            {/* The whole row is the link, via the overlay. */}
-                            <Link
-                              href={boardHref(standing.filter)}
-                              className="truncate text-sm font-semibold text-[var(--card-foreground)] after:absolute after:inset-0 hover:text-[var(--accent)] focus-visible:text-[var(--accent)] focus-visible:underline focus-visible:outline-none"
+              <RowsToggle
+                hidden={hiddenRows}
+                noun={kindLabel.many.toLowerCase()}
+              >
+                <ul className="divide-y-2 divide-dashed divide-[var(--border)]">
+                  {rows.map((standing, index) => {
+                    const yours = standing === mine;
+                    // Past the first rows: hidden until "Show more", except
+                    // the viewer's own place.
+                    const more = index >= collapseAt && !yours;
+                    const name = standingLabel(standing.filter, kind);
+                    const share = Math.max(
+                      2,
+                      Math.round((standing.total / leader) * 100)
+                    );
+                    return (
+                      <Fragment key={standing.key}>
+                        {yours &&
+                          index >= collapseAt &&
+                          standing !== mineBelow && (
+                            <li
+                              className={`px-4 py-2 text-center font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)] ${collapsedOnlyClass}`}
                             >
-                              {name}
-                            </Link>
-                            {yours && (
-                              <span className="shrink-0 font-pixel text-[10px] uppercase text-[var(--accent)]">
-                                Yours
-                              </span>
-                            )}
-                          </div>
-                          <div
-                            aria-hidden="true"
-                            className="mt-1.5 h-1.5 w-full max-w-md bg-[var(--control)]"
-                          >
+                              · · · {fmt.format(index - collapseAt)} more · · ·
+                            </li>
+                          )}
+                        {standing === mineBelow && (
+                          <li className="px-4 py-2 text-center font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]">
+                            · · · {fmt.format(standing.rank - shownCount - 1)}{" "}
+                            more · · ·
+                          </li>
+                        )}
+                        <li
+                          className={`relative flex items-center gap-3 px-4 py-3 transition-colors hover:bg-[var(--control)] ${
+                            more ? moreRowClass : ""
+                          } ${
+                            yours
+                              ? "bg-accent/10 shadow-[inset_4px_0_0_0_var(--accent)]"
+                              : ""
+                          }`}
+                        >
+                          <span className="w-9 shrink-0 font-pixel text-sm tabular-nums text-[var(--muted-foreground)] sm:w-12 sm:text-base">
+                            {String(standing.rank).padStart(2, "0")}
+                          </span>
+                          <Crest filter={standing.filter} kind={kind} />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-x-1.5">
+                              {/* The whole row is the link, via the overlay. */}
+                              <Link
+                                href={boardHref(standing.filter)}
+                                className="min-w-0 break-words text-sm font-semibold text-[var(--card-foreground)] after:absolute after:inset-0 hover:text-[var(--accent)] focus-visible:text-[var(--accent)] focus-visible:underline focus-visible:outline-none"
+                              >
+                                {name}
+                              </Link>
+                              {yours && (
+                                <span className="shrink-0 font-pixel text-[10px] uppercase text-[var(--accent)]">
+                                  Yours
+                                </span>
+                              )}
+                            </div>
                             <div
-                              className="h-full bg-[var(--accent)] opacity-80"
-                              style={{ width: `${share}%` }}
-                            />
+                              aria-hidden="true"
+                              className="mt-1.5 h-1.5 w-full max-w-md bg-[var(--control)]"
+                            >
+                              <div
+                                className="h-full bg-[var(--accent)] opacity-80"
+                                style={{ width: `${share}%` }}
+                              />
+                            </div>
+                            <p className="mt-1 break-words text-xs text-[var(--muted-foreground)]">
+                              <span className="font-semibold text-[var(--card-foreground)] sm:hidden">
+                                {fmt.format(standing.total)} {metric.unit}
+                                {" · "}
+                              </span>
+                              Best: @{standing.top[0]?.username} (
+                              {fmt.format(standing.top[0]?.value ?? 0)})
+                            </p>
                           </div>
-                          <p className="mt-1 truncate text-xs text-[var(--muted-foreground)]">
-                            <span className="font-semibold text-[var(--card-foreground)] sm:hidden">
-                              {fmt.format(standing.total)} {metric.unit}
-                              {" · "}
-                            </span>
-                            Best: @{standing.top[0]?.username} (
-                            {fmt.format(standing.top[0]?.value ?? 0)})
-                          </p>
-                        </div>
-                        <span className="hidden w-32 shrink-0 items-center lg:flex">
-                          <AvatarStack standing={standing} />
-                        </span>
-                        <span className="hidden w-16 shrink-0 text-right font-pixel text-sm tabular-nums text-[var(--muted-foreground)] sm:block">
-                          {fmt.format(standing.players)}
-                        </span>
-                        <span className="hidden w-28 shrink-0 text-right font-pixel text-base tabular-nums text-[var(--card-foreground)] sm:block">
-                          {fmt.format(standing.total)}
-                        </span>
-                      </li>
-                    </Fragment>
-                  );
-                })}
-              </ul>
+                          <span className="hidden w-32 shrink-0 items-center lg:flex">
+                            <AvatarStack standing={standing} />
+                          </span>
+                          <span className="hidden w-16 shrink-0 text-right font-pixel text-sm tabular-nums text-[var(--muted-foreground)] sm:block">
+                            {fmt.format(standing.players)}
+                          </span>
+                          <span className="hidden w-28 shrink-0 text-right font-pixel text-base tabular-nums text-[var(--card-foreground)] sm:block">
+                            {fmt.format(standing.total)}
+                          </span>
+                        </li>
+                      </Fragment>
+                    );
+                  })}
+                </ul>
+              </RowsToggle>
             </section>
           )}
         </>

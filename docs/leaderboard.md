@@ -9,32 +9,58 @@ For how the main board is built and cached, see
 
 ## What players see
 
+### Layout
+
+Every board has the same top: the heading, then one panel with every
+control, then the board. Nothing else stacks above it.
+
+- **Board switch:** World · Local · Places · Following (Following only when
+  signed in). It picks what is ranked; the address and heading follow it.
+  - **World** is the full board.
+  - **Local** is one place's player board (country, state, city or
+    college). It opens the player's most local board (their college, else
+    city, state or country), or the college picker for anyone with no place
+    set.
+  - **Places** is `/leaderboard/places`, places ranked against each other.
+  - **Following** is you and the people you follow on GitHub, at their
+    global ranks.
+- **Filter bar:** under the switch, every filter as a compact menu: Rank by
+  (Overall, Streak, Commits, PRs), Range (week, month, all time) and
+  Language. On Local it starts with Board (Country, State, City, College)
+  and a select for the place; on Places, with Rank (Countries, States,
+  Cities, Colleges, with counts). Clear resets range and language only;
+  the board is picked in the switch.
+  - **Phones:** the filters fold into a drawer behind a one-line summary
+    ("Gujarat, India · Overall · All time · All languages") and a Filters
+    button, so the board starts near the top.
+- **You card** (signed in): the player's rank on the open board, in big,
+  then their ranks on their other boards (each a link), then a meter with
+  how far they are from third place and a "Jump to your row" link. It is
+  the only place the rank shows above the table: the podium has no chase
+  bar when signed in.
+  - On a place board they aren't in: "If you were in Bengaluru, Karnataka,
+    you'd be #3 of 3", with a link to set their place.
+  - Not on the board yet: a Join button instead. The big "Not on the
+    board?" panel at the bottom is for signed-out visitors only.
+- **Signed out:** no You card. The podium's footer asks them in, naming the
+  open place ("Sign in with GitHub to see where you'd land in Gujarat,
+  India").
+- **Long tables:** a board opens on its top 25 (podium included). The rest
+  of the top 100 are already in the page, for crawlers and for "Jump to your
+  row", and appear with "Show N more players". The player's own row always
+  shows, after a "· · · N more · · ·" gap.
+- **No cut-off text:** names, college names and stat lines wrap instead of
+  ending in "…", and nothing scrolls sideways at 390px.
+
 ### Player boards: `/leaderboard`
 
-- **Scope tabs** ("Players in"): World · Country · State · City · College,
-  under the stat tabs (Overall, Streak, Commits, PRs). They wrap on phones so
-  the open tab is always in view.
-  - **World** is the full board, as before.
-  - **Another tab** opens the player's own board of that kind, from the place
-    they set in Settings. For example, State opens Gujarat for a player from
-    Gujarat.
-  - **No place of that kind set** (or signed out): the tab shows a picker
-    with every board of that kind, most players first.
-- **Switcher:** once a board is open, a menu next to the tabs switches to
+- **Local boards:** the Board menu opens the player's own board of that
+  kind, from the place they set in Settings (State opens Gujarat for a
+  player from Gujarat). With no place of that kind set (or signed out), it
+  opens a picker with every board of that kind, most players first.
+- **Switcher:** once a board is open, a select in the filter bar switches to
   another board of the same kind, with player counts, e.g. "Karnataka (12)".
-- **My ranks strip** (signed in, on the board): the player's rank on every
-  board they belong to, in the active stat, e.g.
-  `#32 World · #28 India · #19 Gujarat · #10 Ahmedabad · #1 Indus University`.
-  - Each chip opens that board.
-  - A player with no place set sees "Add your state, city and college to see
-    your ranks".
-- **Where would you rank?** On a board the player isn't part of, a banner
-  says where they would be if they were, e.g. "If you were in Bengaluru,
-  Karnataka, you'd be #3 of 3".
-  - On their own board there's no banner: My ranks already shows that rank,
-    highlighted.
-- **Filters:** language and period filters apply to place boards too, and
-  Clear also clears the place.
+- **Filters:** language and period filters apply to place boards too.
 
 A place board is the full board narrowed to that place's players and
 re-ranked from 1, so a player's place rank always agrees with the World
@@ -46,11 +72,10 @@ Places compete with each other. It is in the sidebar under Play, below
 Leaderboard.
 
 - **Heading:** "Places", so it reads as its own board.
-- **Tabs** ("Rank places by"): Countries · States · Cities · Colleges, each
-  with how many places are ranked. Colleges is the default (`?by=country|state|city|college` picks
-  another).
-- **Stat, period and language:** the Overall / Streak / Commits / PRs tabs
-  and the filters still apply. A place's score uses that stat, so a college
+- **Rank menu** ("Rank places by", in the filter bar): Countries · States ·
+  Cities · Colleges, each with how many places are ranked. Colleges is the
+  default (`?by=country|state|city|college` picks another).
+- **Stat, period and language:** Rank by, Range and Language still apply. A place's score uses that stat, so a college
   can lead on commits and trail on streak.
 - **Who is ranked:** a place needs at least 2 players on the board
   (`PLACE_MIN_PLAYERS`). With one, its score is just that player's, and at
@@ -66,10 +91,10 @@ Leaderboard.
   - its counted players' avatars;
   - its player count and score.
   - A row opens that place's player board.
-- **Your places** (signed in): the rank of each of the player's places,
-  e.g. `#1 India · #2 Maharashtra · #9 Pune`.
-  - A card for the place of the open kind shows the points needed to pass
-    the place above.
+- **Your place card** (signed in), one card above the podium:
+  - the player's place of the open kind, its rank, and the points needed to
+    pass the place above;
+  - their other places' ranks as links, e.g. `#1 India · #2 Maharashtra`.
   - It also shows how many of its top 5 spots are still open, to bring in
     more players from there.
   - When the player's place isn't ranked yet, the card says how many more
@@ -175,12 +200,16 @@ Migration: `supabase/migrations/20261219000000_leaderboard_places.sql`.
 | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/lib/places.ts`                                    | Parsing and labels for countries, states, cities and colleges; reading a GitHub location                                                                  |
 | `src/lib/leaderboard-places.ts`                        | Place filters and scopes, loading players by place (cached), narrowing a board, `rankInPlace`, `myRanks`, `rankPlaces` (place scores), `loadPlaceMembers` |
-| `src/app/leaderboard/page.tsx`                         | The page: scope tabs, picker, My ranks strip, rank banner, and the Places board (`PlacesTable`)                                                           |
+| `src/app/leaderboard/page.tsx`                         | The page: board switch, filter bar, picker, You card, the player table and the Places board (`PlacesTable`)                                               |
 | `src/app/leaderboard/places/page.tsx`                  | `/leaderboard/places`: the same page with the Places board open                                                                                           |
-| `src/components/leaderboard/PlaceScope.tsx`            | Scope tabs, switcher and picker                                                                                                                           |
+| `src/components/leaderboard/PlaceScope.tsx`            | The Local board's Board menu and switcher (`PlaceControls`), the Local tab's link, and the picker                                                         |
+| `src/components/leaderboard/BarMenu.tsx`               | One filter-bar menu: a button showing the choice, opening links or buttons                                                                                |
+| `src/components/leaderboard/FilterBar.tsx`             | The filter bar, folded into a drawer on phones                                                                                                            |
+| `src/components/leaderboard/YouCard.tsx`               | The signed-in player's rank, ranks on their other boards, and the climb to third                                                                          |
+| `src/components/leaderboard/RowsToggle.tsx`            | "Show N more" for long tables (classes in `bar.ts`)                                                                                                       |
 | `src/components/leaderboard/PlaceSwitcher.tsx`         | The client-side "Switch state" menu                                                                                                                       |
-| `src/components/leaderboard/PlaceRankings.tsx`         | Places board UI: kind tabs, podium, table, Your places strip and card                                                                                     |
-| `src/components/leaderboard/LeaderboardFilters.tsx`    | Clear also removes `scope`, `country`, `region`, `city`, `college`                                                                                        |
+| `src/components/leaderboard/PlaceRankings.tsx`         | Places board UI: podium, table, and the Your place card with the player's other places                                                                    |
+| `src/components/leaderboard/LeaderboardFilters.tsx`    | Range and Language in the filter bar (remembered in localStorage); Clear resets those two                                                                 |
 | `src/components/settings/LeaderboardPlaceSettings.tsx` | The "Your place" fields in Settings                                                                                                                       |
 | `src/app/api/user/place/route.ts`                      | `GET` / `PUT` the player's place; `GET` adds the GitHub suggestion and known colleges and cities                                                          |
 | `src/app/api/leaderboard/route.ts`                     | The public board API accepts `country`, `region`, `city`, `college`                                                                                       |
