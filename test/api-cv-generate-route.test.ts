@@ -635,7 +635,7 @@ describe("POST /api/cv/generate", () => {
 });
 
 describe("POST /api/cv/generate Groq model fallback cache TTL", () => {
-  const PRIMARY = "llama-3.3-70b-versatile";
+  const PRIMARY = "openai/gpt-oss-120b";
   type Failure = 404 | 429 | 503 | "network";
 
   const jsonResponse = (data: unknown, status = 200) =>

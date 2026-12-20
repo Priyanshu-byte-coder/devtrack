@@ -78,6 +78,7 @@
     "items": {
       "hq": "मुख्यालय",
       "leaderboard": "लीडरबोर्ड",
+      "places": "स्थान",
       "duel": "मित्र से मुकाबला",
       "topDevs": "शीर्ष डेवलपर्स",
       "yearInCode": "ईयर इन कोड",
@@ -119,7 +120,7 @@
       "signOut": "साइन आउट करें"
     },
     "shell": {
-      "featuredAria": "विशेष रुप से प्रदर्शित",
+      "featuredAria": "विशेष रूप से प्रदर्शित",
       "navigationDialogAria": "नेविगेशन",
       "closeNavAria": "नेविगेशन बंद करें",
       "openNavAria": "नेविगेशन खोलें"
@@ -279,7 +280,7 @@
       "title": "स्ट्रीक्स",
       "currentStreak": "वर्तमान स्ट्रीक",
       "longestStreak": "सबसे लंबी स्ट्रीक",
-      "activeDaysWindow": "सक्रिय दिन ({days}दिन)",
+      "activeDaysWindow": "सक्रिय दिन ({days} दिन)",
       "lastCommit": "अंतिम सक्रिय दिन",
       "currentStreakTooltip": "वर्तमान लगातार कोडिंग दिन",
       "longestStreakTooltip": "आपकी अब तक की सबसे लंबी स्ट्रीक",
@@ -692,13 +693,13 @@
     "metrics": {
       "stars": "⭐ सितारे: {count}",
       "forks": "🍴 फोर्क्स: {count}",
-      "watchers": "👀 दर्शक: {count}",
+      "watchers": "👀 वॉचर्स: {count}",
       "issues": "🐛 मुद्दे: {count}"
     },
     "chartSeries": {
       "stars": "सितारे",
       "forks": "फोर्क्स",
-      "watchers": "दर्शक"
+      "watchers": "वॉचर्स"
     },
     "errors": {
       "format": "मालिक/रिपॉजिटरी प्रारूप का उपयोग करें, उदाहरण के लिए facebook/react।",
@@ -902,7 +903,7 @@
       "detailsTitle": "वेबहुक विवरण: {name}",
       "sendTest": "परीक्षण भेजें",
       "sending": "भेजा जा रहा है…",
-      "rotateSecret": "सीक्रेट घुमाएं",
+      "rotateSecret": "सीक्रेट कुंजी बदलें",
       "confirmRotateSecret": "सीक्रेट कुंजी घुमाएं? आपके समापन बिंदु को नई कुंजी का उपयोग करना होगा।",
       "rotateDialog": {
         "title": "सीक्रेट कुंजी बदलें",
@@ -914,7 +915,7 @@
       "deliveryError": "त्रुटि"
     },
     "qrModal": {
-      "closeLabel": "QR कोड मॉडल बंद करें",
+      "closeLabel": "QR कोड मोडल बंद करें",
       "title": "प्रोफ़ाइल साझा करें",
       "scanDescription": "<handle>@{username}</handle> की DevTrack प्रोफ़ाइल देखने के लिए स्कैन करें",
       "download": "QR कोड डाउनलोड करें"
@@ -1231,7 +1232,7 @@
       "empty": "इस रिपॉजिटरी के लिए कोई प्रश्न जनरेट नहीं हुए।"
     },
     "chat": {
-      "empty": "डिज़ाइन निर्णयों, व्यापार-नाप या प्रोजेक्ट का कोई भाग कैसे काम करता है, इस बारे में पूछें।",
+      "empty": "डिज़ाइन निर्णयों, तकनीकी समझौतों (trade-offs) या प्रोजेक्ट का कोई भाग कैसे काम करता है, इस बारे में पूछें।",
       "thinking": "सोच रहा है…",
       "questionLabel": "आपका प्रश्न",
       "questionPlaceholder": "इस प्रोजेक्ट के बारे में पूछें…",
@@ -1908,7 +1909,7 @@
         "opened": "खुले (30 दि)",
         "closed": "बंद (30 दि)",
         "stillOpen": "अभी भी खुले",
-        "avgCloseTime": "औौसत बंद होने का समय"
+        "avgCloseTime": "औसत बंद होने का समय"
       },
       "trendMore": "↑ पिछले महीने से {count} अधिक",
       "trendFewer": "↓ पिछले महीने से {count} कम",
@@ -1923,20 +1924,20 @@
       "rateLimitedWithReset": "GitHub API की दर सीमा पूरी हो गई है। {time} पर रीसेट होगी। बाद में पुनः प्रयास करें।",
       "tiles": {
         "successRate": "सफलता दर",
-        "avgDuration": "औौसत अवधि",
+        "avgDuration": "औसत अवधि",
         "runs": "रन (30 दि)",
         "reposChecked": "जाँचे गए रेपो"
       },
-      "refresh": "रीफ़ैश करें",
-      "refreshTitle": "सीआई डेटा रीफ़ैश करें",
+      "refresh": "रीफ़्रेश करें",
+      "refreshTitle": "सीआई डेटा रीफ़्रेश करें",
       "rateLimitedTitle": "GitHub API की दर सीमा पूरी हो गई है",
       "retryAt": "{time} पर पुनः प्रयास करें",
       "rateLimitedLabel": "दर सीमा पूरी",
       "emptyTitle": "कोई सीआई रन नहीं मिला",
-      "emptyText": "यहां वर्कफ़ो और बिल्ड विश्लेषण देखने के लिए GitHub Actions सेट अप करें।",
+      "emptyText": "यहां वर्कफ़्लो और बिल्ड विश्लेषण देखने के लिए GitHub Actions सेट अप करें।",
       "learnActions": "GitHub Actions जानें",
-      "flakiestWorkflow": "सबसे अस्थिर वर्कफ़ो",
-      "noFailingWorkflows": "इस अवधि में कोई विफल वर्कफ़ो नहीं है"
+      "flakiestWorkflow": "सबसे अस्थिर वर्कफ़्लो",
+      "noFailingWorkflows": "इस अवधि में कोई विफल वर्कफ़्लो नहीं है"
     }
   },
   "wrapped": {

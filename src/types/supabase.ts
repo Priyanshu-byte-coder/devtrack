@@ -1021,6 +1021,12 @@ export type Database = {
           preferred_locale: string | null;
           public_widgets: Json;
           last_weekly_webhook_at: string | null;
+          country: string | null;
+          region: string | null;
+          city: string | null;
+          college: string | null;
+          college_key: string | null;
+          place_source: string | null;
         };
         Insert: {
           id?: string;
@@ -1052,6 +1058,12 @@ export type Database = {
           preferred_locale?: string | null;
           public_widgets?: Json;
           last_weekly_webhook_at?: string | null;
+          country?: string | null;
+          region?: string | null;
+          city?: string | null;
+          college?: string | null;
+          college_key?: never;
+          place_source?: string | null;
         };
         Update: {
           id?: string;
@@ -1083,6 +1095,12 @@ export type Database = {
           preferred_locale?: string | null;
           public_widgets?: Json;
           last_weekly_webhook_at?: string | null;
+          country?: string | null;
+          region?: string | null;
+          city?: string | null;
+          college?: string | null;
+          college_key?: never;
+          place_source?: string | null;
         };
         Relationships: [];
       };
