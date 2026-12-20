@@ -524,3 +524,127 @@ export async function myRanks(
   for (const rank of scoped) if (rank) ranks.push(rank);
   return ranks;
 }
+
+/** The kinds of place that are ranked against each other. */
+export type PlaceKind = Exclude<PlaceScope, "world">;
+export const PLACE_KINDS: readonly PlaceKind[] = [
+  "country",
+  "state",
+  "city",
+  "college",
+];
+
+/**
+ * How many of a place's best players count toward its score. Size helps up
+ * to this many, so neither one star nor a crowd of light players wins alone.
+ */
+export const PLACE_TOP_PLAYERS = 5;
+
+export type PlaceMember = Omit<PlaceRow, "id">;
+
+export interface PlaceStanding {
+  /** placeFilterKey of `filter`: one per place. */
+  key: string;
+  /** Opens this place's player board. */
+  filter: PlaceFilter;
+  /** 1-based; places with the same total share a rank. */
+  rank: number;
+  /** The sum of its best PLACE_TOP_PLAYERS players' values. */
+  total: number;
+  /** Its players on the board. */
+  players: number;
+  /** Its best players, best first, at most PLACE_TOP_PLAYERS. */
+  top: PlaceTopPlayer[];
+}
+
+export interface PlaceTopPlayer {
+  username: string;
+  value: number;
+  avatarUrl?: string;
+}
+
+/** The place of `kind` a player belongs to, or null when it isn't set. */
+function memberGroup(member: PlaceMember, kind: PlaceKind): PlaceFilter | null {
+  const { country, region, city, college } = member;
+  if (kind === "college") return college ? { college } : null;
+  if (!country) return null;
+  if (kind === "country") return { country };
+  if (kind === "state") return region ? { country, region } : null;
+  return city ? { country, ...(region && { region }), city } : null;
+}
+
+/**
+ * Every place of `kind` with players on the board, best first. A place
+ * scores the sum of its best PLACE_TOP_PLAYERS players' `value`; ties keep
+ * the same rank and list alphabetically. `ordered` is the board being ranked
+ * (one tab, period and language), so places compete on the same stat.
+ */
+export function rankPlaces<
+  E extends Pick<LeaderboardEntry, "username"> & { avatarUrl?: string },
+>(
+  ordered: E[],
+  value: (entry: E) => number,
+  members: PlaceMember[],
+  kind: PlaceKind
+): PlaceStanding[] {
+  const placeOf = new Map(
+    members.map((member) => [member.github_login.toLowerCase(), member])
+  );
+  const groups = new Map<
+    string,
+    { filter: PlaceFilter; values: PlaceTopPlayer[] }
+  >();
+  for (const entry of ordered) {
+    const member = placeOf.get(entry.username.toLowerCase());
+    const filter = member && memberGroup(member, kind);
+    if (!filter) continue;
+    const key = placeFilterKey(filter);
+    const group = groups.get(key) ?? { filter, values: [] };
+    group.values.push({
+      username: entry.username,
+      value: value(entry),
+      ...(entry.avatarUrl && { avatarUrl: entry.avatarUrl }),
+    });
+    groups.set(key, group);
+  }
+
+  const standings = [...groups].map(([key, { filter, values }]) => {
+    const top = values
+      .sort((a, b) => b.value - a.value)
+      .slice(0, PLACE_TOP_PLAYERS);
+    return {
+      key,
+      filter,
+      rank: 0,
+      total: top.reduce((sum, player) => sum + player.value, 0),
+      players: values.length,
+      top,
+    };
+  });
+  standings.sort((a, b) => b.total - a.total || a.key.localeCompare(b.key));
+  standings.forEach((standing, index) => {
+    const previous = standings[index - 1];
+    standing.rank =
+      previous && previous.total === standing.total ? previous.rank : index + 1;
+  });
+  return standings;
+}
+
+/**
+ * Every player who set a place, for ranking places against each other,
+ * cached for 10 minutes. Empty when the lookup fails.
+ */
+export async function loadPlaceMembers(): Promise<PlaceMember[]> {
+  const load = async () =>
+    (await loadPlaceRows()).map(({ id: _id, ...member }) => member);
+  try {
+    if (process.env.PLAYWRIGHT_TEST === "true") return await load();
+    return await unstable_cache(load, ["leaderboard-place-members"], {
+      revalidate: PLACES_CACHE_SECONDS,
+      tags: [LEADERBOARD_PLACES_TAG],
+    })();
+  } catch (error) {
+    console.error("[Leaderboard] Place members unavailable:", error);
+    return [];
+  }
+}
