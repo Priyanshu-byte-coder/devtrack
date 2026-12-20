@@ -914,6 +914,23 @@
       "noDeliveries": "No deliveries yet",
       "deliveryError": "Error"
     },
+    "gitlab": {
+      "title": "GitLab",
+      "description": "Connect a GitLab.com account to show your GitLab pushes in your contribution charts. GitLab activity does not count toward your score, rank, XP or streak.",
+      "tokenLabel": "Personal access token",
+      "tokenHelp": "Create a token with the read_api scope, then paste it here. It is stored encrypted and is never shown again.",
+      "createToken": "Create a token on GitLab",
+      "connect": "Connect GitLab",
+      "connecting": "Connecting…",
+      "connectedAs": "Connected as {username}",
+      "disconnect": "Disconnect",
+      "disconnecting": "Disconnecting…",
+      "loading": "Loading your GitLab connection…",
+      "loadFailed": "Could not load your GitLab connection. Please reload the page.",
+      "invalidToken": "GitLab did not accept this token. Check that it is active and has the read_api scope.",
+      "saveFailed": "Could not connect GitLab. Please try again.",
+      "removeFailed": "Could not disconnect GitLab. Please try again."
+    },
     "qrModal": {
       "closeLabel": "Close QR code modal",
       "title": "Share Profile",

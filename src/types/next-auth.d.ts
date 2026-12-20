@@ -15,7 +15,6 @@ declare module "next-auth/jwt" {
     accessToken?: string;
     githubId?: string;
     githubLogin?: string;
-    gitlabToken?: string;
     /** Unix ms timestamp of the last successful GitHub token liveness check. */
     accessTokenValidatedAt?: number;
     /** Set to "TokenRevoked" when GitHub returns 401 for the stored access token. */

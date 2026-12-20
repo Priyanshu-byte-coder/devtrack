@@ -294,6 +294,18 @@ If `GROQ_API_KEY` is not set, the deterministic report is returned on its own.
 
 ---
 
+### GitLab integration
+
+| Method | Route                      | Auth    | Description                                                                                |
+| ------ | -------------------------- | ------- | ------------------------------------------------------------------------------------------ |
+| GET    | `/api/integrations/gitlab` | Session | Whether GitLab is connected (the token is never returned)                                  |
+| POST   | `/api/integrations/gitlab` | Session | Save a GitLab.com token with the `read_api` scope (checked with GitLab, encrypted at rest) |
+| DELETE | `/api/integrations/gitlab` | Session | Disconnect GitLab and delete the token                                                     |
+
+With a GitLab account connected, `GET /api/metrics/contributions?gitlab=1` also returns the user's GitLab pushes per day as `sources.gitlab`. `data` and `total` stay GitHub-only, and GitLab is left out for `repo`, `username` and organization views or when GitLab can't be reached.
+
+---
+
 ### Webhooks
 
 #### GitHub webhook
@@ -323,10 +335,10 @@ Webhook target URLs are checked against SSRF (`src/lib/ssrf-protection.ts`) befo
 
 #### Dispatch
 
-| Method | Route                            | Auth     | Description                                                                                  |
-| ------ | -------------------------------- | -------- | -------------------------------------------------------------------------------------------- |
-| POST   | `/api/webhooks/dispatch`         | Dispatch | Send a summary event for a given user                                                        |
-| POST   | `/api/webhooks/dispatch/metrics` | Dispatch | Send a `metrics.updated` event to a user's webhooks                                          |
+| Method | Route                            | Auth     | Description                                         |
+| ------ | -------------------------------- | -------- | --------------------------------------------------- |
+| POST   | `/api/webhooks/dispatch`         | Dispatch | Send a summary event for a given user               |
+| POST   | `/api/webhooks/dispatch/metrics` | Dispatch | Send a `metrics.updated` event to a user's webhooks |
 
 ---
 

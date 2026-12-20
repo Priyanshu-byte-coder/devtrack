@@ -45,7 +45,7 @@ export default function PrivacyPolicyPage() {
             {
               title: "Third-Party Services",
               content:
-                "DevTrack integrates with services such as GitHub, Supabase, Resend (email delivery), the AI providers Groq, Anthropic and Google Gemini (see AI Features below), and other tools required for authentication, data storage, and analytics. These services operate under their own privacy policies.",
+                "DevTrack integrates with services such as GitHub, GitLab (only when you connect a GitLab token in Settings; the token is stored encrypted), Supabase, Resend (email delivery), the AI providers Groq, Anthropic and Google Gemini (see AI Features below), and other tools required for authentication, data storage, and analytics. These services operate under their own privacy policies.",
             },
             {
               title: "AI Features",

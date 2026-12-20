@@ -257,10 +257,12 @@ export default function ContributionGraph() {
         : "";
     const repoParam = repo !== "all" ? `&repo=${repo}` : "";
     const timezoneParam = `&timezone=${encodeURIComponent(timezone)}`;
+    // Adds connected GitLab pushes as sources.gitlab (own activity only).
+    const gitlabParam = "&gitlab=1";
     const url =
       customLabel && appliedFrom && appliedTo
-        ? `/api/metrics/contributions?from=${appliedFrom}&to=${appliedTo}${accountParam}${repoParam}${timezoneParam}`
-        : `/api/metrics/contributions?days=${days}${accountParam}${repoParam}${timezoneParam}`;
+        ? `/api/metrics/contributions?from=${appliedFrom}&to=${appliedTo}${accountParam}${repoParam}${timezoneParam}${gitlabParam}`
+        : `/api/metrics/contributions?days=${days}${accountParam}${repoParam}${timezoneParam}${gitlabParam}`;
 
     let latest = 0;
     async function processFetch(sync = false) {

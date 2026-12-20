@@ -914,6 +914,23 @@
       "noDeliveries": "अभी तक कोई वितरण नहीं",
       "deliveryError": "त्रुटि"
     },
+    "gitlab": {
+      "title": "GitLab",
+      "description": "अपने कंट्रीब्यूशन चार्ट में GitLab पुश दिखाने के लिए GitLab.com खाता जोड़ें। GitLab गतिविधि आपके स्कोर, रैंक, XP या स्ट्रीक में नहीं गिनी जाती।",
+      "tokenLabel": "पर्सनल एक्सेस टोकन",
+      "tokenHelp": "read_api स्कोप वाला टोकन बनाएँ और उसे यहाँ पेस्ट करें। यह एन्क्रिप्ट करके सहेजा जाता है और फिर कभी नहीं दिखाया जाता।",
+      "createToken": "GitLab पर टोकन बनाएँ",
+      "connect": "GitLab जोड़ें",
+      "connecting": "जोड़ा जा रहा है…",
+      "connectedAs": "{username} के रूप में जुड़ा है",
+      "disconnect": "डिस्कनेक्ट करें",
+      "disconnecting": "डिस्कनेक्ट हो रहा है…",
+      "loading": "आपका GitLab कनेक्शन लोड हो रहा है…",
+      "loadFailed": "आपका GitLab कनेक्शन लोड नहीं हो सका। कृपया पेज फिर से लोड करें।",
+      "invalidToken": "GitLab ने यह टोकन स्वीकार नहीं किया। जाँचें कि यह सक्रिय है और इसमें read_api स्कोप है।",
+      "saveFailed": "GitLab नहीं जुड़ सका। कृपया फिर से कोशिश करें।",
+      "removeFailed": "GitLab डिस्कनेक्ट नहीं हो सका। कृपया फिर से कोशिश करें।"
+    },
     "qrModal": {
       "closeLabel": "QR कोड मॉडल बंद करें",
       "title": "प्रोफ़ाइल साझा करें",

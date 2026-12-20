@@ -748,6 +748,40 @@ paths:
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
       security:
         - cookieAuth: []
+  /api/integrations/gitlab:
+    delete:
+      operationId: delete_api_integrations_gitlab
+      summary: DELETE /api/integrations/gitlab
+      tags:
+        - integrations
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security:
+        - cookieAuth: []
+    get:
+      operationId: get_api_integrations_gitlab
+      summary: GET /api/integrations/gitlab
+      tags:
+        - integrations
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security:
+        - cookieAuth: []
+    post:
+      operationId: post_api_integrations_gitlab
+      summary: POST /api/integrations/gitlab
+      tags:
+        - integrations
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security:
+        - cookieAuth: []
   /api/integrations/jira/credentials:
     delete:
       operationId: delete_api_integrations_jira_credentials

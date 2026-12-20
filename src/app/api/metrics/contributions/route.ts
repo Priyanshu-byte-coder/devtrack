@@ -1,6 +1,5 @@
 import { extractValidRepoFromGoal } from "@/lib/goals-sync-utils";
 import { collectAuthorCommits, scopeCommits } from "@/lib/github-search";
-import { githubRequest } from "@/lib/github-request";
 import {
   githubRateLimitResponse,
   throwIfGitHubRateLimited,
@@ -26,6 +25,8 @@ import { isSupabaseAdminAvailable } from "@/lib/supabase-admin";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { normalizeGitHubUsername } from "@/lib/validate-github-username";
 import { logError } from "@/lib/error-handler";
+import { utcToLocalDate } from "@/lib/date-utils";
+import { fetchGitLabPushCounts, loadGitLabCredential } from "@/lib/gitlab";
 // ─── GitHub API Rate Limiting ──────────────────────────────────────────────────
 // Unauthenticated requests: 60 req/hr (shared per IP).
 // Authenticated requests (OAuth token or PAT): 5,000 req/hr per user.
@@ -62,13 +63,6 @@ interface ContributionResponse {
   sources?: {
     github: Record<string, number>;
     gitlab?: Record<string, number>;
-  };
-}
-
-interface GitLabEvent {
-  created_at: string;
-  push_data?: {
-    commit_count?: number;
   };
 }
 
@@ -135,10 +129,6 @@ function mergeContributionDays(
     result[date] = (result[date] ?? 0) + count;
   }
   return result;
-}
-
-function sumContributionDays(data: Record<string, number>): number {
-  return Object.values(data).reduce((total, count) => total + count, 0);
 }
 
 function githubApiErrorResponse(error: unknown): Response {
@@ -264,116 +254,55 @@ async function fetchContributionsForAccount(
   );
 }
 
-async function fetchGitLabContributions(
-  token: string,
-  days: number,
-  cacheContext: { bypass: boolean; userId: string }
-): Promise<ContributionResponse> {
-  const key = metricsCacheKey(cacheContext.userId, "contributions", {
-    days,
-    source: "gitlab",
-  });
-
-  return withMetricsCache(
-    {
-      bypass: cacheContext.bypass,
-      key,
-      ttlSeconds: METRICS_CACHE_TTL_SECONDS.contributions,
-    },
-    async () => {
-      const since = new Date();
-      since.setDate(since.getDate() - days);
-      since.setHours(0, 0, 0, 0);
-
-      const MAX_PAGES = 10;
-      let page = 1;
-      const commitsByDay: Record<string, number> = {};
-
-      while (page > 0 && page <= MAX_PAGES) {
-        const url = new URL("https://gitlab.com/api/v4/events");
-        url.searchParams.set("action", "pushed");
-        url.searchParams.set("per_page", "100");
-        url.searchParams.set("page", String(page));
-
-        const response = await githubRequest(url.toString(), {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-          cache: "no-store",
-        });
-
-        if (!response.ok) {
-          throw new Error("GitLab API error");
-        }
-
-        const events = (await response.json()) as GitLabEvent[];
-        if (events.length === 0) break;
-
-        let reachedCutoff = false;
-        for (const event of events) {
-          const eventDate = new Date(event.created_at);
-          if (eventDate < since) {
-            reachedCutoff = true;
-            break;
-          }
-
-          const count = event.push_data?.commit_count ?? 0;
-          if (!count) continue;
-
-          const dateKey = event.created_at.slice(0, 10);
-          commitsByDay[dateKey] = (commitsByDay[dateKey] ?? 0) + count;
-        }
-
-        if (reachedCutoff) break;
-
-        const nextPage = response.headers.get("x-next-page");
-        if (!nextPage || nextPage === "0") break;
-        const parsedNext = Number(nextPage);
-        page = Number.isFinite(parsedNext) ? parsedNext : 0;
-      }
-
-      return {
-        days,
-        total: sumContributionDays(commitsByDay),
-        data: commitsByDay,
-        commits: [],
-        timeBlocks: { morning: 0, afternoon: 0, evening: 0, night: 0 },
-      };
-    }
-  );
-}
-
-async function mergeGitLabContributions(
+/**
+ * Adds the user's GitLab pushes as `sources.gitlab` for the contribution
+ * charts. `data` and `total` stay GitHub-only, so the streak, records, export
+ * and AI features that read them are unchanged. Any GitLab failure leaves
+ * GitLab out and returns the GitHub result as it was.
+ */
+async function withGitLabSource(
   result: ContributionResponse,
-  token: string,
-  days: number,
-  cacheContext: { bypass: boolean; userId: string }
+  appUserId: string,
+  window: { days: number; from?: string; to?: string; timeZone: string },
+  bypass: boolean
 ): Promise<ContributionResponse> {
-  const gitlabResult = await fetchGitLabContributions(
-    token,
-    days,
-    cacheContext
-  ).catch(() => null);
+  const since =
+    window.from ??
+    shiftDateKey(utcToLocalDate(new Date(), window.timeZone), -window.days);
 
-  if (!gitlabResult) {
+  try {
+    const credential = await loadGitLabCredential(appUserId);
+    if (!credential) return result;
+
+    const gitlab = await withMetricsCache(
+      {
+        bypass,
+        key: metricsCacheKey(appUserId, "contributions", {
+          source: "gitlab",
+          gitlabUserId: credential.gitlabUserId,
+          days: window.days,
+          from: window.from,
+          to: window.to,
+          timezone: window.timeZone,
+        }),
+        ttlSeconds: METRICS_CACHE_TTL_SECONDS.contributions,
+      },
+      () =>
+        fetchGitLabPushCounts(credential.token, {
+          since,
+          until: window.to,
+          timeZone: window.timeZone,
+        })
+    );
+    return { ...result, sources: { github: result.data, gitlab } };
+  } catch (error) {
+    logError(error, {
+      endpoint: "/api/metrics/contributions",
+      operation: "fetchGitLabPushCounts",
+      userId: appUserId,
+    });
     return result;
   }
-
-  const combinedData = mergeContributionDays(result.data, gitlabResult.data);
-  const combinedTotal = result.total + sumContributionDays(gitlabResult.data);
-
-  return {
-    ...result,
-    days: result.days,
-    total: combinedTotal,
-    data: combinedData,
-    commits: result.commits,
-    timeBlocks: result.timeBlocks,
-    sources: {
-      github: result.data,
-      gitlab: gitlabResult.data,
-    },
-  };
 }
 
 export async function GET(req: NextRequest) {
@@ -432,8 +361,6 @@ export async function GET(req: NextRequest) {
     ? normalizeGitHubUsername(usernameParam)
     : null;
   const bypass = isMetricsCacheBypassed(req);
-  const gitlabToken =
-    typeof session.gitlabToken === "string" ? session.gitlabToken : undefined;
 
   if (usernameParam && !username) {
     return Response.json({ error: "Invalid GitHub username" }, { status: 400 });
@@ -454,6 +381,17 @@ export async function GET(req: NextRequest) {
       );
     }
   }
+
+  // GitLab pushes are added only for the charts that ask for them, and only
+  // to the user's own unfiltered activity (not a repo, org or compare view).
+  const includeGitLab =
+    req.nextUrl.searchParams.get("gitlab") === "1" && !repoParam && !orgName;
+  const gitlabWindow = {
+    days,
+    from: fromDate,
+    to: toParam ?? undefined,
+    timeZone: timezone,
+  };
 
   // Load excluded organizations config
   let excludedOrgs: string[] = [];
@@ -516,16 +454,17 @@ export async function GET(req: NextRequest) {
         toParam ?? undefined
       );
 
-      if (!gitlabToken) {
+      const appUser =
+        includeGitLab && session.githubId
+          ? await resolveAppUser(session.githubId, session.githubLogin)
+          : null;
+      if (!appUser) {
         return Response.json(result);
       }
 
-      const merged = await mergeGitLabContributions(result, gitlabToken, days, {
-        bypass,
-        userId: session.githubId ?? session.githubLogin,
-      });
-
-      return Response.json(merged);
+      return Response.json(
+        await withGitLabSource(result, appUser.id, gitlabWindow, bypass)
+      );
     } catch (error) {
       return githubApiErrorResponse(error);
     }
@@ -607,16 +546,13 @@ export async function GET(req: NextRequest) {
       return Response.json({ error: "All accounts failed" }, { status: 502 });
     }
 
-    if (!gitlabToken) {
+    if (!includeGitLab) {
       return Response.json(merged);
     }
 
-    const combined = await mergeGitLabContributions(merged, gitlabToken, days, {
-      bypass,
-      userId: session.githubId,
-    });
-
-    return Response.json(combined);
+    return Response.json(
+      await withGitLabSource(merged, userRow.id, gitlabWindow, bypass)
+    );
   }
 
   if (targetAccountId === session.githubId) {
@@ -634,16 +570,13 @@ export async function GET(req: NextRequest) {
         toParam ?? undefined
       );
 
-      if (!gitlabToken) {
+      if (!includeGitLab) {
         return Response.json(result);
       }
 
-      const merged = await mergeGitLabContributions(result, gitlabToken, days, {
-        bypass,
-        userId: session.githubId,
-      });
-
-      return Response.json(merged);
+      return Response.json(
+        await withGitLabSource(result, userRow.id, gitlabWindow, bypass)
+      );
     } catch (error) {
       return githubApiErrorResponse(error);
     }

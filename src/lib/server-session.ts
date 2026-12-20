@@ -12,7 +12,6 @@ import { authOptions } from "@/lib/auth";
 /** Server credentials must never be passed to Client Components or serialized. */
 export type ServerSession = Session & {
   accessToken?: string;
-  gitlabToken?: string;
 };
 
 // NextAuth splits large sessions into `<name>.0`, `<name>.1`, ...
@@ -61,7 +60,5 @@ async function readServerSession(
     ...session,
     accessToken:
       typeof token.accessToken === "string" ? token.accessToken : undefined,
-    gitlabToken:
-      typeof token.gitlabToken === "string" ? token.gitlabToken : undefined,
   };
 }

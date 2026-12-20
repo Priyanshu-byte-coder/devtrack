@@ -18,6 +18,7 @@ import LeaderboardPlaceSettings from "@/components/settings/LeaderboardPlaceSett
 import SettingsNav, {
   type SettingsNavItem,
 } from "@/components/settings/SettingsNav";
+import GitLabConnection from "@/components/settings/GitLabConnection";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CopyFeedback } from "@/components/ui/copy-feedback";
@@ -160,6 +161,7 @@ const SETTINGS_SECTIONS: SettingsNavItem[] = [
   { id: "settings-digest", label: "Email digest" },
   { id: "settings-notifications", label: "Notifications" },
   { id: "settings-accounts", label: "Accounts" },
+  { id: "settings-gitlab", label: "GitLab" },
   { id: "settings-organizations", label: "Organizations" },
   { id: "settings-discord", label: "Discord" },
   { id: "settings-privacy", label: "Privacy & data" },
@@ -1835,6 +1837,10 @@ function SettingsPageContent() {
                 </div>
               )}
             </div>
+          </div>
+
+          <div id="settings-gitlab" className="mt-6 scroll-mt-24">
+            <GitLabConnection />
           </div>
 
           <div

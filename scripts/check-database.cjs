@@ -7,7 +7,7 @@ const path = require("node:path");
 const MIGRATIONS_DIR = "supabase/migrations";
 const BASELINE = "20261011000000_canonical_schema.sql";
 // Baseline tables plus those added by later migrations.
-const EXPECTED_TABLES = 36;
+const EXPECTED_TABLES = 37;
 
 /**
  * Migrations after the squashed baseline, in version order. schema.sql stays

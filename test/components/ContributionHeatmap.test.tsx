@@ -282,6 +282,51 @@ describe("ContributionHeatmap", { timeout: 15000 }, () => {
     ).toBeInTheDocument();
   });
 
+  it("adds connected GitLab pushes to the unfiltered heatmap only", async () => {
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/api/metrics/contributions")) {
+        return reply(200, {
+          ...mockContributions,
+          sources: {
+            github: mockContributions.data,
+            gitlab: { [dateKey1]: 2 },
+          },
+        });
+      }
+      if (url.includes("/api/metrics/repos")) {
+        return reply(200, mockReposData);
+      }
+      return reply(404, {});
+    });
+
+    renderWithIntl(<ContributionHeatmap />);
+
+    const heatmap = await screen.findByRole("img");
+    expect(heatmap).toHaveAttribute(
+      "aria-label",
+      "Contribution heatmap showing 10 commits across 365 days."
+    );
+    expect(
+      screen.getByRole("button", {
+        name: new RegExp(`7 commits on ${dateKey1}`),
+      })
+    ).toBeInTheDocument();
+    const contributionsUrl = fetchMock.mock.calls
+      .map(([input]) => String(input))
+      .find((url) => url.includes("/api/metrics/contributions"));
+    expect(contributionsUrl).toContain("gitlab=1");
+
+    // GitLab pushes have no GitHub repository, so a repo filter hides them.
+    fireEvent.change(
+      screen.getByRole("combobox", { name: "Filter by repository" }),
+      { target: { value: "owner/repo-a" } }
+    );
+    expect(
+      screen.getByText("2 commits shown across 365 days.")
+    ).toBeInTheDocument();
+  });
+
   it("uses singular units for a one-day range with one commit", async () => {
     const todayKey = formatDate(new Date());
 

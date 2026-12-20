@@ -37,6 +37,7 @@ interface ContributionResponse {
   total: number;
   data: Record<string, number>;
   commits: CommitItem[];
+  sources?: { gitlab?: Record<string, number> };
 }
 
 interface RepoLanguage {
@@ -151,6 +152,9 @@ export default function ContributionHeatmap({
 
   const { selectedAccount } = useAccount();
   const [data, setData] = useState<Record<string, number>>({});
+  // Connected GitLab pushes per day. Kept apart from `data` so the repo and
+  // language filters and the day breakdown stay GitHub-only.
+  const [gitlabData, setGitlabData] = useState<Record<string, number>>({});
   const [commits, setCommits] = useState<CommitItem[]>([]);
   const [reposData, setReposData] = useState<RepoSummary[]>([]);
   const [selectedRepo, setSelectedRepo] = useState<string>("all");
@@ -309,6 +313,7 @@ export default function ContributionHeatmap({
     params.set("from", currentFrom);
     params.set("to", currentTo);
     params.set("timezone", timezone);
+    params.set("gitlab", "1");
     if (selectedAccount) {
       params.set("accountId", selectedAccount);
     }
@@ -334,6 +339,7 @@ export default function ContributionHeatmap({
       .then(([contribResult, reposResult]) => {
         if (!active) return;
         setData(contribResult.data ?? {});
+        setGitlabData(contribResult.sources?.gitlab ?? {});
         setCommits(contribResult.commits ?? []);
         setReposData(reposResult.repos ?? []);
         setLastUpdated(new Date());
@@ -424,15 +430,28 @@ export default function ContributionHeatmap({
     return counts;
   }, [data, commits, repoLanguagesMap, selectedRepo, selectedLanguage]);
 
+  // GitLab pushes have no GitHub repo or language, so they show only when
+  // nothing is filtered.
+  const cellData = useMemo(() => {
+    if (selectedRepo !== "all" || selectedLanguage !== "all") {
+      return filteredData;
+    }
+    const merged = { ...filteredData };
+    for (const [day, count] of Object.entries(gitlabData)) {
+      merged[day] = (merged[day] ?? 0) + count;
+    }
+    return merged;
+  }, [filteredData, gitlabData, selectedRepo, selectedLanguage]);
+
   const cells = useMemo(
     () =>
       buildHeatmap(
         displayDays,
-        filteredData,
+        cellData,
         customLabel ? appliedFrom : undefined,
         customLabel ? appliedTo : undefined
       ),
-    [displayDays, filteredData, customLabel, appliedFrom, appliedTo]
+    [displayDays, cellData, customLabel, appliedFrom, appliedTo]
   );
   const weekCount = Math.ceil(cells.length / 7);
   const maxCommits = Math.max(...cells.map((cell) => cell.count), 1);
