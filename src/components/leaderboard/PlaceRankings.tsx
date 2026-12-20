@@ -579,7 +579,7 @@ export default function PlaceRankings({
                     return (
                       <Fragment key={standing.key}>
                         {yours &&
-                          index >= collapseAt &&
+                          index > collapseAt &&
                           standing !== mineBelow && (
                             <li
                               className={`px-4 py-2 text-center font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)] ${collapsedOnlyClass}`}
@@ -589,8 +589,18 @@ export default function PlaceRankings({
                           )}
                         {standing === mineBelow && (
                           <li className="px-4 py-2 text-center font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]">
-                            · · · {fmt.format(standing.rank - shownCount - 1)}{" "}
-                            more · · ·
+                            {/* Collapsed, the hidden rows count too. */}
+                            <span className={collapsedOnlyClass}>
+                              · · ·{" "}
+                              {fmt.format(
+                                standing.rank - shownCount - 1 + hiddenRows
+                              )}{" "}
+                              more · · ·
+                            </span>
+                            <span className={moreRowClass}>
+                              · · · {fmt.format(standing.rank - shownCount - 1)}{" "}
+                              more · · ·
+                            </span>
                           </li>
                         )}
                         <li

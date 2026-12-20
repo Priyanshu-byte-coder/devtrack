@@ -387,8 +387,14 @@ async function LeaderboardTable({
             unit: chaseUnit[activeTab],
           };
   const currentKey = placeFilterKey(filters.place);
+  // The viewer's rank on the open board. An old or hand-typed link (say
+  // country + city without the state) has a different key from the viewer's
+  // saved boards, so fall back to their measured standing in this place.
   const myBoardRank =
-    ranks.find((rank) => placeFilterKey(rank.filter) === currentKey) ?? null;
+    ranks.find((rank) => placeFilterKey(rank.filter) === currentKey) ??
+    (placeRank?.inPlace
+      ? { rank: placeRank.rank, total: placeRank.total }
+      : null);
   const podiumCaption = [
     activeMeta.label,
     activeTab === "streak" ? null : periods[filters.period],
@@ -533,16 +539,16 @@ async function LeaderboardTable({
                     const more = index >= collapseAt && !you;
                     return (
                       <Fragment key={entry.id}>
-                        {you &&
-                          index >= collapseAt &&
-                          entry !== viewerBelow && (
-                            <li
-                              aria-hidden="true"
-                              className={`px-4 py-2 text-center font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)] ${collapsedOnlyClass}`}
-                            >
-                              · · · {fmt.format(index - collapseAt)} more · · ·
-                            </li>
-                          )}
+                        {/* Rows hidden between the first screenful and
+                            your row; none when yours comes right after. */}
+                        {you && index > collapseAt && entry !== viewerBelow && (
+                          <li
+                            aria-hidden="true"
+                            className={`px-4 py-2 text-center font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)] ${collapsedOnlyClass}`}
+                          >
+                            · · · {fmt.format(index - collapseAt)} more · · ·
+                          </li>
+                        )}
                         {entry === viewerBelow && (
                           <li className="px-4 py-2 text-center font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]">
                             {/* Collapsed, the hidden rows count too. */}

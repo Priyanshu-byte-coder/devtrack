@@ -38,6 +38,7 @@ import {
   filterLeaderboardByPlace,
   hasPlaceFilter,
   loadBoardPlaces,
+  loadViewerPlace,
   myRanks,
   narrowToPlayers,
   parsePlaceFilter,
@@ -479,5 +480,50 @@ describe("withoutHiddenNames", () => {
       city: null,
       college: null,
     });
+  });
+});
+
+describe("loadViewerPlace", () => {
+  afterEach(() => {
+    rows = [];
+  });
+
+  it("drops names that open no board, so Local never lands on World", async () => {
+    // maybeSingle resolves to one row.
+    rows = {
+      country: "IN",
+      region: "Atlantis",
+      city: "Pune",
+      college: "Fuck University",
+    } as unknown as typeof rows;
+    expect(await loadViewerPlace("someone")).toEqual({
+      country: "IN",
+      city: "Pune",
+    });
+  });
+
+  it("keeps a valid place as saved", async () => {
+    rows = {
+      country: "IN",
+      region: "Gujarat",
+      city: "Ahmedabad",
+      college: "Nirma University",
+    } as unknown as typeof rows;
+    expect(await loadViewerPlace("someone")).toEqual({
+      country: "IN",
+      region: "Gujarat",
+      city: "Ahmedabad",
+      college: "Nirma University",
+    });
+  });
+
+  it("is null when only hidden names are left", async () => {
+    rows = {
+      country: null,
+      region: null,
+      city: null,
+      college: "Fuck University",
+    } as unknown as typeof rows;
+    expect(await loadViewerPlace("someone")).toBeNull();
   });
 });
