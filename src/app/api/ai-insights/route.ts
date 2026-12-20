@@ -83,6 +83,7 @@ interface StreakApiResponse {
   current?: number;
   longest?: number;
   activeDays90d?: number;
+  totalActiveDays?: number;
 }
 
 interface RepoSummary {
@@ -350,7 +351,7 @@ export async function GET(request: Request) {
       current: streakRaw.current ?? 0,
       longest: streakRaw.longest ?? 0,
       // The 90-day count, to match the 90-day commits it is shown beside.
-      activeDays: streakRaw.activeDays90d ?? 0,
+      activeDays: streakRaw.activeDays90d ?? streakRaw.totalActiveDays ?? 0,
     },
     repos: (reposRaw.repos ?? []).map((r) => ({
       name: r.name,
