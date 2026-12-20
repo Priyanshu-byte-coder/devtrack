@@ -85,10 +85,12 @@ export default function PlaceScope({
 
   return (
     <div className="mb-8 flex flex-wrap items-center gap-2">
-      <nav
-        aria-label="Board"
-        className={`${arcadeTabGroupClass} swipe-row max-sm:-mx-1 max-sm:w-[calc(100%+0.5rem)] max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:py-1`}
-      >
+      <span className="font-pixel text-[10px] uppercase tracking-[0.16em] text-[var(--muted-foreground)]">
+        Players in
+      </span>
+      {/* Wraps on phones: in a sideways-scrolling row the College tab, often
+          the open one, sat off screen. */}
+      <nav aria-label="Players in" className={arcadeTabGroupClass}>
         {PLACE_SCOPES.map((item) => {
           const own = item === "world" ? {} : mine[item];
           const href =
@@ -158,9 +160,10 @@ export function PlacePicker({
           board shows up here.
         </p>
       ) : (
-        <ul className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="mt-4 grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {options.map((option) => (
-            <li key={placeFilterKey(option.filter)}>
+            // min-w-0: a long name truncates instead of widening the page.
+            <li key={placeFilterKey(option.filter)} className="min-w-0">
               <Link
                 href={hrefFor(option.filter)}
                 className="px-frame flex items-center justify-between gap-3 bg-[var(--control)] px-3 py-2 text-sm text-[var(--card-foreground)] transition-colors hover:bg-[var(--control-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"

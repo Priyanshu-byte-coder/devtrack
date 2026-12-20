@@ -193,6 +193,21 @@ describe("PUT /api/user/place", () => {
     expect(mocks.update).toHaveBeenLastCalledWith({ region: "Bavaria" });
   });
 
+  it("refuses a name that can't be shown publicly, and says why", async () => {
+    stored({ country: "IN" });
+    for (const body of [
+      { college: "Fuck University" },
+      { city: "www.spam.example" },
+    ]) {
+      const res = await put(body);
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toBe(
+        "That name can't be shown on the public boards"
+      );
+    }
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
   it("rejects a body that isn't an object", async () => {
     expect((await put([1, 2])).status).toBe(400);
   });

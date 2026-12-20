@@ -59,8 +59,10 @@ import {
   type PlaceRank,
   type PlaceScope as Scope,
   PLACE_KINDS,
+  PLACE_MIN_PLAYERS,
   PLACE_TOP_PLAYERS,
   loadPlaceMembers,
+  qualifyingPlaces,
   rankPlaces,
   type PlaceKind,
   type PlaceStanding,
@@ -435,7 +437,8 @@ async function LeaderboardTable({
             />
           )}
 
-          {placed && !followingView && (
+          {/* Players already in this place see their rank in My ranks. */}
+          {placed && !followingView && !placeRank?.inPlace && (
             <PlaceRankBanner
               label={placeLabel(filters.place)}
               rank={placeRank}
@@ -677,16 +680,23 @@ async function PlacesTable({
   const yours: YourPlace[] = [];
   let standings: PlaceStanding[] = [];
   let mine: PlaceStanding | null = null;
+  let pending: PlaceStanding | null = null;
+  let waiting = 0;
   for (const kind of PLACE_KINDS) {
-    const ranked = rankPlaces(rows, value, members, kind);
+    const all = rankPlaces(rows, value, members, kind);
+    const ranked = qualifyingPlaces(all);
     const ownKey = groups[kind] ? placeFilterKey(groups[kind]) : null;
-    const own = ownKey
-      ? (ranked.find((standing) => standing.key === ownKey) ?? null)
-      : null;
+    const find = (list: PlaceStanding[]) =>
+      ownKey
+        ? (list.find((standing) => standing.key === ownKey) ?? null)
+        : null;
+    const own = find(ranked);
     if (own) yours.push({ kind, standing: own, of: ranked.length });
     if (kind === filters.by) {
       standings = ranked;
       mine = own;
+      pending = own ? null : find(all);
+      waiting = all.length - ranked.length;
     }
   }
   const activeMeta = tabs.find((tab) => tab.id === activeTab) ?? tabs[0];
@@ -707,6 +717,8 @@ async function PlacesTable({
         kind={filters.by}
         standings={standings}
         mine={mine}
+        pending={pending}
+        waiting={waiting}
         metric={{ label: activeMeta.label, unit: chaseUnit[activeTab] }}
         signedIn={viewer !== null}
         boardHref={(place) =>
@@ -832,8 +844,8 @@ function MyRanksStrip({
 }
 
 /**
- * On a region or college board: the viewer's rank there, or the rank they'd
- * have if they were from there.
+ * On a region or college board the viewer isn't in: the rank they'd have if
+ * they were from there. Players in it see their rank in My ranks instead.
  */
 function PlaceRankBanner({
   label,
@@ -846,9 +858,7 @@ function PlaceRankBanner({
 }) {
   let text: string;
   let action: { href: string; label: string } | null = null;
-  if (rank?.inPlace) {
-    text = `You're #${fmt.format(rank.rank)} of ${fmt.format(rank.total)} in ${label}.`;
-  } else if (rank) {
+  if (rank) {
     text = `If you were in ${label}, you'd be #${fmt.format(rank.rank)} of ${fmt.format(rank.total)}.`;
     action = {
       href: "/dashboard/settings#settings-leaderboard",
@@ -868,7 +878,7 @@ function PlaceRankBanner({
     >
       <div className="min-w-0">
         <p className="font-pixel text-xs uppercase tracking-[0.16em] text-[var(--accent-secondary)]">
-          {rank?.inPlace ? "Your rank here" : "Where would you rank?"}
+          Where would you rank?
         </p>
         <p className="mt-2 text-sm leading-6 text-[var(--card-foreground)]">
           {text}
@@ -1040,6 +1050,8 @@ export default async function LeaderboardPage({
         : filters.pick
           ? `pick a ${SCOPE_LABELS[filters.pick].toLowerCase()}`
           : "worldwide";
+  const ranked = (list: Array<{ count: number }>) =>
+    list.filter((place) => place.count >= PLACE_MIN_PLAYERS).length;
   const daysLeft = seasonDaysLeft();
   const seasonName = new Date().toLocaleDateString("en-US", {
     month: "short",
@@ -1055,7 +1067,7 @@ export default async function LeaderboardPage({
             Hi-scores · {scope}
           </p>
           <h1 className="mt-2 font-pixel text-[clamp(2rem,5vw,3.25rem)] uppercase leading-none text-[var(--foreground)]">
-            Leaderboard
+            {board === "places" ? "Places" : "Leaderboard"}
           </h1>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--muted-foreground)]">
             {board === "places"
@@ -1126,11 +1138,12 @@ export default async function LeaderboardPage({
         <>
           <PlaceKindTabs
             kind={by}
+            // Places that can be ranked: enough players set them.
             counts={{
-              country: places.countries.length,
-              state: places.regions.length,
-              city: places.cities.length,
-              college: places.colleges.length,
+              country: ranked(places.countries),
+              state: ranked(places.regions),
+              city: ranked(places.cities),
+              college: ranked(places.colleges),
             }}
             hrefFor={(kind) =>
               leaderboardHref(activeTab, { ...filters, by: kind })

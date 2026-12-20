@@ -47,7 +47,9 @@ import {
   summarizePlaces,
   viewerGroups,
   PLACE_TOP_PLAYERS,
+  qualifyingPlaces,
   rankPlaces,
+  withoutHiddenNames,
 } from "@/lib/leaderboard-places";
 import type { LeaderboardEntry, LeaderboardPayload } from "@/lib/leaderboard";
 
@@ -423,5 +425,59 @@ describe("ranking places", () => {
       ["IN", 1],
       ["US", 3],
     ]);
+  });
+});
+
+describe("qualifyingPlaces", () => {
+  const standing = (key: string, total: number, players: number) => ({
+    key,
+    filter: { college: key },
+    rank: 0,
+    total,
+    players,
+    top: [],
+  });
+
+  it("drops one-player places and ranks the rest again, ties shared", () => {
+    const kept = qualifyingPlaces([
+      standing("solo", 900, 1),
+      standing("a", 800, 3),
+      standing("b", 800, 2),
+      standing("lone", 500, 1),
+      standing("c", 400, 5),
+    ]);
+    expect(kept.map((s) => [s.key, s.rank])).toEqual([
+      ["a", 1],
+      ["b", 1],
+      ["c", 3],
+    ]);
+  });
+
+  it("leaves the input untouched", () => {
+    const input = [standing("a", 10, 2)];
+    qualifyingPlaces(input);
+    expect(input[0].rank).toBe(0);
+  });
+});
+
+describe("withoutHiddenNames", () => {
+  it("drops typed names that can't be shown and keeps the rest", () => {
+    expect(
+      withoutHiddenNames({
+        id: "1",
+        github_login: "x",
+        country: "US",
+        region: "California",
+        city: "Shit City",
+        college: "Fuck University",
+      })
+    ).toEqual({
+      id: "1",
+      github_login: "x",
+      country: "US",
+      region: "California",
+      city: null,
+      college: null,
+    });
   });
 });

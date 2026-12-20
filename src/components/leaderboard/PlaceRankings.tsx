@@ -1,10 +1,12 @@
 import { Fragment } from "react";
 import Image from "next/image";
+import { GraduationCap } from "lucide-react";
 import Link from "@/components/Link";
 import { arcadeTabClass, arcadeTabGroupClass } from "@/components/ui/arcade";
 import { countryName, placeLabel } from "@/lib/places";
 import {
   PLACE_KINDS,
+  PLACE_MIN_PLAYERS,
   PLACE_TOP_PLAYERS,
   type PlaceFilter,
   type PlaceKind,
@@ -41,18 +43,6 @@ const BLOCK = ["h-28 sm:h-36", "h-20 sm:h-28", "h-16 sm:h-20"];
 // In rank order for screen readers; laid out 2nd, 1st, 3rd.
 const VISUAL_ORDER = ["order-2", "order-1", "order-3"];
 
-/** Monogram colours for colleges, picked by name so each keeps its own. */
-const CREST_COLORS = [
-  "#2563eb",
-  "#7c3aed",
-  "#db2777",
-  "#ea580c",
-  "#16a34a",
-  "#0891b2",
-  "#ca8a04",
-  "#dc2626",
-];
-
 /** A place's name: "India", "Gujarat", "Ahmedabad, Gujarat", "IIT Bombay". */
 export function standingLabel(filter: PlaceFilter, kind: PlaceKind): string {
   if (kind === "college") return filter.college ?? "";
@@ -73,31 +63,10 @@ export function flagEmoji(code: string): string {
   );
 }
 
-const MINOR_WORDS = new Set(["of", "the", "and", "for", "&", "at", "in"]);
-
 /**
- * Up to four letters for a college's badge: its acronym when it leads with
- * one ("IIT Bombay" → IIT), otherwise its main words' initials
- * ("Nirma University" → NU).
+ * A place's badge: its country's flag, or one cap icon for every college
+ * (initials clashed: five colleges were "AU").
  */
-export function collegeMonogram(name: string): string {
-  const words = name.split(/\s+/).filter(Boolean);
-  const lead = (words[0] ?? "").replace(/\./g, "");
-  if (/^[A-Z]{2,4}$/.test(lead)) return lead;
-  return words
-    .filter((word) => !MINOR_WORDS.has(word.toLowerCase()))
-    .map((word) => word[0]?.toUpperCase() ?? "")
-    .join("")
-    .slice(0, 3);
-}
-
-function crestColor(name: string): string {
-  let hash = 0;
-  for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  return CREST_COLORS[hash % CREST_COLORS.length];
-}
-
-/** A place's badge: its country's flag, or a college's monogram. */
 function Crest({
   filter,
   kind,
@@ -112,16 +81,14 @@ function Crest({
       ? "h-14 w-14 text-3xl sm:h-16 sm:w-16 sm:text-4xl"
       : "h-9 w-9 text-xl";
   if (kind === "college") {
-    const name = filter.college ?? "";
     return (
       <span
         aria-hidden="true"
-        style={{ backgroundColor: crestColor(name) }}
-        className={`px-frame flex shrink-0 items-center justify-center font-pixel leading-none text-white ${box} ${
-          size === "lg" ? "!text-base sm:!text-lg" : "!text-[10px]"
-        }`}
+        className={`px-frame flex shrink-0 items-center justify-center bg-[var(--control)] text-[var(--accent)] ${box}`}
       >
-        {collegeMonogram(name)}
+        <GraduationCap
+          className={size === "lg" ? "h-7 w-7 sm:h-8 sm:w-8" : "h-4 w-4"}
+        />
       </span>
     );
   }
@@ -208,26 +175,29 @@ export function PlaceKindTabs({
   hrefFor: (kind: PlaceKind) => string;
 }) {
   return (
-    <nav
-      aria-label="Rank places by"
-      className={`${arcadeTabGroupClass} swipe-row mb-8 max-sm:-mx-1 max-sm:w-[calc(100%+0.5rem)] max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:py-1`}
-    >
-      {PLACE_KINDS.map((item) => (
-        <Link
-          key={item}
-          href={hrefFor(item)}
-          aria-current={item === kind ? "page" : undefined}
-          className={arcadeTabClass(item === kind)}
-        >
-          {PLACE_KIND_LABELS[item].many}
-          {counts[item] > 0 && (
-            <span className="ml-1.5 opacity-60">
-              {fmt.format(counts[item])}
-            </span>
-          )}
-        </Link>
-      ))}
-    </nav>
+    <div className="mb-8 flex flex-wrap items-center gap-2">
+      <span className="font-pixel text-[10px] uppercase tracking-[0.16em] text-[var(--muted-foreground)]">
+        Rank places by
+      </span>
+      {/* Wraps on phones, so the open tab is never off screen. */}
+      <nav aria-label="Rank places by" className={arcadeTabGroupClass}>
+        {PLACE_KINDS.map((item) => (
+          <Link
+            key={item}
+            href={hrefFor(item)}
+            aria-current={item === kind ? "page" : undefined}
+            className={arcadeTabClass(item === kind)}
+          >
+            {PLACE_KIND_LABELS[item].many}
+            {counts[item] > 0 && (
+              <span className="ml-1.5 opacity-60">
+                {fmt.format(counts[item])}
+              </span>
+            )}
+          </Link>
+        ))}
+      </nav>
+    </div>
   );
 }
 
@@ -249,6 +219,8 @@ export function YourPlacesStrip({
   hasPlace: boolean;
   hrefFor: (kind: PlaceKind) => string;
 }) {
+  // Places set but none ranked yet: the card below says what's missing.
+  if (places.length === 0 && hasPlace) return null;
   return (
     <section
       aria-label="Your places"
@@ -300,16 +272,42 @@ function YourPlaceCard({
   kind,
   standings,
   mine,
+  pending,
   unit,
   boardHref,
 }: {
   kind: PlaceKind;
   standings: PlaceStanding[];
   mine: PlaceStanding | null;
+  pending: PlaceStanding | null;
   unit: string;
   boardHref: (filter: PlaceFilter) => string;
 }) {
   const noun = PLACE_KIND_LABELS[kind].one;
+  if (!mine && pending) {
+    const short = PLACE_MIN_PLAYERS - pending.players;
+    return (
+      <section
+        aria-label={`Your ${noun}`}
+        className="px-frame mb-8 flex flex-wrap items-center justify-between gap-3 bg-[var(--card)] px-4 py-4 sm:px-6"
+      >
+        <div className="flex min-w-0 items-center gap-3">
+          <Crest filter={pending.filter} kind={kind} />
+          <p className="min-w-0 text-sm text-[var(--card-foreground)]">
+            <span className="font-semibold">
+              {standingLabel(pending.filter, kind)}
+            </span>{" "}
+            joins this ranking once{" "}
+            {short === 1 ? "one more player" : `${short} more players`} from
+            there {short === 1 ? "adds" : "add"} it. Bring a friend.
+          </p>
+        </div>
+        <Link href={boardHref(pending.filter)} className="px-btn px-btn-sm">
+          Open its board
+        </Link>
+      </section>
+    );
+  }
   if (!mine) {
     return (
       <section
@@ -443,7 +441,7 @@ function PlacePodium({
                 <span className="transition-transform duration-200 motion-safe:group-hover:-translate-y-1">
                   <Crest filter={standing.filter} kind={kind} size="lg" />
                 </span>
-                <span className="block max-w-full truncate px-1 text-sm font-semibold text-white group-hover:underline sm:text-base">
+                <span className="line-clamp-2 block max-w-full break-words px-1 text-sm font-semibold leading-tight text-white group-hover:underline sm:text-base">
                   {name}
                 </span>
                 {yours && (
@@ -495,6 +493,8 @@ export default function PlaceRankings({
   kind,
   standings,
   mine,
+  pending,
+  waiting,
   metric,
   signedIn,
   boardHref,
@@ -503,6 +503,10 @@ export default function PlaceRankings({
   standings: PlaceStanding[];
   /** The viewer's own place of this kind, when it is on the board. */
   mine: PlaceStanding | null;
+  /** The viewer's own place when it has too few players to be ranked. */
+  pending: PlaceStanding | null;
+  /** Places left out for having fewer than PLACE_MIN_PLAYERS players. */
+  waiting: number;
   /** The ranked stat: column heading and its unit ("points", "days"). */
   metric: { label: string; unit: string };
   signedIn: boolean;
@@ -527,6 +531,7 @@ export default function PlaceRankings({
           kind={kind}
           standings={standings}
           mine={mine}
+          pending={pending}
           unit={metric.unit}
           boardHref={boardHref}
         />
@@ -535,10 +540,11 @@ export default function PlaceRankings({
       {standings.length === 0 ? (
         <section className="px-frame bg-[var(--card)] px-4 py-12 text-center">
           <p className="font-pixel text-sm uppercase text-[var(--card-foreground)]">
-            No {kindLabel.many.toLowerCase()} yet
+            No {kindLabel.many.toLowerCase()} ranked yet
           </p>
           <p className="mt-2 text-sm text-[var(--muted-foreground)]">
-            Players add their {kindLabel.one} in Settings, and it shows up here.
+            A {kindLabel.one} is ranked once {PLACE_MIN_PLAYERS} of its players
+            add it in Settings. Add yours and bring a friend.
           </p>
         </section>
       ) : (
@@ -567,7 +573,7 @@ export default function PlaceRankings({
                 <span className="min-w-0 flex-1">
                   {kindLabel.one.replace(/^./, (c) => c.toUpperCase())}
                 </span>
-                <span className="hidden w-40 shrink-0 lg:block">
+                <span className="hidden w-32 shrink-0 lg:block">
                   Top {PLACE_TOP_PLAYERS}
                 </span>
                 <span className="w-16 shrink-0 text-right">Players</span>
@@ -633,9 +639,8 @@ export default function PlaceRankings({
                             {fmt.format(standing.top[0]?.value ?? 0)})
                           </p>
                         </div>
-                        <span className="hidden w-40 shrink-0 items-center gap-2 lg:flex">
+                        <span className="hidden w-32 shrink-0 items-center lg:flex">
                           <AvatarStack standing={standing} />
-                          <SlotPips filled={standing.top.length} />
                         </span>
                         <span className="hidden w-16 shrink-0 text-right font-pixel text-sm tabular-nums text-[var(--muted-foreground)] sm:block">
                           {fmt.format(standing.players)}
@@ -655,8 +660,13 @@ export default function PlaceRankings({
 
       <p className="mt-3 flex flex-wrap justify-between gap-2 font-pixel text-[10px] uppercase tracking-[0.12em] text-[var(--muted-foreground)]">
         <span>
-          {fmt.format(standings.length)} {kindLabel.many.toLowerCase()} ·{" "}
-          {fmt.format(players)} players
+          {fmt.format(standings.length)}{" "}
+          {standings.length === 1
+            ? kindLabel.one
+            : kindLabel.many.toLowerCase()}{" "}
+          · {fmt.format(players)} players
+          {waiting > 0 &&
+            ` · ${fmt.format(waiting)} more with under ${PLACE_MIN_PLAYERS} players, not ranked yet`}
         </span>
         <span>Score = best {PLACE_TOP_PLAYERS} players combined</span>
       </p>

@@ -13,6 +13,7 @@ import {
   isLeaderboardDemo,
 } from "@/lib/leaderboard-demo";
 import {
+  isBlockedPlaceName,
   normalizeCollegeKey,
   parseCity,
   parseCollege,
@@ -62,7 +63,7 @@ export const EMPTY_BOARD_PLACES: BoardPlaces = {
   colleges: [],
 };
 
-type PlaceRow = {
+export type PlaceRow = {
   id: string;
   github_login: string;
   country: string | null;
@@ -241,7 +242,22 @@ async function loadPlaceRows(filter?: PlaceFilter): Promise<PlaceRow[]> {
   const { data, error } = await query.limit(MAX_PLAYERS);
   if (error)
     throw new Error(`Failed to load leaderboard places: ${error.message}`);
-  return (data ?? []) as PlaceRow[];
+  return ((data ?? []) as PlaceRow[]).map(withoutHiddenNames);
+}
+
+/**
+ * A row with any typed name that can't be shown (saved before the filter, or
+ * hidden since) left out, so it opens no board and lists nowhere.
+ */
+export function withoutHiddenNames(row: PlaceRow): PlaceRow {
+  const hide = (value: string | null) =>
+    value && isBlockedPlaceName(value) ? null : value;
+  return {
+    ...row,
+    region: hide(row.region),
+    city: hide(row.city),
+    college: hide(row.college),
+  };
 }
 
 /** For ilike: the value matched literally, case-insensitively. */
@@ -539,6 +555,32 @@ export const PLACE_KINDS: readonly PlaceKind[] = [
  * to this many, so neither one star nor a crowd of light players wins alone.
  */
 export const PLACE_TOP_PLAYERS = 5;
+
+/**
+ * Players a place needs on the board before it's ranked against others.
+ * With one player a place's score is just that player's, and early on most
+ * colleges and cities have one, which filled the ranking with them.
+ */
+export const PLACE_MIN_PLAYERS = 2;
+
+/**
+ * `standings` (best first, from rankPlaces) without the places that have
+ * fewer than `min` players, ranked again; tied totals share a rank.
+ */
+export function qualifyingPlaces(
+  standings: PlaceStanding[],
+  min = PLACE_MIN_PLAYERS
+): PlaceStanding[] {
+  const kept = standings
+    .filter((standing) => standing.players >= min)
+    .map((standing) => ({ ...standing }));
+  kept.forEach((standing, index) => {
+    const previous = kept[index - 1];
+    standing.rank =
+      previous && previous.total === standing.total ? previous.rank : index + 1;
+  });
+  return kept;
+}
 
 export type PlaceMember = Omit<PlaceRow, "id">;
 

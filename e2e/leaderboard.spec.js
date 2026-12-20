@@ -139,7 +139,7 @@ test("a state board lists only that state's players, re-ranked", async ({
 }) => {
   await page.goto("/leaderboard?country=IN&region=Gujarat");
   await expect(page.getByText("Hi-scores · Gujarat, India")).toBeVisible();
-  const board = page.getByRole("navigation", { name: "Board" });
+  const board = page.getByRole("navigation", { name: "Players in" });
   await expect(board.getByRole("link", { name: "State" })).toHaveAttribute(
     "aria-current",
     "page"
@@ -167,7 +167,7 @@ test("a city board lists only that city's players", async ({ page }) => {
 test("a guest picks a college from the College tab", async ({ page }) => {
   await page.goto("/leaderboard");
   await page
-    .getByRole("navigation", { name: "Board" })
+    .getByRole("navigation", { name: "Players in" })
     .getByRole("link", { name: "College" })
     .click();
   await expect(page).toHaveURL(/scope=college/);
@@ -215,12 +215,17 @@ test("a signed-in player sees all their ranks and their own boards", async ({
   await expect(ranks.getByRole("link", { name: "#1 Pune" })).toBeVisible();
 
   // Each scope tab opens the player's own board.
-  const board = page.getByRole("navigation", { name: "Board" });
+  const board = page.getByRole("navigation", { name: "Players in" });
   await board.getByRole("link", { name: "City" }).click();
   await expect(page).toHaveURL(/city=Pune/);
+  // In their own place, My ranks shows the rank; no second box repeats it.
+  await expect(ranks.getByRole("link", { name: "#1 Pune" })).toHaveAttribute(
+    "aria-current",
+    "page"
+  );
   await expect(
     page.getByRole("region", { name: "Your rank in Pune, Maharashtra" })
-  ).toContainText("You're #1 of 1 in Pune, Maharashtra.");
+  ).toHaveCount(0);
 
   // Gujarat's two players both score higher.
   await page.goto("/leaderboard?country=IN&region=Gujarat");
@@ -249,15 +254,20 @@ test("places are ranked by their best players combined", async ({ page }) => {
   );
 
   await kinds.getByRole("link", { name: "States" }).click();
-  // Four states: the top three stand on the podium, Gujarat first.
-  const podium = page.getByRole("region", { name: "Top three places" });
-  await expect(podium.getByRole("listitem").first()).toContainText("Gujarat");
+  // Four states, but only Gujarat has two players: the one-player states
+  // wait, and with fewer than three ranked there's no podium.
+  const states = page.getByRole("region", { name: "States ranked" });
+  await expect(states.getByRole("listitem")).toHaveCount(1);
+  await expect(states.getByRole("listitem").first()).toContainText("Gujarat");
   await expect(
-    page.getByRole("region", { name: "States ranked" }).getByRole("listitem")
-  ).toHaveCount(1);
+    page.getByRole("region", { name: "Top three places" })
+  ).toHaveCount(0);
+  await expect(
+    page.getByText("3 more with under 2 players, not ranked yet")
+  ).toBeVisible();
 
   // A place opens its own player board.
-  await podium.getByRole("link", { name: "Gujarat", exact: true }).click();
+  await states.getByRole("link", { name: "Gujarat", exact: true }).click();
   await expect(page).toHaveURL(/country=IN&region=Gujarat/);
   await expect(page.getByText("Hi-scores · Gujarat, India")).toBeVisible();
 });
@@ -268,15 +278,21 @@ test("a signed-in player sees where their places rank", async ({
 }) => {
   // dev-four set India, Maharashtra and Pune, and no college.
   await signInAs(page, baseURL, "dev-four", "99004");
-  await page.goto("/leaderboard/places?by=state");
+  await page.goto("/leaderboard/places?by=country");
 
   const yours = page.getByRole("region", { name: "Your places" });
   await expect(
-    yours.getByRole("link", { name: /^#\d+ Maharashtra$/ })
+    yours.getByRole("link", { name: /^#\d+ India$/ })
   ).toHaveAttribute("aria-current", "page");
-  const card = page.getByRole("region", { name: "Your state" });
-  await expect(card).toContainText("Maharashtra");
-  await expect(card).toContainText(/#\d+\s*of \d+/);
+  const country = page.getByRole("region", { name: "Your country" });
+  await expect(country).toContainText("India");
+  await expect(country).toContainText(/#\d+\s*of \d+/);
+
+  // Maharashtra has only dev-four: not ranked yet, and the card says why.
+  await page.goto("/leaderboard/places?by=state");
+  await expect(page.getByRole("region", { name: "Your state" })).toContainText(
+    "Maharashtra joins this ranking once one more player"
+  );
 
   await page
     .getByRole("navigation", { name: "Rank places by" })

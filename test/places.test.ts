@@ -3,6 +3,7 @@ import {
   INDIA_STATES,
   collegeFromGitHub,
   countryName,
+  isBlockedPlaceName,
   listCountries,
   normalizeCollegeKey,
   parseCollege,
@@ -164,5 +165,44 @@ describe("lists and labels", () => {
       "Nirma University"
     );
     expect(placeLabel({})).toBe("");
+  });
+});
+
+describe("isBlockedPlaceName", () => {
+  it("refuses insults, slurs and links, also run together", () => {
+    for (const name of [
+      "Fuck University",
+      "fuckyou college",
+      "Chutiya Institute",
+      "www.spam.example",
+      "https://example.com",
+      "nirmauni.ac.in",
+      "Shit City",
+    ]) {
+      expect(isBlockedPlaceName(name), name).toBe(true);
+    }
+  });
+
+  it("lets real places through, including ones with rude-looking parts", () => {
+    for (const name of [
+      "Scunthorpe",
+      "Essex",
+      "Sussex",
+      "Middlesex University",
+      "Nirma University",
+      "IIT Bombay",
+      "Dickinson College",
+      "Penistone",
+      "St. Xavier's College, Ahmedabad",
+    ]) {
+      expect(isBlockedPlaceName(name), name).toBe(false);
+    }
+  });
+
+  it("makes the validators refuse a blocked name", () => {
+    expect(parseCollege("Fuck University")).toBeNull();
+    expect(parseCity("shit city")).toBeNull();
+    expect(parseRegion("US", "Bitch State")).toBeNull();
+    expect(parseCollege("Middlesex University")).toBe("Middlesex University");
   });
 });

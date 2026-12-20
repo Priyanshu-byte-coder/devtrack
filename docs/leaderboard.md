@@ -11,8 +11,9 @@ For how the main board is built and cached, see
 
 ### Player boards: `/leaderboard`
 
-- **Scope tabs:** World · Country · State · City · College, under the stat
-  tabs (Overall, Streak, Commits, PRs).
+- **Scope tabs** ("Players in"): World · Country · State · City · College,
+  under the stat tabs (Overall, Streak, Commits, PRs). They wrap on phones so
+  the open tab is always in view.
   - **World** is the full board, as before.
   - **Another tab** opens the player's own board of that kind, from the place
     they set in Settings. For example, State opens Gujarat for a player from
@@ -30,7 +31,8 @@ For how the main board is built and cached, see
 - **Where would you rank?** On a board the player isn't part of, a banner
   says where they would be if they were, e.g. "If you were in Bengaluru,
   Karnataka, you'd be #3 of 3".
-  - On their own board it says "You're #10 of 22 in Ahmedabad, Gujarat."
+  - On their own board there's no banner: My ranks already shows that rank,
+    highlighted.
 - **Filters:** language and period filters apply to place boards too, and
   Clear also clears the place.
 
@@ -43,18 +45,25 @@ board's order.
 Places compete with each other. It is in the sidebar under Play, below
 Leaderboard.
 
-- **Tabs:** Countries · States · Cities · Colleges, each with how many there
-  are. Colleges is the default (`?by=country|state|city|college` picks
+- **Heading:** "Places", so it reads as its own board.
+- **Tabs** ("Rank places by"): Countries · States · Cities · Colleges, each
+  with how many places are ranked. Colleges is the default (`?by=country|state|city|college` picks
   another).
 - **Stat, period and language:** the Overall / Streak / Commits / PRs tabs
   and the filters still apply. A place's score uses that stat, so a college
   can lead on commits and trail on streak.
-- **Podium:** the top three places, with each one's best players.
+- **Who is ranked:** a place needs at least 2 players on the board
+  (`PLACE_MIN_PLAYERS`). With one, its score is just that player's, and at
+  launch most colleges and cities have one. The footer counts the places
+  still waiting.
+- **Podium:** the top three places, with each one's best players (only when
+  at least three are ranked).
 - **Table:** for every other place:
   - its rank;
-  - its badge: a flag, or a monogram for a college;
+  - its badge: a flag, or a cap icon for a college (initials clashed: five
+    colleges were "AU");
   - a bar against the leader's score;
-  - its counted players' avatars and filled spots;
+  - its counted players' avatars;
   - its player count and score.
   - A row opens that place's player board.
 - **Your places** (signed in): the rank of each of the player's places,
@@ -63,6 +72,8 @@ Leaderboard.
     the place above.
   - It also shows how many of its top 5 spots are still open, to bring in
     more players from there.
+  - When the player's place isn't ranked yet, the card says how many more
+    players it needs.
 
 ### Settings: "Your place"
 
@@ -105,6 +116,12 @@ College. All are optional.
 - **College:** free text, matched on `college_key`: lower case, with runs of
   spaces folded. "Nirma university" and "Nirma University" are the same
   college. It is shown under the spelling most of its players use.
+
+- **Names that can't be shown:** typed names (college, city, a state
+  outside India) are refused when they contain an insult, a slur or a link
+  (`isBlockedPlaceName`, whole words, so "Scunthorpe" and "Essex" pass).
+  Names saved before are hidden from every board too. To take a name off
+  the boards by hand, add it to `HIDDEN_PLACE_NAMES` in `src/lib/places.ts`.
 
 The parsing lives in `src/lib/places.ts`
 (`parseCountry`, `parseRegion`, `parseCity`, `parseCollege`,
@@ -168,6 +185,8 @@ Migration: `supabase/migrations/20261219000000_leaderboard_places.sql`.
   `leaderboard-places`.
 - **Saving a place** in Settings clears that tag and the player's settings
   cache, so their own boards update at once.
+- **The CDN** caches signed-out views of `/leaderboard` (each place link
+  apart) and `/leaderboard/places`, like the other public pages.
 - **The main board's cache** is unchanged; see
   [leaderboard-cache.md](./leaderboard-cache.md).
 
@@ -221,11 +240,11 @@ node node_modules/next/dist/bin/next dev -H 127.0.0.1 -p 3010
 
 ## Going live (for Priyanshu)
 
-1. Merge the region leaderboard PR, then the Places PR.
+1. Merge the place leaderboards PR.
 2. Run `supabase/migrations/20261219000000_leaderboard_places.sql` on
    production Supabase. It is idempotent.
 3. Deploy. Until players save a place, every place board is empty and the
-   Places board says "No colleges yet". The World board is unaffected.
+   Places board says "No colleges ranked yet". The World board is unaffected.
 4. Announce it: "Set your place in Settings → Public leaderboard". The
    GitHub prefill makes it one click for most players.
 
@@ -238,8 +257,8 @@ Ideas, roughly in order of value. None is started.
     Engineering", with an alias table like the city one.
   - Optionally add a vetted list of colleges for the picker. Free text works
     but splits a college across spellings.
-- **Moderation:** a way to hide an offensive or fake place name from the
-  public boards.
+- **Moderation:** a maintainer page to hide a place name without a code
+  change (today: `HIDDEN_PLACE_NAMES`).
 - **Place movement:** daily snapshots of place ranks, to show ▲/▼ like the
   player board, and "biggest climbing college this week".
 - **Monthly place seasons:** a winner per month for colleges and cities,

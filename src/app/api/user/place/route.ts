@@ -30,6 +30,7 @@ import {
 } from "@/lib/leaderboard-places";
 import {
   collegeFromGitHub,
+  isBlockedPlaceName,
   parseCity,
   parseCollege,
   parseCountry,
@@ -38,6 +39,9 @@ import {
 } from "@/lib/places";
 
 export const dynamic = "force-dynamic";
+
+/** Place names are public, so some can't be used (see isBlockedPlaceName). */
+const NAME_REFUSED = "That name can't be shown on the public boards";
 
 /** Postgres "undefined column": the migration hasn't been applied yet. */
 const UNDEFINED_COLUMN = "42703";
@@ -217,7 +221,10 @@ export async function PUT(req: NextRequest) {
             error:
               country === "IN"
                 ? "Pick an Indian state or union territory"
-                : "Region must be 1 to 80 characters",
+                : typeof input.region === "string" &&
+                    isBlockedPlaceName(input.region)
+                  ? NAME_REFUSED
+                  : "Region must be 1 to 80 characters",
           },
           { status: 400 }
         );
@@ -235,7 +242,12 @@ export async function PUT(req: NextRequest) {
       const city = parseCity(input.city);
       if (!city) {
         return NextResponse.json(
-          { error: "City must be 1 to 80 characters" },
+          {
+            error:
+              typeof input.city === "string" && isBlockedPlaceName(input.city)
+                ? NAME_REFUSED
+                : "City must be 1 to 80 characters",
+          },
           { status: 400 }
         );
       }
@@ -250,7 +262,13 @@ export async function PUT(req: NextRequest) {
       const college = parseCollege(input.college);
       if (!college) {
         return NextResponse.json(
-          { error: "College must be 2 to 120 characters" },
+          {
+            error:
+              typeof input.college === "string" &&
+              isBlockedPlaceName(input.college)
+                ? NAME_REFUSED
+                : "College must be 2 to 120 characters",
+          },
           { status: 400 }
         );
       }

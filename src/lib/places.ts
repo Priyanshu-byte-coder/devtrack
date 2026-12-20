@@ -272,6 +272,85 @@ function countryLookup(): Map<string, string> {
   return countryByKey;
 }
 
+/**
+ * Place names are typed by players and shown to everyone (board pickers, the
+ * Places podium), so a name with a slur, an insult or a link is refused.
+ * Whole words only, so "Scunthorpe" or "Essex" still pass; the stems below
+ * also catch run-together forms ("fuckyou").
+ */
+const BLOCKED_WORDS = new Set([
+  "asshole",
+  "bastard",
+  "bitch",
+  "bitches",
+  "cock",
+  "cunt",
+  "dick",
+  "dickhead",
+  "fag",
+  "fags",
+  "nazi",
+  "nazis",
+  "hitler",
+  "porn",
+  "pussy",
+  "rape",
+  "retard",
+  "retarded",
+  "sex",
+  "slut",
+  "whore",
+  "shit",
+  "shitty",
+  "bullshit",
+  "penis",
+  "gandu",
+  "randi",
+  "lund",
+  "lauda",
+  "loda",
+  "lavda",
+  "harami",
+  "kutta",
+  "kutte",
+  "kamina",
+  "kamine",
+  "saala",
+  "saale",
+  "chodu",
+  "tatti",
+]);
+const BLOCKED_STEMS = [
+  "fuck",
+  "nigg",
+  "fagg",
+  "chutiy",
+  "madarch",
+  "bhench",
+  "behench",
+  "bhosd",
+  "mutherf",
+  "motherf",
+];
+
+/**
+ * Names a maintainer has taken off the boards, as matchKey gives them
+ * ("Some College" → "some college"). Hidden on every board and refused when
+ * saved again; the player keeps their other places.
+ */
+export const HIDDEN_PLACE_NAMES: readonly string[] = [];
+const HIDDEN_PLACE_SET = new Set(HIDDEN_PLACE_NAMES);
+
+/** Whether a typed place name can't be shown publicly. */
+export function isBlockedPlaceName(value: string): boolean {
+  if (/:\/\/|www\.|\.(?:com|net|xyz|io|in|org)\b/i.test(value)) return true;
+  const key = matchKey(value);
+  if (HIDDEN_PLACE_SET.has(key)) return true;
+  const compact = key.replace(/ /g, "");
+  if (BLOCKED_STEMS.some((stem) => compact.includes(stem))) return true;
+  return key.split(" ").some((word) => BLOCKED_WORDS.has(word));
+}
+
 /** "in", " IN " → "IN"; anything that isn't a listed code → null. */
 export function parseCountry(value: unknown): string | null {
   if (typeof value !== "string") return null;
@@ -296,6 +375,7 @@ export function parseRegion(country: string, value: unknown): string | null {
   const text = clean(value);
   if (!text || text.length > MAX_REGION_LENGTH) return null;
   if (country === "IN") return STATE_BY_KEY.get(matchKey(text)) ?? null;
+  if (isBlockedPlaceName(text)) return null;
   return capitalizeWords(text);
 }
 
@@ -304,6 +384,7 @@ export function parseCollege(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const text = clean(value);
   if (text.length < 2 || text.length > MAX_COLLEGE_LENGTH) return null;
+  if (isBlockedPlaceName(text)) return null;
   return text;
 }
 
@@ -320,6 +401,7 @@ export function parseCity(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const text = clean(value);
   if (!text || text.length > MAX_REGION_LENGTH) return null;
+  if (isBlockedPlaceName(text)) return null;
   return CITY_ALIASES[matchKey(text)] ?? capitalizeWords(text);
 }
 
