@@ -150,6 +150,55 @@ describe("GET /api/metrics/contributions — date bounds", () => {
     expect(body.commits.map((c) => c.sha)).toEqual(["commit-in-range"]);
     expect(body.total).toBe(1);
   });
+
+  it("loads language metadata for seven repositories using the linked account token", async () => {
+    const repos = Array.from({ length: 7 }, (_, i) => `alice-work/repo-${i}`);
+    mocks.fetchFn.mockImplementation(async (url, init) => {
+      if (String(url).endsWith("/graphql")) {
+        const { query } = JSON.parse(init.body);
+        expect(new Headers(init.headers).get("authorization")).toBe(
+          "Bearer tok-linked"
+        );
+        for (const [, name] of repos.map((repo) => repo.split("/"))) {
+          expect(query).toContain(`name: "${name}"`);
+        }
+        return Response.json({
+          data: Object.fromEntries(
+            repos.map((_, i) => [
+              `r${i}`,
+              { languages: { nodes: [{ name: "TypeScript" }] } },
+            ])
+          ),
+        });
+      }
+      return Response.json({
+        total_count: repos.length,
+        items: repos.map((repo, i) => ({
+          sha: `sha-${i}`,
+          html_url: `https://github.com/${repo}/commit/sha-${i}`,
+          commit: {
+            author: { date: "2024-01-02T12:00:00Z" },
+            message: "commit",
+          },
+          repository: { full_name: repo },
+        })),
+      });
+    });
+
+    const { GET } = await import("@/app/api/metrics/contributions/route");
+    const res = await GET(
+      makeRequest(
+        "http://localhost/api/metrics/contributions?from=2024-01-01&to=2024-01-07&accountId=gh-200&includeRepoLanguages=1"
+      )
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      total: 7,
+      repoLanguages: Object.fromEntries(
+        repos.map((repo) => [repo, ["TypeScript"]])
+      ),
+    });
+  });
 });
 
 describe("GET /api/metrics/contributions — edgeHours", () => {
