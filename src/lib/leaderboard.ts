@@ -18,6 +18,12 @@ import {
 import { unstable_cache, revalidateTag } from "next/cache";
 import { resolveServerGitHubToken } from "@/lib/github-app";
 import {
+  DEMO_PLAYERS,
+  demoAvatar,
+  demoStats,
+  isLeaderboardDemo,
+} from "@/lib/leaderboard-demo";
+import {
   levelFromXp,
   scoreCohort,
   tierForScore,
@@ -1260,10 +1266,54 @@ function playwrightLeaderboard(period: LeaderboardPeriod): LeaderboardPayload {
       tier,
     })
   );
+  if (isLeaderboardDemo()) return withDemoPlayers(entries, period);
   return {
     generatedAt: "2026-01-01T00:00:00.000Z",
     refreshSeconds: 3600,
     leaders: { streak: entries, commits: entries, prs: entries },
+  };
+}
+
+/** The fixture board plus the demo players, each board in its own order. */
+function withDemoPlayers(
+  fixtures: LeaderboardEntry[],
+  period: LeaderboardPeriod
+): LeaderboardPayload {
+  const demo: LeaderboardEntry[] = DEMO_PLAYERS.map((player) => {
+    const { commits, prs } = demoStats(player, period);
+    return {
+      id: `demo-${player.login}`,
+      rank: 0,
+      username: player.login,
+      avatarUrl: demoAvatar(player.login),
+      profileUrl: `/u/${player.login}`,
+      streak: player.streak,
+      commits,
+      prs,
+      score: commits + prs * 10,
+      isSponsor: false,
+      scoreV2: player.score,
+      tier: tierForScore(player.score),
+    };
+  });
+  const everyone = [...fixtures, ...demo];
+  const board = (metric: "streak" | "commits" | "prs") =>
+    [...everyone]
+      .sort(
+        (a, b) =>
+          b[metric] - a[metric] ||
+          (b.scoreV2 ?? 0) - (a.scoreV2 ?? 0) ||
+          a.username.localeCompare(b.username)
+      )
+      .map((entry, index) => ({ ...entry, rank: index + 1 }));
+  return {
+    generatedAt: "2026-01-01T00:00:00.000Z",
+    refreshSeconds: 3600,
+    leaders: {
+      streak: board("streak"),
+      commits: board("commits"),
+      prs: board("prs"),
+    },
   };
 }
 
@@ -1389,6 +1439,11 @@ export async function filterLeaderboardByLanguage(
       "dev-three": ["typescript", "go"],
       "dev-four": ["rust"],
     };
+    if (isLeaderboardDemo()) {
+      for (const player of DEMO_PLAYERS) {
+        fixtureLanguages[player.login] = player.languages;
+      }
+    }
     for (const entry of players.values()) {
       if (
         fixtureLanguages[entry.username.toLowerCase()]?.includes(

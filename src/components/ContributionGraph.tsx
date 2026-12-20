@@ -1,6 +1,10 @@
 "use client";
 
 import { registerDashboardRefresh } from "@/lib/dashboard-sync";
+import {
+  contributionRangeDays,
+  MAX_CUSTOM_RANGE_DAYS,
+} from "@/lib/contribution-range";
 import React, { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useAccount } from "@/components/AccountContext";
@@ -481,11 +485,7 @@ export default function ContributionGraph() {
       setCustomError(t("commitsChart.endNotFuture"));
       return;
     }
-    const msPerDay = 1000 * 60 * 60 * 24;
-    const diff =
-      (new Date(customTo).getTime() - new Date(customFrom).getTime()) /
-      msPerDay;
-    if (diff > 365 * 2) {
+    if (contributionRangeDays(customFrom, customTo) > MAX_CUSTOM_RANGE_DAYS) {
       setCustomError(t("commitsChart.maxRange"));
       return;
     }
