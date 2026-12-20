@@ -10,16 +10,28 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type Dispatch,
+  type SetStateAction,
+  type RefObject,
 } from "react";
 import { useTranslations } from "next-intl";
 import { useTheme } from "@/components/ThemeContext";
 import ShortcutsModal from "./ShortcutsModal";
 
+type ShortcutAction =
+  | "toggleTheme"
+  | "toggleChart"
+  | "reloadData"
+  | "goToDashboard"
+  | "goToGoals"
+  | "closeModal"
+  | "showShortcuts";
+
 interface ShortcutsContextValue {
   isOpen: boolean;
-  setIsOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  setIsOpen: Dispatch<SetStateAction<boolean>>;
   toggle: () => void;
-  anchorRef: React.RefObject<HTMLElement | null>;
+  anchorRef: RefObject<HTMLElement | null>;
   registerAnchor: (el: HTMLElement | null) => () => void;
 }
 
@@ -61,14 +73,19 @@ export function useShortcuts() {
 
 function isEditableElement(el: Element | null): boolean {
   if (!el) return false;
+
   const tagName = el.tagName.toLowerCase();
+
   if (tagName === "input" || tagName === "textarea" || tagName === "select") {
     return true;
   }
+
   if ((el as HTMLElement).isContentEditable) {
     return true;
   }
+
   const contentEditable = el.getAttribute("contenteditable");
+
   return contentEditable !== null && contentEditable !== "false";
 }
 
@@ -76,13 +93,16 @@ export default function GlobalKeyboardShortcuts() {
   const t = useTranslations("navigation.shortcuts");
   const router = useRouter();
   const shortcutsCtx = useShortcuts();
+
   const [localOpen, setLocalOpen] = useState(false);
+
   const isOpen = shortcutsCtx ? shortcutsCtx.isOpen : localOpen;
   const setIsOpen = shortcutsCtx ? shortcutsCtx.setIsOpen : setLocalOpen;
   const anchorRef = shortcutsCtx?.anchorRef;
 
   const [announcement, setAnnouncement] = useState("");
   const { theme, themeDefinition, toggleTheme } = useTheme();
+
   const keyboardToggleRef = useRef(false);
 
   useEffect(() => {
@@ -91,6 +111,7 @@ export default function GlobalKeyboardShortcuts() {
         t("themeAnnouncement", { name: themeDefinition?.name ?? "Theme" })
       );
     }
+
     keyboardToggleRef.current = false;
   }, [theme, themeDefinition, t]);
 
@@ -98,7 +119,9 @@ export default function GlobalKeyboardShortcuts() {
     const handleOpenShortcuts = () => {
       setIsOpen(true);
     };
+
     window.addEventListener("openShortcuts", handleOpenShortcuts);
+
     return () => {
       window.removeEventListener("openShortcuts", handleOpenShortcuts);
     };
@@ -110,6 +133,7 @@ export default function GlobalKeyboardShortcuts() {
 
     const resetChord = () => {
       gPressed = false;
+
       if (gTimer !== null) {
         clearTimeout(gTimer);
         gTimer = null;
@@ -131,7 +155,7 @@ export default function GlobalKeyboardShortcuts() {
         return;
       }
 
-      // Alt+T / Option+T to toggle theme (Option+T produces "†" in e.key on macOS)
+      // Alt+T / Option+T to toggle theme
       if (
         e.altKey &&
         !e.ctrlKey &&
@@ -153,7 +177,7 @@ export default function GlobalKeyboardShortcuts() {
         return;
       }
 
-      // Ignore browser/system shortcuts (Ctrl+R, Cmd+B, Cmd+G, Shift+R, etc.)
+      // Ignore browser/system shortcuts
       if (hasCommandModifier || e.shiftKey) {
         return;
       }
@@ -172,10 +196,12 @@ export default function GlobalKeyboardShortcuts() {
       if (key === "g") {
         resetChord();
         gPressed = true;
+
         gTimer = setTimeout(() => {
           gPressed = false;
           gTimer = null;
         }, 1000);
+
         return;
       }
 
@@ -187,13 +213,14 @@ export default function GlobalKeyboardShortcuts() {
         return;
       }
 
-      // G + P -> Goals (scroll to goals section)
+      // G + P -> Goals
       if (gPressed && key === "p") {
         resetChord();
-        const goalSection = document.getElementById("goals-section");
-        if (goalSection) {
-          goalSection.scrollIntoView({ behavior: "smooth", block: "center" });
-        }
+
+        document
+          .getElementById("goals-section")
+          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+
         e.preventDefault();
         return;
       }
@@ -210,6 +237,7 @@ export default function GlobalKeyboardShortcuts() {
     };
 
     document.addEventListener("keydown", handleKeyDown);
+
     return () => {
       resetChord();
       document.removeEventListener("keydown", handleKeyDown);
@@ -218,14 +246,52 @@ export default function GlobalKeyboardShortcuts() {
 
   const handleClose = useCallback(() => setIsOpen(false), [setIsOpen]);
 
+  const handleShortcutSelect = (actionKey: ShortcutAction) => {
+    switch (actionKey) {
+      case "toggleTheme":
+        toggleTheme();
+        break;
+
+      case "toggleChart":
+        window.dispatchEvent(new Event("toggleChart"));
+        break;
+
+      case "reloadData":
+        window.location.reload();
+        break;
+
+      case "goToDashboard":
+        router.push("/dashboard");
+        setIsOpen(false);
+        break;
+
+      case "goToGoals":
+        document
+          .getElementById("goals-section")
+          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+        setIsOpen(false);
+        break;
+
+      case "closeModal":
+        setIsOpen(false);
+        break;
+
+      case "showShortcuts":
+        setIsOpen(true);
+        break;
+    }
+  };
+
   return (
     <>
       <div aria-live="polite" className="sr-only">
         {announcement}
       </div>
+
       <ShortcutsModal
         isOpen={isOpen}
         onClose={handleClose}
+        onShortcutSelect={handleShortcutSelect}
         anchorRef={anchorRef}
       />
     </>
