@@ -84,6 +84,27 @@ College. All are optional.
   GitHub profile; they check them and save.
   - Location: "Ahmedabad, Gujarat, India" or "Bangalore".
   - College: company or bio.
+
+### Filled at sign-in
+
+Each GitHub sign-in also saves the place from the profile
+(`src/lib/place-autofill.ts`), so the boards fill without anyone visiting
+Settings. `users.place_source` says where a place came from:
+
+- `github`: filled at sign-in. It follows the profile: refreshed on each
+  sign-in, and cleared when the profile no longer shows a place.
+- `user`: saved in Settings. Sign-in never changes it again.
+- empty: nothing found yet.
+
+Only what the player wrote on GitHub is used. Colleges are saved only when
+they read like a short institution name (`isConfidentCollege`), because
+nobody checks them first: bio sentences and bare "Indian Institute of
+Technology" are skipped.
+
+Existing players were filled once on 2026-12-20 from their public GitHub
+profiles (196 of 544). The ids are in `.claude/backfill-places-2026-12-20.json`
+on Priyanshu's machine, with the SQL to undo it.
+
 - **Suggestions:** the City and College fields suggest names already on the
   board, so spellings stay together.
 
@@ -243,9 +264,10 @@ node node_modules/next/dist/bin/next dev -H 127.0.0.1 -p 3010
 1. Merge the place leaderboards PR.
 2. Run `supabase/migrations/20261219000000_leaderboard_places.sql` on
    production Supabase. It is idempotent.
-3. Deploy. Until players save a place, every place board is empty and the
-   Places board says "No colleges ranked yet". The World board is unaffected.
-4. Announce it: "Set your place in Settings → Public leaderboard". The
+3. Deploy. The World board is unaffected.
+4. Run `supabase/migrations/20261220000000_place_source.sql` before deploying
+   sign-in autofill. Without it, autofill skips quietly.
+5. Announce it: "Set your place in Settings → Public leaderboard". The
    GitHub prefill makes it one click for most players.
 
 ## Next work

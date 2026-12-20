@@ -282,7 +282,11 @@ export async function PUT(req: NextRequest) {
         {
           error: null,
         })
-      : await supabaseAdmin.from("users").update(updates).eq("id", user.id);
+      : // Their own choice from now on: sign-in stops filling it from GitHub.
+        await supabaseAdmin
+          .from("users")
+          .update({ ...updates, place_source: "user" })
+          .eq("id", user.id);
     if (error) {
       console.error("[place] Failed to save:", error);
       return NextResponse.json(
