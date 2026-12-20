@@ -39,16 +39,21 @@ test("biggest climbers are listed from the daily snapshot", async ({
 test("switching back to All time sticks", async ({ page }) => {
   await page.goto("/leaderboard");
   const range = page.getByRole("group", { name: "Time range" });
+  const openRange = () => page.getByRole("button", { name: /^Range/ }).click();
 
-  await range.getByRole("button", { name: "This Week" }).click();
+  await openRange();
+  await range.getByRole("button", { name: "This week" }).click();
   await expect(page).toHaveURL(/period=week/);
+  await expect(range).toBeHidden();
 
-  await range.getByRole("button", { name: "All Time" }).click();
+  await openRange();
+  await range.getByRole("button", { name: "All time" }).click();
   await expect(page).not.toHaveURL(/period=/);
   // Give the old restore a chance to kick in, then check nothing moved.
   await page.waitForTimeout(1500);
   await expect(page).not.toHaveURL(/period=/);
-  await expect(range.getByRole("button", { name: "All Time" })).toHaveAttribute(
+  await openRange();
+  await expect(range.getByRole("button", { name: "All time" })).toHaveAttribute(
     "aria-pressed",
     "true"
   );
@@ -102,4 +107,255 @@ test("the Following view shows your circle with global ranks", async ({
   await expect(list).toContainText("@dev-four");
   await expect(list).not.toContainText("@playwright-user");
   await expect(page.getByRole("region", { name: "Top three" })).toHaveCount(0);
+});
+
+// Place boards (fixture places live in lib/leaderboard-places).
+async function signInAs(page, baseURL, login, id) {
+  const { encode } = await import("next-auth/jwt");
+  const token = await encode({
+    secret:
+      process.env.NEXTAUTH_SECRET ??
+      "test-nextauth-secret-for-playwright-tests",
+    token: {
+      name: login,
+      sub: id,
+      githubLogin: login,
+      githubId: id,
+      accessToken: "mock-access-token",
+    },
+    maxAge: 3600,
+  });
+  const { hostname } = new URL(baseURL ?? "http://127.0.0.1:3000");
+  await page.context().addCookies([
+    {
+      name: "next-auth.session-token",
+      value: token,
+      domain: hostname,
+      path: "/",
+      httpOnly: true,
+      sameSite: "Lax",
+      secure: false,
+    },
+  ]);
+}
+
+test("a state board lists only that state's players, re-ranked", async ({
+  page,
+}) => {
+  await page.goto("/leaderboard?country=IN&region=Gujarat");
+  await expect(page.getByText("Hi-scores · Gujarat, India")).toBeVisible();
+  const boards = page.getByRole("navigation", { name: "Board" });
+  await expect(boards.getByRole("link", { name: "Local" })).toHaveAttribute(
+    "aria-current",
+    "page"
+  );
+  await page.getByRole("button", { name: /^Board/ }).click();
+  await expect(
+    page
+      .getByRole("group", { name: "Players in" })
+      .getByRole("link", { name: "State" })
+  ).toHaveAttribute("aria-current", "page");
+  const podium = page.getByRole("region", { name: "Top three" });
+  await expect(podium.getByRole("link").first()).toHaveAttribute(
+    "href",
+    "/u/playwright-user"
+  );
+  await expect(podium).toContainText("dev-three");
+  await expect(podium).not.toContainText("octocat");
+  // Signed out, the podium itself asks where they'd land.
+  await expect(podium).toContainText(
+    "Sign in with GitHub to see where you'd land in Gujarat, India."
+  );
+});
+
+test("a city board lists only that city's players", async ({ page }) => {
+  await page.goto("/leaderboard?country=IN&region=Gujarat&city=Ahmedabad");
+  await expect(page.getByText("Hi-scores · Ahmedabad, Gujarat")).toBeVisible();
+  const podium = page.getByRole("region", { name: "Top three" });
+  await expect(podium).toContainText("dev-three");
+  await expect(podium).not.toContainText("dev-four");
+});
+
+test("a guest picks a college from the Local tab", async ({ page }) => {
+  await page.goto("/leaderboard");
+  await page
+    .getByRole("navigation", { name: "Board" })
+    .getByRole("link", { name: "Local" })
+    .click();
+  await expect(page).toHaveURL(/scope=college/);
+  const picker = page.getByRole("region", { name: "Pick a college" });
+  await expect(picker).toContainText("IIT Bombay");
+  await picker.getByRole("link", { name: /Nirma University/ }).click();
+  await expect(page).toHaveURL(/college=Nirma\+University/);
+  await expect(page).not.toHaveURL(/scope=/);
+  await expect(page.getByText("Hi-scores · Nirma University")).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Top three" })
+  ).not.toContainText("dev-four");
+});
+
+test("the switcher moves to another board of the same kind", async ({
+  page,
+}) => {
+  await page.goto("/leaderboard?country=IN&region=Gujarat");
+  await page
+    .getByLabel("Switch state")
+    .selectOption({ label: "Karnataka (1)" });
+  await expect(page).toHaveURL(/region=Karnataka/);
+  await expect(page.getByText("Hi-scores · Karnataka, India")).toBeVisible();
+});
+
+test("a bad place link shows the worldwide board", async ({ page }) => {
+  await page.goto("/leaderboard?country=XX");
+  await expect(page.getByText("Hi-scores · worldwide")).toBeVisible();
+});
+
+test("a signed-in player sees all their ranks and their own boards", async ({
+  page,
+  baseURL,
+}) => {
+  // dev-four set India, Maharashtra and Pune, and no college.
+  await signInAs(page, baseURL, "dev-four", "99004");
+  await page.goto("/leaderboard");
+
+  // One card holds the rank: the open board's in big, the others as links.
+  const you = page.getByRole("region", { name: "Your rank" });
+  await expect(you).toContainText("You · World");
+  const ranks = you.getByRole("navigation", { name: "My ranks" });
+  await expect(ranks.getByRole("link", { name: /World/ })).toHaveCount(0);
+  await expect(ranks.getByRole("link", { name: /India/ })).toBeVisible();
+  await expect(
+    ranks.getByRole("link", { name: "#1 Maharashtra" })
+  ).toBeVisible();
+  await expect(ranks.getByRole("link", { name: "#1 Pune" })).toBeVisible();
+  // The podium has no second copy of the rank.
+  await expect(
+    page.getByRole("region", { name: "Top three" }).getByText(/^You ·/)
+  ).toHaveCount(0);
+
+  // Local opens their most local board: Pune, with no college set.
+  await page
+    .getByRole("navigation", { name: "Board" })
+    .getByRole("link", { name: "Local" })
+    .click();
+  await expect(page).toHaveURL(/city=Pune/);
+  await expect(you).toContainText("You · Pune, Maharashtra");
+  await expect(you).toContainText(/#1\s*of \d+/);
+  await expect(ranks.getByRole("link", { name: /Pune/ })).toHaveCount(0);
+  await expect(ranks.getByRole("link", { name: /World/ })).toBeVisible();
+
+  // Each kind of board opens the player's own one.
+  await page.getByRole("button", { name: /^Board/ }).click();
+  await page
+    .getByRole("group", { name: "Players in" })
+    .getByRole("link", { name: "State" })
+    .click();
+  await expect(page).toHaveURL(/region=Maharashtra/);
+  await expect(you).toContainText("You · Maharashtra, India");
+
+  // Gujarat's two players both score higher.
+  await page.goto("/leaderboard?country=IN&region=Gujarat");
+  await expect(you).toContainText(
+    "If you were in Gujarat, India, you'd be #3 of 3."
+  );
+
+  // No college set: College opens the picker, with a way to add one.
+  await page.getByRole("button", { name: /^Board/ }).click();
+  await page
+    .getByRole("group", { name: "Players in" })
+    .getByRole("link", { name: "College" })
+    .click();
+  await expect(
+    page.getByRole("region", { name: "Pick a college" })
+  ).toContainText("Add your college in Settings");
+});
+
+test("places are ranked by their best players combined", async ({ page }) => {
+  await page.goto("/leaderboard/places");
+  await expect(
+    page
+      .getByRole("navigation", { name: "Board" })
+      .getByRole("link", { name: "Places" })
+  ).toHaveAttribute("aria-current", "page");
+  const kinds = page.getByRole("group", { name: "Rank places by" });
+  await page.getByRole("button", { name: /^Rank\s*Colleges/ }).click();
+  await expect(kinds.getByRole("link", { name: /Colleges/ })).toHaveAttribute(
+    "aria-current",
+    "page"
+  );
+  await page.keyboard.press("Escape");
+  await expect(kinds).toBeHidden();
+  // Nirma has two players on the board; every other college has one.
+  const colleges = page.getByRole("region", { name: "Colleges ranked" });
+  await expect(colleges.getByRole("listitem").first()).toContainText(
+    "Nirma University"
+  );
+
+  await page.getByRole("button", { name: /^Rank\s*Colleges/ }).click();
+  await kinds.getByRole("link", { name: /States/ }).click();
+  // Four states, but only Gujarat has two players: the one-player states
+  // wait, and with fewer than three ranked there's no podium.
+  const states = page.getByRole("region", { name: "States ranked" });
+  await expect(states.getByRole("listitem")).toHaveCount(1);
+  await expect(states.getByRole("listitem").first()).toContainText("Gujarat");
+  await expect(
+    page.getByRole("region", { name: "Top three places" })
+  ).toHaveCount(0);
+  await expect(
+    page.getByText("3 more with under 2 players, not ranked yet")
+  ).toBeVisible();
+
+  // A place opens its own player board.
+  await states.getByRole("link", { name: "Gujarat", exact: true }).click();
+  await expect(page).toHaveURL(/country=IN&region=Gujarat/);
+  await expect(page.getByText("Hi-scores · Gujarat, India")).toBeVisible();
+});
+
+test("a signed-in player sees where their places rank", async ({
+  page,
+  baseURL,
+}) => {
+  // dev-four set India, Maharashtra and Pune, and no college.
+  await signInAs(page, baseURL, "dev-four", "99004");
+  await page.goto("/leaderboard/places?by=country");
+
+  const country = page.getByRole("region", { name: "Your country" });
+  await expect(country).toContainText("India");
+  await expect(country).toContainText(/#\d+\s*of \d+/);
+
+  // Maharashtra has only dev-four: not ranked yet, and the card says why.
+  await page.goto("/leaderboard/places?by=state");
+  await expect(page.getByRole("region", { name: "Your state" })).toContainText(
+    "Maharashtra joins this ranking once one more player"
+  );
+
+  await page.getByRole("button", { name: /^Rank\s*States/ }).click();
+  await page
+    .getByRole("group", { name: "Rank places by" })
+    .getByRole("link", { name: /Colleges/ })
+    .click();
+  await expect(
+    page.getByRole("region", { name: "Your college" })
+  ).toContainText("Add your college in Settings");
+});
+
+// On a phone the filters fold into a drawer behind a one-line summary, so
+// the board starts near the top, and nothing makes the page scroll sideways.
+test("on a phone the filters sit in a drawer", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/leaderboard?country=IN&region=Gujarat");
+
+  await expect(
+    page.getByText("Gujarat, India · Overall · All time · All languages")
+  ).toBeVisible();
+  const rankBy = page.getByRole("button", { name: /^Rank by/ });
+  await expect(rankBy).toBeHidden();
+  await page.getByRole("button", { name: "Filters" }).click();
+  await expect(rankBy).toBeVisible();
+  await expect(page.getByLabel("Switch state")).toBeVisible();
+
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
 });

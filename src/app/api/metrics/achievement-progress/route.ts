@@ -114,11 +114,18 @@ export async function GET(req: NextRequest) {
   // Keep locked progress in sync with the achievements already earned by the
   // user. The achievement helper has a six-hour cache, so dashboard requests
   // do not fetch GitHub's profile page on every load.
-  const achievementSync = syncGitHubAchievementsForUser({
+  const unlockedSlugsPromise = syncGitHubAchievementsForUser({
     userId: user.id,
     githubLogin: session.githubLogin,
     token: session.accessToken,
-  });
+  })
+    .then(({ achievements }) => new Set(achievements.map(({ slug }) => slug)))
+    .catch((err) => {
+      // Handle failures even when the metrics request returns a 401 or 429.
+      // Achievement scraping is best-effort, so keep progress available.
+      console.error("[achievement-progress] achievement sync error", err);
+      return new Set<string>();
+    });
 
   let metrics: { mergedPRs: number; acceptedAnswers: number } | null;
   try {
@@ -139,15 +146,7 @@ export async function GET(req: NextRequest) {
     metrics = null;
   }
 
-  let unlockedSlugs = new Set<string>();
-  try {
-    const achievements = await achievementSync;
-    unlockedSlugs = new Set(achievements.achievements.map(({ slug }) => slug));
-  } catch (err) {
-    // Achievement scraping is best-effort; keep progress metrics available if
-    // the separate achievement source is temporarily unavailable.
-    console.error("[achievement-progress] achievement sync error", err);
-  }
+  const unlockedSlugs = await unlockedSlugsPromise;
 
   const progress: AchievementProgressInfo[] = buildLockedAchievementProgress(
     metrics,
