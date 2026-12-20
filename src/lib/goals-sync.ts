@@ -3,7 +3,10 @@ import "server-only";
 import { after } from "next/server";
 import { githubRequest } from "@/lib/github-request";
 import { supabaseAdmin } from "@/lib/supabase";
-import { extractValidRepoFromGoal, type ActivityGoal } from "@/lib/goals-sync-utils";
+import {
+  extractValidRepoFromGoal,
+  type ActivityGoal,
+} from "@/lib/goals-sync-utils";
 import { isActivityDerivedGoalUnit, normalizeGoalUnit } from "@/lib/goal-units";
 import { dispatchToAllWebhooks } from "@/lib/webhooks";
 export class GoalDatabaseError extends Error {}
@@ -137,7 +140,8 @@ export function createGoalActivityCounter(
         open_source_prs: `author:${login} type:pr is:merged merged:${range} -user:${login}`,
       };
       const qualifier = qualifiers[unit];
-      if (!isActivityDerivedGoalUnit(unit)) throw new Error("Not a GitHub activity goal");
+      if (!isActivityDerivedGoalUnit(unit))
+        throw new Error("Not a GitHub activity goal");
       const params = new URLSearchParams({
         q: qualifier + (repo ? ` repo:${repo}` : ""),
         per_page: "1",
@@ -191,7 +195,9 @@ export async function syncGoalsForUser(
   );
   if (!activityGoals.length) return { updated: 0, commitCount: 0 };
   const countActivity = createGoalActivityCounter(
-    login, token, AbortSignal.timeout(20_000)
+    login,
+    token,
+    AbortSignal.timeout(20_000)
   );
   const updates: {
     id: string;
@@ -201,6 +207,7 @@ export async function syncGoalsForUser(
     title?: string;
     unit: string;
     recurrence: string;
+    storedPeriodStart: string | null;
   }[] = [];
   for (const goal of activityGoals) {
     let periodStart =
@@ -234,9 +241,11 @@ export async function syncGoalsForUser(
       title: goal.title,
       unit: goal.unit,
       recurrence: goal.recurrence,
+      storedPeriodStart: goal.period_start ?? null,
     });
   }
   // Validate every upstream count before persisting progress. Errors never become zero.
+  let updated = 0;
   for (const update of updates) {
     const isCompletionTransition =
       typeof update.target === "number" &&
@@ -244,7 +253,7 @@ export async function syncGoalsForUser(
       update.current < update.target &&
       update.count >= update.target;
 
-    const updateQuery = supabaseAdmin
+    let updateQuery = supabaseAdmin
       .from("goals")
       .update({
         current: update.count,
@@ -256,10 +265,18 @@ export async function syncGoalsForUser(
       .eq("id", update.id)
       .eq("user_id", userId);
 
+    // A rollover may have happened while GitHub was counting activity.
+    // Match the period we read so a stale count cannot enter the new period.
+    updateQuery =
+      update.storedPeriodStart === null
+        ? updateQuery.is("period_start", null)
+        : updateQuery.eq("period_start", update.storedPeriodStart);
     const { data, error } = isCompletionTransition
       ? await updateQuery.lt("current", update.target).select("id")
-      : await updateQuery;
+      : await updateQuery.select("id");
+
     if (error) throw new GoalDatabaseError("Failed to update goals");
+    updated += data?.length ?? 0;
 
     // The conditional update makes concurrent/repeated syncs emit this event
     // only for the request that first moves progress across the target.
@@ -276,5 +293,5 @@ export async function syncGoalsForUser(
       );
     }
   }
-  return { updated: updates.length };
+  return { updated };
 }

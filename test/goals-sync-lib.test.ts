@@ -60,6 +60,8 @@ function createMockSupabaseChain({
       const current = updatePayloads[updatePayloads.length - 1];
       if (current) current.userId = val;
       return {
+        eq: vi.fn().mockReturnThis(),
+        is: vi.fn().mockReturnThis(),
         lt: vi.fn().mockReturnThis(),
         select: vi.fn().mockResolvedValue({
           data: updateError ? null : [{ id: current?.id }],
@@ -278,7 +280,9 @@ describe("syncGoalsForUser — src/lib/goals-sync.ts", () => {
 
       expect(result).toEqual({ updated: 1 });
       expect(mocks.githubRequest).toHaveBeenCalledTimes(1);
-      expect(mocks.githubRequest.mock.calls[0][0]).toContain("/search/commits?");
+      expect(mocks.githubRequest.mock.calls[0][0]).toContain(
+        "/search/commits?"
+      );
       expect(updatePayloads[0].payload).toEqual({
         current: 14,
         last_synced_at: "2026-05-20T12:00:00.000Z",
@@ -901,15 +905,14 @@ describe("syncGoalsForUser — src/lib/goals-sync.ts", () => {
         limit: vi.fn().mockResolvedValue({ data: [goal1, goal2], error: null }),
         update: vi.fn().mockImplementation(() => ({
           eq: vi.fn().mockImplementation(() => ({
-            eq: vi.fn().mockImplementation(() => {
+            eq: vi.fn().mockReturnThis(),
+            is: vi.fn().mockReturnThis(),
+            select: vi.fn().mockImplementation(() => {
               callCount++;
-              if (callCount === 1) {
-                return Promise.resolve({
-                  data: null,
-                  error: { message: "Failed write" },
-                });
-              }
-              return Promise.resolve({ data: null, error: null });
+              return Promise.resolve({
+                data: null,
+                error: callCount === 1 ? { message: "Failed write" } : null,
+              });
             }),
           })),
         })),
@@ -964,5 +967,87 @@ describe("syncGoalsForUser — src/lib/goals-sync.ts", () => {
     await syncGoalsForUser(userId, login, token);
 
     expect(mocks.dispatchToAllWebhooks).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("syncGoalsForUser period rollover", () => {
+  it("discards a count when the goal rolls over while GitHub is responding", async () => {
+    mocks.dispatchToAllWebhooks.mockClear();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-20T23:59:59Z"));
+    let row = {
+      id: "g",
+      unit: "commits",
+      repo: null,
+      recurrence: "weekly",
+      period_start: "2026-12-14T00:00:00+00:00",
+      created_at: null,
+      target: 30,
+      current: 10,
+    };
+    let release!: (response: unknown) => void;
+    let begin!: () => void;
+    const started = new Promise<void>((resolve) => {
+      begin = resolve;
+    });
+    mocks.githubRequest.mockImplementation(() => {
+      begin();
+      return new Promise((resolve) => {
+        release = resolve;
+      });
+    });
+    mocks.supabaseAdmin.from.mockImplementation(() => ({
+      select: () => ({
+        eq: () => ({
+          limit: async () => ({ data: [{ ...row }], error: null }),
+        }),
+      }),
+      update: (payload: Partial<typeof row>) => {
+        const filters: [string, unknown][] = [];
+        const query = {
+          eq: (key: string, value: unknown) => {
+            filters.push([key, value]);
+            return query;
+          },
+          is: (key: string, value: unknown) => {
+            filters.push([key, value]);
+            return query;
+          },
+          lt: (key: string, value: unknown) => {
+            filters.push([key, { lt: value }]);
+            return query;
+          },
+          select: async () => {
+            const matches = filters.every(([key, value]) => {
+              if (key === "user_id") return true;
+              if (
+                key === "current" &&
+                typeof value === "object" &&
+                value !== null
+              )
+                return row.current < (value as { lt: number }).lt;
+              return row[key as keyof typeof row] === value;
+            });
+            if (matches) row = { ...row, ...payload };
+            return { data: matches ? [{ id: row.id }] : [], error: null };
+          },
+        };
+        return query;
+      },
+    }));
+    try {
+      const sync = syncGoalsForUser("u", "octocat", "token");
+      await started;
+      vi.setSystemTime(new Date("2026-12-21T00:00:01Z"));
+      row = { ...row, period_start: "2026-12-21T00:00:00+00:00", current: 0 };
+      release(mockGitHubSearchResponse(42));
+      expect(await sync).toEqual({ updated: 0 });
+      expect(row.current).toBe(0);
+      expect(mocks.dispatchToAllWebhooks).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+      mocks.dispatchToAllWebhooks.mockClear();
+    }
   });
 });
