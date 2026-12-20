@@ -49,6 +49,8 @@ export interface PullRequestRaw {
   openDraftTotal: number | null;
   reviews: ReviewContributionNode[];
   reviewsTotal: number;
+  /** True if scope was applied to only part of the account-wide results. */
+  reviewsTotalSampled?: boolean;
 }
 
 export const PULL_REQUESTS_QUERY = `
@@ -206,6 +208,7 @@ export interface PullRequestSummary {
   }>;
   reviews: {
     total: number;
+    totalSampled?: boolean;
     /** Distinct PRs by other people that you reviewed in the range. */
     prsReviewed: number;
     /** PRs you reviewed per PR you opened; null when you opened none. */
@@ -381,10 +384,13 @@ export function summarizePullRequests(
       })),
     reviews: {
       total: raws.reduce((sum, r) => sum + r.reviewsTotal, 0),
+      totalSampled: raws.some((r) => r.reviewsTotalSampled),
       prsReviewed: reviewedPRs.size,
       participationRate:
         inRange.length > 0 ? reviewedPRs.size / inRange.length : null,
-      sampled: raws.some((r) => r.reviewsTotal > r.reviews.length),
+      sampled: raws.some(
+        (r) => r.reviewsTotalSampled || r.reviewsTotal > r.reviews.length
+      ),
       approved,
       changesRequested,
       commented,

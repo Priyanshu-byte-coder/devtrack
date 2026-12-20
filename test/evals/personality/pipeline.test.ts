@@ -12,7 +12,7 @@ import { buildPersonalityPromptInput, PERSONALITY_CASES } from "./cases";
 describe("personality report pipeline (offline)", () => {
   it.each(PERSONALITY_CASES)(
     "computes deterministic dimensions and prompt for: $name",
-    ({ metrics }) => {
+    async ({ metrics }) => {
       const { dimensions: dims, params } = buildPersonalityPromptInput(metrics);
       const sent = parseUserData(personalityReportPrompt(params).data);
 
@@ -35,7 +35,7 @@ describe("personality report pipeline (offline)", () => {
         );
       }
 
-      const fallback = buildFallbackReport(dims, {
+      const fallback = await buildFallbackReport(dims, {
         longestStreak: metrics.longestStreak,
         prsMerged: metrics.prsMerged,
       });

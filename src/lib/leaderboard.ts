@@ -18,6 +18,12 @@ import {
 import { unstable_cache, revalidateTag } from "next/cache";
 import { resolveServerGitHubToken } from "@/lib/github-app";
 import {
+  DEMO_PLAYERS,
+  demoAvatar,
+  demoStats,
+  isLeaderboardDemo,
+} from "@/lib/leaderboard-demo";
+import {
   levelFromXp,
   scoreCohort,
   tierForScore,
@@ -339,10 +345,18 @@ export async function clearLeaderboardCache({
   revalidateTag("leaderboard", { expire: 0 });
 }
 
+/**
+ * Maps `items` with at most `concurrency` mappers running at once.
+ *
+ * With a `deadline`, no item starts after it (except the first, so every
+ * call makes progress) and the results are the finished prefix: items are
+ * started in order and every started one is awaited.
+ */
 async function mapWithConcurrency<T, R>(
   items: T[],
   concurrency: number,
-  mapper: (item: T, index: number) => Promise<R>
+  mapper: (item: T, index: number) => Promise<R>,
+  deadline?: number
 ): Promise<R[]> {
   const safe =
     Number.isFinite(concurrency) && concurrency > 0
@@ -353,6 +367,8 @@ async function mapWithConcurrency<T, R>(
 
   async function worker() {
     while (true) {
+      if (deadline !== undefined && cursor > 0 && Date.now() >= deadline)
+        return;
       const i = cursor++;
       if (i >= items.length) return;
       results[i] = await mapper(items[i], i);
@@ -362,12 +378,16 @@ async function mapWithConcurrency<T, R>(
   await Promise.all(
     Array.from({ length: Math.min(safe, items.length) }, worker)
   );
-  return results;
+  return deadline === undefined
+    ? results
+    : results.slice(0, Math.min(cursor, items.length));
 }
 
 async function fetchGitHubJson<T>(
   path: string,
-  token: string | undefined = process.env.GITHUB_TOKEN
+  token: string | undefined = process.env.GITHUB_TOKEN,
+  /** Told the HTTP status of a failed request, or nothing if none arrived. */
+  onFailure?: (status?: number) => void
 ): Promise<T | null> {
   const headers: Record<string, string> = {
     Accept: "application/vnd.github+json",
@@ -381,11 +401,13 @@ async function fetchGitHubJson<T>(
     });
     if (!res.ok) {
       console.error("[Leaderboard] GitHub request failed:", path, res.status);
+      onFailure?.(res.status);
       return null;
     }
     return (await res.json()) as T;
   } catch (err) {
     console.error("[Leaderboard] GitHub fetch error:", path, err);
+    onFailure?.();
     return null;
   }
 }
@@ -712,12 +734,19 @@ async function fetchUserStats(
 async function fetchSearchCounts(
   username: string,
   since?: string
-): Promise<UserStats> {
+): Promise<{ stats: UserStats; retry: boolean }> {
+  // Set when a count is missing for now rather than for good.
+  let retry = false;
   const dateFilter = (field: string) => (since ? ` ${field}:>=${since}` : "");
   const count = async (path: string, q: string) =>
     (
       await fetchGitHubJson<{ total_count: number }>(
-        `/search/${path}?${new URLSearchParams({ q, per_page: "1" })}`
+        `/search/${path}?${new URLSearchParams({ q, per_page: "1" })}`,
+        undefined,
+        (status) => {
+          // 422 is a login GitHub can't find: asking again won't help.
+          if (status !== 422) retry = true;
+        }
       )
     )?.total_count ?? 0;
   const [commits, prs] = await Promise.all([
@@ -725,16 +754,28 @@ async function fetchSearchCounts(
     count("issues", `author:${username} type:pr${dateFilter("created")}`),
   ]);
   // Search can't see contribution days, reviews or repositories.
-  return { streak: 0, commits, prs, activeDays: 0, reviews: 0, repos: 0 };
+  const stats = {
+    streak: 0,
+    commits,
+    prs,
+    activeDays: 0,
+    reviews: 0,
+    repos: 0,
+  };
+  return { stats, retry };
 }
 
 async function loadUserTokens(userIds: string[]): Promise<Map<string, string>> {
   const tokens = new Map<string, string>();
   if (userIds.length === 0) return tokens;
-  const { data } = await supabaseAdmin
+  const { data, error } = await supabaseAdmin
     .from("user_tokens")
     .select("user_id, encrypted_token, token_iv")
     .in("user_id", userIds);
+  // Without the tokens every player would look like one with no token of
+  // their own, and the shared token's public-only stats would be saved over
+  // their last good ones.
+  if (error) throw new Error("Failed to load leaderboard tokens");
   for (const row of data ?? []) {
     try {
       const token = decryptToken(row.encrypted_token, row.token_iv);
@@ -877,25 +918,21 @@ async function playerStats(
   } catch {
     // Redis down: ask GitHub.
   }
-  const counts = await githubSlots(() => fetchSearchCounts(login, periodStart));
+  const { stats, retry } = await githubSlots(() =>
+    fetchSearchCounts(login, periodStart)
+  );
+  // A rate limit or outage must not leave zeros behind for hours.
+  if (retry) return stats;
   try {
-    await cacheSet<UserStats>(searchKey, counts, SEARCH_FALLBACK_SECONDS);
+    await cacheSet<UserStats>(searchKey, stats, SEARCH_FALLBACK_SECONDS);
   } catch {
     // Not saved this time; the next build asks again.
   }
-  return counts;
+  return stats;
 }
 
-/**
- * Builds the leaderboard by calculating scores, streaks, commits, and PRs for all eligible users.
- * @param filters - Filtering options such as the period to build for.
- * @returns A promise resolving to the fully constructed leaderboard payload.
- */
-export async function buildLeaderboard(
-  filters: LeaderboardFilters = {}
-): Promise<LeaderboardPayload> {
-  const period = filters.period ?? DEFAULT_PERIOD;
-  const periodStart = getPeriodSince(period);
+/** Everyone on the boards, oldest accounts first. */
+export async function loadLeaderboardPlayers(): Promise<PublicUser[]> {
   const { data: users, error } = await supabaseAdmin
     .from("users")
     .select("id, github_login, is_sponsor")
@@ -908,10 +945,23 @@ export async function buildLeaderboard(
     console.error("[Leaderboard] Supabase error:", error);
     throw new Error("Failed to load leaderboard users");
   }
+  return (users ?? []) as PublicUser[];
+}
 
-  const now = new Date();
-  const safeUsers = (users ?? []) as PublicUser[];
-  const userTokens = await loadUserTokens(safeUsers.map((user) => user.id));
+/**
+ * Unranked board rows for `users`, in their order: stats, counts and the
+ * legacy score. Score v2 and ranks need the whole cohort (assembleLeaderboard).
+ *
+ * With a `deadline` only the players started before it are returned, a prefix
+ * of `users` (at least one), so a rebuild can be split across calls.
+ */
+export async function leaderboardPlayerRows(
+  users: PublicUser[],
+  period: LeaderboardPeriod,
+  { deadline }: { deadline?: number } = {}
+): Promise<LeaderboardEntry[]> {
+  const periodStart = getPeriodSince(period);
+  const userTokens = await loadUserTokens(users.map((user) => user.id));
   // The GitHub App installation token when configured (its own rate-limit
   // bucket), else the GITHUB_TOKEN PAT.
   const serverToken = await resolveServerGitHubToken();
@@ -921,17 +971,18 @@ export async function buildLeaderboard(
   let savedStats = new Map<string, unknown>();
   try {
     const values = await cacheGetMany<unknown>(
-      safeUsers.map((user) => lastGoodKey(user.github_login, period))
+      users.map((user) => lastGoodKey(user.github_login, period))
     );
-    savedStats = new Map(
-      safeUsers.map((user, i) => [user.id, values[i] ?? null])
-    );
+    savedStats = new Map(users.map((user, i) => [user.id, values[i] ?? null]));
   } catch {
     // Redis down: each player reads (and falls back) on its own.
   }
 
-  const rows = await mapWithConcurrency(
-    safeUsers,
+  return mapWithConcurrency(
+    users,
+    // Most players' stats are a cheap cache read, so a chunked build walks
+    // players as fast as a full one; with a deadline, no new player starts
+    // once it passes and only the ones already in flight finish.
     CACHE_READ_CONCURRENCY,
     async (user): Promise<LeaderboardEntry> => {
       // Each user's own token spreads the load across their rate limits.
@@ -973,9 +1024,20 @@ export async function buildLeaderboard(
         mergedPrs,
         selfMergedPrs,
       };
-    }
+    },
+    deadline
   );
+}
 
+/**
+ * A finished board from every player's row (leaderboardPlayerRows), in
+ * player order: score v2 against the whole cohort, then each metric ranked.
+ */
+export function assembleLeaderboard(
+  rows: LeaderboardEntry[],
+  period: LeaderboardPeriod,
+  generatedAt: Date
+): LeaderboardPayload {
   // Score v2 is relative to the cohort, so it's computed once every row is in.
   const cohort: ActivityStats[] = rows.map((row) => ({
     activeDays: row.activeDays ?? 0,
@@ -1008,7 +1070,7 @@ export async function buildLeaderboard(
       .map((entry, i) => ({ ...entry, rank: i + 1 }));
 
   return {
-    generatedAt: now.toISOString(),
+    generatedAt: generatedAt.toISOString(),
     refreshSeconds: CACHE_REFRESH_SECONDS,
     leaders: {
       streak: rankBy("streak"),
@@ -1018,10 +1080,29 @@ export async function buildLeaderboard(
   };
 }
 
-async function buildAndCacheLeaderboardPeriod(
-  period: LeaderboardPeriod
+/**
+ * Builds the leaderboard by calculating scores, streaks, commits, and PRs for all eligible users.
+ * @param filters - Filtering options such as the period to build for.
+ * @returns A promise resolving to the fully constructed leaderboard payload.
+ */
+export async function buildLeaderboard(
+  filters: LeaderboardFilters = {}
 ): Promise<LeaderboardPayload> {
-  const payload = await buildLeaderboard({ period });
+  const period = filters.period ?? DEFAULT_PERIOD;
+  const users = await loadLeaderboardPlayers();
+  const now = new Date();
+  const rows = await leaderboardPlayerRows(users, period);
+  return assembleLeaderboard(rows, period, now);
+}
+
+/**
+ * Saves a rebuilt board for visitors, replacing the old one in one write,
+ * and drops that period's language boards built from the old one.
+ */
+export async function saveRebuiltLeaderboard(
+  period: LeaderboardPeriod,
+  payload: LeaderboardPayload
+): Promise<void> {
   await invalidateLeaderboardCache(period);
   await cacheSet(
     getLeaderboardCacheKey(period),
@@ -1029,6 +1110,13 @@ async function buildAndCacheLeaderboardPeriod(
     LEADERBOARD_KEEP_SECONDS
   );
   setMemoryCachedLeaderboard(payload, period);
+}
+
+async function buildAndCacheLeaderboardPeriod(
+  period: LeaderboardPeriod
+): Promise<LeaderboardPayload> {
+  const payload = await buildLeaderboard({ period });
+  await saveRebuiltLeaderboard(period, payload);
   return payload;
 }
 
@@ -1178,10 +1266,54 @@ function playwrightLeaderboard(period: LeaderboardPeriod): LeaderboardPayload {
       tier,
     })
   );
+  if (isLeaderboardDemo()) return withDemoPlayers(entries, period);
   return {
     generatedAt: "2026-01-01T00:00:00.000Z",
     refreshSeconds: 3600,
     leaders: { streak: entries, commits: entries, prs: entries },
+  };
+}
+
+/** The fixture board plus the demo players, each board in its own order. */
+function withDemoPlayers(
+  fixtures: LeaderboardEntry[],
+  period: LeaderboardPeriod
+): LeaderboardPayload {
+  const demo: LeaderboardEntry[] = DEMO_PLAYERS.map((player) => {
+    const { commits, prs } = demoStats(player, period);
+    return {
+      id: `demo-${player.login}`,
+      rank: 0,
+      username: player.login,
+      avatarUrl: demoAvatar(player.login),
+      profileUrl: `/u/${player.login}`,
+      streak: player.streak,
+      commits,
+      prs,
+      score: commits + prs * 10,
+      isSponsor: false,
+      scoreV2: player.score,
+      tier: tierForScore(player.score),
+    };
+  });
+  const everyone = [...fixtures, ...demo];
+  const board = (metric: "streak" | "commits" | "prs") =>
+    [...everyone]
+      .sort(
+        (a, b) =>
+          b[metric] - a[metric] ||
+          (b.scoreV2 ?? 0) - (a.scoreV2 ?? 0) ||
+          a.username.localeCompare(b.username)
+      )
+      .map((entry, index) => ({ ...entry, rank: index + 1 }));
+  return {
+    generatedAt: "2026-01-01T00:00:00.000Z",
+    refreshSeconds: 3600,
+    leaders: {
+      streak: board("streak"),
+      commits: board("commits"),
+      prs: board("prs"),
+    },
   };
 }
 
@@ -1307,6 +1439,11 @@ export async function filterLeaderboardByLanguage(
       "dev-three": ["typescript", "go"],
       "dev-four": ["rust"],
     };
+    if (isLeaderboardDemo()) {
+      for (const player of DEMO_PLAYERS) {
+        fixtureLanguages[player.login] = player.languages;
+      }
+    }
     for (const entry of players.values()) {
       if (
         fixtureLanguages[entry.username.toLowerCase()]?.includes(
@@ -1317,6 +1454,11 @@ export async function filterLeaderboardByLanguage(
       }
     }
   } else {
+    const needsServerToken = [...players.keys()].some((id) => !tokens.has(id));
+    const serverToken = needsServerToken
+      ? await resolveServerGitHubToken()
+      : undefined;
+
     await mapWithConcurrency(
       [...players.values()],
       CACHE_READ_CONCURRENCY,
@@ -1328,7 +1470,7 @@ export async function filterLeaderboardByLanguage(
                 const repos = await fetchLanguageRepositories(
                   entry.username,
                   normalizedLanguage,
-                  tokens.get(entry.id) ?? process.env.GITHUB_TOKEN
+                  tokens.get(entry.id) ?? serverToken
                 );
                 if (!repos) throw new Error("Repository search failed");
                 return repos.length > 0;

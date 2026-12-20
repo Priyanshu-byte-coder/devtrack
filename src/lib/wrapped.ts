@@ -41,6 +41,17 @@ export interface WrappedStats {
     commits: number;
   };
   personality: WrappedPersonality;
+  /** Contributions per calendar month, January first (12 entries). */
+  monthlyContributions?: number[];
+  /** Contributions per weekday, Sunday first (7 entries). */
+  weekdayContributions?: number[];
+  /** Commits per hour of the day on the author's clock (24 entries), sampled. */
+  hourCounts?: number[];
+  /**
+   * One digit 0-4 per day from 1 January to the last day covered, like the
+   * shading on GitHub's contribution graph.
+   */
+  dailyLevels?: string;
   generatedAt: string;
   partial: boolean;
   partialReason?: string;
@@ -112,6 +123,61 @@ export function getMostProductiveMonth(
     name: MONTH_NAMES[bestMonth],
     commits: monthlyTotals[bestMonth],
   };
+}
+
+export function getMonthlyContributions(
+  contributionsByDate: Record<string, number>
+) {
+  const totals = Array.from({ length: 12 }, () => 0);
+  for (const [date, count] of Object.entries(contributionsByDate)) {
+    const month = Number(date.slice(5, 7)) - 1;
+    if (month >= 0 && month < 12) totals[month] += count;
+  }
+  return totals;
+}
+
+export function getWeekdayContributions(
+  contributionsByDate: Record<string, number>
+) {
+  const totals = Array.from({ length: 7 }, () => 0);
+  for (const [date, count] of Object.entries(contributionsByDate)) {
+    const day = new Date(`${date}T00:00:00Z`).getUTCDay();
+    if (!Number.isNaN(day)) totals[day] += count;
+  }
+  return totals;
+}
+
+export function getHourCounts(hours: number[]) {
+  const counts = Array.from({ length: 24 }, () => 0);
+  for (const hour of hours) {
+    if (Number.isInteger(hour) && hour >= 0 && hour <= 23) counts[hour] += 1;
+  }
+  return counts;
+}
+
+/**
+ * One digit per day from `startDate` to `endDate` (inclusive): 0 for no
+ * contributions, then 1-4 by quarter of the busiest day, like GitHub's graph.
+ */
+export function getDailyLevels(
+  contributionsByDate: Record<string, number>,
+  startDate: string,
+  endDate: string
+) {
+  const start = Date.parse(`${startDate}T00:00:00Z`);
+  const end = Date.parse(`${endDate}T00:00:00Z`);
+  if (Number.isNaN(start) || Number.isNaN(end) || end < start) return "";
+  const max = Math.max(0, ...Object.values(contributionsByDate));
+  let levels = "";
+  for (let time = start; time <= end; time += 86_400_000) {
+    const count =
+      contributionsByDate[new Date(time).toISOString().slice(0, 10)] ?? 0;
+    levels +=
+      count <= 0 || max <= 0
+        ? "0"
+        : String(Math.min(4, Math.ceil((count / max) * 4)));
+  }
+  return levels;
 }
 
 export function getMostContributedRepo(commits: WrappedCommit[]) {

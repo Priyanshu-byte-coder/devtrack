@@ -18,6 +18,8 @@ export interface HallOfFameData {
   score: number | null;
   level: number | null;
   stats: HallOfFameStats;
+  /** Whether the member permits the public open-source logo row. */
+  showOpenSource?: boolean;
   /** Owners of 1k+ star repos with a merged PR, most-starred first. */
   orgs: HallOfFameOrg[];
 }

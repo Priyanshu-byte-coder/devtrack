@@ -1,6 +1,11 @@
 import "server-only";
 import { groqChatCompletion } from "@/lib/groq";
-import { keepCompleteSentences, readGroqReply } from "@/lib/groq-response";
+import {
+  isTemporaryFallback,
+  keepCompleteSentences,
+  markTemporaryFallback,
+  readGroqReply,
+} from "@/lib/groq-response";
 import { extractJson } from "@/lib/llm-json";
 import { rankRepositoriesForRole } from "@/lib/cv/cv-repository-ranking";
 
@@ -49,10 +54,18 @@ const MAX_PROJECT_DESCRIPTIONS = 4;
  * Sends a prompt to the Groq API and returns the raw text response.
  * Returns an empty string on any failure (or when a JSON response is cut off
  * at max_tokens) so callers can safely fall back to rule-based content.
+ * `onAnswer` runs when Groq sent back any content, usable or not.
+ * `onTemporaryFallback` runs when the accepted response came from a stand-in
+ * model during a temporary primary-model failure.
  */
+interface GroqCallCallbacks {
+  onAnswer?: () => void;
+  onTemporaryFallback?: () => void;
+}
+
 async function callGroqAPI(
   prompt: string,
-  options: { plainText?: boolean } = {}
+  options: GroqCallCallbacks & { plainText?: boolean } = {}
 ): Promise<string> {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) {
@@ -75,11 +88,14 @@ async function callGroqAPI(
     }
 
     const { content, truncated } = readGroqReply(await res.json(), "cv");
-    if (truncated) {
-      return options.plainText ? keepCompleteSentences(content) : "";
-    }
-
-    return content.trim();
+    if (content.trim()) options.onAnswer?.();
+    const text = truncated
+      ? options.plainText
+        ? keepCompleteSentences(content)
+        : ""
+      : content.trim();
+    if (text && isTemporaryFallback(res)) options.onTemporaryFallback?.();
+    return text;
   } catch (err) {
     console.error(
       "Groq API call failed — falling back to rule-based content",
@@ -588,9 +604,10 @@ interface GeneratedSection<T> {
 async function generateBulletPoints(
   classification: ContributionClassification,
   role: TargetRole,
-  prompt: string
+  prompt: string,
+  callbacks: GroqCallCallbacks = {}
 ): Promise<GeneratedSection<ResumeBulletPoint[]>> {
-  const raw = await callGroqAPI(prompt);
+  const raw = await callGroqAPI(prompt, callbacks);
 
   if (!raw) {
     return {
@@ -621,7 +638,8 @@ async function generateBulletPoints(
 async function generateProjectDescriptions(
   classification: ContributionClassification,
   role: TargetRole,
-  prompt: string
+  prompt: string,
+  callbacks: GroqCallCallbacks = {}
 ): Promise<GeneratedSection<ProjectDescription[]>> {
   // Every project must name one of the user's repositories, so with none the
   // model's answer would always be rejected. An empty section is the result.
@@ -629,7 +647,7 @@ async function generateProjectDescriptions(
     return { data: [], usedFallback: false };
   }
 
-  const raw = await callGroqAPI(prompt);
+  const raw = await callGroqAPI(prompt, callbacks);
 
   if (!raw) {
     return {
@@ -665,9 +683,13 @@ async function generateProjectDescriptions(
 async function generateProfessionalSummary(
   classification: ContributionClassification,
   role: TargetRole,
-  prompt: string
+  prompt: string,
+  callbacks: GroqCallCallbacks = {}
 ): Promise<GeneratedSection<string>> {
-  const raw = await callGroqAPI(prompt, { plainText: true });
+  const raw = await callGroqAPI(prompt, {
+    plainText: true,
+    ...callbacks,
+  });
 
   if (!raw) {
     return {
@@ -704,7 +726,8 @@ async function generateProfessionalSummary(
 async function generateSkillSummary(
   classification: ContributionClassification,
   role: TargetRole,
-  prompt: string
+  prompt: string,
+  callbacks: GroqCallCallbacks = {}
 ): Promise<GeneratedSection<{ summary: string; skills: SkillCategory[] }>> {
   // Only detected technologies survive validation, so with none the model's
   // answer would always be rejected. An empty section is the result.
@@ -713,7 +736,7 @@ async function generateSkillSummary(
     return { data: { summary: "", skills: [] }, usedFallback: false };
   }
 
-  const raw = await callGroqAPI(prompt);
+  const raw = await callGroqAPI(prompt, callbacks);
 
   if (!raw) {
     return { data: fallbackSkillSummary(classification), usedFallback: true };
@@ -787,13 +810,15 @@ async function generateSkillSummary(
  * @param prompts        - Prompts already built for this classification and
  *                         role; built here when the caller has none.
  * @param options        - Set `useAi: false` to skip Groq and return fallback sections.
+ *                         `onAnswer` runs once for each of the four Groq
+ *                         calls that was made and answered.
  * @returns A complete `ResumeContent` ready for rendering or export.
  */
 export async function generateResumeContent(
   classification: ContributionClassification,
   role: TargetRole,
   prompts: ResumePrompts = buildResumePrompts(classification, role),
-  options: { useAi?: boolean } = {}
+  options: { useAi?: boolean; onAnswer?: () => void } = {}
 ): Promise<ResumeContent> {
   if (options.useAi === false) {
     const skillFallback = fallbackSkillSummary(classification);
@@ -810,20 +835,39 @@ export async function generateResumeContent(
   }
 
   // Run all four generators in parallel for speed
+  let usedTemporaryFallback = false;
+  const callbacks: GroqCallCallbacks = {
+    onAnswer: options.onAnswer,
+    onTemporaryFallback: () => {
+      usedTemporaryFallback = true;
+    },
+  };
   const [bulletResult, projectResult, summaryResult, skillResult] =
     await Promise.all([
-      generateBulletPoints(classification, role, prompts.bulletPoints),
+      generateBulletPoints(
+        classification,
+        role,
+        prompts.bulletPoints,
+        callbacks
+      ),
       generateProjectDescriptions(
         classification,
         role,
-        prompts.projectDescriptions
+        prompts.projectDescriptions,
+        callbacks
       ),
       generateProfessionalSummary(
         classification,
         role,
-        prompts.professionalSummary
+        prompts.professionalSummary,
+        callbacks
       ),
-      generateSkillSummary(classification, role, prompts.skillSummary),
+      generateSkillSummary(
+        classification,
+        role,
+        prompts.skillSummary,
+        callbacks
+      ),
     ]);
 
   const anyFallback =
@@ -832,7 +876,7 @@ export async function generateResumeContent(
     summaryResult.usedFallback ||
     skillResult.usedFallback;
 
-  return {
+  const result: ResumeContent = {
     role,
     professionalSummary: summaryResult.data,
     bulletPoints: bulletResult.data,
@@ -842,4 +886,8 @@ export async function generateResumeContent(
     generatedAt: new Date().toISOString(),
     source: anyFallback ? "fallback" : "ai",
   };
+
+  return !anyFallback && usedTemporaryFallback
+    ? markTemporaryFallback(result)
+    : result;
 }

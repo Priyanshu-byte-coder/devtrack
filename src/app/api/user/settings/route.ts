@@ -5,6 +5,11 @@ import { NextRequest, NextResponse, after } from "next/server";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
+import {
+  demoSettings,
+  isLeaderboardDemo,
+  saveDemoSettings,
+} from "@/lib/leaderboard-demo";
 import { encryptToken } from "@/lib/crypto";
 import { validateTextInput } from "@/lib/sanitize";
 import { clearLeaderboardCache } from "@/lib/leaderboard";
@@ -47,11 +52,17 @@ function written<T>(
   return key in updates ? (updates[key] as T) : stored;
 }
 
-const VALID_WIDGETS = ["streak", "contributions", "languages", "prs"] as const;
+const VALID_WIDGETS = [
+  "streak",
+  "contributions",
+  "languages",
+  "prs",
+  "opensource",
+] as const;
 type WidgetKey = (typeof VALID_WIDGETS)[number];
 
 function sanitizePublicWidgets(input: unknown): WidgetKey[] {
-  if (!Array.isArray(input)) return ["streak", "contributions"];
+  if (!Array.isArray(input)) return ["streak", "contributions", "opensource"];
   return input.filter(
     (w): w is WidgetKey =>
       typeof w === "string" && (VALID_WIDGETS as readonly string[]).includes(w)
@@ -81,7 +92,7 @@ function failedSettingsResult(userId: string, error: unknown) {
     timezone: "UTC",
     webhook_url: null,
     discord_muted_until: null,
-    public_widgets: ["streak", "contributions"] as WidgetKey[],
+    public_widgets: ["streak", "contributions", "opensource"] as WidgetKey[],
     preferred_locale: defaultLocale,
   };
 }
@@ -160,7 +171,7 @@ async function fetchUserSettings(userId: string) {
       timezone: (res2.data as any).timezone || "UTC",
       webhook_url: (res2.data as any).webhook_url || null,
       discord_muted_until: (res2.data as any).discord_muted_until || null,
-      public_widgets: ["streak", "contributions"] as WidgetKey[],
+      public_widgets: ["streak", "contributions", "opensource"] as WidgetKey[],
       preferred_locale: (res2.data as any).preferred_locale || defaultLocale,
     };
   }
@@ -201,7 +212,7 @@ async function fetchUserSettings(userId: string) {
       timezone: "UTC",
       webhook_url: (res3.data as any).webhook_url || null,
       discord_muted_until: null,
-      public_widgets: ["streak", "contributions"] as WidgetKey[],
+      public_widgets: ["streak", "contributions", "opensource"] as WidgetKey[],
       preferred_locale: defaultLocale,
     };
   }
@@ -214,6 +225,10 @@ export async function GET(req: NextRequest) {
 
   if (!session?.githubId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  // Local leaderboard demo: no database, so settings come from memory.
+  if (isLeaderboardDemo()) {
+    return settingsResponse(demoSettings(session.githubLogin || "demo"));
   }
 
   const user = await resolveAppUser(session.githubId, session.githubLogin);
@@ -276,6 +291,18 @@ export async function PATCH(req: NextRequest) {
 
   if (!session?.githubId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (isLeaderboardDemo()) {
+    const changes = await req.json().catch(() => null);
+    if (!changes || typeof changes !== "object" || Array.isArray(changes)) {
+      return NextResponse.json(
+        { error: "Invalid request body" },
+        { status: 400 }
+      );
+    }
+    return settingsResponse(
+      saveDemoSettings(session.githubLogin || "demo", changes)
+    );
   }
 
   const user = await resolveAppUser(session.githubId, session.githubLogin);

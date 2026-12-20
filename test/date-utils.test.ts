@@ -1,9 +1,10 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, afterEach } from "vitest";
 import {
   formatDate,
   formatRelativeDate,
   formatDisplayDate,
   toDateStr,
+  toLocalDateStr,
   daysBetween,
   dateDiffDays,
   dateDiff,
@@ -73,6 +74,34 @@ describe("toDateStr", () => {
   it("pads month and day", () => {
     const d = new Date(Date.UTC(2026, 0, 5));
     expect(toDateStr(d)).toBe("2026-01-05");
+  });
+});
+
+describe("toLocalDateStr", () => {
+  const originalTz = process.env.TZ;
+  afterEach(() => {
+    process.env.TZ = originalTz;
+  });
+
+  it("uses the local day west of UTC in the evening", () => {
+    process.env.TZ = "America/Los_Angeles";
+    // 8 PM on 14 Dec in Los Angeles is already 15 Dec in UTC.
+    const d = new Date("2026-12-15T04:00:00Z");
+    expect(toLocalDateStr(d)).toBe("2026-12-14");
+    expect(toDateStr(d)).toBe("2026-12-15");
+  });
+
+  it("uses the local day east of UTC after midnight", () => {
+    process.env.TZ = "Asia/Kolkata";
+    // 1:30 AM on 15 Dec in India is still 14 Dec in UTC.
+    const d = new Date("2026-12-14T20:00:00Z");
+    expect(toLocalDateStr(d)).toBe("2026-12-15");
+    expect(toDateStr(d)).toBe("2026-12-14");
+  });
+
+  it("pads month and day", () => {
+    process.env.TZ = "UTC";
+    expect(toLocalDateStr(new Date("2026-01-05T10:00:00Z"))).toBe("2026-01-05");
   });
 });
 

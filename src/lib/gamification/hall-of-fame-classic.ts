@@ -495,71 +495,73 @@ export function renderHallOfFameClassic(
   y += Math.ceil(results.length / COLS) * (CELL_H + GAP);
 
   // ── Open source: one chip per project owner contributed to ──────────
-  const orgs = data.orgs;
-  const colour = orgs.length ? p.accent : p.faint;
-  const labelX = PAD + CELL_PAD + TILE + 12;
-  let rowH = 72;
-  if (orgs.length === 0) {
-    parts.push(
-      glass(PAD, y, GRID_W, rowH, p),
-      iconTile("opensource", PAD + CELL_PAD, y + (rowH - TILE) / 2, colour),
-      eyebrow("Open source · 1k+ stars", labelX, y + 31, p.muted),
-      text("No merges into 1,000+ star projects yet", labelX, y + 51, {
-        size: 14,
-        fill: p.faint,
-      })
-    );
-  } else {
-    const chips = layoutChips(orgs, GRID_W - CELL_PAD * 2);
-    const rows = chips.reduce((n, c) => Math.max(n, c.row + 1), 0);
-    rowH = 64 + rows * (CHIP_H + CHIP_GAP) - CHIP_GAP + CELL_PAD;
-    parts.push(
-      glass(PAD, y, GRID_W, rowH, p),
-      iconTile("opensource", PAD + CELL_PAD, y + CELL_PAD, colour),
-      eyebrow("Open source", labelX, y + 31, p.muted),
-      text("Contributed to projects with 1,000+ stars", labelX, y + 50, {
-        size: 13,
-        fill: p.fg,
-      })
-    );
-    chips.forEach((c, i) => {
-      const cx = PAD + CELL_PAD + c.x;
-      const cy = y + 64 + c.row * (CHIP_H + CHIP_GAP);
+  const orgs = data.showOpenSource === false ? [] : data.orgs;
+  if (data.showOpenSource !== false) {
+    const colour = orgs.length ? p.accent : p.faint;
+    const labelX = PAD + CELL_PAD + TILE + 12;
+    let rowH = 72;
+    if (orgs.length === 0) {
       parts.push(
-        `<rect x="${cx + 0.5}" y="${cy + 0.5}" width="${c.w - 1}" height="${CHIP_H - 1}" rx="${CHIP_H / 2}" ` +
-          `fill="${p.glass}" fill-opacity="${p.glassOpacity}" stroke="${p.rim}" stroke-opacity="${p.rimOpacity}"/>`
+        glass(PAD, y, GRID_W, rowH, p),
+        iconTile("opensource", PAD + CELL_PAD, y + (rowH - TILE) / 2, colour),
+        eyebrow("Open source · 1k+ stars", labelX, y + 31, p.muted),
+        text("No merges into 1,000+ star projects yet", labelX, y + 51, {
+          size: 14,
+          fill: p.faint,
+        })
       );
-      if (!c.org) {
-        parts.push(
-          text(c.name, cx + c.w / 2, cy + 21, {
-            size: 12,
-            fill: p.muted,
-            anchor: "middle",
-            mono: true,
-          })
-        );
-        return;
-      }
+    } else {
+      const chips = layoutChips(orgs, GRID_W - CELL_PAD * 2);
+      const rows = chips.reduce((n, c) => Math.max(n, c.row + 1), 0);
+      rowH = 64 + rows * (CHIP_H + CHIP_GAP) - CHIP_GAP + CELL_PAD;
       parts.push(
-        picture(
-          cx + 5,
-          cy + 5,
-          CHIP_H - 10,
-          (CHIP_H - 10) / 2,
-          images.logos[c.org.owner] ?? null,
-          c.org.owner.charAt(0).toUpperCase(),
-          p,
-          `hof-logo-${i}`
-        ),
-        text(c.name, cx + CHIP_H + 2, cy + 21.5, {
+        glass(PAD, y, GRID_W, rowH, p),
+        iconTile("opensource", PAD + CELL_PAD, y + CELL_PAD, colour),
+        eyebrow("Open source", labelX, y + 31, p.muted),
+        text("Contributed to projects with 1,000+ stars", labelX, y + 50, {
           size: 13,
-          weight: 500,
           fill: p.fg,
         })
       );
-    });
+      chips.forEach((c, i) => {
+        const cx = PAD + CELL_PAD + c.x;
+        const cy = y + 64 + c.row * (CHIP_H + CHIP_GAP);
+        parts.push(
+          `<rect x="${cx + 0.5}" y="${cy + 0.5}" width="${c.w - 1}" height="${CHIP_H - 1}" rx="${CHIP_H / 2}" ` +
+            `fill="${p.glass}" fill-opacity="${p.glassOpacity}" stroke="${p.rim}" stroke-opacity="${p.rimOpacity}"/>`
+        );
+        if (!c.org) {
+          parts.push(
+            text(c.name, cx + c.w / 2, cy + 21, {
+              size: 12,
+              fill: p.muted,
+              anchor: "middle",
+              mono: true,
+            })
+          );
+          return;
+        }
+        parts.push(
+          picture(
+            cx + 5,
+            cy + 5,
+            CHIP_H - 10,
+            (CHIP_H - 10) / 2,
+            images.logos[c.org.owner] ?? null,
+            c.org.owner.charAt(0).toUpperCase(),
+            p,
+            `hof-logo-${i}`
+          ),
+          text(c.name, cx + CHIP_H + 2, cy + 21.5, {
+            size: 13,
+            weight: 500,
+            fill: p.fg,
+          })
+        );
+      });
+    }
+    y += rowH;
   }
-  y += rowH;
   const height = y + PAD;
 
   const earnedList = results

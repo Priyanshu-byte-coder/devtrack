@@ -1,6 +1,7 @@
 import { toDatabaseJson } from "@/lib/database-json";
-import { checkAiQuota } from "@/lib/ai-quota";
+import { checkAiQuota, refundAiQuota } from "@/lib/ai-quota";
 import { githubRequest } from "@/lib/github-request";
+import { isTemporaryFallback } from "@/lib/groq-response";
 import { NextResponse } from "next/server";
 import { getServerSession, type ServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
@@ -24,6 +25,11 @@ const MAX_REQUESTS = process.env.NODE_ENV === "development" ? 100 : 5;
 const CV_AI_CALL_COUNT = 4;
 /** Maximum allowed clock skew for client-provided analysis timestamps. */
 const CLIENT_ANALYSIS_CLOCK_SKEW_MS = 60_000;
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+// Matches /api/personality and /api/ai-insights: a resume written while the
+// preferred Groq model was briefly failing is cached only briefly so the
+// primary model is retried soon after it recovers.
+const FALLBACK_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
 function isClassification(value: unknown): value is ContributionClassification {
   const v = value as ContributionClassification | null | undefined;
@@ -252,9 +258,12 @@ export async function POST(request: Request) {
 
     /* ── 7. Shared AI quota & generate resume content ─────────── */
     let quotaDenied = false;
+    let chargedCalls = 0;
+    let answeredCalls = 0;
     if (process.env.GROQ_API_KEY) {
       const quota = await checkAiQuota(session.githubId, CV_AI_CALL_COUNT);
       if (quota) quotaDenied = true;
+      else chargedCalls = CV_AI_CALL_COUNT;
     }
 
     const { generateResumeContent } = await import("@/lib/cv/cv-ai-generator");
@@ -262,15 +271,27 @@ export async function POST(request: Request) {
     const [generated, profile] = await Promise.all([
       quotaDenied
         ? generateResumeContent(analysis, role, prompts, { useAi: false })
-        : generateResumeContent(analysis, role, prompts),
+        : generateResumeContent(analysis, role, prompts, {
+            onAnswer: () => {
+              answeredCalls += 1;
+            },
+          }),
       fetchResumeProfile(session),
     ]);
+    // Give back the units of calls Groq never answered (error, timeout, empty
+    // reply) and of sections that needed no call. An answer that was rejected
+    // later keeps its charge: Groq did the work.
+    const unusedCalls = chargedCalls - answeredCalls;
+    if (unusedCalls > 0) await refundAiQuota(session.githubId, unusedCalls);
     const content: ResumeContent = { ...generated, profile };
 
-    /* ── 8. Cache in Supabase (skip 24h cache on fallback) ──── */
+    /* ── 8. Cache in Supabase (skip 24h cache on fallback; keep temporary fallbacks briefly) ──── */
     if (generated.source !== "fallback") {
       const now = new Date();
-      const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+      const ttl = isTemporaryFallback(generated)
+        ? FALLBACK_CACHE_TTL_MS
+        : CACHE_TTL_MS;
+      const expiresAt = new Date(now.getTime() + ttl);
 
       const { error: cacheError } = await supabaseAdmin
         .from("cv_generated_content")

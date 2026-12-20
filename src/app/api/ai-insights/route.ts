@@ -14,7 +14,7 @@ import {
   keepBriefly,
   showOnce,
 } from "@/lib/ai-cache";
-import { checkAiQuota } from "@/lib/ai-quota";
+import { checkAiQuota, refundAiQuota } from "@/lib/ai-quota";
 import { toDatabaseJson } from "@/lib/database-json";
 import { NextResponse } from "next/server";
 import { getServerSession } from "@/lib/server-session";
@@ -36,6 +36,7 @@ import {
 } from "@/lib/ai-mentor";
 import {
   upstashRateLimitFixedWindow,
+  upstashRateLimitRefund,
   getUpstashConfig,
 } from "@/lib/upstash-rest";
 import { createMemoryFixedWindowRateLimiter } from "@/lib/rate-limit";
@@ -158,14 +159,39 @@ export async function GET(request: Request) {
         ? targetAccountId
         : null;
 
+  // The streak and the 90-day daily commit counts are calendar-day buckets,
+  // so they have to be read on the developer's clock, not UTC. Same
+  // precedence as the streak card and the personality report: a saved
+  // non-UTC preference wins, then the browser's time zone. Resolve and
+  // validate before cache lookups so invalid time zones fail 400 and cached
+  // insights never cross time-zone boundaries.
+  const { data: timezoneRow } = await supabaseAdmin
+    .from("users")
+    .select("timezone")
+    .eq("id", userId)
+    .maybeSingle();
+
+  let timeZone: string;
+  try {
+    timeZone = resolveStreakTimeZone(
+      timezoneRow?.timezone ?? null,
+      searchParams.get("timezone")
+    );
+  } catch {
+    return NextResponse.json({ error: "Invalid timezone" }, { status: 400 });
+  }
+
   // The weekly summary is written in the user's UI language, so a summary
   // cached in another language (rows from before this field default to "en")
-  // is regenerated rather than served.
+  // is regenerated rather than served; every insight type also checks timeZone
+  // when present, while legacy rows without timeZone are accepted as-is until
+  // they expire so non-UTC users are not regenerated on deploy.
   const locale = getAiLocaleFromRequest(request);
   const scopedCacheKey = scopedAccountId
     ? metricsCacheKey(userId, "insights", {
         type,
         accountId: scopedAccountId,
+        timeZone,
         ...(type === "weekly_summary" ? { locale } : {}),
       })
     : null;
@@ -191,37 +217,26 @@ export async function GET(request: Request) {
       .limit(1)
       .maybeSingle();
 
-    const cachedLocale =
+    const cachedContent =
       cached?.content &&
       typeof cached.content === "object" &&
-      !Array.isArray(cached.content) &&
-      typeof (cached.content as { locale?: unknown }).locale === "string"
-        ? (cached.content as { locale: string }).locale
-        : "en";
+      !Array.isArray(cached.content)
+        ? (cached.content as { locale?: unknown; timeZone?: unknown })
+        : null;
+    const cachedLocale =
+      typeof cachedContent?.locale === "string" ? cachedContent.locale : "en";
+    const cachedTimeZone =
+      typeof cachedContent?.timeZone === "string"
+        ? cachedContent.timeZone
+        : null;
 
-    if (cached && (type !== "weekly_summary" || cachedLocale === locale)) {
+    if (
+      cached &&
+      (type !== "weekly_summary" || cachedLocale === locale) &&
+      (cachedTimeZone === null || cachedTimeZone === timeZone)
+    ) {
       return NextResponse.json({ data: cached.content, cached: true });
     }
-  }
-
-  // The streak and the 90-day daily commit counts are calendar-day buckets,
-  // so they have to be read on the developer's clock, not UTC. Same
-  // precedence as the streak card and the personality report: a saved
-  // non-UTC preference wins, then the browser's time zone.
-  const { data: timezoneRow } = await supabaseAdmin
-    .from("users")
-    .select("timezone")
-    .eq("id", userId)
-    .maybeSingle();
-
-  let timeZone: string;
-  try {
-    timeZone = resolveStreakTimeZone(
-      timezoneRow?.timezone ?? null,
-      searchParams.get("timezone")
-    );
-  } catch {
-    return NextResponse.json({ error: "Invalid timezone" }, { status: 400 });
   }
 
   // No valid cache — enforce the rate limit only when a fresh generation is needed.
@@ -229,10 +244,12 @@ export async function GET(request: Request) {
   // fall back to an in-memory limiter for local development without Redis.
   let rateLimitDenied = false;
   let retryAfterSeconds = AI_INSIGHTS_WINDOW_SECONDS;
+  const rateLimitKey = `ai-insights:${userId}`;
+  const usesUpstash = Boolean(getUpstashConfig());
 
-  if (getUpstashConfig()) {
+  if (usesUpstash) {
     const result = await upstashRateLimitFixedWindow({
-      key: `ai-insights:${userId}`,
+      key: rateLimitKey,
       limit: AI_INSIGHTS_LIMIT,
       windowSeconds: AI_INSIGHTS_WINDOW_SECONDS,
     });
@@ -242,10 +259,7 @@ export async function GET(request: Request) {
       retryAfterSeconds = result.retryAfter ?? AI_INSIGHTS_WINDOW_SECONDS;
     }
   } else {
-    const result = memoryLimiter.check(
-      `ai-insights:${userId}`,
-      AI_INSIGHTS_LIMIT
-    );
+    const result = memoryLimiter.check(rateLimitKey, AI_INSIGHTS_LIMIT);
 
     if (!result.allowed) {
       rateLimitDenied = true;
@@ -281,6 +295,17 @@ export async function GET(request: Request) {
       upstreamStatus === 429
         ? upstreamStatus
         : 503;
+    // Our side couldn't load the metrics, so nothing was generated: give the
+    // hourly unit back. Answers about the request itself (400, 401, 404) and
+    // GitHub's own 429 keep it, so retrying them stays rate limited.
+    if (status === 503) {
+      if (usesUpstash)
+        await upstashRateLimitRefund({
+          key: rateLimitKey,
+          windowSeconds: AI_INSIGHTS_WINDOW_SECONDS,
+        });
+      else memoryLimiter.refund(rateLimitKey);
+    }
     const retryAfter =
       error instanceof InsightMetricsUnavailableError
         ? (error.response?.headers?.get("retry-after") ?? null)
@@ -335,8 +360,9 @@ export async function GET(request: Request) {
     totalRepoCommits: reposRaw.sampledCommits,
   };
 
-  const insights = analyzePatterns(metrics);
-  const trend = computeTrends(metrics);
+  const now = new Date();
+  const insights = analyzePatterns(metrics, now, timeZone);
+  const trend = computeTrends(metrics, now, timeZone);
 
   let aiSummary: string | null = null;
   let aiEphemeral = false;
@@ -374,6 +400,9 @@ export async function GET(request: Request) {
     };
 
     const quotaUser = session.githubId;
+    // Set when this request's quota check charged a unit, so a summary that
+    // never arrives (Groq error, timeout, empty reply) can give it back.
+    let charged = false;
     try {
       // Same numbers and language as the last summary (the row above
       // expired, but nothing moved): reuse it without a Groq call or any AI
@@ -386,6 +415,7 @@ export async function GET(request: Request) {
             console.warn(
               `[ai-insights] AI quota check returned ${quota.status} — falling back to rule-based summary`
             );
+          charged = !quota;
           return !quota;
         },
         generate: async () => {
@@ -421,6 +451,7 @@ export async function GET(request: Request) {
     } catch (err) {
       console.error("Groq API error — falling back to rule-based summary", err);
     }
+    if (charged && aiSummary === null) await refundAiQuota(quotaUser);
   }
 
   const payload = {
@@ -428,6 +459,7 @@ export async function GET(request: Request) {
     trend,
     aiSummary,
     locale,
+    timeZone,
     generatedAt: new Date().toISOString(),
   };
 

@@ -16,7 +16,7 @@ import { SkeletonBlock } from "./WidgetSkeleton";
 import { safeExternalHref } from "@/lib/safe-url";
 import {
   arcadeTabClass,
-  arcadeTabGroupClass,
+  arcadeToggleBarClass,
   hudLabelClass,
 } from "@/components/ui/arcade";
 import { nativeSelectClass } from "@/components/ui/select";
@@ -87,7 +87,7 @@ function Panel({
 }) {
   return (
     <section className="min-w-0 bg-[var(--control)] p-4">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <h3 className={hudLabelClass}>{title}</h3>
         {aside}
       </div>
@@ -323,9 +323,9 @@ export default function PRMetrics() {
             {t("summaryDescription", { range: rangeLabel })}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-3 sm:gap-4">
           <div
-            className={arcadeTabGroupClass}
+            className={arcadeToggleBarClass}
             role="group"
             aria-label={t("accessibility.timeRange")}
           >
@@ -346,7 +346,7 @@ export default function PRMetrics() {
             onClick={() => load(true)}
             disabled={loading}
             aria-label={t("accessibility.refresh")}
-            className="p-2 text-[var(--muted-foreground)] hover:bg-[var(--control)] hover:text-[var(--foreground)] disabled:opacity-50"
+            className="border border-[var(--border)] bg-[var(--background)] p-2.5 text-[var(--muted-foreground)] transition-colors hover:bg-[var(--control)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-50"
           >
             <RefreshCw
               className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
@@ -496,7 +496,7 @@ export default function PRMetrics() {
             title={t("chart.weeklyActivity")}
             aside={
               <div
-                className={arcadeTabGroupClass}
+                className={arcadeToggleBarClass}
                 role="group"
                 aria-label={t("accessibility.filterStatus")}
               >
@@ -698,13 +698,18 @@ export default function PRMetrics() {
               title={t("reviews.title", { range: rangeLabel })}
             >
               {s.reviews.total === 0 ? (
-                <Empty>{t("reviews.empty")}</Empty>
+                <Empty>
+                  {s.reviews.totalSampled
+                    ? t("reviews.scopedSampleEmpty")
+                    : t("reviews.empty")}
+                </Empty>
               ) : (
                 <div className="space-y-4">
                   <div className="flex items-end justify-between gap-3">
                     <div>
                       <div className="stat-value text-3xl">
                         {numberFormat.format(s.reviews.total)}
+                        {s.reviews.totalSampled ? "+" : ""}
                       </div>
                       <div className="text-xs text-[var(--muted-foreground)]">
                         {t("reviews.submitted")}

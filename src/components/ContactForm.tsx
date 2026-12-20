@@ -118,18 +118,18 @@ export default function ContactForm() {
 
   return (
     <form
-      className="rounded-3xl border border-white/10 bg-[#111b2f]/95 p-6 shadow-[0_18px_35px_-24px_rgba(2,6,23,0.85)] sm:p-8"
+      className="px-frame px-frame-accent bg-[var(--card)] p-6 sm:p-8"
       onSubmit={handleSubmit}
       noValidate
     >
       <div className="space-y-2">
-        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#60a5fa]">
+        <p className="font-pixel text-xs uppercase tracking-[0.18em] text-[var(--accent)]">
           {t("eyebrow")}
         </p>
-        <h2 className="text-2xl font-semibold text-[#f8fafc] sm:text-3xl">
+        <h2 className="font-pixel text-xl uppercase text-[var(--card-foreground)] sm:text-2xl">
           {t("heading")}
         </h2>
-        <p className="max-w-xl text-sm leading-6 text-[#94a3b8]">
+        <p className="max-w-xl text-sm leading-6 text-[var(--muted-foreground)]">
           {t("description")}
         </p>
       </div>
@@ -137,12 +137,12 @@ export default function ContactForm() {
       <div
         aria-live="polite"
         id={statusId}
-        className={`mt-6 rounded-2xl border px-4 py-3 text-sm ${
+        className={`mt-6 border px-4 py-3 text-sm ${
           statusTone === "destructive"
-            ? "border-[#7f1d1d] bg-[#2a1216] text-[#fecaca]"
+            ? "border-[var(--destructive-muted-border)] bg-[var(--destructive-muted)] text-[var(--destructive)]"
             : statusTone === "success"
-              ? "border-[#14532d] bg-[#0f241a] text-[#bbf7d0]"
-              : "border-white/10 bg-[#0f172a] text-[#94a3b8]"
+              ? "border-[var(--success)] bg-[var(--card-muted)] text-[var(--success)]"
+              : "border-[var(--border)] bg-[var(--card-muted)] text-[var(--muted-foreground)]"
         }`}
       >
         {feedback || t("allFieldsRequired")}
@@ -166,7 +166,7 @@ export default function ContactForm() {
         <div>
           <label
             htmlFor={nameId}
-            className="mb-2 block text-sm font-medium text-[#e5eefc]"
+            className="mb-2 block text-sm font-medium text-[var(--card-foreground)]"
           >
             {t("nameLabel")}
           </label>
@@ -180,11 +180,11 @@ export default function ContactForm() {
             onChange={(event) => handleChange("name", event.target.value)}
             aria-invalid={Boolean(errors.name)}
             aria-describedby={errors.name ? `${nameId}-error` : undefined}
-            className="w-full rounded-2xl border border-white/10 bg-[#0f172a] px-4 py-3 text-[#f8fafc] transition-colors placeholder:text-[#64748b] hover:border-[#2563eb]/50 focus:border-[#60a5fa] focus:bg-[#111b2f] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+            className="w-full border border-[var(--border)] bg-[var(--control)] px-4 py-3 text-[var(--foreground)] transition-colors placeholder:text-[var(--muted-foreground)] hover:border-[var(--accent)] focus:border-[var(--accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
             placeholder={t("namePlaceholder")}
           />
           {errors.name ? (
-            <p id={`${nameId}-error`} className="mt-2 text-sm text-[#fca5a5]">
+            <p id={`${nameId}-error`} className="mt-2 text-sm text-[var(--destructive)]">
               {errors.name}
             </p>
           ) : null}
@@ -193,7 +193,7 @@ export default function ContactForm() {
         <div>
           <label
             htmlFor={emailId}
-            className="mb-2 block text-sm font-medium text-[#e5eefc]"
+            className="mb-2 block text-sm font-medium text-[var(--card-foreground)]"
           >
             {t("emailLabel")}
           </label>
@@ -207,11 +207,11 @@ export default function ContactForm() {
             onChange={(event) => handleChange("email", event.target.value)}
             aria-invalid={Boolean(errors.email)}
             aria-describedby={errors.email ? `${emailId}-error` : undefined}
-            className="w-full rounded-2xl border border-white/10 bg-[#0f172a] px-4 py-3 text-[#f8fafc] transition-colors placeholder:text-[#64748b] hover:border-[#2563eb]/50 focus:border-[#60a5fa] focus:bg-[#111b2f] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+            className="w-full border border-[var(--border)] bg-[var(--control)] px-4 py-3 text-[var(--foreground)] transition-colors placeholder:text-[var(--muted-foreground)] hover:border-[var(--accent)] focus:border-[var(--accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
             placeholder={t("emailPlaceholder")}
           />
           {errors.email ? (
-            <p id={`${emailId}-error`} className="mt-2 text-sm text-[#fca5a5]">
+            <p id={`${emailId}-error`} className="mt-2 text-sm text-[var(--destructive)]">
               {errors.email}
             </p>
           ) : null}
@@ -220,7 +220,7 @@ export default function ContactForm() {
         <div>
           <label
             htmlFor={messageId}
-            className="mb-2 block text-sm font-medium text-[#e5eefc]"
+            className="mb-2 block text-sm font-medium text-[var(--card-foreground)]"
           >
             {t("messageLabel")}
           </label>
@@ -233,13 +233,13 @@ export default function ContactForm() {
             onChange={(event) => handleChange("message", event.target.value)}
             aria-invalid={Boolean(errors.message)}
             aria-describedby={errors.message ? `${messageId}-error` : undefined}
-            className="w-full rounded-2xl border border-white/10 bg-[#0f172a] px-4 py-3 text-[#f8fafc] transition-colors placeholder:text-[#64748b] hover:border-[#2563eb]/50 focus:border-[#60a5fa] focus:bg-[#111b2f] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+            className="w-full border border-[var(--border)] bg-[var(--control)] px-4 py-3 text-[var(--foreground)] transition-colors placeholder:text-[var(--muted-foreground)] hover:border-[var(--accent)] focus:border-[var(--accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
             placeholder={t("messagePlaceholder")}
           />
           {errors.message ? (
             <p
               id={`${messageId}-error`}
-              className="mt-2 text-sm text-[#fca5a5]"
+              className="mt-2 text-sm text-[var(--destructive)]"
             >
               {errors.message}
             </p>
@@ -248,11 +248,11 @@ export default function ContactForm() {
       </div>
 
       <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-[#94a3b8]">{t("privacyNote")}</p>
+        <p className="text-sm text-[var(--muted-foreground)]">{t("privacyNote")}</p>
         <button
           type="submit"
           disabled={isSubmitting}
-          className="inline-flex items-center justify-center rounded-2xl border border-[#3b82f6]/60 bg-[#3b82f6] px-5 py-3 text-sm font-semibold text-white shadow-[0_12px_30px_-20px_rgba(59,130,246,0.8)] transition hover:bg-[#60a5fa] disabled:cursor-not-allowed disabled:opacity-70"
+          className="px-btn disabled:cursor-not-allowed disabled:opacity-70"
         >
           {isSubmitting ? t("submittingButton") : t("submitButton")}
         </button>
