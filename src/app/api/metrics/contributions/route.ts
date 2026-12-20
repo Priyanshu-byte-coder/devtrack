@@ -1,4 +1,8 @@
 import { extractValidRepoFromGoal } from "@/lib/goals-sync-utils";
+import {
+  contributionRangeDays,
+  MAX_CUSTOM_RANGE_DAYS,
+} from "@/lib/contribution-range";
 import { collectAuthorCommits, scopeCommits } from "@/lib/github-search";
 import { githubRequest } from "@/lib/github-request";
 import {
@@ -392,11 +396,7 @@ export async function GET(req: NextRequest) {
 
   if (fromParam && toParam) {
     fromDate = fromParam;
-    const msPerDay = 1000 * 60 * 60 * 24;
-    days =
-      Math.ceil(
-        (new Date(toParam).getTime() - new Date(fromParam).getTime()) / msPerDay
-      ) + 1;
+    days = contributionRangeDays(fromParam, toParam);
   } else {
     const daysParam = req.nextUrl.searchParams.get("days");
     const parsedDays = daysParam ? parseInt(daysParam, 10) : NaN;
@@ -413,7 +413,7 @@ export async function GET(req: NextRequest) {
   if (
     !Number.isFinite(days) ||
     days < 1 ||
-    days > 365 ||
+    days > MAX_CUSTOM_RANGE_DAYS ||
     (fromParam && !/^\d{4}-\d{2}-\d{2}$/.test(fromParam)) ||
     (toParam && !/^\d{4}-\d{2}-\d{2}$/.test(toParam)) ||
     Boolean(fromParam) !== Boolean(toParam)
