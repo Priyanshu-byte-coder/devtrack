@@ -114,6 +114,13 @@ describe("GET /api/user/place", () => {
     expect(mocks.githubRequest).not.toHaveBeenCalled();
   });
 
+  it("says where the saved place came from", async () => {
+    stored({ country: "IN", place_source: "github" });
+    expect(await (await GET()).json()).toMatchObject({ source: "github" });
+    stored({ country: "IN" });
+    expect(await (await GET()).json()).toMatchObject({ source: null });
+  });
+
   it("reports places unavailable before the migration", async () => {
     mocks.single.mockResolvedValue({ data: null, error: { code: "42703" } });
     expect(await (await GET()).json()).toEqual({ available: false });

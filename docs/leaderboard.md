@@ -101,6 +101,16 @@ they read like a short institution name (`isConfidentCollege`), because
 nobody checks them first: bio sentences and bare "Indian Institute of
 Technology" are skipped.
 
+### The dashboard prompt
+
+Players on the leaderboard see a one-time card on the dashboard
+(`src/components/dashboard/PlacePrompt.tsx`): "we filled your place from
+GitHub: …" when `place_source` is `github`, or "set your place" (naming the
+GitHub location when there is one) when nothing is set. It links to
+Settings → Public leaderboard. A place saved in Settings, or a dismissal,
+stops it for good (`localStorage` key `devtrack:place-prompt`), and it waits
+until a brand-new player has dismissed the welcome banner.
+
 Existing players were filled once on 2026-12-20 from their public GitHub
 profiles (196 of 544). The ids are in `.claude/backfill-places-2026-12-20.json`
 on Priyanshu's machine, with the SQL to undo it.
