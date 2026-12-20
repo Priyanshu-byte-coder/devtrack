@@ -50,6 +50,7 @@ const SCRIPTS: Array<[prefix: string, script: BuddyScript]> = [
         "Two devs enter. One dev leaves with bragging rights.",
         "Pick a rival, hit fight, then share the duel card. Loser buys coffee.",
         "Pro move: challenge someone just above you. Then pass them.",
+        "A close duel today beats an easy win tomorrow, {name}.",
       ],
     },
   ],
@@ -142,6 +143,7 @@ const SCRIPTS: Array<[prefix: string, script: BuddyScript]> = [
       lines: [
         "Quests! Pick a target in commits, PRs or active days and grind.",
         "Goals sync from GitHub on their own. No paperwork, just commits.",
+        "Small quest, done daily, beats a big quest someday.",
       ],
     },
   ],
