@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import ConfirmModal from "@/components/ConfirmModal";
 import { useTranslations } from "next-intl";
@@ -39,6 +39,7 @@ export default function WebhookManager() {
   const t = useTranslations("settings.webhooks");
   const [webhooks, setWebhooks] = useState<WebhookConfig[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [creating, setCreating] = useState(false);
   const [creatingError, setCreatingError] = useState<string | null>(null);
@@ -51,7 +52,9 @@ export default function WebhookManager() {
   const [formSecretToken, setFormSecretToken] = useState("");
   const { copy: copyText, isCopied } = useCopyToClipboard();
 
-  const [selectedWebhook, setSelectedWebhook] = useState<string | null>(null);
+  // The webhook opened last. Replies for any other one are out of date, and the
+  // panel only acts on the webhook whose details it shows.
+  const openDetailsId = useRef<string | null>(null);
   const [webhookDetails, setWebhookDetails] = useState<{
     config: WebhookConfig;
     deliveries: WebhookDelivery[];
@@ -123,12 +126,12 @@ export default function WebhookManager() {
   const loadWebhooks = useCallback(async () => {
     try {
       const res = await fetch("/api/webhooks/custom");
-      if (res.ok) {
-        const data = await res.json();
-        setWebhooks(data.webhooks || []);
-      }
+      if (!res.ok) throw new Error("Failed to load webhooks");
+      const data = await res.json();
+      setWebhooks(data.webhooks || []);
+      setLoadFailed(false);
     } catch {
-      setWebhooks([]);
+      setLoadFailed(true);
     }
   }, []);
 
@@ -182,14 +185,15 @@ export default function WebhookManager() {
     setPendingDeleteId(null);
 
     try {
-      await fetch(`/api/webhooks/custom/${id}`, { method: "DELETE" });
+      const res = await fetch(`/api/webhooks/custom/${id}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) throw new Error("Failed to delete webhook");
+      if (openDetailsId.current === id) closeDetails();
       await loadWebhooks();
-      if (selectedWebhook === id) {
-        setSelectedWebhook(null);
-        setWebhookDetails(null);
-      }
     } catch {
       console.error("Failed to delete webhook");
+      toast.error(t("deleteFailed"));
     }
   }
 
@@ -201,36 +205,51 @@ export default function WebhookManager() {
         body: JSON.stringify({ is_enabled: !currentEnabled }),
       });
 
-      if (res.ok) {
-        await loadWebhooks();
-        if (selectedWebhook === id && webhookDetails) {
-          const updated = await res.json();
-          setWebhookDetails({
-            ...webhookDetails,
-            config: updated.webhook,
-          });
-        }
-      }
+      if (!res.ok) throw new Error("Failed to toggle webhook");
+      const updated = await res.json();
+      setWebhookDetails((current) =>
+        current?.config.id === id
+          ? { ...current, config: updated.webhook }
+          : current
+      );
+      await loadWebhooks();
     } catch {
       console.error("Failed to toggle webhook");
+      toast.error(t("updateFailed"));
     }
   }
 
+  function closeDetails() {
+    openDetailsId.current = null;
+    setWebhookDetails(null);
+    setDetailsLoading(false);
+  }
+
   async function viewDetails(id: string) {
-    setSelectedWebhook(id);
-    setDetailsLoading(true);
+    openDetailsId.current = id;
     setTestResult(null);
+    await loadDetails(id);
+  }
+
+  /** Loads the details of the open webhook; does nothing for any other. */
+  async function loadDetails(id: string) {
+    if (openDetailsId.current !== id) return;
+    setDetailsLoading(true);
 
     try {
       const res = await fetch(`/api/webhooks/custom/${id}`);
-      if (res.ok) {
-        const data = await res.json();
-        setWebhookDetails({ config: data.webhook, deliveries: data.recentDeliveries ?? [] });
-      }
-    } catch {
-      setWebhookDetails(null);
-    } finally {
+      if (!res.ok) throw new Error("Failed to load webhook details");
+      const data = await res.json();
+      if (openDetailsId.current !== id) return;
+      setWebhookDetails({
+        config: data.webhook,
+        deliveries: data.recentDeliveries ?? [],
+      });
       setDetailsLoading(false);
+    } catch {
+      if (openDetailsId.current !== id) return;
+      closeDetails();
+      toast.error(t("detailsFailed"));
     }
   }
 
@@ -251,9 +270,7 @@ export default function WebhookManager() {
           : data.error || `Failed (HTTP ${data.statusCode})`,
       });
 
-      if (selectedWebhook === id && webhookDetails) {
-        viewDetails(id);
-      }
+      void loadDetails(id);
     } catch {
       setTestResult({
         success: false,
@@ -272,15 +289,13 @@ export default function WebhookManager() {
         method: "POST",
       });
 
-      if (res.ok) {
-        const data = await res.json();
-        setNewSecret(data.secretKey);
-        if (selectedWebhook === id) {
-          viewDetails(id);
-        }
-      }
+      if (!res.ok) throw new Error("Failed to rotate secret");
+      const data = await res.json();
+      setNewSecret(data.secretKey);
+      void loadDetails(id);
     } catch {
       console.error("Failed to rotate secret");
+      toast.error(t("rotateFailed"));
     }
   }
 
@@ -624,7 +639,20 @@ export default function WebhookManager() {
         </form>
       )}
 
-      {webhooks.length === 0 ? (
+      {loadFailed ? (
+        <div className="border border-[var(--border)] bg-[var(--control)] p-6 text-center">
+          <p role="alert" className="mb-4 text-sm text-[var(--destructive)]">
+            {t("loadFailed")}
+          </p>
+          <button
+            type="button"
+            onClick={() => void loadWebhooks()}
+            className="px-btn px-btn-sm px-btn-ghost"
+          >
+            {t("tryAgain")}
+          </button>
+        </div>
+      ) : webhooks.length === 0 ? (
         <div className="border border-[var(--border)] bg-[var(--control)] p-6 text-center">
           <p className="text-sm text-[var(--muted-foreground)]">{t("empty")}</p>
         </div>
@@ -788,7 +816,7 @@ export default function WebhookManager() {
         </div>
       )}
 
-      {selectedWebhook && webhookDetails && !detailsLoading && (
+      {webhookDetails && !detailsLoading && (
         <div className="mt-6 rounded-lg border border-[var(--border)] p-4">
           <h3 className="font-semibold text-[var(--card-foreground)] mb-4">
             {t("detailsTitle", { name: webhookDetails.config.name })}
@@ -796,14 +824,16 @@ export default function WebhookManager() {
 
           <div className="flex gap-2 mb-4">
             <button
-              onClick={() => handleTest(selectedWebhook)}
-              disabled={testingId === selectedWebhook}
+              onClick={() => handleTest(webhookDetails.config.id)}
+              disabled={testingId === webhookDetails.config.id}
               className="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-sm font-medium text-white hover:opacity-90 disabled:opacity-60 transition-opacity"
             >
-              {testingId === selectedWebhook ? t("sending") : t("sendTest")}
+              {testingId === webhookDetails.config.id
+                ? t("sending")
+                : t("sendTest")}
             </button>
             <button
-              onClick={() => setPendingRotateId(selectedWebhook)}
+              onClick={() => setPendingRotateId(webhookDetails.config.id)}
               className="px-3 py-1.5 rounded-lg border border-[var(--border)] text-sm font-medium text-[var(--foreground)] hover:bg-[var(--control)] transition-colors"
             >
               {t("rotateSecret")}
@@ -855,7 +885,9 @@ export default function WebhookManager() {
         confirmLabel={t("deleteDialog.confirm")}
         cancelLabel={t("deleteDialog.cancel")}
         confirmVariant="destructive"
-        onConfirm={() => { if (pendingDeleteId) handleDelete(pendingDeleteId); }}
+        onConfirm={() => {
+          if (pendingDeleteId) handleDelete(pendingDeleteId);
+        }}
         onCancel={() => setPendingDeleteId(null)}
       />
       <ConfirmModal
@@ -864,7 +896,9 @@ export default function WebhookManager() {
         message={t("rotateDialog.message")}
         confirmLabel={t("rotateDialog.confirm")}
         cancelLabel={t("cancel")}
-        onConfirm={() => { if (pendingRotateId) handleRotateSecret(pendingRotateId); }}
+        onConfirm={() => {
+          if (pendingRotateId) handleRotateSecret(pendingRotateId);
+        }}
         onCancel={() => setPendingRotateId(null)}
       />
     </div>
