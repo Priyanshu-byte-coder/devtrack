@@ -324,6 +324,7 @@
       "freezeStreakButton": "Freeze Streak",
       "freezeCooldownNote": "Next freeze available on {date}",
       "freezeCooldownError": "Streak freezes are limited to one every 7 days. Your next freeze is available on {date}.",
+      "freezeRefreshError": "Your freeze change was saved, but your streak couldn't be refreshed. Please try again in a moment.",
       "freezeModalTitle": "❄️ Use a Streak Freeze?",
       "freezeModalMessage": "This will consume 1 of your available freezes. Your streak will be protected for today.",
       "freezeModalConfirm": "Yes, Freeze",

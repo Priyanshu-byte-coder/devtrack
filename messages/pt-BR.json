@@ -324,6 +324,7 @@
       "freezeStreakButton": "Congelar Sequência",
       "freezeCooldownNote": "Próximo congelamento disponível em {date}",
       "freezeCooldownError": "Os congelamentos de sequência são limitados a um a cada 7 dias. Seu próximo congelamento estará disponível em {date}.",
+      "freezeRefreshError": "A alteração do seu congelamento foi salva, mas não foi possível atualizar sua sequência. Tente novamente em instantes.",
       "freezeModalTitle": "❄️ Usar Congelamento de Sequência?",
       "freezeModalMessage": "Isso consumirá 1 dos seus congelamentos disponíveis. Sua sequência estará protegida por hoje.",
       "freezeModalConfirm": "Sim, congelar",
