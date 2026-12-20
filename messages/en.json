@@ -78,6 +78,7 @@
     "items": {
       "hq": "HQ",
       "leaderboard": "Leaderboard",
+      "places": "Places",
       "duel": "Duel a friend",
       "topDevs": "Top devs",
       "yearInCode": "Year in Code",
@@ -323,6 +324,7 @@
       "freezeStreakButton": "Freeze Streak",
       "freezeCooldownNote": "Next freeze available on {date}",
       "freezeCooldownError": "Streak freezes are limited to one every 7 days. Your next freeze is available on {date}.",
+      "freezeRefreshError": "Your freeze change was saved, but your streak couldn't be refreshed. Please try again in a moment.",
       "freezeModalTitle": "❄️ Use a Streak Freeze?",
       "freezeModalMessage": "This will consume 1 of your available freezes. Your streak will be protected for today.",
       "freezeModalConfirm": "Yes, Freeze",
@@ -881,6 +883,12 @@
       "creating": "Creating…",
       "createWebhook": "Create Webhook",
       "createFailed": "Failed to create webhook",
+      "loadFailed": "Couldn't load your webhooks. Try again.",
+      "tryAgain": "Try again",
+      "deleteFailed": "Couldn't delete the webhook. Try again.",
+      "updateFailed": "Couldn't update the webhook. Try again.",
+      "rotateFailed": "Couldn't rotate the secret. Try again.",
+      "detailsFailed": "Couldn't load the webhook's details. Try again.",
       "empty": "No webhooks configured yet",
       "disabled": "Disabled",
       "disableWebhook": "Disable webhook",
@@ -1638,6 +1646,7 @@
       "computingStats": "Computing stats… GitHub is preparing line counts for your repositories. Check again in a minute.",
       "rateLimited": "GitHub is rate limiting your account right now. Try again in a few minutes.",
       "failedToLoad": "We couldn't load your line changes right now. Please try again in a moment.",
+      "unavailable": "Line counts are unavailable for {repos}. The chart may be incomplete.",
       "noChanges": "No line changes in the last {weeks} weeks.",
       "stillComputingPending": "Still computing stats for {repos}. Check again in a minute.",
       "addedStat": "Added",
@@ -2450,7 +2459,10 @@
       "ariaLabel": "Today's coding plan",
       "autoSave": "Auto-saves automatically",
       "yesterdayPrompt": "Yesterday you planned to:",
-      "yesterdayEmpty": "No plan from yesterday"
+      "yesterdayEmpty": "No plan from yesterday",
+      "loadFailed": "Couldn't load your plan. Try again.",
+      "saveFailed": "Couldn't save your plan. Try again.",
+      "tryAgain": "Try again"
     }
   }
 }

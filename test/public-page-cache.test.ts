@@ -46,6 +46,7 @@ describe("isPublicCacheable", () => {
     for (const pathname of [
       "/",
       "/leaderboard",
+      "/leaderboard/places",
       "/top",
       "/top/rust",
       "/top/country/india",
