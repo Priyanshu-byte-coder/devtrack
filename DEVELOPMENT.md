@@ -78,6 +78,7 @@ For an existing deployment, follow the [database adoption guide](supabase/README
    - **Application name:** `DevTrack (local)`
    - **Homepage URL:** `http://localhost:3000`
    - **Authorization callback URL:** `http://localhost:3000/api/auth/callback/github`
+   - **Secondary GitHub link callback URL:** `http://localhost:3000/api/auth/link-github/callback`
 3. Click **Register application**
 4. Copy **Client ID** → `GITHUB_ID`
 5. Click **Generate a new client secret** → copy it → `GITHUB_SECRET`
@@ -450,9 +451,9 @@ Do not copy files from `supabase/legacy-migrations/`; they are an archive.
 
 - **Symptom:** After initiating GitHub sign-in, the browser gets stuck in a redirect loop, returns to `/auth/signin?error=github`, or displays a redirect URI mismatch error.
 - **Likely Cause:** The **Authorization callback URL** in your GitHub developer settings does not match the URL configured locally.
-- **Solution:** Visit your GitHub account settings, go to **Developer Settings > OAuth Apps**, open your registered application, and verify that the **Authorization callback URL** matches `http://localhost:3000/api/auth/callback/github` exactly.
+- **Solution:** Visit your GitHub account settings, go to **Developer Settings > OAuth Apps**, open your registered application, and verify that the **Authorization callback URL** matches `http://localhost:3000/api/auth/callback/github` exactly and that `http://localhost:3000/api/auth/link-github/callback` is also registered for linking a secondary GitHub account.
 
-> **Note:** If you are deploying to a platform like Netlify or Vercel, also add your production callback URL (e.g., `https://your-app.netlify.app/api/auth/callback/github`) in the same GitHub OAuth App settings. GitHub allows multiple callback URLs.
+> **Note:** If you are deploying to a platform like Netlify or Vercel, also add your production callback URLs (e.g., `https://your-app.netlify.app/api/auth/callback/github` and `https://your-app.netlify.app/api/auth/link-github/callback` for linking a secondary GitHub account) in the same GitHub OAuth App settings. GitHub allows multiple callback URLs.
 
 ### 5. `NEXTAUTH_SECRET` not set or invalid
 
@@ -581,3 +582,4 @@ The Husky pre-commit hook runs ESLint and Prettier on staged files. See [docs/HU
 ## Questions?
 
 Open a [GitHub Discussion](https://github.com/Priyanshu-byte-coder/devtrack/discussions) — not an issue.
+   - 
