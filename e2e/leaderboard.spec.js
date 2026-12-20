@@ -234,3 +234,55 @@ test("a signed-in player sees all their ranks and their own boards", async ({
     page.getByRole("region", { name: "Pick a college" })
   ).toContainText("Add your college in Settings");
 });
+
+test("places are ranked by their best players combined", async ({ page }) => {
+  await page.goto("/leaderboard/places");
+  const kinds = page.getByRole("navigation", { name: "Rank places by" });
+  await expect(kinds.getByRole("link", { name: "Colleges" })).toHaveAttribute(
+    "aria-current",
+    "page"
+  );
+  // Nirma has two players on the board; every other college has one.
+  const colleges = page.getByRole("region", { name: "Colleges ranked" });
+  await expect(colleges.getByRole("listitem").first()).toContainText(
+    "Nirma University"
+  );
+
+  await kinds.getByRole("link", { name: "States" }).click();
+  // Four states: the top three stand on the podium, Gujarat first.
+  const podium = page.getByRole("region", { name: "Top three places" });
+  await expect(podium.getByRole("listitem").first()).toContainText("Gujarat");
+  await expect(
+    page.getByRole("region", { name: "States ranked" }).getByRole("listitem")
+  ).toHaveCount(1);
+
+  // A place opens its own player board.
+  await podium.getByRole("link", { name: "Gujarat", exact: true }).click();
+  await expect(page).toHaveURL(/country=IN&region=Gujarat/);
+  await expect(page.getByText("Hi-scores · Gujarat, India")).toBeVisible();
+});
+
+test("a signed-in player sees where their places rank", async ({
+  page,
+  baseURL,
+}) => {
+  // dev-four set India, Maharashtra and Pune, and no college.
+  await signInAs(page, baseURL, "dev-four", "99004");
+  await page.goto("/leaderboard/places?by=state");
+
+  const yours = page.getByRole("region", { name: "Your places" });
+  await expect(
+    yours.getByRole("link", { name: /^#\d+ Maharashtra$/ })
+  ).toHaveAttribute("aria-current", "page");
+  const card = page.getByRole("region", { name: "Your state" });
+  await expect(card).toContainText("Maharashtra");
+  await expect(card).toContainText(/#\d+\s*of \d+/);
+
+  await page
+    .getByRole("navigation", { name: "Rank places by" })
+    .getByRole("link", { name: "Colleges" })
+    .click();
+  await expect(
+    page.getByRole("region", { name: "Your college" })
+  ).toContainText("Add your college in Settings");
+});

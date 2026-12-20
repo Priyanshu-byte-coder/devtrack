@@ -46,6 +46,8 @@ import {
   rankInPlace,
   summarizePlaces,
   viewerGroups,
+  PLACE_TOP_PLAYERS,
+  rankPlaces,
 } from "@/lib/leaderboard-places";
 import type { LeaderboardEntry, LeaderboardPayload } from "@/lib/leaderboard";
 
@@ -340,5 +342,86 @@ describe("my ranks", () => {
 
   it("is empty for someone not on the board", async () => {
     expect(await myRanks(ordered, "zed", { country: "IN" })).toEqual([]);
+  });
+});
+
+describe("ranking places", () => {
+  const member = (
+    login: string,
+    place: {
+      country?: string;
+      region?: string;
+      city?: string;
+      college?: string;
+    }
+  ) => ({
+    github_login: login,
+    country: place.country ?? null,
+    region: place.region ?? null,
+    city: place.city ?? null,
+    college: place.college ?? null,
+  });
+  const board = (scores: Record<string, number>) =>
+    Object.entries(scores).map(([username, score]) => ({ username, score }));
+  const score = (entry: { score: number }) => entry.score;
+
+  it("adds up only each place's best players", () => {
+    // Six players at A: only the best PLACE_TOP_PLAYERS count.
+    const scores: Record<string, number> = { b1: 900, b2: 800 };
+    const members = [
+      member("b1", { college: "College B" }),
+      member("b2", { college: "college  b" }),
+    ];
+    for (let i = 0; i < PLACE_TOP_PLAYERS + 1; i += 1) {
+      scores[`a${i}`] = 100;
+      members.push(member(`a${i}`, { college: "College A" }));
+    }
+    const ranked = rankPlaces(board(scores), score, members, "college");
+    expect(
+      ranked.map((p) => [p.filter.college, p.rank, p.total, p.players])
+    ).toEqual([
+      ["College B", 1, 1700, 2],
+      ["College A", 2, PLACE_TOP_PLAYERS * 100, PLACE_TOP_PLAYERS + 1],
+    ]);
+    expect(ranked[0].top.map((p) => p.username)).toEqual(["b1", "b2"]);
+  });
+
+  it("groups states and cities within their country, case-insensitively", () => {
+    const members = [
+      member("x", { country: "IN", region: "Gujarat", city: "Ahmedabad" }),
+      member("y", { country: "IN", region: "gujarat", city: "ahmedabad" }),
+      member("z", { country: "US", region: "Gujarat", city: "Ahmedabad" }),
+      member("w", { college: "Nirma University" }),
+    ];
+    const scores = board({ x: 10, y: 20, z: 5, w: 50 });
+    const states = rankPlaces(scores, score, members, "state");
+    expect(states.map((p) => [p.filter.country, p.total])).toEqual([
+      ["IN", 30],
+      ["US", 5],
+    ]);
+    const cities = rankPlaces(scores, score, members, "city");
+    expect(cities).toHaveLength(2);
+    // A player with only a college is in no country.
+    expect(rankPlaces(scores, score, members, "country")).toHaveLength(2);
+  });
+
+  it("gives tied places the same rank and leaves out players off the board", () => {
+    const members = [
+      member("p", { country: "IN" }),
+      member("q", { country: "DE" }),
+      member("r", { country: "US" }),
+      member("gone", { country: "FR" }),
+    ];
+    const ranked = rankPlaces(
+      board({ p: 10, q: 10, r: 4 }),
+      score,
+      members,
+      "country"
+    );
+    expect(ranked.map((p) => [p.filter.country, p.rank])).toEqual([
+      ["DE", 1],
+      ["IN", 1],
+      ["US", 3],
+    ]);
   });
 });

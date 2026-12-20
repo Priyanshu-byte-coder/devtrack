@@ -53,16 +53,29 @@ import {
   placeFilterKey,
   placeScope,
   rankInPlace,
+  viewerGroups,
   type MyRank,
   type PlaceFilter,
   type PlaceRank,
   type PlaceScope as Scope,
+  PLACE_KINDS,
+  PLACE_TOP_PLAYERS,
+  loadPlaceMembers,
+  rankPlaces,
+  type PlaceKind,
+  type PlaceStanding,
 } from "@/lib/leaderboard-places";
 import { countryName, placeLabel } from "@/lib/places";
 import PlaceScope, {
   PlacePicker,
   SCOPE_LABELS,
 } from "@/components/leaderboard/PlaceScope";
+import PlaceRankings, {
+  PLACE_KIND_LABELS,
+  PlaceKindTabs,
+  YourPlacesStrip,
+  type YourPlace,
+} from "@/components/leaderboard/PlaceRankings";
 import { pageOpenGraph } from "@/lib/seo/metadata";
 
 export const metadata: Metadata = {
@@ -83,7 +96,13 @@ export const metadata: Metadata = {
 type LeaderboardTab = "overall" | "streak" | "commits" | "prs";
 type LeaderboardPeriod = "week" | "month" | "all";
 type LeaderboardView = "everyone" | "following";
+/** Players ranked, or places ranked against each other. */
+type LeaderboardBoard = "players" | "places";
+const DEFAULT_PLACE_KIND: PlaceKind = "college";
 type LeaderboardFiltersState = {
+  board: LeaderboardBoard;
+  /** On the Places board: which kind of place is ranked. */
+  by: PlaceKind;
   lang?: string;
   period: LeaderboardPeriod;
   view: LeaderboardView;
@@ -139,6 +158,11 @@ function leaderboardHref(
 
   if (filters.period !== "all") {
     params.set("period", filters.period);
+  }
+
+  if (filters.board === "places") {
+    if (filters.by !== DEFAULT_PLACE_KIND) params.set("by", filters.by);
+    return `/leaderboard/places?${params.toString()}`;
   }
 
   if (filters.view === "following") {
@@ -612,6 +636,94 @@ async function LeaderboardTable({
   );
 }
 
+/**
+ * The Places board: every place of the chosen kind, ranked by its best
+ * players' stat on this tab's board (with the period and language filters).
+ */
+async function PlacesTable({
+  activeTab,
+  filters,
+  viewer,
+  viewerPlace,
+}: {
+  activeTab: LeaderboardTab;
+  filters: LeaderboardFiltersState;
+  viewer: Viewer;
+  viewerPlace: PlaceFilter | null;
+}) {
+  let [leaderboard, members] = await Promise.all([
+    getLeaderboardData(false, { period: filters.period }),
+    loadPlaceMembers(),
+  ]);
+  if (leaderboard && filters.lang) {
+    leaderboard = await filterLeaderboardByLanguage(leaderboard, filters.lang);
+  }
+  if (!leaderboard) {
+    return (
+      <div className="px-frame bg-[var(--card)] px-4 py-12 text-center">
+        <p className="font-pixel text-sm uppercase text-[var(--card-foreground)]">
+          Connection lost
+        </p>
+        <p className="mt-2 text-sm text-[var(--muted-foreground)]">
+          Leaderboard data is temporarily unavailable.
+        </p>
+      </div>
+    );
+  }
+
+  const rows = boardRows(leaderboard, activeTab);
+  const value = (entry: LeaderboardEntry) => getMetricValue(entry, activeTab);
+  const groups = viewerGroups(viewerPlace);
+  const yours: YourPlace[] = [];
+  let standings: PlaceStanding[] = [];
+  let mine: PlaceStanding | null = null;
+  for (const kind of PLACE_KINDS) {
+    const ranked = rankPlaces(rows, value, members, kind);
+    const ownKey = groups[kind] ? placeFilterKey(groups[kind]) : null;
+    const own = ownKey
+      ? (ranked.find((standing) => standing.key === ownKey) ?? null)
+      : null;
+    if (own) yours.push({ kind, standing: own, of: ranked.length });
+    if (kind === filters.by) {
+      standings = ranked;
+      mine = own;
+    }
+  }
+  const activeMeta = tabs.find((tab) => tab.id === activeTab) ?? tabs[0];
+  const kindHref = (kind: PlaceKind) =>
+    leaderboardHref(activeTab, { ...filters, by: kind });
+
+  return (
+    <>
+      {viewer && (
+        <YourPlacesStrip
+          places={yours}
+          kind={filters.by}
+          hasPlace={viewerPlace !== null}
+          hrefFor={kindHref}
+        />
+      )}
+      <PlaceRankings
+        kind={filters.by}
+        standings={standings}
+        mine={mine}
+        metric={{ label: activeMeta.label, unit: chaseUnit[activeTab] }}
+        signedIn={viewer !== null}
+        boardHref={(place) =>
+          leaderboardHref(activeTab, {
+            ...filters,
+            board: "players",
+            view: "everyone",
+            place,
+            pick: undefined,
+          })
+        }
+      />
+      <SponsorSlot className="mt-8" />
+    </>
+  );
+}
+
 /** Who moved up the most since the last daily snapshot. */
 function Climbers({
   climbers,
@@ -863,6 +975,8 @@ export default async function LeaderboardPage({
     city?: string;
     college?: string;
     scope?: string;
+    board?: string;
+    by?: string;
   }>;
 }) {
   const resolvedSearchParams = await searchParams;
@@ -874,7 +988,16 @@ export default async function LeaderboardPage({
     : "all";
   const view: LeaderboardView =
     resolvedSearchParams.view === "following" ? "following" : "everyone";
+  const board: LeaderboardBoard =
+    resolvedSearchParams.board === "places" ? "places" : "players";
+  const by: PlaceKind = (PLACE_KINDS as readonly string[]).includes(
+    resolvedSearchParams.by ?? ""
+  )
+    ? (resolvedSearchParams.by as PlaceKind)
+    : DEFAULT_PLACE_KIND;
   const filters: LeaderboardFiltersState = {
+    board,
+    by,
     // Unsupported values are ignored: see parseLeaderboardLanguage.
     lang: parseLeaderboardLanguage(resolvedSearchParams.lang) ?? undefined,
     period,
@@ -909,11 +1032,14 @@ export default async function LeaderboardPage({
     loadBoardPlaces(),
     viewer ? loadViewerPlace(viewer.login) : Promise.resolve(null),
   ]);
-  const scope = hasPlaceFilter(filters.place)
-    ? placeLabel(filters.place)
-    : filters.pick
-      ? `pick a ${SCOPE_LABELS[filters.pick].toLowerCase()}`
-      : "worldwide";
+  const scope =
+    board === "places"
+      ? `places · ${PLACE_KIND_LABELS[by].many.toLowerCase()}`
+      : hasPlaceFilter(filters.place)
+        ? placeLabel(filters.place)
+        : filters.pick
+          ? `pick a ${SCOPE_LABELS[filters.pick].toLowerCase()}`
+          : "worldwide";
   const daysLeft = seasonDaysLeft();
   const seasonName = new Date().toLocaleDateString("en-US", {
     month: "short",
@@ -932,8 +1058,9 @@ export default async function LeaderboardPage({
             Leaderboard
           </h1>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--muted-foreground)]">
-            Public developers ranked by DevTrack score: consistency, impact,
-            volume and breadth. Switch tabs to rank by a single stat.
+            {board === "places"
+              ? `Countries, states, cities and colleges ranked by their best ${PLACE_TOP_PLAYERS} players combined. Switch tabs to rank by a single stat.`
+              : "Public developers ranked by DevTrack score: consistency, impact, volume and breadth. Switch tabs to rank by a single stat."}
           </p>
         </div>
         <Link
@@ -972,7 +1099,7 @@ export default async function LeaderboardPage({
         </nav>
 
         <div className="flex flex-wrap items-center gap-2">
-          {viewer && (
+          {viewer && board === "players" && (
             <nav aria-label="Show" className={arcadeTabGroupClass}>
               {(["everyone", "following"] as const).map((option) => (
                 <Link
@@ -995,33 +1122,63 @@ export default async function LeaderboardPage({
         </div>
       </div>
 
-      <PlaceScope
-        scope={activeScope}
-        filter={filters.place}
-        places={places}
-        viewerPlace={viewerPlace}
-        hrefFor={hrefForPlace}
-      />
-
-      {filters.pick ? (
-        <PlacePicker
-          scope={filters.pick}
-          places={places}
-          hrefFor={(place) => hrefForPlace(place)}
-          signedIn={viewer !== null}
-        />
-      ) : (
-        <Suspense
-          key={`${activeTab}-${filters.lang ?? ""}-${filters.period}-${filters.view}-${placeFilterKey(filters.place)}`}
-          fallback={<LeaderboardSkeleton />}
-        >
-          <LeaderboardTable
-            activeTab={activeTab}
-            filters={filters}
-            viewer={viewer}
-            viewerPlace={viewerPlace}
+      {board === "places" ? (
+        <>
+          <PlaceKindTabs
+            kind={by}
+            counts={{
+              country: places.countries.length,
+              state: places.regions.length,
+              city: places.cities.length,
+              college: places.colleges.length,
+            }}
+            hrefFor={(kind) =>
+              leaderboardHref(activeTab, { ...filters, by: kind })
+            }
           />
-        </Suspense>
+          <Suspense
+            key={`places-${activeTab}-${filters.lang ?? ""}-${filters.period}-${by}`}
+            fallback={<LeaderboardSkeleton />}
+          >
+            <PlacesTable
+              activeTab={activeTab}
+              filters={filters}
+              viewer={viewer}
+              viewerPlace={viewerPlace}
+            />
+          </Suspense>
+        </>
+      ) : (
+        <>
+          <PlaceScope
+            scope={activeScope}
+            filter={filters.place}
+            places={places}
+            viewerPlace={viewerPlace}
+            hrefFor={hrefForPlace}
+          />
+
+          {filters.pick ? (
+            <PlacePicker
+              scope={filters.pick}
+              places={places}
+              hrefFor={(place) => hrefForPlace(place)}
+              signedIn={viewer !== null}
+            />
+          ) : (
+            <Suspense
+              key={`${activeTab}-${filters.lang ?? ""}-${filters.period}-${filters.view}-${placeFilterKey(filters.place)}`}
+              fallback={<LeaderboardSkeleton />}
+            >
+              <LeaderboardTable
+                activeTab={activeTab}
+                filters={filters}
+                viewer={viewer}
+                viewerPlace={viewerPlace}
+              />
+            </Suspense>
+          )}
+        </>
       )}
     </>
   );

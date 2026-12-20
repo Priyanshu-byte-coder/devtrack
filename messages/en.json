@@ -78,6 +78,7 @@
     "items": {
       "hq": "HQ",
       "leaderboard": "Leaderboard",
+      "places": "Places",
       "duel": "Duel a friend",
       "topDevs": "Top devs",
       "yearInCode": "Year in Code",
