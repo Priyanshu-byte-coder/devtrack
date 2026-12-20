@@ -78,6 +78,7 @@
     "items": {
       "hq": "Sede",
       "leaderboard": "Clasificación",
+      "places": "Lugares",
       "duel": "Retar a un amigo",
       "topDevs": "Top devs",
       "yearInCode": "Año en código",
@@ -2456,7 +2457,10 @@
       "ariaLabel": "Plan de programación de hoy",
       "autoSave": "Se guarda automáticamente",
       "yesterdayPrompt": "Ayer planeaste:",
-      "yesterdayEmpty": "Sin plan de ayer"
+      "yesterdayEmpty": "Sin plan de ayer",
+      "loadFailed": "No se pudo cargar tu plan. Inténtalo de nuevo.",
+      "saveFailed": "No se pudo guardar tu plan. Inténtalo de nuevo.",
+      "tryAgain": "Intentar de nuevo"
     }
   }
 }
