@@ -107,9 +107,6 @@ export interface LeaderboardEntry {
   level?: number;
 }
 
-/** Internal build row. The window flag is removed before publishing. */
-export type LeaderboardPlayerRow = LeaderboardEntry & { staleWindow?: true };
-
 export interface LeaderboardPayload {
   generatedAt: string;
   refreshSeconds: number;
@@ -792,11 +789,7 @@ const LAST_GOOD_SECONDS = 14 * 24 * 60 * 60;
 const lastGoodKey = (login: string, period: LeaderboardPeriod) =>
   `leaderboard:player:last-good:${period}:${login.toLowerCase()}`;
 
-type SavedStats = {
-  stats: UserStats;
-  savedAt: number;
-  periodStart?: string | null;
-};
+type SavedStats = { stats: UserStats; savedAt: number };
 
 /**
  * The search fallback's answer for a player with no last good stats, reused
@@ -807,13 +800,8 @@ type SavedStats = {
  * for a full lookup.
  */
 const SEARCH_FALLBACK_SECONDS = 6 * 60 * 60;
-const searchFallbackKey = (
-  login: string,
-  period: LeaderboardPeriod,
-  periodStart?: string
-) =>
-  `leaderboard:player:search:${period}:${login.toLowerCase()}` +
-  (periodStart ? `:${periodStart}` : "");
+const searchFallbackKey = (login: string, period: LeaderboardPeriod) =>
+  `leaderboard:player:search:${period}:${login.toLowerCase()}`;
 
 /**
  * Entries written before savedAt existed are plain stats. All of them were
@@ -880,7 +868,7 @@ async function playerStats(
   periodStart: string | undefined,
   /** Already read by the caller; undefined to read it here. */
   preloaded?: unknown
-): Promise<{ stats: UserStats; staleWindow?: true }> {
+): Promise<UserStats> {
   const key = lastGoodKey(login, period);
   let saved: SavedStats | null = null;
   try {
@@ -890,19 +878,8 @@ async function playerStats(
   } catch {
     // Redis down: fall through to GitHub.
   }
-  // Legacy entries predate the explicit window. Their save date identifies
-  // the window used by the old, clock-based fetcher.
-  const staleWindow = Boolean(
-    saved &&
-    period !== "all" &&
-    (saved.periodStart ?? getPeriodSince(period, saved.savedAt)) !== periodStart
-  );
-  if (
-    saved &&
-    !staleWindow &&
-    Date.now() - saved.savedAt < refreshAfterMs(login)
-  )
-    return { stats: saved.stats };
+  if (saved && Date.now() - saved.savedAt < refreshAfterMs(login))
+    return saved.stats;
 
   const ownToken = Boolean(token && token !== sharedToken);
   const fresh = await githubSlots(async () => {
@@ -921,26 +898,20 @@ async function playerStats(
     try {
       await cacheSet<SavedStats>(
         key,
-        { stats: fresh, savedAt: Date.now(), periodStart: periodStart ?? null },
+        { stats: fresh, savedAt: Date.now() },
         LAST_GOOD_SECONDS
       );
     } catch {
       // Not saved this time; the stats are still good to use.
     }
-    return { stats: fresh };
+    return fresh;
   }
-  // Preserve private contributions from the last good lookup during outages.
-  // A board containing a different window is marked outdated for a retry.
-  if (saved)
-    return {
-      stats: saved.stats,
-      ...(staleWindow && { staleWindow: true as const }),
-    };
+  if (saved) return saved.stats;
 
-  const searchKey = searchFallbackKey(login, period, periodStart);
+  const searchKey = searchFallbackKey(login, period);
   try {
     const recent = await cacheGet<UserStats>(searchKey);
-    if (recent) return { stats: recent };
+    if (recent) return recent;
   } catch {
     // Redis down: ask GitHub.
   }
@@ -948,13 +919,13 @@ async function playerStats(
     fetchSearchCounts(login, periodStart)
   );
   // A rate limit or outage must not leave zeros behind for hours.
-  if (retry) return { stats };
+  if (retry) return stats;
   try {
     await cacheSet<UserStats>(searchKey, stats, SEARCH_FALLBACK_SECONDS);
   } catch {
     // Not saved this time; the next build asks again.
   }
-  return { stats };
+  return stats;
 }
 
 /** Everyone on the boards, oldest accounts first. */
@@ -985,7 +956,7 @@ export async function leaderboardPlayerRows(
   users: PublicUser[],
   period: LeaderboardPeriod,
   { deadline, asOf }: { deadline?: number; asOf?: number } = {}
-): Promise<LeaderboardPlayerRow[]> {
+): Promise<LeaderboardEntry[]> {
   const periodStart = getPeriodSince(period, asOf);
   const userTokens = await loadUserTokens(users.map((user) => user.id));
   // The GitHub App installation token when configured (its own rate-limit
@@ -1010,10 +981,10 @@ export async function leaderboardPlayerRows(
     // players as fast as a full one; with a deadline, no new player starts
     // once it passes and only the ones already in flight finish.
     CACHE_READ_CONCURRENCY,
-    async (user): Promise<LeaderboardPlayerRow> => {
+    async (user): Promise<LeaderboardEntry> => {
       // Each user's own token spreads the load across their rate limits.
       const token = userTokens.get(user.id) ?? serverToken;
-      const { stats, staleWindow } = await playerStats(
+      const stats = await playerStats(
         user.github_login,
         token,
         serverToken,
@@ -1049,7 +1020,6 @@ export async function leaderboardPlayerRows(
         repos,
         mergedPrs,
         selfMergedPrs,
-        ...(staleWindow && { staleWindow }),
       };
     },
     deadline
@@ -1061,7 +1031,7 @@ export async function leaderboardPlayerRows(
  * player order: score v2 against the whole cohort, then each metric ranked.
  */
 export function assembleLeaderboard(
-  rows: LeaderboardPlayerRow[],
+  rows: LeaderboardEntry[],
   period: LeaderboardPeriod,
   generatedAt: Date
 ): LeaderboardPayload {
@@ -1094,16 +1064,11 @@ export function assembleLeaderboard(
           (b.scoreV2 ?? 0) - (a.scoreV2 ?? 0) ||
           b.score - a.score
       )
-      .map((entry, i) => {
-        const clean = { ...entry };
-        delete clean.staleWindow;
-        return { ...clean, rank: i + 1 };
-      });
+      .map((entry, i) => ({ ...entry, rank: i + 1 }));
 
   return {
     generatedAt: generatedAt.toISOString(),
     refreshSeconds: CACHE_REFRESH_SECONDS,
-    ...(rows.some((row) => row.staleWindow) && { outdated: true }),
     leaders: {
       streak: rankBy("streak"),
       commits: rankBy("commits"),

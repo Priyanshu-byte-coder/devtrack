@@ -486,41 +486,20 @@ describe("rolling windows across a resumed build", () => {
     expect(savedBoard(period).generatedAt).toBe("2026-12-19T23:59:58.000Z");
   });
 
-  it("does not reuse a fresh player cache from a different window", async () => {
+  it("keeps fresh player stats on their normal schedule across midnight", async () => {
     mocks.tickMs = 0;
     const { leaderboardPlayerRows } = await import("@/lib/leaderboard");
-    await leaderboardPlayerRows(mocks.players.slice(0, 1), "week");
-    mocks.githubRequest.mockClear();
-    vi.setSystemTime(new Date("2026-12-20T00:00:05Z"));
-    await leaderboardPlayerRows(mocks.players.slice(0, 1), "week");
-    expect(mocks.githubRequest).toHaveBeenCalled();
-    const bounds = mocks.githubRequest.mock.calls.map(
-      ([, init]) => JSON.parse(init.body).variables.from
-    );
-    expect(bounds).toContain("2026-12-14T00:00:00Z");
-  });
-
-  it("preserves last-good stats during an outage and marks the board outdated", async () => {
-    mocks.tickMs = 0;
-    const { leaderboardPlayerRows, assembleLeaderboard } =
-      await import("@/lib/leaderboard");
     const first = await leaderboardPlayerRows(
       mocks.players.slice(0, 1),
       "week"
     );
+    mocks.githubRequest.mockClear();
     vi.setSystemTime(new Date("2026-12-20T00:00:05Z"));
-    mocks.githubRequest.mockResolvedValue({
-      ok: false,
-      status: 429,
-      json: async () => ({}),
-    });
-    const rows = await leaderboardPlayerRows(mocks.players.slice(0, 1), "week");
-    expect(rows[0]).toMatchObject({
-      commits: first[0].commits,
-      staleWindow: true,
-    });
-    const board = assembleLeaderboard(rows, "week", new Date());
-    expect(board.outdated).toBe(true);
-    expect(board.leaders.commits[0]).not.toHaveProperty("staleWindow");
+    const second = await leaderboardPlayerRows(
+      mocks.players.slice(0, 1),
+      "week"
+    );
+    expect(second).toEqual(first);
+    expect(mocks.githubRequest).not.toHaveBeenCalled();
   });
 });
