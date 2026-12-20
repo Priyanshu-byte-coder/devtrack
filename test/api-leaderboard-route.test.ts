@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   upstashRateLimitFixedWindow: vi.fn(),
   upstashTryAcquireLock: vi.fn(),
   upstashReleaseLock: vi.fn(),
+  filterLeaderboardByPlace: vi.fn(),
 }));
 
 vi.mock("@/lib/metrics-cache", () => ({
@@ -25,6 +26,11 @@ vi.mock("@/lib/leaderboard", () => ({
   getLeaderboardData: mocks.getLeaderboardData,
   filterLeaderboardByLanguage: mocks.filterLeaderboardByLanguage,
   isFresh: () => false,
+}));
+
+vi.mock("@/lib/leaderboard-places", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/leaderboard-places")>()),
+  filterLeaderboardByPlace: mocks.filterLeaderboardByPlace,
 }));
 
 vi.mock("@/lib/upstash-rest", () => ({
@@ -173,5 +179,42 @@ describe("GET /api/leaderboard distributed build lock", () => {
       period: "all",
     });
     expect(mocks.upstashReleaseLock).not.toHaveBeenCalled();
+  });
+
+  it("narrows the board to a state, without saving it", async () => {
+    const narrowed = { ...boardPayload, generatedAt: "narrowed" };
+    mocks.getLeaderboardData.mockResolvedValue(boardPayload);
+    mocks.filterLeaderboardByPlace.mockResolvedValue(narrowed);
+
+    const res = await GET(
+      new NextRequest(
+        "http://localhost/api/leaderboard?country=in&region=gujarat"
+      )
+    );
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(narrowed);
+    expect(mocks.filterLeaderboardByPlace).toHaveBeenCalledWith(boardPayload, {
+      country: "IN",
+      region: "Gujarat",
+    });
+    expect(mocks.upstashTryAcquireLock.mock.calls[0][0].key).toBe(
+      "leaderboard:build-lock:v1:leaderboard:v1:all:place:IN|gujarat||"
+    );
+    expect(mocks.cacheSet).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "country=XX",
+    "region=Gujarat",
+    "country=IN&region=Atlantis",
+    "city=Pune",
+    `college=${"x".repeat(130)}`,
+  ])("rejects a bad place: %s", async (query) => {
+    const res = await GET(
+      new NextRequest(`http://localhost/api/leaderboard?${query}`)
+    );
+    expect(res.status).toBe(400);
+    expect(mocks.getLeaderboardData).not.toHaveBeenCalled();
   });
 });
