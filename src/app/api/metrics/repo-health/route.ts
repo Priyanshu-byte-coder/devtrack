@@ -1,4 +1,7 @@
-import { githubRateLimitResponse } from "@/lib/github-rate-limit";
+import {
+  GitHubRateLimitError,
+  githubRateLimitResponse,
+} from "@/lib/github-rate-limit";
 import { githubGraphQL } from "@/lib/github-fetch";
 import {
   collectAuthorCommits,
@@ -411,18 +414,35 @@ export async function GET(req: NextRequest) {
 
         // At most six repositories are ranked. Fetch them concurrently so the
         // bounded PR pages do not accumulate across every repository.
+        let firstError: unknown = null;
+        let rateLimitError: GitHubRateLimitError | null = null;
         const results = await Promise.all(
           topRepos.map(async (repo): Promise<RepoHealthScore | null> => {
             try {
-              const signals = await fetchSignalsForRepo(repo.token, repo.name, days);
+              const signals = await fetchSignalsForRepo(
+                repo.token,
+                repo.name,
+                days
+              );
               return computeHealthScore(repo.name, signals);
-            } catch {
+            } catch (err) {
+              if (err instanceof GitHubRateLimitError && !rateLimitError) {
+                rateLimitError = err;
+              }
+              if (firstError === null) {
+                firstError = err;
+              }
               // A failure for one repository should not hide the others.
               return null;
             }
           })
         );
-        const scores = results.filter((score): score is RepoHealthScore => score !== null);
+        const scores = results.filter(
+          (score): score is RepoHealthScore => score !== null
+        );
+        if (topRepos.length > 0 && scores.length === 0) {
+          throw rateLimitError ?? firstError;
+        }
         return { repos: scores };
       }
     );

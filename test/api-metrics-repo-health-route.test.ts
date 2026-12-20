@@ -31,9 +31,13 @@ vi.mock("@/lib/metrics-cache", () => ({
     loadFresh(),
 }));
 
-vi.mock("@/lib/github-rate-limit", () => ({
-  githubRateLimitResponse: () => null,
-}));
+vi.mock("@/lib/github-rate-limit", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/lib/github-rate-limit")>();
+  return {
+    ...actual,
+  };
+});
 
 // This route may read saved organization settings. Keep the API test isolated
 // from Supabase so its result does not depend on database credentials/network.
@@ -162,7 +166,10 @@ describe("GET /api/metrics/repo-health", () => {
           repository: {
             issues: { totalCount: 0 },
             defaultBranchRef: null,
-            recentPrs: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
+            recentPrs: {
+              nodes: [],
+              pageInfo: { hasNextPage: false, endCursor: null },
+            },
           },
         });
       }
@@ -257,5 +264,60 @@ describe("GET /api/metrics/repo-health", () => {
     expect(body.repos[0].signals.prMergeRate).toBeNull();
     expect(body.repos[0].signals.prStatsIncomplete).toBeUndefined();
     expect(mocks.githubGraphQL).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns 502 instead of caching empty repos when all per-repo signal fetches fail", async () => {
+    mocks.githubGraphQL.mockRejectedValue(new Error("GraphQL unavailable"));
+    const { GET } = await import("@/app/api/metrics/repo-health/route");
+    const response = await GET(request());
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({ error: "GitHub API error" });
+  });
+
+  it("returns 429 when all per-repo signal fetches fail with GitHubRateLimitError", async () => {
+    const { GitHubRateLimitError } = await import("@/lib/github-rate-limit");
+    mocks.githubGraphQL.mockRejectedValue(
+      new GitHubRateLimitError(new Date(Date.now() + 60_000), 60)
+    );
+    const { GET } = await import("@/app/api/metrics/repo-health/route");
+    const response = await GET(request());
+    expect(response.status).toBe(429);
+    const body = await response.json();
+    expect(body.error).toBe("GITHUB_RATE_LIMITED");
+  });
+
+  it("keeps successful repos when only some per-repo signal fetches fail", async () => {
+    const now = new Date().toISOString();
+    mocks.collectAuthorCommits.mockResolvedValue({
+      items: [
+        {
+          commit: { author: { date: now } },
+          repository: { full_name: "alice/app" },
+        },
+        {
+          commit: { author: { date: now } },
+          repository: { full_name: "alice/other" },
+        },
+      ],
+      complete: true,
+    });
+    mocks.githubGraphQL
+      .mockRejectedValueOnce(new Error("transient failure"))
+      .mockResolvedValueOnce({
+        repository: {
+          issues: { totalCount: 1 },
+          defaultBranchRef: null,
+          recentPrs: {
+            nodes: [],
+            pageInfo: { hasNextPage: false, endCursor: null },
+          },
+        },
+      });
+    const { GET } = await import("@/app/api/metrics/repo-health/route");
+    const response = await GET(request());
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.repos).toHaveLength(1);
+    expect(body.repos[0].repo).toBe("alice/other");
   });
 });
