@@ -94,7 +94,7 @@ async function fetchDiffTrend(
       bypass: cacheContext.bypass,
       key,
       ttlSeconds: (data: DiffTrendResponse) =>
-        data.pending && data.pending.length > 0
+        data.pending?.length
           ? DIFF_TREND_PARTIAL_TTL_SECONDS
           : METRICS_CACHE_TTL_SECONDS["diff-trend"],
     },
@@ -117,6 +117,7 @@ async function fetchDiffTrend(
       );
 
       const pending: string[] = [];
+      const unavailable: string[] = [];
       const repos: string[] = [];
       const repoWeeks: Array<ContributorStats["weeks"]> = [];
 
@@ -127,7 +128,10 @@ async function fetchDiffTrend(
           return;
         }
         const weeks = repoStat && authorWeeks(repoStat, githubLogin);
-        if (!weeks || lacksLineCounts(weeks, weekStarts)) return;
+        if (!weeks || lacksLineCounts(weeks, weekStarts)) {
+          unavailable.push(repo);
+          return;
+        }
         repos.push(repo);
         repoWeeks.push(weeks);
       });
@@ -140,6 +144,7 @@ async function fetchDiffTrend(
         weeks: buildDiffTrendWeeks(weekStarts, repoWeeks),
         repos,
         ...(pending.length > 0 ? { pending } : {}),
+        ...(unavailable.length > 0 ? { unavailable } : {}),
       };
     }
   );
@@ -170,6 +175,7 @@ function mergeDiffTrends(results: DiffTrendResponse[]): DiffTrendResponse {
   const weeks = new Map<string, { additions: number; deletions: number }>();
   const repos = new Set<string>();
   const pending = new Set<string>();
+  const unavailable = new Set<string>();
 
   for (const result of results) {
     for (const week of result.weeks) {
@@ -191,6 +197,9 @@ function mergeDiffTrends(results: DiffTrendResponse[]): DiffTrendResponse {
     for (const repo of result.pending ?? []) {
       pending.add(repo);
     }
+    for (const repo of result.unavailable ?? []) {
+      unavailable.add(repo);
+    }
   }
 
   return {
@@ -202,6 +211,7 @@ function mergeDiffTrends(results: DiffTrendResponse[]): DiffTrendResponse {
       })),
     repos: [...repos],
     ...(pending.size > 0 ? { pending: [...pending] } : {}),
+    ...(unavailable.size > 0 ? { unavailable: [...unavailable] } : {}),
   };
 }
 
