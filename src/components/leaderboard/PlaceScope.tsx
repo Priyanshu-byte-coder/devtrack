@@ -37,7 +37,7 @@ export function scopeOptions(scope: Scope, places: BoardPlaces): Option[] {
       }));
     case "city":
       return places.cities.map(({ country, region, city, count }) => ({
-        filter: { country, ...(region && { region }), city },
+        filter: { country, region: region ?? "", city },
         label: placeLabel({ country, region, city }),
         count,
       }));

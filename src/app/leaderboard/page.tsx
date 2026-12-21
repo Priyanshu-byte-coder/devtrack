@@ -209,7 +209,9 @@ function leaderboardHref(
   }
 
   if (filters.place.country) params.set("country", filters.place.country);
-  if (filters.place.region) params.set("region", filters.place.region);
+  if (filters.place.region !== undefined) {
+    params.set("region", filters.place.region);
+  }
   if (filters.place.city) params.set("city", filters.place.city);
   if (filters.place.college) params.set("college", filters.place.college);
   if (filters.pick && !hasPlaceFilter(filters.place)) {

@@ -244,6 +244,8 @@ Migration: `supabase/migrations/20261219000000_leaderboard_places.sql`.
 
 - `/leaderboard?country=IN&region=Gujarat` opens a state board.
   - Add `&city=Ahmedabad` for a city board.
+  - A city link with `region=` lists players with no visible state.
+    Omitting the region matches the city across all states in that country.
   - `?college=Nirma%20University` opens a college board.
 - `/leaderboard?scope=college` opens the college picker.
 - `/leaderboard/places?by=state&tab=commits&period=month` ranks states by
