@@ -16,7 +16,12 @@
     "cancel": "Cancelar",
     "language": "Idioma",
     "updatedJustNow": "Actualizado recién",
-    "updatedMinAgo": "Actualizado hace {minutes} min"
+    "updatedMinAgo": "Actualizado hace {minutes} min",
+    "addBadgesToReadme": "Añade insignias a tu README",
+    "allBadges": "Todas las insignias",
+    "copyAll": "Copiar todo",
+    "copyReadmeSnippet": "Copiar fragmento del README",
+    "copyMarkdownFailed": "No se pudo copiar el Markdown. Cópialo manualmente."
   },
   "navigation": {
     "main": "Navegación principal",
