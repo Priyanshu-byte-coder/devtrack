@@ -67,11 +67,23 @@ import {
   type PlaceStanding,
 } from "@/lib/leaderboard-places";
 import { placeLabel } from "@/lib/places";
-import PlaceControls, {
+import {
   PlacePicker,
+  PlaceSwitchRow,
   SCOPE_LABELS,
-  localBoardHref,
 } from "@/components/leaderboard/PlaceScope";
+import {
+  BoardTabs,
+  BoardTrail,
+  KindTabs,
+  type BoardTab,
+  type Crumb,
+} from "@/components/leaderboard/BoardNav";
+import {
+  boardTrail,
+  parsePlaceKind,
+  scopeTabFilter,
+} from "@/lib/leaderboard-nav";
 import PlaceRankings, {
   PLACE_KIND_LABELS,
   type YourPlace,
@@ -108,8 +120,8 @@ type LeaderboardPeriod = "week" | "month" | "all";
 type LeaderboardView = "everyone" | "following";
 /** Players ranked, or places ranked against each other. */
 type LeaderboardBoard = "players" | "places";
-/** The board switch's tabs. Local is a place's player board. */
-type BoardTab = "world" | "local" | "places" | "following";
+/** The board tabs: World, each kind of place board, and the Places ranking. */
+type BoardTabId = "world" | PlaceKind | "places";
 const DEFAULT_PLACE_KIND: PlaceKind = "college";
 type LeaderboardFiltersState = {
   board: LeaderboardBoard;
@@ -141,6 +153,14 @@ const periods: Record<LeaderboardPeriod, string> = {
   week: "this week",
   month: "this month",
   all: "all time",
+};
+
+/** What each tab ranks by, for the sentence under the heading. */
+const rankedBy: Record<LeaderboardTab, string> = {
+  overall: "DevTrack score",
+  streak: "current streak",
+  commits: "commits",
+  prs: "merged PRs",
 };
 
 const fmt = new Intl.NumberFormat("en-US");
@@ -945,11 +965,9 @@ export default async function LeaderboardPage({
     resolvedSearchParams.view === "following" ? "following" : "everyone";
   const board: LeaderboardBoard =
     resolvedSearchParams.board === "places" ? "places" : "players";
-  const by: PlaceKind = (PLACE_KINDS as readonly string[]).includes(
-    resolvedSearchParams.by ?? ""
-  )
-    ? (resolvedSearchParams.by as PlaceKind)
-    : DEFAULT_PLACE_KIND;
+  // "?by=cities" as well as "?by=city": the menu says Cities.
+  const by: PlaceKind =
+    parsePlaceKind(resolvedSearchParams.by) ?? DEFAULT_PLACE_KIND;
   const filters: LeaderboardFiltersState = {
     board,
     by,
@@ -975,41 +993,22 @@ export default async function LeaderboardPage({
   ) {
     filters.pick = pickParam as Exclude<Scope, "world">;
   }
-  const activeScope: Scope = filters.pick ?? placeScope(filters.place);
-  const hrefForPlace = (place: PlaceFilter, pick?: Scope) =>
-    leaderboardHref(activeTab, {
-      ...filters,
-      place,
-      pick: pick && pick !== "world" ? pick : undefined,
-    });
+  const hrefForPlace = (place: PlaceFilter) =>
+    leaderboardHref(activeTab, { ...filters, place, pick: undefined });
   const viewer = await viewerSession();
   const [places, viewerPlace] = await Promise.all([
     loadBoardPlaces(),
     viewer ? loadViewerPlace(viewer.login) : Promise.resolve(null),
   ]);
   const followingView = board === "players" && view === "following";
-  const localView =
-    board === "players" &&
-    !followingView &&
-    (hasPlaceFilter(filters.place) || filters.pick !== undefined);
-  const activeBoard: BoardTab =
+  const placed =
+    board === "players" && !followingView && hasPlaceFilter(filters.place);
+  const pick = board === "players" && !followingView ? filters.pick : undefined;
+  const openScope = placeScope(filters.place);
+  const activeBoard: BoardTabId =
     board === "places"
       ? "places"
-      : followingView
-        ? "following"
-        : localView
-          ? "local"
-          : "world";
-  const scope =
-    activeBoard === "places"
-      ? `places · ${PLACE_KIND_LABELS[by].many.toLowerCase()}`
-      : activeBoard === "following"
-        ? "following"
-        : hasPlaceFilter(filters.place)
-          ? placeLabel(filters.place)
-          : filters.pick
-            ? `pick a ${SCOPE_LABELS[filters.pick].toLowerCase()}`
-            : "worldwide";
+      : (pick ?? (placed && openScope !== "world" ? openScope : "world"));
   const ranked = (list: Array<{ count: number }>) =>
     list.filter((place) => place.count >= PLACE_MIN_PLAYERS).length;
   const placeCounts: Record<PlaceKind, number> = {
@@ -1025,7 +1024,7 @@ export default async function LeaderboardPage({
     timeZone: "UTC",
   });
 
-  // The board switch: each tab keeps the stat, period and language.
+  // Every board tab keeps the stat, period and language.
   const players: LeaderboardFiltersState = {
     ...filters,
     board: "players",
@@ -1033,75 +1032,133 @@ export default async function LeaderboardPage({
     place: {},
     pick: undefined,
   };
-  const boardTabs: Array<{ id: BoardTab; label: string; href: string }> = [
-    { id: "world", label: "World", href: leaderboardHref(activeTab, players) },
+  const worldHref = leaderboardHref(activeTab, players);
+  const playersHref = (place: PlaceFilter) =>
+    leaderboardHref(activeTab, { ...players, place });
+  // A kind's tab goes up from the open board (Ahmedabad's State tab opens
+  // Gujarat), else to the viewer's own board of that kind, else its picker.
+  const kindTabHref = (kind: PlaceKind) => {
+    const target = scopeTabFilter(
+      kind,
+      placed ? filters.place : {},
+      viewerPlace
+    );
+    return target
+      ? playersHref(target)
+      : leaderboardHref(activeTab, { ...players, pick: kind });
+  };
+  // Top places opens on the kind of board you were on: cities from a city.
+  const placesBy: PlaceKind =
+    activeBoard === "world" || activeBoard === "places" ? by : activeBoard;
+  const boardTabs: BoardTab[] = [
     {
-      id: "local",
-      label: "Local",
-      href: localBoardHref(viewerPlace, (place, pick) =>
-        leaderboardHref(activeTab, {
-          ...players,
-          place,
-          pick: pick && pick !== "world" ? pick : undefined,
-        })
-      ),
+      id: "world",
+      label: "World",
+      href: worldHref,
+      active: activeBoard === "world",
     },
+    ...PLACE_KINDS.map((kind) => ({
+      id: kind,
+      label: SCOPE_LABELS[kind],
+      href: kindTabHref(kind),
+      active: activeBoard === kind,
+    })),
     {
       id: "places",
-      label: "Places",
-      href: leaderboardHref(activeTab, { ...filters, board: "places" }),
+      label: "Top places",
+      href: leaderboardHref(activeTab, {
+        ...filters,
+        board: "places",
+        by: placesBy,
+      }),
+      active: activeBoard === "places",
     },
-    ...(viewer
-      ? [
-          {
-            id: "following" as const,
-            label: "Following",
-            href: leaderboardHref(activeTab, {
-              ...players,
-              view: "following",
-            }),
-          },
-        ]
-      : []),
   ];
-  const descriptions: Record<BoardTab, string> = {
-    world:
-      "Public developers ranked by DevTrack score: consistency, impact, volume and breadth.",
-    local: "Players ranked within one country, state, city or college.",
-    places: `Countries, states, cities and colleges ranked by their best ${PLACE_TOP_PLAYERS} players combined.`,
-    following:
-      "You and the people you follow on GitHub, at their global ranks.",
-  };
+
   const activeMeta = tabs.find((tab) => tab.id === activeTab) ?? tabs[0];
   const languageLabel = filters.lang
     ? (LEADERBOARD_LANGUAGES.find((item) => item.value === filters.lang)
         ?.label ?? filters.lang)
     : "All languages";
+
+  // The heading names the open board; the trail above it leads back up.
+  const kindNoun = PLACE_KIND_LABELS[by];
+  const pickNoun = pick ? SCOPE_LABELS[pick].toLowerCase() : "";
+  let crumbs: Crumb[];
+  let title: string;
+  if (board === "places") {
+    crumbs = [{ label: "World", href: worldHref }, { label: "Top places" }];
+    title = `Top ${kindNoun.many.toLowerCase()}`;
+  } else if (followingView) {
+    crumbs = [{ label: "World", href: worldHref }, { label: "Following" }];
+    title = "Following";
+  } else if (pick) {
+    crumbs = [
+      { label: "World", href: worldHref },
+      { label: `Pick a ${pickNoun}` },
+    ];
+    title = `Pick a ${pickNoun}`;
+  } else if (placed) {
+    crumbs = boardTrail(filters.place).map((step) => ({
+      label: step.label,
+      href: playersHref(step.filter),
+    }));
+    title = crumbs[crumbs.length - 1].label;
+  } else {
+    crumbs = [{ label: "World" }];
+    title = "Leaderboard";
+  }
+  // What the board shows, in one sentence: whose players, ranked by what,
+  // over which period.
+  const how = [
+    `ranked by ${board === "places" ? `their best ${PLACE_TOP_PLAYERS} players' ${rankedBy[activeTab]} combined` : rankedBy[activeTab]}`,
+    activeTab === "streak" ? null : periods[period],
+    filters.lang ? `${languageLabel} only` : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  const description =
+    board === "places"
+      ? `${kindNoun.many} ${how}. Open one to see its players.`
+      : followingView
+        ? "You and the people you follow on GitHub, at their global ranks."
+        : pick
+          ? `Each ${pickNoun} has its own board of the players who set it in their profile. Choose one.`
+          : placed
+            ? `Players in ${placeLabel(filters.place)}, ${how}.`
+            : `Every public developer on DevTrack, ${how}.`;
   const summary = [
-    activeBoard === "places"
-      ? PLACE_KIND_LABELS[by].many
-      : localView
-        ? hasPlaceFilter(filters.place)
-          ? placeLabel(filters.place)
-          : `Pick a ${SCOPE_LABELS[activeScope].toLowerCase()}`
-        : null,
+    ...(followingView ? ["Following"] : []),
     activeMeta.label,
     periodLabels[period],
     languageLabel,
-  ].filter((part): part is string => Boolean(part));
+  ];
 
   return (
     <>
       <header className="mb-6 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
         <div className="min-w-0">
-          <p className="break-words font-pixel text-xs uppercase tracking-[0.18em] text-[var(--accent)]">
-            Hi-scores · {scope}
-          </p>
-          <h1 className="mt-2 font-pixel text-[clamp(2rem,5vw,3.25rem)] uppercase leading-none text-[var(--foreground)]">
-            {board === "places" ? "Places" : "Leaderboard"}
+          {/* The heading names the open board, so the trail stops at its
+              parent: World › India › Gujarat above "Ahmedabad". */}
+          <BoardTrail
+            crumbs={
+              crumbs.length > 1 && crumbs[crumbs.length - 1].label === title
+                ? crumbs.slice(0, -1)
+                : crumbs
+            }
+          />
+          <h1
+            className={`mt-2 break-words font-pixel uppercase leading-none text-[var(--foreground)] ${
+              // Long college names step down a size so they wrap less.
+              title.length > 18
+                ? "text-[clamp(1.5rem,3.5vw,2.5rem)]"
+                : "text-[clamp(2rem,5vw,3.25rem)]"
+            }`}
+          >
+            {title}
           </h1>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--muted-foreground)]">
-            {descriptions[activeBoard]}
+            {description}
           </p>
         </div>
         <Link
@@ -1118,69 +1175,56 @@ export default async function LeaderboardPage({
         </Link>
       </header>
 
-      {/* One panel holds every control: which board, then how it's sorted
-          and filtered. */}
+      {/* One panel: which board (tabs, then the place or kind), then how
+          it's ranked and filtered. */}
       <div className="px-frame mb-8 bg-[var(--card)]">
-        <nav
-          aria-label="Board"
-          className={`grid ${boardTabs.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"}`}
-        >
-          {boardTabs.map((tab, index) => {
-            const active = tab.id === activeBoard;
-            return (
-              <Link
-                key={tab.id}
-                href={tab.href}
-                aria-current={active ? "page" : undefined}
-                className={`flex items-center justify-center px-2 py-3 text-center font-pixel text-xs uppercase tracking-[0.1em] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)] ${
-                  active
-                    ? "bg-[var(--control)] text-[var(--accent)] shadow-[inset_0_-4px_0_0_var(--accent)]"
-                    : "text-[var(--muted-foreground)] hover:bg-[var(--control)] hover:text-[var(--foreground)]"
-                } ${
-                  // Dashed dividers between tabs; on a phone the four sit
-                  // in two rows.
-                  index > 0
-                    ? "border-l-2 border-dashed border-[var(--border)]"
-                    : ""
-                } ${
-                  boardTabs.length === 4
-                    ? `max-sm:[&:nth-child(3)]:border-l-0 max-sm:[&:nth-child(n+3)]:border-t-2`
-                    : ""
-                }`}
-              >
-                {tab.label}
-              </Link>
-            );
-          })}
-        </nav>
+        <BoardTabs tabs={boardTabs} />
+
+        {board === "places" ? (
+          <KindTabs
+            items={PLACE_KINDS.map((kind) => ({
+              key: kind,
+              label: PLACE_KIND_LABELS[kind].many,
+              count: placeCounts[kind] > 0 ? placeCounts[kind] : undefined,
+              active: kind === by,
+              href: leaderboardHref(activeTab, { ...filters, by: kind }),
+            }))}
+          />
+        ) : (
+          placed &&
+          openScope !== "world" && (
+            <PlaceSwitchRow
+              scope={openScope}
+              filter={filters.place}
+              places={places}
+              hrefFor={hrefForPlace}
+            />
+          )
+        )}
 
         <FilterBar summary={summary}>
-          {board === "places" ? (
+          {viewer && board === "players" && !placed && !pick && (
             <BarMenu
-              caption="Rank"
-              groupLabel="Rank places by"
-              items={PLACE_KINDS.map((kind) => ({
-                key: kind,
-                label: PLACE_KIND_LABELS[kind].many,
-                hint:
-                  placeCounts[kind] > 0
-                    ? fmt.format(placeCounts[kind])
-                    : undefined,
-                active: kind === by,
-                href: leaderboardHref(activeTab, { ...filters, by: kind }),
-              }))}
+              caption="Show"
+              groupLabel="Whose ranks"
+              items={[
+                {
+                  key: "everyone",
+                  label: "Everyone",
+                  active: !followingView,
+                  href: worldHref,
+                },
+                {
+                  key: "following",
+                  label: "People I follow",
+                  active: followingView,
+                  href: leaderboardHref(activeTab, {
+                    ...players,
+                    view: "following",
+                  }),
+                },
+              ]}
             />
-          ) : (
-            localView &&
-            activeScope !== "world" && (
-              <PlaceControls
-                scope={activeScope}
-                filter={filters.place}
-                places={places}
-                viewerPlace={viewerPlace}
-                hrefFor={hrefForPlace}
-              />
-            )
           )}
           <BarMenu
             caption="Rank by"
@@ -1210,11 +1254,11 @@ export default async function LeaderboardPage({
             viewerPlace={viewerPlace}
           />
         </Suspense>
-      ) : filters.pick && !followingView ? (
+      ) : pick ? (
         <PlacePicker
-          scope={filters.pick}
+          scope={pick}
           places={places}
-          hrefFor={(place) => hrefForPlace(place)}
+          hrefFor={hrefForPlace}
           signedIn={viewer !== null}
         />
       ) : (
