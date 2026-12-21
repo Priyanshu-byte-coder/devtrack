@@ -18,10 +18,7 @@ vi.mock("@/lib/github-app", async (importOriginal) => ({
   resolveServerGitHubToken: vi.fn(),
 }));
 
-vi.mock("@/lib/supabase", () => ({
-  getUserByUsername: vi.fn().mockResolvedValue(null),
-  supabaseAdmin: { from: vi.fn() },
-}));
+vi.mock("@/lib/supabase", () => ({getUserByUsername: vi.fn().mockResolvedValue(null), supabaseAdmin: {from: vi.fn()}}));
 
 describe("public-profile-data", () => {
   beforeEach(() => {
@@ -73,42 +70,35 @@ describe("public-profile-data", () => {
     { stored: ["opensource", "unknown"], expected: ["opensource"] },
     { stored: ["streak"], expected: ["streak"] },
     { stored: [], expected: [] },
-  ])(
-    "returns only recognized stored widgets: $stored",
-    async ({ stored, expected }) => {
-      vi.mocked(resolveServerGitHubToken).mockResolvedValueOnce(undefined);
-      const user = {
-        id: "widget-owner-id",
-        github_login: "widget-owner",
-      } as NonNullable<Awaited<ReturnType<typeof getUserByUsername>>>;
-      vi.mocked(getUserByUsername).mockResolvedValueOnce(user);
-      const builder = {
-        select: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockReturnThis(),
-        order: vi.fn().mockReturnThis(),
-        limit: vi.fn().mockResolvedValue({ data: [] }),
-        single: vi.fn().mockResolvedValue({ data: { public_widgets: stored } }),
-      };
-      vi.mocked(supabaseAdmin.from).mockImplementation(
-        () => builder as unknown as ReturnType<typeof supabaseAdmin.from>
-      );
-      vi.mocked(fetch).mockImplementation(async (input) =>
-        Response.json(
-          String(input).includes("/repos?")
-            ? []
-            : {
-                total_count: 0,
-                items: [],
-              }
-        )
-      );
+  ])("returns only recognized stored widgets: $stored", async ({ stored, expected }) => {
+    vi.mocked(resolveServerGitHubToken).mockResolvedValueOnce(undefined);
+    const user = {
+      id: "widget-owner-id",
+      github_login: "widget-owner",
+    } as NonNullable<Awaited<ReturnType<typeof getUserByUsername>>>;
+    vi.mocked(getUserByUsername).mockResolvedValueOnce(user);
+    const builder = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      order: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockResolvedValue({ data: [] }),
+      single: vi.fn().mockResolvedValue({ data: { public_widgets: stored } }),
+    };
+    vi.mocked(supabaseAdmin.from).mockImplementation(
+      () => builder as unknown as ReturnType<typeof supabaseAdmin.from>
+    );
+    vi.mocked(fetch).mockImplementation(async (input) =>
+      Response.json(String(input).includes("/repos?") ? [] : {
+        total_count: 0,
+        items: [],
+      })
+    );
 
-      const profile = await fetchPublicProfile("widget-owner");
+    const profile = await fetchPublicProfile("widget-owner");
 
-      expect(profile?.publicWidgets).toEqual(expected);
-      expect(builder.single).toHaveBeenCalledOnce();
-    }
-  );
+    expect(profile?.publicWidgets).toEqual(expected);
+    expect(builder.single).toHaveBeenCalledOnce();
+  });
 
   describe("fetchPublicTopRepos", () => {
     it("should return sorted top repositories on successful API response", async () => {
@@ -117,24 +107,9 @@ describe("public-profile-data", () => {
         json: async () => ({
           total_count: 3,
           items: [
-            {
-              repository: {
-                full_name: "owner/repo-a",
-                html_url: "https://github.com/owner/repo-a",
-              },
-            },
-            {
-              repository: {
-                full_name: "owner/repo-a",
-                html_url: "https://github.com/owner/repo-a",
-              },
-            },
-            {
-              repository: {
-                full_name: "owner/repo-b",
-                html_url: "https://github.com/owner/repo-b",
-              },
-            },
+            { repository: { full_name: "owner/repo-a", html_url: "https://github.com/owner/repo-a" } },
+            { repository: { full_name: "owner/repo-a", html_url: "https://github.com/owner/repo-a" } },
+            { repository: { full_name: "owner/repo-b", html_url: "https://github.com/owner/repo-b" } },
           ],
         }),
       });
@@ -230,12 +205,8 @@ describe("public-profile-data", () => {
       // Commits today, yesterday and the day before: contributions on the
       // calendar (test/commit-timeline-shim builds it from these).
       const today = new Date().toISOString().slice(0, 10);
-      const yesterday = new Date(Date.now() - 86400000)
-        .toISOString()
-        .slice(0, 10);
-      const twoDaysAgo = new Date(Date.now() - 2 * 86400000)
-        .toISOString()
-        .slice(0, 10);
+      const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+      const twoDaysAgo = new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10);
 
       const mockFetch = vi.fn().mockResolvedValue({
         ok: true,

@@ -459,7 +459,9 @@ describe("GET /api/badge/streak-shield route", () => {
 
       await GET(createRequest("/api/badge/streak-shield?user=octocat"));
 
-      expect(mocks.fetchPublicContributionDays).toHaveBeenCalledWith("octocat");
+      expect(mocks.fetchPublicContributionDays).toHaveBeenCalledWith(
+        "octocat"
+      );
       expect(mocks.calculateStreakFromDates).toHaveBeenCalledWith(
         expect.any(Set),
         new Set(["2026-11-24"]),
