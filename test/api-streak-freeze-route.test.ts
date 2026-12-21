@@ -40,6 +40,10 @@ type DbState = {
   userTimezone: string | null;
   userQueryError?: { message: string } | null;
   freezes: Array<{ id: string; user_id: string; freeze_date: string }>;
+  pendingQueryError?: { message: string } | null;
+  recentQueryError?: { message: string } | null;
+  existingQueryError?: { message: string } | null;
+  countQueryError?: { message: string } | null;
   upsertError?: { message: string } | null;
   deleteError?: { message: string } | null;
   freezeQueries: number;
@@ -71,6 +75,7 @@ function setupSupabaseMock(state: DbState) {
     if (table === "streak_freezes") {
       const filters: Array<[string, string, string]> = [];
       let descending = false;
+      let isOrdered = false;
       let max = Infinity;
       let mode: "select" | "delete" = "select";
       let isCountHead = false;
@@ -119,6 +124,7 @@ function setupSupabaseMock(state: DbState) {
           return api;
         },
         order: (_col: string, opts?: { ascending?: boolean }) => {
+          isOrdered = true;
           descending = opts?.ascending === false;
           return api;
         },
@@ -127,6 +133,9 @@ function setupSupabaseMock(state: DbState) {
           return api;
         },
         maybeSingle: async () => {
+          if (state.existingQueryError) {
+            return { data: null, error: state.existingQueryError };
+          }
           const [first] = matching();
           return { data: first ? { id: first.id } : null, error: null };
         },
@@ -169,6 +178,28 @@ function setupSupabaseMock(state: DbState) {
           }
 
           if (!isCountHead) state.freezeQueries += 1;
+          if (isCountHead && state.countQueryError) {
+            return resolve({
+              data: null,
+              count: null,
+              error: state.countQueryError,
+            });
+          }
+          const hasLt = filters.some(([op]) => op === "lt");
+          if (!isCountHead && !isOrdered && state.pendingQueryError) {
+            return resolve({
+              data: null,
+              count: null,
+              error: state.pendingQueryError,
+            });
+          }
+          if (!isCountHead && isOrdered && !hasLt && state.recentQueryError) {
+            return resolve({
+              data: null,
+              count: null,
+              error: state.recentQueryError,
+            });
+          }
           const found = matching();
           return resolve({ data: found, count: found.length, error: null });
         },
@@ -331,5 +362,77 @@ describe("/api/streak/freeze timezone alignment", () => {
         error: "Failed to resolve timezone",
       });
     }
+  });
+
+  it("returns 500 on GET without caching when the pending freeze query fails", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-04T12:00:00.000Z"));
+    dbState.freezes = [
+      { id: "freeze-1", user_id: "user-1", freeze_date: "2026-12-04" },
+    ];
+    dbState.pendingQueryError = { message: "pending query failed" };
+    setupSupabaseMock(dbState);
+
+    const failedRes = await GET(makeRequest("GET"));
+    expect(failedRes.status).toBe(500);
+    expect(await failedRes.json()).toEqual({
+      error: "Failed to fetch freeze status",
+    });
+
+    // Next healthy request must hit Supabase and return the real status instead
+    // of a cached false freeze status.
+    dbState.pendingQueryError = null;
+    const healthyRes = await GET(makeRequest("GET"));
+    expect(healthyRes.status).toBe(200);
+    expect(await healthyRes.json()).toEqual({
+      hasFreeze: true,
+      freezeDate: "2026-12-04",
+      nextAvailable: "2026-12-11",
+    });
+  });
+
+  it("returns 500 on GET without caching when the recent freeze query fails", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-04T12:00:00.000Z"));
+    dbState.freezes = [
+      { id: "freeze-1", user_id: "user-1", freeze_date: "2026-12-02" },
+    ];
+    dbState.recentQueryError = { message: "recent query failed" };
+    setupSupabaseMock(dbState);
+
+    const failedRes = await GET(makeRequest("GET"));
+    expect(failedRes.status).toBe(500);
+    expect(await failedRes.json()).toEqual({
+      error: "Failed to fetch freeze status",
+    });
+
+    dbState.recentQueryError = null;
+    const healthyRes = await GET(makeRequest("GET"));
+    expect(healthyRes.status).toBe(200);
+    expect(await healthyRes.json()).toEqual({
+      hasFreeze: false,
+      freezeDate: null,
+      nextAvailable: "2026-12-09",
+    });
+  });
+
+  it("returns 500 on POST and does not upsert when the existing freeze lookup fails", async () => {
+    dbState.existingQueryError = { message: "existing lookup failed" };
+    const captured = setupSupabaseMock(dbState);
+
+    const res = await POST(makeRequest("POST"));
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "Failed to apply freeze." });
+    expect(captured.upsertRows).toEqual([]);
+  });
+
+  it("returns 500 on POST and does not upsert when the pending freeze count query fails", async () => {
+    dbState.countQueryError = { message: "count query failed" };
+    const captured = setupSupabaseMock(dbState);
+
+    const res = await POST(makeRequest("POST"));
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "Failed to apply freeze." });
+    expect(captured.upsertRows).toEqual([]);
   });
 });

@@ -55,15 +55,18 @@ const RepoItem = memo(
     const locale = useLocale();
     const numberFormat = new Intl.NumberFormat(locale);
     const badgeTitle = health
-      ? t("topRepos.healthBadgeTitle", {
+      ? t(health.signals.avgPrOpenTimeHours === null
+          ? "topRepos.healthBadgeTitleNoTime"
+          : "topRepos.healthBadgeTitle", {
           commitFrequency: numberFormat.format(health.signals.commitFrequency),
           prMergeRate:
             health.signals.prMergeRate === null
               ? "—"
               : `${numberFormat.format(Math.round(health.signals.prMergeRate * 100))}%`,
-          avgPrTime: numberFormat.format(
-            Math.round(health.signals.avgPrOpenTimeHours ?? 0)
-          ),
+          avgPrTime:
+            health.signals.avgPrOpenTimeHours === null
+              ? "—"
+              : numberFormat.format(Math.round(health.signals.avgPrOpenTimeHours)),
           openIssues: numberFormat.format(health.signals.openIssuesCount),
           daysSinceLastCommit: numberFormat.format(
             health.signals.daysSinceLastCommit

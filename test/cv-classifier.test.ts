@@ -582,6 +582,23 @@ describe("scoreContributions", () => {
     expect(result.totalReposContributed).toBe(2);
   });
 
+  it("counts each repository's real commit count, not the 30-commit sample", () => {
+    // The fetcher samples at most 30 commits per repository and keeps GitHub's
+    // count of the user's commits as commitCount.
+    const sample = (n: number) => Array.from({ length: n }, () => makeCommit());
+    const data = makeContributionData({
+      repositories: [
+        makeRepo({ name: "a", commits: sample(30), commitCount: 400 }),
+        makeRepo({ name: "b", commits: sample(30), commitCount: 120 }),
+        makeRepo({ name: "c", commits: sample(12), commitCount: 12 }),
+        // No count from GitHub: fall back to the sample.
+        makeRepo({ name: "d", commits: sample(3) }),
+      ],
+    });
+
+    expect(scoreContributions(data).totalCommits).toBe(535);
+  });
+
   it("computes avgPRSize correctly from merged PRs only", () => {
     const data = makeContributionData({
       repositories: [

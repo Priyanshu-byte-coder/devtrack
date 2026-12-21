@@ -83,6 +83,7 @@
     "items": {
       "hq": "QG",
       "leaderboard": "Classificação",
+      "places": "Lugares",
       "duel": "Desafiar um amigo",
       "topDevs": "Top devs",
       "yearInCode": "Ano em código",
@@ -281,15 +282,15 @@
       "topTierDescription": "Esse é o nível mais alto. Mantenha sua pontuação acima de {score} para continuar nele nesta temporada."
     },
     "streakTracker": {
-      "title": "Sequências de Commits",
+      "title": "Sequências",
       "currentStreak": "Sequência Atual",
       "longestStreak": "Maior Sequência",
       "activeDaysWindow": "Dias Ativos ({days}d)",
-      "lastCommit": "Último Commit",
+      "lastCommit": "Último Dia Ativo",
       "currentStreakTooltip": "Dias consecutivos atuais programando",
       "longestStreakTooltip": "Sua maior sequência histórica",
-      "activeDaysTooltip": "Dias em que você fez commits nos {window}",
-      "lastCommitTooltip": "Seu commit mais recente",
+      "activeDaysTooltip": "Dias em que você contribuiu no GitHub nos {window}",
+      "lastCommitTooltip": "Seu dia mais recente com uma contribuição",
       "dataWindowLabel": "Últimos {days} dias",
       "daysUnit": "dias",
       "dayUnit": "dia",
@@ -328,6 +329,7 @@
       "freezeStreakButton": "Congelar Sequência",
       "freezeCooldownNote": "Próximo congelamento disponível em {date}",
       "freezeCooldownError": "Os congelamentos de sequência são limitados a um a cada 7 dias. Seu próximo congelamento estará disponível em {date}.",
+      "freezeRefreshError": "A alteração do seu congelamento foi salva, mas não foi possível atualizar sua sequência. Tente novamente em instantes.",
       "freezeModalTitle": "❄️ Usar Congelamento de Sequência?",
       "freezeModalMessage": "Isso consumirá 1 dos seus congelamentos disponíveis. Sua sequência estará protegida por hoje.",
       "freezeModalConfirm": "Sim, congelar",
@@ -359,6 +361,7 @@
       "tryRefreshing": "Tente atualizar a página.",
       "emptyState": "Nenhum commit nos últimos {days} dias.",
       "allRepos": "Todos os repositórios",
+      "rangeGroupAria": "Período",
       "rangeAria": "Mostrar o intervalo de {days} dias",
       "customButton": "Personalizado…",
       "customAria": "Selecionar intervalo de datas personalizado",
@@ -407,6 +410,16 @@
     "widgetError": {
       "fallbackMessage": "Não foi possível carregar o widget",
       "retry": "Tentar novamente"
+    },
+    "languageBreakdown": {
+      "title": "Distribuição de linguagens",
+      "loading": "Carregando distribuição de linguagens",
+      "error": "Não foi possível carregar as estatísticas de linguagens. Tente novamente mais tarde.",
+      "emptyTitle": "Nenhum dado de linguagem disponível",
+      "emptyBody": "Comece a fazer commits em repositórios e analisaremos a distribuição de linguagens dos seus projetos.",
+      "createRepository": "Criar repositório",
+      "count": "{count, plural, one {# linguagem} other {# linguagens}}",
+      "summary": "Linguagem principal: {language}, {percentage}%. {count, plural, one {# linguagem rastreada} other {# linguagens rastreadas}}."
     },
     "todayFocus": {
       "title": "Foco de hoje",
@@ -702,7 +715,8 @@
       "minRepos": "Adicione pelo menos 2 repositórios para comparar.",
       "notFound": "Esse repositório não existe no GitHub.",
       "networkCheck": "Não foi possível conectar ao GitHub para verificar esse repositório. Tente novamente.",
-      "loadData": "Não foi possível carregar os dados do repositório. Tente novamente."
+      "loadData": "Não foi possível carregar os dados do repositório. Tente novamente.",
+      "unavailableRepos": "Não foi possível carregar estes repositórios:"
     },
     "loading": {
       "label": "Carregando comparação de repositórios"
@@ -874,6 +888,12 @@
       "creating": "Criando…",
       "createWebhook": "Criar webhook",
       "createFailed": "Falha ao criar webhook",
+      "loadFailed": "Não foi possível carregar seus webhooks. Tente novamente.",
+      "tryAgain": "Tentar novamente",
+      "deleteFailed": "Não foi possível excluir o webhook. Tente novamente.",
+      "updateFailed": "Não foi possível atualizar o webhook. Tente novamente.",
+      "rotateFailed": "Não foi possível girar o segredo. Tente novamente.",
+      "detailsFailed": "Não foi possível carregar os detalhes do webhook. Tente novamente.",
       "empty": "Nenhum webhook configurado ainda",
       "disabled": "Desativado",
       "disableWebhook": "Desativar webhook",
@@ -989,9 +1009,41 @@
       "rateLimitWithRetry": "Limite de taxa atingido. Tente novamente em {minutes} min.",
       "rateLimit": "Limite de taxa atingido. Tente novamente mais tarde.",
       "generateFailed": "Falha ao gerar seu relatório de personalidade"
+    },
+    "fallback": {
+      "archetypes": {
+        "The Midnight Architect": "O Arquiteto da Meia-Noite",
+        "The Nocturnal Craftsman": "O Artesão Noturno",
+        "The Dawn Raider": "O Invasor do Alvorecer",
+        "The Sunrise Strategist": "O Estrategista do Amanhecer",
+        "The Deadline Sprinter": "O Velocista dos Prazos",
+        "The Steady Builder": "O Construtor Constante"
+      },
+      "tagline": "A energia de {workingStyle} encontra hábitos de {commitPattern}.",
+      "description": "Você faz grande parte do seu melhor trabalho como {workingStyle}, com um ritmo de commits de {commitPattern}. Seu estilo de colaboração tende a \"{collaborationStyle}\"{streakClause}.",
+      "streakClause": ", e sua maior sequência de {streak} {days} mostra verdadeira perseverança",
+      "days": {
+        "one": "dia",
+        "other": "dias"
+      },
+      "funFactMerged": {
+        "one": "{count} PR mesclado e contando — seu histórico de commits conta uma história mais clara do que seu currículo.",
+        "other": "{count} PRs mesclados e contando — seu histórico de commits conta uma história mais clara do que seu currículo."
+      },
+      "funFactNone": "Nenhum PR foi mesclado neste período — seu histórico de commits já conta uma história mais clara do que seu currículo.",
+      "strengths": {
+        "fastUnderPressure": "Rápido sob pressão",
+        "steadyOutput": "Entrega confiável e constante",
+        "deepFocus": "Trabalho de foco profundo",
+        "strongCollaborator": "Ótimo colaborador",
+        "thoroughReviewer": "Revisor cuidadoso e detalhista",
+        "shipsQuickly": "Entrega rápido"
+      }
     }
   },
   "repoHealth": {
+    "prStatsSampled": "As estatísticas usam as 300 solicitações de alteração mais recentes porque o período excede o limite de páginas.",
+    "prStatsIncomplete": "As estatísticas de PR estão indisponíveis porque não foi possível obter todo o período. Elas não entram nesta pontuação.",
     "explorer": {
       "backToDashboard": "Voltar ao painel",
       "dashboard": "Painel",
@@ -1206,6 +1258,7 @@
       "tutorUnavailable": "O tutor está indisponível no momento.",
       "unauthorized": "Não autorizado",
       "rateLimitExceeded": "Limite de taxa excedido. Tente novamente mais tarde.",
+      "githubRateLimited": "O GitHub está limitando as solicitações da sua conta. Tente novamente em alguns minutos.",
       "repoUrlRequired": "URL do repositório obrigatória",
       "invalidGithubUrl": "URL do GitHub inválida",
       "repoNotPublic": "O tutor só funciona com repositórios públicos, e sua conta do GitHub não vê nenhum nesse endereço.",
@@ -1256,6 +1309,7 @@
         "futureDate": "A data de término não pode ser no futuro.",
         "maxRange": "O intervalo máximo é de 2 anos."
       },
+      "themeGroupAria": "Tema do mapa de calor",
       "themeDefault": "Padrão",
       "themeColourBlind": "Acessível para daltônicos",
       "themeCustom": "Tema",
@@ -1388,6 +1442,7 @@
         "futureDate": "A data de término não pode ser no futuro.",
         "maxRange": "O intervalo máximo é de 2 anos."
       },
+      "themeGroupAria": "Tema do gráfico",
       "themeDefault": "Padrão",
       "themeColourBlind": "Acessível para daltônicos",
       "themeCustom": "Tema",
@@ -1596,6 +1651,7 @@
       "computingStats": "Calculando estatísticas… O GitHub está preparando as contagens de linhas dos seus repositórios. Verifique novamente em um minuto.",
       "rateLimited": "O GitHub está limitando sua conta agora. Tente novamente em alguns minutos.",
       "failedToLoad": "Não foi possível carregar suas alterações de linhas agora. Tente novamente em um momento.",
+      "unavailable": "As contagens de linhas não estão disponíveis para {repos}. O gráfico pode estar incompleto.",
       "noChanges": "Sem alterações de linhas nas últimas {weeks} semanas.",
       "stillComputingPending": "Ainda calculando estatísticas de {repos}. Verifique novamente em um minuto.",
       "addedStat": "Adicionadas",
@@ -1645,6 +1701,7 @@
       "timeRangeAria": "Selecionar período para os principais repositórios",
       "viewHealthAria": "Ver detalhamento de saúde de {name}",
       "healthBadgeTitle": "Commits: {commitFrequency} | Taxa de merge de PR: {prMergeRate} | Tempo médio de PR: {avgPrTime}h | Issues abertas: {openIssues} | Último commit: há {daysSinceLastCommit} dias",
+      "healthBadgeTitleNoTime": "Commits: {commitFrequency} | Taxa de merge de PR: {prMergeRate} | Tempo médio de PR: {avgPrTime} | Issues abertas: {openIssues} | Último commit: há {daysSinceLastCommit} dias",
       "languageTooltip": "Linguagem: {language}",
       "noDescription": "Sem descrição",
       "pinnedBadge": "Fixado",
@@ -1909,13 +1966,6 @@
       "message": "Não foi possível gerar o seu Ano em Código agora.",
       "retry": "▶ Continuar"
     },
-    "regionAria": "Slides do Ano em Código",
-    "navAria": "Slides da retrospectiva",
-    "goToSlideAria": "Ir para o slide {number}: {metric}",
-    "levelLabel": "Nível {level} · {eyebrow}",
-    "slideCounter": "Slide {current} de {total}",
-    "previous": "◀ Anterior",
-    "next": "Próximo ▶",
     "noPeakHour": "Ainda não há dados suficientes",
     "noPublicRepo": "Nenhum repositório público",
     "noRepoData": "Sem dados de repositórios",
@@ -1924,70 +1974,11 @@
       "personaPrefix": "Eu sou {icon} {name}! ",
       "text": "Meu Ano em Código {year}: {persona}{commits} commits, sequência de {streak} dias e {language} no topo.",
       "defaultLanguage": "código",
-      "fallbackText": "Meu Ano em Código no DevTrack"
-    },
-    "shareCard": {
-      "stageClear": "★ Fase concluída",
-      "yourReward": "Sua recompensa",
-      "title": "Cartão para compartilhar",
-      "description": "Gerado a partir do ano selecionado.",
-      "imageAlt": "Cartão de compartilhamento do Ano em Código {year} de {username}",
-      "shareOnX": "Compartilhar no X",
-      "linkedIn": "LinkedIn"
-    },
-    "miniStats": {
-      "commits": "Commits",
-      "activeDays": "Dias ativos",
-      "mergedPrs": "PRs mesclados",
-      "peakHour": "Horário de pico"
-    },
-    "slides": {
-      "recap": {
-        "eyebrow": "Resumo de {year}",
-        "title": "{commits} commits",
-        "body": "{days} dias ativos programando registrados pelo DevTrack.",
-        "metric": "Total de commits"
-      },
-      "consistency": {
-        "eyebrow": "Consistência",
-        "title": "Sequência de {days} dias",
-        "body": "Sua maior sequência de dias seguidos programando neste ano.",
-        "metric": "Maior sequência"
-      },
-      "bestMonth": {
-        "eyebrow": "Melhor mês",
-        "body": "{commits} contribuições feitas no seu mês mais movimentado.",
-        "emptyTitle": "Sem atividade neste ano",
-        "emptyBody": "Não houve contribuições no GitHub para classificar.",
-        "metric": "Mês mais produtivo"
-      },
-      "languages": {
-        "eyebrow": "Linguagens",
-        "emptyTitle": "Sem líder claro",
-        "emptyBody": "Ainda não há dados de linguagens",
-        "metric": "Top 3 linguagens"
-      },
-      "pullRequests": {
-        "eyebrow": "Pull requests",
-        "title": "{prs} mesclados",
-        "body": "Pull requests mesclados criados por você durante o ano selecionado.",
-        "metric": "Total de PRs mesclados"
-      },
-      "repository": {
-        "eyebrow": "Repositório",
-        "body": "{commits} dos seus commits foram para este repositório.",
-        "metric": "Repositório com mais contribuições"
-      },
-      "codingClock": {
-        "eyebrow": "Relógio de código",
-        "body": "Você programou às {hour} com mais frequência.",
-        "sparseBody": "Os horários dos commits foram muito escassos para identificar um horário de pico.",
-        "metric": "Horário de pico"
-      },
-      "persona": {
-        "eyebrow": "Sua persona de código",
-        "metric": "Personalidade de código"
-      }
+      "fallbackText": "Meu Ano em Código no DevTrack",
+      "xText": "Meu #YearInCode {year} no @Devtracklive 👾\n\n{personaLine}📦 {commits} commits\n🔥 sequência de {streak} dias\n🔀 {prs} PRs mesclados\n💻 {language} no topo\n\nComo foi o seu ano em código? 👇",
+      "linkedinText": "🎮 Meu {year} em código, resumido.\n\n{personaLine}\n📦 {commits} commits em {days} dias ativos\n🔥 Maior sequência: {streak} dias\n🔀 {prs} pull requests mesclados\n💻 Linguagem principal: {language}\n🕐 Horário de pico: {hour}\n📅 Melhor mês: {month}\n\nCada commit contou. Que venha ainda mais no próximo ano. 🚀\n\nPegue seu GitHub Wrapped de graça no DevTrack 👉 {url}\n\nFeito com @Devtrack.live 👾\n\n#YearInCode #GitHubWrapped #DevTrack #OpenSource #Developers #100DaysOfCode",
+      "whatsappText": "👾 *Meu Ano em Código {year}*\n\n{personaLine}📦 {commits} commits\n🔥 sequência de {streak} dias\n🔀 {prs} PRs mesclados\n💻 {language} no topo\n🕐 Mais ativo às {hour}\n📅 Melhor mês: {month}\n\nFaça o seu de graça no DevTrack 👇\n{url}",
+      "instagramText": "Meu #YearInCode {year} 👾\n\n{personaLine}📦 {commits} commits\n🔥 sequência de {streak} dias\n🔀 {prs} PRs mesclados\n💻 {language} no topo\n🕐 Horário de pico: {hour}\n📅 Melhor mês: {month}\n\nFeito com @devtrack.live 👾 Pegue o seu de graça 👉 devtrack.live/wrapped\n\n#GitHubWrapped #DevTrack #100DaysOfCode #coding #developer #programmer #codinglife #opensource"
     },
     "personas": {
       "weekend_warrior": {
@@ -2016,6 +2007,148 @@
         "reasonStreak": "Você alcançou uma sequência incrível de {days} dias.",
         "reasonDays": "Você apareceu para programar em {days} dias diferentes.",
         "reasonSteady": "Você mantém hábitos constantes e confiáveis em seus projetos."
+      }
+    },
+    "stories": {
+      "startEyebrow": "Jogador 1 pronto",
+      "startTitle": "Seu {year} em código",
+      "startBody": "Um replay de um minuto do seu ano no GitHub. Aumente o som.",
+      "start": "▶ Aperte start",
+      "yearLabel": "Ano",
+      "soundOn": "Desligar som",
+      "soundOff": "Ligar som",
+      "pause": "Pausar",
+      "resume": "Continuar",
+      "close": "Sair do Year in Code",
+      "previous": "Story anterior",
+      "next": "Próximo story",
+      "tapHint": "Toque à direita para avançar, à esquerda para voltar, segure para pausar",
+      "storyAria": "Story {current} de {total}",
+      "progressAria": "Progresso dos stories",
+      "slides": {
+        "hello": {
+          "eyebrow": "Save encontrado",
+          "title": "Oi, @{username}",
+          "body": "Vamos rever o seu {year}, uma fase por vez."
+        },
+        "commits": {
+          "eyebrow": "Commits",
+          "lead": "Este ano você enviou",
+          "unit": "commits",
+          "caption": "Cerca de {perDay} em cada dia em que você apareceu.",
+          "captionNone": "Um ano tranquilo. O save do próximo ano está te esperando."
+        },
+        "days": {
+          "eyebrow": "Dias ativos",
+          "lead": "Você apareceu em",
+          "unit": "dias",
+          "caption": "Cada quadrado aceso é um dia em que você contribuiu."
+        },
+        "streak": {
+          "eyebrow": "Maior sequência",
+          "lead": "Seu melhor combo",
+          "unit": "dias seguidos",
+          "caption": "Dias de código seguidos, sem pausa.",
+          "captionShort": "Toda sequência começa com um dia."
+        },
+        "month": {
+          "eyebrow": "Melhor mês",
+          "lead": "Seu mês de power-up",
+          "caption": "{count} contribuições chegaram em {month}.",
+          "empty": "Ainda não há atividade para comparar."
+        },
+        "weekday": {
+          "eyebrow": "Dia favorito",
+          "lead": "Você programa mais às",
+          "caption": "{share}% das suas contribuições caíram neste dia.",
+          "empty": "Não há atividade suficiente para escolher um dia."
+        },
+        "languages": {
+          "eyebrow": "Linguagens",
+          "lead": "Sua arma principal",
+          "caption": "Parcela do código nos repositórios em que você fez commits.",
+          "empty": "Ainda não há dados de linguagens."
+        },
+        "prs": {
+          "eyebrow": "Pull requests",
+          "lead": "Você teve",
+          "unit": "PRs mesclados",
+          "caption": "Pull requests seus mesclados este ano.",
+          "captionNone": "Nenhum PR mesclado ainda. O primeiro é uma missão esperando por você."
+        },
+        "repo": {
+          "eyebrow": "Base",
+          "lead": "A maioria dos seus commits foi para",
+          "caption": "{commits} commits",
+          "empty": "Seu repositório principal é privado, então fica em segredo."
+        },
+        "clock": {
+          "eyebrow": "Relógio do código",
+          "lead": "Você programa melhor às",
+          "early": "Madrugador. Você resolve tudo antes do mundo acordar.",
+          "day": "Construtor diurno. Foco máximo no horário comercial.",
+          "evening": "Guerreiro da noite. Você esquenta depois do pôr do sol.",
+          "night": "Coruja. O melhor código sai depois da meia-noite.",
+          "sparse": "Não há horários de commits suficientes para ler seu relógio."
+        },
+        "persona": {
+          "eyebrow": "Sua classe",
+          "lead": "Este ano você jogou como"
+        },
+        "final": {
+          "eyebrow": "Fase concluída",
+          "title": "Seu card {year}",
+          "body": "Compartilhe no seu story ou salve."
+        }
+      },
+      "share": {
+        "story": "Story",
+        "post": "Post",
+        "share": "Compartilhar",
+        "download": "Baixar",
+        "copyLink": "Copiar link",
+        "copied": "Link copiado",
+        "preparing": "Criando seu card…",
+        "failed": "Não foi possível criar a imagem. Tente de novo.",
+        "replay": "↺ Repetir",
+        "shareOnX": "Postar no X",
+        "linkedIn": "LinkedIn",
+        "formatAria": "Tamanho do card",
+        "more": "Mais",
+        "hint": {
+          "instagram": "Story · Post",
+          "whatsapp": "Status · Conversa",
+          "x": "Post",
+          "linkedin": "Post"
+        },
+        "pick": {
+          "instagram": "Toque em Instagram e depois Story ou Post. Legenda copiada com @devtrack.live: cole no post, ou adicione um adesivo de Menção a @devtrack.live no story.",
+          "whatsapp": "Toque em WhatsApp e depois Meu status ou uma conversa.",
+          "x": "Toque em X. Seu card e o texto vão juntos.",
+          "linkedin": "Toque em LinkedIn. A legenda também está copiada, caso falte."
+        },
+        "imageSaved": "Card salvo nos seus downloads.",
+        "upload": {
+          "x": "✓ Card baixado. No post do X, clique no ícone 🖼 de foto e escolha {file}, ou pressione {key}+V. @Devtracklive já está marcado.",
+          "linkedin": "✓ Card baixado. No LinkedIn, clique em 🖼 Mídia e escolha {file}, ou pressione {key}+V. Para @Devtrack.live virar uma marcação azul, apague a última letra, digite de novo e escolha a página da DevTrack.",
+          "whatsapp": "✓ Card baixado. No WhatsApp, clique em 📎 Anexar → Fotos e vídeos e escolha {file}, ou pressione {key}+V.",
+          "instagram": "✓ Card baixado e legenda copiada, com @devtrack.live marcado. No Instagram, clique em ➕ Criar → Post, escolha {file} e pressione {key}+V na caixa de legenda: ela já está copiada."
+        }
+      },
+      "card": {
+        "title": "Year in Code",
+        "commits": "Commits",
+        "streak": "Maior sequência",
+        "days": "Dias ativos",
+        "prs": "PRs mesclados",
+        "topLanguage": "Linguagem principal",
+        "peakHour": "Horário de pico",
+        "daysUnit": "{days} d",
+        "footer": "devtrack.live/wrapped",
+        "imageAlt": "Card Year in Code {year} de {username}",
+        "bestMonth": "Melhor mês",
+        "topRepo": "Repo principal",
+        "cta": "Pegue o seu"
       }
     }
   },
@@ -2085,6 +2218,8 @@
     "loading": "Carregando metas…",
     "empty": "Ainda não há metas. Defina um objetivo e acompanhe seu progresso.",
     "createError": "Não foi possível criar a meta.",
+    "updateError": "Não foi possível atualizar a meta. Tente novamente.",
+    "deleteError": "Não foi possível excluir a meta. Tente novamente.",
     "networkError": "Erro de rede. Tente novamente.",
     "limitError": "Você atingiu o limite de metas.",
     "invalidDate": "A data-alvo é inválida.",
@@ -2302,6 +2437,7 @@
       "createFailed": "Falha ao criar meta. Tente novamente.",
       "refreshFailed": "Meta criada, mas falhou ao atualizar as metas. Tente atualizar.",
       "deleteFailed": "Falha ao excluir meta. Tente novamente.",
+      "incrementFailed": "Não foi possível atualizar o progresso da meta. Tente novamente.",
       "deleteNetwork": "Falha ao excluir meta. Verifique sua conexão.",
       "shareUpdateFailed": "Falha ao atualizar o compartilhamento da meta. Tente novamente.",
       "shareUpdateNetwork": "Falha ao atualizar o compartilhamento da meta. Verifique sua conexão.",
@@ -2328,7 +2464,10 @@
       "ariaLabel": "Plano de programação de hoje",
       "autoSave": "Salvo automaticamente",
       "yesterdayPrompt": "Ontem você planejou:",
-      "yesterdayEmpty": "Nenhum plano de ontem"
+      "yesterdayEmpty": "Nenhum plano de ontem",
+      "loadFailed": "Não foi possível carregar seu plano. Tente novamente.",
+      "saveFailed": "Não foi possível salvar seu plano. Tente novamente.",
+      "tryAgain": "Tentar novamente"
     }
   }
 }

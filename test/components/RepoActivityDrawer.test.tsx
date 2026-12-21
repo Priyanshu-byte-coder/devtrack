@@ -159,7 +159,7 @@ describe("RepoActivityDrawer", () => {
     resolveFetch(
       new Response(
         JSON.stringify({
-          timestamps: ["2026-11-30T14:15:00.000Z"],
+          timestamps: Array.from({ length: 5 }, () => new Date().toISOString()),
           heatmapData: { [todayKey]: 5 },
         }),
         { status: 200, headers: { "content-type": "application/json" } }
@@ -177,6 +177,28 @@ describe("RepoActivityDrawer", () => {
       screen.getByText("Commit Heatmap (Last 90 Days)")
     ).toBeInTheDocument();
     expect(screen.getByTitle(`${todayKey}: 5 commits`)).toBeInTheDocument();
+  });
+
+  it("keeps loaded activity when only the close callback changes", async () => {
+    const { rerender } = renderWithIntl(
+      <RepoActivityDrawer repoName="owner/my-repo" isOpen onClose={onClose} />
+    );
+    await screen.findByText("42");
+
+    const latestOnClose = vi.fn();
+    rerender(
+      <RepoActivityDrawer
+        repoName="owner/my-repo"
+        isOpen
+        onClose={latestOnClose}
+      />
+    );
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("42")).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(latestOnClose).toHaveBeenCalledOnce();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("includes accountId query parameter when an account is selected", async () => {
@@ -405,5 +427,32 @@ describe("RepoActivityDrawer", () => {
     expect(
       screen.getByRole("button", { name: "Cerrar panel" })
     ).toBeInTheDocument();
+  });
+
+  it.each([
+    ["Asia/Kolkata", "2026-11-30T23:30:00Z", "2026-11-30", "2026-12-01"],
+    ["America/Los_Angeles", "2026-12-01T01:00:00Z", "2026-12-01", "2026-11-30"],
+  ])("places commits on their local day in %s", async (timeZone, timestamp, utcDay, localDay) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-02T12:00:00Z"));
+    const resolvedOptions = Intl.DateTimeFormat.prototype.resolvedOptions;
+    const spy = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
+      .mockImplementation(function (this: Intl.DateTimeFormat) {
+        return { ...resolvedOptions.call(this), timeZone };
+      });
+    try {
+      fetchMock.mockImplementation(() =>
+        reply(200, { timestamps: [timestamp], heatmapData: { [utcDay]: 1 } })
+      );
+      renderWithAccount(
+        <RepoActivityDrawer repoName="owner/my-repo" isOpen onClose={onClose} />
+      );
+      await screen.findByText("Total Commits (90d)");
+      expect(screen.getByTitle(`${localDay}: 1 commit`)).toBeInTheDocument();
+      expect(screen.getByTitle(`${utcDay}: 0 commits`)).toBeInTheDocument();
+    } finally {
+      spy.mockRestore();
+      vi.useRealTimers();
+    }
   });
 });

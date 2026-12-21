@@ -707,7 +707,8 @@ describe("cv-github-fetcher", () => {
     ]);
     expect(analysis.contributionScores).toMatchObject({
       totalReposContributed: 2,
-      totalCommits: 1,
+      // repo-2's history reports 122 commits by the user (one is sampled).
+      totalCommits: 122,
       totalPRsMerged: 1,
     });
     const cv = await generateResumeContent(analysis, "Full Stack Developer");

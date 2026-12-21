@@ -2,7 +2,13 @@
 
 export type MetricStatusFilter = "all" | "open" | "merged";
 
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { useLocale, useTranslations } from "next-intl";
 import {
   ExternalLink,
@@ -16,7 +22,7 @@ import { SkeletonBlock } from "./WidgetSkeleton";
 import { safeExternalHref } from "@/lib/safe-url";
 import {
   arcadeTabClass,
-  arcadeTabGroupClass,
+  arcadeToggleBarClass,
   hudLabelClass,
 } from "@/components/ui/arcade";
 import { nativeSelectClass } from "@/components/ui/select";
@@ -87,7 +93,7 @@ function Panel({
 }) {
   return (
     <section className="min-w-0 bg-[var(--control)] p-4">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <h3 className={hudLabelClass}>{title}</h3>
         {aside}
       </div>
@@ -249,9 +255,14 @@ export default function PRMetrics() {
   const t = useTranslations("pullRequests");
   const locale = useLocale();
   const numberFormat = new Intl.NumberFormat(locale);
-  const [summary, setSummary] = useState<PullRequestSummary | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<{
+    scope: string;
+    account: typeof selectedAccount;
+    summary: PullRequestSummary | null;
+    loading: boolean;
+    error: string | null;
+  } | null>(null);
+  const activeRequest = useRef<AbortController | null>(null);
   const [range, setRange] = usePersistentState<PullRequestRange>(
     "devtrack:pr-metrics:range",
     "30d"
@@ -261,48 +272,75 @@ export default function PRMetrics() {
     "devtrack:pr-metrics:staleThreshold",
     14
   );
-  const rangeLabel = t("range.days", {
-    count: numberFormat.format(Number(range.replace("d", ""))),
-  });
+  const scope = JSON.stringify([selectedAccount, range]);
 
   const load = useCallback(
-    (refresh = false) => {
-      setLoading(true);
-      setError(null);
+    async (refresh = false) => {
+      activeRequest.current?.abort();
+      const controller = new AbortController();
+      activeRequest.current = controller;
+      setResult((previous) => ({
+        scope,
+        account: selectedAccount,
+        summary: previous?.account === selectedAccount ? previous.summary : null,
+        loading: true,
+        error: null,
+      }));
+
       const params = new URLSearchParams({ range });
       if (selectedAccount !== null) params.set("accountId", selectedAccount);
-      fetch(`/api/metrics/prs?${params}`, {
-        headers: refresh ? { "x-devtrack-cache-bypass": "1" } : undefined,
-      })
-        .then(async (r) => {
-          if (r.status === 429)
-            throw new Error(
-                t("errors.rateLimited")
-            );
-          if (!r.ok) throw new Error(t("errors.loadFailed"));
-          return r.json();
-        })
-        .then((data: { summary?: PullRequestSummary }) => {
-          if (!data.summary)
-            throw new Error(t("errors.loadFailed"));
-          setSummary(data.summary);
-        })
-        .catch((e: Error) => {
-          const message = e.message;
-          setError(
-            message === t("errors.rateLimited") || message === t("errors.loadFailed")
-              ? message
-              : t("errors.loadFailed")
-          );
-        })
-        .finally(() => setLoading(false));
+      try {
+        const response = await fetch(`/api/metrics/prs?${params}`, {
+          headers: refresh ? { "x-devtrack-cache-bypass": "1" } : undefined,
+          signal: controller.signal,
+        });
+        if (response.status === 429) throw new Error(t("errors.rateLimited"));
+        if (!response.ok) throw new Error(t("errors.loadFailed"));
+        const data: { summary?: PullRequestSummary } = await response.json();
+        if (!data.summary) throw new Error(t("errors.loadFailed"));
+
+        if (controller.signal.aborted) return;
+        setResult({
+          scope,
+          account: selectedAccount,
+          summary: data.summary,
+          loading: false,
+          error: null,
+        });
+      } catch (cause) {
+        if (controller.signal.aborted) return;
+        const error =
+          cause instanceof Error && cause.message === t("errors.rateLimited")
+            ? cause.message
+            : t("errors.loadFailed");
+        setResult((previous) => ({
+          scope,
+          account: selectedAccount,
+          summary: previous?.scope === scope && previous.summary?.range === range
+            ? previous.summary
+            : null,
+          loading: false,
+          error,
+        }));
+      }
     },
-    [range, selectedAccount, t]
+    [range, scope, selectedAccount, t]
   );
 
-  useEffect(() => load(), [load]);
+  useEffect(() => {
+    void load();
+    return () => activeRequest.current?.abort();
+  }, [load]);
 
-  const s = summary;
+  const currentResult = result?.scope === scope ? result : null;
+  const loading = currentResult?.loading ?? true;
+  const s = loading && result?.account === selectedAccount
+    ? result.summary
+    : currentResult?.summary ?? null;
+  const rangeLabel = t("range.days", {
+    count: numberFormat.format(Number((s?.range ?? range).replace("d", ""))),
+  });
+  const error = currentResult?.error ?? null;
   const reviewTotal = s
     ? s.reviews.approved + s.reviews.changesRequested + s.reviews.commented
     : 0;
@@ -323,9 +361,9 @@ export default function PRMetrics() {
             {t("summaryDescription", { range: rangeLabel })}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-3 sm:gap-4">
           <div
-            className={arcadeTabGroupClass}
+            className={arcadeToggleBarClass}
             role="group"
             aria-label={t("accessibility.timeRange")}
           >
@@ -346,7 +384,7 @@ export default function PRMetrics() {
             onClick={() => load(true)}
             disabled={loading}
             aria-label={t("accessibility.refresh")}
-            className="p-2 text-[var(--muted-foreground)] hover:bg-[var(--control)] hover:text-[var(--foreground)] disabled:opacity-50"
+            className="border border-[var(--border)] bg-[var(--background)] p-2.5 text-[var(--muted-foreground)] transition-colors hover:bg-[var(--control)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-50"
           >
             <RefreshCw
               className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
@@ -496,7 +534,7 @@ export default function PRMetrics() {
             title={t("chart.weeklyActivity")}
             aside={
               <div
-                className={arcadeTabGroupClass}
+                className={arcadeToggleBarClass}
                 role="group"
                 aria-label={t("accessibility.filterStatus")}
               >

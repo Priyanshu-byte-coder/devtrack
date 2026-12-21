@@ -77,11 +77,147 @@ const LABELS =
     " "
   );
 
-// one..twenty, valued by position.
-const SPELLED =
-  "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(
-    " "
-  );
+// Spelled-out quantities ("thirty pull requests", "two hundred fifty
+// users") are checked like digits. The word list used to stop at "twenty",
+// so a larger number written in words was never checked at all, and a
+// compound such as "twenty-five" was read as its parts instead of 25.
+const SPELLED_ONES = new Map<string, number>(
+  Object.entries({
+    zero: 0,
+    one: 1,
+    two: 2,
+    three: 3,
+    four: 4,
+    five: 5,
+    six: 6,
+    seven: 7,
+    eight: 8,
+    nine: 9,
+    ten: 10,
+    eleven: 11,
+    twelve: 12,
+    thirteen: 13,
+    fourteen: 14,
+    fifteen: 15,
+    sixteen: 16,
+    seventeen: 17,
+    eighteen: 18,
+    nineteen: 19,
+  })
+);
+
+const SPELLED_TENS = new Map<string, number>(
+  Object.entries({
+    twenty: 20,
+    thirty: 30,
+    forty: 40,
+    fifty: 50,
+    sixty: 60,
+    seventy: 70,
+    eighty: 80,
+    ninety: 90,
+  })
+);
+
+const SPELLED_SCALES = new Map<string, number>(
+  Object.entries({
+    thousand: 1_000,
+    million: 1_000_000,
+    billion: 1_000_000_000,
+  })
+);
+
+interface SpelledNumber {
+  value: number;
+  /** The phrase as written, e.g. "twenty-five" or "two hundred fifty". */
+  phrase: string;
+  index: number;
+  /** Offset just past the phrase. */
+  end: number;
+}
+
+/**
+ * Every spelled-out number in `text`, parsed as the quantity it names:
+ * "twenty-five" is 25, "one hundred and twenty-three" is 123, "a hundred"
+ * is 100. Words that cannot continue a number end the phrase, so "one of
+ * the first features" is just "one" and "two-factor" is just "two".
+ */
+function spelledNumbers(text: string): SpelledNumber[] {
+  const tokens = [...text.matchAll(/[A-Za-z]+/g)].map((m) => ({
+    word: m[0].toLowerCase(),
+    index: m.index ?? 0,
+    end: (m.index ?? 0) + m[0].length,
+  }));
+  const joined = (a: number, b: number) =>
+    /^[\s-]+$/.test(text.slice(tokens[a].end, tokens[b].index));
+
+  const numbers: SpelledNumber[] = [];
+  for (let start = 0; start < tokens.length; start++) {
+    const first = tokens[start].word;
+    // "a hundred users" names 100 the way "one hundred" does.
+    const article =
+      (first === "a" || first === "an") &&
+      start + 1 < tokens.length &&
+      joined(start, start + 1) &&
+      (tokens[start + 1].word === "hundred" ||
+        SPELLED_SCALES.has(tokens[start + 1].word));
+    if (!article && !SPELLED_ONES.has(first) && !SPELLED_TENS.has(first)) {
+      continue;
+    }
+
+    let total = 0;
+    let current = article ? 1 : 0;
+    let last: "start" | "ones" | "tens" | "hundred" | "scale" | "and" = article
+      ? "ones"
+      : "start";
+    let i = article ? start + 1 : start;
+    for (; i < tokens.length; i++) {
+      if (i > start && !joined(i - 1, i)) break;
+      const word = tokens[i].word;
+      if (SPELLED_ONES.has(word)) {
+        if (last === "ones") break;
+        current += SPELLED_ONES.get(word) ?? 0;
+        last = "ones";
+      } else if (SPELLED_TENS.has(word)) {
+        if (last === "ones" || last === "tens") break;
+        current += SPELLED_TENS.get(word) ?? 0;
+        last = "tens";
+      } else if (word === "hundred") {
+        if (last !== "ones" || current >= 100) break;
+        current *= 100;
+        last = "hundred";
+      } else if (SPELLED_SCALES.has(word)) {
+        if (last !== "ones" && last !== "tens" && last !== "hundred") break;
+        total += current * (SPELLED_SCALES.get(word) ?? 1);
+        current = 0;
+        last = "scale";
+      } else if (word === "and") {
+        const next = tokens[i + 1]?.word;
+        if (
+          (last !== "hundred" && last !== "scale") ||
+          next === undefined ||
+          !(SPELLED_ONES.has(next) || SPELLED_TENS.has(next))
+        ) {
+          break;
+        }
+        last = "and";
+      } else {
+        break;
+      }
+    }
+    // A trailing "and" was not part of the number after all.
+    if (last === "and") i -= 1;
+    if (i === start) continue;
+    numbers.push({
+      value: total + current,
+      phrase: text.slice(tokens[start].index, tokens[i - 1].end),
+      index: tokens[start].index,
+      end: tokens[i - 1].end,
+    });
+    start = i - 1;
+  }
+  return numbers;
+}
 
 const NUMBER =
   /(?<![\w.#/])([$₹€£])?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)([km](?![a-z]))?\+?(?:\s*\/\s*-?(\d{1,3}(?:,\d{3})+|\d+))?(\s*(?:%|percent\b)|[x×](?![\w]))?/gi;
@@ -89,8 +225,6 @@ const NUMBER =
 const NET_BEFORE = /(?<![.\w])net(?:s|ted|ting)?(?:[\s-]+\w+){0,3}\s+\+?$/i;
 // "360 net new lines", "360 lines net", "360 lines of net new code".
 const NET_AFTER = /^(?:\s+\w+){0,2}?\s+net\b/i;
-const SPELLED_NUMBER = new RegExp(`\\b(${SPELLED.join("|")})\\b`, "gi");
-
 function toNumber(digits: string, suffix = ""): number {
   const n = Number(digits.replace(/,/g, ""));
   const s = suffix.toLowerCase();
@@ -200,6 +334,49 @@ function matchUnit(rest: string): UnitMatch | null {
   return null;
 }
 
+const YEAR = /^(?:19[89]\d|20[0-4]\d)$/;
+
+// Units that count the user's work. "2040 lines" is a count, not a year.
+const COUNT_KINDS = new Set<Kind>([
+  "prs",
+  "lines",
+  "commits",
+  "repos",
+  "reviews",
+]);
+
+// "in 2024 pull requests", "since 2021 commits": the year names a time.
+const TIME_WORDS = new Set(
+  "in since during from until till before after through circa".split(" ")
+);
+
+/**
+ * Whether a year-shaped number ("2024") names a time rather than counting
+ * something. Followed by a count unit it is a count ("Added 2040 lines"),
+ * unless the word before it names a time or an event: "in 2024",
+ * "GSSoC 2024 PRs", "merged Hacktoberfest 2024 pull requests".
+ */
+function isYear(
+  digits: string,
+  unit: UnitMatch | null,
+  text: string,
+  index: number
+): boolean {
+  if (!YEAR.test(digits)) return false;
+  if (!unit || !COUNT_KINDS.has(unit.kind)) return true;
+
+  const head = text.slice(0, index).trimEnd();
+  const word = rawWordBefore(text, index);
+  if (TIME_WORDS.has(word.toLowerCase())) return true;
+  // An acronym or brand ("GSSoC", "WoC") names an event.
+  if (/[A-Z]/.test(word.slice(1))) return true;
+  // A capitalized word mid-sentence is a name ("Hacktoberfest"); at the start
+  // of a sentence it is usually the verb ("Added 2040 lines").
+  const prefix = head.slice(0, head.search(/\S+$/)).trimEnd();
+  const atSentenceStart = prefix === "" || /[.!?:;]$/.test(prefix);
+  return /^[A-Z]/.test(word) && !atSentenceStart;
+}
+
 function rawWordBefore(text: string, index: number): string {
   const before = text.slice(0, index).trimEnd().split(/\s+/).pop() ?? "";
   return before.replace(/^[^a-zA-Z0-9.+#]+|[^a-zA-Z0-9.+#]+$/g, "");
@@ -299,7 +476,7 @@ export function findUngroundedClaims(
       !currency &&
       !suffix &&
       !ratio &&
-      /^(?:19[89]\d|20[0-4]\d)$/.test(digits)
+      isYear(digits, unit, normalized, index)
     )
       continue;
 
@@ -322,20 +499,23 @@ export function findUngroundedClaims(
     if (!claims.every(isGrounded)) ungrounded.push(whole.trim());
   }
 
-  for (const m of normalized.matchAll(SPELLED_NUMBER)) {
-    const index = m.index ?? 0;
-    const unit = matchUnit(normalized.slice(index + m[0].length));
+  for (const spelled of spelledNumbers(normalized)) {
+    const unit = matchUnit(normalized.slice(spelled.end));
     if (
-      unit &&
-      !grounded(
-        unit.kind,
-        SPELLED.indexOf(m[1].toLowerCase()) + 1,
-        false,
-        facts,
-        true
+      isVersionOrLabelToken(
+        rawWordBefore(normalized, spelled.index),
+        spelled.phrase,
+        String(spelled.value),
+        undefined,
+        undefined,
+        undefined,
+        unit,
+        facts
       )
     )
-      ungrounded.push(m[0]);
+      continue;
+    if (unit && !grounded(unit.kind, spelled.value, false, facts, true))
+      ungrounded.push(spelled.phrase);
   }
 
   return ungrounded;

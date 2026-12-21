@@ -1,6 +1,10 @@
 "use client";
 
 import { registerDashboardRefresh } from "@/lib/dashboard-sync";
+import {
+  contributionRangeDays,
+  MAX_CUSTOM_RANGE_DAYS,
+} from "@/lib/contribution-range";
 import React, { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useAccount } from "@/components/AccountContext";
@@ -9,6 +13,7 @@ import { useKeepInViewport } from "@/hooks/useKeepInViewport";
 import CommitSearchPanel from "@/components/CommitSearchPanel";
 import type { CommitItem } from "@/lib/github";
 import WidgetSkeleton, { SkeletonBlock } from "./WidgetSkeleton";
+import { arcadeTabClass, arcadeToggleBarClass } from "@/components/ui/arcade";
 import { nativeSelectClass } from "@/components/ui/select";
 import {
   BarChart,
@@ -480,11 +485,7 @@ export default function ContributionGraph() {
       setCustomError(t("commitsChart.endNotFuture"));
       return;
     }
-    const msPerDay = 1000 * 60 * 60 * 24;
-    const diff =
-      (new Date(customTo).getTime() - new Date(customFrom).getTime()) /
-      msPerDay;
-    if (diff > 365 * 2) {
+    if (contributionRangeDays(customFrom, customTo) > MAX_CUSTOM_RANGE_DAYS) {
       setCustomError(t("commitsChart.maxRange"));
       return;
     }
@@ -532,11 +533,11 @@ export default function ContributionGraph() {
   return (
     <div
       id="contribution-activity"
-      className="px-frame bg-[var(--card)] p-6 fade-in-up"
+      className="px-frame bg-[var(--card)] p-4 sm:p-6 fade-in-up"
     >
-      <div className="flex flex-wrap items-center justify-between mb-4 gap-2">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
-          <h2 className="text-sm md:text-base lg:text-lg font-semibold text-[var(--foreground)]">
+          <h2 className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
             {compareMode && compareUser
               ? t("commitsChart.compareTitle", { user: compareUser })
               : t("commitsChart.title")}
@@ -563,13 +564,13 @@ export default function ContributionGraph() {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-3 sm:gap-4">
           {/* Repo Filter */}
           <select
             value={repo}
             onChange={(e) => setRepo(e.target.value)}
             aria-label="Filter by repository"
-            className={`${nativeSelectClass} px-2 py-1 text-sm`}
+            className={`${nativeSelectClass} h-10 px-2.5 text-xs hover:bg-[var(--control-hover)]`}
           >
             <option value="all">{t("commitsChart.allRepos")}</option>
             {repoOptions.map((r) => (
@@ -580,18 +581,19 @@ export default function ContributionGraph() {
           </select>
 
           {/* Range buttons */}
-          <div className="flex gap-1 rounded-lg border border-[var(--border)] bg-[var(--background)] p-1">
+          <div
+            className={arcadeToggleBarClass}
+            role="group"
+            aria-label={t("commitsChart.rangeGroupAria")}
+          >
             {RANGES.map((r) => (
               <button
                 key={r.days}
+                type="button"
                 onClick={() => handleRangeChange(r.days)}
                 aria-label={t("commitsChart.rangeAria", { days: r.days })}
                 aria-pressed={days === r.days && !customLabel}
-                className={`px-3 py-1 rounded-md text-sm font-medium transition-colors ${
-                  days === r.days && !customLabel
-                    ? "bg-[var(--accent)] text-[var(--background)]"
-                    : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-                }`}
+                className={arcadeTabClass(days === r.days && !customLabel)}
               >
                 {r.label}
               </button>
@@ -599,8 +601,9 @@ export default function ContributionGraph() {
           </div>
 
           {/* Custom date range */}
-          <div className="relative" ref={popoverRef}>
+          <div className={`relative ${arcadeToggleBarClass}`} ref={popoverRef}>
             <button
+              type="button"
               onClick={() => setShowPopover((v) => !v)}
               aria-label={
                 customLabel
@@ -610,11 +613,7 @@ export default function ContributionGraph() {
                   : t("commitsChart.customAria")
               }
               aria-expanded={showPopover}
-              className={`px-3 py-1 rounded-md text-sm font-medium transition-colors border border-[var(--border)] ${
-                customLabel
-                  ? "bg-[var(--accent)] text-[var(--background)]"
-                  : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-              }`}
+              className={arcadeTabClass(Boolean(customLabel))}
             >
               {customLabel ?? t("commitsChart.customButton")}
             </button>
@@ -622,7 +621,7 @@ export default function ContributionGraph() {
             {showPopover && (
               <div
                 ref={popoverBoxRef}
-                className="absolute right-0 top-10 z-50 w-72 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg"
+                className="absolute right-0 top-full z-50 mt-1.5 w-72 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 shadow-lg"
               >
                 <p className="text-sm font-medium text-[var(--foreground)] mb-3">
                   {t("commitsChart.customTitle")}
@@ -640,7 +639,7 @@ export default function ContributionGraph() {
                           setCustomTo(today);
                         }
                       }}
-                      className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-sm text-[var(--foreground)]"
+                      className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-sm text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
                     />
                   </label>
                   <label className="text-xs text-[var(--muted-foreground)]">
@@ -650,7 +649,7 @@ export default function ContributionGraph() {
                       value={customTo}
                       max={today}
                       onChange={(e) => setCustomTo(e.target.value)}
-                      className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-sm text-[var(--foreground)]"
+                      className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-sm text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
                     />
                   </label>
                   {customError && (
@@ -660,6 +659,7 @@ export default function ContributionGraph() {
                   )}
                   {customLabel && (
                     <button
+                      type="button"
                       onClick={() => {
                         setCustomLabel(null);
                         setCustomFrom("");
@@ -669,14 +669,15 @@ export default function ContributionGraph() {
                         setCustomError(null);
                         setShowPopover(false);
                       }}
-                      className="w-full rounded-md border border-[var(--border)] py-1.5 text-sm font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors"
+                      className="w-full rounded-md border border-[var(--border)] py-1.5 text-sm font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
                     >
                       {t("commitsChart.clear")}
                     </button>
                   )}
                   <button
+                    type="button"
                     onClick={handleCustomApply}
-                    className="mt-1 w-full rounded-md bg-[var(--accent)] py-1.5 text-sm font-medium text-[var(--background)] hover:opacity-90 transition-opacity active:scale-95"
+                    className="mt-1 w-full rounded-md bg-[var(--accent)] py-1.5 text-sm font-medium text-[var(--background)] hover:opacity-90 transition-opacity active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
                   >
                     {t("commitsChart.apply")}
                   </button>
@@ -690,7 +691,7 @@ export default function ContributionGraph() {
             <div
               role="group"
               aria-label={t("commitsChart.chartTypeAria")}
-              className="flex gap-1 rounded-lg border border-[var(--border)] bg-[var(--background)] p-1 text-sm"
+              className={arcadeToggleBarClass}
             >
               {charts.map((chart) => (
                 <button
@@ -698,19 +699,9 @@ export default function ContributionGraph() {
                   type="button"
                   onClick={() => setChartType(chart.key)}
                   aria-pressed={chartType === chart.key}
-                  className={`relative px-3 py-1 rounded-md transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-indigo-500 ${
-                    chartType === chart.key
-                      ? "bg-[var(--accent)] text-[var(--background)] font-semibold"
-                      : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-                  }`}
+                  className={arcadeTabClass(chartType === chart.key)}
                 >
                   {t(`commitsChart.${chart.labelKey}`)}
-                  {chartType === chart.key && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-[3px] h-0.5 w-4 rounded-full bg-[var(--background)]"
-                    />
-                  )}
                 </button>
               ))}
             </div>
@@ -719,9 +710,13 @@ export default function ContributionGraph() {
           {/* Clear compare button */}
           {compareMode && (
             <button
+              type="button"
               onClick={handleClearCompare}
               aria-label={t("commitsChart.clearCompareAria")}
-              className="px-3 py-1 rounded-md text-sm font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors border border-[var(--border)]"
+              className={arcadeTabClass(
+                false,
+                "border border-[var(--border)] bg-[var(--background)]"
+              )}
             >
               {t("commitsChart.clear")}
             </button>

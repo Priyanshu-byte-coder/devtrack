@@ -9,7 +9,6 @@ import { stagger } from "@/lib/motion";
 import LeaderboardFilters from "@/components/leaderboard/LeaderboardFilters";
 import LeaderboardSkeleton from "@/app/leaderboard/LeaderboardSkeleton";
 import SponsorBadge from "@/components/SponsorBadge";
-import { arcadeTabClass, arcadeTabGroupClass } from "@/components/ui/arcade";
 import Podium, {
   type PodiumChase,
   type PodiumPlace,
@@ -24,6 +23,7 @@ import {
   getLeaderboardData,
   filterLeaderboardByLanguage,
   type LeaderboardEntry,
+  type LeaderboardPayload,
 } from "@/lib/leaderboard";
 import {
   biggestClimbers,
@@ -34,11 +34,58 @@ import {
 import {
   getBaselineRanks,
   getProgressByUserIds,
+  type Progress,
 } from "@/lib/gamification/queries";
 import TierBadge from "@/components/gamification/TierBadge";
 import LevelChip from "@/components/gamification/LevelChip";
 import RankMovementBadge from "@/components/gamification/RankMovementBadge";
 import { JsonLd, leaderboardJsonLd } from "@/lib/seo/json-ld";
+import {
+  PLACE_SCOPES,
+  hasPlaceFilter,
+  loadBoardPlaces,
+  loadPlacePlayers,
+  loadViewerPlace,
+  myRanks,
+  narrowToPlayers,
+  parsePlaceFilter,
+  placeFilterKey,
+  placeScope,
+  rankInPlace,
+  viewerGroups,
+  type MyRank,
+  type PlaceFilter,
+  type PlaceRank,
+  type PlaceScope as Scope,
+  PLACE_KINDS,
+  PLACE_MIN_PLAYERS,
+  PLACE_TOP_PLAYERS,
+  loadPlaceMembers,
+  qualifyingPlaces,
+  rankPlaces,
+  type PlaceKind,
+  type PlaceStanding,
+} from "@/lib/leaderboard-places";
+import { placeLabel } from "@/lib/places";
+import PlaceControls, {
+  PlacePicker,
+  SCOPE_LABELS,
+  localBoardHref,
+} from "@/components/leaderboard/PlaceScope";
+import PlaceRankings, {
+  PLACE_KIND_LABELS,
+  type YourPlace,
+} from "@/components/leaderboard/PlaceRankings";
+import BarMenu from "@/components/leaderboard/BarMenu";
+import FilterBar from "@/components/leaderboard/FilterBar";
+import RowsToggle from "@/components/leaderboard/RowsToggle";
+import YouCard, { type YouChase } from "@/components/leaderboard/YouCard";
+import {
+  COLLAPSED_ROWS,
+  collapsedOnlyClass,
+  moreRowClass,
+} from "@/components/leaderboard/bar";
+import { LEADERBOARD_LANGUAGES } from "@/lib/leaderboard-languages";
 import { pageOpenGraph } from "@/lib/seo/metadata";
 
 export const metadata: Metadata = {
@@ -59,10 +106,21 @@ export const metadata: Metadata = {
 type LeaderboardTab = "overall" | "streak" | "commits" | "prs";
 type LeaderboardPeriod = "week" | "month" | "all";
 type LeaderboardView = "everyone" | "following";
+/** Players ranked, or places ranked against each other. */
+type LeaderboardBoard = "players" | "places";
+/** The board switch's tabs. Local is a place's player board. */
+type BoardTab = "world" | "local" | "places" | "following";
+const DEFAULT_PLACE_KIND: PlaceKind = "college";
 type LeaderboardFiltersState = {
+  board: LeaderboardBoard;
+  /** On the Places board: which kind of place is ranked. */
+  by: PlaceKind;
   lang?: string;
   period: LeaderboardPeriod;
   view: LeaderboardView;
+  place: PlaceFilter;
+  /** A scope tab with no board picked yet: its picker is shown. */
+  pick?: Exclude<Scope, "world">;
 };
 
 const tabs: Array<{ id: LeaderboardTab; label: string; metric: string }> = [
@@ -71,6 +129,13 @@ const tabs: Array<{ id: LeaderboardTab; label: string; metric: string }> = [
   { id: "commits", label: "Commits", metric: "commits" },
   { id: "prs", label: "PRs", metric: "pull requests" },
 ];
+
+/** How the filter bar names each period. */
+const periodLabels: Record<LeaderboardPeriod, string> = {
+  week: "This week",
+  month: "This month",
+  all: "All time",
+};
 
 const periods: Record<LeaderboardPeriod, string> = {
   week: "this week",
@@ -114,11 +179,41 @@ function leaderboardHref(
     params.set("period", filters.period);
   }
 
+  if (filters.board === "places") {
+    if (filters.by !== DEFAULT_PLACE_KIND) params.set("by", filters.by);
+    return `/leaderboard/places?${params.toString()}`;
+  }
+
   if (filters.view === "following") {
     params.set("view", "following");
   }
 
+  if (filters.place.country) params.set("country", filters.place.country);
+  if (filters.place.region) params.set("region", filters.place.region);
+  if (filters.place.city) params.set("city", filters.place.city);
+  if (filters.place.college) params.set("college", filters.place.college);
+  if (filters.pick && !hasPlaceFilter(filters.place)) {
+    params.set("scope", filters.pick);
+  }
+
   return `/leaderboard?${params.toString()}`;
+}
+
+/**
+ * A board's rows for a tab, in rank order. Overall ranks everyone by score
+ * v2. A cached board built before score v2 existed has nothing to rank by, so
+ * it falls back to the commits board rather than showing an empty table
+ * until the cache refreshes.
+ */
+function boardRows(
+  board: LeaderboardPayload,
+  tab: LeaderboardTab
+): LeaderboardEntry[] {
+  if (tab !== "overall") return board.leaders[tab];
+  const overall = rankEntriesByScoreV2(Object.values(board.leaders).flat());
+  return overall.length > 0
+    ? overall.map((e) => ({ ...e, rank: e.rankV2 }))
+    : board.leaders.commits;
 }
 
 function getMetricValue(entry: LeaderboardEntry, tab: LeaderboardTab): number {
@@ -158,12 +253,16 @@ async function LeaderboardTable({
   activeTab,
   filters,
   viewer,
+  viewerPlace,
 }: {
   activeTab: LeaderboardTab;
   filters: LeaderboardFiltersState;
   viewer: Viewer;
+  viewerPlace: PlaceFilter | null;
 }) {
-  const hasFilters = Boolean(filters.lang) || filters.period !== "all";
+  const placed = hasPlaceFilter(filters.place);
+  const hasFilters =
+    Boolean(filters.lang) || filters.period !== "all" || placed;
   const followingView = filters.view === "following";
 
   if (followingView && !viewer) return <FollowingSignIn />;
@@ -178,26 +277,41 @@ async function LeaderboardTable({
     leaderboard = await filterLeaderboardByLanguage(leaderboard, filters.lang);
   }
 
+  // A region or college board, and where the viewer stands in it: their
+  // rank there, or the rank they'd have if they were in it, measured
+  // against the whole board in this tab's order.
+  let placeRank: PlaceRank | null = null;
+  // The viewer's rank on the world board and on each of their own boards.
+  const ranks: MyRank[] =
+    leaderboard && viewer && !followingView
+      ? await myRanks(
+          boardRows(leaderboard, activeTab),
+          viewer.login,
+          viewerPlace
+        )
+      : [];
+  if (leaderboard && placed) {
+    const placeLogins = await loadPlacePlayers(filters.place).catch(() => null);
+    if (viewer && placeLogins) {
+      placeRank = rankInPlace(
+        boardRows(leaderboard, activeTab),
+        placeLogins,
+        viewer.login
+      );
+    }
+    leaderboard = placeLogins
+      ? narrowToPlayers(leaderboard, placeLogins)
+      : null;
+  }
+
   const activeMeta = tabs.find((tab) => tab.id === activeTab) ?? tabs[0];
 
-  // Overall ranks everyone by score v2. A cached board built before score v2
-  // existed has nothing to rank by, so it falls back to the commits board
-  // rather than showing an empty table until the cache refreshes.
   const overall = leaderboard
-    ? rankEntriesByScoreV2(Object.values(leaderboard.leaders).flat()).map(
-        (e) => ({
-          ...e,
-          rank: e.rankV2,
-        })
-      )
+    ? rankEntriesByScoreV2(Object.values(leaderboard.leaders).flat())
     : [];
-  const rows: LeaderboardEntry[] = !leaderboard
-    ? []
-    : activeTab === "overall"
-      ? overall.length > 0
-        ? overall
-        : leaderboard.leaders.commits
-      : leaderboard.leaders[activeTab];
+  const rows: LeaderboardEntry[] = leaderboard
+    ? boardRows(leaderboard, activeTab)
+    : [];
   const metricLabel =
     activeTab === "streak" || activeTab === "overall"
       ? activeMeta.metric
@@ -206,7 +320,7 @@ async function LeaderboardTable({
   // Movement compares overall ranks with the last daily snapshot. A language
   // filter re-ranks a subset, which isn't comparable to the global snapshot.
   const showMovement =
-    activeTab === "overall" && overall.length > 0 && !filters.lang;
+    activeTab === "overall" && overall.length > 0 && !filters.lang && !placed;
   const isYou = (entry: LeaderboardEntry) =>
     viewer !== null && entry.username.toLowerCase() === viewer.login;
   const isFollowed = (entry: LeaderboardEntry) =>
@@ -225,9 +339,10 @@ async function LeaderboardTable({
     showMovement
       ? getBaselineRanks(filters.period, new Date().toISOString().slice(0, 10))
       : Promise.resolve({ date: null, ranks: {} as Record<string, number> }),
+    // A failed read falls back to the level stored on each row.
     getProgressByUserIds(
       (viewerBelow ? [...shown, viewerBelow] : shown).map((r) => r.id)
-    ),
+    ).catch((): Record<string, Progress> => ({})),
   ]);
   const baselineLabel = baseline.date
     ? new Date(`${baseline.date}T00:00:00Z`).toLocaleDateString("en-US", {
@@ -252,28 +367,53 @@ async function LeaderboardTable({
     isFollowed: isFollowed(entry),
   }));
   const viewerIndex = rows.findIndex(isYou);
-  const chase: PodiumChase = !viewer
-    ? { kind: "signed-out" }
-    : viewerIndex === -1
-      ? { kind: "off-board" }
+  // Signed out, the podium asks them in. Signed in, YouCard shows their
+  // rank and the climb to third, once.
+  const podiumChase: PodiumChase | undefined = viewer
+    ? undefined
+    : {
+        kind: "signed-out",
+        place: placed ? placeLabel(filters.place) : undefined,
+      };
+  const youChase: YouChase | null =
+    viewerIndex === -1
+      ? null
       : viewerIndex < 3
-        ? { kind: "on-podium", rank: rows[viewerIndex].rank }
+        ? { kind: "on-podium" }
         : {
             kind: "chasing",
-            rank: rows[viewerIndex].rank,
             value: getMetricValue(rows[viewerIndex], activeTab),
             target: getMetricValue(rows[2], activeTab),
             unit: chaseUnit[activeTab],
           };
+  const currentKey = placeFilterKey(filters.place);
+  // The viewer's rank on the open board. An old or hand-typed link (say
+  // country + city without the state) has a different key from the viewer's
+  // saved boards, so fall back to their measured standing in this place.
+  const myBoardRank =
+    ranks.find((rank) => placeFilterKey(rank.filter) === currentKey) ??
+    (placeRank?.inPlace
+      ? { rank: placeRank.rank, total: placeRank.total }
+      : null);
   const podiumCaption = [
     activeMeta.label,
     activeTab === "streak" ? null : periods[filters.period],
     filters.lang ?? null,
+    placed ? placeLabel(filters.place) : null,
   ]
     .filter(Boolean)
     .join(" · ");
   const listed = followingView ? shown : shown.slice(3);
   const rest = viewerBelow ? [...listed, viewerBelow] : listed;
+  // The table opens on the top COLLAPSED_ROWS (podium included); the rest
+  // wait behind "Show more", except the viewer's own row.
+  const collapseAt = Math.max(
+    0,
+    COLLAPSED_ROWS - (shown.length - listed.length)
+  );
+  const hiddenRows = rest.filter(
+    (entry, index) => index >= collapseAt && !isYou(entry)
+  ).length;
   const climbers =
     showMovement && !followingView
       ? biggestClimbers(rows, baseline.ranks, baseline.date !== null)
@@ -311,9 +451,11 @@ async function LeaderboardTable({
                 : "No public profiles yet"
             }
             description={
-              hasFilters
-                ? "Try a broader language or time filter, or clear filters to view the full leaderboard."
-                : "No public profiles yet - be the first to enable yours in Settings!"
+              placed
+                ? `Nobody on the board has set ${placeLabel(filters.place)} yet. Add yours in Settings, or clear the filter to view the full leaderboard.`
+                : hasFilters
+                  ? "Try a broader language or time filter, or clear filters to view the full leaderboard."
+                  : "No public profiles yet - be the first to enable yours in Settings!"
             }
             actionLabel={hasFilters ? undefined : "Go to Settings"}
             actionHref={hasFilters ? undefined : "/dashboard/settings"}
@@ -321,10 +463,42 @@ async function LeaderboardTable({
         </div>
       ) : (
         <>
+          {viewer && !followingView && (
+            <YouCard
+              board={placed ? placeLabel(filters.place) : "World"}
+              rank={
+                myBoardRank
+                  ? { rank: myBoardRank.rank, total: myBoardRank.total }
+                  : null
+              }
+              ranks={ranks}
+              current={filters.place}
+              hrefFor={(place) =>
+                leaderboardHref(activeTab, {
+                  ...filters,
+                  place,
+                  pick: undefined,
+                })
+              }
+              hasPlace={viewerPlace !== null}
+              filtered={Boolean(filters.lang) || filters.period !== "all"}
+              chase={myBoardRank ? youChase : null}
+              wouldBe={
+                placeRank && !placeRank.inPlace
+                  ? { rank: placeRank.rank, total: placeRank.total }
+                  : null
+              }
+            />
+          )}
+
           {followingView ? (
             <FollowingHeader count={followedOnBoard} />
           ) : (
-            <Podium places={podium} caption={podiumCaption} chase={chase} />
+            <Podium
+              places={podium}
+              caption={podiumCaption}
+              chase={podiumChase}
+            />
           )}
 
           {climbers.length > 0 && (
@@ -357,134 +531,159 @@ async function LeaderboardTable({
                 </span>
               </div>
 
-              <ul className="divide-y-2 divide-dashed divide-[var(--border)]">
-                {rest.map((entry, index) => {
-                  const you = isYou(entry);
-                  const followed = !you && isFollowed(entry);
-                  return (
-                    <Fragment key={entry.id}>
-                      {entry === viewerBelow && (
-                        <li
-                          aria-label={`${fmt.format(entry.rank - shown.length - 1)} more players`}
-                          className="px-4 py-2 text-center font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]"
-                        >
-                          · · · {fmt.format(entry.rank - shown.length - 1)} more
-                          · · ·
-                        </li>
-                      )}
-                      <Reveal
-                        as="li"
-                        id={you ? "you" : undefined}
-                        className={`relative flex scroll-mt-24 items-center gap-3 px-4 py-3 transition-colors hover:bg-[var(--control)] ${
-                          you
-                            ? "bg-accent/10 shadow-[inset_4px_0_0_0_var(--accent)]"
-                            : followed
-                              ? "shadow-[inset_4px_0_0_0_var(--accent-secondary)]"
-                              : ""
-                        }`}
-                        y={8}
-                        amount={0}
-                        // The first screenful cascades in; rows further down
-                        // just appear as they scroll into view.
-                        delay={index < 15 ? index * stagger.tight : 0}
-                      >
-                        <span className="flex w-9 shrink-0 flex-col items-start gap-1 sm:w-12">
-                          <span className="font-pixel text-sm tabular-nums text-[var(--muted-foreground)] sm:text-base">
-                            {String(entry.rank).padStart(2, "0")}
-                          </span>
-                          {showMovement && (
-                            <RankMovementBadge
-                              movement={rankMovement(
-                                entry.rank,
-                                baseline.ranks[entry.id],
-                                baseline.date !== null
-                              )}
-                              since={baselineLabel}
-                            />
-                          )}
-                        </span>
-
-                        <Image
-                          src={entry.avatarUrl}
-                          alt=""
-                          width={36}
-                          height={36}
-                          unoptimized
-                          className="h-9 w-9 shrink-0 bg-[var(--control)]"
-                        />
-
-                        {/* min-w-0 lets long usernames truncate instead of
-                          forcing the row wider than the screen. */}
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5">
-                            {/* The whole row is the link, via the overlay. */}
-                            <Link
-                              href={entry.profileUrl.toLowerCase()}
-                              title={entry.username}
-                              className="truncate font-mono text-sm font-semibold text-[var(--card-foreground)] after:absolute after:inset-0 hover:text-[var(--accent)] focus-visible:text-[var(--accent)] focus-visible:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:rounded"
-                            >
-                              @{entry.username}
-                            </Link>
-                            {you && (
-                              <span className="shrink-0 font-pixel text-[10px] uppercase text-[var(--accent)]">
-                                You
-                              </span>
-                            )}
-                            {followed && (
-                              <span className="shrink-0 font-pixel text-[10px] uppercase text-[var(--accent-secondary)]">
-                                Following
-                              </span>
-                            )}
-                            {entry.tier && (
-                              <TierBadge
-                                tier={entry.tier}
-                                score={entry.scoreV2}
-                                compact
-                              />
-                            )}
-                            {entry.isSponsor && (
-                              <SponsorBadge
-                                className="shrink-0"
-                                labelClassName="hidden sm:inline"
-                              />
-                            )}
-                          </div>
-
-                          {/* On a phone the metric has no column of its own,
-                            so it leads the secondary line instead. */}
-                          <p className="truncate text-xs text-[var(--muted-foreground)]">
-                            <span className="font-semibold text-[var(--card-foreground)] sm:hidden">
-                              {fmt.format(getMetricValue(entry, activeTab))}{" "}
-                              {metricLabel}
-                              {" · "}
+              <RowsToggle hidden={hiddenRows} noun="players">
+                <ul className="divide-y-2 divide-dashed divide-[var(--border)]">
+                  {rest.map((entry, index) => {
+                    const you = isYou(entry);
+                    const followed = !you && isFollowed(entry);
+                    const more = index >= collapseAt && !you;
+                    return (
+                      <Fragment key={entry.id}>
+                        {/* Rows hidden between the first screenful and
+                            your row; none when yours comes right after. */}
+                        {you && index > collapseAt && entry !== viewerBelow && (
+                          <li
+                            aria-hidden="true"
+                            className={`px-4 py-2 text-center font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)] ${collapsedOnlyClass}`}
+                          >
+                            · · · {fmt.format(index - collapseAt)} more · · ·
+                          </li>
+                        )}
+                        {entry === viewerBelow && (
+                          <li className="px-4 py-2 text-center font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]">
+                            {/* Collapsed, the hidden rows count too. */}
+                            <span className={collapsedOnlyClass}>
+                              · · ·{" "}
+                              {fmt.format(
+                                entry.rank - shown.length - 1 + hiddenRows
+                              )}{" "}
+                              more · · ·
                             </span>
-                            {fmt.format(entry.commits)} commits ·{" "}
-                            {fmt.format(entry.prs)} PRs · {entry.streak}d streak
-                          </p>
-                        </div>
+                            <span className={moreRowClass}>
+                              · · · {fmt.format(entry.rank - shown.length - 1)}{" "}
+                              more · · ·
+                            </span>
+                          </li>
+                        )}
+                        <Reveal
+                          as="li"
+                          id={you ? "you" : undefined}
+                          className={`relative flex scroll-mt-24 items-center gap-3 px-4 py-3 transition-colors hover:bg-[var(--control)] ${
+                            more ? moreRowClass : ""
+                          } ${
+                            you
+                              ? "bg-accent/10 shadow-[inset_4px_0_0_0_var(--accent)]"
+                              : followed
+                                ? "shadow-[inset_4px_0_0_0_var(--accent-secondary)]"
+                                : ""
+                          }`}
+                          y={8}
+                          amount={0}
+                          // The first screenful cascades in; rows further down
+                          // just appear as they scroll into view.
+                          delay={index < 15 ? index * stagger.tight : 0}
+                        >
+                          <span className="flex w-9 shrink-0 flex-col items-start gap-1 sm:w-12">
+                            <span className="font-pixel text-sm tabular-nums text-[var(--muted-foreground)] sm:text-base">
+                              {String(entry.rank).padStart(2, "0")}
+                            </span>
+                            {showMovement && (
+                              <RankMovementBadge
+                                movement={rankMovement(
+                                  entry.rank,
+                                  baseline.ranks[entry.id],
+                                  baseline.date !== null
+                                )}
+                                since={baselineLabel}
+                              />
+                            )}
+                          </span>
 
-                        <div className="hidden w-24 shrink-0 text-right sm:block">
-                          <div className="font-pixel text-base tabular-nums text-[var(--card-foreground)]">
-                            {fmt.format(getMetricValue(entry, activeTab))}
-                          </div>
-                          <div className="truncate text-xs text-[var(--muted-foreground)]">
-                            {metricLabel}
-                          </div>
-                        </div>
+                          <Image
+                            src={entry.avatarUrl}
+                            alt=""
+                            width={36}
+                            height={36}
+                            unoptimized
+                            className="h-9 w-9 shrink-0 bg-[var(--control)]"
+                          />
 
-                        <div className="hidden w-16 shrink-0 justify-end md:flex">
-                          {(progress[entry.id]?.level ?? entry.level) !==
-                            undefined && (
-                            <LevelChip
-                              level={progress[entry.id]?.level ?? entry.level!}
-                            />
-                          )}
-                        </div>
-                      </Reveal>
-                    </Fragment>
-                  );
-                })}
-              </ul>
+                          {/* min-w-0 and break-all let a long username wrap
+                          instead of forcing the row wider than the screen. */}
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                              {/* The whole row is the link, via the overlay. */}
+                              <Link
+                                href={entry.profileUrl.toLowerCase()}
+                                title={entry.username}
+                                className="min-w-0 break-all font-mono text-sm font-semibold text-[var(--card-foreground)] after:absolute after:inset-0 hover:text-[var(--accent)] focus-visible:text-[var(--accent)] focus-visible:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:rounded"
+                              >
+                                @{entry.username}
+                              </Link>
+                              {you && (
+                                <span className="shrink-0 font-pixel text-[10px] uppercase text-[var(--accent)]">
+                                  You
+                                </span>
+                              )}
+                              {followed && (
+                                <span className="shrink-0 font-pixel text-[10px] uppercase text-[var(--accent-secondary)]">
+                                  Following
+                                </span>
+                              )}
+                              {entry.tier && (
+                                <TierBadge
+                                  tier={entry.tier}
+                                  score={entry.scoreV2}
+                                  compact
+                                />
+                              )}
+                              {entry.isSponsor && (
+                                <SponsorBadge
+                                  className="shrink-0"
+                                  labelClassName="hidden sm:inline"
+                                />
+                              )}
+                            </div>
+
+                            {/* On a phone the metric has no column of its own,
+                            so it leads the secondary line instead. */}
+                            <p className="text-xs text-[var(--muted-foreground)]">
+                              <span className="font-semibold text-[var(--card-foreground)] sm:hidden">
+                                {fmt.format(getMetricValue(entry, activeTab))}{" "}
+                                {metricLabel}
+                                {" · "}
+                              </span>
+                              {fmt.format(entry.commits)} commits ·{" "}
+                              {fmt.format(entry.prs)} PRs · {entry.streak}d
+                              streak
+                            </p>
+                          </div>
+
+                          <div className="hidden w-24 shrink-0 text-right sm:block">
+                            <div className="font-pixel text-base tabular-nums text-[var(--card-foreground)]">
+                              {fmt.format(getMetricValue(entry, activeTab))}
+                            </div>
+                            <div className="text-xs text-[var(--muted-foreground)]">
+                              {metricLabel}
+                            </div>
+                          </div>
+
+                          <div className="hidden w-16 shrink-0 justify-end md:flex">
+                            {(progress[entry.id]?.level ?? entry.level) !==
+                              undefined && (
+                              <LevelChip
+                                level={
+                                  progress[entry.id]?.level ?? entry.level!
+                                }
+                              />
+                            )}
+                          </div>
+                        </Reveal>
+                      </Fragment>
+                    );
+                  })}
+                </ul>
+              </RowsToggle>
             </section>
           )}
 
@@ -509,7 +708,99 @@ async function LeaderboardTable({
 
       <SponsorSlot className="mt-8" />
 
-      {!viewerOnBoard && <JoinPanel signedIn={viewer !== null} />}
+      {/* Signed in, YouCard already says how to join. */}
+      {!viewer && !viewerOnBoard && <JoinPanel />}
+    </>
+  );
+}
+
+/**
+ * The Places board: every place of the chosen kind, ranked by its best
+ * players' stat on this tab's board (with the period and language filters).
+ */
+async function PlacesTable({
+  activeTab,
+  filters,
+  viewer,
+  viewerPlace,
+}: {
+  activeTab: LeaderboardTab;
+  filters: LeaderboardFiltersState;
+  viewer: Viewer;
+  viewerPlace: PlaceFilter | null;
+}) {
+  let [leaderboard, members] = await Promise.all([
+    getLeaderboardData(false, { period: filters.period }),
+    loadPlaceMembers(),
+  ]);
+  if (leaderboard && filters.lang) {
+    leaderboard = await filterLeaderboardByLanguage(leaderboard, filters.lang);
+  }
+  if (!leaderboard) {
+    return (
+      <div className="px-frame bg-[var(--card)] px-4 py-12 text-center">
+        <p className="font-pixel text-sm uppercase text-[var(--card-foreground)]">
+          Connection lost
+        </p>
+        <p className="mt-2 text-sm text-[var(--muted-foreground)]">
+          Leaderboard data is temporarily unavailable.
+        </p>
+      </div>
+    );
+  }
+
+  const rows = boardRows(leaderboard, activeTab);
+  const value = (entry: LeaderboardEntry) => getMetricValue(entry, activeTab);
+  const groups = viewerGroups(viewerPlace);
+  const yours: YourPlace[] = [];
+  let standings: PlaceStanding[] = [];
+  let mine: PlaceStanding | null = null;
+  let pending: PlaceStanding | null = null;
+  let waiting = 0;
+  for (const kind of PLACE_KINDS) {
+    const all = rankPlaces(rows, value, members, kind);
+    const ranked = qualifyingPlaces(all);
+    const ownKey = groups[kind] ? placeFilterKey(groups[kind]) : null;
+    const find = (list: PlaceStanding[]) =>
+      ownKey
+        ? (list.find((standing) => standing.key === ownKey) ?? null)
+        : null;
+    const own = find(ranked);
+    if (own) yours.push({ kind, standing: own, of: ranked.length });
+    if (kind === filters.by) {
+      standings = ranked;
+      mine = own;
+      pending = own ? null : find(all);
+      waiting = all.length - ranked.length;
+    }
+  }
+  const activeMeta = tabs.find((tab) => tab.id === activeTab) ?? tabs[0];
+  const kindHref = (kind: PlaceKind) =>
+    leaderboardHref(activeTab, { ...filters, by: kind });
+
+  return (
+    <>
+      <PlaceRankings
+        kind={filters.by}
+        standings={standings}
+        mine={mine}
+        pending={pending}
+        waiting={waiting}
+        metric={{ label: activeMeta.label, unit: chaseUnit[activeTab] }}
+        signedIn={viewer !== null}
+        yours={yours}
+        kindHref={kindHref}
+        boardHref={(place) =>
+          leaderboardHref(activeTab, {
+            ...filters,
+            board: "players",
+            view: "everyone",
+            place,
+            pick: undefined,
+          })
+        }
+      />
+      <SponsorSlot className="mt-8" />
     </>
   );
 }
@@ -595,8 +886,8 @@ function FollowingSignIn() {
   );
 }
 
-/** For anyone not on the board: how to get on it, or where they'd land. */
-function JoinPanel({ signedIn }: { signedIn: boolean }) {
+/** For signed-out visitors: how to get on the board, or where someone would land. */
+function JoinPanel() {
   return (
     <section
       aria-labelledby="join-heading"
@@ -610,20 +901,13 @@ function JoinPanel({ signedIn }: { signedIn: boolean }) {
           Not on the board?
         </h2>
         <p className="mt-3 text-sm leading-6 text-[var(--muted-foreground)]">
-          {signedIn
-            ? "Make your profile public and join in one click. Your rank appears with the next daily update."
-            : "Sign in with GitHub and join in one click. Your rank, tier and XP come from the activity you already have."}
+          Sign in with GitHub and join in one click. Your rank, tier and XP come
+          from the activity you already have.
         </p>
         <div className="-m-1 mt-5">
-          {signedIn ? (
-            <Link href="/claim" className="px-btn">
-              Join the leaderboard
-            </Link>
-          ) : (
-            <a href={SIGN_IN_HREF} className="px-btn">
-              Press start
-            </a>
-          )}
+          <a href={SIGN_IN_HREF} className="px-btn">
+            Press start
+          </a>
         </div>
       </div>
       <DevLookup className="min-w-0" />
@@ -639,6 +923,13 @@ export default async function LeaderboardPage({
     lang?: string;
     period?: string;
     view?: string;
+    country?: string;
+    region?: string;
+    city?: string;
+    college?: string;
+    scope?: string;
+    board?: string;
+    by?: string;
   }>;
 }) {
   const resolvedSearchParams = await searchParams;
@@ -650,13 +941,81 @@ export default async function LeaderboardPage({
     : "all";
   const view: LeaderboardView =
     resolvedSearchParams.view === "following" ? "following" : "everyone";
+  const board: LeaderboardBoard =
+    resolvedSearchParams.board === "places" ? "places" : "players";
+  const by: PlaceKind = (PLACE_KINDS as readonly string[]).includes(
+    resolvedSearchParams.by ?? ""
+  )
+    ? (resolvedSearchParams.by as PlaceKind)
+    : DEFAULT_PLACE_KIND;
   const filters: LeaderboardFiltersState = {
+    board,
+    by,
     // Unsupported values are ignored: see parseLeaderboardLanguage.
     lang: parseLeaderboardLanguage(resolvedSearchParams.lang) ?? undefined,
     period,
     view,
+    // A bad place link shows the full board rather than an error.
+    place:
+      parsePlaceFilter({
+        country: resolvedSearchParams.country,
+        region: resolvedSearchParams.region,
+        city: resolvedSearchParams.city,
+        college: resolvedSearchParams.college,
+      }) ?? {},
   };
+  const pickParam = resolvedSearchParams.scope;
+  if (
+    !hasPlaceFilter(filters.place) &&
+    pickParam &&
+    pickParam !== "world" &&
+    (PLACE_SCOPES as readonly string[]).includes(pickParam)
+  ) {
+    filters.pick = pickParam as Exclude<Scope, "world">;
+  }
+  const activeScope: Scope = filters.pick ?? placeScope(filters.place);
+  const hrefForPlace = (place: PlaceFilter, pick?: Scope) =>
+    leaderboardHref(activeTab, {
+      ...filters,
+      place,
+      pick: pick && pick !== "world" ? pick : undefined,
+    });
   const viewer = await viewerSession();
+  const [places, viewerPlace] = await Promise.all([
+    loadBoardPlaces(),
+    viewer ? loadViewerPlace(viewer.login) : Promise.resolve(null),
+  ]);
+  const followingView = board === "players" && view === "following";
+  const localView =
+    board === "players" &&
+    !followingView &&
+    (hasPlaceFilter(filters.place) || filters.pick !== undefined);
+  const activeBoard: BoardTab =
+    board === "places"
+      ? "places"
+      : followingView
+        ? "following"
+        : localView
+          ? "local"
+          : "world";
+  const scope =
+    activeBoard === "places"
+      ? `places · ${PLACE_KIND_LABELS[by].many.toLowerCase()}`
+      : activeBoard === "following"
+        ? "following"
+        : hasPlaceFilter(filters.place)
+          ? placeLabel(filters.place)
+          : filters.pick
+            ? `pick a ${SCOPE_LABELS[filters.pick].toLowerCase()}`
+            : "worldwide";
+  const ranked = (list: Array<{ count: number }>) =>
+    list.filter((place) => place.count >= PLACE_MIN_PLAYERS).length;
+  const placeCounts: Record<PlaceKind, number> = {
+    country: ranked(places.countries),
+    state: ranked(places.regions),
+    city: ranked(places.cities),
+    college: ranked(places.colleges),
+  };
   const daysLeft = seasonDaysLeft();
   const seasonName = new Date().toLocaleDateString("en-US", {
     month: "short",
@@ -664,49 +1023,128 @@ export default async function LeaderboardPage({
     timeZone: "UTC",
   });
 
+  // The board switch: each tab keeps the stat, period and language.
+  const players: LeaderboardFiltersState = {
+    ...filters,
+    board: "players",
+    view: "everyone",
+    place: {},
+    pick: undefined,
+  };
+  const boardTabs: Array<{ id: BoardTab; label: string; href: string }> = [
+    { id: "world", label: "World", href: leaderboardHref(activeTab, players) },
+    {
+      id: "local",
+      label: "Local",
+      href: localBoardHref(viewerPlace, (place, pick) =>
+        leaderboardHref(activeTab, {
+          ...players,
+          place,
+          pick: pick && pick !== "world" ? pick : undefined,
+        })
+      ),
+    },
+    {
+      id: "places",
+      label: "Places",
+      href: leaderboardHref(activeTab, { ...filters, board: "places" }),
+    },
+    ...(viewer
+      ? [
+          {
+            id: "following" as const,
+            label: "Following",
+            href: leaderboardHref(activeTab, {
+              ...players,
+              view: "following",
+            }),
+          },
+        ]
+      : []),
+  ];
+  const descriptions: Record<BoardTab, string> = {
+    world:
+      "Public developers ranked by DevTrack score: consistency, impact, volume and breadth.",
+    local: "Players ranked within one country, state, city or college.",
+    places: `Countries, states, cities and colleges ranked by their best ${PLACE_TOP_PLAYERS} players combined.`,
+    following:
+      "You and the people you follow on GitHub, at their global ranks.",
+  };
+  const activeMeta = tabs.find((tab) => tab.id === activeTab) ?? tabs[0];
+  const languageLabel = filters.lang
+    ? (LEADERBOARD_LANGUAGES.find((item) => item.value === filters.lang)
+        ?.label ?? filters.lang)
+    : "All languages";
+  const summary = [
+    activeBoard === "places"
+      ? PLACE_KIND_LABELS[by].many
+      : localView
+        ? hasPlaceFilter(filters.place)
+          ? placeLabel(filters.place)
+          : `Pick a ${SCOPE_LABELS[activeScope].toLowerCase()}`
+        : null,
+    activeMeta.label,
+    periodLabels[period],
+    languageLabel,
+  ].filter((part): part is string => Boolean(part));
+
   return (
     <>
-      <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
+      <header className="mb-6 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
         <div className="min-w-0">
-          <p className="font-pixel text-xs uppercase tracking-[0.18em] text-[var(--accent)]">
-            Hi-scores · worldwide
+          <p className="break-words font-pixel text-xs uppercase tracking-[0.18em] text-[var(--accent)]">
+            Hi-scores · {scope}
           </p>
           <h1 className="mt-2 font-pixel text-[clamp(2rem,5vw,3.25rem)] uppercase leading-none text-[var(--foreground)]">
-            Leaderboard
+            {board === "places" ? "Places" : "Leaderboard"}
           </h1>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--muted-foreground)]">
-            Public developers ranked by DevTrack score: consistency, impact,
-            volume and breadth. Switch tabs to rank by a single stat.
+            {descriptions[activeBoard]}
           </p>
         </div>
         <Link
           href={leaderboardHref(activeTab, { ...filters, period: "month" })}
-          className="px-frame bg-[var(--card)] px-4 py-3 text-right transition-colors hover:bg-[var(--control)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+          className="px-frame flex items-baseline gap-2 bg-[var(--card)] px-3 py-2 transition-colors hover:bg-[var(--control)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] sm:block sm:px-4 sm:py-3 sm:text-right"
         >
+          {/* One line on a phone, a stacked box from sm up. */}
           <span className="block font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]">
             Season · {seasonName}
           </span>
-          <span className="mt-1 block font-pixel text-lg uppercase text-[var(--card-foreground)]">
+          <span className="block font-pixel text-xs uppercase text-[var(--card-foreground)] sm:mt-1 sm:text-lg">
             {daysLeft} {daysLeft === 1 ? "day" : "days"} left
           </span>
         </Link>
       </header>
 
-      <div className="mb-8 flex flex-wrap items-center justify-between gap-2">
+      {/* One panel holds every control: which board, then how it's sorted
+          and filtered. */}
+      <div className="px-frame mb-8 bg-[var(--card)]">
         <nav
-          aria-label="Ranking"
-          // One row on phones: it scrolls sideways rather than wrapping "PRs"
-          // onto a line of its own.
-          className={`${arcadeTabGroupClass} swipe-row max-sm:-mx-1 max-sm:w-[calc(100%+0.5rem)] max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:py-1`}
+          aria-label="Board"
+          className={`grid ${boardTabs.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"}`}
         >
-          {tabs.map((tab) => {
-            const active = tab.id === activeTab;
+          {boardTabs.map((tab, index) => {
+            const active = tab.id === activeBoard;
             return (
               <Link
                 key={tab.id}
-                href={leaderboardHref(tab.id, filters)}
+                href={tab.href}
                 aria-current={active ? "page" : undefined}
-                className={arcadeTabClass(active)}
+                className={`flex items-center justify-center px-2 py-3 text-center font-pixel text-xs uppercase tracking-[0.1em] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)] ${
+                  active
+                    ? "bg-[var(--control)] text-[var(--accent)] shadow-[inset_0_-4px_0_0_var(--accent)]"
+                    : "text-[var(--muted-foreground)] hover:bg-[var(--control)] hover:text-[var(--foreground)]"
+                } ${
+                  // Dashed dividers between tabs; on a phone the four sit
+                  // in two rows.
+                  index > 0
+                    ? "border-l-2 border-dashed border-[var(--border)]"
+                    : ""
+                } ${
+                  boardTabs.length === 4
+                    ? `max-sm:[&:nth-child(3)]:border-l-0 max-sm:[&:nth-child(n+3)]:border-t-2`
+                    : ""
+                }`}
               >
                 {tab.label}
               </Link>
@@ -714,40 +1152,82 @@ export default async function LeaderboardPage({
           })}
         </nav>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {viewer && (
-            <nav aria-label="Show" className={arcadeTabGroupClass}>
-              {(["everyone", "following"] as const).map((option) => (
-                <Link
-                  key={option}
-                  href={leaderboardHref(activeTab, {
-                    ...filters,
-                    view: option,
-                  })}
-                  aria-current={option === view ? "page" : undefined}
-                  className={arcadeTabClass(option === view)}
-                >
-                  {option === "everyone" ? "Everyone" : "Following"}
-                </Link>
-              ))}
-            </nav>
+        <FilterBar summary={summary}>
+          {board === "places" ? (
+            <BarMenu
+              caption="Rank"
+              groupLabel="Rank places by"
+              items={PLACE_KINDS.map((kind) => ({
+                key: kind,
+                label: PLACE_KIND_LABELS[kind].many,
+                hint:
+                  placeCounts[kind] > 0
+                    ? fmt.format(placeCounts[kind])
+                    : undefined,
+                active: kind === by,
+                href: leaderboardHref(activeTab, { ...filters, by: kind }),
+              }))}
+            />
+          ) : (
+            localView &&
+            activeScope !== "world" && (
+              <PlaceControls
+                scope={activeScope}
+                filter={filters.place}
+                places={places}
+                viewerPlace={viewerPlace}
+                hrefFor={hrefForPlace}
+              />
+            )
           )}
+          <BarMenu
+            caption="Rank by"
+            groupLabel="Ranking"
+            items={tabs.map((tab) => ({
+              key: tab.id,
+              label: tab.label,
+              active: tab.id === activeTab,
+              href: leaderboardHref(tab.id, filters),
+            }))}
+          />
           <Suspense fallback={null}>
             <LeaderboardFilters />
           </Suspense>
-        </div>
+        </FilterBar>
       </div>
 
-      <Suspense
-        key={`${activeTab}-${filters.lang ?? ""}-${filters.period}-${filters.view}`}
-        fallback={<LeaderboardSkeleton />}
-      >
-        <LeaderboardTable
-          activeTab={activeTab}
-          filters={filters}
-          viewer={viewer}
+      {board === "places" ? (
+        <Suspense
+          key={`places-${activeTab}-${filters.lang ?? ""}-${filters.period}-${by}`}
+          fallback={<LeaderboardSkeleton />}
+        >
+          <PlacesTable
+            activeTab={activeTab}
+            filters={filters}
+            viewer={viewer}
+            viewerPlace={viewerPlace}
+          />
+        </Suspense>
+      ) : filters.pick && !followingView ? (
+        <PlacePicker
+          scope={filters.pick}
+          places={places}
+          hrefFor={(place) => hrefForPlace(place)}
+          signedIn={viewer !== null}
         />
-      </Suspense>
+      ) : (
+        <Suspense
+          key={`${activeTab}-${filters.lang ?? ""}-${filters.period}-${filters.view}-${placeFilterKey(filters.place)}`}
+          fallback={<LeaderboardSkeleton />}
+        >
+          <LeaderboardTable
+            activeTab={activeTab}
+            filters={followingView ? { ...filters, place: {} } : filters}
+            viewer={viewer}
+            viewerPlace={viewerPlace}
+          />
+        </Suspense>
+      )}
     </>
   );
 }

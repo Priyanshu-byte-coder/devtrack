@@ -1,4 +1,8 @@
 import { extractValidRepoFromGoal } from "@/lib/goals-sync-utils";
+import {
+  contributionRangeDays,
+  MAX_CUSTOM_RANGE_DAYS,
+} from "@/lib/contribution-range";
 import { collectAuthorCommits, scopeCommits } from "@/lib/github-search";
 import { githubRequest } from "@/lib/github-request";
 import {
@@ -26,6 +30,11 @@ import { isSupabaseAdminAvailable } from "@/lib/supabase-admin";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { normalizeGitHubUsername } from "@/lib/validate-github-username";
 import { logError } from "@/lib/error-handler";
+import {
+  customRangeSince,
+  getDateInTimezone,
+  shiftDateKey,
+} from "@/lib/request-time-zone";
 // ─── GitHub API Rate Limiting ──────────────────────────────────────────────────
 // Unauthenticated requests: 60 req/hr (shared per IP).
 // Authenticated requests (OAuth token or PAT): 5,000 req/hr per user.
@@ -76,15 +85,6 @@ function toLocalDateStr(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-function getDateInTimezone(dateString: string, timezone: string): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: timezone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date(dateString));
-}
-
 function getHourInTimezone(dateString: string, timezone: string): number {
   const hour = new Intl.DateTimeFormat("en-US", {
     timeZone: timezone,
@@ -133,6 +133,7 @@ async function fetchContributionsForAccount(
   toDate?: string
 ): Promise<ContributionResponse> {
   const key = metricsCacheKey(cacheContext.userId, "contributions", {
+    v: fromDate && toDate ? 2 : undefined,
     days,
     githubLogin,
     timezone,
@@ -152,28 +153,39 @@ async function fetchContributionsForAccount(
     async () => {
       const since = new Date();
       since.setDate(since.getDate() - days);
-      const sinceStr = fromDate ?? toLocalDateStr(since);
 
-      let allItems: GitHubCommitSearchItem[] = [];
+      // A local calendar day can overlap adjacent UTC dates. Collect
+      // enough candidates before applying the exact local-date filter.
+      const sinceStr =
+        fromDate && toDate && timezone !== "UTC"
+          ? customRangeSince(fromDate, timezone)
+          : (fromDate ?? toLocalDateStr(since));
+
+      const until =
+        fromDate && toDate && timezone !== "UTC"
+          ? shiftDateKey(toDate, 1)
+          : toDate;
+
       const commitItems: CommitItem[] = [];
-      let totalCount = 0;
 
-      // Every view is a slice of the shared commit timeline, so filters cost no searches.
+      // Recent windows share the commit timeline. Bound older Search
+      // requests so unrelated commits cannot exhaust the result budget.
       const search = await collectAuthorCommits<GitHubCommitSearchItem>(
         githubLogin,
         sinceStr,
         token,
-        { fresh: cacheContext.bypass }
+        {
+          fresh: cacheContext.bypass,
+          searchUntil: until,
+        }
       );
-      search.items = scopeCommits(search.items, {
+
+      const allItems = scopeCommits(search.items, {
         repo,
         org: orgName,
         excludedOrgs: orgName ? [] : excludedOrgs,
-        until: toDate,
+        until,
       });
-      search.total = search.items.length;
-      allItems = search.items;
-      totalCount = search.total;
 
       const commitsByDay: Record<string, number> = {};
       const timeBlocks: TimeBlocks = {
@@ -185,6 +197,9 @@ async function fetchContributionsForAccount(
       const edgeHours = { before9am: 0, after9pm: 0 };
       for (const item of allItems) {
         const date = getDateInTimezone(item.commit.author.date, timezone);
+        if (fromDate && toDate && (date < fromDate || date > toDate)) {
+          continue;
+        }
         commitsByDay[date] = (commitsByDay[date] ?? 0) + 1;
         commitItems.push({
           sha: item.sha,
@@ -205,13 +220,13 @@ async function fetchContributionsForAccount(
 
       return {
         days,
-        total: totalCount,
+        total: commitItems.length,
         data: commitsByDay,
         commits: commitItems,
         timeBlocks,
         edgeHours,
         complete: search.complete,
-        sampledCommits: search.items.length,
+        sampledCommits: commitItems.length,
         partialReason: search.partialReason,
       };
     }
@@ -346,11 +361,7 @@ export async function GET(req: NextRequest) {
 
   if (fromParam && toParam) {
     fromDate = fromParam;
-    const msPerDay = 1000 * 60 * 60 * 24;
-    days =
-      Math.ceil(
-        (new Date(toParam).getTime() - new Date(fromParam).getTime()) / msPerDay
-      ) + 1;
+    days = contributionRangeDays(fromParam, toParam);
   } else {
     const daysParam = req.nextUrl.searchParams.get("days");
     const parsedDays = daysParam ? parseInt(daysParam, 10) : NaN;
@@ -367,7 +378,7 @@ export async function GET(req: NextRequest) {
   if (
     !Number.isFinite(days) ||
     days < 1 ||
-    days > 365 ||
+    days > MAX_CUSTOM_RANGE_DAYS ||
     (fromParam && !/^\d{4}-\d{2}-\d{2}$/.test(fromParam)) ||
     (toParam && !/^\d{4}-\d{2}-\d{2}$/.test(toParam)) ||
     Boolean(fromParam) !== Boolean(toParam)

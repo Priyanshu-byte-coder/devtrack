@@ -28,10 +28,12 @@ vi.mock("@/lib/resolve-user", () => ({
 vi.mock("@/lib/groq", () => ({ groqChatCompletion: consumers.groq }));
 vi.mock("@/lib/ai-quota", () => ({
   checkAiQuota: vi.fn().mockResolvedValue(null),
+  refundAiQuota: vi.fn(),
 }));
 vi.mock("@/lib/upstash-rest", () => ({
   getUpstashConfig: vi.fn().mockReturnValue(null),
   upstashRateLimitFixedWindow: vi.fn(),
+  upstashRateLimitRefund: vi.fn(),
 }));
 vi.mock("@/lib/supabase", () => {
   const cacheLookup = {
@@ -193,9 +195,11 @@ it.each(["linked-42", "combined", "org:123:acme-corp"])(
         "accountId"
       )
     ).toBe(accountId);
-    expect(
-      new URL(metrics.prs.mock.calls[0][0].url).searchParams.get("accountId")
-    ).toBe(accountId);
+    const params = new URL(metrics.prs.mock.calls[0][0].url).searchParams;
+
+    expect(params.get("accountId")).toBe(accountId);
+    expect(params.get("view")).toBe("merges");
+    expect(params.get("range")).toBe("30d");
     expect(
       new URL(metrics.streak.mock.calls[0][0].url).searchParams.get("accountId")
     ).toBe(accountId);

@@ -83,6 +83,12 @@ function buildFreezeUrl(): string {
   return `/api/streak/freeze?${params.toString()}`;
 }
 
+async function fetchJson<T>(url: string): Promise<T> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Request failed: ${response.status}`);
+  return (await response.json()) as T;
+}
+
 const STREAK_MILESTONES = [7, 30, 50, 100, 200, 365];
 
 interface StreakData {
@@ -128,6 +134,10 @@ export function formatFreezeDate(day: string, locale?: string): string {
 
 export function useStreakTracker({ t, locale }: UseStreakTrackerOptions = {}) {
   const { selectedAccount } = useAccount();
+  const selectedAccountRef = useRef(selectedAccount);
+  useEffect(() => {
+    selectedAccountRef.current = selectedAccount;
+  }, [selectedAccount]);
   const [data, setData] = useState<StreakData | null>(null);
   const [contributionData, setContributionData] =
     useState<ContributionData | null>(null);
@@ -300,19 +310,48 @@ export function useStreakTracker({ t, locale }: UseStreakTrackerOptions = {}) {
     return () => clearInterval(interval);
   }, [lastUpdated]);
 
-  async function refreshAfterFreezeMutation(freezeUrl: string) {
-    const streakUrl = buildStreakUrl(selectedAccount);
-    const [streakRes, freezeRes] = await Promise.all([
-      fetch(streakUrl),
-      fetch(freezeUrl),
+  // The server has already saved the change, so a failed re-read is not a failed
+  // change: fall back to `saved` and keep the last good streak on screen.
+  async function refreshAfterFreezeMutation(
+    freezeUrl: string,
+    saved: FreezeData
+  ) {
+    const streakRequest = fetchStreakRequest.current;
+    const freezeRequest = fetchFreezeRequest.current;
+    const [streakResult, freezeResult] = await Promise.allSettled([
+      // The account may have been switched while the change was being saved.
+      fetchJson<StreakData>(buildStreakUrl(selectedAccountRef.current)),
+      fetchJson<FreezeData>(freezeUrl),
     ]);
-    const [streakData, freezeData] = await Promise.all([
-      streakRes.json() as Promise<StreakData>,
-      freezeRes.json() as Promise<FreezeData>,
-    ]);
-    setData(streakData);
-    setFreeze(freezeData);
-    setFreezeDates(streakData.freezeDates || []);
+
+    // A load that started in the meantime is newer, so let it win.
+    if (freezeRequest === fetchFreezeRequest.current) {
+      setFreeze(
+        freezeResult.status === "fulfilled" ? freezeResult.value : saved
+      );
+    }
+    if (streakRequest !== fetchStreakRequest.current) return;
+
+    if (streakResult.status === "fulfilled") {
+      setData(streakResult.value);
+      setFreezeDates(streakResult.value.freezeDates || []);
+      return;
+    }
+
+    console.error(
+      "Failed to refresh streak after freeze:",
+      streakResult.reason
+    );
+    if (!saved.hasFreeze) {
+      // The calendar draws these, so drop the freeze that was just cancelled.
+      const cancelled = freeze?.freezeDate;
+      setFreezeDates((dates) => dates.filter((date) => date !== cancelled));
+    }
+    toast.error(
+      t
+        ? t("streakTracker.freezeRefreshError")
+        : "Your freeze change was saved, but your streak couldn't be refreshed. Please try again in a moment."
+    );
   }
 
   async function handleApplyFreeze() {
@@ -346,7 +385,14 @@ export function useStreakTracker({ t, locale }: UseStreakTrackerOptions = {}) {
         throw new Error("Failed to apply freeze");
       }
 
-      await refreshAfterFreezeMutation(freezeUrl);
+      const body = (await res.json().catch(() => null)) as {
+        freeze?: { freeze_date?: string };
+      } | null;
+      await refreshAfterFreezeMutation(freezeUrl, {
+        hasFreeze: true,
+        freezeDate: body?.freeze?.freeze_date ?? null,
+        nextAvailable: null,
+      });
       toast.success("Streak freeze activated for today!");
     } catch (err) {
       console.error("Failed to apply streak freeze:", err);
@@ -370,7 +416,11 @@ export function useStreakTracker({ t, locale }: UseStreakTrackerOptions = {}) {
       if (!res.ok) throw new Error("Failed to cancel freeze");
 
       setConfirmCancel(false);
-      await refreshAfterFreezeMutation(freezeUrl);
+      await refreshAfterFreezeMutation(freezeUrl, {
+        hasFreeze: false,
+        freezeDate: null,
+        nextAvailable: null,
+      });
     } catch (err) {
       console.error("Failed to cancel streak freeze:", err);
       toast.error("Failed to cancel streak freeze.");

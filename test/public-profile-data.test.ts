@@ -193,8 +193,17 @@ describe("public-profile-data", () => {
   });
 
   describe("fetchPublicStreak", () => {
+    beforeEach(() => {
+      vi.mocked(resolveServerGitHubToken).mockResolvedValue("server-token");
+    });
+
+    afterEach(() => {
+      vi.mocked(resolveServerGitHubToken).mockReset();
+    });
+
     it("should compute current and longest streak correctly", async () => {
-      // Mock dates: today and yesterday
+      // Commits today, yesterday and the day before: contributions on the
+      // calendar (test/commit-timeline-shim builds it from these).
       const today = new Date().toISOString().slice(0, 10);
       const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
       const twoDaysAgo = new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10);
@@ -216,6 +225,19 @@ describe("public-profile-data", () => {
       expect(streak.current).toBe(3);
       expect(streak.longest).toBe(3);
       expect(streak.totalActiveDays).toBe(3);
+      expect(streak.complete).toBe(true);
+    });
+
+    it("marks the streak incomplete without a server token", async () => {
+      vi.mocked(resolveServerGitHubToken).mockResolvedValue(undefined);
+      const mockFetch = vi.fn();
+      vi.stubGlobal("fetch", mockFetch);
+
+      const streak = await fetchPublicStreak("no-token-user");
+
+      expect(streak).toMatchObject({ current: 0, complete: false });
+      expect(streak.partialReason).toMatch(/token/);
+      expect(mockFetch).not.toHaveBeenCalled();
     });
 
     it("should reject on failed API response", async () => {

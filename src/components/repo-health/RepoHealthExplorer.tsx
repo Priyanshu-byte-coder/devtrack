@@ -193,14 +193,27 @@ function CardSkeleton() {
 // Main explorer
 // ---------------------------------------------------------------------------
 
+type HealthSnapshot = {
+  account: string | null;
+  days: number;
+  scores: RepoHealthScore[];
+};
+
+const EMPTY_SCORES: RepoHealthScore[] = [];
+
 export default function RepoHealthExplorer() {
   const t = useTranslations("repoHealth");
   const locale = useLocale();
   const { selectedAccount } = useAccount();
-  const [healthScores, setHealthScores] = useState<RepoHealthScore[]>([]);
+  const [snapshot, setSnapshot] = useState<HealthSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [days, setDays] = useState(30);
+  // A failed load must not relabel the last successful account/window's data.
+  const healthScores =
+    snapshot?.account === selectedAccount && snapshot.days === days
+      ? snapshot.scores
+      : EMPTY_SCORES;
   const [selectedRepo, setSelectedRepo] = useState<string | null>(null);
   // Only the newest request may update the page, so a slow response for an
   // earlier window can't overwrite the scores for the window now selected.
@@ -226,11 +239,13 @@ export default function RepoHealthExplorer() {
         if (d.error) throw new Error(d.error);
         if (!isCurrent()) return;
         const repos = (d.repos ?? []).sort((a, b) => b.score - a.score);
-        setHealthScores(repos);
-        // Select the top-scoring repo when nothing is selected. Reading the
-        // current value here keeps a Refresh, which clears the selection
-        // just before fetching, from leaving the detail panel empty.
-        setSelectedRepo((current) => current ?? repos[0]?.repo ?? null);
+        setSnapshot({ account: selectedAccount, days, scores: repos });
+        // Keep the selection only if it exists in the latest results.
+        setSelectedRepo((current) =>
+          current && repos.some(({ repo }) => repo === current)
+            ? current
+            : (repos[0]?.repo ?? null)
+        );
       })
       .catch(() => {
         // The message from a failed request is English, so it is never shown.

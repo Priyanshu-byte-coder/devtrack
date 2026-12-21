@@ -115,7 +115,7 @@ export function cdnCacheControlFor(pathname: string): string {
 
 const CACHEABLE_PATHS: RegExp[] = [
   /^\/$/,
-  /^\/leaderboard$/,
+  /^\/leaderboard(?:\/places)?$/,
   /^\/top(?:\/[^/]+)?$/,
   // Country boards sit a level below the language boards (/top/<language>).
   /^\/top\/country\/[^/]+$/,

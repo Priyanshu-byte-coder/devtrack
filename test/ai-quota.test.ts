@@ -226,3 +226,91 @@ describe("checkAiQuota without Redis", () => {
     expect(await checkAiQuota("fresh-user", 2)).toBeNull();
   });
 });
+
+async function loadQuota() {
+  vi.resetModules();
+  return import("@/lib/ai-quota");
+}
+
+describe("refundAiQuota with Redis", () => {
+  const redisEval = vi.fn();
+
+  beforeEach(() => {
+    redisEval.mockReset();
+    mocks.getRedisClient.mockReturnValue({ eval: redisEval });
+  });
+
+  it("gives the unit back to the user and global buckets in one round trip", async () => {
+    redisEval.mockResolvedValue(1);
+    const { refundAiQuota } = await loadQuota();
+    await refundAiQuota("42");
+
+    expect(redisEval).toHaveBeenCalledTimes(1);
+    const [script, keys, args] = redisEval.mock.calls[0];
+    expect(keys).toEqual(["ai:user:42", "ai:global"]);
+    expect(args).toEqual([1]);
+    // Never below zero, and DECRBY rather than SET so the window keeps its TTL.
+    expect(script).toContain("if current > 0");
+    expect(script).toContain("math.min(cost, current)");
+    expect(script).toContain("DECRBY");
+    expect(script).not.toContain("EXPIRE");
+  });
+
+  it("refunds a multi-unit charge", async () => {
+    redisEval.mockResolvedValue(1);
+    const { refundAiQuota } = await loadQuota();
+    await refundAiQuota("42", 4);
+
+    expect(redisEval.mock.calls[0][2]).toEqual([4]);
+  });
+
+  it("does not throw when Redis is unreachable", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    redisEval.mockRejectedValue(new Error("connection refused"));
+    const { refundAiQuota } = await loadQuota();
+
+    await expect(refundAiQuota("42")).resolves.toBeUndefined();
+  });
+});
+
+describe("refundAiQuota without Redis", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-04T00:00:00Z"));
+    mocks.getRedisClient.mockReturnValue(null);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("lets the user make the request again after a refund", async () => {
+    const { checkAiQuota, refundAiQuota } = await loadQuota();
+    for (let i = 0; i < 10; i++) await checkAiQuota("42");
+    expect((await checkAiQuota("42"))?.status).toBe(429);
+
+    await refundAiQuota("42");
+    expect(await checkAiQuota("42")).toBeNull();
+    expect((await checkAiQuota("42"))?.status).toBe(429);
+  });
+
+  it("gives the unit back to the global budget too", async () => {
+    const { checkAiQuota, refundAiQuota } = await loadQuota();
+    for (let u = 0; u < 50; u++)
+      for (let i = 0; i < 10; i++) await checkAiQuota(`user-${u}`);
+    expect((await checkAiQuota("late"))?.status).toBe(429);
+
+    await refundAiQuota("user-0");
+    expect(await checkAiQuota("late")).toBeNull();
+  });
+
+  it("never pushes a bucket below zero", async () => {
+    const { checkAiQuota, refundAiQuota } = await loadQuota();
+    await refundAiQuota("42");
+    await refundAiQuota("42");
+
+    // Refunds with nothing charged must not add extra allowance.
+    for (let i = 0; i < 10; i++) expect(await checkAiQuota("42")).toBeNull();
+    expect((await checkAiQuota("42"))?.status).toBe(429);
+  });
+});
