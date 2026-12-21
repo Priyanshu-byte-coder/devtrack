@@ -3,6 +3,7 @@ import { parseLeaderboardLanguage } from "@/lib/leaderboard-languages";
 import { supabaseAdmin } from "@/lib/supabase";
 import { decryptToken } from "@/lib/crypto";
 import { dateDiffDays, toDateStr } from "@/lib/date-utils";
+import { leaderboardWeekStart } from "@/lib/leaderboard-period";
 import { legacyLeaderboardScore } from "@/lib/gamification/ranking";
 import {
   cacheGet,
@@ -444,8 +445,8 @@ function getPeriodSince(
     return undefined;
   }
 
-  const days = period === "week" ? 6 : 29;
-  return toDateStr(new Date(asOf - days * 86400000));
+  if (period === "week") return leaderboardWeekStart(asOf);
+  return toDateStr(new Date(asOf - 29 * 86400000));
 }
 
 export type UserStats = Pick<ActivityStats, "mergedPrs" | "selfMergedPrs"> & {
