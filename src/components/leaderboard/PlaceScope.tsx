@@ -1,11 +1,8 @@
 import Link from "@/components/Link";
-import BarMenu from "@/components/leaderboard/BarMenu";
 import PlaceSwitcher from "@/components/leaderboard/PlaceSwitcher";
 import { countryName, placeLabel } from "@/lib/places";
 import {
-  PLACE_SCOPES,
   placeFilterKey,
-  viewerGroups,
   type BoardPlaces,
   type PlaceFilter,
   type PlaceScope as Scope,
@@ -56,87 +53,45 @@ export function scopeOptions(scope: Scope, places: BoardPlaces): Option[] {
 }
 
 /**
- * The Local board's place controls, for the filter bar: which kind of board
- * (Country · State · City · College) and, once one is open, a select to
- * switch to another of the same kind. A kind opens the viewer's own board of
- * that kind when they've set one, otherwise a picker.
+ * Under the board tabs on a place board: the open board in a select, to jump
+ * to another board of the same kind (another state, city or college). It is
+ * navigation, so it stays in view on a phone rather than in the filters.
  */
-export default function PlaceControls({
+export function PlaceSwitchRow({
   scope,
   filter,
   places,
-  viewerPlace,
   hrefFor,
 }: {
-  /** The open kind: the filter's, or the picker's. */
   scope: Exclude<Scope, "world">;
   filter: PlaceFilter;
   places: BoardPlaces;
-  viewerPlace: PlaceFilter | null;
-  /** A link to this page with a place filter, or a kind's picker. */
-  hrefFor: (filter: PlaceFilter, pickScope?: Scope) => string;
+  /** A link to this page's board for a place. */
+  hrefFor: (filter: PlaceFilter) => string;
 }) {
-  const mine = viewerGroups(viewerPlace);
   const options = scopeOptions(scope, places);
   const openKey = placeFilterKey(filter);
-  const open = openKey !== "";
-  if (open && !options.some((o) => placeFilterKey(o.filter) === openKey)) {
+  if (!options.some((o) => placeFilterKey(o.filter) === openKey)) {
     options.unshift({ filter, label: placeLabel(filter), count: 0 });
   }
-
+  if (options.length < 2) return null;
+  const noun = SCOPE_LABELS[scope].toLowerCase();
   return (
-    <>
-      <BarMenu
-        caption="Board"
-        groupLabel="Players in"
-        items={LOCAL_SCOPES.map((item) => {
-          const own = mine[item];
-          return {
-            key: item,
-            label: SCOPE_LABELS[item],
-            active: item === scope,
-            href: own ? hrefFor(own) : hrefFor({}, item),
-          };
-        })}
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t-4 border-dotted border-[var(--border)] px-3 py-3">
+      <PlaceSwitcher
+        caption={SCOPE_LABELS[scope]}
+        label={`Switch ${noun}`}
+        value={hrefFor(filter)}
+        options={options.map((option) => ({
+          href: hrefFor(option.filter),
+          label:
+            option.count > 0
+              ? `${option.label} (${fmt.format(option.count)})`
+              : option.label,
+        }))}
       />
-
-      {open && options.length > 1 && (
-        <PlaceSwitcher
-          caption={SCOPE_LABELS[scope]}
-          label={`Switch ${SCOPE_LABELS[scope].toLowerCase()}`}
-          value={hrefFor(filter)}
-          options={options.map((option) => ({
-            href: hrefFor(option.filter),
-            label:
-              option.count > 0
-                ? `${option.label} (${fmt.format(option.count)})`
-                : option.label,
-          }))}
-        />
-      )}
-    </>
+    </div>
   );
-}
-
-/** The kinds of local board, smallest last. */
-export const LOCAL_SCOPES = PLACE_SCOPES.filter(
-  (scope): scope is Exclude<Scope, "world"> => scope !== "world"
-);
-
-/**
- * The Local tab's link: the viewer's most local board (their college, else
- * city, state or country), or the college picker.
- */
-export function localBoardHref(
-  viewerPlace: PlaceFilter | null,
-  hrefFor: (filter: PlaceFilter, pickScope?: Scope) => string
-): string {
-  const mine = viewerGroups(viewerPlace);
-  for (const scope of [...LOCAL_SCOPES].reverse()) {
-    const own = mine[scope];
-    if (own) return hrefFor(own);
-  }
-  return hrefFor({}, "college");
 }
 
 /**
