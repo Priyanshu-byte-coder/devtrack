@@ -39,7 +39,7 @@ test("biggest climbers are listed from the daily snapshot", async ({
 test("switching back to All time sticks", async ({ page }) => {
   await page.goto("/leaderboard");
   const range = page.getByRole("group", { name: "Time range" });
-  const openRange = () => page.getByRole("button", { name: /^Range/ }).click();
+  const openRange = () => page.getByRole("button", { name: /^Period/ }).click();
 
   await openRange();
   await range.getByRole("button", { name: "This week" }).click();
@@ -139,22 +139,27 @@ async function signInAs(page, baseURL, login, id) {
   ]);
 }
 
+// The open board's name is the page heading, and the trail above it leads
+// back up: World › India › Gujarat above "Ahmedabad".
+const heading = (page) => page.getByRole("heading", { level: 1 });
+const trail = (page) => page.getByRole("navigation", { name: "Breadcrumb" });
+const boardTab = (page, name) =>
+  page
+    .getByRole("navigation", { name: "Board" })
+    .getByRole("link", { name, exact: true });
+
 test("a state board lists only that state's players, re-ranked", async ({
   page,
 }) => {
   await page.goto("/leaderboard?country=IN&region=Gujarat");
-  await expect(page.getByText("Hi-scores · Gujarat, India")).toBeVisible();
-  const boards = page.getByRole("navigation", { name: "Board" });
-  await expect(boards.getByRole("link", { name: "Local" })).toHaveAttribute(
-    "aria-current",
-    "page"
-  );
-  await page.getByRole("button", { name: /^Board/ }).click();
+  await expect(heading(page)).toHaveText("Gujarat");
   await expect(
-    page
-      .getByRole("group", { name: "Players in" })
-      .getByRole("link", { name: "State" })
-  ).toHaveAttribute("aria-current", "page");
+    page.getByText("Players in Gujarat, India, ranked by")
+  ).toBeVisible();
+  await expect(boardTab(page, "State")).toHaveAttribute("aria-current", "page");
+  await expect(
+    trail(page).getByRole("link", { name: "India" })
+  ).toHaveAttribute("href", /country=IN$/);
   const podium = page.getByRole("region", { name: "Top three" });
   await expect(podium.getByRole("link").first()).toHaveAttribute(
     "href",
@@ -168,27 +173,41 @@ test("a state board lists only that state's players, re-ranked", async ({
   );
 });
 
-test("a city board lists only that city's players", async ({ page }) => {
+test("a city board leads back up to its state and country", async ({
+  page,
+}) => {
   await page.goto("/leaderboard?country=IN&region=Gujarat&city=Ahmedabad");
-  await expect(page.getByText("Hi-scores · Ahmedabad, Gujarat")).toBeVisible();
+  await expect(heading(page)).toHaveText("Ahmedabad");
+  await expect(trail(page)).toHaveText(/^World.*India.*Gujarat$/);
+  await expect(boardTab(page, "City")).toHaveAttribute("aria-current", "page");
   const podium = page.getByRole("region", { name: "Top three" });
   await expect(podium).toContainText("dev-three");
   await expect(podium).not.toContainText("dev-four");
+
+  // The State tab goes up to this city's state, not a picker.
+  await boardTab(page, "State").click();
+  await expect(page).toHaveURL(/country=IN&region=Gujarat$/);
+  await expect(heading(page)).toHaveText("Gujarat");
+
+  // The trail goes back to World.
+  await trail(page).getByRole("link", { name: "World" }).click();
+  await expect(page).not.toHaveURL(/country=/);
+  await expect(heading(page)).toHaveText("Leaderboard");
+  await expect(boardTab(page, "World")).toHaveAttribute("aria-current", "page");
 });
 
-test("a guest picks a college from the Local tab", async ({ page }) => {
+test("a guest picks a college from the College tab", async ({ page }) => {
   await page.goto("/leaderboard");
-  await page
-    .getByRole("navigation", { name: "Board" })
-    .getByRole("link", { name: "Local" })
-    .click();
+  await boardTab(page, "College").click();
   await expect(page).toHaveURL(/scope=college/);
+  await expect(heading(page)).toHaveText("Pick a college");
   const picker = page.getByRole("region", { name: "Pick a college" });
   await expect(picker).toContainText("IIT Bombay");
   await picker.getByRole("link", { name: /Nirma University/ }).click();
   await expect(page).toHaveURL(/college=Nirma\+University/);
   await expect(page).not.toHaveURL(/scope=/);
-  await expect(page.getByText("Hi-scores · Nirma University")).toBeVisible();
+  await expect(heading(page)).toHaveText("Nirma University");
+  await expect(trail(page)).toHaveText("World");
   await expect(
     page.getByRole("region", { name: "Top three" })
   ).not.toContainText("dev-four");
@@ -202,12 +221,13 @@ test("the switcher moves to another board of the same kind", async ({
     .getByLabel("Switch state")
     .selectOption({ label: "Karnataka (1)" });
   await expect(page).toHaveURL(/region=Karnataka/);
-  await expect(page.getByText("Hi-scores · Karnataka, India")).toBeVisible();
+  await expect(heading(page)).toHaveText("Karnataka");
 });
 
 test("a bad place link shows the worldwide board", async ({ page }) => {
   await page.goto("/leaderboard?country=XX");
-  await expect(page.getByText("Hi-scores · worldwide")).toBeVisible();
+  await expect(heading(page)).toHaveText("Leaderboard");
+  await expect(boardTab(page, "World")).toHaveAttribute("aria-current", "page");
 });
 
 test("a signed-in player sees all their ranks and their own boards", async ({
@@ -233,23 +253,15 @@ test("a signed-in player sees all their ranks and their own boards", async ({
     page.getByRole("region", { name: "Top three" }).getByText(/^You ·/)
   ).toHaveCount(0);
 
-  // Local opens their most local board: Pune, with no college set.
-  await page
-    .getByRole("navigation", { name: "Board" })
-    .getByRole("link", { name: "Local" })
-    .click();
+  // From World, each kind of board opens the player's own one.
+  await boardTab(page, "City").click();
   await expect(page).toHaveURL(/city=Pune/);
   await expect(you).toContainText("You · Pune, Maharashtra");
   await expect(you).toContainText(/#1\s*of \d+/);
   await expect(ranks.getByRole("link", { name: /Pune/ })).toHaveCount(0);
   await expect(ranks.getByRole("link", { name: /World/ })).toBeVisible();
 
-  // Each kind of board opens the player's own one.
-  await page.getByRole("button", { name: /^Board/ }).click();
-  await page
-    .getByRole("group", { name: "Players in" })
-    .getByRole("link", { name: "State" })
-    .click();
+  await boardTab(page, "State").click();
   await expect(page).toHaveURL(/region=Maharashtra/);
   await expect(you).toContainText("You · Maharashtra, India");
 
@@ -260,11 +272,7 @@ test("a signed-in player sees all their ranks and their own boards", async ({
   );
 
   // No college set: College opens the picker, with a way to add one.
-  await page.getByRole("button", { name: /^Board/ }).click();
-  await page
-    .getByRole("group", { name: "Players in" })
-    .getByRole("link", { name: "College" })
-    .click();
+  await boardTab(page, "College").click();
   await expect(
     page.getByRole("region", { name: "Pick a college" })
   ).toContainText("Add your college in Settings");
@@ -272,27 +280,24 @@ test("a signed-in player sees all their ranks and their own boards", async ({
 
 test("places are ranked by their best players combined", async ({ page }) => {
   await page.goto("/leaderboard/places");
-  await expect(
-    page
-      .getByRole("navigation", { name: "Board" })
-      .getByRole("link", { name: "Places" })
-  ).toHaveAttribute("aria-current", "page");
-  const kinds = page.getByRole("group", { name: "Rank places by" });
-  await page.getByRole("button", { name: /^Rank\s*Colleges/ }).click();
+  await expect(boardTab(page, "Top places")).toHaveAttribute(
+    "aria-current",
+    "page"
+  );
+  await expect(heading(page)).toHaveText("Top colleges");
+  const kinds = page.getByRole("navigation", { name: "Rank places by" });
   await expect(kinds.getByRole("link", { name: /Colleges/ })).toHaveAttribute(
     "aria-current",
     "page"
   );
-  await page.keyboard.press("Escape");
-  await expect(kinds).toBeHidden();
   // Nirma has two players on the board; every other college has one.
   const colleges = page.getByRole("region", { name: "Colleges ranked" });
   await expect(colleges.getByRole("listitem").first()).toContainText(
     "Nirma University"
   );
 
-  await page.getByRole("button", { name: /^Rank\s*Colleges/ }).click();
   await kinds.getByRole("link", { name: /States/ }).click();
+  await expect(heading(page)).toHaveText("Top states");
   // Four states, but only Gujarat has two players: the one-player states
   // wait, and with fewer than three ranked there's no podium.
   const states = page.getByRole("region", { name: "States ranked" });
@@ -305,10 +310,24 @@ test("places are ranked by their best players combined", async ({ page }) => {
     page.getByText("3 more with under 2 players, not ranked yet")
   ).toBeVisible();
 
-  // A place opens its own player board.
+  // A place opens its own player board, and Top places goes back to states.
   await states.getByRole("link", { name: "Gujarat", exact: true }).click();
   await expect(page).toHaveURL(/country=IN&region=Gujarat/);
-  await expect(page.getByText("Hi-scores · Gujarat, India")).toBeVisible();
+  await expect(heading(page)).toHaveText("Gujarat");
+  await expect(boardTab(page, "Top places")).toHaveAttribute(
+    "href",
+    /by=state/
+  );
+});
+
+test("a places link may name the kind in the plural", async ({ page }) => {
+  await page.goto("/leaderboard/places?by=cities");
+  await expect(heading(page)).toHaveText("Top cities");
+  await expect(
+    page
+      .getByRole("navigation", { name: "Rank places by" })
+      .getByRole("link", { name: /Cities/ })
+  ).toHaveAttribute("aria-current", "page");
 });
 
 test("a signed-in player sees where their places rank", async ({
@@ -329,9 +348,8 @@ test("a signed-in player sees where their places rank", async ({
     "Maharashtra joins this ranking once one more player"
   );
 
-  await page.getByRole("button", { name: /^Rank\s*States/ }).click();
   await page
-    .getByRole("group", { name: "Rank places by" })
+    .getByRole("navigation", { name: "Rank places by" })
     .getByRole("link", { name: /Colleges/ })
     .click();
   await expect(
@@ -339,20 +357,22 @@ test("a signed-in player sees where their places rank", async ({
   ).toContainText("Add your college in Settings");
 });
 
-// On a phone the filters fold into a drawer behind a one-line summary, so
-// the board starts near the top, and nothing makes the page scroll sideways.
+// On a phone the board tabs and the place switcher stay in view, the filters
+// fold into a drawer behind a one-line summary, and nothing makes the page
+// scroll sideways.
 test("on a phone the filters sit in a drawer", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/leaderboard?country=IN&region=Gujarat");
 
+  await expect(boardTab(page, "State")).toBeVisible();
+  await expect(page.getByLabel("Switch state")).toBeVisible();
   await expect(
-    page.getByText("Gujarat, India · Overall · All time · All languages")
+    page.getByText("Overall · All time · All languages", { exact: true })
   ).toBeVisible();
   const rankBy = page.getByRole("button", { name: /^Rank by/ });
   await expect(rankBy).toBeHidden();
   await page.getByRole("button", { name: "Filters" }).click();
   await expect(rankBy).toBeVisible();
-  await expect(page.getByLabel("Switch state")).toBeVisible();
 
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - window.innerWidth
