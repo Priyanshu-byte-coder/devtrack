@@ -43,7 +43,7 @@ This does **not** replace Supabase at runtime: the app still talks to the Supaba
 
 1. Go to [GitHub Developer Settings -> OAuth Apps](https://github.com/settings/applications/new).
 2. Set the **Homepage URL** to your deployment URL (e.g., `https://devtrack.my-domain.com`).
-3. Set the **Authorization callback URL** to `<YOUR_URL>/api/auth/callback/github`.
+3. Set the **Authorization callback URLs** to `<YOUR_URL>/api/auth/callback/github` and `<YOUR_URL>/api/auth/link-github/callback` (the second is required for linking a secondary GitHub account).
 4. Generate a new Client Secret and save both the Client ID and Client Secret.
 
 ### Environment Variables Reference

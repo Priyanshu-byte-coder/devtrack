@@ -1646,6 +1646,7 @@
       "computingStats": "Calculando estatísticas… O GitHub está preparando as contagens de linhas dos seus repositórios. Verifique novamente em um minuto.",
       "rateLimited": "O GitHub está limitando sua conta agora. Tente novamente em alguns minutos.",
       "failedToLoad": "Não foi possível carregar suas alterações de linhas agora. Tente novamente em um momento.",
+      "unavailable": "As contagens de linhas não estão disponíveis para {repos}. O gráfico pode estar incompleto.",
       "noChanges": "Sem alterações de linhas nas últimas {weeks} semanas.",
       "stillComputingPending": "Ainda calculando estatísticas de {repos}. Verifique novamente em um minuto.",
       "addedStat": "Adicionadas",
