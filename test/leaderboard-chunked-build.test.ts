@@ -426,3 +426,80 @@ describe("chunked leaderboard refresh", () => {
     expect(all.outdated).toBe(true);
   });
 });
+
+describe("rolling windows across a resumed build", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-19T23:59:58Z"));
+    process.env.GITHUB_TOKEN = "shared-token";
+    mocks.players = players(30);
+    mocks.failTokensAfter = Infinity;
+    mocks.tokenQueries = 0;
+    mocks.tickMs = 1000;
+    mocks.githubRequest.mockReset();
+    mocks.githubRequest.mockImplementation(
+      async (_url: string, init: { body: string }) => {
+        vi.setSystemTime(Date.now() + mocks.tickMs);
+        const { query, variables } = JSON.parse(init.body);
+        const data = String(query).includes("LeaderboardAllTime")
+          ? allTimeFor(variables.login)
+          : contributionsFor(variables.login);
+        return { ok: true, status: 200, json: async () => ({ data }) };
+      }
+    );
+    resetRedis();
+  });
+
+  afterEach(() => vi.useRealTimers());
+
+  it.each([
+    ["week", "2026-12-13T00:00:00Z"],
+    ["month", "2026-11-20T00:00:00Z"],
+  ] as const)("pins the %s window across midnight", async (period, from) => {
+    for (const other of PERIODS) {
+      if (other !== period)
+        mocks.store.set(
+          boardKey(other),
+          JSON.stringify({
+            ...oldBoard(other),
+            generatedAt: new Date().toISOString(),
+          })
+        );
+    }
+    const { refreshStaleLeaderboards } =
+      await import("@/lib/leaderboard-chunked-build");
+    const first = await refreshStaleLeaderboards(null, Date.now() + 1000);
+    expect(first.nextCursor).toBeTruthy();
+    vi.setSystemTime(new Date("2026-12-20T00:00:05Z"));
+    let cursor = first.nextCursor;
+    for (let i = 0; cursor && i < 40; i++) {
+      const result = await refreshStaleLeaderboards(cursor, Date.now() + 1000);
+      cursor = result.nextCursor;
+    }
+    expect(cursor).toBeNull();
+    const bounds = mocks.githubRequest.mock.calls.map(
+      ([, init]) => JSON.parse(init.body).variables.from
+    );
+    expect(bounds.length).toBeGreaterThan(1);
+    expect(new Set(bounds)).toEqual(new Set([from]));
+    expect(savedBoard(period).generatedAt).toBe("2026-12-19T23:59:58.000Z");
+  });
+
+  it("keeps fresh player stats on their normal schedule across midnight", async () => {
+    mocks.tickMs = 0;
+    const { leaderboardPlayerRows } = await import("@/lib/leaderboard");
+    const first = await leaderboardPlayerRows(
+      mocks.players.slice(0, 1),
+      "week"
+    );
+    mocks.githubRequest.mockClear();
+    vi.setSystemTime(new Date("2026-12-20T00:00:05Z"));
+    const second = await leaderboardPlayerRows(
+      mocks.players.slice(0, 1),
+      "week"
+    );
+    expect(second).toEqual(first);
+    expect(mocks.githubRequest).not.toHaveBeenCalled();
+  });
+});

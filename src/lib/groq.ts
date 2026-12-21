@@ -13,9 +13,14 @@ export const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
  * so the same applies.
  */
 const CANDIDATE_MODELS = [
-  "llama-3.3-70b-versatile",
+  // Groq shut down llama-3.3-70b-versatile and llama-3.1-8b-instant on
+  // 2026-08-16 (https://console.groq.com/docs/deprecations); calls to them
+  // only return model_not_found. These are Groq's listed replacements.
   "openai/gpt-oss-120b",
-  "llama-3.1-8b-instant",
+  "openai/gpt-oss-20b",
+  // A preview model, so last: if Groq retires it, the model_not_found
+  // handling below skips it like any other unavailable model.
+  "qwen/qwen3.8-27b",
 ];
 
 let workingModel: string | null = null;

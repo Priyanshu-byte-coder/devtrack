@@ -1,5 +1,5 @@
 import Link from "@/components/Link";
-import { arcadeTabClass, arcadeTabGroupClass } from "@/components/ui/arcade";
+import BarMenu from "@/components/leaderboard/BarMenu";
 import PlaceSwitcher from "@/components/leaderboard/PlaceSwitcher";
 import { countryName, placeLabel } from "@/lib/places";
 import {
@@ -40,7 +40,7 @@ export function scopeOptions(scope: Scope, places: BoardPlaces): Option[] {
       }));
     case "city":
       return places.cities.map(({ country, region, city, count }) => ({
-        filter: { country, ...(region && { region }), city },
+        filter: { country, region: region ?? "", city },
         label: placeLabel({ country, region, city }),
         count,
       }));
@@ -56,27 +56,28 @@ export function scopeOptions(scope: Scope, places: BoardPlaces): Option[] {
 }
 
 /**
- * World · Country · State · City · College. A tab opens the viewer's own
- * board of that kind when they've set one, otherwise a picker; once a board
- * is open, a select switches to another of the same kind.
+ * The Local board's place controls, for the filter bar: which kind of board
+ * (Country · State · City · College) and, once one is open, a select to
+ * switch to another of the same kind. A kind opens the viewer's own board of
+ * that kind when they've set one, otherwise a picker.
  */
-export default function PlaceScope({
+export default function PlaceControls({
   scope,
   filter,
   places,
   viewerPlace,
   hrefFor,
 }: {
-  /** The open scope: the filter's, or the picker's. */
-  scope: Scope;
+  /** The open kind: the filter's, or the picker's. */
+  scope: Exclude<Scope, "world">;
   filter: PlaceFilter;
   places: BoardPlaces;
   viewerPlace: PlaceFilter | null;
-  /** A link to this page with a place filter, or a scope's picker. */
+  /** A link to this page with a place filter, or a kind's picker. */
   hrefFor: (filter: PlaceFilter, pickScope?: Scope) => string;
 }) {
   const mine = viewerGroups(viewerPlace);
-  const options = scope === "world" ? [] : scopeOptions(scope, places);
+  const options = scopeOptions(scope, places);
   const openKey = placeFilterKey(filter);
   const open = openKey !== "";
   if (open && !options.some((o) => placeFilterKey(o.filter) === openKey)) {
@@ -84,36 +85,24 @@ export default function PlaceScope({
   }
 
   return (
-    <div className="mb-8 flex flex-wrap items-center gap-2">
-      <span className="font-pixel text-[10px] uppercase tracking-[0.16em] text-[var(--muted-foreground)]">
-        Players in
-      </span>
-      {/* Wraps on phones: in a sideways-scrolling row the College tab, often
-          the open one, sat off screen. */}
-      <nav aria-label="Players in" className={arcadeTabGroupClass}>
-        {PLACE_SCOPES.map((item) => {
-          const own = item === "world" ? {} : mine[item];
-          const href =
-            item === "world"
-              ? hrefFor({})
-              : own
-                ? hrefFor(own)
-                : hrefFor({}, item);
-          return (
-            <Link
-              key={item}
-              href={href}
-              aria-current={item === scope ? "page" : undefined}
-              className={arcadeTabClass(item === scope)}
-            >
-              {SCOPE_LABELS[item]}
-            </Link>
-          );
+    <>
+      <BarMenu
+        caption="Board"
+        groupLabel="Players in"
+        items={LOCAL_SCOPES.map((item) => {
+          const own = mine[item];
+          return {
+            key: item,
+            label: SCOPE_LABELS[item],
+            active: item === scope,
+            href: own ? hrefFor(own) : hrefFor({}, item),
+          };
         })}
-      </nav>
+      />
 
       {open && options.length > 1 && (
         <PlaceSwitcher
+          caption={SCOPE_LABELS[scope]}
           label={`Switch ${SCOPE_LABELS[scope].toLowerCase()}`}
           value={hrefFor(filter)}
           options={options.map((option) => ({
@@ -125,8 +114,29 @@ export default function PlaceScope({
           }))}
         />
       )}
-    </div>
+    </>
   );
+}
+
+/** The kinds of local board, smallest last. */
+export const LOCAL_SCOPES = PLACE_SCOPES.filter(
+  (scope): scope is Exclude<Scope, "world"> => scope !== "world"
+);
+
+/**
+ * The Local tab's link: the viewer's most local board (their college, else
+ * city, state or country), or the college picker.
+ */
+export function localBoardHref(
+  viewerPlace: PlaceFilter | null,
+  hrefFor: (filter: PlaceFilter, pickScope?: Scope) => string
+): string {
+  const mine = viewerGroups(viewerPlace);
+  for (const scope of [...LOCAL_SCOPES].reverse()) {
+    const own = mine[scope];
+    if (own) return hrefFor(own);
+  }
+  return hrefFor({}, "college");
 }
 
 /**
@@ -162,13 +172,14 @@ export function PlacePicker({
       ) : (
         <ul className="mt-4 grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {options.map((option) => (
-            // min-w-0: a long name truncates instead of widening the page.
+            // min-w-0 and break-words: a long name wraps instead of
+            // widening the page.
             <li key={placeFilterKey(option.filter)} className="min-w-0">
               <Link
                 href={hrefFor(option.filter)}
                 className="px-frame flex items-center justify-between gap-3 bg-[var(--control)] px-3 py-2 text-sm text-[var(--card-foreground)] transition-colors hover:bg-[var(--control-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
               >
-                <span className="min-w-0 truncate">{option.label}</span>
+                <span className="min-w-0 break-words">{option.label}</span>
                 <span className="shrink-0 font-pixel text-[10px] uppercase tracking-[0.12em] text-[var(--muted-foreground)]">
                   {fmt.format(option.count)}{" "}
                   {option.count === 1 ? "player" : "players"}

@@ -120,6 +120,11 @@ function setupSupabaseMocks({
   const updateChain = {
     update: vi.fn().mockReturnThis(),
     eq: vi.fn().mockReturnThis(),
+    is: vi.fn().mockReturnThis(),
+    lt: vi.fn().mockReturnThis(),
+    select: vi
+      .fn()
+      .mockResolvedValue({ data: [{ id: "goal" }], error: updateError }),
     then: (resolve: (value: unknown) => unknown) =>
       Promise.resolve({ data: null, error: updateError }).then(resolve),
     in: vi.fn().mockResolvedValue({ data: null, error: updateError }),

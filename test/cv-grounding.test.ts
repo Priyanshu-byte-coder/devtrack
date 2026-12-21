@@ -107,9 +107,9 @@ describe("findUngroundedClaims", () => {
   });
 
   it.each([
-    ["Resolved level two hundred issues.", ["two"]],
-    ["Resolved level two-hundred issues.", ["two"]],
-    ["Shipped React two hundred components.", ["two"]],
+    ["Resolved level two hundred issues.", ["two hundred"]],
+    ["Resolved level two-hundred issues.", ["two-hundred"]],
+    ["Shipped React two hundred components.", ["two hundred"]],
     ["Led level five engineers.", ["five"]],
     ["Led a team of five engineers.", ["five"]],
     ["Shipped five new projects.", ["five"]],
@@ -149,6 +149,31 @@ describe("findUngroundedClaims", () => {
     ["Shipped a release with 2040 new lines.", ["2040"]],
     ["Built with 0% downtime for 0 repositories.", ["0%", "0"]],
   ])("flags an invented number: %s", (text, expected) => {
+    expect(findUngroundedClaims(text, facts)).toEqual(expected);
+  });
+
+  // Spelled-out quantities used to be checked only up to "twenty", so a
+  // larger number written in words was never checked at all, and compounds
+  // were read as their parts ("twenty-five" as twenty and five, not 25).
+  it.each([
+    "Merged fifteen pull requests.",
+    "Authored two hundred thirty commits.",
+    "Grew the dashboard's audience to three hundred developers.",
+    "Added one thousand lines of code.",
+  ])("accepts an honest spelled-out number: %s", (text) => {
+    expect(findUngroundedClaims(text, facts)).toEqual([]);
+  });
+
+  it.each([
+    ["Merged thirty pull requests.", ["thirty"]],
+    ["Merged twenty-five pull requests.", ["twenty-five"]],
+    ["Authored forty five commits.", ["forty five"]],
+    ["Served two hundred fifty users.", ["two hundred fifty"]],
+    ["Served a hundred users.", ["a hundred"]],
+    ["Added two thousand lines of code.", ["two thousand"]],
+    ["Contributed to twenty repositories.", ["twenty"]],
+    ["Merged zero pull requests.", ["zero"]],
+  ])("flags an invented spelled-out number: %s", (text, expected) => {
     expect(findUngroundedClaims(text, facts)).toEqual(expected);
   });
 

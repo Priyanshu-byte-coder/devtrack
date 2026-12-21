@@ -1026,6 +1026,7 @@ export type Database = {
           city: string | null;
           college: string | null;
           college_key: string | null;
+          place_source: string | null;
         };
         Insert: {
           id?: string;
@@ -1062,6 +1063,7 @@ export type Database = {
           city?: string | null;
           college?: string | null;
           college_key?: never;
+          place_source?: string | null;
         };
         Update: {
           id?: string;
@@ -1098,6 +1100,7 @@ export type Database = {
           city?: string | null;
           college?: string | null;
           college_key?: never;
+          place_source?: string | null;
         };
         Relationships: [];
       };

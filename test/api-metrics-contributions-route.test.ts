@@ -43,7 +43,7 @@ function makeRequest(url: string): NextRequest {
   return new NextRequest(url, { method: "GET" });
 }
 
-describe("GET /api/metrics/contributions — linked account date bounds", () => {
+describe("GET /api/metrics/contributions — date bounds", () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
@@ -107,6 +107,32 @@ describe("GET /api/metrics/contributions — linked account date bounds", () => 
     });
   });
 
+  it.each([
+    ["from=2024-01-01&to=2024-12-30", 365],
+    ["from=2024-01-01&to=2024-12-31", 366],
+    ["from=2024-01-01&to=2025-12-31", 731],
+    ["days=731", 365],
+  ])("returns the correct inclusive length for %s", async (query, days) => {
+    const { GET } = await import("@/app/api/metrics/contributions/route");
+    const res = await GET(
+      makeRequest(`http://localhost/api/metrics/contributions?${query}`)
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ days });
+  });
+
+  it("rejects one day beyond the custom picker limit before fetching", async () => {
+    const { GET } = await import("@/app/api/metrics/contributions/route");
+    const res = await GET(
+      makeRequest(
+        "http://localhost/api/metrics/contributions?from=2024-01-01&to=2026-01-01"
+      )
+    );
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "Invalid date range" });
+    expect(mocks.fetchFn).not.toHaveBeenCalled();
+  });
+
   it("excludes commits after `to` for a linked secondary account", async () => {
     const { GET } = await import("@/app/api/metrics/contributions/route");
     const req = makeRequest(
@@ -124,6 +150,81 @@ describe("GET /api/metrics/contributions — linked account date bounds", () => 
     expect(body.commits.map((c) => c.sha)).toEqual(["commit-in-range"]);
     expect(body.total).toBe(1);
   });
+
+  it.each([
+    { repoCount: 7, expectedCount: 7, endDay: "07" },
+    { repoCount: 101, expectedCount: 100, endDay: "08" },
+  ])(
+    "caches languages for $expectedCount of $repoCount linked-account repositories",
+    async ({ repoCount, expectedCount, endDay }) => {
+      const repos = Array.from({ length: repoCount }, (_, i) => `repo-${i}`);
+      const queries: string[][] = [];
+      mocks.fetchFn.mockImplementation(async (url, init) => {
+        const requestUrl = new URL(String(url));
+        if (requestUrl.pathname === "/graphql") {
+          const { query } = JSON.parse(init.body) as { query: string };
+          expect(new Headers(init.headers).get("authorization")).toBe(
+            "Bearer tok-linked"
+          );
+          const names = Array.from(
+            query.matchAll(/name: "(repo-\d+)"/g),
+            (match) => match[1]
+          );
+          queries.push(names);
+          return Response.json({
+            data: Object.fromEntries(
+              names.map((_, i) => [
+                `r${i}`,
+                { languages: { nodes: [{ name: "TypeScript" }] } },
+              ])
+            ),
+          });
+        }
+        const start =
+          (Number(requestUrl.searchParams.get("page") ?? 1) - 1) * 100;
+        return Response.json({
+          total_count: repoCount,
+          items: repos.slice(start, start + 100).map((name) => ({
+            sha: name,
+            html_url: `https://github.com/alice-work/${name}/commit/${name}`,
+            commit: {
+              author: { date: "2024-01-02T12:00:00Z" },
+              message: "commit",
+            },
+            repository: { full_name: `Alice-Work/${name}` },
+          })),
+        });
+      });
+
+      const { GET } = await import("@/app/api/metrics/contributions/route");
+      const url = `http://localhost/api/metrics/contributions?from=2024-01-01&to=2024-01-${endDay}&accountId=gh-200`;
+      const plain = await GET(makeRequest(url));
+      expect(plain.status).toBe(200);
+      expect(await plain.json()).not.toHaveProperty("repoLanguages");
+      expect(queries).toHaveLength(0);
+
+      const withLanguages = makeRequest(`${url}&includeRepoLanguages=1`);
+      const first = await GET(withLanguages);
+      expect(first.status).toBe(200);
+      const body = await first.json();
+      expect(body).toMatchObject({
+        total: repoCount,
+        repoLanguages: Object.fromEntries(
+          repos
+            .slice(0, expectedCount)
+            .map((name) => [`alice-work/${name}`, ["TypeScript"]])
+        ),
+      });
+      expect(Object.keys(body.repoLanguages)).toHaveLength(expectedCount);
+      expect(queries).toHaveLength(Math.ceil(expectedCount / 25));
+      expect(queries.flat()).toEqual(repos.slice(0, expectedCount));
+
+      const cached = await GET(makeRequest(withLanguages.url));
+      expect(cached.status).toBe(200);
+      expect(await cached.json()).toEqual(body);
+      expect(queries).toHaveLength(Math.ceil(expectedCount / 25));
+    }
+  );
 });
 
 describe("GET /api/metrics/contributions — edgeHours", () => {
@@ -134,12 +235,10 @@ describe("GET /api/metrics/contributions — edgeHours", () => {
     mocks.supabaseFrom.mockImplementation(() => {
       const chain = {
         eq: () => chain,
-        single: vi
-          .fn()
-          .mockResolvedValue({
-            data: { organizations_config: {} },
-            error: null,
-          }),
+        single: vi.fn().mockResolvedValue({
+          data: { organizations_config: {} },
+          error: null,
+        }),
       };
       return { select: () => chain };
     });
