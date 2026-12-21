@@ -262,7 +262,7 @@ test("a signed-in player sees all their ranks and their own boards", async ({
   await expect(ranks.getByRole("link", { name: /World/ })).toBeVisible();
 
   await boardTab(page, "State").click();
-  await expect(page).toHaveURL(/region=Maharashtra/);
+  await expect(page).toHaveURL(/region=Maharashtra$/);
   await expect(you).toContainText("You · Maharashtra, India");
 
   // Gujarat's two players both score higher.
