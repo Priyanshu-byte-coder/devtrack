@@ -33,10 +33,14 @@ function repoResponse(name: string, stars: number) {
 
 async function setup() {
   vi.mocked(toast.error).mockClear();
-  const fetch = vi
-    .spyOn(globalThis, "fetch")
+  const fetch = vi.fn<(input: RequestInfo | URL) => Promise<Response>>()
     .mockResolvedValueOnce(repoResponse(alpha, 10))
     .mockResolvedValueOnce(repoResponse(beta, 20));
+  vi.stubGlobal("fetch", (input: RequestInfo | URL) =>
+    String(input).includes("/search/issues")
+      ? Promise.resolve(Response.json({ total_count: 1, incomplete_results: false }))
+      : fetch(input)
+  );
   render(
     <NextIntlClientProvider locale="en" messages={enMessages}>
       <RepoComparisonPage />
@@ -68,7 +72,10 @@ async function setup() {
   };
 }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 it.each(["HTTP error", "rejected fetch"])(
   "shows which repo failed while keeping successful rows after an %s",

@@ -113,8 +113,11 @@ async function callGroqAPI(
  * Safely parses a JSON string that may be wrapped in markdown fences or
  * conversational prose. Returns `null` on failure so callers can fall back.
  */
-export function safeParseJSON<T>(raw: string): T | null {
-  return extractJson<T>(raw);
+export function safeParseJSON<T>(
+  raw: string,
+  options: { expect?: "object" | "array" } = {}
+): T | null {
+  return extractJson<T>(raw, options);
 }
 
 /**
@@ -626,7 +629,7 @@ async function generateBulletPoints(
     };
   }
 
-  const parsed = safeParseJSON<unknown>(raw);
+  const parsed = safeParseJSON<unknown>(raw, { expect: "array" });
   if (!parsed || !Array.isArray(parsed) || parsed.length === 0) {
     console.warn("Failed to parse bullet points from AI — using fallback");
     return {
@@ -666,7 +669,7 @@ async function generateProjectDescriptions(
     };
   }
 
-  const parsed = safeParseJSON<unknown>(raw);
+  const parsed = safeParseJSON<unknown>(raw, { expect: "array" });
   if (!parsed || !Array.isArray(parsed) || parsed.length === 0) {
     console.warn(
       "Failed to parse project descriptions from AI — using fallback"
@@ -752,7 +755,7 @@ async function generateSkillSummary(
     return { data: fallbackSkillSummary(classification), usedFallback: true };
   }
 
-  const parsed = safeParseJSON<unknown>(raw);
+  const parsed = safeParseJSON<unknown>(raw, { expect: "object" });
   if (
     !isRecord(parsed) ||
     typeof parsed.summary !== "string" ||
