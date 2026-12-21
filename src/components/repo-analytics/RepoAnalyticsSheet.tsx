@@ -233,7 +233,7 @@ export default function RepoAnalyticsSheet({
                 >
                   <div className={hudLabelClass}>{label}</div>
                   <div className="stat-value mt-1 text-lg">
-                    {Number(value).toLocaleString()}
+                    {value === null ? "—" : Number(value).toLocaleString()}
                   </div>
                 </div>
               ))}
