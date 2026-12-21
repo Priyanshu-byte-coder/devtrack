@@ -721,4 +721,62 @@ describe("GET /api/personality — rate-limit refunds on metric failures", () =>
     expect(mocks.metrics).not.toHaveBeenCalled();
     expect(mocks.upstashRateLimitRefund).not.toHaveBeenCalled();
   });
+
+  it.each([
+    [400, "Invalid organization account ID"],
+    [401, "Unauthorized"],
+    [404, "Account not found"],
+  ])(
+    "passes through %i without refunding the Upstash rate-limit slot",
+    async (status, expectedError) => {
+      mocks.getUpstashConfig.mockReturnValue({
+        url: "https://redis.example",
+        token: "tok",
+      });
+      mocks.metrics.mockRejectedValue(
+        new mocks.InsightMetricsUnavailableError(
+          Response.json({ error: "client error" }, { status })
+        )
+      );
+      const { GET } = await import("@/app/api/personality/route");
+
+      const res = await GET(request());
+      expect(res.status).toBe(status);
+      expect(await res.json()).toEqual({ error: expectedError });
+      expect(mocks.upstashRateLimitRefund).not.toHaveBeenCalled();
+      expect(mocks.upsert).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    [400, "Invalid organization account ID"],
+    [401, "Unauthorized"],
+    [404, "Account not found"],
+  ])(
+    "passes through %i and still hits 429 after five tries with the in-memory limiter",
+    async (status, expectedError) => {
+      mocks.metrics.mockRejectedValue(
+        new mocks.InsightMetricsUnavailableError(
+          Response.json({ error: "client error" }, { status })
+        )
+      );
+      const { GET } = await import("@/app/api/personality/route");
+
+      for (let i = 0; i < 5; i++) {
+        const res = await GET(request());
+        expect(res.status).toBe(status);
+        expect(await res.json()).toEqual({ error: expectedError });
+      }
+
+      mocks.metrics.mockClear();
+      const limited = await GET(request());
+      expect(limited.status).toBe(429);
+      expect(await limited.json()).toEqual({
+        error: "Rate limit exceeded. Try again later.",
+      });
+      expect(mocks.metrics).not.toHaveBeenCalled();
+      expect(mocks.upstashRateLimitRefund).not.toHaveBeenCalled();
+      expect(mocks.upsert).not.toHaveBeenCalled();
+    }
+  );
 });

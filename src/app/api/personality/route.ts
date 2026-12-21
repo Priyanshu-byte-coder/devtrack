@@ -218,13 +218,20 @@ export async function GET(request: Request) {
   try {
     loaded = await loadInsightMetrics(request, { timeZone });
   } catch (error) {
+    const upstreamStatus =
+      error instanceof InsightMetricsUnavailableError
+        ? error.response?.status
+        : undefined;
     const status =
-      error instanceof InsightMetricsUnavailableError &&
-      error.response.status === 429
-        ? 429
+      upstreamStatus === 400 ||
+      upstreamStatus === 401 ||
+      upstreamStatus === 404 ||
+      upstreamStatus === 429
+        ? upstreamStatus
         : 503;
     // Our side couldn't load the metrics, so nothing was generated: give the
-    // hourly unit back. GitHub's own 429 keeps it, so retrying stays limited.
+    // hourly unit back. Answers about the request itself (400, 401, 404) and
+    // GitHub's own 429 keep it, so retrying them stays rate limited.
     if (status === 503) {
       if (usesUpstash)
         await upstashRateLimitRefund({
@@ -235,12 +242,19 @@ export async function GET(request: Request) {
     }
     const retryAfter =
       error instanceof InsightMetricsUnavailableError
-        ? error.response.headers.get("retry-after")
+        ? (error.response?.headers?.get("retry-after") ?? null)
         : null;
+    const errorMessage =
+      status === 404
+        ? "Account not found"
+        : status === 401
+          ? "Unauthorized"
+          : status === 400
+            ? "Invalid organization account ID"
+            : "Complete metrics are unavailable; personality report was not generated";
     return NextResponse.json(
       {
-        error:
-          "Complete metrics are unavailable; personality report was not generated",
+        error: errorMessage,
       },
       {
         status,
