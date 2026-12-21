@@ -1696,6 +1696,7 @@ describe("POST /api/project-tutor", () => {
             error: "The AI service took too long to respond. Please try again.",
           },
         ]);
+        expect(mocks.groqChatCompletion).toHaveBeenCalledTimes(1);
         expect(mocks.refundAiQuota).toHaveBeenCalledTimes(2);
         expect(aiAnswerCacheWrites()).toEqual([]);
       } finally {
