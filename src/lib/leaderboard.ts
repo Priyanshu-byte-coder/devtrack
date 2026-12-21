@@ -436,13 +436,16 @@ function calculateCurrentStreak(commitDates: string[]): number {
   return latest.end === today || latest.end === yesterday ? latest.length : 0;
 }
 
-function getPeriodSince(period: LeaderboardPeriod): string | undefined {
+function getPeriodSince(
+  period: LeaderboardPeriod,
+  asOf = Date.now()
+): string | undefined {
   if (period === "all") {
     return undefined;
   }
 
   const days = period === "week" ? 6 : 29;
-  return toDateStr(new Date(Date.now() - days * 86400000));
+  return toDateStr(new Date(asOf - days * 86400000));
 }
 
 export type UserStats = Pick<ActivityStats, "mergedPrs" | "selfMergedPrs"> & {
@@ -958,9 +961,9 @@ export async function loadLeaderboardPlayers(): Promise<PublicUser[]> {
 export async function leaderboardPlayerRows(
   users: PublicUser[],
   period: LeaderboardPeriod,
-  { deadline }: { deadline?: number } = {}
+  { deadline, asOf }: { deadline?: number; asOf?: number } = {}
 ): Promise<LeaderboardEntry[]> {
-  const periodStart = getPeriodSince(period);
+  const periodStart = getPeriodSince(period, asOf);
   const userTokens = await loadUserTokens(users.map((user) => user.id));
   // The GitHub App installation token when configured (its own rate-limit
   // bucket), else the GITHUB_TOKEN PAT.
