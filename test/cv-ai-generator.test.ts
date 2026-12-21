@@ -197,6 +197,48 @@ describe("generateResumeContent", () => {
     }
   });
 
+  it.each(["bullet points", "project descriptions", "skill summary"])(
+    "preserves the AI %s after a JSON fragment of the wrong shape",
+    async (section) => {
+      const bullets = JSON.stringify([
+        {
+          text: "Built a typed API",
+          repository: "owner/demo",
+          confidence: 92,
+          technologies: ["TypeScript"],
+        },
+      ]);
+      const projects = JSON.stringify([
+        {
+          name: "demo",
+          description: "A role-relevant project",
+          highlights: ["Shipped API improvements"],
+          technologies: ["TypeScript"],
+        },
+      ]);
+      const skills = JSON.stringify({
+        summary: "Experienced with typed web apps.",
+        skills: [{ category: "Languages", skills: ["TypeScript"] }],
+      });
+      const metadata = 'Draft metadata: {"note":"example"}. Result: ';
+      queueModelReplies(
+        section === "bullet points" ? metadata + bullets : bullets,
+        section === "project descriptions" ? metadata + projects : projects,
+        "A full-stack engineer with experience building reliable TypeScript applications.",
+        section === "skill summary" ? "Based on [1], result: " + skills : skills
+      );
+
+      const result = await generateResumeContent(classification, role);
+
+      expect(result.source).toBe("ai");
+      expect(result.bulletPoints[0].text).toBe("Built a typed API");
+      expect(result.projectDescriptions[0].description).toBe(
+        "A role-relevant project"
+      );
+      expect(result.skillSummary).toBe("Experienced with typed web apps.");
+    }
+  );
+
   it("uses the full repository name when two repositories share a short name", async () => {
     queueProjectReply([
       {
