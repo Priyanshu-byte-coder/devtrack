@@ -1251,6 +1251,7 @@
       "analyzeFailed": "Failed to analyze repository. Please try again.",
       "chatFailed": "Failed to get a response. Please try again.",
       "tutorUnavailable": "The tutor is unavailable right now.",
+      "tutorTimedOut": "The AI service took too long to respond. Please try again.",
       "unauthorized": "Unauthorized",
       "rateLimitExceeded": "Rate limit exceeded. Try again later.",
       "githubRateLimited": "GitHub is rate limiting your account right now. Try again in a few minutes.",

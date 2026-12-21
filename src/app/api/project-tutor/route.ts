@@ -46,10 +46,12 @@ import {
 
 const TUTOR_LIMIT = 20;
 const TUTOR_WINDOW_SECONDS = 60 * 60; // 1 hour
-// Fits a 1,000-character question plus bounded chat history (at most 4,000
+// Fits a 2,000-character question plus bounded chat history (at most 4,000
 // characters, up to 3 UTF-8 bytes each) with room for JSON overhead.
 const MAX_BODY_BYTES = 24 * 1024;
-const PROVIDER_TIMEOUT_MS = 25_000;
+// Same deadline as the sibling /api/ai-insights route: a hung Groq request
+// must not hold the serverless function open until the platform kills it.
+const PROVIDER_TIMEOUT_MS = 15_000;
 /** Grounded snapshots are cached per public repo for an hour. */
 const GROUNDED_CACHE_TTL_SECONDS = 60 * 60;
 /**
@@ -60,6 +62,8 @@ const GROUNDED_CACHE_TTL_SECONDS = 60 * 60;
 const MAX_ROOT_TREE_ENTRIES = 1000;
 
 const TUTOR_UNAVAILABLE = "The tutor is unavailable right now.";
+const TUTOR_TIMED_OUT =
+  "The AI service took too long to respond. Please try again.";
 const REPO_NOT_PUBLIC = "Repository not found or not public";
 
 // In-memory fallback used only when Upstash Redis is not configured.
@@ -79,9 +83,18 @@ type GroqReplyResult = {
    */
   answered: boolean;
   retryAfter?: string;
+  /** The provider call hit its deadline and was aborted. */
+  timedOut?: boolean;
   /** A stand-in model wrote it while the preferred one was briefly unavailable. */
   temporaryFallback?: boolean;
 };
+
+function isTimeoutError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null || !("name" in error))
+    return false;
+  const name = (error as { name?: unknown }).name;
+  return name === "TimeoutError" || name === "AbortError";
+}
 
 function tutorUnavailableResponse(retryAfter?: string) {
   return NextResponse.json(
@@ -93,11 +106,16 @@ function tutorUnavailableResponse(retryAfter?: string) {
   );
 }
 
+function tutorTimedOutResponse() {
+  return NextResponse.json({ error: TUTOR_TIMED_OUT }, { status: 504 });
+}
+
 /**
- * Calls Groq for Project Tutor and degrades provider errors (non-OK HTTP,
- * timeouts, transport failures, malformed JSON, empty output) to `{ text: null }`
- * so `questions` reaches repo-specific fallbacks and `analyze`/`chat` return a
- * localized 503 instead of crashing 500 or returning HTTP 200 empty-reply text.
+ * Calls Groq for Project Tutor. A timeout is reported via `timedOut` so the
+ * route can answer 504; other provider errors (non-OK HTTP, transport failures,
+ * malformed JSON, empty output) degrade to `{ text: null }` so `questions`
+ * reaches repo-specific fallbacks and `analyze`/`chat` return a localized 503
+ * instead of crashing 500 or returning HTTP 200 empty-reply text.
  */
 async function callGroqReply(
   messages: ChatMessage[],
@@ -111,7 +129,12 @@ async function callGroqReply(
     );
   } catch (err) {
     console.error("[project-tutor] Groq request failed:", err);
-    return { text: null, truncated: false, answered: false };
+    return {
+      text: null,
+      truncated: false,
+      answered: false,
+      timedOut: isTimeoutError(err),
+    };
   }
 
   if (!res) {
@@ -133,7 +156,12 @@ async function callGroqReply(
     data = await res.json();
   } catch (err) {
     console.error("[project-tutor] Invalid Groq JSON response:", err);
-    return { text: null, truncated: false, answered: false };
+    return {
+      text: null,
+      truncated: false,
+      answered: false,
+      timedOut: isTimeoutError(err),
+    };
   }
 
   // A reply cut off at max_tokens keeps only its complete sentences; a
@@ -168,9 +196,13 @@ async function sharedRepoAnswer<T>(
   maxTokens: number,
   quotaUser: string,
   parse: (text: string) => T | null
-): Promise<{ value: T | null; retryAfter?: string } | { quota: Response }> {
+): Promise<
+  | { value: T | null; retryAfter?: string; timedOut?: boolean }
+  | { quota: Response }
+> {
   let refusal: Response | null = null;
   let retryAfter: string | undefined;
+  let timedOut = false;
   let charged = false;
   let answered = false;
   const answer = await getOrGenerate<T>({
@@ -187,6 +219,7 @@ async function sharedRepoAnswer<T>(
     generate: async () => {
       const reply = await callGroqReply(messages, maxTokens);
       retryAfter = reply.retryAfter;
+      timedOut = reply.timedOut === true;
       answered = reply.answered;
       const parsed = reply.text ? parse(reply.text) : null;
       // Every caller sharing this request gets the cut-off reply; none
@@ -201,7 +234,7 @@ async function sharedRepoAnswer<T>(
   });
   if (answer.refused && refusal) return { quota: refusal };
   if (charged && !answered) await refundAiQuota(quotaUser);
-  return { value: answer.value, retryAfter };
+  return { value: answer.value, retryAfter, timedOut };
 }
 
 /**
@@ -643,6 +676,7 @@ export async function POST(req: NextRequest) {
         (text) => text
       );
       if ("quota" in result) return result.quota;
+      if (result.timedOut) return tutorTimedOutResponse();
       if (!result.value) return tutorUnavailableResponse(result.retryAfter);
       return NextResponse.json({
         analysis: result.value,
@@ -663,6 +697,7 @@ export async function POST(req: NextRequest) {
         parseInterviewQuestionsStrict
       );
       if ("quota" in result) return result.quota;
+      if (result.timedOut) return tutorTimedOutResponse();
       const questions = result.value;
       // Never fall back to generic questions unrelated to this repo:
       // derive them from the repo's real name, tech stack and top file.
@@ -686,6 +721,7 @@ export async function POST(req: NextRequest) {
       aiMaxTokensFor(locale, 400)
     );
     if (!reply.answered) await refundAiQuota(quotaUser);
+    if (reply.timedOut) return tutorTimedOutResponse();
     if (!reply.text) return tutorUnavailableResponse(reply.retryAfter);
     return NextResponse.json({ answer: reply.text });
   } catch (error) {

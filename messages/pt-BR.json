@@ -1251,6 +1251,7 @@
       "analyzeFailed": "Falha ao analisar o repositório. Tente novamente.",
       "chatFailed": "Falha ao obter uma resposta. Tente novamente.",
       "tutorUnavailable": "O tutor está indisponível no momento.",
+      "tutorTimedOut": "O serviço de IA demorou muito para responder. Tente novamente.",
       "unauthorized": "Não autorizado",
       "rateLimitExceeded": "Limite de taxa excedido. Tente novamente mais tarde.",
       "githubRateLimited": "O GitHub está limitando as solicitações da sua conta. Tente novamente em alguns minutos.",

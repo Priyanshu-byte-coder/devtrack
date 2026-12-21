@@ -22,7 +22,7 @@ import {
 export const TUTOR_ACTIONS = ["analyze", "questions", "chat"] as const;
 export type TutorAction = (typeof TUTOR_ACTIONS)[number];
 
-export const MAX_QUESTION_CHARS = 1000;
+export const MAX_QUESTION_CHARS = 2000;
 const MAX_README_CHARS = 2000;
 const MAX_DESCRIPTION_CHARS = 350;
 const MAX_TOPICS = 20;
