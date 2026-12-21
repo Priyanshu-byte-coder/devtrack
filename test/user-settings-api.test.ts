@@ -622,9 +622,12 @@ describe("User Settings API Endpoints", () => {
       expect(await res.json()).toEqual({ error: "Unsupported locale" });
     });
 
-    it("accepts a valid Discord webhook URL", async () => {
-      const webhookUrl =
-        "https://discord.com/api/webhooks/123456789/abc-DEF_123";
+    it.each([
+      "https://discord.com/api/webhooks/123456789/abc-DEF_123",
+      "https://discordapp.com/api/webhooks/123456789/abc-DEF_123",
+      "https://canary.discord.com/api/webhooks/123456789/abc-DEF_123",
+      "https://ptb.discord.com/api/webhooks/123456789/abc-DEF_123",
+    ])("accepts valid Discord webhook URL %s", async (webhookUrl) => {
       const req = new NextRequest("http://localhost/api/user/settings", {
         method: "PATCH",
         body: JSON.stringify({ discord_webhook_url: webhookUrl }),
@@ -657,8 +660,11 @@ describe("User Settings API Endpoints", () => {
 
     it.each([
       "https://example.com/hook",
-      "https://discordapp.com/api/webhooks/123456/token",
+      "https://evil.discord.com/api/webhooks/123456/token",
+      "https://canary.ptb.discord.com/api/webhooks/123456/token",
       "https://discord.com/api/webhooks/123456/token/",
+      "https://discord.com/api/webhooks/123456/token?wait=true",
+      "https://discord.com/api/webhooks/abc/token",
       "http://discord.com/api/webhooks/123456/token",
       "not-a-url",
       123,
