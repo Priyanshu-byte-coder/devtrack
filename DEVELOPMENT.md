@@ -176,11 +176,21 @@ Production hosting notes are in the [self-hosting guide](docs/self-hosting.md).
 
 ## 5. Run the dev server
 
+From the repository root, check the values in [`.env.local`](#4-configure-environment) before starting the server:
+
+```bash
+pnpm run validate-env
+```
+
+Fix any reported errors and rerun the command until it prints `Environment validation passed.` The validator checks URL and encryption key formats and flags potentially exposed secrets. It can pass with missing credentials, so test GitHub sign-in too.
+
+Start the server:
+
 ```bash
 pnpm dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). Click **Sign in with GitHub**.
+Open [http://localhost:3000](http://localhost:3000), click **Sign in with GitHub**, and authorize the app if prompted. Confirm that the [dashboard](http://localhost:3000/dashboard) loads.
 
 ---
 
