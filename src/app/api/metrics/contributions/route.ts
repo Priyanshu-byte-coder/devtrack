@@ -65,6 +65,7 @@ interface ContributionResponse {
   total: number;
   data: Record<string, number>;
   commits: CommitItem[];
+  repoLanguages?: Record<string, string[]>;
   timeBlocks: TimeBlocks;
   /** Commits at 05:00–08:59 and 21:00–04:59 (the Personality Report's "before 9am" / "after 9pm"). */
   edgeHours?: { before9am: number; after9pm: number };
@@ -124,7 +125,11 @@ async function fetchContributionsForAccount(
   token: string,
   githubLogin: string,
   days: number,
-  cacheContext: { bypass: boolean; userId: string },
+  cacheContext: {
+    bypass: boolean;
+    userId: string;
+    includeRepoLanguages: boolean;
+  },
   timezone: string,
   fromDate?: string,
   repo?: string | null,
@@ -140,6 +145,7 @@ async function fetchContributionsForAccount(
     from: fromDate ?? undefined,
     to: toDate,
     repo,
+    includeRepoLanguages: cacheContext.includeRepoLanguages || undefined,
     orgName: orgName || undefined,
     excludedOrgs: excludedOrgs.length > 0 ? excludedOrgs.join(",") : undefined,
   });
@@ -223,6 +229,13 @@ async function fetchContributionsForAccount(
         total: commitItems.length,
         data: commitsByDay,
         commits: commitItems,
+        ...(cacheContext.includeRepoLanguages && {
+          repoLanguages: await loadRepoLanguages(
+            commitItems,
+            token,
+            cacheContext.bypass
+          ),
+        }),
         timeBlocks,
         edgeHours,
         complete: search.complete,
@@ -231,6 +244,55 @@ async function fetchContributionsForAccount(
       };
     }
   );
+}
+
+const REPO_LANGUAGE_BATCH_SIZE = 25;
+const MAX_REPOS_WITH_LANGUAGES = 100;
+
+/** Load language names for the most recent repositories in this response. */
+async function loadRepoLanguages(
+  commits: CommitItem[],
+  token: string,
+  fresh: boolean
+): Promise<Record<string, string[]>> {
+  type LanguageNodes = { languages: { nodes: Array<{ name: string } | null> } };
+  const names = [...new Set(commits.map(({ repo }) => repo.toLowerCase()))]
+    .filter((name) => /^[\w.-]+\/[\w.-]+$/.test(name))
+    .slice(0, MAX_REPOS_WITH_LANGUAGES);
+  const result: Record<string, string[]> = {};
+  for (let start = 0; start < names.length; start += REPO_LANGUAGE_BATCH_SIZE) {
+    const batch = names.slice(start, start + REPO_LANGUAGE_BATCH_SIZE);
+    const fields = batch.map((fullName, index) => {
+      const [owner, name] = fullName.split("/");
+      return `r${index}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { languages(first: 100) { nodes { name } } }`;
+    });
+    try {
+      const response = await githubRequest("https://api.github.com/graphql", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          query: `query HeatmapLanguages { ${fields.join(" ")} }`,
+        }),
+        cache: fresh ? "no-cache" : "no-store",
+      });
+      if (!response.ok) break;
+      const { data } = (await response.json()) as {
+        data?: Record<string, LanguageNodes | null>;
+      };
+      for (const [index, name] of batch.entries()) {
+        const nodes = data?.[`r${index}`]?.languages?.nodes ?? [];
+        const languages = nodes.flatMap((node) => (node ? [node.name] : []));
+        if (languages.length > 0) result[name] = languages;
+      }
+    } catch {
+      // Language metadata is optional. Leave the unfiltered contribution data usable.
+      break;
+    }
+  }
+  return result;
 }
 
 async function fetchGitLabContributions(
@@ -397,6 +459,9 @@ export async function GET(req: NextRequest) {
     ? normalizeGitHubUsername(usernameParam)
     : null;
   const bypass = isMetricsCacheBypassed(req);
+  const includeRepoLanguages =
+    req.nextUrl.searchParams.get("includeRepoLanguages") === "1";
+  const cacheOptions = { bypass, includeRepoLanguages };
   const gitlabToken =
     typeof session.gitlabToken === "string" ? session.gitlabToken : undefined;
 
@@ -452,7 +517,7 @@ export async function GET(req: NextRequest) {
         session.accessToken,
         username,
         days,
-        { bypass, userId: session.githubId ?? session.githubLogin },
+        { ...cacheOptions, userId: session.githubId ?? session.githubLogin },
         timezone,
         fromDate,
         repoParam,
@@ -472,7 +537,7 @@ export async function GET(req: NextRequest) {
         session.accessToken,
         session.githubLogin,
         days,
-        { bypass, userId: session.githubId ?? session.githubLogin },
+        { ...cacheOptions, userId: session.githubId ?? session.githubLogin },
         timezone,
         fromDate,
         repoParam,
@@ -522,7 +587,7 @@ export async function GET(req: NextRequest) {
           account.token,
           account.githubLogin,
           days,
-          { bypass, userId: account.githubId },
+          { ...cacheOptions, userId: account.githubId },
           timezone,
           fromDate,
           repoParam,
@@ -552,6 +617,9 @@ export async function GET(req: NextRequest) {
       partialReason: a.partialReason ?? b.partialReason,
       total: a.total + b.total,
       data: mergeContributionDays(a.data, b.data),
+      ...(includeRepoLanguages && {
+        repoLanguages: { ...a.repoLanguages, ...b.repoLanguages },
+      }),
       commits: [...a.commits, ...b.commits].sort(
         (c, d) => d.date.localeCompare(c.date) || d.sha.localeCompare(c.sha)
       ),
@@ -590,7 +658,7 @@ export async function GET(req: NextRequest) {
         session.accessToken,
         session.githubLogin,
         days,
-        { bypass, userId: session.githubId },
+        { ...cacheOptions, userId: session.githubId },
         timezone,
         fromDate,
         repoParam,
@@ -636,7 +704,7 @@ export async function GET(req: NextRequest) {
       accountToken,
       accountRow.github_login,
       days,
-      { bypass, userId: targetAccountId },
+      { ...cacheOptions, userId: targetAccountId },
       timezone,
       fromDate,
       repoParam,
