@@ -33,10 +33,14 @@ function repoResponse(name: string, stars: number) {
 
 async function setup() {
   vi.mocked(toast.error).mockClear();
-  const fetch = vi
-    .spyOn(globalThis, "fetch")
+  const fetch = vi.fn<(input: RequestInfo | URL) => Promise<Response>>()
     .mockResolvedValueOnce(repoResponse(alpha, 10))
     .mockResolvedValueOnce(repoResponse(beta, 20));
+  vi.stubGlobal("fetch", (input: RequestInfo | URL) =>
+    String(input).includes("/search/issues")
+      ? Promise.resolve(Response.json({ total_count: 1, incomplete_results: false }))
+      : fetch(input)
+  );
   render(
     <NextIntlClientProvider locale="en" messages={enMessages}>
       <RepoComparisonPage />
@@ -68,7 +72,10 @@ async function setup() {
   };
 }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 it.each(["HTTP error", "rejected fetch"])(
   "shows which repo failed while keeping successful rows after an %s",
@@ -108,4 +115,51 @@ it("reports the general error when neither repo loads", async () => {
   expect(
     screen.queryByRole("heading", { name: "Comparison Results" })
   ).toBeNull();
+});
+
+it("does not re-add a selected repository with different casing", async () => {
+  const { fetch } = await setup();
+  const input = screen.getByRole("textbox", { name: /repository identifier/i });
+  const add = screen.getByRole("button", {
+    name: /add repository to comparison/i,
+  });
+  fetch.mockResolvedValueOnce(repoResponse(alpha, 10));
+  fireEvent.change(input, { target: { value: "OWNER/Alpha" } });
+  await act(async () => {
+    fireEvent.click(add);
+  });
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(
+    screen.getAllByRole("button", { name: `Remove ${alpha} from comparison` })
+  ).toHaveLength(1);
+});
+
+it("keeps distinct repositories when lookups finish out of order", async () => {
+  const { fetch } = await setup();
+  const input = screen.getByRole("textbox", { name: /repository identifier/i });
+  const add = screen.getByRole("button", {
+    name: /add repository to comparison/i,
+  });
+  let finishFirst!: (response: Response) => void;
+  fetch.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finishFirst = resolve;
+      })
+  );
+  fetch.mockResolvedValueOnce(repoResponse("owner/delta", 30));
+  fireEvent.change(input, { target: { value: "owner/gamma" } });
+  fireEvent.click(add);
+  fireEvent.change(input, { target: { value: "owner/delta" } });
+  await act(async () => {
+    fireEvent.click(add);
+  });
+  await act(async () => {
+    finishFirst(repoResponse("owner/gamma", 40));
+  });
+  for (const name of ["owner/gamma", "owner/delta"]) {
+    expect(
+      screen.getByRole("button", { name: `Remove ${name} from comparison` })
+    ).toBeTruthy();
+  }
 });

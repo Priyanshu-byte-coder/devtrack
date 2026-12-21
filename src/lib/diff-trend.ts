@@ -28,6 +28,8 @@ export interface DiffTrendResponse {
   repos: string[];
   /** Repositories still being computed by GitHub (status 202). */
   pending?: string[];
+  /** Repositories whose line counts could not be measured. */
+  unavailable?: string[];
 }
 
 /** One entry of the `stats/contributors` response. */

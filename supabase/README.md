@@ -14,6 +14,7 @@ The baseline migration is `migrations/20261011000000_canonical_schema.sql`. Its 
 | `20261203000000_open_source_contributions.sql` | `open_source_contributions`: merged PRs into public 1,000+ star repos the user doesn't own, filled by `/api/cron/open-source`                                             |
 | `20261204000000_cv_cache_user_fk.sql`          | Deletes AI Resume cache rows (`cv_analyses`, `cv_generated_content`) that don't point at a real `users.id`, then validates or adds their `ON DELETE CASCADE` foreign keys |
 | `20261204120000_personality_insight_type.sql`  | `ai_insights.insight_type` allows `personality`, so AI Personality reports are cached for 24 hours instead of regenerated                                                 |
+| `20261219000000_leaderboard_places.sql`        | `users.country`, `users.region`, `users.city`, `users.college` (and the generated `college_key`), for the region, city and college leaderboards                           |
 
 **One-time data update for `20261110000000` (existing installations only).** A new database has no older accounts, so skip this. Otherwise run it once, right after that migration, to turn the digest on for accounts created before it. Don't run it again later, or it re-subscribes everyone who has unsubscribed since:
 

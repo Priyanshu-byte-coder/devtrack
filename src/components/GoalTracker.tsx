@@ -1,6 +1,7 @@
 "use client";
 
 import { registerDashboardRefresh } from "@/lib/dashboard-sync";
+import { parseGitHubRateLimit } from "@/lib/github-rate-limit-client";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { useSession } from "next-auth/react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
@@ -72,6 +73,11 @@ function getDeadlineDaysLeft(deadline: string): number {
 export function useGoalTracker() {
   const t = useTranslations("goals");
   const [goals, setGoals] = useState<Goal[]>([]);
+  const pendingIncrements = useRef(new Set<string>());
+  const [incrementingIds, setIncrementingIds] = useState<ReadonlySet<string>>(
+    () => new Set()
+  );
+  const [incrementError, setIncrementError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -145,7 +151,9 @@ export function useGoalTracker() {
         } catch (_) {}
 
         if (res.status === 429) {
-          setSyncError(errData.error ?? t("errors.rateLimit"));
+          // GitHub's limit comes with a code, not a message to show.
+          const message = parseGitHubRateLimit(errData) ? null : errData.error;
+          setSyncError(message ?? t("errors.rateLimit"));
         } else if (res.status === 401) {
           setSyncError(t("errors.unauthorized"));
         } else if (res.status === 502) {
@@ -244,6 +252,42 @@ export function useGoalTracker() {
       setCreateError(t("errors.createFailed"));
     } finally {
       setCreating(false);
+    }
+  }
+
+  async function handleIncrement(goal: Goal) {
+    const pending = pendingIncrements.current;
+    if (goal.current >= goal.target || pending.has(goal.id)) return;
+    pending.add(goal.id);
+    setIncrementingIds(new Set(pending));
+    setIncrementError(null);
+
+    try {
+      const res = await fetch(`/api/goals/${goal.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ current: goal.current + 1 }),
+      });
+      if (!res.ok) {
+        setIncrementError(t("errors.incrementFailed"));
+        return;
+      }
+      const data: { goal?: { current?: number } } = await res.json();
+      const current = data.goal?.current;
+      if (typeof current !== "number" || !Number.isFinite(current)) {
+        setIncrementError(t("errors.incrementFailed"));
+        return;
+      }
+      setGoals((previous) =>
+        previous.map((item) =>
+          item.id === goal.id ? { ...item, current } : item
+        )
+      );
+    } catch {
+      setIncrementError(t("errors.incrementFailed"));
+    } finally {
+      pending.delete(goal.id);
+      setIncrementingIds(new Set(pending));
     }
   }
 
@@ -358,6 +402,9 @@ export function useGoalTracker() {
     handleSync,
     handleCreate,
     handleDelete,
+    handleIncrement,
+    incrementingIds,
+    incrementError,
     getCompletionLabel,
   };
 }
@@ -403,6 +450,9 @@ export default function GoalTracker() {
     handleSync,
     handleCreate,
     handleDelete,
+    handleIncrement,
+    incrementingIds,
+    incrementError,
     getCompletionLabel,
   } = useGoalTracker();
   const updatedLabel = useMinutesAgo(lastUpdated);
@@ -588,6 +638,12 @@ export default function GoalTracker() {
             ✕
           </button>
         </div>
+      )}
+
+      {incrementError && (
+        <p role="alert" className="mb-4 text-sm text-[var(--destructive)]">
+          {incrementError}
+        </p>
       )}
 
       {/* Delete Error */}
@@ -899,25 +955,13 @@ export default function GoalTracker() {
 
                       {!isAutoSynced && (
                         <button
-                          onClick={async () => {
-                            const newCurrent = goal.current + 1;
-                            if (newCurrent > goal.target) return;
-                            const res = await fetch(`/api/goals/${goal.id}`, {
-                              method: "PATCH",
-                              headers: { "Content-Type": "application/json" },
-                              body: JSON.stringify({ current: newCurrent }),
-                            });
-                            if (res.ok) {
-                              setGoals((prevGoals) =>
-                                prevGoals.map((g) =>
-                                  g.id === goal.id
-                                    ? { ...g, current: newCurrent }
-                                    : g
-                                )
-                              );
-                            }
-                          }}
-                          disabled={goal.current >= goal.target}
+                          type="button"
+                          onClick={() => void handleIncrement(goal)}
+                          disabled={
+                            goal.current >= goal.target ||
+                            incrementingIds.has(goal.id)
+                          }
+                          aria-busy={incrementingIds.has(goal.id)}
                           aria-label={t("incrementAriaLabel", {
                             title: goal.title,
                           })}
