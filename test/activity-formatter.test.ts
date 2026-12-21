@@ -76,6 +76,22 @@ describe("formatActivity", () => {
       });
     });
 
+    it("names the tag in a tag push", () => {
+      const event: RawEvent = {
+        id: "push-tag",
+        type: "PushEvent",
+        created_at: "2026-12-19T10:00:00Z",
+        repo: { name: "owner/repo" },
+        payload: { ref: "refs/tags/releases/v1.2.3", head: "abc1234" },
+      };
+
+      expect(formatActivity(event)).toMatchObject({
+        type: "push",
+        title: "Pushed tag releases/v1.2.3",
+        url: "https://github.com/owner/repo/commit/abc1234",
+      });
+    });
+
     it("handles missing ref as default branch", () => {
       const event: RawEvent = {
         id: "push3",

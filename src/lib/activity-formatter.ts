@@ -92,7 +92,11 @@ export function formatActivity(event: RawEvent): ActivityItem | null {
   if (event.type === "PushEvent") {
     const commitCount = event.payload?.commits?.length;
     const rawRef = event.payload?.ref ?? "";
-    const branch = rawRef.replace("refs/heads/", "") || "default branch";
+    const tagPrefix = "refs/tags/";
+    const tag = rawRef.startsWith(tagPrefix)
+      ? rawRef.slice(tagPrefix.length)
+      : "";
+    const branch = rawRef.replace(/^refs\/heads\//, "") || "default branch";
     const action =
       commitCount === undefined
         ? "Pushed"
@@ -102,7 +106,7 @@ export function formatActivity(event: RawEvent): ActivityItem | null {
       id: event.id,
       type: "push",
       createdAt: event.created_at,
-      title: `${action} to ${branch}`,
+      title: tag ? `Pushed tag ${tag}` : `${action} to ${branch}`,
       subtitle: repoName,
       repo: repoName,
       url: event.payload?.head
