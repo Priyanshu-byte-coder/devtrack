@@ -177,11 +177,14 @@ export function computePersonalityDimensions(
   const nightCommitPct = pct(nightCount, totalTimedCommits);
   const morningCommitPct = pct(morningCount, totalTimedCommits);
 
+  const meetsThreshold = (count: number) =>
+    totalTimedCommits > 0 && count * 100 >= totalTimedCommits * 35;
+
   let workingStyle: WorkingStyle = "9-to-5 Developer";
   // When both shares pass the threshold, the larger one decides (a tie stays Night Owl).
-  if (nightCommitPct >= 35 && nightCount >= morningCount) {
+  if (meetsThreshold(nightCount) && nightCount >= morningCount) {
     workingStyle = "Night Owl";
-  } else if (morningCommitPct >= 35) {
+  } else if (meetsThreshold(morningCount)) {
     workingStyle = "Early Bird";
   }
 
@@ -314,8 +317,7 @@ export async function buildFallbackReport(
         })
       : "";
 
-  // prsMerged counts pull requests opened in the metrics window (30 days by
-  // default), not lifetime merges, so zero means none in this period.
+  // prsMerged counts merges during the reporting window, regardless of opening date.
   const funFact =
     prsMerged > 0
       ? fillTemplate(

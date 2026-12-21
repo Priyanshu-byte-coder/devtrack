@@ -14,6 +14,7 @@ import Link from "@/components/Link";
 import { useRouter } from "next/navigation";
 import WebhookManager from "@/components/webhook/WebhookManager";
 import PageHeader from "@/components/shell/PageHeader";
+import LeaderboardPlaceSettings from "@/components/settings/LeaderboardPlaceSettings";
 import SettingsNav, {
   type SettingsNavItem,
 } from "@/components/settings/SettingsNav";
@@ -980,6 +981,12 @@ function SettingsPageContent() {
                 <p className="text-sm text-[var(--muted-foreground)] mt-1">
                   Share your GitHub stats with a public profile link
                 </p>
+                <Link
+                  href="/guides/github-stats-readme"
+                  className="mt-2 inline-block text-sm text-[var(--accent)] underline underline-offset-4"
+                >
+                  {common("addBadgesToReadme")}
+                </Link>
               </div>
 
               {/* Toggle Switch */}
@@ -1459,6 +1466,10 @@ function SettingsPageContent() {
                 Turning this on also enables your public profile so leaderboard
                 rows can link to your DevTrack stats.
               </p>
+            </div>
+
+            <div className="mt-6 border-t-4 border-dotted border-[var(--border)] pt-6">
+              <LeaderboardPlaceSettings />
             </div>
           </div>
 

@@ -55,6 +55,7 @@ vi.mock("@/lib/metrics-cache", () => ({
   withMetricsCache: (_options: unknown, load: () => unknown) => load(),
 }));
 
+import { getAllAccounts } from "@/lib/github-accounts";
 import { GET } from "@/app/api/metrics/prs/route";
 
 const makePR = (number: number, isDraft = false) => ({
@@ -269,6 +270,138 @@ describe("GET /api/metrics/prs review scope", () => {
           totalSampled: false,
         },
       },
+    });
+  });
+});
+
+describe("GET /api/metrics/prs merge-date view", () => {
+  const mergeRequest = () =>
+    new NextRequest(
+      "https://devtrack.test/api/metrics/prs?view=merges&range=30d"
+    );
+
+  it("includes older PRs merged recently without changing the dashboard search", async () => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-17T12:00:00Z"));
+
+    try {
+      const merged = ["2026-10-01", "2026-11-01", "2026-12-15"].map(
+        (date, i) => ({
+          ...makePR(i + 1),
+          state: "MERGED",
+          createdAt: `${date}T00:00:00Z`,
+          mergedAt: "2026-12-16T00:00:00Z",
+          repository: { nameWithOwner: "acme/project" },
+        })
+      );
+
+      for (const nodes of [merged, merged.slice(2)]) {
+        mocks.githubRequest.mockResolvedValueOnce(
+          Response.json({
+            data: {
+              inRange: { issueCount: nodes.length, nodes },
+              openNow: { issueCount: 1, nodes: [makePR(4)] },
+              user: null,
+            },
+          })
+        );
+      }
+
+      const insights = await (await GET(mergeRequest())).json();
+      const dashboard = await (await GET(request())).json();
+
+      const queries = mocks.githubRequest.mock.calls.map(
+        ([, options]) => JSON.parse(options.body).variables.inRange
+      );
+
+      expect(queries[0]).toContain(
+        "author:alice is:merged merged:>=2026-11-17T12:00:00Z"
+      );
+      expect(queries[0]).not.toContain("created:");
+      expect(queries[1]).toContain("created:>=2026-11-17");
+
+      expect(mocks.metricsCacheKey.mock.calls[0][2].view).toBe("merges");
+      expect(mocks.metricsCacheKey.mock.calls[1][2].view).toBeUndefined();
+
+      expect(insights).toMatchObject({
+        open: 1,
+        merged: 3,
+        avgReviewHours: 45 * 24,
+        summary: {
+          mergedExternal: 3,
+          sampled: false,
+        },
+      });
+
+      expect(dashboard).toMatchObject({
+        merged: 1,
+        avgReviewHours: 24,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("rejects partial combined merge counts when one account fails", async () => {
+    vi.clearAllMocks();
+    mocks.excludedOrgs = [];
+    try {
+      vi.mocked(getAllAccounts).mockResolvedValueOnce([
+        { githubId: "100", githubLogin: "alice", token: "test-token" },
+        { githubId: "200", githubLogin: "bob", token: "linked-token" },
+      ]);
+      const merged = {
+        ...makePR(1),
+        state: "MERGED",
+        mergedAt: "2026-10-02T00:00:00Z",
+      };
+      mocks.githubRequest
+        .mockResolvedValueOnce(
+          Response.json({
+            data: {
+              inRange: { issueCount: 1, nodes: [merged] },
+              openNow: { issueCount: 0, nodes: [] },
+              user: null,
+            },
+          })
+        )
+        .mockRejectedValueOnce(new Error("Linked account fetch failed"));
+
+      const req = mergeRequest();
+      req.nextUrl.searchParams.set("accountId", "combined");
+      const response = await GET(req);
+
+      expect(mocks.githubRequest).toHaveBeenCalledTimes(2);
+      expect(response.status).toBe(502);
+      expect(await response.json()).toEqual({ error: "GitHub API error" });
+    } finally {
+      mocks.excludedOrgs = null;
+    }
+  });
+
+  it("flags incomplete merge results for the AI loader", async () => {
+    mocks.githubRequest.mockResolvedValueOnce(
+      Response.json({
+        data: {
+          inRange: { issueCount: 101, nodes: [] },
+          openNow: { issueCount: 0, nodes: [] },
+          user: null,
+        },
+      })
+    );
+
+    const result = await (await GET(mergeRequest())).json();
+
+    expect(result.summary.sampled).toBe(true);
+  });
+
+  it("accepts an empty merge window as complete", async () => {
+    mockSearch(0, [], null);
+
+    expect(await (await GET(mergeRequest())).json()).toMatchObject({
+      merged: 0,
+      summary: { sampled: false },
     });
   });
 });

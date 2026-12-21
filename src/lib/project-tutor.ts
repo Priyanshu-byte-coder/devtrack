@@ -453,6 +453,17 @@ const CODE_EXTENSIONS = new Set([
   ".java",
   ".rb",
   ".php",
+  ".c",
+  ".cc",
+  ".cpp",
+  ".h",
+  ".hpp",
+  ".cs",
+  ".kt",
+  ".swift",
+  ".dart",
+  ".vue",
+  ".svelte",
 ]);
 
 function isCodeFile(path: string): boolean {
@@ -475,7 +486,11 @@ function isSkippablePath(path: string): boolean {
     path.endsWith(".lock") ||
     path.endsWith(".min.js") ||
     path.endsWith(".map") ||
-    path.endsWith(".d.ts")
+    path.endsWith(".d.ts") ||
+    // Written by the WinForms designer and Dart's build_runner, and often
+    // larger than the code people wrote by hand.
+    path.endsWith(".Designer.cs") ||
+    path.endsWith(".g.dart")
   );
 }
 

@@ -16,7 +16,12 @@
     "cancel": "Cancelar",
     "language": "Idioma",
     "updatedJustNow": "Actualizado recién",
-    "updatedMinAgo": "Actualizado hace {minutes} min"
+    "updatedMinAgo": "Actualizado hace {minutes} min",
+    "addBadgesToReadme": "Añade insignias a tu README",
+    "allBadges": "Todas las insignias",
+    "copyAll": "Copiar todo",
+    "copyReadmeSnippet": "Copiar fragmento del README",
+    "copyMarkdownFailed": "No se pudo copiar el Markdown. Cópialo manualmente."
   },
   "navigation": {
     "main": "Navegación principal",
@@ -78,6 +83,7 @@
     "items": {
       "hq": "Sede",
       "leaderboard": "Clasificación",
+      "places": "Lugares",
       "duel": "Retar a un amigo",
       "topDevs": "Top devs",
       "yearInCode": "Año en código",
@@ -323,6 +329,7 @@
       "freezeStreakButton": "Congelar racha",
       "freezeCooldownNote": "Próxima congelación disponible el {date}",
       "freezeCooldownError": "Las congelaciones de racha se limitan a una cada 7 días. Tu próxima congelación estará disponible el {date}.",
+      "freezeRefreshError": "El cambio de tu congelación se guardó, pero no pudimos actualizar tu racha. Inténtalo de nuevo en un momento.",
       "freezeModalTitle": "❄️ ¿Usar una congelación de racha?",
       "freezeModalMessage": "Esto consumirá 1 de tus congelaciones disponibles. Tu racha estará protegida durante el día de hoy.",
       "freezeModalConfirm": "Sí, congelar",
@@ -881,6 +888,12 @@
       "creating": "Creando…",
       "createWebhook": "Crear webhook",
       "createFailed": "Error al crear el webhook",
+      "loadFailed": "No se pudieron cargar tus webhooks. Inténtalo de nuevo.",
+      "tryAgain": "Intentar de nuevo",
+      "deleteFailed": "No se pudo eliminar el webhook. Inténtalo de nuevo.",
+      "updateFailed": "No se pudo actualizar el webhook. Inténtalo de nuevo.",
+      "rotateFailed": "No se pudo rotar el secreto. Inténtalo de nuevo.",
+      "detailsFailed": "No se pudieron cargar los detalles del webhook. Inténtalo de nuevo.",
       "empty": "Aún no hay webhooks configurados",
       "disabled": "Desactivado",
       "disableWebhook": "Desactivar webhook",
@@ -1638,6 +1651,7 @@
       "computingStats": "Calculando estadísticas… GitHub está preparando los recuentos de líneas de tus repositorios. Vuelve a comprobarlo en un minuto.",
       "rateLimited": "GitHub está limitando tu cuenta ahora mismo. Inténtalo de nuevo en unos minutos.",
       "failedToLoad": "No pudimos cargar tus cambios de líneas ahora mismo. Inténtalo de nuevo en un momento.",
+      "unavailable": "Los recuentos de líneas no están disponibles para {repos}. El gráfico puede estar incompleto.",
       "noChanges": "Sin cambios de líneas en las últimas {weeks} semanas.",
       "stillComputingPending": "Todavía calculando estadísticas de {repos}. Vuelve a comprobarlo en un minuto.",
       "addedStat": "Agregadas",
@@ -2450,7 +2464,10 @@
       "ariaLabel": "Plan de programación de hoy",
       "autoSave": "Se guarda automáticamente",
       "yesterdayPrompt": "Ayer planeaste:",
-      "yesterdayEmpty": "Sin plan de ayer"
+      "yesterdayEmpty": "Sin plan de ayer",
+      "loadFailed": "No se pudo cargar tu plan. Inténtalo de nuevo.",
+      "saveFailed": "No se pudo guardar tu plan. Inténtalo de nuevo.",
+      "tryAgain": "Intentar de nuevo"
     }
   }
 }
