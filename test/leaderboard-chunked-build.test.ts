@@ -351,6 +351,29 @@ describe("chunked leaderboard refresh", () => {
       expect(withoutTime(savedBoard(period))).toEqual(expected[period]);
   });
 
+  it("resumes the same daily build and advances its saved position", async () => {
+    resetRedis();
+    const { runGamificationSteps } =
+      await import("@/lib/gamification/persistence");
+
+    // A short budget leaves both calls part-way through the same period.
+    const first = await runGamificationSteps(null, Date.now() + 1000, START);
+    expect(first.nextCursor).toMatch(/^2026-12-16:0:week:/);
+    const second = await runGamificationSteps(
+      first.nextCursor,
+      Date.now() + 1000,
+      START
+    );
+    expect(second.nextCursor).toMatch(/^2026-12-16:0:week:/);
+
+    const firstParts = first.nextCursor!.split(":");
+    const secondParts = second.nextCursor!.split(":");
+    expect(secondParts[3]).toBe(firstParts[3]); // Redis build ID
+    expect(Number(secondParts[4])).toBeGreaterThan(Number(firstParts[4]));
+    expect(Number(secondParts[5])).toBeGreaterThan(Number(firstParts[5]));
+    expect(savedBoard("week").leaders.streak[0].id).toBe("old");
+  });
+
   it("restarts a daily build when a saved part is missing", async () => {
     resetRedis();
     const { runGamificationSteps } =
