@@ -258,7 +258,6 @@ export function buildGroundingFacts(
       sum((r) => r.prsMerged),
       scores.totalPRsMerged,
     ],
-
     lines: [
       ...repos.flatMap((r) => [
         r.totalAdditions,
@@ -439,7 +438,7 @@ function resolveClaimKind(
     /\b(?:reviewed|reviewing)(?:\s+(?:a total of|at least|over|about|approximately|roughly))?\s*$/i;
 
   const reviewAfter =
-    /^\s+(?:reviewed\s+(?:pull requests?|prs?)|(?:pull requests?|prs?)\s+(?:were\s+)?reviewed)\b/i;
+    /^\s+(?:reviewed\s+(?:pull requests?|prs?)|(?:pull requests?|prs?)\s+were\s+reviewed(?!\s+(?:by|and\s+merged)\b))\b/i;
 
   if (reviewBefore.test(before) || reviewAfter.test(after)) {
     return "reviews";
