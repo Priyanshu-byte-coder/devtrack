@@ -31,6 +31,18 @@ Look anyone up, duel your friends, flex it in your README. Free and open source.
 
 </div>
 
+## Example score card
+
+**Example**
+
+![Example DevTrack player card](./.github/assets/readme/player-card.png)
+
+Try it:
+
+1. Type a GitHub username.
+2. See the score.
+3. Share the card.
+
 ---
 
 ## Play
