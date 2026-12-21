@@ -146,7 +146,21 @@ async function callGroqReply(
     const rawRetryAfter = res.headers?.get?.("retry-after")?.trim();
     const retryAfter =
       res.status === 429 && rawRetryAfter ? rawRetryAfter : undefined;
-    const errorBody = await res.text?.().catch(() => "");
+    let errorBody = "";
+    try {
+      errorBody = (await res.text?.()) ?? "";
+    } catch (err) {
+      if (isTimeoutError(err)) {
+        console.error("[project-tutor] Groq error response timed out:", err);
+        return {
+          text: null,
+          truncated: false,
+          answered: false,
+          timedOut: true,
+        };
+      }
+      console.error("[project-tutor] Groq error response unreadable:", err);
+    }
     console.error("[project-tutor] Groq API error", res.status, errorBody);
     return { text: null, truncated: false, answered: false, retryAfter };
   }

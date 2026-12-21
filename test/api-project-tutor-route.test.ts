@@ -1585,6 +1585,58 @@ describe("POST /api/project-tutor", () => {
     );
 
     it.each([
+      [
+        "error",
+        {
+          ok: false,
+          status: 502,
+          headers: new Headers(),
+          text: () =>
+            Promise.reject(
+              new DOMException("The operation timed out", "TimeoutError")
+            ),
+        },
+      ],
+      [
+        "success",
+        {
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          json: () =>
+            Promise.reject(
+              new DOMException("The operation timed out", "TimeoutError")
+            ),
+        },
+      ],
+    ])(
+      "returns 504 when reading the provider's %s body times out",
+      async (_label, providerResponse) => {
+        const consoleError = vi
+          .spyOn(console, "error")
+          .mockImplementation(() => {});
+        try {
+          mockSuccessfulGitHubResponses();
+          mocks.groqChatCompletion.mockResolvedValueOnce(providerResponse);
+
+          const response = await POST(
+            makeRequest({
+              repoUrl: "https://github.com/acme/demo",
+              action: "analyze",
+            })
+          );
+
+          expect(response.status).toBe(504);
+          expect(await response.json()).toEqual({
+            error: "The AI service took too long to respond. Please try again.",
+          });
+        } finally {
+          consoleError.mockRestore();
+        }
+      }
+    );
+
+    it.each([
       ["HTTP 503", () => jsonResponse({ error: "unavailable" }, 503)],
       ["HTTP 500", () => jsonResponse({ error: "server error" }, 500)],
       [
