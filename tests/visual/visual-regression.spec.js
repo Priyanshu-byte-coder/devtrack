@@ -585,14 +585,16 @@ test.describe("Spanish dashboard widgets", () => {
         await mockDashboardApis(page);
         await setTheme(page, "arcade");
         await page.clock.setFixedTime(new Date("2026-06-15T12:00:00Z"));
-        await page.context().addCookies([
-          {
-            name: "devtrack-locale",
-            value: "es",
-            domain: "127.0.0.1",
-            path: "/",
-          },
-        ]);
+        await page
+          .context()
+          .addCookies([
+            {
+              name: "devtrack-locale",
+              value: "es",
+              domain: "127.0.0.1",
+              path: "/",
+            },
+          ]);
         await page.route("**/api/milestones", (route) =>
           route.fulfill({
             json: {
@@ -664,8 +666,7 @@ test.describe("Spanish dashboard widgets", () => {
           await locator.screenshot({
             path: testInfo.outputPath(filename),
             animations: "disabled",
-            style:
-              ".back-to-top, .mobile-tabbar, header.sticky { visibility: hidden !important; }",
+            style: ".back-to-top, .mobile-tabbar, header.sticky { visibility: hidden !important; }",
           });
           await testInfo.attach(filename, {
             path: testInfo.outputPath(filename),
@@ -705,8 +706,7 @@ test.describe("Spanish dashboard widgets", () => {
         await mentor.screenshot({
           path: testInfo.outputPath(filename),
           animations: "disabled",
-          style:
-            ".back-to-top, .mobile-tabbar, header.sticky { visibility: hidden !important; }",
+          style: ".back-to-top, .mobile-tabbar, header.sticky { visibility: hidden !important; }",
         });
         await testInfo.attach(filename, {
           path: testInfo.outputPath(filename),
