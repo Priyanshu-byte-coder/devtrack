@@ -43,12 +43,40 @@ const SETEXT_UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/;
 // fence is the marker alone, so ```bash inside a block does not end it.
 const FENCE_OPEN = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
 const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
+// An HTML heading on one line, as many READMEs write them (for centring or
+// anchors): <h2>Install</h2>, <h2 id="setup">Setup</h2>,
+// <h3><a name="faq"></a>FAQ</h3>.
+const HTML_HEADING = /^ {0,3}<h([1-6])(?:\s[^>]*)?>(.*)<\/h\1>[ \t]*$/i;
+
+const HTML_ENTITIES: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " ",
+};
+
+/**
+ * The text of an HTML heading's content: tags removed, the common entities
+ * decoded. "" for a heading with no text, such as a logo inside an <h1>.
+ */
+function htmlHeadingText(inner: string): string {
+  return inner
+    .replace(/<[^>]*>/g, "")
+    .replace(/&(amp|lt|gt|quot|apos|nbsp);/gi, (_, name: string) => {
+      return HTML_ENTITIES[name.toLowerCase()];
+    })
+    .replace(/\s+/g, " ")
+    .trim();
+}
 
 /**
  * Splits a README into sections at Markdown headings (`#` style, and `===` /
- * `---` underlines). Lines inside fenced code blocks are never treated as
- * headings, so a shell comment such as `# install deps` stays in its section.
- * Fences follow CommonMark, the way GitHub renders the README.
+ * `---` underlines) and at one-line HTML headings (`<h2>Install</h2>`).
+ * Lines inside fenced code blocks are never treated as headings, so a shell
+ * comment such as `# install deps` stays in its section. Fences follow
+ * CommonMark, the way GitHub renders the README.
  */
 export function splitReadmeSections(readme: string): ReadmeSection[] {
   const lines = readme.replace(/\r\n?/g, "\n").split("\n");
@@ -76,6 +104,16 @@ export function splitReadmeSections(readme: string): ReadmeSection[] {
     if (open) {
       fence = open[1];
       buffer.push(line);
+      continue;
+    }
+
+    // An HTML heading with no text (a logo in an <h1>) stays in its section.
+    const html = HTML_HEADING.exec(line);
+    const htmlText = html ? htmlHeadingText(html[2]) : "";
+    if (htmlText) {
+      flush();
+      heading = htmlText;
+      buffer = [line];
       continue;
     }
 
