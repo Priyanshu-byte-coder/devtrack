@@ -81,6 +81,7 @@ interface StreakApiResponse {
   current?: number;
   longest?: number;
   totalActiveDays?: number;
+  activeDays90d?: number;
 }
 
 interface RepoSummary {
@@ -322,7 +323,8 @@ export async function GET(request: Request) {
       nightCommitPct: dimensions.nightCommitPct,
       morningCommitPct: dimensions.morningCommitPct,
       totalCommits: metrics.totalCommits,
-      activeDays: metrics.activeDays,
+      // Keep the full lookback for scoring, but match the prompt to its commits.
+      activeDays: streakRaw.activeDays90d ?? metrics.activeDays,
       longestStreak: metrics.longestStreak,
       prsMerged: metrics.prsMerged,
       medianMergeTimeDays:

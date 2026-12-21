@@ -5,6 +5,11 @@ import { NextRequest, NextResponse, after } from "next/server";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
+import {
+  demoSettings,
+  isLeaderboardDemo,
+  saveDemoSettings,
+} from "@/lib/leaderboard-demo";
 import { encryptToken } from "@/lib/crypto";
 import { validateTextInput } from "@/lib/sanitize";
 import { clearLeaderboardCache } from "@/lib/leaderboard";
@@ -221,6 +226,10 @@ export async function GET(req: NextRequest) {
   if (!session?.githubId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  // Local leaderboard demo: no database, so settings come from memory.
+  if (isLeaderboardDemo()) {
+    return settingsResponse(demoSettings(session.githubLogin || "demo"));
+  }
 
   const user = await resolveAppUser(session.githubId, session.githubLogin);
   if (!user) {
@@ -282,6 +291,18 @@ export async function PATCH(req: NextRequest) {
 
   if (!session?.githubId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (isLeaderboardDemo()) {
+    const changes = await req.json().catch(() => null);
+    if (!changes || typeof changes !== "object" || Array.isArray(changes)) {
+      return NextResponse.json(
+        { error: "Invalid request body" },
+        { status: 400 }
+      );
+    }
+    return settingsResponse(
+      saveDemoSettings(session.githubLogin || "demo", changes)
+    );
   }
 
   const user = await resolveAppUser(session.githubId, session.githubLogin);

@@ -7,29 +7,27 @@ export const dynamic = "force-dynamic";
 
 async function getUserId(githubId: string): Promise<string | null> {
   if (!isSupabaseAdminAvailable) return null;
-  try {
-    const { data, error } = await supabaseAdmin
-      .from("users")
-      .select("id")
-      .eq("github_id", githubId)
-      .single();
 
-    if (error) {
-      if (error.code === "PGRST116") {
-        // No rows found
-        return null;
-      }
-      console.error("Error fetching user ID from GitHub ID:", { githubId, error });
+  const { data, error } = await supabaseAdmin
+    .from("users")
+    .select("id")
+    .eq("github_id", githubId)
+    .single();
+
+  if (error) {
+    if (error.code === "PGRST116") {
+      // No rows found
       return null;
     }
-
-    return data?.id ?? null;
-  } catch (error) {
-    console.error("Unexpected error in getUserId:", error);
-    return null;
+    console.error("Error fetching user ID from GitHub ID:", {
+      githubId,
+      error,
+    });
+    throw error;
   }
-}
 
+  return data?.id ?? null;
+}
 
 // GET — fetch 10 most recent notifications
 export async function GET() {
