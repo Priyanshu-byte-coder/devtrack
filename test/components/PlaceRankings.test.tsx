@@ -31,6 +31,8 @@ describe("Places podium", () => {
         waiting={0}
         metric={{ label: "Commits", unit: "commits" }}
         signedIn={false}
+        yours={[]}
+        kindHref={() => "/leaderboard/places"}
         boardHref={(filter) => `/leaderboard?college=${filter.college}`}
       />
     );
