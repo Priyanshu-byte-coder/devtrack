@@ -125,7 +125,11 @@ async function fetchContributionsForAccount(
   token: string,
   githubLogin: string,
   days: number,
-  cacheContext: { bypass: boolean; userId: string },
+  cacheContext: {
+    bypass: boolean;
+    userId: string;
+    includeRepoLanguages: boolean;
+  },
   timezone: string,
   fromDate?: string,
   repo?: string | null,
@@ -141,6 +145,7 @@ async function fetchContributionsForAccount(
     from: fromDate ?? undefined,
     to: toDate,
     repo,
+    includeRepoLanguages: cacheContext.includeRepoLanguages || undefined,
     orgName: orgName || undefined,
     excludedOrgs: excludedOrgs.length > 0 ? excludedOrgs.join(",") : undefined,
   });
@@ -224,6 +229,13 @@ async function fetchContributionsForAccount(
         total: commitItems.length,
         data: commitsByDay,
         commits: commitItems,
+        ...(cacheContext.includeRepoLanguages && {
+          repoLanguages: await loadRepoLanguages(
+            commitItems,
+            token,
+            cacheContext.bypass
+          ),
+        }),
         timeBlocks,
         edgeHours,
         complete: search.complete,
@@ -234,7 +246,10 @@ async function fetchContributionsForAccount(
   );
 }
 
-/** Load language names for the repositories represented in this response. */
+const REPO_LANGUAGE_BATCH_SIZE = 25;
+const MAX_REPOS_WITH_LANGUAGES = 100;
+
+/** Load language names for the most recent repositories in this response. */
 async function loadRepoLanguages(
   commits: CommitItem[],
   token: string,
@@ -243,11 +258,10 @@ async function loadRepoLanguages(
   type LanguageNodes = { languages: { nodes: Array<{ name: string } | null> } };
   const names = [...new Set(commits.map(({ repo }) => repo.toLowerCase()))]
     .filter((name) => /^[\w.-]+\/[\w.-]+$/.test(name))
-    .sort();
+    .slice(0, MAX_REPOS_WITH_LANGUAGES);
   const result: Record<string, string[]> = {};
-  const batchSize = 25;
-  for (let start = 0; start < names.length; start += batchSize) {
-    const batch = names.slice(start, start + batchSize);
+  for (let start = 0; start < names.length; start += REPO_LANGUAGE_BATCH_SIZE) {
+    const batch = names.slice(start, start + REPO_LANGUAGE_BATCH_SIZE);
     const fields = batch.map((fullName, index) => {
       const [owner, name] = fullName.split("/");
       return `r${index}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { languages(first: 100) { nodes { name } } }`;
@@ -447,17 +461,7 @@ export async function GET(req: NextRequest) {
   const bypass = isMetricsCacheBypassed(req);
   const includeRepoLanguages =
     req.nextUrl.searchParams.get("includeRepoLanguages") === "1";
-  const loadContributions = async (
-    ...args: Parameters<typeof fetchContributionsForAccount>
-  ): Promise<ContributionResponse> => {
-    const result = await fetchContributionsForAccount(...args);
-    if (!includeRepoLanguages) return result;
-    const [token] = args;
-    return {
-      ...result,
-      repoLanguages: await loadRepoLanguages(result.commits, token, bypass),
-    };
-  };
+  const cacheOptions = { bypass, includeRepoLanguages };
   const gitlabToken =
     typeof session.gitlabToken === "string" ? session.gitlabToken : undefined;
 
@@ -509,11 +513,11 @@ export async function GET(req: NextRequest) {
   // Compare mode path: explicitly fetch contributions for a target username.
   if (username) {
     try {
-      const result = await loadContributions(
+      const result = await fetchContributionsForAccount(
         session.accessToken,
         username,
         days,
-        { bypass, userId: session.githubId ?? session.githubLogin },
+        { ...cacheOptions, userId: session.githubId ?? session.githubLogin },
         timezone,
         fromDate,
         repoParam,
@@ -529,11 +533,11 @@ export async function GET(req: NextRequest) {
 
   if (!targetAccountId) {
     try {
-      const result = await loadContributions(
+      const result = await fetchContributionsForAccount(
         session.accessToken,
         session.githubLogin,
         days,
-        { bypass, userId: session.githubId ?? session.githubLogin },
+        { ...cacheOptions, userId: session.githubId ?? session.githubLogin },
         timezone,
         fromDate,
         repoParam,
@@ -579,11 +583,11 @@ export async function GET(req: NextRequest) {
 
     const results = await Promise.allSettled(
       accounts.map((account) =>
-        loadContributions(
+        fetchContributionsForAccount(
           account.token,
           account.githubLogin,
           days,
-          { bypass, userId: account.githubId },
+          { ...cacheOptions, userId: account.githubId },
           timezone,
           fromDate,
           repoParam,
@@ -650,11 +654,11 @@ export async function GET(req: NextRequest) {
 
   if (targetAccountId === session.githubId) {
     try {
-      const result = await loadContributions(
+      const result = await fetchContributionsForAccount(
         session.accessToken,
         session.githubLogin,
         days,
-        { bypass, userId: session.githubId },
+        { ...cacheOptions, userId: session.githubId },
         timezone,
         fromDate,
         repoParam,
@@ -696,11 +700,11 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const result = await loadContributions(
+    const result = await fetchContributionsForAccount(
       accountToken,
       accountRow.github_login,
       days,
-      { bypass, userId: targetAccountId },
+      { ...cacheOptions, userId: targetAccountId },
       timezone,
       fromDate,
       repoParam,
