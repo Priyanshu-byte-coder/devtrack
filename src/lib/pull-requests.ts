@@ -98,14 +98,20 @@ fragment PR on PullRequest {
 export function pullRequestQueries(
   login: string,
   since: string,
-  options: { org?: string | null; excludedOrgs?: string[] } = {}
+  options: {
+    org?: string | null;
+    excludedOrgs?: string[];
+    mergedOnly?: boolean;
+  } = {}
 ) {
   const scope = options.org
     ? ` org:${options.org}`
     : (options.excludedOrgs ?? []).map((org) => ` -org:${org}`).join("");
   const open = `is:pr author:${login} is:open${scope}`;
   return {
-    inRange: `is:pr author:${login} created:>=${since}${scope} sort:created-desc`,
+    inRange: options.mergedOnly
+      ? `is:pr author:${login} is:merged merged:>=${since}${scope} sort:updated-desc`
+      : `is:pr author:${login} created:>=${since}${scope} sort:created-desc`,
     open: `${open} sort:created-asc`,
     openDrafts: `${open} draft:true`,
   };
