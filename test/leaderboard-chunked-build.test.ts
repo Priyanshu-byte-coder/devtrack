@@ -72,6 +72,22 @@ vi.mock("@/lib/supabase", () => {
   };
   return { supabaseAdmin: { from } };
 });
+vi.mock("@/lib/supabase-admin", () => ({
+  supabaseAdmin: {
+    from: () => {
+      const query = {
+        select: () => query,
+        eq: () => query,
+        gte: () => query,
+        lte: () => query,
+        order: () => query,
+        limit: async () => ({ data: [], error: null }),
+        upsert: async () => ({ error: null }),
+      };
+      return query;
+    },
+  },
+}));
 vi.mock("@/lib/cron-batch", () => ({
   claimCronBatch: vi.fn(async () => ({
     cursor: mocks.leaseCursor,
@@ -292,6 +308,93 @@ describe("chunked leaderboard refresh", () => {
     // Another call finds nothing to do.
     const { body } = await callRoute();
     expect(body).toEqual({ refreshed: [], building: null, hasMore: false });
+  });
+
+  it("captures daily gamification across chunks even when published boards are fresh", async () => {
+    const expected = await fullBuilds();
+    resetRedis();
+    vi.setSystemTime(START);
+    for (const period of PERIODS) {
+      const board = oldBoard(period);
+      board.generatedAt = START.toISOString();
+      mocks.store.set(boardKey(period), JSON.stringify(board));
+    }
+
+    const { runGamificationSteps } =
+      await import("@/lib/gamification/persistence");
+    let cursor: string | null = null;
+    const completed: string[] = [];
+    let summary;
+    let calls = 0;
+    do {
+      const result = await runGamificationSteps(
+        cursor,
+        Date.now() + 10_000,
+        START
+      );
+      completed.push(...result.ran);
+      summary = result.summary;
+      cursor = result.nextCursor;
+      calls++;
+      if (calls === 1) {
+        expect(cursor).toMatch(/^2026-12-16:0:week:/);
+        expect(savedBoard("week").leaders.streak[0].id).toBe("old");
+        expect(summary).toBeUndefined();
+      }
+    } while (cursor && calls < 30);
+
+    expect(cursor).toBeNull();
+    expect(calls).toBeGreaterThan(3);
+    expect(completed).toEqual(["week", "month", "all", "save"]);
+    expect(summary?.snapshots).toEqual({ week: 30, month: 30, all: 30 });
+    for (const period of PERIODS)
+      expect(withoutTime(savedBoard(period))).toEqual(expected[period]);
+  });
+
+  it("restarts a daily build when a saved part is missing", async () => {
+    resetRedis();
+    const { runGamificationSteps } =
+      await import("@/lib/gamification/persistence");
+    const first = await runGamificationSteps(null, Date.now() + 10_000, START);
+    expect(first.nextCursor).toMatch(/^2026-12-16:0:week:/);
+    for (const key of mocks.store.keys())
+      if (
+        key.startsWith("leaderboard:chunked-build:") &&
+        key.includes(":part:")
+      )
+        mocks.store.delete(key);
+
+    let cursor = first.nextCursor;
+    let calls = 0;
+    do {
+      const result = await runGamificationSteps(
+        cursor,
+        Date.now() + 10_000,
+        START
+      );
+      cursor = result.nextCursor;
+      calls++;
+    } while (cursor && calls < 30);
+    expect(cursor).toBeNull();
+    expect(savedBoard("week").leaders.streak).toHaveLength(30);
+  });
+
+  it("discards a partial daily build when the UTC day changes", async () => {
+    resetRedis();
+    const { runGamificationSteps } =
+      await import("@/lib/gamification/persistence");
+    const first = await runGamificationSteps(null, Date.now() + 1000, START);
+    const tomorrow = new Date(START.getTime() + 86_400_000);
+    const next = await runGamificationSteps(
+      first.nextCursor,
+      Date.now() + 1000,
+      tomorrow
+    );
+    expect(next.nextCursor).toMatch(/^2026-12-17:0:week:/);
+    expect(next.nextCursor?.split(":")[3]).not.toBe(
+      first.nextCursor?.split(":")[3]
+    );
+    expect(savedBoard("week").leaders.streak[0].id).toBe("old");
   });
 
   it("keeps the saved board until the build is done", async () => {
