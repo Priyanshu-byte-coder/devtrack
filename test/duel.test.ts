@@ -96,6 +96,13 @@ describe("duel URLs", () => {
     ]);
   });
 
+  it("splits on the last -vs- when a login contains -vs-", () => {
+    expect(parseDuelSlug("a-vs-b-vs-c", isValidGitHubUsername)).toEqual([
+      "a-vs-b",
+      "c",
+    ]);
+  });
+
   it("rejects the same login twice and junk", () => {
     expect(parseDuelSlug("a-vs-A", isValidGitHubUsername)).toBeNull();
     expect(parseDuelSlug("nope", isValidGitHubUsername)).toBeNull();
