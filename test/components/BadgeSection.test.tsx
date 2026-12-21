@@ -85,6 +85,11 @@ describe("BadgeSection", () => {
     expect(screen.getByText(expectedStreakMd)).toBeInTheDocument();
     expect(screen.getByText(expectedCommitsMd)).toBeInTheDocument();
     expect(
+      screen.getByText(
+        `[![DevTrack Open Source](${origin}/api/badge/opensource?user=OctoCat)](${origin}/u/octocat?utm_source=github&utm_medium=readme&utm_campaign=opensource-badge)`
+      )
+    ).toBeInTheDocument();
+    expect(
       Array.from(document.querySelectorAll("code")).some(
         (element) =>
           element.textContent ===
@@ -166,18 +171,9 @@ describe("BadgeSection", () => {
 
     const expectedMarkdown = [
       `[![DevTrack rank](${origin}/api/badge/rank?user=Alice)](${origin}/u/alice?utm_source=github&utm_medium=readme&utm_campaign=rank-badge)`,
-      `[![DevTrack Streak] (${origin}/api/badge/streak-shield?user=Alice)](${origin}/u/alice?utm_source=github&utm_medium=readme&utm_campaign=streak-badge)`.replace(
-        "] (",
-        "]("
-      ),
-      `[![DevTrack Commits] (${origin}/api/badge/commits?user=Alice)](${origin}/u/alice?utm_source=github&utm_medium=readme&utm_campaign=commits-badge)`.replace(
-        "] (",
-        "]("
-      ),
-      `[![DevTrack Hall of Fame] (${origin}/api/badge/hall-of-fame?user=Alice)](${origin}/u/alice?utm_source=github&utm_medium=readme&utm_campaign=hall-of-fame)`.replace(
-        "] (",
-        "]("
-      ),
+      `[![DevTrack Streak](${origin}/api/badge/streak-shield?user=Alice)](${origin}/u/alice?utm_source=github&utm_medium=readme&utm_campaign=streak-badge)`,
+      `[![DevTrack Commits](${origin}/api/badge/commits?user=Alice)](${origin}/u/alice?utm_source=github&utm_medium=readme&utm_campaign=commits-badge)`,
+      `[![DevTrack Hall of Fame](${origin}/api/badge/hall-of-fame?user=Alice)](${origin}/u/alice?utm_source=github&utm_medium=readme&utm_campaign=hall-of-fame)`,
     ].join("\n");
 
     await act(async () => {
