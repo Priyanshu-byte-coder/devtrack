@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { ChevronDown } from "lucide-react";
+import { nativeSelectClass } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { barCaptionClass, barControlClass } from "@/components/leaderboard/bar";
 
@@ -47,8 +48,12 @@ export default function PlaceSwitcher({
         aria-label={label}
         value={value}
         onChange={(event) => router.push(event.target.value, { scroll: false })}
-        // The colours still theme the open list of options.
-        className="absolute inset-0 h-full w-full cursor-pointer appearance-none bg-[var(--control)] text-sm text-[var(--foreground)] opacity-0 focus:outline-none"
+        // Themed like every select, so the open list of options matches;
+        // the select itself is invisible and the ring shows on the wrapper.
+        className={cn(
+          nativeSelectClass,
+          "absolute inset-0 h-full w-full cursor-pointer appearance-none text-sm opacity-0 focus-visible:ring-0"
+        )}
       >
         {options.map((option) => (
           <option key={option.href} value={option.href}>
