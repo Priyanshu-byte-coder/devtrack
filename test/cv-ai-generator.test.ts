@@ -146,6 +146,24 @@ describe("generateResumeContent", () => {
     );
   });
 
+  it("skips unrelated JSON before CV arrays and the skill summary", async () => {
+    queueModelReplies(
+      'Metadata: {"count":1}\n[{"text":"Built a typed API","repository":"owner/demo"}]',
+      'Metadata: {"count":1}\n[{"name":"demo","description":"A role-relevant project"}]',
+      "A full-stack engineer with experience building reliable TypeScript applications.",
+      'Based on [1]: {"summary":"Experienced with typed web apps.","skills":[{"category":"Languages","skills":["TypeScript"]}]}'
+    );
+
+    const result = await generateResumeContent(classification, role);
+
+    expect(result.bulletPoints[0].text).toBe("Built a typed API");
+    expect(result.projectDescriptions[0].description).toBe(
+      "A role-relevant project"
+    );
+    expect(result.skillSummary).toBe("Experienced with typed web apps.");
+    expect(result.source).toBe("ai");
+  });
+
   it("uses valid model output and filters unsupported technologies", async () => {
     queueModelReplies(
       JSON.stringify([
