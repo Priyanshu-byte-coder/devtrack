@@ -120,13 +120,23 @@ export function safeParseJSON<T>(
   return extractJson<T>(raw, options);
 }
 
-/** Removes "Here is a summary:" style preambles and wrapping quotes. */
+/**
+ * Removes "Here is a summary:" style preambles and wrapping quotes.
+ *
+ * Models often write the preamble with a typographic apostrophe ("Here’s"),
+ * open with "Certainly!" or "Of course," or put the label on its own as a
+ * Markdown heading ("## Professional Summary"). Each of those would otherwise
+ * be shown at the top of the user's resume.
+ */
 export function cleanPlainText(raw: string): string {
   return raw
     .replace(/^```[a-z]*\s*|```$/gi, "")
     .trim()
-    .replace(/^(?:sure[,!.]?\s*)?here(?:'s| is)[^:\n]*:\s*/i, "")
-    .replace(/^\**(?:professional )?summary\**:?\**\s*/i, "")
+    .replace(
+      /^(?:(?:sure|certainly|of course|absolutely)[,!.]?\s*)?here(?:['’]s| is)[^:\n]*:\s*/i,
+      ""
+    )
+    .replace(/^(?:#{1,6}[ \t]+)?\**(?:professional )?summary\**:?\**\s*/i, "")
     .trim()
     .replace(/^["“]([\s\S]*)["”]$/, "$1")
     .trim();
