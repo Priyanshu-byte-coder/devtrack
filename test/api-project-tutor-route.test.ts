@@ -340,6 +340,7 @@ describe("POST /api/project-tutor", () => {
       expect(response.status).toBe(400);
       expect(await response.json()).toEqual({ error });
       expect(mocks.githubRequest).not.toHaveBeenCalled();
+      expect(mocks.checkAiQuota).not.toHaveBeenCalled();
       expect(mocks.groqChatCompletion).not.toHaveBeenCalled();
     });
 
@@ -1630,11 +1631,77 @@ describe("POST /api/project-tutor", () => {
           expect(await response.json()).toEqual({
             error: "The AI service took too long to respond. Please try again.",
           });
+          expect(aiAnswerCacheWrites()).toEqual([]);
         } finally {
           consoleError.mockRestore();
         }
       }
     );
+
+    it("returns 504 to coalesced analyze callers when their shared Groq call times out", async () => {
+      const consoleError = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => {});
+      try {
+        mocks.cacheGet.mockImplementation(async (key: string) =>
+          key.startsWith("project-tutor:grounded:")
+            ? { fileTree: [], keyFiles: [], recentCommits: [] }
+            : null
+        );
+        mocks.githubRequest.mockImplementation(async (url: string) => {
+          if (url.endsWith("/readme"))
+            return jsonResponse({
+              content: Buffer.from("# Demo").toString("base64"),
+            });
+          if (url.endsWith("/languages"))
+            return jsonResponse({ TypeScript: 1000 });
+          return jsonResponse({
+            name: "demo",
+            description: "Demo repository",
+            topics: [],
+            stargazers_count: 12,
+            private: false,
+            visibility: "public",
+            default_branch: "main",
+          });
+        });
+        let rejectGroq!: (err: unknown) => void;
+        mocks.groqChatCompletion.mockImplementationOnce(
+          () =>
+            new Promise((_resolve, reject) => {
+              rejectGroq = reject;
+            })
+        );
+        const request = () =>
+          makeRequest({
+            repoUrl: "https://github.com/acme/demo",
+            action: "analyze",
+          });
+
+        const first = POST(request());
+        const second = POST(request());
+        await vi.waitFor(() =>
+          expect(mocks.checkAiQuota).toHaveBeenCalledTimes(2)
+        );
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        rejectGroq(new DOMException("The operation timed out", "TimeoutError"));
+
+        const responses = await Promise.all([first, second]);
+        expect(responses.map((r) => r.status)).toEqual([504, 504]);
+        expect(await Promise.all(responses.map((r) => r.json()))).toEqual([
+          {
+            error: "The AI service took too long to respond. Please try again.",
+          },
+          {
+            error: "The AI service took too long to respond. Please try again.",
+          },
+        ]);
+        expect(mocks.refundAiQuota).toHaveBeenCalledTimes(2);
+        expect(aiAnswerCacheWrites()).toEqual([]);
+      } finally {
+        consoleError.mockRestore();
+      }
+    });
 
     it.each([
       ["HTTP 503", () => jsonResponse({ error: "unavailable" }, 503)],
