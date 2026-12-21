@@ -55,6 +55,7 @@ vi.mock("@/lib/metrics-cache", () => ({
   withMetricsCache: (_options: unknown, load: () => unknown) => load(),
 }));
 
+import { getAllAccounts } from "@/lib/github-accounts";
 import { GET } from "@/app/api/metrics/prs/route";
 
 const makePR = (number: number, isDraft = false) => ({
@@ -339,6 +340,43 @@ describe("GET /api/metrics/prs merge-date view", () => {
       });
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it("rejects partial combined merge counts when one account fails", async () => {
+    vi.clearAllMocks();
+    mocks.excludedOrgs = [];
+    try {
+      vi.mocked(getAllAccounts).mockResolvedValueOnce([
+        { githubId: "100", githubLogin: "alice", token: "test-token" },
+        { githubId: "200", githubLogin: "bob", token: "linked-token" },
+      ]);
+      const merged = {
+        ...makePR(1),
+        state: "MERGED",
+        mergedAt: "2026-10-02T00:00:00Z",
+      };
+      mocks.githubRequest
+        .mockResolvedValueOnce(
+          Response.json({
+            data: {
+              inRange: { issueCount: 1, nodes: [merged] },
+              openNow: { issueCount: 0, nodes: [] },
+              user: null,
+            },
+          })
+        )
+        .mockRejectedValueOnce(new Error("Linked account fetch failed"));
+
+      const req = mergeRequest();
+      req.nextUrl.searchParams.set("accountId", "combined");
+      const response = await GET(req);
+
+      expect(mocks.githubRequest).toHaveBeenCalledTimes(2);
+      expect(response.status).toBe(502);
+      expect(await response.json()).toEqual({ error: "GitHub API error" });
+    } finally {
+      mocks.excludedOrgs = null;
     }
   });
 
