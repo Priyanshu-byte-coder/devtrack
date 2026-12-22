@@ -433,6 +433,27 @@ describe("parseInterviewQuestionsStrict", () => {
     ).toBeNull();
   });
 
+  it.each(["Easy  one?", "EASY\none?", "Easy\tone?"])(
+    "rejects a duplicate with different whitespace: %j",
+    (duplicate) => {
+      const raw = JSON.stringify({
+        ...valid,
+        advanced: [duplicate, ...valid.advanced.slice(1)],
+      });
+      expect(parseInterviewQuestionsStrict(raw)).toBeNull();
+    }
+  );
+
+  it("preserves internal spacing in distinct questions", () => {
+    const questions = {
+      ...valid,
+      easy: ["What does a  b mean?", ...valid.easy.slice(1)],
+    };
+    expect(parseInterviewQuestionsStrict(JSON.stringify(questions))).toEqual(
+      questions
+    );
+  });
+
   it("rejects duplicated questions across levels", () => {
     expect(
       parseInterviewQuestionsStrict(

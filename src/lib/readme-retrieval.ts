@@ -60,13 +60,23 @@ const HTML_ENTITIES: Record<string, string> = {
 /**
  * The text of an HTML heading's content: tags removed, the common entities
  * decoded. "" for a heading with no text, such as a logo inside an <h1>.
+ * The result is plain text: tags are removed until none are left (one pass
+ * would turn "<scr<b>ipt>" into "<script>"), and any "<" or ">" still there
+ * afterwards, including from &lt; and &gt;, is dropped. Headings are only
+ * ranked as words, so the brackets carry nothing.
  */
 function htmlHeadingText(inner: string): string {
-  return inner
-    .replace(/<[^>]*>/g, "")
+  let text = inner;
+  let previous: string;
+  do {
+    previous = text;
+    text = text.replace(/<[^<>]*>/g, "");
+  } while (text !== previous);
+  return text
     .replace(/&(amp|lt|gt|quot|apos|nbsp);/gi, (_, name: string) => {
       return HTML_ENTITIES[name.toLowerCase()];
     })
+    .replace(/[<>]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
