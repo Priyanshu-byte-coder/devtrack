@@ -59,6 +59,26 @@ describe("splitReadmeSections", () => {
     expect(sections[2].text).toContain("After a rule.");
   });
 
+  it.each([
+    "1. Install dependencies",
+    "  12) Install dependencies",
+    "> Note about setup",
+    "    npm install",
+    "\tnpm install",
+    "  \tnpm install",
+  ])("keeps %j and the dashes in the current section", (line) => {
+    const setup = `## Setup\n\n${line}\n---`;
+    const sections = splitReadmeSections(`${setup}\n\n## Usage`);
+
+    expect(sections.map((s) => s.heading)).toEqual(["Setup", "Usage"]);
+    expect(sections[0].text).toBe(setup);
+  });
+
+  it("recognizes a Setext heading with up to three leading spaces", () => {
+    const sections = splitReadmeSections("   1.2 Usage\n---\n\nExample");
+    expect(sections.map((s) => s.heading)).toEqual(["1.2 Usage"]);
+  });
+
   it("handles Windows line endings", () => {
     const sections = splitReadmeSections("# A\r\none\r\n## B\r\ntwo\r\n");
     expect(sections.map((s) => s.heading)).toEqual(["A", "B"]);
@@ -81,6 +101,8 @@ describe("splitReadmeSections", () => {
         "```md",
         "```bash",
         "# not a heading",
+        "Not a Setext heading either",
+        "---",
         "```",
         "",
         "## B",

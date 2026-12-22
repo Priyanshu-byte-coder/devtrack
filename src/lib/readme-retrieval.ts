@@ -38,6 +38,8 @@ export interface ReadmeExcerpt {
 
 const ATX_HEADING = /^ {0,3}(#{1,6})[ \t]+(.+?)[ \t#]*$/;
 const SETEXT_UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/;
+const INDENTED_CODE = /^(?: {4}| {0,3}\t)/;
+const LIST_QUOTE_OR_TABLE = /^ {0,3}(?:[>|]|(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$))/;
 // CommonMark fences: a backtick opener's info string has no backticks, so a
 // one-line ```npm install``` is an inline code span, not a fence. A closing
 // fence is the marker alone, so ```bash inside a block does not end it.
@@ -125,15 +127,15 @@ export function splitReadmeSections(readme: string): ReadmeSection[] {
       continue;
     }
 
-    // A setext heading is a non-blank line followed by === or ---. A line of
-    // dashes after a blank line is a horizontal rule, not a heading.
+    // A Setext underline applies to paragraph text. Keep list items, quotes,
+    // table rows, and indented code in the current section.
     const next = lines[i + 1];
     if (
       line.trim() &&
       next !== undefined &&
       SETEXT_UNDERLINE.test(next) &&
-      !/^\s*[-*+]\s/.test(line) &&
-      !/^\s*\|/.test(line)
+      !INDENTED_CODE.test(line) &&
+      !LIST_QUOTE_OR_TABLE.test(line)
     ) {
       flush();
       heading = line.trim();
