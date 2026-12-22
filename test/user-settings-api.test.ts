@@ -538,6 +538,85 @@ describe("User Settings API Endpoints", () => {
       });
     });
 
+    it("returns has_wakatime_key as true after saving a new key", async () => {
+      const settingsRow = (await mockSingle.getMockImplementation()?.()) as
+        { data: Record<string, unknown> } | undefined;
+
+      mockSingle.mockResolvedValue({
+        data: {
+          ...(settingsRow?.data ?? {}),
+          wakatime_api_key_encrypted: null,
+          wakatime_api_key_iv: null,
+        },
+        error: null,
+      });
+
+      const req = new NextRequest("http://localhost/api/user/settings", {
+        method: "PATCH",
+        body: JSON.stringify({
+          wakatime_api_key: "test-wakatime-key",
+        }),
+      });
+
+      const res = await PATCH(req);
+
+      expect(res.status).toBe(200);
+      expect(mockUpdate).toHaveBeenCalledWith({
+        wakatime_api_key_encrypted: "encrypted-val",
+        wakatime_api_key_iv: "iv-val",
+      });
+      expect((await res.json()).has_wakatime_key).toBe(true);
+    });
+
+    it("returns has_wakatime_key as false after clearing the key", async () => {
+      const req = new NextRequest("http://localhost/api/user/settings", {
+        method: "PATCH",
+        body: JSON.stringify({
+          wakatime_api_key: "",
+        }),
+      });
+
+      const res = await PATCH(req);
+
+      expect(res.status).toBe(200);
+      expect(mockUpdate).toHaveBeenCalledWith({
+        wakatime_api_key_encrypted: null,
+        wakatime_api_key_iv: null,
+      });
+      expect((await res.json()).has_wakatime_key).toBe(false);
+    });
+
+    it.each([
+      ["encrypted-key", null],
+      [null, "iv"],
+    ])(
+      "returns has_wakatime_key as false for incomplete stored credentials (%s, %s)",
+      async (encrypted, iv) => {
+        const settingsRow = (await mockSingle.getMockImplementation()?.()) as
+          { data: Record<string, unknown> } | undefined;
+
+        mockSingle.mockResolvedValue({
+          data: {
+            ...(settingsRow?.data ?? {}),
+            wakatime_api_key_encrypted: encrypted,
+            wakatime_api_key_iv: iv,
+          },
+          error: null,
+        });
+
+        const req = new NextRequest("http://localhost/api/user/settings", {
+          method: "PATCH",
+          body: JSON.stringify({}),
+        });
+
+        const res = await PATCH(req);
+
+        expect(res.status).toBe(200);
+        expect((await res.json()).has_wakatime_key).toBe(false);
+        expect(mockUpdate).not.toHaveBeenCalled();
+      }
+    );
+
     it("echoes cleared fields as null instead of the pre-update value", async () => {
       // Regression: `updates.x ?? stored.x` echoed the stale value for cleared fields.
       mockSingle.mockResolvedValue({
@@ -621,5 +700,35 @@ describe("User Settings API Endpoints", () => {
       expect(res.status).toBe(400);
       expect(await res.json()).toEqual({ error: "Unsupported locale" });
     });
+
+    it.each(["UTC", "Asia/Kolkata"])(
+      "accepts valid IANA timezone %j",
+      async (timezone) => {
+        const req = new NextRequest("http://localhost/api/user/settings", {
+          method: "PATCH",
+          body: JSON.stringify({ timezone }),
+        });
+        const res = await PATCH(req);
+
+        expect(res.status).toBe(200);
+        expect(await res.json()).toMatchObject({ timezone });
+        expect(mockUpdate).toHaveBeenCalledWith({ timezone });
+      }
+    );
+
+    it.each(["Mars/Olympus", "", "   "])(
+      "rejects invalid timezone %j before updating the database",
+      async (timezone) => {
+        const req = new NextRequest("http://localhost/api/user/settings", {
+          method: "PATCH",
+          body: JSON.stringify({ timezone }),
+        });
+        const res = await PATCH(req);
+
+        expect(res.status).toBe(400);
+        expect(await res.json()).toEqual({ error: "Invalid timezone" });
+        expect(mockUpdate).not.toHaveBeenCalled();
+      }
+    );
   });
 });

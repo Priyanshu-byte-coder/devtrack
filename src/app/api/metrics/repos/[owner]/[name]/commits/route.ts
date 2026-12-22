@@ -1,3 +1,4 @@
+import { githubRateLimitResponse } from "@/lib/github-rate-limit";
 import { githubRequest } from "@/lib/github-request";
 import { getServerSession } from "@/lib/server-session";
 import { NextRequest } from "next/server";
@@ -65,30 +66,40 @@ export async function GET(
   since.setDate(since.getDate() - 90);
   const sinceStr = since.toISOString();
 
-  const res = await githubRequest(
-    `${GITHUB_API}/repos/${repoFullName}/commits?author=${authorLogin}&since=${sinceStr}&per_page=100`,
-    {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: "application/vnd.github+json",
-      },
-      cache: "no-store",
+  try {
+    const res = await githubRequest(
+      `${GITHUB_API}/repos/${repoFullName}/commits?author=${authorLogin}&since=${sinceStr}&per_page=100`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/vnd.github+json",
+        },
+        cache: "no-store",
+      }
+    );
+
+    if (!res.ok) {
+      return Response.json(
+        { error: "GitHub API error" },
+        { status: res.status }
+      );
     }
-  );
 
-  if (!res.ok) {
-    return Response.json({ error: "GitHub API error" }, { status: res.status });
+    const commits = (await res.json()) as any[];
+
+    const timestamps = commits.map((c) => c.commit.author.date);
+
+    const heatmapData: Record<string, number> = {};
+    for (const ts of timestamps) {
+      const dateKey = ts.split("T")[0];
+      heatmapData[dateKey] = (heatmapData[dateKey] || 0) + 1;
+    }
+
+    return Response.json({ heatmapData, timestamps });
+  } catch (error) {
+    const rateLimitRes = githubRateLimitResponse(error);
+    if (rateLimitRes) return rateLimitRes;
+
+    return Response.json({ error: "GitHub API error" }, { status: 502 });
   }
-
-  const commits = (await res.json()) as any[];
-
-  const timestamps = commits.map((c) => c.commit.author.date);
-
-  const heatmapData: Record<string, number> = {};
-  for (const ts of timestamps) {
-    const dateKey = ts.split("T")[0];
-    heatmapData[dateKey] = (heatmapData[dateKey] || 0) + 1;
-  }
-
-  return Response.json({ heatmapData, timestamps });
 }

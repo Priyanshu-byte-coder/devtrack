@@ -1,8 +1,51 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { useSession } from "next-auth/react";
 import { findGuide, GUIDES } from "@/content/guides";
 import { renderToStaticMarkup } from "react-dom/server";
 import { FAQ } from "@/content/faq";
 import { SELF_MERGED_PR_CREDIT, XP_PER } from "@/lib/gamification/scoring";
+
+vi.mock("next-auth/react", () => ({
+  useSession: vi.fn(() => ({ data: null })),
+}));
+
+vi.mock("next-intl", () => ({
+  useTranslations: () => (key: string) => {
+    const translations: Record<string, string> = {
+      copyReadmeSnippet: "Copy README snippet",
+      copyMarkdownFailed: "Failed to copy Markdown. Please copy it manually.",
+    };
+    return translations[key] ?? key;
+  },
+}));
+
+describe("github-stats-readme guide (#4982)", () => {
+  it("shows the placeholder and sign-in prompt when signed out", () => {
+    const guide = findGuide("github-stats-readme");
+    expect(guide).toBeDefined();
+
+    const html = renderToStaticMarkup(guide!.body() as any);
+
+    expect(html).toContain("YOUR_LOGIN");
+    expect(html).toContain("sign in");
+    expect(html).not.toContain("Copy README snippet");
+  });
+
+  it("fills in and URL-encodes the signed-in GitHub login", () => {
+    const guide = findGuide("github-stats-readme");
+    expect(guide).toBeDefined();
+
+    vi.mocked(useSession).mockReturnValue({
+      data: { githubLogin: "Ashu R+Dev" },
+    } as any);
+    const html = renderToStaticMarkup(guide!.body() as any);
+
+    expect(html).toContain("user=Ashu%20R%2BDev");
+    expect(html).toContain("/u/Ashu%20R%2BDev");
+    expect(html).toContain("Copy README snippet");
+    expect(html).not.toContain("YOUR_LOGIN");
+  });
+});
 
 describe("pull-request-checklist guide (#3801)", () => {
   it("exists and is registered in GUIDES list", () => {

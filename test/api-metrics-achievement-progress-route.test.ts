@@ -196,6 +196,7 @@ describe("GET /api/metrics/achievement-progress", () => {
     expect(pullShark?.progressDescription).toBe("15 / 16 merged PRs");
     expect(body.map(({ slug }) => slug)).toContain("galaxy-brain");
     expect(syncGitHubAchievementsForUser).toHaveBeenCalledWith({
+      githubId: "12345",
       userId: "user_1",
       githubLogin: "octocat",
       token: "gho_test_token",

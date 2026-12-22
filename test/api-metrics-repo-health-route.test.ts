@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { GitHubRateLimitError } from "@/lib/github-rate-limit";
 
 const mocks = vi.hoisted(() => ({
   getServerSession: vi.fn(),
@@ -29,10 +30,6 @@ vi.mock("@/lib/metrics-cache", () => ({
   metricsCacheKey: () => "repo-health-test",
   withMetricsCache: (_options: unknown, loadFresh: () => Promise<unknown>) =>
     loadFresh(),
-}));
-
-vi.mock("@/lib/github-rate-limit", () => ({
-  githubRateLimitResponse: () => null,
 }));
 
 // This route may read saved organization settings. Keep the API test isolated
@@ -162,7 +159,10 @@ describe("GET /api/metrics/repo-health", () => {
           repository: {
             issues: { totalCount: 0 },
             defaultBranchRef: null,
-            recentPrs: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
+            recentPrs: {
+              nodes: [],
+              pageInfo: { hasNextPage: false, endCursor: null },
+            },
           },
         });
       }
@@ -257,5 +257,84 @@ describe("GET /api/metrics/repo-health", () => {
     expect(body.repos[0].signals.prMergeRate).toBeNull();
     expect(body.repos[0].signals.prStatsIncomplete).toBeUndefined();
     expect(mocks.githubGraphQL).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns 502 instead of an empty list when every repo fetch fails", async () => {
+    mocks.githubGraphQL.mockRejectedValue(
+      new Error("GitHub GraphQL unavailable")
+    );
+    const { GET } = await import("@/app/api/metrics/repo-health/route");
+
+    const response = await GET(request());
+
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({ error: "GitHub API error" });
+  });
+
+  it("propagates the rate-limit error when every repo fetch fails", async () => {
+    mocks.collectAuthorCommits.mockResolvedValue({
+      items: ["acme/app", "acme/other"].map((full_name) => ({
+        commit: { author: { date: new Date().toISOString() } },
+        repository: { full_name, html_url: `https://github.com/${full_name}` },
+      })),
+      total: 2,
+      complete: true,
+    });
+    mocks.githubGraphQL
+      .mockRejectedValueOnce(new Error("GitHub GraphQL unavailable"))
+      .mockRejectedValueOnce(new GitHubRateLimitError(null));
+    const { GET } = await import("@/app/api/metrics/repo-health/route");
+
+    const response = await GET(request());
+    const body = await response.json();
+
+    expect(response.status).toBe(429);
+    expect(body.error).toBe("GITHUB_RATE_LIMITED");
+  });
+
+  it("still returns successful repos when another repo fetch fails", async () => {
+    mocks.collectAuthorCommits.mockResolvedValue({
+      items: ["acme/app", "acme/other"].map((full_name) => ({
+        commit: { author: { date: new Date().toISOString() } },
+        repository: { full_name, html_url: `https://github.com/${full_name}` },
+      })),
+      total: 2,
+      complete: true,
+    });
+    const now = new Date().toISOString();
+    mocks.githubGraphQL
+      .mockResolvedValueOnce({
+        repository: {
+          issues: { totalCount: 0 },
+          defaultBranchRef: null,
+          recentPrs: {
+            nodes: [{ createdAt: now, closedAt: now, mergedAt: now }],
+            pageInfo: { hasNextPage: false, endCursor: null },
+          },
+        },
+      })
+      .mockRejectedValueOnce(new Error("GitHub GraphQL unavailable"));
+    const { GET } = await import("@/app/api/metrics/repo-health/route");
+
+    const response = await GET(request());
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.repos).toHaveLength(1);
+  });
+
+  it("returns an empty list when the commit timeline has no repos", async () => {
+    mocks.collectAuthorCommits.mockResolvedValue({
+      items: [],
+      total: 0,
+      complete: true,
+    });
+    const { GET } = await import("@/app/api/metrics/repo-health/route");
+
+    const response = await GET(request());
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ repos: [] });
+    expect(mocks.githubGraphQL).not.toHaveBeenCalled();
   });
 });
