@@ -2,6 +2,7 @@ import { collectGitHubSearch } from "@/lib/github-search";
 import { fetchPublicContributionDays } from "@/lib/contribution-days";
 import { githubRequest } from "@/lib/github-request";
 import { calculateStreakFromDates } from "@/lib/streak";
+import { resolveStreakTimeZone } from "@/lib/streak-timezone";
 import type { GitHubAchievement } from "@/lib/github-achievements";
 import { syncGitHubAchievementsForUser } from "@/lib/github-achievements";
 import {
@@ -218,7 +219,7 @@ export async function fetchPublicStreak(
 ): Promise<StreakData> {
   const user =
     member === undefined ? await getUserByUsername(username) : member;
-  const timeZone = user?.timezone || "UTC";
+  const timeZone = resolveStreakTimeZone(user?.timezone, null);
   const [dates, freezes] = await Promise.all([
     fetchPublicContributionDays(username),
     user ? fetchStreakFreezes(user.id) : new Set<string>(),

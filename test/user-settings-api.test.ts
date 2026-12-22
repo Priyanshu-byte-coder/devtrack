@@ -700,5 +700,35 @@ describe("User Settings API Endpoints", () => {
       expect(res.status).toBe(400);
       expect(await res.json()).toEqual({ error: "Unsupported locale" });
     });
+
+    it.each(["UTC", "Asia/Kolkata"])(
+      "accepts valid IANA timezone %j",
+      async (timezone) => {
+        const req = new NextRequest("http://localhost/api/user/settings", {
+          method: "PATCH",
+          body: JSON.stringify({ timezone }),
+        });
+        const res = await PATCH(req);
+
+        expect(res.status).toBe(200);
+        expect(await res.json()).toMatchObject({ timezone });
+        expect(mockUpdate).toHaveBeenCalledWith({ timezone });
+      }
+    );
+
+    it.each(["Mars/Olympus", "", "   "])(
+      "rejects invalid timezone %j before updating the database",
+      async (timezone) => {
+        const req = new NextRequest("http://localhost/api/user/settings", {
+          method: "PATCH",
+          body: JSON.stringify({ timezone }),
+        });
+        const res = await PATCH(req);
+
+        expect(res.status).toBe(400);
+        expect(await res.json()).toEqual({ error: "Invalid timezone" });
+        expect(mockUpdate).not.toHaveBeenCalled();
+      }
+    );
   });
 });
