@@ -3,6 +3,45 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type Database = {
   public: {
     Tables: {
+      ai_feedback: {
+        Row: {
+          id: string;
+          user_id: string;
+          feature: string;
+          output_key: string;
+          helpful: boolean;
+          reason: string | null;
+          source: string;
+          model: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          feature: string;
+          output_key: string;
+          helpful: boolean;
+          reason?: string | null;
+          source: string;
+          model?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          feature?: string;
+          output_key?: string;
+          helpful?: boolean;
+          reason?: string | null;
+          source?: string;
+          model?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [{"foreignKeyName":"ai_feedback_user_id_fkey","columns":["user_id"],"isOneToOne":false,"referencedRelation":"users","referencedColumns":["id"]}];
+      };
       ai_insights: {
         Row: {
           id: string;
