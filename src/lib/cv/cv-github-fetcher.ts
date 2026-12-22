@@ -259,7 +259,7 @@ type SearchPR = GQLPullRequestNode & {
   repository: Pick<GQLRepositoryNode, "nameWithOwner" | "visibility">;
 };
 
-type PRSearchResults = Record<string, { nodes: (SearchPR | null)[] }>;
+type PRSearchResults = Record<string, { nodes: (SearchPR | null)[] | null } | null | undefined>;
 
 /**
  * A repository's newest merges can all belong to teammates. For truncated
@@ -305,7 +305,8 @@ async function backfillAuthoredPRs(
       isAuthoredBy(pr, login)
     );
     const byNumber = new Map(direct.map((pr) => [pr.number, pr]));
-    for (const pr of result[`r${i}`].nodes) {
+    // A missing search alias must not discard successful sibling results.
+    for (const pr of result?.[`r${i}`]?.nodes ?? []) {
       if (
         pr?.repository?.visibility === "PUBLIC" &&
         pr.repository.nameWithOwner === repo.nameWithOwner &&
