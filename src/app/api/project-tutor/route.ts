@@ -49,7 +49,7 @@ const TUTOR_WINDOW_SECONDS = 60 * 60; // 1 hour
 // Fits a 1,000-character question plus bounded chat history (at most 4,000
 // characters, up to 3 UTF-8 bytes each) with room for JSON overhead.
 const MAX_BODY_BYTES = 24 * 1024;
-const PROVIDER_TIMEOUT_MS = 25_000;
+const PROVIDER_TIMEOUT_MS = 15_000;
 /** Grounded snapshots are cached per public repo for an hour. */
 const GROUNDED_CACHE_TTL_SECONDS = 60 * 60;
 /**
