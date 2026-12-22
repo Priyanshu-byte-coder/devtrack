@@ -9,8 +9,6 @@ This project has a [Code of Conduct](./CODE_OF_CONDUCT.md). By taking part, you 
 - [Quick start](#quick-start)
 - [Prerequisites](#prerequisites)
 - [Local development setup](#local-development-setup)
-  - [Configure environment variables](./DEVELOPMENT.md#4-configure-environment)
-  - [Verify dashboard setup](./DEVELOPMENT.md#5-run-the-dev-server)
 - [Before you push](#before-you-push)
 - [Code Style & Standards](#code-style--standards)
 - [Branch Naming Conventions](#branch-naming-conventions)
@@ -78,8 +76,6 @@ For the signed-in dashboard you also need:
 ## Local development setup
 
 [DEVELOPMENT.md](./DEVELOPMENT.md) is the full guide: Supabase and database schema, the GitHub OAuth app, environment variables, project structure, available scripts and common errors. [.env.example](./.env.example) documents every environment variable.
-
-For the signed-in dashboard, [configure `.env.local`](./DEVELOPMENT.md#4-configure-environment) after setting up Supabase and GitHub OAuth. Then [validate the configuration and test sign-in](./DEVELOPMENT.md#5-run-the-dev-server). Demo mode skips both steps.
 
 Useful links:
 
