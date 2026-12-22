@@ -262,6 +262,7 @@ See [BADGE_API.md](../BADGE_API.md) for embedding and caching, and [badge-rate-l
 | GET    | `/api/ai-insights`       | Session | AI mentor insights (`type`, default `weekly_summary`; `accountId`). 5 per hour per user       |
 | POST   | `/api/ai/roast`          | Session | AI roast or hype of your coding style (needs `GEMINI_API_KEY`)                                |
 | POST   | `/api/ai/weekly-summary` | Session | AI weekly summary from the metrics in the request body (Anthropic). One per user per 24 hours |
+| POST   | `/api/ai-feedback`       | Session | "Was this helpful?" rating for an AI output (`feature`, `outputKey`, `helpful`, optional `reason`, `source`, `model`). One row per user/output, re-rating updates it. 30 per hour per user |
 | POST   | `/api/project-tutor`     | Session | AI Project Tutor (Groq). 20 per hour per user                                                 |
 
 #### GET /api/personality
