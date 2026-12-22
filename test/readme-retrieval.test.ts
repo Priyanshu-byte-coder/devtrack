@@ -270,6 +270,65 @@ describe("selectReadmeExcerpt", () => {
     expect(excerpt.text.length).toBeLessThanOrEqual(1000);
   });
 
+  it("includes matching evidence beyond the opening of a long ranked section", () => {
+    const readme =
+      "# Demo\n\nOverview.\n\n## Configuration\n\n" +
+      "General project information. ".repeat(90) +
+      "\n\nSet DATABASE_URL before starting the server.\n\n## License\n\nMIT";
+    const excerpt = selectReadmeExcerpt(
+      readme,
+      "Which DATABASE_URL setting is required?",
+      2000
+    );
+    expect(excerpt.strategy).toBe("ranked");
+    expect(excerpt.sectionIndexes).toContain(1);
+    expect(excerpt.text).toContain("## Configuration");
+    expect(excerpt.text).toContain(SECTION_GAP.trim());
+    expect(excerpt.text).toContain(
+      "Set DATABASE_URL before starting the server."
+    );
+    expect(excerpt.text.length).toBeLessThanOrEqual(2000);
+  });
+
+  it("finds a match late in a single long line", () => {
+    const readme =
+      "# Demo\n\nOverview.\n\n## Configuration\n\n" +
+      "General project information. ".repeat(90) +
+      "Set DATABASE_URL before starting the server.";
+    const excerpt = selectReadmeExcerpt(readme, "Which DATABASE_URL?", 2000);
+    expect(excerpt.text).toContain(
+      "Set DATABASE_URL before starting the server."
+    );
+    expect(excerpt.text.length).toBeLessThanOrEqual(2000);
+  });
+
+  it("uses earlier questions when a follow-up has no matching terms", () => {
+    const readme =
+      "# Demo\n\nOverview.\n\n## Configuration\n\n" +
+      "General project information. ".repeat(90) +
+      "\n\nSet DATABASE_URL before starting the server.\n\n## License\n\nMIT";
+    const excerpt = selectReadmeExcerpt(readme, "What is it?", 2000, [
+      "Which DATABASE_URL setting is required?",
+    ]);
+    expect(excerpt.text).toContain(
+      "Set DATABASE_URL before starting the server."
+    );
+    expect(excerpt.text.length).toBeLessThanOrEqual(2000);
+  });
+
+  it("keeps the existing opening when it already contains matching terms", () => {
+    const body =
+      "Set DATABASE_URL before starting the server.\n\n" +
+      "General project information. ".repeat(90);
+    const readme = "# Demo\n\nOverview.\n\n## Configuration\n\n" + body;
+    const excerpt = selectReadmeExcerpt(readme, "Which DATABASE_URL?", 2000);
+    expect(
+      excerpt.text.startsWith("## Configuration\n\nSet DATABASE_URL")
+    ).toBe(true);
+    expect(excerpt.text).not.toContain(SECTION_GAP.trim());
+    expect(excerpt.text.length).toBeLessThanOrEqual(2000);
+  });
+
   it("finds a section under an HTML heading that sits past the budget", () => {
     const htmlReadme = README.replace("# Demo", '<h1 align="center">Demo</h1>')
       .replace("## Features", "<h2>Features</h2>")
