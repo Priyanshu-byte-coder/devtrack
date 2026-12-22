@@ -5,6 +5,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import DOMPurify from "dompurify";
 import { Sparkles } from "lucide-react";
 import { useAccount } from "@/components/AccountContext";
+import { AIFeedback } from "@/components/AIFeedback";
 
 interface Insight {
   id: string;
@@ -259,6 +260,14 @@ export function AIMentorWidget() {
                       ? DOMPurify.sanitize(data.aiSummary)
                       : "",
                 }}
+              />
+              {/* One rating per user per summary: the summary is cached for
+                  24 hours, so its generation day identifies the output
+                  without storing the summary text (#4378). */}
+              <AIFeedback
+                feature="ai_mentor"
+                outputKey={`weekly_summary:${data.generatedAt.slice(0, 10)}`}
+                source="ai"
               />
             </div>
           )}
