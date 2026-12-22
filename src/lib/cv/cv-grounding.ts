@@ -257,8 +257,6 @@ export function buildGroundingFacts(
       ...repos.map((r) => r.prsMerged),
       sum((r) => r.prsMerged),
       scores.totalPRsMerged,
-      // "Reviewed 6 pull requests" counts reviews.
-      scores.totalReviews,
     ],
     lines: [
       ...repos.flatMap((r) => [
@@ -419,6 +417,14 @@ function isVersionOrLabelToken(
   return digits.includes(".") || toNumber(digits) < 50;
 }
 
+// Review counts must not substantiate claims about merged pull requests.
+function claimKind(unit: UnitMatch | null, before: string): Kind | null {
+  if (unit?.kind === "prs" && /\breview(?:ed|ing)?\s+(?:(?:a total of|over|more than|approximately|about|roughly)\s+)?$/i.test(before)) {
+    return "reviews";
+  }
+  return unit?.kind ?? null;
+}
+
 function grounded(
   kind: Kind,
   claim: number,
@@ -485,7 +491,7 @@ export function findUngroundedClaims(
     if (pairDigits) claims.push(toNumber(pairDigits));
 
     // %, x and money are never in the data, whatever word follows.
-    const kind = currency || ratio ? "other" : (unit?.kind ?? null);
+    const kind = currency || ratio ? "other" : claimKind(unit, normalized.slice(0, index));
     if (!kind) continue;
 
     const allowQuoted = !currency;
@@ -500,9 +506,11 @@ export function findUngroundedClaims(
   }
 
   for (const spelled of spelledNumbers(normalized)) {
-    const unit = matchUnit(normalized.slice(spelled.end));
+    const rest = normalized.slice(spelled.end);
+    const ratio = /^\s*(?:percent\b|per\s+cent\b|times\b|fold\b|-fold\b|%)/i.test(rest);
+    const unit = matchUnit(rest);
     if (
-      isVersionOrLabelToken(
+      !ratio && isVersionOrLabelToken(
         rawWordBefore(normalized, spelled.index),
         spelled.phrase,
         String(spelled.value),
@@ -514,7 +522,8 @@ export function findUngroundedClaims(
       )
     )
       continue;
-    if (unit && !grounded(unit.kind, spelled.value, false, facts, true))
+    const kind = ratio ? "other" : claimKind(unit, normalized.slice(0, spelled.index));
+    if (kind && !grounded(kind, spelled.value, false, facts, true))
       ungrounded.push(spelled.phrase);
   }
 
