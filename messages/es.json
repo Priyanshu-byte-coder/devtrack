@@ -2286,6 +2286,20 @@
       }
     }
   },
+  "aiFeedback": {
+    "prompt": "¿Te resultó útil?",
+    "helpful": "Útil",
+    "notHelpful": "No útil",
+    "thanks": "Gracias por tu opinión",
+    "error": "No se pudo guardar tu opinión. Inténtalo de nuevo.",
+    "reasonPrompt": "¿Qué estuvo mal? (opcional)",
+    "reasons": {
+      "inaccurate": "Inexacto",
+      "too_generic": "Demasiado genérico",
+      "wrong_numbers": "Números incorrectos",
+      "other": "Otro"
+    }
+  },
   "achievementProgress": {
     "title": "Progreso de logros",
     "description": "Progreso estimado de los logros de GitHub aún bloqueados",

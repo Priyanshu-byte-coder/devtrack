@@ -2286,6 +2286,20 @@
       }
     }
   },
+  "aiFeedback": {
+    "prompt": "Isso foi útil?",
+    "helpful": "Útil",
+    "notHelpful": "Não foi útil",
+    "thanks": "Obrigado pelo feedback",
+    "error": "Não foi possível salvar o feedback. Tente novamente.",
+    "reasonPrompt": "O que estava errado? (opcional)",
+    "reasons": {
+      "inaccurate": "Impreciso",
+      "too_generic": "Genérico demais",
+      "wrong_numbers": "Números errados",
+      "other": "Outro"
+    }
+  },
   "achievementProgress": {
     "title": "Progresso das conquistas",
     "description": "Progresso estimado das conquistas do GitHub ainda bloqueadas",

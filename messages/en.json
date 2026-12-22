@@ -2286,6 +2286,20 @@
       }
     }
   },
+  "aiFeedback": {
+    "prompt": "Was this helpful?",
+    "helpful": "Helpful",
+    "notHelpful": "Not helpful",
+    "thanks": "Thanks for the feedback",
+    "error": "Could not save feedback. Please try again.",
+    "reasonPrompt": "What was wrong? (optional)",
+    "reasons": {
+      "inaccurate": "Inaccurate",
+      "too_generic": "Too generic",
+      "wrong_numbers": "Wrong numbers",
+      "other": "Other"
+    }
+  },
   "achievementProgress": {
     "title": "Achievement Progress",
     "description": "Estimated progress for locked GitHub achievements",
