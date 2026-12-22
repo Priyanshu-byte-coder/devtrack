@@ -89,14 +89,20 @@ export async function autofillPlaceFromGitHub(
       return "unchanged";
     }
 
-    const { error: saveError } = await supabaseAdmin
+    // Settings can be saved after the initial read. Check ownership again
+    // inside the update so a concurrent user choice always wins.
+    const { data: saved, error: saveError } = await supabaseAdmin
       .from("users")
       .update({ ...next, place_source: empty ? null : "github" })
-      .eq("id", userId);
+      .eq("id", userId)
+      .or("place_source.is.null,place_source.eq.github")
+      .select("id")
+      .maybeSingle();
     if (saveError) {
       console.error("[place] Autofill save failed:", saveError.code);
       return "skipped";
     }
+    if (!saved) return "skipped";
     try {
       revalidateTag(LEADERBOARD_PLACES_TAG, { expire: 0 });
     } catch {

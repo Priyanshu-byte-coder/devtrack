@@ -564,8 +564,9 @@ export function parseInterviewQuestionsStrict(
     for (const entry of list) {
       if (typeof entry !== "string" || !entry.trim()) return null;
       const question = entry.trim().slice(0, MAX_QUESTION_TEXT_CHARS);
-      if (seen.has(question.toLowerCase())) return null;
-      seen.add(question.toLowerCase());
+      const key = question.toLowerCase().replace(/\s+/g, " ");
+      if (seen.has(key)) return null;
+      seen.add(key);
       questions.push(question);
     }
     result[level] = questions;
