@@ -124,6 +124,18 @@ paths:
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
       security:
         - cookieAuth: []
+  /api/ai-feedback:
+    post:
+      operationId: post_api_ai_feedback
+      summary: Record a "Was this helpful?" rating for an AI output
+      tags:
+        - ai-feedback
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security:
+        - cookieAuth: []
   /api/ai-insights:
     get:
       operationId: get_api_ai_insights
