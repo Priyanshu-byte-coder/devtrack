@@ -29,6 +29,7 @@ const MAX_PLAYERS = 1000;
 
 export interface PlaceFilter {
   country?: string;
+  /** An empty string matches players who did not set a region. */
   region?: string;
   city?: string;
   college?: string;
@@ -100,6 +101,7 @@ export function parsePlaceFilter(params: {
     const city = parseCity(params.city);
     if (!city) return null;
     filter.city = city;
+    if (params.region === "") filter.region = "";
   }
   if (params.college) {
     const college = parseCollege(params.college);
@@ -125,12 +127,13 @@ export function placeScope(filter: PlaceFilter | null | undefined): PlaceScope {
 /** A stable cache-key part for a filter, "" when there is none. */
 export function placeFilterKey(filter: PlaceFilter): string {
   if (!hasPlaceFilter(filter)) return "";
-  return [
+  const key = [
     filter.country ?? "",
     filter.region?.toLowerCase() ?? "",
     filter.city?.toLowerCase() ?? "",
     filter.college ? normalizeCollegeKey(filter.college) : "",
   ].join("|");
+  return filter.region === "" ? `no-region:${key}` : key;
 }
 
 /**
@@ -150,7 +153,7 @@ export function viewerGroups(
     if (place.city) {
       groups.city = {
         country: place.country,
-        ...(place.region && { region: place.region }),
+        region: place.region ?? "",
         city: place.city,
       };
     }
@@ -223,7 +226,9 @@ function fixtureRows(): PlaceRow[] {
 
 async function loadPlaceRows(filter?: PlaceFilter): Promise<PlaceRow[]> {
   if (process.env.PLAYWRIGHT_TEST === "true") {
-    return fixtureRows().filter((row) => matches(row, filter));
+    return fixtureRows()
+      .map(withoutHiddenNames)
+      .filter((row) => matches(row, filter));
   }
   let query = supabaseAdmin
     .from("users")
@@ -242,7 +247,10 @@ async function loadPlaceRows(filter?: PlaceFilter): Promise<PlaceRow[]> {
   const { data, error } = await query.limit(MAX_PLAYERS);
   if (error)
     throw new Error(`Failed to load leaderboard places: ${error.message}`);
-  return ((data ?? []) as PlaceRow[]).map(withoutHiddenNames);
+  const rows = ((data ?? []) as PlaceRow[]).map(withoutHiddenNames);
+  return filter?.region === ""
+    ? rows.filter((row) => row.region === null)
+    : rows;
 }
 
 /**
@@ -271,6 +279,7 @@ const sameText = (a: string | null, b: string) =>
 function matches(row: PlaceRow, filter?: PlaceFilter): boolean {
   if (!filter) return Boolean(row.country || row.college);
   if (filter.country && row.country !== filter.country) return false;
+  if (filter.region === "" && row.region !== null) return false;
   if (filter.region && !sameText(row.region, filter.region)) return false;
   if (filter.city && !sameText(row.city, filter.city)) return false;
   if (
@@ -622,7 +631,7 @@ function memberGroup(member: PlaceMember, kind: PlaceKind): PlaceFilter | null {
   if (!country) return null;
   if (kind === "country") return { country };
   if (kind === "state") return region ? { country, region } : null;
-  return city ? { country, ...(region && { region }), city } : null;
+  return city ? { country, region: region ?? "", city } : null;
 }
 
 /**

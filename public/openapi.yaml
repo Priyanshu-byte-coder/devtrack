@@ -1109,6 +1109,14 @@ paths:
       summary: Get contribution graph data
       security:
         - cookieAuth: []
+      parameters:
+        - name: includeRepoLanguages
+          in: query
+          description: Set to 1 to include language metadata for up to 100 repositories per GitHub account in the contribution window.
+          schema:
+            type: string
+            enum:
+              - '1'
       responses:
         '200':
           description: Contribution data
@@ -1116,6 +1124,14 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  repoLanguages:
+                    type: object
+                    description: Language names keyed by lowercase owner/repository. Included when requested. Repositories without available metadata are omitted.
+                    additionalProperties:
+                      type: array
+                      items:
+                        type: string
         '401':
           description: Unauthorized
         '429':
