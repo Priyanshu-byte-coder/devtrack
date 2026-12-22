@@ -46,8 +46,10 @@ function supportedNumbers({
       .add(now)
       .add(before)
       .add(Math.abs(now - before));
-    if (before > 0)
-      supported.add(Math.round((Math.abs(now - before) / before) * 100));
+    if (before > 0) {
+      const percentage = (Math.abs(now - before) / before) * 100;
+      supported.add(Math.round(percentage)).add(Math.round(percentage * 10) / 10);
+    }
   }
   return supported;
 }

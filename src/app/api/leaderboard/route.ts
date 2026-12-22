@@ -22,6 +22,13 @@ import {
   type RateLimitEntry,
 } from "@/lib/leaderboard-cache";
 import {
+  filterLeaderboardByPlace,
+  hasPlaceFilter,
+  parsePlaceFilter,
+  placeFilterKey,
+  type PlaceFilter,
+} from "@/lib/leaderboard-places";
+import {
   getUpstashConfig,
   upstashRateLimitFixedWindow,
   upstashReleaseLock,
@@ -84,12 +91,18 @@ function normalizePeriod(value: string | null): LeaderboardPeriod {
   return "all";
 }
 
-function getLanguageCacheKey(filters: {
-  language: string;
+function getFilteredCacheKey(filters: {
+  language?: string;
+  place: PlaceFilter;
   period: LeaderboardPeriod;
 }): string {
   // "public": language boards built before they were public-only are ignored.
-  return `${getBaseLeaderboardCacheKey(filters.period)}:public:${filters.language}`;
+  let key = getBaseLeaderboardCacheKey(filters.period);
+  if (filters.language) key += `:public:${filters.language}`;
+  if (hasPlaceFilter(filters.place)) {
+    key += `:place:${placeFilterKey(filters.place)}`;
+  }
+  return key;
 }
 
 function getLeaderboardBuildLockCacheKey(cacheKey: string): string {
@@ -108,9 +121,23 @@ export async function GET(req: NextRequest) {
       { status: 400 }
     );
   }
-  const period = normalizePeriod(req.nextUrl.searchParams.get("period"));
-  const cacheKey = language
-    ? getLanguageCacheKey({ language, period })
+  const searchParams = req.nextUrl.searchParams;
+  const place = parsePlaceFilter({
+    country: searchParams.get("country")?.trim(),
+    region: searchParams.get("region")?.trim(),
+    city: searchParams.get("city")?.trim(),
+    college: searchParams.get("college")?.trim(),
+  });
+  if (!place) {
+    return NextResponse.json(
+      { error: "Unsupported country, region, city or college" },
+      { status: 400 }
+    );
+  }
+  const filtered = Boolean(language) || hasPlaceFilter(place);
+  const period = normalizePeriod(searchParams.get("period"));
+  const cacheKey = filtered
+    ? getFilteredCacheKey({ language, place, period })
     : getBaseLeaderboardCacheKey(period);
 
   if (!rateLimit.allowed) {
@@ -187,15 +214,25 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const payload = language
+    const byLanguage = language
       ? await filterLeaderboardByLanguage(baseLeaderboard, language)
       : baseLeaderboard;
+    const payload = hasPlaceFilter(place)
+      ? await filterLeaderboardByPlace(byLanguage, place)
+      : byLanguage;
 
     // The base board is saved by getLeaderboardData and the refresh job, for
     // two days; writing it again here cut that to 6 hours, so a missed
     // refresh left no board at all. Only language boards are saved here, and
-    // not when GitHub left players unchecked.
-    if (!bypass && language && !payload.uncheckedPlayers) {
+    // not when GitHub left players unchecked. Place boards aren't: their
+    // players are cached for 10 minutes (leaderboard-places), so someone who
+    // just set their state shows up soon, not hours later.
+    if (
+      !bypass &&
+      language &&
+      !hasPlaceFilter(place) &&
+      !payload.uncheckedPlayers
+    ) {
       await cacheSet(cacheKey, payload, CACHE_STALE_SECONDS);
     }
 

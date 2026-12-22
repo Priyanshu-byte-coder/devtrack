@@ -83,6 +83,23 @@ describe("computePersonalityDimensions", () => {
     expect(dims.morningCommitPct).toBe(86);
   });
 
+  it.each([
+    [9, 17, 0, "9-to-5 Developer"],
+    [0, 17, 9, "9-to-5 Developer"],
+    [7, 13, 0, "Early Bird"],
+    [0, 13, 7, "Night Owl"],
+    [7, 6, 7, "Night Owl"],
+    [0, 0, 0, "9-to-5 Developer"],
+  ] as const)(
+    "uses unrounded shares for %i morning, %i afternoon and %i night commits",
+    (morning, afternoon, night, expected) => {
+      const dims = computePersonalityDimensions(
+        makeMetrics({ timeBlocks: { morning, afternoon, evening: 0, night } })
+      );
+      expect(dims.workingStyle).toBe(expected);
+    }
+  );
+
   it("classifies as Night Owl when night commits >= 35%", () => {
     const metrics = makeMetrics({
       timeBlocks: { morning: 10, afternoon: 10, evening: 10, night: 50 },

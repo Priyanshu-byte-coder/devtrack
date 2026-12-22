@@ -7,6 +7,10 @@ import { useMinutesAgo } from "@/hooks/useMinutesAgo";
 import DailyBreakdownSheet from "@/components/DailyBreakdownSheet";
 import { getContributionInsights } from "@/lib/contribution-insights";
 import {
+  contributionRangeDays,
+  MAX_CUSTOM_RANGE_DAYS,
+} from "@/lib/contribution-range";
+import {
   Calendar,
   TrendingUp,
   Zap,
@@ -37,24 +41,7 @@ interface ContributionResponse {
   total: number;
   data: Record<string, number>;
   commits: CommitItem[];
-}
-
-interface RepoLanguage {
-  name: string;
-  bytes: number;
-  percentage: number;
-}
-
-interface RepoSummary {
-  name: string;
-  commits: number;
-  description: string | null;
-  url: string;
-  languages?: RepoLanguage[];
-}
-
-interface ReposApiResponse {
-  repos: RepoSummary[];
+  repoLanguages?: Record<string, string[]>;
 }
 
 interface HeatmapCell {
@@ -152,7 +139,9 @@ export default function ContributionHeatmap({
   const { selectedAccount } = useAccount();
   const [data, setData] = useState<Record<string, number>>({});
   const [commits, setCommits] = useState<CommitItem[]>([]);
-  const [reposData, setReposData] = useState<RepoSummary[]>([]);
+  const [repoLanguages, setRepoLanguages] = useState<Record<string, string[]>>(
+    {}
+  );
   const [selectedRepo, setSelectedRepo] = useState<string>("all");
   const [selectedLanguage, setSelectedLanguage] = useState<string>("all");
 
@@ -267,11 +256,7 @@ export default function ContributionHeatmap({
       setCustomError(t("errors.futureDate"));
       return;
     }
-    const msPerDay = 1000 * 60 * 60 * 24;
-    const diff =
-      (new Date(customTo).getTime() - new Date(customFrom).getTime()) /
-      msPerDay;
-    if (diff > 365 * 2) {
+    if (contributionRangeDays(customFrom, customTo) > MAX_CUSTOM_RANGE_DAYS) {
       setCustomError(t("errors.maxRange"));
       return;
     }
@@ -309,6 +294,7 @@ export default function ContributionHeatmap({
     params.set("from", currentFrom);
     params.set("to", currentTo);
     params.set("timezone", timezone);
+    params.set("includeRepoLanguages", "1");
     if (selectedAccount) {
       params.set("accountId", selectedAccount);
     }
@@ -317,25 +303,16 @@ export default function ContributionHeatmap({
     setSelectedRepo("all");
     setSelectedLanguage("all");
 
-    Promise.all([
-      fetch(`/api/metrics/contributions?${params.toString()}`).then(
-        (response) => {
-          if (!response.ok) throw new Error("API error");
-          return response.json() as Promise<ContributionResponse>;
-        }
-      ),
-      fetch(
-        `/api/metrics/repos?days=${selectedDays}${selectedAccount ? `&accountId=${encodeURIComponent(selectedAccount)}` : ""}`
-      ).then((response) => {
+    fetch(`/api/metrics/contributions?${params.toString()}`)
+      .then((response) => {
         if (!response.ok) throw new Error("API error");
-        return response.json() as Promise<ReposApiResponse>;
-      }),
-    ])
-      .then(([contribResult, reposResult]) => {
+        return response.json() as Promise<ContributionResponse>;
+      })
+      .then((contribResult) => {
         if (!active) return;
         setData(contribResult.data ?? {});
         setCommits(contribResult.commits ?? []);
-        setReposData(reposResult.repos ?? []);
+        setRepoLanguages(contribResult.repoLanguages ?? {});
         setLastUpdated(new Date());
       })
       .catch((err) => {
@@ -351,19 +328,13 @@ export default function ContributionHeatmap({
     return () => {
       active = false;
     };
-  }, [currentFrom, currentTo, selectedDays, selectedAccount, t, timezone]);
+  }, [currentFrom, currentTo, selectedAccount, t, timezone]);
 
   const { themeConfig, theme, setTheme } = useHeatmapTheme();
 
   const displayDays = useMemo(() => {
     if (customLabel && appliedFrom && appliedTo) {
-      const msPerDay = 1000 * 60 * 60 * 24;
-      return (
-        Math.ceil(
-          (new Date(appliedTo).getTime() - new Date(appliedFrom).getTime()) /
-            msPerDay
-        ) + 1
-      );
+      return contributionRangeDays(appliedFrom, appliedTo);
     }
     return selectedDays;
   }, [customLabel, appliedFrom, appliedTo, selectedDays]);
@@ -378,25 +349,10 @@ export default function ContributionHeatmap({
   }, [commits]);
 
   // Extract unique languages
-  const uniqueLanguages = useMemo(() => {
-    const langsSet = new Set<string>();
-    reposData.forEach((repo) => {
-      repo.languages?.forEach((l) => {
-        if (l.name) langsSet.add(l.name);
-      });
-    });
-    return Array.from(langsSet).sort();
-  }, [reposData]);
-
-  // Map each repo to its languages for quick lookup
-  const repoLanguagesMap = useMemo(() => {
-    const map = new Map<string, string[]>();
-    reposData.forEach((repo) => {
-      const langs = repo.languages?.map((l) => l.name) ?? [];
-      map.set(repo.name, langs);
-    });
-    return map;
-  }, [reposData]);
+  const uniqueLanguages = useMemo(
+    () => Array.from(new Set(Object.values(repoLanguages).flat())).sort(),
+    [repoLanguages]
+  );
 
   // Compute filtered dataset
   const filteredData = useMemo(() => {
@@ -412,7 +368,7 @@ export default function ContributionHeatmap({
       }
       // 2. Filter by language
       if (selectedLanguage !== "all") {
-        const repoLangs = repoLanguagesMap.get(commit.repo) ?? [];
+        const repoLangs = repoLanguages[commit.repo.toLowerCase()] ?? [];
         if (!repoLangs.includes(selectedLanguage)) {
           return;
         }
@@ -422,7 +378,7 @@ export default function ContributionHeatmap({
     });
 
     return counts;
-  }, [data, commits, repoLanguagesMap, selectedRepo, selectedLanguage]);
+  }, [data, commits, repoLanguages, selectedRepo, selectedLanguage]);
 
   const cells = useMemo(
     () =>
@@ -1092,7 +1048,7 @@ export default function ContributionHeatmap({
         heatmapData={filteredData}
         selectedRepo={selectedRepo}
         selectedLanguage={selectedLanguage}
-        reposData={reposData}
+        repoLanguages={repoLanguages}
       />
     </div>
   );
