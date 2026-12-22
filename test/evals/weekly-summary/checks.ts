@@ -76,7 +76,9 @@ function supportedNumbers({
       .add(Math.abs(now - before));
     if (before > 0) {
       const percentage = (Math.abs(now - before) / before) * 100;
-      supported.add(Math.round(percentage)).add(Math.round(percentage * 10) / 10);
+      supported
+        .add(Math.round(percentage))
+        .add(Math.round(percentage * 10) / 10);
     }
   }
   return supported;
@@ -112,11 +114,71 @@ function statedNumbers(text: string): number[] {
 }
 
 /**
+ * Checks explicit current-week counts against their own metrics.
+ * Leaves historical, comparative and ambiguous wording to the
+ * existing supported-number checks.
+ */
+function metricMismatches(text: string, metrics: WeeklyMetrics): string[] {
+  const failures: string[] = [];
+
+  const rules: Array<[string, number, RegExp]> = [
+    [
+      "commits",
+      metrics.commits.current,
+      /^you (?:made|pushed|recorded) (\d[\d,]*) commits?$/i,
+    ],
+    [
+      "merged PRs",
+      metrics.prs.thisWeek.merged,
+      /^you merged (\d[\d,]*) (?:PRs?|pull requests?)$/i,
+    ],
+    [
+      "opened PRs",
+      metrics.prs.thisWeek.opened,
+      /^you opened (\d[\d,]*) (?:PRs?|pull requests?)$/i,
+    ],
+    [
+      "active days",
+      metrics.activeDays.thisWeek,
+      /^you (?:had|logged) (\d[\d,]*) active days?$/i,
+    ],
+    [
+      "streak",
+      metrics.streak,
+      /^you (?:kept|maintained) (?:a |an )?(\d[\d,]*)-day streak$/i,
+    ],
+  ];
+
+  for (const sentence of text.split(/[.!?]+(?:\s+|$)/)) {
+    if (!/^this week,? | this week$/i.test(sentence)) {
+      continue;
+    }
+
+    const claim = sentence.replace(/^this week,? | this week$/gi, "");
+
+    for (const [metric, expected, pattern] of rules) {
+      const match = claim.match(pattern);
+
+      if (!match) continue;
+
+      const actual = Number(match[1].replace(/,/g, ""));
+
+      if (actual !== expected) {
+        failures.push(`metric mismatch: ${metric}`);
+      }
+    }
+  }
+
+  return failures;
+}
+
+/**
  * Grades a weekly summary against the rules in the system prompt.
  * Returns one message per broken rule; an empty list means it passed.
  *
- * Limits: this cannot tell whether a supported number is attached to the right
- * metric, and it only spots invented repository names when they are quoted.
+ * Metric attribution checks cover explicit current-week count patterns.
+ * Ambiguous phrasing may escape detection, and invented repository
+ * names are only detected when quoted.
  */
 export function gradeSummary(
   summary: string,
@@ -155,6 +217,6 @@ export function gradeSummary(
   for (const n of statedNumbers(withoutRepo)) {
     if (!supported.has(n)) failures.push(`unsupported number: ${n}`);
   }
-
+  failures.push(...metricMismatches(withoutRepo, metrics));
   return failures;
 }
