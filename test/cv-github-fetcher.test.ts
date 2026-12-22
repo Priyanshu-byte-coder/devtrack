@@ -657,6 +657,48 @@ describe("cv-github-fetcher", () => {
     });
   });
 
+  it.each([null, undefined, { nodes: null }])(
+    "retains successful authored PR search aliases when another is missing (%s)",
+    async (missingAlias) => {
+      const shared = {
+        ...busyRepo(2),
+        nameWithOwner: "acme/backend",
+        isFork: true,
+      };
+      mockRepositories(busyRepo(1), shared);
+      const mine = {
+        ...authoredPR(2),
+        additions: 40,
+        deletions: 10,
+        repository: { nameWithOwner: "acme/backend", visibility: "PUBLIC" },
+      };
+      vi.mocked(githubGraphQL).mockResolvedValueOnce({
+        r0: missingAlias,
+        r1: {
+          nodes: [
+            mine,
+            { ...mine, number: 2, title: "Rust Kubernetes", additions: 4000,
+              author: { login: "dependabot[bot]" } },
+            { ...mine, number: 3, author: null },
+          ],
+        },
+      });
+
+      const data = await fetchContributionData(mockToken, mockUsername);
+      expect(data.repositories.map((repo) => repo.nameWithOwner)).toEqual([
+        "acme/backend",
+      ]);
+      expect(data.repositories[0].isForked).toBe(true);
+      expect(classifyContributions(data).contributionScores).toMatchObject({
+        totalPRsMerged: 1,
+        totalAdditions: 40,
+        totalDeletions: 10,
+        totalReposContributed: 1,
+      });
+      expect(JSON.stringify(data)).not.toContain("Rust Kubernetes");
+    }
+  );
+
   it("merges direct and indexed results once, preserving newer PRs at the per-repo cap", async () => {
     const busy = busyRepo(1);
     busy.pullRequests.nodes[0] = { ...authoredPR(1, 22), title: "Fresh merge" };
