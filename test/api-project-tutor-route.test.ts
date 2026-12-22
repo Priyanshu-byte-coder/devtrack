@@ -709,6 +709,33 @@ describe("POST /api/project-tutor", () => {
       expect(user).toContain("src/evil.ts");
     });
 
+    it.each(["analyze", "questions", "chat"] as const)(
+      "uses a 15-second provider deadline for %s",
+      async (action) => {
+        const timeout = vi.spyOn(AbortSignal, "timeout");
+        try {
+          mockSuccessfulGitHubResponses();
+          await POST(
+            makeRequest({
+              repoUrl: "https://github.com/acme/demo",
+              action,
+              ...(action === "chat" ? { question: "Explain routing" } : {}),
+            })
+          );
+
+          expect(mocks.groqChatCompletion).toHaveBeenCalledTimes(1);
+          expect(timeout).toHaveBeenCalledWith(15_000);
+          expect(mocks.groqChatCompletion.mock.calls[0][1].signal).toBe(
+            timeout.mock.results.find((_, index) =>
+              timeout.mock.calls[index][0] === 15_000
+            )?.value
+          );
+        } finally {
+          timeout.mockRestore();
+        }
+      }
+    );
+
     it("places the chat question in its own block and passes a provider deadline", async () => {
       mockSuccessfulGitHubResponses();
       mocks.groqChatCompletion.mockResolvedValue(
