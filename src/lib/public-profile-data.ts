@@ -588,6 +588,7 @@ export async function fetchPublicProfile(
       options.includeAchievements
         ? syncGitHubAchievementsForUser({
             userId: user.id,
+            githubId: user.github_id,
             githubLogin: user.github_login,
             token: githubToken,
           })
