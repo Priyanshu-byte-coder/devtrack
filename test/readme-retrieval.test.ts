@@ -154,6 +154,25 @@ describe("splitReadmeSections", () => {
     expect(sections[0].text).toContain("<h2>Not a heading</h2>");
   });
 
+  it("leaves no tag or angle bracket in an HTML heading's text", () => {
+    const sections = splitReadmeSections(
+      [
+        "<h2><scr<b>ipt>alert(1)</script> Setup</h2>",
+        "",
+        "Run the installer.",
+        "",
+        "<h2>&lt;Button&gt; props</h2>",
+        "",
+        "Pass a label.",
+      ].join("\n")
+    );
+    expect(sections.map((s) => s.heading)).toEqual([
+      "alert(1) Setup",
+      "Button props",
+    ]);
+    for (const s of sections) expect(s.heading).not.toMatch(/[<>]/);
+  });
+
   it("still opens a ~~~ block whose info string has backticks", () => {
     const sections = splitReadmeSections(
       ["# A", "", "~~~ `js`", "# a comment", "~~~", "", "## B"].join("\n")
