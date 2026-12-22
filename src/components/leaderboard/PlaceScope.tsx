@@ -1,11 +1,8 @@
 import Link from "@/components/Link";
-import { arcadeTabClass, arcadeTabGroupClass } from "@/components/ui/arcade";
 import PlaceSwitcher from "@/components/leaderboard/PlaceSwitcher";
 import { countryName, placeLabel } from "@/lib/places";
 import {
-  PLACE_SCOPES,
   placeFilterKey,
-  viewerGroups,
   type BoardPlaces,
   type PlaceFilter,
   type PlaceScope as Scope,
@@ -40,7 +37,7 @@ export function scopeOptions(scope: Scope, places: BoardPlaces): Option[] {
       }));
     case "city":
       return places.cities.map(({ country, region, city, count }) => ({
-        filter: { country, ...(region && { region }), city },
+        filter: { country, region: region ?? "", city },
         label: placeLabel({ country, region, city }),
         count,
       }));
@@ -56,75 +53,43 @@ export function scopeOptions(scope: Scope, places: BoardPlaces): Option[] {
 }
 
 /**
- * World · Country · State · City · College. A tab opens the viewer's own
- * board of that kind when they've set one, otherwise a picker; once a board
- * is open, a select switches to another of the same kind.
+ * Under the board tabs on a place board: the open board in a select, to jump
+ * to another board of the same kind (another state, city or college). It is
+ * navigation, so it stays in view on a phone rather than in the filters.
  */
-export default function PlaceScope({
+export function PlaceSwitchRow({
   scope,
   filter,
   places,
-  viewerPlace,
   hrefFor,
 }: {
-  /** The open scope: the filter's, or the picker's. */
-  scope: Scope;
+  scope: Exclude<Scope, "world">;
   filter: PlaceFilter;
   places: BoardPlaces;
-  viewerPlace: PlaceFilter | null;
-  /** A link to this page with a place filter, or a scope's picker. */
-  hrefFor: (filter: PlaceFilter, pickScope?: Scope) => string;
+  /** A link to this page's board for a place. */
+  hrefFor: (filter: PlaceFilter) => string;
 }) {
-  const mine = viewerGroups(viewerPlace);
-  const options = scope === "world" ? [] : scopeOptions(scope, places);
+  const options = scopeOptions(scope, places);
   const openKey = placeFilterKey(filter);
-  const open = openKey !== "";
-  if (open && !options.some((o) => placeFilterKey(o.filter) === openKey)) {
+  if (!options.some((o) => placeFilterKey(o.filter) === openKey)) {
     options.unshift({ filter, label: placeLabel(filter), count: 0 });
   }
-
+  if (options.length < 2) return null;
+  const noun = SCOPE_LABELS[scope].toLowerCase();
   return (
-    <div className="mb-8 flex flex-wrap items-center gap-2">
-      <span className="font-pixel text-[10px] uppercase tracking-[0.16em] text-[var(--muted-foreground)]">
-        Players in
-      </span>
-      {/* Wraps on phones: in a sideways-scrolling row the College tab, often
-          the open one, sat off screen. */}
-      <nav aria-label="Players in" className={arcadeTabGroupClass}>
-        {PLACE_SCOPES.map((item) => {
-          const own = item === "world" ? {} : mine[item];
-          const href =
-            item === "world"
-              ? hrefFor({})
-              : own
-                ? hrefFor(own)
-                : hrefFor({}, item);
-          return (
-            <Link
-              key={item}
-              href={href}
-              aria-current={item === scope ? "page" : undefined}
-              className={arcadeTabClass(item === scope)}
-            >
-              {SCOPE_LABELS[item]}
-            </Link>
-          );
-        })}
-      </nav>
-
-      {open && options.length > 1 && (
-        <PlaceSwitcher
-          label={`Switch ${SCOPE_LABELS[scope].toLowerCase()}`}
-          value={hrefFor(filter)}
-          options={options.map((option) => ({
-            href: hrefFor(option.filter),
-            label:
-              option.count > 0
-                ? `${option.label} (${fmt.format(option.count)})`
-                : option.label,
-          }))}
-        />
-      )}
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t-4 border-dotted border-[var(--border)] px-3 py-3">
+      <PlaceSwitcher
+        caption={SCOPE_LABELS[scope]}
+        label={`Switch ${noun}`}
+        value={hrefFor(filter)}
+        options={options.map((option) => ({
+          href: hrefFor(option.filter),
+          label:
+            option.count > 0
+              ? `${option.label} (${fmt.format(option.count)})`
+              : option.label,
+        }))}
+      />
     </div>
   );
 }
@@ -162,13 +127,14 @@ export function PlacePicker({
       ) : (
         <ul className="mt-4 grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {options.map((option) => (
-            // min-w-0: a long name truncates instead of widening the page.
+            // min-w-0 and break-words: a long name wraps instead of
+            // widening the page.
             <li key={placeFilterKey(option.filter)} className="min-w-0">
               <Link
                 href={hrefFor(option.filter)}
                 className="px-frame flex items-center justify-between gap-3 bg-[var(--control)] px-3 py-2 text-sm text-[var(--card-foreground)] transition-colors hover:bg-[var(--control-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
               >
-                <span className="min-w-0 truncate">{option.label}</span>
+                <span className="min-w-0 break-words">{option.label}</span>
                 <span className="shrink-0 font-pixel text-[10px] uppercase tracking-[0.12em] text-[var(--muted-foreground)]">
                   {fmt.format(option.count)}{" "}
                   {option.count === 1 ? "player" : "players"}

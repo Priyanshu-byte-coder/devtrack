@@ -339,12 +339,47 @@ async function checkCvCache() {
   }
 }
 
+async function checkAchievementCache() {
+  const db = await createTestDatabase();
+  try {
+    await db.exec(fs.readFileSync("supabase/schema.sql", "utf8"));
+    await db.exec(`
+      INSERT INTO users(id, github_id, github_login) VALUES ('u', '101', 'alice');
+      INSERT INTO user_github_accounts
+        (id, user_id, github_id, github_login, access_token_encrypted, access_token_iv)
+        VALUES ('link', 'u', '202', 'bob', 'enc', 'iv');
+      INSERT INTO user_github_achievements(user_id, github_login)
+        VALUES ('u', 'bob');`);
+    for (const { sql } of laterMigrations()) await db.exec(sql);
+    const cachedIds = async () =>
+      (await db.query("SELECT github_id FROM user_github_achievements ORDER BY github_id"))
+        .rows.map((row) => row.github_id);
+    assert.deepEqual(await cachedIds(), [], "Legacy cache ownership is unknown");
+    const writeLinked = `INSERT INTO user_github_achievements
+      (user_id, github_id, github_login, linked_account_id)
+      VALUES ('u', '202', 'bob', 'link')
+      ON CONFLICT (user_id, github_id) DO UPDATE SET github_login = excluded.github_login`;
+    await db.exec(`INSERT INTO user_github_achievements(user_id, github_id, github_login)
+      VALUES ('u', '101', 'alice')`);
+    await db.exec(writeLinked);
+    await db.exec(writeLinked);
+    for (const { sql } of laterMigrations()) await db.exec(sql);
+    assert.deepEqual(await cachedIds(), ["101", "202"]);
+    await db.exec("DELETE FROM user_github_accounts WHERE id = 'link'");
+    assert.deepEqual(await cachedIds(), ["101"]);
+    await assert.rejects(db.exec(writeLinked), { code: "23503" });
+  } finally {
+    await db.close();
+  }
+}
+
 module.exports = { createTestDatabase, applySchema, laterMigrations };
 if (require.main === module)
   main()
     .then(checkLegacyUpgrade)
     .then(checkGamification)
     .then(checkCvCache)
+    .then(checkAchievementCache)
     .catch((error) => {
       console.error(error);
       process.exitCode = 1;

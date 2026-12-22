@@ -38,6 +38,9 @@ import {
   filterLeaderboardByPlace,
   hasPlaceFilter,
   loadBoardPlaces,
+  loadPlaceMembers,
+  loadPlacePlayers,
+  loadViewerPlace,
   myRanks,
   narrowToPlayers,
   parsePlaceFilter,
@@ -126,6 +129,26 @@ describe("parsePlaceFilter", () => {
     expect(placeFilterKey({ country: "IN", city: "Pune" })).not.toBe(
       placeFilterKey({ country: "IN" })
     );
+  });
+
+  it("distinguishes a blank region from a city search across regions", async () => {
+    const city = { country: "US", city: "Portland" };
+    const blank = parsePlaceFilter({ ...city, region: "" });
+    expect(blank).toEqual({ ...city, region: "" });
+    expect(viewerGroups(city).city).toEqual(blank);
+    expect(placeFilterKey(blank!)).not.toBe(placeFilterKey(city));
+
+    await loadPlacePlayers(blank!);
+    expect(calls).toContainEqual({ method: "eq", args: ["country", "US"] });
+    expect(calls).toContainEqual({
+      method: "ilike",
+      args: ["city", "Portland"],
+    });
+    expect(calls.some(({ args }) => args[0] === "region")).toBe(false);
+    calls.length = 0;
+
+    await loadPlacePlayers(city);
+    expect(calls.some(({ args }) => args[0] === "region")).toBe(false);
   });
 
   it("names the board a filter opens", () => {
@@ -407,6 +430,27 @@ describe("ranking places", () => {
     expect(rankPlaces(scores, score, members, "country")).toHaveLength(2);
   });
 
+  it("opens the blank-state city board with exactly the players counted in Places", async () => {
+    const members = [
+      member("or", { country: "US", region: "Oregon", city: "Portland" }),
+      member("blank-a", { country: "US", city: "Portland" }),
+      member("hidden-state", {
+        country: "US",
+        region: "Shit State",
+        city: "Portland",
+      }),
+      member("me", { country: "US", region: "Maine", city: "Portland" }),
+    ];
+    rows = members.map((player) => ({ ...player, id: player.github_login }));
+    const scores = board({ or: 10, "blank-a": 8, "hidden-state": 7, me: 5 });
+    const ranked = rankPlaces(scores, score, await loadPlaceMembers(), "city");
+    const blankState = ranked.find(({ filter }) => filter.region === "");
+    expect(blankState?.players).toBe(2);
+    expect(await loadPlacePlayers(blankState!.filter)).toEqual(
+      new Set(["blank-a", "hidden-state"])
+    );
+  });
+
   it("gives tied places the same rank and leaves out players off the board", () => {
     const members = [
       member("p", { country: "IN" }),
@@ -479,5 +523,50 @@ describe("withoutHiddenNames", () => {
       city: null,
       college: null,
     });
+  });
+});
+
+describe("loadViewerPlace", () => {
+  afterEach(() => {
+    rows = [];
+  });
+
+  it("drops names that open no board, so Local never lands on World", async () => {
+    // maybeSingle resolves to one row.
+    rows = {
+      country: "IN",
+      region: "Atlantis",
+      city: "Pune",
+      college: "Fuck University",
+    } as unknown as typeof rows;
+    expect(await loadViewerPlace("someone")).toEqual({
+      country: "IN",
+      city: "Pune",
+    });
+  });
+
+  it("keeps a valid place as saved", async () => {
+    rows = {
+      country: "IN",
+      region: "Gujarat",
+      city: "Ahmedabad",
+      college: "Nirma University",
+    } as unknown as typeof rows;
+    expect(await loadViewerPlace("someone")).toEqual({
+      country: "IN",
+      region: "Gujarat",
+      city: "Ahmedabad",
+      college: "Nirma University",
+    });
+  });
+
+  it("is null when only hidden names are left", async () => {
+    rows = {
+      country: null,
+      region: null,
+      city: null,
+      college: "Fuck University",
+    } as unknown as typeof rows;
+    expect(await loadViewerPlace("someone")).toBeNull();
   });
 });

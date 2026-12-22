@@ -4,6 +4,7 @@
  *   leaderboards, plus `suggestion`: what their GitHub profile's
  *   location, company and bio point to, and the colleges already on the
  *   board (so people pick one spelling). Nothing is saved until they confirm.
+ *   `source` says where the saved place came from ("github", "user" or null).
  *
  * PUT /api/user/place
  *   Saves { country, region, city, college }. Each is optional; null or ""
@@ -73,13 +74,14 @@ async function loadPlace(userId: string) {
         region: place?.region ?? null,
         city: place?.city ?? null,
         college: place?.college ?? null,
+        place_source: place ? "user" : null,
       },
       error: null,
     };
   }
   return supabaseAdmin
     .from("users")
-    .select("country, region, city, college")
+    .select("country, region, city, college, place_source")
     .eq("id", userId)
     .single();
 }
@@ -145,6 +147,9 @@ export async function GET() {
   return NextResponse.json({
     available: true,
     ...place,
+    // "github": filled at sign-in from the profile; "user": saved in
+    // Settings; null: never set. The dashboard prompt reads this.
+    source: data?.place_source ?? null,
     suggestion,
     colleges: places.colleges.map((college) => college.name),
     cities: places.cities.map(({ country, region, city }) => ({
@@ -282,7 +287,11 @@ export async function PUT(req: NextRequest) {
         {
           error: null,
         })
-      : await supabaseAdmin.from("users").update(updates).eq("id", user.id);
+      : // Their own choice from now on: sign-in stops filling it from GitHub.
+        await supabaseAdmin
+          .from("users")
+          .update({ ...updates, place_source: "user" })
+          .eq("id", user.id);
     if (error) {
       console.error("[place] Failed to save:", error);
       return NextResponse.json(

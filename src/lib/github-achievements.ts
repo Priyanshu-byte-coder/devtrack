@@ -27,6 +27,7 @@ export interface GitHubAchievementsCache {
 interface GitHubUserGraphQLResponse {
   data?: {
     user?: {
+      databaseId: number;
       login: string;
       url: string;
     } | null;
@@ -189,7 +190,7 @@ export function sanitizeGitHubLogin(username: string): string {
 async function fetchCanonicalGitHubUser(
   username: string,
   token?: string
-): Promise<{ login: string; url: string }> {
+): Promise<{ login: string; url: string; databaseId?: number }> {
   const fallback = {
     login: sanitizeGitHubLogin(username),
     url: `${GITHUB_WEB_URL}/${encodeURIComponent(sanitizeGitHubLogin(username))}`,
@@ -211,6 +212,7 @@ async function fetchCanonicalGitHubUser(
         query: `
           query DevTrackGitHubAchievementsUser($login: String!) {
             user(login: $login) {
+              databaseId
               login
               url
             }
@@ -343,13 +345,22 @@ export function parseAchievementsFromProfileHtml(
  * Fetches the GitHub achievements for a specific user from their public profile HTML.
  * @param username - The GitHub username.
  * @param token - Optional GitHub personal access token for higher rate limits.
+ * @param expectedGithubId - Reject a login that now belongs to a different account.
  * @returns An array of fetched achievements.
  */
 export async function fetchGitHubAchievements(
   username: string,
-  token?: string
+  token?: string,
+  expectedGithubId?: string
 ): Promise<GitHubAchievement[]> {
   const user = await fetchCanonicalGitHubUser(username, token);
+  if (
+    expectedGithubId &&
+    user.databaseId != null &&
+    String(user.databaseId) !== expectedGithubId
+  ) {
+    throw new Error("GitHub login belongs to a different account");
+  }
   const response = await githubRequest(user.url, {
     headers: GITHUB_WEB_HEADERS,
     cache: "no-store",
@@ -387,17 +398,20 @@ export async function fetchGitHubAchievements(
 }
 
 /**
- * Retrieves the cached GitHub achievements for a user from the database.
- * @param userId - The user's internal ID.
+ * Only reuse badges for the same account and login. A rename changes profile URLs.
  * @returns The cached achievements data, or null if not found.
  */
 export async function getCachedGitHubAchievements(
-  userId: string
+  userId: string,
+  githubId: string,
+  githubLogin: string
 ): Promise<GitHubAchievementsCache | null> {
   const { data, error } = await supabaseAdmin
     .from("user_github_achievements")
     .select("achievements,synced_at,fetch_error")
     .eq("user_id", userId)
+    .eq("github_id", githubId)
+    .eq("github_login", githubLogin)
     .single();
 
   if (error) {
@@ -424,11 +438,23 @@ export async function getCachedGitHubAchievements(
  */
 export async function syncGitHubAchievementsForUser(options: {
   userId: string;
+  githubId: string;
+  linkedAccountId?: string;
   githubLogin: string;
   token?: string;
   force?: boolean;
 }): Promise<GitHubAchievementsCache> {
-  const cached = await getCachedGitHubAchievements(options.userId);
+  const identity = {
+    user_id: options.userId,
+    github_id: options.githubId,
+    github_login: options.githubLogin,
+    linked_account_id: options.linkedAccountId ?? null,
+  };
+  const cached = await getCachedGitHubAchievements(
+    options.userId,
+    options.githubId,
+    options.githubLogin
+  );
   const syncedAt = cached?.syncedAt ? new Date(cached.syncedAt).getTime() : 0;
 
   if (
@@ -451,21 +477,21 @@ export async function syncGitHubAchievementsForUser(options: {
 
     const achievements = await fetchGitHubAchievements(
       options.githubLogin,
-      options.token
+      options.token,
+      options.githubId
     );
     const now = new Date().toISOString();
     const { error } = await supabaseAdmin
       .from("user_github_achievements")
       .upsert(
         {
-          user_id: options.userId,
-          github_login: options.githubLogin,
+          ...identity,
           achievements: toDatabaseJson(achievements),
           synced_at: now,
           fetch_error: null,
           updated_at: now,
         },
-        { onConflict: "user_id" }
+        { onConflict: "user_id,github_id" }
       );
 
     if (error) {
@@ -499,14 +525,13 @@ export async function syncGitHubAchievementsForUser(options: {
       .from("user_github_achievements")
       .upsert(
         {
-          user_id: options.userId,
-          github_login: options.githubLogin,
+          ...identity,
           achievements: toDatabaseJson(cached?.achievements ?? []),
           synced_at: cached?.syncedAt ?? now,
           fetch_error: message,
           updated_at: now,
         },
-        { onConflict: "user_id" }
+        { onConflict: "user_id,github_id" }
       );
 
     if (updateError) {

@@ -484,6 +484,11 @@ export async function PATCH(req: NextRequest) {
     timezone !== undefined &&
     typeof timezone === "string"
   ) {
+    try {
+      new Intl.DateTimeFormat("en", { timeZone: timezone });
+    } catch {
+      return NextResponse.json({ error: "Invalid timezone" }, { status: 400 });
+    }
     updates.timezone = timezone;
   }
 
@@ -620,7 +625,17 @@ export async function PATCH(req: NextRequest) {
       settingsResult.weekly_digest_opt_in
     ),
     pinned_repos: written(updates, "pinned_repos", settingsResult.pinned_repos),
-    has_wakatime_key: !!settingsResult.wakatime_api_key_encrypted,
+    has_wakatime_key:
+      !!written(
+        updates,
+        "wakatime_api_key_encrypted",
+        settingsResult.wakatime_api_key_encrypted
+      ) &&
+      !!written(
+        updates,
+        "wakatime_api_key_iv",
+        settingsResult.wakatime_api_key_iv
+      ),
     discord_webhook_url: written(
       updates,
       "discord_webhook_url",

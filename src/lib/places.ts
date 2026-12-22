@@ -530,6 +530,42 @@ export function collegeFromGitHub(
   return null;
 }
 
+/** Names that fit every campus, so they'd merge strangers onto one board. */
+const GENERIC_COLLEGES = new Set([
+  "iit",
+  "iiit",
+  "nit",
+  "indian institute of technology",
+  "indian institute of information technology",
+  "national institute of technology",
+  "university",
+  "college",
+]);
+
+/** Bio sentences, not names: "I am a university student pursuing BTech". */
+const NOT_A_NAME =
+  /\b(i am|i'm|pursuing|studying|built|building|platforms?|department|intern|summer school|student)\b/i;
+
+/**
+ * Settings shows its college guess for the player to check; sign-in
+ * (place-autofill.ts) saves it unseen, so that only keeps guesses that read like a short institution name.
+ */
+export function isConfidentCollege(name: string): boolean {
+  const bare = name
+    .replace(/\([^)]*\)/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+  return (
+    bare.length >= 3 &&
+    bare.split(" ").length <= 7 &&
+    !/\d/.test(bare) &&
+    !/[.!?]$/.test(bare) &&
+    !NOT_A_NAME.test(bare) &&
+    !GENERIC_COLLEGES.has(bare)
+  );
+}
+
 /** A label for a place filter: "Gujarat, India", "India", a college name. */
 export function placeLabel(filter: {
   country?: string | null;

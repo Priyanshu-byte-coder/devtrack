@@ -95,7 +95,21 @@ afterEach(() => {
 describe.each([
   ["ai-insights", mocks.weeklyPrompt],
   ["personality", mocks.personalityPrompt],
-])("GET /api/%s: merge time sent to the prompt", (path, prompt) => {
+])("GET /api/%s: metrics sent to the prompt", (path, prompt) => {
+  it.each([
+    [2, 2],
+    [0, 0],
+    [undefined, 3],
+  ])("uses the 90-day count (%s) or the legacy total", async (activeDays90d, expected) => {
+    const data = metrics({ open: 0, merged: 0, avgReviewHours: 0 });
+    Object.assign(data[2], { activeDays90d });
+    mocks.metrics.mockResolvedValue(data);
+
+    const inputs = await call(path, prompt);
+
+    expect(inputs.activeDays).toBe(expected);
+  });
+
   it("sends the median merge time in days when PRs were merged", async () => {
     mocks.metrics.mockResolvedValue(
       metrics({ open: 2, merged: 3, avgReviewHours: 36 })
