@@ -73,6 +73,24 @@ describe("gradeSummary", () => {
     ).toEqual([]);
   });
 
+  it("allows a percentage to one decimal place or rounded to a whole number", () => {
+    const metrics = {
+      ...busy,
+      commits: { ...busy.commits, current: 9, previous: 8, delta: 1 },
+    };
+    for (const percentage of [12.5, 13]) {
+      expect(
+        gradeSummary(
+          `Your commits rose ${percentage}% this week. Nice work.`,
+          metrics
+        )
+      ).toEqual([]);
+    }
+    expect(
+      gradeSummary("Your commits rose 12.6% this week. Nice work.", metrics)
+    ).toContain("unsupported number: 12.6");
+  });
+
   it("ignores digits that belong to the repository name", () => {
     expect(
       gradeSummary(
