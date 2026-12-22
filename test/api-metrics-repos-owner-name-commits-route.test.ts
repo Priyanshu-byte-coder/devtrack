@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { GET } from "@/app/api/metrics/repos/[owner]/[name]/commits/route";
+import { GitHubRateLimitError } from "@/lib/github-rate-limit";
 
 const mocks = vi.hoisted(() => ({
   getServerSession: vi.fn(),
@@ -159,6 +160,34 @@ describe("GET /api/metrics/repos/[owner]/[name]/commits", () => {
       expect(await res.json()).toEqual({ error: "GitHub API error" });
     }
   );
+
+  it("returns 429 with Retry-After when githubRequest throws GitHubRateLimitError", async () => {
+    const resetAt = new Date(Date.now() + 120_000);
+    mocks.githubRequest.mockRejectedValue(
+      new GitHubRateLimitError(resetAt, 45)
+    );
+
+    const res = await GET(request(), params);
+
+    expect(res.status).toBe(429);
+    expect(res.headers.get("Retry-After")).toBe("45");
+    expect(await res.json()).toMatchObject({
+      error: "GITHUB_RATE_LIMITED",
+      rateLimit: {
+        resetAt: resetAt.toISOString(),
+        resetAtEpoch: Math.ceil(resetAt.getTime() / 1000),
+      },
+    });
+  });
+
+  it("returns 502 when githubRequest throws an unexpected error", async () => {
+    mocks.githubRequest.mockRejectedValue(new Error("Network timeout"));
+
+    const res = await GET(request(), params);
+
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ error: "GitHub API error" });
+  });
 
   it("uses the linked account's token and login when accountId is given", async () => {
     mocks.accountRow.mockResolvedValue({
