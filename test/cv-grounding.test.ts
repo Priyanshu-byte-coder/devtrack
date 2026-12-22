@@ -71,6 +71,29 @@ const facts = buildGroundingFacts({
 } satisfies ContributionClassification);
 
 describe("findUngroundedClaims", () => {
+
+  it.each([
+    ["Merged 6 pull requests.", ["6"]],
+    ["Merged six pull requests.", ["six"]],
+    ["Reviewed 15 pull requests.", ["15"]],
+    ["Reviewed fifteen pull requests.", ["fifteen"]],
+    ["Reduced latency by eighty-five percent.", ["eighty-five"]],
+    ["Made queries three times faster.", ["three"]],
+    ["Improved throughput by four-fold.", ["four"]],
+    ["Reduced errors by twenty per cent.", ["twenty"]],
+  ])("rejects unsupported metric or spelled ratio: %s", (text, expected) => {
+    expect(findUngroundedClaims(text, facts)).toEqual(expected);
+  });
+
+  it.each([
+    "Reviewed 6 pull requests.",
+    "Reviewed six pull requests.",
+    "Merged twelve pull requests.",
+    "Merged 15 pull requests and reviewed 6 pull requests.",
+  ])("preserves supported metric claims: %s", (text) => {
+    expect(findUngroundedClaims(text, facts)).toEqual([]);
+  });
+
   it.each([
     "Merged 12 pull requests to devtrack.",
     "Merged 12 PRs, adding 1,234 lines and 210 deletions.",
