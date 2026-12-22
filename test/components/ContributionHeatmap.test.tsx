@@ -87,25 +87,10 @@ const mockContributions = {
       url: "https://github.com/owner/repo-b/commit/sha3",
     },
   ],
-};
-
-const mockReposData = {
-  repos: [
-    {
-      name: "owner/repo-a",
-      commits: 5,
-      description: "First repository",
-      url: "https://github.com/owner/repo-a",
-      languages: [{ name: "TypeScript", bytes: 15000, percentage: 100 }],
-    },
-    {
-      name: "owner/repo-b",
-      commits: 3,
-      description: "Second repository",
-      url: "https://github.com/owner/repo-b",
-      languages: [{ name: "Python", bytes: 8000, percentage: 100 }],
-    },
-  ],
+  repoLanguages: {
+    "owner/repo-a": ["TypeScript"],
+    "owner/repo-b": ["Python"],
+  },
 };
 
 const mockDailyDetails = {
@@ -132,9 +117,6 @@ describe("ContributionHeatmap", { timeout: 15000 }, () => {
       if (url.includes("/api/metrics/contributions")) {
         return reply(200, mockContributions);
       }
-      if (url.includes("/api/metrics/repos")) {
-        return reply(200, mockReposData);
-      }
       return reply(404, {});
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -146,20 +128,14 @@ describe("ContributionHeatmap", { timeout: 15000 }, () => {
     localStorage.clear();
   });
 
-  it("renders heading and loading skeleton until requests resolve", async () => {
+  it("renders heading and loading skeleton until the request resolves", async () => {
     let resolveContrib: (value: Response) => void;
-    let resolveRepos: (value: Response) => void;
 
     fetchMock.mockImplementation((input: RequestInfo | URL) => {
       const url = typeof input === "string" ? input : input.toString();
       if (url.includes("/api/metrics/contributions")) {
         return new Promise<Response>((res) => {
           resolveContrib = res;
-        });
-      }
-      if (url.includes("/api/metrics/repos")) {
-        return new Promise<Response>((res) => {
-          resolveRepos = res;
         });
       }
       return reply(404, {});
@@ -178,12 +154,6 @@ describe("ContributionHeatmap", { timeout: 15000 }, () => {
         headers: { "content-type": "application/json" },
       })
     );
-    resolveRepos!(
-      new Response(JSON.stringify(mockReposData), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      })
-    );
 
     expect(await screen.findByRole("img")).toBeInTheDocument();
   });
@@ -193,30 +163,6 @@ describe("ContributionHeatmap", { timeout: 15000 }, () => {
       const url = typeof input === "string" ? input : input.toString();
       if (url.includes("/api/metrics/contributions")) {
         return reply(500, { error: "Contributions error" });
-      }
-      if (url.includes("/api/metrics/repos")) {
-        return reply(200, mockReposData);
-      }
-      return reply(404, {});
-    });
-
-    renderWithIntl(<ContributionHeatmap />);
-
-    expect(
-      await screen.findByText(
-        "Failed to load contribution heatmap. Please try refreshing."
-      )
-    ).toBeInTheDocument();
-  });
-
-  it("displays error message when repos endpoint fails independently", async () => {
-    fetchMock.mockImplementation((input: RequestInfo | URL) => {
-      const url = typeof input === "string" ? input : input.toString();
-      if (url.includes("/api/metrics/contributions")) {
-        return reply(200, mockContributions);
-      }
-      if (url.includes("/api/metrics/repos")) {
-        return Promise.reject(new Error("Repos service error"));
       }
       return reply(404, {});
     });
@@ -235,9 +181,6 @@ describe("ContributionHeatmap", { timeout: 15000 }, () => {
       const url = typeof input === "string" ? input : input.toString();
       if (url.includes("/api/metrics/contributions")) {
         return reply(200, { days: 365, total: 0, data: {}, commits: [] });
-      }
-      if (url.includes("/api/metrics/repos")) {
-        return reply(200, { repos: [] });
       }
       return reply(404, {});
     });
@@ -298,9 +241,6 @@ describe("ContributionHeatmap", { timeout: 15000 }, () => {
       }
       if (url.includes("/api/metrics/contributions")) {
         return reply(200, mockContributions);
-      }
-      if (url.includes("/api/metrics/repos")) {
-        return reply(200, mockReposData);
       }
       return reply(404, {});
     });
@@ -391,6 +331,48 @@ describe("ContributionHeatmap", { timeout: 15000 }, () => {
       expect(localStorage.getItem("devtrack:heatmap-range")).toBe("90");
       expect(btn90).toHaveAttribute("aria-pressed", "true");
     });
+  });
+
+  it("filters commits from all seven repositories in the range", async () => {
+    const repos = Array.from({ length: 7 }, (_, i) => `owner/repo-${i}`);
+    fetchMock.mockImplementation(() =>
+      reply(200, {
+        ...mockContributions,
+        total: 7,
+        data: { [dateKey1]: 7 },
+        commits: repos.map((repo, i) => ({
+          ...mockContributions.commits[0],
+          repo,
+          sha: `sha-${i}`,
+        })),
+        repoLanguages: Object.fromEntries(
+          repos.map((repo) => [repo, ["TypeScript"]])
+        ),
+      })
+    );
+    renderWithIntl(<ContributionHeatmap />);
+    await screen.findByRole("img");
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("includeRepoLanguages=1")
+    );
+    fireEvent.change(
+      screen.getByRole("combobox", { name: "Filter by language" }),
+      {
+        target: { value: "TypeScript" },
+      }
+    );
+    expect(
+      screen.getByText("7 commits shown across 365 days.")
+    ).toBeInTheDocument();
+    fireEvent.change(
+      screen.getByRole("combobox", { name: "Filter by repository" }),
+      {
+        target: { value: repos[6] },
+      }
+    );
+    expect(
+      screen.getByText("1 commit shown across 365 days.")
+    ).toBeInTheDocument();
   });
 
   it("filters contributions by repository and language selects", async () => {
@@ -551,9 +533,6 @@ describe("ContributionHeatmap", { timeout: 15000 }, () => {
         }
         if (url.includes("/api/metrics/contributions")) {
           return reply(200, mockContributions);
-        }
-        if (url.includes("/api/metrics/repos")) {
-          return reply(200, mockReposData);
         }
         return reply(404, {});
       });

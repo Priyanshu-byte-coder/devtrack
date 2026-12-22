@@ -9,7 +9,11 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   const sessionData = await getSessionWithToken();
 
-  if (!sessionData || !sessionData.session.githubId || !sessionData.session.githubLogin) {
+  if (
+    !sessionData ||
+    !sessionData.session.githubId ||
+    !sessionData.session.githubLogin
+  ) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -26,6 +30,7 @@ export async function GET(req: NextRequest) {
 
   const result = await syncGitHubAchievementsForUser({
     userId: user.id,
+    githubId,
     githubLogin,
     token: accessToken,
     force: isMetricsCacheBypassed(req),

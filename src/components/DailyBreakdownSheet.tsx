@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 
+const EMPTY_REPO_LANGUAGES: Record<string, string[]> = {};
+
 interface DailyBreakdownSheetProps {
   date: string | null;
   timezone?: string;
@@ -11,7 +13,7 @@ interface DailyBreakdownSheetProps {
   heatmapData?: Record<string, number>;
   selectedRepo?: string;
   selectedLanguage?: string;
-  reposData?: any[];
+  repoLanguages?: Record<string, string[]>;
 }
 
 interface RepoCommit {
@@ -28,7 +30,7 @@ export default function DailyBreakdownSheet({
   heatmapData,
   selectedRepo = "all",
   selectedLanguage = "all",
-  reposData = [],
+  repoLanguages = EMPTY_REPO_LANGUAGES,
 }: DailyBreakdownSheetProps) {
   const t = useTranslations("activity.dailyBreakdown");
   const locale = useLocale();
@@ -71,25 +73,19 @@ export default function DailyBreakdownSheet({
   }, [date, heatmapData, accountId, timezone]);
 
   const commits = useMemo(() => {
-    const repoLangsMap = new Map<string, string[]>();
-    reposData.forEach((repo) => {
-      const langs = repo.languages?.map((l: any) => l.name) ?? [];
-      repoLangsMap.set(repo.name, langs);
-    });
-
     return rawCommits.filter((item) => {
       if (selectedRepo !== "all" && item.repo !== selectedRepo) {
         return false;
       }
       if (selectedLanguage !== "all") {
-        const repoLangs = repoLangsMap.get(item.repo) ?? [];
+        const repoLangs = repoLanguages[item.repo.toLowerCase()] ?? [];
         if (!repoLangs.includes(selectedLanguage)) {
           return false;
         }
       }
       return true;
     });
-  }, [rawCommits, selectedRepo, selectedLanguage, reposData]);
+  }, [rawCommits, selectedRepo, selectedLanguage, repoLanguages]);
 
   const onCloseRef = useRef(onClose);
   useEffect(() => {

@@ -846,6 +846,8 @@ export type Database = {
           fetch_error: string | null;
           created_at: string | null;
           updated_at: string | null;
+          github_id: string;
+          linked_account_id: string | null;
         };
         Insert: {
           user_id: string;
@@ -855,6 +857,8 @@ export type Database = {
           fetch_error?: string | null;
           created_at?: string | null;
           updated_at?: string | null;
+          github_id: string;
+          linked_account_id?: string | null;
         };
         Update: {
           user_id?: string;
@@ -864,8 +868,10 @@ export type Database = {
           fetch_error?: string | null;
           created_at?: string | null;
           updated_at?: string | null;
+          github_id?: string;
+          linked_account_id?: string | null;
         };
-        Relationships: [{"foreignKeyName":"user_github_achievements_user_id_fkey","columns":["user_id"],"isOneToOne":true,"referencedRelation":"users","referencedColumns":["id"]}];
+        Relationships: [{"foreignKeyName":"user_github_achievements_linked_account_id_fkey","columns":["linked_account_id"],"isOneToOne":false,"referencedRelation":"user_github_accounts","referencedColumns":["id"]},{"foreignKeyName":"user_github_achievements_user_id_fkey","columns":["user_id"],"isOneToOne":false,"referencedRelation":"users","referencedColumns":["id"]}];
       };
       user_github_orgs: {
         Row: {
@@ -1021,6 +1027,12 @@ export type Database = {
           preferred_locale: string | null;
           public_widgets: Json;
           last_weekly_webhook_at: string | null;
+          country: string | null;
+          region: string | null;
+          city: string | null;
+          college: string | null;
+          college_key: string | null;
+          place_source: string | null;
         };
         Insert: {
           id?: string;
@@ -1052,6 +1064,12 @@ export type Database = {
           preferred_locale?: string | null;
           public_widgets?: Json;
           last_weekly_webhook_at?: string | null;
+          country?: string | null;
+          region?: string | null;
+          city?: string | null;
+          college?: string | null;
+          college_key?: never;
+          place_source?: string | null;
         };
         Update: {
           id?: string;
@@ -1083,6 +1101,12 @@ export type Database = {
           preferred_locale?: string | null;
           public_widgets?: Json;
           last_weekly_webhook_at?: string | null;
+          country?: string | null;
+          region?: string | null;
+          city?: string | null;
+          college?: string | null;
+          college_key?: never;
+          place_source?: string | null;
         };
         Relationships: [];
       };

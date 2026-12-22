@@ -278,26 +278,31 @@ export function formatGraphQLDiscussionComment(
 }
 
 /**
- * Merge REST-event activity items with GraphQL discussion items.
- *
- * Deduplication key: `type-repo-createdAt-title` — any item that appears
- * in both the REST events feed and the GraphQL discussion feed (e.g. a
- * DiscussionCommentEvent from REST that matches a comment from GraphQL)
- * is collapsed to a single entry.  The result is sorted newest-first.
+ * Merge REST events and GraphQL discussion comments, newest first.
  */
 export function mergeActivityItems(
   restItems: ActivityItem[],
   discussionItems: ActivityItem[]
 ): ActivityItem[] {
-  const all = [...restItems, ...discussionItems];
-  return Array.from(
-    new Map(
-      all.map((item) => [
-        `${item.type}-${item.repo}-${item.createdAt}-${item.title}`,
-        item,
-      ])
-    ).values()
-  ).sort(
+  const remainingEvents = [
+    ...new Map(restItems.map((item) => [item.id, item])).values(),
+  ];
+  const comments = new Map(discussionItems.map((item) => [item.id, item]));
+
+  // The feeds use different IDs for the same comment. Pair each GraphQL
+  // comment with at most one REST event so same-second siblings survive.
+  for (const comment of comments.values()) {
+    const match = remainingEvents.findIndex(
+      (event) =>
+        event.type === "discussion" &&
+        event.repo === comment.repo &&
+        event.createdAt === comment.createdAt &&
+        event.title === comment.title
+    );
+    if (match !== -1) remainingEvents.splice(match, 1);
+  }
+
+  return [...remainingEvents, ...comments.values()].sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   );
 }

@@ -27,6 +27,12 @@ import {
 
 export const dynamic = "force-dynamic";
 
+interface PullRequestScope {
+  org: string | null;
+  excludedOrgs: string[];
+  mergedOnly: boolean;
+}
+
 interface QueryResult {
   inRange: { issueCount: number; nodes: PullRequestNode[] };
   openNow: { issueCount: number; nodes: PullRequestNode[] };
@@ -50,12 +56,14 @@ async function fetchPullRequestRaw(
   token: string,
   login: string,
   range: PullRequestRange,
-  scope: { org: string | null; excludedOrgs: string[] }
+  scope: PullRequestScope
 ): Promise<PullRequestRaw> {
   const from = new Date(Date.now() - RANGE_DAYS[range] * 86_400_000);
   const queries = pullRequestQueries(
     login,
-    from.toISOString().slice(0, 10),
+    scope.mergedOnly
+      ? from.toISOString().slice(0, 19) + "Z"
+      : from.toISOString().slice(0, 10),
     scope
   );
   const res = await githubRequest("https://api.github.com/graphql", {
@@ -125,11 +133,12 @@ function cachedRaw(
   token: string,
   login: string,
   range: PullRequestRange,
-  scope: { org: string | null; excludedOrgs: string[] },
+  scope: PullRequestScope,
   cache: { bypass: boolean; userId: string }
 ) {
   const key = metricsCacheKey(cache.userId, "prs", {
     v: 5,
+    view: scope.mergedOnly ? "merges" : undefined,
     range,
     githubLogin: login,
     orgName: scope.org ?? undefined,
@@ -181,6 +190,7 @@ export async function GET(req: NextRequest) {
       ? await resolveAppUser(session.githubId, session.githubLogin)
       : null;
   const scope = {
+    mergedOnly: req.nextUrl.searchParams.get("view") === "merges",
     org,
     excludedOrgs: userRow ? await loadExcludedOrgs(userRow.id) : [],
   };
@@ -229,7 +239,10 @@ export async function GET(req: NextRequest) {
               r.status === "fulfilled"
           )
           .map((r) => r.value);
-        if (raws.length === 0) {
+        if (
+          raws.length === 0 ||
+          (scope.mergedOnly && raws.length !== accounts.length)
+        ) {
           const failure = settled.find(
             (r): r is PromiseRejectedResult => r.status === "rejected"
           );
@@ -256,6 +269,22 @@ export async function GET(req: NextRequest) {
     }
 
     const summary = summarizePullRequests(raws, range);
+    if (scope.mergedOnly) {
+      // A merge-date search cannot describe openings or the dashboard merge rate.
+      return Response.json({
+        open: summary.openNow,
+        merged: summary.merged,
+        avgReviewHours: summary.medianHoursToMerge ?? 0,
+        summary: {
+          mergedExternal: summary.mergedExternal,
+          sampled: summary.sampled || summary.merged !== summary.opened,
+          reviews: {
+            prsReviewed: summary.reviews.prsReviewed,
+            changesRequested: summary.reviews.changesRequested,
+          },
+        },
+      });
+    }
     return Response.json({
       ...legacyPullRequestFields(summary),
       summary,

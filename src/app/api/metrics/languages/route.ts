@@ -263,11 +263,13 @@ export async function GET(req: NextRequest) {
         accountId: "combined",
         days,
       });
+      let shouldCache = false;
       const data = await withMetricsCache(
         {
           bypass,
           key: combinedKey,
-          ttlSeconds: METRICS_CACHE_TTL_SECONDS.languages,
+          ttlSeconds: () =>
+            shouldCache ? METRICS_CACHE_TTL_SECONDS.languages : 0,
         },
         async () => {
           const accounts = await getAllAccounts(
@@ -322,11 +324,19 @@ export async function GET(req: NextRequest) {
             }
           }
 
+          const failedAccountsCount = settled.length - fulfilled.length;
+          // Skip caching transient failures, but still cache when only repos
+          // were omitted due to the top-20 cap.
+          shouldCache =
+            combinedFailed.length === 0 &&
+            !commitsIncomplete &&
+            failedAccountsCount === 0;
+
           return buildLanguagesResponse(combinedRepos, combinedFailed, {
             omittedRepositoriesCount,
             commitsIncomplete,
             commitsPartialReason,
-            failedAccountsCount: settled.length - fulfilled.length,
+            failedAccountsCount,
           });
         }
       );
