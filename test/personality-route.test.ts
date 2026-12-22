@@ -164,6 +164,22 @@ describe("GET /api/personality — metric loading", () => {
     expect(mocks.upsert).not.toHaveBeenCalled();
   });
 
+  it.each([400, 401, 404])(
+    "preserves upstream status %i and caches nothing",
+    async (status) => {
+      mocks.metrics.mockRejectedValue(
+        new mocks.InsightMetricsUnavailableError(
+          Response.json({ error: "Metric request failed" }, { status })
+        )
+      );
+      const { GET } = await import("@/app/api/personality/route");
+      const res = await GET(request());
+
+      expect(res.status).toBe(status);
+      expect(mocks.upsert).not.toHaveBeenCalled();
+    }
+  );
+
   it("passes through 429 with Retry-After from the metric handlers", async () => {
     mocks.metrics.mockRejectedValue(
       new mocks.InsightMetricsUnavailableError(

@@ -219,10 +219,16 @@ export async function GET(request: Request) {
   try {
     loaded = await loadInsightMetrics(request, { timeZone });
   } catch (error) {
+    const upstreamStatus =
+      error instanceof InsightMetricsUnavailableError
+        ? error.response.status
+        : undefined;
     const status =
-      error instanceof InsightMetricsUnavailableError &&
-      error.response.status === 429
-        ? 429
+      upstreamStatus === 400 ||
+      upstreamStatus === 401 ||
+      upstreamStatus === 404 ||
+      upstreamStatus === 429
+        ? upstreamStatus
         : 503;
     const retryAfter =
       error instanceof InsightMetricsUnavailableError
