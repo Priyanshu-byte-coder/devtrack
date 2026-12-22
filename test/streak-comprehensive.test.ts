@@ -167,10 +167,9 @@ describe("calculateStreakFromDates", () => {
     );
     expect(nzResult.current).toBe(2);
 
-    // UTC: today=2026-06-15, yesterday=2026-06-14 → last date 06-16 > today → current=0
-    // (future date can't be "today or yesterday")
+    // UTC: today=2026-06-15 → 06-16 is ignored, 06-15 keeps the streak alive
     const utcResult = calculateStreakFromDates(activeDates, new Set(), "UTC");
-    expect(utcResult.current).toBe(0);
+    expect(utcResult.current).toBe(1);
   });
 
   // ── Shortly-after-midnight ──────────────────────────────────────────────────
