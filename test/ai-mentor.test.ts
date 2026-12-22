@@ -57,6 +57,39 @@ describe("ai-mentor utility functions", () => {
       expect(largeCommits?.type).toBe("recommendation");
     });
 
+    it.each([
+      { counts: [9], avg: 9 },
+      { counts: [8, 9, 0], avg: 8.5 },
+      { counts: [18, 0, 0], avg: 18 },
+    ])("reports only frequency for $counts", ({ counts, avg }) => {
+      const metrics = createBaseMetrics();
+      metrics.commits = counts.map((count, i) => ({
+        date: `2026-05-0${i + 1}`,
+        count,
+      }));
+      const insight = analyzePatterns(metrics, new Date("2026-05-10"))
+        .find((i) => i.id === "large-commits");
+      expect(insight).toMatchObject({
+        title: "High commit frequency",
+        description: `On days you commit, you average ${avg.toFixed(1)} commits.`,
+        severity: "neutral",
+        params: { avg },
+      });
+    });
+
+    it.each([[], [0], [7], [8], [9, 7], [6, 6, 6]].map((counts) => ({ counts })))(
+      "does not report high frequency for $counts",
+      ({ counts }) => {
+        const metrics = createBaseMetrics();
+        metrics.commits = counts.map((count, i) => ({
+          date: `2026-05-0${i + 1}`,
+          count,
+        }));
+        expect(analyzePatterns(metrics, new Date("2026-05-10"))
+          .find((i) => i.id === "large-commits")).toBeUndefined();
+      }
+    );
+
     it("should trigger high-consistency insight when active days last 30 >= 20", () => {
       const metrics = createBaseMetrics();
       const commits: { date: string; count: number }[] = [];
