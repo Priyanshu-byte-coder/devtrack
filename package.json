@@ -22,7 +22,8 @@
     "test:db": "node scripts/check-database.cjs && node scripts/generate-database-types.cjs --check && node scripts/check-database-contracts.cjs",
     "api:generate": "node scripts/sync-openapi.cjs",
     "api:check": "node scripts/sync-openapi.cjs --check",
-    "security:audit": "node scripts/security-audit.cjs"
+    "security:audit": "node scripts/security-audit.cjs",
+    "check:alt": "npx tsx scripts/check-alt-attributes.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.137.0",
