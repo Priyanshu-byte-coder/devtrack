@@ -114,9 +114,9 @@ function statedNumbers(text: string): number[] {
 }
 
 /**
- * Checks explicit current-week counts against their own metrics.
- * Leaves historical, comparative and ambiguous wording to the
- * existing supported-number checks.
+ * Checks individual metric claims within weekly summaries.
+ * Skips historical and comparative claims to avoid treating
+ * previous values or differences as current-week counts.
  */
 function metricMismatches(text: string, metrics: WeeklyMetrics): string[] {
   const failures: string[] = [];
@@ -125,46 +125,60 @@ function metricMismatches(text: string, metrics: WeeklyMetrics): string[] {
     [
       "commits",
       metrics.commits.current,
-      /^you (?:made|pushed|recorded) (\d[\d,]*) commits?$/i,
+      /\b(?:made|pushed|recorded)\s+(\d[\d,]*)\s+commits?\b/gi,
     ],
     [
       "merged PRs",
       metrics.prs.thisWeek.merged,
-      /^you merged (\d[\d,]*) (?:PRs?|pull requests?)$/i,
+      /\bmerged\s+(\d[\d,]*)\s+(?:PRs?|pull requests?)\b/gi,
     ],
     [
       "opened PRs",
       metrics.prs.thisWeek.opened,
-      /^you opened (\d[\d,]*) (?:PRs?|pull requests?)$/i,
+      /\bopened\s+(\d[\d,]*)\s+(?:PRs?|pull requests?)\b/gi,
     ],
     [
       "active days",
       metrics.activeDays.thisWeek,
-      /^you (?:had|logged) (\d[\d,]*) active days?$/i,
+      /\b(?:had|logged)\s+(\d[\d,]*)\s+active days?\b/gi,
     ],
     [
       "streak",
       metrics.streak,
-      /^you (?:kept|maintained) (?:a |an )?(\d[\d,]*)-day streak$/i,
+      /\b(?:kept|maintained)\s+(?:an?\s+)?(\d[\d,]*)-day streak\b/gi,
     ],
   ];
 
   for (const sentence of text.split(/[.!?]+(?:\s+|$)/)) {
-    if (!/^this week,? | this week$/i.test(sentence)) {
-      continue;
-    }
+    let historical = false;
 
-    const claim = sentence.replace(/^this week,? | this week$/gi, "");
+    const clauses = sentence.split(/[,;]\s+|\b(?:and|but|while)\b/i);
 
-    for (const [metric, expected, pattern] of rules) {
-      const match = claim.match(pattern);
+    for (const clause of clauses) {
+      // Comparisons should not change the time context
+      // of subsequent metric claims.
+      if (/\b(?:more|fewer|less) than\b/i.test(clause)) {
+        continue;
+      }
 
-      if (!match) continue;
+      if (/\bthis week\b/i.test(clause)) {
+        historical = false;
+      }
 
-      const actual = Number(match[1].replace(/,/g, ""));
+      if (/\b(?:last|previous) week\b/i.test(clause)) {
+        historical = true;
+      }
 
-      if (actual !== expected) {
-        failures.push(`metric mismatch: ${metric}`);
+      if (historical) continue;
+
+      for (const [metric, expected, pattern] of rules) {
+        for (const match of clause.matchAll(pattern)) {
+          const actual = Number(match[1].replace(/,/g, ""));
+
+          if (actual !== expected) {
+            failures.push(`metric mismatch: ${metric}`);
+          }
+        }
       }
     }
   }

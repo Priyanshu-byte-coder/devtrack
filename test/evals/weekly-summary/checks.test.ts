@@ -212,6 +212,72 @@ describe("gradeSummary", () => {
   });
 });
 
+describe("gradeSummary with multiple metric claims", () => {
+  it("checks current claims following a comparison", () => {
+    const failures = gradeSummary(
+      "You made 42 commits this week, 12 more than last week, and merged 42 PRs. Nice work.",
+      busy
+    );
+
+    expect(failures).toContain("metric mismatch: merged PRs");
+  });
+  it("flags swapped counts in an otherwise grounded summary", () => {
+    const swapped =
+      "You made 5 commits this week, 12 more than last week. You merged 42 pull requests and kept a 14-day streak. Keep your changes in devtrack small so reviews stay quick.";
+
+    const failures = gradeSummary(swapped, busy);
+
+    expect(failures).toContain("metric mismatch: commits");
+    expect(failures).toContain("metric mismatch: merged PRs");
+  });
+
+  it("flags multiple incorrect claims in one sentence", () => {
+    const failures = gradeSummary(
+      "You merged 42 PRs and made 5 commits this week. Nice work.",
+      busy
+    );
+
+    expect(failures).toContain("metric mismatch: merged PRs");
+    expect(failures).toContain("metric mismatch: commits");
+  });
+
+  it("flags an incorrect opened PR count within a sentence", () => {
+    const failures = gradeSummary(
+      "You made 42 commits and opened 5 PRs this week. Nice work.",
+      busy
+    );
+
+    expect(failures).toContain("metric mismatch: opened PRs");
+  });
+
+  it("accepts multiple correctly attributed claims", () => {
+    expect(
+      gradeSummary(
+        "You merged 5 PRs and made 42 commits this week. Nice work.",
+        busy
+      )
+    ).toEqual([]);
+  });
+
+  it("preserves historical claims within a sentence", () => {
+    expect(
+      gradeSummary(
+        "You made 30 commits last week and merged 5 PRs this week. Nice work.",
+        busy
+      )
+    ).toEqual([]);
+  });
+
+  it("preserves comparative wording within a sentence", () => {
+    expect(
+      gradeSummary(
+        "You made 12 more commits than last week and merged 5 PRs. Nice work.",
+        busy
+      )
+    ).toEqual([]);
+  });
+});
+
 describe("gradeSummary with non-ASCII hyphens", () => {
   it("ignores digits in a repository name written with U+2011", () => {
     expect(
