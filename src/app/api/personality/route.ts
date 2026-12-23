@@ -13,6 +13,12 @@ import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
+import {
+  invalidAccountParamResponse,
+  parseAccountParam,
+} from "@/lib/account-param";
+import { getAccountToken } from "@/lib/github-accounts";
+import { cacheGet, cacheSet, metricsCacheKey } from "@/lib/metrics-cache";
 import { personalityReportPrompt } from "@/lib/ai-prompts";
 import {
   computePersonalityDimensions,
@@ -117,6 +123,32 @@ export async function GET(request: Request) {
   const forceRefresh = searchParams.get("refresh") === "true";
   const locale = getAiLocaleFromRequest(request);
 
+  const parsedAccount = parseAccountParam(searchParams.get("accountId"));
+  if (!parsedAccount) {
+    return invalidAccountParamResponse();
+  }
+
+  const targetAccountId = parsedAccount.accountId?.trim() || null;
+  if (targetAccountId && /[\s/?#]/.test(targetAccountId)) {
+    return invalidAccountParamResponse();
+  }
+
+  // Validate linked account ownership before any cache read or rate-limit use.
+  if (targetAccountId && targetAccountId !== session.githubId) {
+    const accountToken = await getAccountToken(userId, targetAccountId);
+    if (!accountToken) {
+      return NextResponse.json({ error: "Account not found" }, { status: 404 });
+    }
+  }
+
+  const scopedAccountId = parsedAccount.isCombined
+    ? "combined"
+    : parsedAccount.orgName && targetAccountId
+      ? `org:${targetAccountId}:${parsedAccount.orgName}`
+      : targetAccountId && targetAccountId !== session.githubId
+        ? targetAccountId
+        : null;
+
   // "Night Owl" / "Early Bird" are decided by the hour each commit was made,
   // so the hours have to be read on the developer's clock, not the server's.
   // Same precedence as the streak: a saved non-UTC preference wins, then the
@@ -138,9 +170,31 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Invalid timezone" }, { status: 400 });
   }
 
+  const scopedCacheKey = scopedAccountId
+    ? metricsCacheKey(userId, "insights", {
+        type: "personality",
+        accountId: scopedAccountId,
+        locale,
+        timeZone,
+      })
+    : null;
+
   // Check the cache before touching the rate-limit counter so repeated
   // reads of an already-generated report never consume quota.
-  if (!forceRefresh) {
+  if (scopedCacheKey && !forceRefresh) {
+    const cachedScoped = await cacheGet<unknown>(scopedCacheKey);
+    const cachedContent =
+      cachedScoped && typeof cachedScoped === "object" && !Array.isArray(cachedScoped)
+        ? (cachedScoped as { locale?: unknown; timeZone?: unknown })
+        : null;
+    if (
+      cachedScoped &&
+      (typeof cachedContent?.locale !== "string" || cachedContent.locale === locale) &&
+      (typeof cachedContent?.timeZone !== "string" || cachedContent.timeZone === timeZone)
+    ) {
+      return NextResponse.json({ data: cachedScoped, cached: true });
+    }
+  } else if (!scopedCacheKey && !forceRefresh) {
     const { data: cached } = await supabaseAdmin
       .from("ai_insights")
       .select("*")
@@ -443,16 +497,24 @@ export async function GET(request: Request) {
       (aiFailed || aiEphemeral ? FALLBACK_CACHE_TTL_MS : CACHE_TTL_MS)
   );
 
-  await supabaseAdmin.from("ai_insights").upsert(
-    {
-      user_id: userId,
-      insight_type: PERSONALITY_INSIGHT_TYPE,
-      content: toDatabaseJson(report),
-      generated_at: now.toISOString(),
-      expires_at: expiresAt.toISOString(),
-    },
-    { onConflict: "user_id,insight_type" }
-  );
+  if (scopedCacheKey) {
+    await cacheSet(
+      scopedCacheKey,
+      report,
+      Math.max(1, Math.ceil((expiresAt.getTime() - now.getTime()) / 1000))
+    );
+  } else {
+    await supabaseAdmin.from("ai_insights").upsert(
+      {
+        user_id: userId,
+        insight_type: PERSONALITY_INSIGHT_TYPE,
+        content: toDatabaseJson(report),
+        generated_at: now.toISOString(),
+        expires_at: expiresAt.toISOString(),
+      },
+      { onConflict: "user_id,insight_type" }
+    );
+  }
 
   return NextResponse.json({ data: report, cached: false });
 }
