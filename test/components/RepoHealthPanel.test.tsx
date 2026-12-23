@@ -8,6 +8,18 @@ import es from "../../messages/es.json";
 import RepoHealthPanel from "../../src/components/RepoHealthPanel";
 import type { RepoHealthScore } from "../../src/types/repo-health";
 
+vi.mock("@/components/Link", () => ({
+  default: ({
+    href,
+    children,
+    ...rest
+  }: React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
+}));
+
 const health: RepoHealthScore = {
   repo: "acme/payment-service",
   score: 68,
@@ -18,10 +30,12 @@ const health: RepoHealthScore = {
     avgPrOpenTimeHours: 84,
     openIssuesCount: 3,
     daysSinceLastCommit: 15,
-    contributorCount: 5,
-    documentationScore: 75,
+    contributorCount: null,
+    documentationScore: null,
   },
 };
+
+const metrics = en.repoHealth.breakdown.metrics;
 
 describe("RepoHealthPanel", () => {
   function renderPanel(ui: React.ReactElement) {
@@ -36,7 +50,7 @@ describe("RepoHealthPanel", () => {
     cleanup();
   });
 
-  it("renders the repository health summary and all score dimensions", () => {
+  it("shows the same points per dimension as the explorer's breakdown", () => {
     renderPanel(<RepoHealthPanel health={health} isOpen onClose={vi.fn()} />);
 
     expect(
@@ -45,37 +59,41 @@ describe("RepoHealthPanel", () => {
     expect(screen.getByText("payment-service")).toBeInTheDocument();
     expect(screen.getByText("68")).toBeInTheDocument();
 
-    expect(screen.getByText("Commit Activity")).toBeInTheDocument();
-    expect(screen.getByText("PR Merge Rate")).toBeInTheDocument();
-    expect(screen.getByText("PR Turnaround")).toBeInTheDocument();
-    expect(screen.getByText("Issue Load")).toBeInTheDocument();
-    expect(screen.getByText("Recent Activity")).toBeInTheDocument();
-    expect(screen.getByText("Contributor Activity")).toBeInTheDocument();
-    expect(screen.getByText("Documentation Quality")).toBeInTheDocument();
+    // Points out of the explorer's weights (25/25/20/15/15), not a flat /20
+    // that never added up to the score.
+    const points = (label: string) =>
+      screen.getByText(label).closest("li")?.textContent ?? "";
+    expect(points(metrics.commitFrequency.label)).toContain("13/25");
+    expect(points(metrics.prMergeRate.label)).toContain("20/25");
+    expect(points(metrics.prTurnaround.label)).toContain("12/20");
+    expect(points(metrics.openIssues.label)).toContain("13/15");
+    expect(points(metrics.recentActivity.label)).toContain("10/15");
 
-    expect(screen.getAllByText("10/20")).toHaveLength(4);
-    expect(screen.getByText("20/20")).toBeInTheDocument();
-    expect(screen.getByText("14/20")).toBeInTheDocument();
-    expect(screen.getByText("15/20")).toBeInTheDocument();
+    // A missed target is spelled out under its row.
+    expect(screen.getByText(metrics.commitFrequency.tip)).toBeInTheDocument();
 
-    expect(screen.getByText("Good commit frequency!")).toBeInTheDocument();
-    // A perfect 20/20 dimension intentionally has no helper tip.
-    expect(screen.queryByText("Healthy merge rate.")).not.toBeInTheDocument();
-    expect(screen.getByText("PRs are moving quickly.")).toBeInTheDocument();
-    expect(
-      screen.getByText("Issue backlog looks manageable.")
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("Repo is actively maintained.")
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("Healthy contributor activity.")
-    ).toBeInTheDocument();
-    expect(screen.getByText("Documentation looks good.")).toBeInTheDocument();
+    // The API never measures these, so they are not listed at all.
+    expect(screen.queryByText("Contributor Activity")).toBeNull();
+    expect(screen.queryByText("Documentation Quality")).toBeNull();
+  });
 
+  it("links to the explorer with this repository selected", () => {
+    renderPanel(<RepoHealthPanel health={health} isOpen onClose={vi.fn()} />);
     expect(
       screen.getByRole("link", { name: "Full Analysis →" })
-    ).toHaveAttribute("href", "/dashboard/repo-health");
+    ).toHaveAttribute(
+      "href",
+      "/dashboard/repo-health?repo=acme%2Fpayment-service"
+    );
+  });
+
+  it("names the window the score was computed for", () => {
+    renderPanel(
+      <RepoHealthPanel health={health} isOpen onClose={vi.fn()} days={7} />
+    );
+    expect(
+      screen.getByText("Score based on activity in the last 7 days.")
+    ).toBeInTheDocument();
   });
 
   it("renders nothing while the panel is closed", () => {
@@ -90,7 +108,10 @@ describe("RepoHealthPanel", () => {
   it("labels sampled PR statistics", () => {
     renderPanel(
       <RepoHealthPanel
-        health={{ ...health, signals: { ...health.signals, prStatsSampled: true } }}
+        health={{
+          ...health,
+          signals: { ...health.signals, prStatsSampled: true },
+        }}
         isOpen
         onClose={vi.fn()}
       />
@@ -114,36 +135,13 @@ describe("RepoHealthPanel", () => {
         onClose={vi.fn()}
       />
     );
-    expect(screen.getByText(en.repoHealth.prStatsIncomplete)).toBeInTheDocument();
+    expect(
+      screen.getByText(en.repoHealth.prStatsIncomplete)
+    ).toBeInTheDocument();
     expect(screen.getAllByText("Not measured")).toHaveLength(2);
   });
 
-  it("labels unavailable contributor and documentation signals as not measured", () => {
-    renderPanel(
-      <RepoHealthPanel
-        health={{
-          ...health,
-          signals: {
-            ...health.signals,
-            contributorCount: null,
-            documentationScore: null,
-          },
-        }}
-        isOpen
-        onClose={vi.fn()}
-      />
-    );
-
-    expect(screen.getAllByText("Not measured")).toHaveLength(2);
-    expect(
-      screen.queryByText("Encourage more contributors.")
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByText("Improve README and documentation.")
-    ).not.toBeInTheDocument();
-  });
-
-  it("shows PR turnaround as not measured, not 20/20, when no PR has closed", () => {
+  it("shows PR turnaround as not measured, not full points, when no PR has closed", () => {
     renderPanel(
       <RepoHealthPanel
         health={{
@@ -155,12 +153,12 @@ describe("RepoHealthPanel", () => {
       />
     );
 
-    // Only the merge rate is 20/20; turnaround used to be scored 20/20 too.
-    expect(screen.getAllByText("Not measured")).toHaveLength(1);
-    expect(screen.getAllByText("20/20")).toHaveLength(1);
+    const row = screen.getByText(metrics.prTurnaround.label).closest("li");
+    expect(row).toHaveTextContent("Not measured");
+    expect(row).not.toHaveTextContent("/20");
   });
 
-  it("shows the merge rate as not measured, not 0/20, when no PR was opened", () => {
+  it("shows the merge rate as not measured, not 0 points, when no PR was opened", () => {
     renderPanel(
       <RepoHealthPanel
         health={{
@@ -172,8 +170,41 @@ describe("RepoHealthPanel", () => {
       />
     );
 
-    expect(screen.getAllByText("Not measured")).toHaveLength(1);
-    expect(screen.queryByText("0/20")).not.toBeInTheDocument();
+    const row = screen.getByText(metrics.prMergeRate.label).closest("li");
+    expect(row).toHaveTextContent("Not measured");
+    expect(row).not.toHaveTextContent("0/25");
+  });
+
+  it("moves focus to the close button and gives it back on close", () => {
+    const opener = document.createElement("button");
+    document.body.appendChild(opener);
+    opener.focus();
+
+    const { rerender } = renderPanel(
+      <RepoHealthPanel health={health} isOpen onClose={vi.fn()} />
+    );
+    expect(screen.getByRole("button", { name: "Close panel" })).toHaveFocus();
+
+    rerender(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <RepoHealthPanel health={health} isOpen={false} onClose={vi.fn()} />
+      </NextIntlClientProvider>
+    );
+    expect(opener).toHaveFocus();
+    opener.remove();
+  });
+
+  it("keeps Tab inside the dialog", () => {
+    renderPanel(<RepoHealthPanel health={health} isOpen onClose={vi.fn()} />);
+    const close = screen.getByRole("button", { name: "Close panel" });
+    const link = screen.getByRole("link", { name: "Full Analysis →" });
+
+    link.focus();
+    fireEvent.keyDown(document, { key: "Tab" });
+    expect(close).toHaveFocus();
+
+    fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
+    expect(link).toHaveFocus();
   });
 
   it("calls onClose when the close button is clicked", () => {
@@ -230,7 +261,9 @@ describe("RepoHealthPanel", () => {
     expect(
       screen.getByRole("dialog", { name: "Desglose de salud" })
     ).toBeInTheDocument();
-    expect(screen.getByText("Actividad de commits")).toBeInTheDocument();
+    expect(
+      screen.getByText(es.repoHealth.breakdown.metrics.commitFrequency.label)
+    ).toBeInTheDocument();
     expect(screen.getByText("Tasa de fusión de PR")).toBeInTheDocument();
   });
 });
