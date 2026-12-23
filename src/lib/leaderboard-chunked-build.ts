@@ -136,6 +136,8 @@ async function buildPart(
     const window = meta.players.slice(next, next + PLAYER_WINDOW);
     const done = await leaderboardPlayerRows(window, cursor.period, {
       deadline,
+      // Every part uses the date window from the start of this build.
+      asOf: Date.parse(meta.startedAt),
     });
     rows.push(...done);
     next += done.length;

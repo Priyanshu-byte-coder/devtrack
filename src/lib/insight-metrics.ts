@@ -78,10 +78,12 @@ export async function loadInsightMetrics(
       ),
       ["data", "total"]
     ),
-    readMetric(prs, request, withAccountId("/api/metrics/prs", accountId), [
-      "open",
-      "merged",
-    ]),
+    readMetric(
+      prs,
+      request,
+      withAccountId("/api/metrics/prs?view=merges&range=30d", accountId),
+      ["open", "merged"]
+    ),
     readMetric(
       streak,
       request,

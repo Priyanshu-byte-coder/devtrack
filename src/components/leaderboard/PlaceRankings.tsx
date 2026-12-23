@@ -387,7 +387,9 @@ function PlacePodium({
       </p>
       <ol className="mt-4 flex items-end gap-2 sm:gap-4">
         {podium.map((standing, index) => {
-          const medal = MEDAL[index];
+          const rank = standing.rank;
+          const medal = MEDAL[rank - 1];
+          const suffix = SUFFIX[rank - 1];
           const name = standingLabel(standing.filter, kind);
           const yours = standing.key === mineKey;
           return (
@@ -395,12 +397,12 @@ function PlacePodium({
               key={standing.key}
               className={`flex min-w-0 flex-1 flex-col items-center ${VISUAL_ORDER[index]}`}
             >
-              <span className="sr-only">{`${index + 1}${SUFFIX[index]} place: `}</span>
               <Link
                 href={boardHref(standing.filter)}
+                aria-label={`${rank}${suffix} place, ${name}${yours ? ", yours" : ""}`}
                 className="group flex w-full min-w-0 flex-col items-center gap-2 pb-3 text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
               >
-                {index === 0 && (
+                {rank === 1 && (
                   <span
                     aria-hidden="true"
                     className="font-pixel text-lg leading-none text-[#ffe68f]"
@@ -421,7 +423,7 @@ function PlacePodium({
                 )}
                 <AvatarStack standing={standing} size={20} />
               </Link>
-              <div className={`flex w-full flex-col ${BLOCK[index]}`}>
+              <div className={`flex w-full flex-col ${BLOCK[rank - 1]}`}>
                 <div
                   aria-hidden="true"
                   className="h-3 w-full"
@@ -433,12 +435,10 @@ function PlacePodium({
                 >
                   <span
                     aria-hidden="true"
-                    className={`font-pixel leading-none ${index === 0 ? "text-4xl sm:text-5xl" : "text-3xl sm:text-4xl"}`}
+                    className={`font-pixel leading-none ${rank === 1 ? "text-4xl sm:text-5xl" : "text-3xl sm:text-4xl"}`}
                   >
-                    {index + 1}
-                    <span className="align-top text-[0.4em]">
-                      {SUFFIX[index]}
-                    </span>
+                    {rank}
+                    <span className="align-top text-[0.4em]">{suffix}</span>
                   </span>
                   <span className="font-pixel text-xs tabular-nums sm:text-sm">
                     {fmt.format(standing.total)}{" "}
