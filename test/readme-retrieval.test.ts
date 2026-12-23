@@ -290,6 +290,31 @@ describe("selectReadmeExcerpt", () => {
     expect(excerpt.text.length).toBeLessThanOrEqual(2000);
   });
 
+  it.each([
+    "## Configuration",
+    "<h2>Configuration</h2>",
+    "Configuration\n-------------",
+  ])("does not count the heading %j as matching evidence", (heading) => {
+    const readme =
+      "# Demo\n\nOverview.\n\n" +
+      heading +
+      "\n\n" +
+      "General project information. ".repeat(90) +
+      "\n\nSet DATABASE_URL before starting the server.";
+    const excerpt = selectReadmeExcerpt(
+      readme,
+      "Which configuration sets DATABASE_URL?",
+      2000
+    );
+    expect(excerpt.strategy).toBe("ranked");
+    expect(excerpt.sectionIndexes).toContain(1);
+    expect(excerpt.text).toContain(heading);
+    expect(excerpt.text).toContain(
+      "Set DATABASE_URL before starting the server."
+    );
+    expect(excerpt.text.length).toBeLessThanOrEqual(2000);
+  });
+
   it("finds a match late in a single long line", () => {
     const readme =
       "# Demo\n\nOverview.\n\n## Configuration\n\n" +
