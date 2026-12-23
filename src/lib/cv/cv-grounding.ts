@@ -13,7 +13,10 @@
  * @module cv-grounding
  */
 
-import type { ContributionClassification } from "@/types/cv-types";
+import type {
+  ContributionClassification,
+  RepositoryAnalysis,
+} from "@/types/cv-types";
 
 type Kind = "prs" | "lines" | "commits" | "repos" | "reviews" | "other";
 
@@ -285,6 +288,25 @@ export function buildGroundingFacts(
       ...tech,
       ...repos.flatMap((r) => r.languages.map((l) => l.toLowerCase())),
     ]),
+  };
+}
+
+/** A project can only claim numbers supported by its own repository. */
+export function buildProjectGroundingFacts(
+  repo: RepositoryAnalysis,
+  profile: GroundingFacts
+): GroundingFacts {
+  const { totalAdditions, totalDeletions } = repo;
+  return {
+    prs: [repo.prsMerged],
+    lines: [totalAdditions, totalDeletions, totalAdditions + totalDeletions],
+    netLines: [Math.abs(totalAdditions - totalDeletions)],
+    // Commit and review counts are only available for the whole profile.
+    commits: [],
+    reviews: [],
+    maxRepos: 1,
+    quoted: numbersIn(repo.description ?? ""),
+    versioned: profile.versioned,
   };
 }
 
