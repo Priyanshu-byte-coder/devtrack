@@ -1,8 +1,13 @@
+import {
+  LEADERBOARD_COHORT_ORDER,
+  MAX_LEADERBOARD_PLAYERS,
+} from "@/lib/leaderboard-cohort";
 import { githubRequest } from "@/lib/github-request";
 import { parseLeaderboardLanguage } from "@/lib/leaderboard-languages";
 import { supabaseAdmin } from "@/lib/supabase";
 import { decryptToken } from "@/lib/crypto";
 import { dateDiffDays, toDateStr } from "@/lib/date-utils";
+import { leaderboardWeekStart } from "@/lib/leaderboard-period";
 import { legacyLeaderboardScore } from "@/lib/gamification/ranking";
 import {
   cacheGet,
@@ -31,6 +36,8 @@ import {
   type ActivityStats,
   type Tier,
 } from "@/lib/gamification/scoring";
+
+export { MAX_LEADERBOARD_PLAYERS } from "@/lib/leaderboard-cohort";
 
 /**
  * How often a board is rebuilt from saved player stats. Each player's GitHub
@@ -159,13 +166,6 @@ function validateUserConcurrency(value: string | undefined): number {
 const USER_CONCURRENCY = validateUserConcurrency(
   process.env.LEADERBOARD_USER_CONCURRENCY
 );
-
-/**
- * Most players a board is built from, oldest accounts first. A player whose
- * stats aren't cached costs a GitHub request per period, so this bounds the
- * work of a cold build rather than who can play.
- */
-export const MAX_LEADERBOARD_PLAYERS = 1000;
 
 /** Reading cached stats is cheap, so a build walks players faster than it calls GitHub. */
 const CACHE_READ_CONCURRENCY = 25;
@@ -444,8 +444,8 @@ function getPeriodSince(
     return undefined;
   }
 
-  const days = period === "week" ? 6 : 29;
-  return toDateStr(new Date(asOf - days * 86400000));
+  if (period === "week") return leaderboardWeekStart(asOf);
+  return toDateStr(new Date(asOf - 29 * 86400000));
 }
 
 export type UserStats = Pick<ActivityStats, "mergedPrs" | "selfMergedPrs"> & {
@@ -936,13 +936,14 @@ async function playerStats(
 
 /** Everyone on the boards, oldest accounts first. */
 export async function loadLeaderboardPlayers(): Promise<PublicUser[]> {
-  const { data: users, error } = await supabaseAdmin
+  let query = supabaseAdmin
     .from("users")
     .select("id, github_login, is_sponsor")
     .eq("is_public", true)
-    .eq("leaderboard_opt_in", true)
-    .order("created_at", { ascending: true })
-    .limit(MAX_LEADERBOARD_PLAYERS);
+    .eq("leaderboard_opt_in", true);
+  for (const column of LEADERBOARD_COHORT_ORDER)
+    query = query.order(column, { ascending: true });
+  const { data: users, error } = await query.limit(MAX_LEADERBOARD_PLAYERS);
 
   if (error) {
     console.error("[Leaderboard] Supabase error:", error);
