@@ -19,6 +19,7 @@ import {
 } from "@/lib/github-accounts";
 import { orgSearchSegment } from "@/lib/github-orgs";
 import { GITHUB_API, GitHubCommitSearchItem, CommitItem } from "@/lib/github";
+import { GitHubAuthError, githubAuthErrorResponse } from "@/lib/github-fetch";
 import {
   isMetricsCacheBypassed,
   METRICS_CACHE_TTL_SECONDS,
@@ -116,6 +117,10 @@ function githubApiErrorResponse(error: unknown): Response {
 
   if (rateLimitResponse) {
     return rateLimitResponse;
+  }
+
+  if (error instanceof GitHubAuthError) {
+    return githubAuthErrorResponse();
   }
 
   return Response.json({ error: "GitHub API error" }, { status: 502 });
@@ -637,6 +642,14 @@ export async function GET(req: NextRequest) {
     }));
 
     if (!merged) {
+      const authFailedResult = results.find(
+        (result): result is PromiseRejectedResult =>
+          result.status === "rejected" &&
+          result.reason instanceof GitHubAuthError
+      );
+      if (authFailedResult) {
+        return githubAuthErrorResponse();
+      }
       return Response.json({ error: "All accounts failed" }, { status: 502 });
     }
 

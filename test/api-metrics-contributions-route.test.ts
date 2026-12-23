@@ -288,3 +288,175 @@ describe("GET /api/metrics/contributions — edgeHours", () => {
     });
   });
 });
+
+describe("GET /api/metrics/contributions — GitHub auth and error handling", () => {
+  const realMergeMetrics = <T>(
+    results: PromiseSettledResult<T>[],
+    merge: (a: T, b: T) => T
+  ): T | null => {
+    const fulfilled = results.filter(
+      (r): r is PromiseFulfilledResult<T> => r.status === "fulfilled"
+    );
+    if (fulfilled.length === 0) return null;
+    return fulfilled
+      .slice(1)
+      .reduce((acc, r) => merge(acc, r.value), fulfilled[0].value);
+  };
+
+  const okCommitSearchResponse = (sha: string) =>
+    Response.json({
+      total_count: 1,
+      items: [
+        {
+          sha,
+          html_url: `https://github.com/alice/app/commit/${sha}`,
+          commit: {
+            author: { date: new Date().toISOString() },
+            message: sha,
+          },
+          repository: { full_name: "alice/app" },
+        },
+      ],
+    });
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    const { resetCommitTimelines } = await import("@/lib/github-search");
+    resetCommitTimelines();
+    mocks.resolveAppUser.mockResolvedValue(USER);
+    mocks.mergeMetrics.mockImplementation(realMergeMetrics);
+    mocks.supabaseFrom.mockImplementation(() => {
+      const chain = {
+        eq: () => chain,
+        single: vi.fn().mockResolvedValue({
+          data: { organizations_config: {} },
+          error: null,
+        }),
+      };
+      return { select: () => chain };
+    });
+  });
+
+  it("returns 401 token_expired when single-account GitHub request returns 401", async () => {
+    mocks.getServerSession.mockResolvedValue({
+      githubId: "gh-err-single",
+      githubLogin: "alice",
+      accessToken: "tok-single-401",
+    });
+    mocks.fetchFn.mockResolvedValue(
+      new Response(JSON.stringify({ message: "Bad credentials" }), {
+        status: 401,
+      })
+    );
+
+    const { GET } = await import("@/app/api/metrics/contributions/route");
+    const res = await GET(
+      makeRequest(
+        "http://localhost/api/metrics/contributions?days=30&refresh=true"
+      )
+    );
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: "token_expired" });
+  });
+
+  it("returns 401 token_expired when all combined accounts fail with 401", async () => {
+    mocks.getServerSession.mockResolvedValue({
+      githubId: "gh-err-comb-401",
+      githubLogin: "alice",
+      accessToken: "tok-comb-a-401",
+    });
+    mocks.getAllAccounts.mockResolvedValue([
+      { githubId: "gh-c1", githubLogin: "alice", token: "tok-comb-a-401" },
+      { githubId: "gh-c2", githubLogin: "alice-work", token: "tok-comb-b-401" },
+    ]);
+    mocks.fetchFn.mockImplementation(
+      async () =>
+        new Response(JSON.stringify({ message: "Bad credentials" }), {
+          status: 401,
+        })
+    );
+
+    const { GET } = await import("@/app/api/metrics/contributions/route");
+    const res = await GET(
+      makeRequest(
+        "http://localhost/api/metrics/contributions?days=30&accountId=combined&refresh=true"
+      )
+    );
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: "token_expired" });
+  });
+
+  it("returns 200 with partial results when one combined account fails with 401 and another succeeds", async () => {
+    mocks.getServerSession.mockResolvedValue({
+      githubId: "gh-err-comb-partial",
+      githubLogin: "alice",
+      accessToken: "tok-partial-ok",
+    });
+    mocks.getAllAccounts.mockResolvedValue([
+      { githubId: "gh-p1", githubLogin: "alice", token: "tok-partial-ok" },
+      {
+        githubId: "gh-p2",
+        githubLogin: "alice-work",
+        token: "tok-partial-401",
+      },
+    ]);
+    mocks.fetchFn.mockImplementation(async (_url, init) => {
+      const auth = new Headers(init?.headers).get("authorization");
+      if (auth === "Bearer tok-partial-401") {
+        return new Response(JSON.stringify({ message: "Bad credentials" }), {
+          status: 401,
+        });
+      }
+      return okCommitSearchResponse("ok-1");
+    });
+
+    const { GET } = await import("@/app/api/metrics/contributions/route");
+    const res = await GET(
+      makeRequest(
+        "http://localhost/api/metrics/contributions?days=30&accountId=combined&refresh=true"
+      )
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      total: number;
+      commits: Array<{ sha: string }>;
+    };
+    expect(body.total).toBe(1);
+    expect(body.commits.map((c) => c.sha)).toEqual(["ok-1"]);
+  });
+
+  it("returns 502 for generic upstream errors on single-account and combined requests", async () => {
+    mocks.getServerSession.mockResolvedValue({
+      githubId: "gh-err-502",
+      githubLogin: "alice",
+      accessToken: "tok-502-a",
+    });
+    mocks.fetchFn.mockImplementation(
+      async () =>
+        new Response(JSON.stringify({ message: "Server Error" }), {
+          status: 500,
+        })
+    );
+
+    const { GET } = await import("@/app/api/metrics/contributions/route");
+    const single = await GET(
+      makeRequest(
+        "http://localhost/api/metrics/contributions?days=30&refresh=true"
+      )
+    );
+    expect(single.status).toBe(502);
+    expect(await single.json()).toEqual({ error: "GitHub API error" });
+
+    mocks.getAllAccounts.mockResolvedValue([
+      { githubId: "gh-e1", githubLogin: "alice", token: "tok-502-a" },
+      { githubId: "gh-e2", githubLogin: "alice-work", token: "tok-502-b" },
+    ]);
+    const combined = await GET(
+      makeRequest(
+        "http://localhost/api/metrics/contributions?days=30&accountId=combined&refresh=true"
+      )
+    );
+    expect(combined.status).toBe(502);
+    expect(await combined.json()).toEqual({ error: "All accounts failed" });
+  });
+});
