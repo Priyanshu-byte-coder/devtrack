@@ -240,6 +240,29 @@ describe("gradeRawResumeReplies", () => {
     ).toEqual([]);
   });
 
+  it("flags another project's numbers and profile totals before the generator cleans the reply", () => {
+    const failures = gradeReplies({
+      projectDescriptions: JSON.stringify([
+        {
+          nameWithOwner: "acme/ml-worker",
+          description: "Used by 300+ developers.",
+          highlights: [
+            "Merged 12 pull requests.",
+            "Merged 16 pull requests.",
+            "Added 520 lines.",
+            "Contributed 430 net lines.",
+          ],
+        },
+      ]),
+    });
+
+    expect(failures).toEqual([
+      "project[0] description ungrounded claim: 300+",
+      "project[0].highlights[0] ungrounded claim: 12",
+      "project[0].highlights[1] ungrounded claim: 16",
+    ]);
+  });
+
   it("flags invented numbers, repositories and technologies the validators would drop", () => {
     const failures = gradeReplies({
       bulletPoints: JSON.stringify([

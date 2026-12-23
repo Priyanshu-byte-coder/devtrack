@@ -4,6 +4,7 @@ import { NextRequest } from "next/server";
 import { getServerSession } from "@/lib/server-session";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { getAllAccounts, getAccountToken } from "@/lib/github-accounts";
+import { GitHubRateLimitError } from "@/lib/github-rate-limit";
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
@@ -257,5 +258,164 @@ describe("GET /api/metrics/weekly-summary?accountId=combined", () => {
       commits: 3,
     });
     expect(data.activeDays.thisWeek).toBe(3);
+  });
+
+  function setupTwoAccounts() {
+    mockGetServerSession.mockResolvedValue({
+      accessToken: "primary-token",
+      githubLogin: "primary-login",
+      githubId: "111",
+    } as any);
+    mockResolveAppUser.mockResolvedValue({ id: "user-row-id" } as any);
+    mockGetAllAccounts.mockResolvedValue([
+      { githubId: "111", githubLogin: "primary-login", token: "primary-token" },
+      { githubId: "222", githubLogin: "linked-login", token: "linked-token" },
+    ]);
+    mockGetAccountToken.mockImplementation(async (_userId, accountId) =>
+      accountId === "222" ? "linked-token" : null
+    );
+  }
+
+  it("returns 429 with Retry-After when all linked accounts fail with GitHubRateLimitError", async () => {
+    setupTwoAccounts();
+    const resetAtEpoch = Math.ceil(Date.now() / 1000) + 120;
+    mockFetch.mockRejectedValue(
+      new GitHubRateLimitError(
+        {
+          code: "GITHUB_RATE_LIMITED",
+          message: "GitHub API rate limit reached.",
+          resetAt: new Date(resetAtEpoch * 1000).toISOString(),
+          resetAtEpoch,
+        },
+        120
+      )
+    );
+
+    const { GET } = await import("@/app/api/metrics/weekly-summary/route");
+    const res = await GET(
+      new NextRequest(
+        "http://localhost/api/metrics/weekly-summary?accountId=combined"
+      )
+    );
+
+    expect(res.status).toBe(429);
+    expect(res.headers.get("Retry-After")).toBe("120");
+    expect(await res.json()).toMatchObject({
+      error: "GITHUB_RATE_LIMITED",
+      message: "GitHub API rate limit reached.",
+      rateLimit: { resetAtEpoch },
+    });
+  });
+
+  it("returns 401 token_expired when all linked accounts fail with GitHubAuthError", async () => {
+    setupTwoAccounts();
+    mockFetch.mockResolvedValue(new Response(null, { status: 401 }));
+
+    const { GET } = await import("@/app/api/metrics/weekly-summary/route");
+    const res = await GET(
+      new NextRequest(
+        "http://localhost/api/metrics/weekly-summary?accountId=combined"
+      )
+    );
+
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: "token_expired" });
+  });
+
+  it("returns 502 when all linked accounts fail with generic errors", async () => {
+    setupTwoAccounts();
+    mockFetch.mockResolvedValue(new Response(null, { status: 500 }));
+
+    const { GET } = await import("@/app/api/metrics/weekly-summary/route");
+    const res = await GET(
+      new NextRequest(
+        "http://localhost/api/metrics/weekly-summary?accountId=combined"
+      )
+    );
+
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ error: "GitHub API error" });
+  });
+
+  it("prioritizes rate-limit over auth and auth over generic errors when all accounts fail", async () => {
+    setupTwoAccounts();
+    const { GET } = await import("@/app/api/metrics/weekly-summary/route");
+
+    mockFetch.mockImplementation(async (rawUrl: string) => {
+      const url = decodeURIComponent(String(rawUrl));
+      if (url.includes("author:primary-login")) {
+        return new Response(null, { status: 401 });
+      }
+      throw new GitHubRateLimitError(null, 45);
+    });
+    const rateLimitRes = await GET(
+      new NextRequest(
+        "http://localhost/api/metrics/weekly-summary?accountId=combined"
+      )
+    );
+    expect(rateLimitRes.status).toBe(429);
+    expect(rateLimitRes.headers.get("Retry-After")).toBe("45");
+
+    mockFetch.mockImplementation(async (rawUrl: string) => {
+      const url = decodeURIComponent(String(rawUrl));
+      if (url.includes("author:primary-login")) {
+        return new Response(null, { status: 500 });
+      }
+      return new Response(null, { status: 401 });
+    });
+    const authRes = await GET(
+      new NextRequest(
+        "http://localhost/api/metrics/weekly-summary?accountId=combined"
+      )
+    );
+    expect(authRes.status).toBe(401);
+    expect(await authRes.json()).toEqual({ error: "token_expired" });
+  });
+
+  it("preserves partial success when one account fails with a rate limit and another succeeds", async () => {
+    setupTwoAccounts();
+    mockFetch.mockImplementation(async (rawUrl: string) => {
+      const url = decodeURIComponent(String(rawUrl));
+      if (url.includes("author:primary-login")) {
+        throw new GitHubRateLimitError(null, 60);
+      }
+      if (
+        url.includes("search/commits") &&
+        url.includes("author:linked-login")
+      ) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            total_count: 1,
+            items: [
+              {
+                commit: { author: { date: "2026-06-16T10:00:00Z" } },
+                repository: { full_name: "org/repo-b" },
+              },
+            ],
+          }),
+        } as any;
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ total_count: 0, items: [] }),
+      } as any;
+    });
+
+    const { GET } = await import("@/app/api/metrics/weekly-summary/route");
+    const res = await GET(
+      new NextRequest(
+        "http://localhost/api/metrics/weekly-summary?accountId=combined"
+      )
+    );
+
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.commits.current).toBe(1);
+    expect(data.topRepo).toBe("org/repo-b");
+    expect(data.complete).toBe(false);
+    expect(data.partialReason).toBe("Some linked accounts could not be loaded");
   });
 });
