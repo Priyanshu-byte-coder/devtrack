@@ -1,3 +1,4 @@
+import { isValid, parseISO } from "date-fns";
 import type { Database } from "@/types/supabase";
 import { isSafeUrl } from "@/lib/ssrf-protection";
 import { isValidDiscordWebhookUrl } from "@/lib/discord";
@@ -506,6 +507,20 @@ export async function PATCH(req: NextRequest) {
   }
 
   if (hasDiscordMutedUntil && discord_muted_until !== undefined) {
+    // Require an explicit zone so the mute expires at the same instant on every server.
+    if (
+      discord_muted_until !== null &&
+      (typeof discord_muted_until !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-](?:0\d|1[0-5]):[0-5]\d)$/.test(
+          discord_muted_until
+        ) ||
+        !isValid(parseISO(discord_muted_until)))
+    ) {
+      return NextResponse.json(
+        { error: "Invalid Discord mute timestamp" },
+        { status: 400 }
+      );
+    }
     updates.discord_muted_until = discord_muted_until;
   }
 
