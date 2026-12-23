@@ -723,6 +723,72 @@ describe("User Settings API Endpoints", () => {
       expect(await res.json()).toEqual({ error: "Unsupported locale" });
     });
 
+    it.each([
+      "https://discord.com/api/webhooks/123456789/abc-DEF_123",
+      "https://discordapp.com/api/webhooks/123456789/abc-DEF_123",
+      "https://canary.discord.com/api/webhooks/123456789/abc-DEF_123",
+      "https://ptb.discord.com/api/webhooks/123456789/abc-DEF_123",
+    ])("accepts valid Discord webhook URL %s", async (webhookUrl) => {
+      const req = new NextRequest("http://localhost/api/user/settings", {
+        method: "PATCH",
+        body: JSON.stringify({ discord_webhook_url: webhookUrl }),
+      });
+      const res = await PATCH(req);
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({
+        discord_webhook_url: webhookUrl,
+      });
+      expect(mockUpdate).toHaveBeenCalledWith({
+        discord_webhook_url: webhookUrl,
+      });
+    });
+
+    it.each([null, ""])(
+      "clears discord_webhook_url when given %j",
+      async (value) => {
+        const req = new NextRequest("http://localhost/api/user/settings", {
+          method: "PATCH",
+          body: JSON.stringify({ discord_webhook_url: value }),
+        });
+        const res = await PATCH(req);
+
+        expect(res.status).toBe(200);
+        expect(await res.json()).toMatchObject({ discord_webhook_url: null });
+        expect(mockUpdate).toHaveBeenCalledWith({ discord_webhook_url: null });
+      }
+    );
+
+    it.each([
+      "https://example.com/hook",
+      "https://evil.discord.com/api/webhooks/123456/token",
+      "https://canary.ptb.discord.com/api/webhooks/123456/token",
+      "https://discord.com/api/webhooks/123456/token/",
+      "https://discord.com/api/webhooks/123456/token?wait=true",
+      "https://discord.com/api/webhooks/abc/token",
+      "http://discord.com/api/webhooks/123456/token",
+      "not-a-url",
+      123,
+      true,
+      { url: "https://discord.com/api/webhooks/123456/token" },
+      [],
+    ])(
+      "rejects invalid discord_webhook_url %j before updating the database",
+      async (value) => {
+        const req = new NextRequest("http://localhost/api/user/settings", {
+          method: "PATCH",
+          body: JSON.stringify({ discord_webhook_url: value }),
+        });
+        const res = await PATCH(req);
+
+        expect(res.status).toBe(400);
+        expect(await res.json()).toEqual({
+          error: "Invalid Discord Webhook URL",
+        });
+        expect(mockUpdate).not.toHaveBeenCalled();
+      }
+    );
+
     it.each(["UTC", "Asia/Kolkata"])(
       "accepts valid IANA timezone %j",
       async (timezone) => {
