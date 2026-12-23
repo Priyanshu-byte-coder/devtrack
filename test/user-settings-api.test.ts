@@ -789,6 +789,45 @@ describe("User Settings API Endpoints", () => {
       }
     );
 
+    it("rejects the entire patch when a valid preference accompanies an invalid Discord webhook", async () => {
+      const req = new NextRequest("http://localhost/api/user/settings", {
+        method: "PATCH",
+        body: JSON.stringify({
+          show_weekly_goals: true,
+          discord_webhook_url: "not-a-url",
+        }),
+      });
+
+      const res = await PATCH(req);
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({
+        error: "Invalid Discord Webhook URL",
+      });
+      expect(mockUpdate).not.toHaveBeenCalled();
+      expect(mockCacheDelete).not.toHaveBeenCalled();
+    });
+
+    it("saves a valid Discord webhook and weekly goals together and invalidates the settings cache", async () => {
+      const changes = {
+        show_weekly_goals: true,
+        discord_webhook_url:
+          "https://discord.com/api/webhooks/123456/abc-DEF_123",
+      };
+      const req = new NextRequest("http://localhost/api/user/settings", {
+        method: "PATCH",
+        body: JSON.stringify(changes),
+      });
+
+      const res = await PATCH(req);
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject(changes);
+      expect(mockUpdate).toHaveBeenCalledTimes(1);
+      expect(mockUpdate).toHaveBeenCalledWith(changes);
+      expect(mockCacheDelete).toHaveBeenCalledWith("settings:user-uuid-123");
+    });
+
     it.each(["UTC", "Asia/Kolkata"])(
       "accepts valid IANA timezone %j",
       async (timezone) => {
