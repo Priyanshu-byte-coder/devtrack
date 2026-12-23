@@ -162,7 +162,7 @@ export async function GET(req: NextRequest) {
           const dayMap: Record<string, number> = {};
           for (let i = 6; i >= 0; i--) {
             const d = new Date();
-            d.setDate(d.getDate() - i);
+            d.setUTCDate(d.getUTCDate() - i);
             dayMap[d.toISOString().slice(0, 10)] = 0;
           }
 
@@ -176,7 +176,10 @@ export async function GET(req: NextRequest) {
 
           const activity7d = Object.entries(dayMap).map(([date, count]) => {
             const d = new Date(date);
-            const dayName = d.toLocaleDateString("en-US", { weekday: "short" });
+            const dayName = d.toLocaleDateString("en-US", {
+              weekday: "short",
+              timeZone: "UTC",
+            });
             return { day: dayName, commits: count };
           });
 

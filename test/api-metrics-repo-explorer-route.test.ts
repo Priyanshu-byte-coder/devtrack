@@ -209,4 +209,68 @@ describe("GET /api/metrics/repo-explorer activity", () => {
 
     expect(activity.at(-1).commits).toBe(1);
   });
+
+  it("formats 7-day activity labels using UTC weekdays regardless of host timezone", async () => {
+    // 2026-06-17 is a Wednesday in UTC; without timeZone: "UTC", negative UTC
+    // offsets like America/New_York shift YYYY-MM-DD midnight back one weekday.
+    mocks.collectAuthorCommits.mockResolvedValue({
+      items: [
+        {
+          commit: { author: { date: "2026-06-17T02:00:00Z" } },
+          repository: { full_name: "primary/only" },
+        },
+        {
+          commit: { author: { date: "2026-06-11T23:59:59Z" } },
+          repository: { full_name: "primary/only" },
+        },
+      ],
+      total: 2,
+      complete: true,
+    });
+
+    const body = await (await GET(request())).json();
+
+    expect(body.repos[0].activity7d).toEqual([
+      { day: "Thu", commits: 1 },
+      { day: "Fri", commits: 0 },
+      { day: "Sat", commits: 0 },
+      { day: "Sun", commits: 0 },
+      { day: "Mon", commits: 0 },
+      { day: "Tue", commits: 0 },
+      { day: "Wed", commits: 1 },
+    ]);
+  });
+
+  it("builds consecutive UTC date buckets across a local DST fallback boundary", async () => {
+    // In America/New_York, 2026-11-02T00:30:00Z is 2026-11-01T19:30:00-05:00.
+    // Local setDate()/getDate() crosses DST back to 2026-10-31T23:30:00Z and
+    // skips the 2026-11-01 UTC bucket entirely.
+    vi.setSystemTime(new Date("2026-11-02T00:30:00Z"));
+    mocks.collectAuthorCommits.mockResolvedValue({
+      items: [
+        {
+          commit: { author: { date: "2026-11-01T12:00:00Z" } },
+          repository: { full_name: "primary/only" },
+        },
+        {
+          commit: { author: { date: "2026-11-02T00:15:00Z" } },
+          repository: { full_name: "primary/only" },
+        },
+      ],
+      total: 2,
+      complete: true,
+    });
+
+    const body = await (await GET(request())).json();
+
+    expect(body.repos[0].activity7d).toEqual([
+      { day: "Tue", commits: 0 },
+      { day: "Wed", commits: 0 },
+      { day: "Thu", commits: 0 },
+      { day: "Fri", commits: 0 },
+      { day: "Sat", commits: 0 },
+      { day: "Sun", commits: 1 },
+      { day: "Mon", commits: 1 },
+    ]);
+  });
 });
