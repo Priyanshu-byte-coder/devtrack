@@ -139,16 +139,27 @@ describe("GET /api/personality — Groq failure handling", () => {
     expect(ttl()).toBe(DAY);
   });
 
-  it("checks AI quota and falls back briefly without calling Groq when quota blocks", async () => {
-    mocks.quota.mockResolvedValue(
-      Response.json({ error: "AI usage limit reached" }, { status: 429 })
-    );
-    const res = await run();
-    const body = await res.json();
-    expect(res.status).toBe(200);
-    expect(body.data.source).toBe("fallback");
-    expect(mocks.quota).toHaveBeenCalledWith("1");
-    expect(mocks.groq).not.toHaveBeenCalled();
-    expect(ttl()).toBeLessThanOrEqual(15 * 60 * 1000);
-  });
+  it.each([429, 503])(
+    "returns quota status %i without calling Groq or caching a fallback",
+    async (status) => {
+      const quota = Response.json(
+        { error: "AI quota denied" },
+        {
+          status,
+          ...(status === 429 ? { headers: { "Retry-After": "120" } } : {}),
+        }
+      );
+      mocks.quota.mockResolvedValue(quota);
+
+      const res = await run();
+
+      expect(res).toBe(quota);
+      expect(res.status).toBe(status);
+      expect(res.headers.get("Retry-After")).toBe(status === 429 ? "120" : null);
+      expect(await res.json()).toEqual({ error: "AI quota denied" });
+      expect(mocks.quota).toHaveBeenCalledWith("1");
+      expect(mocks.groq).not.toHaveBeenCalled();
+      expect(mocks.upsert).not.toHaveBeenCalled();
+    }
+  );
 });
