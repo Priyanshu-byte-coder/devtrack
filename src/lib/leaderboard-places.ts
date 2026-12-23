@@ -5,6 +5,10 @@
  * so boards cached before a player set theirs need no rebuild.
  */
 import { unstable_cache } from "next/cache";
+import {
+  LEADERBOARD_COHORT_ORDER,
+  MAX_LEADERBOARD_PLAYERS,
+} from "@/lib/leaderboard-cohort";
 import { supabaseAdmin } from "@/lib/supabase";
 import type { LeaderboardEntry, LeaderboardPayload } from "@/lib/leaderboard";
 import {
@@ -24,8 +28,6 @@ import {
 /** Cache tag for every place lookup; settings clears it when a place changes. */
 export const LEADERBOARD_PLACES_TAG = "leaderboard-places";
 const PLACES_CACHE_SECONDS = 10 * 60;
-/** Same cap as the board itself (MAX_LEADERBOARD_PLAYERS). */
-const MAX_PLAYERS = 1000;
 
 export interface PlaceFilter {
   country?: string;
@@ -235,22 +237,16 @@ async function loadPlaceRows(filter?: PlaceFilter): Promise<PlaceRow[]> {
     .select("id, github_login, country, region, city, college")
     .eq("is_public", true)
     .eq("leaderboard_opt_in", true);
-  if (filter?.country) query = query.eq("country", filter.country);
-  if (filter?.region) query = query.ilike("region", escapeLike(filter.region));
-  if (filter?.city) query = query.ilike("city", escapeLike(filter.city));
-  if (filter?.college) {
-    query = query.eq("college_key", normalizeCollegeKey(filter.college));
-  }
-  if (!filter) {
-    query = query.or("country.not.is.null,college.not.is.null");
-  }
-  const { data, error } = await query.limit(MAX_PLAYERS);
+  // Apply the same cap and ordering as the world board before narrowing
+  // locally. Database filters run before LIMIT, even if chained after it.
+  for (const column of LEADERBOARD_COHORT_ORDER)
+    query = query.order(column, { ascending: true });
+  const { data, error } = await query.limit(MAX_LEADERBOARD_PLAYERS);
   if (error)
     throw new Error(`Failed to load leaderboard places: ${error.message}`);
-  const rows = ((data ?? []) as PlaceRow[]).map(withoutHiddenNames);
-  return filter?.region === ""
-    ? rows.filter((row) => row.region === null)
-    : rows;
+  return ((data ?? []) as PlaceRow[])
+    .map(withoutHiddenNames)
+    .filter((row) => matches(row, filter));
 }
 
 /**

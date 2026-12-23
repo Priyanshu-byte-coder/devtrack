@@ -25,11 +25,16 @@ vi.mock("@/lib/public-profile-data", () => ({
   fetchPublicContributions: vi.fn(),
 }));
 
-vi.mock("@/lib/discord", () => ({
-  sendStreakAtRisk: mocks.sendStreakAtRisk,
-  sendMilestoneReached: vi.fn(),
-  sendWeeklySummary: vi.fn(),
-}));
+vi.mock("@/lib/discord", async () => {
+  const actual =
+    await vi.importActual<typeof import("@/lib/discord")>("@/lib/discord");
+  return {
+    ...actual,
+    sendStreakAtRisk: mocks.sendStreakAtRisk,
+    sendMilestoneReached: vi.fn(),
+    sendWeeklySummary: vi.fn(),
+  };
+});
 
 vi.mock("@/lib/leaderboard", () => ({
   savedLeaderboard: vi.fn().mockResolvedValue(null),

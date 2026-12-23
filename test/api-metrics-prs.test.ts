@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   githubRequest: vi.fn(),
   metricsCacheKey: vi.fn(),
   excludedOrgs: null as string[] | null,
+  cacheTtl: undefined as number | undefined,
 }));
 
 vi.mock("@/lib/auth", () => ({ authOptions: {} }));
@@ -52,7 +53,17 @@ vi.mock("@/lib/metrics-cache", () => ({
   isMetricsCacheBypassed: () => false,
   METRICS_CACHE_TTL_SECONDS: { prs: 900 },
   metricsCacheKey: mocks.metricsCacheKey,
-  withMetricsCache: (_options: unknown, load: () => unknown) => load(),
+  withMetricsCache: async (
+    options: { ttlSeconds: number | ((fresh: unknown) => number) },
+    load: () => Promise<unknown>
+  ) => {
+    const fresh = await load();
+    mocks.cacheTtl =
+      typeof options.ttlSeconds === "function"
+        ? options.ttlSeconds(fresh)
+        : options.ttlSeconds;
+    return fresh;
+  },
 }));
 
 import { getAllAccounts } from "@/lib/github-accounts";
@@ -124,7 +135,7 @@ describe("GET /api/metrics/prs open drafts", () => {
     expect(mocks.metricsCacheKey).toHaveBeenCalledWith(
       "alice",
       "prs",
-      expect.objectContaining({ v: 5 })
+      expect.objectContaining({ v: 6 })
     );
   });
 
@@ -403,5 +414,181 @@ describe("GET /api/metrics/prs merge-date view", () => {
       merged: 0,
       summary: { sampled: false },
     });
+  });
+});
+
+describe("GET /api/metrics/prs in-range pagination", () => {
+  const merged = (number: number) => ({
+    ...makePR(number),
+    state: "MERGED",
+    createdAt: "2026-12-01T00:00:00Z",
+    mergedAt: "2026-12-01T06:00:00Z",
+  });
+  const prRange = (start: number, count: number) =>
+    Array.from({ length: count }, (_, i) => merged(start + i));
+  const inRange = (
+    issueCount: number,
+    nodes: ReturnType<typeof merged>[],
+    endCursor: string | null
+  ) => ({
+    issueCount,
+    pageInfo: { hasNextPage: endCursor !== null, endCursor },
+    nodes,
+  });
+  const firstPage = (search: ReturnType<typeof inRange>) =>
+    Response.json({
+      data: {
+        inRange: search,
+        openNow: { issueCount: 0, nodes: [] },
+        openDrafts: { issueCount: 0 },
+        user: null,
+      },
+    });
+  const nextPage = (search: ReturnType<typeof inRange>) =>
+    Response.json({ data: { inRange: search } });
+  const bodyOf = (call: number) =>
+    JSON.parse(mocks.githubRequest.mock.calls[call][1].body);
+
+  const mergeRequest = () =>
+    new NextRequest(
+      "https://devtrack.test/api/metrics/prs?view=merges&range=30d"
+    );
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // Unused queued pages must not leak into the next test.
+    mocks.githubRequest.mockReset();
+    mocks.cacheTtl = undefined;
+  });
+
+  it("follows the cursor until GitHub has no more pages", async () => {
+    mocks.githubRequest
+      .mockResolvedValueOnce(firstPage(inRange(250, prRange(1, 100), "c1")))
+      .mockResolvedValueOnce(nextPage(inRange(250, prRange(101, 100), "c2")))
+      .mockResolvedValueOnce(nextPage(inRange(250, prRange(201, 50), null)));
+
+    const result = await (await GET(request())).json();
+
+    expect(mocks.githubRequest).toHaveBeenCalledTimes(3);
+    const first = bodyOf(0);
+    for (const [call, cursor] of [
+      [1, "c1"],
+      [2, "c2"],
+    ] as const) {
+      const { query, variables } = bodyOf(call);
+      expect(query).toContain(
+        "search(query: $inRange, type: ISSUE, first: 100, after: $after)"
+      );
+      expect(query).not.toContain("openNow");
+      expect(variables).toEqual({
+        inRange: first.variables.inRange,
+        after: cursor,
+      });
+    }
+    expect(result).toMatchObject({
+      total: 250,
+      merged: 250,
+      summary: { opened: 250, merged: 250, sampled: false },
+    });
+    expect(mocks.cacheTtl).toBe(900);
+  });
+
+  it("reports the merge window complete once every page is read", async () => {
+    mocks.githubRequest
+      .mockResolvedValueOnce(firstPage(inRange(114, prRange(1, 100), "c1")))
+      .mockResolvedValueOnce(nextPage(inRange(114, prRange(101, 14), null)));
+
+    const result = await (await GET(mergeRequest())).json();
+
+    expect(result).toMatchObject({
+      merged: 114,
+      avgReviewHours: 6,
+      summary: { sampled: false },
+    });
+  });
+
+  it("compares against GitHub's latest total when it grows mid-read", async () => {
+    // A PR merged between requests shifts the results by one: one is missed.
+    mocks.githubRequest
+      .mockResolvedValueOnce(firstPage(inRange(150, prRange(1, 100), "c1")))
+      .mockResolvedValueOnce(nextPage(inRange(151, prRange(101, 50), null)));
+
+    const result = await (await GET(mergeRequest())).json();
+
+    expect(result).toMatchObject({ merged: 150, summary: { sampled: true } });
+  });
+
+  it("stops at the page cap and marks the result sampled", async () => {
+    mocks.githubRequest.mockResolvedValueOnce(
+      firstPage(inRange(900, prRange(1, 100), "c1"))
+    );
+    for (let page = 2; page <= 9; page++)
+      mocks.githubRequest.mockResolvedValueOnce(
+        nextPage(inRange(900, prRange(page * 100 - 99, 100), `c${page}`))
+      );
+
+    const result = await (await GET(request())).json();
+
+    expect(mocks.githubRequest).toHaveBeenCalledTimes(5);
+    expect(result.summary).toMatchObject({ opened: 500, sampled: true });
+    // The cap is permanent for this window: no point retrying sooner.
+    expect(mocks.cacheTtl).toBe(900);
+  });
+
+  it("keeps the pages read when a later page fails, and retries soon", async () => {
+    mocks.githubRequest
+      .mockResolvedValueOnce(firstPage(inRange(150, prRange(1, 100), "c1")))
+      .mockRejectedValueOnce(new Error("GitHub timeout"));
+
+    const response = await GET(mergeRequest());
+
+    expect(response.status).toBe(200);
+    expect(mocks.githubRequest).toHaveBeenCalledTimes(2);
+    expect(await response.json()).toMatchObject({
+      merged: 100,
+      summary: { sampled: true },
+    });
+    expect(mocks.cacheTtl).toBe(60);
+  });
+
+  it("starts no page after the deadline", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      mocks.githubRequest.mockImplementationOnce(async () => {
+        vi.setSystemTime(Date.now() + 16_000);
+        return firstPage(inRange(150, prRange(1, 100), "c1"));
+      });
+
+      const result = await (await GET(request())).json();
+
+      expect(mocks.githubRequest).toHaveBeenCalledTimes(1);
+      expect(result.summary).toMatchObject({ opened: 100, sampled: true });
+      expect(mocks.cacheTtl).toBe(60);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("gives a follow-up page only the time left before the deadline", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      mocks.githubRequest
+        .mockImplementationOnce(async () => {
+          vi.setSystemTime(Date.now() + 10_000);
+          return firstPage(inRange(150, prRange(1, 100), "c1"));
+        })
+        .mockResolvedValueOnce(nextPage(inRange(150, prRange(101, 50), null)));
+      const timeout = vi.spyOn(AbortSignal, "timeout");
+
+      await GET(request());
+
+      expect(timeout).toHaveBeenCalledWith(5_000);
+      expect(mocks.githubRequest.mock.calls[1][1].signal).toBe(
+        timeout.mock.results[0].value
+      );
+      timeout.mockRestore();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
