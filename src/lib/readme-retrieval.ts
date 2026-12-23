@@ -356,8 +356,15 @@ function cutRankedSection(
   // Keep a little context before the first matching word, including when
   // the word is far into a single long Markdown line.
   for (const word of text.matchAll(/\S+/g)) {
-    const at = word.index ?? 0;
-    if (at < intro.length || !matches(word[0], terms)) continue;
+    if (!matches(word[0], terms)) continue;
+    const wordStart = word.index ?? 0;
+    // A whitespace-free JSON line can contain many tokens. Anchor to the
+    // matching token inside the run, rather than the start of the run.
+    const matchingPart = [...word[0].matchAll(/[\p{L}\p{M}\p{N}]+/gu)].find(
+      (part) => matches(part[0], terms)
+    );
+    const at = wordStart + (matchingPart?.index ?? 0);
+    if (at < intro.length) continue;
     const lineStart = text.lastIndexOf("\n", at) + 1;
     const offset = Math.max(lineStart, intro.length, at - Math.floor(room / 4));
     const boundary = text.indexOf(" ", offset);
@@ -366,7 +373,9 @@ function cutRankedSection(
         ? offset
         : boundary >= 0 && boundary < at
           ? boundary + 1
-          : at;
+          : at > wordStart
+            ? offset
+            : at;
     const passage = cutAtBoundary(text.slice(start), room);
     if (matches(passage, terms)) return intro + SECTION_GAP + passage;
   }

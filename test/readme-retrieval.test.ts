@@ -302,6 +302,26 @@ describe("selectReadmeExcerpt", () => {
     expect(excerpt.text.length).toBeLessThanOrEqual(2000);
   });
 
+  it.each(["", " "])(
+    "retains a late JSON key with %j before it",
+    (separator) => {
+      const readme =
+        "# Demo\n\nOverview.\n\n## Configuration\n\n```json\n" +
+        '{"padding":"' +
+        "x".repeat(4000) +
+        '",' +
+        separator +
+        '"DATABASE_URL":"postgresql://localhost/demo"}' +
+        "\n```";
+      const excerpt = selectReadmeExcerpt(readme, "Which DATABASE_URL?", 2000);
+      expect(excerpt.strategy).toBe("ranked");
+      expect(excerpt.text).toContain(
+        '"DATABASE_URL":"postgresql://localhost/demo"'
+      );
+      expect(excerpt.text.length).toBeLessThanOrEqual(2000);
+    }
+  );
+
   it("uses earlier questions when a follow-up has no matching terms", () => {
     const readme =
       "# Demo\n\nOverview.\n\n## Configuration\n\n" +
