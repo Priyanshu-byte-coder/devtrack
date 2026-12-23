@@ -360,15 +360,38 @@ describe("mergeActivityItems", () => {
     expect(result[1].id).toBe("rest1");
   });
 
-  it("deduplicates items with same type-repo-createdAt-title", () => {
-    const duplicate: typeof restItem = {
-      ...restItem,
-      id: "rest2",
+  it("keeps both commit links for distinct pushes in the same second", () => {
+    const event: RawEvent = {
+      id: "1",
+      type: "PushEvent",
+      created_at: restItem.createdAt,
+      repo: { name: restItem.repo },
+      payload: { ref: "refs/heads/main", head: "abc1234" },
     };
-    const result = mergeActivityItems([restItem, duplicate], []);
-    expect(result.length).toBe(1);
-    // last item with matching key wins (Map overwrites on duplicate key)
-    expect(result[0].id).toBe("rest2");
+    const first = formatActivity(event)!;
+    const second = formatActivity({
+      ...event,
+      id: "2",
+      payload: { ...event.payload, head: "def5678" },
+    })!;
+    expect(mergeActivityItems([first, second], [])).toMatchObject([
+      { id: "1", url: "https://github.com/owner/repo/commit/abc1234" },
+      { id: "2", url: "https://github.com/owner/repo/commit/def5678" },
+    ]);
+  });
+
+  it("deduplicates repeated REST event IDs even when display fields differ", () => {
+    const updated = { ...restItem, title: "Pushed to main" };
+    expect(mergeActivityItems([restItem, updated], [])).toEqual([updated]);
+  });
+
+  it("matches a discussion comment across feeds only once", () => {
+    const restComment = { ...gqlItem, id: "comment1" };
+    const anotherComment = { ...gqlItem, id: "comment2" };
+    const result = mergeActivityItems([restComment, anotherComment], [gqlItem]);
+    expect(result).toHaveLength(2);
+    expect(result).toContainEqual(gqlItem);
+    expect(result.some((item) => item.id.startsWith("comment"))).toBe(true);
   });
 
   it("handles empty inputs", () => {

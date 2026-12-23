@@ -1,4 +1,5 @@
 import Link from "@/components/Link";
+import ReadmeGuideBody from "@/components/guides/ReadmeGuideBody";
 import type { ReactNode } from "react";
 import {
   SELF_MERGED_PR_CREDIT,
@@ -303,12 +304,7 @@ export const GUIDES: Guide[] = [
           leaderboard, which you can turn on in Settings.
         </p>
         <h2>3. Paste the badges</h2>
-        <p>
-          Replace <code>YOUR_LOGIN</code> with your GitHub username:
-        </p>
-        <Code>{`[![DevTrack rank](${SITE}/api/badge/rank?user=YOUR_LOGIN)](${SITE}/u/YOUR_LOGIN)
-[![Coding streak](${SITE}/api/badge/streak-shield?user=YOUR_LOGIN)](${SITE}/u/YOUR_LOGIN)
-[![Commits this month](${SITE}/api/badge/commits?user=YOUR_LOGIN)](${SITE}/u/YOUR_LOGIN)`}</Code>
+        <ReadmeGuideBody />
         <p>
           The rank badge also takes <code>&amp;board=month</code> or{" "}
           <code>&amp;board=week</code> to show this month&apos;s or this

@@ -90,6 +90,67 @@ describe("splitReadmeSections", () => {
     expect(sections[0].text).toContain("# not a heading");
   });
 
+  it("splits at one-line HTML headings, as many READMEs write them", () => {
+    const sections = splitReadmeSections(
+      [
+        '<h1 align="center">Demo</h1>',
+        "",
+        "Intro text.",
+        "",
+        '<h2 id="install">Installation</h2>',
+        "",
+        "npm install",
+        "",
+        '  <H3><a name="faq"></a>FAQ &amp; Help</H3>',
+        "",
+        "Ask in Discussions.",
+      ].join("\n")
+    );
+    expect(sections.map((s) => s.heading)).toEqual([
+      "Demo",
+      "Installation",
+      "FAQ & Help",
+    ]);
+    expect(sections[1].text).toContain("npm install");
+  });
+
+  it("keeps an HTML heading with no text, and one in a code block, in its section", () => {
+    const sections = splitReadmeSections(
+      [
+        '<h1 align="center"><img src="logo.png" alt=""></h1>',
+        "",
+        "Intro text.",
+        "",
+        "```html",
+        "<h2>Not a heading</h2>",
+        "```",
+        "",
+        "## Usage",
+      ].join("\n")
+    );
+    expect(sections.map((s) => s.heading)).toEqual(["", "Usage"]);
+    expect(sections[0].text).toContain("<h2>Not a heading</h2>");
+  });
+
+  it("leaves no tag or angle bracket in an HTML heading's text", () => {
+    const sections = splitReadmeSections(
+      [
+        "<h2><scr<b>ipt>alert(1)</script> Setup</h2>",
+        "",
+        "Run the installer.",
+        "",
+        "<h2>&lt;Button&gt; props</h2>",
+        "",
+        "Pass a label.",
+      ].join("\n")
+    );
+    expect(sections.map((s) => s.heading)).toEqual([
+      "alert(1) Setup",
+      "Button props",
+    ]);
+    for (const s of sections) expect(s.heading).not.toMatch(/[<>]/);
+  });
+
   it("still opens a ~~~ block whose info string has backticks", () => {
     const sections = splitReadmeSections(
       ["# A", "", "~~~ `js`", "# a comment", "~~~", "", "## B"].join("\n")
@@ -201,6 +262,23 @@ describe("selectReadmeExcerpt", () => {
     expect(README.indexOf("npm test")).toBeGreaterThan(1000);
     const excerpt = selectReadmeExcerpt(
       README,
+      "How do I run the tests?",
+      1000
+    );
+    expect(excerpt.strategy).toBe("ranked");
+    expect(excerpt.text).toContain("npm test");
+    expect(excerpt.text.length).toBeLessThanOrEqual(1000);
+  });
+
+  it("finds a section under an HTML heading that sits past the budget", () => {
+    const htmlReadme = README.replace("# Demo", '<h1 align="center">Demo</h1>')
+      .replace("## Features", "<h2>Features</h2>")
+      .replace("## Installation", '<h2 id="install">Installation</h2>')
+      .replace("## Testing", "<h2>Testing</h2>");
+    expect(htmlReadme.indexOf("npm test")).toBeGreaterThan(1000);
+
+    const excerpt = selectReadmeExcerpt(
+      htmlReadme,
       "How do I run the tests?",
       1000
     );

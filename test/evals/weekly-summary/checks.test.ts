@@ -16,10 +16,79 @@ describe("gradeSummary", () => {
     expect(gradeSummary(GOOD, busy)).toEqual([]);
   });
 
+  it.each([
+    ["thirteen", 13],
+    ["fourteen", 14],
+    ["NINETEEN", 19],
+    ["fifty", 50],
+    ["twenty-one", 21],
+    ["twenty three", 23],
+    ["twenty-three", 23],
+    ["ninety\u2011nine", 99],
+  ])("reports %s as a single unsupported count", (words, count) => {
+    expect(
+      gradeSummary(`You made ${words} commits. Nice work.`, {
+        ...busy,
+        streak: 7,
+      })
+    ).toEqual([`unsupported number: ${count}`]);
+  });
+
+  it("accepts supported counts without grading their units separately", () => {
+    expect(
+      gradeSummary(
+        "You made forty-nine commits, up from thirty. Your streak is fourteen days.",
+        { ...busy, commits: { ...busy.commits, current: 49, delta: 19 } }
+      )
+    ).toEqual([]);
+  });
+
+  it("keeps standalone one in ordinary prose out of the counts", () => {
+    expect(
+      gradeSummary(
+        "This was one of your strongest weeks. You made twelve more commits.",
+        { ...busy, activeDays: { thisWeek: 5, lastWeek: 5 } }
+      )
+    ).toEqual([]);
+  });
+
+  it("checks digits and written counts in the same summary", () => {
+    expect(
+      gradeSummary(
+        "You made 42 commits and merged twenty-two PRs. Nice work.",
+        busy
+      )
+    ).toEqual(["unsupported number: 22"]);
+  });
+
+  it("does not combine counts across punctuation", () => {
+    expect(
+      gradeSummary("You made thirty, nine more than usual. Nice work.", busy)
+    ).toEqual(["unsupported number: 9"]);
+  });
+
   it("allows a correctly computed percentage", () => {
     expect(
       gradeSummary("Your commits rose 40% this week. Nice work.", busy)
     ).toEqual([]);
+  });
+
+  it("allows a percentage to one decimal place or rounded to a whole number", () => {
+    const metrics = {
+      ...busy,
+      commits: { ...busy.commits, current: 9, previous: 8, delta: 1 },
+    };
+    for (const percentage of [12.5, 13]) {
+      expect(
+        gradeSummary(
+          `Your commits rose ${percentage}% this week. Nice work.`,
+          metrics
+        )
+      ).toEqual([]);
+    }
+    expect(
+      gradeSummary("Your commits rose 12.6% this week. Nice work.", metrics)
+    ).toContain("unsupported number: 12.6");
   });
 
   it("ignores digits that belong to the repository name", () => {

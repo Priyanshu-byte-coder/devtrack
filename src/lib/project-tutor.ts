@@ -453,6 +453,17 @@ const CODE_EXTENSIONS = new Set([
   ".java",
   ".rb",
   ".php",
+  ".c",
+  ".cc",
+  ".cpp",
+  ".h",
+  ".hpp",
+  ".cs",
+  ".kt",
+  ".swift",
+  ".dart",
+  ".vue",
+  ".svelte",
 ]);
 
 function isCodeFile(path: string): boolean {
@@ -475,7 +486,11 @@ function isSkippablePath(path: string): boolean {
     path.endsWith(".lock") ||
     path.endsWith(".min.js") ||
     path.endsWith(".map") ||
-    path.endsWith(".d.ts")
+    path.endsWith(".d.ts") ||
+    // Written by the WinForms designer and Dart's build_runner, and often
+    // larger than the code people wrote by hand.
+    path.endsWith(".Designer.cs") ||
+    path.endsWith(".g.dart")
   );
 }
 
@@ -549,8 +564,9 @@ export function parseInterviewQuestionsStrict(
     for (const entry of list) {
       if (typeof entry !== "string" || !entry.trim()) return null;
       const question = entry.trim().slice(0, MAX_QUESTION_TEXT_CHARS);
-      if (seen.has(question.toLowerCase())) return null;
-      seen.add(question.toLowerCase());
+      const key = question.toLowerCase().replace(/\s+/g, " ");
+      if (seen.has(key)) return null;
+      seen.add(key);
       questions.push(question);
     }
     result[level] = questions;

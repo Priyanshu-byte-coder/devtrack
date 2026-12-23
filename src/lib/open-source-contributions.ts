@@ -1156,9 +1156,18 @@ export async function getOpenSourceContributionsForUser(
     return { isMember: false, hidden: false, owners: [] };
   }
 
-  const widgets = (user as { public_widgets?: Record<string, boolean> })
-    .public_widgets;
-  if (widgets && widgets.opensource === false) {
+  // Which widgets the member shows on their public profile. Throw rather than
+  // falling back to "shown": the API and badge are cached, so a failed read
+  // would keep serving contributions the member hid.
+  const { data: widgetsRow, error: widgetsError } = await supabaseAdmin
+    .from("users")
+    .select("public_widgets")
+    .eq("id", user.id)
+    .single();
+  if (widgetsError) throw new Error("Public widgets unavailable");
+
+  const widgets = widgetsRow?.public_widgets;
+  if (Array.isArray(widgets) && !widgets.includes("opensource")) {
     return { isMember: true, hidden: true, owners: [] };
   }
 
