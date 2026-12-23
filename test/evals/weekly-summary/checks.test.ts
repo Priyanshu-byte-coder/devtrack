@@ -66,7 +66,55 @@ describe("gradeSummary", () => {
       gradeSummary("You made thirty, nine more than usual. Nice work.", busy)
     ).toEqual(["unsupported number: 9"]);
   });
+  it.each([
+    ["merged PRs", "You merged 42 pull requests this week. Nice work."],
+    ["commits", "You made 5 commits this week. Nice work."],
+    ["opened PRs", "You opened 5 PRs this week. Nice work."],
+    ["active days", "You had 14 active days this week. Nice work."],
+    ["streak", "This week, you kept a 42-day streak. Nice work."],
+  ])("flags a misattributed count for %s", (metric, summary) => {
+    expect(gradeSummary(summary, busy)).toContain(`metric mismatch: ${metric}`);
+  });
 
+  it.each([
+    "You merged 5 pull requests this week. Nice work.",
+    "You made 42 commits this week. Nice work.",
+    "You opened 6 PRs this week. Nice work.",
+    "You had 6 active days this week. Nice work.",
+    "This week, you kept a 14-day streak. Nice work.",
+    "You made 30 commits last week. Nice work.",
+    "You made 12 more commits this week. Nice work.",
+    "You made steady progress. Keep it up.",
+  ])("preserves grounded or non-specific wording: %s", (summary) => {
+    expect(gradeSummary(summary, busy)).toEqual([]);
+  });
+  it("distinguishes opened PRs from active days", () => {
+    const quiet = CASES.find((c) => c.name === "quieter week")!.metrics;
+
+    expect(
+      gradeSummary("You opened 2 pull requests this week. Nice work.", quiet)
+    ).toContain("metric mismatch: opened PRs");
+
+    expect(
+      gradeSummary("You had 1 active day this week. Nice work.", quiet)
+    ).toContain("metric mismatch: active days");
+  });
+
+  it("accepts correctly attributed zero counts", () => {
+    const inactive = CASES.find((c) => c.name === "no activity")!.metrics;
+
+    expect(
+      gradeSummary("You made 0 commits this week. Keep going.", inactive)
+    ).toEqual([]);
+  });
+
+  it("accepts correctly attributed comma-formatted counts", () => {
+    const large = CASES.find((c) => c.name === "very large numbers")!.metrics;
+
+    expect(
+      gradeSummary("You made 1,200 commits this week. Nice work.", large)
+    ).toEqual([]);
+  });
   it("allows a correctly computed percentage", () => {
     expect(
       gradeSummary("Your commits rose 40% this week. Nice work.", busy)
@@ -161,6 +209,97 @@ describe("gradeSummary", () => {
     ["an empty reply", "   ", "empty summary"],
   ])("flags %s", (_label, summary, failure) => {
     expect(gradeSummary(summary, busy)).toContain(failure);
+  });
+});
+
+describe("gradeSummary with multiple metric claims", () => {
+  it("flags a misattributed count followed by a parenthetical comparison", () => {
+    const failures = gradeSummary(
+      "You merged 42 PRs this week (more than last week). Nice work.",
+      busy
+    );
+
+    expect(failures).toContain("metric mismatch: merged PRs");
+  });
+
+  it("accepts a correct count followed by a parenthetical comparison", () => {
+    const failures = gradeSummary(
+      "You merged 5 PRs this week (more than last week). Nice work.",
+      busy
+    );
+
+    expect(failures).toEqual([]);
+  });
+  it("flags incorrect counts followed by a numerical comparison", () => {
+    const failures = gradeSummary(
+      "You merged 42 PRs this week (2 more than the previous week). Nice work.",
+      busy
+    );
+
+    expect(failures).toContain("metric mismatch: merged PRs");
+  });
+  it("checks current claims following a comparison", () => {
+    const failures = gradeSummary(
+      "You made 42 commits this week, 12 more than last week, and merged 42 PRs. Nice work.",
+      busy
+    );
+
+    expect(failures).toContain("metric mismatch: merged PRs");
+  });
+  it("flags swapped counts in an otherwise grounded summary", () => {
+    const swapped =
+      "You made 5 commits this week, 12 more than last week. You merged 42 pull requests and kept a 14-day streak. Keep your changes in devtrack small so reviews stay quick.";
+
+    const failures = gradeSummary(swapped, busy);
+
+    expect(failures).toContain("metric mismatch: commits");
+    expect(failures).toContain("metric mismatch: merged PRs");
+  });
+
+  it("flags multiple incorrect claims in one sentence", () => {
+    const failures = gradeSummary(
+      "You merged 42 PRs and made 5 commits this week. Nice work.",
+      busy
+    );
+
+    expect(failures).toContain("metric mismatch: merged PRs");
+    expect(failures).toContain("metric mismatch: commits");
+  });
+
+  it("flags an incorrect opened PR count within a sentence", () => {
+    const failures = gradeSummary(
+      "You made 42 commits and opened 5 PRs this week. Nice work.",
+      busy
+    );
+
+    expect(failures).toContain("metric mismatch: opened PRs");
+  });
+
+  it("accepts multiple correctly attributed claims", () => {
+    expect(
+      gradeSummary(
+        "You merged 5 PRs and made 42 commits this week. Nice work.",
+        busy
+      )
+    ).toEqual([]);
+  });
+
+  it("preserves historical claims within a sentence", () => {
+    expect(
+      gradeSummary(
+        "You made 30 commits last week and merged 5 PRs this week. Nice work.",
+        busy
+      )
+    ).toEqual([]);
+  });
+
+  it("preserves comparative wording within a sentence", () => {
+    expect(
+      gradeSummary(
+        "You made 12 more commits than last week and merged 5 PRs. Nice work.",
+        busy
+      )
+    ).toEqual([]);
   });
 });
 

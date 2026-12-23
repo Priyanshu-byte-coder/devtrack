@@ -1561,6 +1561,10 @@ describe("POST /api/project-tutor", () => {
         "empty completion",
         () => jsonResponse({ choices: [{ message: { content: "   " } }] }),
       ],
+      [
+        "non-string completion",
+        () => jsonResponse({ choices: [{ message: { content: {} } }] }),
+      ],
     ])(
       "returns repo-specific fallback questions on %s without caching the failure",
       async (_label, mockProvider) => {
@@ -1654,6 +1658,18 @@ describe("POST /api/project-tutor", () => {
             () =>
               Promise.resolve(
                 jsonResponse({ choices: [{ message: { content: "" } }] })
+              ),
+            () =>
+              Promise.resolve(
+                jsonResponse({ choices: [{ message: { content: 123 } }] })
+              ),
+            () =>
+              Promise.resolve(
+                jsonResponse({
+                  choices: [
+                    { finish_reason: "length", message: { content: [] } },
+                  ],
+                })
               ),
             () =>
               Promise.resolve(
