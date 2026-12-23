@@ -349,23 +349,29 @@ export async function fetchIssuesMetricsDetails(
     { headers, cache: "no-store" }
   );
 
-  if (!thisMonthRes.ok) {
-    if (thisMonthRes.status === 401) throw new GitHubAuthError();
-    throwIfGitHubRateLimited(thisMonthRes);
+  async function comparisonCount(response: Response): Promise<number> {
+    if (!response.ok) {
+      if (response.status === 401) throw new GitHubAuthError();
+      throwIfGitHubRateLimited(response);
+      throw new Error(`GitHub issue comparison failed: ${response.status}`);
+    }
+    const data = (await response.json()) as {
+      total_count?: number;
+      incomplete_results?: boolean;
+    };
+    if (
+      data.incomplete_results === true ||
+      typeof data.total_count !== "number" ||
+      !Number.isSafeInteger(data.total_count) ||
+      data.total_count < 0
+    ) {
+      throw new Error("Incomplete GitHub issue comparison");
+    }
+    return data.total_count;
   }
 
-  if (!lastMonthRes.ok) {
-    if (lastMonthRes.status === 401) throw new GitHubAuthError();
-    throwIfGitHubRateLimited(lastMonthRes);
-  }
-
-  const thisMonthCount = thisMonthRes.ok
-    ? ((await thisMonthRes.json()) as { total_count: number }).total_count
-    : 0;
-
-  const lastMonthCount = lastMonthRes.ok
-    ? ((await lastMonthRes.json()) as { total_count: number }).total_count
-    : 0;
+  const thisMonthCount = await comparisonCount(thisMonthRes);
+  const lastMonthCount = await comparisonCount(lastMonthRes);
 
   const repoCounts: Record<string, number> = {};
 

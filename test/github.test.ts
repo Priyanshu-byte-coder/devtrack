@@ -601,3 +601,26 @@ describe("fetchIssuesMetrics and fetchIssuesMetricsDetails", () => {
     }
   );
 });
+
+describe("issue comparison failures", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    [1, 503, { message: "unavailable" }],
+    [2, 503, { message: "unavailable" }],
+    [1, 200, { total_count: 12, incomplete_results: true }],
+    [2, 200, { total_count: 12, incomplete_results: true }],
+    [2, 200, {}],
+    [2, 200, { total_count: -1 }],
+  ])("rejects comparison %i with status %i and invalid data", async (index, status, body) => {
+    const fetchMock = vi.fn().mockImplementation(async () => {
+      const call = fetchMock.mock.calls.length - 1;
+      return Response.json(
+        call === index ? body : { total_count: 0, items: [] },
+        { status: call === index ? status : 200 }
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(fetchIssuesMetricsDetails("tok", "alice")).rejects.toThrow();
+  });
+});
