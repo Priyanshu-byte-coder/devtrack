@@ -236,13 +236,16 @@ describe("User Settings API Endpoints", () => {
         error: { code: "08006", message: "connection dropped" },
       });
 
-      const req = new NextRequest("http://localhost/api/user/settings");
+      const req = new NextRequest("http://localhost/api/user/settings", {
+        headers: { cookie: "devtrack-locale=es" },
+      });
       const res = await GET(req);
 
       expect(res.status).toBe(500);
       expect(await res.json()).toEqual({
         error: "Failed to fetch user settings",
       });
+      expect(res.headers.get("set-cookie")).toBeNull();
       expect(mockSingle).toHaveBeenCalledOnce();
       expect(mockCacheSet).not.toHaveBeenCalled();
     });
@@ -257,13 +260,16 @@ describe("User Settings API Endpoints", () => {
         .mockResolvedValueOnce(missingColumn)
         .mockResolvedValueOnce(missingColumn);
 
-      const req = new NextRequest("http://localhost/api/user/settings");
+      const req = new NextRequest("http://localhost/api/user/settings", {
+        headers: { cookie: "devtrack-locale=es" },
+      });
       const res = await GET(req);
 
       expect(res.status).toBe(500);
       expect(await res.json()).toEqual({
         error: "Failed to fetch user settings",
       });
+      expect(res.headers.get("set-cookie")).toBeNull();
       expect(mockSingle).toHaveBeenCalledTimes(3);
       expect(mockCacheSet).not.toHaveBeenCalled();
     });
@@ -307,6 +313,22 @@ describe("User Settings API Endpoints", () => {
       const res = await GET(req);
       expect(res.status).toBe(200);
       expect((await res.json()).seen_onboarding).toBe(true);
+    });
+
+    it("sets the locale cookie from preferred_locale on successful GET", async () => {
+      const settingsRow = (await mockSingle.getMockImplementation()?.()) as
+        { data: Record<string, unknown> } | undefined;
+      mockSingle.mockResolvedValueOnce({
+        data: { ...(settingsRow?.data ?? {}), preferred_locale: "es" },
+        error: null,
+      });
+
+      const req = new NextRequest("http://localhost/api/user/settings");
+      const res = await GET(req);
+
+      expect(res.status).toBe(200);
+      expect((await res.json()).preferred_locale).toBe("es");
+      expect(res.headers.get("set-cookie")).toContain("devtrack-locale=es");
     });
   });
 
