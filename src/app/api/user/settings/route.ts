@@ -258,7 +258,10 @@ export async function GET(req: NextRequest) {
       operation: "fetch user settings",
       userId: user.id,
     });
-    return settingsResponse({ error: "Failed to fetch user settings" }, 500);
+    return NextResponse.json(
+      { error: "Failed to fetch user settings" },
+      { status: 500 }
+    );
   }
 
   const responseData = {
