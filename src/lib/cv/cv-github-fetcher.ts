@@ -8,6 +8,7 @@
  */
 
 import {
+  GitHubApiError,
   GitHubAuthError,
   githubGraphQL,
   GitHubRateLimitError,
@@ -96,7 +97,8 @@ interface GQLUserResponse {
       nodes: GQLRepositoryNode[];
       pageInfo: { hasNextPage: boolean; endCursor: string | null };
     };
-    contributionsCollection: GQLContributionsCollection;
+    // Only requested with the first page (see `withStats`).
+    contributionsCollection?: GQLContributionsCollection;
   };
 }
 
@@ -108,6 +110,19 @@ interface GQLUserResponse {
 const REPO_LIMIT = 50;
 const REPO_PAGE_SIZE = 10;
 const PR_LIMIT = 20;
+
+/**
+ * Time the repository scan may take. The analysis is one request, and
+ * Netlify cuts responses off at about 26 seconds, so a scan that walks all 50
+ * repositories of a busy account (forks of huge projects take GitHub several
+ * seconds each) used to end in an error page instead of a result. Repositories
+ * come newest-pushed first, so stopping early keeps the most relevant ones.
+ */
+const FETCH_BUDGET_MS = 20_000;
+/** GitHub gives a GraphQL query about 10 seconds before answering 502. */
+const PAGE_TIMEOUT_MS = 11_000;
+/** Don't start a page with less time than this left. */
+const MIN_PAGE_MS = 3_000;
 
 const PR_FIELDS = `
   number
@@ -144,7 +159,7 @@ const PR_FIELDS = `
  * login. Truncated mixed-author windows get an author-scoped search below.
  */
 const CONTRIBUTION_QUERY = `
-query CvContributions($login: String!, $authorId: ID!, $first: Int!, $after: String) {
+query CvContributions($login: String!, $authorId: ID!, $first: Int!, $after: String, $withStats: Boolean!) {
   user(login: $login) {
     login
     avatarUrl
@@ -196,7 +211,7 @@ query CvContributions($login: String!, $authorId: ID!, $first: Int!, $after: Str
         }
       }
     }
-    contributionsCollection {
+    contributionsCollection @include(if: $withStats) {
       totalCommitContributions
       totalPullRequestContributions
       totalIssueContributions
@@ -214,6 +229,40 @@ query CvUserId($login: String!) {
 
 interface GQLUserIdResponse {
   user: { id: string } | null;
+}
+
+/** Just the cursor past one repository, to step over one GitHub cannot load. */
+const REPO_CURSOR_QUERY = `
+query CvRepoCursor($login: String!, $after: String) {
+  user(login: $login) {
+    repositories(
+      first: 1
+      after: $after
+      privacy: PUBLIC
+      orderBy: { field: PUSHED_AT, direction: DESC }
+      ownerAffiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER]
+    ) {
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+}`;
+
+interface GQLRepoCursorResponse {
+  user: {
+    repositories: {
+      pageInfo: { hasNextPage: boolean; endCursor: string | null };
+    };
+  } | null;
+}
+
+/** GitHub ran out of time on the query (502/503/504), or we stopped waiting. */
+function isSlowQuery(err: unknown): boolean {
+  if (err instanceof GitHubApiError)
+    return err.status === 502 || err.status === 503 || err.status === 504;
+  return (
+    err instanceof Error &&
+    (err.name === "TimeoutError" || err.name === "AbortError")
+  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -402,18 +451,57 @@ export async function fetchContributionData(
     );
     const authorId = idResult?.user?.id;
     let after: string | null = null;
+    const deadline = Date.now() + FETCH_BUDGET_MS;
+    let pageSize = REPO_PAGE_SIZE;
     // No ID means no such user; the not-found check below reports it.
     while (authorId && repositoryNodes.length < REPO_LIMIT) {
-      const page: GQLUserResponse = await githubGraphQL<GQLUserResponse>(
-        CONTRIBUTION_QUERY,
-        token,
-        {
-          login: username,
-          authorId,
-          first: Math.min(REPO_PAGE_SIZE, REPO_LIMIT - repositoryNodes.length),
-          after,
+      const remaining = deadline - Date.now();
+      // Out of time: keep what we have. With nothing yet, still try once so
+      // the user gets an answer or a real error.
+      if (remaining < MIN_PAGE_MS && data) break;
+      let page: GQLUserResponse;
+      try {
+        page = await githubGraphQL<GQLUserResponse>(
+          CONTRIBUTION_QUERY,
+          token,
+          {
+            login: username,
+            authorId,
+            first: Math.min(pageSize, REPO_LIMIT - repositoryNodes.length),
+            after,
+            withStats: !data,
+          },
+          {
+            // Re-sending a query GitHub just timed out on fails the same
+            // way; a smaller page is the retry.
+            retries: 0,
+            signal: AbortSignal.timeout(
+              Math.max(MIN_PAGE_MS, Math.min(PAGE_TIMEOUT_MS, remaining))
+            ),
+          }
+        );
+      } catch (err) {
+        if (!isSlowQuery(err)) throw err;
+        if (deadline - Date.now() < MIN_PAGE_MS) {
+          if (data) break;
+          throw err;
         }
-      );
+        if (pageSize > 1) {
+          pageSize = Math.ceil(pageSize / 2);
+          continue;
+        }
+        // One repository is too slow on its own (usually a fork of a huge
+        // project, whose history GitHub filters by author): step past it.
+        const skip = await githubGraphQL<GQLRepoCursorResponse>(
+          REPO_CURSOR_QUERY,
+          token,
+          { login: username, after }
+        );
+        const info = skip?.user?.repositories.pageInfo;
+        if (!info?.hasNextPage || !info.endCursor) break;
+        after = info.endCursor;
+        continue;
+      }
       data ??= page;
       if (!page?.user) break;
       // The query already asks for public repositories only; check each node
@@ -438,6 +526,8 @@ export async function fetchContributionData(
       const info = page.user.repositories?.pageInfo;
       if (!info?.hasNextPage || !info.endCursor) break;
       after = info.endCursor;
+      // Grow back after a slow stretch; later repositories are usually lighter.
+      pageSize = Math.min(REPO_PAGE_SIZE, pageSize * 2);
     }
   } catch (err) {
     // Re-throw auth and rate-limit errors so callers can surface 401/429 responses
