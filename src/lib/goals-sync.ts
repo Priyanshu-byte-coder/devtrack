@@ -271,6 +271,11 @@ export async function syncGoalsForUser(
       update.storedPeriodStart === null
         ? updateQuery.is("period_start", null)
         : updateQuery.eq("period_start", update.storedPeriodStart);
+    // A newer sync can finish first without a period rollover. Never let an
+    // older snapshot overwrite it or trigger a second completion event.
+    updateQuery = updateQuery.or(
+      `last_synced_at.is.null,last_synced_at.lt.${end}`
+    );
     const { data, error } = isCompletionTransition
       ? await updateQuery.lt("current", update.target).select("id")
       : await updateQuery.select("id");
