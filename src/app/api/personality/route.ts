@@ -373,6 +373,7 @@ export async function GET(request: Request) {
     // A unit this request was charged is given back when Groq never answered
     // (error, timeout, empty reply). An answer that can't be used keeps the
     // charge: Groq did the work, and the global cap has to count it.
+    let quotaResponse: Response | null = null;
     let charged = false;
     let answered = false;
     try {
@@ -384,13 +385,9 @@ export async function GET(request: Request) {
         key: aiCacheKey("personality-report", groqRequest, userId),
         refresh: forceRefresh,
         allowCall: async () => {
-          const quota = await checkAiQuota(quotaUser);
-          if (quota)
-            console.warn(
-              `[personality] AI quota check returned ${quota.status} — falling back to rule-based report`
-            );
-          charged = !quota;
-          return !quota;
+          quotaResponse = await checkAiQuota(quotaUser);
+          charged = !quotaResponse;
+          return !quotaResponse;
         },
         generate: async () => {
           const groqRes = await groqChatCompletion(groqRequest, {
@@ -419,6 +416,7 @@ export async function GET(request: Request) {
         },
       });
 
+      if (quotaResponse) return quotaResponse;
       const parsed = answer.value;
       if (parsed) {
         aiEphemeral = Boolean(answer.ephemeral);

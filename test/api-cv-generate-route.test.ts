@@ -338,30 +338,18 @@ describe("POST /api/cv/generate", () => {
         ),
     ],
   ])(
-    "serves the rule-based fallback without caching when checkAiQuota returns %s",
+    "returns the original response without generation when checkAiQuota returns %s",
     async (_label, buildQuotaResponse) => {
       process.env.GROQ_API_KEY = "test-groq-key";
-      mocks.checkAiQuota.mockResolvedValueOnce(buildQuotaResponse());
-      mocks.generateResumeContent.mockResolvedValueOnce({
-        ...content,
-        source: "fallback",
-      });
+      const quota = buildQuotaResponse();
+      mocks.checkAiQuota.mockResolvedValueOnce(quota);
 
-      const res = await POST(request({ role: ROLE }));
-      const body = await res.json();
+      const res = await POST(request({ role: ROLE, regenerate: true }));
 
-      expect(res.status).toBe(200);
-      expect(body.cached).toBe(false);
-      expect(body.content.source).toBe("fallback");
+      expect(res).toBe(quota);
       expect(mocks.checkAiQuota).toHaveBeenCalledWith(userId, 4);
-      expect(mocks.generateResumeContent).toHaveBeenCalledWith(
-        analysis,
-        ROLE,
-        preparedPrompts,
-        {
-          useAi: false,
-        }
-      );
+      expect(mocks.generateResumeContent).not.toHaveBeenCalled();
+      expect(mocks.refundAiQuota).not.toHaveBeenCalled();
       expect(mocks.upsert).not.toHaveBeenCalled();
     }
   );

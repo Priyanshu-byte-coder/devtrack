@@ -330,10 +330,14 @@ describe("when the quota check refuses", () => {
     const { checkAiQuota } = await import("@/lib/ai-quota");
     expect(await checkAiQuota(githubId, USER_LIMIT)).toBeNull();
 
-    await personality();
+    const deniedPersonality = await personality();
+    expect(deniedPersonality.status).toBe(429);
+    expect(Number(deniedPersonality.headers.get("Retry-After"))).toBeGreaterThan(0);
     expect((await tutor("analyze")).status).toBe(429);
     expect((await tutor("chat")).status).toBe(429);
-    await resume();
+    const deniedResume = await resume();
+    expect(deniedResume.status).toBe(429);
+    expect(Number(deniedResume.headers.get("Retry-After"))).toBeGreaterThan(0);
 
     expect(mocks.groq).not.toHaveBeenCalled();
     expect(await unitsLeft()).toBe(0);
