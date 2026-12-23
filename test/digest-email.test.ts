@@ -171,6 +171,17 @@ describe("buildDigestHtml arcade layout", () => {
     weeklyRank: { rank: 1, players: 227, tier: "legend" as const },
   };
 
+  it("labels the contribution count as opened PRs in both formats", () => {
+    const data = {
+      githubLogin: "octocat",
+      metrics,
+      unsubscribeUrl: "u",
+      weekLabel: "November 10, 2026",
+    };
+    expect(buildDigestHtml(data)).toContain("PRs opened");
+    expect(buildDigestText(data)).toContain("PRs opened:   79");
+  });
+
   it("shows the weekly rank and tier, and no emoji anywhere", () => {
     const html = buildDigestHtml({
       githubLogin: "octocat",
@@ -231,7 +242,7 @@ describe("figures GitHub couldn't give", () => {
 
   it("leaves them out of the HTML instead of showing zero", () => {
     const html = buildDigestHtml(data);
-    expect(html).not.toContain("PRs merged");
+    expect(html).not.toContain("PRs opened");
     expect(html).not.toContain(">Streak<");
     expect(html).not.toMatch(/0 PRs|0 days/);
     expect(html).toContain("12 commits this week.");
@@ -239,7 +250,7 @@ describe("figures GitHub couldn't give", () => {
 
   it("leaves them out of the plain text", () => {
     const text = buildDigestText(data);
-    expect(text).not.toContain("PRs merged");
+    expect(text).not.toContain("PRs opened");
     expect(text).not.toContain("streak");
     expect(text).toContain("Commits:      12");
   });

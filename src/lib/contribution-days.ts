@@ -22,11 +22,11 @@ import {
 } from "@/lib/metrics-cache";
 import type { ActiveDates } from "@/lib/streak-data";
 
-// Same shape and window as the leaderboard's `year` collection.
+// Same shape and start as the leaderboard's `year` collection.
 export const CONTRIBUTION_DAYS_QUERY = `
-query StreakDays($login: String!, $yearAgo: DateTime!) {
+query StreakDays($login: String!, $yearAgo: DateTime!, $to: DateTime!) {
   user(login: $login) {
-    year: contributionsCollection(from: $yearAgo) {
+    year: contributionsCollection(from: $yearAgo, to: $to) {
       contributionCalendar { weeks { contributionDays { date contributionCount } } }
       commitContributionsByRepository(maxRepositories: 10) {
         repository { nameWithOwner }
@@ -38,6 +38,9 @@ query StreakDays($login: String!, $yearAgo: DateTime!) {
     }
   }
 }`;
+
+// UTC+14 is the time zone furthest ahead of UTC.
+const MAX_UTC_OFFSET_MS = 14 * 3_600_000;
 
 export interface ContributionYear {
   contributionCalendar: {
@@ -63,7 +66,11 @@ export function activeContributionDays(
     .map((day) => day.date);
 }
 
-type StoredDays = { dates: string[]; complete: boolean; partialReason?: string };
+type StoredDays = {
+  dates: string[];
+  complete: boolean;
+  partialReason?: string;
+};
 
 async function requestContributionDays(
   login: string,
@@ -80,6 +87,9 @@ async function requestContributionDays(
       variables: {
         login,
         yearAgo: new Date(Date.now() - 365 * 86_400_000).toISOString(),
+        // Without `to`, GitHub stops at today's UTC date and leaves out
+        // commits made on a local date that is already a day ahead.
+        to: new Date(Date.now() + MAX_UTC_OFFSET_MS).toISOString(),
       },
     }),
   });

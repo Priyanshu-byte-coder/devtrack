@@ -24,23 +24,19 @@ vi.mock("@/lib/supabase", () => ({
         };
       }
 
+      const ordered = {
+        order: vi.fn(() => ordered),
+        limit: vi.fn().mockResolvedValue({
+          data: [
+            { id: "test-user-1", github_login: "testuser", is_sponsor: false },
+          ],
+          error: null,
+        }),
+      };
       return {
         select: vi.fn(() => ({
           eq: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              order: vi.fn(() => ({
-                limit: vi.fn().mockResolvedValue({
-                  data: [
-                    {
-                      id: "test-user-1",
-                      github_login: "testuser",
-                      is_sponsor: false,
-                    },
-                  ],
-                  error: null,
-                }),
-              })),
-            })),
+            eq: vi.fn(() => ordered),
           })),
         })),
       };
