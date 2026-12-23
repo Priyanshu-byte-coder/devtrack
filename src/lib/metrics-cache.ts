@@ -235,7 +235,8 @@ export async function cacheGetMany<T>(keys: string[]): Promise<(T | null)[]> {
 export async function cacheSet<T>(
   key: string,
   value: T,
-  ttlSeconds: number
+  ttlSeconds: number,
+  options: { throwOnError?: boolean } = {}
 ): Promise<void> {
   if (!isValidTtl(ttlSeconds)) {
     return;
@@ -247,6 +248,7 @@ export async function cacheSet<T>(
     try {
       await redis.set(key, value, { ex: ttlSeconds });
     } catch (e) {
+      if (options.throwOnError) throw e;
       // Cache failures must not break dashboard metrics.
     }
   }

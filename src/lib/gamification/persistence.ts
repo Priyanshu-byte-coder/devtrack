@@ -4,11 +4,12 @@ import { revalidateTag } from "next/cache";
 import {
   MAX_LEADERBOARD_PLAYERS,
   refreshLeaderboardCache,
-  savedLeaderboard,
   type LeaderboardPeriod,
 } from "@/lib/leaderboard";
 import { rankByScoreV2, type RankedEntry } from "@/lib/gamification/ranking";
 
+import { cacheGet, cacheSet } from "@/lib/metrics-cache";
+import { type LeaderboardPayload } from "@/lib/leaderboard";
 import { rebuildLeaderboardStep } from "@/lib/leaderboard-chunked-build";
 import { GAMIFICATION_CACHE_TAG } from "@/lib/gamification/queries";
 
@@ -61,6 +62,12 @@ export async function captureGamification(
 /** Rebuild one board, then save. Kept in order: the save reads all three. */
 const STEPS = [...PERIODS, "save"] as const;
 
+// Daily capture must keep its own completed boards. The public board can be
+// replaced by the independent refresh job before the save step runs.
+const dailyBoardKey = (day: string, period: LeaderboardPeriod) =>
+  `gamification:daily-board:v1:${day}:${period}`;
+const DAILY_BOARD_TTL = 48 * 60 * 60;
+
 export interface GamificationStepResult {
   capturedOn: string;
   /** Steps finished in this call. */
@@ -109,6 +116,10 @@ export async function runGamificationSteps(
           nextCursor: `${today}:${step}:${result.nextCursor}`,
         };
       }
+      if (!result.board) throw new Error(`Missing completed ${name} board`);
+      await cacheSet(dailyBoardKey(today, name), result.board, DAILY_BOARD_TTL, {
+        throwOnError: true,
+      });
       buildCursor = null;
       completed = true;
       ran.push(name);
@@ -119,7 +130,7 @@ export async function runGamificationSteps(
     const ranked = {} as Record<LeaderboardPeriod, RankedEntry[]>;
     const missing = [] as LeaderboardPeriod[];
     for (const period of PERIODS) {
-      const board = await savedLeaderboard(period);
+      const board = await cacheGet<LeaderboardPayload>(dailyBoardKey(today, period));
       if (board) ranked[period] = rankByScoreV2(board);
       else missing.push(period);
     }

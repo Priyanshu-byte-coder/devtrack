@@ -31,6 +31,7 @@ import {
   saveRebuiltLeaderboard,
   savedLeaderboard,
   type LeaderboardEntry,
+  type LeaderboardPayload,
   type LeaderboardPeriod,
   type PublicUser,
 } from "@/lib/leaderboard";
@@ -159,7 +160,7 @@ async function buildPart(
 async function finishBuild(
   cursor: BuildCursor,
   meta: BuildMeta
-): Promise<boolean> {
+): Promise<LeaderboardPayload | null> {
   const parts = await Promise.all(
     Array.from({ length: cursor.part }, (_, i) =>
       cacheGet<BuildPart>(partKey(cursor.build, i))
@@ -167,10 +168,10 @@ async function finishBuild(
   );
   const rows: LeaderboardEntry[] = [];
   for (const part of parts) {
-    if (!part || part.start !== rows.length) return false;
+    if (!part || part.start !== rows.length) return null;
     rows.push(...part.rows);
   }
-  if (rows.length !== meta.players.length) return false;
+  if (rows.length !== meta.players.length) return null;
 
   // Players can join or leave while a build runs. Anyone who left or hid
   // their profile is taken off now; anyone who joined is missing, so the
@@ -187,7 +188,7 @@ async function finishBuild(
 
   await saveRebuiltLeaderboard(cursor.period, board);
   revalidateTag("leaderboard", { expire: 0 });
-  return true;
+  return board;
 }
 
 /**
@@ -199,7 +200,7 @@ export async function rebuildLeaderboardStep(
   period: LeaderboardPeriod,
   cursor: string | null,
   deadline: number
-): Promise<{ nextCursor: string | null }> {
+): Promise<{ nextCursor: string | null; board?: LeaderboardPayload }> {
   let current = parseBuildCursor(cursor);
   let meta: BuildMeta | null = null;
   if (current?.period === period) {
@@ -220,7 +221,8 @@ export async function rebuildLeaderboardStep(
     return { nextCursor: encodeCursor(current) };
   }
 
-  if (await finishBuild(current, meta)) return { nextCursor: null };
+  const board = await finishBuild(current, meta);
+  if (board) return { nextCursor: null, board };
 
   // A part expired or was lost. Start again on the next invocation, without
   // publishing an incomplete board or claiming the period is done.

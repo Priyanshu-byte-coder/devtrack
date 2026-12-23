@@ -4,6 +4,7 @@ import type { LeaderboardEntry, LeaderboardPayload } from "@/lib/leaderboard";
 const mocks = vi.hoisted(() => ({
   refresh: vi.fn(),
   saved: vi.fn(),
+  daily: new Map<string, LeaderboardPayload>(),
   upserts: [] as Array<{
     table: string;
     rows: Record<string, unknown>[];
@@ -24,11 +25,17 @@ vi.mock("@/lib/leaderboard", () => ({
   refreshLeaderboardCache: mocks.refresh,
   savedLeaderboard: mocks.saved,
 }));
-vi.mock("@/lib/leaderboard-chunked-build", () => ({
-  rebuildLeaderboardStep: async (period: string) => {
-    await mocks.refresh({ period });
-    return { nextCursor: null };
+vi.mock("@/lib/metrics-cache", () => ({
+  cacheGet: async (key: string) => mocks.daily.get(key) ?? null,
+  cacheSet: async (key: string, board: LeaderboardPayload) => {
+    mocks.daily.set(key, board);
   },
+}));
+vi.mock("@/lib/leaderboard-chunked-build", () => ({
+  rebuildLeaderboardStep: async (period: string) => ({
+    nextCursor: null,
+    board: await mocks.refresh({ period }),
+  }),
 }));
 vi.mock("@/lib/supabase-admin", () => ({
   supabaseAdmin: {
@@ -344,6 +351,7 @@ describe("runGamificationSteps", () => {
     mocks.refresh.mockImplementation(async ({ period }: { period: string }) =>
       board(period)
     );
+    mocks.daily.clear();
     mocks.saved.mockReset();
     mocks.saved.mockImplementation(async (period: string) => board(period));
   });
@@ -377,15 +385,28 @@ describe("runGamificationSteps", () => {
   });
 
   it("rebuilds a board whose saved copy is gone instead of saving without it", async () => {
-    mocks.saved.mockImplementation(async (period: string) =>
-      period === "month" ? null : board(period)
-    );
+    mocks.daily.set("gamification:daily-board:v1:2026-11-02:week", board("week"));
+    mocks.daily.set("gamification:daily-board:v1:2026-11-02:all", board("all"));
     const { runGamificationSteps } =
       await import("@/lib/gamification/persistence");
     const result = await runGamificationSteps("2026-11-02:3", later, now);
     expect(result.ran).toEqual(["month"]);
     expect(result.nextCursor).toBe("2026-11-02:2");
     expect(tables("leaderboard_snapshots")).toHaveLength(0);
+  });
+
+  it("saves the daily boards even if a public refresh replaces them", async () => {
+    const { runGamificationSteps } =
+      await import("@/lib/gamification/persistence");
+    const first = await runGamificationSteps(null, later, now);
+    mocks.saved.mockImplementation(async () =>
+      payload([entry("replacement", { scoreV2: 9999 })])
+    );
+    const second = await runGamificationSteps(first.nextCursor, later, now);
+    await runGamificationSteps(second.nextCursor, later, now);
+    expect(tables("leaderboard_snapshots")[0].rows.map((r) => r.user_id))
+      .toEqual(["u1", "u2"]);
+    expect(mocks.saved).not.toHaveBeenCalled();
   });
 
   it("starts no rebuild once the time budget is spent", async () => {
