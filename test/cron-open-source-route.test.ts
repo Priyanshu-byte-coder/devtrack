@@ -60,6 +60,20 @@ describe("GET /api/cron/open-source", () => {
     expect(body.hasMore).toBe(false);
   });
 
+  it("fails the call and keeps the cursor when no GitHub token is available", async () => {
+    vi.mocked(syncAllMembersOpenSourceContributions).mockResolvedValue({
+      syncedUsers: 0,
+      failedUsers: 0,
+      nextCursor: "user-25",
+      noToken: true,
+    });
+    const res = await GET(req());
+    const body = await res.json();
+    expect(res.status).toBe(500);
+    expect(finish).toHaveBeenCalledWith("user-25");
+    expect(body).toMatchObject({ error: expect.any(String), hasMore: false });
+  });
+
   it("stops once the member list has been walked", async () => {
     vi.mocked(syncAllMembersOpenSourceContributions).mockResolvedValue({
       syncedUsers: 7,

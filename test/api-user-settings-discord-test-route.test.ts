@@ -46,7 +46,12 @@ describe("POST /api/user/settings/discord-test", () => {
   });
 
   it.each([
-    ["discordapp.com host", "https://discordapp.com/api/webhooks/123/abc"],
+    ["unsupported subdomain", "https://sub.discord.com/api/webhooks/123/abc"],
+    [
+      "chained canary/ptb subdomain",
+      "https://canary.ptb.discord.com/api/webhooks/123/abc",
+    ],
+    ["http scheme", "http://discord.com/api/webhooks/123/abc"],
     ["extra path after the token", `${VALID_URL}/extra`],
     ["non-numeric webhook id", "https://discord.com/api/webhooks/abc/def"],
     ["not a string", 42],
@@ -88,13 +93,21 @@ describe("POST /api/user/settings/discord-test", () => {
     expect(data.error).toBe("Failed to send notification to Discord");
   });
 
-  it("returns success for a valid webhook", async () => {
+  it.each([
+    ["discord.com host", VALID_URL],
+    ["discordapp.com host", "https://discordapp.com/api/webhooks/123/abc"],
+    [
+      "canary.discord.com host",
+      "https://canary.discord.com/api/webhooks/123/abc",
+    ],
+    ["ptb.discord.com host", "https://ptb.discord.com/api/webhooks/123/abc"],
+  ])("returns success for a valid webhook (%s)", async (_label, webhookUrl) => {
     mocks.sendTestNotification.mockResolvedValue(true);
-    const res = await POST(makeRequest({ webhookUrl: VALID_URL }));
+    const res = await POST(makeRequest({ webhookUrl }));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ success: true });
     expect(mocks.sendTestNotification).toHaveBeenCalledWith(
-      VALID_URL,
+      webhookUrl,
       "testuser"
     );
   });
