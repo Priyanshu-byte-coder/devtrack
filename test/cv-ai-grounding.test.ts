@@ -156,6 +156,21 @@ const PROJECTS = [
     ],
     technologies: ["Next.js"],
   },
+  {
+    nameWithOwner: "acme/pixel-bot",
+    description: "A bot used by 300+ developers.",
+    highlights: [
+      "Merged 12 pull requests.",
+      "Added 1,234 lines.",
+      "Contributed 1,024 net lines.",
+      "Merged 15 pull requests.",
+      "Made 230 commits.",
+      "Reviewed 6 pull requests.",
+      "Contributed across 2 repositories.",
+      "Merged 3 pull requests and added 450 lines.",
+      "Changed 490 lines, a net increase of 410 lines.",
+    ],
+  },
 ];
 
 const SUMMARY =
@@ -232,6 +247,24 @@ describe("generateResumeContent: numbers must come from the user's data", () => 
     expect(project.description).toBe(
       "GitHub stats dashboard used by 300+ developers"
     );
+  });
+
+  it("keeps only the matched project's metrics and falls back to its own description", async () => {
+    const content = await generateResumeContent(
+      classification,
+      "Frontend Developer"
+    );
+
+    // The dashboard has 12 merged PRs and 300+ developers. The bot has
+    // 3 merged PRs, with 450 additions and 40 deletions. 15 is the total.
+    expect(content.projectDescriptions[1]).toMatchObject({
+      nameWithOwner: "acme/pixel-bot",
+      description: "Discord bot",
+      highlights: [
+        "Merged 3 pull requests and added 450 lines.",
+        "Changed 490 lines, a net increase of 410 lines.",
+      ],
+    });
   });
 
   it("falls back to the rule-based summary when it invents experience", async () => {

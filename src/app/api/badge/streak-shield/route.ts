@@ -15,6 +15,7 @@ import {
 } from "@/lib/gamification/badge-last-good";
 import { checkBadgeRateLimit, getBadgeClientIp } from "@/lib/badge-rate-limit";
 import { calculateStreakFromDates } from "@/lib/streak";
+import { resolveStreakTimeZone } from "@/lib/streak-timezone";
 import { logError } from "@/lib/error-handler";
 import { normalizeGitHubUsername } from "@/lib/validate-github-username";
 import {
@@ -72,7 +73,7 @@ async function fetchStreak(
     .eq("user_id", user.id);
   if (freezeError) throw new Error("Badge freezes unavailable");
   const dates = await fetchPublicContributionDays(username);
-  const timeZone = user.timezone ?? "UTC";
+  const timeZone = resolveStreakTimeZone(user.timezone, null);
   const freezeDates = new Set((freezes ?? []).map((row) => row.freeze_date));
   const streak = calculateStreakFromDates(dates, freezeDates, timeZone);
   const today = new Intl.DateTimeFormat("en-CA", {
