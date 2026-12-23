@@ -190,6 +190,44 @@ async function finishBuild(
   return true;
 }
 
+/**
+ * Advance a required rebuild even if the currently published board is fresh.
+ * Daily capture needs a new board, whereas the refresh cron only builds stale
+ * ones. Both jobs share the same chunk storage and atomic publication path.
+ */
+export async function rebuildLeaderboardStep(
+  period: LeaderboardPeriod,
+  cursor: string | null,
+  deadline: number
+): Promise<{ nextCursor: string | null }> {
+  let current = parseBuildCursor(cursor);
+  let meta: BuildMeta | null = null;
+  if (current?.period === period) {
+    meta = await cacheGet<BuildMeta>(metaKey(current.build));
+    if (!meta || meta.period !== period || current.next > meta.players.length) {
+      current = null;
+      meta = null;
+    }
+  } else {
+    current = null;
+  }
+  if (!current || !meta) {
+    ({ cursor: current, meta } = await startBuild(period));
+  }
+
+  current = await buildPart(current, meta, deadline);
+  if (current.next < meta.players.length) {
+    return { nextCursor: encodeCursor(current) };
+  }
+
+  if (await finishBuild(current, meta)) return { nextCursor: null };
+
+  // A part expired or was lost. Start again on the next invocation, without
+  // publishing an incomplete board or claiming the period is done.
+  const restarted = await startBuild(period);
+  return { nextCursor: encodeCursor(restarted.cursor) };
+}
+
 export interface StaleRefreshResult {
   /** Where the next call picks up; null when no build is in progress. */
   nextCursor: string | null;

@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   githubRequest: vi.fn(),
   insert: vi.fn(),
   single: vi.fn(),
+  invalidateUserMetricsCache: vi.fn(),
 }));
 
 vi.mock("next/headers", () => ({
@@ -26,6 +27,9 @@ vi.mock("@/lib/github-request", () => ({
 }));
 vi.mock("@/lib/crypto", () => ({
   encryptToken: (token: string) => ({ encrypted: `enc:${token}`, iv: "iv" }),
+}));
+vi.mock("@/lib/metrics-cache", () => ({
+  invalidateUserMetricsCache: mocks.invalidateUserMetricsCache,
 }));
 vi.mock("@/lib/supabase", () => ({
   supabaseAdmin: {
@@ -64,6 +68,7 @@ describe("GET /api/auth/link-github/callback", () => {
     mocks.getServerSession.mockResolvedValue({ githubId: "101" });
     mocks.single.mockResolvedValue({ data: { id: "user-1" }, error: null });
     mocks.insert.mockResolvedValue({ error: null });
+    mocks.invalidateUserMetricsCache.mockResolvedValue(undefined);
     // Like GitHub: an empty or missing code gets an error, not a token.
     mocks.githubRequest.mockImplementation(
       async (url: string, init?: { body?: URLSearchParams }) => {
@@ -92,6 +97,7 @@ describe("GET /api/auth/link-github/callback", () => {
     expect(settingsParams(res).get("error")).toBe("oauth_cancelled");
     expect(mocks.githubRequest).not.toHaveBeenCalled();
     expect(mocks.insert).not.toHaveBeenCalled();
+    expect(mocks.invalidateUserMetricsCache).not.toHaveBeenCalled();
   });
 
   it("does not exchange a code when GitHub returns another authorization error", async () => {
@@ -117,6 +123,7 @@ describe("GET /api/auth/link-github/callback", () => {
 
     expect(settingsParams(res).get("error")).toBe("invalid_state");
     expect(mocks.githubRequest).not.toHaveBeenCalled();
+    expect(mocks.invalidateUserMetricsCache).not.toHaveBeenCalled();
   });
 
   it("rejects a state issued to a different signed-in user", async () => {
@@ -125,9 +132,10 @@ describe("GET /api/auth/link-github/callback", () => {
 
     expect(settingsParams(res).get("error")).toBe("invalid_state");
     expect(mocks.githubRequest).not.toHaveBeenCalled();
+    expect(mocks.invalidateUserMetricsCache).not.toHaveBeenCalled();
   });
 
-  it("links the account when GitHub returns a code", async () => {
+  it("links the account and invalidates metrics caches when GitHub returns a code", async () => {
     const res = await callback({ code: "abc", state: STATE });
 
     expect(settingsParams(res).get("success")).toBe("account_linked");
@@ -138,7 +146,28 @@ describe("GET /api/auth/link-github/callback", () => {
       access_token_encrypted: "enc:gho_secondary",
       access_token_iv: "iv",
     });
+    expect(mocks.invalidateUserMetricsCache).toHaveBeenCalledTimes(2);
+    expect(mocks.invalidateUserMetricsCache).toHaveBeenCalledWith("user-1");
+    expect(mocks.invalidateUserMetricsCache).toHaveBeenCalledWith("101");
     const tokenBody = mocks.githubRequest.mock.calls[0][1].body;
     expect(String(tokenBody)).toContain("code=abc");
+  });
+
+  it("does not invalidate metrics caches when the account is already linked (23505)", async () => {
+    mocks.insert.mockResolvedValue({ error: { code: "23505" } });
+    const res = await callback({ code: "abc", state: STATE });
+
+    expect(res.status).toBe(302);
+    expect(settingsParams(res).get("error")).toBe("already_linked");
+    expect(mocks.invalidateUserMetricsCache).not.toHaveBeenCalled();
+  });
+
+  it("does not invalidate metrics caches when inserting the linked account fails", async () => {
+    mocks.insert.mockResolvedValue({ error: { code: "08006" } });
+    const res = await callback({ code: "abc", state: STATE });
+
+    expect(res.status).toBe(302);
+    expect(settingsParams(res).get("error")).toBe("insert_failed");
+    expect(mocks.invalidateUserMetricsCache).not.toHaveBeenCalled();
   });
 });

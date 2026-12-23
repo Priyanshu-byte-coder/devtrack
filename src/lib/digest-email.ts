@@ -228,7 +228,7 @@ export function buildDigestHtml(data: DigestEmailData): string {
       <tr><td style="padding:2px 20px 4px 20px;">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
           ${scoreRow("Commits", m.weeklyCommits.toLocaleString("en-US"))}
-          ${m.prsThisWeek !== null ? scoreRow("PRs merged", m.prsThisWeek.toLocaleString("en-US")) : ""}
+          ${m.prsThisWeek !== null ? scoreRow("PRs opened", m.prsThisWeek.toLocaleString("en-US")) : ""}
           ${scoreRow("Active days", `${m.weeklyActiveDays}/7`, dayBlocks(m.weeklyActiveDays), m.streak.current === null)}
           ${
             m.streak.current === null
@@ -471,7 +471,7 @@ export function buildDigestText(data: DigestEmailData): string {
     lines.push(
       `HI-SCORES`,
       `  Commits:      ${m.weeklyCommits}`,
-      ...(m.prsThisWeek !== null ? [`  PRs merged:   ${m.prsThisWeek}`] : []),
+      ...(m.prsThisWeek !== null ? [`  PRs opened:   ${m.prsThisWeek}`] : []),
       `  Active days:  ${m.weeklyActiveDays}/7`
     );
     if (m.streak.current !== null && m.streak.current > 0) {
