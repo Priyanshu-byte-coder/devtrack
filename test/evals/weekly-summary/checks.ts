@@ -149,7 +149,14 @@ function metricMismatches(text: string, metrics: WeeklyMetrics): string[] {
     ],
   ];
 
-  for (const sentence of text.split(/[.!?]+(?:\s+|$)/)) {
+  // Remove parenthetical comparisons without skipping the
+  // current-week metric claim that precedes them.
+  const claimsText = text.replace(
+    /\(\s*(?:\d[\d,]*\s+)?(?:more|fewer|less)\s+than\s+(?:the\s+)?(?:last|previous)\s+week\s*\)/gi,
+    ""
+  );
+
+  for (const sentence of claimsText.split(/[.!?]+(?:\s+|$)/)) {
     let historical = false;
 
     const clauses = sentence.split(/[,;]\s+|\b(?:and|but|while)\b/i);

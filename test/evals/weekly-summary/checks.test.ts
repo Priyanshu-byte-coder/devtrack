@@ -213,6 +213,31 @@ describe("gradeSummary", () => {
 });
 
 describe("gradeSummary with multiple metric claims", () => {
+  it("flags a misattributed count followed by a parenthetical comparison", () => {
+    const failures = gradeSummary(
+      "You merged 42 PRs this week (more than last week). Nice work.",
+      busy
+    );
+
+    expect(failures).toContain("metric mismatch: merged PRs");
+  });
+
+  it("accepts a correct count followed by a parenthetical comparison", () => {
+    const failures = gradeSummary(
+      "You merged 5 PRs this week (more than last week). Nice work.",
+      busy
+    );
+
+    expect(failures).toEqual([]);
+  });
+  it("flags incorrect counts followed by a numerical comparison", () => {
+    const failures = gradeSummary(
+      "You merged 42 PRs this week (2 more than the previous week). Nice work.",
+      busy
+    );
+
+    expect(failures).toContain("metric mismatch: merged PRs");
+  });
   it("checks current claims following a comparison", () => {
     const failures = gradeSummary(
       "You made 42 commits this week, 12 more than last week, and merged 42 PRs. Nice work.",
