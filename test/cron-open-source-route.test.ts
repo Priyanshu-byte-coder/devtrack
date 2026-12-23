@@ -69,7 +69,7 @@ describe("GET /api/cron/open-source", () => {
     });
     const res = await GET(req());
     const body = await res.json();
-    expect(res.status).toBe(503);
+    expect(res.status).toBe(500);
     expect(finish).toHaveBeenCalledWith("user-25");
     expect(body).toMatchObject({ error: expect.any(String), hasMore: false });
   });

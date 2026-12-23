@@ -39,10 +39,12 @@ export async function GET(req: Request) {
     await batch.finish(summary.nextCursor);
     if (summary.noToken) {
       // Not a success: nobody was synced. The cursor is kept, and the failed
-      // status shows in the workflow instead of a green run.
+      // status shows in the workflow instead of a green run. 500, not 503:
+      // the workflow retries 502/503/504 as a cut-off function, which would
+      // burn about five minutes before failing for a token that is not coming.
       return Response.json(
         { ...summary, error: "No GitHub token available", hasMore: false },
-        { status: 503 }
+        { status: 500 }
       );
     }
     return Response.json({
