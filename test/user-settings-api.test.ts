@@ -789,6 +789,51 @@ describe("User Settings API Endpoints", () => {
       }
     );
 
+    it.each([
+      "not-a-date",
+      "2027-02-29T10:00:00Z",
+      "2027-01-01",
+      "2027-01-01T10:00:00",
+      "2027-01-01T10:00:00+25:00",
+      42,
+      false,
+      {},
+    ])(
+      "rejects invalid discord_muted_until %j before saving any settings",
+      async (value) => {
+        const req = new NextRequest("http://localhost/api/user/settings", {
+          method: "PATCH",
+          body: JSON.stringify({
+            discord_muted_until: value,
+            show_weekly_goals: true,
+          }),
+        });
+        const res = await PATCH(req);
+
+        expect(res.status).toBe(400);
+        expect(await res.json()).toEqual({
+          error: "Invalid Discord mute timestamp",
+        });
+        expect(mockUpdate).not.toHaveBeenCalled();
+        expect(mockCacheDelete).not.toHaveBeenCalled();
+      }
+    );
+
+    it.each(["2028-02-29T10:00:00.000Z", "2027-01-01T10:00:00+05:30", null])(
+      "saves discord_muted_until %j",
+      async (value) => {
+        const req = new NextRequest("http://localhost/api/user/settings", {
+          method: "PATCH",
+          body: JSON.stringify({ discord_muted_until: value }),
+        });
+        const res = await PATCH(req);
+
+        expect(res.status).toBe(200);
+        expect(mockUpdate).toHaveBeenCalledWith({ discord_muted_until: value });
+        expect(await res.json()).toMatchObject({ discord_muted_until: value });
+      }
+    );
+
     it.each(["UTC", "Asia/Kolkata"])(
       "accepts valid IANA timezone %j",
       async (timezone) => {
