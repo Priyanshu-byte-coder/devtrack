@@ -258,7 +258,10 @@ export async function GET(req: NextRequest) {
       operation: "fetch user settings",
       userId: user.id,
     });
-    return settingsResponse({ error: "Failed to fetch user settings" }, 500);
+    return NextResponse.json(
+      { error: "Failed to fetch user settings" },
+      { status: 500 }
+    );
   }
 
   const responseData = {
@@ -484,6 +487,11 @@ export async function PATCH(req: NextRequest) {
     timezone !== undefined &&
     typeof timezone === "string"
   ) {
+    try {
+      new Intl.DateTimeFormat("en", { timeZone: timezone });
+    } catch {
+      return NextResponse.json({ error: "Invalid timezone" }, { status: 400 });
+    }
     updates.timezone = timezone;
   }
 

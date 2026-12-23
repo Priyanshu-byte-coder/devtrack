@@ -9,8 +9,10 @@ import {
 } from "@/lib/leaderboard";
 import { rankByScoreV2, type RankedEntry } from "@/lib/gamification/ranking";
 
-export { rankByScoreV2 } from "@/lib/gamification/ranking";
+import { rebuildLeaderboardStep } from "@/lib/leaderboard-chunked-build";
 import { GAMIFICATION_CACHE_TAG } from "@/lib/gamification/queries";
+
+export { rankByScoreV2 } from "@/lib/gamification/ranking";
 
 const PERIODS: LeaderboardPeriod[] = ["week", "month", "all"];
 
@@ -72,13 +74,10 @@ export interface GamificationStepResult {
 /**
  * The daily capture in short steps, for hosts that cut requests off.
  *
- * Each leaderboard rebuild calls GitHub for every player and takes up to
- * ~20 seconds when caches are cold; three in one request ran past Netlify's
- * 30-second edge timeout (2026-12-09: 504, no snapshot that day). Each call
- * now rebuilds at most one board, and the final step saves from the boards
- * the rebuilds left in Redis. The cursor is "<UTC day>:<step>", so a run
- * left half-done on an earlier day starts over rather than saving stale
- * boards under today's date.
+ * Each period uses the same time-boxed, resumable builds as the refresh
+ * cron. The final step saves from complete boards in Redis. The cursor
+ * includes the UTC day, step and optional build cursor so an unfinished
+ * previous day is never saved as today's capture.
  */
 export async function runGamificationSteps(
   cursor: string | null,
@@ -86,21 +85,32 @@ export async function runGamificationSteps(
   now: Date = new Date()
 ): Promise<GamificationStepResult> {
   const today = utcDay(now);
-  const [cursorDay, cursorStep] = (cursor ?? "").split(":");
+  // The first two fields also accept the older day:step cursor. A
+  // partially built period appends its own period:build:next:part cursor.
+  const [cursorDay, cursorStep, ...buildParts] = (cursor ?? "").split(":");
   let step =
     cursorDay === today && /^\d+$/.test(cursorStep ?? "")
       ? Math.min(Number(cursorStep), STEPS.length)
       : 0;
+  let buildCursor = cursorDay === today ? buildParts.join(":") || null : null;
   const ran: string[] = [];
-  let rebuilt = false;
+  let completed = false;
 
   while (step < STEPS.length) {
     const name = STEPS[step];
     if (name !== "save") {
-      // One rebuild per call, and none started after the budget.
-      if (rebuilt || Date.now() >= deadline) break;
-      await refreshLeaderboardCache({ period: name });
-      rebuilt = true;
+      // Complete at most one period per call, and checkpoint partial builds.
+      if (completed || Date.now() >= deadline) break;
+      const result = await rebuildLeaderboardStep(name, buildCursor, deadline);
+      if (result.nextCursor) {
+        return {
+          capturedOn: today,
+          ran,
+          nextCursor: `${today}:${step}:${result.nextCursor}`,
+        };
+      }
+      buildCursor = null;
+      completed = true;
       ran.push(name);
       step++;
       continue;
@@ -114,8 +124,8 @@ export async function runGamificationSteps(
       else missing.push(period);
     }
     if (missing.length > 0) {
-      // The saved copy expired or Redis lost it: rebuild from that board.
       step = PERIODS.indexOf(missing[0]);
+      buildCursor = null;
       continue;
     }
     const summary = await saveCapture(now, ranked);

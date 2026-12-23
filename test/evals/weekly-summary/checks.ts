@@ -2,6 +2,7 @@ import type { WeeklyMetrics } from "../../../src/lib/anthropic";
 import { asciiHyphens } from "../text";
 
 const NUMBER_WORDS = [
+  "one",
   "two",
   "three",
   "four",
@@ -13,7 +14,34 @@ const NUMBER_WORDS = [
   "ten",
   "eleven",
   "twelve",
+  "thirteen",
+  "fourteen",
+  "fifteen",
+  "sixteen",
+  "seventeen",
+  "eighteen",
+  "nineteen",
 ];
+
+const TENS = [
+  "twenty",
+  "thirty",
+  "forty",
+  "fifty",
+  "sixty",
+  "seventy",
+  "eighty",
+  "ninety",
+];
+
+// "one" is a unit in "twenty-one", but not a claim in "one of your best weeks".
+const UNITS = NUMBER_WORDS.slice(0, 9);
+const standalone = NUMBER_WORDS.slice(1).join("|");
+const tensWithUnit = String.raw`(${TENS.join("|")})(?:(?:-|\s+)(${UNITS.join("|")}))?`;
+const WRITTEN_NUMBER = new RegExp(
+  String.raw`\b(?:${tensWithUnit}|${standalone})\b`,
+  "g"
+);
 
 /**
  * Every number a summary may state: inputs sent to the prompt and simple
@@ -69,9 +97,17 @@ function statedNumbers(text: string): number[] {
   const digits = (text.match(/\d[\d,]*(\.\d+)?/g) ?? []).map((n) =>
     Number(n.replace(/,/g, ""))
   );
-  const words = (text.toLowerCase().match(/[a-z]+/g) ?? [])
-    .map((w) => NUMBER_WORDS.indexOf(w) + 2)
-    .filter((n) => n >= 2);
+  const words: number[] = [];
+  for (const [word, tens, unit] of text
+    .toLowerCase()
+    .matchAll(WRITTEN_NUMBER)) {
+    if (tens) {
+      const base = (TENS.indexOf(tens) + 2) * 10;
+      words.push(base + (unit ? UNITS.indexOf(unit) + 1 : 0));
+    } else {
+      words.push(NUMBER_WORDS.indexOf(word) + 1);
+    }
+  }
   return [...digits, ...words];
 }
 
