@@ -232,7 +232,28 @@ export function gradeSummary(
   // Digits inside the repository name (full or short owner/repo form) are not claims about activity.
   let withoutRepo = text;
   for (const token of repoTokens(metrics.topRepo)) {
-    withoutRepo = withoutRepo.split(token).join(" ");
+    if (/^\d+$/.test(token)) {
+      // Numeric short names can also be activity counts. Retain ambiguous
+      // numbers unless the wording explicitly refers to a repository.
+      withoutRepo = withoutRepo.replace(
+        new RegExp(String.raw`\b${token}\b`, "g"),
+        (number, offset: number) => {
+          const before = withoutRepo.slice(0, offset);
+          const after = withoutRepo.slice(offset + number.length);
+          const repoReference =
+            /\b(?:repo(?:sitory)?(?: named)?|focused on|worked on|contributed to|(?:changes|commits|work) in)\s+["“`]?$/i.test(
+              before
+            );
+          const countSuffix =
+            /^["”`]?(?:%|[.,]\d|[/_-]|\s+(?:commits?|prs?|pull requests?|active days?|days?|streak|percent)\b)/i.test(
+              after
+            );
+          return repoReference && !countSuffix ? " " : number;
+        }
+      );
+    } else {
+      withoutRepo = withoutRepo.split(token).join(" ");
+    }
   }
   const supported = supportedNumbers(metrics);
   for (const n of statedNumbers(withoutRepo)) {

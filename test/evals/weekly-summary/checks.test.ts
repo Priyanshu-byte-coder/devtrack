@@ -148,6 +148,40 @@ describe("gradeSummary", () => {
     ).toEqual([]);
   });
 
+  it.each(["2048", "owner/2048"])(
+    "keeps unsupported activity counts matching numeric repository %s",
+    (topRepo) => {
+      const metrics = { ...busy, topRepo };
+      expect(
+        gradeSummary("You made 2048 commits this week. Nice work.", metrics)
+      ).toContain("unsupported number: 2048");
+      expect(
+        gradeSummary("You made 42 commits this week. Nice work.", metrics)
+      ).toEqual([]);
+      expect(
+        gradeSummary("You focused on 2048 this week. Nice work.", metrics)
+      ).toEqual([]);
+      expect(gradeSummary('You worked on "2048". Nice work.', metrics)).toEqual(
+        []
+      );
+      expect(
+        gradeSummary(
+          "You worked on 2048 this week and made 2048 commits. Nice work.",
+          metrics
+        )
+      ).toContain("unsupported number: 2048");
+      expect(
+        gradeSummary(
+          "You focused on 2048 commits this week. Nice work.",
+          metrics
+        )
+      ).toContain("unsupported number: 2048");
+      expect(
+        gradeSummary("You made 20480 commits this week. Nice work.", metrics)
+      ).toContain("unsupported number: 20480");
+    }
+  );
+
   it("allows daysIntoWeek and short repo names derived from owner/repo", () => {
     expect(
       gradeSummary(
