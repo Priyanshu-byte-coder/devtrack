@@ -326,18 +326,28 @@ function cutAtBoundary(text: string, max: number): string {
  * term. In that case keep a short introduction and a later matching passage.
  */
 function cutRankedSection(
-  text: string,
+  section: ReadmeSection,
   max: number,
   question: string,
   earlierQuestions: readonly string[]
 ): string {
+  const { text, heading } = section;
   const opening = cutAtBoundary(text, max);
   if (text.length <= max) return opening;
+
+  // A heading helps rank a section, but is not evidence from its body.
+  const firstBreak = text.indexOf("\n");
+  const bodyStart = heading
+    ? firstBreak === -1
+      ? text.length
+      : firstBreak + 1
+    : 0;
+  const body = text.slice(bodyStart);
 
   const matches = (value: string, terms: ReadonlySet<string>) =>
     tokenize(value).some((term) => terms.has(term));
   let terms = new Set(tokenize(question));
-  if (!matches(text, terms)) {
+  if (!matches(body, terms)) {
     terms = new Set(
       tokenize(
         earlierQuestions
@@ -347,7 +357,7 @@ function cutRankedSection(
       )
     );
   }
-  if (matches(opening, terms) || !terms.size) return opening;
+  if (matches(opening.slice(bodyStart), terms) || !terms.size) return opening;
 
   const intro = cutAtBoundary(text, Math.min(200, Math.floor(max / 4)));
   const room = max - intro.length - SECTION_GAP.length;
@@ -355,9 +365,9 @@ function cutRankedSection(
 
   // Keep a little context before the first matching word, including when
   // the word is far into a single long Markdown line.
-  for (const word of text.matchAll(/\S+/g)) {
+  for (const word of body.matchAll(/\S+/g)) {
     if (!matches(word[0], terms)) continue;
-    const wordStart = word.index ?? 0;
+    const wordStart = bodyStart + (word.index ?? 0);
     // A whitespace-free JSON line can contain many tokens. Anchor to the
     // matching token inside the run, rather than the start of the run.
     const matchingPart = [...word[0].matchAll(/[\p{L}\p{M}\p{N}]+/gu)].find(
@@ -434,7 +444,7 @@ export function selectReadmeExcerpt(
     chosen.set(
       section.index,
       useRankedExcerpt
-        ? cutRankedSection(section.text, room, question, earlierQuestions)
+        ? cutRankedSection(section, room, question, earlierQuestions)
         : cutAtBoundary(section.text, room)
     );
   };
