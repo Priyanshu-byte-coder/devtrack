@@ -7,8 +7,8 @@ import {
   parseAccountParam,
 } from "@/lib/account-param";
 import { getAllAccounts, mergeMetrics } from "@/lib/github-accounts";
-import { fetchUserRepos, GitHubAuthError, type GitHubRepo } from "@/lib/github";
-import { githubAuthErrorResponse } from "@/lib/github-fetch";
+import { fetchUserRepos, type GitHubRepo } from "@/lib/github";
+import { GitHubAuthError, githubAuthErrorResponse } from "@/lib/github-fetch";
 import {
   isMetricsCacheBypassed,
   METRICS_CACHE_TTL_SECONDS,
@@ -158,6 +158,25 @@ async function fetchInactiveReposForAccount(
   );
 }
 
+function combinedFailureResponse(
+  results: PromiseSettledResult<unknown>[]
+): Response {
+  const reasons = results
+    .filter((r): r is PromiseRejectedResult => r.status === "rejected")
+    .map((r) => r.reason);
+
+  for (const reason of reasons) {
+    const githubLimit = githubRateLimitResponse(reason);
+    if (githubLimit) return githubLimit;
+  }
+
+  if (reasons.some((reason) => reason instanceof GitHubAuthError)) {
+    return githubAuthErrorResponse();
+  }
+
+  return Response.json({ error: "GitHub API error" }, { status: 502 });
+}
+
 export async function GET(req: NextRequest) {
   const sessionData = await getSessionWithToken();
 
@@ -239,7 +258,7 @@ export async function GET(req: NextRequest) {
     }));
 
     if (!merged) {
-      return Response.json({ error: "GitHub API error" }, { status: 502 });
+      return combinedFailureResponse(results);
     }
 
     return Response.json(merged);
