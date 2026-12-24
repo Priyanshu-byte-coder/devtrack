@@ -59,13 +59,15 @@ const pullRequests = [
   },
 ];
 
-describe("GET /api/metrics/weekly-summary pull requests", () => {
+describe("GET /api/metrics/weekly-summary", () => {
   let prSearchUrl = "";
+  let commitDates: string[];
 
   beforeEach(() => {
     vi.clearAllMocks();
     mockFetch.mockReset();
     prSearchUrl = "";
+    commitDates = ["2026-06-16T08:00:00Z"];
 
     // A Wednesday: this week started on Monday 2026-06-15.
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -82,12 +84,10 @@ describe("GET /api/metrics/weekly-summary pull requests", () => {
       const url = decodeURIComponent(String(rawUrl));
       let items: unknown[] = [];
       if (url.includes("search/commits"))
-        items = [
-          {
-            commit: { author: { date: "2026-06-16T08:00:00Z" } },
-            repository: { full_name: "octo/app" },
-          },
-        ];
+        items = commitDates.map((date) => ({
+          commit: { author: { date } },
+          repository: { full_name: "octo/app" },
+        }));
       if (url.includes("search/issues") && url.includes("type:pr")) {
         prSearchUrl = url;
         items = pullRequests;
@@ -122,5 +122,73 @@ describe("GET /api/metrics/weekly-summary pull requests", () => {
 
     expect(prSearchUrl).toContain("updated:>=2026-06-03");
     expect(prSearchUrl).not.toContain("created:");
+  });
+
+  it("counts westward offset commits on their UTC days without exceeding seven active days", async () => {
+    vi.setSystemTime(new Date("2026-06-21T23:30:00Z"));
+    const week = [15, 16, 17, 18, 19, 20, 21].map((day) => `2026-06-${day}`);
+    commitDates = [
+      "2026-06-14T21:30:00-07:00",
+      ...week.map((date) => `${date}T12:00:00Z`),
+    ];
+
+    const { GET } = await import("@/app/api/metrics/weekly-summary/route");
+    const res = await GET(
+      new NextRequest("http://localhost/api/metrics/weekly-summary")
+    );
+
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.commits.current).toBe(8);
+    expect(data.activeDays.thisWeek).toBe(7);
+    expect(data.activeDates.thisWeek).toEqual(week);
+    expect(data.dailyCommits).toEqual(
+      week.map((date, i) => ({ date, commits: i === 0 ? 2 : 1 }))
+    );
+    expect(data.mostActiveDay).toBe("2026-06-15");
+  });
+
+  it("uses UTC dates for eastward offsets within the matched partial weeks", async () => {
+    commitDates = [
+      "2026-06-16T00:15:00+05:30", // Monday June 15 UTC
+      "2026-06-11T01:00:00+14:00", // Before last week's Wednesday noon cutoff
+      "2026-06-11T03:00:00+14:00", // After that cutoff, excluded
+    ];
+
+    const { GET } = await import("@/app/api/metrics/weekly-summary/route");
+    const res = await GET(
+      new NextRequest("http://localhost/api/metrics/weekly-summary")
+    );
+
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.commits).toMatchObject({ current: 1, previous: 1 });
+    expect(data.activeDays).toEqual({ thisWeek: 1, lastWeek: 1 });
+    expect(data.activeDates).toEqual({
+      thisWeek: ["2026-06-15"],
+      lastWeek: ["2026-06-10"],
+    });
+    expect(data.dailyCommits).toEqual(
+      [11, 12, 13, 14, 15, 16, 17].map((day) => ({
+        date: `2026-06-${day}`,
+        commits: day === 15 ? 1 : 0,
+      }))
+    );
+    expect(data.mostActiveDay).toBe("2026-06-15");
+  });
+
+  it("includes a commit on the first UTC day of the rolling seven-day chart", async () => {
+    commitDates = ["2026-06-10T23:30:00-02:00"]; // June 11, 01:30 UTC
+
+    const { GET } = await import("@/app/api/metrics/weekly-summary/route");
+    const res = await GET(
+      new NextRequest("http://localhost/api/metrics/weekly-summary")
+    );
+
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.commits).toMatchObject({ current: 0, previous: 0 });
+    expect(data.dailyCommits[0]).toEqual({ date: "2026-06-11", commits: 1 });
+    expect(data.mostActiveDay).toBe("2026-06-11");
   });
 });
