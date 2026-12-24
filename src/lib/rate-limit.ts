@@ -40,23 +40,24 @@ function getTrustedProxy(): "vercel" | "cloudflare" | "netlify" | "none" {
   return "none";
 }
 
-let warnedNoTrustedProxy = false;
+let warnedConfiguration = false;
 
-/**
- * Logs once per process when production runs without TRUSTED_PROXY configured,
- * explaining why per-IP rate limiting is bypassed rather than collapsing all
- * callers into a single shared "unknown" bucket.
- */
-export function warnUntrustedProxyOnce(): void {
-  if (warnedNoTrustedProxy || process.env.NODE_ENV !== "production") {
-    return;
+export function warnRateLimitConfiguration(): void {
+  if (warnedConfiguration || process.env.NODE_ENV !== "production") return;
+  warnedConfiguration = true;
+
+  if (!process.env.UPSTASH_REDIS_REST_URL || !process.env.UPSTASH_REDIS_REST_TOKEN) {
+    console.warn(
+      "[rate-limit] Upstash is incomplete. In-memory counters are local to each instance and reset on cold starts."
+    );
   }
-  warnedNoTrustedProxy = true;
-  console.warn(
-    "[rate-limit] TRUSTED_PROXY is not configured (defaulting to 'none'). " +
-      "Per-IP anonymous rate limiting is skipped for unresolved 'unknown' clients. " +
-      "Set TRUSTED_PROXY=vercel|cloudflare|netlify in production."
-  );
+  if (getTrustedProxy() === "none") {
+    console.warn(
+      "[rate-limit] No trusted proxy. Unresolved clients share anonymous quotas. Configure TRUSTED_PROXY for your deployment."
+    );
+  } else if (!process.env.TRUSTED_PROXY) {
+    console.warn("[rate-limit] TRUSTED_PROXY is unset. Using Vercel auto-detection.");
+  }
 }
 
 /**
@@ -100,7 +101,7 @@ export function getClientIp(req: Pick<NextRequest, "headers">): string {
   // proxy === "none": no trusted proxy configured.
   // Do NOT read any forwarding headers — they are client-controlled.
   // Log a warning so misconfigured deployments are caught early.
-  warnUntrustedProxyOnce();
+  warnRateLimitConfiguration();
   if (process.env.NODE_ENV === "development") {
     const hasForwardingHeader =
       req.headers.get("x-forwarded-for") ||

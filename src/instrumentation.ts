@@ -1,6 +1,9 @@
 import * as Sentry from "@sentry/nextjs";
 
+import { warnRateLimitConfiguration } from "./lib/rate-limit";
+
 export async function register() {
+  warnRateLimitConfiguration();
   if (process.env.NEXT_RUNTIME === "nodejs") {
     await import("../sentry.server.config");
   }
