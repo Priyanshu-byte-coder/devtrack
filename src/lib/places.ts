@@ -452,8 +452,8 @@ export function parseGitHubLocation(text: unknown): PlaceGuess {
     const cityIndex = parts.findIndex(
       (part, i) =>
         i !== regionIndex &&
-        i < countryIndex &&
-        STATE_BY_CITY[part] !== undefined
+        i !== countryIndex &&
+        Object.hasOwn(STATE_BY_CITY, part)
     );
     if (cityIndex !== -1) {
       return {
@@ -463,8 +463,13 @@ export function parseGitHubLocation(text: unknown): PlaceGuess {
       };
     }
     if (region) {
-      // "Nadiad, Gujarat": a smaller city, written before the state.
-      const city = regionIndex > 0 ? parseCity(raw[0]) : null;
+      // A smaller city may be written before or after the state and country.
+      // Neither the detected country nor another state is a city candidate.
+      const smallerCityIndex = parts.findIndex(
+        (part, i) => i !== countryIndex && !STATE_BY_KEY.has(part)
+      );
+      const city =
+        smallerCityIndex === -1 ? null : parseCity(raw[smallerCityIndex]);
       return { country: "IN", region, ...(city && { city }) };
     }
     return country ? { country } : {};

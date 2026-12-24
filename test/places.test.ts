@@ -21,6 +21,24 @@ describe("parseGitHubLocation", () => {
       { country: "IN", region: "Gujarat", city: "Ahmedabad" },
     ],
     ["Gujarat, India", { country: "IN", region: "Gujarat" }],
+    ["India, Gujarat", { country: "IN", region: "Gujarat" }],
+    ["India, Uttar Pradesh", { country: "IN", region: "Uttar Pradesh" }],
+    [
+      "India, Bengaluru",
+      { country: "IN", region: "Karnataka", city: "Bengaluru" },
+    ],
+    [
+      "India, Nadiad, Gujarat",
+      { country: "IN", region: "Gujarat", city: "Nadiad" },
+    ],
+    [
+      "India, Gujarat, Nadiad",
+      { country: "IN", region: "Gujarat", city: "Nadiad" },
+    ],
+    [
+      "India, Bombay",
+      { country: "IN", region: "Maharashtra", city: "Mumbai" },
+    ],
     ["Nadiad, Gujarat", { country: "IN", region: "Gujarat", city: "Nadiad" }],
     ["Bengaluru", { country: "IN", region: "Karnataka", city: "Bengaluru" }],
     [
