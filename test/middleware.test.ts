@@ -28,7 +28,7 @@ describe("Middleware - Auth Rate Limiting Redirection", () => {
 
   it("should redirect to /auth/signin?error=RateLimit for text/html requests when auth rate limit is hit", async () => {
     vi.mocked(isAuthSensitivePath).mockReturnValue(true);
-    vi.mocked(checkAuthRateLimit).mockReturnValue({
+    vi.mocked(checkAuthRateLimit).mockResolvedValue({
       allowed: false,
       remaining: 0,
       reset: 1234567890,
@@ -57,7 +57,7 @@ describe("Middleware - Auth Rate Limiting Redirection", () => {
 
   it("should return JSON error response for non-html requests when auth rate limit is hit", async () => {
     vi.mocked(isAuthSensitivePath).mockReturnValue(true);
-    vi.mocked(checkAuthRateLimit).mockReturnValue({
+    vi.mocked(checkAuthRateLimit).mockResolvedValue({
       allowed: false,
       remaining: 0,
       reset: 1234567890,
@@ -89,7 +89,7 @@ describe("Middleware - Auth Rate Limiting Redirection", () => {
 
   it("should allow request to proceed (NextResponse.next) if rate limit is not hit", async () => {
     vi.mocked(isAuthSensitivePath).mockReturnValue(true);
-    vi.mocked(checkAuthRateLimit).mockReturnValue({
+    vi.mocked(checkAuthRateLimit).mockResolvedValue({
       allowed: true,
       remaining: 4,
       reset: 1234567890,
