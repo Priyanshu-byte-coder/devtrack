@@ -403,6 +403,7 @@ export async function GET(request: Request) {
     // Set when this request's quota check charged a unit, so a summary that
     // never arrives (Groq error, timeout, empty reply) can give it back.
     let charged = false;
+    let answered = false;
     try {
       // Same numbers and language as the last summary (the row above
       // expired, but nothing moved): reuse it without a Groq call or any AI
@@ -434,6 +435,7 @@ export async function GET(request: Request) {
             await groqRes.json(),
             "ai-insights"
           );
+          answered = content.trim() !== "";
           // A reply cut off at max_tokens is still shown, trimmed to whole
           // sentences, without storing it in the 7-day AI cache; the outer
           // cache keeps it briefly so repeated visits don't hammer Groq.
@@ -451,7 +453,7 @@ export async function GET(request: Request) {
     } catch (err) {
       console.error("Groq API error — falling back to rule-based summary", err);
     }
-    if (charged && aiSummary === null) await refundAiQuota(quotaUser);
+    if (charged && !answered) await refundAiQuota(quotaUser);
   }
 
   const payload = {
