@@ -795,6 +795,29 @@ describe("POST /api/project-tutor", () => {
   });
 
   describe("interview questions", () => {
+    it("keeps questions after JSON repo metadata in one model call", async () => {
+      mockSuccessfulGitHubResponses();
+      const questions = {
+        easy: ["E1", "E2", "E3"],
+        medium: ["M1", "M2", "M3"],
+        advanced: ["A1", "A2", "A3"],
+      };
+      const content = 'Repo: {"name":"demo"}\n' + JSON.stringify(questions);
+      mocks.groqChatCompletion.mockResolvedValue(
+        jsonResponse({ choices: [{ message: { content } }] })
+      );
+
+      const response = await POST(
+        makeRequest({
+          repoUrl: "https://github.com/acme/demo",
+          action: "questions",
+        })
+      );
+
+      expect(await response.json()).toEqual({ questions });
+      expect(mocks.groqChatCompletion).toHaveBeenCalledTimes(1);
+    });
+
     it("returns parsed questions even when the model wraps the JSON in prose", async () => {
       mockSuccessfulGitHubResponses();
       mocks.groqChatCompletion.mockResolvedValue(

@@ -1,4 +1,4 @@
-import { extractJson } from "@/lib/llm-json";
+import { extractValidatedObject } from "@/lib/llm-json";
 import type { PersonalityReport } from "@/lib/personality-analysis";
 
 /** The prose a model writes for the report; everything else is computed. */
@@ -21,10 +21,13 @@ function nonBlank(value: unknown): string | null {
 export function parsePersonalityAiReport(
   raw: string
 ): PersonalityAiProse | null {
-  const parsed = extractJson<Record<string, unknown>>(raw, {
-    expect: "object",
-  });
-  if (!parsed || !Array.isArray(parsed.strengths)) {
+  return extractValidatedObject(raw, validateReport);
+}
+
+function validateReport(
+  parsed: Record<string, unknown>
+): PersonalityAiProse | null {
+  if (!Array.isArray(parsed.strengths)) {
     return null;
   }
 

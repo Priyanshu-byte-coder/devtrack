@@ -12,7 +12,7 @@ import { aiLanguageInstruction } from "@/lib/ai-language";
  * obey, and stop that text from closing the block early.
  */
 
-import { extractJson } from "@/lib/llm-json";
+import { extractValidatedObject } from "@/lib/llm-json";
 import { selectReadmeExcerpt } from "@/lib/readme-retrieval";
 import {
   MAX_TURN_CHARS,
@@ -412,11 +412,6 @@ export const FALLBACK_QUESTIONS: InterviewQuestions = {
   ],
 };
 
-function parseQuestionObject(raw: string): Record<string, unknown> | null {
-  if (typeof raw !== "string" || !raw.trim()) return null;
-  return extractJson<Record<string, unknown>>(raw, { expect: "object" });
-}
-
 /**
  * Parses the model's interview-question JSON. Models sometimes wrap JSON in
  * prose or code fences, or return the wrong shape; anything that is not three
@@ -424,19 +419,23 @@ function parseQuestionObject(raw: string): Record<string, unknown> | null {
  * receives data it cannot render.
  */
 export function parseInterviewQuestions(raw: string): InterviewQuestions {
-  const record = parseQuestionObject(raw);
-  if (!record) return FALLBACK_QUESTIONS;
+  if (typeof raw !== "string") return FALLBACK_QUESTIONS;
+  return extractValidatedObject(raw, validateQuestions) ?? FALLBACK_QUESTIONS;
+}
 
+function validateQuestions(
+  record: Record<string, unknown>
+): InterviewQuestions | null {
   const result = {} as InterviewQuestions;
   for (const level of ["easy", "medium", "advanced"] as const) {
     const list = record[level];
-    if (!Array.isArray(list)) return FALLBACK_QUESTIONS;
+    if (!Array.isArray(list)) return null;
     const questions = list
       .filter((q): q is string => typeof q === "string")
       .map((q) => q.trim().slice(0, MAX_QUESTION_TEXT_CHARS))
       .filter(Boolean)
       .slice(0, MAX_QUESTIONS_PER_LEVEL);
-    if (questions.length === 0) return FALLBACK_QUESTIONS;
+    if (questions.length === 0) return null;
     result[level] = questions;
   }
   return result;
@@ -542,9 +541,13 @@ export function selectKeyFiles(
 export function parseInterviewQuestionsStrict(
   raw: string
 ): InterviewQuestions | null {
-  const record = parseQuestionObject(raw);
-  if (!record) return null;
+  if (typeof raw !== "string") return null;
+  return extractValidatedObject(raw, validateStrictQuestions);
+}
 
+function validateStrictQuestions(
+  record: Record<string, unknown>
+): InterviewQuestions | null {
   const keys = Object.keys(record);
   if (
     keys.length !== 3 ||

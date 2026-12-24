@@ -22,6 +22,15 @@ describe("parsePersonalityAiReport", () => {
     expect(parsePersonalityAiReport(raw)).toEqual(valid);
   });
 
+  it("ignores nested examples and keeps the first valid standalone report", () => {
+    const example = { ...valid, archetype: "Example" };
+    const raw = [{ example }, valid, example]
+      .map((item) => JSON.stringify(item))
+      .join("\n");
+    expect(parsePersonalityAiReport(raw)).toEqual(valid);
+    expect(parsePersonalityAiReport(JSON.stringify({ example }))).toBeNull();
+  });
+
   it("trims whitespace from every field", () => {
     const parsed = parsePersonalityAiReport(
       JSON.stringify({

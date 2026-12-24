@@ -14,19 +14,42 @@ export function extractJson<T = unknown>(
   raw: string,
   options: { expect?: "object" | "array" } = {}
 ): T | null {
+  return scanJson(raw, options.expect, (value) => value as T);
+}
+
+/** Choose the first standalone object that passes the caller's field checks. */
+export function extractValidatedObject<T>(
+  raw: string,
+  validate: (record: Record<string, unknown>) => T | null
+): T | null {
+  return scanJson(raw, undefined, (value) =>
+    Array.isArray(value) ? null : validate(value as Record<string, unknown>)
+  );
+}
+
+function scanJson<T>(
+  raw: string,
+  expected: "array" | "object" | undefined,
+  validate: (value: object) => T | null
+): T | null {
   // Code fences are not stripped: the scan below already skips any text
   // around the JSON, and removing fences everywhere also erased them from
   // inside string values, changing what the model wrote.
   const text = raw.trim();
-  const whole = tryParse(text, options.expect);
-  if (whole !== undefined) return whole as T;
+  const whole = tryParse(text, expected);
+  if (whole !== undefined) return validate(whole);
 
   for (let start = 0; start < text.length; start++) {
     if (text[start] !== "{" && text[start] !== "[") continue;
     const end = findClosingIndex(text, start);
     if (end === -1) continue;
-    const candidate = tryParse(text.slice(start, end + 1), options.expect);
-    if (candidate !== undefined) return candidate as T;
+    const candidate = tryParse(text.slice(start, end + 1), expected);
+    if (candidate === undefined) continue;
+    const result = validate(candidate);
+    if (result !== null) return result;
+    // A rejected example may itself contain a convincing answer. Only
+    // consider subsequent standalone values, never the example's children.
+    start = end;
   }
   return null;
 }
