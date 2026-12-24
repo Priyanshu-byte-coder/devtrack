@@ -92,6 +92,18 @@ export async function upstashRateLimitFixedWindow(options: {
   limit: number;
   windowSeconds: number;
 }): Promise<{ allowed: boolean; retryAfter?: number }> {
+  const window = await incrementUpstashWindow(options);
+  if (!window) return checkLocalFallback(options);
+  return window.count > options.limit
+    ? { allowed: false, retryAfter: window.retryAfter }
+    : { allowed: true };
+}
+
+export async function incrementUpstashWindow(options: {
+  key: string;
+  windowSeconds: number;
+}) {
+  if (!getUpstashConfig()) return null;
   const results = await upstashPipeline([
     [
       "EVAL",
@@ -102,25 +114,20 @@ export async function upstashRateLimitFixedWindow(options: {
     ],
   ]);
 
-  const rawResult = results[0]?.result;
-  if (!Array.isArray(rawResult) || rawResult.length < 2) {
-    return checkLocalFallback(options);
+  const result = results?.[0]?.result;
+  if (
+    !Array.isArray(result) ||
+    !Number.isSafeInteger(result[0]) ||
+    result[0] < 1 ||
+    !Number.isSafeInteger(result[1]) ||
+    result[1] < 0
+  ) {
+    console.warn("[rate-limit] Redis fixed-window check failed, using memory.");
+    return null;
   }
 
-  const count = Number(rawResult[0] ?? NaN);
-  const ttl = Number(rawResult[1] ?? NaN);
-
-  if (!Number.isFinite(count)) {
-    return checkLocalFallback(options);
-  }
-
-  if (count > options.limit) {
-    const retryAfter =
-      Number.isFinite(ttl) && ttl > 0 ? ttl : options.windowSeconds;
-    return { allowed: false, retryAfter };
-  }
-
-  return { allowed: true };
+  const [count, ttl] = result as [number, number];
+  return { count, retryAfter: Math.max(1, ttl) };
 }
 
 const FIXED_WINDOW_REFUND_LUA =
