@@ -70,10 +70,10 @@ function TrendBadge({
 }) {
   const styles =
     direction === "up"
-      ? "bg-green-500/10 text-green-400 border-green-500/20"
+      ? "bg-success/10 text-success border-success/20"
       : direction === "down"
-        ? "bg-red-500/10 text-red-400 border-red-500/20"
-        : "bg-blue-500/10 text-blue-400 border-blue-500/20";
+        ? "bg-destructive/10 text-destructive border-destructive/20"
+        : "bg-accent/10 text-accent border-accent/20";
 
   const label =
     direction === "up"
