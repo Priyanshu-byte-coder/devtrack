@@ -16,7 +16,6 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  checkAuthRateLimit,
   isAuthSensitivePath,
   AUTH_LIMIT,
   AUTH_WINDOW_MS,
@@ -25,12 +24,19 @@ import {
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
 /**
  * Returns a fresh module instance with a clean in-memory store.
  * vi.resetModules() re-evaluates the module, which re-creates the Map inside
  * createMemoryFixedWindowRateLimiter, giving each test group a clean slate.
  */
 async function freshLimiter() {
+  vi.stubEnv("UPSTASH_REDIS_REST_URL", "");
   vi.resetModules();
   return import("../src/lib/auth-rate-limit");
 }
@@ -83,7 +89,7 @@ describe("isAuthSensitivePath", () => {
 describe("checkAuthRateLimit — basic behaviour", () => {
   it("allows the first request and returns correct remaining count", async () => {
     const { checkAuthRateLimit: check } = await freshLimiter();
-    const result = check("1.2.3.4");
+    const result = await check("1.2.3.4");
     expect(result.allowed).toBe(true);
     expect(result.remaining).toBe(AUTH_LIMIT - 1);
   });
@@ -92,7 +98,7 @@ describe("checkAuthRateLimit — basic behaviour", () => {
     const { checkAuthRateLimit: check } = await freshLimiter();
     const ip = "10.0.0.1";
     for (let i = 0; i < AUTH_LIMIT - 1; i++) {
-      const r = check(ip);
+      const r = await check(ip);
       expect(r.allowed).toBe(true);
       expect(r.remaining).toBe(AUTH_LIMIT - 1 - i);
     }
@@ -102,25 +108,26 @@ describe("checkAuthRateLimit — basic behaviour", () => {
     const { checkAuthRateLimit: check } = await freshLimiter();
     const ip = "10.0.0.2";
     for (let i = 0; i < AUTH_LIMIT; i++) {
-      expect(check(ip).allowed).toBe(true);
+      expect((await check(ip)).allowed).toBe(true);
     }
-    const blocked = check(ip);
+    const blocked = await check(ip);
     expect(blocked.allowed).toBe(false);
     expect(blocked.remaining).toBe(0);
   });
 
-  it("doesn't share one bucket between clients whose IP is unknown", async () => {
+  it("shares one bucket between clients whose IP is unknown", async () => {
     const { checkAuthRateLimit: check } = await freshLimiter();
-    for (let i = 0; i < AUTH_LIMIT * 3; i++) {
-      expect(check("unknown").allowed).toBe(true);
+    for (let i = 0; i < AUTH_LIMIT; i++) {
+      expect((await check("unknown")).allowed).toBe(true);
     }
+    expect((await check("unknown")).allowed).toBe(false);
   });
 
   it("returns a future reset timestamp when blocked", async () => {
     const { checkAuthRateLimit: check } = await freshLimiter();
     const ip = "10.0.0.3";
-    for (let i = 0; i < AUTH_LIMIT; i++) check(ip);
-    const result = check(ip);
+    for (let i = 0; i < AUTH_LIMIT; i++) await check(ip);
+    const result = await check(ip);
     expect(result.allowed).toBe(false);
     expect(result.reset).toBeGreaterThan(Math.floor(Date.now() / 1000));
   });
@@ -128,10 +135,10 @@ describe("checkAuthRateLimit — basic behaviour", () => {
   it("continues blocking on all subsequent requests once the limit is hit", async () => {
     const { checkAuthRateLimit: check } = await freshLimiter();
     const ip = "10.0.0.4";
-    for (let i = 0; i < AUTH_LIMIT; i++) check(ip);
-    expect(check(ip).allowed).toBe(false);
-    expect(check(ip).allowed).toBe(false);
-    expect(check(ip).allowed).toBe(false);
+    for (let i = 0; i < AUTH_LIMIT; i++) await check(ip);
+    expect((await check(ip)).allowed).toBe(false);
+    expect((await check(ip)).allowed).toBe(false);
+    expect((await check(ip)).allowed).toBe(false);
   });
 });
 
@@ -149,12 +156,12 @@ describe("checkAuthRateLimit — window expiry", () => {
     const { checkAuthRateLimit: check } = await freshLimiter();
     const ip = "20.0.0.1";
 
-    for (let i = 0; i < AUTH_LIMIT; i++) check(ip);
-    expect(check(ip).allowed).toBe(false);
+    for (let i = 0; i < AUTH_LIMIT; i++) await check(ip);
+    expect((await check(ip)).allowed).toBe(false);
 
     vi.advanceTimersByTime(AUTH_WINDOW_MS + 1);
 
-    const result = check(ip);
+    const result = await check(ip);
     expect(result.allowed).toBe(true);
     expect(result.remaining).toBe(AUTH_LIMIT - 1);
   });
@@ -163,11 +170,11 @@ describe("checkAuthRateLimit — window expiry", () => {
     const { checkAuthRateLimit: check } = await freshLimiter();
     const ip = "20.0.0.2";
 
-    for (let i = 0; i < AUTH_LIMIT; i++) check(ip);
+    for (let i = 0; i < AUTH_LIMIT; i++) await check(ip);
 
     vi.advanceTimersByTime(AUTH_WINDOW_MS / 2);
 
-    expect(check(ip).allowed).toBe(false);
+    expect((await check(ip)).allowed).toBe(false);
   });
 });
 
@@ -179,10 +186,10 @@ describe("checkAuthRateLimit — IP isolation", () => {
     const ipA = "30.0.0.1";
     const ipB = "30.0.0.2";
 
-    for (let i = 0; i < AUTH_LIMIT; i++) check(ipA);
-    expect(check(ipA).allowed).toBe(false);
+    for (let i = 0; i < AUTH_LIMIT; i++) await check(ipA);
+    expect((await check(ipA)).allowed).toBe(false);
 
-    const result = check(ipB);
+    const result = await check(ipB);
     expect(result.allowed).toBe(true);
     expect(result.remaining).toBe(AUTH_LIMIT - 1);
   });
@@ -192,9 +199,9 @@ describe("checkAuthRateLimit — IP isolation", () => {
     const blocked = "40.0.0.1";
     const clean = "40.0.0.2";
 
-    for (let i = 0; i < AUTH_LIMIT + 5; i++) check(blocked);
-    expect(check(blocked).allowed).toBe(false);
-    expect(check(clean).allowed).toBe(true);
+    for (let i = 0; i < AUTH_LIMIT + 5; i++) await check(blocked);
+    expect((await check(blocked)).allowed).toBe(false);
+    expect((await check(clean)).allowed).toBe(true);
   });
 });
 
@@ -207,16 +214,16 @@ describe("checkAuthRateLimit — custom limit override (dev / test mode)", () =>
     const devLimit = 1000;
 
     for (let i = 0; i < devLimit; i++) {
-      expect(check(ip, devLimit).allowed).toBe(true);
+      expect((await check(ip, devLimit)).allowed).toBe(true);
     }
-    expect(check(ip, devLimit).allowed).toBe(false);
+    expect((await check(ip, devLimit)).allowed).toBe(false);
   });
 
   it("enforces a limit of 1 — blocks after a single request", async () => {
     const { checkAuthRateLimit: check } = await freshLimiter();
     const ip = "50.0.0.2";
-    expect(check(ip, 1).allowed).toBe(true);
-    expect(check(ip, 1).allowed).toBe(false);
+    expect((await check(ip, 1)).allowed).toBe(true);
+    expect((await check(ip, 1)).allowed).toBe(false);
   });
 });
 
@@ -233,7 +240,7 @@ describe("checkAuthRateLimit — reset timestamp", () => {
   it("reset points to the end of the current 15-minute fixed window", async () => {
     vi.setSystemTime(new Date(0));
     const { checkAuthRateLimit: check } = await freshLimiter();
-    const result = check("60.0.0.1");
+    const result = await check("60.0.0.1");
     expect(result.reset).toBe(AUTH_WINDOW_MS / 1000);
   });
 
@@ -242,10 +249,40 @@ describe("checkAuthRateLimit — reset timestamp", () => {
     const { checkAuthRateLimit: check } = await freshLimiter();
     const ip = "60.0.0.2";
 
-    const r1 = check(ip);
+    const r1 = await check(ip);
     vi.advanceTimersByTime(30_000);
-    const r2 = check(ip);
+    const r2 = await check(ip);
 
     expect(r1.reset).toBe(r2.reset);
+  });
+});
+
+describe("shared auth counters", () => {
+  it("honors Redis counts across fresh limiter instances", async () => {
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://example.test");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "test");
+    let count = 0;
+    const fetchMock = vi.fn(async () => Response.json([{ result: [++count, 42] }]));
+    vi.stubGlobal("fetch", fetchMock);
+    for (const allowed of [true, false]) {
+      vi.resetModules();
+      const { checkAuthRateLimit } = await import("../src/lib/auth-rate-limit");
+      expect((await checkAuthRateLimit("unknown", 1)).allowed).toBe(allowed);
+    }
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://example.test/pipeline",
+      expect.objectContaining({ body: expect.stringContaining('"auth:unknown",900') })
+    );
+  });
+
+  it("warns and enforces local limits when Redis fails", async () => {
+    const { checkAuthRateLimit } = await freshLimiter();
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://example.test");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "test");
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect((await checkAuthRateLimit("unknown", 1)).allowed).toBe(true);
+    expect((await checkAuthRateLimit("unknown", 1)).allowed).toBe(false);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("using memory"));
   });
 });

@@ -5,8 +5,7 @@
  * endpoints (OAuth initiation and callback routes) to prevent brute-force
  * and credential-stuffing attacks.
  *
- * Uses the shared createMemoryFixedWindowRateLimiter factory so behaviour
- * is consistent with the rest of the project's rate-limiting infrastructure.
+ * Uses an atomic Redis counter with a local fixed window as fallback.
  * The auth namespace ("auth:<ip>") is intentionally separate from the metrics
  * and contact namespaces so the counters never interfere with each other.
  *
@@ -29,7 +28,9 @@ import {
   type MemoryRateLimitResult,
 } from "@/lib/rate-limit";
 
-// 15-minute rolling window as specified in issue #1303.
+import { incrementUpstashWindow } from "@/lib/upstash-rest";
+
+// 15-minute fixed window as specified in issue #1303.
 export const AUTH_WINDOW_MS = 15 * 60 * 1000;
 
 // Maximum requests per IP per window in production.
@@ -60,21 +61,22 @@ const authLimiter = createMemoryFixedWindowRateLimiter({
  * @param ip     - The client IP address (typically from getClientIp()).
  * @param limit  - Override the production limit (used in tests / dev).
  */
-export function checkAuthRateLimit(
+export async function checkAuthRateLimit(
   ip: string,
   limit: number = AUTH_LIMIT
-): MemoryRateLimitResult {
-  // Without a trusted proxy every client resolves to "unknown". Counting them
-  // in one bucket would let five requests lock everyone out of signing in,
-  // so skip the limit instead (set TRUSTED_PROXY to enable it).
-  if (ip === "unknown") {
-    return {
-      allowed: true,
-      remaining: limit,
-      reset: Math.ceil((Date.now() + AUTH_WINDOW_MS) / 1000),
-    };
-  }
-  return authLimiter.check(`auth:${ip}`, limit);
+): Promise<MemoryRateLimitResult> {
+  const key = "auth:" + ip;
+  const window = await incrementUpstashWindow({
+    key,
+    windowSeconds: AUTH_WINDOW_MS / 1000,
+  });
+  if (!window) return authLimiter.check(key, limit);
+
+  return {
+    allowed: window.count <= limit,
+    remaining: Math.max(0, limit - window.count),
+    reset: Math.ceil(Date.now() / 1000) + window.retryAfter,
+  };
 }
 
 /**
