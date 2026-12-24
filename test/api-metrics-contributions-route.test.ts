@@ -288,3 +288,40 @@ describe("GET /api/metrics/contributions — edgeHours", () => {
     });
   });
 });
+
+describe("preset contribution calendar boundaries", () => {
+  it.each([
+    ["Asia/Kolkata", "2026-12-24T20:00:00Z", "2026-12-18T19:00:00Z", "2026-12-19", "2026-12-18T18:00:00Z"],
+    ["America/Los_Angeles", "2026-12-24T20:00:00Z", "2026-12-18T08:30:00Z", "2026-12-18", "2026-12-18T07:30:00Z"],
+  ])("filters preset dates in %s", async (zone, now, included, day, excluded) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(now));
+    const search = await import("@/lib/github-search");
+    const collect = vi.spyOn(search, "collectAuthorCommits").mockResolvedValue({
+      complete: true, total: 2,
+      items: [included, excluded].map((date, i) => ({
+        sha: String(i), html_url: "https://github.com/a/b",
+        commit: { author: { date }, message: "test" },
+        repository: { full_name: "a/b" },
+      })),
+    });
+    try {
+      mocks.getServerSession.mockResolvedValue(SESSION);
+      mocks.resolveAppUser.mockResolvedValue(USER);
+      mocks.supabaseFrom.mockImplementation(() => {
+        const chain = { eq: () => chain, single: async () => ({ data: { organizations_config: {} }, error: null }) };
+        return { select: () => chain };
+      });
+      const { GET } = await import("@/app/api/metrics/contributions/route");
+      const response = await GET(makeRequest(`http://localhost/api/metrics/contributions?days=7&timezone=${zone}&refresh=true`));
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(body.data).toEqual({ [day]: 1 });
+      expect(body.total).toBe(1);
+      expect(collect).toHaveBeenCalled();
+    } finally {
+      collect.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+});

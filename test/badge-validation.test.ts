@@ -175,3 +175,146 @@ describe("isRegisteredDevTrackUser", () => {
     );
   });
 });
+
+describe("isPublicBadgeWidgetEnabled", () => {
+  const savedUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const savedServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const savedAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  function restoreEnvVar(name: string, value: string | undefined) {
+    if (value === undefined) {
+      delete process.env[name];
+    } else {
+      process.env[name] = value;
+    }
+  }
+
+  beforeEach(() => {
+    vi.resetModules();
+    vi.clearAllMocks();
+
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-key";
+    delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+    mocks.maybeSingle.mockResolvedValue({ data: null, error: null });
+    mocks.ilike.mockReturnValue({ maybeSingle: mocks.maybeSingle });
+    mocks.select.mockReturnValue({ ilike: mocks.ilike });
+    mocks.from.mockReturnValue({ select: mocks.select });
+    mocks.createClient.mockReturnValue({ from: mocks.from });
+  });
+
+  afterEach(() => {
+    restoreEnvVar("NEXT_PUBLIC_SUPABASE_URL", savedUrl);
+    restoreEnvVar("SUPABASE_SERVICE_ROLE_KEY", savedServiceKey);
+    restoreEnvVar("NEXT_PUBLIC_SUPABASE_ANON_KEY", savedAnonKey);
+    vi.restoreAllMocks();
+  });
+
+  it("returns true when Supabase is not configured", async () => {
+    delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+
+    const { isPublicBadgeWidgetEnabled } =
+      await import("@/lib/badge-validation");
+    await expect(
+      isPublicBadgeWidgetEnabled("octocat", "contributions")
+    ).resolves.toBe(true);
+    expect(mocks.createClient).not.toHaveBeenCalled();
+  });
+
+  it("returns true for a public profile with the widget enabled", async () => {
+    mocks.maybeSingle.mockResolvedValue({
+      data: { is_public: true, public_widgets: ["streak", "contributions"] },
+      error: null,
+    });
+
+    const { isPublicBadgeWidgetEnabled } =
+      await import("@/lib/badge-validation");
+    await expect(
+      isPublicBadgeWidgetEnabled("octocat", "contributions")
+    ).resolves.toBe(true);
+    await expect(isPublicBadgeWidgetEnabled("octocat", "streak")).resolves.toBe(
+      true
+    );
+
+    expect(mocks.from).toHaveBeenCalledWith("users");
+    expect(mocks.select).toHaveBeenCalledWith("is_public, public_widgets");
+    expect(mocks.ilike).toHaveBeenCalledWith("github_login", "octocat");
+  });
+
+  it("returns true for a public profile when public_widgets is null", async () => {
+    mocks.maybeSingle.mockResolvedValue({
+      data: { is_public: true, public_widgets: null },
+      error: null,
+    });
+
+    const { isPublicBadgeWidgetEnabled } =
+      await import("@/lib/badge-validation");
+    await expect(isPublicBadgeWidgetEnabled("octocat", "streak")).resolves.toBe(
+      true
+    );
+  });
+
+  it("returns false when no user row exists", async () => {
+    mocks.maybeSingle.mockResolvedValue({ data: null, error: null });
+
+    const { isPublicBadgeWidgetEnabled } =
+      await import("@/lib/badge-validation");
+    await expect(
+      isPublicBadgeWidgetEnabled("ghost", "contributions")
+    ).resolves.toBe(false);
+  });
+
+  it.each([false, null, undefined])(
+    "returns false when is_public is %s",
+    async (isPublic) => {
+      mocks.maybeSingle.mockResolvedValue({
+        data: {
+          is_public: isPublic,
+          public_widgets: ["streak", "contributions"],
+        },
+        error: null,
+      });
+
+      const { isPublicBadgeWidgetEnabled } =
+        await import("@/lib/badge-validation");
+      await expect(
+        isPublicBadgeWidgetEnabled("octocat", "contributions")
+      ).resolves.toBe(false);
+    }
+  );
+
+  it("returns false when the requested widget is excluded from public_widgets", async () => {
+    mocks.maybeSingle.mockResolvedValue({
+      data: { is_public: true, public_widgets: ["opensource"] },
+      error: null,
+    });
+
+    const { isPublicBadgeWidgetEnabled } =
+      await import("@/lib/badge-validation");
+    await expect(
+      isPublicBadgeWidgetEnabled("octocat", "contributions")
+    ).resolves.toBe(false);
+    await expect(isPublicBadgeWidgetEnabled("octocat", "streak")).resolves.toBe(
+      false
+    );
+  });
+
+  it("throws (fail-closed) when the Supabase query returns an error", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.maybeSingle.mockResolvedValue({
+      data: null,
+      error: { message: "connection refused" },
+    });
+
+    const { isPublicBadgeWidgetEnabled } =
+      await import("@/lib/badge-validation");
+    await expect(
+      isPublicBadgeWidgetEnabled("octocat", "contributions")
+    ).rejects.toThrow("Badge visibility lookup failed: connection refused");
+    expect(errorSpy).toHaveBeenCalledWith(
+      "[badge-validation] Supabase visibility error:",
+      "connection refused"
+    );
+  });
+});
