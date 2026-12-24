@@ -215,9 +215,10 @@ export function tokenize(text: string): string[] {
       .replace(/[\uFE0E\uFE0F\u20E3]/g, "")
       .replace(/([a-z])([A-Z])/g, "$1 $2")
       .toLowerCase()
-      .split(/[^\p{L}\p{M}\p{N}]+/u)
-      .filter((w) => w.length > 1 && !STOPWORDS.has(w))
-      .map(stem)
+      // Match C++ and C# before a plain word would consume just the "c".
+      .match(/c(?:\+\+|#)|[\p{L}\p{M}\p{N}]+/gu)
+      ?.filter((w) => w.length > 1 && !STOPWORDS.has(w))
+      .map(stem) ?? []
   );
 }
 
