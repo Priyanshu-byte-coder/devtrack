@@ -11,6 +11,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 it("honors a shared Redis denial using a valid REST EVAL command", async () => {
   const fetchMock = vi
@@ -34,6 +35,7 @@ it("honors a shared Redis denial using a valid REST EVAL command", async () => {
   expect(options.signal).toBeInstanceOf(AbortSignal);
 });
 it("falls back to the local limiter when Redis returns an invalid command result", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.stubGlobal(
     "fetch",
     vi.fn().mockResolvedValue(Response.json({ error: "ERR invalid result" }))
@@ -42,4 +44,5 @@ it("falls back to the local limiter when Redis returns an invalid command result
     (await proxy(new NextRequest("http://localhost/api/metrics/activity")))
       .status
   ).toBe(200);
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining("using memory"));
 });
