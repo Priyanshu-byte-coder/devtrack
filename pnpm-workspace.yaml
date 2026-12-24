@@ -5,7 +5,8 @@ packages:
 overrides:
   "@types/react": "^18"
   "@types/react-dom": "^18"
-  axios: "^1.20.0"
+  # GHSA-26pv-57r2-4g6r (allowAbsoluteUrls bypass), fixed in 1.22.0.
+  axios: "^1.22.0"
   braces: "3.0.3"
   source-map-js: "^1.2.2"
   sprintf-js: "1.1.3"
