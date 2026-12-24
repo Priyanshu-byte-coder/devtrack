@@ -5,13 +5,10 @@ vi.mock("next-auth/jwt", () => ({
   getToken: vi.fn().mockResolvedValue(null),
 }));
 
-// Test environment raises proxy ANONYMOUS_LIMIT from 10 to 1000 (see src/proxy.ts);
-// sending 1005 requests guarantees the threshold would be exceeded without the "unknown" skip.
-const REQUESTS_ABOVE_TEST_ANON_LIMIT = 1005;
-
 describe("proxy rate limiting for unresolved 'unknown' IPs", () => {
   beforeEach(() => {
     vi.resetModules();
+    vi.stubEnv("NODE_ENV", "production");
     vi.clearAllMocks();
     vi.stubEnv("TRUSTED_PROXY", "none");
     vi.stubEnv("VERCEL", "");
@@ -23,18 +20,16 @@ describe("proxy rate limiting for unresolved 'unknown' IPs", () => {
     vi.unstubAllEnvs();
   });
 
-  it("does not throttle requests when IP resolves to 'unknown'", async () => {
+  it("shares the anonymous quota across metrics and contact", async () => {
     const { proxy } = await import("@/proxy");
 
-    for (let i = 0; i < REQUESTS_ABOVE_TEST_ANON_LIMIT; i++) {
-      const req = new NextRequest("http://localhost/api/metrics/activity", {
-        headers: {
-          "x-forwarded-for": "203.0.113.99",
-          "x-real-ip": "203.0.113.99",
-        },
+    for (let i = 0; i <= 10; i++) {
+      const path = i % 2 ? "/api/metrics/activity" : "/api/contact";
+      const req = new NextRequest("http://localhost" + path, {
+        headers: { "x-forwarded-for": "203.0.113." + i },
       });
       const res = await proxy(req);
-      expect(res.status).not.toBe(429);
+      expect(res.status).toBe(i === 10 ? 429 : 200);
     }
   });
 });

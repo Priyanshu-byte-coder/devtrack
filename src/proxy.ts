@@ -66,16 +66,6 @@ const RATE_LIMIT_CONFIG = {
   AUTH_LIMIT: isTest ? 1000 : AUTH_LIMIT,
 } as const;
 
-// Warn in production if Upstash Redis is not configured (rates reset on cold starts)
-if (
-  process.env.NODE_ENV === "production" &&
-  !process.env.UPSTASH_REDIS_REST_URL
-) {
-  console.warn(
-    "UPSTASH_REDIS_REST_URL is not set – rate limits will use in-memory storage and reset on cold starts."
-  );
-}
-
 type RateLimitResult = {
   allowed: boolean;
   limit: number;
@@ -214,7 +204,7 @@ async function checkUpstashLimit(
     });
 
     if (!response.ok) {
-      return null;
+      throw new Error("Redis request failed");
     }
 
     const data = await response.json();
@@ -224,8 +214,9 @@ async function checkUpstashLimit(
       !data.result.every(
         (value: unknown) => typeof value === "number" && Number.isFinite(value)
       )
-    )
-      return null;
+    ) {
+      throw new Error("Invalid Redis result");
+    }
     const [allowedFlag, currentCount] = data.result as [number, number];
     return {
       allowed: allowedFlag === 1,
@@ -233,11 +224,8 @@ async function checkUpstashLimit(
       remaining: Math.max(limit - currentCount, 0),
       reset,
     };
-  } catch (error) {
-    console.error(
-      "Rate-limiter cloud pipeline failure, falling back to local memory storage:",
-      error
-    );
+  } catch {
+    console.warn("[rate-limit] Redis sliding-window check failed, using memory.");
     return null;
   }
 }
@@ -412,7 +400,7 @@ export async function proxy(req: NextRequest) {
   if (isAuthSensitivePath(pathname)) {
     const ip = getIp(req);
     const authLimit = RATE_LIMIT_CONFIG.AUTH_LIMIT;
-    const authResult = checkAuthRateLimit(ip, authLimit);
+    const authResult = await checkAuthRateLimit(ip, authLimit);
 
     if (!authResult.allowed) {
       console.warn("auth_rate_limit_hit", { ip, path: pathname });
@@ -449,9 +437,6 @@ export async function proxy(req: NextRequest) {
   const githubId =
     typeof rateToken?.githubId === "string" ? rateToken.githubId : null;
   const ip = githubId ? null : getIp(req);
-  if (!githubId && ip === "unknown") {
-    return next();
-  }
   const identifier = githubId ? `user:${githubId}` : `ip:${ip}`;
   const limit = githubId
     ? RATE_LIMIT_CONFIG.AUTHENTICATED_LIMIT
