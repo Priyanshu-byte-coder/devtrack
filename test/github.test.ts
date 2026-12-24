@@ -228,6 +228,20 @@ describe("combineIssuesMetrics", () => {
     });
   });
 
+  it("hides combined trends when any account lacks a comparison", () => {
+    const result = combineIssuesMetrics([
+      makeDetails({ opened: 2, trend: 4 }),
+      makeDetails({
+        opened: 3, trend: 0, trendAvailable: false, complete: false,
+        partialReason: "Month comparison unavailable",
+      }),
+    ]);
+    expect(result).toMatchObject({
+      opened: 5, trend: 0, trendAvailable: false, complete: false,
+      partialReason: "Month comparison unavailable",
+    });
+  });
+
   it("preserves partial status when any account is capped", () => {
     const result = combineIssuesMetrics([
       makeDetails({ opened: 2, currentlyOpen: 2 }),
@@ -612,15 +626,32 @@ describe("issue comparison failures", () => {
     [2, 200, { total_count: 12, incomplete_results: true }],
     [2, 200, {}],
     [2, 200, { total_count: -1 }],
-  ])("rejects comparison %i with status %i and invalid data", async (index, status, body) => {
+  ])("preserves metrics when comparison %i is unavailable", async (index, status, body) => {
     const fetchMock = vi.fn().mockImplementation(async () => {
       const call = fetchMock.mock.calls.length - 1;
       return Response.json(
-        call === index ? body : { total_count: 0, items: [] },
+        call === index ? body : { total_count: 2, items: [] },
         { status: call === index ? status : 200 }
       );
     });
     vi.stubGlobal("fetch", fetchMock);
-    await expect(fetchIssuesMetricsDetails("tok", "alice")).rejects.toThrow();
+    const details = await fetchIssuesMetricsDetails("tok", "alice");
+    expect(details.metrics).toMatchObject({
+      opened: 2, trend: 0, trendAvailable: false, complete: false,
+      partialReason: "Issue metrics use only the first 100 GitHub Search results; Month comparison unavailable",
+    });
+  });
+
+  it.each([401, 429])("preserves HTTP %i for comparison errors", async (status) => {
+    const fetchMock = vi.fn().mockImplementation(async () => {
+      const call = fetchMock.mock.calls.length - 1;
+      return Response.json({ total_count: 0, items: [] }, {
+        status: call === 1 ? status : 200,
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(fetchIssuesMetricsDetails("tok", "alice")).rejects.toMatchObject({
+      name: status === 401 ? "GitHubAuthError" : "GitHubRateLimitError",
+    });
   });
 });

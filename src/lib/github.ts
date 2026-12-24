@@ -1,5 +1,8 @@
 import { githubRequest } from "@/lib/github-request";
-import { throwIfGitHubRateLimited } from "@/lib/github-rate-limit";
+import {
+  GitHubRateLimitError,
+  throwIfGitHubRateLimited,
+} from "@/lib/github-rate-limit";
 
 // Re-export the canonical GitHubAuthError class from github-fetch so all
 // callers share the same class reference and instanceof checks work correctly.
@@ -162,6 +165,8 @@ export interface IssuesMetrics {
   currentlyOpen: number;
   avgCloseTimeDays: number;
   trend: number;
+  /** False when the month comparison could not be calculated. */
+  trendAvailable?: boolean;
   mostActiveRepo: string | null;
   /** Present when GitHub Search could not return every matching issue. */
   complete?: boolean;
@@ -209,6 +214,7 @@ export function combineIssuesMetrics(
   let totalCloseTimeMs = 0;
   let closedSampleCount = 0;
   const partialReasons = new Set<string>();
+  let trendAvailable = true;
   const combinedRepoCounts: Record<string, number> = {};
 
   for (const item of detailsList) {
@@ -216,6 +222,7 @@ export function combineIssuesMetrics(
     closed += item.metrics.closed;
     currentlyOpen += item.metrics.currentlyOpen;
     trend += item.metrics.trend;
+    if (item.metrics.trendAvailable === false) trendAvailable = false;
     if (item.metrics.complete === false) {
       partialReasons.add(
         item.metrics.partialReason ?? "Some issue results are incomplete"
@@ -238,7 +245,8 @@ export function combineIssuesMetrics(
       totalCloseTimeMs,
       closedSampleCount
     ),
-    trend,
+    trend: trendAvailable ? trend : 0,
+    ...(!trendAvailable ? { trendAvailable: false } : {}),
     mostActiveRepo: pickMostActiveRepo(combinedRepoCounts),
     ...(partialReasons.size > 0
       ? {
@@ -339,39 +347,43 @@ export async function fetchIssuesMetricsDetails(
     closedSampleCount
   );
 
-  const thisMonthRes = await githubFetch(
-    `https://api.github.com/search/issues?q=${q}+created:>=${thisMonthStart.toISOString().slice(0, 10)}&per_page=1`,
-    { headers, cache: "no-store" }
-  );
-
-  const lastMonthRes = await githubFetch(
-    `https://api.github.com/search/issues?q=${q}+created:${lastMonthStart.toISOString().slice(0, 10)}..${lastMonthSoFar.toISOString().slice(0, 19)}Z&per_page=1`,
-    { headers, cache: "no-store" }
-  );
-
-  async function comparisonCount(response: Response): Promise<number> {
-    if (!response.ok) {
-      if (response.status === 401) throw new GitHubAuthError();
-      throwIfGitHubRateLimited(response);
-      throw new Error(`GitHub issue comparison failed: ${response.status}`);
+  async function comparisonCount(url: string): Promise<number | null> {
+    try {
+      const response = await githubFetch(url, { headers, cache: "no-store" });
+      if (!response.ok) {
+        if (response.status === 401) throw new GitHubAuthError();
+        throwIfGitHubRateLimited(response);
+        return null;
+      }
+      const data = (await response.json()) as {
+        total_count?: number;
+        incomplete_results?: boolean;
+      };
+      if (
+        data.incomplete_results === true ||
+        typeof data.total_count !== "number" ||
+        !Number.isSafeInteger(data.total_count) ||
+        data.total_count < 0
+      ) return null;
+      return data.total_count;
+    } catch (error) {
+      if (error instanceof GitHubAuthError || error instanceof GitHubRateLimitError)
+        throw error;
+      return null;
     }
-    const data = (await response.json()) as {
-      total_count?: number;
-      incomplete_results?: boolean;
-    };
-    if (
-      data.incomplete_results === true ||
-      typeof data.total_count !== "number" ||
-      !Number.isSafeInteger(data.total_count) ||
-      data.total_count < 0
-    ) {
-      throw new Error("Incomplete GitHub issue comparison");
-    }
-    return data.total_count;
   }
 
-  const thisMonthCount = await comparisonCount(thisMonthRes);
-  const lastMonthCount = await comparisonCount(lastMonthRes);
+  const thisMonthCount = await comparisonCount(
+    `https://api.github.com/search/issues?q=${q}+created:>=${thisMonthStart.toISOString().slice(0, 10)}&per_page=1`
+  );
+  const lastMonthCount = await comparisonCount(
+    `https://api.github.com/search/issues?q=${q}+created:${lastMonthStart.toISOString().slice(0, 10)}..${lastMonthSoFar.toISOString().slice(0, 19)}Z&per_page=1`
+  );
+  const trendAvailable = thisMonthCount !== null && lastMonthCount !== null;
+  const reasons = [
+    partialReason,
+    ...(!trendAvailable ? ["Month comparison unavailable"] : []),
+  ].filter(Boolean);
 
   const repoCounts: Record<string, number> = {};
 
@@ -389,9 +401,10 @@ export async function fetchIssuesMetricsDetails(
       closed,
       currentlyOpen,
       avgCloseTimeDays,
-      trend: thisMonthCount - lastMonthCount,
+      trend: trendAvailable ? thisMonthCount - lastMonthCount : 0,
+      ...(!trendAvailable ? { trendAvailable: false } : {}),
       mostActiveRepo,
-      ...(partialReason ? { complete: false, partialReason } : {}),
+      ...(reasons.length ? { complete: false, partialReason: reasons.join("; ") } : {}),
     },
     totalCloseTimeMs,
     closedSampleCount,
