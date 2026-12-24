@@ -241,7 +241,7 @@ describe("PersonalRecords Confetti", () => {
     }
     for (const label of ["Best Day", "Best Week", "Most Active Month"]) {
       expect(recordCard(label).getByText("Partial data")).toBeInTheDocument();
-      expect(recordCard(label).getByText("—")).toBeInTheDocument();
+      expect(recordCard(label).getByText("3")).toBeInTheDocument();
     }
     expect(recordCard("Longest Streak").queryByText("Partial data")).toBeNull();
     expect(recordCard("Busiest Repo").queryByText("Partial data")).toBeNull();
@@ -278,7 +278,12 @@ describe("PersonalRecords Confetti", () => {
     expect(
       recordCard("Busiest Repo").getByText("Partial data")
     ).toBeInTheDocument();
-    expect(recordCard("Busiest Repo").queryByRole("link")).toBeNull();
+    expect(recordCard("Longest Streak").getByText("12")).toBeInTheDocument();
+    expect(recordCard("Busiest Repo").getByText("12")).toBeInTheDocument();
+    expect(recordCard("Busiest Repo").getByRole("link")).toHaveAttribute(
+      "href",
+      "https://github.com/owner/repo"
+    );
     expect(recordCard("Best Day").queryByText("Partial data")).toBeNull();
 
     values.streak.complete = true;
@@ -310,6 +315,14 @@ describe("PersonalRecords Confetti", () => {
     expect(sessionStorage.getItem(prefix + "longest_streak")).toBe("12");
     expect(sessionStorage.getItem(prefix + "busiest_repo")).toBe("12");
     expect(sessionStorage.getItem(prefix + "best_day")).toBe("15");
+    expect(recordCard("Longest Streak").getByText("1")).toBeInTheDocument();
+    expect(recordCard("Busiest Repo").getByText("2")).toBeInTheDocument();
+    expect(
+      recordCard("Longest Streak").getByText("Partial data")
+    ).toBeInTheDocument();
+    expect(
+      recordCard("Busiest Repo").getByText("Partial data")
+    ).toBeInTheDocument();
     await waitFor(() => expect(mockConfetti).toHaveBeenCalledTimes(1));
   });
 });
