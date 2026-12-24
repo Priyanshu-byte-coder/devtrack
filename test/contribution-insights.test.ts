@@ -55,6 +55,15 @@ describe("Contribution Heatmap Insights Calculations", () => {
   });
 
   describe("calculateLongestStreak", () => {
+    it("breaks at missing calendar days even without zero-count rows", () => {
+      const days = ["2024-01-01", "2024-01-02", "2024-01-04"].map((dateKey) => ({
+        date: new Date(dateKey),
+        dateKey,
+        count: 1,
+      }));
+      expect(calculateLongestStreak(days)).toBe(2);
+    });
+
     it("returns 0 for empty dataset", () => {
       expect(calculateLongestStreak([])).toBe(0);
     });

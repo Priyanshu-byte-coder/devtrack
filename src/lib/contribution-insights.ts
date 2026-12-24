@@ -1,3 +1,5 @@
+import { calculateLongestStreak as longestActiveRun } from "@/lib/streak";
+
 /**
  * Contribution Heatmap Insights calculations library
  */
@@ -77,25 +79,14 @@ export function calculateAverageWeeklyContributions(days: ContributionDay[]): nu
 /**
  * Calculate the longest streak of consecutive days with at least 1 contribution
  */
-export function calculateLongestStreak(days: ContributionDay[]): number {
-  if (!days || days.length === 0) return 0;
-
-  const sorted = sortDays(days);
-  let maxStreak = 0;
-  let currentStreak = 0;
-
-  for (const day of sorted) {
-    if (day.count > 0) {
-      currentStreak += 1;
-      if (currentStreak > maxStreak) {
-        maxStreak = currentStreak;
-      }
-    } else {
-      currentStreak = 0;
-    }
-  }
-
-  return maxStreak;
+export function calculateLongestStreak(
+  days: ContributionDay[],
+  timeZone = "UTC"
+): number {
+  return longestActiveRun(
+    days.filter((day) => day.count > 0).map((day) => day.dateKey),
+    timeZone
+  );
 }
 
 /**
@@ -211,12 +202,15 @@ export function calculateBestContributionMonth(days: ContributionDay[]): { month
 /**
  * Aggregate function to get all insights at once
  */
-export function getContributionInsights(days: ContributionDay[]): ContributionInsightsResult {
+export function getContributionInsights(
+  days: ContributionDay[],
+  timeZone = "UTC"
+): ContributionInsightsResult {
   const bestMonthInfo = calculateBestContributionMonth(days);
   return {
     mostProductiveWeekday: calculateMostProductiveWeekday(days),
     averageWeeklyContributions: calculateAverageWeeklyContributions(days),
-    longestStreak: calculateLongestStreak(days),
+    longestStreak: calculateLongestStreak(days, timeZone),
     longestInactivePeriod: calculateLongestInactivePeriod(days),
     monthlyTrend: calculateMonthlyTrend(days),
     bestMonth: bestMonthInfo.monthName,
