@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as crypto from "@/lib/crypto";
 import * as route from "@/app/api/webhooks/dispatch/metrics/route";
 import { POST } from "@/app/api/webhooks/dispatch/metrics/route";
 
@@ -49,6 +50,24 @@ describe("/api/webhooks/dispatch/metrics", () => {
   });
 
   describe("POST", () => {
+    it.each(["Bearer dispatch-secret-124", "Basic dispatch-secret-123"])(
+      "rejects %s using the shared comparator before reading the body",
+      async (authorization) => {
+        const compare = vi.spyOn(crypto, "safeCompare");
+        const request = new Request("http://localhost/api/webhooks/dispatch/metrics", {
+          method: "POST",
+          headers: { authorization },
+          body: JSON.stringify({ userId: "user-1" }),
+        });
+
+        const response = await POST(request);
+        expect(compare).toHaveBeenCalledWith(authorization, "Bearer dispatch-secret-123");
+        expect(response.status).toBe(401);
+        expect(request.bodyUsed).toBe(false);
+        expect(mocks.dispatchToAllWebhooks).not.toHaveBeenCalled();
+      }
+    );
+
     it("returns 401 when secret is unset or Authorization header mismatches", async () => {
       delete process.env.WEBHOOK_DISPATCH_SECRET;
       const noSecretRes = await POST(
