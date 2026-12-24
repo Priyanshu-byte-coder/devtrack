@@ -6,16 +6,22 @@ import {
 } from "@/lib/dashboard-sync";
 import React, { useCallback, useEffect, useState, useRef } from "react";
 import { useAccount } from "@/components/AccountContext";
+import { useTranslations } from "next-intl";
 import { Trophy, Zap, Flame, Calendar, Star } from "lucide-react";
 import WidgetSkeleton, { SkeletonBlock } from "./WidgetSkeleton";
 
-interface StreakData {
+interface Completeness {
+  complete?: boolean;
+  partialReason?: string;
+}
+
+interface StreakData extends Completeness {
   current: number;
   longest: number;
   lastCommitDate: string | null;
   totalActiveDays: number;
 }
-interface ContributionData {
+interface ContributionData extends Completeness {
   days: number;
   total: number;
   data: Record<string, number>;
@@ -24,6 +30,9 @@ interface Repo {
   name: string;
   commits: number;
   url: string;
+}
+interface RepoData extends Completeness {
+  repos: Repo[];
 }
 function getBestDay(data: Record<string, number>): {
   count: number;
@@ -151,11 +160,12 @@ function getBusiestRepo(repos: Repo[]): {
 }
 export default function PersonalRecords() {
   const { selectedAccount } = useAccount();
+  const t = useTranslations("dashboard");
   const [streak, setStreak] = useState<StreakData | null>(null);
   const [contributions, setContributions] = useState<ContributionData | null>(
     null
   );
-  const [repos, setRepos] = useState<Repo[]>([]);
+  const [repoData, setRepoData] = useState<RepoData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const fetchRecordsRequest = useRef(0);
@@ -183,11 +193,11 @@ export default function PersonalRecords() {
         }
         const streakData = (await streakRes.json()) as StreakData;
         const contribData = (await contribRes.json()) as ContributionData;
-        const reposData = (await reposRes.json()) as { repos: Repo[] };
+        const reposData = (await reposRes.json()) as RepoData;
         if (request !== fetchRecordsRequest.current) return;
         setStreak(streakData);
         setContributions(contribData);
-        setRepos(reposData.repos ?? []);
+        setRepoData(reposData);
       } catch (e) {
         if (request === fetchRecordsRequest.current) {
           setError(
@@ -213,20 +223,34 @@ export default function PersonalRecords() {
   }, [fetchRecords]);
 
   useEffect(() => {
-    if (loading || error || !streak || !contributions) return;
+    if (loading || error || !streak || !contributions || !repoData) return;
 
     const currentRecords = {
-      longest_streak: streak.longest ?? 0,
-      best_day: getBestDay(contributions.data ?? {}).count,
-      best_week: getBestWeek(contributions.data ?? {}).count,
-      best_month: getBestMonth(contributions.data ?? {}).count,
-      busiest_repo: getBusiestRepo(repos).count,
+      longest_streak: streak.complete === false ? null : (streak.longest ?? 0),
+      best_day:
+        contributions.complete === false
+          ? null
+          : getBestDay(contributions.data ?? {}).count,
+      best_week:
+        contributions.complete === false
+          ? null
+          : getBestWeek(contributions.data ?? {}).count,
+      best_month:
+        contributions.complete === false
+          ? null
+          : getBestMonth(contributions.data ?? {}).count,
+      busiest_repo:
+        repoData.complete === false
+          ? null
+          : getBusiestRepo(repoData.repos ?? []).count,
     };
 
     let triggerConfetti = false;
     const storagePrefix = `devtrack_records_${selectedAccount ?? "default"}_`;
 
     for (const [key, currentValue] of Object.entries(currentRecords)) {
+      // An incomplete scan cannot establish or replace a verified record.
+      if (currentValue === null) continue;
       const storageKey = `${storagePrefix}${key}`;
       const prevValueStr = sessionStorage.getItem(storageKey);
 
@@ -254,15 +278,23 @@ export default function PersonalRecords() {
         });
       }
     }
-  }, [loading, error, streak, contributions, repos, selectedAccount]);
+  }, [loading, error, streak, contributions, repoData, selectedAccount]);
   const bestDay = getBestDay(contributions?.data ?? {});
   const bestWeek = getBestWeek(contributions?.data ?? {});
   const bestMonth = getBestMonth(contributions?.data ?? {});
-  const busiestRepo = getBusiestRepo(repos);
+  const busiestRepo = getBusiestRepo(repoData?.repos ?? []);
+  const partialLabel = (source: Completeness | null) =>
+    source?.complete === false
+      ? t("commitsChart.partialHistory", {
+          reason:
+            source.partialReason ?? t("commitsChart.partialReasonDefault"),
+        })
+      : null;
   const records = [
     {
       label: "Longest Streak",
       value: streak?.longest ?? 0,
+      partial: partialLabel(streak),
       unit: "days",
       subtext: "All time",
       icon: Trophy,
@@ -272,6 +304,7 @@ export default function PersonalRecords() {
     {
       label: "Best Day",
       value: bestDay.count,
+      partial: partialLabel(contributions),
       unit: "commits",
       subtext: bestDay.dateLabel ?? "—",
       icon: Zap,
@@ -281,6 +314,7 @@ export default function PersonalRecords() {
     {
       label: "Best Week",
       value: bestWeek.count,
+      partial: partialLabel(contributions),
       unit: "commits",
       subtext: bestWeek.weekLabel ?? "—",
       icon: Flame,
@@ -290,6 +324,7 @@ export default function PersonalRecords() {
     {
       label: "Most Active Month",
       value: bestMonth.count,
+      partial: partialLabel(contributions),
       unit: "commits",
       subtext: bestMonth.monthLabel ?? "—",
       icon: Calendar,
@@ -299,6 +334,7 @@ export default function PersonalRecords() {
     {
       label: "Busiest Repo",
       value: busiestRepo.count,
+      partial: partialLabel(repoData),
       unit: "commits",
       subtext: busiestRepo.repoLabel ?? "—",
       icon: Star,
@@ -353,10 +389,16 @@ export default function PersonalRecords() {
                   />
                 </div>
                 <div className="stat-value mb-1 text-2xl">
-                  {rec.value}
-                  <span className="ml-1 text-xs font-normal text-[var(--muted-foreground)] tracking-normal">
-                    {rec.unit}
-                  </span>
+                  {rec.partial ? (
+                    "—"
+                  ) : (
+                    <>
+                      {rec.value}
+                      <span className="ml-1 text-xs font-normal text-[var(--muted-foreground)] tracking-normal">
+                        {rec.unit}
+                      </span>
+                    </>
+                  )}
                 </div>
                 <div className="text-xs font-medium text-[var(--card-foreground)] opacity-90">
                   {rec.label}
@@ -368,9 +410,11 @@ export default function PersonalRecords() {
                     ? "truncate font-medium text-[var(--card-foreground)]"
                     : "break-words leading-tight text-[var(--muted-foreground)]"
                 }`}
-                title={rec.subtext}
+                title={rec.partial ?? rec.subtext}
               >
-                {rec.isRepo && rec.repoUrl ? (
+                {rec.partial ? (
+                  <span aria-label={rec.partial}>{t("partialWeek")}</span>
+                ) : rec.isRepo && rec.repoUrl ? (
                   <a
                     href={rec.repoUrl}
                     target="_blank"
