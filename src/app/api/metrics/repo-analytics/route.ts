@@ -80,14 +80,19 @@ export async function GET(req: NextRequest) {
   );
 
   try {
+    let secondaryFailed = false;
     const data = await withMetricsCache(
       {
         bypass,
         key,
         // The sheet asks the reader to check back in a minute while GitHub is
         // still computing, so that placeholder must not be kept for the hour.
+        // Transient secondary failures use the same short TTL so empty or zero
+        // fallback data is not cached for an hour either.
         ttlSeconds: (data: RepoAnalyticsResponse) =>
-          data.statsBuilding || data.overview.openIssues === null
+          secondaryFailed ||
+          data.statsBuilding ||
+          data.overview.openIssues === null
             ? 30
             : 60 * 60,
       },
@@ -122,6 +127,7 @@ export async function GET(req: NextRequest) {
             cache: "no-store",
           }
         );
+        if (!contribRes.ok) secondaryFailed = true;
         const contribData = contribRes.ok ? await contribRes.json() : [];
 
         const langRes = await githubRequest(
@@ -134,6 +140,7 @@ export async function GET(req: NextRequest) {
             cache: "no-store",
           }
         );
+        if (!langRes.ok) secondaryFailed = true;
         const langData = langRes.ok ? await langRes.json() : {};
 
         const totalBytes = Object.values(langData).reduce(
@@ -187,6 +194,8 @@ export async function GET(req: NextRequest) {
               });
             }
           }
+        } else {
+          secondaryFailed = true;
         }
 
         if (timeline.length === 0) {
@@ -226,6 +235,7 @@ export async function GET(req: NextRequest) {
             cache: "no-store",
           }
         );
+        if (!prRes.ok) secondaryFailed = true;
         const prLinkHeader = prRes.headers.get("link") ?? "";
         const prLastMatch = prLinkHeader.match(/page=(\d+)>; rel="last"/);
         let totalPrs = 0;
