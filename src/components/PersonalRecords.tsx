@@ -389,16 +389,10 @@ export default function PersonalRecords() {
                   />
                 </div>
                 <div className="stat-value mb-1 text-2xl">
-                  {rec.partial ? (
-                    "—"
-                  ) : (
-                    <>
-                      {rec.value}
-                      <span className="ml-1 text-xs font-normal text-[var(--muted-foreground)] tracking-normal">
-                        {rec.unit}
-                      </span>
-                    </>
-                  )}
+                  {rec.value}
+                  <span className="ml-1 text-xs font-normal text-[var(--muted-foreground)] tracking-normal">
+                    {rec.unit}
+                  </span>
                 </div>
                 <div className="text-xs font-medium text-[var(--card-foreground)] opacity-90">
                   {rec.label}
@@ -410,11 +404,9 @@ export default function PersonalRecords() {
                     ? "truncate font-medium text-[var(--card-foreground)]"
                     : "break-words leading-tight text-[var(--muted-foreground)]"
                 }`}
-                title={rec.partial ?? rec.subtext}
+                title={rec.subtext}
               >
-                {rec.partial ? (
-                  <span aria-label={rec.partial}>{t("partialWeek")}</span>
-                ) : rec.isRepo && rec.repoUrl ? (
+                {rec.isRepo && rec.repoUrl ? (
                   <a
                     href={rec.repoUrl}
                     target="_blank"
@@ -442,6 +434,15 @@ export default function PersonalRecords() {
                   </a>
                 ) : (
                   rec.subtext
+                )}
+                {rec.partial && (
+                  <span
+                    className="mt-1 block whitespace-normal text-[var(--muted-foreground)]"
+                    title={rec.partial}
+                    aria-label={rec.partial}
+                  >
+                    {t("partialWeek")}
+                  </span>
                 )}
               </div>
             </div>
