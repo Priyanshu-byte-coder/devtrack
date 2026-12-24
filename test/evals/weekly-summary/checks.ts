@@ -120,39 +120,46 @@ function statedNumbers(text: string): number[] {
  */
 function metricMismatches(text: string, metrics: WeeklyMetrics): string[] {
   const failures: string[] = [];
+  // Unlike general prose, an explicit metric count can safely include one or zero.
+  const count = String.raw`(\d[\d,]*|${WRITTEN_NUMBER.source}|one|zero)`;
+  const metricPattern = (prefix: string, suffix: string) =>
+    new RegExp(String.raw`\b${prefix}\s+${count}${suffix}\b`, "gi");
 
   const rules: Array<[string, number, RegExp]> = [
     [
       "commits",
       metrics.commits.current,
-      /\b(?:made|pushed|recorded)\s+(\d[\d,]*)\s+commits?\b/gi,
+      metricPattern("(?:made|pushed|recorded)", String.raw`\s+commits?`),
     ],
     [
       "merged PRs",
       metrics.prs.thisWeek.merged,
-      /\bmerged\s+(\d[\d,]*)\s+(?:PRs?|pull requests?)\b/gi,
+      metricPattern("merged", String.raw`\s+(?:PRs?|pull requests?)`),
     ],
     [
       "opened PRs",
       metrics.prs.thisWeek.opened,
-      /\bopened\s+(\d[\d,]*)\s+(?:PRs?|pull requests?)\b/gi,
+      metricPattern("opened", String.raw`\s+(?:PRs?|pull requests?)`),
     ],
     [
       "active days",
       metrics.activeDays.thisWeek,
-      /\b(?:had|logged)\s+(\d[\d,]*)\s+active days?\b/gi,
+      metricPattern("(?:had|logged)", String.raw`\s+active days?`),
     ],
     [
       "streak",
       metrics.streak,
-      /\b(?:kept|maintained)\s+(?:an?\s+)?(\d[\d,]*)-day streak\b/gi,
+      metricPattern(String.raw`(?:kept|maintained)(?:\s+an?)?`, "-day streak"),
     ],
   ];
 
   // Remove parenthetical comparisons without skipping the
   // current-week metric claim that precedes them.
   const claimsText = text.replace(
-    /\(\s*(?:\d[\d,]*\s+)?(?:more|fewer|less)\s+than\s+(?:the\s+)?(?:last|previous)\s+week\s*\)/gi,
+    new RegExp(
+      String.raw`\(\s*(?:${count}\s+)?(?:more|fewer|less)\s+than\s+(?:the\s+)?(?:last|previous)\s+week\s*\)`,
+      "gi"
+    ),
     ""
   );
 
@@ -180,7 +187,13 @@ function metricMismatches(text: string, metrics: WeeklyMetrics): string[] {
 
       for (const [metric, expected, pattern] of rules) {
         for (const match of clause.matchAll(pattern)) {
-          const actual = Number(match[1].replace(/,/g, ""));
+          const countText = match[1].toLowerCase();
+          const actual =
+            countText === "one"
+              ? 1
+              : countText === "zero"
+                ? 0
+                : statedNumbers(countText)[0];
 
           if (actual !== expected) {
             failures.push(`metric mismatch: ${metric}`);
