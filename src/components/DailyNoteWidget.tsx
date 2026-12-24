@@ -22,9 +22,13 @@ export default function DailyNoteWidget() {
   const [loading, setLoading] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
+  const [staleDate, setStaleDate] = useState(false);
   const [note, setNote] = useState("");
   const [yesterdayNote, setYesterdayNote] = useState("");
   const [showYesterday, setShowYesterday] = useState(false);
+  const loadedDate = useRef<string | null>(null);
+  const switchingDate = useRef(false);
+  const loadingNotes = useRef(false);
   const editRevision = useRef(0);
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const pendingEdit = useRef<{ note: string; date: string } | null>(null);
@@ -33,22 +37,33 @@ export default function DailyNoteWidget() {
   );
 
   const fetchNotes = useCallback(async () => {
+    if (loadingNotes.current) return;
+    loadingNotes.current = true;
     try {
       setLoading(true);
       setLoadFailed(false);
 
-      const response = await fetch(
-        `/api/daily-note?date=${getLocalDateString()}`
-      );
-      if (!response.ok) throw new Error("Failed to fetch notes");
+      // The request may span midnight (or a local timezone change). Never
+      // expose a response as today's plan unless it is for the current day.
+      for (;;) {
+        const date = getLocalDateString();
+        const response = await fetch(`/api/daily-note?date=${date}`);
+        if (!response.ok) throw new Error("Failed to fetch notes");
 
-      const data = await response.json();
-      setNote(data.todayNote || "");
-      setYesterdayNote(data.yesterdayNote || "");
+        const data = await response.json();
+        if (date !== getLocalDateString()) continue;
+
+        loadedDate.current = date;
+        setNote(data.todayNote || "");
+        setYesterdayNote(data.yesterdayNote || "");
+        setStaleDate(false);
+        break;
+      }
     } catch (error) {
       setLoadFailed(true);
       console.error("Failed to fetch notes");
     } finally {
+      loadingNotes.current = false;
       setLoading(false);
     }
   }, []);
@@ -62,7 +77,7 @@ export default function DailyNoteWidget() {
     saveTimer.current = undefined;
     const edit = pendingEdit.current;
     pendingEdit.current = null;
-    if (!edit) return;
+    if (!edit) return saveQueue.current;
     const revision = editRevision.current;
 
     // An older POST must finish before a later DELETE (or the note could
@@ -90,17 +105,72 @@ export default function DailyNoteWidget() {
         console.error("Failed to save note");
       }
     });
+    return saveQueue.current;
   }, []);
+
+  const refreshDate = useCallback(async () => {
+    if (!loadedDate.current || switchingDate.current || loadingNotes.current)
+      return;
+    if (loadedDate.current === getLocalDateString()) {
+      setStaleDate(false);
+      return;
+    }
+
+    switchingDate.current = true;
+    setStaleDate(true);
+    setLoading(true);
+    try {
+      // Finish any prior-day write before reading the next day's plan. If
+      // it fails, retain the pending edit and retry button instead of
+      // discarding it or assigning the old text to the new date.
+      await savePendingEdit();
+      if (!pendingEdit.current) await fetchNotes();
+    } finally {
+      switchingDate.current = false;
+      setLoading(false);
+    }
+  }, [fetchNotes, savePendingEdit]);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const checkDate = () => {
+      clearTimeout(timer);
+      void refreshDate();
+      const now = new Date();
+      const midnight = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate() + 1
+      );
+      timer = setTimeout(checkDate, midnight.getTime() - now.getTime());
+    };
+
+    // Timers can be throttled in background tabs; check the date again
+    // when the user returns, and reschedule for the actual local midnight.
+    checkDate();
+    window.addEventListener("focus", checkDate);
+    document.addEventListener("visibilitychange", checkDate);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("focus", checkDate);
+      document.removeEventListener("visibilitychange", checkDate);
+    };
+  }, [refreshDate]);
 
   useEffect(() => () => clearTimeout(saveTimer.current), []);
 
   function editNote(value: string) {
     if (value.length > 280) return;
+    const date = loadedDate.current;
+    if (!date || date !== getLocalDateString() || switchingDate.current) {
+      void refreshDate();
+      return;
+    }
     setNote(value);
     // Loading an existing note never queues a save. Blur and the debounce
     // share one pending edit, so either can flush it, but not both.
     editRevision.current++;
-    pendingEdit.current = { note: value, date: getLocalDateString() };
+    pendingEdit.current = { note: value, date };
     clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => void savePendingEdit(), 500);
   }
@@ -153,6 +223,7 @@ export default function DailyNoteWidget() {
       <div className="space-y-2">
         <textarea
           value={note}
+          disabled={staleDate}
           onChange={(e) => editNote(e.target.value)}
           onBlur={() => void savePendingEdit()}
           placeholder={t("placeholder")}
@@ -177,7 +248,9 @@ export default function DailyNoteWidget() {
             </p>
             <button
               type="button"
-              onClick={() => savePendingEdit()}
+              onClick={() =>
+                void (staleDate ? refreshDate() : savePendingEdit())
+              }
               className="px-btn px-btn-sm px-btn-ghost"
             >
               {t("tryAgain")}
