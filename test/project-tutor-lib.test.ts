@@ -267,6 +267,22 @@ describe("grounded context in buildRepoContext", () => {
 });
 
 describe("selectKeyFiles", () => {
+  it("selects JS and TS modules while skipping declarations and minified bundles", () => {
+    const sources = ["src/main.mjs", "src/util.cjs", "src/db.mts", "server.cts"];
+    const paths = [
+      "src/types.d.mts",
+      "src/types.d.cts",
+      "src/app.min.mjs",
+      "src/app.min.cjs",
+      "dist/out.mjs",
+      "package.json",
+      ...sources,
+    ];
+
+    const tree = paths.map((path, index) => ({ path, size: 100 - index }));
+    expect(selectKeyFiles(tree)).toEqual(["package.json", ...sources]);
+  });
+
   it("prefers package.json, then the largest src/ files, capped at 5", () => {
     const picked = selectKeyFiles([
       { path: "README.md", size: 5000 },
