@@ -31,8 +31,14 @@ describe("parseGitHubLocation", () => {
       "India, Nadiad, Gujarat",
       { country: "IN", region: "Gujarat", city: "Nadiad" },
     ],
+    ["India, Gujarat, Nadiad", { country: "IN", region: "Gujarat" }],
+    ["Gujarat, India (IST)", { country: "IN", region: "Gujarat" }],
+    ["Gujarat, Remote", { country: "IN", region: "Gujarat" }],
+    ["Gujarat, India, 380001", { country: "IN", region: "Gujarat" }],
+    ["380001, Gujarat, India", { country: "IN", region: "Gujarat" }],
+    ["Sector 12, Gujarat, India", { country: "IN", region: "Gujarat" }],
     [
-      "India, Gujarat, Nadiad",
+      "India, 380001, Nadiad, Gujarat",
       { country: "IN", region: "Gujarat", city: "Nadiad" },
     ],
     [

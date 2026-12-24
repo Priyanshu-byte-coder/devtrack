@@ -463,10 +463,15 @@ export function parseGitHubLocation(text: unknown): PlaceGuess {
       };
     }
     if (region) {
-      // A smaller city may be written before or after the state and country.
-      // Neither the detected country nor another state is a city candidate.
+      // Only guess a smaller city from before the state, skipping countries,
+      // states and segments with digits (such as postal codes).
       const smallerCityIndex = parts.findIndex(
-        (part, i) => i !== countryIndex && !STATE_BY_KEY.has(part)
+        (part, i) =>
+          i < regionIndex &&
+          i !== countryIndex &&
+          !countries.has(part) &&
+          !STATE_BY_KEY.has(part) &&
+          !/\d/.test(part)
       );
       const city =
         smallerCityIndex === -1 ? null : parseCity(raw[smallerCityIndex]);
