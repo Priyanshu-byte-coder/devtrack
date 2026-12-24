@@ -74,6 +74,19 @@ async function createGoal(title: string, unit: string) {
 }
 
 describe("GoalTracker create form", () => {
+  it("exposes the selected recurrence without submitting the form", async () => {
+    const { requests } = setupGoalForm("commits");
+    const once = await screen.findByRole("button", { name: "One-time" });
+    const weekly = screen.getByRole("button", { name: "Weekly" });
+    expect(once).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(weekly);
+
+    expect(once).toHaveAttribute("aria-pressed", "false");
+    expect(weekly).toHaveAttribute("aria-pressed", "true");
+    expect(requests()).toEqual(["GET /api/goals"]);
+  });
+
   afterEach(() => vi.unstubAllGlobals());
 
   it.each(["commits", "prs", "hours"] as const)(
