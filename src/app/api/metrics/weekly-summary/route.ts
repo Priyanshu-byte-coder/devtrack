@@ -29,8 +29,7 @@ import { countWeeklyIssueActivity } from "@/lib/weekly-summary-issues";
 export const dynamic = "force-dynamic";
 
 // Returns the start of the current week (Monday 00:00:00 UTC).
-// All week boundary comparisons use UTC to stay consistent with GitHub's
-// commit timestamps, which are always returned in UTC.
+// Commit timestamps may contain offsets; week boundaries and day buckets use UTC.
 function getCurrentWeekStartUtc(now: Date = new Date()): Date {
   const currentWeekStart = new Date(now);
   currentWeekStart.setUTCDate(
@@ -181,7 +180,7 @@ async function fetchWeeklySummaryForAccount(
     // Partition commits into this week vs last week using UTC week boundaries.
     for (const item of commitItems) {
       const commitDate = new Date(item.commit.author.date);
-      const dateStr = item.commit.author.date.slice(0, 10);
+      const dateStr = toDateStr(commitDate);
 
       if (commitDate >= sevenDaysAgo) {
         recent7DaysMap.set(dateStr, (recent7DaysMap.get(dateStr) ?? 0) + 1);
