@@ -102,7 +102,10 @@ export async function GET(req: Request) {
         isSunday = now.getUTCDay() === 0;
       }
 
-      if (localHour !== 20) {
+      // Any hour of the user's evening, not only 20:00: GitHub drops many
+      // scheduled hourly runs, and a dropped 20:00 run used to mean no
+      // reminder that day. The 20-hour filter above keeps it to one a day.
+      if (localHour < 20) {
         continue;
       }
 
