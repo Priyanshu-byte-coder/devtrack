@@ -361,6 +361,26 @@ describe("selectReadmeExcerpt", () => {
     expect(excerpt.text.length).toBeLessThanOrEqual(2000);
   });
 
+  it("keeps the opening when only the heading matches the current question", () => {
+    const readme =
+      "# Demo\n\nOverview.\n\n## Configuration\n\n" +
+      "Set DATABASE_URL before starting the server.\n\n" +
+      "General project information. ".repeat(90) +
+      "\n\nRun the tests with npm test.";
+    const question = "Explain configuration";
+    const opening = selectReadmeExcerpt(readme, question, 2000);
+    const excerpt = selectReadmeExcerpt(readme, question, 2000, [
+      "How do I run the tests?",
+    ]);
+
+    expect(excerpt.strategy).toBe("ranked");
+    expect(excerpt.text).toContain(
+      "Set DATABASE_URL before starting the server."
+    );
+    expect(excerpt.text).not.toContain("Run the tests with npm test.");
+    expect(excerpt).toEqual(opening);
+  });
+
   it("keeps the existing opening when it already contains matching terms", () => {
     const body =
       "Set DATABASE_URL before starting the server.\n\n" +

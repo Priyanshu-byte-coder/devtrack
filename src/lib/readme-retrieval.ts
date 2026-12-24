@@ -347,7 +347,7 @@ function cutRankedSection(
   const matches = (value: string, terms: ReadonlySet<string>) =>
     tokenize(value).some((term) => terms.has(term));
   let terms = new Set(tokenize(question));
-  if (!matches(body, terms)) {
+  if (!matches(text, terms)) {
     terms = new Set(
       tokenize(
         earlierQuestions
