@@ -2,14 +2,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { GET } from "@/app/api/badge/commits/route";
 import { checkBadgeRateLimit, getBadgeClientIp } from "@/lib/badge-rate-limit";
-import { isRegisteredDevTrackUser } from "@/lib/badge-validation";
+import { isPublicBadgeWidgetEnabled } from "@/lib/badge-validation";
 import { githubRequest } from "@/lib/github-request";
 import { GitHubRateLimitError } from "@/lib/github-rate-limit";
 
 const redisStore = vi.hoisted(() => new Map<string, unknown>());
+const getCachedDataMock = vi.hoisted(() =>
+  vi.fn(async (key: string) => redisStore.get(key) ?? null)
+);
 
 vi.mock("@/lib/redis-cache-helper", () => ({
-  getCachedData: vi.fn(async (key: string) => redisStore.get(key) ?? null),
+  getCachedData: getCachedDataMock,
   setCachedData: vi.fn(async (key: string, value: unknown) => {
     redisStore.set(key, value);
   }),
@@ -29,7 +32,7 @@ vi.mock("@/lib/badge-validation", async (importOriginal) => {
     await importOriginal<typeof import("@/lib/badge-validation")>();
   return {
     ...actual,
-    isRegisteredDevTrackUser: vi.fn(),
+    isPublicBadgeWidgetEnabled: vi.fn(),
   };
 });
 
@@ -47,7 +50,7 @@ describe("GET /api/badge/commits", () => {
       remaining: 19,
       reset: Math.floor(Date.now() / 1000) + 3600,
     });
-    vi.mocked(isRegisteredDevTrackUser).mockResolvedValue(true);
+    vi.mocked(isPublicBadgeWidgetEnabled).mockResolvedValue(true);
   });
 
   it("returns 429 when the rate limiter says no", async () => {
@@ -84,7 +87,7 @@ describe("GET /api/badge/commits", () => {
     }
   );
 
-  it("returns 200 SVG badge with commit count on the happy path", async () => {
+  it("returns 200 SVG badge with commit count and profile cache tags on the happy path", async () => {
     vi.mocked(githubRequest).mockResolvedValue(
       new Response(JSON.stringify({ total_count: 42 }), {
         status: 200,
@@ -95,9 +98,47 @@ describe("GET /api/badge/commits", () => {
     const res = await GET(makeRequest("user=octocat"));
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("image/svg+xml");
+    expect(res.headers.get("vercel-cache-tag")).toBe("public-profile:octocat");
+    expect(res.headers.get("netlify-cache-tag")).toBe("public-profile:octocat");
+    expect(isPublicBadgeWidgetEnabled).toHaveBeenCalledWith(
+      "octocat",
+      "contributions"
+    );
     const svg = await res.text();
     expect(svg).toContain("<svg");
     expect(svg).toContain("42");
+  });
+
+  it("returns 404 without calling GitHub or reading cached badge when profile is private or hidden", async () => {
+    redisStore.set("badge:last-good:v1:commits:octocat", "<svg>42</svg>");
+    vi.mocked(isPublicBadgeWidgetEnabled).mockResolvedValue(false);
+
+    const res = await GET(makeRequest("user=octocat"));
+
+    expect(res.status).toBe(404);
+    expect(res.headers.get("content-type")).toContain("image/svg+xml");
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(await res.text()).toContain("user not found");
+    expect(githubRequest).not.toHaveBeenCalled();
+    expect(getCachedDataMock).not.toHaveBeenCalled();
+  });
+
+  it("fails closed with 500 error badge when visibility lookup throws", async () => {
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    redisStore.set("badge:last-good:v1:commits:octocat", "<svg>42</svg>");
+    vi.mocked(isPublicBadgeWidgetEnabled).mockRejectedValue(
+      new Error("Badge visibility lookup failed: timeout")
+    );
+
+    const res = await GET(makeRequest("user=octocat"));
+
+    expect(res.status).toBe(500);
+    expect(res.headers.get("content-type")).toContain("image/svg+xml");
+    expect(res.headers.get("cache-control")).toBe("public, max-age=60");
+    expect(await res.text()).toContain("unavailable");
+    expect(githubRequest).not.toHaveBeenCalled();
+    expect(getCachedDataMock).not.toHaveBeenCalled();
+    consoleSpy.mockRestore();
   });
 
   function githubRateLimit() {
@@ -124,6 +165,8 @@ describe("GET /api/badge/commits", () => {
       "public, max-age=60, s-maxage=60"
     );
     expect(res.headers.get("x-devtrack-badge")).toBe("rate-limited");
+    expect(res.headers.get("vercel-cache-tag")).toBe("public-profile:octocat");
+    expect(res.headers.get("netlify-cache-tag")).toBe("public-profile:octocat");
     expect(await res.text()).toContain("too many requests");
   });
 
@@ -142,6 +185,20 @@ describe("GET /api/badge/commits", () => {
 
     expect(res.status).toBe(200);
     expect(res.headers.get("x-devtrack-badge")).toBe("stale");
+    expect(res.headers.get("vercel-cache-tag")).toBe("public-profile:octocat");
+    expect(res.headers.get("netlify-cache-tag")).toBe("public-profile:octocat");
     expect(await res.text()).toBe(goodSvg);
+  });
+
+  it("does not serve the last good badge after visibility is disabled", async () => {
+    redisStore.set("badge:last-good:v1:commits:octocat", "<svg>42</svg>");
+    vi.mocked(isPublicBadgeWidgetEnabled).mockResolvedValue(false);
+    vi.mocked(githubRequest).mockRejectedValue(githubRateLimit());
+
+    const res = await GET(makeRequest("user=octocat"));
+
+    expect(res.status).toBe(404);
+    expect(await res.text()).toContain("user not found");
+    expect(getCachedDataMock).not.toHaveBeenCalled();
   });
 });
