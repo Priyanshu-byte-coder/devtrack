@@ -427,6 +427,8 @@ describe("GET /api/metrics/issues", () => {
       avgCloseTimeDays: 4,
       trend: -1,
       mostActiveRepo: "api",
+      complete: false,
+      partialReason: "Issue metrics loaded for 2 of 3 linked accounts",
     });
   });
 
