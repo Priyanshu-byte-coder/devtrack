@@ -75,24 +75,32 @@ describe("ai-mentor utility functions", () => {
       expect(insights.some((i) => i.id === "low-consistency")).toBe(false);
     });
 
-    it("counts consistency days in the user's local calendar", () => {
-      const metrics = createBaseMetrics();
-      metrics.commits = [
-        { date: "2026-11-16", count: 1 },
-        { date: "2026-11-17", count: 1 },
-        { date: "2026-12-16", count: 1 },
-        { date: "2026-12-17", count: 1 },
-      ];
+    it.each([
+      ["2026-12-15T18:29:59Z", 1],
+      ["2026-12-15T18:30:00Z", 2],
+      ["2026-12-16T18:30:00Z", 2],
+    ])(
+      "counts active days across Kolkata midnight at %s",
+      (instant, activeDays) => {
+        const metrics = createBaseMetrics();
+        metrics.commits = [
+          // Nov 17 is still inside the 30-day window on Dec 16.
+          { date: "2026-11-17", count: 1 },
+          { date: "2026-12-16", count: 1 },
+          { date: "2026-12-17", count: 1 },
+        ];
 
-      const insights = analyzePatterns(
-        metrics,
-        new Date("2026-12-15T20:00:00Z"),
-        "Asia/Kolkata"
-      );
-
-      const consistency = insights.find((insight) => insight.id === "low-consistency");
-      expect(consistency?.params).toEqual({ activeDays: 2 });
-    });
+        const insights = analyzePatterns(
+          metrics,
+          new Date(instant),
+          "Asia/Kolkata"
+        );
+        const consistency = insights.find(
+          (insight) => insight.id === "low-consistency"
+        );
+        expect(consistency?.params).toEqual({ activeDays });
+      }
+    );
 
     it("counts active days in the last 30 calendar days, not the last 30 entries", () => {
       // The contributions API only returns days that had commits. 30 active
@@ -375,6 +383,33 @@ describe("ai-mentor utility functions", () => {
       );
 
       expect(trend).toEqual({ direction: "up", percentage: 0 });
+    });
+
+    it("keeps the 45-day windows on local dates when daylight saving ends", () => {
+      // 23:30 on Nov 1 in Los Angeles. Subtracting 45 full days from the
+      // instant lands on Sep 18 at 00:30, but the calendar split is Sep 17.
+      const metrics: DeveloperMetrics = {
+        commits: [
+          { date: "2026-08-03", count: 20 }, // outside the 90 days
+          { date: "2026-08-04", count: 1 },
+          { date: "2026-09-17", count: 3 },
+          { date: "2026-09-18", count: 2 },
+          { date: "2026-11-01", count: 4 },
+          { date: "2026-11-02", count: 10 }, // tomorrow locally
+        ],
+        prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
+        streak: { current: 0, longest: 0, activeDays: 0 },
+        repos: [],
+      };
+
+      const trend = computeTrends(
+        metrics,
+        new Date("2026-11-02T07:30:00Z"),
+        "America/Los_Angeles"
+      );
+
+      // Aug 4–Sep 17 has 4 commits and Sep 18–Nov 1 has 6.
+      expect(trend).toEqual({ direction: "up", percentage: 50 });
     });
 
     it("does not flag fromZero when both periods are empty", () => {
