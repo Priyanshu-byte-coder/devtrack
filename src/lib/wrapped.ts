@@ -1,4 +1,4 @@
-import { calculateStreak } from "@/lib/streak";
+import { calculateStreakFromDates } from "@/lib/streak";
 
 export interface WrappedCommit {
   date: string;
@@ -88,18 +88,14 @@ export function getYearRange(year: number, now = new Date()) {
 }
 
 export function calculateLongestStreak(
-  contributionsByDate: Record<string, number>
+  contributionsByDate: Record<string, number>,
+  timeZone = "UTC",
+  freezeDates = new Set<string>()
 ) {
   const activeDates = new Set(
-    Object.entries(contributionsByDate)
-      .filter(([, count]) => count > 0)
-      .map(([date]) => date)
+    Object.keys(contributionsByDate).filter((day) => contributionsByDate[day] > 0)
   );
-  const dates = Array.from(activeDates).sort();
-  const { longestStreak } = calculateStreak(
-    dates.map((day) => new Date(`${day}T00:00:00Z`))
-  );
-  return longestStreak;
+  return calculateStreakFromDates(activeDates, freezeDates, timeZone).longest;
 }
 
 export function getMostProductiveMonth(

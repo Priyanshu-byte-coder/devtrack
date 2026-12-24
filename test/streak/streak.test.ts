@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { calculateCurrentStreak, calculateLongestStreak } from '@/lib/streak-utils';
+import { calculateCurrentStreak, calculateLongestStreak } from '@/lib/streak';
 
 describe('Streak Utilities', () => {
   describe('calculateCurrentStreak', () => {

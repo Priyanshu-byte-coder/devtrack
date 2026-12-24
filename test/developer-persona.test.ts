@@ -4,7 +4,7 @@ import {
   mergeCommitCounts,
   mergeSignals,
   DeveloperSignals,
-  calculateStreaks,
+  summarizeActivity,
   formatDurationHours,
   choosePersonaCandidate,
   buildSmartInsightCandidates,
@@ -216,9 +216,9 @@ describe("Developer Persona Utilities", () => {
     });
   });
 
-  describe("calculateStreaks", () => {
+  describe("summarizeActivity", () => {
     it("returns zeros for empty commit history", () => {
-      const result = calculateStreaks({});
+      const result = summarizeActivity({});
       expect(result).toEqual({
         currentStreak: 0,
         longestStreak: 0,
@@ -231,7 +231,7 @@ describe("Developer Persona Utilities", () => {
 
     it("returns correct streak info for single day commit", () => {
       const today = new Date().toISOString().slice(0, 10);
-      const result = calculateStreaks({ [today]: 1 });
+      const result = summarizeActivity({ [today]: 1 });
       expect(result.currentStreak).toBe(1);
       expect(result.longestStreak).toBe(1);
       expect(result.totalActiveDays).toBe(1);
@@ -247,7 +247,7 @@ describe("Developer Persona Utilities", () => {
         .slice(0, 10);
       const day3 = today.toISOString().slice(0, 10);
 
-      const result = calculateStreaks({
+      const result = summarizeActivity({
         [day1]: 1,
         [day2]: 2,
         [day3]: 1,
@@ -266,7 +266,7 @@ describe("Developer Persona Utilities", () => {
         .slice(0, 10);
       const day3 = today.toISOString().slice(0, 10); // gap of 2 days before today
 
-      const result = calculateStreaks({
+      const result = summarizeActivity({
         [day1]: 1,
         [day2]: 1,
         [day3]: 1,
@@ -355,7 +355,7 @@ describe("Developer Persona Utilities", () => {
         additions: 0,
         deletions: 0,
       };
-      const summary = calculateStreaks({});
+      const summary = summarizeActivity({});
       const result = buildSmartInsightCandidates(
         signals,
         summary,
@@ -375,7 +375,7 @@ describe("Developer Persona Utilities", () => {
         additions: 0,
         deletions: 0,
       };
-      const summary = calculateStreaks(signals.commitCountsByDate);
+      const summary = summarizeActivity(signals.commitCountsByDate);
       const result = buildSmartInsightCandidates(
         signals,
         summary,

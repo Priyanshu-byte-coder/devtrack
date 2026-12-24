@@ -1,4 +1,5 @@
-import { calculateStreak } from "@/lib/streak";
+import { getLocalDateString } from "@/lib/date-utils";
+import { calculateStreakFromDates } from "@/lib/streak";
 
 export type PersonaKey =
   | "night_owl"
@@ -111,24 +112,13 @@ function getUtcWeekStart(date: Date): Date {
  * @param commitCountsByDate - A mapping of date strings to commit counts.
  * @returns An object containing streak statistics and week-over-week commit data.
  */
-export function calculateStreaks(commitCountsByDate: Record<string, number>) {
-  const commitDays = Object.keys(commitCountsByDate).sort();
-
-  if (commitDays.length === 0) {
-    return {
-      currentStreak: 0,
-      longestStreak: 0,
-      totalActiveDays: 0,
-      currentWeekCommits: 0,
-      previousWeekCommits: 0,
-      activeDaysThisWeek: 0,
-    };
-  }
-  const { currentStreak, longestStreak } = calculateStreak(
-    commitDays.map((day) => new Date(day))
-  );
-
-  const currentWeekStart = getUtcWeekStart(new Date());
+export function summarizeActivity(
+  commitCountsByDate: Record<string, number>,
+  timeZone = "UTC"
+) {
+  const today = getLocalDateString(timeZone);
+  const commitDays = new Set<string>();
+  const currentWeekStart = getUtcWeekStart(new Date(today));
   const previousWeekStart = new Date(currentWeekStart.getTime() - 7 * 86400000);
   const previousWeekEnd = new Date(currentWeekStart.getTime() - 1);
 
@@ -137,6 +127,8 @@ export function calculateStreaks(commitCountsByDate: Record<string, number>) {
   let activeDaysThisWeek = 0;
 
   for (const [date, count] of Object.entries(commitCountsByDate)) {
+    if (count <= 0 || date > today) continue;
+    commitDays.add(date);
     const commitDate = new Date(date);
 
     if (commitDate >= currentWeekStart) {
@@ -150,10 +142,11 @@ export function calculateStreaks(commitCountsByDate: Record<string, number>) {
     }
   }
 
+  const streak = calculateStreakFromDates(commitDays, new Set(), timeZone);
   return {
-    currentStreak,
-    longestStreak,
-    totalActiveDays: commitDays.length,
+    currentStreak: streak.current,
+    longestStreak: streak.longest,
+    totalActiveDays: streak.totalActiveDays,
     currentWeekCommits,
     previousWeekCommits,
     activeDaysThisWeek,
@@ -231,7 +224,7 @@ function addInsight(
  */
 export function buildSmartInsightCandidates(
   signals: DeveloperSignals,
-  summary: ReturnType<typeof calculateStreaks>,
+  summary: ReturnType<typeof summarizeActivity>,
   persona: PersonaKey
 ): SmartInsight[] {
   const insights: Array<SmartInsight & { score: number }> = [];
@@ -338,9 +331,10 @@ export function buildSmartInsightCandidates(
  * @returns The computed persona and insights response.
  */
 export function buildDeveloperPersonaResponse(
-  signals: DeveloperSignals
+  signals: DeveloperSignals,
+  timeZone = "UTC"
 ): PersonaResponse {
-  const summary = calculateStreaks(signals.commitCountsByDate);
+  const summary = summarizeActivity(signals.commitCountsByDate, timeZone);
   const totalCommits = Object.values(signals.commitCountsByDate).reduce(
     (sum, count) => sum + count,
     0

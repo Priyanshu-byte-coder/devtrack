@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect } from "vitest";
 import {
   getYearRange,
   calculateLongestStreak,
@@ -12,15 +12,7 @@ import {
   getHourCounts,
   getDailyLevels,
 } from "@/lib/wrapped";
-import { calculateStreak } from "@/lib/streak";
-
-vi.mock("@/lib/streak", () => ({
-  calculateStreak: vi.fn(),
-}));
-
-beforeEach(() => {
-  vi.clearAllMocks();
-});
+import { calculateStreakFromDates } from "@/lib/streak";
 
 describe("wrapped", () => {
   describe("getYearRange", () => {
@@ -64,41 +56,25 @@ describe("wrapped", () => {
 
   describe("calculateLongestStreak", () => {
     it("returns 0 for empty contributions map", () => {
-      vi.mocked(calculateStreak).mockReturnValue({
-        currentStreak: 0,
-        longestStreak: 0,
-      });
       expect(calculateLongestStreak({})).toBe(0);
     });
 
     it("returns streak from calculateStreak for single active day", () => {
-      vi.mocked(calculateStreak).mockReturnValue({
-        currentStreak: 1,
-        longestStreak: 1,
-      });
       expect(calculateLongestStreak({ "2024-01-15": 5 })).toBe(1);
     });
 
-    it("returns longest streak for multiple days", () => {
-      vi.mocked(calculateStreak).mockReturnValue({
-        currentStreak: 10,
-        longestStreak: 30,
-      });
-      expect(calculateLongestStreak({ "2024-01-15": 3, "2024-02-10": 5 })).toBe(
-        30
-      );
+    it("agrees with the dashboard on sparse calendar data", () => {
+      const days = { "2024-01-04": 1, "2024-01-01": 2, "2024-01-02": 1 };
+      const dashboard = calculateStreakFromDates(new Set(Object.keys(days)));
+      expect(dashboard.longest).toBe(2);
+      expect(calculateLongestStreak(days)).toBe(dashboard.longest);
     });
 
-    it("filters out dates with zero contributions", () => {
-      vi.mocked(calculateStreak).mockReturnValue({
-        currentStreak: 1,
-        longestStreak: 1,
-      });
-      calculateLongestStreak({ "2024-01-15": 0, "2024-01-16": 5 });
-      const calledDates = vi.mocked(calculateStreak).mock.calls[0][0];
-      expect(
-        calledDates.map((d: Date) => d.toISOString().slice(0, 10))
-      ).not.toContain("2024-01-15");
+    it("only bridges zero-count days with a freeze", () => {
+      const days = { "2024-01-01": 1, "2024-01-02": 0, "2024-01-03": 2 };
+      expect(calculateLongestStreak(days)).toBe(1);
+      const freezes = new Set(["2024-01-02"]);
+      expect(calculateLongestStreak(days, "UTC", freezes)).toBe(3);
     });
   });
 

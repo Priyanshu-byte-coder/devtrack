@@ -224,6 +224,7 @@ export default function WrappedExperience() {
     setHasError(false);
     setIndex(0);
     fetch(`/api/wrapped?year=${selectedYear}`, {
+      headers: { "X-Timezone": Intl.DateTimeFormat().resolvedOptions().timeZone },
       signal: controller.signal,
       cache: "no-store",
     })
