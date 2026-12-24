@@ -5,6 +5,7 @@ import {
 import { githubRequest } from "@/lib/github-request";
 import { NextResponse } from "next/server";
 import { GITHUB_API } from "@/lib/github";
+import { safeCompare } from "@/lib/crypto";
 import { dispatchToAllWebhooks } from "@/lib/webhooks";
 
 export const dynamic = "force-dynamic";
@@ -129,7 +130,11 @@ export async function POST(req: Request) {
   const authHeader = req.headers.get("authorization");
   const expectedToken = process.env.WEBHOOK_DISPATCH_SECRET;
 
-  if (!expectedToken || authHeader !== `Bearer ${expectedToken}`) {
+  if (
+    !expectedToken ||
+    !authHeader ||
+    !safeCompare(authHeader, `Bearer ${expectedToken}`)
+  ) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
