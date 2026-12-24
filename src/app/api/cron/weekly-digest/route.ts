@@ -44,6 +44,7 @@ import {
 } from "@/lib/weekly-digest";
 import type { DigestBoardEntry } from "@/lib/weekly-digest";
 import { savedLeaderboard } from "@/lib/leaderboard";
+import { leaderboardWeekLabel } from "@/lib/leaderboard-period";
 import { rankEntriesByScoreV2 } from "@/lib/gamification/ranking";
 import { buildDigestHtml, buildDigestText } from "@/lib/digest-email";
 import { validateCronRequest } from "@/lib/cron-auth";
@@ -98,19 +99,6 @@ type SendResult = {
 };
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-function currentWeekLabel(): string {
-  const now = new Date();
-  const dayOfWeek = now.getDay();
-  const daysToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-  const monday = new Date(now);
-  monday.setDate(now.getDate() + daysToMonday);
-  return monday.toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
-}
 
 /**
  * Send one digest email via Resend.
@@ -430,7 +418,7 @@ export async function GET(request: Request) {
       });
     }
 
-    const weekLabel = currentWeekLabel();
+    const weekLabel = leaderboardWeekLabel();
     const githubToken = process.env.GITHUB_TOKEN || undefined;
 
     // One read of the saved weekly board covers every user's numbers. Never
