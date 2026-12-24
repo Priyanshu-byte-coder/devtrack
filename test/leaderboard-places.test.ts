@@ -14,6 +14,7 @@ function builder() {
   const chain: Record<string, unknown> = {};
   for (const method of [
     "select",
+    "order",
     "eq",
     "ilike",
     "or",
@@ -138,17 +139,16 @@ describe("parsePlaceFilter", () => {
     expect(viewerGroups(city).city).toEqual(blank);
     expect(placeFilterKey(blank!)).not.toBe(placeFilterKey(city));
 
-    await loadPlacePlayers(blank!);
-    expect(calls).toContainEqual({ method: "eq", args: ["country", "US"] });
-    expect(calls).toContainEqual({
-      method: "ilike",
-      args: ["city", "Portland"],
-    });
-    expect(calls.some(({ args }) => args[0] === "region")).toBe(false);
-    calls.length = 0;
-
-    await loadPlacePlayers(city);
-    expect(calls.some(({ args }) => args[0] === "region")).toBe(false);
+    rows = [
+      { id: "1", github_login: "blank", country: "US", region: null, city: "Portland" },
+      { id: "2", github_login: "oregon", country: "US", region: "Oregon", city: "Portland" },
+      { id: "3", github_login: "maine", country: "US", region: "Maine", city: "Portland" },
+      { id: "4", github_login: "other", country: "US", region: null, city: "Austin" },
+    ];
+    expect(await loadPlacePlayers(blank!)).toEqual(new Set(["blank"]));
+    expect(await loadPlacePlayers(city)).toEqual(
+      new Set(["blank", "oregon", "maine"])
+    );
   });
 
   it("names the board a filter opens", () => {
@@ -191,23 +191,39 @@ describe("narrowing the board", () => {
       expect.arrayContaining([
         { method: "eq", args: ["is_public", true] },
         { method: "eq", args: ["leaderboard_opt_in", true] },
-        { method: "eq", args: ["country", "IN"] },
-        { method: "ilike", args: ["region", "Gujarat"] },
+        { method: "order", args: ["created_at", { ascending: true }] },
+        { method: "order", args: ["id", { ascending: true }] },
+        { method: "limit", args: [1000] },
       ])
     );
+    expect(calls.some((call) => call.args[0] === "country")).toBe(false);
   });
 
-  it("matches a city case-insensitively", async () => {
-    await filterLeaderboardByPlace(board, { country: "IN", city: "Pune" });
-    expect(calls).toContainEqual({ method: "ilike", args: ["city", "Pune"] });
-  });
-
-  it("matches a college by its key", async () => {
-    await filterLeaderboardByPlace(board, { college: "Nirma  University" });
-    expect(calls).toContainEqual({
-      method: "eq",
-      args: ["college_key", "nirma university"],
+  it("matches a city case-insensitively within the cohort", async () => {
+    rows = [
+      { id: "1", github_login: "ana", country: "IN", city: "pune" },
+      { id: "2", github_login: "ben", country: "IN", city: "Surat" },
+    ];
+    const narrowed = await filterLeaderboardByPlace(board, {
+      country: "IN",
+      city: "Pune",
     });
+    expect(narrowed.leaders.commits.map((entry) => entry.username)).toEqual([
+      "ana",
+    ]);
+  });
+
+  it("matches a college by its normalized key within the cohort", async () => {
+    rows = [
+      { id: "1", github_login: "ana", college: "nirma university" },
+      { id: "2", github_login: "ben", college: "Other University" },
+    ];
+    const narrowed = await filterLeaderboardByPlace(board, {
+      college: "Nirma  University",
+    });
+    expect(narrowed.leaders.commits.map((entry) => entry.username)).toEqual([
+      "ana",
+    ]);
   });
 
   it("leaves the board alone without a place", async () => {
@@ -345,8 +361,18 @@ describe("my ranks", () => {
   it("ranks the viewer worldwide and on each board they set", async () => {
     // Every place query returns ana and the viewer, cy.
     rows = [
-      { id: "1", github_login: "ana" },
-      { id: "3", github_login: "cy" },
+      {
+        id: "1",
+        github_login: "ana",
+        country: "IN",
+        college: "Nirma University",
+      },
+      {
+        id: "3",
+        github_login: "cy",
+        country: "IN",
+        college: "Nirma University",
+      },
     ];
     const ranks = await myRanks(ordered, "CY", {
       country: "IN",
@@ -360,7 +386,7 @@ describe("my ranks", () => {
   });
 
   it("counts the viewer in a board's cached list that predates them", async () => {
-    rows = [{ id: "1", github_login: "ana" }];
+    rows = [{ id: "1", github_login: "ana", country: "IN" }];
     const ranks = await myRanks(ordered, "dee", { country: "IN" });
     expect(ranks[1]).toMatchObject({ scope: "country", rank: 2, total: 2 });
   });

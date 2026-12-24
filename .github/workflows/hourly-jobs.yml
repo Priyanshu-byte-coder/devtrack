@@ -9,14 +9,15 @@ name: Scheduled jobs
 # - goals-sync: every 6 hours. Goal progress also refreshes when a user
 #   presses Sync on the dashboard.
 # - notifications/weekly: once a day. It skips anyone sent in the last 6.5 days.
-# - weekly-digest: 09:00 UTC, plus catch-up calls on the other schedules
+# - weekly-digest: 09:13 UTC, plus catch-up calls on the other schedules
 #   because GitHub sometimes drops a scheduled run. The route caps sends at 90
 #   in any 24 hours, so extra calls never go over the mail limit.
-# - notifications/discord-sync: every hour. It messages each user at 20:00 in
-#   their own timezone, and not twice within 20 hours.
+# - notifications/discord-sync: every hour. It messages each user once in
+#   the 20:00-23:59 window of their own timezone, and not twice within 20
+#   hours, so a dropped hourly run doesn't cost anyone their reminder.
 # - open-source: once a day, up to 12 batches of 25 members, so the whole
 #   member list is re-checked every few days.
-# - leaderboard-refresh: on every schedule except 00:05, when the daily
+# - leaderboard-refresh: on every schedule except 00:37, when the daily
 #   gamification run rebuilds the boards itself. Pages serve the saved
 #   boards; this rebuilds the ones that are old or outdated (a player joined),
 #   and does nothing when all are fresh. A board is built over several calls
@@ -24,6 +25,11 @@ name: Scheduled jobs
 #   ran past 60 seconds in one call, so 3-4 calls a period when most players'
 #   stats are due, about 12 for all three; 15 calls (about 6 minutes) leaves
 #   room, and a build left unfinished carries on at the next run.
+#
+# Every schedule avoids the first minutes of the hour. GitHub queues
+# scheduled runs and drops many of them when load is high, which is worst at
+# :00; on 2026-12-23 the hourly run fired about 7 times in 24 hours and the
+# 00:05 daily run started five hours late.
 #
 # Netlify's edge drops a response that sends nothing for 30 seconds, so
 # batched jobs stop after 20, return hasMore: true and are called again (up
@@ -36,11 +42,11 @@ name: Scheduled jobs
 # Work the stopped call finished, such as players' fetched stats, is kept.
 on:
   schedule:
-    - cron: "5 0 * * *"
-    - cron: "5 6,12,18 * * *"
-    - cron: "0 9 * * *"
-    - cron: "0 20 * * *"
-    - cron: "0 * * * *"
+    - cron: "37 0 * * *"
+    - cron: "37 6,12,18 * * *"
+    - cron: "13 9 * * *"
+    - cron: "13 20 * * *"
+    - cron: "23 * * * *"
   workflow_dispatch:
     inputs:
       only:
@@ -66,35 +72,35 @@ jobs:
       matrix:
         include:
           - path: /api/cron/goals-sync
-            schedules: "5 0 * * *|5 6,12,18 * * *"
+            schedules: "37 0 * * *|37 6,12,18 * * *"
             max_calls: 6
             emails: false
           - path: /api/notifications/weekly
-            schedules: "5 0 * * *"
+            schedules: "37 0 * * *"
             max_calls: 3
             emails: false
           - path: /api/cron/open-source
-            schedules: "5 0 * * *"
+            schedules: "37 0 * * *"
             max_calls: 12
             emails: false
           - path: /api/cron/gamification
-            schedules: "5 0 * * *"
-            max_calls: 6
+            schedules: "37 0 * * *"
+            max_calls: 15
             emails: false
           - path: /api/cron/leaderboard-refresh
-            schedules: "5 6,12,18 * * *|0 9 * * *|0 20 * * *"
+            schedules: "37 6,12,18 * * *|13 9 * * *|13 20 * * *"
             max_calls: 15
             emails: false
           - path: /api/sponsors/sync
-            schedules: "5 0 * * *"
+            schedules: "37 0 * * *"
             max_calls: 1
             emails: false
           - path: /api/cron/weekly-digest
-            schedules: "0 9 * * *|5 6,12,18 * * *|0 20 * * *"
+            schedules: "13 9 * * *|37 6,12,18 * * *|13 20 * * *"
             max_calls: 5
             emails: true
           - path: /api/notifications/discord-sync
-            schedules: "0 * * * *"
+            schedules: "23 * * * *"
             max_calls: 1
             emails: false
     steps:

@@ -27,6 +27,7 @@ import {
 } from "@/lib/cv/cv-prompts";
 import {
   buildGroundingFacts,
+  buildProjectGroundingFacts,
   findUngroundedClaims,
   type GroundingFacts,
 } from "@/lib/cv/cv-grounding";
@@ -357,7 +358,7 @@ function validateProjectDescriptions(
   classification: ContributionClassification
 ): ProjectDescription[] {
   const knownTech = buildKnownTechSet(classification);
-  const facts = buildGroundingFacts(classification);
+  const profileFacts = buildGroundingFacts(classification);
   const qualitativeFacts = buildQualitativeFacts(classification);
   const listedRepos = new Set<string>();
   const reposByFullName = new Map(
@@ -400,6 +401,7 @@ function validateProjectDescriptions(
     }
     listedRepos.add(match.nameWithOwner);
 
+    const facts = buildProjectGroundingFacts(match, profileFacts);
     const description =
       typeof candidate.description === "string"
         ? candidate.description.trim()
