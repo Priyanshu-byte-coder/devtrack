@@ -22,30 +22,76 @@ import { getAccountToken, getAllAccounts } from "@/lib/github-accounts";
 import { resolveGitHubAccountCredentials } from "@/lib/resolve-metrics-account";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { calculateStreakFromDates } from "@/lib/streak";
-import { fetchStreakDays, loadStreakSettings } from "@/lib/streak-data";
-import { toDateStr } from "@/lib/date-utils";
+import {
+  fetchStreakDays,
+  loadStreakSettings,
+  type StreakSettings,
+} from "@/lib/streak-data";
+import { toDateStr, utcToLocalDate } from "@/lib/date-utils";
+import { shiftDateKey } from "@/lib/request-time-zone";
 import { countWeeklyIssueActivity } from "@/lib/weekly-summary-issues";
 
 export const dynamic = "force-dynamic";
 
-// Returns the start of the current week (Monday 00:00:00 UTC).
-// Commit timestamps may contain offsets; week boundaries and day buckets use UTC.
-function getCurrentWeekStartUtc(now: Date = new Date()): Date {
-  const currentWeekStart = new Date(now);
-  currentWeekStart.setUTCDate(
-    currentWeekStart.getUTCDate() - daysSinceMondayUtc(now)
-  );
-  currentWeekStart.setUTCHours(0, 0, 0, 0);
-  return currentWeekStart;
-}
+/** Use calendar arithmetic for the viewer, not the server or the commit author. */
+function weekWindow(now: Date, timeZone: string) {
+  const formatter = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  });
 
-function daysSinceMondayUtc(now: Date): number {
-  return (now.getUTCDay() + 6) % 7;
-}
+  // A wall-clock value encodes the viewer's local fields as UTC solely for
+  // calendar arithmetic. It is NOT an instant until converted back below.
+  const wallClock = (instant: number) => {
+    const fields = Object.fromEntries(
+      formatter.formatToParts(instant).map(({ type, value }) => [type, value])
+    );
+    return Date.UTC(
+      +fields.year,
+      +fields.month - 1,
+      +fields.day,
+      +fields.hour,
+      +fields.minute,
+      +fields.second,
+      new Date(instant).getUTCMilliseconds()
+    );
+  };
+  const DAY = 86_400_000;
+  const toInstant = (wall: number) => {
+    // Start with the offset before the target day. This picks the earlier
+    // occurrence of a repeated time. For a skipped time, move forward by
+    // the gap (the same disambiguation as native Date's local setters).
+    const before = wall - DAY;
+    const first = wall - (wallClock(before) - before);
+    const error = wallClock(first) - wall;
+    if (error === 0) return new Date(first);
+    const second = first - error;
+    return new Date(
+      wallClock(second) === wall ? second : Math.max(first, second)
+    );
+  };
 
-/** Days of the current week that have started, 1 (Monday) to 7 (Sunday). */
-function daysIntoWeekUtc(now: Date = new Date()): number {
-  return daysSinceMondayUtc(now) + 1;
+  const localNow = new Date(wallClock(now.getTime()));
+  const today = toDateStr(localNow);
+  const daysSinceMonday = (localNow.getUTCDay() + 6) % 7;
+  const monday = Date.parse(today) - daysSinceMonday * DAY;
+  return {
+    now,
+    timeZone,
+    today,
+    daysIntoWeek: daysSinceMonday + 1,
+    currentWeekStart: toInstant(monday),
+    prevWeekStart: toInstant(monday - 7 * DAY),
+    // Same local weekday AND time, including across offset changes.
+    prevWeekEnd: toInstant(localNow.getTime() - 7 * DAY),
+    chartDates: Array.from({ length: 7 }, (_, i) => shiftDateKey(today, i - 6)),
+  };
 }
 
 /**
@@ -53,21 +99,14 @@ function daysIntoWeekUtc(now: Date = new Date()): number {
  * days plus their streak freezes, in the user's calendar timezone, with one
  * set of active days across every account in view. With an organization
  * selected it counts commit days in that organization instead (see
- * fetchStreakDays). Null when the browser timezone is invalid.
+ * fetchStreakDays).
  */
 async function currentStreak(
-  req: NextRequest,
+  settings: StreakSettings,
   accounts: { githubLogin: string; token: string; userId: string }[],
-  appUserId: string | null,
   bypass: boolean,
   orgName?: string | null
-): Promise<number | null> {
-  const settings = await loadStreakSettings(
-    appUserId,
-    req.nextUrl.searchParams.get("timezone")
-  );
-  if (!settings) return null;
-
+): Promise<number> {
   const results = await Promise.allSettled(
     accounts.map((account) =>
       fetchStreakDays(
@@ -134,25 +173,31 @@ async function fetchWeeklySummaryForAccount(
   githubLogin: string,
   userId: string,
   bypass: boolean,
+  window: ReturnType<typeof weekWindow>,
   orgName?: string | null
 ): Promise<WeeklySummaryData> {
   // Bump v whenever the shape of the cached summary changes.
   const key = metricsCacheKey(userId, "weekly-summary", {
-    v: 3,
+    v: 4,
+    timeZone: window.timeZone,
+    today: window.today,
     ...(orgName ? { orgName } : {}),
   });
 
   return withMetricsCache({ bypass, key, ttlSeconds: 5 * 60 }, async () => {
-    const now = new Date();
-    const currentWeekStart = getCurrentWeekStartUtc(now);
-    const prevWeekStart = new Date(currentWeekStart.getTime() - 7 * 86400000);
-    // This week is only partly over, so last week is counted up to the same
-    // weekday and time. Comparing a few hours of Monday with all of last week
-    // reported a drop at the start of every week.
-    const prevWeekEnd = new Date(now.getTime() - 7 * 86400000);
+    const {
+      now,
+      timeZone,
+      currentWeekStart,
+      prevWeekStart,
+      prevWeekEnd,
+      chartDates,
+    } = window;
     // Fetch 14 days of data in a single query so both this week and last week
     // are covered with one Search API request instead of two.
-    const fourteenDaysAgoStr = toDateStr(new Date(Date.now() - 14 * 86400000));
+    const fourteenDaysAgoStr = toDateStr(
+      new Date(now.getTime() - 14 * 86400000)
+    );
 
     // Both weeks come from the shared commit timeline, not a search of their own.
     const commitsData = requireUnthrottled(
@@ -172,17 +217,12 @@ async function fetchWeeklySummaryForAccount(
     const repoCounts = new Map<string, number>();
     const recent7DaysMap = new Map<string, number>();
 
-    const today = new Date();
-    const sevenDaysAgo = new Date(today);
-    sevenDaysAgo.setUTCDate(sevenDaysAgo.getUTCDate() - 6);
-    sevenDaysAgo.setUTCHours(0, 0, 0, 0);
-
-    // Partition commits into this week vs last week using UTC week boundaries.
     for (const item of commitItems) {
       const commitDate = new Date(item.commit.author.date);
-      const dateStr = toDateStr(commitDate);
+      if (!Number.isFinite(commitDate.getTime()) || commitDate > now) continue;
+      const dateStr = utcToLocalDate(commitDate, timeZone);
 
-      if (commitDate >= sevenDaysAgo) {
+      if (dateStr >= chartDates[0]) {
         recent7DaysMap.set(dateStr, (recent7DaysMap.get(dateStr) ?? 0) + 1);
       }
 
@@ -237,6 +277,7 @@ async function fetchWeeklySummaryForAccount(
     const weekOf = (timestamp: string | null | undefined) => {
       if (!timestamp) return null;
       const at = new Date(timestamp);
+      if (at > now) return null;
       if (at >= currentWeekStart) return "this";
       if (at >= prevWeekStart && at <= prevWeekEnd) return "last";
       return null;
@@ -299,10 +340,7 @@ async function fetchWeeklySummaryForAccount(
     let mostActiveDay: string | null = null;
     let maxDailyCommits = -1;
 
-    for (let i = 6; i >= 0; i--) {
-      const d = new Date();
-      d.setUTCDate(d.getUTCDate() - i);
-      const dateStr = d.toISOString().slice(0, 10);
+    for (const dateStr of chartDates) {
       const commits = recent7DaysMap.get(dateStr) ?? 0;
       dailyCommits.push({ date: dateStr, commits });
 
@@ -333,7 +371,7 @@ async function fetchWeeklySummaryForAccount(
         lastWeek: [...activeDaysLastWeek].sort(),
       },
       topRepo,
-      daysIntoWeek: daysIntoWeekUtc(now),
+      daysIntoWeek: window.daysIntoWeek,
       repoBreakdown,
       dailyCommits,
       mostActiveDay,
@@ -367,6 +405,8 @@ export async function GET(req: NextRequest) {
     return invalidAccountParamResponse();
   }
   const bypass = isMetricsCacheBypassed(req);
+  const browserTimeZone = req.nextUrl.searchParams.get("timezone");
+  const now = new Date();
 
   // If combined account view is requested
   if (parsed.isCombined) {
@@ -379,9 +419,16 @@ export async function GET(req: NextRequest) {
     }
 
     try {
+      const settings = await loadStreakSettings(userRow.id, browserTimeZone);
+      if (!settings) {
+        return Response.json({ error: "Invalid timezone" }, { status: 400 });
+      }
+      const window = weekWindow(now, settings.timeZone);
       const combinedKey = metricsCacheKey(userRow.id, "weekly-summary", {
         accountId: "combined",
-        v: 3,
+        v: 4,
+        timeZone: window.timeZone,
+        today: window.today,
       });
       const accounts = await getAllAccounts(
         {
@@ -405,7 +452,8 @@ export async function GET(req: NextRequest) {
               token,
               acc.githubLogin,
               acc.githubId,
-              bypass
+              bypass,
+              window
             );
           });
 
@@ -517,10 +565,7 @@ export async function GET(req: NextRequest) {
           const combinedDailyCommits: { date: string; commits: number }[] = [];
           let mostActiveDay: string | null = null;
           let maxCommitsForDay = -1;
-          for (let i = 6; i >= 0; i--) {
-            const d = new Date();
-            d.setUTCDate(d.getUTCDate() - i);
-            const dateStr = d.toISOString().slice(0, 10);
+          for (const dateStr of window.chartDates) {
             const commits = dailyCommitsMap.get(dateStr) ?? 0;
             combinedDailyCommits.push({ date: dateStr, commits });
             if (commits > maxCommitsForDay) {
@@ -566,7 +611,7 @@ export async function GET(req: NextRequest) {
               lastWeek: activeDatesLastWeek,
             },
             topRepo: combinedRepoBreakdown[0]?.repoName ?? null,
-            daysIntoWeek: daysIntoWeekUtc(),
+            daysIntoWeek: window.daysIntoWeek,
             repoBreakdown: combinedRepoBreakdown,
             dailyCommits: combinedDailyCommits,
             mostActiveDay,
@@ -579,18 +624,14 @@ export async function GET(req: NextRequest) {
       );
 
       const streak = await currentStreak(
-        req,
+        settings,
         accounts.map((acc) => ({
           githubLogin: acc.githubLogin,
           token: acc.token,
           userId: acc.githubId,
         })),
-        userRow.id,
         bypass
       );
-      if (streak === null) {
-        return Response.json({ error: "Invalid timezone" }, { status: 400 });
-      }
       return Response.json({ ...data, streak });
     } catch (e) {
       const githubLimit = githubRateLimitResponse(e);
@@ -634,13 +675,6 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const data = await fetchWeeklySummaryForAccount(
-      token,
-      githubLogin,
-      userId,
-      bypass,
-      parsed.orgName
-    );
     if (!appUserId && session.githubId) {
       const userRow = await resolveAppUser(
         session.githubId,
@@ -648,16 +682,24 @@ export async function GET(req: NextRequest) {
       );
       appUserId = userRow?.id ?? null;
     }
+    const settings = await loadStreakSettings(appUserId, browserTimeZone);
+    if (!settings) {
+      return Response.json({ error: "Invalid timezone" }, { status: 400 });
+    }
+    const data = await fetchWeeklySummaryForAccount(
+      token,
+      githubLogin,
+      userId,
+      bypass,
+      weekWindow(now, settings.timeZone),
+      parsed.orgName
+    );
     const streak = await currentStreak(
-      req,
+      settings,
       [{ githubLogin, token, userId }],
-      appUserId,
       bypass,
       parsed.orgName
     );
-    if (streak === null) {
-      return Response.json({ error: "Invalid timezone" }, { status: 400 });
-    }
     return Response.json({ ...data, streak });
   } catch (e) {
     const githubLimit = githubRateLimitResponse(e);
