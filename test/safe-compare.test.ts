@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { safeCompare } from "../src/app/api/webhooks/github/safe-compare";
+import { safeCompare } from "@/lib/crypto";
 
 describe("safeCompare", () => {
   it("returns true for equal strings", () => {
