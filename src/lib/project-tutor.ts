@@ -445,8 +445,12 @@ export function parseInterviewQuestions(raw: string): InterviewQuestions {
 const CODE_EXTENSIONS = new Set([
   ".ts",
   ".tsx",
+  ".mts",
+  ".cts",
   ".js",
   ".jsx",
+  ".mjs",
+  ".cjs",
   ".py",
   ".go",
   ".rs",
@@ -484,9 +488,9 @@ function isSkippablePath(path: string): boolean {
   return (
     segments.slice(0, -1).some((dir) => SKIPPED_DIRECTORIES.has(dir)) ||
     path.endsWith(".lock") ||
-    path.endsWith(".min.js") ||
+    /\.min\.[mc]?js$/.test(path) ||
     path.endsWith(".map") ||
-    path.endsWith(".d.ts") ||
+    /\.d\.[mc]?ts$/.test(path) ||
     // Written by the WinForms designer and Dart's build_runner, and often
     // larger than the code people wrote by hand.
     path.endsWith(".Designer.cs") ||
