@@ -29,6 +29,7 @@ export async function GET(req: Request) {
     return Response.json({ skipped: true, reason: "Job already running" });
   }
 
+  let syncCompleted = false;
   try {
     const summary = await syncAllMembersOpenSourceContributions(
       new Date(),
@@ -36,6 +37,7 @@ export async function GET(req: Request) {
       batch.cursor,
       Date.now() + CRON_TIME_BUDGET_MS
     );
+    syncCompleted = true;
     await batch.finish(summary.nextCursor);
     if (summary.noToken) {
       // Not a success: nobody was synced. The cursor is kept, and the failed
@@ -56,6 +58,16 @@ export async function GET(req: Request) {
     });
   } catch (error) {
     console.error("[cron/open-source] failed:", error);
+    if (!syncCompleted) {
+      try {
+        await batch.finish(batch.cursor);
+      } catch (finishError) {
+        console.error(
+          "[cron/open-source] failed to release lease:",
+          finishError
+        );
+      }
+    }
     return Response.json({ error: "Open-source sync failed" }, { status: 500 });
   }
 }
