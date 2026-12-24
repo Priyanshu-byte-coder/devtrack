@@ -32,7 +32,7 @@ const GRADE_RING_COLORS: Record<ConsistencyScoreResult["grade"], string> = {
   S: "var(--success)",
   A: "var(--accent)",
   B: "var(--warning)",
-  C: "var(--chart-3)",
+  C: "var(--warning)",
   D: "var(--destructive)",
 };
 
