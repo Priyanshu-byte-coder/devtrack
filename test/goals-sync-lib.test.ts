@@ -1079,14 +1079,17 @@ describe("same-period sync ordering", () => {
       return {
         ...read,
         update: (payload: Partial<typeof row>) => {
-          let cutoff = "";
+          let cutoff: string | null = null;
           let maxCurrent = Infinity;
           const write = {
             eq: () => write, is: () => write,
             or: (filter: string) => { cutoff = filter.split("lt.")[1]; return write; },
             lt: (_: string, value: number) => { maxCurrent = value; return write; },
             select: async () => {
-              if ((row.last_synced_at && row.last_synced_at >= cutoff) || row.current >= maxCurrent)
+              if (
+                (cutoff !== null && row.last_synced_at && row.last_synced_at >= cutoff) ||
+                row.current >= maxCurrent
+              )
                 return { data: [], error: null };
               row = { ...row, ...payload };
               return { data: [{ id: row.id }], error: null };
