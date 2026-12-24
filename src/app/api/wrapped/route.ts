@@ -1,3 +1,5 @@
+import { resolveAppUser } from "@/lib/resolve-user";
+import { loadStreakSettings } from "@/lib/streak-data";
 import { githubRateLimitResponse } from "@/lib/github-rate-limit";
 import { githubRequest } from "@/lib/github-request";
 import { getServerSession } from "@/lib/server-session";
@@ -241,8 +243,27 @@ export async function GET(req: NextRequest) {
   } = getYearRange(year);
 
   const userId = session.githubId ?? session.githubLogin;
-  // v3: the story recap adds monthly, weekday, hourly and daily series.
-  const key = metricsCacheKey(userId, "wrapped", { year, v: 3 });
+  const user = session.githubId
+    ? await resolveAppUser(session.githubId, session.githubLogin)
+    : null;
+  const settings = await loadStreakSettings(
+    user?.id ?? null,
+    req.nextUrl.searchParams.get("timezone") ?? req.headers.get("X-Timezone")
+  );
+  if (!settings) {
+    return Response.json({ error: "Invalid timezone" }, { status: 400 });
+  }
+
+  const { timeZone } = settings;
+  const freezes = Array.from(settings.freezeDates)
+    .filter((day) => day >= startDate && day <= endDate)
+    .sort();
+  const key = metricsCacheKey(userId, "wrapped", {
+    year,
+    timeZone,
+    freezes: freezes.join(","),
+    v: 4,
+  });
 
   // Set when the coding clock could not be read, so that recap is not kept.
   let hoursFailed = false;
@@ -284,7 +305,11 @@ export async function GET(req: NextRequest) {
         const activeDays = Object.values(contributionsByDate).filter(
           (count) => count > 0
         ).length;
-        const longestStreak = calculateLongestStreak(contributionsByDate);
+        const longestStreak = calculateLongestStreak(
+          contributionsByDate,
+          timeZone,
+          new Set(freezes)
+        );
         const peakCodingHour = getPeakCodingHour(hoursResult.hours);
 
         const sampledMetrics: string[] = [];

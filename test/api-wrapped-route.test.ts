@@ -7,6 +7,18 @@ const mocks = vi.hoisted(() => ({
   getServerSession: vi.fn(),
   githubRequest: vi.fn(),
   cacheDelete: vi.fn(),
+  loadStreakSettings: vi.fn().mockResolvedValue({
+    timeZone: "UTC",
+    freezeDates: new Set<string>(),
+  }),
+}));
+
+vi.mock("@/lib/resolve-user", () => ({
+  resolveAppUser: vi.fn().mockResolvedValue({ id: "user-1" }),
+}));
+
+vi.mock("@/lib/streak-data", () => ({
+  loadStreakSettings: mocks.loadStreakSettings,
 }));
 
 vi.mock("@/lib/server-session", () => ({
@@ -73,6 +85,14 @@ const summaryResponse = {
 };
 
 describe("/api/wrapped route", () => {
+  it("rejects invalid streak settings before fetching contributions", async () => {
+    mocks.loadStreakSettings.mockResolvedValueOnce(null);
+    const response = await GET(createRequest("/api/wrapped?timezone=invalid"));
+    expect(response.status).toBe(400);
+    expect(mocks.loadStreakSettings).toHaveBeenCalledWith("user-1", "invalid");
+    expect(mocks.githubRequest).not.toHaveBeenCalled();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
 
