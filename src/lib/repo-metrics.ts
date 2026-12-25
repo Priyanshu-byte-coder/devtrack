@@ -171,11 +171,20 @@ export function combineRepoMetrics(
     0,
     6
   );
-  const complete = fulfilled.every((entry) => entry.complete !== false);
-  const partialReason =
+  const hasRejectedAccounts = fulfilled.length < results.length;
+  const complete =
+    !hasRejectedAccounts &&
+    fulfilled.every((entry) => entry.complete !== false);
+  const fulfilledReason =
     fulfilled.find((entry) => entry.complete === false && entry.partialReason)
       ?.partialReason ??
     fulfilled.find((entry) => Boolean(entry.partialReason))?.partialReason;
+  const failedAccountsReason = hasRejectedAccounts
+    ? `Repository metrics loaded for ${fulfilled.length} of ${results.length} linked accounts`
+    : undefined;
+  const partialReason = [fulfilledReason, failedAccountsReason]
+    .filter(Boolean)
+    .join("; ");
 
   const sampledCommits = fulfilled.reduce(
     (sum, entry) =>

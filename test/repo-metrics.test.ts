@@ -215,6 +215,57 @@ describe("combineRepoMetrics", () => {
     expect(combined?.sampledCommits).toBe(7);
   });
 
+  it("marks combined result incomplete when a linked account fails", () => {
+    const combined = combineRepoMetrics(
+      [
+        fulfilled({
+          days: 90,
+          complete: true,
+          sampledCommits: 10,
+          totalRepos: 1,
+          externalRepos: 0,
+          repos: [repo("alice/app", 10)],
+          repoNames: ["alice/app"],
+        }),
+        rejected(new Error("timeout")),
+      ],
+      ["alice", "alice-work"]
+    );
+
+    expect(combined).not.toBeNull();
+    expect(combined?.complete).toBe(false);
+    expect(combined?.partialReason).toBe(
+      "Repository metrics loaded for 1 of 2 linked accounts"
+    );
+    expect(combined?.sampledCommits).toBe(10);
+  });
+
+  it("preserves fulfilled partialReason alongside failed linked account reason", () => {
+    const combined = combineRepoMetrics(
+      [
+        fulfilled({
+          days: 90,
+          complete: false,
+          sampledCommits: 1000,
+          totalRepos: 12,
+          externalRepos: 4,
+          partialReason: "GitHub Search limits results to 1,000 items",
+          repos: [repo("oss/big", 100)],
+          repoNames: ["oss/big"],
+        }),
+        rejected(new Error("rate limited")),
+      ],
+      ["alice", "alice-work"]
+    );
+
+    expect(combined).not.toBeNull();
+    expect(combined?.complete).toBe(false);
+    expect(combined?.partialReason).toBe(
+      "GitHub Search limits results to 1,000 items; Repository metrics loaded for 1 of 2 linked accounts"
+    );
+    expect(combined?.sampledCommits).toBe(1000);
+  });
+
   it("handles legacy inputs without repoNames gracefully", () => {
     const combined = combineRepoMetrics(
       [
