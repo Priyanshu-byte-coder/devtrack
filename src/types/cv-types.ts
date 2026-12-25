@@ -61,7 +61,10 @@ export interface RepositoryData {
    *  linguist byte counts. Absent for data fetched before this was added. */
   languageShares?: Record<string, number>;
   topics: string[];
+  /** At most 20 of the user's merged pull requests, newest first. */
   pullRequests: PullRequestData[];
+  /** How many they have in all. Optional for older cached data. */
+  mergedPRCount?: number;
   commits: CommitData[];
   /**
    * Total commits on the default branch. Commits carry no line stats (GitHub
@@ -144,6 +147,8 @@ export interface RepositoryAnalysis {
   prsMerged: number;
   totalAdditions: number;
   totalDeletions: number;
+  /** The line totals cover only some of `prsMerged`, so they are a minimum. */
+  partialLines?: boolean;
   relevanceByRole: Record<string, number>; // role -> 0-100 score
   /** Bounded summaries of merged PR titles and commit subjects for grounding. */
   contributionHighlights?: string[];

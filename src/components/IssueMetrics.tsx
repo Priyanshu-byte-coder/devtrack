@@ -11,6 +11,7 @@ interface IssueData {
   currentlyOpen: number;
   avgCloseTimeDays: number;
   trend: number;
+  trendAvailable?: boolean;
   mostActiveRepo: string | null;
   complete?: boolean;
 }
@@ -83,7 +84,8 @@ export default function IssueMetrics() {
     : [];
 
   const trendLabel =
-    metrics && Number.isFinite(metrics.trend) && metrics.trend !== 0
+    metrics && metrics.trendAvailable !== false &&
+    Number.isFinite(metrics.trend) && metrics.trend !== 0
       ? metrics.trend > 0
         ? t("issueAnalytics.trendMore", {
             count: numberFormat.format(metrics.trend),

@@ -88,6 +88,18 @@ describe("IssueMetrics", () => {
     expect(notice).not.toHaveAttribute("title");
   });
 
+  it("keeps the tiles and hides the trend when the comparison is unavailable", async () => {
+    (global.fetch as any).mockImplementation(() => Promise.resolve({
+      status: 200, ok: true,
+      json: async () => ({ ...issuesData, trendAvailable: false, complete: false }),
+    }));
+    renderWithIntl(<IssueMetrics />);
+    expect(await screen.findByText("Opened (30d)")).toBeVisible();
+    expect(screen.getByText("12")).toBeVisible();
+    expect(screen.queryByText("↑ 2 more than last month")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toBeVisible();
+  });
+
   it("renders the card in Spanish", async () => {
     render(
       <NextIntlClientProvider locale="es" messages={esMessages}>
