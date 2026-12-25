@@ -361,7 +361,7 @@ ${visibleAiText ? `\nAI Summary\n----------\n${visibleAiText}` : ""}
               <button
                 type="button"
                 onClick={handleGenerateSummary}
-                className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[var(--muted-foreground)] transition-colors hover:bg-[var(--control)] hover:text-[var(--card-foreground)]"
+                className="px-btn px-btn-sm px-btn-ghost gap-1 px-2 py-1"
                 aria-label={t("generateAria")}
                 title={t("generateAria")}
               >
@@ -403,11 +403,11 @@ ${visibleAiText ? `\nAI Summary\n----------\n${visibleAiText}` : ""}
           >
             <span className="sr-only">{t("loadingAria")}</span>
             {[1, 2, 3, 4, 5].map((i) => (
-              <SkeletonBlock key={i} className="h-20 rounded-lg" />
+              <SkeletonBlock key={i} className="h-20 rounded-none" />
             ))}
           </div>
         ) : githubAuthInvalid ? (
-          <div className="mt-4 rounded-lg border border-[var(--border)] bg-[var(--background)] p-6 text-center space-y-3">
+          <div className="mt-4 px-frame bg-[var(--background)] p-6 text-center space-y-3">
             <p className="text-sm text-[var(--muted-foreground)]">
               {t("reconnectMessage")}
             </p>
@@ -418,13 +418,13 @@ ${visibleAiText ? `\nAI Summary\n----------\n${visibleAiText}` : ""}
                   void signIn("github", { callbackUrl: "/dashboard" });
                 });
               }}
-              className="inline-flex items-center rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90"
+              className="px-btn px-btn-sm text-[var(--accent-foreground)]"
             >
               {t("reconnectButton")}
             </button>
           </div>
         ) : error ? (
-          <div className="mt-4 rounded-lg border border-destructive/20 bg-destructive/10 p-4 text-sm text-[var(--destructive)]">
+          <div className="mt-4 px-frame [--px-c:var(--destructive)] bg-destructive/10 p-4 text-sm text-[var(--destructive)]">
             {error}
           </div>
         ) : summary && summary.commits && summary.prs && summary.activeDays ? (
@@ -456,7 +456,7 @@ ${visibleAiText ? `\nAI Summary\n----------\n${visibleAiText}` : ""}
             )}
 
             {visibleAiError && !ai.loading && (
-              <div className="rounded-lg border border-destructive/20 bg-destructive/10 p-4 text-sm text-[var(--destructive)]">
+              <div className="px-frame [--px-c:var(--destructive)] bg-destructive/10 p-4 text-sm text-[var(--destructive)]">
                 {visibleAiError}
               </div>
             )}
@@ -477,7 +477,7 @@ ${visibleAiText ? `\nAI Summary\n----------\n${visibleAiText}` : ""}
                   <button
                     type="button"
                     onClick={handleCopy}
-                    className="flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-[var(--muted-foreground)] transition-colors hover:bg-[var(--border)] hover:text-[var(--card-foreground)]"
+                    className="px-btn px-btn-sm px-btn-ghost gap-1 px-2 py-1"
                     aria-label={t("copyAria")}
                     title={t("copyLabel")}
                   >
@@ -525,7 +525,7 @@ ${visibleAiText ? `\nAI Summary\n----------\n${visibleAiText}` : ""}
                     {t("lastWeek")}
                   </span>
                   <div className="flex-1">
-                    <div className="h-2 overflow-hidden rounded bg-[var(--border)]">
+                    <div className="h-2 overflow-hidden bg-[var(--border)]">
                       <div
                         className="h-full bg-[var(--muted-foreground)]"
                         style={{
@@ -540,7 +540,7 @@ ${visibleAiText ? `\nAI Summary\n----------\n${visibleAiText}` : ""}
                     {t("thisWeek")}
                   </span>
                   <div className="flex-1">
-                    <div className="h-2 overflow-hidden rounded bg-[var(--border)]">
+                    <div className="h-2 overflow-hidden bg-[var(--border)]">
                       <div
                         className="h-full bg-[var(--success)]"
                         style={{
@@ -569,7 +569,7 @@ ${visibleAiText ? `\nAI Summary\n----------\n${visibleAiText}` : ""}
                     {t("lastWeek")}
                   </span>
                   <div className="flex-1">
-                    <div className="h-2 overflow-hidden rounded bg-[var(--border)]">
+                    <div className="h-2 overflow-hidden bg-[var(--border)]">
                       <div
                         className="h-full bg-[var(--muted-foreground)]"
                         style={{
@@ -584,7 +584,7 @@ ${visibleAiText ? `\nAI Summary\n----------\n${visibleAiText}` : ""}
                     {t("thisWeek")}
                   </span>
                   <div className="flex-1">
-                    <div className="h-2 overflow-hidden rounded bg-[var(--border)]">
+                    <div className="h-2 overflow-hidden bg-[var(--border)]">
                       <div
                         className="h-full bg-[var(--success)]"
                         style={{
@@ -614,9 +614,9 @@ ${visibleAiText ? `\nAI Summary\n----------\n${visibleAiText}` : ""}
                       {t("lastWeek")}
                     </span>
                     <div className="flex-1">
-                      <div className="h-2 overflow-hidden rounded bg-[var(--border)]">
+                      <div className="h-2 overflow-hidden bg-[var(--border)]">
                         <div
-                          className="h-full bg-[var(--muted-foreground)] opacity-50 rounded-full transition-[width] duration-500 ease-out"
+                          className="h-full bg-[var(--muted-foreground)] opacity-50 transition-[width] duration-500 ease-out"
                           style={{
                             width: `${((issuesLastWeek / maxIssues) * 100).toFixed(0)}%`,
                           }}
@@ -629,7 +629,7 @@ ${visibleAiText ? `\nAI Summary\n----------\n${visibleAiText}` : ""}
                       {t("thisWeek")}
                     </span>
                     <div className="flex-1">
-                      <div className="h-2 overflow-hidden rounded bg-[var(--border)]">
+                      <div className="h-2 overflow-hidden bg-[var(--border)]">
                         <div
                           className="h-full bg-[var(--success)]"
                           style={{
@@ -659,7 +659,7 @@ ${visibleAiText ? `\nAI Summary\n----------\n${visibleAiText}` : ""}
                     {t("lastWeek")}
                   </span>
                   <div className="flex-1">
-                    <div className="h-2 overflow-hidden rounded bg-[var(--border)]">
+                    <div className="h-2 overflow-hidden bg-[var(--border)]">
                       <div
                         className="h-full bg-[var(--muted-foreground)]"
                         style={{
@@ -674,7 +674,7 @@ ${visibleAiText ? `\nAI Summary\n----------\n${visibleAiText}` : ""}
                     {t("thisWeek")}
                   </span>
                   <div className="flex-1">
-                    <div className="h-2 overflow-hidden rounded bg-[var(--border)]">
+                    <div className="h-2 overflow-hidden bg-[var(--border)]">
                       <div
                         className="h-full bg-[var(--success)]"
                         style={{

@@ -193,7 +193,7 @@ export interface DigestEmailData {
   githubLogin: string;
   metrics: DigestMetrics | null;
   unsubscribeUrl: string;
-  weekLabel: string; // e.g. "November 10, 2026"
+  weekLabel: string; // the days the numbers cover, e.g. "15–21 December 2026"
   /** Where the art lives; defaults to this site's /email folder. */
   assetBase?: string;
 }
@@ -209,8 +209,8 @@ export function buildDigestHtml(data: DigestEmailData): string {
   if (m) {
     const figures = [pluralise(m.weeklyCommits, "commit")];
     if (m.prsThisWeek !== null) figures.push(pluralise(m.prsThisWeek, "PR"));
-    if (m.streak.current !== null)
-      figures.push(`a ${pluralise(m.streak.current, "day")} streak`);
+    if (m.streak.current !== null && m.streak.current > 0)
+      figures.push(`a ${m.streak.current}-day streak`);
     preview = `${new Intl.ListFormat("en-GB").format(figures)} this week.`;
   }
 
@@ -376,7 +376,7 @@ export function buildDigestHtml(data: DigestEmailData): string {
               </tr></table>
               <h1 style="margin:0;font-family:${HEADLINE};font-size:22px;font-weight:700;font-synthesis:none;line-height:1.4;text-transform:uppercase;color:${INK};">${esc(v.title)}</h1>
               <p style="margin:12px 0 0 0;font-family:${BODY};font-size:15px;line-height:1.6;color:${MUTED};">${esc(v.line)}</p>
-              <p style="margin:10px 0 0 0;font-family:${PIXEL};font-size:11px;font-weight:700;letter-spacing:1.5px;color:#7a88a6;text-transform:uppercase;">Week of ${esc(weekLabel)}</p>
+              <p style="margin:10px 0 0 0;font-family:${PIXEL};font-size:11px;font-weight:700;letter-spacing:1.5px;color:#7a88a6;text-transform:uppercase;">${esc(weekLabel)}</p>
             </td>
           </tr>
 
@@ -460,7 +460,7 @@ export function buildDigestText(data: DigestEmailData): string {
 
   const lines: string[] = [
     `DEVTRACK · WEEKLY HIGH SCORE`,
-    `Week of ${weekLabel}`,
+    weekLabel,
     ``,
     `Player 1: @${githubLogin}`,
     `${v.title.toUpperCase()} ${v.line}`,
