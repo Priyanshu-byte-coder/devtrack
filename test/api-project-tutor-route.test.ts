@@ -1194,6 +1194,7 @@ describe("POST /api/project-tutor", () => {
             fileTree: [".github/", "pom.xml", "src/", "src/main/", "src/test/"],
             keyFiles: [],
             recentCommits: [],
+            sourceFiles: [],
           },
           3600,
         ],
@@ -1323,6 +1324,163 @@ describe("POST /api/project-tutor", () => {
       expect(response.status).toBe(200);
       expect(snapshotWrites()).toHaveLength(0);
     });
+  });
+
+  describe("source files a chat question is about", () => {
+    // package.json and the four larger files are the usual five.
+    const sources: Record<string, string> = {
+      "package.json": '{"name": "demo"}',
+      "src/app.ts": "const app = 1;",
+      "src/board.ts": "const board = 1;",
+      "src/cards.ts": "const cards = 1;",
+      "src/drag.ts": "const drag = 1;",
+      "src/lib/auth.ts": [
+        `// ${"Helpers for sessions. ".repeat(100)}`,
+        "",
+        "export function checkPassword(password: string, hash: string) {",
+        "  return bcrypt.compare(password, hash);",
+        "}",
+      ].join("\n"),
+    };
+    const paths = Object.keys(sources);
+    const storedSnapshot = {
+      fileTree: ["package.json", "src/"],
+      keyFiles: paths
+        .slice(0, 5)
+        .map((path) => ({ path, excerpt: sources[path] })),
+      recentCommits: [],
+      sourceFiles: paths.slice(1),
+    };
+
+    function mockRepo({ stored = false, unreadable = "" } = {}) {
+      if (stored)
+        mocks.cacheGet.mockImplementation(async (key: string) =>
+          key.startsWith("project-tutor:grounded:") ? storedSnapshot : null
+        );
+      mocks.githubRequest.mockImplementation(async (url: string) => {
+        const what = url.split("/repos/acme/demo")[1];
+        if (what === "")
+          return jsonResponse({
+            name: "demo",
+            private: false,
+            visibility: "public",
+            default_branch: "main",
+            size: 900,
+          });
+        if (what.startsWith("/git/trees/"))
+          return jsonResponse({
+            tree: paths.map((path, i) => ({
+              path,
+              type: "blob",
+              size: 9000 - i,
+            })),
+            truncated: false,
+          });
+        if (!what.startsWith("/contents/")) return jsonResponse([]);
+        const path = what.replace("/contents/", "");
+        return path === unreadable
+          ? jsonResponse({ message: "Server Error" }, 502)
+          : jsonResponse({
+              content: Buffer.from(sources[path]).toString("base64"),
+            });
+      });
+    }
+    afterEach(() => mocks.githubRequest.mockReset());
+
+    const ask = (body: Record<string, unknown>) =>
+      POST(makeRequest({ repoUrl: "https://github.com/acme/demo", ...body }));
+    const chat = (question: string, history?: unknown) =>
+      ask({ action: "chat", question, history });
+    const filesRead = () =>
+      mocks.githubRequest.mock.calls
+        .map(([url]) => String(url).split("/contents/")[1])
+        .filter(Boolean);
+    const filesSent = () => {
+      const [{ messages }] = mocks.groqChatCompletion.mock.calls[0];
+      return messages[messages.length - 1].content.split("Key files:\n")[1];
+    };
+
+    it("sends the matching part of the file before the usual files", async () => {
+      mockRepo();
+      await chat("How does authentication check the password?");
+
+      expect(filesRead()).toEqual([...paths.slice(0, 5), "src/lib/auth.ts"]);
+      expect(filesSent()).toMatch(
+        /^--- src\/lib\/auth\.ts ---\n\[\.\.\.\]\nexport function checkPassword/
+      );
+      expect(filesSent()).toContain("--- package.json ---");
+      // The stored snapshot is the same for every question.
+      expect(snapshotWrites()).toEqual([
+        [
+          "project-tutor:grounded:acme/demo",
+          expect.objectContaining({
+            keyFiles: storedSnapshot.keyFiles,
+            sourceFiles: storedSnapshot.sourceFiles,
+          }),
+          3600,
+        ],
+      ]);
+    });
+
+    it("reads only that file when the snapshot is stored", async () => {
+      mockRepo({ stored: true });
+      await chat("How does authentication work?");
+
+      expect(filesRead()).toEqual(["src/lib/auth.ts"]);
+      expect(snapshotWrites()).toHaveLength(0);
+    });
+
+    it("keeps the file and its part for a follow-up, whatever the tutor said", async () => {
+      mockRepo({ stored: true });
+      await chat("Why did you do it that way?", [
+        {
+          role: "user",
+          content: "How does authentication check the password?",
+        },
+        { role: "assistant", content: "Look at the board and the cards." },
+      ]);
+
+      expect(filesRead()).toEqual(["src/lib/auth.ts"]);
+      expect(filesSent()).toMatch(
+        /^--- src\/lib\/auth\.ts ---\n\[\.\.\.\]\nexport function checkPassword/
+      );
+    });
+
+    it("sends a file once when it is also one of the usual files", async () => {
+      mockRepo({ stored: true });
+      await chat("What does the board do?");
+
+      expect(filesSent()).toMatch(/^--- src\/board\.ts ---/);
+      expect(filesSent().match(/--- src\/board\.ts ---/g)).toHaveLength(1);
+    });
+
+    it("answers with the usual files when the file can't be read", async () => {
+      mockRepo({ unreadable: "src/lib/auth.ts" });
+      const response = await chat("How does authentication work?");
+
+      expect(response.status).toBe(200);
+      expect(filesSent()).toMatch(/^--- package\.json ---/);
+      expect(filesSent()).not.toContain("auth.ts");
+      expect(snapshotWrites()).toHaveLength(1);
+    });
+
+    it("reads nothing more when no path matches the question", async () => {
+      mockRepo({ stored: true });
+      await chat("What was the hardest part?");
+
+      expect(filesRead()).toEqual([]);
+    });
+
+    it.each(["analyze", "questions"])(
+      "reads nothing more for %s",
+      async (action) => {
+        mockRepo({ stored: true });
+        await ask({ action, question: "How does authentication work?" });
+
+        expect(filesRead()).toEqual([]);
+        expect(filesSent()).toMatch(/^--- package\.json ---/);
+      }
+    );
   });
 
   describe("whose GitHub access the tutor uses", () => {

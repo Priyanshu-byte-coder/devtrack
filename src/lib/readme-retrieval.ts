@@ -271,7 +271,7 @@ export const FOLLOW_UP_TURNS = 2;
 export const FOLLOW_UP_WEIGHT = 0.5;
 
 /** Scores divided by the largest, so the best section scores 1. */
-function scaleToBest(scores: number[]): number[] {
+export function scaleToBest(scores: number[]): number[] {
   const best = Math.max(0, ...scores);
   return best > 0 ? scores.map((s) => s / best) : scores;
 }
