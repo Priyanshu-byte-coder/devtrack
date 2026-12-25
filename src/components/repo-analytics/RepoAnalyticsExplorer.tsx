@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import RepoCarousel from "./RepoCarousel";
 import { ExplorerRepoCardData } from "@/lib/repo-analytics-types";
@@ -13,7 +13,11 @@ export default function RepoAnalyticsExplorer() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchRepos = useCallback(() => {
+  const [retryCount, setRetryCount] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
     setLoading(true);
     setError(null);
     const params = new URLSearchParams();
@@ -21,7 +25,7 @@ export default function RepoAnalyticsExplorer() {
       params.set("accountId", selectedAccount);
     }
     const query = params.toString();
-    fetch(`/api/metrics/repo-explorer${query ? `?${query}` : ""}`)
+    fetch(`/api/metrics/repo-explorer${query ? `?${query}` : ""}`, { signal })
       .then((res) => {
         if (res.status === 429)
           throw new Error(
@@ -31,16 +35,18 @@ export default function RepoAnalyticsExplorer() {
           throw new Error("Could not load your repositories right now.");
         return res.json();
       })
-      .then((json: { repos?: ExplorerRepoCardData[] }) =>
-        setRepos(json.repos ?? [])
-      )
-      .catch((err: Error) => setError(err.message))
-      .finally(() => setLoading(false));
-  }, [selectedAccount]);
+      .then((json: { repos?: ExplorerRepoCardData[] }) => {
+        if (!signal.aborted) setRepos(json.repos ?? []);
+      })
+      .catch((err: Error) => {
+        if (!signal.aborted) setError(err.message);
+      })
+      .finally(() => {
+        if (!signal.aborted) setLoading(false);
+      });
 
-  useEffect(() => {
-    fetchRepos();
-  }, [fetchRepos]);
+    return () => controller.abort();
+  }, [selectedAccount, retryCount]);
 
   return (
     <section className="px-frame min-w-0 bg-[var(--card)] p-4 sm:p-6">
@@ -70,7 +76,11 @@ export default function RepoAnalyticsExplorer() {
       ) : error ? (
         <div className="border-2 border-red-500/40 p-4 text-sm">
           <p className="text-[var(--card-foreground)]">{error}</p>
-          <button type="button" onClick={fetchRepos} className="px-btn mt-3">
+          <button
+            type="button"
+            onClick={() => setRetryCount((count) => count + 1)}
+            className="px-btn mt-3"
+          >
             {t("actions.tryAgain")}
           </button>
         </div>
