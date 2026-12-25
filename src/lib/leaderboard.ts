@@ -41,18 +41,17 @@ export { MAX_LEADERBOARD_PLAYERS } from "@/lib/leaderboard-cohort";
 
 /**
  * How often a board is rebuilt from saved player stats. Each player's GitHub
- * stats refresh every 6 hours at most and ranks snapshot once a day, so an
- * hourly rebuild (3 boards, 72 a day) mostly recomputed the same numbers.
+ * stats refresh hourly and ranks snapshot once a day. The scheduled refresh
+ * checks each hour and rebuilds boards that have become stale.
  * A new player still shows up at once: sign-up clears the cache.
  */
-export const CACHE_REFRESH_SECONDS = 3 * 3600;
+export const CACHE_REFRESH_SECONDS = 3600;
 /**
  * How long one player's GitHub stats are reused across board rebuilds. Most
  * players have no stored token, so their stats are fetched with the shared
- * server token; refreshing every one of them hourly spent it on rankings that
- * only snapshot once a day. New players are still fetched straight away.
+ * server token. New players are fetched straight away.
  */
-const PLAYER_STATS_REFRESH_SECONDS = 6 * 3600;
+const PLAYER_STATS_REFRESH_SECONDS = 3600;
 export const CACHE_STALE_SECONDS = 6 * 60 * 60; // 6 hours
 /**
  * How long Redis keeps a built board. Visitors are served the saved board
@@ -843,7 +842,7 @@ export async function getSavedPlayerStats(
 
 /**
  * Spreads refreshes over an extra hour per player, so players fetched in the
- * same burst don't all come due together again six hours later.
+ * same burst don't all come due together again an hour later.
  */
 function refreshAfterMs(login: string): number {
   let hash = 0;
