@@ -149,7 +149,7 @@ DevTrack uses the Next.js App Router under `src/app`.
 | Dashboard           | `src/app/dashboard/page.tsx`, `src/app/dashboard/layout.tsx`                           | Signed-in HQ                                                 |
 | Dashboard pages     | `src/app/dashboard/{activity,pull-requests,repositories,goals}/page.tsx`               | Activity, pull requests, repositories, goals                 |
 | Settings            | `src/app/dashboard/settings/page.tsx`                                                  | Profile visibility, leaderboard, Discord, webhooks, language |
-| Public profile      | `src/app/u/[username]/page.tsx`                                                        | Player card for members and any GitHub user                  |
+| Public profile      | `src/app/u/[username]/(profile)/page.tsx`                                              | Player card for members and any GitHub user                  |
 | Repo views          | `src/app/dashboard/repo-health/page.tsx`, `src/app/dashboard/repo-comparison/page.tsx` | Repository health and comparison                             |
 | AI Personality      | `src/app/dashboard/personality/page.tsx`                                               | AI Code Personality Report                                   |
 | Career Intelligence | `src/app/dashboard/career-intelligence/page.tsx`                                       | Contribution analysis and CV generation                      |
