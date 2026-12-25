@@ -51,7 +51,7 @@ export const CACHE_REFRESH_SECONDS = 3600;
  * players have no stored token, so their stats are fetched with the shared
  * server token. New players are fetched straight away.
  */
-const PLAYER_STATS_REFRESH_SECONDS = 3600;
+const PLAYER_STATS_REFRESH_SECONDS = 50 * 60;
 export const CACHE_STALE_SECONDS = 6 * 60 * 60; // 6 hours
 /**
  * How long Redis keeps a built board. Visitors are served the saved board
@@ -841,14 +841,14 @@ export async function getSavedPlayerStats(
 }
 
 /**
- * Spreads refreshes over an extra hour per player, so players fetched in the
- * same burst don't all come due together again an hour later.
+ * Spreads refreshes over ten minutes per player. Every stat is due again
+ * within an hour, so the next hourly board build can fetch new activity.
  */
 function refreshAfterMs(login: string): number {
   let hash = 0;
   for (const ch of login.toLowerCase())
     hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  return (PLAYER_STATS_REFRESH_SECONDS + (hash % 3600)) * 1000;
+  return (PLAYER_STATS_REFRESH_SECONDS + (hash % 600)) * 1000;
 }
 
 /**

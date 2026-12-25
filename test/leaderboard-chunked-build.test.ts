@@ -310,6 +310,27 @@ describe("chunked leaderboard refresh", () => {
     expect(body).toEqual({ refreshed: [], building: null, hasMore: false });
   });
 
+  it("fetches player activity again on the next hourly refresh", async () => {
+    resetRedis();
+    for (let i = 0; i < 30; i++) {
+      if (!(await callRoute()).body.hasMore) break;
+    }
+    const previous = savedBoard("all").generatedAt;
+    mocks.githubRequest.mockClear();
+    vi.setSystemTime(Date.now() + 61 * 60_000);
+
+    const refreshed: string[] = [];
+    for (let i = 0; i < 30; i++) {
+      const { body } = await callRoute();
+      refreshed.push(...body.refreshed);
+      if (!body.hasMore) break;
+    }
+
+    expect(refreshed.sort()).toEqual(["all", "month", "week"]);
+    expect(mocks.githubRequest).toHaveBeenCalled();
+    expect(savedBoard("all").generatedAt).not.toBe(previous);
+  });
+
   it("captures daily gamification across chunks even when published boards are fresh", async () => {
     const expected = await fullBuilds();
     resetRedis();
