@@ -267,6 +267,73 @@ describe("chunked leaderboard refresh", () => {
     vi.useRealTimers();
   });
 
+  it("resumes the archive without publishing over a rolling month", async () => {
+    resetRedis();
+    vi.resetModules();
+    const { rebuildLeaderboardStep } = await import("@/lib/leaderboard-chunked-build");
+    const live = mocks.store.get(boardKey("month"));
+    const end = "2026-11-30";
+    const first = await rebuildLeaderboardStep("month", null, Date.now() + 1, end);
+    expect(first.nextCursor).toBeTruthy();
+    expect(first.archive).toBeUndefined();
+    const last = await rebuildLeaderboardStep(
+      "month", first.nextCursor, Date.now() + 120_000, end
+    );
+    expect(last.nextCursor).toBeNull();
+    expect(last.archive?.leaders.commits).toHaveLength(30);
+    expect(mocks.store.get(boardKey("month"))).toBe(live);
+    for (const [, init] of mocks.githubRequest.mock.calls) {
+      expect(JSON.parse(init.body).variables.to).toBe("2026-11-30T23:59:59Z");
+    }
+  });
+
+  it("archives January independently of the rolling board and the run date", async () => {
+    resetRedis();
+    vi.resetModules();
+    const { rebuildLeaderboardStep } = await import("@/lib/leaderboard-chunked-build");
+    const live = mocks.store.get(boardKey("month"));
+    mocks.players = players(3);
+    const dates = ["2027-01-01", "2027-01-31", "2027-02-01"];
+    const requests: Array<{ from: string; to: string; yearAgo: string }> = [];
+    mocks.githubRequest.mockImplementation(async (_url: string, init: { body: string }) => {
+      const { variables } = JSON.parse(init.body);
+      requests.push(variables);
+      const index = Number(variables.login.slice(3)) - 1;
+      const date = dates[index];
+      const count = [10, 2, 50][index];
+      const timestamp = date + "T12:00:00Z";
+      const inside = timestamp >= variables.from && timestamp <= variables.to;
+      const user = {
+        year: {
+          contributionCalendar: {
+            weeks: [{ contributionDays: [{ date, contributionCount: count }] }],
+          },
+        },
+        period: {
+          totalCommitContributions: inside ? count : 0,
+          totalPullRequestContributions: 0,
+        },
+      };
+      return { ok: true, json: async () => ({ data: { user } }) };
+    });
+
+    const result = await rebuildLeaderboardStep("month", null, Date.now() + 1000, "2027-01-31");
+    expect(requests).toHaveLength(3);
+    for (const variables of requests) {
+      expect(variables).toMatchObject({
+        from: "2027-01-01T00:00:00Z",
+        yearAgo: "2027-01-01T00:00:00Z",
+        to: "2027-01-31T23:59:59Z",
+      });
+    }
+    expect(result.archive?.leaders.commits).toMatchObject([
+      { id: "u1", commits: 10, activeDays: 1, streak: 0 },
+      { id: "u2", commits: 2, activeDays: 1, streak: 1 },
+      { id: "u3", commits: 0, activeDays: 0, streak: 0 },
+    ]);
+    expect(mocks.store.get(boardKey("month"))).toBe(live);
+  });
+
   it("saves the same boards over several calls as one full build", async () => {
     const expected = await fullBuilds();
 
