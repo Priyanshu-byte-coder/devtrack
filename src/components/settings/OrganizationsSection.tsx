@@ -39,13 +39,13 @@ export default function OrganizationsSection({
 
       {loadingOrgs ? (
         <div className="space-y-3">
-          <div className="h-10 bg-[var(--card-muted)] rounded animate-pulse" />
-          <div className="h-10 bg-[var(--card-muted)] rounded animate-pulse" />
+          <div className="h-10 bg-[var(--card-muted)] animate-pulse" />
+          <div className="h-10 bg-[var(--card-muted)] animate-pulse" />
         </div>
       ) : (
         <div className="space-y-6">
           {orgAccounts.some((acc) => !acc.hasOrgScope) && (
-            <div className="rounded-lg border border-warning/30 bg-warning/10 p-4">
+            <div className="border border-warning/30 bg-warning/10 p-4">
               <p className="text-sm text-warning">
                 <strong>Action Required:</strong> Organization access is not
                 fully authorized. To display private organization contributions,
@@ -57,7 +57,7 @@ export default function OrganizationsSection({
           )}
 
           {orgAccounts.length === 0 ? (
-            <div className="rounded-lg border border-[var(--border)] bg-[var(--control)] p-4 text-sm text-[var(--muted-foreground)] text-center">
+            <div className="border border-[var(--border)] bg-[var(--control)] p-4 text-sm text-[var(--muted-foreground)] text-center">
               No organizations found.
             </div>
           ) : (
@@ -77,7 +77,7 @@ export default function OrganizationsSection({
                       return (
                         <div
                           key={org.id}
-                          className="flex items-center justify-between rounded-lg border border-[var(--border)] bg-[var(--control)] p-3"
+                          className="flex items-center justify-between border border-[var(--border)] bg-[var(--control)] p-3"
                         >
                           <div className="flex items-center gap-3">
                             <Image
@@ -85,7 +85,7 @@ export default function OrganizationsSection({
                               alt={org.login}
                               width={32}
                               height={32}
-                              className="w-8 h-8 rounded"
+                              className="w-8 h-8"
                               unoptimized
                             />
                             <span className="text-sm font-semibold text-[var(--card-foreground)]">

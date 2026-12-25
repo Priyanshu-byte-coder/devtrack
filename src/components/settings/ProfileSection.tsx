@@ -173,7 +173,7 @@ export default function ProfileSection({
             value={profileUrl}
             readOnly
             aria-label="Public profile URL"
-            className="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--control)] px-4 py-2 text-sm text-[var(--card-foreground)] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus:border-[var(--accent)]"
+            className="min-w-0 flex-1 border border-[var(--border)] bg-[var(--control)] px-4 py-2 text-sm text-[var(--card-foreground)] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus:border-[var(--accent)]"
           />
           <Button
             type="button"
@@ -273,7 +273,7 @@ export default function ProfileSection({
             {WIDGET_OPTIONS.map(({ key, label, description }) => (
               <label
                 key={key}
-                className="flex items-start gap-3 cursor-pointer rounded-lg border border-[var(--border)] bg-[var(--control)] px-4 py-3 transition-colors hover:bg-control/80"
+                className="flex items-start gap-3 cursor-pointer border border-[var(--border)] bg-[var(--control)] px-4 py-3 transition-colors hover:bg-control/80"
               >
                 <input
                   type="checkbox"
@@ -299,7 +299,7 @@ export default function ProfileSection({
             type="button"
             onClick={handleSaveWidgets}
             disabled={savingWidgets}
-            className="mt-4 rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--accent-foreground)] transition-opacity hover:opacity-90 disabled:opacity-60"
+            className="px-btn px-btn-sm mt-4 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {savingWidgets ? "Saving…" : "Save Widget Settings"}
           </button>
@@ -320,7 +320,7 @@ export default function ProfileSection({
           <button
             type="button"
             onClick={() => setShowBioPreview((value) => !value)}
-            className="rounded-lg border border-[var(--border)] px-3 py-2 text-sm font-medium text-[var(--card-foreground)] transition-colors hover:bg-[var(--control)]"
+            className="px-btn px-btn-sm px-btn-ghost"
           >
             {showBioPreview ? "Hide Preview" : "Show Preview"}
           </button>
@@ -338,9 +338,9 @@ export default function ProfileSection({
           maxLength={500}
           rows={5}
           placeholder="Write a short bio with **bold**, _italic_, `code`, or links."
-          className="w-full resize-y rounded-lg border border-[var(--border)] bg-[var(--control)] px-4 py-3 text-sm text-[var(--card-foreground)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+          className="w-full resize-y border border-[var(--border)] bg-[var(--control)] px-4 py-3 text-sm text-[var(--card-foreground)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
         />
-        <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[var(--control)]">
+        <div className="mt-2 h-2 w-full overflow-hidden bg-[var(--control)]">
           <div
             className={`h-full transition-[width] ${
               bioDraft.length >= 490
@@ -353,7 +353,7 @@ export default function ProfileSection({
           />
         </div>
         {showBioPreview && (
-          <div className="mt-3 min-h-[128px] rounded-lg border border-[var(--border)] bg-[var(--control)] p-4 text-[var(--card-foreground)]">
+          <div className="mt-3 min-h-[128px] border border-[var(--border)] bg-[var(--control)] p-4 text-[var(--card-foreground)]">
             <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
               Live Preview
             </p>
@@ -385,7 +385,7 @@ export default function ProfileSection({
               bioDraft.length > 500 ||
               bioDraft === (settings.bio ?? "")
             }
-            className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--accent-foreground)] transition-opacity hover:opacity-90 disabled:opacity-60"
+            className="px-btn px-btn-sm disabled:cursor-not-allowed disabled:opacity-60"
           >
             {savingBio ? "Saving…" : "Save Bio"}
           </button>
@@ -400,7 +400,7 @@ export default function ProfileSection({
           Choose a colour scheme for the contribution and streak heatmaps.
         </p>
         <div className="space-y-3">
-          <label className="flex cursor-pointer items-center justify-between rounded-lg border border-[var(--border)] bg-[var(--control)] px-4 py-3 text-[var(--foreground)]">
+          <label className="flex cursor-pointer items-center justify-between border border-[var(--border)] bg-[var(--control)] px-4 py-3 text-[var(--foreground)]">
             <span>Default</span>
             <input
               type="radio"
@@ -415,7 +415,7 @@ export default function ProfileSection({
               className="accent-[var(--accent)] focus-visible:ring-[var(--accent)]"
             />
           </label>
-          <label className="flex cursor-pointer items-center justify-between rounded-lg border border-[var(--border)] bg-[var(--control)] px-4 py-3 text-[var(--foreground)]">
+          <label className="flex cursor-pointer items-center justify-between border border-[var(--border)] bg-[var(--control)] px-4 py-3 text-[var(--foreground)]">
             <span>Colour-blind friendly</span>
             <input
               type="radio"
@@ -430,7 +430,7 @@ export default function ProfileSection({
               className="accent-[var(--accent)] focus-visible:ring-[var(--accent)]"
             />
           </label>
-          <label className="flex cursor-pointer items-center justify-between rounded-lg border border-[var(--border)] bg-[var(--control)] px-4 py-3 text-[var(--foreground)]">
+          <label className="flex cursor-pointer items-center justify-between border border-[var(--border)] bg-[var(--control)] px-4 py-3 text-[var(--foreground)]">
             <span>Theme</span>
             <input
               type="radio"
@@ -448,7 +448,7 @@ export default function ProfileSection({
       </div>
 
       {!settings.is_public && (
-        <div className="mt-4 p-3 rounded-lg bg-[var(--control)] border border-[var(--border)]">
+        <div className="mt-4 p-3 bg-[var(--control)] border border-[var(--border)]">
           <p className="text-sm text-[var(--muted-foreground)]">
             Turn on public profile to generate a shareable link to your GitHub
             stats.
@@ -468,7 +468,7 @@ export default function ProfileSection({
               setIsDirty(false);
               toast.success("Settings saved successfully!");
             }}
-            className="px-6 py-2 rounded-lg bg-[var(--accent)] text-[var(--accent-foreground)] text-sm font-medium hover:opacity-90 transition-opacity"
+            className="px-btn px-btn-sm"
           >
             Save Changes
           </button>
