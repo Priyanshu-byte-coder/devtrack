@@ -526,3 +526,238 @@ describe("GET /api/metrics/contributions — GitHub auth and error handling", ()
     expect(await combined.json()).toEqual({ error: "All accounts failed" });
   });
 });
+
+describe("GET /api/metrics/contributions — combined partial failures", () => {
+  function commitSearchResponse(sha: string, date: string) {
+    return new Response(
+      JSON.stringify({
+        total_count: 1,
+        items: [
+          {
+            sha,
+            html_url: `https://github.com/alice/app/commit/${sha}`,
+            commit: { author: { date }, message: sha },
+            repository: { full_name: "alice/app" },
+          },
+        ],
+      }),
+      { status: 200, headers: { "content-type": "application/json" } }
+    );
+  }
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    (
+      globalThis as { metricsMemoryCache?: Map<string, unknown> }
+    ).metricsMemoryCache?.clear();
+
+    const actual = await vi.importActual<
+      typeof import("@/lib/github-accounts")
+    >("@/lib/github-accounts");
+    mocks.mergeMetrics.mockImplementation(actual.mergeMetrics);
+
+    mocks.getServerSession.mockResolvedValue(SESSION);
+    mocks.resolveAppUser.mockResolvedValue(USER);
+    mocks.supabaseFrom.mockImplementation(() => {
+      const chain = {
+        eq: () => chain,
+        single: vi.fn().mockResolvedValue({
+          data: { organizations_config: {} },
+          error: null,
+        }),
+      };
+      return { select: () => chain };
+    });
+  });
+
+  it("marks combined response incomplete when one linked account fails with 401", async () => {
+    mocks.getAllAccounts.mockResolvedValue([
+      { githubId: "gh-100", githubLogin: "alice", token: "tok-alice" },
+      { githubId: "gh-200", githubLogin: "alice-work", token: "tok-401" },
+    ]);
+    const recentDate = new Date(Date.now() - 86_400_000).toISOString();
+    mocks.fetchFn.mockImplementation(async (_url, init) => {
+      const auth = new Headers(init?.headers).get("authorization");
+      if (auth === "Bearer tok-401") {
+        return new Response(JSON.stringify({ message: "Bad credentials" }), {
+          status: 401,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return commitSearchResponse("sha-ok", recentDate);
+    });
+
+    const { GET } = await import("@/app/api/metrics/contributions/route");
+    const res = await GET(
+      makeRequest(
+        "http://localhost/api/metrics/contributions?days=30&accountId=combined&timezone=UTC"
+      )
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.total).toBe(1);
+    expect(body.commits.map((c: { sha: string }) => c.sha)).toEqual(["sha-ok"]);
+    expect(body.complete).toBe(false);
+    expect(body.partialReason).toBe(
+      "Contribution metrics loaded for 1 of 2 linked accounts"
+    );
+  });
+
+  it("marks combined response incomplete when one of three linked accounts fails with 500", async () => {
+    mocks.getAllAccounts.mockResolvedValue([
+      { githubId: "gh-100", githubLogin: "alice", token: "tok-1" },
+      { githubId: "gh-200", githubLogin: "alice-work", token: "tok-2" },
+      { githubId: "gh-300", githubLogin: "alice-oss", token: "tok-500" },
+    ]);
+    const recentDate = new Date(Date.now() - 86_400_000).toISOString();
+    mocks.fetchFn.mockImplementation(async (_url, init) => {
+      const auth = new Headers(init?.headers).get("authorization");
+      if (auth === "Bearer tok-500") {
+        return new Response(JSON.stringify({ message: "Server Error" }), {
+          status: 500,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return commitSearchResponse(
+        auth === "Bearer tok-1" ? "sha-1" : "sha-2",
+        recentDate
+      );
+    });
+
+    const { GET } = await import("@/app/api/metrics/contributions/route");
+    const res = await GET(
+      makeRequest(
+        "http://localhost/api/metrics/contributions?days=30&accountId=combined&timezone=UTC"
+      )
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.total).toBe(2);
+    expect(body.complete).toBe(false);
+    expect(body.partialReason).toBe(
+      "Contribution metrics loaded for 2 of 3 linked accounts"
+    );
+  });
+
+  it("preserves existing partialReason alongside the failed linked account reason", async () => {
+    mocks.getAllAccounts.mockResolvedValue([
+      { githubId: "gh-100", githubLogin: "alice", token: "tok-ok" },
+      { githubId: "gh-200", githubLogin: "alice-work", token: "tok-fail" },
+    ]);
+    const recentDate = new Date(Date.now() - 86_400_000).toISOString();
+    const search = await import("@/lib/github-search");
+    const collect = vi
+      .spyOn(search, "collectAuthorCommits")
+      .mockImplementation(async (login) => {
+        if (login === "alice-work") {
+          throw new Error("Upstream GitHub error");
+        }
+        return {
+          complete: false,
+          total: 1,
+          partialReason: "Some repositories were missing or inaccessible",
+          items: [
+            {
+              sha: "sha-partial",
+              html_url: "https://github.com/alice/app/commit/sha-partial",
+              commit: { author: { date: recentDate }, message: "partial" },
+              repository: { full_name: "alice/app" },
+            },
+          ],
+        };
+      });
+
+    try {
+      const { GET } = await import("@/app/api/metrics/contributions/route");
+      const res = await GET(
+        makeRequest(
+          "http://localhost/api/metrics/contributions?days=30&accountId=combined&timezone=UTC&refresh=true"
+        )
+      );
+
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.complete).toBe(false);
+      expect(body.partialReason).toBe(
+        "Some repositories were missing or inaccessible; Contribution metrics loaded for 1 of 2 linked accounts"
+      );
+    } finally {
+      collect.mockRestore();
+    }
+  });
+
+  it("keeps combined response complete when all linked accounts succeed", async () => {
+    mocks.getAllAccounts.mockResolvedValue([
+      { githubId: "gh-100", githubLogin: "alice", token: "tok-1" },
+      { githubId: "gh-200", githubLogin: "alice-work", token: "tok-2" },
+    ]);
+    const recentDate = new Date(Date.now() - 86_400_000).toISOString();
+    mocks.fetchFn.mockImplementation(async (_url, init) => {
+      const auth = new Headers(init?.headers).get("authorization");
+      return commitSearchResponse(
+        auth === "Bearer tok-1" ? "sha-1" : "sha-2",
+        recentDate
+      );
+    });
+
+    const { GET } = await import("@/app/api/metrics/contributions/route");
+    const res = await GET(
+      makeRequest(
+        "http://localhost/api/metrics/contributions?days=30&accountId=combined&timezone=UTC"
+      )
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.total).toBe(2);
+    expect(body.complete).toBe(true);
+    expect(body.partialReason).toBeUndefined();
+  });
+
+  it("does not mutate the surviving single account's cached data after a partial combined response", async () => {
+    mocks.getAllAccounts.mockResolvedValue([
+      { githubId: "gh-100", githubLogin: "alice", token: "tok-alice" },
+      { githubId: "gh-200", githubLogin: "alice-work", token: "tok-fail" },
+    ]);
+    const recentDate = new Date(Date.now() - 86_400_000).toISOString();
+    mocks.fetchFn.mockImplementation(async (_url, init) => {
+      const auth = new Headers(init?.headers).get("authorization");
+      if (auth === "Bearer tok-fail") {
+        return new Response(JSON.stringify({ message: "Server Error" }), {
+          status: 500,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return commitSearchResponse("sha-cached", recentDate);
+    });
+
+    const { GET } = await import("@/app/api/metrics/contributions/route");
+    const combinedRes = await GET(
+      makeRequest(
+        "http://localhost/api/metrics/contributions?days=30&accountId=combined&timezone=UTC"
+      )
+    );
+    expect(combinedRes.status).toBe(200);
+    const combinedBody = await combinedRes.json();
+    expect(combinedBody.complete).toBe(false);
+    expect(combinedBody.partialReason).toBe(
+      "Contribution metrics loaded for 1 of 2 linked accounts"
+    );
+
+    // Follow-up single-account request hits the cache populated during combined mode.
+    mocks.fetchFn.mockClear();
+    const singleRes = await GET(
+      makeRequest(
+        "http://localhost/api/metrics/contributions?days=30&accountId=gh-100&timezone=UTC"
+      )
+    );
+    expect(singleRes.status).toBe(200);
+    const singleBody = await singleRes.json();
+    expect(mocks.fetchFn).not.toHaveBeenCalled();
+    expect(singleBody.complete).toBe(true);
+    expect(singleBody.partialReason).toBeUndefined();
+    expect(singleBody.total).toBe(1);
+  });
+});
