@@ -34,7 +34,7 @@ const MAX_QUESTION_TEXT_CHARS = 300;
 const MAX_GROUNDED_CONTEXT_CHARS = 8000;
 const MAX_TREE_ENTRIES = 80;
 const MAX_KEY_FILES = 5;
-const MAX_KEY_FILE_EXCERPT_CHARS = 1500;
+export const MAX_KEY_FILE_EXCERPT_CHARS = 1500;
 const MAX_COMMITS = 5;
 const MAX_TREE_ENTRY_CHARS = 200;
 
@@ -138,6 +138,8 @@ export interface GroundedSnapshot {
   fileTree: string[];
   keyFiles: GroundedKeyFile[];
   recentCommits: GroundedCommit[];
+  /** See listSourceFiles. Snapshots stored before this was added lack it. */
+  sourceFiles?: string[];
 }
 
 export interface RepoSnapshot {
@@ -504,7 +506,22 @@ function isSkippablePath(path: string): boolean {
 const SUPPORTING_PATH =
   /(?:^|\/)(?:__tests__|tests?|specs?|e2e|fixtures|testdata|[\w.-]*Tests?|locales?|i18n|translations)\/|(?:^|[/._-])(?:tests?|spec)\.\w+$|(?:^|\/)test_[^/]*$|Tests?\.\w+$/;
 /** Usually a bundle or a data table, and only an excerpt is ever used. */
-const LARGE_FILE_BYTES = 100_000;
+export const LARGE_FILE_BYTES = 100_000;
+/** Keeps the stored snapshot small: about 1 KB for most projects. */
+const MAX_SOURCE_FILES = 500;
+
+/** Source files that aren't generated or vendored, the most telling first. */
+function rankSourceFiles(treePaths: { path: string; size?: number }[]) {
+  return treePaths
+    .filter((e) => isCodeFile(e.path) && !isSkippablePath(e.path))
+    .map(({ path, size = 0 }) => {
+      const isLastResort =
+        SUPPORTING_PATH.test(path) || size > LARGE_FILE_BYTES;
+      const rank = (isLastResort ? 2 : 0) + (path.startsWith("src/") ? 0 : 1);
+      return { path, size, rank, isLastResort };
+    })
+    .sort((a, b) => a.rank - b.rank || b.size - a.size);
+}
 
 /**
  * Picks the key files to ground the tutor in, from a git-tree listing.
@@ -517,19 +534,25 @@ const LARGE_FILE_BYTES = 100_000;
 export function selectKeyFiles(
   treePaths: { path: string; size?: number }[]
 ): string[] {
-  const blobs = treePaths.filter((e) => !isSkippablePath(e.path));
-  const sources = blobs
-    .filter((e) => isCodeFile(e.path))
-    .map(({ path, size = 0 }) => {
-      const isLastResort =
-        SUPPORTING_PATH.test(path) || size > LARGE_FILE_BYTES;
-      const rank = (isLastResort ? 2 : 0) + (path.startsWith("src/") ? 0 : 1);
-      return { path, size, rank };
-    })
-    .sort((a, b) => a.rank - b.rank || b.size - a.size);
-
-  return [...blobs.filter((e) => e.path === "package.json"), ...sources]
+  return [
+    ...treePaths.filter((e) => e.path === "package.json"),
+    ...rankSourceFiles(treePaths),
+  ]
     .slice(0, MAX_KEY_FILES)
+    .map((e) => e.path);
+}
+
+/**
+ * The paths a chat question is compared with, to find the files it is about
+ * (see selectQuestionFiles). Tests, translations and very large files are
+ * left out: they would take the place of the code itself.
+ */
+export function listSourceFiles(
+  treePaths: { path: string; size?: number }[]
+): string[] {
+  return rankSourceFiles(treePaths)
+    .filter((e) => !e.isLastResort)
+    .slice(0, MAX_SOURCE_FILES)
     .map((e) => e.path);
 }
 

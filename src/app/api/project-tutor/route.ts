@@ -26,10 +26,17 @@ import { createMemoryFixedWindowRateLimiter } from "@/lib/rate-limit";
 import { cacheGet, cacheSet } from "@/lib/metrics-cache";
 import { README_SOURCE_CHARS } from "@/lib/readme-retrieval";
 import {
+  selectQuestionFiles,
+  selectSourceExcerpt,
+} from "@/lib/source-retrieval";
+import {
   buildRepoContext,
   buildRepoSpecificFallbackQuestions,
   buildTutorMessages,
   isTutorAction,
+  LARGE_FILE_BYTES,
+  listSourceFiles,
+  MAX_KEY_FILE_EXCERPT_CHARS,
   MAX_QUESTION_CHARS,
   parseGitHubRepoUrl,
   parseInterviewQuestionsStrict,
@@ -328,7 +335,13 @@ function isGroundedSnapshot(value: unknown): value is GroundedSnapshot {
  * could then ask the tutor to repeat a private README. Public only, even when
  * the caller can read a private one: the README goes to a third-party model.
  */
-async function fetchRepoData(owner: string, repo: string, token: string) {
+async function fetchRepoData(
+  owner: string,
+  repo: string,
+  token: string,
+  question: string,
+  earlierQuestions: string[]
+) {
   const headers: Record<string, string> = {
     Accept: "application/vnd.github.v3+json",
     Authorization: `Bearer ${token}`,
@@ -392,8 +405,9 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
   // most 7 for a repository up to 50 MB (full tree, commits, up to 5 file
   // contents) and 8 for a larger one (root tree and src tree instead). The
   // top-level trees are read as well only when GitHub can't return the full
-  // one whole. Every call is fail-soft (see fetchJsonSafely) and the values
-  // are sanitised in buildRepoContext before they reach the model.
+  // one whole. A chat question adds at most 2 file contents. Every call is
+  // fail-soft (see fetchJsonSafely) and the values are sanitised in
+  // buildRepoContext before they reach the model.
   const cacheKey = groundedCacheKey(owner, repo);
   const cachedSnapshot = await cacheGet<GroundedSnapshot>(
     cacheKey,
@@ -403,9 +417,12 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
   let fileTree: string[] = [];
   let keyFiles: GroundedKeyFile[] = [];
   let recentCommits: GroundedCommit[] = [];
+  let sourceFiles: string[] = [];
+  const contentsUrl = (path: string) =>
+    `${base}/contents/${path.split("/").map(encodeURIComponent).join("/")}`;
 
   if (isGroundedSnapshot(cachedSnapshot)) {
-    ({ fileTree, keyFiles, recentCommits } = cachedSnapshot);
+    ({ fileTree, keyFiles, recentCommits, sourceFiles = [] } = cachedSnapshot);
   } else {
     const defaultBranch =
       typeof repoData.default_branch === "string" &&
@@ -494,6 +511,7 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
     }
     fileTree = structure.slice(0, 80);
     const keyFilePaths = selectKeyFiles(listedFiles);
+    sourceFiles = listSourceFiles(listedFiles);
 
     recentCommits = Array.isArray(commitsData)
       ? commitsData
@@ -515,17 +533,10 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
 
     if (keyFilePaths.length > 0) {
       const fileDataList = await Promise.all(
-        keyFilePaths.map((path) =>
-          readSection(
-            `${base}/contents/${path
-              .split("/")
-              .map(encodeURIComponent)
-              .join("/")}`
-          )
-        )
+        keyFilePaths.map((path) => readSection(contentsUrl(path)))
       );
       fileDataList.forEach((data, index) => {
-        const excerpt = decodeBase64Content(data, 1500);
+        const excerpt = decodeBase64Content(data, MAX_KEY_FILE_EXCERPT_CHARS);
         if (excerpt) keyFiles.push({ path: keyFilePaths[index], excerpt });
       });
     }
@@ -537,11 +548,38 @@ async function fetchRepoData(owner: string, repo: string, token: string) {
     if (rootUsable && complete && hasGrounding) {
       await cacheSet(
         cacheKey,
-        { fileTree, keyFiles, recentCommits },
+        { fileTree, keyFiles, recentCommits, sourceFiles },
         GROUNDED_CACHE_TTL_SECONDS
       );
     }
   }
+
+  // Chat only: the files the question is about, each with the part that
+  // matches it, go before the usual files. They depend on the question, so
+  // they aren't part of the snapshot. One that can't be read is left out.
+  const questionPaths = selectQuestionFiles(
+    sourceFiles,
+    question,
+    earlierQuestions
+  );
+  const questionData = await Promise.all(
+    questionPaths.map((path) => fetchJsonSafely(contentsUrl(path), headers))
+  );
+  const questionFiles = questionPaths
+    .map((path, index) => ({
+      path,
+      excerpt: selectSourceExcerpt(
+        decodeBase64Content(questionData[index], LARGE_FILE_BYTES),
+        question,
+        MAX_KEY_FILE_EXCERPT_CHARS,
+        earlierQuestions
+      ),
+    }))
+    .filter((file) => file.excerpt);
+  keyFiles = [
+    ...questionFiles,
+    ...keyFiles.filter((k) => !questionFiles.some((q) => q.path === k.path)),
+  ];
 
   return {
     name: typeof repoData.name === "string" ? repoData.name : repo,
@@ -637,10 +675,15 @@ export async function POST(req: NextRequest) {
     );
 
   try {
+    const earlierQuestions = chatHistory
+      .filter((m) => m.role === "user")
+      .map((m) => m.content);
     const repo = await fetchRepoData(
       target.owner,
       target.repo,
-      session.accessToken
+      session.accessToken,
+      chatQuestion,
+      earlierQuestions
     );
     if (!repo)
       return NextResponse.json({ error: REPO_NOT_PUBLIC }, { status: 404 });
@@ -651,11 +694,7 @@ export async function POST(req: NextRequest) {
     // answers). Only the student's turns count, never the tutor's replies.
     const context =
       action === "chat"
-        ? buildRepoContext(
-            repo,
-            chatQuestion,
-            chatHistory.filter((m) => m.role === "user").map((m) => m.content)
-          )
+        ? buildRepoContext(repo, chatQuestion, earlierQuestions)
         : buildRepoContext(repo);
 
     // Every model call below shares the durable per-user and global AI
