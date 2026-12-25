@@ -1,22 +1,16 @@
 import type { Metadata } from "next";
 import { parseLeaderboardLanguage } from "@/lib/leaderboard-languages";
 import Link from "@/components/Link";
-import Image from "next/image";
-import { Fragment, Suspense } from "react";
+import { Suspense } from "react";
 import EmptyState from "@/components/EmptyState";
-import { Reveal } from "@/components/motion/Reveal";
-import { stagger } from "@/lib/motion";
 import LeaderboardFilters from "@/components/leaderboard/LeaderboardFilters";
 import LeaderboardSkeleton from "@/app/leaderboard/LeaderboardSkeleton";
-import SponsorBadge from "@/components/SponsorBadge";
 import Podium, {
   type PodiumChase,
   type PodiumPlace,
 } from "@/components/leaderboard/Podium";
 import { getFollowing } from "@/lib/github-following";
-import DevLookup from "@/components/landing/arcade/DevLookup";
 import SponsorSlot from "@/components/sponsor/SponsorSlot";
-import { SIGN_IN_HREF } from "@/components/landing/arcade/types";
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import {
@@ -29,16 +23,12 @@ import {
   biggestClimbers,
   rankEntriesByScoreV2,
   rankMovement,
-  type Climber,
 } from "@/lib/gamification/ranking";
 import {
   getBaselineRanks,
   getProgressByUserIds,
   type Progress,
 } from "@/lib/gamification/queries";
-import TierBadge from "@/components/gamification/TierBadge";
-import LevelChip from "@/components/gamification/LevelChip";
-import RankMovementBadge from "@/components/gamification/RankMovementBadge";
 import { JsonLd, leaderboardJsonLd } from "@/lib/seo/json-ld";
 import {
   PLACE_SCOPES,
@@ -74,7 +64,6 @@ import {
 } from "@/components/leaderboard/PlaceScope";
 import {
   BoardTabs,
-  BoardTrail,
   KindTabs,
   type BoardTab,
   type Crumb,
@@ -90,13 +79,18 @@ import PlaceRankings, {
 } from "@/components/leaderboard/PlaceRankings";
 import BarMenu from "@/components/leaderboard/BarMenu";
 import FilterBar from "@/components/leaderboard/FilterBar";
-import RowsToggle from "@/components/leaderboard/RowsToggle";
-import YouCard, { type YouChase } from "@/components/leaderboard/YouCard";
+import LeaderboardHeader from "@/components/leaderboard/LeaderboardHeader";
 import {
-  COLLAPSED_ROWS,
-  collapsedOnlyClass,
-  moreRowClass,
-} from "@/components/leaderboard/bar";
+  Climbers,
+  FollowingHeader,
+  FollowingSignIn,
+  JoinPanel,
+} from "@/components/leaderboard/LeaderboardPanels";
+import LeaderboardRows, {
+  type LeaderboardTableRow,
+} from "@/components/leaderboard/LeaderboardRows";
+import YouCard, { type YouChase } from "@/components/leaderboard/YouCard";
+import { COLLAPSED_ROWS } from "@/components/leaderboard/bar";
 import { LEADERBOARD_LANGUAGES } from "@/lib/leaderboard-languages";
 import { pageOpenGraph } from "@/lib/seo/metadata";
 
@@ -445,6 +439,25 @@ async function LeaderboardTable({
     ? listRows.filter((entry) => !isYou(entry)).length
     : 0;
 
+  const tableRows: LeaderboardTableRow[] = rest.map((entry) => {
+    const you = isYou(entry);
+    return {
+      entry,
+      metricValue: getMetricValue(entry, activeTab),
+      isYou: you,
+      isFollowed: !you && isFollowed(entry),
+      isViewerBelow: entry === viewerBelow,
+      level: progress[entry.id]?.level ?? entry.level,
+      movement: showMovement
+        ? rankMovement(
+            entry.rank,
+            baseline.ranks[entry.id],
+            baseline.date !== null
+          )
+        : undefined,
+    };
+  });
+
   return (
     <>
       {!hasFilters && rows.length > 0 && (
@@ -527,186 +540,21 @@ async function LeaderboardTable({
             <Climbers climbers={climbers} since={baselineLabel} />
           )}
 
-          {rest.length > 0 && (
-            <section
-              aria-label={
+          {tableRows.length > 0 && (
+            <LeaderboardRows
+              rows={tableRows}
+              ariaLabel={
                 followingView
                   ? "You and the players you follow"
                   : `Ranks 4 to ${shown.length}`
               }
-              className="px-frame bg-[var(--card)]"
-            >
-              {/* Column headings only make sense once the row is a real
-                  table; below `sm` each row reads as a card instead. */}
-              <div
-                aria-hidden="true"
-                className="hidden border-b-4 border-dotted border-[var(--border)] px-4 py-3 font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)] sm:flex sm:items-center sm:gap-3"
-              >
-                <span className="w-12 shrink-0">Rank</span>
-                <span className="w-9 shrink-0" />
-                <span className="min-w-0 flex-1">Player</span>
-                <span className="w-24 shrink-0 text-right">
-                  {activeMeta.label}
-                </span>
-                <span className="hidden w-16 shrink-0 text-right md:block">
-                  Level
-                </span>
-              </div>
-
-              <RowsToggle hidden={hiddenRows} noun="players">
-                <ul className="divide-y-2 divide-dashed divide-[var(--border)]">
-                  {rest.map((entry, index) => {
-                    const you = isYou(entry);
-                    const followed = !you && isFollowed(entry);
-                    const more = index >= collapseAt && !you;
-                    return (
-                      <Fragment key={entry.id}>
-                        {/* Rows hidden between the first screenful and
-                            your row; none when yours comes right after. */}
-                        {you && index > collapseAt && entry !== viewerBelow && (
-                          <li
-                            aria-hidden="true"
-                            className={`px-4 py-2 text-center font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)] ${collapsedOnlyClass}`}
-                          >
-                            · · · {fmt.format(index - collapseAt)} more · · ·
-                          </li>
-                        )}
-                        {entry === viewerBelow && (
-                          <li className="px-4 py-2 text-center font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]">
-                            {/* Collapsed, the hidden rows count too. */}
-                            <span className={collapsedOnlyClass}>
-                              · · ·{" "}
-                              {fmt.format(
-                                entry.rank - shown.length - 1 + hiddenRows
-                              )}{" "}
-                              more · · ·
-                            </span>
-                            <span className={moreRowClass}>
-                              · · · {fmt.format(entry.rank - shown.length - 1)}{" "}
-                              more · · ·
-                            </span>
-                          </li>
-                        )}
-                        <Reveal
-                          as="li"
-                          id={you ? "you" : undefined}
-                          className={`relative flex scroll-mt-24 items-center gap-3 px-4 py-3 transition-colors hover:bg-[var(--control)] ${
-                            more ? moreRowClass : ""
-                          } ${
-                            you
-                              ? "bg-accent/10 shadow-[inset_4px_0_0_0_var(--accent)]"
-                              : followed
-                                ? "shadow-[inset_4px_0_0_0_var(--accent-secondary)]"
-                                : ""
-                          }`}
-                          y={8}
-                          amount={0}
-                          // The first screenful cascades in; rows further down
-                          // just appear as they scroll into view.
-                          delay={index < 15 ? index * stagger.tight : 0}
-                        >
-                          <span className="flex w-9 shrink-0 flex-col items-start gap-1 sm:w-12">
-                            <span className="font-pixel text-sm tabular-nums text-[var(--muted-foreground)] sm:text-base">
-                              {String(entry.rank).padStart(2, "0")}
-                            </span>
-                            {showMovement && (
-                              <RankMovementBadge
-                                movement={rankMovement(
-                                  entry.rank,
-                                  baseline.ranks[entry.id],
-                                  baseline.date !== null
-                                )}
-                                since={baselineLabel}
-                              />
-                            )}
-                          </span>
-
-                          <Image
-                            src={entry.avatarUrl}
-                            alt=""
-                            width={36}
-                            height={36}
-                            unoptimized
-                            className="h-9 w-9 shrink-0 bg-[var(--control)]"
-                          />
-
-                          {/* min-w-0 and break-all let a long username wrap
-                          instead of forcing the row wider than the screen. */}
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-                              {/* The whole row is the link, via the overlay. */}
-                              <Link
-                                href={entry.profileUrl.toLowerCase()}
-                                title={entry.username}
-                                className="min-w-0 break-all font-mono text-sm font-semibold text-[var(--card-foreground)] after:absolute after:inset-0 hover:text-[var(--accent)] focus-visible:text-[var(--accent)] focus-visible:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:rounded"
-                              >
-                                @{entry.username}
-                              </Link>
-                              {you && (
-                                <span className="shrink-0 font-pixel text-[10px] uppercase text-[var(--accent)]">
-                                  You
-                                </span>
-                              )}
-                              {followed && (
-                                <span className="shrink-0 font-pixel text-[10px] uppercase text-[var(--accent-secondary)]">
-                                  Following
-                                </span>
-                              )}
-                              {entry.tier && (
-                                <TierBadge
-                                  tier={entry.tier}
-                                  score={entry.scoreV2}
-                                  compact
-                                />
-                              )}
-                              {entry.isSponsor && (
-                                <SponsorBadge
-                                  className="shrink-0"
-                                  labelClassName="hidden sm:inline"
-                                />
-                              )}
-                            </div>
-
-                            {/* On a phone the metric has no column of its own,
-                            so it leads the secondary line instead. */}
-                            <p className="text-xs text-[var(--muted-foreground)]">
-                              <span className="font-semibold text-[var(--card-foreground)] sm:hidden">
-                                {fmt.format(getMetricValue(entry, activeTab))}{" "}
-                                {metricLabel}
-                                {" · "}
-                              </span>
-                              {fmt.format(entry.commits)} commits ·{" "}
-                              {fmt.format(entry.prs)} PRs · {entry.streak}d
-                              streak
-                            </p>
-                          </div>
-
-                          <div className="hidden w-24 shrink-0 text-right sm:block">
-                            <div className="font-pixel text-base tabular-nums text-[var(--card-foreground)]">
-                              {fmt.format(getMetricValue(entry, activeTab))}
-                            </div>
-                            <div className="text-xs text-[var(--muted-foreground)]">
-                              {metricLabel}
-                            </div>
-                          </div>
-
-                          <div className="hidden w-16 shrink-0 justify-end md:flex">
-                            {(progress[entry.id]?.level ?? entry.level) !==
-                              undefined && (
-                              <LevelChip
-                                level={
-                                  progress[entry.id]?.level ?? entry.level!
-                                }
-                              />
-                            )}
-                          </div>
-                        </Reveal>
-                      </Fragment>
-                    );
-                  })}
-                </ul>
-              </RowsToggle>
-            </section>
+              metricColumnLabel={activeMeta.label}
+              metricLabel={metricLabel}
+              shownCount={shown.length}
+              collapseAt={collapseAt}
+              hiddenRows={hiddenRows}
+              baselineLabel={baselineLabel}
+            />
           )}
 
           {listRows.length > shown.length && (
@@ -824,116 +672,6 @@ async function PlacesTable({
       />
       <SponsorSlot className="mt-8" />
     </>
-  );
-}
-
-/** Who moved up the most since the last daily snapshot. */
-function Climbers({
-  climbers,
-  since,
-}: {
-  climbers: Climber[];
-  since?: string;
-}) {
-  return (
-    <section
-      aria-labelledby="climbers-heading"
-      className="mb-8 flex flex-wrap items-center gap-x-4 gap-y-2 border-2 border-dashed border-[var(--border)] px-4 py-3"
-    >
-      <h2
-        id="climbers-heading"
-        className="font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]"
-      >
-        Biggest climbers{since ? ` since ${since}` : ""}
-      </h2>
-      <ul className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        {climbers.map((c) => (
-          <li key={c.username} className="flex items-center gap-2 text-sm">
-            <span className="font-pixel text-sm text-[var(--success)]">
-              <span aria-hidden="true">▲</span>
-              <span className="sr-only">Up </span>
-              {c.places}
-            </span>
-            <Link
-              href={`/u/${c.username.toLowerCase()}`}
-              className="font-mono font-semibold text-[var(--card-foreground)] hover:text-[var(--accent)]"
-            >
-              @{c.username}
-            </Link>
-            <span className="text-xs text-[var(--muted-foreground)]">
-              now #{c.rank}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-/** Heading for the Following view: how many people you follow are ranked. */
-function FollowingHeader({ count }: { count: number }) {
-  return (
-    <section
-      aria-label="Players you follow"
-      className="px-frame mb-8 bg-[var(--card)] px-4 py-4 sm:px-6"
-    >
-      <p className="font-pixel text-xs uppercase tracking-[0.16em] text-[var(--accent-secondary)]">
-        Your circle
-      </p>
-      <p className="mt-2 text-sm leading-6 text-[var(--muted-foreground)]">
-        {count === 0
-          ? "Nobody you follow on GitHub is on the board yet. Share your profile and challenge them to join."
-          : `${fmt.format(count)} ${count === 1 ? "player" : "players"} you follow on GitHub ${count === 1 ? "is" : "are"} on the board. Ranks are their global ranks.`}
-      </p>
-    </section>
-  );
-}
-
-/** The Following view needs to know who you are. */
-function FollowingSignIn() {
-  return (
-    <section className="px-frame px-frame-accent bg-[var(--card)] px-6 py-10 text-center">
-      <p className="font-pixel text-lg uppercase text-[var(--card-foreground)]">
-        See your circle
-      </p>
-      <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[var(--muted-foreground)]">
-        Sign in with GitHub to see where the people you follow rank.
-      </p>
-      <div className="-m-1 mt-6">
-        <a href={SIGN_IN_HREF} className="px-btn">
-          Press start
-        </a>
-      </div>
-    </section>
-  );
-}
-
-/** For signed-out visitors: how to get on the board, or where someone would land. */
-function JoinPanel() {
-  return (
-    <section
-      aria-labelledby="join-heading"
-      className="px-frame px-frame-accent mt-10 grid gap-8 bg-[var(--card)] p-6 md:grid-cols-2 md:items-center"
-    >
-      <div className="min-w-0">
-        <h2
-          id="join-heading"
-          className="font-pixel text-2xl uppercase leading-none text-[var(--card-foreground)]"
-        >
-          Not on the board?
-        </h2>
-        <p className="mt-3 text-sm leading-6 text-[var(--muted-foreground)]">
-          Sign in with GitHub and join in one click. Your rank, tier and XP come
-          from the activity you already have.
-        </p>
-        <div className="-m-1 mt-5">
-          <a href={SIGN_IN_HREF} className="px-btn">
-            Press start
-          </a>
-        </div>
-      </div>
-      <DevLookup className="min-w-0" />
-    </section>
   );
 }
 
@@ -1136,44 +874,14 @@ export default async function LeaderboardPage({
 
   return (
     <>
-      <header className="mb-6 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
-        <div className="min-w-0">
-          {/* The heading names the open board, so the trail stops at its
-              parent: World › India › Gujarat above "Ahmedabad". */}
-          <BoardTrail
-            crumbs={
-              crumbs.length > 1 && crumbs[crumbs.length - 1].label === title
-                ? crumbs.slice(0, -1)
-                : crumbs
-            }
-          />
-          <h1
-            className={`mt-2 break-words font-pixel uppercase leading-none text-[var(--foreground)] ${
-              // Long college names step down a size so they wrap less.
-              title.length > 18
-                ? "text-[clamp(1.5rem,3.5vw,2.5rem)]"
-                : "text-[clamp(2rem,5vw,3.25rem)]"
-            }`}
-          >
-            {title}
-          </h1>
-          <p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--muted-foreground)]">
-            {description}
-          </p>
-        </div>
-        <Link
-          href={leaderboardHref(activeTab, { ...filters, period: "month" })}
-          className="px-frame flex items-baseline gap-2 bg-[var(--card)] px-3 py-2 transition-colors hover:bg-[var(--control)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] sm:block sm:px-4 sm:py-3 sm:text-right"
-        >
-          {/* One line on a phone, a stacked box from sm up. */}
-          <span className="block font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]">
-            Season · {seasonName}
-          </span>
-          <span className="block font-pixel text-xs uppercase text-[var(--card-foreground)] sm:mt-1 sm:text-lg">
-            {daysLeft} {daysLeft === 1 ? "day" : "days"} left
-          </span>
-        </Link>
-      </header>
+      <LeaderboardHeader
+        crumbs={crumbs}
+        title={title}
+        description={description}
+        seasonName={seasonName}
+        daysLeft={daysLeft}
+        seasonHref={leaderboardHref(activeTab, { ...filters, period: "month" })}
+      />
 
       {/* One panel: which board (tabs, then the place or kind), then how
           it's ranked and filtered. */}
