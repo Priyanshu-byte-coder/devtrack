@@ -391,7 +391,17 @@ export async function PATCH(req: NextRequest) {
     typeof leaderboard_opt_in === "boolean"
   ) {
     updates.leaderboard_opt_in = leaderboard_opt_in;
-    if (leaderboard_opt_in) updates.is_public = true;
+    if (leaderboard_opt_in) {
+      const existingPublicSince = settingsResult.data?.public_since;
+      const alreadyPublicWithTimestamp =
+        settingsResult.data?.is_public === true && Boolean(existingPublicSince);
+      updates.is_public = true;
+      if (!alreadyPublicWithTimestamp) {
+        updates.public_since = new Date().toISOString();
+      } else if (updates.public_since === null) {
+        updates.public_since = existingPublicSince;
+      }
+    }
   }
 
   if (
