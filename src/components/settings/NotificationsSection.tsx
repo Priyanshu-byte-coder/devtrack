@@ -59,10 +59,10 @@ export default function NotificationsSection({
           value={webhookUrl ?? ""}
           onChange={(e) => setWebhookUrl(e.target.value || null)}
           placeholder="https://hooks.slack.com/services/… or https://discord.com/api/webhooks/…"
-          className="mt-2 w-full rounded-lg border border-[var(--border)] bg-[var(--control)] px-4 py-2 text-sm text-[var(--card-foreground)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+          className="mt-2 w-full border border-[var(--border)] bg-[var(--control)] px-4 py-2 text-sm text-[var(--card-foreground)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
         />
 
-        <div className="mt-3 flex gap-2">
+        <div className="mt-3 flex flex-wrap gap-2">
           <button
             type="button"
             onClick={async () => {
@@ -88,7 +88,7 @@ export default function NotificationsSection({
               }
             }}
             disabled={webhookSaving}
-            className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--accent-foreground)] hover:opacity-90 transition-opacity disabled:opacity-60"
+            className="px-btn px-btn-sm disabled:cursor-not-allowed disabled:opacity-60"
           >
             {webhookSaving ? common("saving") : common("save")}
           </button>
@@ -98,7 +98,7 @@ export default function NotificationsSection({
             onClick={() => {
               setWebhookUrl(settings?.webhook_url ?? null);
             }}
-            className="rounded-lg border border-[var(--border)] px-4 py-2 text-sm font-medium text-[var(--card-foreground)]"
+            className="px-btn px-btn-sm px-btn-ghost"
           >
             {common("reset")}
           </button>

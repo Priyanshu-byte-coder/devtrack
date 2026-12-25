@@ -43,10 +43,10 @@ export default function LeaderboardSection({
               aria-label="Toggle Public Leaderboard"
               onChange={(e) => handleToggleLeaderboard(e.target.checked)}
               disabled={saving}
-              className="sr-only"
+              className="peer sr-only"
             />
             <div
-              className={`block h-6 w-10 rounded-full transition-colors ${
+              className={`block h-6 w-10 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--focus-ring)] peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-[var(--card)] peer-disabled:opacity-60 ${
                 settings.leaderboard_opt_in
                   ? "bg-[var(--accent)]"
                   : "bg-[var(--control)]"
@@ -61,7 +61,7 @@ export default function LeaderboardSection({
         </label>
       </div>
 
-      <div className="mt-4 rounded-lg border border-[var(--border)] bg-[var(--control)] p-3">
+      <div className="mt-4 border border-[var(--border)] bg-[var(--control)] p-3">
         <p className="text-sm text-[var(--muted-foreground)]">
           Turning this on also enables your public profile so leaderboard rows
           can link to your DevTrack stats.
