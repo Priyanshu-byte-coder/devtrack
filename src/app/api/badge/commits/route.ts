@@ -65,7 +65,15 @@ async function fetchCommitsThisMonth(
     throw new Error(`GitHub commit search failed with ${searchRes.status}`);
   }
 
-  const data = (await searchRes.json()) as { total_count: number };
+  const data = (await searchRes.json()) as {
+    total_count: number;
+    incomplete_results?: boolean;
+  };
+  // For a login GitHub can't find, this search counts everyone's commits and
+  // marks the result incomplete, so an incomplete count can't be shown.
+  if (data.incomplete_results) {
+    throw new Error("GitHub commit search returned an incomplete count");
+  }
   return data.total_count || 0;
 }
 

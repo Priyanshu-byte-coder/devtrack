@@ -740,18 +740,31 @@ async function fetchSearchCounts(
 ): Promise<{ stats: UserStats; retry: boolean }> {
   // Set when a count is missing for now rather than for good.
   let retry = false;
+  let incomplete = false;
+  let notFound = false;
   const dateFilter = (field: string) => (since ? ` ${field}:>=${since}` : "");
-  const count = async (path: string, q: string) =>
-    (
-      await fetchGitHubJson<{ total_count: number }>(
-        `/search/${path}?${new URLSearchParams({ q, per_page: "1" })}`,
-        undefined,
-        (status) => {
-          // 422 is a login GitHub can't find: asking again won't help.
-          if (status !== 422) retry = true;
-        }
-      )
-    )?.total_count ?? 0;
+  const count = async (path: string, q: string) => {
+    const result = await fetchGitHubJson<{
+      total_count: number;
+      incomplete_results?: boolean;
+    }>(
+      `/search/${path}?${new URLSearchParams({ q, per_page: "1" })}`,
+      undefined,
+      (status) => {
+        // 422 is a login GitHub can't find: asking again won't help.
+        if (status === 422) notFound = true;
+        else retry = true;
+      }
+    );
+    // For a login it can't find, commit search with a date answers 200 and
+    // counts everyone's commits, marked incomplete. A search that timed out is
+    // marked the same way, so an incomplete count is never used.
+    if (result?.incomplete_results) {
+      incomplete = true;
+      return 0;
+    }
+    return result?.total_count ?? 0;
+  };
   const [commits, prs] = await Promise.all([
     count("commits", `author:${username}${dateFilter("author-date")}`),
     count("issues", `author:${username} type:pr${dateFilter("created")}`),
@@ -765,7 +778,9 @@ async function fetchSearchCounts(
     reviews: 0,
     repos: 0,
   };
-  return { stats, retry };
+  // Pull request search does answer 422 for a missing login, which tells it
+  // apart from a real player whose search timed out.
+  return { stats, retry: retry || (incomplete && !notFound) };
 }
 
 async function loadUserTokens(userIds: string[]): Promise<Map<string, string>> {
@@ -799,8 +814,8 @@ type SavedStats = { stats: UserStats; savedAt: number };
 
 /**
  * The search fallback's answer for a player with no last good stats, reused
- * for a few hours. GitHub answers search with 422 for a deleted or renamed
- * login, and every hourly rebuild of every period asked again: about 200
+ * for a few hours. GitHub search can't find a deleted or renamed login, and
+ * every hourly rebuild of every period asked again: about 200
  * wasted searches a day (2026-12-12), some inside a visitor's request. Kept
  * apart from the last good stats so a partial search view never stands in
  * for a full lookup.

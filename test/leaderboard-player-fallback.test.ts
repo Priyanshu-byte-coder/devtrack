@@ -89,6 +89,13 @@ const searchCount = {
   ok: true,
   json: async () => ({ total_count: 100 }),
 };
+// Search answers 422 for a login it can't find...
+const unprocessable = { ok: false, status: 422, json: async () => ({}) };
+// ...except commit search with a date, which counts everyone's commits.
+const everyonesCommits = {
+  ok: true,
+  json: async () => ({ total_count: 277883728, incomplete_results: true }),
+};
 
 function auth(init?: { headers?: Record<string, string> }) {
   return init?.headers?.Authorization ?? "";
@@ -316,10 +323,14 @@ describe("leaderboard player stats when GitHub fails", () => {
   });
 
   it("doesn't search again on the next build for a login GitHub can't find", async () => {
-    // A deleted or renamed login: GraphQL finds nobody and search answers 422.
-    const unprocessable = { ok: false, status: 422, json: async () => ({}) };
+    // A deleted or renamed login: GraphQL finds nobody, pull request search
+    // answers 422 and commit search counts all of GitHub.
     mocks.githubRequest.mockImplementation(async (url: string) =>
-      String(url).includes("/graphql") ? failed : unprocessable
+      String(url).includes("/graphql")
+        ? failed
+        : String(url).includes("/search/commits")
+          ? everyonesCommits
+          : unprocessable
     );
     const searches = () =>
       mocks.githubRequest.mock.calls.filter(([url]) =>
@@ -342,6 +353,7 @@ describe("leaderboard player stats when GitHub fails", () => {
 
   it.each([
     ["is rate limited", async () => failed],
+    ["is incomplete", async () => everyonesCommits],
     [
       "can't be reached",
       async () => {

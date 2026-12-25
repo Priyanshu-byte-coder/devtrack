@@ -87,6 +87,22 @@ describe("GET /api/badge/commits", () => {
     }
   );
 
+  it("shows the error badge and saves nothing when the commit count is incomplete", async () => {
+    // What GitHub answers for a deleted or renamed login.
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(githubRequest).mockResolvedValue(
+      Response.json({ total_count: 277883728, incomplete_results: true })
+    );
+
+    const res = await GET(makeRequest("user=octocat"));
+
+    expect(res.status).toBe(500);
+    expect(res.headers.get("cache-control")).toBe("public, max-age=60");
+    expect(await res.text()).toContain("unavailable");
+    expect(redisStore.size).toBe(0);
+    consoleSpy.mockRestore();
+  });
+
   it("returns 200 SVG badge with commit count and profile cache tags on the happy path", async () => {
     vi.mocked(githubRequest).mockResolvedValue(
       new Response(JSON.stringify({ total_count: 42 }), {
