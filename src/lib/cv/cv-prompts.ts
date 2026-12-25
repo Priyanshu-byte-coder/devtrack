@@ -22,11 +22,18 @@ import { rankRepositoriesForRole } from "@/lib/cv/cv-repository-ranking";
 export { domainLabel };
 
 /** Omits zero counts so the model never writes "merged 0 PRs" or "+0 lines". */
-function repoStats(prs: number, additions: number, deletions: number): string {
+function repoStats(
+  prs: number,
+  additions: number,
+  deletions: number,
+  partialLines = false
+): string {
   const parts: string[] = [];
   if (prs > 0) parts.push(`${prs} merged PR${prs === 1 ? "" : "s"}`);
   if (additions > 0 || deletions > 0)
-    parts.push(`+${additions}/-${deletions} lines`);
+    parts.push(
+      `${partialLines ? "at least " : ""}+${additions}/-${deletions} lines`
+    );
   return (
     parts.join(", ") || "owner/maintainer (no merged-PR metrics available)"
   );
@@ -134,7 +141,7 @@ export function cvBulletPointPrompt(
     repoDataString += `\n${idx + 1}. REPOSITORY: ${safeName}\n`;
     repoDataString += `   DESCRIPTION: ${safeDescription}\n`;
     repoDataString += `   LANGUAGES: ${langs}\n`;
-    repoDataString += `   STATS: ${repoStats(prs, adds, dels)}\n`;
+    repoDataString += `   STATS: ${repoStats(prs, adds, dels, repo.partialLines)}\n`;
     repoDataString += formatContributionHighlights(repo.contributionHighlights);
   });
 
@@ -211,7 +218,7 @@ export function cvProjectDescriptionPrompt(
     repoDataString += `   LANGUAGES: ${safeLangs || "None"}\n`;
     repoDataString += `   TOPICS: ${safeTopics || "None"}\n`;
     repoDataString += `   COMPLEXITY: ${repo.complexity}\n`;
-    repoDataString += `   STATS: ${repoStats(repo.prsMerged, repo.totalAdditions, repo.totalDeletions)}\n`;
+    repoDataString += `   STATS: ${repoStats(repo.prsMerged, repo.totalAdditions, repo.totalDeletions, repo.partialLines)}\n`;
     repoDataString += formatContributionHighlights(repo.contributionHighlights);
   });
 

@@ -632,6 +632,7 @@ describe("cv-github-fetcher", () => {
     };
     vi.mocked(githubGraphQL).mockResolvedValueOnce({
       r0: {
+        issueCount: 1,
         nodes: [
           mine,
           null,
@@ -646,7 +647,7 @@ describe("cv-github-fetcher", () => {
           authoredPR(2, 6),
         ],
       },
-      r1: { nodes: [authoredPR(2)] },
+      r1: { issueCount: 1, nodes: [authoredPR(2)] },
     });
 
     const data = await fetchContributionData(mockToken, mockUsername);
@@ -682,6 +683,8 @@ describe("cv-github-fetcher", () => {
     mockRepositories(busy);
     vi.mocked(githubGraphQL).mockResolvedValueOnce({
       r0: {
+        // The index hasn't caught up with the newest merge yet.
+        issueCount: 20,
         nodes: Array.from({ length: 20 }, (_, i) => ({
           ...authoredPR(1, 21 - i),
           title: `Indexed ${21 - i}`,
@@ -697,6 +700,36 @@ describe("cv-github-fetcher", () => {
       "Indexed 20",
     ]);
     expect(prs.at(-1)?.title).toBe("Indexed 3");
+    expect(data.repositories[0].mergedPRCount).toBe(21);
+  });
+
+  it("keeps the real number of merged PRs beside the 20-PR sample", async () => {
+    const allMine = busyRepo(1);
+    for (const pr of allMine.pullRequests.nodes) {
+      pr.author = { login: mockUsername };
+    }
+    mockRepositories(allMine, busyRepo(2), createMockRepo(3));
+    vi.mocked(githubGraphQL).mockResolvedValueOnce({
+      r0: { issueCount: 189 },
+      r1: {
+        issueCount: 34,
+        nodes: Array.from({ length: 20 }, (_, i) => authoredPR(2, 100 + i)),
+      },
+    });
+
+    const data = await fetchContributionData(mockToken, mockUsername);
+
+    const query = vi.mocked(githubGraphQL).mock.calls.at(-1)?.[0] ?? "";
+    expect(query.match(/issueCount/g)).toHaveLength(2);
+    // repo-1's sample is already full, so only its total is asked for.
+    expect(query.match(/on PullRequest/g)).toHaveLength(1);
+    expect(
+      data.repositories.map((r) => [r.mergedPRCount, r.pullRequests.length])
+    ).toEqual([
+      [189, 20],
+      [34, 20],
+      [1, 1],
+    ]);
   });
 
   it("excludes metadata-only projects from classification and fallback CV while retaining authored work", async () => {
@@ -773,6 +806,7 @@ describe("cv-github-fetcher", () => {
     expect(data.repositories[0].pullRequests.map((pr) => pr.title)).toEqual([
       "Direct merge",
     ]);
+    expect(data.repositories[0].mergedPRCount).toBe(1);
     expect(data.repositories[1].commits).toHaveLength(1);
     expect(githubGraphQL).toHaveBeenNthCalledWith(
       5,
