@@ -50,7 +50,7 @@ export default function SpotlightSection({
           Pinned Repositories ({(settings.pinned_repos || []).length}/3)
         </h3>
         {(settings.pinned_repos || []).length === 0 ? (
-          <div className="rounded-lg border border-[var(--border)] bg-[var(--control)] p-4 text-sm text-[var(--muted-foreground)] text-center">
+          <div className="border border-[var(--border)] bg-[var(--control)] p-4 text-sm text-[var(--muted-foreground)] text-center">
             No repositories pinned yet. Use the search below to spotlight your
             best projects!
           </div>
@@ -59,7 +59,7 @@ export default function SpotlightSection({
             {(settings.pinned_repos || []).map((repoName, index) => (
               <div
                 key={repoName}
-                className="flex items-center justify-between rounded-lg border border-[var(--border)] bg-[var(--control)] p-4"
+                className="flex items-center justify-between border border-[var(--border)] bg-[var(--control)] p-4"
               >
                 <div className="min-w-0 flex-1 pr-4">
                   <span className="text-sm font-semibold text-[var(--card-foreground)] truncate block">
@@ -75,7 +75,7 @@ export default function SpotlightSection({
                     disabled={index === 0 || saving}
                     title="Move Up"
                     aria-label={`Move ${repoName} up`}
-                    className="p-1.5 rounded-lg border border-[var(--border)] hover:bg-[var(--control-hover)] text-[var(--card-foreground)] disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="p-1.5 border border-[var(--border)] hover:bg-[var(--control-hover)] text-[var(--card-foreground)] disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     ↑
                   </button>
@@ -88,7 +88,7 @@ export default function SpotlightSection({
                     }
                     title="Move Down"
                     aria-label={`Move ${repoName} down`}
-                    className="p-1.5 rounded-lg border border-[var(--border)] hover:bg-[var(--control-hover)] text-[var(--card-foreground)] disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="p-1.5 border border-[var(--border)] hover:bg-[var(--control-hover)] text-[var(--card-foreground)] disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     ↓
                   </button>
@@ -99,7 +99,7 @@ export default function SpotlightSection({
                     onClick={() => handleUnpinRepo(repoName)}
                     disabled={saving}
                     aria-label={`Unpin ${repoName}`}
-                    className="ml-2 rounded-lg border border-[var(--destructive-muted-border)] hover:bg-[var(--destructive-muted)] px-3 py-1.5 text-xs font-semibold text-[var(--destructive)] disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="ml-2 border border-[var(--destructive-muted-border)] hover:bg-[var(--destructive-muted)] px-3 py-1.5 text-xs font-semibold text-[var(--destructive)] disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     Unpin
                   </button>
@@ -126,7 +126,7 @@ export default function SpotlightSection({
             disabled={saving}
             placeholder="Type to search your repositories…"
             aria-label="Search repositories to pin"
-            className="w-full rounded-lg border border-[var(--border)] bg-[var(--control)] px-4 py-2 text-sm text-[var(--card-foreground)] placeholder:text-[var(--muted-foreground)] focus-visible:ring-2 focus-visible:ring-[var(--accent)] mb-4 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="w-full border border-[var(--border)] bg-[var(--control)] px-4 py-2 text-sm text-[var(--card-foreground)] placeholder:text-[var(--muted-foreground)] focus-visible:ring-2 focus-visible:ring-[var(--accent)] mb-4 disabled:opacity-50 disabled:cursor-not-allowed"
           />
 
           {loadingRepos ? (
@@ -147,7 +147,7 @@ export default function SpotlightSection({
                 .map((repoName) => (
                   <div
                     key={repoName}
-                    className="flex items-center justify-between rounded-lg border border-[var(--border)] bg-control/40 hover:bg-[var(--control)] px-4 py-2 transition-colors"
+                    className="flex items-center justify-between border border-[var(--border)] bg-control/40 hover:bg-[var(--control)] px-4 py-2 transition-colors"
                   >
                     <span className="text-xs font-medium text-[var(--card-foreground)] truncate">
                       {repoName}
@@ -157,7 +157,7 @@ export default function SpotlightSection({
                       onClick={() => handlePinRepo(repoName)}
                       disabled={saving}
                       aria-label={`Pin ${repoName}`}
-                      className="rounded-lg bg-[var(--accent)] text-[var(--accent-foreground)] px-3 py-1 text-xs font-semibold hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="bg-[var(--accent)] text-[var(--accent-foreground)] px-3 py-1 text-xs font-semibold hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       Pin
                     </button>
