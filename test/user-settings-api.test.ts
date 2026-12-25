@@ -687,6 +687,212 @@ describe("User Settings API Endpoints", () => {
       });
     });
 
+    it("sets public_since when leaderboard_opt_in makes a private profile public", async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-12-24T12:00:00.000Z"));
+      try {
+        mockSingle.mockResolvedValue({
+          data: {
+            id: "user-uuid-123",
+            github_login: "test-user",
+            is_public: false,
+            public_since: null,
+            show_weekly_goals: false,
+            leaderboard_opt_in: false,
+            pinned_repos: ["repo-1"],
+            wakatime_api_key_encrypted: "encrypted-key",
+            wakatime_api_key_iv: "iv",
+            weekly_digest_opt_in: false,
+            discord_webhook_url: null,
+            timezone: "UTC",
+            preferred_locale: "en",
+          },
+          error: null,
+        });
+
+        const req = new NextRequest("http://localhost/api/user/settings", {
+          method: "PATCH",
+          body: JSON.stringify({ leaderboard_opt_in: true }),
+        });
+        const res = await PATCH(req);
+
+        expect(res.status).toBe(200);
+        expect(await res.json()).toMatchObject({
+          leaderboard_opt_in: true,
+          is_public: true,
+          public_since: "2026-12-24T12:00:00.000Z",
+        });
+        expect(mockUpdate).toHaveBeenCalledWith({
+          leaderboard_opt_in: true,
+          is_public: true,
+          public_since: "2026-12-24T12:00:00.000Z",
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("preserves an existing public_since timestamp when already public and opting into leaderboard", async () => {
+      const existingSince = "2026-01-15T08:30:00.000Z";
+      mockSingle.mockResolvedValue({
+        data: {
+          id: "user-uuid-123",
+          github_login: "test-user",
+          is_public: true,
+          public_since: existingSince,
+          show_weekly_goals: false,
+          leaderboard_opt_in: false,
+          pinned_repos: ["repo-1"],
+          wakatime_api_key_encrypted: "encrypted-key",
+          wakatime_api_key_iv: "iv",
+          weekly_digest_opt_in: false,
+          discord_webhook_url: null,
+          timezone: "UTC",
+          preferred_locale: "en",
+        },
+        error: null,
+      });
+
+      const req = new NextRequest("http://localhost/api/user/settings", {
+        method: "PATCH",
+        body: JSON.stringify({ leaderboard_opt_in: true }),
+      });
+      const res = await PATCH(req);
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({
+        leaderboard_opt_in: true,
+        is_public: true,
+        public_since: existingSince,
+      });
+      expect(mockUpdate).toHaveBeenCalledWith({
+        leaderboard_opt_in: true,
+        is_public: true,
+      });
+    });
+
+    it("keeps profile public with a valid public_since when is_public is false and leaderboard_opt_in is true for a private profile", async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-12-24T12:30:00.000Z"));
+      try {
+        mockSingle.mockResolvedValue({
+          data: {
+            id: "user-uuid-123",
+            github_login: "test-user",
+            is_public: false,
+            public_since: null,
+            show_weekly_goals: false,
+            leaderboard_opt_in: false,
+            pinned_repos: ["repo-1"],
+            wakatime_api_key_encrypted: "encrypted-key",
+            wakatime_api_key_iv: "iv",
+            weekly_digest_opt_in: false,
+            discord_webhook_url: null,
+            timezone: "UTC",
+            preferred_locale: "en",
+          },
+          error: null,
+        });
+
+        const req = new NextRequest("http://localhost/api/user/settings", {
+          method: "PATCH",
+          body: JSON.stringify({ is_public: false, leaderboard_opt_in: true }),
+        });
+        const res = await PATCH(req);
+
+        expect(res.status).toBe(200);
+        expect(await res.json()).toMatchObject({
+          is_public: true,
+          leaderboard_opt_in: true,
+          public_since: "2026-12-24T12:30:00.000Z",
+        });
+        expect(mockUpdate).toHaveBeenCalledWith({
+          is_public: true,
+          public_since: "2026-12-24T12:30:00.000Z",
+          leaderboard_opt_in: true,
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("keeps profile public and preserves existing public_since when is_public is false and leaderboard_opt_in is true for an already public profile", async () => {
+      const existingSince = "2026-01-15T08:30:00.000Z";
+      mockSingle.mockResolvedValue({
+        data: {
+          id: "user-uuid-123",
+          github_login: "test-user",
+          is_public: true,
+          public_since: existingSince,
+          show_weekly_goals: false,
+          leaderboard_opt_in: false,
+          pinned_repos: ["repo-1"],
+          wakatime_api_key_encrypted: "encrypted-key",
+          wakatime_api_key_iv: "iv",
+          weekly_digest_opt_in: false,
+          discord_webhook_url: null,
+          timezone: "UTC",
+          preferred_locale: "en",
+        },
+        error: null,
+      });
+
+      const req = new NextRequest("http://localhost/api/user/settings", {
+        method: "PATCH",
+        body: JSON.stringify({ is_public: false, leaderboard_opt_in: true }),
+      });
+      const res = await PATCH(req);
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({
+        is_public: true,
+        leaderboard_opt_in: true,
+        public_since: existingSince,
+      });
+      expect(mockUpdate).toHaveBeenCalledWith({
+        is_public: true,
+        public_since: existingSince,
+        leaderboard_opt_in: true,
+      });
+    });
+
+    it("clears public_since when is_public is set to false independently", async () => {
+      mockSingle.mockResolvedValue({
+        data: {
+          id: "user-uuid-123",
+          github_login: "test-user",
+          is_public: true,
+          public_since: "2026-01-15T08:30:00.000Z",
+          show_weekly_goals: false,
+          leaderboard_opt_in: false,
+          pinned_repos: ["repo-1"],
+          wakatime_api_key_encrypted: "encrypted-key",
+          wakatime_api_key_iv: "iv",
+          weekly_digest_opt_in: false,
+          discord_webhook_url: null,
+          timezone: "UTC",
+          preferred_locale: "en",
+        },
+        error: null,
+      });
+
+      const req = new NextRequest("http://localhost/api/user/settings", {
+        method: "PATCH",
+        body: JSON.stringify({ is_public: false }),
+      });
+      const res = await PATCH(req);
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({
+        is_public: false,
+        public_since: null,
+      });
+      expect(mockUpdate).toHaveBeenCalledWith({
+        is_public: false,
+        public_since: null,
+      });
+    });
+
     it("persists preferred locale and sets the locale cookie", async () => {
       const req = new NextRequest("http://localhost/api/user/settings", {
         method: "PATCH",
