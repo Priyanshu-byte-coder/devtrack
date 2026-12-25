@@ -13,7 +13,7 @@ export async function claimCronBatch(name: string) {
   return {
     cursor,
     async finish(nextCursor: string | null) {
-      const { error } = await supabaseAdmin
+      const { data, error } = await supabaseAdmin
         .from("cron_jobs")
         .update({
           cursor: nextCursor,
@@ -22,8 +22,10 @@ export async function claimCronBatch(name: string) {
           updated_at: new Date().toISOString(),
         })
         .eq("name", name)
-        .eq("lease_token", token);
-      if (error) throw new Error("Cron cursor could not be saved");
+        .eq("lease_token", token)
+        .select("name")
+        .maybeSingle();
+      if (error || !data) throw new Error("Cron cursor could not be saved");
     },
   };
 }

@@ -20,7 +20,9 @@ describe("claimCronBatch", () => {
     mocks.from.mockReturnValue({ update: mocks.update });
     mocks.update.mockReturnValue({ eq: mocks.eqName });
     mocks.eqName.mockReturnValue({ eq: mocks.eqToken });
-    mocks.eqToken.mockResolvedValue({ error: null });
+    mocks.eqToken.mockReturnValue({
+      select: () => ({ maybeSingle: async () => ({ data: { name: "job" }, error: null }) }),
+    });
   });
 
   it("claims the job by name with a fresh lease token", async () => {
@@ -82,9 +84,20 @@ describe("claimCronBatch", () => {
     expect(mocks.eqToken).toHaveBeenCalledWith("lease_token", token);
   });
 
+  it("rejects an expired lease without overwriting the new owner's cursor", async () => {
+    mocks.rpc.mockResolvedValue({ data: { cursor: "old" }, error: null });
+    const batch = await claimCronBatch("open-source");
+    mocks.eqToken.mockReturnValue({
+      select: () => ({ maybeSingle: async () => ({ data: null, error: null }) }),
+    });
+    await expect(batch!.finish("stale")).rejects.toThrow("Cron cursor could not be saved");
+  });
+
   it("finish() throws when the cursor cannot be saved", async () => {
     mocks.rpc.mockResolvedValue({ data: { cursor: null }, error: null });
-    mocks.eqToken.mockResolvedValue({ error: { message: "write failed" } });
+    mocks.eqToken.mockReturnValue({
+      select: () => ({ maybeSingle: async () => ({ data: null, error: { message: "write failed" } }) }),
+    });
     const batch = await claimCronBatch("open-source");
 
     await expect(batch!.finish(null)).rejects.toThrow(
