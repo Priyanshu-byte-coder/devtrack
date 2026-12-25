@@ -203,7 +203,7 @@ New here? Start with a [`good first issue`](https://github.com/Priyanshu-byte-co
 
 - **Get assigned first.** Comment `/assign`, "assign me" or "I'd like to work on this" on an open, unassigned issue. The bot assigns you and adds `status:assigned`. Don't open a PR for an issue assigned to someone else.
 - **Up to 5 open issues at a time.** The bot won't assign more. Release one you can't finish by commenting `/unassign` on it. One or two at a time keeps reviews focused.
-- **7-day auto-unassign.** If you don't open a PR within 7 days of assignment, the bot unassigns you so others can pick it up. Still working on it? Comment on the issue and ask to be re-assigned.
+- **7-day auto-unassign.** If you don't open a PR within 7 days of assignment, the bot unassigns you so others can pick it up. It reminds you on day 5; reply to that reminder and you get another 7 days. Already unassigned but still working on it? Comment on the issue and ask to be re-assigned.
 - **Link the issue** in your PR description (`Closes #45`).
 - **Low-effort PRs** (whitespace-only changes, bulk PRs made to collect points) are closed without merging and may be labelled `invalid`. They don't count toward programs such as WOCS.
 

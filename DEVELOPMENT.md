@@ -32,6 +32,14 @@ corepack prepare pnpm@11.13.1 --activate
 pnpm install --frozen-lockfile
 ```
 
+### Framework and compiler versions
+
+Keep React and React DOM on the same major version as their type packages. The lockfile resolves both runtime packages to 18.3.1. Next.js 16.4.6 declares `^18.2.0` as an accepted peer range for both, so we retain React 18 for this release. Evaluate React 19 separately with a production build and browser tests.
+
+When updating Next.js, run `pnpm why react` and `pnpm why react-dom` after installation. Check the resolved versions against Next.js peer dependencies and investigate any additional runtime versions. Keep the exact TypeScript version in `package.json` aligned with the lockfile (currently 6.0.3).
+
+The `**/*.ts` include in `tsconfig.json` covers ambient declarations in `src/types/`. Before removing `css.d.ts` or `vercel-extensions.d.ts`, run `pnpm type-check` with the candidate file removed. Check the global CSS import in `src/app/layout.tsx` and both dynamic imports in `DeferredVercelMetrics.tsx`.
+
 ---
 
 ## 2. Set up Supabase
@@ -245,6 +253,17 @@ Browser → Next.js API route → GitHub API (with user's OAuth token)
 All GitHub API calls use the signed-in user's OAuth token — stored in the session via NextAuth. No shared API key is required (though `GITHUB_TOKEN` can be set to raise rate limits for unauthenticated endpoints).
 
 ---
+
+## Where to put tests
+
+Choose the directory by test runner. The singular and plural directories serve different suites.
+
+| Suite | Location | Run |
+| --- | --- | --- |
+| Vitest unit, component and API tests | Prefer `test/**/*.test.ts` or `test/**/*.test.tsx`. Vitest also discovers colocated tests under `src/`. | `pnpm test` |
+| Node test runner | Place `*.test.js` and `*.test.mjs` directly in `test/`. | `pnpm test:node` |
+| Playwright end-to-end tests | `e2e/` | `pnpm test:e2e` |
+| Playwright visual regression | Specs and styles in `tests/visual/`, reference images in `tests/snapshots/` | `pnpm exec playwright test -c playwright.visual.config.mjs` |
 
 ## Available scripts
 
