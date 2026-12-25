@@ -1113,3 +1113,56 @@ describe("same-period sync ordering", () => {
     expect(row.last_synced_at).toBe("2026-05-20T12:01:00.000Z");
   });
 });
+
+describe("goal scope edits during sync", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each([
+    { repo: "owner/new" },
+    { repo: null },
+    { unit: "prs" },
+    { target: 30 },
+    { recurrence: "monthly" },
+  ])("discards a count when the scope changes to %o", async (change) => {
+    let row = {
+      id: "g", unit: "commits", repo: "owner/old" as string | null,
+      recurrence: "none", period_start: "2026-01-01T00:00:00Z",
+      created_at: "2026-01-01T00:00:00Z", target: 10, current: 0,
+      last_synced_at: null as string | null,
+    };
+    mocks.dispatchToAllWebhooks.mockClear();
+    mocks.supabaseAdmin.from.mockImplementation(() => ({
+      select: () => ({ eq: () => ({ limit: async () => ({ data: [{ ...row }], error: null }) }) }),
+      update: (payload: Partial<typeof row>) => {
+        const filters: Array<[string, unknown]> = [];
+        const q = {
+          eq: (key: string, value: unknown) => { filters.push([key, value]); return q; },
+          is: (key: string, value: unknown) => { filters.push([key, value]); return q; },
+          or: () => q, lt: () => q,
+          select: async () => {
+            const matches = filters.every(([key, value]) =>
+              key === "user_id" || row[key as keyof typeof row] === value
+            );
+            if (matches) row = { ...row, ...payload };
+            return { data: matches ? [{ id: row.id }] : [], error: null };
+          },
+        };
+        return q;
+      },
+    }));
+    let release!: (value: ReturnType<typeof mockGitHubSearchResponse>) => void;
+    let started!: () => void;
+    const beginning = new Promise<void>((resolve) => { started = resolve; });
+    mocks.githubRequest.mockReset().mockImplementationOnce(() => {
+      started();
+      return new Promise((resolve) => { release = resolve; });
+    });
+    const sync = syncGoalsForUser("user", "octocat", "token");
+    await beginning;
+    row = { ...row, ...change, current: 0, last_synced_at: null };
+    release(mockGitHubSearchResponse(20));
+    expect(await sync).toEqual({ updated: 0 });
+    expect(row.current).toBe(0);
+    expect(mocks.dispatchToAllWebhooks).not.toHaveBeenCalled();
+  });
+});
