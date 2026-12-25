@@ -12,7 +12,9 @@ Building the leaderboard needs GitHub stats for every public player, so the resu
 | Player stats                | `src/lib/leaderboard.ts`                             | Each player's GitHub stats are reused for about 6 hours; their last good stats are kept 14 days       |
 | `leaderboard_cache` table   | Supabase (in the baseline schema)                    | Written by `POST /api/leaderboard/rebuild` only. The app does not read it back today                  |
 
-There are three boards: `all`, `month` (the season) and `week`. `GET /api/leaderboard` also caches language-filtered boards (`?lang=`) in the shared cache.
+Archived seasons use the previous UTC calendar month, from the first day through the last day inclusive. A delayed close rebuilds the same interval. The archive uses monthly scoring and separate build parts without publishing to the live cache or reusing rolling snapshots. Existing results are left intact.
+
+There are three boards: `all`, `month` (rolling 30 days) and `week`. `GET /api/leaderboard` also caches language-filtered boards (`?lang=`) in the shared cache.
 
 `GET /api/leaderboard` reports which layer answered in the `x-devtrack-leaderboard-cache` response header (`memory`, `stale`, `error-stale`). When Upstash Redis is configured, only one instance builds a given board at a time (a 5-minute lock); the others serve the stale copy, or return `503` with `Retry-After: 5` if there is none.
 

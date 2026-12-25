@@ -2,7 +2,9 @@ import "server-only";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { revalidateTag } from "next/cache";
 import {
-  MAX_LEADERBOARD_PLAYERS,
+  assembleLeaderboard,
+  leaderboardPlayerRows,
+  loadLeaderboardPlayers,
   refreshLeaderboardCache,
   savedLeaderboard,
   type LeaderboardPeriod,
@@ -36,7 +38,7 @@ export interface CaptureSummary {
 
 /**
  * Daily job: rebuild each leaderboard (which also refreshes its cache), store
- * the day's ranks, update everyone's progress, and on the 1st of the month
+ * the day's ranks, update everyone's progress, and when needed
  * record the season that just ended.
  *
  * Safe to re-run: snapshots for the same day are overwritten, progress can
@@ -55,7 +57,14 @@ export async function captureGamification(
   for (const period of PERIODS) {
     ranked[period] = rankByScoreV2(await refreshLeaderboardCache({ period }));
   }
-  return saveCapture(now, ranked);
+  const end = await pendingSeasonEnd(now);
+  let archive: RankedEntry[] = [];
+  if (end) {
+    const users = await loadLeaderboardPlayers();
+    const rows = await leaderboardPlayerRows(users, "month", { seasonEnd: end });
+    archive = rankByScoreV2(assembleLeaderboard(rows, "month", new Date(end)));
+  }
+  return saveCapture(now, ranked, archive);
 }
 
 /** Rebuild one board, then save. Kept in order: the save reads all three. */
@@ -128,7 +137,28 @@ export async function runGamificationSteps(
       buildCursor = null;
       continue;
     }
-    const summary = await saveCapture(now, ranked);
+    const end = await pendingSeasonEnd(now);
+    let archive: RankedEntry[] = [];
+    if (end) {
+      // Resume the archive in the save step without replacing the public month board.
+      if (Date.now() >= deadline) {
+        const nextCursor = [today, step, buildCursor].filter(Boolean).join(":");
+        return { capturedOn: today, ran, nextCursor };
+      }
+      const result = await rebuildLeaderboardStep(
+        "month", buildCursor, deadline, end
+      );
+      if (result.nextCursor) {
+        return {
+          capturedOn: today,
+          ran,
+          nextCursor: `${today}:${step}:${result.nextCursor}`,
+        };
+      }
+      if (!result.archive) throw new Error("Missing completed season board");
+      archive = rankByScoreV2(result.archive);
+    }
+    const summary = await saveCapture(now, ranked, archive);
     ran.push("save");
     return { capturedOn: today, ran, nextCursor: null, summary };
   }
@@ -136,91 +166,44 @@ export async function runGamificationSteps(
   return { capturedOn: today, ran, nextCursor: `${today}:${step}` };
 }
 
-/**
- * Records the season that just ended, once.
- *
- * The job runs just after midnight UTC, so on the 1st the rolling month board
- * covers that month. A run on the 1st can be dropped or fail, so a later one
- * closes the season from the month standings stored for its end.
- */
-async function closeEndedSeason(
-  now: Date,
-  monthBoard: RankedEntry[]
-): Promise<{ seasonClosed: string | null; seasonResults: number }> {
-  const year = now.getUTCFullYear();
-  const month = now.getUTCMonth();
-  const season = seasonFor(new Date(Date.UTC(year, month, 0)));
-  const nothing = { seasonClosed: null, seasonResults: 0 };
-
-  const standings =
-    now.getUTCDate() === 1
-      ? monthBoard.map((e) => ({
-          user_id: e.id,
-          rank: e.rankV2,
-          score_v2: e.scoreV2,
-          tier: e.tier,
-        }))
-      : await storedStandings(season, year, month);
-  if (standings.length === 0) return nothing;
-
-  const { error } = await supabaseAdmin.from("season_results").upsert(
-    standings.map(({ user_id, rank, score_v2, tier }) => ({
-      season,
-      user_id,
-      rank,
-      score_v2,
-      tier,
-    })),
-    { onConflict: "season,user_id", ignoreDuplicates: true }
-  );
-  if (error)
-    throw new Error(`Closing season ${season} failed: ${error.message}`);
-  return { seasonClosed: season, seasonResults: standings.length };
+function previousMonthEnd(now: Date): Date {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 0));
 }
 
-/**
- * The newest month standings captured in the last days of `season`, or on the
- * 1st after it. Empty when the season is already closed or nothing that late
- * was captured: an earlier board is not how the season finished.
- */
-async function storedStandings(season: string, year: number, month: number) {
-  const { data: closed, error: closedError } = await supabaseAdmin
+/** A delayed capture uses exactly the same UTC window as a run on the first. */
+async function pendingSeasonEnd(now: Date): Promise<string | null> {
+  const end = utcDay(previousMonthEnd(now));
+  const season = end.slice(0, 7);
+  const { data, error } = await supabaseAdmin
     .from("season_results")
     .select("user_id")
     .eq("season", season)
     .limit(1);
-  if (closedError)
-    throw new Error(`Reading season ${season} failed: ${closedError.message}`);
-  if (closed?.length) return [];
+  if (error) throw new Error(`Reading season ${season} failed: ${error.message}`);
+  return data?.length ? null : end;
+}
 
-  const { data: latest, error: latestError } = await supabaseAdmin
-    .from("leaderboard_snapshots")
-    .select("captured_on")
-    .eq("period", "month")
-    .gte("captured_on", utcDay(new Date(Date.UTC(year, month, -2))))
-    .lte("captured_on", utcDay(new Date(Date.UTC(year, month, 1))))
-    .order("captured_on", { ascending: false })
-    .limit(1);
-  if (latestError)
-    throw new Error(`Reading season ${season} failed: ${latestError.message}`);
-  const day = latest?.[0]?.captured_on;
-  if (!day) return [];
-
-  const { data, error } = await supabaseAdmin
-    .from("leaderboard_snapshots")
-    .select("user_id, rank, score_v2, tier")
-    .eq("period", "month")
-    .eq("captured_on", day)
-    .order("rank", { ascending: true })
-    .limit(MAX_LEADERBOARD_PLAYERS);
-  if (error)
-    throw new Error(`Reading season ${season} failed: ${error.message}`);
-  return data ?? [];
+async function closeEndedSeason(now: Date, archive: RankedEntry[]) {
+  if (!archive.length) return { seasonClosed: null, seasonResults: 0 };
+  const season = seasonFor(previousMonthEnd(now));
+  const { error } = await supabaseAdmin.from("season_results").upsert(
+    archive.map((entry) => ({
+      season,
+      user_id: entry.id,
+      rank: entry.rankV2,
+      score_v2: entry.scoreV2,
+      tier: entry.tier,
+    })),
+    { onConflict: "season,user_id", ignoreDuplicates: true }
+  );
+  if (error) throw new Error(`Closing season ${season} failed: ${error.message}`);
+  return { seasonClosed: season, seasonResults: archive.length };
 }
 
 async function saveCapture(
   now: Date,
-  ranked: Record<LeaderboardPeriod, RankedEntry[]>
+  ranked: Record<LeaderboardPeriod, RankedEntry[]>,
+  archive: RankedEntry[]
 ): Promise<CaptureSummary> {
   const capturedOn = utcDay(now);
   const snapshots = {} as Record<LeaderboardPeriod, number>;
@@ -250,7 +233,7 @@ async function saveCapture(
   }
 
   // XP and level come from lifetime totals (all-time board); tier and rank
-  // from the month board, which is what a season is judged on.
+  // from the live rolling month board.
   const allTime = new Map(ranked.all.map((e) => [e.id, e]));
   const progress = ranked.month.map((e) => {
     const lifetime = allTime.get(e.id);
@@ -272,7 +255,7 @@ async function saveCapture(
 
   const { seasonClosed, seasonResults } = await closeEndedSeason(
     now,
-    ranked.month
+    archive
   );
 
   // Rank movement and progress shown on pages read through this tag.

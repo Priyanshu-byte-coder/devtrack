@@ -3,6 +3,7 @@ import type { LeaderboardEntry, LeaderboardPayload } from "@/lib/leaderboard";
 
 const mocks = vi.hoisted(() => ({
   refresh: vi.fn(),
+  seasonRows: vi.fn(),
   saved: vi.fn(),
   upserts: [] as Array<{
     table: string;
@@ -20,12 +21,19 @@ vi.mock("next/cache", () => ({
 }));
 
 vi.mock("@/lib/leaderboard", () => ({
-  MAX_LEADERBOARD_PLAYERS: 1000,
+  loadLeaderboardPlayers: async () => [],
+  leaderboardPlayerRows: mocks.seasonRows,
+  assembleLeaderboard: (rows: LeaderboardEntry[]) => payload(rows),
   refreshLeaderboardCache: mocks.refresh,
   savedLeaderboard: mocks.saved,
 }));
 vi.mock("@/lib/leaderboard-chunked-build", () => ({
-  rebuildLeaderboardStep: async (period: string) => {
+  rebuildLeaderboardStep: async (
+    period: string, _cursor: string | null, _deadline: number, seasonEnd?: string
+  ) => {
+    if (seasonEnd) {
+      return { nextCursor: null, archive: payload([entry("archived", { scoreV2: 750 })]) };
+    }
     await mocks.refresh({ period });
     return { nextCursor: null };
   },
@@ -162,6 +170,10 @@ describe("captureGamification", () => {
     mocks.upserts = [];
     mocks.failTable = null;
     mocks.stored = {};
+    mocks.seasonRows.mockReset().mockResolvedValue([
+      entry("early", { scoreV2: 900, tier: "gold" }),
+      entry("late", { scoreV2: 0 }),
+    ]);
     mocks.refresh.mockImplementation(async ({ period }: { period: string }) =>
       payload([
         entry("u1", {
@@ -212,7 +224,8 @@ describe("captureGamification", () => {
     });
   });
 
-  it("does not close a season mid-month", async () => {
+  it("does not write an empty season", async () => {
+    mocks.seasonRows.mockResolvedValueOnce([]);
     const { captureGamification } =
       await import("@/lib/gamification/persistence");
     const summary = await captureGamification(new Date("2026-11-15T00:15:00Z"));
@@ -233,69 +246,32 @@ describe("captureGamification", () => {
     });
     expect(season.rows[0]).toMatchObject({
       season: "2026-11",
-      user_id: "u1",
+      user_id: "early",
       rank: 1,
     });
   });
 
-  const snapshot = (captured_on: string, user_id: string, rank: number) => ({
-    user_id,
-    period: "month",
-    captured_on,
-    rank,
-    score_v2: 1000 - rank,
-    tier: "gold",
+  it.each([
+    ["2027-02-01", "2027-01-31"],
+    ["2027-02-06", "2027-01-31"],
+    ["2024-03-05", "2024-02-29"],
+    ["2027-01-02", "2026-12-31"],
+  ])("uses the completed UTC month on %s", async (day, end) => {
+    const { captureGamification } = await import("@/lib/gamification/persistence");
+    const summary = await captureGamification(new Date(day + "T00:05:00Z"));
+    expect(mocks.seasonRows).toHaveBeenCalledWith([], "month", { seasonEnd: end });
+    expect(summary.seasonClosed).toBe(end.slice(0, 7));
+    expect(tables("season_results")[0].rows[0]).toMatchObject({
+      user_id: "early", rank: 1, score_v2: 900, tier: "gold",
+    });
   });
 
-  it("closes a season the 1st missed, from the standings stored for its end", async () => {
-    mocks.stored.leaderboard_snapshots = [
-      snapshot("2026-11-29", "u2", 1),
-      snapshot("2026-11-30", "u1", 2),
-      snapshot("2026-11-30", "u9", 1),
-    ];
-    const { captureGamification } =
-      await import("@/lib/gamification/persistence");
-    const summary = await captureGamification(new Date("2026-12-03T00:15:00Z"));
-
-    expect(summary.seasonClosed).toBe("2026-11");
-    expect(summary.seasonResults).toBe(2);
-    const [season] = tables("season_results");
-    expect(season.rows).toEqual([
-      {
-        season: "2026-11",
-        user_id: "u9",
-        rank: 1,
-        score_v2: 999,
-        tier: "gold",
-      },
-      {
-        season: "2026-11",
-        user_id: "u1",
-        rank: 2,
-        score_v2: 998,
-        tier: "gold",
-      },
-    ]);
-  });
-
-  it("leaves a season that is already closed alone", async () => {
+  it.each(["01", "03"])("skips an already closed season on day %s", async (day) => {
     mocks.stored.season_results = [{ season: "2026-11", user_id: "u1" }];
-    mocks.stored.leaderboard_snapshots = [snapshot("2026-11-30", "u1", 1)];
-    const { captureGamification } =
-      await import("@/lib/gamification/persistence");
-    const summary = await captureGamification(new Date("2026-12-03T00:15:00Z"));
-
+    const { captureGamification } = await import("@/lib/gamification/persistence");
+    const summary = await captureGamification(new Date("2026-12-" + day + "T00:15:00Z"));
     expect(summary.seasonClosed).toBeNull();
-    expect(tables("season_results")).toHaveLength(0);
-  });
-
-  it("does not pass off mid-month standings as a season", async () => {
-    mocks.stored.leaderboard_snapshots = [snapshot("2026-11-14", "u1", 1)];
-    const { captureGamification } =
-      await import("@/lib/gamification/persistence");
-    const summary = await captureGamification(new Date("2026-12-03T00:15:00Z"));
-
-    expect(summary.seasonClosed).toBeNull();
+    expect(mocks.seasonRows).not.toHaveBeenCalled();
     expect(tables("season_results")).toHaveLength(0);
   });
 
@@ -340,6 +316,7 @@ describe("runGamificationSteps", () => {
     vi.resetModules();
     mocks.upserts = [];
     mocks.failTable = null;
+    mocks.stored = {};
     mocks.refresh.mockReset();
     mocks.refresh.mockImplementation(async ({ period }: { period: string }) =>
       board(period)
@@ -361,6 +338,7 @@ describe("runGamificationSteps", () => {
 
     expect(calls).toEqual([["week"], ["month"], ["all", "save"]]);
     expect(mocks.refresh).toHaveBeenCalledTimes(3);
+    expect(tables("season_results")[0].rows[0].user_id).toBe("archived");
     expect(tables("leaderboard_snapshots")).toHaveLength(3);
     expect(tables("leaderboard_snapshots")[0].rows[0]).toMatchObject({
       captured_on: "2026-11-02",
