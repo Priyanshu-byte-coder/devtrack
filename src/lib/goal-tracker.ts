@@ -1,3 +1,5 @@
+import { isActivityDerivedGoalUnit } from "@/lib/goal-units";
+
 type Recurrence = "none" | "weekly" | "monthly";
 export type GoalCategory = "side-project" | "work" | "dsa" | "open-source";
 
@@ -89,7 +91,7 @@ export async function submitGoalWithRefresh({
   }
 
   try {
-    if (payload.unit === "commits" || payload.unit === "prs") {
+    if (isActivityDerivedGoalUnit(payload.unit)) {
       await handleSync();
     } else {
       await loadGoals();

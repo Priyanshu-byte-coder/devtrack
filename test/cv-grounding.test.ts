@@ -106,6 +106,29 @@ describe("findUngroundedClaims", () => {
     expect(findUngroundedClaims(text, facts)).toEqual([]);
   });
 
+  it("rejects merged PR counts used as review counts", () => {
+    expect(findUngroundedClaims("Reviewed 15 pull requests.", facts)).toEqual([
+      "15",
+    ]);
+  });
+
+  it.each([
+    ["Reviewed 15 PRs.", ["15"]],
+    ["Reviewed fifteen pull requests.", ["fifteen"]],
+    ["Reviewed six pull requests.", []],
+    ["Reviewed a total of 15 PRs.", ["15"]],
+    ["15 pull requests were reviewed.", ["15"]],
+    ["15 PRs reviewed by maintainers.", []],
+    ["15 pull requests reviewed and merged.", []],
+    ["15 PRs were reviewed by maintainers.", []],
+    ["15 pull requests were reviewed and merged.", []],
+    ["Merged 6 pull requests.", ["6"]],
+    ["Reviewed 6 PRs and merged 12 PRs.", []],
+    ["Merged 12 PRs and reviewed 15 PRs.", ["15"]],
+  ])("validates PR and review counts separately: %s", (text, expected) => {
+    expect(findUngroundedClaims(text, facts)).toEqual(expected);
+  });
+
   it.each([
     ["Resolved level two hundred issues.", ["two hundred"]],
     ["Resolved level two-hundred issues.", ["two-hundred"]],

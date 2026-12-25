@@ -419,6 +419,19 @@ export async function GET(req: NextRequest) {
             .map((r) => r.value);
 
           if (results.length === 0) {
+            const reasons = resultsRaw
+              .filter(
+                (r): r is PromiseRejectedResult => r.status === "rejected"
+              )
+              .map((r) => r.reason);
+            const rateLimitError = reasons.find(
+              (reason) => githubRateLimitResponse(reason) !== null
+            );
+            if (rateLimitError) throw rateLimitError;
+            const authError = reasons.find(
+              (reason) => reason instanceof GitHubAuthError
+            );
+            if (authError) throw authError;
             throw new Error(
               "No account weekly summaries were successfully fetched"
             );

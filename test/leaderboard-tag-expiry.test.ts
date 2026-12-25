@@ -45,17 +45,13 @@ describe("refreshLeaderboardCache", () => {
     mocks.revalidateTag.mockClear();
     mocks.cacheSet.mockClear();
     mocks.invalidateLeaderboardCache.mockClear();
-    mocks.from.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          eq: () => ({
-            order: () => ({
-              limit: () => Promise.resolve({ data: [], error: null }),
-            }),
-          }),
-        }),
-      }),
-    });
+    const query = {
+      select: () => query,
+      eq: () => query,
+      order: () => query,
+      limit: () => Promise.resolve({ data: [], error: null }),
+    };
+    mocks.from.mockReturnValue(query);
 
     await refreshLeaderboardCache();
 

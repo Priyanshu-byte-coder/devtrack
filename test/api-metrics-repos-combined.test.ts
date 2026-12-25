@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { GitHubAuthError } from "@/lib/github-fetch";
+import { GitHubRateLimitError } from "@/lib/github-rate-limit";
 
 const mocks = vi.hoisted(() => ({
   getServerSession: vi.fn(),
@@ -579,5 +581,91 @@ describe("GET /api/metrics/repos?accountId=combined & downstream AI pipelines", 
 
     expect(soloRes.status).toBe(200);
     expect(soloBody.data.collaborationStyle).toBe("Solo Coder");
+  });
+
+  it("returns 429 with Retry-After when all linked accounts fail with GitHubRateLimitError", async () => {
+    const resetAtEpoch = Math.ceil(Date.now() / 1000) + 120;
+    mocks.collectAuthorCommits.mockRejectedValue(
+      new GitHubRateLimitError(
+        {
+          code: "GITHUB_RATE_LIMITED",
+          message: "GitHub API rate limit reached.",
+          resetAt: new Date(resetAtEpoch * 1000).toISOString(),
+          resetAtEpoch,
+        },
+        120
+      )
+    );
+
+    const { GET } = await import("@/app/api/metrics/repos/route");
+    const response = await GET(
+      new NextRequest(
+        "http://localhost/api/metrics/repos?days=30&accountId=combined"
+      )
+    );
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("120");
+    expect(await response.json()).toMatchObject({
+      error: "GITHUB_RATE_LIMITED",
+      message: "GitHub API rate limit reached.",
+      rateLimit: { resetAtEpoch },
+    });
+  });
+
+  it("returns 401 when all linked accounts fail with GitHubAuthError", async () => {
+    mocks.collectAuthorCommits.mockRejectedValue(new GitHubAuthError());
+
+    const { GET } = await import("@/app/api/metrics/repos/route");
+    const response = await GET(
+      new NextRequest(
+        "http://localhost/api/metrics/repos?days=30&accountId=combined"
+      )
+    );
+
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: "token_expired" });
+  });
+
+  it("returns 502 when all linked accounts fail with generic errors", async () => {
+    mocks.collectAuthorCommits.mockRejectedValue(new Error("Upstream failure"));
+
+    const { GET } = await import("@/app/api/metrics/repos/route");
+    const response = await GET(
+      new NextRequest(
+        "http://localhost/api/metrics/repos?days=30&accountId=combined"
+      )
+    );
+
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({ error: "GitHub API error" });
+  });
+
+  it("prioritizes rate-limit over auth and auth over generic errors when all accounts fail", async () => {
+    const { GET } = await import("@/app/api/metrics/repos/route");
+
+    mocks.collectAuthorCommits.mockImplementation(async (login: string) => {
+      if (login === "alice") throw new GitHubAuthError();
+      throw new GitHubRateLimitError(null, 45);
+    });
+    const rateLimitedRes = await GET(
+      new NextRequest(
+        "http://localhost/api/metrics/repos?days=30&accountId=combined"
+      )
+    );
+    expect(rateLimitedRes.status).toBe(429);
+    expect(rateLimitedRes.headers.get("Retry-After")).toBe("45");
+
+    mocks.collectAuthorCommits.mockImplementation(async (login: string) => {
+      if (login === "alice") throw new Error("Upstream failure");
+      throw new GitHubAuthError();
+    });
+    const authRes = await GET(
+      new NextRequest(
+        "http://localhost/api/metrics/repos?days=30&accountId=combined"
+      )
+    );
+    expect(authRes.status).toBe(401);
+    expect(await authRes.json()).toEqual({ error: "token_expired" });
   });
 });

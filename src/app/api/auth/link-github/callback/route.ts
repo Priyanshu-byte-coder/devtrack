@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { authOptions } from "@/lib/auth";
 import { encryptToken } from "@/lib/crypto";
+import { invalidateUserMetricsCache } from "@/lib/metrics-cache";
 import { supabaseAdmin } from "@/lib/supabase";
 
 interface GitHubTokenResponse {
@@ -211,6 +212,11 @@ export async function GET(req: NextRequest) {
       { status: 302 }
     );
   }
+
+  await Promise.all([
+    invalidateUserMetricsCache(user.id),
+    invalidateUserMetricsCache(session.githubId),
+  ]);
 
   const response = NextResponse.redirect(
     buildSettingsRedirect("success", "account_linked"),

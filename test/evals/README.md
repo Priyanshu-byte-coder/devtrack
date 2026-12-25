@@ -32,6 +32,7 @@ The graders treat U+2010 and U+2011 as `-` before checking (`text.ts`). Models o
 `cv/`:
 
 - `cases.ts`, `checks.ts`, `checks.test.ts`, `pipeline.test.ts`: offline evals for CV prompt rules, number/entity grounding (including `skillSummary` and repo-metadata resistance), and `generateResumeContent` sanitization.
+- Project descriptions and highlights use only the matched repository’s numbers. For example, the first case has 16 merged PRs across both projects. The summary can use 16, while `acme/ml-worker` can claim 4.
 - `live.test.ts`: runs the real `generateResumeContent` against Groq and records each reply on its way in. Skipped unless `AI_EVAL_LIVE=1` and `GROQ_API_KEY` is set.
   - It grades the raw replies with `gradeRawResumeReplies` and the final resume with `gradeResumeContent`, and expects `source: "ai"`.
   - The final resume alone would hide a bad model: the validators drop invented numbers and repositories, and swap a failed section for a template, so it still passes.

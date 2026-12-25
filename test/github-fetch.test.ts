@@ -384,6 +384,22 @@ describe("githubGraphQL", () => {
     expect(result).toEqual(mockData);
   });
 
+  it("does not resend a query GitHub timed out on when retries is 0", async () => {
+    mockFetch.mockResolvedValue({
+      ok: false,
+      status: 502,
+      headers: { get: () => null },
+      json: async () => ({}),
+    });
+
+    await expect(
+      githubGraphQL("{ viewer { id } }", "test-token", undefined, {
+        retries: 0,
+      })
+    ).rejects.toMatchObject({ name: "GitHubApiError", status: 502 });
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
   // ── 429 ─────────────────────────────────────────────────────────────────────
 
   it("should throw GitHubRateLimitError on 429", async () => {

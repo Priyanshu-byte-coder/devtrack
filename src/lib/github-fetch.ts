@@ -149,10 +149,19 @@ export async function githubFetch<T>(
 export async function githubGraphQL<T>(
   query: string,
   token: string,
-  variables?: Record<string, unknown>
+  variables?: Record<string, unknown>,
+  options: {
+    /**
+     * Retries after a 502/503. GitHub answers 502 when a query runs past its
+     * ~10s budget, and the same query then fails the same way, so callers
+     * that can shrink the query pass 0 and handle the error themselves.
+     */
+    retries?: number;
+    signal?: AbortSignal;
+  } = {}
 ): Promise<T> {
 
-  const MAX_RETRIES = 2;
+  const MAX_RETRIES = options.retries ?? 2;
 
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
     const res = await githubRequest("https://api.github.com/graphql", {
@@ -163,6 +172,7 @@ export async function githubGraphQL<T>(
       },
       body: JSON.stringify({ query, variables }),
       cache: "no-store",
+      ...(options.signal ? { signal: options.signal } : {}),
     });
 
     // Retry on transient server errors (502/503) before error classification.

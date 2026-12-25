@@ -177,6 +177,7 @@ export const authOptions: NextAuthOptions = {
             try {
               await syncGitHubAchievementsForUser({
                 userId: user.id,
+                githubId: String(p.id),
                 githubLogin: p.login,
                 token: account.access_token,
                 force: true,

@@ -1,6 +1,7 @@
 /**
- * Pull request analytics from one GraphQL request: the PRs you opened in the
- * range, the ones still open, and the reviews you gave. Pure functions here;
+ * Pull request analytics from one GraphQL request (plus follow-up pages of the
+ * in-range search for busy accounts): the PRs you opened in the range, the
+ * ones still open, and the reviews you gave. Pure functions here;
  * the route does the fetching and caching.
  */
 
@@ -44,6 +45,8 @@ export interface PullRequestRaw {
   login: string;
   inRange: PullRequestNode[];
   inRangeTotal: number;
+  /** True when a page of the in-range search failed or ran out of time. */
+  inRangeCut?: boolean;
   openNow: PullRequestNode[];
   openTotal: number;
   openDraftTotal: number | null;
@@ -53,10 +56,27 @@ export interface PullRequestRaw {
   reviewsTotalSampled?: boolean;
 }
 
+const PULL_REQUEST_FRAGMENT = `
+fragment PR on PullRequest {
+  number
+  title
+  url
+  state
+  isDraft
+  createdAt
+  mergedAt
+  closedAt
+  additions
+  deletions
+  repository { nameWithOwner }
+  reviews(first: 10) { nodes { submittedAt author { login } } }
+}`;
+
 export const PULL_REQUESTS_QUERY = `
 query PullRequests($inRange: String!, $open: String!, $openDrafts: String!, $login: String!, $from: DateTime!) {
   inRange: search(query: $inRange, type: ISSUE, first: 100) {
     issueCount
+    pageInfo { hasNextPage endCursor }
     nodes { ...PR }
   }
   openNow: search(query: $open, type: ISSUE, first: 30) {
@@ -78,21 +98,20 @@ query PullRequests($inRange: String!, $open: String!, $openDrafts: String!, $log
       }
     }
   }
-}
-fragment PR on PullRequest {
-  number
-  title
-  url
-  state
-  isDraft
-  createdAt
-  mergedAt
-  closedAt
-  additions
-  deletions
-  repository { nameWithOwner }
-  reviews(first: 10) { nodes { submittedAt author { login } } }
-}`;
+}${PULL_REQUEST_FRAGMENT}`;
+
+/**
+ * The next page of the in-range search, and nothing else: search returns at
+ * most 100 nodes per request, and busy accounts open more than that in 30 days.
+ */
+export const PULL_REQUESTS_PAGE_QUERY = `
+query PullRequestsPage($inRange: String!, $after: String!) {
+  inRange: search(query: $inRange, type: ISSUE, first: 100, after: $after) {
+    issueCount
+    pageInfo { hasNextPage endCursor }
+    nodes { ...PR }
+  }
+}${PULL_REQUEST_FRAGMENT}`;
 
 /** Search qualifiers shared by all PR searches, honouring org settings. */
 export function pullRequestQueries(
@@ -188,7 +207,7 @@ export interface PullRequestSummary {
   largePRShare: number | null;
   smallPRMedianHours: number | null;
   largePRMedianHours: number | null;
-  /** True when GitHub had more PRs in the range than one request returns. */
+  /** True when GitHub had more PRs in the range than the pages fetched. */
   sampled: boolean;
   openNow: number;
   /** Null when GitHub did not return a count for a truncated open list. */

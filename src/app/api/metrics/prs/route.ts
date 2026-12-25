@@ -15,6 +15,7 @@ import { supabaseAdmin } from "@/lib/supabase";
 import { isSupabaseAdminAvailable } from "@/lib/supabase-admin";
 import {
   legacyPullRequestFields,
+  PULL_REQUESTS_PAGE_QUERY,
   PULL_REQUESTS_QUERY,
   pullRequestQueries,
   RANGE_DAYS,
@@ -33,8 +34,14 @@ interface PullRequestScope {
   mergedOnly: boolean;
 }
 
+interface SearchPage {
+  issueCount: number;
+  pageInfo?: { hasNextPage: boolean; endCursor: string | null } | null;
+  nodes: PullRequestNode[];
+}
+
 interface QueryResult {
-  inRange: { issueCount: number; nodes: PullRequestNode[] };
+  inRange: SearchPage;
   openNow: { issueCount: number; nodes: PullRequestNode[] };
   openDrafts?: { issueCount: number } | null;
   user: {
@@ -47,18 +54,97 @@ interface QueryResult {
   } | null;
 }
 
+/**
+ * In-range PRs read per account: 5 pages of 100. GitHub search stops at 1,000,
+ * and each page of PR nodes takes GitHub 2 to 7 seconds to build.
+ */
+const MAX_IN_RANGE_PAGES = 5;
+/** Follow-up pages stop here, leaving the function time to answer. */
+const IN_RANGE_DEADLINE_MS = 15_000;
+/** A result cut by an error or the deadline is retried soon, not in 30 minutes. */
+const CUT_RESULT_TTL_SECONDS = 60;
+
 function parseRange(value: string | null): PullRequestRange {
   return value === "7d" || value === "90d" ? value : "30d";
 }
 
-/** One GraphQL request per account: it used to be ~22 REST and search calls. */
+async function postGraphql<T>(
+  token: string,
+  query: string,
+  variables: Record<string, unknown>,
+  signal?: AbortSignal
+): Promise<T> {
+  const res = await githubRequest("https://api.github.com/graphql", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ query, variables }),
+    ...(signal ? { signal } : {}),
+  });
+  if (!res.ok) throw new Error(`GitHub GraphQL failed: ${res.status}`);
+  const json = (await res.json()) as { data?: T };
+  if (!json.data) throw new Error("GitHub returned no pull request data");
+  return json.data;
+}
+
+// Search can return non-PR nodes as empty objects; keep real PRs only.
+const prs = (nodes: PullRequestNode[]) => nodes.filter((n) => n?.url);
+
+/**
+ * Reads the rest of the in-range search after the first page, one cursor at
+ * a time. Stops at the page cap or the deadline; the caller compares what it
+ * got with GitHub's total, so a cut list is reported as sampled.
+ */
+async function fetchRemainingInRange(
+  token: string,
+  query: string,
+  first: SearchPage,
+  startedAt: number
+) {
+  const nodes = prs(first.nodes);
+  let total = first.issueCount;
+  let pageInfo = first.pageInfo;
+  let cut = false;
+  for (
+    let pages = 1;
+    pageInfo?.hasNextPage && pageInfo.endCursor && pages < MAX_IN_RANGE_PAGES;
+    pages++
+  ) {
+    const remaining = IN_RANGE_DEADLINE_MS - (Date.now() - startedAt);
+    if (remaining <= 0) {
+      cut = true;
+      break;
+    }
+    try {
+      const { inRange } = await postGraphql<{ inRange: SearchPage }>(
+        token,
+        PULL_REQUESTS_PAGE_QUERY,
+        { inRange: query, after: pageInfo.endCursor },
+        AbortSignal.timeout(remaining)
+      );
+      nodes.push(...prs(inRange.nodes));
+      total = inRange.issueCount;
+      pageInfo = inRange.pageInfo;
+    } catch {
+      // Keep the pages already read; the summary marks the rest as missing.
+      cut = true;
+      break;
+    }
+  }
+  return { nodes, total, cut };
+}
+
+/** One GraphQL request per account, plus a page per extra 100 PRs in range. */
 async function fetchPullRequestRaw(
   token: string,
   login: string,
   range: PullRequestRange,
   scope: PullRequestScope
 ): Promise<PullRequestRaw> {
-  const from = new Date(Date.now() - RANGE_DAYS[range] * 86_400_000);
+  const startedAt = Date.now();
+  const from = new Date(startedAt - RANGE_DAYS[range] * 86_400_000);
   const queries = pullRequestQueries(
     login,
     scope.mergedOnly
@@ -66,26 +152,21 @@ async function fetchPullRequestRaw(
       : from.toISOString().slice(0, 10),
     scope
   );
-  const res = await githubRequest("https://api.github.com/graphql", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      query: PULL_REQUESTS_QUERY,
-      variables: { ...queries, login, from: from.toISOString() },
-    }),
+  const data = await postGraphql<QueryResult>(token, PULL_REQUESTS_QUERY, {
+    ...queries,
+    login,
+    from: from.toISOString(),
   });
-  if (!res.ok) throw new Error(`GitHub GraphQL failed: ${res.status}`);
-  const json = (await res.json()) as { data?: QueryResult };
-  if (!json.data) throw new Error("GitHub returned no pull request data");
+  const inRange = await fetchRemainingInRange(
+    token,
+    queries.inRange,
+    data.inRange,
+    startedAt
+  );
 
-  // Search can return non-PR nodes as empty objects; keep real PRs only.
-  const prs = (nodes: PullRequestNode[]) => nodes.filter((n) => n?.url);
-  const openNow = prs(json.data.openNow.nodes);
-  const openTotal = json.data.openNow.issueCount;
-  const draftCount = json.data.openDrafts?.issueCount;
+  const openNow = prs(data.openNow.nodes);
+  const openTotal = data.openNow.issueCount;
+  const draftCount = data.openDrafts?.issueCount;
   // A partial GraphQL result can omit the draft search. A truncated list
   // cannot substitute for it, but the other PR metrics are still usable.
   const openDraftTotal =
@@ -98,28 +179,34 @@ async function fetchPullRequestRaw(
         ? openNow.filter((pr) => pr.isDraft).length
         : null;
   const reviews =
-    json.data.user?.contributionsCollection.pullRequestReviewContributions;
+    data.user?.contributionsCollection.pullRequestReviewContributions;
   const reviewNodes = reviews?.nodes ?? [];
   const reviewTotal = reviews?.totalCount ?? 0;
   const org = scope.org?.toLowerCase();
-  const excludedOrgs = new Set(scope.excludedOrgs.map((name) => name.toLowerCase()));
+  const excludedOrgs = new Set(
+    scope.excludedOrgs.map((name) => name.toLowerCase())
+  );
   const scoped = Boolean(org || excludedOrgs.size);
   const ownerOf = (node: ReviewContributionNode | null) =>
     node?.repository?.nameWithOwner.split("/")[0]?.toLowerCase();
   const scopedReviews = scoped
     ? reviewNodes.filter((node) => {
         const owner = ownerOf(node);
-        return Boolean(owner && (org ? owner === org : !excludedOrgs.has(owner)));
+        return Boolean(
+          owner && (org ? owner === org : !excludedOrgs.has(owner))
+        );
       })
     : reviewNodes;
   // GitHub's total is account-wide. Never substitute it for a scoped total.
-  const totalSampled = scoped && (
-    reviewTotal > reviewNodes.length || reviewNodes.some((node) => !ownerOf(node))
-  );
+  const totalSampled =
+    scoped &&
+    (reviewTotal > reviewNodes.length ||
+      reviewNodes.some((node) => !ownerOf(node)));
   return {
     login,
-    inRange: prs(json.data.inRange.nodes),
-    inRangeTotal: json.data.inRange.issueCount,
+    inRange: inRange.nodes,
+    inRangeTotal: inRange.total,
+    ...(inRange.cut ? { inRangeCut: true } : {}),
     openNow,
     openTotal,
     openDraftTotal,
@@ -137,7 +224,7 @@ function cachedRaw(
   cache: { bypass: boolean; userId: string }
 ) {
   const key = metricsCacheKey(cache.userId, "prs", {
-    v: 5,
+    v: 6,
     view: scope.mergedOnly ? "merges" : undefined,
     range,
     githubLogin: login,
@@ -145,7 +232,12 @@ function cachedRaw(
     excludedOrgs: scope.excludedOrgs.join(",") || undefined,
   });
   return withMetricsCache(
-    { bypass: cache.bypass, key, ttlSeconds: METRICS_CACHE_TTL_SECONDS.prs },
+    {
+      bypass: cache.bypass,
+      key,
+      ttlSeconds: (raw: PullRequestRaw) =>
+        raw.inRangeCut ? CUT_RESULT_TTL_SECONDS : METRICS_CACHE_TTL_SECONDS.prs,
+    },
     () => fetchPullRequestRaw(token, login, range, scope)
   );
 }

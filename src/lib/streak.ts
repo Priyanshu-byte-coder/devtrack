@@ -55,15 +55,21 @@ const ACTIVE_WINDOW_DAYS = 90;
  * Canonical streak calculation shared across all endpoints.
  * Freeze dates count as active days so they do not break the streak.
  * The streak is alive when the last active day is today or yesterday.
+ * Days after today in `timeZone` are ignored: GitHub dates commits by the
+ * author's clock, which can be a day ahead of it.
  */
 export function calculateStreakFromDates(
   activeDates: Set<string>,
   freezeDates: Set<string> = new Set(),
   timeZone = "UTC"
 ): StreakResult {
+  const { today, yesterday } = todayAndYesterday(timeZone);
+  const actualActiveDays = Array.from(activeDates)
+    .filter((day) => day <= today)
+    .sort();
   const combinedDates = new Set<string>([
-    ...Array.from(activeDates),
-    ...Array.from(freezeDates),
+    ...actualActiveDays,
+    ...Array.from(freezeDates).filter((day) => day <= today),
   ]);
   const commitDays = Array.from(combinedDates).sort();
 
@@ -107,11 +113,9 @@ export function calculateStreakFromDates(
     length: currentRun,
   });
 
-  const { today, yesterday } = todayAndYesterday(timeZone);
   const lastRun = runs[runs.length - 1];
   const currentStreak =
     lastRun.end === today || lastRun.end === yesterday ? lastRun.length : 0;
-  const actualActiveDays = Array.from(activeDates).sort();
   const activeDays90d = actualActiveDays.filter((day) => {
     const diff = dateDiffDays(day, today);
     return diff >= 0 && diff < ACTIVE_WINDOW_DAYS;

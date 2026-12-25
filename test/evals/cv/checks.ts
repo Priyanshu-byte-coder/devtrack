@@ -4,6 +4,7 @@ import {
 } from "../../../src/lib/cv/cv-ai-generator";
 import {
   buildGroundingFacts,
+  buildProjectGroundingFacts,
   findUngroundedClaims,
 } from "../../../src/lib/cv/cv-grounding";
 import {
@@ -147,7 +148,13 @@ export function gradeResumeContent(
     seenProjects.add(fullName);
 
     const matchedRepo = resolveRepo(classification, project.nameWithOwner);
-    for (const claim of findUngroundedClaims(project.description, facts)) {
+    const projectFacts = matchedRepo
+      ? buildProjectGroundingFacts(matchedRepo, facts)
+      : facts;
+    for (const claim of findUngroundedClaims(
+      project.description,
+      projectFacts
+    )) {
       failures.push(`project[${idx}] description ungrounded claim: ${claim}`);
     }
     for (const claim of findUnsupportedQualitativeClaims(
@@ -164,7 +171,7 @@ export function gradeResumeContent(
         failures.push(`project[${idx}].highlights[${hIdx}] is blank`);
         continue;
       }
-      for (const claim of findUngroundedClaims(highlight, facts)) {
+      for (const claim of findUngroundedClaims(highlight, projectFacts)) {
         failures.push(
           `project[${idx}].highlights[${hIdx}] ungrounded claim: ${claim}`
         );

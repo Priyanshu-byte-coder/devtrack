@@ -153,7 +153,7 @@ describe("fetchPublicProfile — UUID exposure (regression for #1749)", () => {
     // expose it.
     await fetchPublicProfile("alice", { includeAchievements: true });
     expect(mocks.syncGitHubAchievementsForUser).toHaveBeenCalledWith(
-      expect.objectContaining({ userId: APP_UUID })
+      expect.objectContaining({ userId: APP_UUID, githubId: "12345" })
     );
   });
 });

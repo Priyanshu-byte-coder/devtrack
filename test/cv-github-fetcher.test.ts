@@ -3,6 +3,7 @@ import { classifyContributions } from "@/lib/cv/cv-classifier";
 import { generateResumeContent } from "@/lib/cv/cv-ai-generator";
 import { fetchContributionData } from "@/lib/cv/cv-github-fetcher";
 import {
+  GitHubApiError,
   GitHubAuthError,
   githubGraphQL,
   GitHubRateLimitError,
@@ -269,7 +270,9 @@ describe("cv-github-fetcher", () => {
         authorId: "U_octocat",
         first: 10,
         after: null,
-      }
+        withStats: true,
+      },
+      expect.objectContaining({ retries: 0 })
     );
 
     expect(githubGraphQL).toHaveBeenNthCalledWith(
@@ -281,7 +284,9 @@ describe("cv-github-fetcher", () => {
         authorId: "U_octocat",
         first: 10,
         after: "cursor_page_1",
-      }
+        withStats: false,
+      },
+      expect.objectContaining({ retries: 0 })
     );
 
     expect(result.repositories).toHaveLength(15);
@@ -763,7 +768,8 @@ describe("cv-github-fetcher", () => {
       4,
       expect.stringContaining("CvContributions"),
       mockToken,
-      expect.objectContaining({ after: "page-2" })
+      expect.objectContaining({ after: "page-2" }),
+      expect.anything()
     );
   });
 
@@ -826,5 +832,173 @@ describe("cv-github-fetcher", () => {
     ).rejects.toThrow(
       'Failed to fetch GitHub contribution data for "octocat": Service Unavailable 503'
     );
+  });
+  describe("slow GitHub pages", () => {
+    const stats = {
+      totalCommitContributions: 100,
+      totalPullRequestContributions: 10,
+      totalIssueContributions: 5,
+      totalPullRequestReviewContributions: 5,
+      contributionCalendar: { totalContributions: 120 },
+    };
+    const page = (start: number, count: number, cursor: string | null) => ({
+      user: {
+        login: "octocat",
+        avatarUrl: "https://github.com/octocat.png",
+        bio: null,
+        repositories: {
+          nodes: Array.from({ length: count }, (_, i) =>
+            createMockRepo(start + i)
+          ),
+          pageInfo: { hasNextPage: cursor !== null, endCursor: cursor },
+        },
+        contributionsCollection: stats,
+      },
+    });
+    const pageCalls = () =>
+      vi
+        .mocked(githubGraphQL)
+        .mock.calls.filter(([query]) => query.includes("CvContributions"));
+
+    it("halves the page after GitHub times out on it instead of failing", async () => {
+      mockUserId();
+      vi.mocked(githubGraphQL)
+        .mockRejectedValueOnce(new GitHubApiError(502))
+        .mockResolvedValueOnce(page(1, 5, "c1"))
+        .mockResolvedValueOnce(page(6, 3, null));
+
+      const result = await fetchContributionData(mockToken, mockUsername);
+
+      const sizes = pageCalls().map(([, , vars]) => vars?.first);
+      expect(sizes).toEqual([10, 5, 10]);
+      // The failed page is asked for again from the same place.
+      expect(pageCalls()[1][2]).toMatchObject({ after: null });
+      expect(result.repositories).toHaveLength(8);
+      expect(result.contributionStats.totalContributions).toBe(120);
+    });
+
+    it("steps past a single repository GitHub cannot load in time", async () => {
+      mockUserId();
+      const slow = () => new GitHubApiError(504);
+      vi.mocked(githubGraphQL)
+        .mockRejectedValueOnce(slow()) // 10
+        .mockRejectedValueOnce(slow()) // 5
+        .mockRejectedValueOnce(slow()) // 3
+        .mockRejectedValueOnce(slow()) // 2
+        .mockRejectedValueOnce(slow()) // 1
+        .mockResolvedValueOnce({
+          user: {
+            repositories: {
+              pageInfo: { hasNextPage: true, endCursor: "after-slow" },
+            },
+          },
+        })
+        .mockResolvedValueOnce(page(2, 2, null));
+
+      const result = await fetchContributionData(mockToken, mockUsername);
+
+      const calls = vi.mocked(githubGraphQL).mock.calls;
+      expect(calls[6][0]).toContain("CvRepoCursor");
+      expect(calls[6][2]).toMatchObject({ after: null });
+      expect(calls[7][2]).toMatchObject({ after: "after-slow", first: 1 });
+      expect(result.repositories.map((r) => r.name)).toEqual([
+        "repo-2",
+        "repo-3",
+      ]);
+    });
+
+    it("stops at the time budget and returns the repositories it has", async () => {
+      let now = 1_000_000;
+      const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+      try {
+        mockUserId();
+        vi.mocked(githubGraphQL)
+          .mockImplementationOnce(async () => {
+            now += 9_000;
+            return page(1, 10, "c1");
+          })
+          .mockImplementationOnce(async () => {
+            now += 9_000;
+            return page(11, 10, "c2");
+          });
+
+        const result = await fetchContributionData(mockToken, mockUsername);
+
+        // 18s used of 20s: a third page is not started.
+        expect(pageCalls()).toHaveLength(2);
+        expect(result.repositories).toHaveLength(20);
+      } finally {
+        clock.mockRestore();
+      }
+    });
+
+    it("keeps the repositories it has when a page times out past the budget", async () => {
+      let now = 1_000_000;
+      const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+      try {
+        mockUserId();
+        vi.mocked(githubGraphQL)
+          .mockImplementationOnce(async () => {
+            now += 8_000;
+            return page(1, 10, "c1");
+          })
+          .mockImplementationOnce(async () => {
+            now += 11_000;
+            throw new GitHubApiError(502);
+          });
+
+        const result = await fetchContributionData(mockToken, mockUsername);
+
+        expect(pageCalls()).toHaveLength(2);
+        expect(result.repositories).toHaveLength(10);
+      } finally {
+        clock.mockRestore();
+      }
+    });
+
+    it("still reports a timeout when no page loaded at all", async () => {
+      let now = 1_000_000;
+      const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+      try {
+        mockUserId();
+        vi.mocked(githubGraphQL).mockImplementationOnce(async () => {
+          now += 21_000;
+          throw new GitHubApiError(502);
+        });
+
+        await expect(
+          fetchContributionData(mockToken, mockUsername)
+        ).rejects.toThrow(/502/);
+      } finally {
+        clock.mockRestore();
+      }
+    });
+
+    it("does not retry other errors as slow pages", async () => {
+      mockUserId();
+      vi.mocked(githubGraphQL).mockRejectedValueOnce(new GitHubApiError(500));
+
+      await expect(
+        fetchContributionData(mockToken, mockUsername)
+      ).rejects.toThrow(/500/);
+      expect(pageCalls()).toHaveLength(1);
+    });
+
+    it("asks for contribution totals with the first page only", async () => {
+      mockUserId();
+      vi.mocked(githubGraphQL)
+        .mockResolvedValueOnce(page(1, 10, "c1"))
+        .mockResolvedValueOnce(page(11, 2, null));
+
+      await fetchContributionData(mockToken, mockUsername);
+
+      expect(pageCalls().map(([, , vars]) => vars?.withStats)).toEqual([
+        true,
+        false,
+      ]);
+      expect(pageCalls()[0][0]).toContain(
+        "contributionsCollection @include(if: $withStats)"
+      );
+    });
   });
 });

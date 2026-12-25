@@ -1945,6 +1945,27 @@ describe("syncAllMembersOpenSourceContributions", () => {
     consoleWarnSpy.mockRestore();
   });
 
+  it("keeps the cursor and reports noToken when no server token can be resolved", async () => {
+    createInMemorySupabase({
+      users: [
+        { id: "u1", github_login: "alice", is_public: true },
+        { id: "u2", github_login: "bob", is_public: true },
+      ],
+    });
+    mocks.resolveServerGitHubToken.mockResolvedValue(undefined);
+
+    const summary = await syncAllMembersOpenSourceContributions(now, 25, "u0");
+
+    // Nobody was synced, so the cursor must not move past anyone.
+    expect(summary).toEqual({
+      syncedUsers: 0,
+      failedUsers: 0,
+      nextCursor: "u0",
+      noToken: true,
+    });
+    expect(mocks.githubRequest).not.toHaveBeenCalled();
+  });
+
   it("stops at the deadline, keeps the cursor and reports hasMore", async () => {
     createInMemorySupabase({
       users: [

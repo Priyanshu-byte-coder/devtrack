@@ -27,11 +27,16 @@ vi.mock("@/lib/weekly-digest", () => ({
   fetchWeeklyMergedPrs: mocks.fetchWeeklyMergedPrs,
 }));
 
-vi.mock("@/lib/discord", () => ({
-  sendStreakAtRisk: mocks.sendStreakAtRisk,
-  sendMilestoneReached: mocks.sendMilestoneReached,
-  sendWeeklySummary: mocks.sendWeeklySummary,
-}));
+vi.mock("@/lib/discord", async () => {
+  const actual =
+    await vi.importActual<typeof import("@/lib/discord")>("@/lib/discord");
+  return {
+    ...actual,
+    sendStreakAtRisk: mocks.sendStreakAtRisk,
+    sendMilestoneReached: mocks.sendMilestoneReached,
+    sendWeeklySummary: mocks.sendWeeklySummary,
+  };
+});
 
 const user = {
   id: "u1",
@@ -198,9 +203,8 @@ describe("GET /api/notifications/discord-sync streak timezone", () => {
       vi.setSystemTime(new Date(at));
       mocks.fetchWeeklyMergedPrs.mockResolvedValue(0);
 
-      const { GET } = await import(
-        "@/app/api/notifications/discord-sync/route"
-      );
+      const { GET } =
+        await import("@/app/api/notifications/discord-sync/route");
       await GET(cronRequest());
 
       // The public streak (server token inside), with the member's freezes
@@ -248,5 +252,88 @@ describe("GET /api/notifications/discord-sync streak-at-risk alert", () => {
       "octocat",
       5
     );
+  });
+});
+
+describe("GET /api/notifications/discord-sync webhook validation", () => {
+  const originalWebhookUrl = user.discord_webhook_url;
+
+  afterEach(() => {
+    user.discord_webhook_url = originalWebhookUrl;
+  });
+
+  it.each([
+    "https://discordapp.com/api/webhooks/1/token",
+    "https://canary.discord.com/api/webhooks/1/token",
+    "https://ptb.discord.com/api/webhooks/1/token",
+  ])("processes accepted Discord webhook URL %s", async (webhookUrl) => {
+    user.discord_webhook_url = webhookUrl;
+    mocks.fetchWeeklyMergedPrs.mockResolvedValue(0);
+
+    const { GET } = await import("@/app/api/notifications/discord-sync/route");
+    const res = await GET(cronRequest());
+
+    expect(res.status).toBe(200);
+    expect(mocks.sendWeeklySummary).toHaveBeenCalledWith(
+      webhookUrl,
+      "octocat",
+      { commits: 16, prs: 0, activeDays: 7 }
+    );
+  });
+
+  it.each([
+    "https://evil.discord.com/api/webhooks/1/token",
+    "https://canary.ptb.discord.com/api/webhooks/1/token",
+    "http://discord.com/api/webhooks/1/token",
+    "https://discord.com/api/webhooks/1/token/extra",
+  ])("skips invalid Discord webhook URL %s", async (webhookUrl) => {
+    user.discord_webhook_url = webhookUrl;
+
+    const { GET } = await import("@/app/api/notifications/discord-sync/route");
+    const res = await GET(cronRequest());
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).processed).toBe(0);
+    expect(mocks.sendWeeklySummary).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /api/notifications/discord-sync evening window", () => {
+  it.each([
+    ["20:23", "2026-12-06T20:23:00Z"],
+    ["21:23", "2026-12-06T21:23:00Z"],
+    ["23:23", "2026-12-06T23:23:00Z"],
+  ])(
+    "reminds a user whose 20:00 run was missed, at %s local",
+    async (_, at) => {
+      vi.setSystemTime(new Date(at));
+      mocks.fetchPublicStreak.mockResolvedValueOnce({
+        current: 4,
+        lastCommitDate: "2026-12-05",
+      });
+      mocks.fetchWeeklyMergedPrs.mockResolvedValue(0);
+
+      const { GET } =
+        await import("@/app/api/notifications/discord-sync/route");
+      const res = await GET(cronRequest());
+
+      expect(mocks.sendStreakAtRisk).toHaveBeenCalledOnce();
+      expect((await res.json()).notificationsSent).toBe(1);
+    }
+  );
+
+  it.each([
+    ["19:23", "2026-12-06T19:23:00Z"],
+    ["00:23", "2026-12-07T00:23:00Z"],
+    ["08:23", "2026-12-06T08:23:00Z"],
+  ])("leaves the user alone at %s local", async (_, at) => {
+    vi.setSystemTime(new Date(at));
+
+    const { GET } = await import("@/app/api/notifications/discord-sync/route");
+    await GET(cronRequest());
+
+    expect(mocks.fetchPublicStreak).not.toHaveBeenCalled();
+    expect(mocks.sendStreakAtRisk).not.toHaveBeenCalled();
+    expect(mocks.sendWeeklySummary).not.toHaveBeenCalled();
   });
 });

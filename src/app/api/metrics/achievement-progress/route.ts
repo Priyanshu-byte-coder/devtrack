@@ -116,6 +116,7 @@ export async function GET(req: NextRequest) {
   // do not fetch GitHub's profile page on every load.
   const unlockedSlugsPromise = syncGitHubAchievementsForUser({
     userId: user.id,
+    githubId: session.githubId,
     githubLogin: session.githubLogin,
     token: session.accessToken,
   })
