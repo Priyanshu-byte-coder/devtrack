@@ -6,7 +6,8 @@
  * Per README: 4 questions answered near the start, 3 answered past the old
  * cutoff, and 3 the README does not answer (`evidence: null`). Each README
  * also has 8 chat follow-ups that only make sense after an earlier question
- * and 3 changes of topic, for retrieval that uses the chat history.
+ * and 3 changes of topic, for retrieval that uses the chat history, and 4
+ * everyday questions answered by a late section whose heading uses other words.
  */
 
 export interface RetrievalQuestion {
@@ -29,11 +30,18 @@ export interface FollowUpQuestion {
   kind: "follow-up" | "topic-switch";
 }
 
+export interface RewordedQuestion {
+  question: string;
+  /** Text the excerpt must contain; it appears in exactly one section. */
+  evidence: string;
+}
+
 export interface RetrievalCase {
   name: string;
   readme: string;
   questions: RetrievalQuestion[];
   followUps: FollowUpQuestion[];
+  reworded: RewordedQuestion[];
 }
 
 const STUDYLOG_README = `# StudyLog
@@ -216,6 +224,15 @@ export const README_RETRIEVAL_CASES: RetrievalCase[] = [
         kind: "undocumented",
       },
     ],
+    reworded: [
+      {
+        question: "What are the setup steps?",
+        evidence: "pnpm prisma migrate dev",
+      },
+      { question: "How do I launch it?", evidence: "pnpm prisma migrate dev" },
+      { question: "How do I configure it?", evidence: "REPORT_DAY" },
+      { question: "How do I put it in production?", evidence: "pg_dump" },
+    ],
     followUps: [
       {
         earlier: ["How do I run the end-to-end tests?"],
@@ -338,6 +355,18 @@ export const README_RETRIEVAL_CASES: RetrievalCase[] = [
         question: "Can jobs be cancelled from the Slack bot?",
         evidence: null,
         kind: "undocumented",
+      },
+    ],
+    reworded: [
+      { question: "How do I set it up?", evidence: "pip install queuekit" },
+      { question: "How do I get started?", evidence: "pip install queuekit" },
+      {
+        question: "How do I get it running locally?",
+        evidence: "pip install queuekit",
+      },
+      {
+        question: "How do I start using it?",
+        evidence: "pip install queuekit",
       },
     ],
     followUps: [

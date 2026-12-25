@@ -5,7 +5,9 @@
  * question about setup, testing or deployment missed the answer whenever it
  * sat further down. Here the README is split into sections by heading, each
  * section is scored against the question with BM25, and the best sections
- * fill the same character budget. The student's earlier questions count too,
+ * fill the same character budget. Questions rarely use a heading's own words,
+ * so sections about the question's topic count as matches as well ("How do I
+ * set it up?" finds "Quick Start"). The student's earlier questions count too,
  * at a lower weight, so a follow-up such as "How do I stop it?" keeps the
  * section the conversation is about. When nothing in the README matches,
  * the opening of the README is used, as before.
@@ -22,6 +24,8 @@ export const SECTION_GAP = "\n\n[...]\n\n";
 export interface ReadmeSection {
   /** Heading text without the leading #s; "" for text before any heading. */
   heading: string;
+  /** Heading level, 1 to 6; 0 for text before any heading. */
+  level: number;
   /** The section as written, heading line included. */
   text: string;
   /** Position of the section in the README, starting at 0. */
@@ -92,12 +96,13 @@ export function splitReadmeSections(readme: string): ReadmeSection[] {
   const lines = readme.replace(/\r\n?/g, "\n").split("\n");
   const sections: ReadmeSection[] = [];
   let heading = "";
+  let level = 0;
   let buffer: string[] = [];
   let fence: string | null = null;
 
   const flush = () => {
     const text = buffer.join("\n").trim();
-    if (text) sections.push({ heading, text, index: sections.length });
+    if (text) sections.push({ heading, level, text, index: sections.length });
   };
 
   for (let i = 0; i < lines.length; i += 1) {
@@ -120,9 +125,10 @@ export function splitReadmeSections(readme: string): ReadmeSection[] {
     // An HTML heading with no text (a logo in an <h1>) stays in its section.
     const html = HTML_HEADING.exec(line);
     const htmlText = html ? htmlHeadingText(html[2]) : "";
-    if (htmlText) {
+    if (html && htmlText) {
       flush();
       heading = htmlText;
+      level = Number(html[1]);
       buffer = [line];
       continue;
     }
@@ -131,6 +137,7 @@ export function splitReadmeSections(readme: string): ReadmeSection[] {
     if (atx) {
       flush();
       heading = atx[2].trim();
+      level = atx[1].length;
       buffer = [line];
       continue;
     }
@@ -147,6 +154,7 @@ export function splitReadmeSections(readme: string): ReadmeSection[] {
     ) {
       flush();
       heading = line.trim();
+      level = next.includes("=") ? 1 : 2;
       buffer = [line, next];
       i += 1;
       continue;
@@ -156,6 +164,12 @@ export function splitReadmeSections(readme: string): ReadmeSection[] {
   }
   flush();
   return sections;
+}
+
+/** Level of the README's title, a single top-level heading. 0 without one. */
+function titleLevel(sections: ReadmeSection[]): number {
+  const top = Math.min(...sections.map((s) => s.level || Infinity));
+  return sections.filter((s) => s.level === top).length === 1 ? top : 0;
 }
 
 const STOPWORDS = new Set(
@@ -228,8 +242,37 @@ const B = 0.75;
 const HEADING_WEIGHT = 2;
 
 /**
- * BM25 score of every section against the question, in section order.
- * Sections that share no word with the question score 0.
+ * Words that questions and headings use for the same README topic, one topic
+ * per line. Without them "How do I set it up?" misses "Quick Start" and
+ * "Where is it hosted?" misses "Deployment". "up" is there for "set it up",
+ * because "set" is also in headings such as "Data set".
+ */
+const TOPICS = [
+  "install installation setup up start quickstart run launch local locally clone prerequisite",
+  "architecture structure design layout organise organize component module internally",
+  "stack tech technical technology framework library built tool language",
+  "feature functionality capability highlight offer",
+  "deploy deployment host production",
+  "environment env configure configuration config setting variable",
+  "api endpoint route",
+  "limitation limit weakness drawback caveat issue",
+  "future roadmap plan improve improvement enhancement extend",
+].map((words) => new Set(tokenize(words)));
+
+/** Just below the best word match, so the question's own words come first. */
+const TOPIC_SCORE = 0.99;
+/** Lower when the question names a section: "How do I run the importer?". */
+const TOPIC_SCORE_IF_NAMED = 0.25;
+/**
+ * For sections off the topic that only have its words in passing: "built from
+ * your activity" is not about what the project is built with.
+ */
+const MENTION_WEIGHT = 0.9;
+
+/**
+ * Score of every section against the question, in section order: its BM25
+ * score, or almost the best one when the section is on the question's topic.
+ * Sections that share neither a word nor a topic with the question score 0.
  */
 export function scoreSections(
   sections: ReadmeSection[],
@@ -255,7 +298,7 @@ export function scoreSections(
     idf.set(term, Math.log(1 + (docs.length - df + 0.5) / (df + 0.5)));
   }
 
-  return docs.map((d) =>
+  const scores = docs.map((d) =>
     queryTerms.reduce((score, term) => {
       const tf = d.counts.get(term) ?? 0;
       if (!tf) return score;
@@ -263,6 +306,35 @@ export function scoreSections(
       return score + (idf.get(term) ?? 0) * ((tf * (K1 + 1)) / norm);
     }, 0)
   );
+
+  const topics = TOPICS.filter((topic) => queryTerms.some((t) => topic.has(t)));
+  const onTopic = (word: string) => topics.some((topic) => topic.has(word));
+  const otherTerms = queryTerms.filter((term) => !onTopic(term));
+
+  // The title is no topic: a README called "Config Loader" is not all about
+  // configuration.
+  const title = titleLevel(sections);
+  const headings = sections.map((s) =>
+    s.level === title ? [] : tokenize(s.heading)
+  );
+
+  const namesSection = otherTerms.some((term) =>
+    headings.some((heading) => heading.includes(term))
+  );
+  const topicScore =
+    (Math.max(...scores) || 1) *
+    (namesSection ? TOPIC_SCORE_IF_NAMED : TOPIC_SCORE);
+
+  // Sub-sections are on their parent's topic. This is that parent's level.
+  let parent = Infinity;
+  return scores.map((score, i) => {
+    const { level } = sections[i];
+    if (level <= parent) parent = headings[i].some(onTopic) ? level : Infinity;
+    if (parent < Infinity) return Math.max(score, topicScore);
+    return otherTerms.some((term) => docs[i].counts.has(term))
+      ? score
+      : score * MENTION_WEIGHT;
+  });
 }
 
 /** How many of the student's earlier chat questions inform retrieval. */
@@ -326,8 +398,8 @@ function cutAtBoundary(text: string, max: number): string {
  * The README text to send for a question, at most `budget` characters.
  *
  * - No question, a README that already fits, or no section that shares a
- *   word with the question or the earlier questions: the opening `budget`
- *   characters, unchanged.
+ *   word or a topic with the question or the earlier questions: the opening
+ *   `budget` characters, unchanged.
  * - Otherwise the highest-scoring sections, cut to fit, then the README's
  *   opening section if room is left (it usually names the project), all in
  *   README order and separated by SECTION_GAP.

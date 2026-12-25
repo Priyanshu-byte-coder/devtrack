@@ -241,6 +241,134 @@ describe("scoreSections", () => {
   });
 });
 
+describe("questions in other words than the heading", () => {
+  const best = (scores: number[]) => scores.indexOf(Math.max(...scores));
+  const readme = [
+    "# Shelfie",
+    `Shelfie keeps track of a small library. ${filler("Intro", 60)}`,
+    "## Features",
+    "Lend and return books.",
+    "## Tech Stack",
+    "React, Express and SQLite.",
+    "## Project Structure",
+    "The client and server folders.",
+    "## Quick Start",
+    "### 1. Get the code",
+    "Clone the repository and run npm install.",
+    "### 2. Fill in the values",
+    "Copy the example file.",
+    "## Nightly Import",
+    "A worker loads new books.",
+    "## Environment Variables",
+    "DATABASE_PATH and PORT.",
+    "## API Reference",
+    "GET /books",
+    "## Deployment",
+    "Vercel and Render.",
+    "## Known Limitations",
+    "Large photos are slow.",
+    "## Roadmap",
+    "Barcode scanning.",
+  ].join("\n\n");
+
+  it.each([
+    ["What functionality does it offer?", "Lend and return books"],
+    ["What is it built with?", "React, Express and SQLite"],
+    ["How is the code organised?", "client and server folders"],
+    ["How do I set it up on my machine?", "Clone the repository"],
+    ["How do I configure it?", "DATABASE_PATH and PORT"],
+    ["Which routes are there?", "GET /books"],
+    ["Where is it hosted?", "Vercel and Render"],
+    ["What are its weaknesses?", "Large photos are slow"],
+    ["How would you improve it?", "Barcode scanning"],
+  ])("finds the section for: %s", (question, answer) => {
+    expect(readme.indexOf(answer)).toBeGreaterThan(1000);
+    const excerpt = selectReadmeExcerpt(readme, question, 1000);
+    expect(excerpt.strategy).toBe("ranked");
+    expect(excerpt.text).toContain(answer);
+  });
+
+  it.each([
+    ["#", (level: number, title: string) => `${"#".repeat(level)} ${title}`],
+    [
+      "HTML",
+      (level: number, title: string) => `<h${level}>${title}</h${level}>`,
+    ],
+    [
+      "underlined",
+      // Only two levels exist, so the main sections move up beside the title.
+      (level: number, title: string) =>
+        `${title}\n${level < 3 ? "=====" : "-----"}`,
+    ],
+  ])("counts sub-sections with their parent (%s headings)", (_, heading) => {
+    const text = readme.replace(/^(#+) (.+)$/gm, (_line, marks, title) =>
+      heading(marks.length, title)
+    );
+    const question = "How do I set it up on my machine?";
+    const excerpt = selectReadmeExcerpt(text, question, 1000).text;
+    expect(excerpt).toContain("Clone the repository");
+    expect(excerpt).toContain("Copy the example file");
+    // The next section at the parent's level is a new topic.
+    expect(excerpt).not.toContain("A worker loads new books");
+  });
+
+  it("does not count the whole README when its title has a topic word", () => {
+    const titled = readme.replace("# Shelfie", "# Shelfie Deploy");
+    const excerpt = selectReadmeExcerpt(titled, "Where is it hosted?", 1000);
+    expect(excerpt.text).toContain("Vercel and Render");
+    expect(excerpt.text).not.toContain("Lend and return books");
+  });
+
+  it("keeps the section that has the question's own words first", () => {
+    const sections = splitReadmeSections(readme);
+    // "run" is a setup word, and the first setup step has it too.
+    const scores = scoreSections(
+      sections,
+      "How do I run the worker that loads books?"
+    );
+    expect(sections[best(scores)].heading).toBe("Nightly Import");
+  });
+
+  it("puts sections on the topic before one that only mentions its words", () => {
+    const sections = splitReadmeSections(
+      readme.replace(
+        "## Tech Stack",
+        "## Statistics\n\nYour year, built from your loans.\n\n## Tech Stack"
+      )
+    );
+    const ranked = scoreSections(sections, "What is it built with?")
+      .map((score, i) => ({ score, heading: sections[i].heading }))
+      .filter(({ score }) => score > 0)
+      .sort((a, b) => b.score - a.score);
+    // The mention still counts, so it can fill room that is left.
+    expect(ranked.map((s) => s.heading)).toEqual(["Tech Stack", "Statistics"]);
+  });
+
+  it("counts the topic less when the question names a section", () => {
+    const sections = splitReadmeSections(readme);
+    const quickStart = sections.findIndex((s) => s.heading === "Quick Start");
+    const share = (question: string) => {
+      const scores = scoreSections(sections, question);
+      return scores[quickStart] / Math.max(...scores);
+    };
+    // "worker" is only in the text of a section, "import" is in its heading.
+    expect(share("How do I launch the worker?")).toBeGreaterThan(0.9);
+    expect(share("How do I launch the import?")).toBeLessThan(0.5);
+    expect(share("How do I launch the import?")).toBeGreaterThan(0);
+  });
+
+  it("does not take the project's name for a section the question names", () => {
+    const sections = splitReadmeSections(readme);
+    const question = "How do I set up Shelfie?";
+    const ranked = scoreSections(sections, question)
+      .map((score, i) => ({ score, heading: sections[i].heading }))
+      .sort((a, b) => b.score - a.score);
+    expect(ranked[0].heading).toBe("Shelfie");
+    expect(ranked[1].heading).toBe("Quick Start");
+    expect(ranked[1].score).toBeGreaterThan(ranked[0].score * 0.9);
+  });
+});
+
 describe("selectReadmeExcerpt", () => {
   it.each([
     ["C++", "cmake --build build", "dotnet build"],
