@@ -21,49 +21,17 @@ import {
 
 const isDev = process.env.NODE_ENV === "development";
 const memoryBuckets = new Map<string, number[]>();
-const WINDOW_SECONDS = 60;
 
-/* ============================================================
-   SECURITY NOTICE: DEVELOPMENT MODE RATE-LIMIT SCALING
-   These high thresholds are configured STRICTLY for local mock
-   testing pipelines to handle high concurrent local dashboard refreshes.
-   NOTE: In Next.js, process.env.NODE_ENV is a compile-time constant.
-   It is baked into the bundle at build time and cannot change at runtime.
-   Therefore, in production builds, isDev is always false and the
-   AUTHENTICATED_LIMIT/ANONYMOUS_LIMIT will always be 60/10 respectively.
-   In development (next dev), NODE_ENV is "development" so the higher
-   limits apply during local testing only.
-   ==========================================
-   ============================================================ */
-const isTest = isDev || process.env.NODE_ENV === "test";
-const AUTHENTICATED_LIMIT = isTest ? 5000 : 60;
-const ANONYMOUS_LIMIT = isTest ? 1000 : 10;
-
-/**
- * Configuration constants for API rate limits and window sizes.
- * Values are scaled in development mode (scaled auth: 1000, authenticated metrics: 5000, anonymous metrics: 1000)
- * to prevent developer/testing workflow interruptions under rapid mock API loading.
- */
+// Development and tests allow more requests during rapid dashboard refreshes.
+const useRelaxedLimits = isDev || process.env.NODE_ENV === "test";
 const RATE_LIMIT_CONFIG = {
-  /**
-   * The sliding rate limit window size in seconds.
-   */
+  // Metrics and contact share a 60-second sliding window.
   WINDOW_SECONDS: 60,
+  AUTHENTICATED_LIMIT: useRelaxedLimits ? 5000 : 60,
+  ANONYMOUS_LIMIT: useRelaxedLimits ? 1000 : 10,
 
-  /**
-   * Maximum allowed API metrics requests for authenticated users in the window.
-   */
-  AUTHENTICATED_LIMIT: isTest ? 5000 : 60,
-
-  /**
-   * Maximum allowed API metrics requests for anonymous users in the window.
-   */
-  ANONYMOUS_LIMIT: isTest ? 1000 : 10,
-
-  /**
-   * Maximum allowed sign-in attempts for authentication routes in the window.
-   */
-  AUTH_LIMIT: isTest ? 1000 : AUTH_LIMIT,
+  // OAuth callbacks use the separate 15-minute window in auth-rate-limit.ts.
+  AUTH_LIMIT: useRelaxedLimits ? 1000 : AUTH_LIMIT,
 } as const;
 
 // Warn in production if Upstash Redis is not configured (rates reset on cold starts)
