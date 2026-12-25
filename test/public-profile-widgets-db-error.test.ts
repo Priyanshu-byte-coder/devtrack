@@ -38,7 +38,11 @@ vi.mock("@/lib/supabase", () => {
     select: () => query,
     eq: () => query,
     order: () => query,
-    limit: () => Promise.resolve({ data: [], error: null }),
+    limit: () =>
+      Promise.resolve({
+        data: [{ streak_count: 100, achieved_at: "2026-10-01T00:00:00Z" }],
+        error: null,
+      }),
     single: () => widgetsRead(),
   };
   return {
@@ -81,6 +85,7 @@ describe("public profile when the public widgets read fails", () => {
 
     expect(profile?.publicWidgets).toEqual(["prs"]);
     expect(profile).not.toHaveProperty("streak");
+    expect(profile).not.toHaveProperty("contributionMilestones");
     expect(profile).not.toHaveProperty("contributions");
     expect(profile).toHaveProperty("pullRequests");
   });

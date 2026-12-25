@@ -10,7 +10,7 @@ vi.mock("@/lib/badge-rate-limit", () => ({
 }));
 vi.mock("@/lib/badge-validation", () => ({
   isValidGitHubUsername: () => true,
-  isRegisteredDevTrackUser: async () => true,
+  isPublicBadgeWidgetEnabled: async () => true,
 }));
 vi.mock("@/lib/github-request", () => ({ githubRequest: vi.fn() }));
 vi.mock("@/lib/gamification/stat-badge", () => ({

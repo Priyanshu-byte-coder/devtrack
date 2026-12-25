@@ -201,7 +201,7 @@ Use the **Deploy with Vercel** button in the README. Vercel sets `VERCEL_ENV` an
 - **Database Fetch Errors**:
   Make sure you ran `supabase/schema.sql` and every later migration in `supabase/migrations/`. Without the `users` and `goals` tables the dashboard fails to load; without the gamification migration the leaderboard, rank badges and seasons fail.
 - **Rank badges say "unranked" and nobody moves on the board**:
-  The daily gamification job (`/api/cron/gamification`, 00:05 UTC in `.github/workflows/hourly-jobs.yml`) writes the rank snapshots. Make sure your scheduler calls it with `Authorization: Bearer <CRON_SECRET>`.
+  The daily gamification job (`/api/cron/gamification`, 00:37 UTC in `.github/workflows/hourly-jobs.yml`) writes the rank snapshots. Make sure your scheduler calls it with `Authorization: Bearer <CRON_SECRET>`.
 - **Cron endpoints return 401**:
   Ensure `CRON_SECRET` is set in your environment. Cron routes require a `Authorization: Bearer <CRON_SECRET>` header and fail closed when the secret is absent.
 - **AI features not available**:
@@ -221,13 +221,13 @@ Scheduled jobs run from `.github/workflows/hourly-jobs.yml`, which calls each ro
 
 | Route                             | When (UTC)                 |
 | --------------------------------- | -------------------------- |
-| `/api/cron/goals-sync`            | 00:05, 06:05, 12:05, 18:05 |
-| `/api/notifications/weekly`       | 00:05                      |
-| `/api/cron/open-source`           | 00:05                      |
-| `/api/cron/gamification`          | 00:05                      |
-| `/api/sponsors/sync`              | 00:05                      |
-| `/api/cron/weekly-digest`         | 09:00 (sends emails)       |
-| `/api/notifications/discord-sync` | Every hour                 |
+| `/api/cron/goals-sync`            | 00:37, 06:37, 12:37, 18:37 |
+| `/api/notifications/weekly`       | 00:37                      |
+| `/api/cron/open-source`           | 00:37                      |
+| `/api/cron/gamification`          | 00:37                      |
+| `/api/sponsors/sync`              | 00:37                      |
+| `/api/cron/weekly-digest`         | 09:13 (sends emails)       |
+| `/api/notifications/discord-sync` | Every hour at :23          |
 
 To use the workflow on a fork, set the repository secrets `APP_URL` (your site's origin) and `CRON_SECRET`, and change the job's `if: github.repository == 'Priyanshu-byte-coder/devtrack'` line to your repository; otherwise it never runs. Or copy the paths and times into your own scheduler.
 
