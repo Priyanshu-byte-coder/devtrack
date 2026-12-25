@@ -16,6 +16,7 @@ import {
 } from "@/lib/goal-tracker";
 import ConfirmModal from "@/components/ConfirmModal";
 import { CopyFeedback } from "@/components/ui/copy-feedback";
+import { arcadeTabClass, arcadeTabGroupClass } from "@/components/ui/arcade";
 import { nativeSelectClass } from "@/components/ui/select";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { useMinutesAgo } from "@/hooks/useMinutesAgo";
@@ -606,7 +607,7 @@ export default function GoalTracker() {
           disabled={syncing}
           title={t("refreshLabel")}
           aria-label={t("refreshLabel")}
-          className="flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] px-2.5 py-1 text-xs text-[var(--muted-foreground)] transition hover:text-[var(--card-foreground)] hover:border-[var(--accent)] disabled:opacity-50 disabled:cursor-not-allowed"
+          className="px-btn px-btn-sm px-btn-ghost disabled:cursor-not-allowed disabled:opacity-50"
         >
           <svg
             xmlns="http://www.w3.org/2000/svg"
@@ -1219,18 +1220,15 @@ export default function GoalTracker() {
           >
             {t("form.recurrenceLabel")}
           </span>
-          <div className="flex gap-2">
+          <div className={arcadeTabGroupClass}>
             {(["none", "weekly", "monthly"] as Recurrence[]).map((r) => (
               <button
                 key={r}
                 type="button"
                 onClick={() => setRecurrence(r)}
                 disabled={creating}
-                className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-medium border transition-colors ${
-                  recurrence === r
-                    ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-foreground)]"
-                    : "border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--accent)]"
-                }`}
+                aria-pressed={recurrence === r}
+                className={arcadeTabClass(recurrence === r, "px-2")}
               >
                 {t(`recurrence.${r}`)}
               </button>
@@ -1254,11 +1252,11 @@ export default function GoalTracker() {
         <button
           type="submit"
           disabled={creating || !title.trim()}
-          className="inline-flex items-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--accent-foreground)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+          className="px-btn px-btn-sm disabled:cursor-not-allowed disabled:opacity-60"
         >
           {creating ? (
             <>
-              <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+              <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
               {t("form.submitting")}
             </>
           ) : (
