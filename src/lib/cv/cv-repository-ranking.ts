@@ -1,6 +1,10 @@
 import { CV_PREDEFINED_ROLES, DOMAIN_TECH_MAP } from "@/lib/cv/cv-classifier";
 import { escapeRegExp } from "@/lib/escape-regexp";
-import type { RepositoryAnalysis, TargetRole } from "@/types/cv-types";
+import type {
+  EngineeringDomain,
+  RepositoryAnalysis,
+  TargetRole,
+} from "@/types/cv-types";
 
 function normalize(value: string): string {
   return (
@@ -21,6 +25,14 @@ const technologyAliases = new Map([
   ["reactjs", "react"],
   ["react js", "react"],
   ["nodejs", "node js"],
+  ["nextjs", "next js"],
+  ["vuejs", "vue js"],
+  ["vue js", "vue"],
+  ["tailwindcss", "tailwind"],
+  ["tailwind css", "tailwind"],
+  ["golang", "go"],
+  ["huggingface", "hugging face"],
+  ["sklearn", "scikit learn"],
 ]);
 
 function canonicalTechnology(label: string): string {
@@ -60,6 +72,7 @@ function canonicalTopic(topic: string): string {
 const frontendEvidence = DOMAIN_TECH_MAP.Frontend.map(normalize).filter(
   (technology) => technology !== "typescript"
 );
+const backendEvidence = DOMAIN_TECH_MAP.Backend.map(normalize);
 const dataEngineeringEvidence = [
   "dbt",
   "etl",
@@ -67,14 +80,84 @@ const dataEngineeringEvidence = [
   "data pipeline",
 ];
 
-function roleEvidence(title: string): readonly string[] {
-  if (/(?:^| )(?:frontend|front end)(?= |$)/.test(title)) {
-    return frontendEvidence;
+interface DomainRoleRule {
+  pattern: RegExp;
+  domain: EngineeringDomain;
+  evidence: readonly string[];
+}
+
+const DOMAIN_ROLE_RULES: readonly DomainRoleRule[] = [
+  {
+    pattern: /(?:^| )(?:frontend|front end|ui)(?= |$)/,
+    domain: "Frontend",
+    evidence: frontendEvidence,
+  },
+  {
+    pattern: /(?:^| )data (?:engineer|engineering)(?= |$)/,
+    domain: "DataScience",
+    evidence: dataEngineeringEvidence,
+  },
+  {
+    pattern: /(?:^| )data (?:analyst|analytics|scientist|science)(?= |$)/,
+    domain: "DataScience",
+    evidence: DOMAIN_TECH_MAP.DataScience.map(normalize),
+  },
+  {
+    pattern:
+      /(?:^| )(?:ai|ml|machine learning|deep learning|llm|genai|gen ai|nlp)(?= |$)/,
+    domain: "AI_ML",
+    evidence: DOMAIN_TECH_MAP.AI_ML.map(normalize),
+  },
+  {
+    pattern: /(?:^| )(?:backend|back end|api)(?= |$)/,
+    domain: "Backend",
+    evidence: backendEvidence,
+  },
+  {
+    pattern: /(?:^| )(?:devops|sre|site reliability|ci cd)(?= |$)/,
+    domain: "DevOps",
+    evidence: DOMAIN_TECH_MAP.DevOps.map(normalize),
+  },
+  {
+    pattern: /(?:^| )(?:security|appsec|infosec)(?= |$)/,
+    domain: "Security",
+    evidence: DOMAIN_TECH_MAP.Security.map(normalize),
+  },
+  {
+    pattern: /(?:^| )(?:mobile|ios|android)(?= |$)/,
+    domain: "Mobile",
+    evidence: DOMAIN_TECH_MAP.Mobile.map(normalize),
+  },
+  {
+    pattern: /(?:^| )(?:systems|embedded|firmware)(?= |$)/,
+    domain: "Systems",
+    evidence: DOMAIN_TECH_MAP.Systems.map(normalize),
+  },
+  {
+    pattern: /(?:^| )full stack(?= |$)/,
+    domain: "FullStack",
+    evidence: [...frontendEvidence, ...backendEvidence],
+  },
+];
+
+function roleSignals(title: string): {
+  secondaryEvidence: readonly string[];
+  domains: ReadonlySet<EngineeringDomain>;
+} {
+  const secondaryEvidence: string[] = [];
+  const domains = new Set<EngineeringDomain>();
+
+  for (const rule of DOMAIN_ROLE_RULES) {
+    if (rule.pattern.test(title)) {
+      secondaryEvidence.push(...rule.evidence);
+      domains.add(rule.domain);
+    }
   }
-  if (/(?:^| )data (?:engineer|engineering)(?= |$)/.test(title)) {
-    return dataEngineeringEvidence;
-  }
-  return [];
+
+  return {
+    secondaryEvidence: [...new Set(secondaryEvidence)],
+    domains,
+  };
 }
 
 export function rankRepositoriesForRole(
@@ -95,7 +178,7 @@ export function rankRepositoriesForRole(
       canonicalTechnology(match)
     )
   );
-  const secondaryEvidence = roleEvidence(title);
+  const { secondaryEvidence, domains } = roleSignals(title);
 
   return repositories
     .map((repository) => {
@@ -109,12 +192,16 @@ export function rankRepositoriesForRole(
       const secondaryMatch = secondaryEvidence.some((label) =>
         evidence.has(label)
       );
-      return { repository, explicitMatches, secondaryMatch };
+      const domainMatch = repository.detectedDomains.some((domain) =>
+        domains.has(domain)
+      );
+      return { repository, explicitMatches, secondaryMatch, domainMatch };
     })
     .sort(
       (a, b) =>
         b.explicitMatches - a.explicitMatches ||
-        Number(b.secondaryMatch) - Number(a.secondaryMatch)
+        Number(b.secondaryMatch) - Number(a.secondaryMatch) ||
+        Number(b.domainMatch) - Number(a.domainMatch)
     )
     .map(({ repository }) => repository);
 }
