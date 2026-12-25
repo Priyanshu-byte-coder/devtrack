@@ -160,6 +160,11 @@ describe("splitReadmeSections", () => {
 });
 
 describe("tokenize", () => {
+  it("keeps C++ and C# distinct without treating punctuation as words", () => {
+    expect(tokenize("C++/c# C foo+bar")).toEqual(["c++", "c#", "foo", "bar"]);
+    expect(tokenize("# ++")).toEqual([]);
+  });
+
   it("drops stop words and stems simple suffixes", () => {
     expect(tokenize("How do I run the tests?")).toEqual(["run", "test"]);
     expect(tokenize("Running tests")).toEqual(["run", "test"]);
@@ -237,6 +242,26 @@ describe("scoreSections", () => {
 });
 
 describe("selectReadmeExcerpt", () => {
+  it.each([
+    ["C++", "cmake --build build", "dotnet build"],
+    ["C#", "dotnet build", "cmake --build build"],
+  ])("finds the %s section past the budget", (language, wanted, other) => {
+    const readme = [
+      "# Demo",
+      filler("Intro", 100),
+      "## C++",
+      "Run cmake --build build",
+      "## C#",
+      "Run dotnet build",
+    ].join("\n\n");
+
+    const question = `How do I use ${language}?`;
+    const excerpt = selectReadmeExcerpt(readme, question, 2000);
+    expect(excerpt.strategy).toBe("ranked");
+    expect(excerpt.text).toContain(wanted);
+    expect(excerpt.text).not.toContain(other);
+  });
+
   it("keeps the opening when there is no question", () => {
     const excerpt = selectReadmeExcerpt(README, undefined, 500);
     expect(excerpt).toEqual({
