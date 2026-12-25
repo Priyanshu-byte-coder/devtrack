@@ -2212,6 +2212,8 @@
     }
   },
   "aiMentorWidget": {
+    "retry": "Retry",
+    "retryIn": "Retry in {seconds}s",
     "title": "AI Mentor",
     "loading": "Loading AI Mentor insights",
     "unavailable": "AI insights are unavailable right now. Please try again later.",

@@ -332,4 +332,40 @@ describe("AIMentorWidget Component", () => {
       expect(screen.queryByText("High Consistency")).not.toBeInTheDocument();
     });
   });
+
+  it("recovers from a failed insight request without reloading", async () => {
+    const fetchMock = vi.mocked(global.fetch);
+    fetchMock.mockRejectedValueOnce(new Error("Network Error"));
+    renderMentor();
+    fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    await screen.findByText("High Consistency");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("offers retry again after a second failure", async () => {
+    const fetchMock = vi.mocked(global.fetch);
+    fetchMock.mockRejectedValueOnce(new Error("Network Error"));
+    fetchMock.mockRejectedValueOnce(new Error("Network Error"));
+    renderMentor();
+    fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("button", { name: "Retry" })).toBeEnabled();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("blocks retries during a rate-limit cooldown", async () => {
+    const fetchMock = vi.mocked(global.fetch);
+    fetchMock.mockResolvedValueOnce(
+      new Response(null, {
+        status: 429,
+        headers: { "Retry-After": "60" },
+      })
+    );
+    renderMentor();
+    const retry = await screen.findByRole("button", {
+      name: /Retry in [0-9]+s/,
+    });
+    expect(retry).toBeDisabled();
+    fireEvent.click(retry);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });
