@@ -34,6 +34,7 @@ function isResumeContent(value: unknown): value is ResumeContent {
     (profile === undefined ||
       (isRecord(profile) &&
         typeof profile.login === "string" &&
+        profile.login.isWellFormed() &&
         ["name", "email", "location", "website"].every(
           (key) => profile[key] === null || typeof profile[key] === "string"
         ))) &&
