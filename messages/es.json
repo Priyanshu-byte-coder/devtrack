@@ -1045,8 +1045,6 @@
     "prStatsSampled": "Las estadísticas usan las 300 solicitudes de cambios más recientes porque el período supera el límite de páginas.",
     "prStatsIncomplete": "Las estadísticas de PR no están disponibles porque no se pudo obtener todo el período. Se excluyen de esta puntuación.",
     "explorer": {
-      "backToDashboard": "Volver al panel",
-      "dashboard": "Panel",
       "title": "Explorador de Salud del Repositorio",
       "description": "Desglose interactivo de salud para tus repositorios más activos",
       "analysisWindow": "Ventana de análisis",
@@ -1063,8 +1061,8 @@
       "repositories": "Repositorios",
       "noRepos": "No se encontraron repositorios para este período. Prueba con una ventana de análisis más amplia.",
       "detailAria": "Detalle de salud del repositorio",
-      "selectPromptTitle": "Selecciona un repositorio",
-      "selectPromptDesc": "Elige un repositorio de la lista de la izquierda para ver su desglose de salud completo y recomendaciones."
+      "rateLimited": "Se alcanzó el límite de la API de GitHub. Inténtalo de nuevo en unos minutos.",
+      "rateLimitedWithReset": "Se alcanzó el límite de la API de GitHub. Inténtalo de nuevo después de las {time}."
     },
     "card": {
       "selectAria": "Seleccionar {repo} — puntuación de salud {score}, {label}",
@@ -1073,8 +1071,7 @@
     "detail": {
       "openOnGithub": "Abrir {repo} en GitHub",
       "github": "GitHub",
-      "gradeAria": "Calificación: {letter}, {label}",
-      "scoreLabel": "Puntuación: {score}/{max}"
+      "gradeAria": "Calificación: {letter}, {label}"
     },
     "grades": {
       "green": "Saludable",
@@ -1101,7 +1098,7 @@
     "breakdown": {
       "sectionAria": "Desglose de puntuación",
       "heading": "Desglose de Puntuación",
-      "footer": "Pasa el cursor sobre los nombres de las métricas para ver los umbrales objetivo. Peso total: 100 pts.",
+      "footer": "Las señales sin datos se omiten y la puntuación se escala a 100.",
       "measuredValueAria": "Valor medido: {value}",
       "pointsAria": "{earned} de {max} puntos",
       "metrics": {
@@ -1134,7 +1131,8 @@
           "today": "Hoy",
           "daysAgo": "hace {days}d"
         }
-      }
+      },
+      "notMeasured": "Sin datos"
     },
     "insights": {
       "heading": "Recomendaciones",
@@ -1148,7 +1146,7 @@
         },
         "lowCommits": {
           "title": "Baja frecuencia de commits",
-          "description": "Solo {count} commit(s) en la ventana de análisis. Apunta a 10 o más por período para alcanzar una puntuación completa de commits."
+          "description": "Solo {count, plural, one {# commit} other {# commits}} en la ventana de análisis. Apunta a 10 o más por período para alcanzar una puntuación completa de commits."
         },
         "goodCommits": {
           "title": "Fuerte actividad de commits",
@@ -1164,7 +1162,7 @@
         },
         "slowPrs": {
           "title": "Ciclo largo de revisión de PR",
-          "description": "El tiempo promedio de apertura de PR es de {days} día(s). Revisiones más rápidas reducen el riesgo de integración y mejoran la velocidad."
+          "description": "El tiempo promedio de apertura de PR es de {days, plural, one {# día} other {# días}}. Revisiones más rápidas reducen el riesgo de integración y mejoran la velocidad."
         },
         "moderatePrs": {
           "title": "Tiempo de revisión de PR por encima del promedio",
@@ -1201,7 +1199,7 @@
         "activeRepo": {
           "title": "Mantenido activamente",
           "descriptionToday": "El último commit fue hoy — excelente señal de recencia.",
-          "descriptionDays": "El último commit fue hace {days} día(s) — excelente señal de recencia."
+          "descriptionDays": "El último commit fue hace {days, plural, one {# día} other {# días}} — excelente señal de recencia."
         }
       },
       "metricNames": {
@@ -1581,43 +1579,8 @@
     "healthPanel": {
       "title": "Desglose de salud",
       "closePanel": "Cerrar panel",
-      "footer": "Puntuación basada en la actividad de los últimos 30 días. Se actualiza al recargar la página.",
-      "fullAnalysis": "Análisis completo →",
-      "notMeasured": "Sin datos",
-      "dimensions": {
-        "commits": {
-          "label": "Actividad de commits",
-          "lowTip": "Apunta a al menos 10 commits por mes.",
-          "goodTip": "¡Buena frecuencia de commits!"
-        },
-        "prs": {
-          "lowTip": "Revisa y cierra los pull requests obsoletos.",
-          "goodTip": "Tasa de fusión saludable."
-        },
-        "prTime": {
-          "lowTip": "Intenta revisar y fusionar los PR más rápido.",
-          "goodTip": "Los PR avanzan rápidamente."
-        },
-        "issues": {
-          "label": "Carga de issues",
-          "lowTip": "Clasifica y cierra los issues obsoletos.",
-          "goodTip": "El backlog de issues parece manejable."
-        },
-        "recency": {
-          "lowTip": "El último commit fue hace {days} días.",
-          "goodTip": "El repo se mantiene activamente."
-        },
-        "contributors": {
-          "label": "Actividad de contribuidores",
-          "lowTip": "Anima a más contribuidores.",
-          "goodTip": "Actividad de contribuidores saludable."
-        },
-        "documentation": {
-          "label": "Calidad de la documentación",
-          "lowTip": "Mejora el README y la documentación.",
-          "goodTip": "La documentación se ve bien."
-        }
-      }
+      "footer": "Puntuación basada en la actividad de los últimos {days} días.",
+      "fullAnalysis": "Análisis completo →"
     },
     "pageTitle": "Repositorios",
     "pageDescription": "Dónde va tu trabajo, qué lenguajes usas y qué necesita atención.",

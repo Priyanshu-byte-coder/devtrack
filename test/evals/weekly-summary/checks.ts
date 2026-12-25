@@ -76,7 +76,9 @@ function supportedNumbers({
       .add(Math.abs(now - before));
     if (before > 0) {
       const percentage = (Math.abs(now - before) / before) * 100;
-      supported.add(Math.round(percentage)).add(Math.round(percentage * 10) / 10);
+      supported
+        .add(Math.round(percentage))
+        .add(Math.round(percentage * 10) / 10);
     }
   }
   return supported;
@@ -112,11 +114,105 @@ function statedNumbers(text: string): number[] {
 }
 
 /**
+ * Checks individual metric claims within weekly summaries.
+ * Skips historical and comparative claims to avoid treating
+ * previous values or differences as current-week counts.
+ */
+function metricMismatches(text: string, metrics: WeeklyMetrics): string[] {
+  const failures: string[] = [];
+  // Unlike general prose, an explicit metric count can safely include one or zero.
+  const count = String.raw`(\d[\d,]*|${WRITTEN_NUMBER.source}|one|zero)`;
+  const metricPattern = (prefix: string, suffix: string) =>
+    new RegExp(String.raw`\b${prefix}\s+${count}${suffix}\b`, "gi");
+
+  const rules: Array<[string, number, RegExp]> = [
+    [
+      "commits",
+      metrics.commits.current,
+      metricPattern("(?:made|pushed|recorded)", String.raw`\s+commits?`),
+    ],
+    [
+      "merged PRs",
+      metrics.prs.thisWeek.merged,
+      metricPattern("merged", String.raw`\s+(?:PRs?|pull requests?)`),
+    ],
+    [
+      "opened PRs",
+      metrics.prs.thisWeek.opened,
+      metricPattern("opened", String.raw`\s+(?:PRs?|pull requests?)`),
+    ],
+    [
+      "active days",
+      metrics.activeDays.thisWeek,
+      metricPattern("(?:had|logged)", String.raw`\s+active days?`),
+    ],
+    [
+      "streak",
+      metrics.streak,
+      metricPattern(String.raw`(?:kept|maintained)(?:\s+an?)?`, "-day streak"),
+    ],
+  ];
+
+  // Remove parenthetical comparisons without skipping the
+  // current-week metric claim that precedes them.
+  const claimsText = text.replace(
+    new RegExp(
+      String.raw`\(\s*(?:${count}\s+)?(?:more|fewer|less)\s+than\s+(?:the\s+)?(?:last|previous)\s+week\s*\)`,
+      "gi"
+    ),
+    ""
+  );
+
+  for (const sentence of claimsText.split(/[.!?]+(?:\s+|$)/)) {
+    let historical = false;
+
+    const clauses = sentence.split(/[,;]\s+|\b(?:and|but|while)\b/i);
+
+    for (const clause of clauses) {
+      // Comparisons should not change the time context
+      // of subsequent metric claims.
+      if (/\b(?:more|fewer|less) than\b/i.test(clause)) {
+        continue;
+      }
+
+      if (/\bthis week\b/i.test(clause)) {
+        historical = false;
+      }
+
+      if (/\b(?:last|previous) week\b/i.test(clause)) {
+        historical = true;
+      }
+
+      if (historical) continue;
+
+      for (const [metric, expected, pattern] of rules) {
+        for (const match of clause.matchAll(pattern)) {
+          const countText = match[1].toLowerCase();
+          const actual =
+            countText === "one"
+              ? 1
+              : countText === "zero"
+                ? 0
+                : statedNumbers(countText)[0];
+
+          if (actual !== expected) {
+            failures.push(`metric mismatch: ${metric}`);
+          }
+        }
+      }
+    }
+  }
+
+  return failures;
+}
+
+/**
  * Grades a weekly summary against the rules in the system prompt.
  * Returns one message per broken rule; an empty list means it passed.
  *
- * Limits: this cannot tell whether a supported number is attached to the right
- * metric, and it only spots invented repository names when they are quoted.
+ * Metric attribution checks cover explicit current-week count patterns.
+ * Ambiguous phrasing may escape detection, and invented repository
+ * names are only detected when quoted.
  */
 export function gradeSummary(
   summary: string,
@@ -155,6 +251,6 @@ export function gradeSummary(
   for (const n of statedNumbers(withoutRepo)) {
     if (!supported.has(n)) failures.push(`unsupported number: ${n}`);
   }
-
+  failures.push(...metricMismatches(withoutRepo, metrics));
   return failures;
 }

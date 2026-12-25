@@ -1,39 +1,61 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { X } from "lucide-react";
 import { useTranslations } from "next-intl";
+import Link from "@/components/Link";
+import RepoHealthBreakdown from "@/components/repo-health/RepoHealthBreakdown";
+import { GRADE_TEXT } from "@/components/repo-health/grade-tone";
 import type { RepoHealthScore } from "@/types/repo-health";
+import { cn } from "@/lib/utils";
+
 interface Props {
   health: RepoHealthScore;
   isOpen: boolean;
   onClose: () => void;
+  /** The window the score was computed for, in days. */
+  days?: number;
 }
 
-function ScoreBar({ score, maxScore }: { score: number; maxScore: number }) {
-  const pct = Math.round((score / maxScore) * 100);
-  const color =
-    pct >= 70
-      ? "bg-[var(--accent)]"
-      : pct >= 40
-        ? "bg-[var(--warning)]"
-        : "bg-[var(--destructive)]";
-  return (
-    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--control)]">
-      <div
-        className={`h-full rounded-full transition-[width] duration-500 ${color}`}
-        style={{ width: `${pct}%` }}
-      />
-    </div>
-  );
-}
+const FOCUSABLE =
+  'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-export default function RepoHealthPanel({ health, isOpen, onClose }: Props) {
+/**
+ * The dashboard's health breakdown for one repository. The rows are the same
+ * as on the full explorer page (RepoHealthBreakdown), so the two never show
+ * different points for the same score.
+ */
+export default function RepoHealthPanel({
+  health,
+  isOpen,
+  onClose,
+  days = 30,
+}: Props) {
   const t = useTranslations("repositories");
   const tHealth = useTranslations("repoHealth");
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         onClose();
+        return;
+      }
+      // Keep Tab inside the dialog while it is open.
+      if (e.key === "Tab" && dialogRef.current) {
+        const items =
+          dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE);
+        if (items.length === 0) return;
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          last.focus();
+          e.preventDefault();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          first.focus();
+          e.preventDefault();
+        }
       }
     };
 
@@ -44,192 +66,89 @@ export default function RepoHealthPanel({ health, isOpen, onClose }: Props) {
     };
   }, [onClose]);
 
+  // Move focus into the dialog when it opens and give it back on close.
+  useEffect(() => {
+    if (!isOpen) return;
+    const previous = document.activeElement as HTMLElement | null;
+    closeRef.current?.focus();
+    return () => previous?.focus?.();
+  }, [isOpen]);
+
   if (!isOpen) return null;
   const s = health.signals;
   const shortName = health.repo.split("/")[1] ?? health.repo;
 
-  const commitScore = Math.min(20, Math.round((s.commitFrequency / 10) * 20));
-  // No PR opened means no merge rate: shown as not measured, not as 0/20.
-  const prScore =
-    s.prMergeRate === null
-      ? null
-      : Math.min(20, Math.round(s.prMergeRate * 25));
-  // No closed PR means no turnaround: shown as not measured, not as 20/20.
-  const prTimeScore =
-    s.avgPrOpenTimeHours === null
-      ? null
-      : Math.max(0, Math.round(20 - (s.avgPrOpenTimeHours / 168) * 20));
-  const issueScore = Math.max(0, Math.round(20 - s.openIssuesCount * 2));
-  const recencyScore = Math.max(
-    0,
-    Math.round(20 - (s.daysSinceLastCommit / 30) * 20)
-  );
-
-  const contributorScore =
-    s.contributorCount === null
-      ? null
-      : Math.min(20, Math.round((s.contributorCount / 10) * 20));
-
-  const docsScore =
-    s.documentationScore === null
-      ? null
-      : Math.round((s.documentationScore / 100) * 20);
-
-  const dimensions = [
-    {
-      label: t("healthPanel.dimensions.commits.label"),
-      score: commitScore,
-      tip:
-        commitScore < 10
-          ? t("healthPanel.dimensions.commits.lowTip")
-          : t("healthPanel.dimensions.commits.goodTip"),
-    },
-    {
-      label: tHealth("breakdown.metrics.prMergeRate.label"),
-      score: prScore,
-      tip:
-        prScore === null
-          ? null
-          : prScore < 10
-            ? t("healthPanel.dimensions.prs.lowTip")
-            : t("healthPanel.dimensions.prs.goodTip"),
-    },
-    {
-      label: tHealth("breakdown.metrics.prTurnaround.label"),
-      score: prTimeScore,
-      tip:
-        prTimeScore === null
-          ? null
-          : prTimeScore < 10
-            ? t("healthPanel.dimensions.prTime.lowTip")
-            : t("healthPanel.dimensions.prTime.goodTip"),
-    },
-    {
-      label: t("healthPanel.dimensions.issues.label"),
-      score: issueScore,
-      tip:
-        issueScore < 10
-          ? t("healthPanel.dimensions.issues.lowTip")
-          : t("healthPanel.dimensions.issues.goodTip"),
-    },
-    {
-      label: tHealth("breakdown.metrics.recentActivity.label"),
-      score: recencyScore,
-      tip:
-        recencyScore < 10
-          ? t("healthPanel.dimensions.recency.lowTip", {
-              days: s.daysSinceLastCommit,
-            })
-          : t("healthPanel.dimensions.recency.goodTip"),
-    },
-    {
-      label: t("healthPanel.dimensions.contributors.label"),
-      score: contributorScore,
-      tip:
-        contributorScore === null
-          ? null
-          : contributorScore < 10
-            ? t("healthPanel.dimensions.contributors.lowTip")
-            : t("healthPanel.dimensions.contributors.goodTip"),
-    },
-
-    {
-      label: t("healthPanel.dimensions.documentation.label"),
-      score: docsScore,
-      tip:
-        docsScore === null
-          ? null
-          : docsScore < 10
-            ? t("healthPanel.dimensions.documentation.lowTip")
-            : t("healthPanel.dimensions.documentation.goodTip"),
-    },
-  ];
-
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center sm:items-center"
+      className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="health-panel-title"
     >
       <div
-        className="absolute inset-0 bg-black/50"
+        className="absolute inset-0 bg-black/60"
         onClick={onClose}
         aria-hidden="true"
       />
-      <div className="relative z-10 w-full max-w-md rounded-t-2xl sm:rounded-2xl border border-[var(--border)] bg-[var(--card)] p-6 shadow-xl">
-        <div className="flex items-center justify-between mb-5">
-          <div>
+      <div
+        ref={dialogRef}
+        className="px-frame relative z-10 m-0 max-h-[90vh] w-full max-w-md overflow-y-auto bg-[var(--card)] p-5 sm:m-1 sm:p-6"
+      >
+        <div className="mb-5 flex items-start justify-between gap-3">
+          <div className="min-w-0">
             <h2
               id="health-panel-title"
-              className="text-base font-semibold text-[var(--card-foreground)]"
+              className="font-pixel text-sm uppercase tracking-[0.08em] text-[var(--card-foreground)]"
             >
               {t("healthPanel.title")}
             </h2>
-            <p className="text-sm text-[var(--muted-foreground)]">
+            <p
+              className="mt-1 truncate text-sm text-[var(--muted-foreground)]"
+              title={health.repo}
+            >
               {shortName}
             </p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex shrink-0 items-center gap-3">
             <span
-              className={`text-2xl font-bold ${health.grade === "green" ? "text-[var(--accent)]" : health.grade === "yellow" ? "text-[var(--warning,#ca8a04)]" : "text-[var(--destructive)]"}`}
+              className={cn(
+                "font-pixel text-2xl leading-none",
+                GRADE_TEXT[health.grade] ?? GRADE_TEXT.red
+              )}
             >
               {health.score}
             </span>
             <button
+              ref={closeRef}
               type="button"
               onClick={onClose}
-              className="rounded-lg p-1.5 text-[var(--muted-foreground)] hover:bg-[var(--control)] transition-[background-color,opacity,transform] hover:opacity-90 active:scale-95"
+              className="inline-flex h-8 w-8 items-center justify-center border-2 border-[var(--border)] text-[var(--muted-foreground)] transition-colors hover:border-accent/50 hover:text-[var(--card-foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
               aria-label={t("healthPanel.closePanel")}
             >
-              ✕
+              <X size={16} aria-hidden="true" />
             </button>
           </div>
         </div>
-        {s.prStatsSampled && (
+        {(s.prStatsSampled || s.prStatsIncomplete) && (
           <p className="mb-4 text-xs text-[var(--muted-foreground)]">
-            {tHealth("prStatsSampled")}
+            {s.prStatsIncomplete
+              ? tHealth("prStatsIncomplete")
+              : tHealth("prStatsSampled")}
           </p>
         )}
-        {s.prStatsIncomplete && (
-          <p className="mb-4 text-xs text-[var(--muted-foreground)]">
-            {tHealth("prStatsIncomplete")}
-          </p>
-        )}
-        <div className="space-y-4">
-          {dimensions.map((dim) => (
-            <div key={dim.label}>
-              <div className="flex items-center justify-between text-sm mb-1">
-                <span className="text-[var(--card-foreground)]">
-                  {dim.label}
-                </span>
-                <span className="text-[var(--muted-foreground)] tabular-nums">
-                  {dim.score === null
-                    ? t("healthPanel.notMeasured")
-                    : `${dim.score}/20`}
-                </span>
-              </div>
-              {dim.score !== null && (
-                <ScoreBar score={dim.score} maxScore={20} />
-              )}
-              {dim.score !== null && dim.score < 20 && dim.tip && (
-                <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-                  {dim.tip}
-                </p>
-              )}
-            </div>
-          ))}
-        </div>
-        <div className="mt-5 flex items-center justify-between gap-3 border-t border-[var(--border)] pt-4">
+
+        <RepoHealthBreakdown signals={s} showHeading={false} />
+
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-4">
           <p className="text-xs text-[var(--muted-foreground)]">
-            {t("healthPanel.footer")}
+            {t("healthPanel.footer", { days })}
           </p>
-          <a
-            href={`/dashboard/repo-health`}
-            className="shrink-0 text-xs font-medium text-[var(--accent)] hover:underline underline-offset-2"
+          <Link
+            href={`/dashboard/repo-health?repo=${encodeURIComponent(health.repo)}`}
+            className="shrink-0 text-xs font-medium text-[var(--accent)] underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
           >
             {t("healthPanel.fullAnalysis")}
-          </a>
+          </Link>
         </div>
       </div>
     </div>

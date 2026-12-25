@@ -5,7 +5,7 @@ import {
   readGroqText,
 } from "@/lib/groq-response";
 
-const completion = (content: string | null, finish_reason: string | null) => ({
+const completion = (content: unknown, finish_reason: string | null) => ({
   choices: [{ message: { content }, finish_reason }],
 });
 
@@ -45,6 +45,42 @@ describe("readGroqReply", () => {
       content: "",
       truncated: true,
     });
+  });
+
+  it.each([
+    { content: {} },
+    { content: ["unexpected"] },
+    { content: 123 },
+    { content: true },
+    { content: false },
+  ])(
+    "treats non-string content %j as empty while preserving truncation",
+    ({ content }) => {
+      for (const finishReason of ["stop", "length"]) {
+        const data = completion(content, finishReason);
+        expect(readGroqReply(data, "test")).toEqual({
+          content: "",
+          truncated: finishReason === "length",
+        });
+        expect(readGroqText(data, "test")).toBe("");
+      }
+    }
+  );
+
+  it.each([
+    { choices: { 0: { message: { content: "Not an array" } } } },
+    { choices: "invalid" },
+    { choices: [null] },
+    { choices: [42] },
+    { choices: [[]] },
+    { choices: [{ message: false }] },
+    { choices: [{ message: [] }] },
+  ])("rejects a malformed choices envelope %j", (data) => {
+    expect(readGroqReply(data, "test")).toEqual({
+      content: "",
+      truncated: false,
+    });
+    expect(readGroqText(data, "test")).toBe("");
   });
 
   it("handles a missing or malformed body", () => {

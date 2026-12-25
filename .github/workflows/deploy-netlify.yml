@@ -82,10 +82,17 @@ jobs:
             echo "::error::Add the NETLIFY_AUTH_TOKEN repository secret first."
             exit 1
           fi
+          # Without pipefail the step passes even when the Netlify CLI fails,
+          # because the exit status of the pipe is tee's.
+          set -o pipefail
           flags=(--build --context production --message "main ${GITHUB_SHA::7}")
           if [ "$PRODUCTION" = "true" ]; then flags+=(--prod); fi
           npx --yes netlify-cli@27.20.1 deploy "${flags[@]}" 2>&1 | tee deploy.log
           url=$(grep -oE 'https://[a-z0-9-]+(--[a-z0-9-]+)?\.netlify\.app' deploy.log | tail -1)
+          if [ -z "$url" ]; then
+            echo "::error::The Netlify CLI finished without printing a deploy URL. See the log above."
+            exit 1
+          fi
           kind=$([ "$PRODUCTION" = "true" ] && echo "Production" || echo "Draft")
           echo "$kind deploy of \`${GITHUB_SHA::7}\`: $url" >> "$GITHUB_STEP_SUMMARY"
 

@@ -42,23 +42,24 @@ export interface GroqReply {
  * cut off at max_tokens, so it isn't mistaken for a parsing bug.
  */
 export function readGroqReply(data: unknown, feature: string): GroqReply {
-  const choice = (
-    data as {
-      choices?: Array<{
-        finish_reason?: string | null;
-        message?: { content?: string | null };
-      }>;
-    } | null
-  )?.choices?.[0];
+  const choices = isRecord(data) ? data.choices : undefined;
+  const firstChoice: unknown = Array.isArray(choices) ? choices[0] : undefined;
+  const choice = isRecord(firstChoice) ? firstChoice : undefined;
+  const message = choice?.message;
+  const content = isRecord(message) ? message.content : undefined;
 
   const reply = {
-    content: choice?.message?.content ?? "",
+    content: typeof content === "string" ? content : "",
     truncated: choice?.finish_reason === "length",
   };
   if (reply.truncated) {
     console.warn(`[groq] ${feature} reply was cut off at max_tokens`);
   }
   return reply;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 /**
