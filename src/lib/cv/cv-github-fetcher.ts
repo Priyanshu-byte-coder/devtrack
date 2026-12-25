@@ -72,6 +72,8 @@ interface GQLRepositoryNode {
   pullRequests: {
     pageInfo: { hasNextPage: boolean };
     nodes: GQLPullRequestNode[];
+    /** All the user's merges, when there is more than one page (see below). */
+    authoredCount?: number;
   };
   defaultBranchRef: {
     target: {
@@ -308,24 +310,27 @@ type SearchPR = GQLPullRequestNode & {
   repository: Pick<GQLRepositoryNode, "nameWithOwner" | "visibility">;
 };
 
-type PRSearchResults = Record<string, { nodes: (SearchPR | null)[] }>;
+type PRSearchResults = Record<
+  string,
+  { issueCount: number; nodes?: (SearchPR | null)[] }
+>;
 
 /**
  * A repository's newest merges can all belong to teammates. For truncated
  * windows only, ask for the applicant's first 20 merges per repository. One
  * aliased query per repository page avoids both N+1 requests and an unbounded
- * walk through unrelated history. These are samples, not lifetime totals.
+ * walk through unrelated history. These are samples, so the total is asked for
+ * as well, and on its own when the sample is already full.
  */
 async function backfillAuthoredPRs(
   repositories: GQLRepositoryNode[],
   login: string,
   token: string
 ): Promise<void> {
+  const authored = (repo: GQLRepositoryNode) =>
+    repo.pullRequests.nodes.filter((pr) => isAuthoredBy(pr, login));
   const busy = repositories.filter(
-    (repo) =>
-      repo.pullRequests.pageInfo?.hasNextPage &&
-      repo.pullRequests.nodes.filter((pr) => isAuthoredBy(pr, login)).length <
-        PR_LIMIT
+    (repo) => repo.pullRequests.pageInfo?.hasNextPage
   );
   if (!busy.length) return;
 
@@ -333,11 +338,13 @@ async function backfillAuthoredPRs(
   const fields = busy.map((repo, i) => {
     variables[`q${i}`] =
       `is:pr is:merged is:public author:${login} repo:${repo.nameWithOwner} sort:updated-desc`;
-    return `r${i}: search(query: $q${i}, type: ISSUE, first: ${PR_LIMIT}) {
-      nodes { ... on PullRequest {
+    const nodes = `nodes { ... on PullRequest {
         ${PR_FIELDS}
         repository { nameWithOwner visibility }
-      } }
+      } }`;
+    return `r${i}: search(query: $q${i}, type: ISSUE, first: ${PR_LIMIT}) {
+      issueCount
+      ${authored(repo).length < PR_LIMIT ? nodes : ""}
     }`;
   });
   const params = busy.map((_, i) => `$q${i}: String!`).join(", ");
@@ -350,11 +357,9 @@ async function backfillAuthoredPRs(
   busy.forEach((repo, i) => {
     // The search index can lag. Keep the fresher direct results first;
     // PR numbers are unique within this repository, not across repositories.
-    const direct = repo.pullRequests.nodes.filter((pr) =>
-      isAuthoredBy(pr, login)
-    );
-    const byNumber = new Map(direct.map((pr) => [pr.number, pr]));
-    for (const pr of result[`r${i}`].nodes) {
+    const byNumber = new Map(authored(repo).map((pr) => [pr.number, pr]));
+    const { issueCount, nodes = [] } = result[`r${i}`];
+    for (const pr of nodes) {
       if (
         pr?.repository?.visibility === "PUBLIC" &&
         pr.repository.nameWithOwner === repo.nameWithOwner &&
@@ -364,6 +369,7 @@ async function backfillAuthoredPRs(
         byNumber.set(pr.number, pr);
       }
     }
+    repo.pullRequests.authoredCount = Math.max(issueCount, byNumber.size);
     repo.pullRequests.nodes = [...byNumber.values()].slice(0, PR_LIMIT);
   });
 }
@@ -373,6 +379,10 @@ async function backfillAuthoredPRs(
 function mapRepository(repo: GQLRepositoryNode, login: string): RepositoryData {
   const commits: CommitData[] =
     repo.defaultBranchRef?.target?.history?.nodes?.map(mapCommit) ?? [];
+
+  const pullRequests = repo.pullRequests.nodes
+    .filter((pr) => isAuthoredBy(pr, login))
+    .map(mapPullRequest);
 
   const languageEdges = repo.languages?.edges ?? [];
   const totalSize = repo.languages?.totalSize ?? 0;
@@ -392,9 +402,8 @@ function mapRepository(repo: GQLRepositoryNode, login: string): RepositoryData {
     languages: languageEdges.map((e) => e.node.name),
     languageShares,
     topics: repo.repositoryTopics.nodes.map((t) => t.topic.name),
-    pullRequests: repo.pullRequests.nodes
-      .filter((pr) => isAuthoredBy(pr, login))
-      .map(mapPullRequest),
+    pullRequests,
+    mergedPRCount: repo.pullRequests.authoredCount ?? pullRequests.length,
     commits,
     commitCount:
       repo.defaultBranchRef?.target?.history?.totalCount ?? commits.length,
