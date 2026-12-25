@@ -439,8 +439,13 @@ export async function GET(req: NextRequest) {
         userRow.id
       );
 
+      let shouldCache = false;
       const data = await withMetricsCache(
-        { bypass, key: combinedKey, ttlSeconds: 5 * 60 },
+        {
+          bypass,
+          key: combinedKey,
+          ttlSeconds: () => (shouldCache ? 5 * 60 : 0),
+        },
         async () => {
           const summaryPromises = accounts.map(async (acc) => {
             const token =
@@ -485,6 +490,7 @@ export async function GET(req: NextRequest) {
           }
 
           const allAccountsLoaded = results.length === accounts.length;
+          shouldCache = allAccountsLoaded;
 
           // Merge the summaries
           const commitsCurrent = results.reduce(

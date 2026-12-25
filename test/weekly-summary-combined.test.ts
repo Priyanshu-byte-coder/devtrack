@@ -7,6 +7,7 @@ import { getAllAccounts, getAccountToken } from "@/lib/github-accounts";
 import { GitHubRateLimitError } from "@/lib/github-rate-limit";
 
 const mockFetch = vi.fn();
+const recordedCacheTtls = new Map<string, number>();
 vi.stubGlobal("fetch", mockFetch);
 
 vi.mock("@/lib/server-session", () => ({ getServerSession: vi.fn() }));
@@ -17,9 +18,23 @@ vi.mock("@/lib/metrics-cache", () => ({
   metricsCacheKey: vi.fn().mockImplementation((userId, endpoint, params) => {
     return `metrics:${userId}:${endpoint}:${JSON.stringify(params || {})}`;
   }),
-  withMetricsCache: vi
-    .fn()
-    .mockImplementation((_opts: unknown, fn: () => unknown) => fn()),
+  withMetricsCache: vi.fn().mockImplementation(
+    async (
+      opts: {
+        key: string;
+        ttlSeconds: number | ((fresh: unknown) => number);
+      },
+      fn: () => Promise<unknown>
+    ) => {
+      const fresh = await fn();
+      const ttl =
+        typeof opts.ttlSeconds === "function"
+          ? opts.ttlSeconds(fresh)
+          : opts.ttlSeconds;
+      recordedCacheTtls.set(opts.key, ttl);
+      return fresh;
+    }
+  ),
   METRICS_CACHE_TTL_SECONDS: { streak: 60 },
 }));
 
@@ -47,10 +62,21 @@ const mockResolveAppUser = vi.mocked(resolveAppUser);
 const mockGetAllAccounts = vi.mocked(getAllAccounts);
 const mockGetAccountToken = vi.mocked(getAccountToken);
 
+function expectCombinedCacheTtl(expected: number) {
+  const matches = [...recordedCacheTtls.entries()].filter(
+    ([key]) =>
+      key.startsWith("metrics:user-row-id:weekly-summary:") &&
+      key.includes('"accountId":"combined"')
+  );
+  expect(matches).toHaveLength(1);
+  expect(matches[0][1]).toBe(expected);
+}
+
 describe("GET /api/metrics/weekly-summary?accountId=combined", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockFetch.mockReset();
+    recordedCacheTtls.clear();
 
     // The fixtures below are pinned to the week of Monday 2026-06-15, and the
     // route buckets commits into "this week" / "last week" relative to now.
@@ -417,5 +443,106 @@ describe("GET /api/metrics/weekly-summary?accountId=combined", () => {
     expect(data.topRepo).toBe("org/repo-b");
     expect(data.complete).toBe(false);
     expect(data.partialReason).toBe("Some linked accounts could not be loaded");
+    expectCombinedCacheTtl(0);
+  });
+
+  it("caches combined summary for 300 seconds when all linked accounts load", async () => {
+    setupTwoAccounts();
+    mockFetch.mockImplementation(async (rawUrl: string) => {
+      const url = decodeURIComponent(String(rawUrl));
+      if (url.includes("search/commits")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            total_count: 1,
+            items: [
+              {
+                commit: { author: { date: "2026-06-16T10:00:00Z" } },
+                repository: { full_name: "org/repo-a" },
+              },
+            ],
+          }),
+        } as any;
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ total_count: 0, items: [] }),
+      } as any;
+    });
+
+    const { GET } = await import("@/app/api/metrics/weekly-summary/route");
+    const res = await GET(
+      new NextRequest(
+        "http://localhost/api/metrics/weekly-summary?accountId=combined"
+      )
+    );
+
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.complete).toBe(true);
+    expectCombinedCacheTtl(300);
+  });
+
+  it("still caches combined summary for 300 seconds when all accounts load but search results are capped", async () => {
+    setupTwoAccounts();
+    mockFetch.mockImplementation(async (rawUrl: string, init?: RequestInit) => {
+      const url = decodeURIComponent(String(rawUrl));
+      const auth = new Headers(init?.headers).get("authorization");
+      if (
+        auth === "Bearer primary-token" &&
+        url.includes("search/issues") &&
+        url.includes("type:pr")
+      ) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            total_count: 1500,
+            incomplete_results: true,
+            items: [
+              {
+                created_at: "2026-06-15T10:00:00Z",
+                state: "closed",
+                pull_request: { merged_at: "2026-06-15T11:00:00Z" },
+              },
+            ],
+          }),
+        } as any;
+      }
+      if (url.includes("search/commits")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            total_count: 1,
+            items: [
+              {
+                commit: { author: { date: "2026-06-16T10:00:00Z" } },
+                repository: { full_name: "org/repo-a" },
+              },
+            ],
+          }),
+        } as any;
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ total_count: 0, items: [] }),
+      } as any;
+    });
+
+    const { GET } = await import("@/app/api/metrics/weekly-summary/route");
+    const res = await GET(
+      new NextRequest(
+        "http://localhost/api/metrics/weekly-summary?accountId=combined"
+      )
+    );
+
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.complete).toBe(false);
+    expectCombinedCacheTtl(300);
   });
 });
