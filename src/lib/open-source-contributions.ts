@@ -1084,7 +1084,9 @@ export async function syncAllMembersOpenSourceContributions(
   const { data: users, error } = await query;
   if (error || !users) {
     console.error("[open-source-sync] failed to list users:", error?.message);
-    return { syncedUsers: 0, failedUsers: 0, nextCursor: cursor };
+    throw new Error(
+      error?.message || "Failed to list users for open-source sync"
+    );
   }
 
   let syncedUsers = 0;

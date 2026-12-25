@@ -14,6 +14,9 @@ import { supabaseAdmin } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
+const MAX_COMMIT_PAGES = 5;
+const COMMITS_PER_PAGE = 100;
+
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ owner: string; name: string }> }
@@ -67,27 +70,67 @@ export async function GET(
   const sinceStr = since.toISOString();
 
   try {
-    const res = await githubRequest(
-      `${GITHUB_API}/repos/${repoFullName}/commits?author=${authorLogin}&since=${sinceStr}&per_page=100`,
-      {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: "application/vnd.github+json",
-        },
-        cache: "no-store",
+    const commitsUrl = new URL(`${GITHUB_API}/repos/${repoFullName}/commits`);
+    commitsUrl.search = new URLSearchParams({
+      author: authorLogin,
+      since: sinceStr,
+      per_page: String(COMMITS_PER_PAGE),
+    }).toString();
+
+    const timestamps: string[] = [];
+
+    // Follow GitHub's next-page signal without trusting the Link URL itself,
+    // so bearer tokens are only ever sent to the constructed API endpoint.
+    for (let page = 1; page <= MAX_COMMIT_PAGES; page++) {
+      if (page > 1) commitsUrl.searchParams.set("page", String(page));
+
+      let res: Response;
+      let pageCommits: unknown;
+      try {
+        res = await githubRequest(commitsUrl.toString(), {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: "application/vnd.github+json",
+          },
+          cache: "no-store",
+        });
+
+        if (!res.ok) {
+          if (page === 1) {
+            return Response.json(
+              { error: "GitHub API error" },
+              { status: res.status }
+            );
+          }
+          break;
+        }
+
+        pageCommits = await res.json();
+      } catch (error) {
+        if (page === 1) throw error;
+        break;
       }
-    );
 
-    if (!res.ok) {
-      return Response.json(
-        { error: "GitHub API error" },
-        { status: res.status }
-      );
+      if (!Array.isArray(pageCommits)) {
+        if (page === 1) throw new Error("Invalid GitHub commits response");
+        break;
+      }
+
+      for (const c of pageCommits as Array<{
+        commit: { author: { date: string } };
+      }>) {
+        timestamps.push(c.commit.author.date);
+      }
+
+      const link = res.headers?.get("link");
+      if (
+        pageCommits.length < COMMITS_PER_PAGE ||
+        !link ||
+        !/;\s*rel="next"/.test(link)
+      ) {
+        break;
+      }
     }
-
-    const commits = (await res.json()) as any[];
-
-    const timestamps = commits.map((c) => c.commit.author.date);
 
     const heatmapData: Record<string, number> = {};
     for (const ts of timestamps) {

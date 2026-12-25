@@ -688,6 +688,14 @@ function repoCommitCount(repo: RepositoryData): number {
   return repo.commitCount ?? repo.commits.length;
 }
 
+/** The same for merged pull requests, which are sampled at 20. */
+function repoMergedPRCount(repo: RepositoryData): number {
+  return (
+    repo.mergedPRCount ??
+    repo.pullRequests.filter((pr) => pr.state === "MERGED").length
+  );
+}
+
 /**
  * Quantify a developer's overall contribution impact from raw data.
  *
@@ -707,9 +715,9 @@ export function scoreContributions(
   const languageCounts = new Map<string, number>();
 
   for (const repo of data.repositories) {
+    totalPRsMerged += repoMergedPRCount(repo);
     for (const pr of repo.pullRequests) {
       if (pr.state === "MERGED") {
-        totalPRsMerged++;
         prCount++;
         prSizeSum += pr.additions + pr.deletions;
         totalAdditions += pr.additions;
@@ -846,9 +854,7 @@ function extractContributionHighlights(repo: RepositoryData): string[] {
  * @returns Repository analysis with detected domains and relevance scores
  */
 export function analyzeRepository(repo: RepositoryData): RepositoryAnalysis {
-  const prsMerged = repo.pullRequests.filter(
-    (p) => p.state === "MERGED"
-  ).length;
+  const prsMerged = repoMergedPRCount(repo);
 
   let totalAdditions = 0;
   let totalDeletions = 0;
@@ -920,6 +926,7 @@ export function analyzeRepository(repo: RepositoryData): RepositoryAnalysis {
     prsMerged,
     totalAdditions,
     totalDeletions,
+    partialLines: prsMerged > repo.pullRequests.length,
     relevanceByRole,
     contributionHighlights: extractContributionHighlights(repo),
   };

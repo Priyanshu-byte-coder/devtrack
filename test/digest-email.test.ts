@@ -80,6 +80,31 @@ describe("digest-email", () => {
       expect(result).toContain("Longest streak");
     });
 
+    it("leaves a zero streak out of the inbox preview line", () => {
+      const result = buildDigestHtml({
+        ...BASE_DATA,
+        metrics: makeMetrics({
+          weeklyCommits: 1,
+          prsThisWeek: 0,
+          streak: makeStreak({ current: 0 }),
+        }),
+      });
+      expect(result).toContain("1 commit and 0 PRs this week.");
+      expect(result).not.toContain("0 days streak");
+    });
+
+    it("writes a live streak in the preview line as an N-day streak", () => {
+      const result = buildDigestHtml({
+        ...BASE_DATA,
+        metrics: makeMetrics({
+          weeklyCommits: 12,
+          prsThisWeek: 2,
+          streak: makeStreak({ current: 3 }),
+        }),
+      });
+      expect(result).toContain("12 commits, 2 PRs and a 3-day streak this week.");
+    });
+
     it("renders language colours for known languages", () => {
       const result = buildDigestHtml({
         ...BASE_DATA,

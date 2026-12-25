@@ -267,6 +267,27 @@ describe("grounded context in buildRepoContext", () => {
 });
 
 describe("selectKeyFiles", () => {
+  it("selects JS and TS modules while skipping declarations and minified bundles", () => {
+    const sources = [
+      "src/main.mjs",
+      "src/util.cjs",
+      "src/db.mts",
+      "server.cts",
+    ];
+    const paths = [
+      "src/types.d.mts",
+      "src/types.d.cts",
+      "src/app.min.mjs",
+      "src/app.min.cjs",
+      "dist/out.mjs",
+      "package.json",
+      ...sources,
+    ];
+
+    const tree = paths.map((path, index) => ({ path, size: 100 - index }));
+    expect(selectKeyFiles(tree)).toEqual(["package.json", ...sources]);
+  });
+
   it("prefers package.json, then the largest src/ files, capped at 5", () => {
     const picked = selectKeyFiles([
       { path: "README.md", size: 5000 },
@@ -342,6 +363,43 @@ describe("selectKeyFiles", () => {
     ]);
 
     expect(picked).toEqual(["src/user.dart", "Form1.cs"]);
+  });
+
+  it("reads hand-written code before tests, translations and very large files", () => {
+    const picked = selectKeyFiles([
+      { path: "app/src/test/java/acme/CartTest.java", size: 90000 },
+      { path: "internal/cart/cart_test.go", size: 80000 },
+      { path: "web/locales/ru.ts", size: 95000 },
+      { path: "web/static/assets/index-DrSzx.js", size: 797000 },
+      { path: "app/src/main/java/acme/Cart.java", size: 4000 },
+      { path: "internal/cart/cart.go", size: 3000 },
+      { path: "web/contest/latest.ts", size: 2000 },
+    ]);
+
+    expect(picked).toEqual([
+      "app/src/main/java/acme/Cart.java",
+      "internal/cart/cart.go",
+      "web/contest/latest.ts",
+      "web/static/assets/index-DrSzx.js",
+      "web/locales/ru.ts",
+    ]);
+  });
+
+  it.each([
+    "lib/models/user.freezed.dart",
+    "app/src/Strings.g.kt",
+    "api/cart.pb.go",
+    "api/cart_pb2_grpc.py",
+    "lib/cart_services_pb.rb",
+    "web/routeTree.gen.ts",
+    "public/build/assets/app.js",
+  ])("skips generated file %s", (generated) => {
+    const picked = selectKeyFiles([
+      { path: generated, size: 9000 },
+      { path: "lib/cart.rb", size: 100 },
+    ]);
+
+    expect(picked).toEqual(["lib/cart.rb"]);
   });
 });
 

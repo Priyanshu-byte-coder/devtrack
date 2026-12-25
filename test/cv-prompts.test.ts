@@ -5,7 +5,11 @@ import {
   cvProfessionalSummaryPrompt,
   cvSkillSummaryPrompt,
 } from "../src/lib/cv/cv-prompts";
-import type { ContributionClassification, TechItem } from "@/types/cv-types";
+import type {
+  ContributionClassification,
+  RepositoryAnalysis,
+  TechItem,
+} from "@/types/cv-types";
 
 const makeTechItem = (
   name: string,
@@ -43,6 +47,32 @@ const makeClassification = (
 const ROLE = "Frontend Developer";
 
 describe("cv-prompts", () => {
+  it("says None when a repository lists no languages", () => {
+    // Other people's projects never list any: they aren't the user's skills.
+    const classification = makeClassification({
+      repositoryAnalyses: [
+        {
+          name: "widgets",
+          nameWithOwner: "acme/widgets",
+          url: "https://github.com/acme/widgets",
+          description: null,
+          detectedDomains: [],
+          languages: [],
+          topics: [],
+          complexity: "low",
+          prsMerged: 1,
+          totalAdditions: 5,
+          totalDeletions: 1,
+          relevanceByRole: {},
+        },
+      ],
+    });
+
+    for (const prompt of [cvBulletPointPrompt, cvProjectDescriptionPrompt]) {
+      expect(prompt(classification, ROLE)).toContain("   LANGUAGES: None\n");
+    }
+  });
+
   describe("cvBulletPointPrompt", () => {
     it("includes the target role in the prompt string", () => {
       const classification = makeClassification();
@@ -446,6 +476,37 @@ describe("cv-prompts", () => {
         "never infer unverified metrics, ownership, or achievements"
       );
     });
+  });
+
+  it("gives only partial line totals as a minimum", () => {
+    const repo: RepositoryAnalysis = {
+      name: "widgets",
+      nameWithOwner: "octocat/widgets",
+      url: "https://github.com/octocat/widgets",
+      description: null,
+      detectedDomains: [],
+      languages: ["TypeScript"],
+      topics: [],
+      complexity: "high",
+      prsMerged: 189,
+      totalAdditions: 4000,
+      totalDeletions: 1200,
+      partialLines: true,
+      relevanceByRole: {},
+    };
+    const classification = makeClassification({
+      repositoryAnalyses: [
+        repo,
+        { ...repo, name: "gadgets", prsMerged: 3, partialLines: false },
+      ],
+    });
+
+    for (const prompt of [cvBulletPointPrompt, cvProjectDescriptionPrompt]) {
+      expect(prompt(classification, ROLE).match(/STATS: .*/g)).toEqual([
+        "STATS: 189 merged PRs, at least +4000/-1200 lines",
+        "STATS: 3 merged PRs, +4000/-1200 lines",
+      ]);
+    }
   });
 
   describe("cvProfessionalSummaryPrompt", () => {
