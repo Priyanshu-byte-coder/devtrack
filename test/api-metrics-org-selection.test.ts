@@ -130,7 +130,18 @@ function setupGitHubFetch() {
                 totalDiscussionCommentContributions: 3,
                 totalDiscussionAnswerContributions: 1,
               },
+              repositoryDiscussions: {
+                pageInfo: {
+                  hasNextPage: false,
+                  endCursor: null,
+                },
+                nodes: [],
+              },
               repositoryDiscussionComments: {
+                pageInfo: {
+                  hasPreviousPage: false,
+                  startCursor: null,
+                },
                 nodes: [],
               },
             },
