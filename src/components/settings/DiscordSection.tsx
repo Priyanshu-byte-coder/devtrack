@@ -84,7 +84,7 @@ export default function DiscordSection({
                 setIsDirty(true);
               }}
               placeholder="https://discord.com/api/webhooks/…"
-              className="flex-1 rounded-lg border border-[var(--border)] bg-[var(--control)] px-4 py-2 text-sm text-[var(--card-foreground)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+              className="min-w-0 flex-1 border border-[var(--border)] bg-[var(--control)] px-4 py-2 text-sm text-[var(--card-foreground)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
             />
           </div>
         </div>
@@ -127,12 +127,12 @@ export default function DiscordSection({
           </select>
         </div>
 
-        <div className="flex gap-2 mt-4">
+        <div className="flex flex-wrap gap-2 mt-4">
           <button
             type="button"
             onClick={handleSaveDiscord}
             disabled={savingDiscord}
-            className="px-4 py-2 rounded-lg bg-[var(--accent)] text-[var(--accent-foreground)] text-sm font-medium hover:opacity-90 transition-opacity disabled:opacity-60"
+            className="px-btn px-btn-sm disabled:cursor-not-allowed disabled:opacity-60"
           >
             {savingDiscord ? common("saving") : t("saveDiscord")}
           </button>
@@ -140,7 +140,7 @@ export default function DiscordSection({
             type="button"
             onClick={handleTestDiscord}
             disabled={testingDiscord || !discordWebhook}
-            className="px-4 py-2 rounded-lg border border-[var(--border)] bg-[var(--control)] text-[var(--card-foreground)] text-sm font-medium hover:bg-[var(--card-muted)] transition-colors disabled:opacity-60"
+            className="px-btn px-btn-sm px-btn-ghost disabled:cursor-not-allowed disabled:opacity-60"
           >
             {testingDiscord ? t("testing") : t("testNotification")}
           </button>
@@ -156,7 +156,7 @@ export default function DiscordSection({
             </h3>
             {discordMutedUntil &&
             new Date(discordMutedUntil).getTime() > Date.now() ? (
-              <div className="rounded-lg border border-[var(--border)] bg-[var(--control)] p-4">
+              <div className="border border-[var(--border)] bg-[var(--control)] p-4">
                 <p className="text-sm text-[var(--card-foreground)] mb-3">
                   Muted until{" "}
                   <span className="font-semibold">
@@ -170,7 +170,7 @@ export default function DiscordSection({
                   type="button"
                   onClick={handleUnmuteDiscord}
                   disabled={savingDiscord}
-                  className="px-4 py-2 rounded-lg border border-[var(--destructive-muted-border)] text-[var(--destructive)] text-sm font-medium hover:bg-[var(--destructive-muted)] transition-colors disabled:opacity-60"
+                  className="px-btn px-btn-sm px-btn-ghost [--px-c:var(--destructive-muted-border)] text-[var(--destructive)] hover:bg-[var(--destructive-muted)] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {savingDiscord ? common("saving") : t("unmuteNow")}
                 </button>
@@ -193,7 +193,7 @@ export default function DiscordSection({
                   type="button"
                   onClick={handleMuteDiscord}
                   disabled={savingDiscord}
-                  className="px-4 py-2 rounded-lg bg-[var(--accent)] text-[var(--accent-foreground)] text-sm font-medium hover:opacity-90 transition-opacity disabled:opacity-60"
+                  className="px-btn px-btn-sm disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {savingDiscord ? common("saving") : t("muteNotifications")}
                 </button>
