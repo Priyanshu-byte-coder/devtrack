@@ -14,7 +14,7 @@ import {
 } from "@/lib/project-tutor-history";
 
 // Same limit the API enforces (MAX_QUESTION_CHARS in lib/project-tutor).
-const MAX_QUESTION_CHARS = 1000;
+const MAX_QUESTION_CHARS = 2000;
 
 interface Questions {
   easy: string[];
@@ -111,6 +111,8 @@ export default function ProjectTutorClient() {
         return t("errors.somethingWentWrong");
       case "The tutor is unavailable right now.":
         return t("errors.tutorUnavailable");
+      case "The AI service took too long to respond. Please try again.":
+        return t("errors.tutorTimedOut");
       default:
         return serverMessage || t(`errors.${fallbackKey}`);
     }
