@@ -222,3 +222,37 @@ describe("README retrieval benchmark: chat follow-ups (offline)", () => {
     expect(onTop(true)).toBeGreaterThan(onTop(false));
   });
 });
+
+describe("README text for the analysis and the interview questions (offline)", () => {
+  const { readme } = README_RETRIEVAL_CASES[1];
+  const repo = {
+    name: "queuekit",
+    description: null,
+    topics: [],
+    languages: ["Python"],
+    stars: 0,
+    readme,
+  };
+  // The last sentence of "Design notes", which the opening cuts off.
+  const evidence = "speed up again as soon as a job appears.";
+
+  it("has the whole architecture section that the opening cuts off", () => {
+    expect(baselineExcerpt(readme)).toContain("Design notes");
+    expect(baselineExcerpt(readme)).not.toContain(evidence);
+
+    const context = buildRepoContext(repo);
+    expect(context).toContain("README (opening and main sections");
+    expect(context).toContain("QueueKit is ");
+    expect(context).toContain("Retries with exponential backoff");
+    expect(context).toContain(evidence);
+  });
+
+  it("does not change what chat gets", () => {
+    const chat = buildRepoContext(repo, "How do I run the tests?");
+    expect(chat).toContain("sections that best match the question");
+    // Nothing in the README matches, so chat falls back to the opening.
+    const unmatched = buildRepoContext(repo, "Is it any good?");
+    expect(unmatched).toContain("README (excerpt):");
+    expect(unmatched).not.toContain(evidence);
+  });
+});

@@ -13,7 +13,10 @@ import { aiLanguageInstruction } from "@/lib/ai-language";
  */
 
 import { extractJson } from "@/lib/llm-json";
-import { selectReadmeExcerpt } from "@/lib/readme-retrieval";
+import {
+  selectReadmeExcerpt,
+  selectReadmeOverview,
+} from "@/lib/readme-retrieval";
 import {
   MAX_TURN_CHARS,
   type ChatHistoryMessage,
@@ -159,12 +162,19 @@ export interface RepoSnapshot {
   recentCommits?: GroundedCommit[];
 }
 
+const README_LABELS = {
+  start: "README (excerpt):",
+  ranked:
+    "README (sections that best match the question; [...] marks skipped text):",
+  overview: "README (opening and main sections, separated by [...]):",
+};
+
 /**
  * `question` is the chat question, when there is one. It picks which README
  * sections fill the README budget (see selectReadmeExcerpt); without it the
- * README's opening is used, so analysis and interview questions, and their
- * stored answers, are unchanged. `earlierQuestions` are the student's
- * previous chat questions, oldest first, so a follow-up keeps its topic.
+ * analysis and the interview questions get the sections they are about (see
+ * selectReadmeOverview). `earlierQuestions` are the student's previous chat
+ * questions, oldest first, so a follow-up keeps its topic.
  */
 export function buildRepoContext(
   repo: RepoSnapshot,
@@ -191,20 +201,20 @@ export function buildRepoContext(
     `Topics: ${topics || "None"}`,
     `Stars: ${Number.isFinite(repo.stars) ? repo.stars : 0}`,
   ];
-  const readme = selectReadmeExcerpt(
-    repo.readme,
-    question,
-    MAX_README_CHARS,
-    earlierQuestions
-  );
+  const readme = question
+    ? selectReadmeExcerpt(
+        repo.readme,
+        question,
+        MAX_README_CHARS,
+        earlierQuestions
+      )
+    : selectReadmeOverview(repo.readme, MAX_README_CHARS);
   sections.push(
-    readme.strategy === "ranked"
-      ? `README (sections that best match the question; [...] marks skipped text):`
-      : `README (excerpt):`,
-    // The opening is sanitised from the full README exactly as before, so
-    // the analysis and questions prompts (and their cache keys) stay the same.
+    README_LABELS[readme.strategy],
+    // The opening is sanitised from the full README exactly as before, so a
+    // README sent by its opening keeps its prompt and its stored answers.
     clean(
-      readme.strategy === "ranked" ? readme.text : repo.readme,
+      readme.strategy === "start" ? repo.readme : readme.text,
       MAX_README_CHARS
     ) || "No README"
   );

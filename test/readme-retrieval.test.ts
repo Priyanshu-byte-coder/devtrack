@@ -5,6 +5,7 @@ import {
   scoreSections,
   scoreSectionsWithHistory,
   selectReadmeExcerpt,
+  selectReadmeOverview,
   splitReadmeSections,
   tokenize,
 } from "@/lib/readme-retrieval";
@@ -39,6 +40,13 @@ const README = [
 ].join("\n");
 
 describe("splitReadmeSections", () => {
+  it("knows the level of every kind of heading", () => {
+    const readme = "Intro\n# One\n## Two\n<h3>Three</h3>\nOne\n===\nTwo\n---\n";
+    expect(splitReadmeSections(readme).map((s) => s.level)).toEqual([
+      0, 1, 2, 3, 1, 2,
+    ]);
+  });
+
   it("splits at ATX headings and keeps code comments inside their section", () => {
     const sections = splitReadmeSections(README);
     expect(sections.map((s) => s.heading)).toEqual([
@@ -384,6 +392,136 @@ describe("selectReadmeExcerpt", () => {
         budget
       );
       expect(excerpt.text.length).toBeLessThanOrEqual(budget);
+    }
+  });
+});
+
+describe("selectReadmeOverview", () => {
+  const parts = {
+    title: "# Shelfie",
+    intro: `Shelfie keeps track of a small library. ${filler("Intro", 60)}`,
+    setup: `## Quick Start\n\n${filler("Setup", 10)}`,
+    features: "## Key Features\n\nLend and return books.",
+    stack: "## Tech Stack\n\nReact, Express and SQLite.",
+    structure:
+      "## Project Structure\n\n### Client\n\nThe React app.\n\n### Server\n\nThe Express API.",
+    license: "## License\n\nMIT",
+  };
+  const overview = (changes: Partial<typeof parts> = {}, budget = 1000) =>
+    selectReadmeOverview(
+      Object.values({ ...parts, ...changes }).join("\n\n"),
+      budget
+    );
+
+  it("sends a shorter opening and the features, stack and structure sections", () => {
+    const { text, strategy } = overview();
+    expect(strategy).toBe("overview");
+    expect(text.startsWith("# Shelfie\n\nShelfie keeps track")).toBe(true);
+    // README order, sub-sections included, and nothing else.
+    expect(text.split(SECTION_GAP).slice(1)).toEqual([
+      parts.features,
+      parts.stack,
+      parts.structure,
+    ]);
+    expect(text.length).toBeLessThanOrEqual(1000);
+  });
+
+  it.each([
+    "Features",
+    "✨ Core Capabilities",
+    "Highlights",
+    "What it does",
+    "Tech used",
+    "Technologies Used",
+    "Built With",
+    "🛠 Stack",
+    "System Architecture",
+    "Repository layout",
+    "System Design",
+    "Design Decisions",
+    "Design notes",
+    "How It Works",
+  ])("finds a section called %s", (heading) => {
+    const changes = { features: "", stack: "", structure: "" };
+    const section = `## ${heading}\n\nThe answer.`;
+    expect(overview(changes).strategy).toBe("start");
+    expect(overview({ ...changes, features: section }).text).toContain(section);
+  });
+
+  it("finds a section that belongs to another one", () => {
+    const features = "## About\n\n### Features\n\nLend and return books.";
+    const { text } = overview({ features });
+    expect(text).toContain("### Features\n\nLend and return books.");
+    expect(text).not.toContain("## About");
+  });
+
+  it.each([
+    "A full-stack app for small libraries",
+    "Launch the always-on stack",
+    "Team: Shelfie Institute of Technology",
+    "Motion Design Principles",
+    "What it does not do",
+  ])("does not take %s for one of the sections", (heading) => {
+    const setup = `## ${heading}\n\nSomething else.`;
+    expect(overview({ setup }).text).not.toContain("Something else");
+  });
+
+  it("only sends the first section about each topic", () => {
+    const license = "## Planned Features\n\nBarcode scanning.";
+    expect(overview({ license }).text).not.toContain("Barcode scanning");
+  });
+
+  it("does not take the README's title for one of the sections", () => {
+    const changes = { features: "", stack: "", structure: "" };
+    expect(overview({ ...changes, title: "# Tech Tree" }).strategy).toBe(
+      "start"
+    );
+  });
+
+  it("starts with the first section when nothing comes before it", () => {
+    const structure = `## Project Structure\n\n${filler("Folder", 80)}`;
+    const { text } = overview({ title: "", intro: "", setup: "", structure });
+    expect(text.startsWith(parts.features)).toBe(true);
+  });
+
+  it("keeps the opening when it already has every section", () => {
+    const readme = Object.values({ ...parts, intro: "", setup: "" });
+    readme.push(filler("Appendix", 60));
+    expect(selectReadmeOverview(readme.join("\n\n"), 1000)).toEqual({
+      text: readme.join("\n\n").slice(0, 1000),
+      strategy: "start",
+    });
+  });
+
+  it("keeps a README that fits as it is, line ends included", () => {
+    const readme = Object.values(parts).join("\n\n").replace(/\n/g, "\r\n");
+    expect(selectReadmeOverview(readme, 100_000)).toEqual({
+      text: readme,
+      strategy: "start",
+    });
+  });
+
+  it("shares the room, so a long section leaves space for the others", () => {
+    const features = `## Key Features\n\n${filler("Feature", 80)}`;
+    const [opening, long, ...short] = overview({ features }).text.split(
+      SECTION_GAP
+    );
+    expect(short).toEqual([parts.stack, parts.structure]);
+    // The two short sections need little, so both long parts get about half
+    // of the rest instead of a quarter of the budget.
+    expect(opening.length).toBeGreaterThan(300);
+    expect(long.length).toBeGreaterThan(300);
+  });
+
+  it("never goes over the budget", () => {
+    const long = {
+      features: `## Key Features\n\n${filler("Feature", 80)}`,
+      stack: `## Tech Stack\n\n${filler("Stack", 80)}`,
+      structure: `## Project Structure\n\n${filler("Folder", 80)}`,
+    };
+    for (const budget of [20, 50, 333, 800, 1999]) {
+      expect(overview({}, budget).text.length).toBeLessThanOrEqual(budget);
+      expect(overview(long, budget).text.length).toBeLessThanOrEqual(budget);
     }
   });
 });
