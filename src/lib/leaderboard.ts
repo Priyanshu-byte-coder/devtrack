@@ -412,7 +412,7 @@ async function fetchGitHubJson<T>(
   }
 }
 
-function calculateCurrentStreak(commitDates: string[]): number {
+function calculateCurrentStreak(commitDates: string[], asOf = Date.now()): number {
   const days = Array.from(
     new Set(commitDates.map((d) => d.slice(0, 10)))
   ).sort();
@@ -430,8 +430,8 @@ function calculateCurrentStreak(commitDates: string[]): number {
   }
   runs.push({ end: days[days.length - 1], length: runLength });
 
-  const today = toDateStr(new Date());
-  const yesterday = toDateStr(new Date(Date.now() - 86400000));
+  const today = toDateStr(new Date(asOf));
+  const yesterday = toDateStr(new Date(asOf - 86400000));
   const latest = runs[runs.length - 1];
   return latest.end === today || latest.end === yesterday ? latest.length : 0;
 }
@@ -464,9 +464,9 @@ export type UserStats = Pick<ActivityStats, "mergedPrs" | "selfMergedPrs"> & {
  * are missed only behind 100 newer ones, and the impact target is far lower.
  */
 const CONTRIBUTIONS_QUERY = `
-query LeaderboardStats($login: String!, $yearAgo: DateTime!, $from: DateTime!, $prOutcomes: Boolean!) {
+query LeaderboardStats($login: String!, $yearAgo: DateTime!, $from: DateTime!, $to: DateTime, $prOutcomes: Boolean!) {
   user(login: $login) {
-    year: contributionsCollection(from: $yearAgo) {
+    year: contributionsCollection(from: $yearAgo, to: $to) {
       contributionYears
       contributionCalendar { weeks { contributionDays { date contributionCount } } }
       commitContributionsByRepository(maxRepositories: 10) {
@@ -477,7 +477,7 @@ query LeaderboardStats($login: String!, $yearAgo: DateTime!, $from: DateTime!, $
         }
       }
     }
-    period: contributionsCollection(from: $from) {
+    period: contributionsCollection(from: $from, to: $to) {
       totalCommitContributions
       totalPullRequestContributions
       totalPullRequestReviewContributions
@@ -486,8 +486,9 @@ query LeaderboardStats($login: String!, $yearAgo: DateTime!, $from: DateTime!, $
         nodes {
           pullRequest {
             merged
+            mergedAt
             mergedBy { __typename login }
-            reviews(states: APPROVED, first: 5) { nodes { author { __typename login } } }
+            reviews(states: APPROVED, first: 5) { nodes { submittedAt author { __typename login } } }
           }
         }
       }
@@ -504,10 +505,11 @@ type Totals = {
     nodes: Array<{
       pullRequest: {
         merged: boolean;
+        mergedAt?: string | null;
         mergedBy: GitHubActor | null;
         // GitHub's schema lets the connection, its list and its items be null.
         reviews: {
-          nodes: Array<{ author: GitHubActor | null } | null> | null;
+          nodes: Array<{ submittedAt?: string; author: GitHubActor | null } | null> | null;
         } | null;
       };
     }>;
@@ -526,7 +528,8 @@ type GitHubActor = { __typename: string; login: string };
  */
 function countMergedPrs(
   username: string,
-  contributions: NonNullable<Totals["pullRequestContributions"]>
+  contributions: NonNullable<Totals["pullRequestContributions"]>,
+  through?: string
 ): Pick<UserStats, "mergedPrs" | "selfMergedPrs"> {
   const isOtherPerson = (actor: GitHubActor | null) =>
     actor?.__typename === "User" &&
@@ -535,9 +538,13 @@ function countMergedPrs(
   let selfMergedPrs = 0;
   for (const { pullRequest } of contributions.nodes) {
     if (!pullRequest.merged) continue;
+    if (through && (!pullRequest.mergedAt || pullRequest.mergedAt.slice(0, 10) > through)) {
+      continue;
+    }
     if (
       isOtherPerson(pullRequest.mergedBy) ||
       pullRequest.reviews?.nodes?.some((review) =>
+        (!through || (review?.submittedAt && review.submittedAt.slice(0, 10) <= through)) &&
         isOtherPerson(review?.author ?? null)
       )
     )
@@ -618,9 +625,11 @@ async function githubGraphQLData<T>(
 async function fetchUserStats(
   username: string,
   token: string,
-  periodStart?: string
+  periodStart?: string,
+  through?: string
 ): Promise<UserStats | null> {
   const yearAgo = new Date(Date.now() - 365 * 86400000).toISOString();
+  const from = periodStart ? `${periodStart}T00:00:00Z` : yearAgo;
   const data = await githubGraphQLData<{
     user: {
       year: {
@@ -641,8 +650,9 @@ async function fetchUserStats(
     CONTRIBUTIONS_QUERY,
     {
       login: username,
-      yearAgo,
-      from: periodStart ? `${periodStart}T00:00:00Z` : yearAgo,
+      yearAgo: through ? from : yearAgo,
+      to: through ? `${through}T23:59:59Z` : undefined,
+      from,
       // All time sums per-year totals, so it keeps counting opened PRs.
       prOutcomes: Boolean(periodStart),
     },
@@ -657,6 +667,9 @@ async function fetchUserStats(
   // A day counts when there was more than README commits on it.
   const activeDays = data.user.year.contributionCalendar.weeks
     .flatMap((week) => week.contributionDays)
+    .filter((day) =>
+      !through || (periodStart && day.date >= periodStart && day.date <= through)
+    )
     .filter((day) => day.contributionCount > (readmeByDay.get(day.date) ?? 0))
     .map((day) => day.date);
   const activeDaysInPeriod = periodStart
@@ -677,7 +690,7 @@ async function fetchUserStats(
   if (periodStart) {
     let readmeCommits = 0;
     for (const [day, count] of readmeByDay)
-      if (day >= periodStart) readmeCommits += count;
+      if (day >= periodStart && (!through || day <= through)) readmeCommits += count;
     if (readmeCommits > 0) {
       commits = Math.max(0, commits - readmeCommits);
       repos = Math.max(0, repos - 1);
@@ -687,7 +700,7 @@ async function fetchUserStats(
   const prContributions = data.user.period.pullRequestContributions;
   // Only present for week and month: the query asks for it with `prOutcomes`.
   const merged = prContributions
-    ? countMergedPrs(username, prContributions)
+    ? countMergedPrs(username, prContributions, through)
     : {};
 
   // All time: GitHub reports contributions per calendar year.
@@ -723,7 +736,7 @@ async function fetchUserStats(
   }
 
   return {
-    streak: calculateCurrentStreak(activeDays),
+    streak: calculateCurrentStreak(activeDays, through ? Date.parse(through) : undefined),
     commits,
     prs,
     activeDays: activeDaysInPeriod,
@@ -736,11 +749,13 @@ async function fetchUserStats(
 /** Without any token only cheap count queries are made; streaks need contribution data. */
 async function fetchSearchCounts(
   username: string,
-  since?: string
+  since?: string,
+  through?: string
 ): Promise<{ stats: UserStats; retry: boolean }> {
   // Set when a count is missing for now rather than for good.
   let retry = false;
-  const dateFilter = (field: string) => (since ? ` ${field}:>=${since}` : "");
+  const range = through ? `${since}..${through}` : `>=${since}`;
+  const dateFilter = (field: string) => (since ? ` ${field}:${range}` : "");
   const count = async (path: string, q: string) =>
     (
       await fetchGitHubJson<{ total_count: number }>(
@@ -792,7 +807,12 @@ async function loadUserTokens(userIds: string[]): Promise<Map<string, string>> {
 
 /** Last stats a full lookup returned, kept so one failed lookup can't sink a rank. */
 const LAST_GOOD_SECONDS = 14 * 24 * 60 * 60;
-const lastGoodKey = (login: string, period: LeaderboardPeriod) =>
+// Neither a rolling result nor a different season can fill an archive cache miss.
+function statsScope(period: LeaderboardPeriod, seasonEnd?: string) {
+  return seasonEnd ? "season:" + seasonEnd : period;
+}
+
+const lastGoodKey = (login: string, period: string) =>
   `leaderboard:player:last-good:${period}:${login.toLowerCase()}`;
 
 type SavedStats = { stats: UserStats; savedAt: number };
@@ -806,7 +826,7 @@ type SavedStats = { stats: UserStats; savedAt: number };
  * for a full lookup.
  */
 const SEARCH_FALLBACK_SECONDS = 6 * 60 * 60;
-const searchFallbackKey = (login: string, period: LeaderboardPeriod) =>
+const searchFallbackKey = (login: string, period: string) =>
   `leaderboard:player:search:${period}:${login.toLowerCase()}`;
 
 /**
@@ -873,9 +893,11 @@ async function playerStats(
   period: LeaderboardPeriod,
   periodStart: string | undefined,
   /** Already read by the caller; undefined to read it here. */
-  preloaded?: unknown
+  preloaded?: unknown,
+  through?: string
 ): Promise<UserStats> {
-  const key = lastGoodKey(login, period);
+  const scope = statsScope(period, through);
+  const key = lastGoodKey(login, scope);
   let saved: SavedStats | null = null;
   try {
     saved = readSaved(
@@ -889,14 +911,16 @@ async function playerStats(
 
   const ownToken = Boolean(token && token !== sharedToken);
   const fresh = await githubSlots(async () => {
-    let stats = token ? await fetchUserStats(login, token, periodStart) : null;
+    let stats = token
+      ? await fetchUserStats(login, token, periodStart, through)
+      : null;
     // The shared token can't see private-repo work, so for a player with
     // their own token its view is a partial one: saving it as good cut one
     // player's lifetime commits from 2,560 to 1,775 when their token failed
     // once. Their last good stats are the better answer.
     if (!stats && ownToken && saved) return null;
     if (!stats && sharedToken && sharedToken !== token)
-      stats = await fetchUserStats(login, sharedToken, periodStart);
+      stats = await fetchUserStats(login, sharedToken, periodStart, through);
     return stats;
   }).catch(() => null);
 
@@ -914,7 +938,7 @@ async function playerStats(
   }
   if (saved) return saved.stats;
 
-  const searchKey = searchFallbackKey(login, period);
+  const searchKey = searchFallbackKey(login, scope);
   try {
     const recent = await cacheGet<UserStats>(searchKey);
     if (recent) return recent;
@@ -922,9 +946,10 @@ async function playerStats(
     // Redis down: ask GitHub.
   }
   const { stats, retry } = await githubSlots(() =>
-    fetchSearchCounts(login, periodStart)
+    fetchSearchCounts(login, periodStart, through)
   );
   // A rate limit or outage must not leave zeros behind for hours.
+  if (retry && through) throw new Error("Incomplete season contribution counts");
   if (retry) return stats;
   try {
     await cacheSet<UserStats>(searchKey, stats, SEARCH_FALLBACK_SECONDS);
@@ -962,9 +987,16 @@ export async function loadLeaderboardPlayers(): Promise<PublicUser[]> {
 export async function leaderboardPlayerRows(
   users: PublicUser[],
   period: LeaderboardPeriod,
-  { deadline, asOf }: { deadline?: number; asOf?: number } = {}
+  { deadline, asOf, seasonEnd }: {
+    deadline?: number;
+    asOf?: number;
+    /** Inclusive final UTC day of the archived month (YYYY-MM-DD). */
+    seasonEnd?: string;
+  } = {}
 ): Promise<LeaderboardEntry[]> {
-  const periodStart = getPeriodSince(period, asOf);
+  const periodStart = seasonEnd
+    ? seasonEnd.slice(0, 7) + "-01"
+    : getPeriodSince(period, asOf);
   const userTokens = await loadUserTokens(users.map((user) => user.id));
   // The GitHub App installation token when configured (its own rate-limit
   // bucket), else the GITHUB_TOKEN PAT.
@@ -973,9 +1005,10 @@ export async function leaderboardPlayerRows(
   // Every player's saved stats in one Redis command instead of one each:
   // Upstash bills per command, and this runs for each period every hour.
   let savedStats = new Map<string, unknown>();
+  const scope = statsScope(period, seasonEnd);
   try {
     const values = await cacheGetMany<unknown>(
-      users.map((user) => lastGoodKey(user.github_login, period))
+      users.map((user) => lastGoodKey(user.github_login, scope))
     );
     savedStats = new Map(users.map((user, i) => [user.id, values[i] ?? null]));
   } catch {
@@ -997,7 +1030,8 @@ export async function leaderboardPlayerRows(
         serverToken,
         period,
         periodStart,
-        savedStats.get(user.id)
+        savedStats.get(user.id),
+        seasonEnd
       );
       const {
         streak,
