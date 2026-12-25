@@ -132,7 +132,7 @@ export function cvBulletPointPrompt(
 
     repoDataString += `\n${idx + 1}. REPOSITORY: ${safeName}\n`;
     repoDataString += `   DESCRIPTION: ${safeDescription}\n`;
-    repoDataString += `   LANGUAGES: ${langs}\n`;
+    repoDataString += `   LANGUAGES: ${langs || "None"}\n`;
     repoDataString += `   STATS: ${repoStats(prs, adds, dels)}\n`;
     repoDataString += formatContributionHighlights(repo.contributionHighlights);
   });
@@ -207,7 +207,7 @@ export function cvProjectDescriptionPrompt(
     repoDataString += `\n${idx + 1}. PROJECT: ${safeName}\n`;
     repoDataString += `   DESCRIPTION: ${safeDescription}\n`;
     repoDataString += `   URL: ${safeUrl}\n`;
-    repoDataString += `   LANGUAGES: ${safeLangs}\n`;
+    repoDataString += `   LANGUAGES: ${safeLangs || "None"}\n`;
     repoDataString += `   TOPICS: ${safeTopics || "None"}\n`;
     repoDataString += `   COMPLEXITY: ${repo.complexity}\n`;
     repoDataString += `   STATS: ${repoStats(repo.prsMerged, repo.totalAdditions, repo.totalDeletions)}\n`;

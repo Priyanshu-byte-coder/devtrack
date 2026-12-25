@@ -58,7 +58,7 @@ interface GQLCommitNode {
   committedDate: string;
 }
 
-interface GQLRepositoryNode {
+interface GQLRepositoryInfo {
   name: string;
   nameWithOwner: string;
   description: string | null;
@@ -67,6 +67,12 @@ interface GQLRepositoryNode {
   forkCount: number;
   isFork: boolean;
   visibility: "PUBLIC" | "PRIVATE" | "INTERNAL";
+}
+
+interface GQLRepositoryNode extends GQLRepositoryInfo {
+  /** The repository this one was forked from. */
+  parent: { nameWithOwner: string } | null;
+  pushedAt: string | null;
   languages: { totalSize: number; edges: GQLLanguageEdge[] };
   repositoryTopics: { nodes: GQLTopicNode[] };
   pullRequests: {
@@ -110,6 +116,11 @@ interface GQLUserResponse {
 const REPO_LIMIT = 50;
 const REPO_PAGE_SIZE = 10;
 const PR_LIMIT = 20;
+/**
+ * Merged pull requests read from other people's projects. The second number
+ * is asked for when GitHub runs out of time on the first.
+ */
+const OUTSIDE_PR_LIMITS = [100, 50];
 
 /**
  * Time the repository scan may take. The analysis is one request, and
@@ -180,6 +191,8 @@ query CvContributions($login: String!, $authorId: ID!, $first: Int!, $after: Str
         stargazerCount
         forkCount
         isFork
+        parent { nameWithOwner }
+        pushedAt
         visibility
         languages(first: 10, orderBy: { field: SIZE, direction: DESC }) {
           totalSize
@@ -218,6 +231,31 @@ query CvContributions($login: String!, $authorId: ID!, $first: Int!, $after: Str
       totalPullRequestReviewContributions
       contributionCalendar { totalContributions }
     }
+  }
+}`;
+
+/**
+ * The user's merged pull requests in projects they don't own. Most open
+ * source work goes fork, pull request, merge, and those projects have none of
+ * the affiliations asked for above. Their languages and topics are left out:
+ * they describe the project, not what the user wrote in it.
+ */
+const OUTSIDE_PRS_QUERY = `
+query CvOutsidePRs($search: String!, $first: Int!) {
+  search(query: $search, type: ISSUE, first: $first) {
+    nodes { ... on PullRequest {
+      ${PR_FIELDS}
+      repository {
+        name
+        nameWithOwner
+        description
+        url
+        stargazerCount
+        forkCount
+        isFork
+        visibility
+      }
+    } }
   }
 }`;
 
@@ -262,6 +300,13 @@ function isSlowQuery(err: unknown): boolean {
   return (
     err instanceof Error &&
     (err.name === "TimeoutError" || err.name === "AbortError")
+  );
+}
+
+/** Stops waiting once GitHub, or the whole scan, has run out of time. */
+function timeoutBy(deadline: number): AbortSignal {
+  return AbortSignal.timeout(
+    Math.max(MIN_PAGE_MS, Math.min(PAGE_TIMEOUT_MS, deadline - Date.now()))
   );
 }
 
@@ -368,6 +413,88 @@ async function backfillAuthoredPRs(
   });
 }
 
+type OutsidePR = GQLPullRequestNode & { repository: GQLRepositoryInfo };
+
+/**
+ * Runs OUTSIDE_PRS_QUERY. It only adds to the scan, so a search that fails
+ * finds nothing, except when the token or its rate limit is the problem.
+ */
+async function fetchOutsidePRs(
+  login: string,
+  token: string,
+  deadline: number
+): Promise<OutsidePR[]> {
+  for (const first of OUTSIDE_PR_LIMITS) {
+    try {
+      const { search } = await githubGraphQL<{
+        search: { nodes: (OutsidePR | null)[] };
+      }>(
+        OUTSIDE_PRS_QUERY,
+        token,
+        {
+          search: `is:pr is:merged is:public author:${login} -user:${login} sort:updated-desc`,
+          first,
+        },
+        { retries: 0, signal: timeoutBy(deadline) }
+      );
+      return search.nodes.filter(
+        (pr): pr is OutsidePR => pr?.repository?.visibility === "PUBLIC"
+      );
+    } catch (err) {
+      if (err instanceof GitHubAuthError || err instanceof GitHubRateLimitError)
+        throw err;
+      if (!isSlowQuery(err)) break;
+    }
+  }
+  return [];
+}
+
+/**
+ * Adds the projects behind `outsidePRs` to the scanned repositories. The
+ * result stays newest first, by the user's last merge in those projects: the
+ * results page and the prompts for custom roles use only the first few.
+ */
+function addOutsideRepositories(
+  scanned: GQLRepositoryNode[],
+  outsidePRs: OutsidePR[]
+): GQLRepositoryNode[] {
+  const scannedNames = new Set(scanned.map((repo) => repo.nameWithOwner));
+  const outside = new Map<string, GQLRepositoryNode>();
+  const newestFirst = [...outsidePRs].sort((a, b) =>
+    (b.mergedAt ?? "").localeCompare(a.mergedAt ?? "")
+  );
+  for (const { repository, ...pr } of newestFirst) {
+    const name = repository.nameWithOwner;
+    if (scannedNames.has(name)) continue;
+    const added = outside.get(name);
+    if (added) {
+      added.pullRequests.nodes.push(pr);
+      continue;
+    }
+    outside.set(name, {
+      ...repository,
+      parent: null,
+      pushedAt: pr.mergedAt,
+      languages: { totalSize: 0, edges: [] },
+      repositoryTopics: { nodes: [] },
+      pullRequests: { pageInfo: { hasNextPage: false }, nodes: [pr] },
+      defaultBranchRef: null,
+    });
+  }
+
+  // The user's fork of such a project usually holds the same work again.
+  // Keep it only if it has more of their commits than the project merged.
+  const repeatsOriginal = (repo: GQLRepositoryNode) => {
+    const original = outside.get(repo.parent?.nameWithOwner ?? "");
+    const commits = repo.defaultBranchRef?.target?.history?.totalCount ?? 0;
+    return !!original && commits <= original.pullRequests.nodes.length;
+  };
+  return [
+    ...scanned.filter((repo) => !repeatsOriginal(repo)),
+    ...outside.values(),
+  ].sort((a, b) => (b.pushedAt ?? "").localeCompare(a.pushedAt ?? ""));
+}
+
 /** Maps a raw GraphQL repository node to the application type, keeping only
  *  pull requests the user opened. */
 function mapRepository(repo: GQLRepositoryNode, login: string): RepositoryData {
@@ -423,7 +550,8 @@ function mapContributionStats(
  *
  * Looks up the user's node ID, then pages through their top 50 public repositories
  * (by most-recent push), their languages, topics, merged pull requests,
- * recent commit history, and global contribution statistics.
+ * recent commit history, and global contribution statistics. A search running
+ * alongside adds merged pull requests from other people's public projects.
  *
  * The function falls back gracefully — if any nested field is missing or
  * the API returns partial data, the result will contain empty arrays /
@@ -442,7 +570,7 @@ export async function fetchContributionData(
   username: string
 ): Promise<GitHubContributionData> {
   let data: GQLUserResponse | null = null;
-  const repositoryNodes: GQLRepositoryNode[] = [];
+  let repositoryNodes: GQLRepositoryNode[] = [];
   try {
     const idResult = await githubGraphQL<GQLUserIdResponse>(
       USER_ID_QUERY,
@@ -453,6 +581,9 @@ export async function fetchContributionData(
     let after: string | null = null;
     const deadline = Date.now() + FETCH_BUDGET_MS;
     let pageSize = REPO_PAGE_SIZE;
+    const outsidePRs = fetchOutsidePRs(username, token, deadline);
+    // A failed page ends the scan before this is awaited below.
+    outsidePRs.catch(() => {});
     // No ID means no such user; the not-found check below reports it.
     while (authorId && repositoryNodes.length < REPO_LIMIT) {
       const remaining = deadline - Date.now();
@@ -475,9 +606,7 @@ export async function fetchContributionData(
             // Re-sending a query GitHub just timed out on fails the same
             // way; a smaller page is the retry.
             retries: 0,
-            signal: AbortSignal.timeout(
-              Math.max(MIN_PAGE_MS, Math.min(PAGE_TIMEOUT_MS, remaining))
-            ),
+            signal: timeoutBy(deadline),
           }
         );
       } catch (err) {
@@ -529,6 +658,7 @@ export async function fetchContributionData(
       // Grow back after a slow stretch; later repositories are usually lighter.
       pageSize = Math.min(REPO_PAGE_SIZE, pageSize * 2);
     }
+    repositoryNodes = addOutsideRepositories(repositoryNodes, await outsidePRs);
   } catch (err) {
     // Re-throw auth and rate-limit errors so callers can surface 401/429 responses
     if (err instanceof GitHubRateLimitError || err instanceof GitHubAuthError) {
