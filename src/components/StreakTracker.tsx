@@ -142,19 +142,19 @@ export default function StreakTracker() {
         )}
         <div role="status" aria-live="polite" aria-busy="true">
           <span className="sr-only">{t("streakTracker.loadingStreak")}</span>
-          <SkeletonBlock className="h-8 w-36 mb-4" />
+          <SkeletonBlock className="h-8 w-36 mb-4 rounded-none" />
           <div
             aria-hidden="true"
             className="grid grid-cols-1 sm:grid-cols-2 gap-4"
           >
             {[1, 2, 3, 4].map((i) => (
-              <SkeletonBlock key={i} className="h-[86.5px]" />
+              <SkeletonBlock key={i} className="h-[86.5px] rounded-none" />
             ))}
           </div>
-          <SkeletonBlock className="mt-3 h-[38px]" />
-          <SkeletonBlock className="mt-2 h-4" />
-          <SkeletonBlock className="mt-4 h-[50px]" />
-          <SkeletonBlock className="mt-6 h-[531px]" />
+          <SkeletonBlock className="mt-3 h-[38px] rounded-none" />
+          <SkeletonBlock className="mt-2 h-4 rounded-none" />
+          <SkeletonBlock className="mt-4 h-[50px] rounded-none" />
+          <SkeletonBlock className="mt-6 h-[531px] rounded-none" />
         </div>
       </div>
     );
@@ -164,12 +164,12 @@ export default function StreakTracker() {
     return (
       <div className="px-frame bg-[var(--card)] p-6">
         <SectionHeader title={t("streakTracker.title")} />
-        <div className="rounded-lg border border-destructive/20 bg-destructive/10 p-4 text-sm text-[var(--destructive)]">
+        <div className="mt-3 px-frame [--px-c:var(--destructive)] bg-destructive/10 p-4 text-sm text-[var(--destructive)]">
           <p>{error}</p>
           <button
             type="button"
             onClick={() => fetchStreak()}
-            className="mt-3 rounded-md border border-destructive/30 px-3 py-1.5 text-xs font-medium text-[var(--destructive)] transition-colors hover:bg-destructive/10"
+            className="mt-3 border-2 border-destructive/30 px-3 py-1.5 text-xs font-medium text-[var(--destructive)] transition-colors hover:bg-destructive/10"
           >
             {t("streakTracker.tryAgain")}
           </button>
@@ -197,7 +197,7 @@ export default function StreakTracker() {
             href="https://github.com"
             target="_blank"
             rel="noopener noreferrer"
-            className="mt-4 rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--accent-foreground)] transition-opacity hover:opacity-90"
+            className="mt-4 px-btn px-btn-sm"
           >
             {t("streakTracker.openGithub")}
           </a>
@@ -299,7 +299,7 @@ export default function StreakTracker() {
             <button
               type="button"
               onClick={handleCopy}
-              className="cursor-pointer flex h-8 items-center justify-center rounded-md px-2 text-sm text-[var(--muted-foreground)] hover:bg-[var(--control)] hover:text-[var(--card-foreground)] transition-colors"
+              className="cursor-pointer flex h-8 items-center justify-center border-2 border-[var(--border)] px-2 text-sm text-[var(--muted-foreground)] hover:bg-[var(--control)] hover:text-[var(--card-foreground)] transition-colors"
               aria-label={t("streakTracker.copyStatsAriaLabel")}
             >
               <CopyFeedback
@@ -312,7 +312,7 @@ export default function StreakTracker() {
               type="button"
               onClick={handleDownload}
               disabled={isDownloading}
-              className="flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] px-2.5 text-xs font-medium text-[var(--foreground)] transition-colors hover:bg-[var(--control)] disabled:opacity-70"
+              className="flex h-8 cursor-pointer items-center justify-center gap-1.5 border-2 border-[var(--border)] bg-[var(--card)] px-2.5 text-xs font-medium text-[var(--foreground)] transition-colors hover:bg-[var(--control)] disabled:opacity-70"
               aria-label={t("streakTracker.downloadStatsAriaLabel")}
             >
               {isDownloading ? (
@@ -384,7 +384,7 @@ export default function StreakTracker() {
                       label: stat.label,
                     })}
                     title={stat.tooltip}
-                    className="text-[var(--muted-foreground)] hover:text-[var(--accent)] shrink-0"
+                    className="shrink-0 border-2 border-transparent hover:border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--accent)]"
                   >
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
@@ -490,10 +490,10 @@ export default function StreakTracker() {
                         className="flex flex-col items-center gap-1 group relative cursor-default"
                         title={`${item.label}: ${t("streakTracker.avgCommitsPerDay", { count: avgCommitsFormatted })}`}
                       >
-                        <div className="w-5 bg-[var(--card-muted)] rounded-sm flex items-end h-8 overflow-hidden">
+                        <div className="w-5 bg-[var(--card-muted)] flex items-end h-8 overflow-hidden">
                           <div
                             style={{ height: `${heightPercent}%` }}
-                            className={`w-full rounded-sm transition-[height,width] duration-300 ${
+                            className={`w-full transition-[height,width] duration-300 ${
                               isPeak
                                 ? "bg-[var(--accent)]"
                                 : "bg-accent/40 hover:bg-accent/60"
@@ -543,7 +543,7 @@ export default function StreakTracker() {
                     type="button"
                     onClick={handleCancelFreeze}
                     disabled={cancelling || freezeLoading}
-                    className="border border-[var(--destructive)] bg-destructive/10 px-2.5 py-1 text-xs font-medium text-[var(--destructive)] transition hover:bg-destructive/20 disabled:opacity-60 disabled:cursor-not-allowed"
+                    className="border-2 border-[var(--destructive)] bg-destructive/10 px-2.5 py-1 text-xs font-medium text-[var(--destructive)] transition hover:bg-destructive/20 disabled:opacity-60 disabled:cursor-not-allowed"
                   >
                     {cancelling
                       ? t("streakTracker.removingFreeze")
@@ -553,7 +553,7 @@ export default function StreakTracker() {
                     type="button"
                     onClick={() => setConfirmCancel(false)}
                     disabled={cancelling || freezeLoading}
-                    className="border border-[var(--border)] px-2.5 py-1 text-xs font-medium text-[var(--muted-foreground)] transition hover:bg-[var(--control)] disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="border-2 border-[var(--border)] px-2.5 py-1 text-xs font-medium text-[var(--muted-foreground)] transition hover:bg-[var(--control)] disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {t("streakTracker.keepFreeze")}
                   </button>
@@ -563,7 +563,7 @@ export default function StreakTracker() {
                   type="button"
                   onClick={handleCancelFreeze}
                   disabled={cancelling || freezeLoading}
-                  className="border border-[var(--border)] px-3 py-1 text-xs font-medium text-[var(--muted-foreground)] transition hover:bg-[var(--control)] disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="border-2 border-[var(--border)] px-3 py-1 text-xs font-medium text-[var(--muted-foreground)] transition hover:bg-[var(--control)] disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {t("streakTracker.cancelFreeze")}
                 </button>
@@ -612,7 +612,7 @@ export default function StreakTracker() {
                   aria-describedby={
                     freezeNextAvailable ? "streak-freeze-cooldown" : undefined
                   }
-                  className={`border border-[var(--accent)] px-3 py-1 text-xs font-medium transition ${
+                  className={`border-2 border-[var(--accent)] px-3 py-1 text-xs font-medium transition ${
                     freezeLoading || freeze?.hasFreeze || freezeNextAvailable
                       ? "cursor-not-allowed opacity-50 bg-[var(--accent)]"
                       : "bg-[var(--accent)] hover:opacity-90"
@@ -751,21 +751,21 @@ function StreakCalendar({
   return (
     <div className="mt-6 pt-6 border-t border-[var(--border)]">
       {/* Calendar Header */}
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
           {monthName}
         </h3>
         <div className="flex gap-2">
           <button
             onClick={handlePrevMonth}
-            className="rounded-md px-2 py-1 hover:bg-[var(--control)] transition-colors text-sm font-medium"
+            className="border-2 border-[var(--border)] px-2 py-1 hover:bg-[var(--control)] transition-colors text-sm font-medium"
             aria-label={prevMonthAriaLabel}
           >
             {prevMonthText}
           </button>
           <button
             onClick={handleNextMonth}
-            className="rounded-md px-2 py-1 hover:bg-[var(--control)] transition-colors text-sm font-medium"
+            className="border-2 border-[var(--border)] px-2 py-1 hover:bg-[var(--control)] transition-colors text-sm font-medium"
             aria-label={nextMonthAriaLabel}
           >
             {nextMonthText}
@@ -857,7 +857,7 @@ function StreakCalendar({
           return (
             <div
               key={dateStr}
-              className={`group relative aspect-square rounded-lg ${bgColor} ${borderColor} transition-[transform,box-shadow] hover:scale-110 hover:shadow-lg cursor-default ${
+              className={`group relative aspect-square ${bgColor} ${borderColor} transition-[transform,box-shadow] hover:scale-110 hover:shadow-lg cursor-default ${
                 isToday ? "ring-2 ring-offset-1 ring-[var(--accent)]" : ""
               }`}
               style={cellStyle}
@@ -869,7 +869,7 @@ function StreakCalendar({
                 </span>
               )}
               {!isFuture && tooltipText && (
-                <div className="absolute bottom-full left-1/2 mb-2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-[var(--foreground)] px-3 py-2 text-xs font-medium text-[var(--background)] hidden pointer-events-none group-hover:block group-focus-within:block z-10 shadow-lg">
+                <div className="absolute bottom-full left-1/2 mb-2 -translate-x-1/2 whitespace-nowrap bg-[var(--foreground)] px-3 py-2 text-xs font-medium text-[var(--background)] hidden pointer-events-none group-hover:block group-focus-within:block z-10 shadow-lg">
                   {tooltipText}
                   <div className="absolute top-full left-1/2 h-1 w-1 -translate-x-1/2 border-4 border-t-[var(--foreground)] border-transparent" />
                 </div>
@@ -882,25 +882,25 @@ function StreakCalendar({
       {/* Legend */}
       <div className="mt-6 flex flex-wrap gap-6 text-sm">
         <div className="flex items-center gap-3">
-          <div className="h-4 w-4 rounded-md bg-[var(--accent)]" />
+          <div className="h-4 w-4 bg-[var(--accent)]" />
           <span className="text-[var(--card-foreground)] font-medium">
             {t ? t("streakTracker.legendCommitted") : "Committed"}
           </span>
         </div>
         <div className="flex items-center gap-3">
-          <div className="h-4 w-4 rounded-md border border-accent/40 bg-accent/20" />
+          <div className="h-4 w-4 border-2 border-accent/40 bg-accent/20" />
           <span className="text-[var(--card-foreground)] font-medium">
             {t ? t("streakTracker.legendFrozen") : "Frozen"}
           </span>
         </div>
         <div className="flex items-center gap-3">
-          <div className="h-4 w-4 rounded-md border border-muted-foreground/30 bg-muted-foreground/20" />
+          <div className="h-4 w-4 border-2 border-muted-foreground/30 bg-muted-foreground/20" />
           <span className="text-[var(--card-foreground)] font-medium">
             {t ? t("streakTracker.legendMissed") : "Missed"}
           </span>
         </div>
         <div className="flex items-center gap-3">
-          <div className="h-4 w-4 rounded-md border-2 border-[var(--border)]" />
+          <div className="h-4 w-4 border-2 border-[var(--border)]" />
           <span className="text-[var(--card-foreground)] font-medium">
             {t ? t("streakTracker.legendFuture") : "Future"}
           </span>
