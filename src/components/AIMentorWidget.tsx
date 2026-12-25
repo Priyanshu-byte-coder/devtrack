@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import DOMPurify from "dompurify";
 import { Sparkles } from "lucide-react";
@@ -106,6 +106,24 @@ export function AIMentorWidget() {
   const [error, setError] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
+  const [retryAt, setRetryAt] = useState<number | null>(null);
+  const [retrySeconds, setRetrySeconds] = useState(0);
+  const inFlight = useRef(false);
+
+  useEffect(() => {
+    if (retryAt === null) return;
+
+    const update = () => {
+      const seconds = Math.max(0, Math.ceil((retryAt - Date.now()) / 1000));
+      setRetrySeconds(seconds);
+      if (seconds === 0) setRetryAt(null);
+    };
+
+    update();
+    const timer = window.setInterval(update, 1000);
+    return () => window.clearInterval(timer);
+  }, [retryAt]);
 
   useEffect(() => {
     setMounted(true);
@@ -114,6 +132,9 @@ export function AIMentorWidget() {
   useEffect(() => {
     let cancelled = false;
     const controller = new AbortController();
+    inFlight.current = true;
+    setRetryAt(null);
+    setRetrySeconds(0);
     setLoading(true);
     setError(false);
     setData(null);
@@ -134,7 +155,23 @@ export function AIMentorWidget() {
       signal: controller.signal,
     })
       .then((r) => {
-        if (!r.ok) throw new Error("API error");
+        if (!r.ok) {
+          if (r.status === 429 && !cancelled && !controller.signal.aborted) {
+            const header = r.headers?.get("Retry-After");
+            const numeric =
+              header && /^\d+$/.test(header) ? Number(header) : NaN;
+            const parsed = header ? Date.parse(header) : NaN;
+            const until = Number.isFinite(numeric)
+              ? Date.now() + numeric * 1000
+              : Number.isFinite(parsed)
+                ? parsed
+                : Date.now() + 60_000;
+            const seconds = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+            setRetryAt(until);
+            setRetrySeconds(seconds);
+          }
+          throw new Error("API error");
+        }
         return r.json();
       })
       .then((json: { data: AIData }) => {
@@ -151,6 +188,7 @@ export function AIMentorWidget() {
       })
       .finally(() => {
         if (!cancelled && !controller.signal.aborted) {
+          inFlight.current = false;
           setLoading(false);
         }
       });
@@ -159,7 +197,7 @@ export function AIMentorWidget() {
       cancelled = true;
       controller.abort();
     };
-  }, [selectedAccount]);
+  }, [selectedAccount, retryCount]);
 
   if (loading) return <SkeletonCard />;
 
@@ -169,6 +207,22 @@ export function AIMentorWidget() {
         <p className="text-sm text-[var(--muted-foreground)]">
           {t("unavailable")}
         </p>
+        <button
+          type="button"
+          className="px-btn-sm mt-3"
+          disabled={retrySeconds > 0}
+          onClick={() => {
+            if (inFlight.current || (retryAt !== null && Date.now() < retryAt))
+              return;
+            inFlight.current = true;
+            setLoading(true);
+            setRetryCount((count) => count + 1);
+          }}
+        >
+          {retrySeconds > 0
+            ? t("retryIn", { seconds: retrySeconds })
+            : t("retry")}
+        </button>
       </div>
     );
   }

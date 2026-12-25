@@ -2212,6 +2212,8 @@
     }
   },
   "aiMentorWidget": {
+    "retry": "Reintentar",
+    "retryIn": "Reintentar en {seconds}s",
     "title": "Mentor de IA",
     "loading": "Cargando información del mentor de IA",
     "unavailable": "La información de IA no está disponible por ahora. Inténtalo más tarde.",
