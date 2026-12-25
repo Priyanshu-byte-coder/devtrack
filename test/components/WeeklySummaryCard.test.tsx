@@ -552,6 +552,68 @@ describe("WeeklySummaryCard", () => {
     clickSpy.mockRestore();
   });
 
+  it.each([
+    {
+      name: "partial data with a reason",
+      completeness: {
+        complete: false,
+        partialReason: "GitHub search reported incomplete results",
+      },
+      warning: "Partial data: GitHub search reported incomplete results",
+    },
+    {
+      name: "partial data without a reason",
+      completeness: { complete: false },
+      warning: "Partial data: Some activity could not be collected.",
+    },
+    {
+      name: "complete data",
+      completeness: { complete: true },
+      warning: null,
+    },
+    {
+      name: "legacy data without completeness metadata",
+      completeness: {},
+      warning: null,
+    },
+  ])(
+    "preserves the report completeness for $name",
+    async ({ completeness, warning }) => {
+      fetchMock.mockReturnValue(
+        reply(200, { ...mockSummaryData, ...completeness })
+      );
+      const createUrl = vi
+        .spyOn(URL, "createObjectURL")
+        .mockReturnValue("blob:mock-url");
+      const revokeUrl = vi.spyOn(URL, "revokeObjectURL").mockReturnValue();
+      const click = vi
+        .spyOn(HTMLAnchorElement.prototype, "click")
+        .mockImplementation(() => {});
+      try {
+        renderWithIntl(<WeeklySummaryCard />);
+        fireEvent.click(
+          await screen.findByRole("button", { name: "Download weekly report" })
+        );
+        const downloaded = await (createUrl.mock.calls[0][0] as Blob).text();
+
+        expect(downloaded).toContain("Commits This Week   : 14");
+        if (warning) {
+          expect(screen.getByText(warning)).toBeInTheDocument();
+          expect(downloaded).toContain(warning);
+          expect(downloaded.indexOf(warning)).toBeLessThan(
+            downloaded.indexOf("Commits This Week")
+          );
+        } else {
+          expect(downloaded).not.toContain("Partial data:");
+        }
+      } finally {
+        createUrl.mockRestore();
+        revokeUrl.mockRestore();
+        click.mockRestore();
+      }
+    }
+  );
+
   it("collapses and expands summary content when toggle button is clicked", async () => {
     renderWithIntl(<WeeklySummaryCard />);
 
