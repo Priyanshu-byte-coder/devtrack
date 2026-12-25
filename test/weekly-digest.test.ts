@@ -750,10 +750,25 @@ describe("GET /api/cron/weekly-digest — new behaviours", () => {
     });
   });
 
+  it("falls back to current metrics when the saved week is stale", async () => {
+    vi.stubEnv("GITHUB_TOKEN", "gh-token");
+    mocks.savedLeaderboard.mockResolvedValueOnce({
+      generatedAt: new Date(Date.now() - 86_400_000).toISOString(),
+      leaders: { commits: [{ id: "u-board", commits: 201, prs: 79, streak: 9 }] },
+    });
+    stubCronUsers([
+      { id: "u-board", github_login: "board", email: "board@example.com" },
+    ]);
+    const { GET } = await import("@/app/api/cron/weekly-digest/route");
+    await GET(makeCronRequest("Bearer secret"));
+    expect(mocks.buildDigestMetrics).toHaveBeenCalled();
+  });
+
   it("uses the weekly leaderboard instead of searching GitHub", async () => {
     vi.stubEnv("GITHUB_TOKEN", "");
     vi.stubEnv("RESEND_API_KEY", "resend-key");
     mocks.savedLeaderboard.mockResolvedValueOnce({
+      generatedAt: new Date().toISOString(),
       leaders: {
         commits: [
           { id: "u-board", commits: 201, prs: 79, streak: 9, activeDays: 8 },

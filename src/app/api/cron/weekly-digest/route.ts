@@ -418,7 +418,8 @@ export async function GET(request: Request) {
       });
     }
 
-    const weekLabel = leaderboardWeekLabel();
+    const digestNow = Date.now();
+    const weekLabel = leaderboardWeekLabel(digestNow);
     const githubToken = process.env.GITHUB_TOKEN || undefined;
 
     // One read of the saved weekly board covers every user's numbers. Never
@@ -426,9 +427,19 @@ export async function GET(request: Request) {
     // run, and every call timed out with a 504 while the week board was
     // missing (2026-12-12). Without a board, each user's week comes from
     // GitHub search instead.
-    const weekBoard = await savedLeaderboard("week", {
+    const savedWeekBoard = await savedLeaderboard("week", {
       allowStale: true,
     }).catch(() => null);
+    // The board's rolling seven-day window changes at UTC midnight. A saved
+    // board from yesterday cannot be described by today's digest label.
+    const generatedAt = Date.parse(savedWeekBoard?.generatedAt ?? "");
+    const weekBoard =
+      Number.isFinite(generatedAt) &&
+      generatedAt <= digestNow &&
+      new Date(generatedAt).toISOString().slice(0, 10) ===
+        new Date(digestNow).toISOString().slice(0, 10)
+        ? savedWeekBoard
+        : null;
     const boardById = new Map<string, DigestBoardEntry>(
       (weekBoard?.leaders.commits ?? []).map((e) => [e.id, e])
     );
