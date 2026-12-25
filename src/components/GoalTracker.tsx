@@ -49,9 +49,12 @@ interface Goal {
   } | null;
 }
 
+// Synthwave's chart-7 matches its accent, so use its distinct purple chart token.
+const SIDE_PROJECT_COLOR_CLASSES =
+  "[--goal-category-color:var(--chart-7)] [[data-theme=synthwave]_&]:[--goal-category-color:var(--chart-4)] text-[var(--goal-category-color)] border-[var(--goal-category-color)]";
+
 const CATEGORY_BADGE_CLASSES: Record<GoalCategory, string> = {
-  "side-project":
-    "bg-accent-secondary/10 text-accent-secondary border-accent-secondary/30",
+  "side-project": `${SIDE_PROJECT_COLOR_CLASSES} bg-[color-mix(in_srgb,var(--goal-category-color)_10%,transparent)]`,
   work: "bg-accent/10 text-accent border-accent/30",
   dsa: "bg-warning/10 text-warning border-warning/30",
   "open-source": "bg-success/10 text-success border-success/30",
@@ -711,7 +714,9 @@ export default function GoalTracker() {
                   aria-pressed={activeCategoryFilter === c}
                   className={`rounded-full border px-2.5 py-1 text-xs font-medium transition ${
                     activeCategoryFilter === c
-                      ? CATEGORY_BADGE_CLASSES[c].replace("/10", "/20")
+                      ? c === "side-project"
+                        ? `${SIDE_PROJECT_COLOR_CLASSES} bg-[color-mix(in_srgb,var(--goal-category-color)_20%,transparent)]`
+                        : CATEGORY_BADGE_CLASSES[c].replace("/10", "/20")
                       : "border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--accent)]"
                   }`}
                 >
@@ -1009,11 +1014,7 @@ export default function GoalTracker() {
                     />
                     <div
                       className={`h-full transition-[width] duration-700 motion-reduce:transition-none ${
-                        isSurpassed
-                          ? "bg-success shadow-[0_0_8px_color-mix(in_srgb,var(--success)_50%,transparent)]"
-                          : completed
-                            ? "bg-success"
-                            : "bg-[var(--accent)]"
+                        completed ? "bg-success" : "bg-[var(--accent)]"
                       }`}
                       style={{
                         width: `${barsAnimated ? Math.max(0, Math.min(progressWidth, 100)) : 0}%`,

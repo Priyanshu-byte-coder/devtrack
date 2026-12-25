@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import GoalTracker from "@/components/GoalTracker";
@@ -67,9 +67,11 @@ describe("GoalTracker theme tokens", () => {
     const oss = screen.getByRole("listitem", { name: /OSS fixture/ });
 
     expect(within(side).getByText("Side Project")).toHaveClass(
-      "text-accent-secondary",
-      "bg-accent-secondary/10",
-      "border-accent-secondary/30"
+      "[--goal-category-color:var(--chart-7)]",
+      "[[data-theme=synthwave]_&]:[--goal-category-color:var(--chart-4)]",
+      "text-[var(--goal-category-color)]",
+      "bg-[color-mix(in_srgb,var(--goal-category-color)_10%,transparent)]",
+      "border-[var(--goal-category-color)]"
     );
     expect(within(work).getByText("Work")).toHaveClass(
       "text-accent",
@@ -96,10 +98,18 @@ describe("GoalTracker theme tokens", () => {
     );
     expect(within(dsa).getByRole("progressbar")).toHaveClass("bg-success");
     const surpassed = within(oss).getByRole("progressbar");
-    expect(surpassed).toHaveClass(
-      "bg-success",
-      "shadow-[0_0_8px_color-mix(in_srgb,var(--success)_50%,transparent)]"
-    );
+    expect(surpassed).toHaveClass("bg-success");
+    expect(surpassed.className).not.toMatch(/\bshadow-/);
     expect(surpassed.parentElement).toHaveClass("ring-success/40");
+
+    const sideFilter = screen.getByRole("button", { name: "Side Project" });
+    fireEvent.click(sideFilter);
+    expect(sideFilter).toHaveAttribute("aria-pressed", "true");
+    expect(sideFilter).toHaveClass(
+      "[--goal-category-color:var(--chart-7)]",
+      "[[data-theme=synthwave]_&]:[--goal-category-color:var(--chart-4)]",
+      "bg-[color-mix(in_srgb,var(--goal-category-color)_20%,transparent)]"
+    );
+    expect(screen.queryByRole("listitem", { name: /Work fixture/ })).toBeNull();
   });
 });
