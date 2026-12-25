@@ -105,6 +105,32 @@ async function readWebhookDeliveries(webhookIds: string[]) {
   };
 }
 
+/** Read goal history by primary key, even when PostgREST caps each page. */
+async function readGoalHistory(userId: string) {
+  const rows: Array<{ id: string; period_end: string }> = [];
+  let after: string | undefined;
+  const max = 20_000;
+  // Bound round trips too, in case PostgREST imposes a very small page size.
+  let pages = 0;
+  while (rows.length <= max && pages++ < 100) {
+    let query = supabaseAdmin.from("goal_history")
+      .select("id, goal_id, user_id, period_start, period_end, target, achieved, completed, created_at")
+      .eq("user_id", userId)
+      .order("id")
+      .limit(Math.min(1000, max + 1 - rows.length));
+    if (after) query = query.gt("id", after);
+    const { data } = checkedExportQuery(await query);
+    if (!data?.length) {
+      return rows.sort((a, b) => Date.parse(b.period_end) - Date.parse(a.period_end));
+    }
+    const last = data[data.length - 1].id;
+    if (last === after) throw new Error("Export history pagination stalled");
+    rows.push(...data);
+    after = last;
+  }
+  throw new Error("Export history exceeds the supported pagination limit");
+}
+
 /**
  * Writes an audit row to `data_export_audit`.  Non-fatal — a logging failure
  * must never block the export or the delete.
@@ -300,16 +326,7 @@ export async function GET(req: NextRequest) {
     );
     sections.goals = goals || [];
 
-    const { data: goalHistory } = checkedExportQuery(
-      await supabaseAdmin
-        .from("goal_history")
-        .select(
-          "id, goal_id, user_id, period_start, period_end, target, achieved, completed, created_at"
-        )
-        .eq("user_id", user.id)
-        .order("period_end", { ascending: false })
-    );
-    sections.goalHistory = goalHistory || [];
+    sections.goalHistory = await readGoalHistory(user.id);
 
     const { data: snapshots } = checkedExportQuery(
       await supabaseAdmin

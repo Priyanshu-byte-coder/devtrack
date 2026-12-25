@@ -59,6 +59,7 @@ function buildChain(result: unknown) {
     "select",
     "eq",
     "gte",
+    "gt",
     "order",
     "limit",
     "maybeSingle",
@@ -621,4 +622,63 @@ it("lets only one of two concurrent exports through the hourly limit", async () 
   expect([first.status, second.status].sort()).toEqual([200, 429]);
   // Only the winning export leaves an audit row behind.
   expect(rows).toHaveLength(1);
+});
+
+it.each([false, true])("pages goal history and fails on a later error: %s", async (fail) => {
+  setupSupabase(null);
+  const original = mocks.supabaseFrom.getMockImplementation()!;
+  const rows = Array.from({ length: 1500 }, (_, i) => ({
+    id: String(i).padStart(5, "0"), period_end: new Date(1_700_000_000_000 + i * 1000).toISOString(),
+  }));
+  let pages = 0;
+  mocks.supabaseFrom.mockImplementation((table: string) => {
+    if (table !== "goal_history") return original(table);
+    let after = "";
+    let limit = 1000;
+    const q: any = {
+      select: () => q, eq: () => q, order: () => q,
+      gt: (_: string, value: string) => { after = value; return q; },
+      limit: (n: number) => { limit = n; return q; },
+      then: (resolve: (v: unknown) => unknown) => {
+        pages++;
+        return Promise.resolve(fail && pages === 2
+          ? { data: null, error: { message: "unavailable" } }
+          : { data: rows.filter((r) => r.id > after).slice(0, Math.min(limit, 600)), error: null }
+        ).then(resolve);
+      },
+    };
+    return q;
+  });
+  const { GET } = await import("@/app/api/user/data-export/route");
+  const response = await GET(makeRequest());
+  if (fail) {
+    expect(response.status).toBe(503);
+  } else {
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.sections.goalHistory).toHaveLength(1500);
+    expect(body.sections.goalHistory[0].id).toBe("01499");
+    expect(pages).toBe(4);
+  }
+});
+
+it("fails when a tiny server page size exhausts the export page budget", async () => {
+  setupSupabase(null);
+  const original = mocks.supabaseFrom.getMockImplementation()!;
+  let pages = 0;
+  mocks.supabaseFrom.mockImplementation((table: string) => {
+    if (table !== "goal_history") return original(table);
+    const q: any = {
+      select: () => q, eq: () => q, order: () => q, limit: () => q, gt: () => q,
+      then: (resolve: (v: unknown) => unknown) =>
+        Promise.resolve({
+          data: [{ id: String(++pages), period_end: "2026-01-01T00:00:00Z" }],
+          error: null,
+        }).then(resolve),
+    };
+    return { select: () => q };
+  });
+  const { GET } = await import("@/app/api/user/data-export/route");
+  expect((await GET(makeRequest())).status).toBe(503);
+  expect(pages).toBe(100);
 });
