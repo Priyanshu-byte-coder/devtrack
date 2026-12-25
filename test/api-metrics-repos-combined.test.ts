@@ -480,6 +480,47 @@ describe("GET /api/metrics/repos?accountId=combined & downstream AI pipelines", 
     );
   });
 
+  it("marks combined repos incomplete and blocks loadInsightMetrics with 503 when a linked account fails", async () => {
+    mocks.collectAuthorCommits.mockImplementation(async (login: string) => {
+      if (login === "alice") {
+        return {
+          items: makeCommits({ "alice/main": 10 }),
+          complete: true,
+        };
+      }
+      throw new Error("Account search unavailable");
+    });
+
+    const { GET } = await import("@/app/api/metrics/repos/route");
+    const reposRes = await GET(
+      new NextRequest(
+        "http://localhost/api/metrics/repos?days=90&accountId=combined"
+      )
+    );
+    expect(reposRes.status).toBe(200);
+    const reposBody = await reposRes.json();
+
+    expect(reposBody.complete).toBe(false);
+    expect(reposBody.partialReason).toBe(
+      "Repository metrics loaded for 1 of 2 linked accounts"
+    );
+
+    const { InsightMetricsUnavailableError, loadInsightMetrics } =
+      await import("@/lib/insight-metrics");
+
+    await expect(
+      loadInsightMetrics(
+        new Request("http://localhost/api/ai-insights?accountId=combined", {
+          headers: { cookie: "next-auth.session-token=tok" },
+        })
+      )
+    ).rejects.toSatisfy(
+      (err: unknown) =>
+        err instanceof InsightMetricsUnavailableError &&
+        err.response.status === 503
+    );
+  });
+
   it("gives AI Mentor accurate totalRepoCommits in combined mode instead of overstating concentration from top-6 slices", async () => {
     const primaryCounts: Record<string, number> = { "alice/main": 60 };
     for (let i = 0; i < 25; i++) {
