@@ -179,7 +179,7 @@ export default function ProfileSection({
             type="button"
             onClick={copyShareLink}
             variant="secondary"
-            className="w-full sm:w-auto"
+            className="w-full rounded-none sm:w-auto"
             aria-label="Copy public profile URL"
           >
             <CopyFeedback copied={isCopied()} label="Copy" />
