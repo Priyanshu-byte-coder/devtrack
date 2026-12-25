@@ -17,9 +17,14 @@ vi.mock("@/lib/github-fetch", async (importOriginal) => {
   };
 });
 
-/** The fetcher's first GitHub call looks up the user's node ID. */
-function mockUserId(id = "U_octocat") {
-  vi.mocked(githubGraphQL).mockResolvedValueOnce({ user: { id } });
+/**
+ * The fetcher's first two GitHub calls: the user's node ID, then their merged
+ * pull requests in other people's projects (alongside the repository pages).
+ */
+function mockUserId(id = "U_octocat", outsidePRs: unknown[] = []) {
+  vi.mocked(githubGraphQL)
+    .mockResolvedValueOnce({ user: { id } })
+    .mockResolvedValueOnce({ search: { nodes: outsidePRs } });
 }
 
 function createMockRepo(index: number) {
@@ -112,7 +117,7 @@ describe("cv-github-fetcher", () => {
 
     const result = await fetchContributionData(mockToken, mockUsername);
 
-    expect(githubGraphQL).toHaveBeenCalledTimes(2);
+    expect(githubGraphQL).toHaveBeenCalledTimes(3);
     expect(result.user).toEqual({
       login: "octocat",
       avatarUrl: "https://github.com/octocat.png",
@@ -259,10 +264,10 @@ describe("cv-github-fetcher", () => {
 
     const result = await fetchContributionData(mockToken, mockUsername);
 
-    expect(githubGraphQL).toHaveBeenCalledTimes(3);
+    expect(githubGraphQL).toHaveBeenCalledTimes(4);
 
     expect(githubGraphQL).toHaveBeenNthCalledWith(
-      2,
+      3,
       expect.any(String),
       mockToken,
       {
@@ -276,7 +281,7 @@ describe("cv-github-fetcher", () => {
     );
 
     expect(githubGraphQL).toHaveBeenNthCalledWith(
-      3,
+      4,
       expect.any(String),
       mockToken,
       {
@@ -330,8 +335,9 @@ describe("cv-github-fetcher", () => {
 
     const result = await fetchContributionData(mockToken, mockUsername);
 
-    // ID lookup plus 5 pages: the loop stops at 50 repositories, no 6th page
-    expect(githubGraphQL).toHaveBeenCalledTimes(6);
+    // ID lookup, outside search and 5 pages: the loop stops at 50
+    // repositories, no 6th page
+    expect(githubGraphQL).toHaveBeenCalledTimes(7);
     expect(result.repositories).toHaveLength(50);
   });
 
@@ -352,7 +358,7 @@ describe("cv-github-fetcher", () => {
 
     await fetchContributionData(mockToken, mockUsername);
 
-    const query = vi.mocked(githubGraphQL).mock.calls[1][0];
+    const query = vi.mocked(githubGraphQL).mock.calls[2][0];
     expect(query).toMatch(/repositories\([^)]*privacy: PUBLIC/);
   });
 
@@ -429,7 +435,7 @@ describe("cv-github-fetcher", () => {
 
     const result = await fetchContributionData(mockToken, mockUsername);
 
-    expect(githubGraphQL).toHaveBeenCalledTimes(7);
+    expect(githubGraphQL).toHaveBeenCalledTimes(8);
     expect(result.repositories).toHaveLength(50);
   });
 
@@ -523,7 +529,7 @@ describe("cv-github-fetcher", () => {
     expect(idQuery).toMatch(/user\(login: \$login\) \{ id \}/);
     expect(idVars).toEqual({ login: mockUsername });
 
-    const [pageQuery, , pageVars] = vi.mocked(githubGraphQL).mock.calls[1];
+    const [pageQuery, , pageVars] = vi.mocked(githubGraphQL).mock.calls[2];
     expect(pageQuery).toMatch(
       /history\(first: 30, author: \{ id: \$authorId \}\)/
     );
@@ -570,7 +576,11 @@ describe("cv-github-fetcher", () => {
   });
 
   function mockRepositories(...nodes: unknown[]) {
-    mockUserId();
+    mockScan([], ...nodes);
+  }
+
+  function mockScan(outsidePRs: unknown[], ...nodes: unknown[]) {
+    mockUserId("U_octocat", outsidePRs);
     vi.mocked(githubGraphQL).mockResolvedValueOnce({
       user: {
         login: mockUsername,
@@ -622,6 +632,7 @@ describe("cv-github-fetcher", () => {
     };
     vi.mocked(githubGraphQL).mockResolvedValueOnce({
       r0: {
+        issueCount: 1,
         nodes: [
           mine,
           null,
@@ -636,13 +647,13 @@ describe("cv-github-fetcher", () => {
           authoredPR(2, 6),
         ],
       },
-      r1: { nodes: [authoredPR(2)] },
+      r1: { issueCount: 1, nodes: [authoredPR(2)] },
     });
 
     const data = await fetchContributionData(mockToken, mockUsername);
-    expect(githubGraphQL).toHaveBeenCalledTimes(3);
-    const [query, , variables] = vi.mocked(githubGraphQL).mock.calls[2];
-    expect(vi.mocked(githubGraphQL).mock.calls[1][0]).toMatch(
+    expect(githubGraphQL).toHaveBeenCalledTimes(4);
+    const [query, , variables] = vi.mocked(githubGraphQL).mock.calls[3];
+    expect(vi.mocked(githubGraphQL).mock.calls[2][0]).toMatch(
       /pullRequests\([^)]*\)\s*\{\s*pageInfo\s*\{\s*hasNextPage/
     );
     expect(
@@ -672,6 +683,8 @@ describe("cv-github-fetcher", () => {
     mockRepositories(busy);
     vi.mocked(githubGraphQL).mockResolvedValueOnce({
       r0: {
+        // The index hasn't caught up with the newest merge yet.
+        issueCount: 20,
         nodes: Array.from({ length: 20 }, (_, i) => ({
           ...authoredPR(1, 21 - i),
           title: `Indexed ${21 - i}`,
@@ -687,6 +700,36 @@ describe("cv-github-fetcher", () => {
       "Indexed 20",
     ]);
     expect(prs.at(-1)?.title).toBe("Indexed 3");
+    expect(data.repositories[0].mergedPRCount).toBe(21);
+  });
+
+  it("keeps the real number of merged PRs beside the 20-PR sample", async () => {
+    const allMine = busyRepo(1);
+    for (const pr of allMine.pullRequests.nodes) {
+      pr.author = { login: mockUsername };
+    }
+    mockRepositories(allMine, busyRepo(2), createMockRepo(3));
+    vi.mocked(githubGraphQL).mockResolvedValueOnce({
+      r0: { issueCount: 189 },
+      r1: {
+        issueCount: 34,
+        nodes: Array.from({ length: 20 }, (_, i) => authoredPR(2, 100 + i)),
+      },
+    });
+
+    const data = await fetchContributionData(mockToken, mockUsername);
+
+    const query = vi.mocked(githubGraphQL).mock.calls.at(-1)?.[0] ?? "";
+    expect(query.match(/issueCount/g)).toHaveLength(2);
+    // repo-1's sample is already full, so only its total is asked for.
+    expect(query.match(/on PullRequest/g)).toHaveLength(1);
+    expect(
+      data.repositories.map((r) => [r.mergedPRCount, r.pullRequests.length])
+    ).toEqual([
+      [189, 20],
+      [34, 20],
+      [1, 1],
+    ]);
   });
 
   it("excludes metadata-only projects from classification and fallback CV while retaining authored work", async () => {
@@ -704,7 +747,7 @@ describe("cv-github-fetcher", () => {
     const fork = { ...createMockRepo(3), isFork: true, defaultBranchRef: null };
     mockRepositories(unknown, commitsOnly, fork);
     const data = await fetchContributionData(mockToken, mockUsername);
-    expect(githubGraphQL).toHaveBeenCalledTimes(2);
+    expect(githubGraphQL).toHaveBeenCalledTimes(3);
     const analysis = classifyContributions(data);
     expect(analysis.repositoryAnalyses.map((repo) => repo.name)).toEqual([
       "repo-2",
@@ -763,9 +806,10 @@ describe("cv-github-fetcher", () => {
     expect(data.repositories[0].pullRequests.map((pr) => pr.title)).toEqual([
       "Direct merge",
     ]);
+    expect(data.repositories[0].mergedPRCount).toBe(1);
     expect(data.repositories[1].commits).toHaveLength(1);
     expect(githubGraphQL).toHaveBeenNthCalledWith(
-      4,
+      5,
       expect.stringContaining("CvContributions"),
       mockToken,
       expect.objectContaining({ after: "page-2" }),
@@ -783,6 +827,230 @@ describe("cv-github-fetcher", () => {
       );
     }
   );
+
+  describe("pull requests in other people's projects", () => {
+    function outsidePR(nameWithOwner: string, overrides = {}) {
+      const name = nameWithOwner.split("/")[1];
+      return {
+        ...createMockRepo(1).pullRequests.nodes[0],
+        number: 1,
+        repository: {
+          name,
+          nameWithOwner,
+          description: `About ${name}`,
+          url: `https://github.com/${nameWithOwner}`,
+          stargazerCount: 900,
+          forkCount: 80,
+          isFork: false,
+          visibility: "PUBLIC",
+        },
+        ...overrides,
+      };
+    }
+    const scan = () => fetchContributionData(mockToken, mockUsername);
+    const names = (data: Awaited<ReturnType<typeof scan>>) =>
+      data.repositories.map((repo) => repo.nameWithOwner);
+
+    it("adds them without crediting the project's languages or topics", async () => {
+      mockScan(
+        [
+          outsidePR("acme/widgets", { title: "Fix login", additions: 30 }),
+          outsidePR("acme/gadgets"),
+          outsidePR("acme/widgets", {
+            title: "Add tests",
+            author: { login: "OctoCat" },
+          }),
+        ],
+        createMockRepo(1)
+      );
+
+      const data = await scan();
+
+      expect(githubGraphQL).toHaveBeenNthCalledWith(
+        2,
+        expect.stringContaining("CvOutsidePRs"),
+        mockToken,
+        {
+          search:
+            "is:pr is:merged is:public author:octocat -user:octocat sort:updated-desc",
+          first: 100,
+        },
+        { retries: 0, signal: expect.any(AbortSignal) }
+      );
+      const widgets = data.repositories.find((r) => r.name === "widgets");
+      expect(widgets).toMatchObject({
+        nameWithOwner: "acme/widgets",
+        description: "About widgets",
+        url: "https://github.com/acme/widgets",
+        stargazerCount: 900,
+        languages: [],
+        topics: [],
+        commits: [],
+      });
+      expect(widgets?.pullRequests.map((pr) => pr.title)).toEqual([
+        "Fix login",
+        "Add tests",
+      ]);
+      expect(classifyContributions(data).contributionScores).toMatchObject({
+        totalPRsMerged: 4,
+        totalAdditions: 330,
+        totalReposContributed: 3,
+      });
+    });
+
+    it("ignores results already scanned, not public or not the user's", async () => {
+      const secret = outsidePR("acme/secret");
+      mockScan(
+        [
+          null,
+          outsidePR("octocat/repo-1"),
+          {
+            ...secret,
+            repository: { ...secret.repository, visibility: "INTERNAL" },
+          },
+          outsidePR("acme/widgets", { author: { login: "hubot" } }),
+          outsidePR("acme/widgets", { state: "OPEN" }),
+        ],
+        createMockRepo(1)
+      );
+
+      const data = await scan();
+
+      expect(names(data)).toEqual(["octocat/repo-1"]);
+      expect(data.repositories[0].pullRequests).toHaveLength(1);
+    });
+
+    it("lists each project by its newest merge, among the user's repositories", async () => {
+      mockScan(
+        [
+          // GitHub sorts by update, so an older merge can come first.
+          outsidePR("acme/widgets", { mergedAt: "2026-01-05T00:00:00Z" }),
+          outsidePR("acme/gadgets", { mergedAt: "2026-02-05T00:00:00Z" }),
+          outsidePR("acme/widgets", { mergedAt: "2026-04-05T00:00:00Z" }),
+        ],
+        { ...createMockRepo(1), pushedAt: "2026-05-01T00:00:00Z" },
+        { ...createMockRepo(2), pushedAt: "2026-03-01T00:00:00Z" }
+      );
+
+      const data = await scan();
+
+      expect(vi.mocked(githubGraphQL).mock.calls[2][0]).toContain("pushedAt");
+      expect(names(data)).toEqual([
+        "octocat/repo-1",
+        "acme/widgets",
+        "octocat/repo-2",
+        "acme/gadgets",
+      ]);
+    });
+
+    it("leaves out a fork that only repeats the work merged in the original", async () => {
+      const fork = (index: number, commits: number) => ({
+        ...createMockRepo(index),
+        isFork: true,
+        parent: { nameWithOwner: `acme/repo-${index}` },
+        pullRequests: { nodes: [] },
+        defaultBranchRef: {
+          target: { history: { totalCount: commits, nodes: [] } },
+        },
+      });
+      mockScan(
+        [outsidePR("acme/repo-1"), outsidePR("acme/repo-2")],
+        fork(1, 1),
+        fork(2, 2), // one more commit than was merged
+        fork(3, 1) // nothing merged in the original
+      );
+
+      const data = await scan();
+
+      expect(vi.mocked(githubGraphQL).mock.calls[2][0]).toContain(
+        "parent { nameWithOwner }"
+      );
+      expect(names(data).sort()).toEqual([
+        "acme/repo-1",
+        "acme/repo-2",
+        "octocat/repo-2",
+        "octocat/repo-3",
+      ]);
+    });
+
+    it.each([
+      {
+        name: "asks for fewer when GitHub runs out of time",
+        answers: [new GitHubApiError(502), [outsidePR("acme/widgets")]],
+        asked: [100, 50],
+        found: ["acme/widgets", "octocat/repo-1"],
+      },
+      {
+        name: "goes on without them when GitHub runs out of time twice",
+        answers: [new GitHubApiError(502), new GitHubApiError(504)],
+        asked: [100, 50],
+        found: ["octocat/repo-1"],
+      },
+      {
+        name: "goes on without them after any other error",
+        answers: [new Error("GitHub search unavailable")],
+        asked: [100],
+        found: ["octocat/repo-1"],
+      },
+    ])("$name", async ({ answers, asked, found }) => {
+      const queue = [...answers];
+      vi.mocked(githubGraphQL).mockImplementation(async (query) => {
+        if (query.includes("CvUserId")) return { user: { id: "U_octocat" } };
+        if (query.includes("CvOutsidePRs")) {
+          const answer = queue.shift();
+          if (answer instanceof Error) throw answer;
+          return { search: { nodes: answer } };
+        }
+        return {
+          user: {
+            login: mockUsername,
+            repositories: {
+              nodes: [createMockRepo(1)],
+              pageInfo: { hasNextPage: false, endCursor: null },
+            },
+          },
+        };
+      });
+
+      expect(names(await scan())).toEqual(found);
+      expect(
+        vi
+          .mocked(githubGraphQL)
+          .mock.calls.filter(([query]) => query.includes("CvOutsidePRs"))
+          .map(([, , variables]) => variables?.first)
+      ).toEqual(asked);
+    });
+
+    it.each([new GitHubAuthError(), new GitHubRateLimitError(new Date(), 30)])(
+      "propagates %s rather than caching a resume without them",
+      async (error) => {
+        vi.mocked(githubGraphQL)
+          .mockResolvedValueOnce({ user: { id: "U_octocat" } })
+          .mockRejectedValueOnce(error)
+          .mockResolvedValueOnce({
+            user: {
+              login: mockUsername,
+              repositories: {
+                nodes: [createMockRepo(1)],
+                pageInfo: { hasNextPage: false, endCursor: null },
+              },
+            },
+          });
+
+        await expect(scan()).rejects.toBe(error);
+      }
+    );
+
+    it("reports a failed page once when this search fails too", async () => {
+      vi.mocked(githubGraphQL)
+        .mockResolvedValueOnce({ user: { id: "U_octocat" } })
+        .mockRejectedValueOnce(new GitHubAuthError())
+        .mockRejectedValueOnce(new GitHubApiError(500));
+
+      // Vitest fails the run if the search is left as an unhandled rejection.
+      await expect(scan()).rejects.toThrow(/500/);
+    });
+  });
 
   it("throws specific not found error when user is null", async () => {
     vi.mocked(githubGraphQL).mockResolvedValueOnce({ user: null });
@@ -898,9 +1166,9 @@ describe("cv-github-fetcher", () => {
       const result = await fetchContributionData(mockToken, mockUsername);
 
       const calls = vi.mocked(githubGraphQL).mock.calls;
-      expect(calls[6][0]).toContain("CvRepoCursor");
-      expect(calls[6][2]).toMatchObject({ after: null });
-      expect(calls[7][2]).toMatchObject({ after: "after-slow", first: 1 });
+      expect(calls[7][0]).toContain("CvRepoCursor");
+      expect(calls[7][2]).toMatchObject({ after: null });
+      expect(calls[8][2]).toMatchObject({ after: "after-slow", first: 1 });
       expect(result.repositories.map((r) => r.name)).toEqual([
         "repo-2",
         "repo-3",
