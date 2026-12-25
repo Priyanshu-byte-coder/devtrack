@@ -332,12 +332,12 @@ export default function WebhookManager() {
   if (loading) {
     return (
       <div className="px-frame bg-[var(--card)] p-6">
-        <div className="h-6 w-40 bg-[var(--card-muted)] rounded animate-pulse mb-4" />
+        <div className="h-6 w-40 bg-[var(--card-muted)] animate-pulse mb-4" />
         <div className="space-y-3">
           {[1, 2].map((i) => (
             <div
               key={i}
-              className="h-20 bg-[var(--card-muted)] rounded animate-pulse"
+              className="h-20 bg-[var(--card-muted)] animate-pulse"
             />
           ))}
         </div>
@@ -370,14 +370,14 @@ export default function WebhookManager() {
             setNewSecret(null);
             setCreatingError(null);
           }}
-          className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white transition hover:opacity-90"
+          className="px-btn px-btn-sm"
         >
           {showCreateForm ? t("cancel") : t("addWebhook")}
         </button>
       </div>
 
       {newSecret && (
-        <div className="mb-6 rounded-lg border border-success/30 bg-success/10 p-4">
+        <div className="mx-1 mb-6 px-frame [--px-c:var(--success)] bg-success/10 p-4">
           <p className="text-sm font-semibold text-[var(--success)]">
             {t("createdTitle")}
           </p>
@@ -389,13 +389,13 @@ export default function WebhookManager() {
             })}
           </p>
           <div className="mt-2 flex items-center gap-2">
-            <code className="flex-1 block rounded bg-[var(--control)] p-2 font-mono text-xs break-all">
+            <code className="flex-1 block bg-[var(--control)] p-2 font-mono text-xs break-all">
               {newSecret}
             </code>
             <button
               type="button"
               onClick={() => copySecret(newSecret)}
-              className="flex-shrink-0 rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-medium text-[var(--foreground)] hover:bg-accent/10 transition-colors"
+              className="px-btn px-btn-sm px-btn-ghost flex-shrink-0"
             >
               <CopyFeedback copied={isCopied()} label={t("copy")} />
             </button>
@@ -425,7 +425,7 @@ export default function WebhookManager() {
               placeholder={t("namePlaceholder")}
               required
               disabled={creating}
-              className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--foreground)] outline-none transition focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus:border-[var(--accent)]"
+              className="w-full border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--foreground)] outline-none transition focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus:border-[var(--accent)]"
             />
           </div>
 
@@ -448,7 +448,7 @@ export default function WebhookManager() {
               placeholder="https://your-server.com/webhook"
               required
               disabled={creating}
-              className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--foreground)] outline-none transition focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus:border-[var(--accent)]"
+              className="w-full border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--foreground)] outline-none transition focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus:border-[var(--accent)]"
             />
           </div>
 
@@ -498,7 +498,7 @@ export default function WebhookManager() {
               onChange={(e) => setFormSecretToken(e.target.value)}
               placeholder={t("secretTokenPlaceholder")}
               disabled={creating}
-              className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--foreground)] outline-none transition focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus:border-[var(--accent)] font-mono"
+              className="w-full border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--foreground)] outline-none transition focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus:border-[var(--accent)] font-mono"
             />
             <p className="mt-1 text-xs text-[var(--muted-foreground)]">
               {t.rich("secretTokenHint", {
@@ -521,7 +521,7 @@ export default function WebhookManager() {
                 {activityAlertEvents.map((event) => (
                   <label
                     key={event.value}
-                    className={`flex items-start gap-3 p-2.5 rounded-lg border cursor-pointer transition-colors text-sm ${
+                    className={`flex items-start gap-3 p-2.5 border cursor-pointer transition-colors text-sm ${
                       formEvents.includes(event.value)
                         ? "border-[var(--accent)] bg-accent/10 text-[var(--foreground)]"
                         : "border-[var(--border)] text-[var(--muted-foreground)] hover:border-accent/50"
@@ -538,7 +538,7 @@ export default function WebhookManager() {
                       className="sr-only"
                     />
                     <span
-                      className={`mt-0.5 h-4 w-4 flex-shrink-0 rounded border flex items-center justify-center ${
+                      className={`mt-0.5 h-4 w-4 flex-shrink-0 border flex items-center justify-center ${
                         formEvents.includes(event.value)
                           ? "bg-[var(--accent)] border-[var(--accent)]"
                           : "border-[var(--border)]"
@@ -546,7 +546,7 @@ export default function WebhookManager() {
                     >
                       {formEvents.includes(event.value) && (
                         <svg
-                          className="h-3 w-3 text-white"
+                          className="h-3 w-3 text-[var(--accent-foreground)]"
                           fill="none"
                           viewBox="0 0 24 24"
                           stroke="currentColor"
@@ -579,7 +579,7 @@ export default function WebhookManager() {
                 {otherEvents.map((event) => (
                   <label
                     key={event.value}
-                    className={`flex items-center gap-2 p-2 rounded-lg border cursor-pointer transition-colors text-sm ${
+                    className={`flex items-center gap-2 p-2 border cursor-pointer transition-colors text-sm ${
                       formEvents.includes(event.value)
                         ? "border-[var(--accent)] bg-accent/10 text-[var(--foreground)]"
                         : "border-[var(--border)] text-[var(--muted-foreground)] hover:border-accent/50"
@@ -596,7 +596,7 @@ export default function WebhookManager() {
                       className="sr-only"
                     />
                     <span
-                      className={`h-4 w-4 rounded border flex items-center justify-center ${
+                      className={`h-4 w-4 border flex items-center justify-center ${
                         formEvents.includes(event.value)
                           ? "bg-[var(--accent)] border-[var(--accent)]"
                           : "border-[var(--border)]"
@@ -604,7 +604,7 @@ export default function WebhookManager() {
                     >
                       {formEvents.includes(event.value) && (
                         <svg
-                          className="h-3 w-3 text-white"
+                          className="h-3 w-3 text-[var(--accent-foreground)]"
                           fill="none"
                           viewBox="0 0 24 24"
                           stroke="currentColor"
@@ -632,7 +632,7 @@ export default function WebhookManager() {
           <button
             type="submit"
             disabled={creating || formEvents.length === 0}
-            className="w-full rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-60 disabled:cursor-not-allowed"
+            className="px-btn w-[calc(100%-8px)] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {creating ? t("creating") : t("createWebhook")}
           </button>
@@ -695,7 +695,7 @@ export default function WebhookManager() {
                     onClick={() =>
                       handleToggleEnabled(webhook.id, webhook.is_enabled)
                     }
-                    className="p-2 rounded-lg border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors"
+                    className="p-2 border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors"
                     title={
                       webhook.is_enabled
                         ? t("disableWebhook")
@@ -739,7 +739,7 @@ export default function WebhookManager() {
                   </button>
                   <button
                     onClick={() => viewDetails(webhook.id)}
-                    className="p-2 rounded-lg border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors"
+                    className="p-2 border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors"
                     title={t("viewDetails")}
                     aria-label={t("viewDetails")}
                   >
@@ -766,14 +766,14 @@ export default function WebhookManager() {
                   <button
                     onClick={() => handleTest(webhook.id)}
                     disabled={testingId === webhook.id}
-                    className="px-3 py-1.5 rounded-lg border border-[var(--border)] text-xs font-medium text-[var(--foreground)] hover:bg-accent/10 transition-colors disabled:opacity-60"
+                    className="px-3 py-1.5 border border-[var(--border)] text-xs font-medium text-[var(--foreground)] hover:bg-accent/10 transition-colors disabled:opacity-60"
                     title={t("sendTestPayload")}
                   >
                     {testingId === webhook.id ? t("testing") : t("test")}
                   </button>
                   <button
                     onClick={() => setPendingDeleteId(webhook.id)}
-                    className="p-2 rounded-lg border border-destructive/30 text-[var(--destructive)] hover:bg-destructive/10 transition-colors"
+                    className="p-2 border border-destructive/30 text-[var(--destructive)] hover:bg-destructive/10 transition-colors"
                     title={t("deleteWebhook")}
                     aria-label={t("deleteWebhook")}
                   >
@@ -800,7 +800,7 @@ export default function WebhookManager() {
 
       {testResult && (
         <div
-          className={`mt-4 rounded-lg border p-4 ${
+          className={`mt-4 border p-4 ${
             testResult.success
               ? "border-success/30 bg-success/10 text-[var(--success)]"
               : "border-destructive/30 bg-destructive/10 text-[var(--destructive)]"
@@ -811,13 +811,13 @@ export default function WebhookManager() {
       )}
 
       {detailsLoading && (
-        <div className="mt-4 p-4 rounded-lg border border-[var(--border)]">
-          <div className="h-20 bg-[var(--card-muted)] rounded animate-pulse" />
+        <div className="mt-4 p-4 border border-[var(--border)]">
+          <div className="h-20 bg-[var(--card-muted)] animate-pulse" />
         </div>
       )}
 
       {webhookDetails && !detailsLoading && (
-        <div className="mt-6 rounded-lg border border-[var(--border)] p-4">
+        <div className="mt-6 border border-[var(--border)] p-4">
           <h3 className="font-semibold text-[var(--card-foreground)] mb-4">
             {t("detailsTitle", { name: webhookDetails.config.name })}
           </h3>
@@ -826,7 +826,7 @@ export default function WebhookManager() {
             <button
               onClick={() => handleTest(webhookDetails.config.id)}
               disabled={testingId === webhookDetails.config.id}
-              className="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-sm font-medium text-white hover:opacity-90 disabled:opacity-60 transition-opacity"
+              className="px-btn px-btn-sm disabled:cursor-not-allowed disabled:opacity-60"
             >
               {testingId === webhookDetails.config.id
                 ? t("sending")
@@ -834,7 +834,7 @@ export default function WebhookManager() {
             </button>
             <button
               onClick={() => setPendingRotateId(webhookDetails.config.id)}
-              className="px-3 py-1.5 rounded-lg border border-[var(--border)] text-sm font-medium text-[var(--foreground)] hover:bg-[var(--control)] transition-colors"
+              className="px-btn px-btn-sm px-btn-ghost"
             >
               {t("rotateSecret")}
             </button>
@@ -849,7 +849,7 @@ export default function WebhookManager() {
                 {webhookDetails.deliveries.map((delivery) => (
                   <div
                     key={delivery.id}
-                    className="flex items-center gap-3 p-2 rounded-lg bg-[var(--control)] text-sm"
+                    className="flex items-center gap-3 p-2 bg-[var(--control)] text-sm"
                   >
                     <span
                       className={`h-2 w-2 rounded-full ${
