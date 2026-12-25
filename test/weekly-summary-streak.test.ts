@@ -99,13 +99,17 @@ function mockCommits(byLogin: Record<string, Commit[]>) {
   });
 }
 
-async function weeklyStreak(query = "") {
+async function weeklySummary(query = "") {
   const { GET } = await import("@/app/api/metrics/weekly-summary/route");
   const res = await GET(
     new NextRequest(`http://localhost/api/metrics/weekly-summary${query}`)
   );
   expect(res.status).toBe(200);
-  return (await res.json()).streak;
+  return res.json();
+}
+
+async function weeklyStreak(query = "") {
+  return (await weeklySummary(query)).streak;
 }
 
 async function streakWidgetCurrent(query = "") {
@@ -177,9 +181,9 @@ describe("GET /api/metrics/weekly-summary streak", () => {
 
     // 15 June is yesterday in Los Angeles but two days ago in UTC.
     expect(await weeklyStreak("?timezone=America%2FLos_Angeles")).toBe(3);
-    expect(
-      await streakWidgetCurrent("?timezone=America%2FLos_Angeles")
-    ).toBe(3);
+    expect(await streakWidgetCurrent("?timezone=America%2FLos_Angeles")).toBe(
+      3
+    );
     expect(await weeklyStreak()).toBe(0);
   });
 
@@ -188,7 +192,10 @@ describe("GET /api/metrics/weekly-summary streak", () => {
     db.timezone = "America/Los_Angeles";
     mockCommits({ "primary-login": thirteenToFifteen });
 
-    expect(await weeklyStreak("?timezone=UTC")).toBe(3);
+    const summary = await weeklySummary("?timezone=UTC");
+    expect(summary.streak).toBe(3);
+    expect(summary.daysIntoWeek).toBe(2); // Tuesday in Los Angeles, Wednesday in UTC
+    expect(summary.dailyCommits.at(-1).date).toBe("2026-06-16");
   });
 
   it("joins linked accounts' days into one streak in the combined view", async () => {

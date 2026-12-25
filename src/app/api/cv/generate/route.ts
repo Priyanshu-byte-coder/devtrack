@@ -197,24 +197,26 @@ export async function POST(request: Request) {
       .limit(1)
       .maybeSingle();
 
-    const cachedGeneratedAt = Date.parse(
-      (cachedContent as { generated_at?: string | null } | null)
-        ?.generated_at ?? ""
-    );
-    const isStaleAgainstAnalysis =
-      Number.isFinite(latestAnalysisAt) &&
-      Number.isFinite(cachedGeneratedAt) &&
-      cachedGeneratedAt < latestAnalysisAt;
-
-    if (cachedContent && !regenerate && !isStaleAgainstAnalysis) {
-      const cached = cachedContent.content as unknown as ResumeContent;
-      const response: CVGenerateResponse = {
-        content: cached.profile
-          ? cached
-          : { ...cached, profile: await fetchResumeProfile(session) },
-        cached: true,
-      };
-      return NextResponse.json(response);
+    if (cachedContent && !regenerate) {
+      // A rescan can finish while the AI is writing a resume from an older
+      // scan. Only legacy rows need to fall back to the completion time.
+      const { sourceAnalysisAt, ...cached } =
+        cachedContent.content as unknown as ResumeContent & {
+          sourceAnalysisAt?: number | null;
+        };
+      const evidenceAt =
+        sourceAnalysisAt ?? Date.parse(cachedContent.generated_at);
+      const isStaleAgainstAnalysis =
+        Number.isFinite(latestAnalysisAt) && evidenceAt < latestAnalysisAt;
+      if (!isStaleAgainstAnalysis) {
+        const response: CVGenerateResponse = {
+          content: cached.profile
+            ? cached
+            : { ...cached, profile: await fetchResumeProfile(session) },
+          cached: true,
+        };
+        return NextResponse.json(response);
+      }
     }
 
     /* ── 5. Build the prompts before anything is charged ────── */
@@ -299,7 +301,10 @@ export async function POST(request: Request) {
           {
             user_id: appUser.id,
             role,
-            content: toDatabaseJson(content),
+            content: toDatabaseJson({
+              ...content,
+              sourceAnalysisAt: latestAnalysisAt,
+            }),
             generated_at: now.toISOString(),
             expires_at: expiresAt.toISOString(),
           },
