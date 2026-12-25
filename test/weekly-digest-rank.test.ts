@@ -54,6 +54,7 @@ function entry(
 /** Serve the weekly board with the commits list in the given order. */
 function stubBoard(commits: BoardEntry[]) {
   mocks.savedLeaderboard.mockResolvedValue({
+    generatedAt: new Date().toISOString(),
     leaders: { streak: commits, commits, prs: commits },
   });
 }
@@ -179,7 +180,7 @@ describe("weekly digest rank matches the leaderboard", () => {
     expect(texts.a).toContain("Weekly rank: #2 of 2");
   });
 
-  it("reads the saved week board, old or not, and never builds one", async () => {
+  it("reads the saved week board without building one", async () => {
     // Building it here took longer than Netlify allows: every digest call
     // returned 504 while the week board was missing (2026-12-12).
     stubBoard([entry("a", { commits: 3, streak: 1, prs: 0 }, 500)]);
@@ -190,6 +191,18 @@ describe("weekly digest rank matches the leaderboard", () => {
     expect(mocks.savedLeaderboard).toHaveBeenCalledExactlyOnceWith("week", {
       allowStale: true,
     });
+  });
+
+  it("does not use a board from yesterday's window", async () => {
+    mocks.savedLeaderboard.mockResolvedValue({
+      generatedAt: new Date(Date.now() - 86_400_000).toISOString(),
+      leaders: { commits: [entry("a", { commits: 90, streak: 1, prs: 0 }, 500)] },
+    });
+    stubUsers(["a"]);
+    const texts = await runDigest();
+    expect(texts.a).toBeDefined();
+    expect(texts.a).not.toContain("Weekly rank");
+    expect(texts.a).not.toContain("90 commits");
   });
 
   it("gives no rank to a member who is not on the board", async () => {
