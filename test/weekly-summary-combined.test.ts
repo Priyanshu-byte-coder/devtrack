@@ -62,6 +62,16 @@ const mockResolveAppUser = vi.mocked(resolveAppUser);
 const mockGetAllAccounts = vi.mocked(getAllAccounts);
 const mockGetAccountToken = vi.mocked(getAccountToken);
 
+function expectCombinedCacheTtl(expected: number) {
+  const matches = [...recordedCacheTtls.entries()].filter(
+    ([key]) =>
+      key.startsWith("metrics:user-row-id:weekly-summary:") &&
+      key.includes('"accountId":"combined"')
+  );
+  expect(matches).toHaveLength(1);
+  expect(matches[0][1]).toBe(expected);
+}
+
 describe("GET /api/metrics/weekly-summary?accountId=combined", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -433,11 +443,7 @@ describe("GET /api/metrics/weekly-summary?accountId=combined", () => {
     expect(data.topRepo).toBe("org/repo-b");
     expect(data.complete).toBe(false);
     expect(data.partialReason).toBe("Some linked accounts could not be loaded");
-    expect(
-      recordedCacheTtls.get(
-        'metrics:user-row-id:weekly-summary:{"accountId":"combined","v":3}'
-      )
-    ).toBe(0);
+    expectCombinedCacheTtl(0);
   });
 
   it("caches combined summary for 300 seconds when all linked accounts load", async () => {
@@ -476,11 +482,7 @@ describe("GET /api/metrics/weekly-summary?accountId=combined", () => {
     expect(res.status).toBe(200);
     const data = await res.json();
     expect(data.complete).toBe(true);
-    expect(
-      recordedCacheTtls.get(
-        'metrics:user-row-id:weekly-summary:{"accountId":"combined","v":3}'
-      )
-    ).toBe(300);
+    expectCombinedCacheTtl(300);
   });
 
   it("still caches combined summary for 300 seconds when all accounts load but search results are capped", async () => {
@@ -541,10 +543,6 @@ describe("GET /api/metrics/weekly-summary?accountId=combined", () => {
     expect(res.status).toBe(200);
     const data = await res.json();
     expect(data.complete).toBe(false);
-    expect(
-      recordedCacheTtls.get(
-        'metrics:user-row-id:weekly-summary:{"accountId":"combined","v":3}'
-      )
-    ).toBe(300);
+    expectCombinedCacheTtl(300);
   });
 });
