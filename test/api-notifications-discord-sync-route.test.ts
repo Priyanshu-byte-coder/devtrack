@@ -297,3 +297,43 @@ describe("GET /api/notifications/discord-sync webhook validation", () => {
     expect(mocks.sendWeeklySummary).not.toHaveBeenCalled();
   });
 });
+
+describe("GET /api/notifications/discord-sync evening window", () => {
+  it.each([
+    ["20:23", "2026-12-06T20:23:00Z"],
+    ["21:23", "2026-12-06T21:23:00Z"],
+    ["23:23", "2026-12-06T23:23:00Z"],
+  ])(
+    "reminds a user whose 20:00 run was missed, at %s local",
+    async (_, at) => {
+      vi.setSystemTime(new Date(at));
+      mocks.fetchPublicStreak.mockResolvedValueOnce({
+        current: 4,
+        lastCommitDate: "2026-12-05",
+      });
+      mocks.fetchWeeklyMergedPrs.mockResolvedValue(0);
+
+      const { GET } =
+        await import("@/app/api/notifications/discord-sync/route");
+      const res = await GET(cronRequest());
+
+      expect(mocks.sendStreakAtRisk).toHaveBeenCalledOnce();
+      expect((await res.json()).notificationsSent).toBe(1);
+    }
+  );
+
+  it.each([
+    ["19:23", "2026-12-06T19:23:00Z"],
+    ["00:23", "2026-12-07T00:23:00Z"],
+    ["08:23", "2026-12-06T08:23:00Z"],
+  ])("leaves the user alone at %s local", async (_, at) => {
+    vi.setSystemTime(new Date(at));
+
+    const { GET } = await import("@/app/api/notifications/discord-sync/route");
+    await GET(cronRequest());
+
+    expect(mocks.fetchPublicStreak).not.toHaveBeenCalled();
+    expect(mocks.sendStreakAtRisk).not.toHaveBeenCalled();
+    expect(mocks.sendWeeklySummary).not.toHaveBeenCalled();
+  });
+});
