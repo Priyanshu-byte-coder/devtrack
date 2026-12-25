@@ -124,10 +124,11 @@ export function cvBulletPointPrompt(
     const prs = repo.prsMerged;
     const adds = repo.totalAdditions;
     const dels = repo.totalDeletions;
-    const langs = repo.languages
-      .map((l) => sanitizePromptText(l, MAX_TOPIC_CHARS))
-      .filter(Boolean)
-      .join(", ");
+    const langs =
+      repo.languages
+        .map((l) => sanitizePromptText(l, MAX_TOPIC_CHARS))
+        .filter(Boolean)
+        .join(", ") || "None";
     const safeName = sanitizePromptText(
       repo.nameWithOwner,
       MAX_REPO_NAME_CHARS
@@ -214,7 +215,7 @@ export function cvProjectDescriptionPrompt(
     repoDataString += `\n${idx + 1}. PROJECT: ${safeName}\n`;
     repoDataString += `   DESCRIPTION: ${safeDescription}\n`;
     repoDataString += `   URL: ${safeUrl}\n`;
-    repoDataString += `   LANGUAGES: ${safeLangs}\n`;
+    repoDataString += `   LANGUAGES: ${safeLangs || "None"}\n`;
     repoDataString += `   TOPICS: ${safeTopics || "None"}\n`;
     repoDataString += `   COMPLEXITY: ${repo.complexity}\n`;
     repoDataString += `   STATS: ${repoStats(repo.prsMerged, repo.totalAdditions, repo.totalDeletions, repo.partialLines)}\n`;

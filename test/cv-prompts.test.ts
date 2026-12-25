@@ -47,6 +47,32 @@ const makeClassification = (
 const ROLE = "Frontend Developer";
 
 describe("cv-prompts", () => {
+  it("says None when a repository lists no languages", () => {
+    // Other people's projects never list any: they aren't the user's skills.
+    const classification = makeClassification({
+      repositoryAnalyses: [
+        {
+          name: "widgets",
+          nameWithOwner: "acme/widgets",
+          url: "https://github.com/acme/widgets",
+          description: null,
+          detectedDomains: [],
+          languages: [],
+          topics: [],
+          complexity: "low",
+          prsMerged: 1,
+          totalAdditions: 5,
+          totalDeletions: 1,
+          relevanceByRole: {},
+        },
+      ],
+    });
+
+    for (const prompt of [cvBulletPointPrompt, cvProjectDescriptionPrompt]) {
+      expect(prompt(classification, ROLE)).toContain("   LANGUAGES: None\n");
+    }
+  });
+
   describe("cvBulletPointPrompt", () => {
     it("includes the target role in the prompt string", () => {
       const classification = makeClassification();
