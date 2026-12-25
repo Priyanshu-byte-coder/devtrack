@@ -643,14 +643,36 @@ export async function GET(req: NextRequest) {
       return Response.json({ error: "All accounts failed" }, { status: 502 });
     }
 
+    const fulfilledCount = results.filter(
+      (result) => result.status === "fulfilled"
+    ).length;
+    const finalMerged =
+      fulfilledCount < results.length
+        ? {
+            ...merged,
+            complete: false,
+            partialReason: [
+              merged.partialReason,
+              `Contribution metrics loaded for ${fulfilledCount} of ${results.length} linked accounts`,
+            ]
+              .filter(Boolean)
+              .join("; "),
+          }
+        : merged;
+
     if (!gitlabToken) {
-      return Response.json(merged);
+      return Response.json(finalMerged);
     }
 
-    const combined = await mergeGitLabContributions(merged, gitlabToken, days, {
-      bypass,
-      userId: session.githubId,
-    });
+    const combined = await mergeGitLabContributions(
+      finalMerged,
+      gitlabToken,
+      days,
+      {
+        bypass,
+        userId: session.githubId,
+      }
+    );
 
     return Response.json(combined);
   }
