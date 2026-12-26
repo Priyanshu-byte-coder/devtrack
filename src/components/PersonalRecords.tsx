@@ -204,7 +204,7 @@ export default function PersonalRecords() {
         }
       }
     },
-    [selectedAccount]
+    [selectedAccount, t]
   );
   useEffect(
     () => registerDashboardRefresh(() => fetchRecords(true)),
@@ -257,7 +257,7 @@ export default function PersonalRecords() {
         });
       }
     }
-  }, [loading, error, streak, contributions, repos, selectedAccount]);
+  }, [loading, error, streak, contributions, repos, selectedAccount, locale]);
   const bestDay = getBestDay(contributions?.data ?? {}, locale);
   const bestWeek = getBestWeek(contributions?.data ?? {}, locale);
   const bestMonth = getBestMonth(contributions?.data ?? {}, locale);
