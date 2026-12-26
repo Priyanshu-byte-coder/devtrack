@@ -114,7 +114,9 @@ describe("GET /api/sponsors/sync - authentication (#1657)", () => {
     vi.stubEnv("NODE_ENV", "development");
     mocks.fetch.mockResolvedValue({
       ok: true,
-      json: async () => ({ data: { user: { sponsorshipsAsMaintainer: { nodes: [] } } } }),
+      json: async () => ({
+        data: { user: { sponsorshipsAsMaintainer: { nodes: [] } } },
+      }),
     });
     setupSupabase([]);
     const res = await GET(authedRequest());
@@ -153,6 +155,31 @@ describe("GET /api/sponsors/sync - authentication (#1657)", () => {
     expect(res.status).toBe(502);
   });
 
+  it.each([
+    ["sponsorshipsAsMaintainer is missing", { user: {} }],
+    [
+      "sponsorshipsAsMaintainer is null",
+      { user: { sponsorshipsAsMaintainer: null } },
+    ],
+    ["nodes is null", { user: { sponsorshipsAsMaintainer: { nodes: null } } }],
+  ])(
+    "returns 502 without querying or modifying existing sponsors when %s",
+    async (_label, data) => {
+      const { updateChain } = setupSupabase(["alice", "bob"]);
+      mocks.fetch.mockResolvedValue({
+        ok: true,
+        json: async () => ({ data }),
+      });
+
+      const res = await GET(authedRequest());
+      expect(res.status).toBe(502);
+      const body = await res.json();
+      expect(body.error).toBe("GraphQL query returned incomplete sponsor data");
+      expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+      expect(updateChain).not.toHaveBeenCalled();
+    }
+  );
+
   // -- sync behavior --
 
   it("returns 200 with empty sponsor list when no sponsors exist", async () => {
@@ -164,6 +191,20 @@ describe("GET /api/sponsors/sync - authentication (#1657)", () => {
     const body = await res.json();
     expect(body.success).toBe(true);
     expect(body.sponsorCount).toBe(0);
+  });
+
+  it("still syncs a valid empty nodes array when existing sponsors are present", async () => {
+    mocks.fetch.mockResolvedValue(graphqlResponse([]));
+    const { updateChain, updateInChain } = setupSupabase(["alice"]);
+
+    const res = await GET(authedRequest());
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.success).toBe(true);
+    expect(body.sponsorCount).toBe(0);
+    expect(body.updatesCount).toBe(1);
+    expect(updateChain).toHaveBeenCalledWith({ is_sponsor: false });
+    expect(updateInChain).toHaveBeenCalledWith("github_login", ["alice"]);
   });
 
   it("returns sponsorCount and sponsors in the response", async () => {
