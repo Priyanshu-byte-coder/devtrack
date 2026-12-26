@@ -2432,5 +2432,55 @@
       "saveFailed": "Não foi possível salvar seu plano. Tente novamente.",
       "tryAgain": "Tentar novamente"
     }
+  },
+  "dashboardHomeWidgets": {
+    "boardWelcome": {
+      "sectionAria": "Você está no placar",
+      "heading": "Novo desafiante",
+      "description": "Você está no placar público. Sua pontuação, nível, sequência e total de contribuições ficam visíveis para todos; nomes de repositórios privados e código nunca ficam.",
+      "seeBoard": "Ver o placar",
+      "hideMe": "Ocultar meu perfil",
+      "hiding": "Ocultando…",
+      "dismiss": "Dispensar",
+      "hideSuccess": "Seu perfil está oculto. Você pode voltar a qualquer momento em Configurações.",
+      "hideError": "Não foi possível ocultar seu perfil. Tente novamente em Configurações."
+    },
+    "personalRecords": {
+      "title": "Recordes pessoais",
+      "longestStreak": "Maior sequência",
+      "bestDay": "Melhor dia",
+      "bestWeek": "Melhor semana",
+      "mostActiveMonth": "Mês mais ativo",
+      "busiestRepo": "Repositório mais ativo",
+      "days": "dias",
+      "commits": "commits",
+      "allTime": "Desde sempre",
+      "weekOf": "Semana de {date}",
+      "loadError": "Não foi possível carregar seus recordes pessoais agora. Tente novamente em instantes.",
+      "tryAgain": "Tentar novamente",
+      "openRepoOnGithub": "Abrir {repo} no GitHub"
+    },
+    "badges": {
+      "title": "Mostre no GitHub",
+      "description": "Adicione um selo ao README do seu perfil no GitHub. Ele é atualizado diariamente e leva de volta a este perfil.",
+      "rankBadgeAlt": "Seu selo de classificação do DevTrack",
+      "boardGroupLabel": "Classificação exibida pelo selo",
+      "global": "Global",
+      "season": "Temporada",
+      "thisWeek": "Esta semana",
+      "rankBadgeTitle": "Selo de classificação",
+      "streakBadgeTitle": "Selo de sequência",
+      "streakBadgeAlt": "Sequência do DevTrack",
+      "commitsBadgeTitle": "Selo de commits",
+      "commitsBadgeAlt": "Commits do DevTrack",
+      "openSourceBadgeTitle": "Selo de código aberto",
+      "openSourceBadgeAlt": "Código aberto do DevTrack",
+      "hallOfFameBadgeAlt": "Hall da fama do DevTrack",
+      "tipLabel": "💡 Dica:",
+      "tipText": "Os selos ficam em cache por 1 hora e são atualizados automaticamente. Apenas dados públicos (não é necessário autenticação).",
+      "copyLabel": "Copiar",
+      "copyFailed": "Não foi possível copiar o Markdown do selo.",
+      "copiedToast": "Markdown do selo copiado para a área de transferência"
+    }
   }
 }
