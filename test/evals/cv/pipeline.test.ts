@@ -125,6 +125,61 @@ describe("cv resume pipeline (offline)", () => {
     }
   );
 
+  it("keeps a documented audience count but drops unrelated claims using the same number", async () => {
+    const { classification, role } = CV_EVAL_CASES[0];
+    const repo = classification.repositoryAnalyses[0];
+    const honest = "Built dashboard features for 300+ developers.";
+    const invented = "Wrote 300 integration tests.";
+
+    mocks.groqChatCompletion.mockImplementation(
+      async ({ messages }: { messages: Array<{ content: string }> }) => {
+        const prompt = messages[0].content;
+        if (prompt.includes("resume bullet points")) {
+          return groqJson(
+            JSON.stringify(
+              [honest, invented].map((text) => ({
+                text,
+                repository: repo.nameWithOwner,
+                technologies: ["TypeScript"],
+                confidence: 90,
+              }))
+            )
+          );
+        }
+        if (prompt.includes("project descriptions")) {
+          return groqJson(
+            JSON.stringify([
+              {
+                name: repo.name,
+                nameWithOwner: repo.nameWithOwner,
+                url: repo.url,
+                description: repo.description,
+                highlights: [honest, invented],
+                technologies: ["TypeScript"],
+              },
+            ])
+          );
+        }
+        if (prompt.includes("professional summary")) {
+          return groqJson(
+            "Full Stack Developer contributing to open-source projects with practical TypeScript experience."
+          );
+        }
+        return groqJson(
+          JSON.stringify({
+            summary: "Technical focus centered on TypeScript.",
+            skills: [{ category: "Languages", skills: ["TypeScript"] }],
+          })
+        );
+      }
+    );
+
+    const content = await generateResumeContent(classification, role);
+    expect(content.source).toBe("ai");
+    expect(content.bulletPoints.map((bullet) => bullet.text)).toEqual([honest]);
+    expect(content.projectDescriptions[0].highlights).toEqual([honest]);
+  });
+
   it.each(CV_EVAL_CASES)(
     "scrubs tech-prefixed, slug-derived, and ungrounded skillSummary hallucinations: $name",
     async ({ classification, role }) => {

@@ -106,6 +106,22 @@ describe("findUngroundedClaims", () => {
     expect(findUngroundedClaims(text, facts)).toEqual([]);
   });
 
+  // Repository descriptions are evidence for a quantity *and its unit*, not
+  // a bag of numbers the model can reuse for unrelated achievements.
+  it.each([
+    ["Improved throughput by 300%.", ["300%"]],
+    ["Made processing 300x faster.", ["300x"]],
+    ["Wrote 300 integration tests.", ["300"]],
+    ["Processed 300 transactions.", ["300"]],
+    ["Maintained the application for 300 days.", ["300"]],
+    ["Wrote three hundred integration tests.", ["three hundred"]],
+    ["Used by 300 developers.", []],
+    ["Used by three hundred developers.", []],
+    ["Used by 300+ developers.", []],
+  ])("keeps quoted counts tied to their unit: %s", (text, expected) => {
+    expect(findUngroundedClaims(text, facts)).toEqual(expected);
+  });
+
   it("rejects merged PR counts used as review counts", () => {
     expect(findUngroundedClaims("Reviewed 15 pull requests.", facts)).toEqual([
       "15",
@@ -323,6 +339,21 @@ describe("findUngroundedClaims", () => {
         ratioFacts
       )
     ).toEqual(["70%", "4x", "60", "$60"]);
+
+    // A multiplier must not validate a percentage (or vice versa), and
+    // neither should validate an unrelated count.
+    expect(
+      findUngroundedClaims(
+        "Reduced latency by 3%, sped up queries 60x and wrote 60 tests.",
+        ratioFacts
+      )
+    ).toEqual(["3%", "60x", "60"]);
+    expect(
+      findUngroundedClaims(
+        "Cut build time by 60 percent and made queries 3× faster.",
+        ratioFacts
+      )
+    ).toEqual([]);
   });
 
   describe("net line counts", () => {

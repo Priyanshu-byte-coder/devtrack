@@ -20,6 +20,11 @@ import type {
 
 type Kind = "prs" | "lines" | "commits" | "repos" | "reviews" | "other";
 
+interface QuotedQuantity {
+  value: number;
+  unit: string;
+}
+
 export interface GroundingFacts {
   prs: number[];
   lines: number[];
@@ -29,8 +34,8 @@ export interface GroundingFacts {
   reviews: number[];
   /** No count of repositories above this is true. */
   maxRepos: number;
-  /** Numbers in repo descriptions, which the model sees. */
-  quoted: number[];
+  /** Quantities in repo descriptions, with their unit (not reusable as other metrics). */
+  quoted: QuotedQuantity[];
   /** Lowercase tech names: a number after one is a version, not a count. */
   versioned: Set<string>;
 }
@@ -38,7 +43,7 @@ export interface GroundingFacts {
 // artifact nouns that can grammatically follow a version or label
 // ("Vue 3 components", "Next.js 14 App Router pages", "level 2 issues").
 const VERSION_COMPATIBLE_OTHER_RE =
-  /^(?:components?|pages?|screens?|features?|tests?|test cases?|bugs?|issues?|tickets?|files?|modules?|apis?|endpoints?|services?|microservices?|queries)\b/;
+  /^(?:components?|pages?|screens?|features?|test cases?|tests?|bugs?|issues?|tickets?|files?|modules?|apis?|endpoints?|services?|microservices?|queries)\b/;
 
 // Pure quantity/scale/time nouns that never modify a library version.
 const QUANTITY_OTHER_RE =
@@ -234,10 +239,42 @@ function toNumber(digits: string, suffix = ""): number {
   return s === "k" ? n * 1_000 : s === "m" ? n * 1_000_000 : n;
 }
 
-function numbersIn(text: string): number[] {
-  return [...text.matchAll(/(\d[\d,]*(?:\.\d+)?)\s*([km](?![a-z]))?/gi)].map(
-    (m) => toNumber(m[1], m[2])
-  );
+/** Description numbers with no identifiable quantity unit (e.g. a version
+ * or a date) are not evidence of a scale or performance claim. */
+function quotedQuantitiesIn(
+  text: string,
+  versioned: Set<string>
+): QuotedQuantity[] {
+  const normalized = text.replace(/(\d)-(?=[a-z])/gi, "$1 ");
+  const quantities: QuotedQuantity[] = [];
+
+  for (const m of normalized.matchAll(NUMBER)) {
+    const [whole, currency, digits, suffix, pairDigits, ratio] = m;
+    const index = m.index ?? 0;
+    const unit = matchUnit(normalized.slice(index + whole.length));
+    const metric = quotedUnit(unit, ratio);
+    if (
+      !metric ||
+      currency ||
+      pairDigits ||
+      isVersionOrLabelToken(
+        rawWordBefore(normalized, index),
+        whole,
+        digits,
+        suffix,
+        pairDigits,
+        ratio,
+        unit,
+        { versioned }
+      ) ||
+      (!ratio && !suffix && isYear(digits, unit, normalized, index))
+    ) {
+      continue;
+    }
+    quantities.push({ value: toNumber(digits, suffix), unit: metric });
+  }
+
+  return quantities;
 }
 
 /** Collects what the prompts tell the model, so its claims can be checked. */
@@ -254,6 +291,11 @@ export function buildGroundingFacts(
     ...classification.techStack.frameworks,
     ...classification.techStack.tools,
   ].map((t) => t.name.toLowerCase());
+  const versioned = new Set([
+    ...COMMON_TECH,
+    ...tech,
+    ...repos.flatMap((r) => r.languages.map((l) => l.toLowerCase())),
+  ]);
 
   return {
     prs: [
@@ -282,12 +324,10 @@ export function buildGroundingFacts(
     reviews: [scores.totalReviews],
     maxRepos: Math.max(scores.totalReposContributed, repos.length),
     // Quote only prose descriptions (not repo slugs/topics like "top-40" or "port-8080").
-    quoted: repos.flatMap((r) => numbersIn(r.description ?? "")),
-    versioned: new Set([
-      ...COMMON_TECH,
-      ...tech,
-      ...repos.flatMap((r) => r.languages.map((l) => l.toLowerCase())),
-    ]),
+    quoted: repos.flatMap((r) =>
+      quotedQuantitiesIn(r.description ?? "", versioned)
+    ),
+    versioned,
   };
 }
 
@@ -305,7 +345,7 @@ export function buildProjectGroundingFacts(
     commits: [],
     reviews: [],
     maxRepos: 1,
-    quoted: numbersIn(repo.description ?? ""),
+    quoted: quotedQuantitiesIn(repo.description ?? "", profile.versioned),
     versioned: profile.versioned,
   };
 }
@@ -326,6 +366,22 @@ function covers(claim: number, actual: number, abbreviated: boolean): boolean {
 interface UnitMatch {
   kind: Kind;
   versionCompatible: boolean;
+  /** The unit as written, normalized for singular/plural and common aliases. */
+  unit: string;
+}
+
+function normalizeUnit(unit: string): string {
+  if (unit === "ms" || unit === "milliseconds") return "millisecond";
+  if (unit === "queries") return "query";
+  return unit.replace(/s$/, "");
+}
+
+/** Counts, percentages and multipliers are distinct evidence categories. */
+function quotedUnit(unit: UnitMatch | null, ratio?: string): string | null {
+  if (ratio) {
+    return /%|percent/i.test(ratio) ? "percent" : "multiplier";
+  }
+  return unit?.kind === "other" ? unit.unit : null;
 }
 
 /** The quantity a number counts, read from the word or two after it. */
@@ -348,7 +404,10 @@ function matchUnit(rest: string): UnitMatch | null {
     }
     const phrase = words.slice(start).join(" ");
     for (const [kind, re, versionCompatible] of UNITS) {
-      if (re.test(phrase)) return { kind, versionCompatible };
+      const match = phrase.match(re);
+      if (match) {
+        return { kind, versionCompatible, unit: normalizeUnit(match[0]) };
+      }
     }
   }
   return null;
@@ -410,7 +469,7 @@ function isVersionOrLabelToken(
   pairDigits: string | undefined,
   ratio: string | undefined,
   unit: UnitMatch | null,
-  facts: GroundingFacts
+  facts: Pick<GroundingFacts, "versioned">
 ): boolean {
   // Suffixes ("10k"), ratios ("40%", "10x"), pluses ("5+"), commas ("10,000"),
   // and slash pairs ("3/5") are quantities, never version numbers or labels.
@@ -474,14 +533,17 @@ function grounded(
   claim: number,
   abbreviated: boolean,
   facts: GroundingFacts,
-  allowQuoted: boolean
+  quoteUnit: string | null
 ): boolean {
   switch (kind) {
     case "repos":
       return Number.isInteger(claim) && claim >= 1 && claim <= facts.maxRepos;
     case "other":
       return (
-        allowQuoted && facts.quoted.some((q) => covers(claim, q, abbreviated))
+        quoteUnit !== null &&
+        facts.quoted.some(
+          (q) => q.unit === quoteUnit && covers(claim, q.value, abbreviated)
+        )
       );
     default:
       return facts[kind].some((actual) => covers(claim, actual, abbreviated));
@@ -542,13 +604,13 @@ export function findUngroundedClaims(
 
     if (!kind) continue;
 
-    const allowQuoted = !currency;
+    const quoteUnit = currency ? null : quotedUnit(unit, ratio);
     const isNetLines =
       kind === "lines" &&
       (NET_BEFORE.test(normalized.slice(0, index)) ||
         NET_AFTER.test(normalized.slice(index + whole.length)));
     const isGrounded = (claim: number) =>
-      grounded(kind, claim, abbreviated, facts, allowQuoted) ||
+      grounded(kind, claim, abbreviated, facts, quoteUnit) ||
       (isNetLines && facts.netLines.some((n) => covers(claim, n, abbreviated)));
     if (!claims.every(isGrounded)) ungrounded.push(whole.trim());
   }
@@ -575,7 +637,7 @@ export function findUngroundedClaims(
       spelled.end - spelled.index
     );
 
-    if (kind && !grounded(kind, spelled.value, false, facts, true))
+    if (kind && !grounded(kind, spelled.value, false, facts, quotedUnit(unit)))
       ungrounded.push(spelled.phrase);
   }
 
