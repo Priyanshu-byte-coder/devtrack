@@ -305,6 +305,22 @@ describe("identical requests that share one Groq call", () => {
     expect(mocks.groq).toHaveBeenCalledTimes(1);
     expect(await unitsLeft()).toBe(USER_LIMIT - 1);
   });
+
+  it("refunds once when the shared Groq call fails", async () => {
+    mocks.groq.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return new Response("down", { status: 503 });
+    });
+
+    const [first, second] = await Promise.all([
+      tutor("analyze"),
+      tutor("analyze"),
+    ]);
+
+    expect([first.status, second.status]).toEqual([503, 503]);
+    expect(mocks.groq).toHaveBeenCalledTimes(1);
+    expect(await unitsLeft()).toBe(USER_LIMIT);
+  });
 });
 
 describe("after an outage", () => {
