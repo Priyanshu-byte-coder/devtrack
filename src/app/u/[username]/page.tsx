@@ -554,12 +554,12 @@ export default async function PublicProfilePage({
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {showContributions && (
               <div className="lg:col-span-2">
-                <PublicContributionGraph data={profile.contributions} />
+                <PublicContributionGraph data={profile.contributions} locale={locale} />
               </div>
             )}
             {showStreak && (
               <div className={showContributions ? "" : "lg:col-span-3"}>
-                <PublicStreakTracker streak={profile.streak} />
+                <PublicStreakTracker streak={profile.streak} locale={locale} />
               </div>
             )}
           </div>
@@ -642,7 +642,9 @@ export default async function PublicProfilePage({
 
 function PublicContributionGraph({
   data: contributionData,
+  locale,
 }: {
+  locale: string;
   data: {
     days: number;
     total: number;
@@ -748,8 +750,10 @@ function PublicContributionGraph({
 
 function PublicStreakTracker({
   streak,
+  locale,
 }: {
   streak: import("@/lib/public-profile-data").StreakData;
+  locale: string;
 }) {
   const stats = [
     {
