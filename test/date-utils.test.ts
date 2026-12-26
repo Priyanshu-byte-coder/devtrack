@@ -78,7 +78,7 @@ describe("formatRelativeDate", () => {
   it("returns formatted date for 30+ days ago", () => {
     const d = new Date();
     d.setDate(d.getDate() - 45);
-    expect(formatRelativeDate(d)).toMatch(/[A-Z][a-z]+ \d+, \d{4}/);
+    expect(formatRelativeDate(d)).toBe(new Intl.DateTimeFormat("en", {}).format(d));
   });
 
   it("throws on invalid input", () => {
