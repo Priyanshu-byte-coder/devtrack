@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 import ProfileThemeWrapper from "@/components/ProfileThemeWrapper";
 import { Metadata } from "next";
+import { getLocale } from "next-intl/server";
 import Link from "@/components/Link";
 import { buttonVariants } from "@/components/ui/button";
 import Image from "next/image";
