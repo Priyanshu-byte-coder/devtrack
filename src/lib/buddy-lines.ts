@@ -20,6 +20,8 @@ const DEFAULT_SCRIPT: BuddyScript = {
     "I'm Bit, DevTrack's resident pixel. Click me on any page for a tip.",
     "Every commit is XP. Every streak day is a combo. Don't drop it.",
     "Lost? The leaderboard is that way. I'd go look. Bravely.",
+    "Small PR, clear prompt, green tests. Boss fight won.",
+    "Ship tiny fixes; future you says thanks.",
   ],
 };
 
