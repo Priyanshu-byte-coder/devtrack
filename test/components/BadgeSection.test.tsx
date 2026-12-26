@@ -128,13 +128,13 @@ describe("BadgeSection", () => {
     );
     expect(
       screen.getByText(
-        `[![DevTrack rank](${origin}/api/badge/rank?user=Alice&board=month)](${origin}/u/alice?utm_source=github&utm_medium=readme&utm_campaign=rank-badge)`
+        `[![Your DevTrack rank badge](${origin}/api/badge/rank?user=Alice&board=month)](${origin}/u/alice?utm_source=github&utm_medium=readme&utm_campaign=rank-badge)`
       )
     ).toBeInTheDocument();
 
     fireEvent.click(weekBtn);
     expect(weekBtn).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByAltText("Your DevTrack rank badge")).toHaveAttribute(
+    expect(screen.getAllByAltText("Your DevTrack rank badge")[0]).toHaveAttribute(
       "src",
       "/api/badge/rank?user=Alice&board=week"
     );
