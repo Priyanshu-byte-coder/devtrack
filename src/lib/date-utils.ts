@@ -1,6 +1,7 @@
 import { differenceInCalendarDays } from "date-fns/differenceInCalendarDays";
 import { startOfWeek } from "date-fns/startOfWeek";
 import { subWeeks } from "date-fns/subWeeks";
+import { defaultLocale } from "@/i18n/config";
 
 // ─── Formatting ──────────────────────────────────────────────────────────────
 
@@ -8,16 +9,21 @@ import { subWeeks } from "date-fns/subWeeks";
  * Formats a date as "MMM D, YYYY" (e.g. "May 15, 2026").
  * @throws {Error} If the date is invalid.
  */
-export function formatDate(date: Date | string | number): string {
+export function formatDate(
+  date: Date | string | number,
+  locale: string = defaultLocale,
+  options: Intl.DateTimeFormatOptions = {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  }
+): string {
   const d = new Date(date);
   if (isNaN(d.getTime())) {
     throw new Error("Invalid date");
   }
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }).format(d);
+  return new Intl.DateTimeFormat(locale, options).format(d);
 }
 
 /**
@@ -25,24 +31,32 @@ export function formatDate(date: Date | string | number): string {
  * or the absolute formatted date for future calendar dates or dates 30+ days ago.
  * @throws {Error} If the date is invalid.
  */
-export function formatRelativeDate(date: Date | string | number): string {
+export function formatRelativeDate(
+  date: Date | string | number,
+  locale: string = defaultLocale
+): string {
   const d = new Date(date);
   if (isNaN(d.getTime())) {
     throw new Error("Invalid date");
   }
   const diffDays = differenceInCalendarDays(new Date(), d);
 
-  if (diffDays < 0) return formatDate(d);
+  if (diffDays < 0) return formatDate(d, locale, {});
   if (diffDays === 0) return "Today";
   if (diffDays === 1) return "Yesterday";
   if (diffDays < 30) return `${diffDays} days ago`;
 
-  return formatDate(d);
+  return formatDate(d, locale, {});
 }
 
-/** Locale-formatted date string via toLocaleDateString(). */
-export function formatDisplayDate(date: string | Date): string {
-  return new Date(date).toLocaleDateString();
+/**
+ * Formats a date using the selected application locale and the viewer's timezone.
+ */
+export function formatDisplayDate(
+  date: string | Date,
+  locale: string = defaultLocale
+): string {
+  return formatDate(date, locale, {});
 }
 
 // ─── Arithmetic ──────────────────────────────────────────────────────────────

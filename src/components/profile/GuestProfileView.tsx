@@ -4,6 +4,7 @@ import { AnimatedNumber } from "@/components/motion/AnimatedNumber";
 import PlayerCard, { type HudStat } from "@/components/profile/PlayerCard";
 import ShareProfileSection from "@/components/ShareProfileSection";
 import { levelFromXp } from "@/lib/gamification/scoring";
+import { formatDate } from "@/lib/date-utils";
 import type {
   GuestProfile,
   GuestRankEstimate,
@@ -19,6 +20,7 @@ interface GuestProfileViewProps {
   profileUrl: string;
   /** Signed-in viewer's login, if any. */
   viewerLogin: string | null;
+  locale: string;
 }
 
 /**
@@ -30,12 +32,14 @@ export default function GuestProfileView({
   estimate,
   profileUrl,
   viewerLogin,
+  locale,
 }: GuestProfileViewProps) {
   const githubUrl = `https://github.com/${profile.login}`;
-  const githubSince = new Date(profile.githubSince).toLocaleDateString(
-    "en-US",
-    { month: "long", year: "numeric", timeZone: "UTC" }
-  );
+  const githubSince = formatDate(profile.githubSince, locale, {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
   const claimHref = `/claim?login=${encodeURIComponent(profile.login.toLowerCase())}`;
   const compareHref = viewerLogin
     ? `/compare/${encodeURIComponent(viewerLogin)}-vs-${encodeURIComponent(profile.login)}`

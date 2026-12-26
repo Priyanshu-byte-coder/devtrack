@@ -57,6 +57,13 @@ describe("repoAnalyticsUtils", () => {
       expect(formatted).not.toContain("days ago");
     });
 
+    it("formats absolute dates with the requested locale", () => {
+      const fortyDaysAgo = new Date(Date.now() - 40 * 24 * 60 * 60 * 1000);
+      expect(formatRelativeDate(fortyDaysAgo, "es")).toBe(
+        new Intl.DateTimeFormat("es", {}).format(fortyDaysAgo)
+      );
+    });
+
     it("should return '29 days ago' for exactly 29 days ago", () => {
       const twentyNineDaysAgo = new Date(Date.now() - 29 * 24 * 60 * 60 * 1000);
       expect(formatRelativeDate(twentyNineDaysAgo.toISOString())).toBe("29 days ago");
@@ -82,14 +89,17 @@ describe("repoAnalyticsUtils", () => {
   describe("formatDisplayDate", () => {
     it("should convert Date object to standard local date string", () => {
       const date = new Date("2026-05-15T12:00:00.000Z");
-      expect(formatDisplayDate(date)).toBe(date.toLocaleDateString());
+      expect(formatDisplayDate(date)).toBe(
+        new Intl.DateTimeFormat("en", {}).format(date)
+      );
     });
 
     it("should convert ISO string to local date string", () => {
       const dateStr = "2026-05-15T12:00:00.000Z";
-      const result = formatDisplayDate(dateStr);
-      expect(typeof result).toBe("string");
-      expect(result.length).toBeGreaterThan(0);
+      const result = formatDisplayDate(dateStr, "es");
+      expect(result).toBe(
+        new Intl.DateTimeFormat("es", {}).format(new Date(dateStr))
+      );
     });
 
     it("should handle date only string", () => {
