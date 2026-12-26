@@ -74,6 +74,22 @@ describe("POST /api/user/settings/discord-test", () => {
     expect(res.status).toBe(400);
   });
 
+  it("enforces the 4096-byte limit on UTF-8 bytes, not characters", async () => {
+    const json = JSON.stringify({ webhookUrl: VALID_URL, pad: "é" });
+    const spaces = 4096 - new TextEncoder().encode(json).byteLength;
+    const atLimit = json + " ".repeat(spaces);
+    mocks.sendTestNotification.mockResolvedValue(true);
+
+    const accepted = await POST(makeRequest(atLimit));
+    expect(accepted.status).toBe(200);
+    expect(mocks.sendTestNotification).toHaveBeenCalledTimes(1);
+
+    const rejected = await POST(makeRequest(atLimit + " "));
+    expect(rejected.status).toBe(413);
+    expect(await rejected.json()).toEqual({ error: "Request too large" });
+    expect(mocks.sendTestNotification).toHaveBeenCalledTimes(1);
+  });
+
   it("returns 413 when the body is too large", async () => {
     const res = await POST(
       makeRequest({ webhookUrl: VALID_URL, pad: "x".repeat(5000) })
