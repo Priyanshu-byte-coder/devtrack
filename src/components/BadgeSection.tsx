@@ -15,7 +15,8 @@ interface BadgeSectionProps {
  * Badge section component for embedding badges in README
  */
 export default function BadgeSection({ username }: BadgeSectionProps) {
-  const t = useTranslations("common");
+  const commonT = useTranslations("common");
+  const t = useTranslations("dashboardHomeWidgets.badges");
   // Relative URLs for preview images — always correct regardless of env vars
   const encodedUsername = encodeURIComponent(username);
   const streakBadgePreviewUrl = `/api/badge/streak-shield?user=${encodedUsername}`;
@@ -52,20 +53,20 @@ export default function BadgeSection({ username }: BadgeSectionProps) {
   const rankBadgeUrl = baseUrl
     ? `${baseUrl}${rankBadgePreviewUrl}`
     : rankBadgePreviewUrl;
-  const rankMarkdown = linked("DevTrack rank", rankBadgeUrl, "rank-badge");
+  const rankMarkdown = linked(t("rankBadgeAlt"), rankBadgeUrl, "rank-badge");
 
   const streakMarkdown = linked(
-    "DevTrack Streak",
+    t("streakBadgeAlt"),
     streakBadgeUrl,
     "streak-badge"
   );
   const commitsMarkdown = linked(
-    "DevTrack Commits",
+    t("commitsBadgeAlt"),
     commitsBadgeUrl,
     "commits-badge"
   );
   const openSourceMarkdown = linked(
-    "DevTrack Open Source",
+    t("openSourceBadgeAlt"),
     openSourceBadgeUrl,
     "opensource-badge"
   );
@@ -73,7 +74,7 @@ export default function BadgeSection({ username }: BadgeSectionProps) {
     ? `${baseUrl}/api/badge/hall-of-fame?user=${encodedUsername}`
     : `/api/badge/hall-of-fame?user=${encodedUsername}`;
   const hallOfFameMarkdown = linked(
-    "DevTrack Hall of Fame",
+    t("hallOfFameBadgeAlt"),
     hallOfFameUrl,
     "hall-of-fame"
   );
@@ -114,36 +115,35 @@ export default function BadgeSection({ username }: BadgeSectionProps) {
         className="scroll-mt-24 px-frame bg-[var(--card)] p-6"
       >
         <h2 className="mb-4 font-pixel text-sm uppercase tracking-[0.12em] text-[var(--card-foreground)]">
-          Show it off on GitHub
+          {t("title")}
         </h2>
         <p className="mb-4 text-sm text-[var(--muted-foreground)]">
-          Paste a badge into your GitHub profile README. It updates daily and
-          links back to this profile.
+          {t("description")}
         </p>
         <Link
           href="/guides/github-stats-readme"
           className="mb-4 inline-block text-sm text-[var(--accent)] underline underline-offset-4"
         >
-          {t("addBadgesToReadme")}
+          {commonT("addBadgesToReadme")}
         </Link>
 
         <div className="space-y-4">
-          {/* Rank badge: the headline one */}
+          {/* {t("rankBadgeTitle")}: the headline one */}
           <div>
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-medium text-[var(--card-foreground)]">
-                Rank badge
+                {t("rankBadgeTitle")}
               </h3>
               <div
                 role="group"
-                aria-label="Which board the badge shows"
+                aria-label={t("boardGroupLabel")}
                 className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--control)] p-0.5 text-xs"
               >
                 {(
                   [
-                    ["all", "Global"],
-                    ["month", "Season"],
-                    ["week", "This week"],
+                    ["all", t("global")],
+                    ["month", t("season")],
+                    ["week", t("thisWeek")],
                   ] as const
                 ).map(([value, label]) => (
                   <button
@@ -166,7 +166,7 @@ export default function BadgeSection({ username }: BadgeSectionProps) {
               {/* eslint-disable-next-line @next/next/no-img-element -- live SVG, its size depends on the content */}
               <img
                 src={rankBadgePreviewUrl}
-                alt="Your DevTrack rank badge"
+                alt={t("rankBadgeAlt")}
                 height={64}
                 className="h-16 w-auto max-w-none"
               />
@@ -174,16 +174,16 @@ export default function BadgeSection({ username }: BadgeSectionProps) {
             <CopyableCodeBlock code={rankMarkdown} onCopySuccess={showToast} />
           </div>
 
-          {/* Streak Badge */}
+          {/* {t("streakBadgeTitle")} */}
           <div>
             <h3 className="mb-2 font-medium text-[var(--card-foreground)] text-sm">
-              Streak Badge
+              {t("streakBadgeTitle")}
             </h3>
             <div className="mb-2 overflow-x-auto">
               {/* eslint-disable-next-line @next/next/no-img-element -- live SVG, its size depends on the content */}
               <img
                 src={streakBadgePreviewUrl}
-                alt="DevTrack Streak"
+                alt={t("streakBadgeAlt")}
                 height={64}
                 className="h-16 w-auto max-w-none"
               />
@@ -194,16 +194,16 @@ export default function BadgeSection({ username }: BadgeSectionProps) {
             />
           </div>
 
-          {/* Commits Badge */}
+          {/* {t("commitsBadgeTitle")} */}
           <div>
             <h3 className="mb-2 font-medium text-[var(--card-foreground)] text-sm">
-              Commits Badge
+              {t("commitsBadgeTitle")}
             </h3>
             <div className="mb-2 overflow-x-auto">
               {/* eslint-disable-next-line @next/next/no-img-element -- live SVG, its size depends on the content */}
               <img
                 src={commitsBadgePreviewUrl}
-                alt="DevTrack Commits"
+                alt={t("commitsBadgeAlt")}
                 height={64}
                 className="h-16 w-auto max-w-none"
               />
@@ -217,13 +217,13 @@ export default function BadgeSection({ username }: BadgeSectionProps) {
           {/* Open source badge */}
           <div>
             <h3 className="mb-2 font-medium text-[var(--card-foreground)] text-sm">
-              Open Source Badge
+              {t("openSourceBadgeTitle")}
             </h3>
             <div className="mb-2 overflow-x-auto">
               {/* eslint-disable-next-line @next/next/no-img-element -- live SVG, its size depends on the content */}
               <img
                 src={openSourceBadgePreviewUrl}
-                alt="DevTrack Open Source"
+                alt={t("openSourceBadgeAlt")}
                 height={64}
                 className="h-16 w-auto max-w-none"
               />
@@ -237,27 +237,27 @@ export default function BadgeSection({ username }: BadgeSectionProps) {
           {/* Combined */}
           <div>
             <h3 className="mb-2 font-medium text-[var(--card-foreground)] text-sm">
-              {t("allBadges")}
+              {commonT("allBadges")}
             </h3>
             <div className="mb-2 flex flex-wrap gap-2">
               {/* eslint-disable-next-line @next/next/no-img-element -- live SVG, its size depends on the content */}
               <img
                 src={rankBadgePreviewUrl}
-                alt="DevTrack rank"
+                alt={t("rankBadgeAlt")}
                 height={64}
                 className="h-16 w-auto max-w-none"
               />
               {/* eslint-disable-next-line @next/next/no-img-element -- live SVG, its size depends on the content */}
               <img
                 src={streakBadgePreviewUrl}
-                alt="DevTrack Streak"
+                alt={t("streakBadgeAlt")}
                 height={64}
                 className="h-16 w-auto max-w-none"
               />
               {/* eslint-disable-next-line @next/next/no-img-element -- live SVG, its size depends on the content */}
               <img
                 src={commitsBadgePreviewUrl}
-                alt="DevTrack Commits"
+                alt={t("commitsBadgeAlt")}
                 height={64}
                 className="h-16 w-auto max-w-none"
               />
@@ -279,19 +279,17 @@ export default function BadgeSection({ username }: BadgeSectionProps) {
 
         <div className="mt-4 p-3 rounded-lg bg-accent/10 border border-accent/20">
           <p className="text-xs text-[var(--card-foreground)]">
-            <span className="font-semibold">💡 Tip:</span> Badges are cached for
-            1 hour and update automatically. Public data only (no authentication
-            needed).
+            <span className="font-semibold">{t("tipLabel")}</span> {t("tipText")}
           </p>
         </div>
       </div>
 
-      <Toast visible={toastVisible} />
+      <Toast visible={toastVisible} message={t("copiedToast")} />
     </>
   );
 }
 
-function Toast({ visible }: { visible: boolean }) {
+function Toast({ visible, message }: { visible: boolean; message: string }) {
   return (
     <div
       aria-live="polite"
@@ -303,7 +301,7 @@ function Toast({ visible }: { visible: boolean }) {
           visible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-2"
         }`}
       >
-        Badge markdown copied to clipboard
+        {message}
       </div>
     </div>
   );
@@ -315,19 +313,20 @@ function Toast({ visible }: { visible: boolean }) {
 function CopyableCodeBlock({
   code,
   onCopySuccess,
-  label = "Copy",
+  label,
 }: {
   code: string;
   onCopySuccess?: () => void;
   label?: string;
 }) {
+  const t = useTranslations("dashboardHomeWidgets.badges");
   const { copy, isCopied } = useCopyToClipboard();
 
   const handleCopy = async () => {
     if (await copy(code)) {
       onCopySuccess?.();
     } else {
-      toast.error("Failed to copy badge markdown.");
+      toast.error(t("copyFailed"));
     }
   };
 
@@ -343,7 +342,7 @@ function CopyableCodeBlock({
       >
         <CopyFeedback
           copied={isCopied()}
-          label={label}
+          label={label ?? t("copyLabel")}
           iconClassName="h-3 w-3"
           copiedClassName=""
           className="gap-1"
