@@ -1,8 +1,19 @@
 import React from "react";
 import "@testing-library/jest-dom/vitest";
 import { render, screen, waitFor } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import enMessages from "../../messages/en.json";
+import esMessages from "../../messages/es.json";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import PersonalRecords from "../../src/components/PersonalRecords";
+
+function renderWithIntl(locale = "en", messages: Record<string, unknown> = enMessages) {
+  return render(
+    <NextIntlClientProvider locale={locale} messages={messages}>
+      <PersonalRecords />
+    </NextIntlClientProvider>
+  );
+}
 
 // Mock the context and canvas-confetti
 vi.mock("@/components/AccountContext", () => ({
@@ -60,7 +71,7 @@ describe("PersonalRecords Confetti", () => {
   });
 
   it("does not trigger confetti on the first session load", async () => {
-    render(<PersonalRecords />);
+    renderWithIntl();
 
     // Wait for the records to load by checking for a record label
     await waitFor(() => {
