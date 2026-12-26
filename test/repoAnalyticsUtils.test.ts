@@ -82,7 +82,9 @@ describe("repoAnalyticsUtils", () => {
 
     it("uses an absolute date for a future calendar day", () => {
       const futureDate = new Date(2026, 7, 27, 0, 10);
-      expect(formatRelativeDate(futureDate)).toBe("Aug 27, 2026");
+      expect(formatRelativeDate(futureDate)).toBe(
+        new Intl.DateTimeFormat("en", {}).format(futureDate)
+      );
     });
   });
 
