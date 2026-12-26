@@ -13,6 +13,7 @@ import {
   gradeLetter,
 } from "@/lib/repo-health-insights";
 import { parseGitHubRateLimit } from "@/lib/github-rate-limit-client";
+import { formatDate } from "@/lib/date-utils";
 import RepoHealthCard from "@/components/repo-health/RepoHealthCard";
 import RepoHealthBreakdown from "@/components/repo-health/RepoHealthBreakdown";
 import RepoHealthInsights from "@/components/repo-health/RepoHealthInsights";
@@ -245,7 +246,7 @@ export default function RepoHealthExplorer() {
           throw new ShownError(
             resetAt && resetAt.getTime() > Date.now()
               ? t("explorer.rateLimitedWithReset", {
-                  time: resetAt.toLocaleTimeString(locale, {
+                  time: formatDate(resetAt, locale, {
                     hour: "2-digit",
                     minute: "2-digit",
                   }),

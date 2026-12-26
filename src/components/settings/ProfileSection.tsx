@@ -1,7 +1,8 @@
 "use client";
 
 import type { Dispatch, SetStateAction } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { formatDate } from "@/lib/date-utils";
 import { toast } from "sonner";
 import Link from "@/components/Link";
 import MarkdownBio from "@/components/MarkdownBio";
@@ -89,6 +90,7 @@ export default function ProfileSection({
   setIsDirty,
 }: ProfileSectionProps) {
   const common = useTranslations("common");
+  const locale = useLocale();
   const handleTogglePublic = onTogglePublic;
   const handleToggleWidget = onToggleWidget;
   const handleSaveWidgets = onSaveWidgets;
@@ -156,10 +158,11 @@ export default function ProfileSection({
           {settings.public_since && (
             <p className="text-xs text-[var(--muted-foreground)] sm:text-right">
               Public since{" "}
-              {new Date(settings.public_since).toLocaleDateString("en-US", {
+              {formatDate(settings.public_since, locale, {
                 month: "long",
                 day: "numeric",
                 year: "numeric",
+                timeZone: "UTC",
               })}
             </p>
           )}

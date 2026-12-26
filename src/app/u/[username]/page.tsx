@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 import ProfileThemeWrapper from "@/components/ProfileThemeWrapper";
 import { Metadata } from "next";
+import { getLocale } from "next-intl/server";
 import Link from "@/components/Link";
 import { buttonVariants } from "@/components/ui/button";
 import Image from "next/image";
@@ -37,6 +38,7 @@ import {
 import { getRankRow } from "@/lib/gamification/live-rank";
 import RankMovementBadge from "@/components/gamification/RankMovementBadge";
 import ScoreHistoryCard from "@/components/gamification/ScoreHistoryCard";
+import { formatDate } from "@/lib/date-utils";
 import PlayerCard, { type HudStat } from "@/components/profile/PlayerCard";
 import HallOfFame from "@/components/profile/HallOfFame";
 import { getHallOfFameForLogin } from "@/lib/gamification/hall-of-fame";
@@ -210,6 +212,7 @@ async function guestEstimate(
 }
 
 async function GuestProfilePage({ guest }: { guest: GuestProfile }) {
+  const locale = await getLocale();
   const canonical = guest.login.toLowerCase();
   const [estimate, viewerLogin] = await Promise.all([
     guestEstimate(guest),
@@ -237,6 +240,7 @@ async function GuestProfilePage({ guest }: { guest: GuestProfile }) {
         />
       )}
       <GuestProfileView
+        locale={locale}
         profile={guest}
         estimate={estimate}
         profileUrl={getProfileUrl(canonical)}
@@ -258,6 +262,7 @@ export default async function PublicProfilePage({
   searchParams: Promise<{ scorePeriod?: string | string[] }>;
 }) {
   const [{ username }, query] = await Promise.all([params, searchParams]);
+  const locale = await getLocale();
   const scorePeriod = isScoreHistoryPeriod(query.scorePeriod)
     ? query.scorePeriod
     : "all";
@@ -333,9 +338,10 @@ export default async function PublicProfilePage({
   const showPRs = widgets.includes("prs");
 
   const memberSinceFormatted = profile.memberSince
-    ? new Date(profile.memberSince).toLocaleDateString("en-US", {
+    ? formatDate(profile.memberSince, locale, {
         month: "long",
         year: "numeric",
+        timeZone: "UTC",
       })
     : null;
 
@@ -536,6 +542,7 @@ export default async function PublicProfilePage({
 
         {scoreHistory !== null && (
           <ScoreHistoryCard
+            locale={locale}
             login={profile.username}
             period={scorePeriod}
             points={scoreHistory}
@@ -547,12 +554,12 @@ export default async function PublicProfilePage({
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {showContributions && (
               <div className="lg:col-span-2">
-                <PublicContributionGraph data={profile.contributions} />
+                <PublicContributionGraph data={profile.contributions} locale={locale} />
               </div>
             )}
             {showStreak && (
               <div className={showContributions ? "" : "lg:col-span-3"}>
-                <PublicStreakTracker streak={profile.streak} />
+                <PublicStreakTracker streak={profile.streak} locale={locale} />
               </div>
             )}
           </div>
@@ -635,7 +642,9 @@ export default async function PublicProfilePage({
 
 function PublicContributionGraph({
   data: contributionData,
+  locale,
 }: {
+  locale: string;
   data: {
     days: number;
     total: number;
@@ -654,7 +663,7 @@ function PublicContributionGraph({
   const active = days.filter((d) => d.commits > 0).length;
   const best = days.reduce((a, b) => (b.commits > a.commits ? b : a), days[0]);
   const label = (day: string) =>
-    new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", {
+    formatDate(`${day}T00:00:00Z`, locale, {
       month: "short",
       day: "numeric",
       timeZone: "UTC",
@@ -741,8 +750,10 @@ function PublicContributionGraph({
 
 function PublicStreakTracker({
   streak,
+  locale,
 }: {
   streak: import("@/lib/public-profile-data").StreakData;
+  locale: string;
 }) {
   const stats = [
     {
@@ -769,9 +780,10 @@ function PublicStreakTracker({
     {
       label: "Last Active",
       value: streak.lastCommitDate
-        ? new Date(streak.lastCommitDate).toLocaleDateString("en-US", {
+        ? formatDate(streak.lastCommitDate, locale, {
             month: "short",
             day: "numeric",
+            timeZone: "UTC",
           })
         : "—",
       unit: "",

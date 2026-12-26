@@ -58,7 +58,7 @@ export default function RepoCard({ repo, onViewAnalytics }: RepoCardProps) {
           <span aria-hidden="true">·</span>
           <span className="truncate">
             {t("card.updated", {
-              when: formatRelativeDate(repo.updatedAt),
+              when: formatRelativeDate(repo.updatedAt, locale),
             })}
           </span>
         </div>

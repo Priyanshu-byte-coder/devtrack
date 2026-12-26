@@ -28,6 +28,27 @@ describe("formatDate", () => {
     expect(formatDate("2026-01-01")).toMatch(/Jan 1, 2026/);
   });
 
+  it("formats dates using the requested application locale", () => {
+    const date = new Date("2026-05-15T12:00:00.000Z");
+    expect(formatDate(date, "es")).toBe(
+      new Intl.DateTimeFormat("es", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      }).format(date)
+    );
+  });
+
+  it("keeps date-only values on the UTC calendar day near midnight", () => {
+    const date = new Date("2026-05-15T23:30:00.000Z");
+    expect(formatDate(date, "en", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      timeZone: "UTC",
+    })).toBe("May 15, 2026");
+  });
+
   it("formats a unix timestamp", () => {
     expect(formatDate(1747699200000)).toMatch(/May 20, 2025/);
   });
@@ -57,7 +78,7 @@ describe("formatRelativeDate", () => {
   it("returns formatted date for 30+ days ago", () => {
     const d = new Date();
     d.setDate(d.getDate() - 45);
-    expect(formatRelativeDate(d)).toMatch(/[A-Z][a-z]+ \d+, \d{4}/);
+    expect(formatRelativeDate(d)).toBe(new Intl.DateTimeFormat("en", {}).format(d));
   });
 
   it("throws on invalid input", () => {

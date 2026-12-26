@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useAccount } from "@/components/AccountContext";
+import { formatDate } from "@/lib/date-utils";
 import { parseGitHubRateLimit } from "@/lib/github-rate-limit-client";
 import { SkeletonBlock } from "./WidgetSkeleton";
 
@@ -75,7 +76,7 @@ export default function CIAnalytics() {
           // The card loads again when the countdown ends, so counting down to
           // a time already past (a clock running ahead) would ask in a loop.
           if (resetDate && resetDate.getTime() > Date.now()) {
-            const resetTimeStr = resetDate.toLocaleTimeString(locale, {
+            const resetTimeStr = formatDate(resetDate, locale, {
               hour: "2-digit",
               minute: "2-digit",
             });
@@ -133,7 +134,7 @@ export default function CIAnalytics() {
   const refreshLabel = isRateLimited
     ? rateLimitResetTime
       ? t("ciAnalytics.retryAt", {
-          time: rateLimitResetTime.toLocaleTimeString(locale, {
+          time: formatDate(rateLimitResetTime, locale, {
             hour: "2-digit",
             minute: "2-digit",
           }),
