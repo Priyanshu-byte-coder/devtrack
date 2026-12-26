@@ -91,7 +91,7 @@ function getBestWeek(data: Record<string, number>, locale: string): {
         day: "numeric",
         year: "numeric",
         timeZone: "UTC",
-      })}`;
+      });
     } else {
       weekLabel = bestWeekStr;
     }
