@@ -264,7 +264,7 @@ export default function BadgeSection({ username }: BadgeSectionProps) {
               {/* eslint-disable-next-line @next/next/no-img-element -- live SVG card from our own API */}
               <img
                 src={hallOfFameUrl}
-                alt="DevTrack Hall of Fame"
+                alt={t("hallOfFameBadgeAlt")}
                 height={64}
                 className="h-16 w-auto max-w-none"
               />
@@ -272,7 +272,7 @@ export default function BadgeSection({ username }: BadgeSectionProps) {
             <CopyableCodeBlock
               code={combinedMarkdown}
               onCopySuccess={showToast}
-              label={t("copyAll")}
+              label={commonT("copyAll")}
             />
           </div>
         </div>
