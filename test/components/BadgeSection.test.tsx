@@ -9,6 +9,48 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import BadgeSection from "@/components/BadgeSection";
+import { NextIntlClientProvider } from "next-intl";
+import enMessages from "../../messages/en.json";
+import esMessages from "../../messages/es.json";
+
+function renderWithIntl(locale = "en", messages: Record<string, unknown> = enMessages) {
+  return render(
+    <NextIntlClientProvider locale={locale} messages={messages}>
+      <BadgeSection username="OctoCat" />
+    </NextIntlClientProvider>
+  );
+}
+
+const toastErrorMock = vi.hoisted(() => vi.fn());
+
+vi.mock("sonner", () => ({
+  toast: {
+    error: toastErrorMock,
+  },
+}));
+
+ort React from "react";
+import "@testing-library/jest-dom/vitest";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import BadgeSection from "@/components/BadgeSection";
+import { NextIntlClientProvider } from "next-intl";
+import enMessages from "../../messages/en.json";
+import esMessages from "../../messages/es.json";
+
+function renderWithIntl(locale = "en", messages: Record<string, unknown> = enMessages) {
+  return render(
+    <NextIntlClientProvider locale={locale} messages={messages}>
+      <BadgeSection username="OctoCat" />
+    </NextIntlClientProvider>
+  );
+}
 
 const toastErrorMock = vi.hoisted(() => vi.fn());
 
@@ -49,7 +91,7 @@ describe("BadgeSection", () => {
   });
 
   it("renders preview images and absolute markdown snippets with UTM profile links", () => {
-    render(<BadgeSection username="OctoCat" />);
+    renderWithIntl();
 
     const origin = window.location.origin;
 
@@ -107,7 +149,7 @@ describe("BadgeSection", () => {
   });
 
   it("updates rank badge preview URL and markdown when switching boards", () => {
-    render(<BadgeSection username="Alice" />);
+    renderWithIntl("en", enMessages);
     const origin = window.location.origin;
 
     const globalBtn = screen.getByRole("button", { name: "Global" });
