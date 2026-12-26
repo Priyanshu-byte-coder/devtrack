@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { NextRequest } from "next/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   githubRequest: vi.fn(),
@@ -590,5 +590,113 @@ describe("GET /api/metrics/prs in-range pagination", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("GET /api/metrics/prs combined partial account failures", () => {
+  const combinedRequest = (view?: string) => {
+    const query = view
+      ? `?accountId=combined&view=${view}`
+      : "?accountId=combined";
+    return new NextRequest(`https://devtrack.test/api/metrics/prs${query}`);
+  };
+  const accountPrResponse = (login: string, number: number) =>
+    Response.json({
+      data: {
+        inRange: {
+          issueCount: 1,
+          nodes: [
+            {
+              ...makePR(number),
+              url: `https://github.com/${login}/project/pull/${number}`,
+              state: "MERGED",
+              mergedAt: "2026-10-02T00:00:00Z",
+              repository: { nameWithOwner: `${login}/project` },
+            },
+          ],
+        },
+        openNow: { issueCount: 0, nodes: [] },
+        openDrafts: { issueCount: 0 },
+        user: null,
+      },
+    });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.githubRequest.mockReset();
+    mocks.excludedOrgs = [];
+  });
+
+  afterEach(() => {
+    mocks.excludedOrgs = null;
+  });
+
+  it("reports partial results when 1 of 2 linked accounts succeeds", async () => {
+    vi.mocked(getAllAccounts).mockResolvedValueOnce([
+      { githubId: "100", githubLogin: "alice", token: "test-token" },
+      { githubId: "200", githubLogin: "bob", token: "bob-token" },
+    ]);
+    mocks.githubRequest
+      .mockResolvedValueOnce(accountPrResponse("alice", 1))
+      .mockRejectedValueOnce(new Error("Linked account failed"));
+
+    const response = await GET(combinedRequest());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      merged: 1,
+      complete: false,
+      partialReason: "Pull request metrics loaded for 1 of 2 linked accounts",
+    });
+  });
+
+  it("reports partial results when 2 of 3 linked accounts succeed", async () => {
+    vi.mocked(getAllAccounts).mockResolvedValueOnce([
+      { githubId: "100", githubLogin: "alice", token: "test-token" },
+      { githubId: "200", githubLogin: "bob", token: "bob-token" },
+      { githubId: "300", githubLogin: "carol", token: "carol-token" },
+    ]);
+    mocks.githubRequest
+      .mockResolvedValueOnce(accountPrResponse("alice", 1))
+      .mockRejectedValueOnce(new Error("bob failed"))
+      .mockResolvedValueOnce(accountPrResponse("carol", 2));
+
+    const response = await GET(combinedRequest());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      merged: 2,
+      complete: false,
+      partialReason: "Pull request metrics loaded for 2 of 3 linked accounts",
+    });
+  });
+
+  it("omits complete and partialReason when all linked accounts succeed", async () => {
+    vi.mocked(getAllAccounts).mockResolvedValueOnce([
+      { githubId: "100", githubLogin: "alice", token: "test-token" },
+      { githubId: "200", githubLogin: "bob", token: "bob-token" },
+    ]);
+    mocks.githubRequest
+      .mockResolvedValueOnce(accountPrResponse("alice", 1))
+      .mockResolvedValueOnce(accountPrResponse("bob", 2));
+
+    const response = await GET(combinedRequest());
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body).toMatchObject({ merged: 2 });
+    expect(body).not.toHaveProperty("complete");
+    expect(body).not.toHaveProperty("partialReason");
+  });
+
+  it("preserves 502 error in view=merges when any linked account fails", async () => {
+    vi.mocked(getAllAccounts).mockResolvedValueOnce([
+      { githubId: "100", githubLogin: "alice", token: "test-token" },
+      { githubId: "200", githubLogin: "bob", token: "bob-token" },
+    ]);
+    mocks.githubRequest
+      .mockResolvedValueOnce(accountPrResponse("alice", 1))
+      .mockRejectedValueOnce(new Error("bob failed"));
+
+    const response = await GET(combinedRequest("merges"));
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({ error: "GitHub API error" });
   });
 });

@@ -290,6 +290,7 @@ export async function GET(req: NextRequest) {
 
   try {
     let raws: PullRequestRaw[];
+    let partialReason: string | undefined;
 
     if (!accountId || accountId === session.githubId) {
       raws = [
@@ -340,6 +341,9 @@ export async function GET(req: NextRequest) {
           );
           throw failure?.reason ?? new Error("No accounts found");
         }
+        if (raws.length < accounts.length) {
+          partialReason = `Pull request metrics loaded for ${raws.length} of ${accounts.length} linked accounts`;
+        }
       } else {
         const token = await getAccountToken(userRow.id, accountId);
         const { data: accountRow } = await supabaseAdmin
@@ -388,6 +392,7 @@ export async function GET(req: NextRequest) {
             : "0%",
         topRepos: summary.reviews.topRepos,
       },
+      ...(partialReason ? { complete: false, partialReason } : {}),
     });
   } catch (error) {
     const githubLimit = githubRateLimitResponse(error);
