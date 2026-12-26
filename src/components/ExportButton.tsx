@@ -158,7 +158,7 @@ function getGoalStatusSummary(goals: Goal[]): GoalStatusSummary {
   );
 }
 
-function getMonthlySummary(commitActivity: DayData[]): MonthlySummary[] {
+function getMonthlySummary(commitActivity: DayData[], locale: string): MonthlySummary[] {
   const months = new Map<
     string,
     {
@@ -207,7 +207,7 @@ function getMonthlySummary(commitActivity: DayData[]): MonthlySummary[] {
     });
 }
 
-function getExportInsights(goals: Goal[], commitActivity: DayData[]): string[] {
+function getExportInsights(goals: Goal[], commitActivity: DayData[], locale: string): string[] {
   const insights: string[] = [];
   const totalCommits = getTotalCommits(commitActivity);
   const activeDays = getActiveDays(commitActivity);
@@ -370,8 +370,8 @@ export default function ExportButton() {
       const bestDay = getBestCommitDay(contribData);
       const highestCommits = getHighestCommitsInOneDay(contribData);
       const averageGoalProgress = getAverageGoalProgress(goalsData);
-      const monthlySummary = getMonthlySummary(contribData);
-      const insights = getExportInsights(goalsData, contribData);
+      const monthlySummary = getMonthlySummary(contribData, locale);
+      const insights = getExportInsights(goalsData, contribData, locale);
       const goalStatusSummary = getGoalStatusSummary(goalsData);
 
       let csv = "Report Summary\n";
