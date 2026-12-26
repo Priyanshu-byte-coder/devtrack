@@ -1,4 +1,4 @@
-﻿export class RequestBodyTooLargeError extends Error {}
+export class RequestBodyTooLargeError extends Error {}
 /** Count bytes while reading so chunked requests cannot allocate an unbounded body. */
 export async function readBoundedText(
   request: Request,
@@ -17,7 +17,11 @@ export async function readBoundedText(
       if (done) break;
       size += value.byteLength;
       if (size > maxBytes) {
-        await reader.cancel();
+        try {
+          await reader.cancel();
+        } catch {
+          // The limit was already exceeded, even if stream cleanup failed.
+        }
         throw new RequestBodyTooLargeError("Request too large");
       }
       chunks.push(value);
