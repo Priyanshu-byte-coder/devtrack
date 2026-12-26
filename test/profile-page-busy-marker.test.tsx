@@ -7,6 +7,9 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("server-only", () => ({}));
+vi.mock("next-intl/server", () => ({
+  getLocale: vi.fn(async () => "en"),
+}));
 vi.mock("@/lib/server-session", () => ({
   getServerSession: vi.fn(async () => null),
 }));
