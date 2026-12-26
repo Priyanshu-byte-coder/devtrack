@@ -141,7 +141,7 @@ describe("BadgeSection", () => {
   });
 
   it("copies markdown to clipboard and shows toast for 2000ms", async () => {
-    render(<BadgeSection username="Alice" />);
+    renderWithIntl("Alice");
     const origin = window.location.origin;
 
     const toastEl = screen.getByRole("status").firstElementChild!;
@@ -168,7 +168,7 @@ describe("BadgeSection", () => {
   });
 
   it("copies all four badges with the Copy all button", async () => {
-    render(<BadgeSection username="Alice" />);
+    renderWithIntl("Alice");
     const origin = window.location.origin;
 
     const expectedMarkdown = [
@@ -188,7 +188,7 @@ describe("BadgeSection", () => {
   it("calls toast.error when clipboard copy fails", async () => {
     writeTextMock.mockRejectedValueOnce(new Error("Clipboard denied"));
 
-    render(<BadgeSection username="Alice" />);
+    renderWithIntl("Alice");
 
     const copyButtons = screen.getAllByRole("button", { name: /copy/i });
     await act(async () => {
