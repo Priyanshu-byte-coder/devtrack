@@ -13,10 +13,10 @@ import { NextIntlClientProvider } from "next-intl";
 import enMessages from "../../messages/en.json";
 import esMessages from "../../messages/es.json";
 
-function renderWithIntl(locale = "en", messages: Record<string, unknown> = enMessages) {
+function renderWithIntl(username = "OctoCat", locale = "en", messages: Record<string, unknown> = enMessages) {
   return render(
     <NextIntlClientProvider locale={locale} messages={messages}>
-      <BadgeSection username="OctoCat" />
+      <BadgeSection username={username} />
     </NextIntlClientProvider>
   );
 }
@@ -60,16 +60,7 @@ vi.mock("sonner", () => ({
   },
 }));
 
-vi.mock("next-intl", () => ({
-  useTranslations: () => (key: string) => {
-    const translations: Record<string, string> = {
-      addBadgesToReadme: "Add badges to your README",
-      allBadges: "All badges",
-      copyAll: "Copy all",
-    };
-    return translations[key] ?? key;
-  },
-}));
+
 
 describe("BadgeSection", () => {
   let writeTextMock: ReturnType<typeof vi.fn>;
@@ -149,7 +140,7 @@ describe("BadgeSection", () => {
   });
 
   it("updates rank badge preview URL and markdown when switching boards", () => {
-    renderWithIntl("en", enMessages);
+    renderWithIntl("Alice", "en", enMessages);
     const origin = window.location.origin;
 
     const globalBtn = screen.getByRole("button", { name: "Global" });
