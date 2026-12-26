@@ -500,8 +500,8 @@ export default function ExportButton() {
       const bestDay = getBestCommitDay(contribData);
       const highestCommits = getHighestCommitsInOneDay(contribData);
       const averageGoalProgress = getAverageGoalProgress(goalsData);
-      const monthlySummary = getMonthlySummary(contribData);
-      const insights = getExportInsights(goalsData, contribData);
+      const monthlySummary = getMonthlySummary(contribData, locale);
+      const insights = getExportInsights(goalsData, contribData, locale);
       const pageWidth = doc.internal.pageSize.getWidth();
       const marginX = 14;
       const contentWidth = pageWidth - marginX * 2;
@@ -816,9 +816,9 @@ export default function ExportButton() {
           averageGoalProgress: getAverageGoalProgress(goalsData),
         },
         prMetrics: prData,
-        insights: getExportInsights(goalsData, contribData),
+        insights: getExportInsights(goalsData, contribData, locale),
         goals: goalsData,
-        monthlySummary: getMonthlySummary(contribData),
+        monthlySummary: getMonthlySummary(contribData, locale),
         commitActivity: contribData,
         goalStatusOverview: getGoalStatusSummary(goalsData),
         // Include full database dump if Supabase is connected
