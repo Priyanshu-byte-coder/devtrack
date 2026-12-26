@@ -29,37 +29,6 @@ vi.mock("sonner", () => ({
   },
 }));
 
-ort React from "react";
-import "@testing-library/jest-dom/vitest";
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-} from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import BadgeSection from "@/components/BadgeSection";
-import { NextIntlClientProvider } from "next-intl";
-import enMessages from "../../messages/en.json";
-import esMessages from "../../messages/es.json";
-
-function renderWithIntl(locale = "en", messages: Record<string, unknown> = enMessages) {
-  return render(
-    <NextIntlClientProvider locale={locale} messages={messages}>
-      <BadgeSection username="OctoCat" />
-    </NextIntlClientProvider>
-  );
-}
-
-const toastErrorMock = vi.hoisted(() => vi.fn());
-
-vi.mock("sonner", () => ({
-  toast: {
-    error: toastErrorMock,
-  },
-}));
-
 
 
 describe("BadgeSection", () => {
@@ -140,7 +109,7 @@ describe("BadgeSection", () => {
   });
 
   it("updates rank badge preview URL and markdown when switching boards", () => {
-    renderWithIntl("Alice", "en", enMessages);
+    renderWithIntl("Alice");
     const origin = window.location.origin;
 
     const globalBtn = screen.getByRole("button", { name: "Global" });
@@ -232,5 +201,13 @@ describe("BadgeSection", () => {
     expect(screen.getByRole("status").firstElementChild).toHaveClass(
       "opacity-0"
     );
+  });
+
+  it("renders translated badge labels and accessible names in Spanish", () => {
+    renderWithIntl("Alice", "es", esMessages);
+    expect(screen.getByRole("heading", { name: "Muéstralo en GitHub" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Clasificación que muestra la insignia" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Temporada" })).toBeInTheDocument();
+    expect(screen.getByAltText("Insignia de clasificación de DevTrack")).toBeInTheDocument();
   });
 });
