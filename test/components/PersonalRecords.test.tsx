@@ -90,7 +90,7 @@ describe("PersonalRecords Confetti", () => {
     sessionStorage.setItem("devtrack_records_test-account_longest_streak", "3");
     sessionStorage.setItem("devtrack_records_test-account_best_day", "8");
 
-    render(<PersonalRecords />);
+    renderWithIntl();
 
     await waitFor(() => {
       expect(screen.getByText("Longest Streak")).toBeInTheDocument();
@@ -106,7 +106,7 @@ describe("PersonalRecords Confetti", () => {
     sessionStorage.setItem("devtrack_records_test-account_longest_streak", "5");
     sessionStorage.setItem("devtrack_records_test-account_best_day", "12");
 
-    render(<PersonalRecords />);
+    renderWithIntl();
 
     await waitFor(() => {
       expect(screen.getByText("Longest Streak")).toBeInTheDocument();
@@ -132,7 +132,7 @@ describe("PersonalRecords Confetti", () => {
     // 2. Set lower records to try to trigger confetti
     sessionStorage.setItem("devtrack_records_test-account_longest_streak", "3");
 
-    render(<PersonalRecords />);
+    renderWithIntl();
 
     await waitFor(() => {
       expect(screen.getByText("Longest Streak")).toBeInTheDocument();
@@ -142,4 +142,18 @@ describe("PersonalRecords Confetti", () => {
       expect(mockConfetti).not.toHaveBeenCalled();
     });
   });
+
+  it("renders Spanish labels and locale-aware date formatting", async () => {
+    renderWithIntl("es", esMessages);
+    await waitFor(() => {
+      expect(screen.getByText("Racha más larga")).toBeInTheDocument();
+      expect(screen.getByText("Mejor día")).toBeInTheDocument();
+    });
+    const expectedDate = new Intl.DateTimeFormat("es", {
+      month: "short", day: "numeric", year: "numeric", timeZone: "UTC",
+    }).format(new Date(Date.UTC(2026, 5, 1)));
+    expect(screen.getByText(expectedDate)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Récords personales" })).toBeInTheDocument();
+  });
+
 });
