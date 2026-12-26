@@ -156,6 +156,17 @@ describe("cv resume pipeline (offline)", () => {
                   technologies: [knownLang],
                   confidence: 90,
                 },
+                ...(classification.repositoryAnalyses.length > 1
+                  ? [
+                      {
+                        text: `Merged ${classification.contributionScores.totalPRsMerged} pull requests in ${classification.repositoryAnalyses[1].name}.`,
+                        repository:
+                          classification.repositoryAnalyses[1].nameWithOwner,
+                        technologies: [knownLang],
+                        confidence: 90,
+                      },
+                    ]
+                  : []),
               ])
             );
           }

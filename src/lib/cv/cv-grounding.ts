@@ -310,6 +310,32 @@ export function buildProjectGroundingFacts(
   };
 }
 
+// Cross-repo summary bullets (such as "Merged 16 pull requests across 2
+// repositories") can still carry a primary repository field for display, so
+// they keep profile-wide totals instead of being limited to one repository.
+const MULTI_REPO_BULLET_RE =
+  /\b(?:across|spanning)\s+(?:\d+|[a-z-]+)\s+(?:repositor(?:y|ies)|repos?|projects?|codebases?)\b|\bmultiple\s+(?:repositor(?:y|ies)|repos?|projects?|codebases?)\b/i;
+
+/**
+ * Grounding facts for a resume bullet point.
+ *
+ * When a multi-repository profile attributes a bullet to a single repository
+ * (without describing work across multiple repositories), numeric claims are
+ * restricted to that repository's own metrics so one repo cannot borrow
+ * another repo's PRs, line counts, or description numbers.
+ */
+export function buildBulletGroundingFacts(
+  text: string,
+  repo: RepositoryAnalysis | null,
+  profile: GroundingFacts,
+  repoCount: number
+): GroundingFacts {
+  if (!repo || repoCount <= 1 || MULTI_REPO_BULLET_RE.test(text)) {
+    return profile;
+  }
+  return buildProjectGroundingFacts(repo, profile);
+}
+
 /**
  * True when `claim` is an honest way to write `actual`: exact, or rounded
  * down to its leading digit ("1,000+" or "1.2K" for 1,234). "1.3K" for 1,250
