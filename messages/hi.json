@@ -1061,9 +1061,8 @@
       "repositories": "रिपॉजिटरी",
       "noRepos": "इस अवधि के लिए कोई रिपॉजिटरी नहीं मिली। व्यापक विश्लेषण विंडो आज़माएं।",
       "detailAria": "रिपॉजिटरी हेल्थ विवरण",
-      "rateLimited": "GitHub API की सीमा पूरी हो गई है। कुछ मिनट बाद फिर से प्रयास करें।",
-      "rateLimitedWithReset": "GitHub API की सीमा पूरी हो गई है। {time} के बाद फिर से प्रयास करें।"
-    },
+"rateLimited": "GitHub API की अनुरोध सीमा पूरी हो गई है। कुछ मिनट बाद फिर से प्रयास करें।",
+      "rateLimitedWithReset": "GitHub API की अनुरोध सीमा पूरी हो गई है। {time} के बाद फिर से प्रयास करें।"    },
     "card": {
       "selectAria": "{repo} चुनें — हेल्थ स्कोर {score}, {label}",
       "points": "अंक"
