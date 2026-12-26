@@ -18,10 +18,15 @@ const enT = createTranslator({ locale: "en", messages: enMessages });
 function renderWithIntl(
   ui: React.ReactElement,
   locale = "en",
-  messages: Record<string, unknown> = enMessages
+  messages: Record<string, unknown> = enMessages,
+  timeZone = "UTC"
 ) {
   return render(
-    <NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
+    <NextIntlClientProvider
+      locale={locale}
+      messages={messages}
+      timeZone={timeZone}
+    >
       {ui}
     </NextIntlClientProvider>
   );
@@ -209,6 +214,50 @@ describe("GoalHistory", () => {
     const zeroBar = items[2].querySelector(".bg-accent\\/50");
     expect(zeroBar).toHaveStyle({ width: "0%" });
   });
+
+  it.each([
+    {
+      locale: "en",
+      messages: enMessages,
+      weekly: "Nov 2, 2026",
+      monthly: "Nov 1, 2026",
+    },
+    {
+      locale: "es",
+      messages: esMessages,
+      weekly: "2 nov 2026",
+      monthly: "1 nov 2026",
+    },
+  ])(
+    "preserves archived UTC period dates in the $locale locale",
+    async ({ locale, messages, weekly, monthly }) => {
+      const monthlyHistory = {
+        ...mockHistory[1],
+        period_start: "2026-11-01T00:00:00.000Z",
+        period_end: "2026-11-30T23:59:59.999Z",
+      };
+      fetchMock.mockImplementation(() =>
+        reply(200, { history: [mockHistory[0], monthlyHistory] })
+      );
+
+      renderWithIntl(<GoalHistory />, locale, messages, "America/Los_Angeles");
+      fireEvent.click(
+        screen.getByRole("button", { name: messages.goals.history.toggle })
+      );
+
+      const list = await screen.findByRole("list", {
+        name: messages.goals.history.listAriaLabel,
+      });
+      const items = list.querySelectorAll("li");
+      const t = createTranslator({ locale, messages });
+      expect
+        .soft(items[0])
+        .toHaveTextContent(t("goals.history.weekOf", { date: weekly }));
+      expect
+        .soft(items[1])
+        .toHaveTextContent(t("goals.history.weekOf", { date: monthly }));
+    }
+  );
 
   it("displays API error message and retries successfully", async () => {
     fetchMock
