@@ -205,27 +205,29 @@ export function AIMentorWidget() {
             </span>
             {t("title")}
           </h2>
-          <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
-            {t.rich(data.trend.fromZero ? "trendFromZero" : "trend", {
-              change: (label) => (
-                <span
-                  className={
-                    data.trend.direction === "up"
-                      ? "text-[var(--success)] font-medium"
-                      : "text-[var(--destructive)] font-medium"
-                  }
-                >
-                  {data.trend.direction === "up" ? "↑" : "↓"}&nbsp;
-                  {data.trend.fromZero
-                    ? label
-                    : format.number(data.trend.percentage / 100, {
-                        style: "percent",
-                        maximumFractionDigits: 2,
-                      })}
-                </span>
-              ),
-            })}
-          </p>
+          {!data.trend.noData && (
+            <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
+              {t.rich(data.trend.fromZero ? "trendFromZero" : "trend", {
+                change: (label) => (
+                  <span
+                    className={
+                      data.trend.direction === "up"
+                        ? "text-[var(--success)] font-medium"
+                        : "text-[var(--destructive)] font-medium"
+                    }
+                  >
+                    {data.trend.direction === "up" ? "↑" : "↓"}&nbsp;
+                    {data.trend.fromZero
+                      ? label
+                      : format.number(data.trend.percentage / 100, {
+                          style: "percent",
+                          maximumFractionDigits: 2,
+                        })}
+                  </span>
+                ),
+              })}
+            </p>
+          )}
         </div>
 
         <div className="flex items-center gap-3">
