@@ -98,17 +98,20 @@ const RepoItem = memo(
       { classes: string; ariaLabel: string; label: string }
     > = {
       Small: {
-        classes: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
+        classes:
+          "bg-success/10 text-foreground dark:text-success border-success/20",
         ariaLabel: t("topRepos.codebaseSizeSmallAria"),
         label: t("topRepos.codebaseSizeSmall"),
       },
       Medium: {
-        classes: "bg-amber-500/10 text-amber-400 border-amber-500/20",
+        classes:
+          "bg-warning/10 text-foreground dark:text-warning border-warning/20",
         ariaLabel: t("topRepos.codebaseSizeMediumAria"),
         label: t("topRepos.codebaseSizeMedium"),
       },
       Large: {
-        classes: "bg-blue-500/10 text-blue-400 border-blue-500/20",
+        classes:
+          "bg-accent/10 text-foreground dark:text-accent border-accent/20",
         ariaLabel: t("topRepos.codebaseSizeLargeAria"),
         label: t("topRepos.codebaseSizeLarge"),
       },
@@ -335,7 +338,7 @@ const LANGUAGE_COLORS: Record<string, string> = {
   Shell: "#89e051",
 };
 
-const FALLBACK_LANGUAGE_COLOR = "#6b7280";
+const FALLBACK_LANGUAGE_COLOR = "var(--muted-foreground)";
 
 function getLanguageColor(name: string): string {
   return LANGUAGE_COLORS[name] ?? FALLBACK_LANGUAGE_COLOR;
@@ -671,7 +674,7 @@ export default function TopRepos() {
         >
           <span>{t("actions.savedProjects")}</span>
           {bookmarkedRepos.length > 0 && (
-            <span className="bg-[var(--accent)] px-1.5 py-0.5 text-[10px] text-white">
+            <span className="bg-[var(--accent)] px-1.5 py-0.5 text-[10px] text-accent-foreground dark:text-background">
               {bookmarkedRepos.length}
             </span>
           )}
