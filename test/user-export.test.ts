@@ -85,7 +85,18 @@ function buildChain(result: unknown) {
  * `auditRow` null means "no recent export" → rate limit not hit.
  */
 function setupSupabase(auditRow: unknown = null) {
-  const auditInsert = vi.fn().mockResolvedValue({ data: null, error: null });
+  const claimRow = {
+    id: "claim-1",
+    created_at: new Date().toISOString(),
+  };
+  const auditSingle = vi
+    .fn()
+    .mockResolvedValue({ data: claimRow, error: null });
+  const auditInsert = vi.fn().mockReturnValue({
+    select: vi.fn().mockReturnValue({ single: auditSingle }),
+  });
+  const auditDeleteEq = vi.fn().mockResolvedValue({ data: null, error: null });
+  const auditDelete = vi.fn().mockReturnValue({ eq: auditDeleteEq });
   const emptyResult = { data: [], error: null };
   const singleResult = {
     data: {
@@ -125,10 +136,12 @@ function setupSupabase(auditRow: unknown = null) {
             eq: vi.fn().mockReturnValue({
               gte: vi.fn().mockReturnValue({
                 order: vi.fn().mockReturnValue({
-                  limit: vi.fn().mockReturnValue({
-                    maybeSingle: vi
-                      .fn()
-                      .mockResolvedValue({ data: auditRow, error: null }),
+                  order: vi.fn().mockReturnValue({
+                    limit: vi.fn().mockReturnValue({
+                      maybeSingle: vi
+                        .fn()
+                        .mockResolvedValue({ data: auditRow, error: null }),
+                    }),
                   }),
                 }),
               }),
@@ -136,6 +149,7 @@ function setupSupabase(auditRow: unknown = null) {
           }),
         }),
         insert: auditInsert,
+        delete: auditDelete,
       };
     }
     if (table === "users") {
@@ -149,7 +163,13 @@ function setupSupabase(auditRow: unknown = null) {
     return { select: vi.fn().mockReturnValue(chain) };
   });
 
-  return { auditInsert, streakMilestonesSelect, userSelect };
+  return {
+    auditInsert,
+    auditDelete,
+    auditDeleteEq,
+    streakMilestonesSelect,
+    userSelect,
+  };
 }
 
 type HistoryRow = { id: string; user_id: string };
@@ -541,13 +561,214 @@ describe("GET /api/user/export", () => {
     expect(row.action).toBe("export");
   });
 
-  it("does not write an audit log entry when rate-limited", async () => {
-    const { auditInsert } = setupSupabase({
+  it("releases the losing claim when rate-limited", async () => {
+    const { auditInsert, auditDeleteEq } = setupSupabase({
+      id: "existing-claim",
       created_at: new Date().toISOString(),
     });
     const { GET } = await import("@/app/api/user/export/route");
-    await GET(makeRequest());
-    expect(auditInsert).not.toHaveBeenCalled();
+    const res = await GET(makeRequest());
+    expect(res.status).toBe(429);
+    expect(res.headers.get("Retry-After")).toBeTruthy();
+    expect(auditInsert).toHaveBeenCalledOnce();
+    expect(auditDeleteEq).toHaveBeenCalledWith("id", "claim-1");
+  });
+
+  it("returns 503 without collecting user data when the audit claim insert fails", async () => {
+    const { userSelect, auditDelete } = setupSupabase(null);
+    const original = mocks.supabaseFrom.getMockImplementation()!;
+    mocks.supabaseFrom.mockImplementation((table: string) => {
+      if (table === "data_export_audit") {
+        return {
+          insert: vi.fn().mockReturnValue({
+            select: vi.fn().mockReturnValue({
+              single: vi.fn().mockResolvedValue({
+                data: null,
+                error: { message: "insert failed" },
+              }),
+            }),
+          }),
+          delete: auditDelete,
+        };
+      }
+      return original(table);
+    });
+
+    const { GET } = await import("@/app/api/user/export/route");
+    const res = await GET(makeRequest());
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: "Export data is unavailable" });
+    expect(userSelect).not.toHaveBeenCalled();
+    expect(auditDelete).not.toHaveBeenCalled();
+  });
+
+  it("lets only one of two concurrent ZIP exports through the hourly limit", async () => {
+    setupSupabase(null);
+    const original = mocks.supabaseFrom.getMockImplementation()!;
+
+    type AuditRow = Record<string, string>;
+    const rows: AuditRow[] = [];
+    let nextId = 0;
+    const auditTable = () => ({
+      insert: (row: AuditRow) => {
+        const inserted = (async () => {
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          const stored = {
+            ...row,
+            id: `audit-${++nextId}`,
+            created_at: new Date().toISOString(),
+          };
+          rows.push(stored);
+          return { data: stored, error: null };
+        })();
+        return {
+          select: () => ({ single: () => inserted }),
+        };
+      },
+      select: () => {
+        const filters: Array<[string, string]> = [];
+        let since = "";
+        const orders: Array<[string, boolean]> = [];
+        const chain: Record<string, unknown> = {
+          eq: (column: string, value: string) => {
+            filters.push([column, value]);
+            return chain;
+          },
+          gte: (_column: string, value: string) => {
+            since = value;
+            return chain;
+          },
+          order: (column: string, opts: { ascending: boolean }) => {
+            orders.push([column, opts.ascending]);
+            return chain;
+          },
+          limit: () => chain,
+          maybeSingle: async () => {
+            const matching = rows
+              .filter(
+                (row) =>
+                  filters.every(([column, value]) => row[column] === value) &&
+                  row.created_at >= since
+              )
+              .sort((a, b) => {
+                for (const [column, ascending] of orders) {
+                  const cmp = a[column].localeCompare(b[column]);
+                  if (cmp !== 0) return ascending ? cmp : -cmp;
+                }
+                return 0;
+              });
+            return { data: matching[0] ?? null, error: null };
+          },
+        };
+        return chain;
+      },
+      delete: () => ({
+        eq: async (column: string, value: string) => {
+          const index = rows.findIndex((row) => row[column] === value);
+          if (index >= 0) rows.splice(index, 1);
+          return { data: null, error: null };
+        },
+      }),
+    });
+    mocks.supabaseFrom.mockImplementation((table: string) =>
+      table === "data_export_audit" ? auditTable() : original(table)
+    );
+
+    const { GET } = await import("@/app/api/user/export/route");
+    const [first, second] = await Promise.all([
+      GET(makeRequest()),
+      GET(makeRequest()),
+    ]);
+
+    expect([first.status, second.status].sort()).toEqual([200, 429]);
+    const limited = first.status === 429 ? first : second;
+    expect(Number(limited.headers.get("Retry-After"))).toBeGreaterThan(0);
+    expect(rows).toHaveLength(1);
+  });
+
+  it("shares the hourly claim atomically across concurrent ZIP and JSON exports", async () => {
+    setupSupabase(null);
+    const original = mocks.supabaseFrom.getMockImplementation()!;
+
+    type AuditRow = Record<string, string>;
+    const rows: AuditRow[] = [];
+    let nextId = 0;
+    const auditTable = () => ({
+      insert: (row: AuditRow) => {
+        const inserted = (async () => {
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          const stored = {
+            ...row,
+            id: `audit-${++nextId}`,
+            created_at: new Date().toISOString(),
+          };
+          rows.push(stored);
+          return { data: stored, error: null };
+        })();
+        return {
+          select: () => ({ single: () => inserted }),
+        };
+      },
+      select: () => {
+        const filters: Array<[string, string]> = [];
+        let since = "";
+        const orders: Array<[string, boolean]> = [];
+        const chain: Record<string, unknown> = {
+          eq: (column: string, value: string) => {
+            filters.push([column, value]);
+            return chain;
+          },
+          gte: (_column: string, value: string) => {
+            since = value;
+            return chain;
+          },
+          order: (column: string, opts: { ascending: boolean }) => {
+            orders.push([column, opts.ascending]);
+            return chain;
+          },
+          limit: () => chain,
+          maybeSingle: async () => {
+            const matching = rows
+              .filter(
+                (row) =>
+                  filters.every(([column, value]) => row[column] === value) &&
+                  row.created_at >= since
+              )
+              .sort((a, b) => {
+                for (const [column, ascending] of orders) {
+                  const cmp = a[column].localeCompare(b[column]);
+                  if (cmp !== 0) return ascending ? cmp : -cmp;
+                }
+                return 0;
+              });
+            return { data: matching[0] ?? null, error: null };
+          },
+        };
+        return chain;
+      },
+      delete: () => ({
+        eq: async (column: string, value: string) => {
+          const index = rows.findIndex((row) => row[column] === value);
+          if (index >= 0) rows.splice(index, 1);
+          return { data: null, error: null };
+        },
+      }),
+    });
+    mocks.supabaseFrom.mockImplementation((table: string) =>
+      table === "data_export_audit" ? auditTable() : original(table)
+    );
+
+    const { GET: getZip } = await import("@/app/api/user/export/route");
+    const { GET: getJson } = await import("@/app/api/user/data-export/route");
+    const [zipRes, jsonRes] = await Promise.all([
+      getZip(makeRequest()),
+      getJson(new NextRequest("http://localhost/api/user/data-export")),
+    ]);
+
+    expect([zipRes.status, jsonRes.status].sort()).toEqual([200, 429]);
+    const limited = zipRes.status === 429 ? zipRes : jsonRes;
+    expect(Number(limited.headers.get("Retry-After"))).toBeGreaterThan(0);
+    expect(rows).toHaveLength(1);
   });
 
   it("queries the correct column names for streak milestones", async () => {
@@ -698,7 +919,7 @@ describe("GET /api/user/export", () => {
   });
 
   it("returns 503 with no ZIP when reading webhook_deliveries fails", async () => {
-    const { auditInsert } = setupSupabase(null);
+    const { auditDeleteEq } = setupSupabase(null);
     const original = mocks.supabaseFrom.getMockImplementation()!;
 
     mocks.supabaseFrom.mockImplementation((table: string) => {
@@ -735,7 +956,7 @@ describe("GET /api/user/export", () => {
     const res = await GET(makeRequest());
     expect(res.status).toBe(503);
     expect(res.headers.get("Content-Type")).not.toBe("application/zip");
-    expect(auditInsert).not.toHaveBeenCalled();
+    expect(auditDeleteEq).toHaveBeenCalledWith("id", "claim-1");
   });
 });
 
@@ -826,7 +1047,7 @@ it("fails explicitly when an export dataset cannot be read", async () => {
     githubLogin: "alice",
   });
   mocks.resolveAppUser.mockResolvedValue({ id: "user-1" });
-  const { auditInsert } = setupSupabase();
+  const { auditDeleteEq } = setupSupabase();
   const original = mocks.supabaseFrom.getMockImplementation()!;
   mocks.supabaseFrom.mockImplementation((table: string) =>
     table === "goals"
@@ -841,5 +1062,5 @@ it("fails explicitly when an export dataset cannot be read", async () => {
   expect(await response.json()).toEqual({
     error: "Export data is unavailable",
   });
-  expect(auditInsert).not.toHaveBeenCalled();
+  expect(auditDeleteEq).toHaveBeenCalledWith("id", "claim-1");
 });

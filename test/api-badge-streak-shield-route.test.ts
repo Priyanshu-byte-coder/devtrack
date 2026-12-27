@@ -7,18 +7,17 @@ import type { ActiveDates } from "@/lib/streak-data";
 const mocks = vi.hoisted(() => ({
   checkBadgeRateLimit: vi.fn(),
   getBadgeClientIp: vi.fn(),
-  isRegisteredDevTrackUser: vi.fn(),
+  isPublicBadgeWidgetEnabled: vi.fn(),
   fetchPublicContributionDays: vi.fn(),
   calculateStreakFromDates: vi.fn(),
   logError: vi.fn(),
   supabaseFrom: vi.fn(),
+  getCachedData: vi.fn(),
   redisStore: new Map<string, unknown>(),
 }));
 
 vi.mock("@/lib/redis-cache-helper", () => ({
-  getCachedData: vi.fn(
-    async (key: string) => mocks.redisStore.get(key) ?? null
-  ),
+  getCachedData: mocks.getCachedData,
   setCachedData: vi.fn(async (key: string, value: unknown) => {
     mocks.redisStore.set(key, value);
   }),
@@ -39,7 +38,7 @@ vi.mock("@/lib/badge-validation", async (importOriginal) => {
     await importOriginal<typeof import("@/lib/badge-validation")>();
   return {
     ...actual,
-    isRegisteredDevTrackUser: mocks.isRegisteredDevTrackUser,
+    isPublicBadgeWidgetEnabled: mocks.isPublicBadgeWidgetEnabled,
   };
 });
 
@@ -138,8 +137,12 @@ describe("GET /api/badge/streak-shield route", () => {
     });
     mocks.getBadgeClientIp.mockReturnValue("127.0.0.1");
 
-    // Default registration: registered
-    mocks.isRegisteredDevTrackUser.mockResolvedValue(true);
+    // Default visibility: public with streak widget enabled
+    mocks.isPublicBadgeWidgetEnabled.mockResolvedValue(true);
+
+    mocks.getCachedData.mockImplementation(
+      async (key: string) => mocks.redisStore.get(key) ?? null
+    );
 
     // Default Supabase: user found, no freezes
     setupSupabase();
@@ -281,13 +284,20 @@ describe("GET /api/badge/streak-shield route", () => {
       const res = await GET(req);
 
       expect(res.status).toBe(200);
-      expect(mocks.isRegisteredDevTrackUser).toHaveBeenCalledWith("octocat");
+      expect(mocks.isPublicBadgeWidgetEnabled).toHaveBeenCalledWith(
+        "octocat",
+        "streak"
+      );
     });
   });
 
-  describe("DevTrack registration allowlist", () => {
-    it("returns 404 SVG error when user is not registered in DevTrack", async () => {
-      mocks.isRegisteredDevTrackUser.mockResolvedValue(false);
+  describe("DevTrack profile visibility and widget gating", () => {
+    it("returns 404 without querying streak_freezes, GitHub, or last-good cache when profile is private or hidden", async () => {
+      mocks.redisStore.set(
+        "badge:last-good:v1:streak:unregistered-user",
+        "<svg>7-day streak</svg>"
+      );
+      mocks.isPublicBadgeWidgetEnabled.mockResolvedValue(false);
 
       const req = createRequest(
         "/api/badge/streak-shield?user=unregistered-user"
@@ -296,9 +306,71 @@ describe("GET /api/badge/streak-shield route", () => {
 
       expect(res.status).toBe(404);
       expect(res.headers.get("Content-Type")).toContain("image/svg+xml");
+      expect(res.headers.get("Cache-Control")).toBe("no-store");
       const body = await res.text();
       expect(body).toContain("user not found");
       expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+      expect(mocks.fetchPublicContributionDays).not.toHaveBeenCalled();
+      expect(mocks.getCachedData).not.toHaveBeenCalled();
+    });
+
+    it("fails closed with 500 error badge when visibility lookup throws", async () => {
+      mocks.redisStore.set(
+        "badge:last-good:v1:streak:octocat",
+        "<svg>7-day streak</svg>"
+      );
+      mocks.isPublicBadgeWidgetEnabled.mockRejectedValue(
+        new Error("Badge visibility lookup failed: connection timeout")
+      );
+
+      const res = await GET(
+        createRequest("/api/badge/streak-shield?user=octocat")
+      );
+
+      expect(res.status).toBe(500);
+      expect(res.headers.get("Content-Type")).toContain("image/svg+xml");
+      expect(res.headers.get("Cache-Control")).toBe("public, max-age=60");
+      expect(await res.text()).toContain("unavailable");
+      expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+      expect(mocks.fetchPublicContributionDays).not.toHaveBeenCalled();
+      expect(mocks.getCachedData).not.toHaveBeenCalled();
+      expect(mocks.logError).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: "Badge visibility lookup failed: connection timeout",
+        }),
+        expect.objectContaining({
+          endpoint: "/api/badge/streak-shield",
+          operation: "generate_badge",
+          additionalContext: { username: "octocat" },
+        })
+      );
+    });
+
+    it("does not serve the last good badge on rate limit when profile is private or hidden", async () => {
+      mocks.redisStore.set(
+        "badge:last-good:v1:streak:octocat",
+        "<svg>7-day streak</svg>"
+      );
+      mocks.isPublicBadgeWidgetEnabled.mockResolvedValue(false);
+      mocks.fetchPublicContributionDays.mockRejectedValue(
+        new GitHubRateLimitError(
+          {
+            code: "GITHUB_RATE_LIMITED",
+            message: "rate limited",
+            resetAt: null,
+            resetAtEpoch: null,
+          },
+          45
+        )
+      );
+
+      const res = await GET(
+        createRequest("/api/badge/streak-shield?user=octocat")
+      );
+
+      expect(res.status).toBe(404);
+      expect(await res.text()).toContain("user not found");
+      expect(mocks.getCachedData).not.toHaveBeenCalled();
     });
   });
 
@@ -403,6 +475,12 @@ describe("GET /api/badge/streak-shield route", () => {
         "public, max-age=60, s-maxage=60"
       );
       expect(res.headers.get("X-DevTrack-Badge")).toBe("rate-limited");
+      expect(res.headers.get("Vercel-Cache-Tag")).toBe(
+        "public-profile:octocat"
+      );
+      expect(res.headers.get("Netlify-Cache-Tag")).toBe(
+        "public-profile:octocat"
+      );
       expect(await res.text()).toContain("too many requests");
       expect(mocks.logError).not.toHaveBeenCalled();
     });
@@ -421,6 +499,12 @@ describe("GET /api/badge/streak-shield route", () => {
 
       expect(res.status).toBe(200);
       expect(res.headers.get("X-DevTrack-Badge")).toBe("stale");
+      expect(res.headers.get("Vercel-Cache-Tag")).toBe(
+        "public-profile:octocat"
+      );
+      expect(res.headers.get("Netlify-Cache-Tag")).toBe(
+        "public-profile:octocat"
+      );
       expect(res.headers.get("Cache-Control")).toBe(
         "public, max-age=60, s-maxage=60"
       );
@@ -446,6 +530,12 @@ describe("GET /api/badge/streak-shield route", () => {
       );
       expect(res.headers.get("X-RateLimit-Remaining")).toBe("19");
       expect(res.headers.get("X-RateLimit-Reset")).toBe("1700000060");
+      expect(res.headers.get("Vercel-Cache-Tag")).toBe(
+        "public-profile:octocat"
+      );
+      expect(res.headers.get("Netlify-Cache-Tag")).toBe(
+        "public-profile:octocat"
+      );
 
       const body = await res.text();
       expect(body).toContain("DevTrack: 7-day streak, best 21 days");
@@ -459,9 +549,7 @@ describe("GET /api/badge/streak-shield route", () => {
 
       await GET(createRequest("/api/badge/streak-shield?user=octocat"));
 
-      expect(mocks.fetchPublicContributionDays).toHaveBeenCalledWith(
-        "octocat"
-      );
+      expect(mocks.fetchPublicContributionDays).toHaveBeenCalledWith("octocat");
       expect(mocks.calculateStreakFromDates).toHaveBeenCalledWith(
         expect.any(Set),
         new Set(["2026-11-24"]),
@@ -513,6 +601,12 @@ describe("GET /api/badge/streak-shield route", () => {
       expect(res.status).toBe(200);
       expect(res.headers.get("Cache-Control")).toBe(
         "public, max-age=300, s-maxage=300"
+      );
+      expect(res.headers.get("Vercel-Cache-Tag")).toBe(
+        "public-profile:octocat"
+      );
+      expect(res.headers.get("Netlify-Cache-Tag")).toBe(
+        "public-profile:octocat"
       );
 
       const body = await res.text();

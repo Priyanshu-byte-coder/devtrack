@@ -90,7 +90,11 @@ export function filterPublicProfileData(
     "opensource",
   ];
 
-  if (!publicWidgets.includes("streak")) delete visibleProfile.streak;
+  if (!publicWidgets.includes("streak")) {
+    delete visibleProfile.streak;
+    // "100-Day Streak" and its date would still give the hidden streak away.
+    delete visibleProfile.contributionMilestones;
+  }
   if (!publicWidgets.includes("contributions"))
     delete visibleProfile.contributions;
   if (!publicWidgets.includes("languages")) delete visibleProfile.topLanguages;

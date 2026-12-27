@@ -1995,4 +1995,52 @@ describe("syncAllMembersOpenSourceContributions", () => {
     // u1's merged Search and landed-PR Search; u2 never starts.
     expect(mocks.githubRequest).toHaveBeenCalledTimes(2);
   });
+
+  it("throws when listing users returns a database error", async () => {
+    const consoleErrSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    const chain = {
+      select: () => chain,
+      eq: () => chain,
+      order: () => chain,
+      limit: () => chain,
+      gt: () => chain,
+      then: <T>(
+        resolve: (value: { data: null; error: { message: string } }) => T
+      ) =>
+        Promise.resolve(
+          resolve({ data: null, error: { message: "connection timeout" } })
+        ),
+    };
+    mocks.supabaseFrom.mockReturnValue(chain);
+
+    await expect(
+      syncAllMembersOpenSourceContributions(now, 25, "u0")
+    ).rejects.toThrow("connection timeout");
+    expect(mocks.githubRequest).not.toHaveBeenCalled();
+    consoleErrSpy.mockRestore();
+  });
+
+  it("throws when listing users returns null data without an error", async () => {
+    const consoleErrSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    const chain = {
+      select: () => chain,
+      eq: () => chain,
+      order: () => chain,
+      limit: () => chain,
+      gt: () => chain,
+      then: <T>(resolve: (value: { data: null; error: null }) => T) =>
+        Promise.resolve(resolve({ data: null, error: null })),
+    };
+    mocks.supabaseFrom.mockReturnValue(chain);
+
+    await expect(
+      syncAllMembersOpenSourceContributions(now, 25, null)
+    ).rejects.toThrow("Failed to list users for open-source sync");
+    expect(mocks.githubRequest).not.toHaveBeenCalled();
+    consoleErrSpy.mockRestore();
+  });
 });

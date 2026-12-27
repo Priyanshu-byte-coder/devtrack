@@ -445,8 +445,12 @@ export function parseInterviewQuestions(raw: string): InterviewQuestions {
 const CODE_EXTENSIONS = new Set([
   ".ts",
   ".tsx",
+  ".mts",
+  ".cts",
   ".js",
   ".jsx",
+  ".mjs",
+  ".cjs",
   ".py",
   ".go",
   ".rs",
@@ -477,6 +481,7 @@ const SKIPPED_DIRECTORIES = new Set([
   "dist",
   ".next",
   "vendor",
+  "build",
 ]);
 
 function isSkippablePath(path: string): boolean {
@@ -484,48 +489,48 @@ function isSkippablePath(path: string): boolean {
   return (
     segments.slice(0, -1).some((dir) => SKIPPED_DIRECTORIES.has(dir)) ||
     path.endsWith(".lock") ||
-    path.endsWith(".min.js") ||
+    /\.min\.[mc]?js$/.test(path) ||
     path.endsWith(".map") ||
-    path.endsWith(".d.ts") ||
-    // Written by the WinForms designer and Dart's build_runner, and often
-    // larger than the code people wrote by hand.
+    /\.d\.[mc]?ts$/.test(path) ||
+    // Written by the WinForms designer, code generators such as Dart's
+    // build_runner, and protobuf compilers, and often larger than the code
+    // people wrote by hand.
     path.endsWith(".Designer.cs") ||
-    path.endsWith(".g.dart")
+    /\.(?:g|gen|generated|freezed|pb)\.\w+$|_pb2?(?:_grpc)?\.\w+$/.test(path)
   );
 }
+
+/** Tests and translations: they say little about how a project works. */
+const SUPPORTING_PATH =
+  /(?:^|\/)(?:__tests__|tests?|specs?|e2e|fixtures|testdata|[\w.-]*Tests?|locales?|i18n|translations)\/|(?:^|[/._-])(?:tests?|spec)\.\w+$|(?:^|\/)test_[^/]*$|Tests?\.\w+$/;
+/** Usually a bundle or a data table, and only an excerpt is ever used. */
+const LARGE_FILE_BYTES = 100_000;
 
 /**
  * Picks the key files to ground the tutor in, from a git-tree listing.
  * `package.json` first (it names the real stack and scripts), then the
  * largest source files under `src/`, then other code files — never
- * generated, vendored or lock files. Returns at most MAX_KEY_FILES paths.
+ * generated, vendored or lock files. Tests, translations and very large
+ * files are used only when nothing better is left. Returns at most
+ * MAX_KEY_FILES paths.
  */
 export function selectKeyFiles(
   treePaths: { path: string; size?: number }[]
 ): string[] {
   const blobs = treePaths.filter((e) => !isSkippablePath(e.path));
-  const picked: string[] = [];
+  const sources = blobs
+    .filter((e) => isCodeFile(e.path))
+    .map(({ path, size = 0 }) => {
+      const isLastResort =
+        SUPPORTING_PATH.test(path) || size > LARGE_FILE_BYTES;
+      const rank = (isLastResort ? 2 : 0) + (path.startsWith("src/") ? 0 : 1);
+      return { path, size, rank };
+    })
+    .sort((a, b) => a.rank - b.rank || b.size - a.size);
 
-  const packageJson = blobs.find((e) => e.path === "package.json");
-  if (packageJson) picked.push(packageJson.path);
-
-  const srcFiles = blobs
-    .filter((e) => e.path.startsWith("src/") && isCodeFile(e.path))
-    .sort((a, b) => (b.size ?? 0) - (a.size ?? 0));
-  for (const file of srcFiles) {
-    if (picked.length >= MAX_KEY_FILES) break;
-    if (!picked.includes(file.path)) picked.push(file.path);
-  }
-
-  const otherCode = blobs
-    .filter((e) => isCodeFile(e.path) && !e.path.startsWith("src/"))
-    .sort((a, b) => (b.size ?? 0) - (a.size ?? 0));
-  for (const file of otherCode) {
-    if (picked.length >= MAX_KEY_FILES) break;
-    if (!picked.includes(file.path)) picked.push(file.path);
-  }
-
-  return picked.slice(0, MAX_KEY_FILES);
+  return [...blobs.filter((e) => e.path === "package.json"), ...sources]
+    .slice(0, MAX_KEY_FILES)
+    .map((e) => e.path);
 }
 
 /**

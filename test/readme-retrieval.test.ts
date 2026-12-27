@@ -160,6 +160,11 @@ describe("splitReadmeSections", () => {
 });
 
 describe("tokenize", () => {
+  it("keeps C++ and C# distinct without treating punctuation as words", () => {
+    expect(tokenize("C++/c# C foo+bar")).toEqual(["c++", "c#", "foo", "bar"]);
+    expect(tokenize("# ++")).toEqual([]);
+  });
+
   it("drops stop words and stems simple suffixes", () => {
     expect(tokenize("How do I run the tests?")).toEqual(["run", "test"]);
     expect(tokenize("Running tests")).toEqual(["run", "test"]);
@@ -237,6 +242,26 @@ describe("scoreSections", () => {
 });
 
 describe("selectReadmeExcerpt", () => {
+  it.each([
+    ["C++", "cmake --build build", "dotnet build"],
+    ["C#", "dotnet build", "cmake --build build"],
+  ])("finds the %s section past the budget", (language, wanted, other) => {
+    const readme = [
+      "# Demo",
+      filler("Intro", 100),
+      "## C++",
+      "Run cmake --build build",
+      "## C#",
+      "Run dotnet build",
+    ].join("\n\n");
+
+    const question = `How do I use ${language}?`;
+    const excerpt = selectReadmeExcerpt(readme, question, 2000);
+    expect(excerpt.strategy).toBe("ranked");
+    expect(excerpt.text).toContain(wanted);
+    expect(excerpt.text).not.toContain(other);
+  });
+
   it("keeps the opening when there is no question", () => {
     const excerpt = selectReadmeExcerpt(README, undefined, 500);
     expect(excerpt).toEqual({
@@ -268,6 +293,130 @@ describe("selectReadmeExcerpt", () => {
     expect(excerpt.strategy).toBe("ranked");
     expect(excerpt.text).toContain("npm test");
     expect(excerpt.text.length).toBeLessThanOrEqual(1000);
+  });
+
+  it("includes matching evidence beyond the opening of a long ranked section", () => {
+    const readme =
+      "# Demo\n\nOverview.\n\n## Configuration\n\n" +
+      "General project information. ".repeat(90) +
+      "\n\nSet DATABASE_URL before starting the server.\n\n## License\n\nMIT";
+    const excerpt = selectReadmeExcerpt(
+      readme,
+      "Which DATABASE_URL setting is required?",
+      2000
+    );
+    expect(excerpt.strategy).toBe("ranked");
+    expect(excerpt.sectionIndexes).toContain(1);
+    expect(excerpt.text).toContain("## Configuration");
+    expect(excerpt.text).toContain(SECTION_GAP.trim());
+    expect(excerpt.text).toContain(
+      "Set DATABASE_URL before starting the server."
+    );
+    expect(excerpt.text.length).toBeLessThanOrEqual(2000);
+  });
+
+  it.each([
+    "## Configuration",
+    "<h2>Configuration</h2>",
+    "Configuration\n-------------",
+  ])("does not count the heading %j as matching evidence", (heading) => {
+    const readme =
+      "# Demo\n\nOverview.\n\n" +
+      heading +
+      "\n\n" +
+      "General project information. ".repeat(90) +
+      "\n\nSet DATABASE_URL before starting the server.";
+    const excerpt = selectReadmeExcerpt(
+      readme,
+      "Which configuration sets DATABASE_URL?",
+      2000
+    );
+    expect(excerpt.strategy).toBe("ranked");
+    expect(excerpt.sectionIndexes).toContain(1);
+    expect(excerpt.text).toContain(heading);
+    expect(excerpt.text).toContain(
+      "Set DATABASE_URL before starting the server."
+    );
+    expect(excerpt.text.length).toBeLessThanOrEqual(2000);
+  });
+
+  it("finds a match late in a single long line", () => {
+    const readme =
+      "# Demo\n\nOverview.\n\n## Configuration\n\n" +
+      "General project information. ".repeat(90) +
+      "Set DATABASE_URL before starting the server.";
+    const excerpt = selectReadmeExcerpt(readme, "Which DATABASE_URL?", 2000);
+    expect(excerpt.text).toContain(
+      "Set DATABASE_URL before starting the server."
+    );
+    expect(excerpt.text.length).toBeLessThanOrEqual(2000);
+  });
+
+  it.each(["", " "])(
+    "retains a late JSON key with %j before it",
+    (separator) => {
+      const readme =
+        "# Demo\n\nOverview.\n\n## Configuration\n\n```json\n" +
+        '{"padding":"' +
+        "x".repeat(4000) +
+        '",' +
+        separator +
+        '"DATABASE_URL":"postgresql://localhost/demo"}' +
+        "\n```";
+      const excerpt = selectReadmeExcerpt(readme, "Which DATABASE_URL?", 2000);
+      expect(excerpt.strategy).toBe("ranked");
+      expect(excerpt.text).toContain(
+        '"DATABASE_URL":"postgresql://localhost/demo"'
+      );
+      expect(excerpt.text.length).toBeLessThanOrEqual(2000);
+    }
+  );
+
+  it("uses earlier questions when a follow-up has no matching terms", () => {
+    const readme =
+      "# Demo\n\nOverview.\n\n## Configuration\n\n" +
+      "General project information. ".repeat(90) +
+      "\n\nSet DATABASE_URL before starting the server.\n\n## License\n\nMIT";
+    const excerpt = selectReadmeExcerpt(readme, "What is it?", 2000, [
+      "Which DATABASE_URL setting is required?",
+    ]);
+    expect(excerpt.text).toContain(
+      "Set DATABASE_URL before starting the server."
+    );
+    expect(excerpt.text.length).toBeLessThanOrEqual(2000);
+  });
+
+  it("keeps the opening when only the heading matches the current question", () => {
+    const readme =
+      "# Demo\n\nOverview.\n\n## Configuration\n\n" +
+      "Set DATABASE_URL before starting the server.\n\n" +
+      "General project information. ".repeat(90) +
+      "\n\nRun the tests with npm test.";
+    const question = "Explain configuration";
+    const opening = selectReadmeExcerpt(readme, question, 2000);
+    const excerpt = selectReadmeExcerpt(readme, question, 2000, [
+      "How do I run the tests?",
+    ]);
+
+    expect(excerpt.strategy).toBe("ranked");
+    expect(excerpt.text).toContain(
+      "Set DATABASE_URL before starting the server."
+    );
+    expect(excerpt.text).not.toContain("Run the tests with npm test.");
+    expect(excerpt).toEqual(opening);
+  });
+
+  it("keeps the existing opening when it already contains matching terms", () => {
+    const body =
+      "Set DATABASE_URL before starting the server.\n\n" +
+      "General project information. ".repeat(90);
+    const readme = "# Demo\n\nOverview.\n\n## Configuration\n\n" + body;
+    const excerpt = selectReadmeExcerpt(readme, "Which DATABASE_URL?", 2000);
+    expect(
+      excerpt.text.startsWith("## Configuration\n\nSet DATABASE_URL")
+    ).toBe(true);
+    expect(excerpt.text).not.toContain(SECTION_GAP.trim());
+    expect(excerpt.text.length).toBeLessThanOrEqual(2000);
   });
 
   it("finds a section under an HTML heading that sits past the budget", () => {
