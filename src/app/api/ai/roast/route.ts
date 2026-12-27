@@ -1,6 +1,6 @@
 import { readBoundedText, RequestBodyTooLargeError } from "@/lib/request-body";
 import { getServerSession } from "@/lib/server-session";
-import { checkAiQuota } from "@/lib/ai-quota";
+import { checkAiQuota, refundAiQuota } from "@/lib/ai-quota";
 import {
   aiLanguageInstruction,
   aiMaxTokensFor,
@@ -129,10 +129,12 @@ export async function POST(req: Request) {
       if (message) return NextResponse.json({ message });
     }
 
+    const candidateCount = response.candidates?.length ?? 0;
+
     console.warn("Gemini response rejected", {
       finishReason,
       blockReason,
-      candidateCount: response.candidates?.length ?? 0,
+      candidateCount,
     });
     if (blocked) {
       return NextResponse.json(
@@ -140,11 +142,18 @@ export async function POST(req: Request) {
         { status: 422 }
       );
     }
+    // Give back the hourly AI quota unit when Gemini returned nothing at all
+    // (no candidates or an empty STOP reply). Truncated or other non-STOP
+    // candidates keep the charge so paid provider calls stay rate-limited.
+    if (candidateCount === 0 || finishReason === "STOP") {
+      await refundAiQuota(session.githubId);
+    }
     return NextResponse.json(
       { error: "AI provider returned an incomplete response" },
       { status: 502 }
     );
   } catch {
+    await refundAiQuota(session.githubId);
     console.error("Gemini API Error");
     return NextResponse.json(
       { error: "Failed to generate response. Please try again." },

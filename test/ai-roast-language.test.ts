@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   session: vi.fn(),
   quota: vi.fn(),
+  refund: vi.fn(),
   generate: vi.fn(),
   getGenerativeModel: vi.fn(),
 }));
@@ -12,7 +13,10 @@ mocks.getGenerativeModel.mockImplementation(() => ({
 }));
 
 vi.mock("@/lib/server-session", () => ({ getServerSession: mocks.session }));
-vi.mock("@/lib/ai-quota", () => ({ checkAiQuota: mocks.quota }));
+vi.mock("@/lib/ai-quota", () => ({
+  checkAiQuota: mocks.quota,
+  refundAiQuota: mocks.refund,
+}));
 vi.mock("@google/generative-ai", () => ({
   GoogleGenerativeAI: class {
     getGenerativeModel = mocks.getGenerativeModel;
