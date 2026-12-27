@@ -1,4 +1,8 @@
-import { checkedExportQuery } from "@/lib/export-query";
+import {
+  checkedExportQuery,
+  descendingTimestamp,
+  readHistory,
+} from "@/lib/export-query";
 import { csvCell } from "@/lib/csv";
 import { getServerSession } from "@/lib/server-session";
 import { NextRequest, NextResponse } from "next/server";
@@ -337,16 +341,19 @@ export async function GET(req: NextRequest) {
     );
     sections.goals = goals || [];
 
-    const { data: goalHistory } = checkedExportQuery(
-      await supabaseAdmin
+    const goalHistory = await readHistory((after, limit) => {
+      const query = supabaseAdmin
         .from("goal_history")
         .select(
           "id, goal_id, user_id, period_start, period_end, target, achieved, completed, created_at"
         )
         .eq("user_id", user.id)
-        .order("period_end", { ascending: false })
-    );
-    sections.goalHistory = goalHistory || [];
+        .order("id")
+        .limit(limit);
+      return after === undefined ? query : query.gt("id", after);
+    });
+    goalHistory.sort((a, b) => descendingTimestamp(a.period_end, b.period_end));
+    sections.goalHistory = goalHistory;
 
     const { data: snapshots } = checkedExportQuery(
       await supabaseAdmin

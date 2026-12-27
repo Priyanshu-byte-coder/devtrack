@@ -326,6 +326,60 @@ describe("GET /api/user/data-export", () => {
     }
   );
 
+  // ── Goal history pagination ─────────────────────────────────────────────
+
+  /** Serves `rows` by id cursor; `failAfterFirst` errors on the second page. */
+  function setupGoalHistory(
+    rows: { id: string; period_end: string }[],
+    failAfterFirst = false
+  ) {
+    setupSupabase(null);
+    const original = mocks.supabaseFrom.getMockImplementation()!;
+    mocks.supabaseFrom.mockImplementation((table: string) => {
+      if (table !== "goal_history") return original(table);
+      let after = "";
+      let limit = 0;
+      const chain: any = {
+        eq: () => chain,
+        order: () => chain,
+        limit: (n: number) => ((limit = n), chain),
+        gt: (_: string, id: string) => ((after = id), chain),
+        then: (onfulfilled: any) =>
+          Promise.resolve(
+            after && failAfterFirst
+              ? { data: null, error: { message: "boom" } }
+              : {
+                  data: rows.filter((r) => r.id > after).slice(0, limit),
+                  error: null,
+                }
+          ).then(onfulfilled),
+      };
+      return { select: () => chain };
+    });
+  }
+
+  // Ids ascend while dates do too, so newest-first needs the sort.
+  const history = Array.from({ length: 1500 }, (_, i) => ({
+    id: `h-${String(i).padStart(4, "0")}`,
+    period_end: new Date(Date.UTC(2020, 0, 1) + i * 86_400_000).toISOString(),
+  }));
+
+  it("exports goal history past the API row limit, newest first", async () => {
+    setupGoalHistory(history);
+    const { GET } = await import("@/app/api/user/data-export/route");
+    const body = await (await GET(makeRequest())).json();
+    expect(body.sections.goalHistory).toHaveLength(1500);
+    expect(body.sections.goalHistory[0].id).toBe("h-1499");
+    expect(body.sections.goalHistory[1499].id).toBe("h-0000");
+  });
+
+  it("fails the export when a later goal history page fails", async () => {
+    setupGoalHistory(history, true);
+    const { GET } = await import("@/app/api/user/data-export/route");
+    const res = await GET(makeRequest());
+    expect(res.status).toBe(503);
+  });
+
   // ── Leaderboard snapshots pagination ────────────────────────────────────
 
   function makeLeaderboardSnapshots(count: number) {
