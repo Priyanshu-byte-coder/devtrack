@@ -7,6 +7,7 @@ import { supabaseAdmin } from "@/lib/supabase";
 import { validateCronRequest } from "@/lib/cron-auth";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { safeWebhookFetch } from "@/lib/safe-webhook-fetch";
+import { isValidDiscordWebhookUrl } from "@/lib/discord";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -59,9 +60,8 @@ async function dispatch(user: Recipient, token?: string) {
       )
     : 0;
   try {
-    const hostname = new URL(user.webhook_url).hostname;
     const message = `Your weekly DevTrack summary: ${commits} commits, ${prs} PRs merged, ${percent}% goals hit`;
-    const discord = hostname === "discord.com" || hostname === "discordapp.com";
+    const discord = isValidDiscordWebhookUrl(user.webhook_url);
     const response = await safeWebhookFetch(user.webhook_url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },

@@ -119,3 +119,45 @@ it.each([
   await POST(request({}));
   expect(mocks.send).toHaveBeenCalledTimes(sends);
 });
+
+it.each([
+  ["https://discord.com/api/webhooks/123456789/abc_def-1", "content"],
+  ["https://discordapp.com/api/webhooks/123456789/abc_def-1", "content"],
+  ["https://canary.discord.com/api/webhooks/123456789/abc_def-1", "content"],
+  ["https://ptb.discord.com/api/webhooks/123456789/abc_def-1", "content"],
+  ["https://hooks.slack.com/services/T000/B000/XXXX", "text"],
+] as const)(
+  "sends webhook %s using the %s payload field",
+  async (webhookUrl, field) => {
+    const owner = {
+      id: "u1",
+      github_login: "alice",
+      webhook_url: webhookUrl,
+    };
+    const chain = {
+      select: () => chain,
+      eq: () => chain,
+      single: async () => ({ data: owner, error: null }),
+      update: () => ({ eq: async () => ({ error: null }) }),
+    };
+    mocks.from.mockImplementation((table: string) =>
+      table === "goals"
+        ? {
+            select: () => ({
+              eq: () => ({ eq: async () => ({ data: [], error: null }) }),
+            }),
+          }
+        : chain
+    );
+    mocks.send.mockResolvedValue(new Response(null, { status: 204 }));
+
+    const response = await POST(request({}));
+    expect(response.status).toBe(200);
+    expect(mocks.send).toHaveBeenCalledTimes(1);
+
+    const payload = JSON.parse(mocks.send.mock.calls[0][1].body as string);
+    const expectedMessage =
+      "Your weekly DevTrack summary: 0 commits, 0 PRs merged, 0% goals hit";
+    expect(payload).toEqual({ [field]: expectedMessage });
+  }
+);
