@@ -135,6 +135,7 @@ type Generated<T> = T | null | ShowOnce<T> | KeepBriefly<T>;
 type FlightResult<T> = {
   value: T | null;
   ephemeral: boolean;
+  refused: boolean;
 };
 
 function clampBriefTtl(seconds: number | undefined): number {
@@ -153,27 +154,40 @@ const flights = new Map<string, Promise<FlightResult<unknown>>>();
 async function runFlight<T>(
   key: string,
   generate: () => Promise<Generated<T>>,
-  briefTtlSeconds = BRIEF_AI_CACHE_TTL_SECONDS
+  briefTtlSeconds = BRIEF_AI_CACHE_TTL_SECONDS,
+  allowCall?: () => Promise<boolean>
 ): Promise<FlightResult<T>> {
   const existing = flights.get(key);
-  if (existing) return existing as Promise<FlightResult<T>>;
+  if (existing) {
+    const result = (await existing) as FlightResult<T>;
+    if (!result.refused) return result;
+
+    // A caller denied by its own quota must not prevent another user with
+    // quota from starting the same public request.
+    if (flights.get(key) === existing) flights.delete(key);
+    return runFlight(key, generate, briefTtlSeconds, allowCall);
+  }
 
   const work = (async (): Promise<FlightResult<T>> => {
+    if (allowCall && !(await allowCall())) {
+      return { value: null, ephemeral: false, refused: true };
+    }
     const out = await generate();
     if (out instanceof ShowOnce) {
-      return { value: out.value, ephemeral: true };
+      return { value: out.value, ephemeral: true, refused: false };
     }
     if (out instanceof KeepBriefly) {
-      if (out.value === null) return { value: null, ephemeral: false };
+      if (out.value === null)
+        return { value: null, ephemeral: false, refused: false };
       const entry: BriefEntry<T> = {
         __aiBriefUntil: Date.now() + briefTtlSeconds * 1000,
         value: out.value,
       };
       await cacheSet(key, entry, briefTtlSeconds);
-      return { value: out.value, ephemeral: true };
+      return { value: out.value, ephemeral: true, refused: false };
     }
     if (out !== null) await cacheSet(key, out, AI_CACHE_TTL_SECONDS);
-    return { value: out, ephemeral: false };
+    return { value: out, ephemeral: false, refused: false };
   })();
   flights.set(key, work);
   try {
@@ -217,8 +231,8 @@ export interface CachedAnswer<T> {
  * The stored answer when there is one, otherwise a fresh one (then stored).
  * `refresh` skips the read, for an explicit "regenerate", and still stores
  * the new answer so the next identical request reuses it.
- * `allowCall` runs only when a provider call is needed (the AI quota check),
- * so a stored answer never uses up quota.
+ * `allowCall` runs only for the caller starting a provider call (the AI quota
+ * check), so cache hits and callers joining an in-flight request use no quota.
  * `briefTtlSeconds` is how long a keepBriefly() answer is kept: clamped to
  * 1-60 minutes, 10 by default.
  */
@@ -236,14 +250,13 @@ export async function getOrGenerate<T>(options: {
         ? { value: hit.value, cached: true, refused: false, ephemeral: true }
         : { value: hit.value, cached: true, refused: false };
   }
-  if (options.allowCall && !(await options.allowCall()))
-    return { value: null, cached: false, refused: true };
-  const { value, ephemeral } = await runFlight(
+  const { value, ephemeral, refused } = await runFlight(
     options.key,
     options.generate,
-    clampBriefTtl(options.briefTtlSeconds)
+    clampBriefTtl(options.briefTtlSeconds),
+    options.allowCall
   );
   return ephemeral
-    ? { value, cached: false, refused: false, ephemeral: true }
-    : { value, cached: false, refused: false };
+    ? { value, cached: false, refused, ephemeral: true }
+    : { value, cached: false, refused };
 }
