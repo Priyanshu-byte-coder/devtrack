@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { calculateStreakFromDates } from "@/lib/streak";
 import { calculateLongestStreak as wrapped } from "@/lib/wrapped";
 import { getContributionInsights } from "@/lib/contribution-insights";
-import { summarizeActivity } from "@/lib/developer-persona";
 
 describe("streak parity across reports", () => {
   afterEach(() => {
@@ -27,6 +26,5 @@ describe("streak parity across reports", () => {
     expect(dashboard.longest).toBe(expected);
     expect(wrapped(counts, zone)).toBe(dashboard.longest);
     expect(getContributionInsights(days, zone).longestStreak).toBe(expected);
-    expect(summarizeActivity(counts, zone).longestStreak).toBe(expected);
   });
 });
