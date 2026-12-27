@@ -364,6 +364,7 @@ async function processUser(
     | "skipped_inactive"
     | "skipped_unconfigured";
   error?: string;
+  retainClaim?: boolean;
 }> {
   // ── Cooldown guard ────────────────────────────────────────────────────────
   if (user.last_digest_sent_at) {
@@ -467,6 +468,7 @@ export async function GET(request: Request) {
     let totalUsersProcessed = 0;
     let emailsSent = 0;
     let emailsFailed = 0;
+    let uncertainSends = 0;
     let skippedCount = 0;
     let skippedInactive = 0;
     let skippedUnconfigured = 0;
@@ -504,7 +506,7 @@ export async function GET(request: Request) {
 
       // 3. Within each page, send in parallel sub-batches to cap concurrency.
       for (let i = 0; i < users.length; i += BATCH_SIZE) {
-        if (sentBefore + emailsSent + emailsFailed >= DAILY_SEND_LIMIT) {
+        if (sentBefore + emailsSent + uncertainSends >= DAILY_SEND_LIMIT) {
           limitReached = true;
           break;
         }
@@ -542,11 +544,12 @@ export async function GET(request: Request) {
                   : String(result.reason),
             });
           } else {
-            const { status, error: sendError } = result.value;
+            const { status, error: sendError, retainClaim } = result.value;
             if (status === "sent") {
               emailsSent++;
             } else if (status === "failed") {
               emailsFailed++;
+              if (retainClaim) uncertainSends++;
               errors.push({
                 user: user.github_login,
                 error: sendError ?? "Unknown error",

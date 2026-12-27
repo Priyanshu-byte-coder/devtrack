@@ -35,6 +35,7 @@ vi.stubGlobal("fetch", mocks.resendFetch);
 
 let table: Row[] = [];
 let failUpdates = false;
+let remainingFailedUpdates = 0;
 
 /** A small in-memory `users` table that applies each update atomically. */
 class Query implements PromiseLike<unknown> {
@@ -87,7 +88,10 @@ class Query implements PromiseLike<unknown> {
       this.filters.every((filter) => filter(row))
     );
     if (this.op === "update") {
-      if (failUpdates) return { data: null, error: { message: "db down" } };
+      if (failUpdates || remainingFailedUpdates > 0) {
+        if (remainingFailedUpdates > 0) remainingFailedUpdates--;
+        return { data: null, error: { message: "db down" } };
+      }
       for (const row of matches) Object.assign(row, this.patch);
       return {
         data: this.returning ? matches.map((row) => ({ id: row.id })) : null,
@@ -125,6 +129,23 @@ function user(id: string, lastSent: string | null = null): Row {
   };
 }
 
+function recentSentRows(count: number): Row[] {
+  const sentAt = new Date().toISOString();
+  return Array.from({ length: count }, (_, i) => ({
+    id: `sent-${String(i).padStart(2, "0")}`,
+    github_login: `sent-${i}`,
+    email: `sent-${i}@example.com`,
+    weekly_digest_opt_in: false,
+    last_digest_sent_at: sentAt,
+  }));
+}
+
+function eligibleUsers(count: number): Row[] {
+  return Array.from({ length: count }, (_, i) =>
+    user(`u-${String(i).padStart(2, "0")}`)
+  );
+}
+
 describe("weekly digest claims a user before sending", () => {
   afterEach(() => vi.useRealTimers());
   beforeEach(() => {
@@ -134,6 +155,7 @@ describe("weekly digest claims a user before sending", () => {
     vi.stubEnv("RESEND_API_KEY", "resend-key");
     vi.stubEnv("GITHUB_TOKEN", "");
     failUpdates = false;
+    remainingFailedUpdates = 0;
     table = [];
     mocks.from.mockImplementation(() => new Query());
     // Resend takes a moment, so overlapping runs both reach the send.
@@ -238,5 +260,87 @@ describe("weekly digest claims a user before sending", () => {
     expect(second.emailsSent).toBe(0);
     expect(second.skippedCount).toBe(1);
     expect(mocks.resendFetch).toHaveBeenCalledTimes(1);
+  });
+
+  describe("daily send limit quota accounting", () => {
+    it("does not count released Resend HTTP 500 failures against the daily quota", async () => {
+      const pending = eligibleUsers(10);
+      table = [...recentSentRows(85), ...pending];
+      let calls = 0;
+      mocks.resendFetch.mockImplementation(async () => {
+        calls++;
+        if (calls <= 5) {
+          return { ok: false, status: 500, text: async () => "boom" };
+        }
+        return { ok: true, status: 200 };
+      });
+
+      const json = await (await GET(request())).json();
+
+      expect(json.emailsFailed).toBe(5);
+      expect(json.emailsSent).toBe(5);
+      expect(json.limitReached).toBe(false);
+      expect(mocks.resendFetch).toHaveBeenCalledTimes(10);
+      for (const row of pending.slice(0, 5)) {
+        expect(row.last_digest_sent_at).toBeNull();
+      }
+      for (const row of pending.slice(5)) {
+        expect(row.last_digest_sent_at).not.toBeNull();
+      }
+    });
+
+    it("does not count database claim failures against the daily quota", async () => {
+      table = [...recentSentRows(85), ...eligibleUsers(10)];
+      remainingFailedUpdates = 5;
+
+      const json = await (await GET(request())).json();
+
+      expect(json.emailsFailed).toBe(5);
+      expect(json.emailsSent).toBe(5);
+      expect(json.limitReached).toBe(false);
+      expect(mocks.resendFetch).toHaveBeenCalledTimes(5);
+    });
+
+    it("still counts uncertain deliveries towards the daily limit", async () => {
+      table = [...recentSentRows(85), ...eligibleUsers(10)];
+      mocks.resendFetch.mockRejectedValue(new Error("connection lost"));
+
+      const json = await (await GET(request())).json();
+
+      expect(json.emailsFailed).toBe(5);
+      expect(json.emailsSent).toBe(0);
+      expect(json.limitReached).toBe(true);
+      expect(mocks.resendFetch).toHaveBeenCalledTimes(5);
+    });
+
+    it("still enforces the daily limit for actual successful sends", async () => {
+      table = [...recentSentRows(85), ...eligibleUsers(10)];
+
+      const json = await (await GET(request())).json();
+
+      expect(json.emailsSent).toBe(5);
+      expect(json.emailsFailed).toBe(0);
+      expect(json.limitReached).toBe(true);
+      expect(mocks.resendFetch).toHaveBeenCalledTimes(5);
+    });
+
+    it("processes remaining eligible users after definitive failures before stopping at the limit", async () => {
+      table = [...recentSentRows(88), ...eligibleUsers(15)];
+      let calls = 0;
+      mocks.resendFetch.mockImplementation(async () => {
+        calls++;
+        if (calls <= 5) {
+          return { ok: false, status: 500, text: async () => "boom" };
+        }
+        return { ok: true, status: 200 };
+      });
+
+      const json = await (await GET(request())).json();
+
+      expect(json.emailsFailed).toBe(5);
+      expect(json.emailsSent).toBe(5);
+      expect(json.limitReached).toBe(true);
+      expect(mocks.resendFetch).toHaveBeenCalledTimes(10);
+    });
   });
 });
