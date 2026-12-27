@@ -13,7 +13,11 @@ export async function claimCronBatch(name: string) {
   return {
     cursor,
     async finish(nextCursor: string | null) {
-      const { error } = await supabaseAdmin
+      // Request the updated row: PostgREST reports success for a zero-row
+      // update, which is exactly what happens when this lease expired and a
+      // newer worker claimed the job. Without the row check, finish() would
+      // claim the cursor was saved even though nothing was written.
+      const { data: saved, error } = await supabaseAdmin
         .from("cron_jobs")
         .update({
           cursor: nextCursor,
@@ -22,8 +26,15 @@ export async function claimCronBatch(name: string) {
           updated_at: new Date().toISOString(),
         })
         .eq("name", name)
-        .eq("lease_token", token);
+        .eq("lease_token", token)
+        .select("name")
+        .maybeSingle();
       if (error) throw new Error("Cron cursor could not be saved");
+      if (!saved) {
+        throw new Error(
+          "Cron lease was lost before the cursor could be saved"
+        );
+      }
     },
   };
 }
