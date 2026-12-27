@@ -262,6 +262,25 @@ function toLocalDateStr(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+function combinedFailureResponse(
+  results: PromiseSettledResult<unknown>[]
+): Response {
+  const reasons = results
+    .filter((r): r is PromiseRejectedResult => r.status === "rejected")
+    .map((r) => r.reason);
+
+  for (const reason of reasons) {
+    const githubLimit = githubRateLimitResponse(reason);
+    if (githubLimit) return githubLimit;
+  }
+
+  if (reasons.some((reason) => reason instanceof GitHubAuthError)) {
+    return githubAuthErrorResponse();
+  }
+
+  return Response.json({ error: "All accounts failed" }, { status: 502 });
+}
+
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
   if (!session?.accessToken || !session.githubLogin) {
@@ -346,7 +365,7 @@ export async function GET(req: NextRequest) {
     const merged = mergeMetrics(results, mergeProductiveHours);
 
     if (!merged) {
-      return Response.json({ error: "All accounts failed" }, { status: 502 });
+      return combinedFailureResponse(results);
     }
 
     return Response.json(merged);

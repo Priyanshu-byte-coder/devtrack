@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { GET } from "@/app/api/metrics/productive-hours/route";
+import { GitHubAuthError } from "@/lib/github";
+import { GitHubRateLimitError } from "@/lib/github-rate-limit";
 
 const mocks = vi.hoisted(() => ({
   getServerSession: vi.fn(),
@@ -41,9 +43,14 @@ vi.mock("@/lib/metrics-cache", () => ({
   withMetricsCache: mocks.withMetricsCache,
 }));
 
-vi.mock("@/lib/github-rate-limit", () => ({
-  githubRateLimitResponse: mocks.githubRateLimitResponse,
-}));
+vi.mock("@/lib/github-rate-limit", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/lib/github-rate-limit")>();
+  return {
+    ...actual,
+    githubRateLimitResponse: mocks.githubRateLimitResponse,
+  };
+});
 
 vi.mock("@/lib/github-fetch", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/github-fetch")>();
@@ -478,6 +485,101 @@ describe("GET /api/metrics/productive-hours", () => {
     const body = await res.json();
     expect(body.total).toBe(2);
     expect(body.peak).toEqual({ day: 1, hour: 14, count: 2, avg: 0.4 });
+  });
+
+  describe("combined mode error handling", () => {
+    const twoAccounts = [
+      { token: "gho_token", githubId: "gh-1", githubLogin: "octocat" },
+      { token: "gho_work", githubId: "gh-2", githubLogin: "octocat-work" },
+    ];
+
+    const useRealRateLimitResponse = async () => {
+      const actual = await vi.importActual<
+        typeof import("@/lib/github-rate-limit")
+      >("@/lib/github-rate-limit");
+      mocks.githubRateLimitResponse.mockImplementation(
+        actual.githubRateLimitResponse
+      );
+    };
+
+    beforeEach(() => {
+      mocks.resolveAppUser.mockResolvedValueOnce({ id: "user-uuid-1" });
+      mocks.getAllAccounts.mockResolvedValueOnce(twoAccounts);
+    });
+
+    it("returns 429 with Retry-After when all accounts are rate-limited", async () => {
+      await useRealRateLimitResponse();
+      mocks.collectAuthorCommits
+        .mockRejectedValueOnce(new GitHubRateLimitError(null, 45))
+        .mockRejectedValueOnce(new GitHubRateLimitError(null, 90));
+
+      const res = await GET(makeRequest("?accountId=combined"));
+
+      expect(res.status).toBe(429);
+      expect(res.headers.get("Retry-After")).toBe("45");
+      expect(await res.json()).toMatchObject({
+        error: "GITHUB_RATE_LIMITED",
+      });
+    });
+
+    it("returns 401 token_expired when all accounts fail with auth errors", async () => {
+      await useRealRateLimitResponse();
+      mocks.collectAuthorCommits
+        .mockRejectedValueOnce(new GitHubAuthError())
+        .mockRejectedValueOnce(new GitHubAuthError());
+
+      const res = await GET(makeRequest("?accountId=combined"));
+
+      expect(res.status).toBe(401);
+      expect(await res.json()).toEqual({ error: "token_expired" });
+      expect(mocks.githubAuthErrorResponse).toHaveBeenCalledTimes(1);
+    });
+
+    it("returns 429 when rate-limit and generic errors are mixed", async () => {
+      await useRealRateLimitResponse();
+      mocks.collectAuthorCommits
+        .mockRejectedValueOnce(new Error("upstream 500"))
+        .mockRejectedValueOnce(new GitHubRateLimitError(null, 30));
+
+      const res = await GET(makeRequest("?accountId=combined"));
+
+      expect(res.status).toBe(429);
+      expect(res.headers.get("Retry-After")).toBe("30");
+      expect(await res.json()).toMatchObject({
+        error: "GITHUB_RATE_LIMITED",
+      });
+    });
+
+    it("returns 502 for generic failures across all accounts", async () => {
+      await useRealRateLimitResponse();
+      mocks.collectAuthorCommits
+        .mockRejectedValueOnce(new Error("boom 1"))
+        .mockRejectedValueOnce(new Error("boom 2"));
+
+      const res = await GET(makeRequest("?accountId=combined"));
+
+      expect(res.status).toBe(502);
+      expect(await res.json()).toEqual({ error: "All accounts failed" });
+    });
+
+    it("returns 200 with available data on partial success", async () => {
+      await useRealRateLimitResponse();
+      mocks.collectAuthorCommits
+        .mockRejectedValueOnce(new GitHubRateLimitError(null, 60))
+        .mockResolvedValueOnce({
+          items: [makeCommit("2026-01-05T14:00:00.000Z")],
+          total: 1,
+        });
+
+      const res = await GET(
+        makeRequest("?from=2026-01-01&to=2026-01-31&tz=UTC&accountId=combined")
+      );
+
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.total).toBe(1);
+      expect(body.peak).toEqual({ day: 1, hour: 14, count: 1, avg: 0.2 });
+    });
   });
 
   it("returns 404 when a requested linked account is not found", async () => {
