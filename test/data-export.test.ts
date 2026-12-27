@@ -61,6 +61,7 @@ function buildChain(result: unknown) {
     "gte",
     "order",
     "limit",
+    "range",
     "maybeSingle",
     "single",
     "in",
@@ -212,7 +213,9 @@ describe("GET /api/user/data-export", () => {
     // PostgREST rejects `.in("webhook_id", [])`, so a delivery query with an
     // empty filter would 503 the export; the route must not issue one.
     const deliveriesIn = vi.fn().mockImplementation(() => {
-      throw new Error("webhook_deliveries must not be queried with an empty filter");
+      throw new Error(
+        "webhook_deliveries must not be queried with an empty filter"
+      );
     });
     mocks.supabaseFrom.mockImplementation((table: string) =>
       table === "webhook_deliveries"
@@ -322,6 +325,187 @@ describe("GET /api/user/data-export", () => {
       );
     }
   );
+
+  // ── Leaderboard snapshots pagination ────────────────────────────────────
+
+  function makeLeaderboardSnapshots(count: number) {
+    const periods = ["all_time", "monthly", "weekly"];
+    const baseMs = Date.UTC(2026, 11, 31);
+    return Array.from({ length: count }, (_, i) => {
+      const dayOffset = Math.floor(i / periods.length);
+      const captured_on = new Date(baseMs - dayOffset * 86_400_000)
+        .toISOString()
+        .slice(0, 10);
+      return {
+        period: periods[i % periods.length],
+        captured_on,
+        rank: i + 1,
+        score_v2: 1000 - (i % 100),
+      };
+    });
+  }
+
+  function mockLeaderboardSnapshotsTable(
+    rows: Array<Record<string, unknown>>,
+    {
+      pageCap = 1000,
+      failOnPage,
+    }: { pageCap?: number; failOnPage?: number } = {}
+  ) {
+    const { auditDelete } = setupSupabase(null);
+    const original = mocks.supabaseFrom.getMockImplementation()!;
+    const eq = vi.fn();
+    const order = vi.fn();
+    const pageOrders: Array<Array<[string, boolean]>> = [];
+    let currentOrders: Array<[string, boolean]> = [];
+    let pageCalls = 0;
+    const range = vi.fn((from: number, to: number) => {
+      pageCalls += 1;
+      if (failOnPage === pageCalls) {
+        return Promise.resolve({
+          data: null,
+          error: { message: "statement timeout" },
+        });
+      }
+      const sorted = [...rows].sort((a, b) => {
+        for (const [column, ascending] of currentOrders) {
+          const cmp = String(a[column]).localeCompare(String(b[column]));
+          if (cmp !== 0) return ascending ? cmp : -cmp;
+        }
+        return 0;
+      });
+      return Promise.resolve({
+        data: sorted.slice(from, Math.min(to + 1, from + pageCap)),
+        error: null,
+      });
+    });
+    const chain: any = {
+      eq: eq.mockImplementation(() => chain),
+      order: order.mockImplementation(
+        (column: string, opts: { ascending: boolean }) => {
+          currentOrders.push([column, opts.ascending]);
+          return chain;
+        }
+      ),
+      range,
+    };
+    mocks.supabaseFrom.mockImplementation((table: string) =>
+      table === "leaderboard_snapshots"
+        ? {
+            select: vi.fn(() => {
+              currentOrders = [];
+              pageOrders.push(currentOrders);
+              return chain;
+            }),
+          }
+        : original(table)
+    );
+    return { eq, order, pageOrders, range, auditDelete };
+  }
+
+  it("exports all 1,098 leaderboard snapshots across multiple pages", async () => {
+    const snapshots = makeLeaderboardSnapshots(3 * 366);
+    const { eq, range } = mockLeaderboardSnapshotsTable(snapshots);
+    const { GET } = await import("@/app/api/user/data-export/route");
+    const res = await GET(makeRequest());
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    const exported = body.sections.leaderboardSnapshots;
+    expect(exported).toHaveLength(1098);
+    expect(exported[0]).toEqual(snapshots[0]);
+    expect(exported[1097]).toEqual(snapshots[1097]);
+    expect(
+      new Set(exported.map((r: any) => `${r.captured_on}:${r.period}`)).size
+    ).toBe(1098);
+    expect(eq).toHaveBeenCalledWith("user_id", "user-1");
+    expect(range.mock.calls).toEqual([
+      [0, 999],
+      [1000, 1097],
+    ]);
+  });
+
+  it("exports all 1,098 leaderboard snapshots when the server caps pages at 500 rows", async () => {
+    const snapshots = makeLeaderboardSnapshots(3 * 366);
+    const { range } = mockLeaderboardSnapshotsTable(snapshots, {
+      pageCap: 500,
+    });
+    const { GET } = await import("@/app/api/user/data-export/route");
+    const res = await GET(makeRequest());
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    const exported = body.sections.leaderboardSnapshots;
+    expect(exported).toHaveLength(1098);
+    expect(exported[0]).toEqual(snapshots[0]);
+    expect(exported[1097]).toEqual(snapshots[1097]);
+    expect(
+      new Set(exported.map((r: any) => `${r.captured_on}:${r.period}`)).size
+    ).toBe(1098);
+    expect(range.mock.calls).toEqual([
+      [0, 999],
+      [500, 1097],
+      [1000, 1097],
+    ]);
+  });
+
+  it("orders leaderboard snapshots deterministically by captured_on desc, then period asc", async () => {
+    const unsorted = [
+      { period: "weekly", captured_on: "2026-12-30", rank: 2 },
+      { period: "all_time", captured_on: "2026-12-31", rank: 1 },
+      { period: "monthly", captured_on: "2026-12-31", rank: 2 },
+      { period: "weekly", captured_on: "2026-12-31", rank: 3 },
+      { period: "all_time", captured_on: "2026-12-30", rank: 1 },
+    ];
+    const { pageOrders } = mockLeaderboardSnapshotsTable(unsorted);
+    const { GET } = await import("@/app/api/user/data-export/route");
+    const res = await GET(makeRequest());
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(pageOrders).toEqual([
+      [
+        ["captured_on", false],
+        ["period", true],
+      ],
+      [
+        ["captured_on", false],
+        ["period", true],
+      ],
+    ]);
+    expect(body.sections.leaderboardSnapshots).toEqual([
+      { period: "all_time", captured_on: "2026-12-31", rank: 1 },
+      { period: "monthly", captured_on: "2026-12-31", rank: 2 },
+      { period: "weekly", captured_on: "2026-12-31", rank: 3 },
+      { period: "all_time", captured_on: "2026-12-30", rank: 1 },
+      { period: "weekly", captured_on: "2026-12-30", rank: 2 },
+    ]);
+  });
+
+  it("exports empty leaderboard snapshots when none exist", async () => {
+    const { range } = mockLeaderboardSnapshotsTable([]);
+    const { GET } = await import("@/app/api/user/data-export/route");
+    const res = await GET(makeRequest());
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.sections.leaderboardSnapshots).toEqual([]);
+    expect(range.mock.calls).toEqual([[0, 999]]);
+  });
+
+  it("fails the export when a second leaderboard snapshots page fails", async () => {
+    const snapshots = makeLeaderboardSnapshots(3 * 366);
+    const { range, auditDelete } = mockLeaderboardSnapshotsTable(snapshots, {
+      failOnPage: 2,
+    });
+    const { GET } = await import("@/app/api/user/data-export/route");
+    const res = await GET(makeRequest());
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({
+      error: "Export data is unavailable",
+    });
+    expect(range.mock.calls).toEqual([
+      [0, 999],
+      [1000, 1097],
+    ]);
+    expect(auditDelete).toHaveBeenCalledOnce();
+  });
 
   // ── JSON response & Streak Milestones Correct Columns ──────────────────
 
