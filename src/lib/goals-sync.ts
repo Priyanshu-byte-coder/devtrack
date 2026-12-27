@@ -275,7 +275,6 @@ export async function syncGoalsForUser(
       : updateQuery.eq("repo", update.repo);
 
     // A scope edit or rollover may have happened while GitHub was counting.
-    // Match the period may have happened while GitHub was counting activity.
     // Match the period we read so a stale count cannot enter the new period.
     updateQuery =
       update.storedPeriodStart === null
