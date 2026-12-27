@@ -89,13 +89,12 @@ export function getYearRange(year: number, now = new Date()) {
 
 export function calculateLongestStreak(
   contributionsByDate: Record<string, number>,
-  timeZone = "UTC",
-  freezeDates = new Set<string>()
+  timeZone = "UTC"
 ) {
   const activeDates = new Set(
     Object.keys(contributionsByDate).filter((day) => contributionsByDate[day] > 0)
   );
-  return calculateStreakFromDates(activeDates, freezeDates, timeZone).longest;
+  return calculateStreakFromDates(activeDates, undefined, timeZone).longest;
 }
 
 export function getMostProductiveMonth(

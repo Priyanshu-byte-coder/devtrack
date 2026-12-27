@@ -70,11 +70,12 @@ describe("wrapped", () => {
       expect(calculateLongestStreak(days)).toBe(dashboard.longest);
     });
 
-    it("only bridges zero-count days with a freeze", () => {
+    it("keeps zero-count days as breaks even when the dashboard has a freeze", () => {
       const days = { "2024-01-01": 1, "2024-01-02": 0, "2024-01-03": 2 };
       expect(calculateLongestStreak(days)).toBe(1);
       const freezes = new Set(["2024-01-02"]);
-      expect(calculateLongestStreak(days, "UTC", freezes)).toBe(3);
+      const active = new Set(["2024-01-01", "2024-01-03"]);
+      expect(calculateStreakFromDates(active, freezes).longest).toBe(3);
     });
   });
 
