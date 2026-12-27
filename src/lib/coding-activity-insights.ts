@@ -345,8 +345,14 @@ export function summarizeCodingActivity(
     const date = new Date(timestamp);
     const dateKey = localDateKey(date, timeZone);
     // The card is "last N days", so a commit outside that calendar window
-    // must not move the average, the trend, or the hourly chart.
-    if (!dateKey || dateKey < windowStart || dateKey > endKey) {
+    // must not move the average, the trend, or the hourly chart. Neither
+    // should a future author timestamp on the current local calendar day.
+    if (
+      !dateKey ||
+      dateKey < windowStart ||
+      dateKey > endKey ||
+      date.getTime() > now.getTime()
+    ) {
       continue;
     }
 
