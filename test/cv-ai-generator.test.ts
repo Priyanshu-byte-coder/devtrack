@@ -544,6 +544,39 @@ describe("generateResumeContent", () => {
     );
   });
 
+  it("gives only partial line totals as a minimum in the fallback", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubEnv("GROQ_API_KEY", "");
+
+    const result = await generateResumeContent(
+      {
+        ...classification,
+        repositoryAnalyses: [
+          {
+            ...classification.repositoryAnalyses[0],
+            name: "widgets",
+            prsMerged: 189,
+            totalAdditions: 4000,
+            partialLines: true,
+          },
+          classification.repositoryAnalyses[0],
+        ],
+      },
+      role
+    );
+
+    expect(result.bulletPoints.slice(0, 2).map((b) => b.text)).toEqual([
+      "Contributed 189 merged pull requests to widgets, adding at least 4,000 lines in TypeScript.",
+      "Contributed 3 merged pull requests to demo, adding 350 lines in TypeScript.",
+    ]);
+    expect(
+      result.projectDescriptions.map((p) => p.highlights.slice(0, 2))
+    ).toEqual([
+      ["189 pull requests merged", "At least 4,000 lines added"],
+      ["3 pull requests merged", "350 lines added"],
+    ]);
+  });
+
   it("writes fallback bullets and summary for a developer with no merged PRs", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.stubEnv("GROQ_API_KEY", "");

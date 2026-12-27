@@ -54,8 +54,18 @@ vi.mock("@/lib/github-accounts", () => ({
   mergeMetrics: vi.fn().mockReturnValue(null),
 }));
 
+// The weekly summary reads streak settings before querying GitHub. Match the
+// resolved user above with a working database that has no freezes or saved zone.
 vi.mock("@/lib/supabase", () => ({
-  supabaseAdmin: null,
+  supabaseAdmin: {
+    from: vi.fn().mockReturnThis(),
+    select: vi.fn().mockReturnThis(),
+    eq: vi.fn().mockReturnThis(),
+    gte: vi.fn().mockResolvedValue({ data: [], error: null }),
+    single: vi
+      .fn()
+      .mockResolvedValue({ data: { timezone: null }, error: null }),
+  },
 }));
 
 import { getServerSession } from "@/lib/server-session";
@@ -268,6 +278,7 @@ describe("GET /api/metrics/weekly-summary — token expiry handling", () => {
 
     expect(res.status).toBe(401);
     expect((await res.json()).error).toBe("token_expired");
+    expect(mockFetch).not.toHaveBeenCalled();
   });
 
   it("returns token_expired when GitHub commits search returns 401", async () => {
@@ -280,6 +291,11 @@ describe("GET /api/metrics/weekly-summary — token expiry handling", () => {
 
     expect(res.status).toBe(401);
     expect((await res.json()).error).toBe("token_expired");
+    expect(mockFetch).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining("https://api.github.com/search/commits?"),
+      expect.anything()
+    );
   });
 
   it("returns 502 when PR search fails with a non-auth error after commits succeed", async () => {
@@ -307,5 +323,17 @@ describe("GET /api/metrics/weekly-summary — token expiry handling", () => {
 
     expect(res.status).toBe(502);
     expect((await res.json()).error).not.toBe("token_expired");
+    expect(mockFetch).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining("https://api.github.com/search/commits?"),
+      expect.anything()
+    );
+    expect(mockFetch).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining(
+        "https://api.github.com/search/issues?q=type%3Apr"
+      ),
+      expect.anything()
+    );
   });
 });
