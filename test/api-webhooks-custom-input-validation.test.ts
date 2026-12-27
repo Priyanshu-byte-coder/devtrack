@@ -184,4 +184,97 @@ describe("POST /api/webhooks/custom input validation", () => {
     expect(mocks.isSafeUrl).not.toHaveBeenCalled();
     expect(mocks.supabaseFrom).not.toHaveBeenCalled();
   });
+
+  const baseBody = {
+    name: "Deploy alerts",
+    url: "https://example.com/hook",
+    events: ["goal.completed"],
+  };
+
+  const mockPostInsert = () => {
+    const insert = vi.fn((values: Record<string, unknown>) => ({
+      select: () => ({
+        single: async () => ({
+          data: { id: "wh-1", ...values },
+          error: null,
+        }),
+      }),
+    }));
+    mocks.supabaseFrom.mockImplementation(() => ({
+      select: () => ({
+        eq: async () => ({ data: [], error: null }),
+      }),
+      insert,
+    }));
+    return insert;
+  };
+
+  it.each([
+    {
+      label: "CRLF header injection",
+      content_type: "application/json\r\nX-Injected: 1",
+    },
+    { label: "trailing CRLF", content_type: "application/json\r\n" },
+    {
+      label: "LF header injection",
+      content_type: "application/json\nX-Injected: 1",
+    },
+    { label: "unsupported MIME type", content_type: "text/xml" },
+    { label: "number", content_type: 123 },
+    { label: "boolean", content_type: true },
+    { label: "object", content_type: { type: "application/json" } },
+    { label: "array", content_type: ["application/json"] },
+    { label: "empty string", content_type: "" },
+    { label: "whitespace string", content_type: "   " },
+  ])(
+    "returns 400 without touching Supabase for invalid content_type ($label)",
+    async ({ content_type }) => {
+      const res = await POST(
+        makeRequest("POST", { ...baseBody, content_type })
+      );
+
+      expect(res.status).toBe(400);
+      expect(mocks.supabaseFrom).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(["application/json", "application/x-www-form-urlencoded"])(
+    "accepts supported content_type %s",
+    async (content_type) => {
+      const insert = mockPostInsert();
+
+      const res = await POST(
+        makeRequest("POST", { ...baseBody, content_type })
+      );
+
+      expect(res.status).toBe(200);
+      expect(insert).toHaveBeenCalledWith(
+        expect.objectContaining({ content_type })
+      );
+    }
+  );
+
+  it("defaults omitted content_type to application/json", async () => {
+    const insert = mockPostInsert();
+
+    const res = await POST(makeRequest("POST", baseBody));
+
+    expect(res.status).toBe(200);
+    expect(insert).toHaveBeenCalledWith(
+      expect.objectContaining({ content_type: "application/json" })
+    );
+  });
+
+  it("defaults null content_type to application/json", async () => {
+    const insert = mockPostInsert();
+
+    const res = await POST(
+      makeRequest("POST", { ...baseBody, content_type: null })
+    );
+
+    expect(res.status).toBe(200);
+    expect(insert).toHaveBeenCalledWith(
+      expect.objectContaining({ content_type: "application/json" })
+    );
+  });
 });

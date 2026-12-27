@@ -10,12 +10,16 @@ import { validateTextInput } from "@/lib/sanitize";
 export const dynamic = "force-dynamic";
 
 const MAX_WEBHOOKS_PER_USER = 5;
+const ALLOWED_CONTENT_TYPES = new Set([
+  "application/json",
+  "application/x-www-form-urlencoded",
+]);
 
 interface WebhookInput {
   name: string;
   url: string;
   events: string[];
-  content_type?: string;
+  content_type?: unknown;
   secret_token?: string;
 }
 
@@ -29,7 +33,9 @@ async function requireUser(): Promise<{ user: AppUser } | { error: Response }> {
   const userRow = await resolveAppUser(session.githubId, session.githubLogin);
 
   if (!userRow) {
-    return { error: Response.json({ error: "User not found" }, { status: 404 }) };
+    return {
+      error: Response.json({ error: "User not found" }, { status: 404 }),
+    };
   }
 
   return { user: userRow };
@@ -76,10 +82,7 @@ export async function POST(req: NextRequest) {
   const validatedName = validateTextInput(name, "Webhook name", 100);
 
   if (!validatedName.ok) {
-    return Response.json(
-      { error: validatedName.error },
-      { status: 400 }
-    );
+    return Response.json({ error: validatedName.error }, { status: 400 });
   }
 
   if (!url || typeof url !== "string") {
@@ -92,7 +95,10 @@ export async function POST(req: NextRequest) {
   const safe = await isSafeUrl(url);
   if (!safe) {
     return Response.json(
-      { error: "Webhook URL is not allowed. Private, loopback, and internal addresses are blocked." },
+      {
+        error:
+          "Webhook URL is not allowed. Private, loopback, and internal addresses are blocked.",
+      },
       { status: 400 }
     );
   }
@@ -123,6 +129,26 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const rawContentType =
+    content_type === undefined || content_type === null
+      ? "application/json"
+      : content_type;
+
+  if (
+    typeof rawContentType !== "string" ||
+    !ALLOWED_CONTENT_TYPES.has(rawContentType)
+  ) {
+    return Response.json(
+      {
+        error:
+          "Invalid content_type. Allowed values: application/json, application/x-www-form-urlencoded",
+      },
+      { status: 400 }
+    );
+  }
+
+  const validatedContentType = rawContentType;
+
   const { data: existingWebhooks } = await supabaseAdmin
     .from("webhook_configs")
     .select("id")
@@ -130,7 +156,9 @@ export async function POST(req: NextRequest) {
 
   if (existingWebhooks && existingWebhooks.length >= MAX_WEBHOOKS_PER_USER) {
     return Response.json(
-      { error: `Webhook limit reached. Maximum ${MAX_WEBHOOKS_PER_USER} webhooks per user.` },
+      {
+        error: `Webhook limit reached. Maximum ${MAX_WEBHOOKS_PER_USER} webhooks per user.`,
+      },
       { status: 400 }
     );
   }
@@ -151,10 +179,7 @@ export async function POST(req: NextRequest) {
       events,
       secret_key: encrypted,
       secret_iv: iv,
-      content_type:
-        typeof content_type === "string" && content_type.trim()
-          ? content_type.trim()
-          : "application/json",
+      content_type: validatedContentType,
       is_enabled: true,
     })
     .select("id, name, url, events, is_enabled, created_at")
