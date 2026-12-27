@@ -75,43 +75,43 @@ export default function ContributionStats({
       label: t("stats.prsMerged"),
       value: scores.totalPRsMerged,
       icon: GitPullRequest,
-      colorClass: "text-purple-500",
-      bgBorderClass: "hover:border-purple-500/30",
+      colorClass: "text-[var(--chart-7)]",
+      frameClass: "hover:[--px-c:var(--chart-7)]",
     },
     {
       label: t("stats.repositories"),
       value: scores.totalReposContributed,
       icon: FolderGit2,
-      colorClass: "text-blue-500",
-      bgBorderClass: "hover:border-blue-500/30",
+      colorClass: "text-[var(--chart-4)]",
+      frameClass: "hover:[--px-c:var(--chart-4)]",
     },
     {
       label: t("stats.languages"),
       value: totalTech,
       icon: Code2,
-      colorClass: "text-amber-500",
-      bgBorderClass: "hover:border-amber-500/30",
+      colorClass: "text-[var(--chart-3)]",
+      frameClass: "hover:[--px-c:var(--chart-3)]",
     },
     {
       label: t("stats.linesAdded"),
       value: scores.totalAdditions,
       icon: Plus,
-      colorClass: "text-emerald-500",
-      bgBorderClass: "hover:border-emerald-500/30",
+      colorClass: "text-[var(--chart-2)]",
+      frameClass: "hover:[--px-c:var(--chart-2)]",
     },
     {
       label: t("stats.linesRemoved"),
       value: scores.totalDeletions,
       icon: Minus,
-      colorClass: "text-rose-500",
-      bgBorderClass: "hover:border-rose-500/30",
+      colorClass: "text-[var(--chart-5)]",
+      frameClass: "hover:[--px-c:var(--chart-5)]",
     },
     {
       label: t("stats.reviews"),
       value: scores.totalReviews,
       icon: Eye,
-      colorClass: "text-indigo-500",
-      bgBorderClass: "hover:border-indigo-500/30",
+      colorClass: "text-[var(--chart-8)]",
+      frameClass: "hover:[--px-c:var(--chart-8)]",
     },
   ];
 
@@ -120,7 +120,13 @@ export default function ContributionStats({
       {stats.map((stat) => {
         const Icon = stat.icon;
         return (
-          <div key={stat.label} className="px-frame bg-[var(--card)] px-4 py-3">
+          <div
+            key={stat.label}
+            className={cn(
+              "px-frame bg-[var(--card)] px-4 py-3",
+              stat.frameClass
+            )}
+          >
             <p className="flex items-center gap-1.5 text-xs font-medium text-[var(--muted-foreground)]">
               <Icon
                 className={cn("h-3.5 w-3.5", stat.colorClass)}
