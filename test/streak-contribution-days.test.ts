@@ -16,6 +16,7 @@ import {
   fetchPublicStreak,
 } from "@/lib/public-profile-data";
 import { GET as streakBadge } from "@/app/api/badge/streak-shield/route";
+import { GitHubAuthError } from "@/lib/github-fetch";
 import { GitHubRateLimitError } from "@/lib/github-rate-limit";
 
 type Day = Record<string, number>;
@@ -441,5 +442,29 @@ describe("fetching contribution days", () => {
     await expect(
       fetchPublicContributionDays(nextLogin())
     ).rejects.toBeInstanceOf(GitHubRateLimitError);
+  });
+
+  it("throws GitHubAuthError when GitHub responds with 401", async () => {
+    const { githubRequest } = await import("@/lib/github-request");
+    vi.mocked(githubRequest).mockResolvedValueOnce(
+      new Response(JSON.stringify({ message: "Bad credentials" }), {
+        status: 401,
+      })
+    );
+
+    await expect(
+      fetchPublicContributionDays(nextLogin())
+    ).rejects.toBeInstanceOf(GitHubAuthError);
+  });
+
+  it("keeps the generic error for non-401 HTTP failures", async () => {
+    const { githubRequest } = await import("@/lib/github-request");
+    vi.mocked(githubRequest).mockResolvedValueOnce(
+      new Response("Internal Server Error", { status: 500 })
+    );
+
+    await expect(fetchPublicContributionDays(nextLogin())).rejects.toThrow(
+      "Contribution days failed: 500"
+    );
   });
 });

@@ -4,6 +4,8 @@ import { NextRequest } from "next/server";
 import { getServerSession } from "@/lib/server-session";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { getAllAccounts, getAccountToken } from "@/lib/github-accounts";
+import { githubRequest } from "@/lib/github-request";
+import { commitTimelineShim } from "./commit-timeline-shim";
 
 const db = vi.hoisted(() => ({
   freezes: [] as { freeze_date: string }[],
@@ -20,6 +22,11 @@ vi.mock("next/server", async (importOriginal) => ({
 }));
 vi.mock("@/lib/server-session", () => ({ getServerSession: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ authOptions: {} }));
+
+vi.mock("@/lib/github-request", async () => {
+  const { commitTimelineShim } = await import("./commit-timeline-shim");
+  return { githubRequest: vi.fn(commitTimelineShim) };
+});
 
 vi.mock("@/lib/metrics-cache", () => ({
   isMetricsCacheBypassed: vi.fn().mockReturnValue(false),
@@ -125,6 +132,7 @@ describe("GET /api/metrics/weekly-summary streak", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockFetch.mockReset();
+    vi.mocked(githubRequest).mockImplementation(commitTimelineShim);
     db.freezes = [];
     db.timezone = null;
 
@@ -223,5 +231,48 @@ describe("GET /api/metrics/weekly-summary streak", () => {
 
     expect(res.status).toBe(400);
     expect((await res.json()).error).toBe("Invalid timezone");
+  });
+
+  it("returns 401 token_expired when streak contribution lookup fails with 401", async () => {
+    mockCommits({ "primary-login": [commit("2026-06-16T08:00:00Z")] });
+    vi.mocked(githubRequest).mockImplementation(async (input, init) => {
+      if (String(init?.body ?? "").includes("query StreakDays")) {
+        return new Response(JSON.stringify({ message: "Bad credentials" }), {
+          status: 401,
+        });
+      }
+      return commitTimelineShim(input, init);
+    });
+
+    const { GET } = await import("@/app/api/metrics/weekly-summary/route");
+    const res = await GET(
+      new NextRequest("http://localhost/api/metrics/weekly-summary")
+    );
+
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: "token_expired" });
+  });
+
+  it("returns 401 token_expired from /api/metrics/streak on single-account and combined 401 errors", async () => {
+    vi.mocked(githubRequest).mockImplementation(async (input, init) => {
+      if (String(init?.body ?? "").includes("query StreakDays")) {
+        return new Response(JSON.stringify({ message: "Bad credentials" }), {
+          status: 401,
+        });
+      }
+      return commitTimelineShim(input, init);
+    });
+
+    const { GET } = await import("@/app/api/metrics/streak/route");
+
+    for (const query of ["", "?accountId=111", "?accountId=combined"]) {
+      const res = await GET(
+        new NextRequest(`http://localhost/api/metrics/streak${query}`)
+      );
+      expect(res.status, `query=${query || "(primary)"}`).toBe(401);
+      expect(await res.json(), `query=${query || "(primary)"}`).toEqual({
+        error: "token_expired",
+      });
+    }
   });
 });

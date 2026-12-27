@@ -9,6 +9,7 @@
  * their streak from here, so they agree with the leaderboard (#5048).
  */
 import { githubRequest } from "@/lib/github-request";
+import { GitHubAuthError } from "@/lib/github-fetch";
 import { GitHubRateLimitError } from "@/lib/github-rate-limit";
 import { resolveServerGitHubToken } from "@/lib/github-app";
 import {
@@ -93,7 +94,10 @@ async function requestContributionDays(
       },
     }),
   });
-  if (!res.ok) throw new Error(`Contribution days failed: ${res.status}`);
+  if (!res.ok) {
+    if (res.status === 401) throw new GitHubAuthError();
+    throw new Error(`Contribution days failed: ${res.status}`);
+  }
   const json = (await res.json()) as {
     data?: { user: { year: ContributionYear } | null } | null;
     errors?: Array<{ type?: string; message?: string }>;

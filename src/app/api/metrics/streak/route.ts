@@ -1,4 +1,5 @@
 import { fetchStreakDays, loadStreakSettings } from "@/lib/streak-data";
+import { GitHubAuthError, githubAuthErrorResponse } from "@/lib/github-fetch";
 import { githubRateLimitResponse } from "@/lib/github-rate-limit";
 import { githubRequest } from "@/lib/github-request";
 import { getServerSession } from "@/lib/server-session";
@@ -81,6 +82,7 @@ export async function GET(req: NextRequest) {
     } catch (error) {
       const limited = githubRateLimitResponse(error);
       if (limited) return limited;
+      if (error instanceof GitHubAuthError) return githubAuthErrorResponse();
       // fetchStreakDays throws on GitHub API errors (rate limit, network failure).
       // Return 502 so the client shows an error state rather than a false 0-day streak.
       return Response.json({ error: "GitHub API error" }, { status: 502 });
@@ -130,6 +132,8 @@ export async function GET(req: NextRequest) {
     if (failed?.status === "rejected") {
       const limited = githubRateLimitResponse(failed.reason);
       if (limited) return limited;
+      if (failed.reason instanceof GitHubAuthError)
+        return githubAuthErrorResponse();
       return Response.json(
         { error: "One or more accounts failed" },
         { status: 502 }
@@ -205,6 +209,7 @@ export async function GET(req: NextRequest) {
   } catch (error) {
     const limited = githubRateLimitResponse(error);
     if (limited) return limited;
+    if (error instanceof GitHubAuthError) return githubAuthErrorResponse();
     return Response.json({ error: "GitHub API error" }, { status: 502 });
   }
 }
