@@ -151,7 +151,8 @@ Every badge sends a short `Cache-Control` and an `ETag`, because GitHub's image 
 
 - A badge in a README does not hit the rate limit on every page view: GitHub's proxy caches the image.
 - A new commit shows up on the badge within minutes to about an hour, depending on which cache answers.
-- To see a change sooner, add a throwaway query parameter such as `&v=2` to the URL.
+- To give GitHub's image proxy a different image URL, append a throwaway query parameter such as `&v=2` after the existing `user` parameter (for example, `https://devtrack.live/api/badge/commits?user=octocat&v=2`). DevTrack may still serve cached statistics, so this does not guarantee a fresher count.
+- In README Markdown, change only the image URL inside the first pair of parentheses; leave the outer profile link unchanged. Use `&`, not a second `?`, because the image URL already has a query string.
 
 ---
 
@@ -188,7 +189,7 @@ Set `TRUSTED_PROXY` to match your host (`vercel`, `netlify`, `cloudflare` or `no
 | `429` with a JSON body                        | GitHub rate limited the deployment                         | Set `GITHUB_TOKEN`; wait for `Retry-After`              |
 | `429` with plain text                         | More than 20 badge requests/min from one IP                | Wait for `Retry-After` seconds                          |
 | Everyone gets `429` on a self-hosted instance | `TRUSTED_PROXY` unset, so all visitors share one IP bucket | Set `TRUSTED_PROXY` for your host                       |
-| Badge not updating                            | A cache is still fresh                                     | Wait, or add `&v=N` to the URL                          |
+| Badge not updating                            | A cache is still fresh                                     | Wait, or append `&v=2` to the image URL inside the Markdown (not the profile link)                          |
 | "invalid user" badge (400)                    | Username failed validation                                 | Check the username (letters, digits and single hyphens) |
 | "user not found" badge (404)                  | Not a DevTrack member (or open-source widget hidden)       | Sign in to DevTrack first                               |
 

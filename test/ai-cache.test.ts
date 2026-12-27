@@ -107,6 +107,105 @@ describe("getOrGenerate", () => {
     expect(generate).toHaveBeenCalledTimes(1);
   });
 
+  it("charges quota once for identical requests sharing a provider call", async () => {
+    let release!: (value: string) => void;
+    const generate = vi.fn(
+      () => new Promise<string>((resolve) => (release = resolve))
+    );
+    const allowCall = vi.fn(async () => true);
+
+    const first = getOrGenerate({ key: "shared-quota", generate, allowCall });
+    const second = getOrGenerate({ key: "shared-quota", generate, allowCall });
+
+    await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
+    release("answer");
+
+    expect((await first).value).toBe("answer");
+    expect((await second).value).toBe("answer");
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(allowCall).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets another user start a shared request after the first user's quota is refused", async () => {
+    let denyFirst!: (allowed: boolean) => void;
+    const firstAllowance = vi.fn(
+      () => new Promise<boolean>((resolve) => (denyFirst = resolve))
+    );
+    const secondAllowance = vi.fn(async () => true);
+    const generate = vi.fn(async () => "answer");
+
+    const first = getOrGenerate({
+      key: "public-request",
+      generate,
+      allowCall: firstAllowance,
+    });
+    await vi.waitFor(() => expect(firstAllowance).toHaveBeenCalledTimes(1));
+    const second = getOrGenerate({
+      key: "public-request",
+      generate,
+      allowCall: secondAllowance,
+    });
+    // Let the second caller join the first caller's pending admission.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(secondAllowance).not.toHaveBeenCalled();
+    denyFirst(false);
+
+    expect(await first).toEqual({
+      value: null,
+      cached: false,
+      refused: true,
+    });
+    expect((await second).value).toBe("answer");
+    expect(secondAllowance).toHaveBeenCalledTimes(1);
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
+
+  it("admits different requests separately", async () => {
+    const allowCall = vi.fn(async () => true);
+    const generate = vi.fn(async () => "answer");
+
+    await Promise.all([
+      getOrGenerate({ key: "request-a", generate, allowCall }),
+      getOrGenerate({ key: "request-b", generate, allowCall }),
+    ]);
+
+    expect(allowCall).toHaveBeenCalledTimes(2);
+    expect(generate).toHaveBeenCalledTimes(2);
+  });
+
+  it("shares a failed call without caching it, then admits a retry", async () => {
+    let fail!: (reason: Error) => void;
+    const generate = vi.fn(
+      () => new Promise<string>((_resolve, reject) => (fail = reject))
+    );
+    const allowCall = vi.fn(async () => true);
+
+    const first = getOrGenerate({ key: "failed-request", generate, allowCall });
+    const second = getOrGenerate({
+      key: "failed-request",
+      generate,
+      allowCall,
+    });
+    await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
+    fail(new Error("provider unavailable"));
+
+    const outcomes = await Promise.allSettled([first, second]);
+    expect(outcomes.map((outcome) => outcome.status)).toEqual([
+      "rejected",
+      "rejected",
+    ]);
+    expect(allowCall).toHaveBeenCalledTimes(1);
+    expect(await readAiCache("failed-request")).toBeNull();
+
+    const retry = await getOrGenerate({
+      key: "failed-request",
+      generate: async () => "recovered",
+      allowCall,
+    });
+    expect(retry.value).toBe("recovered");
+    expect(allowCall).toHaveBeenCalledTimes(2);
+  });
+
   it("refresh skips the stored answer but saves the new one", async () => {
     const generate = vi
       .fn()
