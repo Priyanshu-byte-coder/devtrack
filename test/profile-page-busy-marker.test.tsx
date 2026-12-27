@@ -43,7 +43,7 @@ vi.mock("@/lib/gamification/hall-of-fame", () => ({
   getHallOfFameForLogin: vi.fn(async () => null),
 }));
 
-import PublicProfilePage from "@/app/u/[username]/page";
+import PublicProfilePage from "@/app/u/[username]/(profile)/page";
 
 const DB_ERROR = { code: "57014", message: "statement timeout" };
 

@@ -255,6 +255,8 @@
       "monthSeason": "Temporada de {month}",
       "notOnLeaderboardTitle": "Você ainda não está na classificação",
       "notOnLeaderboardDescription": "Torne seu perfil público e entre na classificação para conquistar um nível, ganhar XP e ver sua posição global.",
+      "joiningLeaderboardTitle": "Você está entrando na classificação",
+      "joiningLeaderboardDescription": "Estamos adicionando suas estatísticas. Sua posição, nível e pontuação aparecerão aqui em breve.",
       "joinLeaderboard": "Entrar na classificação",
       "seeWhosOnIt": "Ver participantes",
       "addToReadme": "Adicionar ao seu README →",
