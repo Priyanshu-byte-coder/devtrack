@@ -346,6 +346,62 @@ export async function clearLeaderboardCache({
 }
 
 /**
+ * Puts a player who just joined onto the saved boards straight away, so they
+ * see their rank on the dashboard, the leaderboard and their profile without
+ * waiting for the refresh job (it runs a few times a day, up to ~10 hours
+ * apart overnight). Only the new player's stats are fetched; everyone else's
+ * row is reused and score v2 is recomputed for the cohort the way a full
+ * build does it. The boards stay outdated, so the refresh job still rebuilds
+ * them in full. A period with no saved board, or one the player is already
+ * on, is left alone.
+ */
+export async function addPlayerToBoards(player: PublicUser): Promise<void> {
+  let changed = false;
+  await Promise.all(
+    LEADERBOARD_PERIODS.map(async (period) => {
+      const key = getLeaderboardCacheKey(period);
+      let saved: LeaderboardPayload | null = null;
+      try {
+        saved = await cacheGet<LeaderboardPayload>(key);
+      } catch {
+        return; // Redis down: the refresh job adds them.
+      }
+      if (!saved) return;
+
+      // Every list holds every player; one is enough. Keep the first row for
+      // an id, like the site does.
+      const seen = new Set<string>();
+      const others = saved.leaders.commits.filter((row) => {
+        if (seen.has(row.id)) return false;
+        seen.add(row.id);
+        return true;
+      });
+      if (seen.has(player.id)) return;
+
+      const [row] = await leaderboardPlayerRows([player], period);
+      if (!row) return;
+      const rows = [...others.map((r) => ({ ...r })), row];
+      const payload: LeaderboardPayload = {
+        ...assembleLeaderboard(rows, period, new Date(saved.generatedAt)),
+        ...(saved.uncheckedPlayers === undefined
+          ? {}
+          : { uncheckedPlayers: saved.uncheckedPlayers }),
+        outdated: true,
+      };
+      try {
+        await cacheSet(key, payload, LEADERBOARD_KEEP_SECONDS);
+        changed = true;
+      } catch {
+        // Not saved: the refresh job adds them.
+      }
+    })
+  );
+  if (!changed) return;
+  _memoryCache.clear();
+  revalidateTag("leaderboard", { expire: 0 });
+}
+
+/**
  * Maps `items` with at most `concurrency` mappers running at once.
  *
  * With a `deadline`, no item starts after it (except the first, so every
