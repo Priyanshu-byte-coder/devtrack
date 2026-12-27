@@ -882,7 +882,7 @@ describe("POST /api/project-tutor", () => {
       recentCommits: [{ message: "Add demo feature", sha: "abc1234" }],
     };
 
-    function mockPrimaryGitHubResponses() {
+    function mockPrimaryGitHubResponses(repo: Record<string, unknown> = {}) {
       mocks.githubRequest
         .mockResolvedValueOnce(
           jsonResponse({
@@ -893,6 +893,7 @@ describe("POST /api/project-tutor", () => {
             private: false,
             visibility: "public",
             default_branch: "main",
+            ...repo,
           })
         )
         .mockResolvedValueOnce(
@@ -1197,6 +1198,113 @@ describe("POST /api/project-tutor", () => {
           3600,
         ],
       ]);
+    });
+
+    describe("full listing of repositories up to 50 MB", () => {
+      const topLevel = {
+        tree: [{ path: "main.go", type: "blob", size: 300 }],
+        truncated: false,
+      };
+      const file = (text: string) =>
+        jsonResponse({ content: Buffer.from(text).toString("base64") });
+      const analyze = () =>
+        POST(
+          makeRequest({
+            repoUrl: "https://github.com/acme/demo",
+            action: "analyze",
+          })
+        );
+      /** What was read after the repository, its README and its languages. */
+      const reads = () =>
+        mocks.githubRequest.mock.calls
+          .slice(3)
+          .map(([url]) => String(url).split("/repos/acme/demo/")[1]);
+
+      it("reads source files in nested folders with a single listing call", async () => {
+        mockPrimaryGitHubResponses({ size: 51_200 });
+        mocks.githubRequest
+          .mockResolvedValueOnce(
+            jsonResponse({
+              tree: [
+                { path: "pom.xml", type: "blob", size: 900 },
+                { path: "src", type: "tree", sha: "a" },
+                { path: "src/main", type: "tree", sha: "b" },
+                { path: "src/main/java", type: "tree", sha: "c" },
+                { path: "src/main/java/Cart.java", type: "blob", size: 700 },
+                { path: "web", type: "tree", sha: "d" },
+                { path: "web/app.ts", type: "blob", size: 400 },
+              ],
+              truncated: false,
+            })
+          )
+          .mockResolvedValueOnce(jsonResponse([]))
+          .mockResolvedValueOnce(file("class Cart {}"))
+          .mockResolvedValueOnce(file("const app = 1;"));
+
+        expect((await analyze()).status).toBe(200);
+        expect(reads()).toEqual([
+          "git/trees/main?recursive=1",
+          "commits?per_page=5",
+          "contents/src/main/java/Cart.java",
+          "contents/web/app.ts",
+        ]);
+        const [{ messages }] = mocks.groqChatCompletion.mock.calls[0];
+        const user: string = messages[1].content;
+        expect(user).toContain(
+          "--- src/main/java/Cart.java ---\nclass Cart {}"
+        );
+        // Still the root, then src/, and nothing deeper.
+        expect(user).toContain(
+          "Repository structure:\n- pom.xml\n- src/\n- web/\n- src/main/\nKey files:"
+        );
+        expect(snapshotWrites()).toHaveLength(1);
+      });
+
+      it("keeps the top-level listing for a larger repository", async () => {
+        mockPrimaryGitHubResponses({ size: 51_201 });
+        mocks.githubRequest
+          .mockResolvedValueOnce(jsonResponse(topLevel))
+          .mockResolvedValueOnce(jsonResponse([]))
+          .mockResolvedValueOnce(file("package main"));
+
+        await analyze();
+        expect(reads()).toEqual([
+          "git/trees/main",
+          "commits?per_page=5",
+          "contents/main.go",
+        ]);
+      });
+
+      it.each([
+        ["GitHub truncates it", { ...topLevel, truncated: true }, 200, 1],
+        [
+          "it has over 10,000 entries",
+          { tree: Array(10_001).fill(topLevel.tree[0]), truncated: false },
+          200,
+          1,
+        ],
+        // It may work next time, so this snapshot is not kept.
+        ["it fails", { message: "Server Error" }, 502, 0],
+      ])(
+        "uses the top-level listing when %s",
+        async (_reason, body, status, writes) => {
+          mockPrimaryGitHubResponses({ size: 900 });
+          mocks.githubRequest
+            .mockResolvedValueOnce(jsonResponse(body, status))
+            .mockResolvedValueOnce(jsonResponse([]))
+            .mockResolvedValueOnce(jsonResponse(topLevel))
+            .mockResolvedValueOnce(file("package main"));
+
+          await analyze();
+          expect(reads()).toEqual([
+            "git/trees/main?recursive=1",
+            "commits?per_page=5",
+            "git/trees/main",
+            "contents/main.go",
+          ]);
+          expect(snapshotWrites()).toHaveLength(writes);
+        }
+      );
     });
 
     it("does not cache an empty snapshot when the tree fetch fails", async () => {
