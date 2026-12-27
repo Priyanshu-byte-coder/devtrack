@@ -25,6 +25,20 @@ describe("computeTrends", () => {
     });
   });
 
+  it("reports no data when both halves add up to zero", () => {
+    // A day with no commits, plus one that falls outside both 45-day windows.
+    const trend = computeTrends(
+      metrics([
+        { date: "2026-12-20", count: 0 },
+        { date: "2026-09-01", count: 5 },
+      ]),
+      NOW,
+      "UTC"
+    );
+
+    expect(trend).toEqual({ direction: "up", percentage: 0, noData: true });
+  });
+
   it("marks a window with only recent commits as up from zero", () => {
     const trend = computeTrends(
       metrics([{ date: "2026-12-20", count: 4 }]),
