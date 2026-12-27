@@ -17,6 +17,7 @@ const PRIVATE_PATHS = [
   "/login-required",
   "/claim",
   "/compare?vs=",
+  "/compare?me=",
 ];
 
 /**

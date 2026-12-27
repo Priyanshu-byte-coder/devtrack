@@ -33,7 +33,7 @@ test("a duel with an unknown player is a no contest", async ({ page }) => {
 test("the compare hub starts a duel", async ({ page }) => {
   await page.goto("/compare");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Compare developers"
+    "Duel a friend"
   );
   const form = page.getByRole("form", { name: "Start a duel" });
   await form.getByLabel("Player 1").fill("@playwright-user");
@@ -79,4 +79,45 @@ test("the hub rejects the same player twice", async ({ page }) => {
   await form.getByLabel("Player 2").fill("Octocat");
   await form.getByRole("button", { name: "Fight" }).click();
   await expect(form.getByRole("alert")).toHaveText(/two different developers/);
+});
+
+test("a pillar opens a player card and plays a duel", async ({ page }) => {
+  await page.goto("/compare");
+  const form = page.getByRole("form", { name: "Start a duel" });
+  await form.getByLabel("Player 1").fill("octocat");
+  await page
+    .getByRole("button", { name: /playwright-user\s*1st/ })
+    .press("Enter");
+  const card = page.getByRole("dialog", { name: "playwright-user" });
+  await expect(card).toContainText("Legend tier");
+  await card.getByRole("button", { name: "Duel playwright-user" }).click();
+  await expect(card.getByRole("status")).toHaveText(/playwright-user wins/);
+  await expect(
+    card.getByRole("link", { name: "See the full duel" })
+  ).toHaveAttribute("href", "/compare/octocat-vs-playwright-user");
+  await page.keyboard.press("Escape");
+  await expect(card).toBeHidden();
+});
+
+test("the duel form works before the page's script has loaded", async ({
+  browser,
+  baseURL,
+}) => {
+  const context = await browser.newContext({
+    baseURL,
+    javaScriptEnabled: false,
+  });
+  const page = await context.newPage();
+  await page.goto("/compare?vs=playwright-guest");
+  const form = page.getByRole("form", { name: "Start a duel" });
+  await expect(form.getByLabel("Player 2")).toHaveValue("playwright-guest");
+  await form.getByLabel("Player 1").fill("@playwright-guest");
+  await form.getByRole("button", { name: "Fight" }).click();
+  await expect(form.getByRole("alert")).toHaveText(/two different developers/);
+  await form.getByLabel("Player 1").fill("@playwright-user");
+  await form.getByRole("button", { name: "Fight" }).click();
+  await expect(page).toHaveURL(
+    /\/compare\/playwright-user-vs-playwright-guest$/
+  );
+  await context.close();
 });
