@@ -1,5 +1,6 @@
 import {
   upstashRateLimitFixedWindow,
+  upstashRateLimitRefund,
   getUpstashConfig,
 } from "@/lib/upstash-rest";
 import { createMemoryFixedWindowRateLimiter } from "@/lib/rate-limit";
@@ -36,4 +37,20 @@ export async function checkCvRateLimit(
   return result.allowed
     ? null
     : Math.max(result.reset - Math.floor(Date.now() / 1000), 1);
+}
+
+/**
+ * Gives back one slot previously charged by `checkCvRateLimit`.
+ * Best effort: call only after `checkCvRateLimit` returned null for the request.
+ */
+export async function refundCvRateLimit(key: string): Promise<void> {
+  if (getUpstashConfig()) {
+    await upstashRateLimitRefund({
+      key,
+      windowSeconds: CV_RATE_LIMIT_WINDOW_SECONDS,
+    });
+    return;
+  }
+
+  memoryLimiter.refund(key);
 }

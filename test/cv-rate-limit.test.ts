@@ -2,16 +2,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   checkCvRateLimit,
   CV_RATE_LIMIT_WINDOW_SECONDS,
+  refundCvRateLimit,
 } from "@/lib/cv/cv-rate-limit";
 import {
   getUpstashConfig,
   upstashRateLimitFixedWindow,
+  upstashRateLimitRefund,
 } from "@/lib/upstash-rest";
 
 // Replace the Redis helpers with fakes, so no test touches the network.
 vi.mock("@/lib/upstash-rest", () => ({
   getUpstashConfig: vi.fn(),
   upstashRateLimitFixedWindow: vi.fn(),
+  upstashRateLimitRefund: vi.fn(),
 }));
 
 describe("checkCvRateLimit", () => {
@@ -94,6 +97,68 @@ describe("checkCvRateLimit", () => {
       expect(await checkCvRateLimit("user-up", 5)).toBe(
         CV_RATE_LIMIT_WINDOW_SECONDS
       );
+    });
+  });
+});
+
+describe("refundCvRateLimit", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  describe("without Upstash (in-memory fallback)", () => {
+    beforeEach(() => {
+      vi.mocked(getUpstashConfig).mockReturnValue(null);
+    });
+
+    it("refunds a charged slot so the next request is allowed", async () => {
+      expect(await checkCvRateLimit("refund-user", 1)).toBeNull();
+      expect(await checkCvRateLimit("refund-user", 1)).not.toBeNull();
+
+      await refundCvRateLimit("refund-user");
+
+      expect(await checkCvRateLimit("refund-user", 1)).toBeNull();
+      expect(await checkCvRateLimit("refund-user", 1)).not.toBeNull();
+      expect(upstashRateLimitRefund).not.toHaveBeenCalled();
+    });
+
+    it("does not underflow below zero or affect other keys", async () => {
+      expect(await checkCvRateLimit("refund-a", 1)).toBeNull();
+      expect(await checkCvRateLimit("refund-b", 1)).toBeNull();
+
+      await refundCvRateLimit("refund-a");
+      await refundCvRateLimit("refund-a");
+      await refundCvRateLimit("refund-unknown");
+
+      expect(await checkCvRateLimit("refund-a", 1)).toBeNull();
+      expect(await checkCvRateLimit("refund-a", 1)).not.toBeNull();
+      expect(await checkCvRateLimit("refund-b", 1)).not.toBeNull();
+    });
+  });
+
+  describe("with Upstash configured", () => {
+    beforeEach(() => {
+      vi.mocked(getUpstashConfig).mockReturnValue({
+        url: "https://example.upstash.io",
+        token: "test-token",
+      });
+    });
+
+    it("delegates to upstashRateLimitRefund with the CV window", async () => {
+      vi.mocked(upstashRateLimitRefund).mockResolvedValue(undefined);
+
+      await refundCvRateLimit("refund-up");
+
+      expect(upstashRateLimitRefund).toHaveBeenCalledWith({
+        key: "refund-up",
+        windowSeconds: CV_RATE_LIMIT_WINDOW_SECONDS,
+      });
     });
   });
 });

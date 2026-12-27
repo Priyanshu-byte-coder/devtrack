@@ -10,7 +10,7 @@ import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { resolveAppUser } from "@/lib/resolve-user";
-import { checkCvRateLimit } from "@/lib/cv/cv-rate-limit";
+import { checkCvRateLimit, refundCvRateLimit } from "@/lib/cv/cv-rate-limit";
 import type {
   ContributionClassification,
   CVAnalyzeResponse,
@@ -135,6 +135,9 @@ async function shouldBypassCache(request: Request): Promise<boolean> {
  * (query param or JSON body) is explicitly requested by Re-scan GitHub.
  */
 export async function POST(request: Request) {
+  let rateLimitKey: string | null = null;
+  let rateLimitCharged = false;
+
   try {
     /* ── 1. Auth ─────────────────────────────────────────────── */
     const session = await getServerSession(authOptions);
@@ -176,10 +179,8 @@ export async function POST(request: Request) {
       return githubAuthErrorResponse();
     }
 
-    const retryAfter = await checkCvRateLimit(
-      `cv-analyze:${userId}`,
-      MAX_REQUESTS
-    );
+    rateLimitKey = `cv-analyze:${userId}`;
+    const retryAfter = await checkCvRateLimit(rateLimitKey, MAX_REQUESTS);
 
     if (retryAfter !== null) {
       return NextResponse.json(
@@ -192,6 +193,8 @@ export async function POST(request: Request) {
         }
       );
     }
+
+    rateLimitCharged = true;
 
     /* ── 4. Resolve login & fetch contributions ───────────────── */
     const githubLogin = await resolveGitHubLogin(
@@ -245,6 +248,14 @@ export async function POST(request: Request) {
     const response: CVAnalyzeResponse = { analysis, cached: false };
     return NextResponse.json(response);
   } catch (err) {
+    if (rateLimitCharged && rateLimitKey) {
+      try {
+        await refundCvRateLimit(rateLimitKey);
+      } catch (refundError) {
+        console.warn("CV analyze: rate-limit refund failed:", refundError);
+      }
+    }
+
     if (err instanceof GitHubAuthError) {
       return githubAuthErrorResponse();
     }

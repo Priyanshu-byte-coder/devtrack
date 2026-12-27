@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   queryBuilder: null as null | Record<string, ReturnType<typeof vi.fn>>,
   upstashConfig: vi.fn(),
   upstashLimit: vi.fn(),
+  upstashRefund: vi.fn(),
 }));
 
 vi.mock("@/lib/resolve-user", () => ({
@@ -25,6 +26,7 @@ vi.mock("@/lib/resolve-user", () => ({
 vi.mock("@/lib/upstash-rest", () => ({
   getUpstashConfig: mocks.upstashConfig,
   upstashRateLimitFixedWindow: mocks.upstashLimit,
+  upstashRateLimitRefund: mocks.upstashRefund,
 }));
 
 vi.mock("@/lib/server-session", () => ({
@@ -143,6 +145,7 @@ describe("GET & POST /api/cv/analyze", () => {
     // Default: Upstash not configured, so the in-memory fallback is used.
     mocks.upstashConfig.mockReturnValue(null);
     mocks.upstashLimit.mockResolvedValue({ allowed: true });
+    mocks.upstashRefund.mockResolvedValue(undefined);
 
     mocks.getServerSession.mockResolvedValue({
       githubId: "gh-user-default",
@@ -630,6 +633,179 @@ describe("GET & POST /api/cv/analyze", () => {
       expect(res.status).toBe(200);
       expect((await res.json()).cached).toBe(true);
       expect(mocks.upstashLimit).not.toHaveBeenCalled();
+      expect(mocks.upstashRefund).not.toHaveBeenCalled();
+    });
+
+    it("does not refund on a 429 rate-limit denial", async () => {
+      mocks.upstashConfig.mockReturnValue({
+        url: "https://upstash.test",
+        token: "t",
+      });
+      mocks.upstashLimit.mockResolvedValueOnce({
+        allowed: false,
+        retryAfter: 900,
+      });
+      mocks.getServerSession.mockResolvedValueOnce({
+        githubId: "gh-upstash-no-refund-429",
+        githubLogin: "upstash-dev",
+        accessToken: "gho_token",
+      });
+
+      const res = await POST(postRequest());
+
+      expect(res.status).toBe(429);
+      expect(mocks.upstashRefund).not.toHaveBeenCalled();
+    });
+
+    it("refunds in-memory quota on failed GitHub analyses while enforcing 3 successful runs per hour", async () => {
+      const userId = "gh-user-refund-memory";
+      const session = {
+        githubId: userId,
+        githubLogin: "flaky-user",
+        accessToken: "gho_token",
+      };
+
+      // Three failures: network error, auth error, rate limit error
+      mocks.getServerSession.mockResolvedValueOnce(session);
+      mocks.fetchContributionData.mockRejectedValueOnce(new Error("ETIMEDOUT"));
+      expect((await POST(postRequest())).status).toBe(500);
+
+      mocks.getServerSession.mockResolvedValueOnce(session);
+      mocks.fetchContributionData.mockRejectedValueOnce(new GitHubAuthError());
+      expect((await POST(postRequest())).status).toBe(401);
+
+      mocks.getServerSession.mockResolvedValueOnce(session);
+      mocks.fetchContributionData.mockRejectedValueOnce(
+        new GitHubRateLimitError({
+          code: "GITHUB_RATE_LIMITED",
+          message: "GitHub API rate limit reached.",
+          resetAt: "2026-11-29T11:00:00.000Z",
+          resetAtEpoch: 1795950000,
+        })
+      );
+      expect((await POST(postRequest())).status).toBe(429);
+
+      // All 3 successful runs must still be allowed
+      for (let i = 0; i < 3; i++) {
+        mocks.getServerSession.mockResolvedValueOnce(session);
+        const res = await POST(postRequest());
+        expect(res.status).toBe(200);
+      }
+
+      // 4th successful attempt must be denied with 429
+      mocks.getServerSession.mockResolvedValueOnce(session);
+      const blockedRes = await POST(postRequest());
+      expect(blockedRes.status).toBe(429);
+      expect((await blockedRes.json()).error).toMatch(
+        /limited to 3 runs per hour/i
+      );
+    });
+
+    it("refunds Upstash quota when GitHub login resolution fails", async () => {
+      mocks.upstashConfig.mockReturnValue({
+        url: "https://upstash.test",
+        token: "t",
+      });
+      mocks.getServerSession.mockResolvedValueOnce({
+        githubId: "gh-upstash-login-502",
+        githubLogin: "999999",
+        accessToken: "gho_token",
+      });
+      mocks.githubRequest.mockResolvedValueOnce(
+        new Response(JSON.stringify({ message: "Bad Gateway" }), {
+          status: 502,
+        })
+      );
+
+      const res = await POST(postRequest());
+
+      expect(res.status).toBe(500);
+      expect(mocks.upstashRefund).toHaveBeenCalledWith({
+        key: "cv-analyze:gh-upstash-login-502",
+        windowSeconds: 3600,
+      });
+    });
+
+    it("refunds Upstash quota on GitHubAuthError, GitHubRateLimitError, and generic failures", async () => {
+      mocks.upstashConfig.mockReturnValue({
+        url: "https://upstash.test",
+        token: "t",
+      });
+
+      const cases: Array<{
+        id: string;
+        error: Error;
+        expectedStatus: number;
+      }> = [
+        {
+          id: "gh-upstash-auth-err",
+          error: new GitHubAuthError(),
+          expectedStatus: 401,
+        },
+        {
+          id: "gh-upstash-rl-err",
+          error: new GitHubRateLimitError({
+            code: "GITHUB_RATE_LIMITED",
+            message: "GitHub API rate limit reached.",
+            resetAt: "2026-11-29T11:00:00.000Z",
+            resetAtEpoch: 1795950000,
+          }),
+          expectedStatus: 429,
+        },
+        {
+          id: "gh-upstash-net-err",
+          error: new Error("fetch failed"),
+          expectedStatus: 500,
+        },
+      ];
+
+      for (const testCase of cases) {
+        mocks.upstashRefund.mockClear();
+        mocks.getServerSession.mockResolvedValueOnce({
+          githubId: testCase.id,
+          githubLogin: "upstash-dev",
+          accessToken: "gho_token",
+        });
+        mocks.fetchContributionData.mockRejectedValueOnce(testCase.error);
+
+        const res = await POST(postRequest());
+
+        expect(res.status).toBe(testCase.expectedStatus);
+        expect(mocks.upstashRefund).toHaveBeenCalledTimes(1);
+        expect(mocks.upstashRefund).toHaveBeenCalledWith({
+          key: `cv-analyze:${testCase.id}`,
+          windowSeconds: 3600,
+        });
+      }
+    });
+
+    it("does not mask the original error response when refunding fails", async () => {
+      const consoleWarnSpy = vi
+        .spyOn(console, "warn")
+        .mockImplementation(() => {});
+      mocks.upstashConfig.mockReturnValue({
+        url: "https://upstash.test",
+        token: "t",
+      });
+      mocks.upstashRefund.mockRejectedValueOnce(new Error("redis down"));
+      mocks.getServerSession.mockResolvedValueOnce({
+        githubId: "gh-upstash-refund-throw",
+        githubLogin: "upstash-dev",
+        accessToken: "gho_token",
+      });
+      mocks.fetchContributionData.mockRejectedValueOnce(new GitHubAuthError());
+
+      const res = await POST(postRequest());
+      const body = await res.json();
+
+      expect(res.status).toBe(401);
+      expect(body).toEqual({ error: "token_expired" });
+      expect(consoleWarnSpy).toHaveBeenCalledWith(
+        "CV analyze: rate-limit refund failed:",
+        expect.any(Error)
+      );
+
+      consoleWarnSpy.mockRestore();
     });
   });
 
