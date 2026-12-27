@@ -14,7 +14,7 @@ import {
 } from "@/lib/leaderboard-demo";
 import { encryptToken } from "@/lib/crypto";
 import { validateTextInput } from "@/lib/sanitize";
-import { clearLeaderboardCache } from "@/lib/leaderboard";
+import { addPlayerToBoards, clearLeaderboardCache } from "@/lib/leaderboard";
 import { invalidatePublicProfile } from "@/lib/public-profile-tags";
 import { MAX_PINNED_REPOS, isValidRepoFullName } from "@/lib/pinned-repos";
 import { submitToIndexNow } from "@/lib/indexnow";
@@ -610,7 +610,8 @@ export async function PATCH(req: NextRequest) {
     updates.leaderboard_opt_in !== undefined
   ) {
     // Someone leaving the board is taken off the saved boards at once;
-    // someone joining shows up when the refresh job rebuilds them.
+    // someone joining is added after the response (their own stats only),
+    // and the refresh job rebuilds the boards in full later.
     const leaving =
       updates.is_public === false || updates.leaderboard_opt_in === false;
     try {
@@ -620,6 +621,32 @@ export async function PATCH(req: NextRequest) {
     } catch (err) {
       // The settings write already succeeded; a cache miss is not worth a 500.
       console.error("[settings] Failed to clear leaderboard cache:", err);
+    }
+
+    const wasListed =
+      settingsResult.data?.is_public === true &&
+      settingsResult.data?.leaderboard_opt_in === true;
+    const nowListed =
+      (updates.is_public ?? settingsResult.data?.is_public) === true &&
+      (updates.leaderboard_opt_in ??
+        settingsResult.data?.leaderboard_opt_in) === true;
+    if (!leaving && !wasListed && nowListed && profileLogin) {
+      const login = profileLogin;
+      try {
+        after(() =>
+          addPlayerToBoards({
+            id: user.id,
+            github_login: login,
+            is_sponsor: false,
+          })
+            .then(() => invalidatePublicProfile(login))
+            .catch((err) =>
+              console.error("[settings] Could not add player to boards:", err)
+            )
+        );
+      } catch {
+        // Outside a request scope (tests): the refresh job adds them.
+      }
     }
   }
 
