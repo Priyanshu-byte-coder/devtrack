@@ -25,7 +25,7 @@ function pruneStore(now: number): void {
   if (store.size < 500) return;
   if (now - lastPrune < 60000) return; // Only prune once per minute
   lastPrune = now;
-  const cutoff = now - WINDOW_MS;
+  const cutoff = Math.floor(now / WINDOW_MS) * WINDOW_MS - WINDOW_MS;
   for (const [key, entry] of store) {
     if (entry.windowStart < cutoff) store.delete(key);
   }

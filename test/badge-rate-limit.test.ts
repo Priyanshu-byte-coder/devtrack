@@ -74,6 +74,90 @@ describe("badge-rate-limit", () => {
       expect(result.allowed).toBe(true);
     });
 
+    it("retains previous-window entries after crossing a minute boundary and pruning", async () => {
+      vi.setSystemTime(new Date(0));
+      vi.resetModules();
+      const { checkBadgeRateLimit: freshCheck } =
+        await import("../src/lib/badge-rate-limit");
+
+      const ip = "prev-window-retained-ip";
+      for (let i = 0; i < 18; i++) {
+        freshCheck(ip);
+      }
+      // Exceed the 500-entry threshold so the next window triggers pruneStore.
+      for (let i = 0; i < 500; i++) {
+        freshCheck(`retain-filler-${i}`);
+      }
+
+      // Advance 30 s into the next window (windowStart=60000, elapsed=30000).
+      // pruneStore runs with cutoff=0, retaining window-0 entries (prevWeight=0.5).
+      vi.setSystemTime(new Date(90_000));
+      const first = freshCheck(ip);
+      expect(first.allowed).toBe(true);
+      // floor(18 * 0.5) = 9 already counted; after 1 request, 10 remain.
+      expect(first.remaining).toBe(10);
+    });
+
+    it("keeps a client that exhausted its quota rate-limited after pruning", async () => {
+      vi.setSystemTime(new Date(0));
+      vi.resetModules();
+      const { checkBadgeRateLimit: freshCheck } =
+        await import("../src/lib/badge-rate-limit");
+
+      const ip = "exhausted-after-prune-ip";
+      for (let i = 0; i < 20; i++) {
+        expect(freshCheck(ip).allowed).toBe(true);
+      }
+      expect(freshCheck(ip).allowed).toBe(false);
+
+      for (let i = 0; i < 500; i++) {
+        freshCheck(`exhausted-filler-${i}`);
+      }
+
+      // At the exact minute boundary (now - lastPrune = 60000), pruneStore runs
+      // with cutoff=0 and keeps the exhausted previous-window entry active.
+      vi.setSystemTime(new Date(60_000));
+      const atBoundary = freshCheck(ip);
+      expect(atBoundary.allowed).toBe(false);
+      expect(atBoundary.remaining).toBe(0);
+    });
+
+    it("prunes entries two or more windows old while keeping the previous window", async () => {
+      vi.setSystemTime(new Date(0));
+      vi.resetModules();
+      const { checkBadgeRateLimit: freshCheck } =
+        await import("../src/lib/badge-rate-limit");
+
+      const staleIp = "two-windows-old-ip";
+      for (let i = 0; i < 20; i++) {
+        freshCheck(staleIp);
+      }
+
+      // Populate one-window-old IP and enough filler entries in window [60000, 120000).
+      // Hitting 500 entries at t=60000 sets lastPrune=60000 with cutoff=0.
+      vi.setSystemTime(new Date(60_000));
+      const prevWindowIp = "one-window-old-ip";
+      for (let i = 0; i < 20; i++) {
+        freshCheck(prevWindowIp);
+      }
+      for (let i = 0; i < 499; i++) {
+        freshCheck(`stale-filler-${i}`);
+      }
+
+      // Advance into window [120000, 180000) so now - lastPrune = 61000 >= 60000.
+      // pruneStore runs with cutoff=60000: window-0 entries are pruned, window-60000 kept.
+      vi.setSystemTime(new Date(121_000));
+      const staleResult = freshCheck(staleIp);
+      expect(staleResult.allowed).toBe(true);
+      expect(staleResult.remaining).toBe(19);
+
+      // prevWindowIp still has prevCount=20 with prevWeight=59/60 (estimate=19).
+      const prevResult = freshCheck(prevWindowIp);
+      expect(prevResult.allowed).toBe(true);
+      expect(prevResult.remaining).toBe(0);
+      expect(freshCheck(prevWindowIp).allowed).toBe(false);
+    });
+
     // ── sliding window counter semantics ────────────────────────────────────
 
     it("allows all requests within the limit in a single window", () => {
