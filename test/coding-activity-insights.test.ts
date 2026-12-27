@@ -159,6 +159,34 @@ describe("summarizeCodingActivity over a 90-day window", () => {
     );
   });
 
+  it("excludes future timestamps on the current UTC day", () => {
+    const result = summarizeCodingActivity(
+      ["2024-06-30T14:00:00Z", "2024-06-30T16:00:00Z"],
+      "UTC",
+      { windowDays, now }
+    );
+
+    expect(result.totalActivities).toBe(1);
+    expect(result.hourlyCounts[14].count).toBe(1);
+    expect(result.hourlyCounts[16].count).toBe(0);
+  });
+
+  it("excludes future timestamps on the current local day in Asia/Kolkata", () => {
+    const result = summarizeCodingActivity(
+      ["2024-06-29T20:00:00Z", "2024-06-30T12:00:00Z"],
+      "Asia/Kolkata",
+      { windowDays, now: new Date("2024-06-30T00:15:00Z") }
+    );
+
+    expect(result.totalActivities).toBe(1);
+    expect(result.hourlyCounts[1].count).toBe(1);
+    expect(result.hourlyCounts[17].count).toBe(0);
+  });
+
+  it("includes a timestamp exactly at the observation time", () => {
+    expect(summarize([now.toISOString()]).totalActivities).toBe(1);
+  });
+
   it("keeps an empty window at zero instead of inventing a trend", () => {
     const result = summarize([]);
 
