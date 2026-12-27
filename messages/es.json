@@ -255,6 +255,8 @@
       "monthSeason": "Temporada de {month}",
       "notOnLeaderboardTitle": "Aún no estás en la clasificación",
       "notOnLeaderboardDescription": "Haz público tu perfil y únete a la clasificación para conseguir un nivel, ganar XP y ver tu puesto respecto a desarrolladores de todo el mundo.",
+      "joiningLeaderboardTitle": "Te estás uniendo a la clasificación",
+      "joiningLeaderboardDescription": "Estamos añadiendo tus estadísticas. Tu puesto, nivel y puntuación aparecerán aquí en breve.",
       "joinLeaderboard": "Unirse a la clasificación",
       "seeWhosOnIt": "Ver quién está en ella",
       "addToReadme": "Añadir a tu README →",
