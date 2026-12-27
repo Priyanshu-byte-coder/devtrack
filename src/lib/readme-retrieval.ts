@@ -5,7 +5,9 @@
  * question about setup, testing or deployment missed the answer whenever it
  * sat further down. Here the README is split into sections by heading, each
  * section is scored against the question with BM25, and the best sections
- * fill the same character budget. The student's earlier questions count too,
+ * fill the same character budget. Questions rarely use a heading's own words,
+ * so sections about the question's topic count as matches as well ("How do I
+ * set it up?" finds "Quick Start"). The student's earlier questions count too,
  * at a lower weight, so a follow-up such as "How do I stop it?" keeps the
  * section the conversation is about. When nothing in the README matches,
  * the opening of the README is used, as before.
@@ -243,8 +245,37 @@ const B = 0.75;
 const HEADING_WEIGHT = 2;
 
 /**
- * BM25 score of every section against the question, in section order.
- * Sections that share no word with the question score 0.
+ * Words that questions and headings use for the same README topic, one topic
+ * per line. Without them "How do I set it up?" misses "Quick Start" and
+ * "Where is it hosted?" misses "Deployment". "up" is there for "set it up",
+ * because "set" is also in headings such as "Data set".
+ */
+const TOPICS = [
+  "install installation setup up start quickstart run launch local locally clone prerequisite",
+  "architecture structure design layout organise organize component module internally",
+  "stack tech technical technology framework library built tool language",
+  "feature functionality capability highlight offer",
+  "deploy deployment host production",
+  "environment env configure configuration config setting variable",
+  "api endpoint route",
+  "limitation limit weakness drawback caveat issue",
+  "future roadmap plan improve improvement enhancement extend",
+].map((words) => new Set(tokenize(words)));
+
+/** Just below the best word match, so the question's own words come first. */
+const TOPIC_SCORE = 0.99;
+/** Lower when the question names a section: "How do I run the importer?". */
+const TOPIC_SCORE_IF_NAMED = 0.25;
+/**
+ * For sections off the topic that only have its words in passing: "built from
+ * your activity" is not about what the project is built with.
+ */
+const MENTION_WEIGHT = 0.9;
+
+/**
+ * Score of every section against the question, in section order: its BM25
+ * score, or almost the best one when the section is on the question's topic.
+ * Sections that share neither a word nor a topic with the question score 0.
  */
 export function scoreSections(
   sections: ReadmeSection[],
@@ -270,7 +301,7 @@ export function scoreSections(
     idf.set(term, Math.log(1 + (docs.length - df + 0.5) / (df + 0.5)));
   }
 
-  return docs.map((d) =>
+  const scores = docs.map((d) =>
     queryTerms.reduce((score, term) => {
       const tf = d.counts.get(term) ?? 0;
       if (!tf) return score;
@@ -278,6 +309,35 @@ export function scoreSections(
       return score + (idf.get(term) ?? 0) * ((tf * (K1 + 1)) / norm);
     }, 0)
   );
+
+  const topics = TOPICS.filter((topic) => queryTerms.some((t) => topic.has(t)));
+  const onTopic = (word: string) => topics.some((topic) => topic.has(word));
+  const otherTerms = queryTerms.filter((term) => !onTopic(term));
+
+  // The title is no topic: a README called "Config Loader" is not all about
+  // configuration.
+  const title = titleLevel(sections);
+  const headings = sections.map((s) =>
+    s.level === title ? [] : tokenize(s.heading)
+  );
+
+  const namesSection = otherTerms.some((term) =>
+    headings.some((heading) => heading.includes(term))
+  );
+  const topicScore =
+    (Math.max(...scores) || 1) *
+    (namesSection ? TOPIC_SCORE_IF_NAMED : TOPIC_SCORE);
+
+  // Sub-sections are on their parent's topic. This is that parent's level.
+  let parent = Infinity;
+  return scores.map((score, i) => {
+    const { level } = sections[i];
+    if (level <= parent) parent = headings[i].some(onTopic) ? level : Infinity;
+    if (parent < Infinity) return Math.max(score, topicScore);
+    return otherTerms.some((term) => docs[i].counts.has(term))
+      ? score
+      : score * MENTION_WEIGHT;
+  });
 }
 
 /** How many of the student's earlier chat questions inform retrieval. */
@@ -338,14 +398,87 @@ function cutAtBoundary(text: string, max: number): string {
 }
 
 /**
+ * Preserve the usual opening unless truncation would remove every matched
+ * term. In that case keep a short introduction and a later matching passage.
+ */
+function cutRankedSection(
+  section: ReadmeSection,
+  max: number,
+  question: string,
+  earlierQuestions: readonly string[]
+): string {
+  const { text, heading } = section;
+  const opening = cutAtBoundary(text, max);
+  if (text.length <= max) return opening;
+
+  // A heading helps rank a section, but is not evidence from its body.
+  const firstBreak = text.indexOf("\n");
+  const bodyStart = heading
+    ? firstBreak === -1
+      ? text.length
+      : firstBreak + 1
+    : 0;
+  const body = text.slice(bodyStart);
+
+  const matches = (value: string, terms: ReadonlySet<string>) =>
+    tokenize(value).some((term) => terms.has(term));
+  let terms = new Set(tokenize(question));
+  if (!matches(text, terms)) {
+    terms = new Set(
+      tokenize(
+        earlierQuestions
+          .filter((q) => q.trim())
+          .slice(-FOLLOW_UP_TURNS)
+          .join("\n")
+      )
+    );
+  }
+  if (matches(opening.slice(bodyStart), terms) || !terms.size) return opening;
+
+  const intro = cutAtBoundary(text, Math.min(200, Math.floor(max / 4)));
+  const room = max - intro.length - SECTION_GAP.length;
+  if (room <= 0) return opening;
+
+  // Keep a little context before the first matching word, including when
+  // the word is far into a single long Markdown line.
+  for (const word of body.matchAll(/\S+/g)) {
+    if (!matches(word[0], terms)) continue;
+    const wordStart = bodyStart + (word.index ?? 0);
+    // A whitespace-free JSON line can contain many tokens. Anchor to the
+    // matching token inside the run, rather than the start of the run.
+    const matchingPart = [...word[0].matchAll(/[\p{L}\p{M}\p{N}]+/gu)].find(
+      (part) => matches(part[0], terms)
+    );
+    const at = wordStart + (matchingPart?.index ?? 0);
+    if (at < intro.length) continue;
+    const lineStart = text.lastIndexOf("\n", at) + 1;
+    const offset = Math.max(lineStart, intro.length, at - Math.floor(room / 4));
+    const boundary = text.indexOf(" ", offset);
+    const start =
+      offset === lineStart
+        ? offset
+        : boundary >= 0 && boundary < at
+          ? boundary + 1
+          : at > wordStart
+            ? offset
+            : at;
+    const passage = cutAtBoundary(text.slice(start), room);
+    if (matches(passage, terms)) return intro + SECTION_GAP + passage;
+  }
+
+  return opening;
+}
+
+/**
  * The README text to send for a question, at most `budget` characters.
  *
  * - No question, a README that already fits, or no section that shares a
- *   word with the question or the earlier questions: the opening `budget`
- *   characters, unchanged.
+ *   word or a topic with the question or the earlier questions: the opening
+ *   `budget` characters, unchanged.
  * - Otherwise the highest-scoring sections, cut to fit, then the README's
  *   opening section if room is left (it usually names the project), all in
- *   README order and separated by SECTION_GAP.
+ *   README order and separated by SECTION_GAP. For an oversized ranked
+ *   section, keep a later matching passage if its opening misses the query.
  *
  * `earlierQuestions` are the student's previous chat questions, oldest
  * first (see scoreSectionsWithHistory).
@@ -380,14 +513,19 @@ export function selectReadmeExcerpt(
     [...chosen.values()].reduce((sum, t) => sum + t.length, 0) +
     Math.max(0, chosen.size - 1) * SECTION_GAP.length;
 
-  const add = (section: ReadmeSection) => {
+  const add = (section: ReadmeSection, useRankedExcerpt = false) => {
     if (chosen.has(section.index)) return;
     const room = budget - used() - (chosen.size ? SECTION_GAP.length : 0);
     if (room < Math.min(MIN_PIECE_CHARS, section.text.length)) return;
-    chosen.set(section.index, cutAtBoundary(section.text, room));
+    chosen.set(
+      section.index,
+      useRankedExcerpt
+        ? cutRankedSection(section, room, question, earlierQuestions)
+        : cutAtBoundary(section.text, room)
+    );
   };
 
-  for (const { section } of ranked) add(section);
+  for (const { section } of ranked) add(section, true);
   add(sections[0]);
 
   const indexes = [...chosen.keys()].sort((a, b) => a - b);

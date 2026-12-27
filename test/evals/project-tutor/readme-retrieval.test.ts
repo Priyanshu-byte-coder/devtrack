@@ -22,6 +22,7 @@ import {
   scoreSectionsWithHistory,
   selectReadmeExcerpt,
   splitReadmeSections,
+  tokenize,
 } from "../../../src/lib/readme-retrieval";
 import {
   README_RETRIEVAL_CASES,
@@ -123,6 +124,40 @@ describe("README retrieval benchmark (offline)", () => {
     expect(analyze).not.toContain("pnpm test:e2e");
     expect(analyze).toContain("README (excerpt):");
   });
+});
+
+const reworded = README_RETRIEVAL_CASES.flatMap((c) =>
+  c.reworded.map((q) => ({ readme: c.readme, name: c.name, ...q }))
+);
+
+describe("README retrieval benchmark: everyday wording (offline)", () => {
+  it("has 4 questions per README, each about a late section with other words in its heading", () => {
+    for (const c of README_RETRIEVAL_CASES) {
+      expect(c.reworded).toHaveLength(4);
+    }
+    for (const { readme, question, evidence } of reworded) {
+      const holding = splitReadmeSections(readme).filter((s) =>
+        s.text.includes(evidence)
+      );
+      expect(holding, question).toHaveLength(1);
+      expect(readme.indexOf(evidence), question).toBeGreaterThan(BUDGET);
+      const words = tokenize(question);
+      expect(
+        tokenize(holding[0].heading).filter((w) => words.includes(w)),
+        question
+      ).toEqual([]);
+    }
+  });
+
+  // Without the topic words, none of these 8 is found.
+  it.each(reworded)(
+    "finds the answer for $name: $question",
+    ({ readme, question, evidence }) => {
+      const excerpt = selectReadmeExcerpt(readme, question, BUDGET);
+      expect(excerpt.text.length).toBeLessThanOrEqual(BUDGET);
+      expect(excerpt.text).toContain(evidence);
+    }
+  );
 });
 
 const followUps = README_RETRIEVAL_CASES.flatMap((c) =>
