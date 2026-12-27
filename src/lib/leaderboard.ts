@@ -346,6 +346,62 @@ export async function clearLeaderboardCache({
 }
 
 /**
+ * Puts a player who just joined onto the saved boards straight away, so they
+ * see their rank on the dashboard, the leaderboard and their profile without
+ * waiting for the refresh job (it runs a few times a day, up to ~10 hours
+ * apart overnight). Only the new player's stats are fetched; everyone else's
+ * row is reused and score v2 is recomputed for the cohort the way a full
+ * build does it. The boards stay outdated, so the refresh job still rebuilds
+ * them in full. A period with no saved board, or one the player is already
+ * on, is left alone.
+ */
+export async function addPlayerToBoards(player: PublicUser): Promise<void> {
+  let changed = false;
+  await Promise.all(
+    LEADERBOARD_PERIODS.map(async (period) => {
+      const key = getLeaderboardCacheKey(period);
+      let saved: LeaderboardPayload | null = null;
+      try {
+        saved = await cacheGet<LeaderboardPayload>(key);
+      } catch {
+        return; // Redis down: the refresh job adds them.
+      }
+      if (!saved) return;
+
+      // Every list holds every player; one is enough. Keep the first row for
+      // an id, like the site does.
+      const seen = new Set<string>();
+      const others = saved.leaders.commits.filter((row) => {
+        if (seen.has(row.id)) return false;
+        seen.add(row.id);
+        return true;
+      });
+      if (seen.has(player.id)) return;
+
+      const [row] = await leaderboardPlayerRows([player], period);
+      if (!row) return;
+      const rows = [...others.map((r) => ({ ...r })), row];
+      const payload: LeaderboardPayload = {
+        ...assembleLeaderboard(rows, period, new Date(saved.generatedAt)),
+        ...(saved.uncheckedPlayers === undefined
+          ? {}
+          : { uncheckedPlayers: saved.uncheckedPlayers }),
+        outdated: true,
+      };
+      try {
+        await cacheSet(key, payload, LEADERBOARD_KEEP_SECONDS);
+        changed = true;
+      } catch {
+        // Not saved: the refresh job adds them.
+      }
+    })
+  );
+  if (!changed) return;
+  _memoryCache.clear();
+  revalidateTag("leaderboard", { expire: 0 });
+}
+
+/**
  * Maps `items` with at most `concurrency` mappers running at once.
  *
  * With a `deadline`, no item starts after it (except the first, so every
@@ -746,12 +802,45 @@ async function fetchUserStats(
   };
 }
 
-/** Without any token only cheap count queries are made; streaks need contribution data. */
+const NO_STATS: UserStats = {
+  streak: 0,
+  commits: 0,
+  prs: 0,
+  activeDays: 0,
+  reviews: 0,
+  repos: 0,
+};
+
+/**
+ * Without any token only cheap count queries are made; streaks need
+ * contribution data.
+ *
+ * The login is checked first. For a login GitHub can't find (a deleted or
+ * renamed account), commit search drops the author: qualifier instead of
+ * failing once a date qualifier is present, and counts every public commit on
+ * GitHub since that date. Three deleted accounts topped the week and month
+ * boards with 115-452 million commits that way (2026-12-27).
+ */
 async function fetchSearchCounts(
   username: string,
   since?: string,
   through?: string
 ): Promise<{ stats: UserStats; retry: boolean }> {
+  let missing = false;
+  let checkFailed = false;
+  const account = await fetchGitHubJson<{ login: string }>(
+    `/users/${encodeURIComponent(username)}`,
+    undefined,
+    (status) => {
+      if (status === 404) missing = true;
+      else checkFailed = true;
+    }
+  );
+  // Gone for good: zeros, kept like any other search answer.
+  if (missing) return { stats: { ...NO_STATS }, retry: false };
+  // Couldn't tell: searching might count all of GitHub, so ask again later.
+  if (!account || checkFailed) return { stats: { ...NO_STATS }, retry: true };
+
   // Set when a count is missing for now rather than for good.
   let retry = false;
   const range = through ? `${since}..${through}` : `>=${since}`;
