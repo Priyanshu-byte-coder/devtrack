@@ -426,7 +426,9 @@ export async function GET(req: NextRequest) {
       const window = weekWindow(now, settings.timeZone);
       const combinedKey = metricsCacheKey(userRow.id, "weekly-summary", {
         accountId: "combined",
-        v: 4,
+        // Ignore partial results cached before linked account failures were
+        // excluded from the combined cache.
+        v: 5,
         timeZone: window.timeZone,
         today: window.today,
       });
@@ -439,8 +441,15 @@ export async function GET(req: NextRequest) {
         userRow.id
       );
 
+      let allAccountsLoaded = false;
       const data = await withMetricsCache(
-        { bypass, key: combinedKey, ttlSeconds: 5 * 60 },
+        {
+          bypass,
+          key: combinedKey,
+          // Permanent search limits are still cacheable; transient account
+          // failures must be retried on the next ordinary dashboard request.
+          ttlSeconds: () => (allAccountsLoaded ? 5 * 60 : 0),
+        },
         async () => {
           const summaryPromises = accounts.map(async (acc) => {
             const token =
@@ -484,7 +493,7 @@ export async function GET(req: NextRequest) {
             );
           }
 
-          const allAccountsLoaded = results.length === accounts.length;
+          allAccountsLoaded = results.length === accounts.length;
 
           // Merge the summaries
           const commitsCurrent = results.reduce(
