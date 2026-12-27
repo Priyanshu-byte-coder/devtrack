@@ -399,11 +399,16 @@ export async function GET(req: NextRequest) {
   );
 
   try {
+    let hasPartialFailure = false;
     // Cache TTL of 10 minutes (600 seconds) — repo health signals (commit frequency,
     // PR merge rate, open issues) change slowly and each load costs one GraphQL
     // request per repo.
     const data = await withMetricsCache(
-      { bypass, key, ttlSeconds: 30 * 60 },
+      {
+        bypass,
+        key,
+        ttlSeconds: () => (hasPartialFailure ? 0 : 30 * 60),
+      },
       async () => {
         // Step 1: identify the top 6 repos for the selected view from the
         // shared commit timeline.
@@ -444,6 +449,7 @@ export async function GET(req: NextRequest) {
             new Error("GitHub API error")
           );
         }
+        hasPartialFailure = errors.length > 0;
         return { repos: scores };
       }
     );

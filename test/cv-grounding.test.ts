@@ -118,12 +118,18 @@ describe("findUngroundedClaims", () => {
     ["Reviewed six pull requests.", []],
     ["Reviewed a total of 15 PRs.", ["15"]],
     ["15 pull requests were reviewed.", ["15"]],
+    ["6 PRs reviewed.", []],
+    ["6 pull requests reviewed.", []],
+    ["15 PRs reviewed.", ["15"]],
+    ["fifteen PRs reviewed.", ["fifteen"]],
+    ["6 PRs reviewed across 2 repos.", []],
     ["15 PRs reviewed by maintainers.", []],
     ["15 pull requests reviewed and merged.", []],
     ["15 PRs were reviewed by maintainers.", []],
     ["15 pull requests were reviewed and merged.", []],
     ["Merged 6 pull requests.", ["6"]],
     ["Reviewed 6 PRs and merged 12 PRs.", []],
+    ["Merged 12 PRs and reviewed 6 PRs.", []],
     ["Merged 12 PRs and reviewed 15 PRs.", ["15"]],
   ])("validates PR and review counts separately: %s", (text, expected) => {
     expect(findUngroundedClaims(text, facts)).toEqual(expected);
