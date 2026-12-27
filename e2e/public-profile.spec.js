@@ -12,7 +12,9 @@ test("public profile route renders without requiring authentication", async ({
 });
 
 test("invalid public profile username shows 404 page", async ({ page }) => {
-  await page.goto("/u/non-existent-user-12345");
+  const response = await page.goto("/u/non-existent-user-12345");
+
+  expect(response?.status()).toBe(404);
 
   await expect(
     page.getByRole("heading", { name: "Profile Not Found" })

@@ -54,20 +54,20 @@ export default function ConnectedAccountsSection({
         <Link
           href="/api/auth/link-github"
           prefetch={false}
-          className="inline-flex items-center justify-center rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--accent-foreground)] hover:opacity-90 transition-opacity"
+          className="px-btn px-btn-sm"
         >
           {t("addGitHubAccount")}
         </Link>
       </div>
 
       {removeError && (
-        <div className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-[var(--error)]">
+        <div className="mt-4 border border-destructive/30 bg-destructive/10 p-3 text-sm text-[var(--error)]">
           {removeError}
         </div>
       )}
 
       {accountsError && (
-        <div className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-[var(--error)]">
+        <div className="mt-4 border border-destructive/30 bg-destructive/10 p-3 text-sm text-[var(--error)]">
           {accountsError}
         </div>
       )}
@@ -98,7 +98,7 @@ export default function ConnectedAccountsSection({
             {t("loadingLinkedAccounts")}
           </div>
         ) : linkedAccounts.length === 0 ? (
-          <div className="rounded-lg border border-[var(--border)] bg-[var(--control)] p-4 text-sm text-[var(--muted-foreground)]">
+          <div className="border border-[var(--border)] bg-[var(--control)] p-4 text-sm text-[var(--muted-foreground)]">
             {t("noLinkedAccounts")}
           </div>
         ) : (
@@ -106,7 +106,7 @@ export default function ConnectedAccountsSection({
             {linkedAccounts.map((account) => (
               <div
                 key={account.id}
-                className="flex flex-col gap-3 rounded-lg border border-[var(--border)] bg-[var(--control)] p-4 md:flex-row md:items-center md:justify-between"
+                className="flex flex-col gap-3 border border-[var(--border)] bg-[var(--control)] p-4 md:flex-row md:items-center md:justify-between"
               >
                 <div>
                   <div className="text-sm font-semibold text-[var(--card-foreground)]">
@@ -122,7 +122,7 @@ export default function ConnectedAccountsSection({
                   onClick={() => handleRemoveAccount(account.githubId)}
                   aria-label={`Remove ${account.githubLogin}`}
                   disabled={removingAccountId === account.githubId}
-                  className="rounded-lg border border-[var(--border)] px-4 py-2 text-sm font-medium text-[var(--card-foreground)] transition-colors hover:bg-destructive/10 hover:text-[var(--error)] disabled:opacity-60"
+                  className="px-btn px-btn-sm px-btn-ghost hover:bg-destructive/10 hover:text-[var(--error)] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {removingAccountId === account.githubId
                     ? "Removing…"
