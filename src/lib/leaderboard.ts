@@ -789,11 +789,44 @@ async function fetchUserStats(
   };
 }
 
-/** Without any token only cheap count queries are made; streaks need contribution data. */
+const NO_STATS: UserStats = {
+  streak: 0,
+  commits: 0,
+  prs: 0,
+  activeDays: 0,
+  reviews: 0,
+  repos: 0,
+};
+
+/**
+ * Without any token only cheap count queries are made; streaks need
+ * contribution data.
+ *
+ * The login is checked first. For a login GitHub can't find (a deleted or
+ * renamed account), commit search drops the author: qualifier instead of
+ * failing once a date qualifier is present, and counts every public commit on
+ * GitHub since that date. Three deleted accounts topped the week and month
+ * boards with 115-452 million commits that way (2026-12-27).
+ */
 async function fetchSearchCounts(
   username: string,
   since?: string
 ): Promise<{ stats: UserStats; retry: boolean }> {
+  let missing = false;
+  let checkFailed = false;
+  const account = await fetchGitHubJson<{ login: string }>(
+    `/users/${encodeURIComponent(username)}`,
+    undefined,
+    (status) => {
+      if (status === 404) missing = true;
+      else checkFailed = true;
+    }
+  );
+  // Gone for good: zeros, kept like any other search answer.
+  if (missing) return { stats: { ...NO_STATS }, retry: false };
+  // Couldn't tell: searching might count all of GitHub, so ask again later.
+  if (!account || checkFailed) return { stats: { ...NO_STATS }, retry: true };
+
   // Set when a count is missing for now rather than for good.
   let retry = false;
   const dateFilter = (field: string) => (since ? ` ${field}:>=${since}` : "");
