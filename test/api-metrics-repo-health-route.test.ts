@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   getServerSession: vi.fn(),
   collectAuthorCommits: vi.fn(),
   githubGraphQL: vi.fn(),
+  resolvedTtl: null as number | null,
 }));
 
 vi.mock("@/lib/server-session", () => ({
@@ -28,8 +29,17 @@ vi.mock("@/lib/github-fetch", () => ({
 vi.mock("@/lib/metrics-cache", () => ({
   isMetricsCacheBypassed: () => true,
   metricsCacheKey: () => "repo-health-test",
-  withMetricsCache: (_options: unknown, loadFresh: () => Promise<unknown>) =>
-    loadFresh(),
+  withMetricsCache: async (
+    options: { ttlSeconds: number | ((fresh: unknown) => number) },
+    loadFresh: () => Promise<unknown>
+  ) => {
+    const fresh = await loadFresh();
+    mocks.resolvedTtl =
+      typeof options.ttlSeconds === "function"
+        ? options.ttlSeconds(fresh)
+        : options.ttlSeconds;
+    return fresh;
+  },
 }));
 
 // This route may read saved organization settings. Keep the API test isolated
@@ -52,6 +62,7 @@ function request() {
 describe("GET /api/metrics/repo-health", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.resolvedTtl = null;
     mocks.getServerSession.mockResolvedValue(session);
     mocks.collectAuthorCommits.mockResolvedValue({
       items: [
@@ -321,6 +332,18 @@ describe("GET /api/metrics/repo-health", () => {
 
     expect(response.status).toBe(200);
     expect(body.repos).toHaveLength(1);
+    expect(mocks.resolvedTtl).toBe(0);
+  });
+
+  it("caches complete repository health results for 30 minutes", async () => {
+    const { GET } = await import("@/app/api/metrics/repo-health/route");
+
+    const response = await GET(request());
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.repos).toHaveLength(1);
+    expect(mocks.resolvedTtl).toBe(30 * 60);
   });
 
   it("returns an empty list when the commit timeline has no repos", async () => {

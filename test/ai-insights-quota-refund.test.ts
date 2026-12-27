@@ -148,6 +148,23 @@ describe("GET /api/ai-insights — AI quota refund", () => {
     expect(mocks.refund).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the unit when Groq returns a non-empty truncated reply with no complete sentence", async () => {
+    mocks.groq.mockResolvedValue(
+      Response.json({
+        choices: [
+          {
+            finish_reason: "length",
+            message: { content: "Strong week with 14 commits across" },
+          },
+        ],
+      })
+    );
+    const body = await (await run()).json();
+
+    expect(body.data.aiSummary).toBeNull();
+    expect(mocks.refund).not.toHaveBeenCalled();
+  });
+
   it("refunds nothing when the quota check refused, since nothing was charged", async () => {
     mocks.quota.mockResolvedValue(
       Response.json({ error: "AI usage limit reached" }, { status: 429 })
