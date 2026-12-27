@@ -647,8 +647,8 @@ export async function POST(req: NextRequest) {
     const techStack = repo.languages.join(", ") || "Unknown";
     // Chat picks the README sections that match the question, and the
     // student's earlier questions so follow-ups keep their topic; analysis
-    // and interview questions keep the README's opening (and their stored
-    // answers). Only the student's turns count, never the tutor's replies.
+    // and interview questions get its opening and main sections. Only the
+    // student's turns count, never the tutor's replies.
     const context =
       action === "chat"
         ? buildRepoContext(

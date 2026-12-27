@@ -34,8 +34,11 @@ export interface ReadmeSection {
 
 export interface ReadmeExcerpt {
   text: string;
-  /** "start" when the opening of the README was used, "ranked" otherwise. */
-  strategy: "start" | "ranked";
+  /**
+   * "start" when the opening of the README was used, "ranked" for the sections
+   * that match a question, "overview" for the opening and the main sections.
+   */
+  strategy: "start" | "ranked" | "overview";
   /** Indexes of the sections used, in README order. Empty for "start". */
   sectionIndexes: number[];
 }
@@ -536,5 +539,70 @@ export function selectReadmeExcerpt(
     text: text.slice(0, budget),
     strategy: "ranked",
     sectionIndexes: indexes,
+  };
+}
+
+/** What the analysis and the interview questions cover, by section heading. */
+const OVERVIEW_TOPICS = [
+  /\b(?:features?|capabilities|highlights|what it does(?! not))\b/i,
+  // Not every "stack" or "design": "A full-stack app", "Design system".
+  /\b(?:tech|technologies|technology stack|built with)\b|^\W*stack\W*$/i,
+  /\b(?:architecture|structure|layout|system design|design (?:decisions|choices|notes)|how it works)\b/i,
+];
+
+/**
+ * The README text for the analysis and the interview questions, at most
+ * `budget` characters. There is no question to search with, but both are about
+ * the features, the tech stack and the architecture, and most READMEs explain
+ * those after a long introduction. So this is a shorter opening and the first
+ * section about each of them, with its sub-sections, separated by SECTION_GAP.
+ *
+ * A README that fits, has no such section, or has them all in its opening
+ * `budget` characters gets those characters, unchanged.
+ */
+export function selectReadmeOverview(
+  readme: string,
+  budget: number
+): Pick<ReadmeExcerpt, "text" | "strategy"> {
+  const start = { text: readme.slice(0, budget), strategy: "start" } as const;
+  if (readme.length <= budget) return start;
+
+  const sections = splitReadmeSections(readme);
+  const title = titleLevel(sections);
+  const found = new Map<RegExp, ReadmeSection[]>();
+  let current: ReadmeSection[] = [];
+  for (const section of sections) {
+    if (current.length && section.level > current[0].level) {
+      current.push(section);
+      continue;
+    }
+    current = [];
+    const topic = OVERVIEW_TOPICS.find(
+      (t) => !found.has(t) && t.test(section.heading)
+    );
+    if (topic && section.level !== title) {
+      current = [section];
+      found.set(topic, current);
+    }
+  }
+  const main = [...found.values()].flat();
+  if (main.every((s) => start.text.includes(s.text))) return start;
+
+  const pieces = [sections.slice(0, main[0].index), ...found.values()]
+    .map((part) => part.map((s) => s.text).join("\n\n"))
+    .filter(Boolean);
+  // Equal shares, shortest first: what a short piece doesn't need goes to the
+  // longer ones.
+  let room = budget - (pieces.length - 1) * SECTION_GAP.length;
+  [...pieces.keys()]
+    .sort((a, b) => pieces[a].length - pieces[b].length)
+    .forEach((i, done) => {
+      const share = Math.floor(room / (pieces.length - done));
+      pieces[i] = cutAtBoundary(pieces[i], share);
+      room -= pieces[i].length;
+    });
+  return {
+    text: pieces.join(SECTION_GAP).slice(0, budget),
+    strategy: "overview",
   };
 }
