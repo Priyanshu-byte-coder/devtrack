@@ -525,4 +525,91 @@ describe("GET /api/metrics/contributions — GitHub auth and error handling", ()
     expect(combined.status).toBe(502);
     expect(await combined.json()).toEqual({ error: "All accounts failed" });
   });
+
+  it("marks combined response incomplete with partialReason when a linked account fails without mutating cached account data", async () => {
+    mocks.getServerSession.mockResolvedValue({
+      githubId: "gh-partial-1",
+      githubLogin: "alice",
+      accessToken: "tok-partial-a",
+    });
+    mocks.getAllAccounts.mockResolvedValue([
+      { githubId: "gh-p1", githubLogin: "alice", token: "tok-partial-a" },
+      { githubId: "gh-p2", githubLogin: "alice-work", token: "tok-partial-b" },
+    ]);
+
+    const cachedResult = {
+      days: 30,
+      complete: true,
+      total: 1,
+      data: [{ date: "2026-10-05", count: 1 }],
+      commits: [
+        {
+          sha: "ok-1",
+          message: "feat: ok",
+          date: "2026-10-05T12:00:00Z",
+          repo: "alice/app",
+          url: "https://github.com/alice/app/commit/ok-1",
+        },
+      ],
+      timeBlocks: { morning: 0, afternoon: 1, evening: 0, night: 0 },
+    };
+
+    mocks.mergeMetrics.mockImplementation((results, mergeFn) => {
+      const fulfilled = results.filter(
+        (r: PromiseSettledResult<typeof cachedResult>) =>
+          r.status === "fulfilled"
+      );
+      if (fulfilled.length === 0) return null;
+      if (fulfilled.length === 1) return cachedResult;
+      return fulfilled
+        .slice(1)
+        .reduce(
+          (acc: typeof cachedResult, r: PromiseFulfilledResult<typeof cachedResult>) =>
+            mergeFn(acc, r.value),
+          fulfilled[0].value
+        );
+    });
+
+    mocks.fetchFn.mockImplementation(async (_url, init) => {
+      const auth = new Headers(init?.headers).get("Authorization");
+      if (auth === "Bearer tok-partial-b") {
+        return new Response(JSON.stringify({ message: "Bad credentials" }), {
+          status: 401,
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          total_count: 1,
+          items: [
+            {
+              sha: "ok-1",
+              html_url: "https://github.com/alice/app/commit/ok-1",
+              commit: {
+                author: { date: "2026-10-05T12:00:00Z" },
+                message: "feat: ok",
+              },
+              repository: { full_name: "alice/app" },
+            },
+          ],
+        }),
+        { status: 200 }
+      );
+    });
+
+    const { GET } = await import("@/app/api/metrics/contributions/route");
+    const res = await GET(
+      makeRequest(
+        "http://localhost/api/metrics/contributions?days=30&accountId=combined&refresh=true"
+      )
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      complete?: boolean;
+      partialReason?: string;
+    };
+    expect(body.complete).toBe(false);
+    expect(body.partialReason).toContain("1 of 2 linked accounts");
+    expect(cachedResult.complete).toBe(true);
+    expect("partialReason" in cachedResult).toBe(false);
+  });
 });
