@@ -118,6 +118,7 @@ describe("findUngroundedClaims", () => {
     ["Used by 300 developers.", []],
     ["Used by three hundred developers.", []],
     ["Used by 300+ developers.", []],
+    ["Used by 300 followers.", ["300"]],
   ])("keeps quoted counts tied to their unit: %s", (text, expected) => {
     expect(findUngroundedClaims(text, facts)).toEqual(expected);
   });
@@ -162,6 +163,13 @@ describe("findUngroundedClaims", () => {
     ["Cut load time by 40 percent.", ["40 percent"]],
     ["Made the API 3x faster.", ["3x"]],
     ["Scaled the dashboard to 10,000 active users.", ["10,000"]],
+    // Audience and money units were missing, so these claims were never
+    // checked at all (digit and spelled-out forms alike).
+    ["Grew the project to 50,000 followers.", ["50,000"]],
+    ["Reached 2 million views.", ["2"]],
+    ["Project has 900 forks and 400 subscribers.", ["900", "400"]],
+    ["Earned five thousand dollars from the tool.", ["five thousand"]],
+    ["Saved 40,000 rupees in hosting costs.", ["40,000"]],
     ["Merged 45 pull requests.", ["45"]],
     ["Merged 16 pull requests.", ["16"]],
     ["Added 5,000 lines of code.", ["5,000"]],
