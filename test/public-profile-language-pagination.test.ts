@@ -14,7 +14,9 @@ import {
 function response(data: unknown) {
   return {
     ok: true,
-    json: async () => ({ data }),
+    json: async () => ({
+      data: { publicPrs: { issueCount: 0 }, ...(data as object) },
+    }),
   };
 }
 
@@ -32,6 +34,53 @@ function baseUser(repositories: {
 
 afterEach(() => vi.clearAllMocks());
 
+describe("public profile PR count", () => {
+  it("rejects a partial GraphQL response instead of caching zero", async () => {
+    githubRequestMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        data: { user: baseUser({ nodes: [] }), publicPrs: null },
+        errors: [{ message: "Search unavailable", path: ["publicPrs"] }],
+      }),
+    });
+    await expect(fetchProfileStatsGraphql("alice", "token")).rejects.toThrow(
+      "Public profile PR count unavailable"
+    );
+  });
+  it("preserves a verified count", async () => {
+    githubRequestMock.mockResolvedValueOnce(
+      response({
+        user: baseUser({ nodes: [] }),
+        publicPrs: { issueCount: 17 },
+      })
+    );
+    expect(
+      (await fetchProfileStatsGraphql("alice", "token"))?.pullRequests
+    ).toBe(17);
+  });
+});
+describe("public profile PR count", () => {
+  it("rejects a partial GraphQL count", async () => {
+    githubRequestMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        data: { user: baseUser({ nodes: [] }), publicPrs: null },
+        errors: [{ message: "Search unavailable", path: ["publicPrs"] }],
+      }),
+    });
+    await expect(fetchProfileStatsGraphql("alice", "token")).rejects.toThrow(
+      "Public profile PR count unavailable"
+    );
+  });
+  it("preserves a verified count", async () => {
+    githubRequestMock.mockResolvedValueOnce(
+      response({ user: baseUser({ nodes: [] }), publicPrs: { issueCount: 17 } })
+    );
+    expect(
+      (await fetchProfileStatsGraphql("alice", "token"))?.pullRequests
+    ).toBe(17);
+  });
+});
 describe("public profile language pagination", () => {
   it("counts public PRs through Search even when a server token is available", async () => {
     githubRequestMock.mockResolvedValueOnce({

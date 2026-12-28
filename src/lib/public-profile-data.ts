@@ -389,6 +389,12 @@ export async function fetchProfileStatsGraphql(login: string, token: string) {
       `Public profile stats unavailable: ${json.errors?.[0]?.message ?? "no user"}`
     );
   }
+  if (
+    !Number.isSafeInteger(json.data.publicPrs?.issueCount) ||
+    json.data.publicPrs!.issueCount < 0
+  ) {
+    throw new Error("Public profile PR count unavailable");
+  }
   const user = json.data.user;
   const languageNodes = [...user.repositories.nodes];
   let pageInfo = user.repositories.pageInfo;
