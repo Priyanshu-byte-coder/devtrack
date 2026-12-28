@@ -122,6 +122,10 @@ it.each([
 
 it.each([
   ["https://discord.com/api/webhooks/123456789/abc_def-1", "content"],
+  [
+    "https://discord.com/api/webhooks/123456789/abc_def-1?thread_id=123",
+    "content",
+  ],
   ["https://discordapp.com/api/webhooks/123456789/abc_def-1", "content"],
   ["https://canary.discord.com/api/webhooks/123456789/abc_def-1", "content"],
   ["https://ptb.discord.com/api/webhooks/123456789/abc_def-1", "content"],
