@@ -31,7 +31,7 @@ describe("gradeSummary", () => {
         ...busy,
         streak: 7,
       })
-    ).toEqual([`unsupported number: ${count}`]);
+    ).toEqual([`unsupported number: ${count}`, "metric mismatch: commits"]);
   });
 
   it("accepts supported counts without grading their units separately", () => {
@@ -58,7 +58,7 @@ describe("gradeSummary", () => {
         "You made 42 commits and merged twenty-two PRs. Nice work.",
         busy
       )
-    ).toEqual(["unsupported number: 22"]);
+    ).toEqual(["unsupported number: 22", "metric mismatch: merged PRs"]);
   });
 
   it("does not combine counts across punctuation", () => {
@@ -74,6 +74,52 @@ describe("gradeSummary", () => {
     ["streak", "This week, you kept a 42-day streak. Nice work."],
   ])("flags a misattributed count for %s", (metric, summary) => {
     expect(gradeSummary(summary, busy)).toContain(`metric mismatch: ${metric}`);
+  });
+
+  it.each([
+    ["commits", "You made five commits this week. Nice work."],
+    ["merged PRs", "You merged forty-two pull requests this week. Nice work."],
+    ["opened PRs", "You opened FIVE PRs this week. Nice work."],
+    ["active days", "You had fourteen active days this week. Nice work."],
+    ["streak", "You kept a forty two-day streak this week. Nice work."],
+    ["commits", "You made one commit this week. Nice work."],
+    ["commits", "You made zero commits this week. Nice work."],
+  ])("flags misattributed written counts for %s", (metric, summary) => {
+    expect(gradeSummary(summary, busy)).toEqual([`metric mismatch: ${metric}`]);
+  });
+
+  it.each([
+    "You made forty-two commits this week. Nice work.",
+    "You made forty\u2011two commits this week. Nice work.",
+    "You made forty two commits and merged five PRs. Nice work.",
+    "You opened six PRs and logged six active days. Nice work.",
+    "You kept a fourteen-day streak. Nice work.",
+    "You made thirty commits last week. Nice work.",
+    "You made twelve more commits this week. Nice work.",
+  ])("preserves grounded written counts: %s", (summary) => {
+    expect(gradeSummary(summary, busy)).toEqual([]);
+  });
+
+  it("preserves explicit one and zero for correctly attributed counts", () => {
+    const quiet = CASES.find((c) => c.name === "quieter week")!.metrics;
+    expect(
+      gradeSummary("You opened one PR and merged zero PRs. Nice work.", quiet)
+    ).toEqual([]);
+  });
+
+  it("checks a metric followed by a written parenthetical comparison", () => {
+    expect(
+      gradeSummary(
+        "You made five commits (twelve more than last week). Nice work.",
+        busy
+      )
+    ).toEqual(["metric mismatch: commits"]);
+    expect(
+      gradeSummary(
+        "You made forty-two commits (twelve more than last week). Nice work.",
+        busy
+      )
+    ).toEqual([]);
   });
 
   it.each([

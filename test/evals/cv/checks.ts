@@ -3,6 +3,7 @@ import {
   safeParseJSON,
 } from "../../../src/lib/cv/cv-ai-generator";
 import {
+  buildBulletGroundingFacts,
   buildGroundingFacts,
   buildProjectGroundingFacts,
   findUngroundedClaims,
@@ -117,12 +118,18 @@ export function gradeResumeContent(
         failures.push(`bullet[${idx}] unsupported technology: ${tech}`);
       }
     }
-    for (const claim of findUngroundedClaims(text, facts)) {
-      failures.push(`bullet[${idx}] ungrounded claim: ${claim}`);
-    }
     const resolvedRepo = bullet.repository
       ? resolveRepo(classification, bullet.repository)
       : null;
+    const bulletFacts = buildBulletGroundingFacts(
+      text,
+      resolvedRepo,
+      facts,
+      classification.repositoryAnalyses.length
+    );
+    for (const claim of findUngroundedClaims(text, bulletFacts)) {
+      failures.push(`bullet[${idx}] ungrounded claim: ${claim}`);
+    }
     for (const claim of findUnsupportedQualitativeClaims(
       text,
       qualitativeFacts,

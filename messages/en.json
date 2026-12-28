@@ -255,6 +255,8 @@
       "monthSeason": "{month} season",
       "notOnLeaderboardTitle": "You're not on the leaderboard yet",
       "notOnLeaderboardDescription": "Make your profile public and join the leaderboard to get a tier, earn XP and see how you rank against developers worldwide.",
+      "joiningLeaderboardTitle": "You're joining the leaderboard",
+      "joiningLeaderboardDescription": "We're adding your stats now. Your rank, tier and score will show up here shortly.",
       "joinLeaderboard": "Join the leaderboard",
       "seeWhosOnIt": "See who's on it",
       "addToReadme": "Add to your README →",

@@ -139,6 +139,7 @@ vi.mock("@/lib/supabase-admin", () => ({
 vi.mock("@/lib/badge-validation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/badge-validation")>()),
   isRegisteredDevTrackUser: vi.fn().mockResolvedValue(true),
+  isPublicBadgeWidgetEnabled: vi.fn().mockResolvedValue(true),
 }));
 vi.mock("@/lib/redis-cache-helper", () => ({
   getCachedData: vi.fn().mockResolvedValue(null),

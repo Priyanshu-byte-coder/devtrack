@@ -17,10 +17,11 @@ import { checkBadgeRateLimit, getBadgeClientIp } from "@/lib/badge-rate-limit";
 import { calculateStreakFromDates } from "@/lib/streak";
 import { resolveStreakTimeZone } from "@/lib/streak-timezone";
 import { logError } from "@/lib/error-handler";
+import { profileCacheTagHeaders } from "@/lib/public-profile-tags";
 import { normalizeGitHubUsername } from "@/lib/validate-github-username";
 import {
   isValidGitHubUsername,
-  isRegisteredDevTrackUser,
+  isPublicBadgeWidgetEnabled,
   invalidUsernameBadgeResponse,
   userNotFoundBadgeResponse,
 } from "@/lib/badge-validation";
@@ -118,14 +119,13 @@ export async function GET(req: NextRequest) {
     return invalidUsernameBadgeResponse();
   }
 
-  // ── 3. DevTrack user allowlist check ────────────────────────────────────────
-  const isRegistered = await isRegisteredDevTrackUser(username);
-  if (!isRegistered) {
-    return userNotFoundBadgeResponse();
-  }
-
-  // ── 4. Fetch and render ─────────────────────────────────────────────────────
+  // ── 3. Visibility check & fetch ─────────────────────────────────────────────
   try {
+    const isVisible = await isPublicBadgeWidgetEnabled(username, "streak");
+    if (!isVisible) {
+      return userNotFoundBadgeResponse();
+    }
+
     const streak = await fetchStreak(username);
 
     if (!streak.complete) {
@@ -133,6 +133,7 @@ export async function GET(req: NextRequest) {
       // neutral badge and let caches retry soon rather than publish a 0.
       return svgBadgeResponse(renderStreakBadge({ state: "syncing" }), req, {
         cacheControl: "public, max-age=300, s-maxage=300",
+        extraHeaders: profileCacheTagHeaders([username]),
       });
     }
 
@@ -148,6 +149,7 @@ export async function GET(req: NextRequest) {
       extraHeaders: {
         "X-RateLimit-Remaining": String(rateLimit.remaining),
         "X-RateLimit-Reset": String(rateLimit.reset),
+        ...profileCacheTagHeaders([username]),
       },
     });
   } catch (error) {
@@ -162,6 +164,7 @@ export async function GET(req: NextRequest) {
           cacheControl: RATE_LIMITED_BADGE_CACHE_CONTROL,
           extraHeaders: {
             "X-DevTrack-Badge": lastGood ? "stale" : "rate-limited",
+            ...profileCacheTagHeaders([username]),
           },
         }
       );
