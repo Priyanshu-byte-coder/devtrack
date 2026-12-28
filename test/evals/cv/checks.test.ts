@@ -208,6 +208,31 @@ describe("gradeResumeContent", () => {
       gradeResumeContent(withAvgSize, PRIMARY_CASE.classification)
     ).toEqual([]);
   });
+
+  it("flags single-repo bullets that borrow another repository's numbers or profile totals", () => {
+    const crossRepoBullet: ResumeContent = {
+      ...CLEAN_RESUME,
+      bulletPoints: [
+        ...CLEAN_RESUME.bulletPoints,
+        {
+          text: "Built async inference queues for 300+ developers, merging 12 pull requests and 16 pull requests total.",
+          repository: "acme/ml-worker",
+          confidence: 90,
+          technologies: ["Python"],
+        },
+      ],
+    };
+
+    const failures = gradeResumeContent(
+      crossRepoBullet,
+      PRIMARY_CASE.classification
+    );
+    expect(failures).toEqual([
+      "bullet[2] ungrounded claim: 300+",
+      "bullet[2] ungrounded claim: 12",
+      "bullet[2] ungrounded claim: 16",
+    ]);
+  });
 });
 
 /** CLEAN_RESUME as the model would send it, one reply per section. */
@@ -260,6 +285,23 @@ describe("gradeRawResumeReplies", () => {
       "project[0] description ungrounded claim: 300+",
       "project[0].highlights[0] ungrounded claim: 12",
       "project[0].highlights[1] ungrounded claim: 16",
+    ]);
+  });
+
+  it("flags raw bullets that attribute another project's numbers to a repository", () => {
+    const failures = gradeReplies({
+      bulletPoints: JSON.stringify([
+        {
+          text: "Built async inference queues for 300+ developers, merging 12 pull requests.",
+          repository: "acme/ml-worker",
+          technologies: ["Python"],
+        },
+      ]),
+    });
+
+    expect(failures).toEqual([
+      "bullet[0] ungrounded claim: 300+",
+      "bullet[0] ungrounded claim: 12",
     ]);
   });
 
