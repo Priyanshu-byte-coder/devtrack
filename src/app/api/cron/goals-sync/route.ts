@@ -14,7 +14,10 @@ export async function GET(req: Request) {
     if (!batch)
       return Response.json({ skipped: true, reason: "Job already running" });
     let cursor = batch.cursor;
+    // Plain cursors are completed users. A retry cursor still owes one attempt.
+    const retryId = cursor?.startsWith("retry:") ? cursor.slice(6) : null;
     let processed = 0,
+      retried = 0,
       failed = 0;
     const started = Date.now();
     try {
@@ -23,24 +26,43 @@ export async function GET(req: Request) {
         .select("user_id,encrypted_token,token_iv,users(github_login)")
         .order("user_id")
         .limit(100);
-      if (cursor) query = query.gt("user_id", cursor);
+      if (retryId) query = query.gte("user_id", retryId);
+      else if (cursor) query = query.gt("user_id", cursor);
       const { data, error } = await query;
       if (error) throw new Error("Sync recipients unavailable");
-      for (const row of data ?? []) {
+      users: for (const row of data ?? []) {
         if (Date.now() - started > CRON_TIME_BUDGET_MS) break;
         const token = decryptToken(row.encrypted_token, row.token_iv);
-        if (!token || !row.users?.github_login) failed++;
-        else {
-          try {
-            const { error: rolloverError } = await supabaseAdmin.rpc(
-              "rollover_goals",
-              { p_user_id: row.user_id, p_now: new Date().toISOString() }
-            );
-            if (rolloverError) throw new Error("Goal rollover unavailable");
-            await syncGoalsForUser(row.user_id, row.users.github_login, token);
-            processed++;
-          } catch {
-            failed++;
+        const login = row.users?.github_login;
+        if (!token || !login) {
+          failed++;
+        } else {
+          const firstAttempt = row.user_id === retryId ? 2 : 1;
+          let rolledOver = false;
+          for (let attempt = firstAttempt; attempt <= 2; attempt++) {
+            if (attempt === 2) retried++;
+            try {
+              if (!rolledOver) {
+                const { error: rolloverError } = await supabaseAdmin.rpc(
+                  "rollover_goals",
+                  { p_user_id: row.user_id, p_now: new Date().toISOString() }
+                );
+                if (rolloverError) throw new Error("Goal rollover unavailable");
+                rolledOver = true;
+              }
+              await syncGoalsForUser(row.user_id, login, token);
+              processed++;
+              break;
+            } catch {
+              if (attempt === 2) {
+                failed++;
+                break;
+              }
+              if (Date.now() - started > CRON_TIME_BUDGET_MS) {
+                cursor = `retry:${row.user_id}`;
+                break users;
+              }
+            }
           }
         }
         cursor = row.user_id;
@@ -48,7 +70,7 @@ export async function GET(req: Request) {
       const remaining =
         (data?.length ?? 0) === 100 || processed + failed < (data?.length ?? 0);
       if (!remaining) cursor = null;
-      return Response.json({ processed, failed, hasMore: remaining });
+      return Response.json({ processed, failed, retried, hasMore: remaining });
     } finally {
       await batch.finish(cursor);
     }
