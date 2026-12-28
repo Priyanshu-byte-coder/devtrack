@@ -638,7 +638,7 @@ export default function WrappedExperience() {
             )}
           </>
         ) : (
-          <div className="relative flex h-full flex-col px-6 pb-10 pt-16 text-white">
+          <div className="relative flex h-full flex-col overflow-y-auto scrollbar-thin px-6 pb-10 pt-16 text-white [@media(max-height:720px)]:px-3 [@media(max-height:720px)]:pb-2 [@media(max-height:720px)]:pt-2">
             <div className="flex items-center justify-between">
               <p className="font-pixel text-[10px] uppercase tracking-[0.2em] text-[#f2c14e]">
                 <span className="text-[#6ba8ff]">▲</span> {t("header.eyebrow")}
@@ -684,13 +684,13 @@ export default function WrappedExperience() {
                   <span className="story-bob">
                     <PixelSprite frame="idle" scale={8} />
                   </span>
-                  <p className="mt-6 font-pixel text-[11px] uppercase tracking-[0.22em] text-[#34d399]">
+                  <p className="mt-6 font-pixel text-[11px] uppercase tracking-[0.22em] text-[#34d399] [@media(max-height:720px)]:mt-2">
                     {t("stories.startEyebrow")}
                   </p>
-                  <h2 className="mt-3 font-display text-[34px] font-extrabold leading-[1.05]">
+                  <h2 className="mt-3 font-display text-[34px] font-extrabold leading-[1.05] [@media(max-height:720px)]:mt-2">
                     {t("stories.startTitle", { year: String(stats.year) })}
                   </h2>
-                  <p className="mt-3 max-w-xs text-base text-white/75">
+                  <p className="mt-3 max-w-xs text-base text-white/75 [@media(max-height:720px)]:mt-2">
                     {t("stories.startBody")}
                   </p>
                   {stats.partial && stats.year === years[0] && (
@@ -699,7 +699,7 @@ export default function WrappedExperience() {
                     </p>
                   )}
                 </div>
-                <div className="flex flex-col items-center gap-4">
+                <div className="flex flex-col items-center gap-4 [@media(max-height:720px)]:gap-2">
                   <label className="flex items-center gap-3 font-pixel text-[10px] uppercase tracking-[0.16em] text-white/60">
                     {t("stories.yearLabel")}
                     <select
