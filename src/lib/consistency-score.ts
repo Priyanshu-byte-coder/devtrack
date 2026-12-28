@@ -130,11 +130,15 @@ function getImprovementTip(score: number): ConsistencyTip {
 }
 
 export function calculateConsistencyScore(
-  activeDates: Set<string>,
+  dates: Set<string>,
   timeZone = "UTC"
 ): ConsistencyScoreResult {
-  const sortedDates = Array.from(activeDates).sort();
   const today = todayInTimezone(timeZone);
+  // Use the same local-day cutoff as calculateStreakFromDates for every metric.
+  const sortedDates = Array.from(dates)
+    .filter((day) => day <= today)
+    .sort();
+  const activeDates = new Set(sortedDates);
 
   const weeklyConsistency = computeWeeklyConsistency(activeDates, today);
   const monthlyTrend = computeMonthlyTrend(activeDates, today);
