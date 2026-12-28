@@ -1,4 +1,7 @@
-import { githubRateLimitResponse } from "@/lib/github-rate-limit";
+import {
+  GitHubRateLimitError,
+  githubRateLimitResponse,
+} from "@/lib/github-rate-limit";
 import { githubRequest } from "@/lib/github-request";
 import { getServerSession } from "@/lib/server-session";
 import { NextRequest, NextResponse } from "next/server";
@@ -103,6 +106,9 @@ export async function GET() {
             });
 
             if (!res.ok) {
+              if (orgs.length > 0 || scopesHeader !== "") {
+                break;
+              }
               return {
                 githubId: acc.githubId,
                 githubLogin: acc.githubLogin,
@@ -134,6 +140,9 @@ export async function GET() {
             hasOrgScope,
           };
         } catch (err) {
+          if (err instanceof GitHubRateLimitError) {
+            throw err;
+          }
           return {
             githubId: acc.githubId,
             githubLogin: acc.githubLogin,

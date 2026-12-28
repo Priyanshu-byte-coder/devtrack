@@ -257,6 +257,42 @@ describe("/api/user/orgs route", () => {
       expect(body.accounts[0].hasOrgScope).toBe(true);
     });
 
+    it("preserves page-1 organizations and read:org scope when page 2 returns a non-OK response", async () => {
+      mocks.githubRequest.mockImplementation(async (url: string) => {
+        if (url.includes("page=2")) {
+          return {
+            ok: false,
+            status: 500,
+          };
+        }
+        return {
+          ok: true,
+          headers: new Headers({
+            "X-OAuth-Scopes": "repo, read:org",
+            Link: '<https://api.github.com/user/orgs?per_page=100&page=2>; rel="next"',
+          }),
+          json: vi
+            .fn()
+            .mockResolvedValue([
+              { id: 101, login: "first-page", avatar_url: "avatar-101" },
+            ]),
+        };
+      });
+
+      const res = await GET();
+      expect(res.status).toBe(200);
+
+      const body = await res.json();
+      expect(body.accounts).toEqual([
+        {
+          githubId: "gh-12345",
+          githubLogin: "alice",
+          hasOrgScope: true,
+          orgs: [{ id: 101, login: "first-page", avatarUrl: "avatar-101" }],
+        },
+      ]);
+    });
+
     it("ignores error loading organizations_config and falls back to empty config", async () => {
       mocks.supabaseFrom.mockImplementation((table: string) => {
         if (table === "users") {
@@ -354,6 +390,27 @@ describe("/api/user/orgs route", () => {
       });
       // Should not call githubRequest when using mocked fallback
       expect(mocks.githubRequest).not.toHaveBeenCalled();
+    });
+
+    it("returns 429 when GitHubRateLimitError is thrown by githubRequest", async () => {
+      mocks.githubRequest.mockRejectedValue(
+        new GitHubRateLimitError(
+          {
+            code: "GITHUB_RATE_LIMITED",
+            message: "API rate limit exceeded",
+            resetAt: new Date(Date.now() + 60000).toISOString(),
+            resetAtEpoch: Math.floor(Date.now() / 1000) + 60,
+          },
+          60
+        )
+      );
+
+      const res = await GET();
+      expect(res.status).toBe(429);
+      expect(res.headers.get("Retry-After")).toBe("60");
+
+      const body = await res.json();
+      expect(body.error).toBe("GITHUB_RATE_LIMITED");
     });
 
     it("returns 429 when GitHubRateLimitError is thrown", async () => {
