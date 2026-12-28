@@ -109,6 +109,24 @@ export async function GET(req: Request) {
         continue;
       }
 
+      // Claim before sending so overlapping runs cannot both notify this user.
+      const claim = supabaseAdmin
+        .from("users")
+        .update({ last_discord_notification_at: nowIso })
+        .eq("id", user.id);
+      const { data: claimed, error: claimError } = await (
+        user.last_discord_notification_at
+          ? claim.eq(
+              "last_discord_notification_at",
+              user.last_discord_notification_at
+            )
+          : claim.is("last_discord_notification_at", null)
+      ).select("id");
+      if (claimError || !claimed?.length) {
+        if (claimError)
+          console.error("Failed to claim Discord notification", claimError);
+        continue;
+      }
       processed++;
 
       let sentSomething = false;
@@ -196,19 +214,17 @@ export async function GET(req: Request) {
       }
 
       if (sentSomething) {
-        try {
-          const { error } = await supabaseAdmin
-            .from("users")
-            .update({ last_discord_notification_at: now.toISOString() })
-            .eq("id", user.id);
-          if (error) throw error;
-          notificationsSent++;
-        } catch (err) {
-          console.error(
-            `Failed to record Discord notification for ${user.github_login}`,
-            err
-          );
-        }
+        notificationsSent++;
+      } else {
+        const { error } = await supabaseAdmin
+          .from("users")
+          .update({
+            last_discord_notification_at: user.last_discord_notification_at,
+          })
+          .eq("id", user.id)
+          .eq("last_discord_notification_at", nowIso);
+        if (error)
+          console.error("Failed to release Discord notification claim", error);
       }
     }
 

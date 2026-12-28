@@ -56,7 +56,15 @@ function usersQuery() {
     gt: () => query,
     order: () => query,
     limit: () => Promise.resolve({ data: [user], error: null }),
-    update: () => ({ eq: () => Promise.resolve({ error: null }) }),
+    update: () => {
+      const update = {
+        eq: () => update,
+        is: () => update,
+        select: () => Promise.resolve({ data: [{ id: user.id }], error: null }),
+        then: (resolve: (value: unknown) => void) => resolve({ error: null }),
+      };
+      return update;
+    },
   };
   return query;
 }
@@ -104,6 +112,48 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+describe("Discord notification claims", () => {
+  it("allows only one overlapping invocation to send", async () => {
+    let timestamp: string | null = null;
+    mocks.from.mockImplementation(() => ({
+      ...usersQuery(),
+      limit: () =>
+        Promise.resolve({
+          data: [{ ...user, last_discord_notification_at: timestamp }],
+          error: null,
+        }),
+      update: ({
+        last_discord_notification_at: next,
+      }: {
+        last_discord_notification_at: string | null;
+      }) => {
+        let expected: string | null = null;
+        const update = {
+          eq: (_column: string, value: string) => {
+            expected = value;
+            return update;
+          },
+          is: () => {
+            expected = null;
+            return update;
+          },
+          select: async () => {
+            if (timestamp !== expected) return { data: [], error: null };
+            timestamp = next;
+            return { data: [{ id: user.id }], error: null };
+          },
+        };
+        return update;
+      },
+    }));
+    mocks.fetchWeeklyMergedPrs.mockResolvedValue(3);
+    const { GET } = await import("@/app/api/notifications/discord-sync/route");
+    const results = await Promise.all([GET(cronRequest()), GET(cronRequest())]);
+    expect(results.every((response) => response.status === 200)).toBe(true);
+    expect(mocks.sendWeeklySummary).toHaveBeenCalledOnce();
+    expect(timestamp).not.toBeNull();
+  });
+});
 describe("GET /api/notifications/discord-sync weekly summary", () => {
   it.each(["streak lookup", "streak alert", "milestone alert"])(
     "still sends the weekly summary after a failed %s",
