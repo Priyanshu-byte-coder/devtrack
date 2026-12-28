@@ -526,3 +526,110 @@ describe("GET /api/metrics/contributions — GitHub auth and error handling", ()
     expect(await combined.json()).toEqual({ error: "All accounts failed" });
   });
 });
+
+describe("GET /api/metrics/contributions — rate-limited search results", () => {
+  const sampleCommit = {
+    sha: "partial-1",
+    html_url: "https://github.com/alice/app/commit/partial-1",
+    commit: {
+      author: { date: "2024-06-15T12:00:00Z" },
+      message: "partial commit",
+    },
+    repository: { full_name: "alice/app" },
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.resolveAppUser.mockResolvedValue(USER);
+    mocks.supabaseFrom.mockImplementation(() => {
+      const chain = {
+        eq: () => chain,
+        single: async () => ({
+          data: { organizations_config: {} },
+          error: null,
+        }),
+      };
+      return { select: () => chain };
+    });
+  });
+
+  it("returns 429 with Retry-After and does not cache rate-limited partial results", async () => {
+    mocks.getServerSession.mockResolvedValue({
+      githubId: "gh-rl-partial-429",
+      githubLogin: "alice",
+      accessToken: "tok-rl-partial",
+    });
+    const search = await import("@/lib/github-search");
+    const collect = vi
+      .spyOn(search, "collectAuthorCommits")
+      .mockResolvedValueOnce({
+        items: [sampleCommit],
+        total: 150,
+        complete: false,
+        partialReason: "GitHub rate limit",
+        retryAfter: 45,
+      })
+      .mockResolvedValueOnce({
+        items: [sampleCommit],
+        total: 1,
+        complete: true,
+      });
+
+    try {
+      const { GET } = await import("@/app/api/metrics/contributions/route");
+      const url =
+        "http://localhost/api/metrics/contributions?from=2024-01-01&to=2025-12-31";
+
+      const first = await GET(makeRequest(url));
+      expect(first.status).toBe(429);
+      expect(first.headers.get("Retry-After")).toBe("45");
+      expect(await first.json()).toMatchObject({
+        error: "GITHUB_RATE_LIMITED",
+      });
+
+      const second = await GET(makeRequest(url));
+      expect(collect).toHaveBeenCalledTimes(2);
+      expect(second.status).toBe(200);
+      expect(await second.json()).toMatchObject({
+        complete: true,
+        total: 1,
+      });
+    } finally {
+      collect.mockRestore();
+    }
+  });
+
+  it("still returns 200 with complete: false for non-rate-limited partial results", async () => {
+    mocks.getServerSession.mockResolvedValue({
+      githubId: "gh-non-rl-partial",
+      githubLogin: "alice",
+      accessToken: "tok-non-rl-partial",
+    });
+    const search = await import("@/lib/github-search");
+    const collect = vi
+      .spyOn(search, "collectAuthorCommits")
+      .mockResolvedValueOnce({
+        items: [sampleCommit],
+        total: 1200,
+        complete: false,
+        partialReason: "GitHub Search limits results to 1,000 items",
+      });
+
+    try {
+      const { GET } = await import("@/app/api/metrics/contributions/route");
+      const res = await GET(
+        makeRequest(
+          "http://localhost/api/metrics/contributions?from=2024-01-01&to=2025-12-31"
+        )
+      );
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({
+        complete: false,
+        partialReason: "GitHub Search limits results to 1,000 items",
+        total: 1,
+      });
+    } finally {
+      collect.mockRestore();
+    }
+  });
+});

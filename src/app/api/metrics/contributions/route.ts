@@ -3,7 +3,11 @@ import {
   contributionRangeDays,
   MAX_CUSTOM_RANGE_DAYS,
 } from "@/lib/contribution-range";
-import { collectAuthorCommits, scopeCommits } from "@/lib/github-search";
+import {
+  collectAuthorCommits,
+  requireUnthrottled,
+  scopeCommits,
+} from "@/lib/github-search";
 import { githubRequest } from "@/lib/github-request";
 import {
   githubRateLimitResponse,
@@ -171,14 +175,16 @@ async function fetchContributionsForAccount(
 
       // Recent windows share the commit timeline. Bound older Search
       // requests so unrelated commits cannot exhaust the result budget.
-      const search = await collectAuthorCommits<GitHubCommitSearchItem>(
-        githubLogin,
-        sinceStr,
-        token,
-        {
-          fresh: cacheContext.bypass,
-          searchUntil: until,
-        }
+      const search = requireUnthrottled(
+        await collectAuthorCommits<GitHubCommitSearchItem>(
+          githubLogin,
+          sinceStr,
+          token,
+          {
+            fresh: cacheContext.bypass,
+            searchUntil: until,
+          }
+        )
       );
 
       const allItems = scopeCommits(search.items, {
