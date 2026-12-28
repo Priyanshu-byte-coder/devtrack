@@ -118,3 +118,47 @@ describe("GET /api/metrics/compare commit dates", () => {
     expect(body.streak).toBe(1);
   });
 });
+
+describe("GET /api/metrics/compare commit pagination", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2026-06-17T05:00:00Z"));
+    mocks.getServerSession.mockResolvedValue({
+      accessToken: "token",
+      githubLogin: "viewer",
+      githubId: "1",
+    });
+    mocks.isMetricsCacheBypassed.mockReturnValue(false);
+    mocks.cacheGet.mockResolvedValue(null);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("counts commits beyond the first search page", async () => {
+    const commit = {
+      commit: { author: { date: "2026-06-16T12:00:00Z" } },
+    };
+    const responses = [
+      githubResponse(200, { login: "octocat" }),
+      githubResponse(200, {
+        total_count: 150,
+        items: Array.from({ length: 100 }, () => commit),
+      }),
+      githubResponse(200, {
+        total_count: 150,
+        items: Array.from({ length: 50 }, () => commit),
+      }),
+      githubResponse(200, []),
+      githubResponse(200, { total_count: 0 }),
+    ];
+    mocks.githubRequest.mockImplementation(async () => responses.shift());
+
+    const response = await GET(request());
+    const body = await response?.json();
+
+    expect(body.commits30d).toBe(150);
+  });
+});

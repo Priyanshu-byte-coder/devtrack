@@ -96,26 +96,39 @@ export async function GET(req: NextRequest) {
     commitsUrl.searchParams.set("sort", "author-date");
     commitsUrl.searchParams.set("order", "desc");
 
-    const commitsRes = await githubRequest(commitsUrl.toString(), {
-      headers: {
-        Authorization: `Bearer ${session.accessToken}`,
-        Accept: "application/vnd.github+json",
-      },
-      cache: "no-store",
-    });
+    // One search page holds 100 commits; without paging, active users'
+    // streak, 30-day count and weekly chart silently truncate at 100.
+    // GitHub search serves at most 1,000 results.
+    const items: Array<{ commit: { author: { date: string } } }> = [];
+    for (let page = 1; page <= 10; page++) {
+      commitsUrl.searchParams.set("page", String(page));
+      const commitsRes = await githubRequest(commitsUrl.toString(), {
+        headers: {
+          Authorization: `Bearer ${session.accessToken}`,
+          Accept: "application/vnd.github+json",
+        },
+        cache: "no-store",
+      });
 
-    if (!commitsRes.ok) {
-      return Response.json({ error: "GitHub API error" }, { status: 502 });
+      if (!commitsRes.ok) {
+        return Response.json({ error: "GitHub API error" }, { status: 502 });
+      }
+
+      const commitsData = await commitsRes.json();
+      const pageItems = commitsData.items || [];
+      items.push(...pageItems);
+      if (
+        pageItems.length < 100 ||
+        items.length >= (commitsData.total_count ?? items.length)
+      ) {
+        break;
+      }
     }
 
     let streak = 0;
     let commits30d = 0;
     let topLanguage = "Unknown";
     const weeklyMap: Record<string, number> = {};
-
-    const commitsData = await commitsRes.json();
-    const items: Array<{ commit: { author: { date: string } } }> =
-      commitsData.items || [];
 
     const daySet: Record<string, true> = {};
     for (const item of items) {
