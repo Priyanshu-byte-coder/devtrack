@@ -136,6 +136,9 @@ export function useGoalTracker() {
         (error) => {
           if (latestGoals.current && latestGoals.current !== request)
             return latestGoals.current;
+          // A failed reload means the current list is no longer confirmed,
+          // even if an earlier load succeeded with no goals.
+          setGoalsLoaded(false);
           throw error;
         }
       )
@@ -687,9 +690,9 @@ export default function GoalTracker() {
       )}
 
       {goals.length === 0 ? (
-        // Show the empty hint only after a successful load. A failed load
-        // already shows the error banner and the Refresh action above.
-        goalsLoaded ? (
+        // Show the empty hint only after a successful load, and never while
+        // an error banner is on screen. Refresh stays available either way.
+        goalsLoaded && !syncError ? (
           <p className="mt-2 rounded-lg border border-dashed border-[var(--border)] px-3 py-2 text-sm text-[var(--muted-foreground)]">
             {t("empty")}
           </p>
