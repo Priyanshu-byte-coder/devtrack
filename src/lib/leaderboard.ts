@@ -6,7 +6,9 @@ import { githubRequest } from "@/lib/github-request";
 import { parseLeaderboardLanguage } from "@/lib/leaderboard-languages";
 import { supabaseAdmin } from "@/lib/supabase";
 import { decryptToken } from "@/lib/crypto";
-import { dateDiffDays, toDateStr } from "@/lib/date-utils";
+import { getLocalDateString, toDateStr } from "@/lib/date-utils";
+import { calculateCurrentStreak } from "@/lib/streak";
+import { resolveStreakTimeZone } from "@/lib/streak-timezone";
 import { leaderboardWeekStart } from "@/lib/leaderboard-period";
 import { legacyLeaderboardScore } from "@/lib/gamification/ranking";
 import {
@@ -84,6 +86,7 @@ export interface PublicUser {
   id: string;
   github_login: string;
   is_sponsor: boolean;
+  timezone?: string | null;
 }
 
 export interface LeaderboardEntry {
@@ -468,30 +471,6 @@ async function fetchGitHubJson<T>(
   }
 }
 
-function calculateCurrentStreak(commitDates: string[]): number {
-  const days = Array.from(
-    new Set(commitDates.map((d) => d.slice(0, 10)))
-  ).sort();
-  if (days.length === 0) return 0;
-
-  let runLength = 1;
-  const runs: { end: string; length: number }[] = [];
-  for (let i = 1; i < days.length; i++) {
-    if (dateDiffDays(days[i - 1], days[i]) === 1) {
-      runLength++;
-    } else {
-      runs.push({ end: days[i - 1], length: runLength });
-      runLength = 1;
-    }
-  }
-  runs.push({ end: days[days.length - 1], length: runLength });
-
-  const today = toDateStr(new Date());
-  const yesterday = toDateStr(new Date(Date.now() - 86400000));
-  const latest = runs[runs.length - 1];
-  return latest.end === today || latest.end === yesterday ? latest.length : 0;
-}
-
 function getPeriodSince(
   period: LeaderboardPeriod,
   asOf = Date.now()
@@ -514,15 +493,18 @@ export type UserStats = Pick<ActivityStats, "mergedPrs" | "selfMergedPrs"> & {
   repos: number;
 };
 
+// UTC+14 is the time zone furthest ahead of UTC.
+const MAX_UTC_OFFSET_MS = 14 * 3_600_000;
+
 /**
  * Week and month also ask for each PR's outcome: who merged it and who
  * approved it. Only the newest 100 PRs of the period are read, so merged PRs
  * are missed only behind 100 newer ones, and the impact target is far lower.
  */
 const CONTRIBUTIONS_QUERY = `
-query LeaderboardStats($login: String!, $yearAgo: DateTime!, $from: DateTime!, $prOutcomes: Boolean!) {
+query LeaderboardStats($login: String!, $yearAgo: DateTime!, $from: DateTime!, $to: DateTime!, $prOutcomes: Boolean!) {
   user(login: $login) {
-    year: contributionsCollection(from: $yearAgo) {
+    year: contributionsCollection(from: $yearAgo, to: $to) {
       contributionYears
       contributionCalendar { weeks { contributionDays { date contributionCount } } }
       commitContributionsByRepository(maxRepositories: 10) {
@@ -533,7 +515,7 @@ query LeaderboardStats($login: String!, $yearAgo: DateTime!, $from: DateTime!, $
         }
       }
     }
-    period: contributionsCollection(from: $from) {
+    period: contributionsCollection(from: $from, to: $to) {
       totalCommitContributions
       totalPullRequestContributions
       totalPullRequestReviewContributions
@@ -674,9 +656,13 @@ async function githubGraphQLData<T>(
 async function fetchUserStats(
   username: string,
   token: string,
-  periodStart?: string
+  periodStart?: string,
+  timeZone = "UTC"
 ): Promise<UserStats | null> {
   const yearAgo = new Date(Date.now() - 365 * 86400000).toISOString();
+  // Without `to`, GitHub stops at today's UTC date and leaves out commits made
+  // on a local date that is already a day ahead.
+  const to = new Date(Date.now() + MAX_UTC_OFFSET_MS).toISOString();
   const data = await githubGraphQLData<{
     user: {
       year: {
@@ -699,6 +685,7 @@ async function fetchUserStats(
       login: username,
       yearAgo,
       from: periodStart ? `${periodStart}T00:00:00Z` : yearAgo,
+      to,
       // All time sums per-year totals, so it keeps counting opened PRs.
       prOutcomes: Boolean(periodStart),
     },
@@ -710,10 +697,16 @@ async function fetchUserStats(
     username,
     data.user.year.commitContributionsByRepository
   );
-  // A day counts when there was more than README commits on it.
+  const localToday = getLocalDateString(timeZone);
+  // A day counts when there was more than README commits on it and it is not
+  // after today in the player's saved timezone.
   const activeDays = data.user.year.contributionCalendar.weeks
     .flatMap((week) => week.contributionDays)
-    .filter((day) => day.contributionCount > (readmeByDay.get(day.date) ?? 0))
+    .filter(
+      (day) =>
+        day.date <= localToday &&
+        day.contributionCount > (readmeByDay.get(day.date) ?? 0)
+    )
     .map((day) => day.date);
   const activeDaysInPeriod = periodStart
     ? activeDays.filter((date) => date >= periodStart).length
@@ -779,7 +772,7 @@ async function fetchUserStats(
   }
 
   return {
-    streak: calculateCurrentStreak(activeDays),
+    streak: calculateCurrentStreak(activeDays, timeZone),
     commits,
     prs,
     activeDays: activeDaysInPeriod,
@@ -962,7 +955,8 @@ async function playerStats(
   period: LeaderboardPeriod,
   periodStart: string | undefined,
   /** Already read by the caller; undefined to read it here. */
-  preloaded?: unknown
+  preloaded?: unknown,
+  timeZone = "UTC"
 ): Promise<UserStats> {
   const key = lastGoodKey(login, period);
   let saved: SavedStats | null = null;
@@ -978,14 +972,16 @@ async function playerStats(
 
   const ownToken = Boolean(token && token !== sharedToken);
   const fresh = await githubSlots(async () => {
-    let stats = token ? await fetchUserStats(login, token, periodStart) : null;
+    let stats = token
+      ? await fetchUserStats(login, token, periodStart, timeZone)
+      : null;
     // The shared token can't see private-repo work, so for a player with
     // their own token its view is a partial one: saving it as good cut one
     // player's lifetime commits from 2,560 to 1,775 when their token failed
     // once. Their last good stats are the better answer.
     if (!stats && ownToken && saved) return null;
     if (!stats && sharedToken && sharedToken !== token)
-      stats = await fetchUserStats(login, sharedToken, periodStart);
+      stats = await fetchUserStats(login, sharedToken, periodStart, timeZone);
     return stats;
   }).catch(() => null);
 
@@ -1027,7 +1023,7 @@ async function playerStats(
 export async function loadLeaderboardPlayers(): Promise<PublicUser[]> {
   let query = supabaseAdmin
     .from("users")
-    .select("id, github_login, is_sponsor")
+    .select("id, github_login, is_sponsor, timezone")
     .eq("is_public", true)
     .eq("leaderboard_opt_in", true);
   for (const column of LEADERBOARD_COHORT_ORDER)
@@ -1080,13 +1076,15 @@ export async function leaderboardPlayerRows(
     async (user): Promise<LeaderboardEntry> => {
       // Each user's own token spreads the load across their rate limits.
       const token = userTokens.get(user.id) ?? serverToken;
+      const timeZone = resolveStreakTimeZone(user.timezone, null);
       const stats = await playerStats(
         user.github_login,
         token,
         serverToken,
         period,
         periodStart,
-        savedStats.get(user.id)
+        savedStats.get(user.id),
+        timeZone
       );
       const {
         streak,
