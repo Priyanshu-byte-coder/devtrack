@@ -26,6 +26,7 @@ import {
   type ResumePrompts,
 } from "@/lib/cv/cv-prompts";
 import {
+  buildBulletGroundingFacts,
   buildGroundingFacts,
   buildProjectGroundingFacts,
   findUngroundedClaims,
@@ -303,9 +304,15 @@ function validateBulletPoints(
     const resolvedRepo = repository.trim()
       ? resolveRepo(classification, repository)
       : null;
+    const bulletFacts = buildBulletGroundingFacts(
+      candidate.text,
+      resolvedRepo,
+      facts,
+      classification.repositoryAnalyses.length
+    );
 
     if (
-      !isGrounded(candidate.text, facts, "bullet") ||
+      !isGrounded(candidate.text, bulletFacts, "bullet") ||
       !isQualitativelyGrounded(
         candidate.text,
         qualitativeFacts,
