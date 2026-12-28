@@ -1,8 +1,13 @@
+import {
+  LEADERBOARD_COHORT_ORDER,
+  MAX_LEADERBOARD_PLAYERS,
+} from "@/lib/leaderboard-cohort";
 import { githubRequest } from "@/lib/github-request";
 import { parseLeaderboardLanguage } from "@/lib/leaderboard-languages";
 import { supabaseAdmin } from "@/lib/supabase";
 import { decryptToken } from "@/lib/crypto";
 import { dateDiffDays, toDateStr } from "@/lib/date-utils";
+import { leaderboardWeekStart } from "@/lib/leaderboard-period";
 import { legacyLeaderboardScore } from "@/lib/gamification/ranking";
 import {
   cacheGet,
@@ -31,6 +36,8 @@ import {
   type ActivityStats,
   type Tier,
 } from "@/lib/gamification/scoring";
+
+export { MAX_LEADERBOARD_PLAYERS } from "@/lib/leaderboard-cohort";
 
 /**
  * How often a board is rebuilt from saved player stats. Each player's GitHub
@@ -159,13 +166,6 @@ function validateUserConcurrency(value: string | undefined): number {
 const USER_CONCURRENCY = validateUserConcurrency(
   process.env.LEADERBOARD_USER_CONCURRENCY
 );
-
-/**
- * Most players a board is built from, oldest accounts first. A player whose
- * stats aren't cached costs a GitHub request per period, so this bounds the
- * work of a cold build rather than who can play.
- */
-export const MAX_LEADERBOARD_PLAYERS = 1000;
 
 /** Reading cached stats is cheap, so a build walks players faster than it calls GitHub. */
 const CACHE_READ_CONCURRENCY = 25;
@@ -346,6 +346,62 @@ export async function clearLeaderboardCache({
 }
 
 /**
+ * Puts a player who just joined onto the saved boards straight away, so they
+ * see their rank on the dashboard, the leaderboard and their profile without
+ * waiting for the refresh job (it runs a few times a day, up to ~10 hours
+ * apart overnight). Only the new player's stats are fetched; everyone else's
+ * row is reused and score v2 is recomputed for the cohort the way a full
+ * build does it. The boards stay outdated, so the refresh job still rebuilds
+ * them in full. A period with no saved board, or one the player is already
+ * on, is left alone.
+ */
+export async function addPlayerToBoards(player: PublicUser): Promise<void> {
+  let changed = false;
+  await Promise.all(
+    LEADERBOARD_PERIODS.map(async (period) => {
+      const key = getLeaderboardCacheKey(period);
+      let saved: LeaderboardPayload | null = null;
+      try {
+        saved = await cacheGet<LeaderboardPayload>(key);
+      } catch {
+        return; // Redis down: the refresh job adds them.
+      }
+      if (!saved) return;
+
+      // Every list holds every player; one is enough. Keep the first row for
+      // an id, like the site does.
+      const seen = new Set<string>();
+      const others = saved.leaders.commits.filter((row) => {
+        if (seen.has(row.id)) return false;
+        seen.add(row.id);
+        return true;
+      });
+      if (seen.has(player.id)) return;
+
+      const [row] = await leaderboardPlayerRows([player], period);
+      if (!row) return;
+      const rows = [...others.map((r) => ({ ...r })), row];
+      const payload: LeaderboardPayload = {
+        ...assembleLeaderboard(rows, period, new Date(saved.generatedAt)),
+        ...(saved.uncheckedPlayers === undefined
+          ? {}
+          : { uncheckedPlayers: saved.uncheckedPlayers }),
+        outdated: true,
+      };
+      try {
+        await cacheSet(key, payload, LEADERBOARD_KEEP_SECONDS);
+        changed = true;
+      } catch {
+        // Not saved: the refresh job adds them.
+      }
+    })
+  );
+  if (!changed) return;
+  _memoryCache.clear();
+  revalidateTag("leaderboard", { expire: 0 });
+}
+
+/**
  * Maps `items` with at most `concurrency` mappers running at once.
  *
  * With a `deadline`, no item starts after it (except the first, so every
@@ -436,13 +492,16 @@ function calculateCurrentStreak(commitDates: string[]): number {
   return latest.end === today || latest.end === yesterday ? latest.length : 0;
 }
 
-function getPeriodSince(period: LeaderboardPeriod): string | undefined {
+function getPeriodSince(
+  period: LeaderboardPeriod,
+  asOf = Date.now()
+): string | undefined {
   if (period === "all") {
     return undefined;
   }
 
-  const days = period === "week" ? 6 : 29;
-  return toDateStr(new Date(Date.now() - days * 86400000));
+  if (period === "week") return leaderboardWeekStart(asOf);
+  return toDateStr(new Date(asOf - 29 * 86400000));
 }
 
 export type UserStats = Pick<ActivityStats, "mergedPrs" | "selfMergedPrs"> & {
@@ -730,11 +789,44 @@ async function fetchUserStats(
   };
 }
 
-/** Without any token only cheap count queries are made; streaks need contribution data. */
+const NO_STATS: UserStats = {
+  streak: 0,
+  commits: 0,
+  prs: 0,
+  activeDays: 0,
+  reviews: 0,
+  repos: 0,
+};
+
+/**
+ * Without any token only cheap count queries are made; streaks need
+ * contribution data.
+ *
+ * The login is checked first. For a login GitHub can't find (a deleted or
+ * renamed account), commit search drops the author: qualifier instead of
+ * failing once a date qualifier is present, and counts every public commit on
+ * GitHub since that date. Three deleted accounts topped the week and month
+ * boards with 115-452 million commits that way (2026-12-27).
+ */
 async function fetchSearchCounts(
   username: string,
   since?: string
 ): Promise<{ stats: UserStats; retry: boolean }> {
+  let missing = false;
+  let checkFailed = false;
+  const account = await fetchGitHubJson<{ login: string }>(
+    `/users/${encodeURIComponent(username)}`,
+    undefined,
+    (status) => {
+      if (status === 404) missing = true;
+      else checkFailed = true;
+    }
+  );
+  // Gone for good: zeros, kept like any other search answer.
+  if (missing) return { stats: { ...NO_STATS }, retry: false };
+  // Couldn't tell: searching might count all of GitHub, so ask again later.
+  if (!account || checkFailed) return { stats: { ...NO_STATS }, retry: true };
+
   // Set when a count is missing for now rather than for good.
   let retry = false;
   const dateFilter = (field: string) => (since ? ` ${field}:>=${since}` : "");
@@ -933,13 +1025,14 @@ async function playerStats(
 
 /** Everyone on the boards, oldest accounts first. */
 export async function loadLeaderboardPlayers(): Promise<PublicUser[]> {
-  const { data: users, error } = await supabaseAdmin
+  let query = supabaseAdmin
     .from("users")
     .select("id, github_login, is_sponsor")
     .eq("is_public", true)
-    .eq("leaderboard_opt_in", true)
-    .order("created_at", { ascending: true })
-    .limit(MAX_LEADERBOARD_PLAYERS);
+    .eq("leaderboard_opt_in", true);
+  for (const column of LEADERBOARD_COHORT_ORDER)
+    query = query.order(column, { ascending: true });
+  const { data: users, error } = await query.limit(MAX_LEADERBOARD_PLAYERS);
 
   if (error) {
     console.error("[Leaderboard] Supabase error:", error);
@@ -958,9 +1051,9 @@ export async function loadLeaderboardPlayers(): Promise<PublicUser[]> {
 export async function leaderboardPlayerRows(
   users: PublicUser[],
   period: LeaderboardPeriod,
-  { deadline }: { deadline?: number } = {}
+  { deadline, asOf }: { deadline?: number; asOf?: number } = {}
 ): Promise<LeaderboardEntry[]> {
-  const periodStart = getPeriodSince(period);
+  const periodStart = getPeriodSince(period, asOf);
   const userTokens = await loadUserTokens(users.map((user) => user.id));
   // The GitHub App installation token when configured (its own rate-limit
   // bucket), else the GITHUB_TOKEN PAT.

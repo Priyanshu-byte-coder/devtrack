@@ -1,4 +1,5 @@
 import { githubRequest } from "@/lib/github-request";
+import { leaderboardWeekStart } from "@/lib/leaderboard-period";
 /**
  * Weekly digest service — data aggregation and unsubscribe token utilities.
  *
@@ -93,6 +94,55 @@ export async function fetchWeeklyMergedPrs(
 }
 
 /**
+ * Count opened PR contributions using the same UTC window and GitHub
+ * contribution metric as the weekly leaderboard. This avoids a search
+ * request per board player and keeps the fallback definition consistent.
+ */
+export async function fetchWeeklyOpenedPrs(
+  githubLogin: string,
+  token: string
+): Promise<number> {
+  const response = await githubRequest("https://api.github.com/graphql", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      query: `query DigestOpenedPrs($login: String!, $from: DateTime!) {
+        user(login: $login) {
+          contributionsCollection(from: $from) { totalPullRequestContributions }
+        }
+      }`,
+      variables: {
+        login: githubLogin,
+        from: `${leaderboardWeekStart()}T00:00:00Z`,
+      },
+    }),
+    cache: "no-store",
+  });
+  if (!response.ok) throw new Error("Weekly opened PR count unavailable");
+  const result = (await response.json()) as {
+    errors?: unknown[];
+    data?: {
+      user?: {
+        contributionsCollection?: { totalPullRequestContributions?: number };
+      } | null;
+    };
+  };
+  const count =
+    result.data?.user?.contributionsCollection?.totalPullRequestContributions;
+  if (
+    result.errors?.length ||
+    typeof count !== "number" ||
+    !Number.isFinite(count) ||
+    count < 0
+  )
+    throw new Error("Weekly opened PR count unavailable");
+  return count;
+}
+
+/**
  * Aggregate the weekly digest metrics for a single user.
  *
  * Metric requests run concurrently through the shared GitHub transport.
@@ -117,7 +167,7 @@ export async function buildDigestMetrics(
     fetchPublicContributions(githubLogin, token, 7),
     fetchPublicTopLanguages(githubLogin, token),
     fetchPublicTopRepos(githubLogin, token, 7),
-    fetchWeeklyMergedPrs(githubLogin, token),
+    fetchWeeklyOpenedPrs(githubLogin, token),
   ]);
 
   // The week's commits are the point of the digest: if they're missing or

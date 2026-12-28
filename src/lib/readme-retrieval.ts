@@ -5,7 +5,9 @@
  * question about setup, testing or deployment missed the answer whenever it
  * sat further down. Here the README is split into sections by heading, each
  * section is scored against the question with BM25, and the best sections
- * fill the same character budget. The student's earlier questions count too,
+ * fill the same character budget. Questions rarely use a heading's own words,
+ * so sections about the question's topic count as matches as well ("How do I
+ * set it up?" finds "Quick Start"). The student's earlier questions count too,
  * at a lower weight, so a follow-up such as "How do I stop it?" keeps the
  * section the conversation is about. When nothing in the README matches,
  * the opening of the README is used, as before.
@@ -22,6 +24,8 @@ export const SECTION_GAP = "\n\n[...]\n\n";
 export interface ReadmeSection {
   /** Heading text without the leading #s; "" for text before any heading. */
   heading: string;
+  /** Heading level, 1 to 6; 0 for text before any heading. */
+  level: number;
   /** The section as written, heading line included. */
   text: string;
   /** Position of the section in the README, starting at 0. */
@@ -30,8 +34,11 @@ export interface ReadmeSection {
 
 export interface ReadmeExcerpt {
   text: string;
-  /** "start" when the opening of the README was used, "ranked" otherwise. */
-  strategy: "start" | "ranked";
+  /**
+   * "start" when the opening of the README was used, "ranked" for the sections
+   * that match a question, "overview" for the opening and the main sections.
+   */
+  strategy: "start" | "ranked" | "overview";
   /** Indexes of the sections used, in README order. Empty for "start". */
   sectionIndexes: number[];
 }
@@ -43,23 +50,62 @@ const SETEXT_UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/;
 // fence is the marker alone, so ```bash inside a block does not end it.
 const FENCE_OPEN = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
 const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
+// An HTML heading on one line, as many READMEs write them (for centring or
+// anchors): <h2>Install</h2>, <h2 id="setup">Setup</h2>,
+// <h3><a name="faq"></a>FAQ</h3>.
+const HTML_HEADING = /^ {0,3}<h([1-6])(?:\s[^>]*)?>(.*)<\/h\1>[ \t]*$/i;
+
+const HTML_ENTITIES: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " ",
+};
+
+/**
+ * The text of an HTML heading's content: tags removed, the common entities
+ * decoded. "" for a heading with no text, such as a logo inside an <h1>.
+ * The result is plain text: tags are removed until none are left (one pass
+ * would turn "<scr<b>ipt>" into "<script>"), and any "<" or ">" still there
+ * afterwards, including from &lt; and &gt;, is dropped. Headings are only
+ * ranked as words, so the brackets carry nothing.
+ */
+function htmlHeadingText(inner: string): string {
+  let text = inner;
+  let previous: string;
+  do {
+    previous = text;
+    text = text.replace(/<[^<>]*>/g, "");
+  } while (text !== previous);
+  return text
+    .replace(/&(amp|lt|gt|quot|apos|nbsp);/gi, (_, name: string) => {
+      return HTML_ENTITIES[name.toLowerCase()];
+    })
+    .replace(/[<>]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
 
 /**
  * Splits a README into sections at Markdown headings (`#` style, and `===` /
- * `---` underlines). Lines inside fenced code blocks are never treated as
- * headings, so a shell comment such as `# install deps` stays in its section.
- * Fences follow CommonMark, the way GitHub renders the README.
+ * `---` underlines) and at one-line HTML headings (`<h2>Install</h2>`).
+ * Lines inside fenced code blocks are never treated as headings, so a shell
+ * comment such as `# install deps` stays in its section. Fences follow
+ * CommonMark, the way GitHub renders the README.
  */
 export function splitReadmeSections(readme: string): ReadmeSection[] {
   const lines = readme.replace(/\r\n?/g, "\n").split("\n");
   const sections: ReadmeSection[] = [];
   let heading = "";
+  let level = 0;
   let buffer: string[] = [];
   let fence: string | null = null;
 
   const flush = () => {
     const text = buffer.join("\n").trim();
-    if (text) sections.push({ heading, text, index: sections.length });
+    if (text) sections.push({ heading, level, text, index: sections.length });
   };
 
   for (let i = 0; i < lines.length; i += 1) {
@@ -79,10 +125,22 @@ export function splitReadmeSections(readme: string): ReadmeSection[] {
       continue;
     }
 
+    // An HTML heading with no text (a logo in an <h1>) stays in its section.
+    const html = HTML_HEADING.exec(line);
+    const htmlText = html ? htmlHeadingText(html[2]) : "";
+    if (html && htmlText) {
+      flush();
+      heading = htmlText;
+      level = Number(html[1]);
+      buffer = [line];
+      continue;
+    }
+
     const atx = ATX_HEADING.exec(line);
     if (atx) {
       flush();
       heading = atx[2].trim();
+      level = atx[1].length;
       buffer = [line];
       continue;
     }
@@ -99,6 +157,7 @@ export function splitReadmeSections(readme: string): ReadmeSection[] {
     ) {
       flush();
       heading = line.trim();
+      level = next.includes("=") ? 1 : 2;
       buffer = [line, next];
       i += 1;
       continue;
@@ -108,6 +167,12 @@ export function splitReadmeSections(readme: string): ReadmeSection[] {
   }
   flush();
   return sections;
+}
+
+/** Level of the README's title, a single top-level heading. 0 without one. */
+function titleLevel(sections: ReadmeSection[]): number {
+  const top = Math.min(...sections.map((s) => s.level || Infinity));
+  return sections.filter((s) => s.level === top).length === 1 ? top : 0;
 }
 
 const STOPWORDS = new Set(
@@ -167,9 +232,10 @@ export function tokenize(text: string): string[] {
       .replace(/[\uFE0E\uFE0F\u20E3]/g, "")
       .replace(/([a-z])([A-Z])/g, "$1 $2")
       .toLowerCase()
-      .split(/[^\p{L}\p{M}\p{N}]+/u)
-      .filter((w) => w.length > 1 && !STOPWORDS.has(w))
-      .map(stem)
+      // Match C++ and C# before a plain word would consume just the "c".
+      .match(/c(?:\+\+|#)|[\p{L}\p{M}\p{N}]+/gu)
+      ?.filter((w) => w.length > 1 && !STOPWORDS.has(w))
+      .map(stem) ?? []
   );
 }
 
@@ -179,8 +245,37 @@ const B = 0.75;
 const HEADING_WEIGHT = 2;
 
 /**
- * BM25 score of every section against the question, in section order.
- * Sections that share no word with the question score 0.
+ * Words that questions and headings use for the same README topic, one topic
+ * per line. Without them "How do I set it up?" misses "Quick Start" and
+ * "Where is it hosted?" misses "Deployment". "up" is there for "set it up",
+ * because "set" is also in headings such as "Data set".
+ */
+const TOPICS = [
+  "install installation setup up start quickstart run launch local locally clone prerequisite",
+  "architecture structure design layout organise organize component module internally",
+  "stack tech technical technology framework library built tool language",
+  "feature functionality capability highlight offer",
+  "deploy deployment host production",
+  "environment env configure configuration config setting variable",
+  "api endpoint route",
+  "limitation limit weakness drawback caveat issue",
+  "future roadmap plan improve improvement enhancement extend",
+].map((words) => new Set(tokenize(words)));
+
+/** Just below the best word match, so the question's own words come first. */
+const TOPIC_SCORE = 0.99;
+/** Lower when the question names a section: "How do I run the importer?". */
+const TOPIC_SCORE_IF_NAMED = 0.25;
+/**
+ * For sections off the topic that only have its words in passing: "built from
+ * your activity" is not about what the project is built with.
+ */
+const MENTION_WEIGHT = 0.9;
+
+/**
+ * Score of every section against the question, in section order: its BM25
+ * score, or almost the best one when the section is on the question's topic.
+ * Sections that share neither a word nor a topic with the question score 0.
  */
 export function scoreSections(
   sections: ReadmeSection[],
@@ -206,7 +301,7 @@ export function scoreSections(
     idf.set(term, Math.log(1 + (docs.length - df + 0.5) / (df + 0.5)));
   }
 
-  return docs.map((d) =>
+  const scores = docs.map((d) =>
     queryTerms.reduce((score, term) => {
       const tf = d.counts.get(term) ?? 0;
       if (!tf) return score;
@@ -214,6 +309,35 @@ export function scoreSections(
       return score + (idf.get(term) ?? 0) * ((tf * (K1 + 1)) / norm);
     }, 0)
   );
+
+  const topics = TOPICS.filter((topic) => queryTerms.some((t) => topic.has(t)));
+  const onTopic = (word: string) => topics.some((topic) => topic.has(word));
+  const otherTerms = queryTerms.filter((term) => !onTopic(term));
+
+  // The title is no topic: a README called "Config Loader" is not all about
+  // configuration.
+  const title = titleLevel(sections);
+  const headings = sections.map((s) =>
+    s.level === title ? [] : tokenize(s.heading)
+  );
+
+  const namesSection = otherTerms.some((term) =>
+    headings.some((heading) => heading.includes(term))
+  );
+  const topicScore =
+    (Math.max(...scores) || 1) *
+    (namesSection ? TOPIC_SCORE_IF_NAMED : TOPIC_SCORE);
+
+  // Sub-sections are on their parent's topic. This is that parent's level.
+  let parent = Infinity;
+  return scores.map((score, i) => {
+    const { level } = sections[i];
+    if (level <= parent) parent = headings[i].some(onTopic) ? level : Infinity;
+    if (parent < Infinity) return Math.max(score, topicScore);
+    return otherTerms.some((term) => docs[i].counts.has(term))
+      ? score
+      : score * MENTION_WEIGHT;
+  });
 }
 
 /** How many of the student's earlier chat questions inform retrieval. */
@@ -222,7 +346,7 @@ export const FOLLOW_UP_TURNS = 2;
 export const FOLLOW_UP_WEIGHT = 0.5;
 
 /** Scores divided by the largest, so the best section scores 1. */
-function scaleToBest(scores: number[]): number[] {
+export function scaleToBest(scores: number[]): number[] {
   const best = Math.max(0, ...scores);
   return best > 0 ? scores.map((s) => s / best) : scores;
 }
@@ -274,14 +398,87 @@ function cutAtBoundary(text: string, max: number): string {
 }
 
 /**
+ * Preserve the usual opening unless truncation would remove every matched
+ * term. In that case keep a short introduction and a later matching passage.
+ */
+function cutRankedSection(
+  section: ReadmeSection,
+  max: number,
+  question: string,
+  earlierQuestions: readonly string[]
+): string {
+  const { text, heading } = section;
+  const opening = cutAtBoundary(text, max);
+  if (text.length <= max) return opening;
+
+  // A heading helps rank a section, but is not evidence from its body.
+  const firstBreak = text.indexOf("\n");
+  const bodyStart = heading
+    ? firstBreak === -1
+      ? text.length
+      : firstBreak + 1
+    : 0;
+  const body = text.slice(bodyStart);
+
+  const matches = (value: string, terms: ReadonlySet<string>) =>
+    tokenize(value).some((term) => terms.has(term));
+  let terms = new Set(tokenize(question));
+  if (!matches(text, terms)) {
+    terms = new Set(
+      tokenize(
+        earlierQuestions
+          .filter((q) => q.trim())
+          .slice(-FOLLOW_UP_TURNS)
+          .join("\n")
+      )
+    );
+  }
+  if (matches(opening.slice(bodyStart), terms) || !terms.size) return opening;
+
+  const intro = cutAtBoundary(text, Math.min(200, Math.floor(max / 4)));
+  const room = max - intro.length - SECTION_GAP.length;
+  if (room <= 0) return opening;
+
+  // Keep a little context before the first matching word, including when
+  // the word is far into a single long Markdown line.
+  for (const word of body.matchAll(/\S+/g)) {
+    if (!matches(word[0], terms)) continue;
+    const wordStart = bodyStart + (word.index ?? 0);
+    // A whitespace-free JSON line can contain many tokens. Anchor to the
+    // matching token inside the run, rather than the start of the run.
+    const matchingPart = [...word[0].matchAll(/[\p{L}\p{M}\p{N}]+/gu)].find(
+      (part) => matches(part[0], terms)
+    );
+    const at = wordStart + (matchingPart?.index ?? 0);
+    if (at < intro.length) continue;
+    const lineStart = text.lastIndexOf("\n", at) + 1;
+    const offset = Math.max(lineStart, intro.length, at - Math.floor(room / 4));
+    const boundary = text.indexOf(" ", offset);
+    const start =
+      offset === lineStart
+        ? offset
+        : boundary >= 0 && boundary < at
+          ? boundary + 1
+          : at > wordStart
+            ? offset
+            : at;
+    const passage = cutAtBoundary(text.slice(start), room);
+    if (matches(passage, terms)) return intro + SECTION_GAP + passage;
+  }
+
+  return opening;
+}
+
+/**
  * The README text to send for a question, at most `budget` characters.
  *
  * - No question, a README that already fits, or no section that shares a
- *   word with the question or the earlier questions: the opening `budget`
- *   characters, unchanged.
+ *   word or a topic with the question or the earlier questions: the opening
+ *   `budget` characters, unchanged.
  * - Otherwise the highest-scoring sections, cut to fit, then the README's
  *   opening section if room is left (it usually names the project), all in
- *   README order and separated by SECTION_GAP.
+ *   README order and separated by SECTION_GAP. For an oversized ranked
+ *   section, keep a later matching passage if its opening misses the query.
  *
  * `earlierQuestions` are the student's previous chat questions, oldest
  * first (see scoreSectionsWithHistory).
@@ -316,14 +513,19 @@ export function selectReadmeExcerpt(
     [...chosen.values()].reduce((sum, t) => sum + t.length, 0) +
     Math.max(0, chosen.size - 1) * SECTION_GAP.length;
 
-  const add = (section: ReadmeSection) => {
+  const add = (section: ReadmeSection, useRankedExcerpt = false) => {
     if (chosen.has(section.index)) return;
     const room = budget - used() - (chosen.size ? SECTION_GAP.length : 0);
     if (room < Math.min(MIN_PIECE_CHARS, section.text.length)) return;
-    chosen.set(section.index, cutAtBoundary(section.text, room));
+    chosen.set(
+      section.index,
+      useRankedExcerpt
+        ? cutRankedSection(section, room, question, earlierQuestions)
+        : cutAtBoundary(section.text, room)
+    );
   };
 
-  for (const { section } of ranked) add(section);
+  for (const { section } of ranked) add(section, true);
   add(sections[0]);
 
   const indexes = [...chosen.keys()].sort((a, b) => a - b);
@@ -337,5 +539,70 @@ export function selectReadmeExcerpt(
     text: text.slice(0, budget),
     strategy: "ranked",
     sectionIndexes: indexes,
+  };
+}
+
+/** What the analysis and the interview questions cover, by section heading. */
+const OVERVIEW_TOPICS = [
+  /\b(?:features?|capabilities|highlights|what it does(?! not))\b/i,
+  // Not every "stack" or "design": "A full-stack app", "Design system".
+  /\b(?:tech|technologies|technology stack|built with)\b|^\W*stack\W*$/i,
+  /\b(?:architecture|structure|layout|system design|design (?:decisions|choices|notes)|how it works)\b/i,
+];
+
+/**
+ * The README text for the analysis and the interview questions, at most
+ * `budget` characters. There is no question to search with, but both are about
+ * the features, the tech stack and the architecture, and most READMEs explain
+ * those after a long introduction. So this is a shorter opening and the first
+ * section about each of them, with its sub-sections, separated by SECTION_GAP.
+ *
+ * A README that fits, has no such section, or has them all in its opening
+ * `budget` characters gets those characters, unchanged.
+ */
+export function selectReadmeOverview(
+  readme: string,
+  budget: number
+): Pick<ReadmeExcerpt, "text" | "strategy"> {
+  const start = { text: readme.slice(0, budget), strategy: "start" } as const;
+  if (readme.length <= budget) return start;
+
+  const sections = splitReadmeSections(readme);
+  const title = titleLevel(sections);
+  const found = new Map<RegExp, ReadmeSection[]>();
+  let current: ReadmeSection[] = [];
+  for (const section of sections) {
+    if (current.length && section.level > current[0].level) {
+      current.push(section);
+      continue;
+    }
+    current = [];
+    const topic = OVERVIEW_TOPICS.find(
+      (t) => !found.has(t) && t.test(section.heading)
+    );
+    if (topic && section.level !== title) {
+      current = [section];
+      found.set(topic, current);
+    }
+  }
+  const main = [...found.values()].flat();
+  if (main.every((s) => start.text.includes(s.text))) return start;
+
+  const pieces = [sections.slice(0, main[0].index), ...found.values()]
+    .map((part) => part.map((s) => s.text).join("\n\n"))
+    .filter(Boolean);
+  // Equal shares, shortest first: what a short piece doesn't need goes to the
+  // longer ones.
+  let room = budget - (pieces.length - 1) * SECTION_GAP.length;
+  [...pieces.keys()]
+    .sort((a, b) => pieces[a].length - pieces[b].length)
+    .forEach((i, done) => {
+      const share = Math.floor(room / (pieces.length - done));
+      pieces[i] = cutAtBoundary(pieces[i], share);
+      room -= pieces[i].length;
+    });
+  return {
+    text: pieces.join(SECTION_GAP).slice(0, budget),
+    strategy: "overview",
   };
 }

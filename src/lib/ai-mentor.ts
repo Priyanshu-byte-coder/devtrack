@@ -171,11 +171,10 @@ export function computeTrends(
   if (firstHalf === 0 && secondHalf > 0) {
     return { direction: "up", percentage: 0, fromZero: true };
   }
-  const trendPercent =
-    firstHalf > 0 ? ((secondHalf - firstHalf) / firstHalf) * 100 : 0;
+  const delta = secondHalf - firstHalf;
+  // Round the magnitude so a 12.5% drop rounds the same way as a 12.5% gain.
+  const percentage =
+    firstHalf > 0 ? Math.round((Math.abs(delta) * 100) / firstHalf) : 0;
 
-  return {
-    direction: trendPercent >= 0 ? "up" : "down",
-    percentage: Math.abs(Math.round(trendPercent)),
-  };
+  return { direction: delta >= 0 ? "up" : "down", percentage };
 }

@@ -138,7 +138,7 @@ export default function LeaderboardFilters() {
   return (
     <>
       <BarMenu
-        caption="Range"
+        caption="Period"
         groupLabel="Time range"
         items={periods.map((item) => ({
           key: item.value,

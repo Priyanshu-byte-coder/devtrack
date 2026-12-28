@@ -21,7 +21,12 @@ vi.mock("@/lib/public-profile-data", () => ({
 }));
 vi.mock("@/lib/github-request", () => ({ githubRequest: mocks.githubRequest }));
 
-import { buildDigestMetrics } from "@/lib/weekly-digest";
+import {
+  buildDigestMetrics,
+  buildDigestMetricsFromBoard,
+  fetchWeeklyOpenedPrs,
+} from "@/lib/weekly-digest";
+import { leaderboardWeekStart } from "@/lib/leaderboard-period";
 
 const week = {
   days: 7,
@@ -43,7 +48,11 @@ beforeEach(() => {
   mocks.repos.mockResolvedValue([{ name: "a/b", commits: 12, url: "u" }]);
   mocks.githubRequest.mockResolvedValue({
     ok: true,
-    json: async () => ({ total_count: 2 }),
+    json: async () => ({
+      data: {
+        user: { contributionsCollection: { totalPullRequestContributions: 2 } },
+      },
+    }),
   });
 });
 
@@ -111,5 +120,45 @@ describe("buildDigestMetrics", () => {
   it("throws when the week's commits can't be fetched", async () => {
     mocks.contributions.mockRejectedValue(new Error("search down"));
     await expect(buildDigestMetrics("octocat", "t")).rejects.toThrow();
+  });
+});
+
+describe("weekly PR contribution counts", () => {
+  it("pins the week start to the supplied build time across UTC midnight", () => {
+    const buildStart = Date.parse("2026-12-16T23:59:59Z");
+    expect(leaderboardWeekStart(buildStart)).toBe("2026-12-10");
+    expect(leaderboardWeekStart(Date.parse("2026-12-17T00:00:01Z"))).toBe("2026-12-11");
+  });
+
+  it("uses the board count without a GitHub search", async () => {
+    const metrics = await buildDigestMetricsFromBoard(
+      { commits: 12, prs: 4, streak: 2 },
+      "octocat"
+    );
+    expect(metrics.prsThisWeek).toBe(4);
+    expect(mocks.githubRequest).not.toHaveBeenCalled();
+  });
+
+  it("uses the board's UTC window and contribution count for non-board users", async () => {
+    expect(await fetchWeeklyOpenedPrs("octocat", "token")).toBe(2);
+    const [url, init] = mocks.githubRequest.mock.calls[0];
+    expect(url).toBe("https://api.github.com/graphql");
+    const body = JSON.parse(init.body);
+    expect(body.query).toContain("totalPullRequestContributions");
+    expect(body.variables).toEqual({
+      login: "octocat",
+      from: `${leaderboardWeekStart()}T00:00:00Z`,
+    });
+  });
+
+  it("keeps missing or partial counts unknown", async () => {
+    mocks.githubRequest.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        data: { user: null },
+        errors: [{ message: "unavailable" }],
+      }),
+    });
+    expect((await buildDigestMetrics("octocat", "t")).prsThisWeek).toBeNull();
   });
 });

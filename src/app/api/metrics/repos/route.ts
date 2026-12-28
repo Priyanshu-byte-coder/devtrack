@@ -210,6 +210,25 @@ async function fetchReposForAccount(
   );
 }
 
+function combinedFailureResponse(
+  results: PromiseSettledResult<unknown>[]
+): Response {
+  const reasons = results
+    .filter((r): r is PromiseRejectedResult => r.status === "rejected")
+    .map((r) => r.reason);
+
+  for (const reason of reasons) {
+    const githubLimit = githubRateLimitResponse(reason);
+    if (githubLimit) return githubLimit;
+  }
+
+  if (reasons.some((reason) => reason instanceof GitHubAuthError)) {
+    return githubAuthErrorResponse();
+  }
+
+  return Response.json({ error: "GitHub API error" }, { status: 502 });
+}
+
 export async function GET(req: NextRequest) {
   // Session contains the GitHub OAuth token issued at sign-in.
   // Both accessToken and githubLogin are required: token for API auth,
@@ -330,14 +349,14 @@ export async function GET(req: NextRequest) {
 
     // Combine fulfilled results while preserving completeness metadata,
     // sampled commit totals, and deduplicated/multi-owner repo counts.
-    // If all accounts fail (e.g. all rate limited), merged will be null → 502.
+    // If all accounts fail, propagate rate-limit/auth errors before falling back to 502.
     const merged = combineRepoMetrics(
       results,
       accounts.map((account) => account.githubLogin)
     );
 
     if (!merged) {
-      return Response.json({ error: "GitHub API error" }, { status: 502 });
+      return combinedFailureResponse(results);
     }
 
     // Use the same ranking and contributing-account selection as repo-health.

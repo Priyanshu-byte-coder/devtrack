@@ -208,6 +208,31 @@ describe("gradeResumeContent", () => {
       gradeResumeContent(withAvgSize, PRIMARY_CASE.classification)
     ).toEqual([]);
   });
+
+  it("flags single-repo bullets that borrow another repository's numbers or profile totals", () => {
+    const crossRepoBullet: ResumeContent = {
+      ...CLEAN_RESUME,
+      bulletPoints: [
+        ...CLEAN_RESUME.bulletPoints,
+        {
+          text: "Built async inference queues for 300+ developers, merging 12 pull requests and 16 pull requests total.",
+          repository: "acme/ml-worker",
+          confidence: 90,
+          technologies: ["Python"],
+        },
+      ],
+    };
+
+    const failures = gradeResumeContent(
+      crossRepoBullet,
+      PRIMARY_CASE.classification
+    );
+    expect(failures).toEqual([
+      "bullet[2] ungrounded claim: 300+",
+      "bullet[2] ungrounded claim: 12",
+      "bullet[2] ungrounded claim: 16",
+    ]);
+  });
 });
 
 /** CLEAN_RESUME as the model would send it, one reply per section. */
@@ -238,6 +263,64 @@ describe("gradeRawResumeReplies", () => {
         professionalSummary: `Here is a summary: ${CLEAN_RESUME.professionalSummary}`,
       })
     ).toEqual([]);
+  });
+
+  it("flags another project's numbers and profile totals before the generator cleans the reply", () => {
+    const failures = gradeReplies({
+      projectDescriptions: JSON.stringify([
+        {
+          nameWithOwner: "acme/ml-worker",
+          description: "Used by 300+ developers.",
+          highlights: [
+            "Merged 12 pull requests.",
+            "Merged 16 pull requests.",
+            "Added 520 lines.",
+            "Contributed 430 net lines.",
+          ],
+        },
+      ]),
+    });
+
+    expect(failures).toEqual([
+      "project[0] description ungrounded claim: 300+",
+      "project[0].highlights[0] ungrounded claim: 12",
+      "project[0].highlights[1] ungrounded claim: 16",
+    ]);
+  });
+
+  it("distinguishes lines changed from net lines in raw model replies", () => {
+    // ml-worker has 520 additions and 90 deletions.
+    const failures = gradeReplies({
+      bulletPoints: JSON.stringify([
+        {
+          ...CLEAN_RESUME.bulletPoints[1],
+          text: "Changed 610 lines, a net increase of 610 lines.",
+        },
+        {
+          ...CLEAN_RESUME.bulletPoints[1],
+          text: "Contributed four hundred thirty net lines.",
+        },
+      ]),
+    });
+
+    expect(failures).toEqual(["bullet[0] ungrounded claim: 610"]);
+  });
+
+  it("flags raw bullets that attribute another project's numbers to a repository", () => {
+    const failures = gradeReplies({
+      bulletPoints: JSON.stringify([
+        {
+          text: "Built async inference queues for 300+ developers, merging 12 pull requests.",
+          repository: "acme/ml-worker",
+          technologies: ["Python"],
+        },
+      ]),
+    });
+
+    expect(failures).toEqual([
+      "bullet[0] ungrounded claim: 300+",
+      "bullet[0] ungrounded claim: 12",
+    ]);
   });
 
   it("flags invented numbers, repositories and technologies the validators would drop", () => {

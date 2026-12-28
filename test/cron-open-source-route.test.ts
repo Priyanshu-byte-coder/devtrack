@@ -60,6 +60,20 @@ describe("GET /api/cron/open-source", () => {
     expect(body.hasMore).toBe(false);
   });
 
+  it("fails the call and keeps the cursor when no GitHub token is available", async () => {
+    vi.mocked(syncAllMembersOpenSourceContributions).mockResolvedValue({
+      syncedUsers: 0,
+      failedUsers: 0,
+      nextCursor: "user-25",
+      noToken: true,
+    });
+    const res = await GET(req());
+    const body = await res.json();
+    expect(res.status).toBe(500);
+    expect(finish).toHaveBeenCalledWith("user-25");
+    expect(body).toMatchObject({ error: expect.any(String), hasMore: false });
+  });
+
   it("stops once the member list has been walked", async () => {
     vi.mocked(syncAllMembersOpenSourceContributions).mockResolvedValue({
       syncedUsers: 7,
@@ -76,5 +90,61 @@ describe("GET /api/cron/open-source", () => {
     const body = await (await GET(req())).json();
     expect(body).toMatchObject({ skipped: true });
     expect(syncAllMembersOpenSourceContributions).not.toHaveBeenCalled();
+  });
+
+  it("returns 500 and releases the lease with the saved cursor when syncing throws", async () => {
+    const consoleErrSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    finish.mockResolvedValueOnce(undefined);
+    vi.mocked(syncAllMembersOpenSourceContributions).mockRejectedValue(
+      new Error("connection timeout")
+    );
+
+    const res = await GET(req());
+
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "Open-source sync failed" });
+    expect(finish).toHaveBeenCalledTimes(1);
+    expect(finish).toHaveBeenCalledWith("user-25");
+    consoleErrSpy.mockRestore();
+  });
+
+  it("still returns 500 when releasing the lease fails after a sync error", async () => {
+    const consoleErrSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    vi.mocked(syncAllMembersOpenSourceContributions).mockRejectedValue(
+      new Error("connection timeout")
+    );
+    finish.mockRejectedValueOnce(new Error("lease update failed"));
+
+    const res = await GET(req());
+
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "Open-source sync failed" });
+    expect(finish).toHaveBeenCalledTimes(1);
+    expect(finish).toHaveBeenCalledWith("user-25");
+    consoleErrSpy.mockRestore();
+  });
+
+  it("does not roll back the cursor if saving the cursor fails after sync completes", async () => {
+    const consoleErrSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    vi.mocked(syncAllMembersOpenSourceContributions).mockResolvedValue({
+      syncedUsers: 25,
+      failedUsers: 0,
+      nextCursor: "user-50",
+    });
+    finish.mockRejectedValueOnce(new Error("Cron cursor could not be saved"));
+
+    const res = await GET(req());
+
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "Open-source sync failed" });
+    expect(finish).toHaveBeenCalledTimes(1);
+    expect(finish).toHaveBeenCalledWith("user-50");
+    consoleErrSpy.mockRestore();
   });
 });

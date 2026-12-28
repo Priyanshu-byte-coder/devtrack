@@ -14,6 +14,7 @@ function builder() {
   const chain: Record<string, unknown> = {};
   for (const method of [
     "select",
+    "order",
     "eq",
     "ilike",
     "or",
@@ -38,6 +39,8 @@ import {
   filterLeaderboardByPlace,
   hasPlaceFilter,
   loadBoardPlaces,
+  loadPlaceMembers,
+  loadPlacePlayers,
   loadViewerPlace,
   myRanks,
   narrowToPlayers,
@@ -129,6 +132,25 @@ describe("parsePlaceFilter", () => {
     );
   });
 
+  it("distinguishes a blank region from a city search across regions", async () => {
+    const city = { country: "US", city: "Portland" };
+    const blank = parsePlaceFilter({ ...city, region: "" });
+    expect(blank).toEqual({ ...city, region: "" });
+    expect(viewerGroups(city).city).toEqual(blank);
+    expect(placeFilterKey(blank!)).not.toBe(placeFilterKey(city));
+
+    rows = [
+      { id: "1", github_login: "blank", country: "US", region: null, city: "Portland" },
+      { id: "2", github_login: "oregon", country: "US", region: "Oregon", city: "Portland" },
+      { id: "3", github_login: "maine", country: "US", region: "Maine", city: "Portland" },
+      { id: "4", github_login: "other", country: "US", region: null, city: "Austin" },
+    ];
+    expect(await loadPlacePlayers(blank!)).toEqual(new Set(["blank"]));
+    expect(await loadPlacePlayers(city)).toEqual(
+      new Set(["blank", "oregon", "maine"])
+    );
+  });
+
   it("names the board a filter opens", () => {
     expect(placeScope({})).toBe("world");
     expect(placeScope({ country: "IN" })).toBe("country");
@@ -169,23 +191,39 @@ describe("narrowing the board", () => {
       expect.arrayContaining([
         { method: "eq", args: ["is_public", true] },
         { method: "eq", args: ["leaderboard_opt_in", true] },
-        { method: "eq", args: ["country", "IN"] },
-        { method: "ilike", args: ["region", "Gujarat"] },
+        { method: "order", args: ["created_at", { ascending: true }] },
+        { method: "order", args: ["id", { ascending: true }] },
+        { method: "limit", args: [1000] },
       ])
     );
+    expect(calls.some((call) => call.args[0] === "country")).toBe(false);
   });
 
-  it("matches a city case-insensitively", async () => {
-    await filterLeaderboardByPlace(board, { country: "IN", city: "Pune" });
-    expect(calls).toContainEqual({ method: "ilike", args: ["city", "Pune"] });
-  });
-
-  it("matches a college by its key", async () => {
-    await filterLeaderboardByPlace(board, { college: "Nirma  University" });
-    expect(calls).toContainEqual({
-      method: "eq",
-      args: ["college_key", "nirma university"],
+  it("matches a city case-insensitively within the cohort", async () => {
+    rows = [
+      { id: "1", github_login: "ana", country: "IN", city: "pune" },
+      { id: "2", github_login: "ben", country: "IN", city: "Surat" },
+    ];
+    const narrowed = await filterLeaderboardByPlace(board, {
+      country: "IN",
+      city: "Pune",
     });
+    expect(narrowed.leaders.commits.map((entry) => entry.username)).toEqual([
+      "ana",
+    ]);
+  });
+
+  it("matches a college by its normalized key within the cohort", async () => {
+    rows = [
+      { id: "1", github_login: "ana", college: "nirma university" },
+      { id: "2", github_login: "ben", college: "Other University" },
+    ];
+    const narrowed = await filterLeaderboardByPlace(board, {
+      college: "Nirma  University",
+    });
+    expect(narrowed.leaders.commits.map((entry) => entry.username)).toEqual([
+      "ana",
+    ]);
   });
 
   it("leaves the board alone without a place", async () => {
@@ -323,8 +361,18 @@ describe("my ranks", () => {
   it("ranks the viewer worldwide and on each board they set", async () => {
     // Every place query returns ana and the viewer, cy.
     rows = [
-      { id: "1", github_login: "ana" },
-      { id: "3", github_login: "cy" },
+      {
+        id: "1",
+        github_login: "ana",
+        country: "IN",
+        college: "Nirma University",
+      },
+      {
+        id: "3",
+        github_login: "cy",
+        country: "IN",
+        college: "Nirma University",
+      },
     ];
     const ranks = await myRanks(ordered, "CY", {
       country: "IN",
@@ -338,7 +386,7 @@ describe("my ranks", () => {
   });
 
   it("counts the viewer in a board's cached list that predates them", async () => {
-    rows = [{ id: "1", github_login: "ana" }];
+    rows = [{ id: "1", github_login: "ana", country: "IN" }];
     const ranks = await myRanks(ordered, "dee", { country: "IN" });
     expect(ranks[1]).toMatchObject({ scope: "country", rank: 2, total: 2 });
   });
@@ -406,6 +454,27 @@ describe("ranking places", () => {
     expect(cities).toHaveLength(2);
     // A player with only a college is in no country.
     expect(rankPlaces(scores, score, members, "country")).toHaveLength(2);
+  });
+
+  it("opens the blank-state city board with exactly the players counted in Places", async () => {
+    const members = [
+      member("or", { country: "US", region: "Oregon", city: "Portland" }),
+      member("blank-a", { country: "US", city: "Portland" }),
+      member("hidden-state", {
+        country: "US",
+        region: "Shit State",
+        city: "Portland",
+      }),
+      member("me", { country: "US", region: "Maine", city: "Portland" }),
+    ];
+    rows = members.map((player) => ({ ...player, id: player.github_login }));
+    const scores = board({ or: 10, "blank-a": 8, "hidden-state": 7, me: 5 });
+    const ranked = rankPlaces(scores, score, await loadPlaceMembers(), "city");
+    const blankState = ranked.find(({ filter }) => filter.region === "");
+    expect(blankState?.players).toBe(2);
+    expect(await loadPlacePlayers(blankState!.filter)).toEqual(
+      new Set(["blank-a", "hidden-state"])
+    );
   });
 
   it("gives tied places the same rank and leaves out players off the board", () => {

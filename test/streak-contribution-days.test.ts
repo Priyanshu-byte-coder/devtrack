@@ -11,7 +11,10 @@ import {
   fetchContributionDays,
   fetchPublicContributionDays,
 } from "@/lib/contribution-days";
-import { fetchPublicProfile, fetchPublicStreak } from "@/lib/public-profile-data";
+import {
+  fetchPublicProfile,
+  fetchPublicStreak,
+} from "@/lib/public-profile-data";
 import { GET as streakBadge } from "@/app/api/badge/streak-shield/route";
 import { GitHubRateLimitError } from "@/lib/github-rate-limit";
 
@@ -38,7 +41,7 @@ vi.mock("@/lib/github-request", () => ({
     const body = String(init?.body);
     state.graphqlBodies.push(body);
     const { variables } = JSON.parse(body) as {
-      variables: { login: string };
+      variables: { login: string; to?: string };
     };
     if (body.includes("query ProfileStats")) {
       return Response.json({
@@ -60,6 +63,8 @@ vi.mock("@/lib/github-request", () => ({
         data: { user: null },
         errors: [{ type: "NOT_FOUND", message: "no such user" }],
       });
+    // GitHub leaves out days after `to`, which defaults to now in UTC.
+    const lastDay = (variables.to ?? new Date().toISOString()).slice(0, 10);
     return Response.json({
       data: {
         user: {
@@ -67,9 +72,12 @@ vi.mock("@/lib/github-request", () => ({
             contributionCalendar: {
               weeks: [
                 {
-                  contributionDays: Object.entries(cal.days).map(
-                    ([date, contributionCount]) => ({ date, contributionCount })
-                  ),
+                  contributionDays: Object.entries(cal.days)
+                    .filter(([date]) => date <= lastDay)
+                    .map(([date, contributionCount]) => ({
+                      date,
+                      contributionCount,
+                    })),
                 },
               ],
             },
@@ -131,6 +139,7 @@ vi.mock("@/lib/supabase-admin", () => ({
 vi.mock("@/lib/badge-validation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/badge-validation")>()),
   isRegisteredDevTrackUser: vi.fn().mockResolvedValue(true),
+  isPublicBadgeWidgetEnabled: vi.fn().mockResolvedValue(true),
 }));
 vi.mock("@/lib/redis-cache-helper", () => ({
   getCachedData: vi.fn().mockResolvedValue(null),
@@ -155,7 +164,9 @@ function activeRange(from: string, to: string, count = 1): Day {
 
 async function badgeNumbers(login: string) {
   const res = await streakBadge(
-    new NextRequest(`https://devtrack.live/api/badge/streak-shield?user=${login}`)
+    new NextRequest(
+      `https://devtrack.live/api/badge/streak-shield?user=${login}`
+    )
   );
   expect(res.status).toBe(200);
   const title = (await res.text()).match(/<title>(.*?)<\/title>/)?.[1] ?? "";
@@ -275,6 +286,50 @@ describe("one streak on every public surface", () => {
   });
 });
 
+describe("today in time zones away from UTC", () => {
+  it.each([
+    ["Asia/Kolkata", "2026-12-09T18:45:00Z"],
+    ["Australia/Sydney", "2026-12-09T23:00:00Z"],
+    ["Pacific/Kiritimati", "2026-12-09T10:00:00Z"],
+  ])(
+    "counts a commit made today in %s before UTC gets there",
+    async (timezone, now) => {
+      vi.setSystemTime(new Date(now));
+      state.user.timezone = timezone;
+      const login = nextLogin();
+      state.calendars.set(login, {
+        days: { "2026-12-07": 1, "2026-12-08": 0, "2026-12-10": 2 },
+        readme: {},
+      });
+
+      expect(await fetchPublicStreak(login)).toMatchObject({
+        current: 1,
+        lastCommitDate: "2026-12-10",
+      });
+    }
+  );
+
+  it.each(["UTC", "America/Los_Angeles"])(
+    "leaves tomorrow out without ending the streak in %s",
+    async (timezone) => {
+      vi.setSystemTime(new Date("2026-12-09T18:45:00Z"));
+      state.user.timezone = timezone;
+      const login = nextLogin();
+      state.calendars.set(login, {
+        days: activeRange("2026-12-07", "2026-12-10"),
+        readme: {},
+      });
+
+      expect(await fetchPublicStreak(login)).toMatchObject({
+        current: 3,
+        longest: 3,
+        lastCommitDate: "2026-12-09",
+        totalActiveDays: 3,
+      });
+    }
+  );
+});
+
 describe("activeContributionDays", () => {
   const year = (days: Day, readmeRepo: string, readme: Day) => ({
     contributionCalendar: {
@@ -304,11 +359,10 @@ describe("activeContributionDays", () => {
     expect(
       activeContributionDays(
         "Dev",
-        year(
-          { "2026-12-01": 0, "2026-12-02": 2, "2026-12-03": 3 },
-          "dev/DEV",
-          { "2026-12-02": 2, "2026-12-03": 2 }
-        )
+        year({ "2026-12-01": 0, "2026-12-02": 2, "2026-12-03": 3 }, "dev/DEV", {
+          "2026-12-02": 2,
+          "2026-12-03": 2,
+        })
       )
     ).toEqual(["2026-12-03"]);
   });
@@ -353,18 +407,19 @@ describe("fetching contribution days", () => {
     ).toHaveLength(2);
   });
 
-  it("asks for the year the leaderboard reads", async () => {
+  it("asks for the leaderboard's year, up to today in UTC+14", async () => {
     const login = nextLogin();
     state.calendars.set(login, { days: {}, readme: {} });
 
     await fetchPublicContributionDays(login);
 
     const body = JSON.parse(state.graphqlBodies[0]) as {
-      variables: { login: string; yearAgo: string };
+      variables: { login: string; yearAgo: string; to: string };
     };
     expect(body.variables).toEqual({
       login,
       yearAgo: new Date(Date.now() - 365 * 86_400_000).toISOString(),
+      to: "2026-12-10T17:00:00.000Z",
     });
   });
 
@@ -383,8 +438,8 @@ describe("fetching contribution days", () => {
       })
     );
 
-    await expect(fetchPublicContributionDays(nextLogin())).rejects.toBeInstanceOf(
-      GitHubRateLimitError
-    );
+    await expect(
+      fetchPublicContributionDays(nextLogin())
+    ).rejects.toBeInstanceOf(GitHubRateLimitError);
   });
 });

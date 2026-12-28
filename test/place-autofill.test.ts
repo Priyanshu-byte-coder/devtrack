@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   row: null as Record<string, unknown> | null,
   error: null as { code: string } | null,
   update: vi.fn(),
+  beforeWrite: null as (() => void) | null,
   revalidateTag: vi.fn(),
 }));
 
@@ -25,7 +26,23 @@ vi.mock("@/lib/supabase", () => ({
       }),
       update: (values: unknown) => {
         mocks.update(values);
-        return { eq: async () => ({ error: null }) };
+        let guarded = false;
+        const query = {
+          eq: () => query,
+          or: (filter: string) => {
+            guarded = filter === "place_source.is.null,place_source.eq.github";
+            return query;
+          },
+          select: () => query,
+          maybeSingle: async () => {
+            mocks.beforeWrite?.();
+            if (guarded && mocks.row?.place_source === "user")
+              return { data: null, error: null };
+            if (mocks.row) Object.assign(mocks.row, values);
+            return { data: mocks.row ? { id: "user-1" } : null, error: null };
+          },
+        };
+        return query;
       },
     }),
   },
@@ -48,6 +65,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.row = { ...NOTHING, place_source: null };
   mocks.error = null;
+  mocks.beforeWrite = null;
 });
 
 describe("placeFromGitHubProfile", () => {
@@ -123,6 +141,37 @@ describe("autofillPlaceFromGitHub", () => {
     mocks.row = { ...NOTHING, place_source: "user" };
     expect(await autofillPlaceFromGitHub("user-1", AHMEDABAD)).toBe("skipped");
     expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it("preserves a Settings save made after the autofill read", async () => {
+    for (const source of [null, "github"]) {
+      mocks.row = { ...NOTHING, place_source: source };
+      mocks.beforeWrite = () => {
+        mocks.row = {
+          ...NOTHING,
+          country: "DE",
+          city: "Berlin",
+          place_source: "user",
+        };
+      };
+      expect(await autofillPlaceFromGitHub("user-1", AHMEDABAD)).toBe(
+        "skipped"
+      );
+      expect(mocks.row).toMatchObject({
+        country: "DE",
+        city: "Berlin",
+        place_source: "user",
+      });
+      expect(mocks.revalidateTag).not.toHaveBeenCalled();
+    }
+  });
+
+  it("does not report a save when the user row disappears", async () => {
+    mocks.beforeWrite = () => {
+      mocks.row = null;
+    };
+    expect(await autofillPlaceFromGitHub("user-1", AHMEDABAD)).toBe("skipped");
+    expect(mocks.revalidateTag).not.toHaveBeenCalled();
   });
 
   it("follows the profile when the place came from GitHub", async () => {

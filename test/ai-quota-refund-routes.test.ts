@@ -224,15 +224,10 @@ describe.each(OUTAGES)("when Groq %s", (_label, outage, isTimeout) => {
     }
   );
 
-  it("Project Tutor questions cost no AI quota", async () => {
-    const response = await tutor("questions");
+  it("Project Tutor's fallback questions cost no AI quota", async () => {
+    const body = await (await tutor("questions")).json();
 
-    if (isTimeout) {
-      expect(response.status).toBe(504);
-    } else {
-      const body = await response.json();
-      expect(body.questions).toBeTruthy();
-    }
+    expect(body.questions).toBeTruthy();
     expect(await unitsLeft()).toBe(USER_LIMIT);
   });
 
@@ -314,6 +309,22 @@ describe("identical requests that share one Groq call", () => {
     expect([a.status, b.status]).toEqual([200, 200]);
     expect(mocks.groq).toHaveBeenCalledTimes(1);
     expect(await unitsLeft()).toBe(USER_LIMIT - 1);
+  });
+
+  it("refunds once when the shared Groq call fails", async () => {
+    mocks.groq.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return new Response("down", { status: 503 });
+    });
+
+    const [first, second] = await Promise.all([
+      tutor("analyze"),
+      tutor("analyze"),
+    ]);
+
+    expect([first.status, second.status]).toEqual([503, 503]);
+    expect(mocks.groq).toHaveBeenCalledTimes(1);
+    expect(await unitsLeft()).toBe(USER_LIMIT);
   });
 });
 

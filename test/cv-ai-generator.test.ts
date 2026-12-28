@@ -146,6 +146,24 @@ describe("generateResumeContent", () => {
     );
   });
 
+  it("cleanPlainText removes typographic-apostrophe, polite and heading preambles", () => {
+    expect(
+      cleanPlainText("Here’s a professional summary:\nBuilt scalable apps.")
+    ).toBe("Built scalable apps.");
+    expect(
+      cleanPlainText("Sure! Here’s your summary: Built scalable apps.")
+    ).toBe("Built scalable apps.");
+    expect(
+      cleanPlainText("Certainly! Here is a summary:\nBuilt scalable apps.")
+    ).toBe("Built scalable apps.");
+    expect(
+      cleanPlainText("Of course, here is the summary:\n“Built scalable apps.”")
+    ).toBe("Built scalable apps.");
+    expect(
+      cleanPlainText("## Professional Summary\nBuilt scalable apps.")
+    ).toBe("Built scalable apps.");
+  });
+
   it("uses valid model output and filters unsupported technologies", async () => {
     queueModelReplies(
       JSON.stringify([
@@ -196,6 +214,48 @@ describe("generateResumeContent", () => {
       expect(init?.signal).toBeInstanceOf(AbortSignal);
     }
   });
+
+  it.each(["bullet points", "project descriptions", "skill summary"])(
+    "preserves the AI %s after a JSON fragment of the wrong shape",
+    async (section) => {
+      const bullets = JSON.stringify([
+        {
+          text: "Built a typed API",
+          repository: "owner/demo",
+          confidence: 92,
+          technologies: ["TypeScript"],
+        },
+      ]);
+      const projects = JSON.stringify([
+        {
+          name: "demo",
+          description: "A role-relevant project",
+          highlights: ["Shipped API improvements"],
+          technologies: ["TypeScript"],
+        },
+      ]);
+      const skills = JSON.stringify({
+        summary: "Experienced with typed web apps.",
+        skills: [{ category: "Languages", skills: ["TypeScript"] }],
+      });
+      const metadata = 'Draft metadata: {"note":"example"}. Result: ';
+      queueModelReplies(
+        section === "bullet points" ? metadata + bullets : bullets,
+        section === "project descriptions" ? metadata + projects : projects,
+        "A full-stack engineer with experience building reliable TypeScript applications.",
+        section === "skill summary" ? "Based on [1], result: " + skills : skills
+      );
+
+      const result = await generateResumeContent(classification, role);
+
+      expect(result.source).toBe("ai");
+      expect(result.bulletPoints[0].text).toBe("Built a typed API");
+      expect(result.projectDescriptions[0].description).toBe(
+        "A role-relevant project"
+      );
+      expect(result.skillSummary).toBe("Experienced with typed web apps.");
+    }
+  );
 
   it("uses the full repository name when two repositories share a short name", async () => {
     queueProjectReply([
@@ -482,6 +542,39 @@ describe("generateResumeContent", () => {
     expect(result.professionalSummary).toContain(
       "Contributed 1 commit and 1 merged pull request across 1 repository."
     );
+  });
+
+  it("gives only partial line totals as a minimum in the fallback", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubEnv("GROQ_API_KEY", "");
+
+    const result = await generateResumeContent(
+      {
+        ...classification,
+        repositoryAnalyses: [
+          {
+            ...classification.repositoryAnalyses[0],
+            name: "widgets",
+            prsMerged: 189,
+            totalAdditions: 4000,
+            partialLines: true,
+          },
+          classification.repositoryAnalyses[0],
+        ],
+      },
+      role
+    );
+
+    expect(result.bulletPoints.slice(0, 2).map((b) => b.text)).toEqual([
+      "Contributed 189 merged pull requests to widgets, adding at least 4,000 lines in TypeScript.",
+      "Contributed 3 merged pull requests to demo, adding 350 lines in TypeScript.",
+    ]);
+    expect(
+      result.projectDescriptions.map((p) => p.highlights.slice(0, 2))
+    ).toEqual([
+      ["189 pull requests merged", "At least 4,000 lines added"],
+      ["3 pull requests merged", "350 lines added"],
+    ]);
   });
 
   it("writes fallback bullets and summary for a developer with no merged PRs", async () => {

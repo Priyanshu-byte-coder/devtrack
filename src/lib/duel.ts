@@ -116,7 +116,7 @@ export function duelPath(left: string, right: string) {
   return `/compare/${encodeURIComponent(left.toLowerCase())}-vs-${encodeURIComponent(right.toLowerCase())}`;
 }
 
-/** Parses "a-vs-b". Logins can contain hyphens, so split on the last "-vs-" that leaves two valid names. */
+/** Parses "a-vs-b". Logins can contain hyphens, so split on the first "-vs-" that leaves two valid names. */
 export function parseDuelSlug(
   slug: string,
   isValid: (login: string) => boolean

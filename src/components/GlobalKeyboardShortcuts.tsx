@@ -187,13 +187,10 @@ export default function GlobalKeyboardShortcuts() {
         return;
       }
 
-      // G + P -> Goals (scroll to goals section)
+      // G + P -> Goals
       if (gPressed && key === "p") {
         resetChord();
-        const goalSection = document.getElementById("goals-section");
-        if (goalSection) {
-          goalSection.scrollIntoView({ behavior: "smooth", block: "center" });
-        }
+        router.push("/dashboard/goals");
         e.preventDefault();
         return;
       }

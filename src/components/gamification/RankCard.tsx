@@ -1,5 +1,5 @@
 import Link from "@/components/Link";
-import { getUserByGithubId } from "@/lib/supabase";
+import { getUserByGithubId, supabaseAdmin } from "@/lib/supabase";
 import { getLeaderboardData } from "@/lib/leaderboard";
 import { rankEntriesByScoreV2, rankMovement } from "@/lib/gamification/ranking";
 import {
@@ -16,6 +16,24 @@ import { buttonVariants } from "@/components/ui/button";
 import { getLocale, getTranslations } from "next-intl/server";
 
 const CARD = "px-frame bg-[var(--card)] p-4 sm:p-5";
+
+/**
+ * Whether this member has turned the leaderboard on (public profile and
+ * opted in). Someone who has, but isn't on the saved board yet, just joined:
+ * telling them to "join" sent them to settings that were already on.
+ */
+async function hasJoinedLeaderboard(userId: string): Promise<boolean> {
+  try {
+    const { data } = await supabaseAdmin
+      .from("users")
+      .select("is_public, leaderboard_opt_in")
+      .eq("id", userId)
+      .maybeSingle();
+    return data?.is_public === true && data?.leaderboard_opt_in === true;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * The signed-in user's season standing: rank on the month board (that's what
@@ -45,6 +63,8 @@ export default async function RankCard({ githubId }: { githubId?: string }) {
   const me = user ? ranked.find((e) => e.id === user.id) : undefined;
 
   if (!me) {
+    const joining =
+      user && !isPlaywright ? await hasJoinedLeaderboard(user.id) : false;
     return (
       <section className={CARD} aria-labelledby="rank-card-title">
         <p className="font-pixel text-[10px] uppercase tracking-[0.16em] text-[var(--muted-foreground)]">
@@ -54,15 +74,21 @@ export default async function RankCard({ githubId }: { githubId?: string }) {
           id="rank-card-title"
           className="mt-1 font-pixel text-xl uppercase text-[var(--card-foreground)]"
         >
-          {t("season.notOnLeaderboardTitle")}
+          {joining
+            ? t("season.joiningLeaderboardTitle")
+            : t("season.notOnLeaderboardTitle")}
         </h2>
         <p className="mt-1 max-w-prose text-sm text-[var(--muted-foreground)]">
-          {t("season.notOnLeaderboardDescription")}
+          {joining
+            ? t("season.joiningLeaderboardDescription")
+            : t("season.notOnLeaderboardDescription")}
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
-          <Link href="/claim" className={buttonVariants({ size: "sm" })}>
-            {t("season.joinLeaderboard")}
-          </Link>
+          {!joining && (
+            <Link href="/claim" className={buttonVariants({ size: "sm" })}>
+              {t("season.joinLeaderboard")}
+            </Link>
+          )}
           <Link
             href="/leaderboard"
             className={buttonVariants({ size: "sm", variant: "outline" })}

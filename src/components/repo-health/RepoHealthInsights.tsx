@@ -2,7 +2,9 @@
 
 import { memo } from "react";
 import { useLocale, useTranslations } from "next-intl";
+import { AlertTriangle, Check, Info, type LucideIcon } from "lucide-react";
 import type { HealthInsight } from "@/lib/repo-health-insights";
+import { hudLabelClass } from "@/components/ui/arcade";
 
 interface Props {
   insights: HealthInsight[];
@@ -10,32 +12,29 @@ interface Props {
 
 const SEVERITY_STYLES: Record<
   HealthInsight["severity"],
-  { border: string; bg: string; text: string; icon: string }
+  { box: string; text: string; Icon: LucideIcon }
 > = {
   warning: {
-    border: "border-destructive/30",
-    bg: "bg-destructive/8",
+    box: "border-destructive/40 bg-destructive/10",
     text: "text-[var(--destructive)]",
-    icon: "⚠",
+    Icon: AlertTriangle,
   },
   info: {
-    border: "border-accent/30",
-    bg: "bg-accent/8",
-    text: "text-[var(--accent)]",
-    icon: "ℹ",
+    box: "border-warning/40 bg-warning/10",
+    text: "text-[var(--warning)]",
+    Icon: Info,
   },
   success: {
-    border: "border-[var(--success,#16a34a)]/30",
-    bg: "bg-[var(--success,#16a34a)]/8",
-    text: "text-[var(--success,#16a34a)]",
-    icon: "✓",
+    box: "border-success/40 bg-success/10",
+    text: "text-[var(--success)]",
+    Icon: Check,
   },
 };
 
 /**
  * Rule-based recommendations panel.
  *
- * Each `HealthInsight` is rendered as a bordered card colour-coded by
+ * Each `HealthInsight` is rendered as a bordered box colour-coded by
  * severity.  The insights themselves are produced by `generateInsights()` in
  * `@/lib/repo-health-insights` and are fully data-driven.
  */
@@ -47,9 +46,7 @@ function RepoHealthInsights({ insights }: Props) {
   if (insights.length === 0) {
     return (
       <section aria-label={t("insights.heading")}>
-        <h3 className="mb-3 text-sm font-semibold text-[var(--card-foreground)]">
-          {t("insights.heading")}
-        </h3>
+        <h3 className={`mb-3 ${hudLabelClass}`}>{t("insights.heading")}</h3>
         <p className="text-sm text-[var(--muted-foreground)]">
           {t("insights.empty")}
         </p>
@@ -64,10 +61,10 @@ function RepoHealthInsights({ insights }: Props) {
 
   return (
     <section aria-label={t("insights.heading")}>
-      <h3 className="mb-3 text-sm font-semibold text-[var(--card-foreground)]">
+      <h3 className={`mb-3 flex flex-wrap items-center gap-2 ${hudLabelClass}`}>
         {t("insights.heading")}
         {warnings.length > 0 && (
-          <span className="ml-2 inline-flex items-center rounded-full bg-destructive/15 px-1.5 py-0.5 text-xs font-medium text-[var(--destructive)]">
+          <span className="inline-flex items-center border border-destructive/40 bg-destructive/15 px-1.5 py-0.5 font-sans text-[11px] normal-case tracking-normal text-[var(--destructive)]">
             {warnings.length === 1
               ? t("insights.actionsBadgeSingle", {
                   count: numberFormatter.format(warnings.length),
@@ -93,24 +90,17 @@ function RepoHealthInsights({ insights }: Props) {
             if (days === 0 || (typeof days === "number" && days <= 0)) {
               description = t("insights.rules.activeRepo.descriptionToday");
             } else {
+              // A number, so the message can pick its plural form.
               description = t("insights.rules.activeRepo.descriptionDays", {
-                days:
-                  typeof days === "number"
-                    ? numberFormatter.format(days)
-                    : String(days),
+                days: typeof days === "number" ? days : Number(days),
               });
             }
           } else if (insight.ruleKey) {
-            const formattedParams: Record<string, string | number> = {};
-            if (insight.params) {
-              for (const [k, v] of Object.entries(insight.params)) {
-                formattedParams[k] =
-                  typeof v === "number" ? numberFormatter.format(v) : v;
-              }
-            }
+            // Numbers stay numbers: the messages format them for the
+            // locale and use them to pick plural forms.
             description = t(
               `insights.rules.${insight.ruleKey}.description`,
-              formattedParams
+              insight.params ?? {}
             );
           }
 
@@ -121,16 +111,15 @@ function RepoHealthInsights({ insights }: Props) {
           return (
             <li
               key={insight.id}
-              className={`rounded-lg border px-3 py-2.5 ${styles.border} ${styles.bg}`}
+              className={`border-2 px-3 py-2.5 ${styles.box}`}
             >
               <div className="flex items-start gap-2">
-                <span
-                  className={`mt-px shrink-0 text-sm leading-none ${styles.text}`}
+                <styles.Icon
+                  size={14}
+                  className={`mt-px shrink-0 ${styles.text}`}
                   aria-hidden="true"
-                >
-                  {styles.icon}
-                </span>
-                <div>
+                />
+                <div className="min-w-0">
                   <p className={`text-xs font-semibold ${styles.text}`}>
                     {title}
                   </p>

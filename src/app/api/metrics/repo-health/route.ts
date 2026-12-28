@@ -1,4 +1,7 @@
-import { githubRateLimitResponse } from "@/lib/github-rate-limit";
+import {
+  GitHubRateLimitError,
+  githubRateLimitResponse,
+} from "@/lib/github-rate-limit";
 import { githubGraphQL } from "@/lib/github-fetch";
 import {
   collectAuthorCommits,
@@ -396,11 +399,16 @@ export async function GET(req: NextRequest) {
   );
 
   try {
+    let hasPartialFailure = false;
     // Cache TTL of 10 minutes (600 seconds) — repo health signals (commit frequency,
     // PR merge rate, open issues) change slowly and each load costs one GraphQL
     // request per repo.
     const data = await withMetricsCache(
-      { bypass, key, ttlSeconds: 30 * 60 },
+      {
+        bypass,
+        key,
+        ttlSeconds: () => (hasPartialFailure ? 0 : 30 * 60),
+      },
       async () => {
         // Step 1: identify the top 6 repos for the selected view from the
         // shared commit timeline.
@@ -411,18 +419,37 @@ export async function GET(req: NextRequest) {
 
         // At most six repositories are ranked. Fetch them concurrently so the
         // bounded PR pages do not accumulate across every repository.
+        const errors: unknown[] = [];
         const results = await Promise.all(
           topRepos.map(async (repo): Promise<RepoHealthScore | null> => {
             try {
-              const signals = await fetchSignalsForRepo(repo.token, repo.name, days);
+              const signals = await fetchSignalsForRepo(
+                repo.token,
+                repo.name,
+                days
+              );
               return computeHealthScore(repo.name, signals);
-            } catch {
+            } catch (err) {
               // A failure for one repository should not hide the others.
+              errors.push(err);
               return null;
             }
           })
         );
-        const scores = results.filter((score): score is RepoHealthScore => score !== null);
+        const scores = results.filter(
+          (score): score is RepoHealthScore => score !== null
+        );
+        if (topRepos.length > 0 && scores.length === 0) {
+          // Every repository failed: surface the error instead of caching
+          // an empty list for 30 minutes. Prefer the rate-limit error so
+          // the client sees 429 (with its reset time) over a generic 502.
+          throw (
+            errors.find((err) => err instanceof GitHubRateLimitError) ??
+            errors[0] ??
+            new Error("GitHub API error")
+          );
+        }
+        hasPartialFailure = errors.length > 0;
         return { repos: scores };
       }
     );
