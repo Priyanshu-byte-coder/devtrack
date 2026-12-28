@@ -105,6 +105,43 @@ async function readWebhookDeliveries(webhookIds: string[]) {
   };
 }
 
+/** A year of daily rows for each of the three boards. */
+const MAX_LEADERBOARD_SNAPSHOT_ROWS = 3 * 366;
+
+/**
+ * The user's leaderboard snapshots, newest day first, up to
+ * MAX_LEADERBOARD_SNAPSHOT_ROWS. A year across three boards (1,098 rows)
+ * exceeds the API's 1,000-row cap, so a single `.limit()` query dropped the
+ * oldest rows. `period` breaks ties on the same day so pages neither overlap
+ * nor skip rows, and each page continues after the rows already read in case
+ * the server returns fewer than were asked for.
+ */
+async function readLeaderboardSnapshots(userId: string) {
+  const rows: unknown[] = [];
+  while (rows.length < MAX_LEADERBOARD_SNAPSHOT_ROWS) {
+    const { data } = checkedExportQuery(
+      await supabaseAdmin
+        .from("leaderboard_snapshots")
+        .select(
+          "period, captured_on, rank, score_v2, tier, streak, commits, prs, reviews, active_days, repos"
+        )
+        .eq("user_id", userId)
+        .order("captured_on", { ascending: false })
+        .order("period", { ascending: true })
+        .range(
+          rows.length,
+          Math.min(
+            rows.length + DELIVERY_PAGE_SIZE,
+            MAX_LEADERBOARD_SNAPSHOT_ROWS
+          ) - 1
+        )
+    );
+    if (!data || data.length === 0) break;
+    rows.push(...data);
+  }
+  return rows.slice(0, MAX_LEADERBOARD_SNAPSHOT_ROWS);
+}
+
 /**
  * Writes an audit row to `data_export_audit`.  Non-fatal — a logging failure
  * must never block the export or the delete.
@@ -391,18 +428,7 @@ export async function GET(req: NextRequest) {
     );
     sections.progress = progress || [];
 
-    const { data: leaderboardSnapshots } = checkedExportQuery(
-      await supabaseAdmin
-        .from("leaderboard_snapshots")
-        .select(
-          "period, captured_on, rank, score_v2, tier, streak, commits, prs, reviews, active_days, repos"
-        )
-        .eq("user_id", user.id)
-        .order("captured_on", { ascending: false })
-        // A year of daily rows for each of the three boards.
-        .limit(3 * 366)
-    );
-    sections.leaderboardSnapshots = leaderboardSnapshots || [];
+    sections.leaderboardSnapshots = await readLeaderboardSnapshots(user.id);
 
     const { data: seasonResults } = checkedExportQuery(
       await supabaseAdmin

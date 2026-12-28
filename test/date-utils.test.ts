@@ -1,3 +1,4 @@
+import { calculateCurrentStreak } from "@/lib/streak";
 import { describe, it, expect, afterEach } from "vitest";
 import {
   formatDate,
@@ -15,7 +16,6 @@ import {
   getLocalDateString,
   utcToLocalDate,
   areConsecutiveDays,
-  calculateStreak,
 } from "../src/lib/date-utils";
 
 describe("formatDate", () => {
@@ -241,22 +241,22 @@ describe("areConsecutiveDays", () => {
   });
 });
 
-describe("calculateStreak", () => {
+describe("calculateCurrentStreak", () => {
   it("returns 0 for empty array", () => {
-    expect(calculateStreak([])).toBe(0);
+    expect(calculateCurrentStreak([])).toBe(0);
   });
 
   it("returns 0 for null/undefined", () => {
-    expect(calculateStreak(null as any)).toBe(0);
+    expect(calculateCurrentStreak(null)).toBe(0);
   });
 
   it("returns 1 for a single date matching today or yesterday", () => {
     const today = new Date().toISOString().slice(0, 10);
-    expect(calculateStreak([today])).toBe(1);
+    expect(calculateCurrentStreak([today])).toBe(1);
   });
 
   it("returns 0 for a date not matching today or yesterday", () => {
-    expect(calculateStreak(["2020-01-01"])).toBe(0);
+    expect(calculateCurrentStreak(["2020-01-01"])).toBe(0);
   });
 
   it("counts consecutive days", () => {
@@ -264,7 +264,7 @@ describe("calculateStreak", () => {
     const d1 = today.toISOString().slice(0, 10);
     const d2 = new Date(today.getTime() - 86400000).toISOString().slice(0, 10);
     const d3 = new Date(today.getTime() - 172800000).toISOString().slice(0, 10);
-    expect(calculateStreak([d1, d2, d3])).toBe(3);
+    expect(calculateCurrentStreak([d1, d2, d3])).toBe(3);
   });
 
   it("breaks streak on gap", () => {
@@ -272,6 +272,6 @@ describe("calculateStreak", () => {
     const d1 = today.toISOString().slice(0, 10);
     const d2 = new Date(today.getTime() - 86400000).toISOString().slice(0, 10);
     const d3 = new Date(today.getTime() - 345600000).toISOString().slice(0, 10);
-    expect(calculateStreak([d1, d2, d3])).toBe(2);
+    expect(calculateCurrentStreak([d1, d2, d3])).toBe(2);
   });
 });

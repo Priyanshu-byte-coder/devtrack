@@ -255,6 +255,8 @@
       "monthSeason": "Temporada de {month}",
       "notOnLeaderboardTitle": "Aún no estás en la clasificación",
       "notOnLeaderboardDescription": "Haz público tu perfil y únete a la clasificación para conseguir un nivel, ganar XP y ver tu puesto respecto a desarrolladores de todo el mundo.",
+      "joiningLeaderboardTitle": "Te estás uniendo a la clasificación",
+      "joiningLeaderboardDescription": "Estamos añadiendo tus estadísticas. Tu puesto, nivel y puntuación aparecerán aquí en breve.",
       "joinLeaderboard": "Unirse a la clasificación",
       "seeWhosOnIt": "Ver quién está en ella",
       "addToReadme": "Añadir a tu README →",
@@ -1212,6 +1214,24 @@
     }
   },
   "projectTutor": {
+    "fallbackQuestions": {
+      "project": "este proyecto",
+      "pair": "{tech} y {second}",
+      "purpose": "¿Qué hace {name} y qué problema resuelve?",
+      "technology": "¿Para qué se usa {tech} en {name}?",
+      "entry": "Según la estructura de archivos, ¿cuál es el punto de entrada principal de {name}?",
+      "setup": "Según el README, ¿cómo pondrías en marcha {name} en un equipo nuevo?",
+      "file": "¿Cómo se estructura {topFile} en {name} y de qué se encarga?",
+      "structure": "¿Cómo se organiza el código de {name} según su estructura de archivos?",
+      "stack": "¿Cómo se integra el uso de {stack} en {name}?",
+      "dependencies": "¿Qué partes de {name} dependen unas de otras y por qué?",
+      "design": "¿Cuál es la decisión de diseño más importante de {name} y qué ventajas e inconvenientes tuvo?",
+      "scaleTech": "¿Cómo escalarías el uso de {tech} en {name} si la demanda se multiplicara por diez?",
+      "scale": "¿Cómo escalarías {name} si la demanda se multiplicara por diez?",
+      "secure": "¿Cómo protegerías el uso de {tech} en {name}?",
+      "failures": "¿Cuáles son los principales fallos posibles de {name} y cómo los gestionarías?",
+      "maintain": "¿Qué cambiarías en {name} para facilitar su mantenimiento?"
+    },
     "title": "Tutor de proyectos",
     "description": "Pega un repositorio de GitHub para obtener una visión general, posibles preguntas de entrevista y un tutor al que puedes consultar.",
     "repoUrlLabel": "URL del repositorio de GitHub",
