@@ -219,6 +219,9 @@ export async function POST(request: Request) {
       },
     });
   } catch (err) {
+    if (err instanceof Error && err.name === "UnsupportedPdfTextError") {
+      return NextResponse.json({ error: err.message }, { status: 422 });
+    }
     console.error("CV export error:", err);
     return NextResponse.json(
       { error: "Internal server error" },

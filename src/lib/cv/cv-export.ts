@@ -153,6 +153,29 @@ export function toPdfSafeText(text: string): string {
     .trim();
 }
 
+export class UnsupportedPdfTextError extends Error {
+  constructor() {
+    super(
+      "PDF cannot render some letters in this resume. Export Markdown or JSON to preserve the text."
+    );
+    this.name = "UnsupportedPdfTextError";
+  }
+}
+
+function hasUnsupportedLetters(value: unknown): boolean {
+  if (typeof value === "string") {
+    return Array.from(value.normalize("NFC")).some(
+      (character) =>
+        /[\p{L}\p{M}]/u.test(character) && !toPdfSafeText(character)
+    );
+  }
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    Object.values(value).some(hasUnsupportedLetters)
+  );
+}
+
 function pdfDisplayName(profile: ResumeProfile | undefined): string {
   return (
     toPdfSafeText(profile?.name?.trim() ?? "") ||
@@ -172,6 +195,7 @@ const RULE: [number, number, number] = [209, 213, 219];
 export async function resumeToPdf(
   content: ResumeContent
 ): Promise<ArrayBuffer> {
+  if (hasUnsupportedLetters(content)) throw new UnsupportedPdfTextError();
   const { jsPDF } = await import("jspdf");
 
   const doc = new jsPDF({ unit: "mm", format: "a4", compress: true });

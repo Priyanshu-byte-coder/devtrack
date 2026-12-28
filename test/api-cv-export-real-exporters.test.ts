@@ -79,6 +79,19 @@ async function pdfBytes(res: Response) {
 }
 
 describe("POST /api/cv/export with the real exporters", () => {
+  it("rejects PDF text the font cannot render while preserving Markdown", async () => {
+    const content = {
+      ...completeResume,
+      profile: { ...completeResume.profile, name: "李雷" },
+      professionalSummary: "प्रिया",
+    };
+    const pdf = await exportResume("pdf", content);
+    expect(pdf.status).toBe(422);
+    expect((await pdf.json()).error).toContain("Markdown or JSON");
+    const markdown = await exportResume("markdown", content);
+    expect(await markdown.text()).toContain("李雷");
+  });
+
   describe("a complete valid resume", () => {
     it("exports JSON with unsafe URLs stripped and the website normalised", async () => {
       const res = await exportResume("json", completeResume);
