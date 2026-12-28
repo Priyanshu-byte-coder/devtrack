@@ -933,7 +933,17 @@
       "title": "प्रोफ़ाइल साझा करें",
       "scanDescription": "<handle>@{username}</handle> की DevTrack प्रोफ़ाइल देखने के लिए स्कैन करें",
       "download": "QR कोड डाउनलोड करें"
-    }
+    },
+    "gitlabTitle": "GitLab",
+    "gitlabDescription": "GitLab.com को personal access token (read_api scope) से जोड़ें ताकि आपके GitLab commits contribution heatmap में दिखें।",
+    "gitlabLoading": "GitLab connection जाँच रहे हैं…",
+    "gitlabConnectedAs": "{username} के रूप में जुड़ा है",
+    "gitlabDisconnect": "Disconnect करें",
+    "gitlabTokenLabel": "GitLab personal access token",
+    "gitlabTokenPlaceholder": "glpat-…",
+    "gitlabConnect": "GitLab जोड़ें",
+    "gitlabConnecting": "जोड़ रहे हैं…",
+    "gitlabConnectFailed": "GitLab नहीं जुड़ सका। Token जाँचकर फिर कोशिश करें।"
   },
   "achievements": {
     "title": "GitHub उपलब्धियां",

@@ -592,6 +592,7 @@ describe("Settings page composition", () => {
       "settings-digest",
       "settings-notifications",
       "settings-accounts",
+      "settings-gitlab",
       "settings-organizations",
       "settings-discord",
       "settings-privacy",

@@ -933,7 +933,17 @@
       "title": "Compartir perfil",
       "scanDescription": "Escanea para visitar el perfil de DevTrack de <handle>@{username}</handle>",
       "download": "Descargar código QR"
-    }
+    },
+    "gitlabTitle": "GitLab",
+    "gitlabDescription": "Conecta GitLab.com con un token de acceso personal (permiso read_api) para que tus commits de GitLab aparezcan en el mapa de contribuciones.",
+    "gitlabLoading": "Comprobando la conexión con GitLab…",
+    "gitlabConnectedAs": "Conectado como {username}",
+    "gitlabDisconnect": "Desconectar",
+    "gitlabTokenLabel": "Token de acceso personal de GitLab",
+    "gitlabTokenPlaceholder": "glpat-…",
+    "gitlabConnect": "Conectar GitLab",
+    "gitlabConnecting": "Conectando…",
+    "gitlabConnectFailed": "No se pudo conectar GitLab. Revisa el token e inténtalo de nuevo."
   },
   "achievements": {
     "title": "Logros de GitHub",

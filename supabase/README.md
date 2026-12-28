@@ -16,6 +16,7 @@ The baseline migration is `migrations/20261011000000_canonical_schema.sql`. Its 
 | `20261204120000_personality_insight_type.sql`  | `ai_insights.insight_type` allows `personality`, so AI Personality reports are cached for 24 hours instead of regenerated                                                 |
 | `20261219000000_leaderboard_places.sql`        | `users.country`, `users.region`, `users.city`, `users.college` (and the generated `college_key`), for the region, city and college leaderboards                           |
 | `20261222000000_account_achievement_cache.sql` | Keys badges by DevTrack user and GitHub ID, clears ambiguous legacy entries, and removes linked badges on unlink. Apply before deploying the updated sync code.           |
+| `20261228000000_gitlab_credentials.sql`        | `gitlab_credentials`: encrypted GitLab.com personal access token per user, so GitLab commits can join the contribution heatmap                                            |
 
 **One-time data update for `20261110000000` (existing installations only).** A new database has no older accounts, so skip this. Otherwise run it once, right after that migration, to turn the digest on for accounts created before it. Don't run it again later, or it re-subscribes everyone who has unsubscribed since:
 

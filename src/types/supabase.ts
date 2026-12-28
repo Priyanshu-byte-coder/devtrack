@@ -243,6 +243,36 @@ export type Database = {
         };
         Relationships: [{"foreignKeyName":"devtrack_badges_user_id_fkey","columns":["user_id"],"isOneToOne":false,"referencedRelation":"users","referencedColumns":["id"]}];
       };
+      gitlab_credentials: {
+        Row: {
+          id: string;
+          user_id: string;
+          gitlab_username: string;
+          api_token: string;
+          token_iv: string;
+          created_at: string | null;
+          updated_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          gitlab_username: string;
+          api_token: string;
+          token_iv: string;
+          created_at?: string | null;
+          updated_at?: string | null;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          gitlab_username?: string;
+          api_token?: string;
+          token_iv?: string;
+          created_at?: string | null;
+          updated_at?: string | null;
+        };
+        Relationships: [{"foreignKeyName":"gitlab_credentials_user_id_fkey","columns":["user_id"],"isOneToOne":true,"referencedRelation":"users","referencedColumns":["id"]}];
+      };
       goal_history: {
         Row: {
           id: string;

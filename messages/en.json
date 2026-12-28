@@ -933,7 +933,17 @@
       "title": "Share Profile",
       "scanDescription": "Scan to visit <handle>@{username}</handle>'s DevTrack profile",
       "download": "Download QR Code"
-    }
+    },
+    "gitlabTitle": "GitLab",
+    "gitlabDescription": "Connect GitLab.com with a personal access token (read_api scope) so your GitLab commits show in the contribution heatmap.",
+    "gitlabLoading": "Checking GitLab connection…",
+    "gitlabConnectedAs": "Connected as {username}",
+    "gitlabDisconnect": "Disconnect",
+    "gitlabTokenLabel": "GitLab personal access token",
+    "gitlabTokenPlaceholder": "glpat-…",
+    "gitlabConnect": "Connect GitLab",
+    "gitlabConnecting": "Connecting…",
+    "gitlabConnectFailed": "Could not connect GitLab. Check the token and try again."
   },
   "achievements": {
     "title": "GitHub Achievements",

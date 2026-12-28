@@ -30,6 +30,7 @@ import { supabaseAdmin } from "@/lib/supabase";
 import { isSupabaseAdminAvailable } from "@/lib/supabase-admin";
 import { resolveAppUser } from "@/lib/resolve-user";
 import { normalizeGitHubUsername } from "@/lib/validate-github-username";
+import { getStoredGitLabToken } from "@/lib/gitlab-credentials";
 import { logError } from "@/lib/error-handler";
 import {
   customRangeSince,
@@ -293,11 +294,13 @@ async function loadRepoLanguages(
 async function fetchGitLabContributions(
   token: string,
   days: number,
-  cacheContext: { bypass: boolean; userId: string }
+  cacheContext: { bypass: boolean; userId: string },
+  timezone: string
 ): Promise<ContributionResponse> {
   const key = metricsCacheKey(cacheContext.userId, "contributions", {
     days,
     source: "gitlab",
+    timezone,
   });
 
   return withMetricsCache(
@@ -321,11 +324,14 @@ async function fetchGitLabContributions(
         url.searchParams.set("per_page", "100");
         url.searchParams.set("page", String(page));
 
-        const response = await githubRequest(url.toString(), {
+        // Plain fetch, not githubRequest: its rate-limit handling reads
+        // GitHub headers and would misreport a GitLab 429 as GitHub quota.
+        const response = await fetch(url.toString(), {
           headers: {
             Authorization: `Bearer ${token}`,
           },
           cache: "no-store",
+          signal: AbortSignal.timeout(10_000),
         });
 
         if (!response.ok) {
@@ -346,7 +352,7 @@ async function fetchGitLabContributions(
           const count = event.push_data?.commit_count ?? 0;
           if (!count) continue;
 
-          const dateKey = event.created_at.slice(0, 10);
+          const dateKey = getDateInTimezone(event.created_at, timezone);
           commitsByDay[dateKey] = (commitsByDay[dateKey] ?? 0) + count;
         }
 
@@ -373,12 +379,14 @@ async function mergeGitLabContributions(
   result: ContributionResponse,
   token: string,
   days: number,
-  cacheContext: { bypass: boolean; userId: string }
+  cacheContext: { bypass: boolean; userId: string },
+  timezone: string
 ): Promise<ContributionResponse> {
   const gitlabResult = await fetchGitLabContributions(
     token,
     days,
-    cacheContext
+    cacheContext,
+    timezone
   ).catch(() => null);
 
   if (!gitlabResult) {
@@ -457,8 +465,17 @@ export async function GET(req: NextRequest) {
   const includeRepoLanguages =
     req.nextUrl.searchParams.get("includeRepoLanguages") === "1";
   const cacheOptions = { bypass, includeRepoLanguages };
-  const gitlabToken =
-    typeof session.gitlabToken === "string" ? session.gitlabToken : undefined;
+  // GitLab is connected in Settings; the encrypted token lives in
+  // gitlab_credentials. Compare mode (another username) never merges the
+  // viewer's own GitLab activity into someone else's heatmap.
+  let gitlabToken: string | undefined;
+  if (!username && session.githubId) {
+    const appUser = await resolveAppUser(
+      session.githubId,
+      session.githubLogin
+    ).catch(() => null);
+    if (appUser) gitlabToken = await getStoredGitLabToken(appUser.id);
+  }
 
   if (usernameParam && !username) {
     return Response.json({ error: "Invalid GitHub username" }, { status: 400 });
@@ -545,10 +562,16 @@ export async function GET(req: NextRequest) {
         return Response.json(result);
       }
 
-      const merged = await mergeGitLabContributions(result, gitlabToken, days, {
-        bypass,
-        userId: session.githubId ?? session.githubLogin,
-      });
+      const merged = await mergeGitLabContributions(
+        result,
+        gitlabToken,
+        days,
+        {
+          bypass,
+          userId: session.githubId ?? session.githubLogin,
+        },
+        timezone
+      );
 
       return Response.json(merged);
     } catch (error) {
@@ -647,10 +670,13 @@ export async function GET(req: NextRequest) {
       return Response.json(merged);
     }
 
-    const combined = await mergeGitLabContributions(merged, gitlabToken, days, {
-      bypass,
-      userId: session.githubId,
-    });
+    const combined = await mergeGitLabContributions(
+      merged,
+      gitlabToken,
+      days,
+      { bypass, userId: session.githubId },
+      timezone
+    );
 
     return Response.json(combined);
   }
@@ -674,10 +700,16 @@ export async function GET(req: NextRequest) {
         return Response.json(result);
       }
 
-      const merged = await mergeGitLabContributions(result, gitlabToken, days, {
-        bypass,
-        userId: session.githubId,
-      });
+      const merged = await mergeGitLabContributions(
+        result,
+        gitlabToken,
+        days,
+        {
+          bypass,
+          userId: session.githubId,
+        },
+        timezone
+      );
 
       return Response.json(merged);
     } catch (error) {

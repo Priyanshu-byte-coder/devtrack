@@ -748,6 +748,40 @@ paths:
       x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
       security:
         - cookieAuth: []
+  /api/integrations/gitlab/credentials:
+    delete:
+      operationId: delete_api_integrations_gitlab_credentials
+      summary: DELETE /api/integrations/gitlab/credentials
+      tags:
+        - integrations
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security:
+        - cookieAuth: []
+    get:
+      operationId: get_api_integrations_gitlab_credentials
+      summary: GET /api/integrations/gitlab/credentials
+      tags:
+        - integrations
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security:
+        - cookieAuth: []
+    post:
+      operationId: post_api_integrations_gitlab_credentials
+      summary: POST /api/integrations/gitlab/credentials
+      tags:
+        - integrations
+      responses:
+        '200':
+          description: Successful response. See the route contract for the returned JSON fields.
+      x-contract-detail: Route and method are verified from source; endpoint-specific JSON schemas have not yet been expanded.
+      security:
+        - cookieAuth: []
   /api/integrations/jira/credentials:
     delete:
       operationId: delete_api_integrations_jira_credentials
@@ -1112,7 +1146,9 @@ paths:
       parameters:
         - name: includeRepoLanguages
           in: query
-          description: Set to 1 to include language metadata for up to 100 repositories per GitHub account in the contribution window.
+          description: >-
+            Set to 1 to include language metadata for up to 100 repositories per GitHub account in the
+            contribution window.
           schema:
             type: string
             enum:
@@ -1127,7 +1163,9 @@ paths:
                 properties:
                   repoLanguages:
                     type: object
-                    description: Language names keyed by lowercase owner/repository. Included when requested. Repositories without available metadata are omitted.
+                    description: >-
+                      Language names keyed by lowercase owner/repository. Included when requested.
+                      Repositories without available metadata are omitted.
                     additionalProperties:
                       type: array
                       items:

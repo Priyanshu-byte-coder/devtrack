@@ -17,6 +17,7 @@ import SpotlightSection from "@/components/settings/SpotlightSection";
 import EmailDigestSection from "@/components/settings/EmailDigestSection";
 import NotificationsSection from "@/components/settings/NotificationsSection";
 import ConnectedAccountsSection from "@/components/settings/ConnectedAccountsSection";
+import GitLabSection from "@/components/settings/GitLabSection";
 import OrganizationsSection from "@/components/settings/OrganizationsSection";
 import DiscordSection from "@/components/settings/DiscordSection";
 import {
@@ -35,6 +36,7 @@ const SETTINGS_SECTIONS: SettingsNavItem[] = [
   { id: "settings-digest", label: "Email digest" },
   { id: "settings-notifications", label: "Notifications" },
   { id: "settings-accounts", label: "Accounts" },
+  { id: "settings-gitlab", label: "GitLab" },
   { id: "settings-organizations", label: "Organizations" },
   { id: "settings-discord", label: "Discord" },
   { id: "settings-privacy", label: "Privacy & data" },
@@ -226,6 +228,8 @@ function SettingsPageContent() {
             removingAccountId={removingAccountId}
             onRemoveAccount={handleRemoveAccount}
           />
+
+          <GitLabSection />
 
           <OrganizationsSection
             orgAccounts={orgAccounts}
