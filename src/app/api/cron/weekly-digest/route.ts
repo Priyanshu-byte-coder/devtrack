@@ -454,10 +454,10 @@ export async function GET(request: Request) {
     const savedBoard = await savedLeaderboard("week", {
       allowStale: true,
       }).catch(() => null);
-     const now = new Date();
-     const generatedAt = savedBoard ?
-       new Date(savedBoard.generatedAt)
-       : null;
+    const now = new Date();
+    const generatedAt = savedBoard ?
+      new Date(savedBoard.generatedAt)
+      : null;
     const weekBoard =
       generatedAt &&
       !Number.isNaN(generatedAt.getTime()) &&
