@@ -70,6 +70,12 @@ function WeeklySummaryContent({ githubLogin }: { githubLogin: string | null }) {
   } | null>(null);
   const summary =
     report && report.accountScope === selectedAccount ? report.data : null;
+  const partialDataWarning =
+    summary?.complete === false
+      ? t("partialData", {
+          reason: summary.partialReason ?? t("partialDataDefaultReason"),
+        })
+      : null;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [githubAuthInvalid, setGithubAuthInvalid] = useState(false);
@@ -201,7 +207,7 @@ function WeeklySummaryContent({ githubLogin }: { githubLogin: string | null }) {
 ========================================
        WEEKLY PRODUCTIVITY REPORT
 ========================================
-
+${partialDataWarning ? `\n${partialDataWarning}\n` : ""}
 Commits This Week   : ${summary.commits.current}
 Commits Last Week   : ${summary.commits.previous}
 Change              : ${summary.commits.trend === "up" ? "+" : summary.commits.trend === "down" ? "-" : ""}${Math.abs(summary.commits.delta)}
@@ -429,15 +435,12 @@ ${visibleAiText ? `\nAI Summary\n----------\n${visibleAiText}` : ""}
           </div>
         ) : summary && summary.commits && summary.prs && summary.activeDays ? (
           <div className="mt-4 space-y-4">
-            {summary.complete === false && (
+            {partialDataWarning && (
               <p
                 role="status"
                 className="text-xs text-[var(--muted-foreground)]"
               >
-                {t("partialData", {
-                  reason:
-                    summary.partialReason ?? t("partialDataDefaultReason"),
-                })}
+                {partialDataWarning}
               </p>
             )}
 
