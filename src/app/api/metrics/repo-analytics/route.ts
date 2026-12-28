@@ -76,7 +76,7 @@ export async function GET(req: NextRequest) {
   const key = metricsCacheKey(
     session.githubId ?? session.githubLogin,
     `repo-analytics-${owner}/${repo}` as any,
-    { weeks: 12 }
+    { weeks: 12, v: 2 }
   );
 
   try {
@@ -212,14 +212,23 @@ export async function GET(req: NextRequest) {
           }
         }
 
+        // Unmeasured signals stay null so they are excluded from the score
+        // instead of presented as measured values (see repo-health route).
+        // commitFrequency is calibrated for 30 days, so only the last four
+        // weekly buckets count, not the whole 12-week timeline.
+        const pushedAt = Date.parse(repoData.pushed_at ?? "");
         const healthSignals = {
-          commitFrequency: timeline.reduce((a, b) => a + b.events, 0),
-          prMergeRate: 0.8,
-          avgPrOpenTimeHours: 24,
+          commitFrequency: timeline
+            .slice(-4)
+            .reduce((a, b) => a + b.events, 0),
+          prMergeRate: null,
+          avgPrOpenTimeHours: null,
           openIssuesCount: openIssues ?? repoData.open_issues_count ?? 0,
-          daysSinceLastCommit: 1,
-          contributorCount: 0,
-          documentationScore: 0,
+          daysSinceLastCommit: Number.isFinite(pushedAt)
+            ? Math.max(0, Math.floor((Date.now() - pushedAt) / 86_400_000))
+            : 9999,
+          contributorCount: null,
+          documentationScore: null,
         };
 
         const health = computeHealthScore(repoData.name, healthSignals);
