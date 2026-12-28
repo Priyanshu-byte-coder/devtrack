@@ -73,14 +73,14 @@ function isRepoCollectionTruncated(collection: CommitRepos): boolean {
 }
 
 const COMMIT_REPOS_QUERY = `
-  query CommitRepos($login: String!, $year: DateTime!, $recent: DateTime!) {
+  query CommitRepos($login: String!, $year: DateTime!, $recent: DateTime!, $to: DateTime!) {
     user(login: $login) {
       id
       year: contributionsCollection(from: $year) {
         totalRepositoriesWithContributedCommits
         commitContributionsByRepository(maxRepositories: 100) { repository { nameWithOwner } }
       }
-      recent: contributionsCollection(from: $recent) {
+      recent: contributionsCollection(from: $recent, to: $to) {
         totalRepositoriesWithContributedCommits
         commitContributionsByRepository(maxRepositories: 100) { repository { nameWithOwner } }
       }
@@ -148,11 +148,13 @@ async function fetchCommitTimeline(
   today.setUTCHours(0, 0, 0, 0);
   // Day-aligned bounds keep the request bodies, and so the response cache, stable all day.
   const recent = new Date(today.getTime() - 30 * 86_400_000).toISOString();
+  // Cover UTC+14 on `recent` only (`year` spans 366 days and must stay within GitHub's 1-year cap).
+  const to = new Date(today.getTime() + 2 * 86_400_000 - 1).toISOString();
   const { user } = await graphqlData<{
     user: { id: string; year: CommitRepos; recent: CommitRepos } | null;
   }>(
     COMMIT_REPOS_QUERY,
-    { login, year: `${start}T00:00:00Z`, recent },
+    { login, year: `${start}T00:00:00Z`, recent, to },
     token,
     fresh
   );

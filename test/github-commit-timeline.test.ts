@@ -180,6 +180,100 @@ describe("collectAuthorCommits GraphQL timeline", () => {
       boundary
     );
   });
+
+  it("bounds only recent with a day-aligned UTC+14 to date and includes recent-only repositories", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const recentOnlyCommit = "2026-12-28T20:00:00Z";
+    const yearCommit = "2026-12-20T10:00:00Z";
+    const requests: Array<{
+      query: string;
+      variables: Record<string, unknown>;
+    }> = [];
+
+    fetchMock.mockImplementation(async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as {
+        query: string;
+        variables: Record<string, unknown>;
+      };
+      if (body.query.includes("query CommitRepos")) {
+        requests.push(body);
+        return respond({
+          user: {
+            id: "U_1",
+            year: {
+              totalRepositoriesWithContributedCommits: 1,
+              commitContributionsByRepository: [
+                { repository: { nameWithOwner: "alice/old-repo" } },
+              ],
+            },
+            recent: {
+              totalRepositoriesWithContributedCommits: 1,
+              commitContributionsByRepository: [
+                { repository: { nameWithOwner: "alice/new-utc-plus-repo" } },
+              ],
+            },
+          },
+        });
+      }
+
+      const data: Record<string, unknown> = {};
+      for (let i = 0; body.variables[`o${i}`] !== undefined; i++) {
+        const name = `${body.variables[`o${i}`]}/${body.variables[`n${i}`]}`;
+        data[`r${i}`] = {
+          nameWithOwner: name,
+          url: `https://github.com/${name}`,
+          description: null,
+          ...history(
+            name === "alice/new-utc-plus-repo"
+              ? [recentOnlyCommit]
+              : [yearCommit]
+          ),
+        };
+      }
+      return respond(data);
+    });
+
+    try {
+      vi.setSystemTime(new Date("2026-12-28T00:01:00Z"));
+      const morning = await collectAuthorCommits<{
+        commit: { author: { date: string } };
+        repository: { full_name: string };
+      }>("alice", "2026-12-01", "tok");
+
+      resetCommitTimelines();
+      vi.setSystemTime(new Date("2026-12-28T23:59:00Z"));
+      const night = await collectAuthorCommits<{
+        commit: { author: { date: string } };
+        repository: { full_name: string };
+      }>("alice", "2026-12-01", "tok");
+
+      expect(requests).toHaveLength(2);
+      for (const req of requests) {
+        expect(req.query).toContain("$to: DateTime!");
+        expect(req.query).toContain(
+          "year: contributionsCollection(from: $year)"
+        );
+        expect(req.query).toContain(
+          "recent: contributionsCollection(from: $recent, to: $to)"
+        );
+        expect(req.variables.to).toBe("2026-12-29T23:59:59.999Z");
+      }
+
+      expect(
+        Date.parse(String(requests[1].variables.to))
+      ).toBeGreaterThanOrEqual(
+        Date.parse("2026-12-28T23:59:00Z") + 14 * 3_600_000
+      );
+      expect(morning.items.map((item) => item.repository.full_name)).toContain(
+        "alice/new-utc-plus-repo"
+      );
+      expect(night.items.map((item) => item.commit.author.date)).toContain(
+        recentOnlyCommit
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("scopeCommits", () => {
