@@ -7,9 +7,9 @@ export default function WrappedSpotlight() {
   return (
     <Link
       href="/wrapped"
-      className="group flex items-center gap-3 rounded-xl border border-accent/30 bg-gradient-to-r from-accent/15 via-accent-secondary/10 to-transparent px-4 py-3 transition-colors hover:border-accent/60"
+      className="group px-frame flex items-center gap-3 border border-accent/30 bg-accent/10 px-4 py-3 transition-colors hover:border-accent/60"
     >
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent/20 text-accent">
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center bg-accent/20 text-accent">
         <Sparkles className="h-4 w-4" aria-hidden="true" />
       </span>
       <span className="min-w-0 flex-1">
