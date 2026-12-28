@@ -20,6 +20,8 @@ const mocks = vi.hoisted(() => ({
   githubRequest: vi.fn(),
   metrics: vi.fn(),
   quota: vi.fn(),
+  /** Where AI usage records go (src/lib/ai-usage.ts). */
+  loggerInfo: vi.fn(),
   /** Every ai_insights row a route writes (the 24h outer cache). */
   rows: [] as {
     insight_type: string;
@@ -28,6 +30,7 @@ const mocks = vi.hoisted(() => ({
   }[],
 }));
 
+vi.mock("@sentry/nextjs", () => ({ logger: { info: mocks.loggerInfo } }));
 vi.mock("@/lib/server-session", () => ({ getServerSession: mocks.session }));
 vi.mock("@/lib/auth", () => ({ authOptions: {} }));
 vi.mock("@/lib/github-request", () => ({
@@ -206,6 +209,7 @@ beforeEach(async () => {
   vi.resetModules();
   globalThis.metricsMemoryCache?.clear();
   fetchMock.mockClear();
+  mocks.loggerInfo.mockClear();
   mocks.quota.mockReset().mockResolvedValue(null);
   mocks.rows.length = 0;
   vi.stubEnv("GROQ_API_KEY", "test-key");
@@ -431,5 +435,39 @@ describe("Personality report", () => {
     const first = await (await visit(personality, "/api/personality")).json();
     expect(first.data.source).not.toBe("ai");
     expect(outerTtl("personality")).toBe(10 * MINUTE);
+  });
+});
+
+// ── Usage records: one per call to Groq, under the feature that asked ───────
+
+describe("AI usage records", () => {
+  const records = () =>
+    mocks.loggerInfo.mock.calls.map(([, { feature, model, outcome }]) => [
+      feature,
+      model,
+      outcome,
+    ]);
+
+  it.each([
+    ["project_tutor", () => analyze("erin")],
+    ["personality", () => visit(personality, "/api/personality")],
+    ["ai_mentor", () => visit(mentor, "/api/ai-insights?type=weekly_summary")],
+  ])(
+    "records the failed call and the fallback's answer under %s",
+    async (feature, ask) => {
+      as("erin");
+      primaryFails = 429;
+      expect((await ask()).ok).toBe(true);
+      expect(records()).toEqual([
+        [feature, PRIMARY, "error"],
+        [feature, SECOND, "success"],
+      ]);
+    }
+  );
+
+  it("adds no record when a stored answer is reused, since nothing was called", async () => {
+    await analysisFor("alice");
+    await analysisFor("bob");
+    expect(records()).toEqual([["project_tutor", PRIMARY, "success"]]);
   });
 });

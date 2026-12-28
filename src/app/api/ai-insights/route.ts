@@ -421,6 +421,7 @@ export async function GET(request: Request) {
         },
         generate: async () => {
           const groqRes = await groqChatCompletion(groqRequest, {
+            feature: "ai_mentor",
             signal: AbortSignal.timeout(15_000),
           });
           if (!groqRes.ok) {

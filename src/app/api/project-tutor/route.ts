@@ -122,7 +122,10 @@ async function callGroqReply(
   try {
     res = await groqChatCompletion(
       { messages, max_tokens: maxTokens, temperature: TUTOR_TEMPERATURE },
-      { signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS) }
+      {
+        feature: "project_tutor",
+        signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+      }
     );
   } catch (err) {
     console.error("[project-tutor] Groq request failed:", err);
