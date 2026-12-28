@@ -169,6 +169,7 @@ const PROJECTS = [
       "Contributed across 2 repositories.",
       "Merged 3 pull requests and added 450 lines.",
       "Changed 490 lines, a net increase of 410 lines.",
+      "Contributed 490 net lines.",
     ],
   },
 ];
