@@ -1,4 +1,3 @@
-import { inflateSync } from "node:zlib";
 import { describe, it, expect } from "vitest";
 import {
   resumeFileSlug,
@@ -147,9 +146,9 @@ describe("resumeFileSlug", () => {
 });
 
 describe("resumeToPdf", () => {
-  it("uses the GitHub login when the display name has no supported PDF characters", async () => {
-    const buf = Buffer.from(
-      await resumeToPdf(
+  it("rejects a name the PDF font cannot render", async () => {
+    await expect(
+      resumeToPdf(
         makeContent({
           profile: {
             name: "ध्रुव देसाई",
@@ -160,21 +159,7 @@ describe("resumeToPdf", () => {
           },
         })
       )
-    );
-    const streams = buf.toString("latin1").matchAll(
-      /stream\r?\n([\s\S]*?)\r?\nendstream/g
-    );
-    const pdfText = [...streams]
-      .flatMap(([, stream]) => {
-        try {
-          return [inflateSync(Buffer.from(stream, "latin1")).toString("latin1")];
-        } catch {
-          return [];
-        }
-      })
-      .join("\n");
-
-    expect(pdfText).toMatch(/\(dhruvdesai793\)\s*Tj/);
+    ).rejects.toThrow("PDF cannot render some letters");
   });
 
   it("renders a PDF document", async () => {
