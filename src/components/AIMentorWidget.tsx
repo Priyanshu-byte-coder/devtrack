@@ -17,7 +17,7 @@ interface Insight {
 
 interface AIData {
   insights: Insight[];
-  trend: { direction: "up" | "down"; percentage: number; fromZero?: boolean };
+  trend: { direction: "up" | "down"; percentage: number; fromZero?: boolean; noData?: boolean };
   aiSummary: string | null;
   generatedAt: string;
 }
