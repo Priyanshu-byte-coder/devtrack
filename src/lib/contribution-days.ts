@@ -10,6 +10,7 @@
  */
 import { githubRequest } from "@/lib/github-request";
 import { GitHubRateLimitError } from "@/lib/github-rate-limit";
+import { GitHubAuthError } from "@/lib/github-fetch";
 import { resolveServerGitHubToken } from "@/lib/github-app";
 import {
   profileReadmeCommits,
@@ -93,6 +94,9 @@ async function requestContributionDays(
       },
     }),
   });
+  // A revoked or expired token is not a server failure: the metric routes
+  // answer it with 401 token_expired so the client can offer a reconnect.
+  if (res.status === 401) throw new GitHubAuthError();
   if (!res.ok) throw new Error(`Contribution days failed: ${res.status}`);
   const json = (await res.json()) as {
     data?: { user: { year: ContributionYear } | null } | null;
