@@ -74,6 +74,7 @@ vi.mock("@/lib/supabase", () => {
 });
 vi.mock("@/lib/supabase-admin", () => ({
   supabaseAdmin: {
+    rpc: async () => ({ error: null }),
     from: () => {
       const query = {
         select: () => query,
