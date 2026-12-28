@@ -224,11 +224,11 @@ async function saveCapture(
 ): Promise<CaptureSummary> {
   const capturedOn = utcDay(now);
   const snapshots = {} as Record<LeaderboardPeriod, number>;
-  for (const period of PERIODS) {
-    const rows = ranked[period].map((e) => ({
+  const rows = PERIODS.flatMap((period) => {
+    snapshots[period] = ranked[period].length;
+    return ranked[period].map((e) => ({
       user_id: e.id,
       period,
-      captured_on: capturedOn,
       rank: e.rankV2,
       score_v2: e.scoreV2,
       tier: e.tier,
@@ -239,16 +239,16 @@ async function saveCapture(
       active_days: e.activeDays ?? 0,
       repos: e.repos ?? 0,
     }));
-    if (rows.length > 0) {
-      const { error } = await supabaseAdmin
-        .from("leaderboard_snapshots")
-        .upsert(rows, { onConflict: "user_id,period,captured_on" });
-      if (error)
-        throw new Error(`Saving ${period} snapshots failed: ${error.message}`);
+  });
+  const { error: snapshotError } = await supabaseAdmin.rpc(
+    "replace_leaderboard_capture",
+    {
+      p_captured_on: capturedOn,
+      p_rows: rows,
     }
-    snapshots[period] = rows.length;
-  }
-
+  );
+  if (snapshotError)
+    throw new Error(`Saving snapshots failed: ${snapshotError.message}`);
   // XP and level come from lifetime totals (all-time board); tier and rank
   // from the month board, which is what a season is judged on.
   const allTime = new Map(ranked.all.map((e) => [e.id, e]));

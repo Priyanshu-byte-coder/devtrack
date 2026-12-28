@@ -32,6 +32,29 @@ vi.mock("@/lib/leaderboard-chunked-build", () => ({
 }));
 vi.mock("@/lib/supabase-admin", () => ({
   supabaseAdmin: {
+    rpc: async (
+      name: string,
+      args: { p_captured_on: string; p_rows: Record<string, unknown>[] }
+    ) => {
+      if (name !== "replace_leaderboard_capture")
+        throw new Error("Unexpected RPC");
+      for (const period of ["week", "month", "all"]) {
+        const rows = args.p_rows
+          .filter((row) => row.period === period)
+          .map((row) => ({ ...row, captured_on: args.p_captured_on }));
+        mocks.upserts.push({
+          table: "leaderboard_snapshots",
+          rows,
+          options: { replace: true },
+        });
+      }
+      return {
+        error:
+          mocks.failTable === "leaderboard_snapshots"
+            ? { message: "boom" }
+            : null,
+      };
+    },
     from: (table: string) => ({
       select: () => storedQuery(table),
       upsert: async (rows: Record<string, unknown>[], options: unknown) => {
@@ -184,7 +207,7 @@ describe("captureGamification", () => {
     const snaps = tables("leaderboard_snapshots");
     expect(snaps).toHaveLength(3);
     expect(snaps[0].options).toEqual({
-      onConflict: "user_id,period,captured_on",
+      replace: true,
     });
     expect(snaps[0].rows[0]).toMatchObject({
       user_id: "u1",
@@ -314,6 +337,16 @@ describe("captureGamification", () => {
     expect(mocks.revalidateTag).toHaveBeenCalledWith("gamification", {
       expire: 0,
     });
+  });
+
+  it("fails before saving progress if the atomic capture fails", async () => {
+    mocks.failTable = "leaderboard_snapshots";
+    const { captureGamification } =
+      await import("@/lib/gamification/persistence");
+    await expect(
+      captureGamification(new Date("2026-11-02T00:15:00Z"))
+    ).rejects.toThrow(/Saving snapshots failed/);
+    expect(tables("user_progress")).toHaveLength(0);
   });
 
   it("fails loudly when a write fails, so the cron reports an error", async () => {

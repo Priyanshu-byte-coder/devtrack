@@ -1255,6 +1255,7 @@ export type Database = {
       delete_app_user: { Args: { p_user_id: string; p_github_id: string }; Returns: boolean };
       rollover_goals: { Args: { p_user_id: string; p_now: string }; Returns: undefined };
       claim_cron_job: { Args: { p_name: string; p_token: string }; Returns: Json };
+      replace_leaderboard_capture: { Args: { p_captured_on: string; p_rows: Json }; Returns: undefined };
       batch_upsert_sessions: { Args: { sessions: Json }; Returns: undefined };
       respond_to_room_invitation: { Args: { p_invitation_id: string; p_github_id: string; p_accept: boolean }; Returns: Json };
     };

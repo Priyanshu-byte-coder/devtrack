@@ -265,6 +265,23 @@ async function checkGamification() {
       "an invalid season month must be rejected"
     );
 
+    // A rerun replaces the whole day, and a failed insert preserves the old capture.
+    const capture = (rows) => db.query(
+      "SELECT replace_leaderboard_capture($1::date, $2::jsonb)",
+      ["2026-11-02", JSON.stringify(rows)]
+    );
+    const snapshot = { user_id: uid, period: "week", rank: 1, score_v2: 640,
+      tier: "platinum", streak: 1, commits: 1, prs: 0, reviews: 0, active_days: 1, repos: 1 };
+    await capture([snapshot]);
+    await assert.rejects(capture([{ ...snapshot, user_id: "missing" }]));
+    const countCapture = async () => (await db.query(
+      "SELECT count(*)::int AS n FROM leaderboard_snapshots WHERE captured_on='2026-11-02'"
+    )).rows[0].n;
+    assert.equal(await countCapture(), 1, "a failed replacement must roll back");
+    await capture([]);
+    assert.equal(await countCapture(), 0, "an empty capture must remove stale rows");
+    const grants = (await db.query("SELECT has_function_privilege('anon','replace_leaderboard_capture(date,jsonb)','execute') AS anon, has_function_privilege('service_role','replace_leaderboard_capture(date,jsonb)','execute') AS service")).rows[0];
+    assert.deepEqual(grants, { anon: false, service: true });
     // Deleting the account removes every gamification row.
     await db.exec(`INSERT INTO leaderboard_snapshots(user_id,period,captured_on,rank,score_v2,tier) VALUES ('${uid}','week','2026-11-01',1,640,'platinum');
       INSERT INTO season_results(season,user_id,rank,score_v2,tier) VALUES ('2026-10','${uid}',1,640,'platinum');`);
