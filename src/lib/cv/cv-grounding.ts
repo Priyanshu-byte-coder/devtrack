@@ -48,7 +48,7 @@ const VERSION_COMPATIBLE_OTHER_RE =
 
 // Pure quantity/scale/time nouns that never modify a library version.
 const QUANTITY_OTHER_RE =
-  /^(?:users?|customers?|clients?|people|developers?|engineers?|contributors?|members?|teammates?|stars?|downloads?|installs?|visitors?|requests?|transactions?|records?|ms|milliseconds?|seconds?|minutes?|hours?|days?|weeks?|months?|years?)\b/;
+  /^(?:users?|customers?|clients?|people|developers?|engineers?|contributors?|members?|teammates?|stars?|forks?|followers?|subscribers?|views?|impressions?|downloads?|installs?|visitors?|requests?|transactions?|records?|dollars?|rupees?|euros?|ms|milliseconds?|seconds?|minutes?|hours?|days?|weeks?|months?|years?)\b/;
 
 // Units we send numbers for. Anything else ("users", "%", "years") never
 // appears in the data, so it can only be true if the user's own repo text
