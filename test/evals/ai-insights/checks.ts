@@ -79,19 +79,6 @@ function explicitMetricFailures(
   return failures;
 }
 
-/**
- * A suggested future target is not a claim about recorded activity. Remove
- * only the count in an explicit "aim/try to make or merge N ..." instruction,
- * at a sentence boundary; do not ignore the rest of the sentence.
- */
-function withoutExplicitTargets(text: string): string {
-  const target = new RegExp(
-    String.raw`(^|[.!?]\s+)((?:aim|try) to )(?:(make|log) (${COUNT}) (commits?)|(merge) (${COUNT}) (${PRS}))\b`,
-    "gi"
-  );
-  return text.replace(target, "$1$2$3$6 $5$8");
-}
-
 function supportedNumbers(params: WeeklyProductivityPromptParams): Set<number> {
   const supported = new Set<number>([
     params.activeDays,
@@ -171,10 +158,9 @@ export function gradeMentorSummary(
   const withoutRepo = params.topRepoName
     ? text.split(params.topRepoName).join(" ")
     : text;
-  const factualText = withoutExplicitTargets(withoutRepo);
-  failures.push(...explicitMetricFailures(factualText, params));
+  failures.push(...explicitMetricFailures(withoutRepo, params));
   const supported = supportedNumbers(params);
-  for (const n of statedNumbers(factualText)) {
+  for (const n of statedNumbers(withoutRepo)) {
     if (!supported.has(n)) {
       failures.push(`unsupported number: ${n}`);
     }

@@ -49,39 +49,23 @@ describe("gradeMentorSummary", () => {
     expect(gradeMentorSummary(summary, SAMPLE_PARAMS)).toEqual([]);
   });
 
-  it("does not hide a subsequent factual claim in the same sentence as a goal", () => {
-    const summary =
-      "You made 96 commits. Your 14-day streak shows consistency. Aim to merge 6 PRs next week, because you made 42 commits.";
-    const failures = gradeMentorSummary(summary, SAMPLE_PARAMS);
-    expect(failures).toContain("incorrect commits: 42 (expected 96)");
-    expect(failures).toContain("unsupported number: 42");
-    expect(failures).not.toContain("unsupported number: 6");
-  });
-
   it("accepts explicit grounded claims for distinct metrics", () => {
     const summary =
       "You made 96 commits in the last 90 days. You merged 12 pull requests in the last 30 days and have 2 open PRs. Keep shipping.";
     expect(gradeMentorSummary(summary, SAMPLE_PARAMS)).toEqual([]);
   });
 
-  it("does not flag a proposed numeric target as a historical claim", () => {
+  it("flags a proposed numeric target not supplied by the prompt", () => {
     const summary =
       "You made 96 commits. Your 12 merged PRs show consistency. Aim to merge 6 PRs next week.";
-    expect(gradeMentorSummary(summary, SAMPLE_PARAMS)).toEqual([]);
-  });
-
-  it("still flags a wrong historical metric and other unsupported numbers alongside a goal", () => {
-    const summary =
-      "You merged 96 PRs. You closed 42 issues. Try to make 6 commits next week.";
     expect(gradeMentorSummary(summary, SAMPLE_PARAMS)).toEqual([
-      "incorrect merged PRs: 96 (expected 12)",
-      "unsupported number: 42",
+      "unsupported number: 6",
     ]);
   });
 
   it("accepts correct explicit zero activity", () => {
     const summary =
-      "You made zero commits. You merged 0 PRs and have 0 open PRs. Try to make 2 commits next week.";
+      "You made zero commits. You merged 0 PRs and have 0 open PRs. Keep shipping.";
     expect(
       gradeMentorSummary(summary, {
         ...SAMPLE_PARAMS,
