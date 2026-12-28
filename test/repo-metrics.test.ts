@@ -159,6 +159,84 @@ describe("combineRepoMetrics", () => {
     expect(combined!.externalRepos).toBe(2);
   });
 
+  it("marks the combined result incomplete when a linked account fails outright", () => {
+    const combined = combineRepoMetrics(
+      [
+        fulfilled({
+          days: 90,
+          complete: true,
+          sampledCommits: 12,
+          totalRepos: 1,
+          externalRepos: 0,
+          repos: [repo("alice/app", 12)],
+          repoNames: ["alice/app"],
+        }),
+        rejected(new Error("expired token")),
+      ],
+      ["alice", "alice-work"]
+    );
+
+    expect(combined?.complete).toBe(false);
+    expect(combined?.partialReason).toBe(
+      "Failed to fetch repository data for 1 linked account(s)."
+    );
+    expect(combined?.sampledCommits).toBe(12);
+  });
+
+  it("counts every failed account in the partialReason and outranks an entry-level reason", () => {
+    const combined = combineRepoMetrics(
+      [
+        fulfilled({
+          days: 90,
+          complete: false,
+          sampledCommits: 5,
+          totalRepos: 1,
+          externalRepos: 0,
+          partialReason: "GitHub Search limits results to 1,000 items",
+          repos: [repo("alice/app", 5)],
+          repoNames: ["alice/app"],
+        }),
+        rejected(),
+        rejected(),
+      ],
+      ["alice", "alice-work", "alice-oss"]
+    );
+
+    expect(combined?.complete).toBe(false);
+    expect(combined?.partialReason).toBe(
+      "Failed to fetch repository data for 2 linked account(s)."
+    );
+  });
+
+  it("stays complete when every linked account settles successfully", () => {
+    const combined = combineRepoMetrics(
+      [
+        fulfilled({
+          days: 30,
+          complete: true,
+          sampledCommits: 3,
+          totalRepos: 1,
+          externalRepos: 0,
+          repos: [repo("alice/app", 3)],
+          repoNames: ["alice/app"],
+        }),
+        fulfilled({
+          days: 30,
+          complete: true,
+          sampledCommits: 4,
+          totalRepos: 1,
+          externalRepos: 0,
+          repos: [repo("alice-work/api", 4)],
+          repoNames: ["alice-work/api"],
+        }),
+      ],
+      ["alice", "alice-work"]
+    );
+
+    expect(combined?.complete).toBe(true);
+    expect(combined?.partialReason).toBeUndefined();
+  });
+
   it("marks combined result incomplete and preserves partialReason if any account is incomplete", () => {
     const combined = combineRepoMetrics(
       [

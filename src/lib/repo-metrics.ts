@@ -171,8 +171,18 @@ export function combineRepoMetrics(
     0,
     6
   );
-  const complete = fulfilled.every((entry) => entry.complete !== false);
+  // A rejected account contributed nothing, so the combined view can only be
+  // complete when every linked account settled successfully. Without this the
+  // merged response reports `complete: true` while silently missing a whole
+  // account, and downstream AI insights treat it as full data.
+  const failedAccounts = results.length - fulfilled.length;
+  const complete =
+    failedAccounts === 0 &&
+    fulfilled.every((entry) => entry.complete !== false);
   const partialReason =
+    (failedAccounts > 0
+      ? `Failed to fetch repository data for ${failedAccounts} linked account(s).`
+      : undefined) ??
     fulfilled.find((entry) => entry.complete === false && entry.partialReason)
       ?.partialReason ??
     fulfilled.find((entry) => Boolean(entry.partialReason))?.partialReason;
