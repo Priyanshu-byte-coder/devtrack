@@ -5,6 +5,7 @@ import {
   buildTutorMessages,
   FALLBACK_QUESTIONS,
   isTutorAction,
+  listSourceFiles,
   parseGitHubRepoUrl,
   parseInterviewQuestions,
   parseInterviewQuestionsStrict,
@@ -400,6 +401,34 @@ describe("selectKeyFiles", () => {
     ]);
 
     expect(picked).toEqual(["lib/cart.rb"]);
+  });
+});
+
+describe("listSourceFiles", () => {
+  it("lists hand-written source files, those in src/ and larger ones first", () => {
+    expect(
+      listSourceFiles([
+        { path: "package.json", size: 800 },
+        { path: "README.md", size: 5000 },
+        { path: "server/app.py", size: 900 },
+        { path: "src/small.ts", size: 100 },
+        { path: "src/big.ts", size: 3000 },
+        { path: "src/big.test.ts", size: 4000 },
+        { path: "src/locales/hi.ts", size: 4000 },
+        { path: "src/data.ts", size: 200_000 },
+        { path: "node_modules/react/index.js", size: 700 },
+      ])
+    ).toEqual(["src/big.ts", "src/small.ts", "server/app.py"]);
+  });
+
+  it("keeps the stored list short in a very large project", () => {
+    const tree = Array.from({ length: 501 }, (_, i) => ({
+      path: `src/file-${i}.ts`,
+      size: 1000 - i,
+    }));
+    const listed = listSourceFiles(tree);
+    expect(listed).toHaveLength(500);
+    expect(listed).not.toContain("src/file-500.ts");
   });
 });
 

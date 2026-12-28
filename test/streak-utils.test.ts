@@ -2,9 +2,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   calculateCurrentStreak,
   calculateLongestStreak,
-} from "@/lib/streak-utils";
+} from "@/lib/streak";
 
-describe("streak-utils", () => {
+describe("streak", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-05-23T12:00:00"));

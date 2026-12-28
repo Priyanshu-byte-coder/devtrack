@@ -255,6 +255,8 @@
       "monthSeason": "{month} सीज़न",
       "notOnLeaderboardTitle": "आप अभी लीडरबोर्ड पर नहीं हैं",
       "notOnLeaderboardDescription": "टियर पाने, XP अर्जित करने और दुनिया भर के डेवलपर्स के मुकाबले अपनी रैंक देखने के लिए अपनी प्रोफ़ाइल सार्वजनिक करें और लीडरबोर्ड में शामिल हों।",
+      "joiningLeaderboardTitle": "आप लीडरबोर्ड में शामिल हो रहे हैं",
+      "joiningLeaderboardDescription": "हम अभी आपके आँकड़े जोड़ रहे हैं। आपकी रैंक, टियर और स्कोर जल्द ही यहाँ दिखेंगे।",
       "joinLeaderboard": "लीडरबोर्ड में शामिल हों",
       "seeWhosOnIt": "देखें कौन इस पर है",
       "addToReadme": "अपने README में जोड़ें →",

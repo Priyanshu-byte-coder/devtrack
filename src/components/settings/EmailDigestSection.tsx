@@ -43,10 +43,10 @@ export default function EmailDigestSection({
               aria-label="Toggle Weekly Email Digest"
               onChange={(e) => handleToggleWeeklyDigest(e.target.checked)}
               disabled={saving}
-              className="sr-only"
+              className="peer sr-only"
             />
             <div
-              className={`block h-6 w-10 rounded-full transition-colors ${
+              className={`block h-6 w-10 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--focus-ring)] peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-[var(--card)] peer-disabled:opacity-60 ${
                 settings.weekly_digest_opt_in
                   ? "bg-[var(--accent)]"
                   : "bg-[var(--control)]"
