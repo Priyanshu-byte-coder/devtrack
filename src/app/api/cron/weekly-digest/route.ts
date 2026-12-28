@@ -451,9 +451,21 @@ export async function GET(request: Request) {
     // run, and every call timed out with a 504 while the week board was
     // missing (2026-12-12). Without a board, each user's week comes from
     // GitHub search instead.
-    const weekBoard = await savedLeaderboard("week", {
+    const savedBoard = await savedLeaderboard("week", {
       allowStale: true,
-    }).catch(() => null);
+      }).catch(() => null);
+     const now = new Date();
+     const generatedAt = savedBoard ?
+       new Date(savedBoard.generatedAt)
+       : null;
+    const weekBoard =
+      generatedAt &&
+      !Number.isNaN(generatedAt.getTime()) &&
+      generatedAt.toISOString().slice(0, 10) ===
+      now.toISOString().slice(0, 10)
+      ? savedBoard
+      : null;
+        
     const boardById = new Map<string, DigestBoardEntry>(
       (weekBoard?.leaders.commits ?? []).map((e) => [e.id, e])
     );
