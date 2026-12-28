@@ -1,13 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   calculateStreakFromDates,
-  calculateCurrentStreak as currentStreakFromSet,
   calculateStreak,
-} from "@/lib/streak";
-import {
   calculateCurrentStreak,
   calculateLongestStreak,
-} from "@/lib/streak-utils";
+} from "@/lib/streak";
 
 // ──────────────────────────────────────────────────────────────────────────────
 // Helpers
@@ -264,31 +261,31 @@ describe("calculateCurrentStreak — Set/string[] wrapper (streak.ts)", () => {
   afterEach(() => vi.useRealTimers());
 
   it("returns 0 for an empty Set", () => {
-    expect(currentStreakFromSet(new Set())).toBe(0);
+    expect(calculateCurrentStreak(new Set())).toBe(0);
   });
 
   it("returns 0 for an empty array", () => {
-    expect(currentStreakFromSet([])).toBe(0);
+    expect(calculateCurrentStreak([])).toBe(0);
   });
 
   it("accepts a Set<string> of YYYY-MM-DD dates", () => {
-    expect(currentStreakFromSet(new Set(["2026-06-14", "2026-06-15"]))).toBe(2);
+    expect(calculateCurrentStreak(new Set(["2026-06-14", "2026-06-15"]))).toBe(2);
   });
 
   it("accepts a string[] and slices full ISO timestamps to the date part", () => {
     expect(
-      currentStreakFromSet(["2026-06-14T10:00:00Z", "2026-06-15T08:30:00Z"])
+      calculateCurrentStreak(["2026-06-14T10:00:00Z", "2026-06-15T08:30:00Z"])
     ).toBe(2);
   });
 
   it("returns 0 when the latest date is older than yesterday", () => {
     expect(
-      currentStreakFromSet(["2026-06-10", "2026-06-11", "2026-06-12"])
+      calculateCurrentStreak(["2026-06-10", "2026-06-11", "2026-06-12"])
     ).toBe(0);
   });
 
   it("handles a single YYYY-MM-DD string matching today", () => {
-    expect(currentStreakFromSet(["2026-06-15"])).toBe(1);
+    expect(calculateCurrentStreak(["2026-06-15"])).toBe(1);
   });
 });
 
@@ -379,10 +376,10 @@ describe("calculateStreak — Date[] adapter (streak.ts)", () => {
 });
 
 // ──────────────────────────────────────────────────────────────────────────────
-// calculateCurrentStreak  (src/lib/streak-utils.ts)
+// calculateCurrentStreak  (src/lib/streak.ts)
 // ──────────────────────────────────────────────────────────────────────────────
 
-describe("calculateCurrentStreak (streak-utils.ts)", () => {
+describe("calculateCurrentStreak (streak.ts)", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-15T12:00:00Z"));
@@ -511,10 +508,10 @@ describe("calculateCurrentStreak (streak-utils.ts)", () => {
 });
 
 // ──────────────────────────────────────────────────────────────────────────────
-// calculateLongestStreak  (src/lib/streak-utils.ts)
+// calculateLongestStreak  (src/lib/streak.ts)
 // ──────────────────────────────────────────────────────────────────────────────
 
-describe("calculateLongestStreak (streak-utils.ts)", () => {
+describe("calculateLongestStreak (streak.ts)", () => {
   it("returns 0 for empty input", () => {
     expect(calculateLongestStreak([])).toBe(0);
   });
