@@ -84,6 +84,9 @@ export function useGoalTracker() {
   );
   const [incrementError, setIncrementError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  // Empty list is only trustworthy after /api/goals succeeds. A failed load
+  // leaves goals as [] too, which must not look like "you have no goals".
+  const [goalsLoaded, setGoalsLoaded] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
@@ -126,6 +129,7 @@ export function useGoalTracker() {
           if (latestGoals.current && latestGoals.current !== request)
             return latestGoals.current;
           setGoals(goals);
+          setGoalsLoaded(true);
           setLastUpdated(new Date());
           return goals;
         },
@@ -373,6 +377,7 @@ export function useGoalTracker() {
     goals,
     setGoals,
     loading,
+    goalsLoaded,
     setLoading,
     syncing,
     syncError,
@@ -422,6 +427,7 @@ export default function GoalTracker() {
     goals,
     setGoals,
     loading,
+    goalsLoaded,
     syncing,
     syncError,
     setSyncError,
@@ -681,10 +687,13 @@ export default function GoalTracker() {
       )}
 
       {goals.length === 0 ? (
-        // The create form sits right below, so a one-line hint beats a second call to action.
-        <p className="mt-2 rounded-lg border border-dashed border-[var(--border)] px-3 py-2 text-sm text-[var(--muted-foreground)]">
-          {t("empty")}
-        </p>
+        // Show the empty hint only after a successful load. A failed load
+        // already shows the error banner and the Refresh action above.
+        goalsLoaded ? (
+          <p className="mt-2 rounded-lg border border-dashed border-[var(--border)] px-3 py-2 text-sm text-[var(--muted-foreground)]">
+            {t("empty")}
+          </p>
+        ) : null
       ) : (
         <>
           {goals.some((g) => g.category) && (
