@@ -17,6 +17,7 @@ import {
 } from "@/lib/public-profile-data";
 import { GET as streakBadge } from "@/app/api/badge/streak-shield/route";
 import { GitHubRateLimitError } from "@/lib/github-rate-limit";
+import { commitCollections } from "./contribution-collections-shim";
 
 type Day = Record<string, number>;
 
@@ -40,7 +41,8 @@ vi.mock("@/lib/github-request", () => ({
     }
     const body = String(init?.body);
     state.graphqlBodies.push(body);
-    const { variables } = JSON.parse(body) as {
+    const { query, variables } = JSON.parse(body) as {
+      query: string;
       variables: { login: string; to?: string };
     };
     if (body.includes("query ProfileStats")) {
@@ -63,12 +65,18 @@ vi.mock("@/lib/github-request", () => ({
         data: { user: null },
         errors: [{ type: "NOT_FOUND", message: "no such user" }],
       });
+    const { year, ...collections } = commitCollections(query, variables, {
+      // GitHub keeps the login's own casing; the match ignores it.
+      [`${login.toUpperCase()}/${login}`]: cal.readme,
+    });
     // GitHub leaves out days after `to`, which defaults to now in UTC.
     const lastDay = (variables.to ?? new Date().toISOString()).slice(0, 10);
     return Response.json({
       data: {
         user: {
+          ...collections,
           year: {
+            ...year,
             contributionCalendar: {
               weeks: [
                 {
@@ -81,27 +89,6 @@ vi.mock("@/lib/github-request", () => ({
                 },
               ],
             },
-            commitContributionsByRepository: [
-              {
-                repository: { nameWithOwner: "acme/app" },
-                contributions: { totalCount: 0, nodes: [] },
-              },
-              {
-                // GitHub keeps the login's own casing; the match ignores it.
-                repository: {
-                  nameWithOwner: `${login.toUpperCase()}/${login}`,
-                },
-                contributions: {
-                  totalCount: Object.keys(cal.readme).length,
-                  nodes: Object.entries(cal.readme).map(
-                    ([day, commitCount]) => ({
-                      occurredAt: `${day}T10:00:00Z`,
-                      commitCount,
-                    })
-                  ),
-                },
-              },
-            ],
           },
         },
       },
@@ -283,6 +270,22 @@ describe("one streak on every public surface", () => {
       longest: 2,
       lastCommitDate: "2026-12-06",
     });
+  });
+});
+
+describe("a year of README commits (#5512)", () => {
+  it("counts none of them towards the badge's best streak", async () => {
+    const login = nextLogin();
+    state.calendars.set(login, {
+      days: {
+        ...activeRange("2025-12-11", "2026-12-09"),
+        // The only coding, long before the newest 100 README days.
+        ...activeRange("2026-03-01", "2026-03-04", 3),
+      },
+      readme: activeRange("2025-12-11", "2026-12-09"),
+    });
+
+    expect(await badgeNumbers(login)).toEqual({ current: 0, longest: 4 });
   });
 });
 
