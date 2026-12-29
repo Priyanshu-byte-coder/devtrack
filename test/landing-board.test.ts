@@ -22,7 +22,7 @@ const entry = (username: string, scoreV2: number) => ({
 describe("fetchLandingBoard", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("returns the top five and the total player count", async () => {
+  it("returns the top ten, a building each and the player count", async () => {
     mocks.getLeaderboardData.mockResolvedValue({
       leaders: {
         a: [entry("a", 100), entry("b", 900), entry("c", 300)],
@@ -32,13 +32,24 @@ describe("fetchLandingBoard", () => {
     const board = await fetchLandingBoard();
     expect(board.unavailable).toBeUndefined();
     expect(board.playerCount).toBe(6);
-    expect(board.leaders.map((l) => l.username)).toEqual(["b", "e", "d", "c", "a"]);
+    expect(board.leaders.map((l) => l.username)).toEqual([
+      "b",
+      "e",
+      "d",
+      "c",
+      "a",
+      "f",
+    ]);
+    expect(board.buildings.slice(0, 2)).toEqual([
+      ["b", 1, 2],
+      ["e", 0.778, 2],
+    ]);
   });
 
   it("reports a genuinely empty board as empty, not unavailable", async () => {
     mocks.getLeaderboardData.mockResolvedValue({ leaders: {} });
     const board = await fetchLandingBoard();
-    expect(board).toEqual({ leaders: [], playerCount: 0 });
+    expect(board).toEqual({ leaders: [], buildings: [], playerCount: 0 });
   });
 
   it("marks the board unavailable when the leaderboard throws", async () => {

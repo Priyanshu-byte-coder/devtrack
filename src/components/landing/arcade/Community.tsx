@@ -255,7 +255,7 @@ export function Continue() {
       aria-labelledby="continue-heading"
       className="px-grid-bg px-4 py-20 sm:px-6 lg:px-8"
     >
-      {/* The cabinet screen stays dark in every theme, like the boot screen. */}
+      {/* The city after dark: its colours are set for text on dark green. */}
       <div className="continue-screen px-frame relative mx-auto max-w-3xl overflow-hidden px-6 py-14 text-center sm:px-12">
         <div aria-hidden="true" className="px-scanlines absolute inset-0" />
 
@@ -268,10 +268,10 @@ export function Continue() {
           </h2>
           <p
             aria-hidden="true"
-            className="continue-count mt-4 font-pixel text-7xl leading-none text-[#f2c14e] sm:text-8xl"
+            className="continue-count mt-4 font-pixel text-7xl leading-none text-[var(--sun)] sm:text-8xl"
           />
 
-          <p className="mx-auto mt-6 max-w-md text-base leading-7 text-[#aab6d3]">
+          <p className="mx-auto mt-6 max-w-md text-base leading-7 text-[#cdefbf]">
             Your history is already on GitHub. Sign in and see your rank, tier
             and streak in under a minute.
           </p>
@@ -279,7 +279,7 @@ export function Continue() {
           <div className="mt-8 flex flex-col items-center justify-center gap-4 sm:flex-row sm:items-stretch">
             <a
               href={SIGN_IN_HREF}
-              className="continue-choice group flex min-w-[15rem] items-center justify-center gap-3 border-2 border-[#6ba8ff] bg-[#6ba8ff] px-5 py-3 font-pixel text-sm uppercase tracking-[0.1em] text-[#05070f] hover:bg-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#6ba8ff]/50"
+              className="continue-choice group flex min-w-[15rem] items-center justify-center gap-3 border-2 border-[var(--you)] bg-[var(--you)] px-5 py-3 font-pixel text-sm uppercase tracking-[0.1em] text-[var(--ink)] hover:bg-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/50"
             >
               <span aria-hidden="true" className="px-blink">
                 ▶
@@ -294,7 +294,7 @@ export function Continue() {
             </a>
             <a
               href="#continue-lookup"
-              className="continue-choice flex min-w-[15rem] items-center justify-center gap-3 border-2 border-[#3a4a70] px-5 py-3 font-pixel text-sm uppercase tracking-[0.1em] text-[#aab6d3] hover:border-white hover:text-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/30"
+              className="continue-choice flex min-w-[15rem] items-center justify-center gap-3 border-2 border-[#2fa24e] px-5 py-3 font-pixel text-sm uppercase tracking-[0.1em] text-[#cdefbf] hover:border-white hover:text-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/30"
             >
               No{" "}
               <span className="normal-case tracking-normal">
@@ -305,7 +305,7 @@ export function Continue() {
 
           <div
             aria-hidden="true"
-            className="mt-10 flex items-center justify-center gap-3 font-pixel text-[10px] uppercase tracking-[0.2em] text-[#8a9bc0]"
+            className="mt-10 flex items-center justify-center gap-3 font-pixel text-[10px] uppercase tracking-[0.2em] text-[#a6eca0]"
           >
             <span className="continue-slot relative inline-flex h-9 w-7 items-start justify-center overflow-hidden">
               <span className="continue-coin">

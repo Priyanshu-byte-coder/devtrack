@@ -37,8 +37,10 @@ vi.mock("@/lib/gamification/queries", () => ({
   getScoreHistoryForLogin: mocks.getScoreHistoryForLogin,
 }));
 vi.mock("@/lib/gamification/live-rank", () => ({
+  getNeighbours: vi.fn(async () => null),
   getRankRow: vi.fn(async () => null),
 }));
+vi.mock("@/components/city/fonts", () => ({ cityFonts: "" }));
 vi.mock("@/lib/gamification/hall-of-fame", () => ({
   getHallOfFameForLogin: vi.fn(async () => null),
 }));

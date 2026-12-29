@@ -1,0 +1,807 @@
+/* The leaderboard, and the ranked lists on /top. Colours, typefaces and the
+   shared pieces come from components/city/city.module.css. */
+
+/* ── Text ─────────────────────────────────────────────── */
+.title {
+  margin-top: 14px;
+  font: 400 clamp(2.7rem, 6.4cqw, 5.6rem) / 0.95 var(--head);
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+/* Long college names step down a size so they wrap less. */
+.title[data-long] {
+  font-size: clamp(1.8rem, 5cqw, 3.8rem);
+}
+
+.intro {
+  composes: lead from "../city/city.module.css";
+  max-width: 27em;
+  margin-top: 14px;
+}
+
+.link {
+  text-decoration: underline;
+  text-decoration-color: var(--soft);
+  text-underline-offset: 4px;
+}
+
+.link:hover {
+  text-decoration-color: currentColor;
+}
+
+.small {
+  color: var(--soft);
+  font-size: 0.88em;
+}
+
+.note {
+  composes: small;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 20px;
+  margin-top: 14px;
+}
+
+/* ── Header ───────────────────────────────────────────── */
+.trail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  color: var(--soft);
+  font-size: 0.92em;
+  font-weight: 600;
+}
+
+.trail li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.trail a:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.header {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+}
+
+.header > div {
+  min-width: 0;
+}
+
+.season {
+  composes: tile from "../city/city.module.css";
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 8px 14px;
+}
+
+.season b {
+  font: 400 1.3em / 1.1 var(--head);
+}
+
+/* ── Which board, and its filters ─────────────────────── */
+.controls {
+  composes: panel from "../city/city.module.css";
+  margin: clamp(24px, 4cqw, 40px) 0;
+}
+
+.controls > * + * {
+  border-top: 2px solid var(--rule);
+}
+
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  padding: 6px;
+  gap: 4px;
+}
+
+.tab {
+  display: grid;
+  place-items: center;
+  min-height: 46px;
+  padding: 6px;
+  color: var(--soft);
+  font-weight: 650;
+  text-align: center;
+}
+
+.tab:hover {
+  background: var(--tint);
+  color: var(--ink);
+}
+
+.tab[aria-current] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.kinds {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+}
+
+.pill {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 8px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 14px;
+  background: var(--tint);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.pill:hover {
+  background: var(--tint-2);
+}
+
+.pill small {
+  color: var(--soft);
+  font-size: 0.82em;
+}
+
+.pill[aria-current] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.pill[aria-current] small {
+  color: inherit;
+}
+
+.fold {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px 10px 16px;
+  color: var(--soft);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+}
+
+.control {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  min-height: 46px;
+  padding: 6px 14px;
+  background: var(--tint);
+  color: var(--ink);
+  font-weight: 600;
+  text-align: left;
+}
+
+.control:hover {
+  background: var(--tint-2);
+}
+
+.control:focus-within {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.control svg {
+  flex: none;
+  color: var(--soft);
+}
+
+.current {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.control .chevron {
+  margin-left: auto;
+}
+
+[aria-expanded="true"] > .chevron {
+  rotate: 180deg;
+}
+
+.caption {
+  color: var(--soft);
+  font-weight: 400;
+}
+
+/* The native select covers its control, so all of it opens the list and a
+   long name wraps instead of being cut off. */
+.cover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.cover option {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.menuBox {
+  position: relative;
+}
+
+.menu {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: max(12rem, 100%);
+  padding: 6px;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+}
+
+.menu[hidden] {
+  display: none;
+}
+
+.menu > * {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 12px;
+  text-align: left;
+}
+
+.menu > :hover {
+  background: var(--tint);
+}
+
+.menu > :is([aria-current], [aria-pressed="true"]) {
+  background: var(--tint-2);
+  font-weight: 650;
+}
+
+.clear {
+  min-height: 44px;
+  padding: 0 10px;
+  color: var(--soft);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.clear:hover {
+  color: var(--ink);
+}
+
+/* A signed-out visitor's way in, under the top ten. */
+.invite {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 24px;
+  margin-top: 28px;
+}
+
+/* ── Panels above and below the list ──────────────────── */
+/* Classes built on this one compose the panel again: Turbopack drops it when
+   it comes through a second class. */
+.box {
+  composes: panel from "../city/city.module.css";
+  margin-bottom: clamp(20px, 3cqw, 32px);
+  padding: clamp(18px, 2.4cqw, 26px);
+}
+
+.split {
+  composes: box;
+  composes: panel from "../city/city.module.css";
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 28px;
+}
+
+.split > div,
+.split > p {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.sponsor {
+  composes: box split;
+  composes: panel from "../city/city.module.css";
+  margin-top: clamp(28px, 4cqw, 44px);
+}
+
+.message {
+  composes: box;
+  composes: panel from "../city/city.module.css";
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding-block: clamp(40px, 7cqw, 72px);
+  text-align: center;
+}
+
+.message p {
+  max-width: 34em;
+  color: var(--soft);
+}
+
+.climbers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 22px;
+  margin-bottom: clamp(20px, 3cqw, 32px);
+  padding: 0 clamp(14px, 2.4cqw, 26px);
+}
+
+.climbers ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+}
+
+.join {
+  composes: box;
+  composes: panel from "../city/city.module.css";
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 28px clamp(28px, 5cqw, 64px);
+  margin: clamp(40px, 6cqw, 72px) 0 0;
+}
+
+.join .intro {
+  margin-bottom: 20px;
+}
+
+.lookup {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.problem {
+  color: var(--error);
+  font-size: 0.88em;
+}
+
+.rank {
+  margin-top: 4px;
+  font: 400 clamp(2rem, 4cqw, 3rem) / 1 var(--head);
+}
+
+.rank small {
+  color: var(--soft);
+  font: 400 1rem / 1 var(--body);
+  letter-spacing: 0;
+}
+
+.pills {
+  display: flex;
+  flex: 1 1 280px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.split > .chase {
+  display: grid;
+  flex: 1 0 100%;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px 22px;
+}
+
+.picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  gap: 10px;
+  margin: 18px 0;
+}
+
+.pick {
+  composes: tile from "../city/city.module.css";
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  height: 100%;
+  min-height: 56px;
+  padding: 10px 16px;
+  background: var(--tint);
+  font-weight: 600;
+}
+
+.pick > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pick > :last-child {
+  flex: none;
+}
+
+/* ── The ranked list ──────────────────────────────────── */
+.list {
+  composes: panel from "../city/city.module.css";
+  overflow: hidden;
+}
+
+.head,
+.row {
+  display: grid;
+  grid-template-columns: 3.2em 44px minmax(0, 1fr) 7.5em 5em;
+  align-items: center;
+  gap: 16px;
+  padding: 12px clamp(14px, 2.4cqw, 26px);
+}
+
+.head {
+  border-bottom: 2px solid var(--rule);
+  color: var(--soft);
+  font-size: 0.88em;
+}
+
+.head > :nth-child(n + 4) {
+  text-align: right;
+}
+
+.row {
+  position: relative;
+  scroll-margin-top: 96px;
+}
+
+.row:hover {
+  background: var(--tint);
+}
+
+.row[data-you] {
+  background: var(--tint);
+  box-shadow: inset 8px 0 0 var(--you);
+}
+
+.row[data-followed] {
+  box-shadow: inset 4px 0 0 var(--ink);
+}
+
+.place {
+  display: grid;
+  gap: 4px;
+  font: 400 1.1em / 1 var(--head);
+  font-variant-numeric: tabular-nums;
+}
+
+.name {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+/* The whole row is the link. */
+.name::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.row:hover .name {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.who {
+  min-width: 0;
+}
+
+.who > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+}
+
+.tag {
+  padding: 0 6px;
+  background: var(--you);
+  font-size: 0.82em;
+  font-weight: 650;
+}
+
+.tier {
+  composes: chip from "../city/city.module.css";
+  font-size: 0.88em;
+}
+
+.facts {
+  color: var(--soft);
+  font-size: 0.88em;
+  overflow-wrap: anywhere;
+}
+
+/* On a phone the number has no column of its own: it leads the line under
+   the name. */
+.lead {
+  display: none;
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.value {
+  text-align: right;
+}
+
+.value b {
+  display: block;
+  font: 400 1.2em / 1.1 var(--head);
+  font-variant-numeric: tabular-nums;
+}
+
+.value small {
+  color: var(--soft);
+  font-size: 0.82em;
+}
+
+/* A button in a row, over the row's own link. */
+.action {
+  z-index: 1;
+  padding: 0 14px;
+}
+
+.level {
+  color: var(--soft);
+  font-size: 0.88em;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.up {
+  color: var(--diamond);
+}
+
+.down {
+  color: var(--error);
+}
+
+.move {
+  color: var(--soft);
+  font: 650 0.8rem / 1 var(--body);
+}
+
+.gap {
+  padding: 12px;
+  color: var(--soft);
+  font-size: 0.88em;
+  text-align: center;
+}
+
+.toggle {
+  display: block;
+  width: 100%;
+  min-height: 52px;
+  border-top: 2px solid var(--rule);
+  font-weight: 650;
+}
+
+.toggle:hover {
+  background: var(--tint);
+}
+
+/* A focus ring on something that touches the panel's edge. */
+.toggle:focus-visible,
+.name:focus-visible::after {
+  outline: 2px solid var(--ink);
+  outline-offset: -3px;
+}
+
+.name:focus-visible {
+  outline: none;
+}
+
+/* ── Places ───────────────────────────────────────────── */
+.crest {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  background: var(--tint-2);
+  font-size: 1.4em;
+  line-height: 1;
+}
+
+.crest[data-size="lg"] {
+  width: clamp(52px, 7cqw, 72px);
+  height: clamp(52px, 7cqw, 72px);
+  font-size: 2em;
+}
+
+.faces {
+  display: flex;
+}
+
+.faces > * {
+  width: 24px;
+  height: 24px;
+  overflow: hidden;
+  background: var(--tint-2);
+  box-shadow: 0 0 0 2px var(--paper);
+}
+
+.faces > * + * {
+  margin-left: -6px;
+}
+
+.spots {
+  display: inline-flex;
+  gap: 4px;
+  margin-right: 10px;
+}
+
+.spots i {
+  width: 10px;
+  height: 10px;
+  background: var(--tint-2);
+}
+
+.spots i[data-on] {
+  background: var(--you);
+}
+
+.row .meter,
+.climb .meter {
+  max-width: 440px;
+  margin: 8px 0 6px;
+}
+
+.meter {
+  composes: meter from "../city/city.module.css";
+}
+
+.climb {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.yours {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* ── Loading ──────────────────────────────────────────── */
+.ghost {
+  display: block;
+  height: 1em;
+  background: var(--tint);
+  animation: pulse 1.4s ease-in-out infinite alternate;
+}
+
+.ghostStage {
+  height: clamp(300px, 48cqw, 560px);
+  margin-bottom: clamp(20px, 3cqw, 32px);
+}
+
+@keyframes pulse {
+  to {
+    opacity: 0.45;
+  }
+}
+
+/* ── Narrow ───────────────────────────────────────────── */
+@container (max-width: 820px) {
+  .head,
+  .row {
+    grid-template-columns: 3.2em 44px minmax(0, 1fr) 7.5em;
+  }
+
+  .extra {
+    display: none;
+  }
+
+  .join {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container (max-width: 640px) {
+  .tabs {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .kinds {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    padding: 10px;
+  }
+
+  .fold {
+    display: flex;
+  }
+
+  .filters {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 0 12px 12px;
+    border-top: 0;
+  }
+
+  .filters:not([data-open]) {
+    display: none;
+  }
+
+  .filters .control {
+    width: 100%;
+  }
+
+  .menu {
+    right: 0;
+  }
+
+  .head {
+    display: none;
+  }
+
+  .row {
+    grid-template-columns: 2.4em 44px minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .row[data-action] {
+    grid-template-columns: 2em 44px minmax(0, 1fr) auto;
+  }
+
+  .value {
+    display: none;
+  }
+
+  .lead {
+    display: inline;
+  }
+
+  .split > .chase {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The smallest phones. */
+@container (max-width: 380px) {
+  /* The button goes under the name. */
+  .row[data-action] {
+    grid-template-columns: 2em 44px minmax(0, 1fr);
+  }
+
+  .action {
+    grid-column: 3;
+    justify-self: start;
+  }
+}

@@ -1,6 +1,7 @@
 import "server-only";
 import { getLeaderboardData } from "@/lib/leaderboard";
 import { rankEntriesByScoreV2 } from "@/lib/gamification/ranking";
+import { neighboursOf, type Neighbour } from "@/lib/neighbours";
 import {
   getRankBadgeRow,
   type BadgeBoardPeriod,
@@ -8,6 +9,27 @@ import {
 } from "@/lib/gamification/queries";
 
 const LIVE_BOARD_TIMEOUT_MS = 4000;
+
+/** The live (cached) board, ranked. A cold one can take a while to build, so
+ *  this gives up on it: a profile shouldn't wait. */
+async function liveRanking(board: BadgeBoardPeriod) {
+  const live = await Promise.race([
+    getLeaderboardData(false, { period: board }),
+    new Promise<null>((resolve) =>
+      setTimeout(() => resolve(null), LIVE_BOARD_TIMEOUT_MS)
+    ),
+  ]);
+  return live && rankEntriesByScoreV2(Object.values(live.leaders).flat());
+}
+
+/** A member and the ranks around them, or null when they aren't ranked. */
+export async function getNeighbours(
+  login: string
+): Promise<{ street: Neighbour[]; total: number } | null> {
+  const ranked = await liveRanking("all").catch(() => null);
+  const street = ranked && neighboursOf(ranked, login);
+  return street ? { street, total: ranked.length } : null;
+}
 
 /**
  * A member's rank: the daily snapshot when there is one, else their place on
@@ -26,15 +48,8 @@ export async function getRankRow(
   if (row) return row;
 
   try {
-    // A cold board can take a while to build; the profile shouldn't wait on it.
-    const live = await Promise.race([
-      getLeaderboardData(false, { period: board }),
-      new Promise<null>((resolve) =>
-        setTimeout(() => resolve(null), LIVE_BOARD_TIMEOUT_MS)
-      ),
-    ]);
-    if (!live) return null;
-    const ranked = rankEntriesByScoreV2(Object.values(live.leaders).flat());
+    const ranked = await liveRanking(board);
+    if (!ranked) return null;
     const me = login.toLowerCase();
     const entry = ranked.find((e) => e.username.toLowerCase() === me);
     if (!entry) return null;

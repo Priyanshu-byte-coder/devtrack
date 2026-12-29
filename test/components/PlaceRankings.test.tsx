@@ -6,7 +6,7 @@ import { qualifyingPlaces } from "@/lib/leaderboard-places";
 
 vi.mock("@/lib/supabase", () => ({ supabaseAdmin: {} }));
 
-describe("Places podium", () => {
+describe("Places towers", () => {
   it("uses shared ranks for the visible ordinals and link names", () => {
     const standings = qualifyingPlaces(
       [
@@ -36,23 +36,16 @@ describe("Places podium", () => {
         boardHref={(filter) => `/leaderboard?college=${filter.college}`}
       />
     );
-    const podium = within(
-      screen.getByRole("region", { name: "Top three places" })
-    );
-    expect(
-      podium.getByRole("link", { name: "1st place, alpha" })
-    ).toBeVisible();
-    expect(podium.getByRole("link", { name: "1st place, beta" })).toBeVisible();
-    expect(
-      podium.getByRole("link", { name: "3rd place, gamma" })
-    ).toBeVisible();
-    const ordinals = podium
-      .getAllByRole("listitem")
-      .map(
-        (item) =>
-          item.querySelector(".font-pixel[aria-hidden=true]:has(span)")
-            ?.textContent
+    const towers = within(screen.getByRole("region", { name: "The top ten" }));
+    const names = towers
+      .getAllByRole("link")
+      .map((link) =>
+        link.textContent?.match(/(\d[a-z]{2}) place: ([a-z]+)/)?.slice(1)
       );
-    expect(ordinals).toEqual(["1st", "1st", "3rd"]);
+    expect(names).toEqual([
+      ["1st", "alpha"],
+      ["1st", "beta"],
+      ["3rd", "gamma"],
+    ]);
   });
 });

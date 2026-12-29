@@ -105,8 +105,9 @@ describe("native <select> theming", () => {
 
       for (const tag of tags) {
         if (!file.endsWith(path.join("components", "ui", "select.tsx"))) {
-          expect(tag, `${file} should use nativeSelectClass`).toContain(
-            "nativeSelectClass"
+          // Pages in the night look style theirs in a CSS module.
+          expect(tag, `${file} should use nativeSelectClass`).toMatch(
+            /nativeSelectClass|className=\{css\./
           );
         }
         expect(tag, `${file} should keep square arcade corners`).not.toMatch(

@@ -1,5 +1,5 @@
+import type { ReactNode } from "react";
 export const dynamic = "force-dynamic";
-import ProfileThemeWrapper from "@/components/ProfileThemeWrapper";
 import { Metadata } from "next";
 import Link from "@/components/Link";
 import { buttonVariants } from "@/components/ui/button";
@@ -34,13 +34,17 @@ import {
   getScoreHistoryForLogin,
   type BadgeBoardPeriod,
 } from "@/lib/gamification/queries";
-import { getRankRow } from "@/lib/gamification/live-rank";
+import { getNeighbours, getRankRow } from "@/lib/gamification/live-rank";
+import { neighboursOf, type Neighbour } from "@/lib/neighbours";
+import Street from "@/components/city/Street";
+import city from "@/components/city/city.module.css";
+import { cityFonts } from "@/components/city/fonts";
 import RankMovementBadge from "@/components/gamification/RankMovementBadge";
 import ScoreHistoryCard from "@/components/gamification/ScoreHistoryCard";
 import PlayerCard, { type HudStat } from "@/components/profile/PlayerCard";
 import HallOfFame from "@/components/profile/HallOfFame";
 import { getHallOfFameForLogin } from "@/lib/gamification/hall-of-fame";
-import { rankMovement } from "@/lib/gamification/ranking";
+import { rankEntriesByScoreV2, rankMovement } from "@/lib/gamification/ranking";
 import { JsonLd, breadcrumbJsonLd, profilePageJsonLd } from "@/lib/seo/json-ld";
 
 /** Stands in for a profile section whose read failed. */
@@ -197,28 +201,76 @@ function guestMetadata(guest: GuestProfile): Metadata {
   };
 }
 
-async function guestEstimate(
-  guest: GuestProfile
-): Promise<GuestRankEstimate | null> {
+const fmt = new Intl.NumberFormat("en-US");
+
+async function guestStanding(guest: GuestProfile): Promise<{
+  estimate: GuestRankEstimate;
+  street: Neighbour[] | null;
+} | null> {
   try {
     const board = await getLeaderboardData(false, { period: "all" });
     if (!board) return null;
-    return estimateGuestRank(guest, Object.values(board.leaders).flat());
+    const entries = Object.values(board.leaders).flat();
+    const estimate = estimateGuestRank(guest, entries);
+    return {
+      estimate,
+      street: neighboursOf(
+        rankEntriesByScoreV2(entries),
+        guest.login,
+        estimate
+      ),
+    };
   } catch {
     return null;
   }
 }
 
+/** The street a player lives on, under where they rank. */
+function RankStreet({
+  street,
+  total,
+  guest,
+  children,
+}: {
+  street: Neighbour[];
+  total: number;
+  /** Someone who hasn't joined, so this is where they would live. */
+  guest?: string;
+  children?: ReactNode;
+}) {
+  const mine = street.findIndex((neighbour) => neighbour.you);
+  const { rank, score } = street[mine];
+  const above = street[mine - 1];
+  const gap = above ? Math.max(1, above.score - score + 1) : 0;
+  return (
+    <Street neighbours={street}>
+      <p className={city.display}>
+        {guest && "About "}
+        {fmt.format(rank)} of {fmt.format(total)}
+      </p>
+      <p>
+        {guest ? `Where @${guest} would live. ` : ""}
+        <b>
+          {above
+            ? `${fmt.format(gap)} ${gap === 1 ? "point" : "points"} to pass @${above.username}.`
+            : "The tallest building in the city."}
+        </b>
+      </p>
+      {children}
+    </Street>
+  );
+}
+
 async function GuestProfilePage({ guest }: { guest: GuestProfile }) {
   const canonical = guest.login.toLowerCase();
-  const [estimate, viewerLogin] = await Promise.all([
-    guestEstimate(guest),
+  const [standing, viewerLogin] = await Promise.all([
+    guestStanding(guest),
     getLoggedInGitHubUsername(),
   ]);
   const indexable = isIndexableGuest(guest);
 
   return (
-    <ProfileThemeWrapper>
+    <div className={`${city.city} ${city.shell} ${cityFonts}`}>
       {indexable && (
         <JsonLd
           data={[
@@ -236,9 +288,16 @@ async function GuestProfilePage({ guest }: { guest: GuestProfile }) {
           ]}
         />
       )}
+      {standing?.street && (
+        <RankStreet
+          street={standing.street}
+          total={standing.estimate.total}
+          guest={guest.login}
+        />
+      )}
       <GuestProfileView
         profile={guest}
-        estimate={estimate}
+        estimate={standing?.estimate ?? null}
         profileUrl={getProfileUrl(canonical)}
         viewerLogin={
           viewerLogin && viewerLogin.toLowerCase() !== canonical
@@ -246,7 +305,7 @@ async function GuestProfilePage({ guest }: { guest: GuestProfile }) {
             : null
         }
       />
-    </ProfileThemeWrapper>
+    </div>
   );
 }
 
@@ -267,12 +326,12 @@ export default async function PublicProfilePage({
   } catch (error) {
     if (!isGitHubBusyError(error)) throw error;
     return (
-      <ProfileThemeWrapper>
+      <div className={`${city.city} ${city.shell} ${cityFonts}`}>
         <GitHubBusy
           retryHref={`/u/${encodeURIComponent(username)}`}
           what={`@${username}'s profile`}
         />
-      </ProfileThemeWrapper>
+      </div>
     );
   }
   if (!lookup) notFound();
@@ -290,6 +349,7 @@ export default async function PublicProfilePage({
     globalRank,
     scoreHistoryRead,
     hallOfFame,
+    neighbours,
   ] = await Promise.all([
     loadProfile(username),
     getLoggedInGitHubUsername(),
@@ -300,6 +360,7 @@ export default async function PublicProfilePage({
     getRankRow(username, "all"),
     orReadFailed(getScoreHistoryForLogin(username, scorePeriod)),
     getHallOfFameForLogin(username).catch(() => null),
+    getNeighbours(username),
   ]);
   const progress = progressRead === READ_FAILED ? null : progressRead;
   const scoreHistory =
@@ -340,23 +401,26 @@ export default async function PublicProfilePage({
     : null;
 
   // Headline stats, in priority order; hidden widgets never make the HUD.
+  const movement = globalRank && (
+    <RankMovementBadge
+      movement={rankMovement(
+        neighbours?.street.find((n) => n.you)?.rank ?? globalRank.rank,
+        globalRank.previousRank ?? undefined,
+        globalRank.hasPrevious
+      )}
+    />
+  );
   const hudCandidates: Array<HudStat | false> = [
-    globalRank
-      ? {
-          label: "Global rank",
-          value: globalRank.rank,
-          prefix: "#",
-          sub: (
-            <RankMovementBadge
-              movement={rankMovement(
-                globalRank.rank,
-                globalRank.previousRank ?? undefined,
-                globalRank.hasPrevious
-              )}
-            />
-          ),
-        }
-      : { label: "Global rank", value: "—" },
+    // The street over the card already says the rank.
+    neighbours === null &&
+      (globalRank
+        ? {
+            label: "Global rank",
+            value: globalRank.rank,
+            prefix: "#",
+            sub: movement,
+          }
+        : { label: "Global rank", value: "—" }),
     showStreak && {
       label: "Streak",
       value: profile.streak.current,
@@ -375,7 +439,7 @@ export default async function PublicProfilePage({
     .slice(0, 3);
 
   return (
-    <ProfileThemeWrapper>
+    <div className={`${city.city} ${city.shell} ${cityFonts}`}>
       <JsonLd
         data={[
           profilePageJsonLd({
@@ -391,6 +455,7 @@ export default async function PublicProfilePage({
           ]),
         ]}
       />
+      {neighbours && <RankStreet {...neighbours}>{movement}</RankStreet>}
       <main className="mx-auto w-full max-w-6xl px-4 py-8 text-[var(--foreground)] sm:px-6 lg:px-8">
         {sectionsFailed && (
           // data-github-busy: the page cache keeps a profile missing its
@@ -629,7 +694,7 @@ export default async function PublicProfilePage({
           </a>
         </div>
       </main>
-    </ProfileThemeWrapper>
+    </div>
   );
 }
 

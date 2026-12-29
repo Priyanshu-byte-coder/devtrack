@@ -1,121 +1,99 @@
 import { Suspense } from "react";
 import { Star } from "lucide-react";
-import { Reveal } from "@/components/motion/Reveal";
-import FallingBlocks from "./FallingBlocks";
+import City from "@/components/city/City";
+import Sky from "@/components/city/Hero";
+import Towers from "@/components/city/Towers";
+import css from "@/components/city/city.module.css";
+import Link from "@/components/Link";
 import HeroSignInCta from "./HeroSignInCta";
-import HeroStage from "./ScoreAttack";
-import HiScoreBoard, { HiScoreBoardSkeleton } from "./HiScoreBoard";
 import { REPO_URL, type LandingBoard } from "./types";
 
-const TICKER = [
-  "+10 XP per commit",
-  "+40 XP per pull request",
-  "+15 XP per review",
-  "Ranks update daily",
-  "New season every month",
-  "Bronze · Silver · Gold · Platinum · Diamond · Legend",
-  "README badges",
-  "Free and open source",
-];
+const fmt = new Intl.NumberFormat("en-US");
 
-async function LiveHiScoreBoard({ board }: { board: Promise<LandingBoard> }) {
-  const { leaders, playerCount, unavailable } = await board;
+async function LiveCity({ board }: { board: Promise<LandingBoard> }) {
+  const { buildings, playerCount, unavailable } = await board;
+  if (buildings.length === 0)
+    return unavailable ? (
+      // data-github-busy: the page cache keeps a page without its city for
+      // two minutes instead of its usual lifetime.
+      <p data-github-busy="" className={css.answer}>
+        <b>The city is being drawn.</b>
+        <Link href="/leaderboard" className={css.underline}>
+          See the full board
+        </Link>
+      </p>
+    ) : null;
   return (
-    <HiScoreBoard
-      leaders={leaders}
-      playerCount={playerCount}
-      unavailable={unavailable}
-      bare
+    <City
+      buildings={buildings}
+      total={playerCount}
+      estimate
+      label={`${fmt.format(playerCount)} developers as a city. The higher the DevTrack score, the taller the building and the closer to the middle.`}
+      note={{
+        title: `${fmt.format(playerCount)} ${playerCount === 1 ? "developer lives" : "developers live"} here.`,
+        text: "One building each. The higher the score, the taller it is.",
+      }}
     />
   );
 }
 
+async function LiveTopTen({ board }: { board: Promise<LandingBoard> }) {
+  const { leaders, playerCount } = await board;
+  if (leaders.length === 0) return null;
+  return (
+    <div className={css.page}>
+      <Towers
+        title="The top ten"
+        caption={
+          <>
+            DevTrack score, all time.{" "}
+            <Link href="/leaderboard" className={css.underline}>
+              See all {fmt.format(playerCount)}
+            </Link>
+          </>
+        }
+        unit="points"
+        items={leaders.map(({ username, scoreV2 }) => ({
+          key: username,
+          name: `@${username}`,
+          href: `/u/${username.toLowerCase()}`,
+          value: Math.round(scoreV2),
+        }))}
+      />
+    </div>
+  );
+}
+
+/**
+ * Every ranked developer as a building. The live board arrives as a promise,
+ * so the words show at once and the city goes up when it's ready.
+ */
 export default function Hero({ board }: { board: Promise<LandingBoard> }) {
   return (
-    <section
-      aria-labelledby="hero-heading"
-      className="relative overflow-hidden"
-    >
-      <div
-        aria-hidden="true"
-        className="px-grid-bg pointer-events-none absolute inset-0 [mask-image:radial-gradient(ellipse_at_top,black_30%,transparent_75%)]"
-      />
-      <div className="relative">
-        <FallingBlocks className="absolute inset-x-0 bottom-0 h-44 w-full opacity-70 [mask-image:linear-gradient(to_top,black,transparent)]" />
-        <HeroStage
-          board={
-            <Reveal delay={0.15}>
-              <Suspense fallback={<HiScoreBoardSkeleton bare />}>
-                <LiveHiScoreBoard board={board} />
-              </Suspense>
-            </Reveal>
-          }
-          intro={
-            <>
-              <p className="inline-flex items-center gap-2 font-pixel text-[11px] uppercase tracking-[0.16em] text-[var(--accent)]">
-                <span
-                  aria-hidden="true"
-                  className="px-blink inline-block h-2 w-2 bg-[var(--success)]"
-                />
-                GitHub activity tracker · free forever
-              </p>
-
-              <h1
-                id="hero-heading"
-                className="mt-5 font-pixel text-[clamp(2.4rem,6.4vw,4.6rem)] uppercase leading-[0.95] tracking-[-0.01em] text-[var(--foreground)]"
-              >
-                Turn your GitHub into a{" "}
-                <span className="text-[var(--accent)] [text-shadow:4px_4px_0_color-mix(in_srgb,var(--accent)_25%,transparent)]">
-                  high score.
-                </span>
-              </h1>
-
-              <p className="mt-6 max-w-xl text-base leading-7 text-[var(--muted-foreground)] sm:text-lg">
-                Track your streak, earn XP for every commit, PR and review, and
-                rank against developers worldwide. Built from your real GitHub
-                activity, no setup required.
-              </p>
-
-              <div className="mt-8">
-                <p
-                  aria-hidden="true"
-                  className="px-blink mb-1 font-pixel text-xs uppercase tracking-[0.2em] text-[var(--accent)]"
-                >
-                  ▶ Press start
-                </p>
-                {/* Stacked, full-width buttons on phones: an easy thumb target. */}
-                <div className="-m-1 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-                  <HeroSignInCta />
-                  <a
-                    href={REPO_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="px-btn px-btn-ghost"
-                  >
-                    <Star className="h-4 w-4" aria-hidden="true" />
-                    Star on GitHub
-                  </a>
-                </div>
-              </div>
-            </>
-          }
-        />
-      </div>
-
-      {/* Decorative: every line here is said again further down the page. */}
-      <div
-        aria-hidden="true"
-        className="overflow-hidden border-y-4 border-[var(--border)] bg-[var(--card)] py-3"
-      >
-        <div className="px-marquee flex w-max gap-10 whitespace-nowrap font-pixel text-xs uppercase tracking-[0.12em] text-[var(--muted-foreground)]">
-          {[...TICKER, ...TICKER].map((item, i) => (
-            <span key={i} className="flex items-center gap-10">
-              {item}
-              <span className="text-[var(--accent)]">◆</span>
-            </span>
-          ))}
+    <>
+      <Sky>
+        <header>
+          <h1 className={css.display}>Where would you rank?</h1>
+        </header>
+        <Suspense fallback={<div className={css.canvas} />}>
+          <LiveCity board={board} />
+        </Suspense>
+        <div className={css.actions}>
+          <HeroSignInCta />
+          <a
+            href={REPO_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-btn px-btn-ghost"
+          >
+            <Star className="h-4 w-4" aria-hidden="true" />
+            Star on GitHub
+          </a>
         </div>
-      </div>
-    </section>
+      </Sky>
+      <Suspense fallback={null}>
+        <LiveTopTen board={board} />
+      </Suspense>
+    </>
   );
 }

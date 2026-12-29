@@ -3,10 +3,18 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import DevLookup from "@/components/landing/arcade/DevLookup";
-import HeroStage from "@/components/landing/arcade/ScoreAttack";
+import City from "@/components/city/City";
+import type { Building } from "@/components/city/draw";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+
+const buildings: Building[] = [
+  ["Ada", 1, 5],
+  ["Linus", 0.6, 3],
+];
+const note = { title: "2 developers live here.", text: "One building each." };
+const city = <City buildings={buildings} estimate label="City" note={note} />;
 
 describe("landing developer lookup", () => {
   beforeEach(() => {
@@ -59,13 +67,15 @@ describe("landing developer lookup", () => {
     "https://github.com/OctoCat/",
     "www.github.com/OctoCat",
   ])("requests a score using only the username from %s", (value) => {
-    render(<HeroStage intro={<p>Intro</p>} board={<p>Board</p>} />);
+    render(city);
     submit(value);
     expect(fetch).toHaveBeenCalledExactlyOnceWith(
       "/api/score-preview?user=OctoCat"
     );
     expect(push).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Play ▶" })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Find my building" })
+    ).toBeDisabled();
   });
 
   it.each([
@@ -73,12 +83,43 @@ describe("landing developer lookup", () => {
     "https://example.com/octocat",
     "github.com/octocat/repo",
   ])("rejects %s before requesting a score", (value) => {
-    render(<HeroStage intro={<p>Intro</p>} board={<p>Board</p>} />);
+    render(city);
     submit(value);
     expect(fetch).not.toHaveBeenCalled();
     expect(push).not.toHaveBeenCalled();
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "That isn't a valid GitHub username."
+    expect(
+      screen.getByText("That isn't a valid GitHub username.")
+    ).toBeVisible();
+  });
+
+  it("finds someone who has a building without a request", () => {
+    render(city);
+    submit("@linus");
+    expect(fetch).not.toHaveBeenCalled();
+    expect(screen.getByText("@Linus is 2 of 2.")).toBeVisible();
+  });
+
+  it("shows where someone who hasn't joined would rank", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({ login: "OctoCat", rank: 2, players: 3, tier: "gold" })
+      )
     );
+    render(city);
+    submit("octocat");
+    expect(
+      await screen.findByText("@OctoCat would be about 2 of 3.")
+    ).toBeVisible();
+    expect(
+      screen.getByRole("link", { name: "Open their profile" })
+    ).toHaveAttribute("href", "/u/octocat");
+  });
+
+  it("opens the profile when the board can't estimate a rank", () => {
+    render(<City buildings={buildings} label="City" note={note} />);
+    submit("octocat");
+    expect(fetch).not.toHaveBeenCalled();
+    expect(push).toHaveBeenCalledExactlyOnceWith("/u/octocat");
   });
 });

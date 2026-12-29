@@ -96,7 +96,7 @@ export default function ScoreHistoryCard({
             <span className="inline-flex items-center gap-2">
               <span
                 aria-hidden="true"
-                className="h-2.5 w-2.5 bg-[var(--success)]"
+                className="h-2.5 w-2.5 bg-[var(--chart-3)]"
               />
               Rank (lower is better)
             </span>
@@ -176,7 +176,7 @@ export default function ScoreHistoryCard({
                   type="monotone"
                   dataKey="rank"
                   name="rank"
-                  stroke="var(--success)"
+                  stroke="var(--chart-3)"
                   strokeWidth={2}
                   dot={false}
                   activeDot={{ r: 4 }}

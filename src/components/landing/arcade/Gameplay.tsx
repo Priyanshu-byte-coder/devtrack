@@ -1,7 +1,8 @@
 import SwipeDots from "@/components/ui/SwipeDots";
 import { LogIn, TrendingUp, Trophy } from "lucide-react";
 import { RevealGroup, RevealItem } from "@/components/motion/Reveal";
-import { PixelGem } from "@/components/gamification/TierBadge";
+import { ScoreTower, TierBlock } from "@/components/city/Iso";
+import css from "@/components/city/city.module.css";
 import { TIER_STYLE } from "@/lib/gamification/tier-palette";
 import {
   SCORE_WEIGHTS,
@@ -112,101 +113,60 @@ const SIGNALS: Array<{
   },
 ];
 
+/** How the score is built, as a tower; then the tiers, as blocks of one. */
 export function TierLadder() {
+  // Smallest part at the bottom, like the list beside it read upwards.
+  const parts = SIGNALS.map((signal) => SCORE_WEIGHTS[signal.key]).reverse();
   return (
-    <section
-      aria-labelledby="tiers-heading"
-      className="border-y-4 border-[var(--border)] bg-[var(--card)]"
-    >
-      <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 lg:px-8">
-        <SectionHeading
-          id="tiers-heading"
-          eyebrow="Tiers"
-          title="Bronze to Legend"
-        >
-          Your DevTrack score runs from 0 to 1000. Cross a threshold and you
-          move up a tier, shown on your profile, your share card and your README
-          badge.
-        </SectionHeading>
-
-        <RevealGroup
-          as="ol"
-          className="mt-12 grid grid-cols-3 gap-4 sm:grid-cols-6"
-          stagger={0.08}
-        >
-          {TIERS.map((tier) => {
-            const style = TIER_STYLE[tier];
-            return (
-              <RevealItem
-                as="li"
-                key={tier}
-                className="flex flex-col items-center gap-3 bg-[var(--background)] px-2 py-5 text-center"
-              >
-                <PixelGem color={style.accent} shine={style.gem} size={44} />
-                <span
-                  className="font-pixel text-sm uppercase"
-                  // Pulled toward the text colour so it reads on light themes.
-                  style={{
-                    color: `color-mix(in srgb, ${style.accent} 60%, var(--foreground))`,
-                  }}
-                >
-                  {style.label}
-                </span>
-                <span className="font-pixel text-[10px] text-[var(--muted-foreground)]">
-                  {TIER_THRESHOLDS[tier]}+
-                </span>
-              </RevealItem>
-            );
-          })}
-        </RevealGroup>
-
-        <div className="mt-14 grid gap-10 lg:grid-cols-[1fr_1.2fr] lg:items-start">
+    <>
+      <section aria-labelledby="score-heading" className={css.tinted}>
+        <div className={`${css.page} ${css.built}`}>
           <div>
-            <h3 className="font-pixel text-xl uppercase text-[var(--card-foreground)]">
-              How the score works
-            </h3>
-            <p className="mt-3 text-sm leading-6 text-[var(--muted-foreground)]">
-              Four signals, each measured two ways: progress toward a fixed
-              target, so a score means the same thing on any day, and your place
-              among everyone on the board, so it stays a race. Progress is
-              log-scaled: the first hundred commits count for more than the next
+            <h2 id="score-heading" className={css.heading}>
+              How a score is built
+            </h2>
+            <p>
+              Four parts, stacked to 1000. The thicker the floor, the more it
+              counts. The first hundred commits count for more than the next
               hundred.
             </p>
+            <p>
+              Each part is measured against a fixed target and against everyone
+              on the board, so it stays a race.
+            </p>
           </div>
-          <dl className="space-y-5">
-            {SIGNALS.map((signal) => {
-              const pct = Math.round(SCORE_WEIGHTS[signal.key] * 100);
-              return (
-                // A <dl> group may only hold <dt> and <dd>, so the row is a
-                // grid rather than a wrapper div, and the meter sits in the
-                // description.
-                <div
-                  key={signal.key}
-                  className="grid grid-cols-[1fr_auto] items-baseline gap-x-4"
-                >
-                  <dt className="font-pixel text-sm uppercase text-[var(--card-foreground)]">
-                    {signal.name}
-                  </dt>
-                  <dd className="font-pixel text-sm text-[var(--accent)]">
-                    {pct}%
-                  </dd>
-                  <dd className="col-span-2 mt-2 text-sm text-[var(--muted-foreground)]">
-                    <span aria-hidden="true" className="flex gap-1">
-                      {Array.from({ length: 20 }, (_, i) => (
-                        <span
-                          key={i}
-                          className={`h-3 flex-1 ${i < pct / 5 ? "bg-[var(--accent)]" : "bg-[var(--control)]"}`}
-                        />
-                      ))}
-                    </span>
-                    <span className="mt-2 block">{signal.body}</span>
-                  </dd>
-                </div>
-              );
-            })}
+          <ScoreTower parts={parts} />
+          <dl>
+            {SIGNALS.map((signal) => (
+              <div key={signal.key}>
+                <dt>{signal.name}</dt>
+                <dd>{Math.round(SCORE_WEIGHTS[signal.key] * 100)}%</dd>
+                <dd>{signal.body}</dd>
+              </div>
+            ))}
           </dl>
         </div>
-      </div>
-    </section>
+      </section>
+      <section aria-labelledby="tiers-heading" className={css.page}>
+        <h2 id="tiers-heading" className={css.heading}>
+          Six tiers
+        </h2>
+        <p className={css.lead}>
+          The higher you score, the taller your neighbourhood. Your tier shows
+          on your profile, your share card and your README badge.
+        </p>
+        <ol className={css.tiers}>
+          {TIERS.map((tier, i) => (
+            <li key={tier}>
+              <TierBlock tier={i} />
+              <div>
+                <b>{TIER_STYLE[tier].label}</b>
+                {i === 0 ? "From 0" : `${TIER_THRESHOLDS[tier]} and up`}
+              </div>
+            </li>
+          ))}
+        </ol>
+      </section>
+    </>
   );
 }

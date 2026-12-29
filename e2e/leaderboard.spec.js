@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
 
-test("the podium shows the top three in rank order", async ({ page }) => {
+test("the towers show the top ten in rank order", async ({ page }) => {
   await page.goto("/leaderboard");
-  const podium = page.getByRole("region", { name: "Top three" });
+  const podium = page.getByRole("region", { name: "The top ten" });
   const links = podium.getByRole("link");
   await expect(links.first()).toHaveAttribute("href", "/u/playwright-user");
   await expect(podium).toContainText("1st place");
@@ -106,7 +106,9 @@ test("the Following view shows your circle with global ranks", async ({
   await expect(list).toContainText("Following");
   await expect(list).toContainText("@dev-four");
   await expect(list).not.toContainText("@playwright-user");
-  await expect(page.getByRole("region", { name: "Top three" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "The top ten" })).toHaveCount(
+    0
+  );
 });
 
 // Place boards (fixture places live in lib/leaderboard-places).
@@ -160,7 +162,7 @@ test("a state board lists only that state's players, re-ranked", async ({
   await expect(
     trail(page).getByRole("link", { name: "India" })
   ).toHaveAttribute("href", /country=IN$/);
-  const podium = page.getByRole("region", { name: "Top three" });
+  const podium = page.getByRole("region", { name: "The top ten" });
   await expect(podium.getByRole("link").first()).toHaveAttribute(
     "href",
     "/u/playwright-user"
@@ -180,7 +182,7 @@ test("a city board leads back up to its state and country", async ({
   await expect(heading(page)).toHaveText("Ahmedabad");
   await expect(trail(page)).toHaveText(/^World.*India.*Gujarat$/);
   await expect(boardTab(page, "City")).toHaveAttribute("aria-current", "page");
-  const podium = page.getByRole("region", { name: "Top three" });
+  const podium = page.getByRole("region", { name: "The top ten" });
   await expect(podium).toContainText("dev-three");
   await expect(podium).not.toContainText("dev-four");
 
@@ -209,7 +211,7 @@ test("a guest picks a college from the College tab", async ({ page }) => {
   await expect(heading(page)).toHaveText("Nirma University");
   await expect(trail(page)).toHaveText("World");
   await expect(
-    page.getByRole("region", { name: "Top three" })
+    page.getByRole("region", { name: "The top ten" })
   ).not.toContainText("dev-four");
 });
 
@@ -250,7 +252,7 @@ test("a signed-in player sees all their ranks and their own boards", async ({
   await expect(ranks.getByRole("link", { name: "#1 Pune" })).toBeVisible();
   // The podium has no second copy of the rank.
   await expect(
-    page.getByRole("region", { name: "Top three" }).getByText(/^You ·/)
+    page.getByRole("region", { name: "The top ten" }).getByText(/^You ·/)
   ).toHaveCount(0);
 
   // From World, each kind of board opens the player's own one.
@@ -303,9 +305,9 @@ test("places are ranked by their best players combined", async ({ page }) => {
   const states = page.getByRole("region", { name: "States ranked" });
   await expect(states.getByRole("listitem")).toHaveCount(1);
   await expect(states.getByRole("listitem").first()).toContainText("Gujarat");
-  await expect(
-    page.getByRole("region", { name: "Top three places" })
-  ).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "The top ten" })).toHaveCount(
+    0
+  );
   await expect(
     page.getByText("3 more with under 2 players, not ranked yet")
   ).toBeVisible();

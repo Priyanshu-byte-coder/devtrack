@@ -16,9 +16,12 @@ export interface Crumb {
 export default function Breadcrumbs({
   items,
   className = "",
+  listClass,
 }: {
   items: Crumb[];
   className?: string;
+  /** Night pages style the list themselves, without the pixel look. */
+  listClass?: string;
 }) {
   const trail: Crumb[] = [{ name: "DevTrack", path: "/" }, ...items];
   return (
@@ -26,9 +29,17 @@ export default function Breadcrumbs({
       <JsonLd data={breadcrumbJsonLd(trail)} />
       <nav
         aria-label="Breadcrumb"
-        className={`font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)] ${className}`}
+        className={
+          listClass
+            ? className
+            : `font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)] ${className}`
+        }
       >
-        <ol className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+        <ol
+          className={
+            listClass ?? "flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1"
+          }
+        >
           {trail.map((crumb, i) => {
             const current = i === trail.length - 1;
             return (
@@ -40,14 +51,20 @@ export default function Breadcrumbs({
                 {current ? (
                   <span
                     aria-current="page"
-                    className="max-w-[28ch] truncate text-[var(--accent)]"
+                    className={
+                      listClass
+                        ? undefined
+                        : "max-w-[28ch] truncate text-[var(--accent)]"
+                    }
                   >
                     {crumb.name}
                   </span>
                 ) : (
                   <Link
                     href={crumb.path}
-                    className="hover:text-[var(--accent)]"
+                    className={
+                      listClass ? undefined : "hover:text-[var(--accent)]"
+                    }
                   >
                     {crumb.name}
                   </Link>

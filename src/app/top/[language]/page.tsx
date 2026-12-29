@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { LanguageIcon } from "@/components/pixel/TopIcons";
+import board from "@/components/leaderboard/board.module.css";
 import TopBoardView from "@/components/top/TopBoardView";
 import {
   TOP_LANGUAGES,
@@ -76,17 +77,11 @@ export default async function TopLanguagePage({
       footer={
         <>
           Writing {language.name} yourself?{" "}
-          <Link
-            href="/compare"
-            className="text-[var(--accent)] hover:underline"
-          >
+          <Link href="/compare" className={board.link}>
             Start a duel
           </Link>{" "}
           or{" "}
-          <Link
-            href="/leaderboard"
-            className="text-[var(--accent)] hover:underline"
-          >
+          <Link href="/leaderboard" className={board.link}>
             climb the DevTrack leaderboard
           </Link>
           .

@@ -39,20 +39,19 @@ test("[Landing E2E] landing has dashboard link", async ({ page }) => {
   await expect(dashboardLink.or(dashboardButton).first()).toBeVisible();
 });
 
-test("[Landing E2E] hi-score table links to the top players", async ({
+test("[Landing E2E] the top ten links to the players and the full board", async ({
   page,
 }) => {
   await page.goto("/");
-  const table = page
-    .getByRole("heading", { name: "Hi-scores" })
-    .locator("..")
-    .locator("..");
-  await expect(
-    table.getByRole("link", { name: /playwright-user/ })
-  ).toHaveAttribute("href", "/u/playwright-user");
-  await expect(
-    table.getByRole("link", { name: "Full board →" })
-  ).toHaveAttribute("href", "/leaderboard");
+  const towers = page.getByRole("region", { name: "The top ten" });
+  await expect(towers.getByRole("link", { name: /1st place/ })).toHaveAttribute(
+    "href",
+    "/u/playwright-user"
+  );
+  await expect(towers.getByRole("link", { name: /See all/ })).toHaveAttribute(
+    "href",
+    "/leaderboard"
+  );
 });
 
 test("[Landing E2E] looking up a developer opens their profile", async ({
@@ -79,39 +78,42 @@ test("[Landing E2E] lookup rejects invalid usernames", async ({ page }) => {
   await expect(page).toHaveURL(/\/$/);
 });
 
-test("[Landing E2E] score attack shows where any developer would rank", async ({
-  page,
-}) => {
-  await page.goto("/");
-  const attack = page
+const search = (page) =>
+  page
     .getByRole("search")
-    .filter({ has: page.getByLabel(/Score attack/) });
-  await attack.getByLabel(/Score attack/).fill("playwright-guest");
-  await attack.getByRole("button", { name: "Play ▶" }).click();
-  const card = page.getByRole("region", { name: "@playwright-guest's score" });
-  await expect(card).toBeVisible({ timeout: 15_000 });
-  await expect(card).toContainText("Would rank");
-  await expect(card.getByRole("link", { name: /Claim it/ })).toHaveAttribute(
-    "href",
-    "/claim?login=playwright-guest"
-  );
-  await card.getByRole("button", { name: /Back to hi-scores/ }).click();
-  await expect(page.getByRole("heading", { name: "Hi-scores" })).toBeVisible();
+    .filter({ has: page.getByRole("button", { name: "Find my building" }) });
+
+test("[Landing E2E] the city finds a player's building", async ({ page }) => {
+  await page.goto("/");
+  await expect(
+    page.getByRole("img", { name: /developers as a city/ })
+  ).toBeVisible();
+  await search(page).getByLabel("GitHub username").fill("@Octocat");
+  await search(page).getByRole("button").click();
+  await expect(page.getByText("@octocat is 2 of 5.")).toBeVisible();
 });
 
-test("[Landing E2E] score attack explains unknown players", async ({
+test("[Landing E2E] the city shows where any developer would rank", async ({
   page,
 }) => {
   await page.goto("/");
-  const attack = page
-    .getByRole("search")
-    .filter({ has: page.getByLabel(/Score attack/) });
-  await attack.getByLabel(/Score attack/).fill("nobody-here-12345");
-  await attack.getByRole("button", { name: "Play ▶" }).click();
-  await expect(attack.getByRole("alert")).toContainText(
-    "No public GitHub user",
-    { timeout: 15_000 }
-  );
+  await search(page).getByLabel("GitHub username").fill("playwright-guest");
+  await search(page).getByRole("button").click();
+  await expect(
+    page.getByText(/@playwright-guest would be about \d+ of \d+\./)
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(
+    page.getByRole("link", { name: "Open their profile" })
+  ).toHaveAttribute("href", "/u/playwright-guest");
+});
+
+test("[Landing E2E] the city explains unknown players", async ({ page }) => {
+  await page.goto("/");
+  await search(page).getByLabel("GitHub username").fill("nobody-here-12345");
+  await search(page).getByRole("button").click();
+  await expect(page.getByText(/No public GitHub user/)).toBeVisible({
+    timeout: 15_000,
+  });
 });
 
 test("[Landing E2E] features and FAQ sections are present", async ({

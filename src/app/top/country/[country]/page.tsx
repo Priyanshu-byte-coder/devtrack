@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { CountryFlag } from "@/components/pixel/TopIcons";
+import board from "@/components/leaderboard/board.module.css";
 import TopBoardView from "@/components/top/TopBoardView";
 import {
   TOP_COUNTRIES,
@@ -73,14 +74,11 @@ export default async function TopCountryPage({
       footer={
         <>
           Based in {country.name}?{" "}
-          <Link href="/claim" className="text-[var(--accent)] hover:underline">
+          <Link href="/claim" className={board.link}>
             Claim your profile
           </Link>{" "}
           and see where you rank on the{" "}
-          <Link
-            href="/leaderboard"
-            className="text-[var(--accent)] hover:underline"
-          >
+          <Link href="/leaderboard" className={board.link}>
             DevTrack leaderboard
           </Link>
           . Lists only include people who set a location on GitHub.

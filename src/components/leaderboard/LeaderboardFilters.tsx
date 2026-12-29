@@ -1,10 +1,9 @@
 "use client";
 
 import { LEADERBOARD_LANGUAGES } from "@/lib/leaderboard-languages";
-import { nativeSelectClass } from "@/components/ui/select";
-import { cn } from "@/lib/utils";
 import BarMenu from "@/components/leaderboard/BarMenu";
-import { barCaptionClass, barControlClass } from "@/components/leaderboard/bar";
+import { ChevronDown } from "lucide-react";
+import css from "./board.module.css";
 import { useEffect, useRef } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { PUBLIC_CACHE_PARAM } from "@/lib/public-page-cache";
@@ -148,16 +147,18 @@ export default function LeaderboardFilters() {
         }))}
       />
 
-      <label className={cn(barControlClass, "relative")}>
-        <span className={barCaptionClass}>Language</span>
+      <label className={css.control}>
+        <span className={css.caption}>Language</span>
+        <span aria-hidden="true">
+          {languages.find((item) => item.value === language)?.label ??
+            "All languages"}
+        </span>
+        <ChevronDown aria-hidden="true" size={16} className={css.chevron} />
         <select
           id="leaderboard-language"
           value={language}
           onChange={(event) => updateFilters({ lang: event.target.value })}
-          className={cn(
-            nativeSelectClass,
-            "min-w-0 flex-1 border-0 bg-transparent py-0 pl-0 pr-6 text-sm sm:flex-none"
-          )}
+          className={css.cover}
         >
           <option value="">All languages</option>
           {languages.map((item) => (
@@ -169,11 +170,7 @@ export default function LeaderboardFilters() {
       </label>
 
       {hasFilters && (
-        <button
-          type="button"
-          onClick={clearFilters}
-          className="px-1 py-1.5 text-left text-sm text-[var(--accent)] underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] sm:ml-auto"
-        >
+        <button type="button" onClick={clearFilters} className={css.clear}>
           Clear
         </button>
       )}

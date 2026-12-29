@@ -42,6 +42,21 @@ test("GitHub users who haven't joined get a guest profile with a claim link", as
   ).toBeVisible();
 });
 
+test("a ranked player's profile shows the ranks around them", async ({
+  page,
+}) => {
+  await page.goto("/u/playwright-user");
+  const street = page.getByRole("region", { name: "Neighbours by rank" });
+  await expect(street.getByRole("listitem")).toHaveCount(5);
+  await expect(street.locator("[aria-current]")).toContainText(
+    "@playwright-user"
+  );
+  await expect(street.getByRole("link", { name: "@octocat" })).toHaveAttribute(
+    "href",
+    "/u/octocat"
+  );
+});
+
 test.describe("public profile on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 

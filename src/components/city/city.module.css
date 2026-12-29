@@ -1,0 +1,624 @@
+/* The commit city: every developer is a building, in the greens of the
+   contribution graph, under a yellow sky. The page root takes `city`; the
+   rest are the pieces pages are built from. */
+.city {
+  --sun: #ffe14d;
+  --ink: #12291b;
+  --soft: #3f5a48;
+  --paper: #fff;
+  --tint: #e6f8dc;
+  --tint-2: #cdefbf;
+  --rule: #c6dfbd;
+  /* Orange is only ever you, or the one thing to do next. */
+  --you: #ff7a45;
+  --error: #b93208;
+  /* The tiers, as the contribution graph would shade them. */
+  --bronze: #b4e3a2;
+  --silver: #7cd37d;
+  --gold: #41c765;
+  --platinum: #23a34b;
+  --diamond: #0f7f3a;
+  --legend: #064624;
+  --head: var(--font-sign), "Arial Black", sans-serif;
+  --body: var(--font-text), "Noto Sans Devanagari", Consolas, monospace;
+  --gutter: clamp(16px, 5vw, 80px);
+  background: var(--paper);
+  color: var(--ink);
+  color-scheme: light;
+  /* One weight only in the sign font: never let the browser fake a bolder. */
+  font-synthesis-weight: none;
+  --font-pixel: var(--font-text);
+  font: 400 15px/1.65 var(--body);
+  font-stretch: 80%;
+}
+
+/* The site's own header, footer and sidebar take the city's colours too while
+   one of its pages is open: they, and the shared components, read these. */
+body:has(.city) {
+  --background: #fff;
+  --foreground: #12291b;
+  --muted: #e6f8dc;
+  --muted-foreground: #3f5a48;
+  --card: #fff;
+  --card-foreground: #12291b;
+  --card-muted: #e6f8dc;
+  --border: #12291b;
+  --accent: #0f7f3a;
+  --accent-secondary: #17853b;
+  --accent-foreground: #fff;
+  --accent-soft: #e6f8dc;
+  --ring: #12291b;
+  --focus-ring: #12291b;
+  --success: #0f7f3a;
+  --warning: #8a5a00;
+  --destructive: #b93208;
+  --control: #e6f8dc;
+  --control-hover: #cdefbf;
+  --chart-3: #c93a0e;
+  --tooltip: #12291b;
+  --tooltip-foreground: #fff;
+}
+
+.shell {
+  min-height: 100svh;
+  /* The sidebar of a signed-in player makes the page narrower than the window,
+     so layouts inside follow this box. */
+  container-type: inline-size;
+}
+
+.city b,
+.city strong {
+  font-weight: 700;
+}
+
+.city :focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+/* ── Type ─────────────────────────────────────────────── */
+.display {
+  max-width: 6em;
+  font: 400 clamp(3.2rem, 8cqw, 6.5rem) / 0.9 var(--head);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.street .display {
+  max-width: none;
+  font-size: clamp(2.4rem, 7cqw, 5.4rem);
+}
+
+.heading {
+  font: 400 clamp(1.9rem, 4.6vw, 4.2rem) / 1 var(--head);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.title {
+  font: 400 1.4em / 1.1 var(--head);
+}
+
+/* Text straight after a heading. */
+:is(.display, .heading) + p {
+  margin-top: 14px;
+}
+
+.lead {
+  max-width: 38em;
+  text-wrap: pretty;
+}
+
+/* Headings in the shared components, set like the city's signs. */
+.city :is(h1, h2):global(.font-pixel) {
+  font-family: var(--head);
+  font-weight: 400;
+  text-transform: none;
+}
+
+/* The one dark panel among the shared components. */
+.city :global(.continue-screen) {
+  --muted-foreground: #cdefbf;
+  --destructive: #ffb59b;
+}
+
+/* ── Pieces ───────────────────────────────────────────── */
+.page {
+  max-width: calc(1280px + 2 * var(--gutter));
+  margin: 0 auto;
+  padding: clamp(28px, 4vw, 56px) var(--gutter) clamp(56px, 8vw, 100px);
+}
+
+.panel {
+  border: 3px solid var(--ink);
+  background: var(--paper);
+}
+
+/* A panel that is a link. */
+.tile {
+  border: 3px solid var(--ink);
+  background: var(--paper);
+}
+
+.tile:hover {
+  background: var(--sun);
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  padding: 0 24px;
+  border: 3px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.primary {
+  background: var(--you);
+}
+
+.button:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.input {
+  width: 100%;
+  min-width: 0;
+  min-height: 60px;
+  padding: 0 16px;
+  border: 3px solid var(--ink);
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.input::placeholder {
+  color: var(--soft);
+  font-weight: 400;
+  opacity: 1;
+}
+
+/* A developer's picture. Size it with --face. */
+.face {
+  display: block;
+  flex: none;
+  width: var(--face, 44px);
+  height: var(--face, 44px);
+  background: var(--tint) center / cover;
+}
+
+/* A tier's block of the graph, and its name. Colour it with --c. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+}
+
+.chip::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  background: var(--c, var(--rule));
+}
+
+/* A bar that fills to --v (0 to 1), in --c. */
+.meter {
+  height: 14px;
+  border: 2px solid var(--ink);
+  background: var(--paper);
+}
+
+.meter::after {
+  content: "";
+  display: block;
+  width: calc(var(--v, 0) * 100%);
+  height: 100%;
+  background: var(--c, var(--diamond));
+}
+
+.rows > * + * {
+  border-top: 2px solid var(--rule);
+}
+
+/* ── The hero: the sky, and the city under it ─────────── */
+.hero,
+.street {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='540 90 800 270' width='800' height='270' fill='white'%3E%3Cpath d='M1010 190h52v-26h40v-26h92v26h52v26h46v26h-282z'/%3E%3Cpath d='M560 132h40v-22h70v22h44v22h-154z'/%3E%3Cpath d='M1270 330h36v-22h66v22h50v22h-152z'/%3E%3C/svg%3E")
+      right 24px top 40px no-repeat,
+    var(--sun);
+}
+
+.hero {
+  position: relative;
+  overflow: hidden;
+}
+
+.copy {
+  max-width: calc(1280px + 2 * var(--gutter));
+  margin: 0 auto;
+  padding: clamp(24px, 3vw, 44px) var(--gutter);
+}
+
+/* The words stand in front of the city, and leave it within the pointer's
+   reach. */
+.copy > :not(.canvas) {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.copy :is(a, form, p, h1) {
+  pointer-events: auto;
+}
+
+.copy > .find {
+  width: fit-content;
+  max-width: 500px;
+}
+
+.canvas {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: pan-y;
+}
+
+.copy:has(.canvas) {
+  display: flex;
+  flex-direction: column;
+  min-height: clamp(800px, 80cqw, 1180px);
+}
+
+.find {
+  margin-top: 22px;
+}
+
+.find label {
+  display: block;
+  margin-bottom: 8px;
+  font-weight: 700;
+}
+
+.find form > div {
+  display: flex;
+}
+
+.find input {
+  border-right: 0;
+}
+
+.find button {
+  min-height: 60px;
+}
+
+.answer {
+  max-width: 300px;
+  min-height: 5em;
+  margin-top: 14px;
+  /* The city's corner runs behind it at some widths. */
+  width: fit-content;
+  background: var(--sun);
+}
+
+.answer b {
+  display: block;
+  font-size: 1.1em;
+  line-height: 1.4;
+}
+
+/* On a phone the city stands under the words instead of behind them. */
+@container (max-width: 1000px) {
+  .hero,
+  .street {
+    background-position: right -260px top 12px;
+    background-size: 560px auto;
+  }
+
+  .copy:has(.canvas) {
+    min-height: 0;
+    padding-bottom: 0;
+  }
+
+  .copy > .find {
+    width: 100%;
+  }
+
+  .actions {
+    margin-block: 20px;
+  }
+
+  .canvas {
+    position: relative;
+    order: 1;
+    width: calc(100% + 2 * var(--gutter));
+    height: clamp(530px, 110cqw, 800px);
+    margin: 0 calc(-1 * var(--gutter)) 0;
+  }
+
+  .answer {
+    max-width: none;
+    min-height: 3.4em;
+  }
+}
+
+@container (max-width: 480px) {
+  .find form > div {
+    display: grid;
+    gap: 8px;
+  }
+
+  .find input {
+    border-right: 3px solid var(--ink);
+  }
+}
+
+/* ── The top ten: towers seen from the street ─────────── */
+.towers {
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 150px));
+  margin-top: 8px;
+}
+
+/* Two rows shared by every tower, so they all stand on one street. */
+.towers :is(li, a) {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+}
+
+.towers a {
+  text-align: center;
+}
+
+.towers a:focus-visible {
+  outline-offset: -3px;
+}
+
+.towers svg {
+  display: block;
+  align-self: end;
+  width: 100%;
+}
+
+.towers span {
+  display: block;
+}
+
+.sign {
+  padding: 14px 4px 0;
+  border-top: 6px solid var(--ink);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+/* A place's name may be split with a hyphen; a username may not. */
+.words {
+  hyphens: auto;
+}
+
+.towers a:hover .sign b {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.score {
+  margin: 6px 0 2px;
+  font: 400 clamp(20px, 2.2cqw, 28px) / 1 var(--head);
+  white-space: nowrap;
+}
+
+.soft {
+  color: var(--soft);
+}
+
+.underline {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px 40px;
+}
+
+/* ── The score and the tiers, in buildings ────────────── */
+.actions {
+  display: grid;
+  justify-items: stretch;
+  width: fit-content;
+  margin: auto -4px 0;
+}
+
+.tinted {
+  background: var(--tint);
+}
+
+.built {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 32px clamp(24px, 4cqw, 56px);
+}
+
+.built p {
+  max-width: 34em;
+  margin-top: 16px;
+}
+
+.built svg {
+  width: 100%;
+  max-width: 360px;
+  margin: 0 auto;
+}
+
+.built dl > div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  padding: 12px 0 22px;
+  border-top: 3px solid var(--ink);
+}
+
+.built :is(dt, dd:nth-of-type(1)) {
+  font: 400 1.7em / 1 var(--head);
+}
+
+.built dd:nth-of-type(2) {
+  grid-column: 1 / -1;
+}
+
+.tiers {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  align-items: end;
+  gap: 24px 8px;
+  margin-top: 24px;
+}
+
+.tiers svg {
+  display: block;
+  width: 100%;
+}
+
+.tiers b {
+  display: block;
+  font: 400 1.6em / 1.1 var(--head);
+}
+
+.tiers div {
+  text-align: center;
+}
+
+/* ── A player's street ────────────────────────────────── */
+.street > header {
+  max-width: calc(1280px + 2 * var(--gutter));
+  margin: 0 auto;
+  padding: clamp(20px, 3vw, 36px) var(--gutter) 0;
+}
+
+.street ol {
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  /* The lawn, with a road along its near edge. */
+  background: linear-gradient(
+    transparent 58%,
+    #8cc47a 58%,
+    #c9edb4 calc(58% + 6px)
+  );
+}
+
+.street li {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+}
+
+.street svg {
+  align-self: end;
+  justify-self: center;
+  width: min(100%, 190px);
+}
+
+.street li > div {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 2px;
+  padding: 14px 4px 24px;
+  border-top: 14px solid #085c2d;
+  background: var(--sun);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.street a {
+  font-weight: 700;
+}
+
+.street a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.place {
+  display: inline-block;
+  padding: 4px 10px;
+  font: 400 26px / 1.1 var(--head);
+}
+
+.place[data-you] {
+  background: var(--you);
+}
+
+/* Below a laptop's width the ten towers stand on two streets of five. */
+@container (max-width: 900px) {
+  .built {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .towers {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    row-gap: 24px;
+  }
+}
+
+@container (max-width: 700px) {
+  .built svg {
+    max-width: 260px;
+  }
+
+  .tiers {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .sign {
+    padding-inline: 1px;
+    font-size: 11px;
+  }
+
+  /* Room for a follower count in a fifth of a phone. */
+  .score {
+    font-size: clamp(14px, 4.4cqw, 28px);
+  }
+}
+
+@media (max-width: 560px) {
+  .city {
+    font-size: 14px;
+  }
+
+  .street li {
+    font-size: 11px;
+  }
+
+  .place {
+    padding: 3px 5px;
+    font-size: 19px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .city *,
+  .city *::before,
+  .city *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

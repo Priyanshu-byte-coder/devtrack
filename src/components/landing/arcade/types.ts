@@ -1,4 +1,4 @@
-import type { Tier } from "@/lib/gamification/scoring";
+import type { Building } from "@/components/city/draw";
 
 export type RepoStats = {
   stars: number;
@@ -16,17 +16,17 @@ export type RepoStats = {
   mergedPRs: number;
 };
 
-/** One row of the landing page's hi-score table. */
+/** One of the landing page's top ten. */
 export interface LandingLeader {
   username: string;
   scoreV2: number;
-  tier: Tier;
-  streak: number;
 }
 
-/** The hi-score table's data: the top five and how many players are ranked. */
+/** The landing page's city: everyone in it, and the top ten. */
 export interface LandingBoard {
   leaders: LandingLeader[];
+  /** Best first, as many as the city has room for. */
+  buildings: Building[];
   playerCount: number;
   /** The leaderboard failed or timed out, so the counts above aren't real. */
   unavailable?: boolean;

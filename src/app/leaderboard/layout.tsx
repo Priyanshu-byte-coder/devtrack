@@ -1,1 +1,1 @@
-export { default } from "@/components/shell/OptionalAppShell";
+export { default } from "@/components/city/CityShell";

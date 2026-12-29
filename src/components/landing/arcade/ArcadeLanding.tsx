@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { JsonLd } from "@/lib/seo/json-ld";
-import BootIntro from "./BootIntro";
+import css from "@/components/city/city.module.css";
+import { cityFonts } from "@/components/city/fonts";
 import Hero from "./Hero";
 import { HowToPlay, TierLadder } from "./Gameplay";
 import { FlexBadges, PowerUps } from "./Flex";
@@ -23,9 +24,9 @@ async function LiveCoOp({ stats }: { stats: Promise<RepoStats> }) {
 }
 
 /**
- * The arcade landing page. Each section is server-rendered; motion is opt-in
+ * The landing page: the city, then how to get into it. Each section is server-rendered; motion is opt-in
  * per element. The live data arrives as promises so the page streams at once
- * and the hi-scores and repository numbers fill in when they're ready.
+ * and the city and repository numbers fill in when they're ready.
  */
 export default function ArcadeLanding({
   repoStats,
@@ -35,8 +36,7 @@ export default function ArcadeLanding({
   board: Promise<LandingBoard>;
 }) {
   return (
-    <main className="bg-[var(--background)] text-[var(--foreground)]">
-      <BootIntro />
+    <main className={`${css.city} ${css.shell} ${cityFonts}`}>
       <JsonLd data={faqJsonLd()} />
       <Hero board={board} />
       <HowToPlay />
