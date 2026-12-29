@@ -36,6 +36,7 @@ function stubBoard(rows: Record<string, Week>) {
     ...week,
   }));
   mocks.savedLeaderboard.mockResolvedValue({
+    generatedAt: new Date().toISOString(),
     leaders: { streak: commits, commits, prs: commits },
   });
 }

@@ -451,10 +451,10 @@ export async function GET(request: Request) {
     // run, and every call timed out with a 504 while the week board was
     // missing (2026-12-12). Without a board, each user's week comes from
     // GitHub search instead.
-    const savedBoard = await savedLeaderboard("week", {
+    const referenceTime = new Date();
+  const savedBoard = await savedLeaderboard("week", {
       allowStale: true,
       }).catch(() => null);
-    const now = new Date();
     const generatedAt = savedBoard ?
       new Date(savedBoard.generatedAt)
       : null;
@@ -462,7 +462,7 @@ export async function GET(request: Request) {
       generatedAt &&
       !Number.isNaN(generatedAt.getTime()) &&
       generatedAt.toISOString().slice(0, 10) ===
-      now.toISOString().slice(0, 10)
+      referenceTime.toISOString().slice(0, 10)
       ? savedBoard
       : null;
         

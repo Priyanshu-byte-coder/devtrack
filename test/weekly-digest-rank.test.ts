@@ -54,6 +54,7 @@ function entry(
 /** Serve the weekly board with the commits list in the given order. */
 function stubBoard(commits: BoardEntry[]) {
   mocks.savedLeaderboard.mockResolvedValue({
+    generatedAt: new Date().toISOString(),
     leaders: { streak: commits, commits, prs: commits },
   });
 }
