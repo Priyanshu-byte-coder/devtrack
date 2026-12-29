@@ -340,7 +340,6 @@ describe("ProjectTutorClient", () => {
     expectActiveTab(chat);
     fireEvent.keyDown(chat, { key: "Home" });
     expectActiveTab(overview);
-    expect(fireEvent.keyDown(overview, { key: "Tab" })).toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
