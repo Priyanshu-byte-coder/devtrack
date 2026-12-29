@@ -230,6 +230,15 @@ async function getCombinedIssuesMetrics(session: Session, bypass: boolean) {
       return combinedFailureResponse(results);
     }
 
+    if (fulfilled.length < results.length) {
+      const reason = `Issue metrics loaded for ${fulfilled.length} of ${results.length} linked accounts`;
+      return Response.json({
+        ...merged,
+        complete: false,
+        partialReason: [merged.partialReason, reason].filter(Boolean).join("; "),
+      });
+    }
+
     return Response.json(merged);
   } catch (e) {
     return issuesApiErrorResponse(e);

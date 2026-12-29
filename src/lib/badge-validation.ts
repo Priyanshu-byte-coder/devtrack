@@ -13,8 +13,7 @@ import { NextResponse } from "next/server";
 // ── GitHub username regex ─────────────────────────────────────────────────────
 // Rules: 1–39 chars, alphanumeric + hyphens, cannot start or end with hyphen,
 // no consecutive hyphens.
-const GITHUB_USERNAME_RE =
-  /^[a-zA-Z0-9]([a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$/;
+const GITHUB_USERNAME_RE = /^[a-zA-Z0-9]([a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$/;
 
 /**
  * Returns true only when `username` is a structurally valid GitHub username.
@@ -66,6 +65,59 @@ export async function isRegisteredDevTrackUser(
   }
 
   return data !== null;
+}
+
+export type PublicBadgeWidget = "contributions" | "streak";
+
+/**
+ * Returns true when `username` belongs to a public DevTrack profile that has
+ * not hidden `widget`. Returns false for unknown, private, or hidden profiles.
+ * Throws when the Supabase lookup fails so callers fail closed rather than
+ * serving or caching hidden data.
+ *
+ * When Supabase is not configured (local development without a database),
+ * mirrors `isRegisteredDevTrackUser` and returns true.
+ */
+export async function isPublicBadgeWidgetEnabled(
+  username: string,
+  widget: PublicBadgeWidget
+): Promise<boolean> {
+  const supabase = getSupabase();
+  if (!supabase) {
+    return true;
+  }
+
+  const { data, error } = await supabase
+    .from("users")
+    .select("is_public, public_widgets")
+    .ilike("github_login", username)
+    .maybeSingle();
+
+  if (error) {
+    console.error(
+      "[badge-validation] Supabase visibility error:",
+      error.message
+    );
+    throw new Error(`Badge visibility lookup failed: ${error.message}`);
+  }
+
+  if (!data) {
+    return false;
+  }
+
+  const row = data as { is_public?: unknown; public_widgets?: unknown };
+  if (row.is_public !== true) {
+    return false;
+  }
+
+  if (
+    Array.isArray(row.public_widgets) &&
+    !row.public_widgets.includes(widget)
+  ) {
+    return false;
+  }
+
+  return true;
 }
 
 // ── Error badge helpers ───────────────────────────────────────────────────────

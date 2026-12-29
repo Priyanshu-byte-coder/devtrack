@@ -2,7 +2,7 @@ name: Auto-unassign inactive contributors
 
 on:
   schedule:
-    - cron: "0 2 * * *" # daily at 02:00 UTC
+    - cron: "17 2 * * *" # daily at 02:17 UTC; GitHub drops many runs queued on the hour
   workflow_dispatch:
 
 permissions:
@@ -20,7 +20,10 @@ jobs:
           script: |
             const { owner, repo } = context.repo;
             const DAYS_LIMIT = 7;
-            const MS_LIMIT = DAYS_LIMIT * 24 * 60 * 60 * 1000;
+            const REMINDER_DAY = 5;
+            const MS_PER_DAY = 24 * 60 * 60 * 1000;
+            const MS_LIMIT = DAYS_LIMIT * MS_PER_DAY;
+            const REMINDER_MARKER = '<!-- unassign-reminder -->';
             const now = Date.now();
 
             // All open issues with status:assigned label
@@ -54,7 +57,7 @@ jobs:
               if (assignedEvents.length === 0) continue;
 
               const assignedAt = new Date(assignedEvents[0].created_at).getTime();
-              if (now - assignedAt < MS_LIMIT) continue; // still within deadline
+              if (now - assignedAt < REMINDER_DAY * MS_PER_DAY) continue; // too early even for a reminder
 
               const assignees = issue.assignees.map(a => a.login);
 
@@ -79,6 +82,35 @@ jobs:
 
               if (hasLinkedPR) continue; // contributor opened a PR — leave them alone
 
+              const comments = timeline.filter(event => event.event === 'commented');
+
+              // The reminder already posted for this assignment, if any. One from
+              // an earlier assignment of the same issue doesn't count.
+              const reminder = comments.find(comment =>
+                comment.user?.type === 'Bot' &&
+                comment.body?.includes(REMINDER_MARKER) &&
+                new Date(comment.created_at).getTime() >= assignedAt
+              );
+              const remindedAt = reminder ? new Date(reminder.created_at).getTime() : null;
+
+              // A reply from an assignee after the reminder restarts the clock.
+              const replies = remindedAt === null ? [] : comments
+                .filter(comment => assignees.includes(comment.user?.login))
+                .map(comment => new Date(comment.created_at).getTime())
+                .filter(repliedAt => repliedAt > remindedAt);
+              const clockStart = Math.max(assignedAt, ...replies);
+
+              if (now - clockStart < MS_LIMIT) {
+                if (!reminder) {
+                  await github.rest.issues.createComment({
+                    owner, repo, issue_number: issue.number,
+                    body: `${REMINDER_MARKER}\nHey @${assignees.join(', @')} — this issue was assigned ${REMINDER_DAY} days ago and has no PR yet. It will be unassigned in ${DAYS_LIMIT - REMINDER_DAY} days unless you open a PR (a draft is fine) or reply here.\n\nNeed more time? Any reply gives you another ${DAYS_LIMIT} days.`,
+                  });
+                  console.log(`Reminded ${assignees.join(', ')} on #${issue.number}`);
+                }
+                continue; // still within deadline
+              }
+
               // Unassign
               await github.rest.issues.removeAssignees({
                 owner, repo, issue_number: issue.number, assignees,
@@ -93,9 +125,12 @@ jobs:
                 // Label already removed — ignore
               }
 
+              const since = replies.length > 0
+                ? `it has been ${DAYS_LIMIT} days since your last reply`
+                : `this issue was assigned ${DAYS_LIMIT} days ago`;
               await github.rest.issues.createComment({
                 owner, repo, issue_number: issue.number,
-                body: `Hey @${assignees.join(', @')} — this issue was assigned ${DAYS_LIMIT} days ago with no PR opened. Unassigning so others can pick it up.\n\nStill working on it? Drop a comment and request re-assignment.`,
+                body: `Hey @${assignees.join(', @')} — ${since} with no PR opened. Unassigning so others can pick it up.\n\nStill working on it? Drop a comment and request re-assignment.`,
               });
 
               console.log(`Unassigned #${issue.number} from ${assignees.join(', ')}`);
