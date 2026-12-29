@@ -466,7 +466,9 @@
 .dialog {
   --slot: 108px;
   position: fixed;
-  inset: 0 auto 0 calc(var(--edge, 0px) + var(--gutter));
+  /* Clear of the site's top bar, and never taller than what is left. */
+  inset: calc(var(--bar) + 16px) auto 16px
+    calc(var(--edge, 0px) + var(--gutter));
   width: min(500px, 100vw - 2 * var(--gutter));
   max-width: none;
   height: fit-content;
@@ -482,11 +484,18 @@
   background: none;
 }
 
+/* The page stays put behind an open card. */
+:global(html):has(.dialog[open]) {
+  overflow: hidden;
+}
+
 .sheet {
+  --pad: 26px;
   position: relative;
-  max-height: calc(100svh - 60px);
-  padding: 26px;
+  max-height: calc(100svh - var(--bar) - 32px);
+  padding: var(--pad);
   overflow: auto;
+  overscroll-behavior: contain;
   border-radius: 8px;
   background: #0c1330;
   box-shadow: inset 0 0 0 1px var(--line);
@@ -567,6 +576,34 @@
 
 .sheet [hidden] {
   display: none;
+}
+
+.sheet[data-view="fight"] :is(.score, nav) {
+  display: none;
+}
+
+.quick {
+  margin-top: 20px;
+  color: var(--soft);
+  font-size: 0.86em;
+}
+
+/* The fight's buttons on one line, kept in sight at the bottom. */
+.actions.row {
+  position: sticky;
+  bottom: calc(var(--pad) * -1);
+  flex-wrap: nowrap;
+  margin: 14px calc(var(--pad) * -1) calc(var(--pad) * -1);
+  padding: 12px var(--pad) var(--pad);
+  background: #0c1330;
+}
+
+.actions.row .main {
+  flex: 1 1 auto;
+}
+
+.actions.row > :not(.main) {
+  flex: none;
 }
 
 .sheet dl {
@@ -651,17 +688,38 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
-  margin: 18px -12px -14px;
+  margin: 20px -10px -12px;
+  padding-top: 12px;
+  border-top: 1px solid #1d2856;
 }
 
 .sheet nav button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   min-width: 0;
-  padding: 9px 12px;
+  padding: 8px 10px;
   border-radius: 4px;
   text-align: left;
 }
 
+.sheet nav button > span:not([aria-hidden]) {
+  min-width: 0;
+}
+
+.sheet nav button > [aria-hidden] {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 4px;
+  background: #1a2450;
+  font-weight: 700;
+}
+
 .sheet nav button:last-child {
+  justify-content: flex-end;
   text-align: right;
 }
 
@@ -693,7 +751,7 @@
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: 12px;
-  margin-top: 22px;
+  margin-top: 12px;
 }
 
 .sides p {
@@ -708,9 +766,9 @@
 }
 
 .sides b {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 
 .sides .tally {
@@ -732,7 +790,7 @@
   grid-template-columns: 4.2em 1fr 7em 1fr 4.2em;
   align-items: center;
   gap: 8px;
-  padding: 7px 0;
+  padding: 6px 0;
   color: var(--soft);
 }
 
@@ -866,6 +924,8 @@
 }
 
 .pairs {
+  display: grid;
+  gap: 12px;
   margin-top: 26px;
 }
 
@@ -873,9 +933,14 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  gap: 16px;
-  padding: 14px 0;
-  border-bottom: 1px solid var(--line);
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 6px;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition:
+    box-shadow 0.2s,
+    transform 0.2s var(--out);
 }
 
 .pairs a > span {
@@ -883,17 +948,32 @@
   align-items: center;
   gap: 12px;
   min-width: 0;
-  font-weight: 600;
 }
 
 .pairs a > span:last-child {
   flex-direction: row-reverse;
+  text-align: right;
 }
 
-.pairs a > span span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.pairs a > span > span {
+  min-width: 0;
+}
+
+.pairs a > span b {
+  display: block;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+
+.pairs a > span small {
+  display: block;
+  color: var(--soft);
+  font-size: 0.86em;
+}
+
+.pairs .face {
+  --face: 44px;
+  box-shadow: 0 0 0 2px var(--c, var(--line));
 }
 
 .pairs a > b {
@@ -902,7 +982,8 @@
 }
 
 .pairs a:hover {
-  border-color: var(--white);
+  box-shadow: inset 0 0 0 1px var(--white);
+  transform: translateY(-2px);
 }
 
 .pairs a:hover > b {
@@ -1064,9 +1145,15 @@
   }
 
   .sheet {
-    max-height: 72svh;
-    padding: 20px 20px calc(20px + env(safe-area-inset-bottom));
+    --pad: 20px;
+    max-height: calc(100svh - var(--bar) - 64px);
+    padding: var(--pad) var(--pad)
+      calc(var(--pad) + env(safe-area-inset-bottom));
     border-radius: 12px 12px 0 0;
+  }
+
+  .actions.row {
+    padding-bottom: calc(var(--pad) + env(safe-area-inset-bottom));
   }
 
   .slot {
@@ -1132,12 +1219,25 @@
     grid-template-columns: 1fr;
   }
 
+  /* One player above the other, so long names keep their line. */
   .pairs a {
-    gap: 10px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding: 12px 14px;
+  }
+
+  .pairs a > span:last-child {
+    flex-direction: row;
+    text-align: left;
+  }
+
+  .pairs a > b {
+    padding-left: 50px;
+    font-size: 0.9em;
   }
 
   .pairs .face {
-    --face: 32px;
+    --face: 38px;
   }
 }
 

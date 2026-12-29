@@ -288,6 +288,9 @@ function Card() {
         </form>
 
         <div data-fight hidden>
+          <p className={css.quick}>
+            Quick duel: 5 of the 8 rounds, from the leaderboard
+          </p>
           <div className={css.sides}>
             <p>
               <i className={css.face} data-my-face />
@@ -303,27 +306,33 @@ function Card() {
           </div>
           <ol className={css.rounds} data-rounds />
           <p className={css.verdict} data-verdict role="status" />
-          <div className={css.actions}>
+          <div className={`${css.actions} ${css.row}`}>
             <a className={css.main} data-full>
-              See the full duel
+              See all 8 rounds
             </a>
             <button type="button" data-again>
-              Again
+              Replay
             </button>
             <button type="button" data-back>
-              Back to stats
+              Back
             </button>
           </div>
         </div>
 
         <nav aria-label="Neighbours in the ranking">
           <button type="button" data-up>
-            <small />
-            <b />
+            <span aria-hidden="true">↑</span>
+            <span>
+              <small />
+              <b />
+            </span>
           </button>
           <button type="button" data-down>
-            <small />
-            <b />
+            <span>
+              <small />
+              <b />
+            </span>
+            <span aria-hidden="true">↓</span>
           </button>
         </nav>
       </div>

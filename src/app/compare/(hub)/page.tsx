@@ -3,7 +3,14 @@ import { redirect } from "next/navigation";
 import Link from "@/components/Link";
 import Arena from "@/components/compare/arena/Arena";
 import css from "@/components/compare/arena/arena.module.css";
-import { face, toRow, type Fighter } from "@/components/compare/arena/fighters";
+import {
+  BANDS,
+  face,
+  nth,
+  toRow,
+  type Fighter,
+} from "@/components/compare/arena/fighters";
+import type { CSSProperties } from "react";
 import { readNames } from "@/components/compare/arena/names";
 import { authOptions } from "@/lib/auth";
 import { ROUNDS, duelPath } from "@/lib/duel";
@@ -91,10 +98,9 @@ export default async function ComparePage({
     loadFighters(),
     getServerSession(authOptions),
   ]);
-  const duels = PAIRS.filter(([, b]) => fighters[b]).map(([a, b]) => [
-    fighters[a],
-    fighters[b],
-  ]);
+  const duels = PAIRS.filter(([, b]) => fighters[b]).map(
+    ([a, b]) => [a, b] as const
+  );
 
   return (
     // Without the board the page still works, but isn't worth caching for long
@@ -126,11 +132,11 @@ export default async function ComparePage({
             <p>The three best on the board, against each other.</p>
             <ul className={css.pairs}>
               {duels.map(([a, b]) => (
-                <li key={`${a.name}-${b.name}`}>
-                  <Link href={duelPath(a.name, b.name)}>
-                    <Side fighter={a} />
+                <li key={`${a}-${b}`}>
+                  <Link href={duelPath(fighters[a].name, fighters[b].name)}>
+                    <Side fighter={fighters[a]} rank={a} />
                     <b>vs</b>
-                    <Side fighter={b} />
+                    <Side fighter={fighters[b]} rank={b} />
                   </Link>
                 </li>
               ))}
@@ -145,7 +151,8 @@ export default async function ComparePage({
             wins the most rounds wins the duel. Both sides are measured from
             public GitHub data the same way, so it&apos;s a fair fight. If a
             DevTrack member hides a stat on their profile, that round is a no
-            contest.
+            contest. The quick duel on a player&apos;s card plays the five
+            rounds the leaderboard knows; the full duel plays all eight.
           </p>
           <ol className={css.rules}>
             {ROUNDS.map((round, i) => (
@@ -161,14 +168,24 @@ export default async function ComparePage({
   );
 }
 
-function Side({ fighter }: { fighter: Fighter }) {
+function Side({ fighter, rank }: { fighter: Fighter; rank: number }) {
   return (
     <span>
       <i
         className={css.face}
-        style={{ backgroundImage: `url("${face(fighter.avatar, 80)}")` }}
+        style={
+          {
+            backgroundImage: `url("${face(fighter.avatar, 96)}")`,
+            "--c": BANDS[fighter.tier]?.color,
+          } as CSSProperties
+        }
       />
-      <span>{fighter.name}</span>
+      <span>
+        <b>{fighter.name}</b>
+        <small>
+          {nth(rank + 1)}, {fighter.score} points
+        </small>
+      </span>
     </span>
   );
 }

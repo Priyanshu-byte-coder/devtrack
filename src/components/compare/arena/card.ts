@@ -133,6 +133,8 @@ export function playerCard(
 
   function view(name: "stats" | "ask" | "fight") {
     fight++;
+    // The fight needs the room: the score and the neighbours step aside.
+    sheet.dataset.view = name;
     for (const each of ["stats", "ask", "fight"])
       get(each).hidden = each !== name;
   }
@@ -176,8 +178,14 @@ export function playerCard(
       const button = get<HTMLButtonElement>(name);
       const next = fighters[at];
       button.disabled = !next;
-      button.querySelector("small")!.textContent = next ? nth(at + 1) : "";
-      button.querySelector("b")!.textContent = next?.name ?? "";
+      button.querySelector("small")!.textContent = next
+        ? name === "up"
+          ? "One place up"
+          : "One place down"
+        : "";
+      button.querySelector("b")!.textContent = next
+        ? `${nth(at + 1)} ${next.name}`
+        : "";
     }
     view("stats");
   }

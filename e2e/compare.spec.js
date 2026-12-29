@@ -93,7 +93,7 @@ test("a pillar opens a player card and plays a duel", async ({ page }) => {
   await card.getByRole("button", { name: "Duel playwright-user" }).click();
   await expect(card.getByRole("status")).toHaveText(/playwright-user wins/);
   await expect(
-    card.getByRole("link", { name: "See the full duel" })
+    card.getByRole("link", { name: "See all 8 rounds" })
   ).toHaveAttribute("href", "/compare/octocat-vs-playwright-user");
   await page.keyboard.press("Escape");
   await expect(card).toBeHidden();

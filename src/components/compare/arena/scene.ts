@@ -84,9 +84,23 @@ export function runScene(
     );
     card.style.transform = `translateX(${Math.round(to - from)}px)`;
   };
+  /** A planted flag whose card would leave the window slides back in. */
+  const keepIn = (el: HTMLElement) => {
+    const card = el.firstElementChild as HTMLElement;
+    card.style.transform = "";
+    const box = card.getBoundingClientRect();
+    const view = root.getBoundingClientRect();
+    const [min, max] = [view.left + 12, view.right - 12];
+    const shift =
+      box.left < min ? min - box.left : box.right > max ? max - box.right : 0;
+    if (shift) card.style.transform = `translateX(${Math.round(shift)}px)`;
+  };
   const pinAll = () => {
     const { tops, frame } = map();
-    for (const el of flags) pin(el, tops[Number(el.dataset.flag)]);
+    for (const el of flags) {
+      pin(el, tops[Number(el.dataset.flag)]);
+      keepIn(el);
+    }
     pin(
       get("mark"),
       frame.reduce((a, b) => (b[0] < a[0] ? b : a))
@@ -214,6 +228,7 @@ export function runScene(
 
   // Somebody's card: the view moves in on their pillar.
   const dialog = root.querySelector("dialog")!;
+  let scrolled: number | null = null;
   const card = playerCard(
     dialog,
     {
@@ -236,14 +251,21 @@ export function runScene(
         show(index);
         if (index < 0) {
           scene.style.transform = "";
+          if (scrolled !== null) {
+            window.scrollTo({ top: scrolled, behavior: "instant" });
+            scrolled = null;
+          }
           return { now, then: now, size: 0 };
         }
-        // On a phone the pillars are further down the page.
-        if (small)
+        // On a phone the pillars are further down the page. The page goes
+        // back where it was when the card shuts.
+        if (small) {
+          if (scrolled === null) scrolled = window.scrollY;
           window.scrollTo({
             top: before.top + window.scrollY - 57,
             behavior: "instant",
           });
+        }
         const view = root.getBoundingClientRect();
         dialog.style.setProperty("--edge", `${view.left}px`);
         const [w, h] = [scene.offsetWidth, scene.offsetHeight];

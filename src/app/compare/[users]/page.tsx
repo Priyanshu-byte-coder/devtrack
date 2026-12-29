@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
+import type { CSSProperties } from "react";
 import Link from "@/components/Link";
 import { notFound, permanentRedirect } from "next/navigation";
-import TierBadge from "@/components/gamification/TierBadge";
-import LevelChip from "@/components/gamification/LevelChip";
-import DuelRounds from "@/components/compare/DuelRounds";
-import RematchForm from "@/components/compare/RematchForm";
-import CopyLinkButton from "@/components/CopyLinkButton";
+import arena from "@/components/compare/arena/arena.module.css";
+import css from "@/components/compare/arena/duel.module.css";
+import DuelRounds from "@/components/compare/arena/DuelRounds";
+import CopyDuelLink from "@/components/compare/arena/CopyDuelLink";
+import Rematch from "@/components/compare/arena/Rematch";
+import { BANDS } from "@/components/compare/arena/fighters";
 import { isValidGitHubUsername } from "@/lib/validate-github-username";
 import {
   duelPath,
@@ -24,8 +26,8 @@ export const dynamic = "force-dynamic";
 
 const BASE_URL = process.env.NEXT_PUBLIC_APP_URL ?? "https://devtrack.live";
 const SIDE_COLOR: Record<Side, string> = {
-  left: "var(--accent)",
-  right: "#fb7185",
+  left: "var(--p1)",
+  right: "var(--p2)",
 };
 
 function parse(slug: string) {
@@ -103,183 +105,136 @@ export default async function DuelPage({
       ? left
       : right
     : null;
+  const contested = result.rounds.filter((r) => r.winner !== null).length;
 
   return (
-    <div className="pb-10">
-      <p className="font-pixel text-xs uppercase tracking-[0.18em] text-[var(--accent)]">
-        Duel
-      </p>
-      <h1 className="sr-only">
-        @{left.login} vs @{right.login}
-      </h1>
+    <div className={arena.arena}>
+      <div className={css.page}>
+        <Link href="/compare" className={css.back}>
+          <span aria-hidden="true">←</span> All duels
+        </Link>
+        <h1 className="sr-only">
+          @{left.login} vs @{right.login}
+        </h1>
 
-      {/* Fighters */}
-      <section
-        aria-label="Fighters"
-        className="mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-6"
-      >
-        <Fighter fighter={left} side="left" />
-        <span
-          aria-hidden="true"
-          className="font-pixel text-4xl text-[var(--foreground)] [text-shadow:3px_3px_0_var(--accent),-3px_-3px_0_#fb7185] sm:text-6xl"
+        <section aria-label="Fighters" className={css.stage}>
+          <Fighter fighter={left} side="left" />
+          <span aria-hidden="true" className={css.vs}>
+            vs
+          </span>
+          <Fighter fighter={right} side="right" />
+        </section>
+
+        <section
+          aria-label="Result"
+          className={css.verdict}
+          style={
+            result.winner
+              ? ({ "--won": SIDE_COLOR[result.winner] } as CSSProperties)
+              : undefined
+          }
         >
-          VS
-        </span>
-        <Fighter fighter={right} side="right" />
-      </section>
+          <p className={css.kicker}>
+            {result.flawless
+              ? "Flawless victory"
+              : winner
+                ? "Winner"
+                : "It's a draw"}
+          </p>
+          <p className={css.headline}>
+            {winner ? (
+              <>
+                <span>@{winner.login}</span> wins
+              </>
+            ) : (
+              "Nobody wins"
+            )}
+          </p>
+          <p className={css.tally}>
+            <span data-side="left">{result.wins.left}</span>
+            <i>–</i>
+            <span data-side="right">{result.wins.right}</span>
+          </p>
+          <p>
+            Rounds won, of {contested} contested · from public GitHub activity
+          </p>
+        </section>
 
-      {/* Verdict */}
-      <section
-        aria-label="Result"
-        className="px-frame px-scanlines mt-8 bg-[var(--card)] px-4 py-6 text-center"
-        style={
-          winner
-            ? { ["--px-c" as string]: SIDE_COLOR[result.winner as Side] }
-            : undefined
-        }
-      >
-        <p className="font-pixel text-xs uppercase tracking-[0.2em] text-[var(--muted-foreground)]">
-          {result.flawless ? "Flawless victory" : winner ? "Winner" : "Result"}
-        </p>
-        <p className="mt-2 font-pixel text-3xl uppercase leading-none text-[var(--card-foreground)] sm:text-5xl">
-          {winner ? (
-            <>
-              <span style={{ color: SIDE_COLOR[result.winner as Side] }}>
-                @{winner.login}
-              </span>{" "}
-              wins
-            </>
-          ) : (
-            "Draw"
-          )}
-        </p>
-        <p className="mt-3 font-pixel text-2xl tabular-nums text-[var(--card-foreground)]">
-          <span style={{ color: SIDE_COLOR.left }}>{result.wins.left}</span>
-          <span className="mx-3 text-[var(--muted-foreground)]">–</span>
-          <span style={{ color: SIDE_COLOR.right }}>{result.wins.right}</span>
-        </p>
-        <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-          rounds won · from public GitHub activity
-        </p>
-      </section>
-
-      {/* Rounds */}
-      <section aria-labelledby="rounds-heading" className="mt-8">
-        <h2
-          id="rounds-heading"
-          className="mb-3 font-pixel text-sm uppercase tracking-[0.14em] text-[var(--muted-foreground)]"
-        >
-          Round by round
-        </h2>
-        <div className="px-frame bg-[var(--border)]">
+        <section aria-labelledby="rounds-heading" className={css.section}>
+          <h2 id="rounds-heading">Round by round</h2>
           <DuelRounds
             rounds={result.rounds}
             leftLogin={left.login}
             rightLogin={right.login}
           />
-        </div>
-        <p className="mt-3 text-center text-sm text-[var(--muted-foreground)]">
-          Main language:{" "}
-          <strong className="text-[var(--card-foreground)]">
-            {left.topLanguage ?? "—"}
-          </strong>{" "}
-          vs{" "}
-          <strong className="text-[var(--card-foreground)]">
-            {right.topLanguage ?? "—"}
-          </strong>
-        </p>
-      </section>
-
-      {/* Share and rematch */}
-      <section
-        aria-labelledby="rematch-heading"
-        className="mt-10 grid gap-8 lg:grid-cols-[1fr_1.4fr]"
-      >
-        <div className="min-w-0">
-          <h2
-            id="rematch-heading"
-            className="font-pixel text-xl uppercase text-[var(--foreground)]"
-          >
-            Call it out
-          </h2>
-          <p className="mt-2 text-sm leading-6 text-[var(--muted-foreground)]">
-            {shareText}
+          <p className={css.language}>
+            Main language: <b>{left.topLanguage ?? "—"}</b> vs{" "}
+            <b>{right.topLanguage ?? "—"}</b>
           </p>
-          <div className="-m-1 mt-4 flex flex-wrap items-center gap-2">
-            <a
-              href={xHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-btn"
-            >
-              Post on X
-            </a>
-            <CopyLinkButton url={url} />
-          </div>
+        </section>
+
+        <div className={`${css.section} ${css.end}`}>
+          <section aria-labelledby="share-heading">
+            <h2 id="share-heading">Call it out</h2>
+            <p>{shareText}</p>
+            <div className={css.buttons}>
+              <a
+                href={xHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={css.button}
+                data-main=""
+              >
+                Post on X
+              </a>
+              <CopyDuelLink url={url} />
+            </div>
+          </section>
+          <section aria-labelledby="rematch-heading">
+            <h2 id="rematch-heading">Rematch</h2>
+            <p>Keep a player and pick a new rival.</p>
+            <Rematch left={left.login} />
+          </section>
         </div>
-        <div className="min-w-0">
-          <h2 className="font-pixel text-xl uppercase text-[var(--foreground)]">
-            Rematch
-          </h2>
-          <div className="mt-3">
-            <RematchForm
-              defaultLeft={left.login}
-              defaultRight=""
-              submitLabel="New duel"
-            />
-          </div>
-        </div>
-      </section>
+      </div>
     </div>
   );
 }
 
 function Fighter({ fighter, side }: { fighter: DuelFighter; side: Side }) {
-  const right = side === "right";
+  const band = BANDS.find((b) => b.key === fighter.tier);
   const rank =
     fighter.rank === null
       ? fighter.member && fighter.tier === null
         ? "Not on the board"
         : "Unranked"
-      : `${fighter.rankEstimated ? "~" : ""}#${fighter.rank} global${fighter.rankEstimated ? " (est.)" : ""}`;
+      : `${fighter.rankEstimated ? "about " : ""}#${fighter.rank} on the board`;
   return (
     <div
-      className={`flex min-w-0 flex-col items-center gap-2 text-center sm:flex-row sm:gap-4 ${
-        right ? "sm:flex-row-reverse sm:text-right" : "sm:text-left"
-      }`}
+      className={css.fighter}
+      data-side={side}
+      style={
+        {
+          "--side": SIDE_COLOR[side],
+          "--tier": band?.color,
+        } as CSSProperties
+      }
     >
-      {/* eslint-disable-next-line @next/next/no-img-element -- GitHub avatar, sized by the URL */}
-      <img
-        src={`https://avatars.githubusercontent.com/${encodeURIComponent(fighter.login)}?s=192`}
-        alt=""
-        width={96}
-        height={96}
-        className="px-frame h-16 w-16 shrink-0 bg-[var(--control)] sm:h-24 sm:w-24"
-        style={{ ["--px-c" as string]: SIDE_COLOR[side] }}
+      <i
+        className={css.portrait}
+        style={{
+          backgroundImage: `url("https://avatars.githubusercontent.com/${encodeURIComponent(fighter.login)}?s=240")`,
+        }}
       />
-      <div className="min-w-0 max-w-full">
-        <p
-          className="font-pixel text-[10px] uppercase tracking-[0.16em]"
-          style={{ color: SIDE_COLOR[side] }}
-        >
-          Player {right ? 2 : 1}
-        </p>
-        <Link
-          href={`/u/${fighter.login.toLowerCase()}`}
-          className="block truncate font-mono text-base font-bold text-[var(--foreground)] hover:text-[var(--accent)] sm:text-xl"
-        >
-          @{fighter.login}
+      <div className={css.who}>
+        <small>Player {side === "right" ? 2 : 1}</small>
+        <Link href={`/u/${fighter.login.toLowerCase()}`} className={css.name}>
+          {fighter.login}
         </Link>
-        <div
-          className={`mt-1 flex flex-wrap items-center justify-center gap-1.5 ${
-            right ? "sm:justify-end" : "sm:justify-start"
-          }`}
-        >
-          {fighter.tier && <TierBadge tier={fighter.tier} compact />}
-          <LevelChip level={fighter.level} />
-        </div>
-        <p className="mt-1 truncate text-xs text-[var(--muted-foreground)]">
-          {rank}
+        <p className={css.facts}>
+          {band && <span className={css.tier}>{band.name}</span>}
+          <span>Level {fighter.level}</span>
+          <span>{rank}</span>
         </p>
       </div>
     </div>
@@ -288,20 +243,16 @@ function Fighter({ fighter, side }: { fighter: DuelFighter; side: Side }) {
 
 function DuelUnavailable({ missing }: { missing: string[] }) {
   return (
-    <div className="mx-auto max-w-xl py-12 text-center">
-      <p className="font-pixel text-xs uppercase tracking-[0.18em] text-[var(--destructive)]">
-        Player not found
-      </p>
-      <h1 className="mt-3 font-pixel text-3xl uppercase text-[var(--foreground)]">
-        No contest
-      </h1>
-      <p className="mt-3 text-sm leading-6 text-[var(--muted-foreground)]">
-        {missing.map((m) => `@${m}`).join(" and ")}{" "}
-        {missing.length === 1 ? "isn't" : "aren't"} on GitHub, or made their
-        DevTrack profile private.
-      </p>
-      <div className="mt-8 text-left">
-        <RematchForm />
+    <div className={arena.arena}>
+      <div className={`${css.page} ${css.empty}`}>
+        <p className={css.kicker}>Player not found</p>
+        <h1>No contest</h1>
+        <p>
+          {missing.map((m) => `@${m}`).join(" and ")}{" "}
+          {missing.length === 1 ? "isn't" : "aren't"} on GitHub, or made their
+          DevTrack profile private.
+        </p>
+        <Rematch label="Fight" />
       </div>
     </div>
   );
