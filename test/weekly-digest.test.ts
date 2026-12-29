@@ -798,7 +798,6 @@ describe("GET /api/cron/weekly-digest — new behaviours", () => {
       vi.setSystemTime(new Date("2026-12-29T00:00:01Z"));
       try {
         vi.stubEnv("GITHUB_TOKEN", "gh-token");
-        vi.stubEnv("RESEND_API_KEY", "resend-key");
         mocks.savedLeaderboard.mockResolvedValueOnce({
           generatedAt,
           leaders: {
@@ -822,7 +821,6 @@ describe("GET /api/cron/weekly-digest — new behaviours", () => {
             id: "u-board",
             github_login: "board",
             email: "board@example.com",
-            last_digest_sent_at: null,
           },
         ]);
         mocks.fetchGlobal.mockResolvedValue({ ok: true });
@@ -846,7 +844,6 @@ describe("GET /api/cron/weekly-digest — new behaviours", () => {
     vi.setSystemTime(new Date("2026-12-28T23:59:59Z"));
     try {
       vi.stubEnv("GITHUB_TOKEN", "gh-token");
-      vi.stubEnv("RESEND_API_KEY", "resend-key");
       mocks.savedLeaderboard.mockImplementationOnce(async () => {
         vi.setSystemTime(new Date("2026-12-29T00:00:01Z"));
         return {
@@ -873,7 +870,6 @@ describe("GET /api/cron/weekly-digest — new behaviours", () => {
           id: "u-board",
           github_login: "board",
           email: "board@example.com",
-          last_digest_sent_at: null,
         },
       ]);
       mocks.fetchGlobal.mockResolvedValue({ ok: true });
@@ -896,7 +892,6 @@ describe("GET /api/cron/weekly-digest — new behaviours", () => {
     vi.setSystemTime(new Date("2026-12-29T00:00:01Z"));
     try {
       vi.stubEnv("GITHUB_TOKEN", "gh-token");
-      vi.stubEnv("RESEND_API_KEY", "resend-key");
       mocks.savedLeaderboard.mockResolvedValueOnce({
         generatedAt: "2026-12-28T12:00:00Z",
         leaders: {
@@ -920,7 +915,6 @@ describe("GET /api/cron/weekly-digest — new behaviours", () => {
           id: "u-board",
           github_login: "board",
           email: "board@example.com",
-          last_digest_sent_at: null,
         },
       ]);
       mocks.fetchGlobal.mockResolvedValue({ ok: true });
