@@ -17,61 +17,35 @@ import {
 import { useSession } from "next-auth/react";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import ThemeToggle from "@/components/ThemeToggle";
-import DevLookup from "@/components/landing/arcade/DevLookup";
 import { useTranslations } from "next-intl";
-import { cn } from "@/lib/utils";
+import { Mark } from "@/components/shell/site/Brand";
+import SiteLookup from "@/components/shell/site/SiteLookup";
+import SiteTheme from "@/components/shell/site/SiteTheme";
+import s from "@/components/shell/site/site.module.css";
 
 type NavItem = { href: string; label: string };
 
-/** The phone menu's stages: big tiles, each with a one-line pitch. */
+/** The phone menu's stages: tiles, each with a one-line pitch. */
 type Stage = {
   href: string;
   /** Key under navigation.mobileMenu.stages for the label and blurb. */
   id: "leaderboard" | "duel" | "topDevs" | "guides" | "powerUps" | "yearInCode";
   icon: LucideIcon;
-  /** Tile accent, as literal Tailwind classes so they survive purging. */
+  /** The tile's light, one of the night tokens. */
   tone: string;
 };
 
 const STAGES: Stage[] = [
-  {
-    href: "/leaderboard",
-    id: "leaderboard",
-    icon: Trophy,
-    tone: "[--stage-c:#facc15]",
-  },
-  {
-    href: "/compare",
-    id: "duel",
-    icon: Swords,
-    tone: "[--stage-c:#f87171]",
-  },
-  {
-    href: "/top",
-    id: "topDevs",
-    icon: Globe2,
-    tone: "[--stage-c:#38bdf8]",
-  },
-  {
-    href: "/guides",
-    id: "guides",
-    icon: BookOpen,
-    tone: "[--stage-c:#4ade80]",
-  },
-  {
-    href: "/#features",
-    id: "powerUps",
-    icon: Gamepad2,
-    tone: "[--stage-c:#c084fc]",
-  },
-  {
-    href: "/wrapped",
-    id: "yearInCode",
-    icon: Sparkles,
-    tone: "[--stage-c:#fb923c]",
-  },
+  { href: "/leaderboard", id: "leaderboard", icon: Trophy, tone: "--gold" },
+  { href: "/compare", id: "duel", icon: Swords, tone: "--p2" },
+  { href: "/top", id: "topDevs", icon: Globe2, tone: "--diamond" },
+  { href: "/guides", id: "guides", icon: BookOpen, tone: "--platinum" },
+  { href: "/#features", id: "powerUps", icon: Gamepad2, tone: "--legend" },
+  { href: "/wrapped", id: "yearInCode", icon: Sparkles, tone: "--bronze" },
 ];
+
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 function isActivePath(pathname: string, href: string) {
   if (href === "/") return pathname === "/";
@@ -84,7 +58,8 @@ const REPO_URL = "https://github.com/Priyanshu-byte-coder/devtrack";
 
 /**
  * Header for public pages (landing, legal, docs, public profiles). Signed-in
- * pages use the app shell instead and hide this header.
+ * pages use the app shell instead and hide this header. It is night in every
+ * theme, like the redesigned pages under it.
  */
 export default function AppNavbar() {
   const t = useTranslations("navigation");
@@ -121,7 +96,9 @@ export default function AppNavbar() {
   }, [pathname]);
 
   // While the menu is open: the page behind can't scroll, Escape closes it,
-  // and focus starts on the first stage and returns to the button after.
+  // Tab stays between the close button and the menu, and focus starts on the
+  // first stage and returns to the button after. Widening the window past
+  // the phone layout closes it too.
   useEffect(() => {
     if (!mobileOpen) return;
     const toggle = toggleRef.current;
@@ -129,12 +106,38 @@ export default function AppNavbar() {
     document.body.style.overflow = "hidden";
     panelRef.current?.querySelector<HTMLElement>("a, button")?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMobileOpen(false);
+      if (e.key === "Escape") {
+        setMobileOpen(false);
+        return;
+      }
+      if (e.key !== "Tab" || !panelRef.current) return;
+      const items = [
+        toggle,
+        ...panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE),
+      ].filter((el): el is HTMLElement => Boolean(el?.offsetParent));
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const at = document.activeElement as HTMLElement | null;
+      if (!at || !items.includes(at)) {
+        e.preventDefault();
+        first.focus();
+      } else if (e.shiftKey && at === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && at === last) {
+        e.preventDefault();
+        first.focus();
+      }
     };
+    const wide = window.matchMedia?.("(min-width: 768px)");
+    const onWide = () => wide?.matches && setMobileOpen(false);
     window.addEventListener("keydown", onKey);
+    wide?.addEventListener("change", onWide);
     return () => {
       document.body.style.overflow = overflow;
       window.removeEventListener("keydown", onKey);
+      wide?.removeEventListener("change", onWide);
       toggle?.focus();
     };
   }, [mobileOpen]);
@@ -155,12 +158,16 @@ export default function AppNavbar() {
   if (pathname === "/wrapped" || pathname.startsWith("/dashboard")) return null;
 
   const primaryAction = isAuthenticated ? (
-    <Link href="/dashboard" className="px-btn px-btn-sm">
+    <Link href="/dashboard" className={`${s.btn} ${s.primary}`}>
       {t("openDashboard")}
-      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+      <ArrowRight className={s.icon} aria-hidden="true" />
     </Link>
   ) : isPublicProfileRoute ? null : (
-    <Link href={SIGN_IN_HREF} prefetch={false} className="px-btn px-btn-sm">
+    <Link
+      href={SIGN_IN_HREF}
+      prefetch={false}
+      className={`${s.btn} ${s.primary}`}
+    >
       {t("signInCta")}
     </Link>
   );
@@ -168,51 +175,33 @@ export default function AppNavbar() {
   return (
     <>
       <header
-        className={cn(
-          "site-navbar sticky top-0 z-50 border-b transition-colors duration-200",
-          scrolled || mobileOpen
-            ? "border-[var(--border)] bg-[color-mix(in_srgb,var(--background)_85%,transparent)] backdrop-blur"
-            : "border-transparent bg-transparent"
-        )}
+        className={`site-navbar ${s.bar}`}
+        data-raised={scrolled || mobileOpen ? "" : undefined}
       >
-        <div className="mx-auto flex h-14 w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          <Link
-            href={isAuthenticated ? "/dashboard" : "/"}
-            className="inline-flex select-none items-center gap-2 font-pixel text-sm uppercase tracking-[0.14em] text-[var(--foreground)]"
-          >
-            <span className="flex h-7 w-7 items-center justify-center bg-accent/10 text-sm text-[var(--accent)]">
-              ▲
-            </span>
-            DEVTRACK
+        <div className={s.barInner}>
+          <Link href={isAuthenticated ? "/dashboard" : "/"} className={s.brand}>
+            <Mark />
+            DevTrack
           </Link>
 
-          <nav
-            className="hidden items-center gap-1 md:flex"
-            aria-label={t("main")}
-          >
-            {navItems.map((item) => {
-              const active = isActivePath(pathname, item.href);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={(e) => handleAnchorClick(e, item.href)}
-                  aria-current={active ? "page" : undefined}
-                  className={cn(
-                    "px-3 py-1.5 font-pixel text-xs uppercase tracking-[0.1em] transition-colors",
-                    active
-                      ? "text-[var(--accent)]"
-                      : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-                  )}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
+          <nav className={s.nav} aria-label={t("main")}>
+            {navItems.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={(e) => handleAnchorClick(e, item.href)}
+                aria-current={
+                  isActivePath(pathname, item.href) ? "page" : undefined
+                }
+                className={s.navLink}
+              >
+                {item.label}
+              </Link>
+            ))}
           </nav>
 
-          <div className="hidden shrink-0 items-center gap-2 md:flex">
-            <ThemeToggle variant="compact" />
+          <div className={s.actions}>
+            <SiteTheme />
             {primaryAction}
           </div>
 
@@ -220,15 +209,15 @@ export default function AppNavbar() {
             ref={toggleRef}
             type="button"
             onClick={() => setMobileOpen((o) => !o)}
-            className="px-frame inline-flex h-9 items-center gap-2 bg-[var(--card)] px-3 font-pixel text-[11px] uppercase tracking-[0.12em] text-[var(--card-foreground)] transition-transform active:translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] md:hidden"
+            className={`${s.btn} ${s.menuToggle}`}
             aria-expanded={mobileOpen}
             aria-controls="app-mobile-nav"
             aria-label={mobileOpen ? t("closeMenu") : t("openMenu")}
           >
             {mobileOpen ? (
-              <X className="h-4 w-4" aria-hidden="true" />
+              <X className={s.icon} aria-hidden="true" />
             ) : (
-              <Menu className="h-4 w-4" aria-hidden="true" />
+              <Menu className={s.icon} aria-hidden="true" />
             )}
             <span aria-hidden="true">
               {mobileOpen
@@ -247,7 +236,7 @@ export default function AppNavbar() {
           role="dialog"
           aria-modal="true"
           aria-label={t("main")}
-          className="fixed inset-x-0 bottom-0 top-14 z-50 md:hidden"
+          className={s.overlay}
         >
           {/* Tapping outside the panel closes it. */}
           <button
@@ -255,93 +244,80 @@ export default function AppNavbar() {
             tabIndex={-1}
             aria-hidden="true"
             onClick={() => setMobileOpen(false)}
-            className="mobile-menu-backdrop absolute inset-0 h-full w-full cursor-default bg-black/55 backdrop-blur-[2px]"
+            className={s.scrim}
           />
-          <div
-            ref={panelRef}
-            className="mobile-menu-panel px-grid-bg relative max-h-full overflow-y-auto overscroll-contain border-b-4 border-[var(--accent)] bg-[var(--background)] px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-4"
-          >
-            <p className="font-pixel text-[10px] uppercase tracking-[0.18em] text-[var(--accent)]">
-              <span aria-hidden="true" className="px-blink mr-1.5">
-                ▶
-              </span>
-              {t("mobileMenu.selectStage")}
-            </p>
+          <div ref={panelRef} className={s.sheet}>
+            <p className={s.menuKicker}>{t("mobileMenu.selectStage")}</p>
 
-            <nav aria-label={t("main")} className="mt-3">
-              <ul className="grid grid-cols-2 gap-3">
-                {STAGES.map(({ href, id, icon: Icon, tone }, i) => {
-                  const active = isActivePath(pathname, href);
-                  return (
-                    <li
-                      key={href}
-                      className="mobile-menu-tile"
-                      style={{ animationDelay: `${60 + i * 40}ms` }}
+            <nav aria-label={t("main")}>
+              <ul className={s.stages}>
+                {STAGES.map(({ href, id, icon: Icon, tone }, i) => (
+                  <li key={href}>
+                    <Link
+                      href={href}
+                      onClick={(e) => handleAnchorClick(e, href)}
+                      aria-current={
+                        isActivePath(pathname, href) ? "page" : undefined
+                      }
+                      className={s.stage}
+                      style={{ "--c": `var(${tone})` } as React.CSSProperties}
                     >
-                      <Link
-                        href={href}
-                        onClick={(e) => handleAnchorClick(e, href)}
-                        aria-current={active ? "page" : undefined}
-                        className={cn(
-                          "stage-tile px-frame flex min-h-[5.5rem] flex-col justify-between bg-[var(--card)] p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]",
-                          tone,
-                          active && "px-frame-accent"
-                        )}
-                      >
-                        <span className="flex items-center justify-between">
-                          <span className="stage-tile__icon flex h-8 w-8 items-center justify-center">
-                            <Icon className="h-4 w-4" aria-hidden="true" />
-                          </span>
-                          <span
-                            aria-hidden="true"
-                            className="font-pixel text-[10px] text-[var(--muted-foreground)]"
-                          >
-                            {String(i + 1).padStart(2, "0")}
-                          </span>
+                      <span className={s.stageTop}>
+                        <span className={s.stageIcon}>
+                          <Icon className={s.icon} aria-hidden="true" />
                         </span>
-                        <span>
-                          <span className="block font-pixel text-xs uppercase tracking-[0.08em] text-[var(--card-foreground)]">
-                            {t(`mobileMenu.stages.${id}.label`)}
-                          </span>
-                          <span className="mt-0.5 block text-xs text-[var(--muted-foreground)]">
-                            {t(`mobileMenu.stages.${id}.blurb`)}
-                          </span>
+                        <span aria-hidden="true" className={s.stageNo}>
+                          {String(i + 1).padStart(2, "0")}
                         </span>
-                      </Link>
-                    </li>
-                  );
-                })}
+                      </span>
+                      <span>
+                        <span className={s.stageLabel}>
+                          {t(`mobileMenu.stages.${id}.label`)}
+                        </span>
+                        <span className={s.stageBlurb}>
+                          {t(`mobileMenu.stages.${id}.blurb`)}
+                        </span>
+                      </span>
+                    </Link>
+                  </li>
+                ))}
               </ul>
             </nav>
 
-            <DevLookup className="mt-6" />
+            <SiteLookup />
 
-            <div className="mt-5 flex flex-col gap-3">
-              {isAuthenticated ? (
-                <Link href="/dashboard" className="px-btn w-auto">
-                  {t("openDashboard")}
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Link>
-              ) : (
-                <Link href={SIGN_IN_HREF} prefetch={false} className="px-btn">
-                  <Github className="h-4 w-4" aria-hidden="true" />
-                  {t("mobileMenu.signInWithGitHub")}
-                </Link>
-              )}
-              <div className="flex items-center justify-between gap-3 border-t-4 border-dotted border-[var(--border)] pt-4">
-                <span className="flex items-center gap-2 font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)]">
-                  {t("mobileMenu.theme")} <ThemeToggle variant="compact" />
-                </span>
-                <a
-                  href={REPO_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-10 items-center gap-1.5 font-pixel text-[10px] uppercase tracking-[0.14em] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-                >
-                  <Github className="h-3.5 w-3.5" aria-hidden="true" />
-                  {t("mobileMenu.starOnGitHub")}
-                </a>
-              </div>
+            {isAuthenticated ? (
+              <Link
+                href="/dashboard"
+                className={`${s.btn} ${s.primary} ${s.signIn}`}
+              >
+                {t("openDashboard")}
+                <ArrowRight className={s.icon} aria-hidden="true" />
+              </Link>
+            ) : (
+              <Link
+                href={SIGN_IN_HREF}
+                prefetch={false}
+                className={`${s.btn} ${s.primary} ${s.signIn}`}
+              >
+                <Github className={s.icon} aria-hidden="true" />
+                {t("mobileMenu.signInWithGitHub")}
+              </Link>
+            )}
+
+            <div className={s.menuFoot}>
+              <span className={s.menuTheme}>
+                {t("mobileMenu.theme")} <SiteTheme place="above" />
+              </span>
+              <a
+                href={REPO_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={s.star}
+              >
+                <Github className={s.icon} aria-hidden="true" />
+                {t("mobileMenu.starOnGitHub")}
+              </a>
             </div>
           </div>
         </div>

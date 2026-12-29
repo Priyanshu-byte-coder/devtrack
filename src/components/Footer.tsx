@@ -12,6 +12,7 @@ import {
   Mail,
   ExternalLink,
 } from "lucide-react";
+import s from "@/components/shell/site/site.module.css";
 
 const year = new Date().getFullYear();
 
@@ -87,18 +88,10 @@ function FooterLink({
   external?: boolean;
   onClick?: () => void;
 }) {
-  const baseClass =
-    "group relative w-fit text-[14px] text-[var(--muted-foreground)] max-sm:w-full max-sm:py-2.5 transition-colors duration-200 hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 text-left";
-
-  const underline = (
-    <span className="absolute -bottom-0.5 left-0 h-px w-0 bg-[var(--accent)] transition-[width] duration-300 group-hover:w-full" />
-  );
-
   if (onClick) {
     return (
-      <button onClick={onClick} className={baseClass}>
+      <button type="button" onClick={onClick} className={s.link}>
         {children}
-        {underline}
       </button>
     );
   }
@@ -109,24 +102,19 @@ function FooterLink({
         href={href}
         target="_blank"
         rel="noopener noreferrer"
-        className={baseClass}
+        className={s.link}
       >
         {children}
-        {underline}
       </a>
     );
   }
 
   return (
-    <Link href={href || "#"} className={baseClass}>
+    <Link href={href || "#"} className={s.link}>
       {children}
-      {underline}
     </Link>
   );
 }
-
-const heading =
-  "font-pixel text-[11px] uppercase tracking-[0.16em] text-[var(--foreground)]";
 
 /**
  * One column of footer links. On phones it folds behind a tappable heading,
@@ -144,25 +132,23 @@ function FooterGroup({
   const [open, setOpen] = useState(false);
   const id = useId();
   return (
-    <div className="border-b-2 border-dashed border-[var(--border)] sm:border-0">
-      <h3 className={`${heading} hidden sm:block`}>{title}</h3>
+    <div className={s.group}>
+      <h3 className={`${s.groupTitle} ${s.groupHeading}`}>{title}</h3>
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-controls={id}
-        className="flex min-h-12 w-full items-center justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] sm:hidden"
+        className={s.groupToggle}
       >
-        <span className={heading}>{title}</span>
-        <ChevronDown
-          aria-hidden="true"
-          className={`h-4 w-4 text-[var(--muted-foreground)] transition-transform ${open ? "rotate-180" : ""}`}
-        />
+        <span className={s.groupTitle}>{title}</span>
+        <ChevronDown aria-hidden="true" className={s.chev} />
       </button>
       <nav
         id={id}
         aria-label={label}
-        className={`${open ? "flex" : "hidden"} flex-col pb-3 sm:mt-6 sm:flex sm:gap-3 sm:pb-0`}
+        className={s.links}
+        data-closed={open ? undefined : ""}
       >
         {children}
       </nav>
@@ -170,49 +156,27 @@ function FooterGroup({
   );
 }
 
+/** The footer of every public page, night in every theme. */
 export default function Footer() {
   const pathname = usePathname();
-  const isLanding = pathname === "/";
   const { status } = useSession();
   const isAuthenticated = status === "authenticated";
 
   if (pathname === "/wrapped" || pathname.startsWith("/dashboard")) return null;
 
   return (
-    <footer
-      className={`site-footer relative mt-auto overflow-hidden border-t-4 ${
-        isLanding
-          ? "border-[var(--border)] bg-transparent"
-          : "border-[var(--border)] bg-[var(--background)]"
-      }`}
-      aria-label="Site footer"
-    >
-      {/* Large faded pixel branding */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 select-none whitespace-nowrap font-pixel text-[clamp(4rem,12vw,10rem)] uppercase leading-none text-[var(--foreground)] opacity-[0.03]"
-      >
-        DEVTRACK
-      </div>
-
-      <div className="relative mx-auto w-full max-w-7xl px-6 py-12 sm:px-8 lg:px-12">
-        <div className="grid sm:grid-cols-2 sm:gap-10 lg:grid-cols-[1.8fr_1fr_1fr_1fr]">
-          {/* Brand column */}
-          <div className="mb-6 sm:mb-0">
-            <p className="font-pixel text-[10px] uppercase tracking-[0.18em] text-[var(--accent)]">
-              Open source · MIT licensed
-            </p>
-            <h2 className="mt-4 font-pixel text-2xl uppercase leading-tight text-[var(--foreground)] sm:text-3xl">
-              Your code has
-              <br />a high score.
-            </h2>
-            <p className="mt-4 max-w-sm text-[14px] leading-relaxed text-[var(--muted-foreground)]">
+    <footer className={`site-footer ${s.footer}`} aria-label="Site footer">
+      <div className={s.footInner}>
+        <div className={s.footGrid}>
+          <div className={s.brandCol}>
+            <p className={s.pitchKicker}>Open source · MIT licensed</p>
+            <h2 className={s.pitch}>Your code has a high score.</h2>
+            <p className={s.pitchLead}>
               Streaks, XP, tiers and a global leaderboard, built from the GitHub
               activity you already have.
             </p>
 
-            {/* Social icons */}
-            <div className="mt-6 flex items-center gap-2">
+            <div className={s.social}>
               {SOCIAL_LINKS.map(({ label, href, icon: Icon }) => (
                 <a
                   key={label}
@@ -220,9 +184,9 @@ export default function Footer() {
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={label}
-                  className="flex h-9 w-9 items-center justify-center border-2 border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] transition-colors duration-200 hover:border-[var(--accent)] hover:text-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2"
+                  className={s.socialLink}
                 >
-                  <Icon className="h-4 w-4" />
+                  <Icon className={s.icon} aria-hidden="true" />
                 </a>
               ))}
             </div>
@@ -271,30 +235,29 @@ export default function Footer() {
           </FooterGroup>
         </div>
 
-        <div className="mt-12 border-t-4 border-dotted border-[var(--border)]" />
-
-        <div className="mt-6 flex flex-col gap-3 font-mono text-[12px] text-[var(--muted-foreground)] sm:flex-row sm:items-center sm:justify-between">
+        <div className={s.legal}>
           <p>© {year} DevTrack. Built for open-source contributors.</p>
           <p>
             MIT License · Self-hostable
             {process.env.NEXT_PUBLIC_HOSTED_ON === "netlify" && (
               <>
                 {" · "}
-                <a
-                  href="https://www.netlify.com"
-                  className="underline underline-offset-2 hover:text-[var(--foreground)]"
-                >
+                <a href="https://www.netlify.com">
                   This site is powered by Netlify
                 </a>
               </>
             )}
           </p>
         </div>
-        <p className="mt-3 text-[11px] leading-5 text-[var(--muted-foreground)]">
+        <p className={s.disclaimer}>
           DevTrack is an independent open-source project and is not affiliated
           with, endorsed by or sponsored by GitHub, Inc. Stats are built from
           GitHub&apos;s public API; sign-in happens on github.com.
         </p>
+      </div>
+
+      <div aria-hidden="true" className={s.floor}>
+        DevTrack
       </div>
     </footer>
   );

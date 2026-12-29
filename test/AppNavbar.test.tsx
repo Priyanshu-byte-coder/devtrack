@@ -14,11 +14,11 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/",
 }));
 
-vi.mock("@/components/ThemeToggle", () => ({
+vi.mock("@/components/shell/site/SiteTheme", () => ({
   default: () => null,
 }));
 
-vi.mock("@/components/landing/arcade/DevLookup", () => ({
+vi.mock("@/components/shell/site/SiteLookup", () => ({
   default: () => null,
 }));
 

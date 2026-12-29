@@ -177,7 +177,7 @@ export default async function RootLayout({
       >
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-md focus:bg-[var(--accent)] focus:px-4 focus:py-2 focus:text-[var(--accent-foreground)] focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-2 focus:z-[100] focus:rounded focus:bg-[#f4f6ff] focus:px-4 focus:py-2.5 focus:font-semibold focus:text-[#0b1130] focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-[#f4f6ff] focus:ring-offset-2 focus:ring-offset-[#080f2b]"
         >
           Skip to main content
         </a>
