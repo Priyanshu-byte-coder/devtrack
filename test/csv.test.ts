@@ -63,12 +63,21 @@ describe("csvCell", () => {
     expect(csvCell("\r=1+1")).toBe("\"'\r=1+1\"");
   });
 
+  it("prefixes a single quote on formulas hidden behind leading spaces", () => {
+    expect(csvCell(" =1+1")).toBe("' =1+1");
+    expect(csvCell("  @SUM(A1:A2)")).toBe("'  @SUM(A1:A2)");
+    expect(csvCell(" +cmd")).toBe("' +cmd");
+    expect(csvCell(" -2+3")).toBe("' -2+3");
+  });
+
   it("leaves numbers and numeric strings untouched", () => {
     expect(csvCell(-5)).toBe("-5");
     expect(csvCell("-5")).toBe("-5");
     expect(csvCell("+3.2")).toBe("+3.2");
     expect(csvCell("-.5")).toBe("-.5");
     expect(csvCell("1e-3")).toBe("1e-3");
+    expect(csvCell(" -5")).toBe(" -5");
+    expect(csvCell("  +3.2")).toBe("  +3.2");
   });
 
   it("does not touch strings where the trigger character is not first", () => {

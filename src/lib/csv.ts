@@ -8,14 +8,15 @@
  *   - null / undefined render as an empty cell.
  *   - Numbers and booleans are coerced to string without quoting.
  *   - String values that a spreadsheet would read as a formula (starting with
- *     =, +, -, @, tab or carriage return) get a leading single quote, so an
- *     exported cell such as `=HYPERLINK(...)` shows as text in Excel, Google
- *     Sheets or LibreOffice instead of running. Plain numeric strings such as
- *     "-5" or "+3.2" are left alone. See OWASP "CSV Injection".
+ *     =, +, -, @, tab or carriage return, optionally after leading spaces,
+ *     which spreadsheets strip before evaluating) get a leading single quote,
+ *     so an exported cell such as `=HYPERLINK(...)` shows as text in Excel,
+ *     Google Sheets or LibreOffice instead of running. Plain numeric strings
+ *     such as "-5" or "+3.2" are left alone. See OWASP "CSV Injection".
  */
 
-const FORMULA_TRIGGER = /^[=+\-@\t\r]/;
-const NUMERIC_STRING = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i;
+const FORMULA_TRIGGER = /^ *[=+\-@\t\r]/;
+const NUMERIC_STRING = /^ *[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i;
 
 /** Prefix a single quote when a string value would be read as a formula. */
 function neutraliseFormula(str: string): string {
