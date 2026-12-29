@@ -754,9 +754,20 @@ describe("GET /api/cron/weekly-digest — new behaviours", () => {
     vi.stubEnv("GITHUB_TOKEN", "");
     vi.stubEnv("RESEND_API_KEY", "resend-key");
     mocks.savedLeaderboard.mockResolvedValueOnce({
-    generatedAt: new Date().toISOString(),
-    leaders: {        commits: [
-          { id: "u-board", commits: 201, prs: 79, streak: 9, activeDays: 8 },
+      generatedAt: new Date().toISOString(),
+      leaders: {
+            commits: [
+            {
+                id: "u-board",
+                username: "board",
+                commits: 201,
+                prs: 79,
+                streak: 9,
+                activeDays: 8,
+                score: 483,
+                scoreV2: 500,
+                tier: "gold",
+              },
         ],
       },
     });
@@ -770,19 +781,21 @@ describe("GET /api/cron/weekly-digest — new behaviours", () => {
 
     expect(mocks.buildDigestMetrics).not.toHaveBeenCalled();
     const body = JSON.parse(mocks.fetchGlobal.mock.calls[0][1].body);
-    expect(body.text).toContain("201");
+    expect(body.subject).toContain("22–28 December 2026");
+      expect(body.text).toContain("Commits:     201");
+      expect(body.text).toContain("Weekly rank: #1");
     expect(body.text).not.toContain("Longest streak");
   });
 
   it.each([
-    ["previous UTC day", "2026-06-14T23:59:59.000Z"],
+    ["previous UTC day", "2026-12-28T23:59:59Z"],
     ["invalid", "not-a-date"],
     ["missing", undefined],
   ])(
     "ignores a saved leaderboard with %s generatedAt and falls back to fresh metrics",
     async (_label, generatedAt) => {
-      vi.useFakeTimers();
-      vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-12-29T00:00:01Z"));
       try {
         vi.stubEnv("GITHUB_TOKEN", "gh-token");
         vi.stubEnv("RESEND_API_KEY", "resend-key");
@@ -790,7 +803,17 @@ describe("GET /api/cron/weekly-digest — new behaviours", () => {
           generatedAt,
           leaders: {
             commits: [
-              { id: "u-board", commits: 201, prs: 79, streak: 9, activeDays: 8 },
+              {
+                id: "u-board",
+                username: "board",
+                commits: 201,
+                prs: 79,
+                streak: 9,
+                activeDays: 8,
+                score: 483,
+                scoreV2: 500,
+                tier: "gold",
+              },
             ],
           },
         });
@@ -809,8 +832,9 @@ describe("GET /api/cron/weekly-digest — new behaviours", () => {
 
         expect(mocks.buildDigestMetrics).toHaveBeenCalled();
         const body = JSON.parse(mocks.fetchGlobal.mock.calls[0][1].body);
-        expect(body.text).toContain("20");
+        expect(body.text).toContain("Commits:      20");
         expect(body.text).not.toContain("201");
+        expect(body.text).not.toContain("Weekly rank");
       } finally {
         vi.useRealTimers();
       }
@@ -818,18 +842,28 @@ describe("GET /api/cron/weekly-digest — new behaviours", () => {
   );
 
   it("uses a board generated before UTC midnight when the fetch crosses midnight", async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-06-15T23:59:59.000Z"));
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-28T23:59:59Z"));
     try {
       vi.stubEnv("GITHUB_TOKEN", "gh-token");
       vi.stubEnv("RESEND_API_KEY", "resend-key");
       mocks.savedLeaderboard.mockImplementationOnce(async () => {
-        vi.setSystemTime(new Date("2026-06-16T00:00:01.000Z"));
+        vi.setSystemTime(new Date("2026-12-29T00:00:01Z"));
         return {
-          generatedAt: "2026-06-15T12:00:00.000Z",
+          generatedAt: "2026-12-28T12:00:00Z",
           leaders: {
             commits: [
-              { id: "u-board", commits: 201, prs: 79, streak: 9, activeDays: 8 },
+              {
+                id: "u-board",
+                username: "board",
+                commits: 201,
+                prs: 79,
+                streak: 9,
+                activeDays: 8,
+                score: 483,
+                scoreV2: 500,
+                tier: "gold",
+              },
             ],
           },
         };
@@ -849,23 +883,35 @@ describe("GET /api/cron/weekly-digest — new behaviours", () => {
 
       expect(mocks.buildDigestMetrics).not.toHaveBeenCalled();
       const body = JSON.parse(mocks.fetchGlobal.mock.calls[0][1].body);
-      expect(body.text).toContain("201");
+      expect(body.subject).toContain("22–28 December 2026");
+      expect(body.text).toContain("Commits:     201");
+      expect(body.text).toContain("Weekly rank: #1");
     } finally {
       vi.useRealTimers();
     }
   });
 
   it("does not let a stale zero-activity board suppress fresh metrics", async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-06-15T12:00:00.000Z"));
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-29T00:00:01Z"));
     try {
       vi.stubEnv("GITHUB_TOKEN", "gh-token");
       vi.stubEnv("RESEND_API_KEY", "resend-key");
       mocks.savedLeaderboard.mockResolvedValueOnce({
-        generatedAt: "2026-06-14T12:00:00.000Z",
+        generatedAt: "2026-12-28T12:00:00Z",
         leaders: {
           commits: [
-            { id: "u-board", commits: 0, prs: 0, streak: 0, activeDays: 0 },
+            {
+              id: "u-board",
+              username: "board",
+              commits: 0,
+              prs: 0,
+              streak: 0,
+              activeDays: 0,
+              score: 0,
+              scoreV2: 0,
+              tier: "gold",
+            },
           ],
         },
       });
@@ -880,11 +926,14 @@ describe("GET /api/cron/weekly-digest — new behaviours", () => {
       mocks.fetchGlobal.mockResolvedValue({ ok: true });
       const { GET } = await import("@/app/api/cron/weekly-digest/route");
 
-      await GET(makeCronRequest("Bearer secret"));
+      const response = await GET(makeCronRequest("Bearer secret"));
 
       expect(mocks.buildDigestMetrics).toHaveBeenCalled();
       const body = JSON.parse(mocks.fetchGlobal.mock.calls[0][1].body);
-      expect(body.text).toContain("20");
+      expect(body.text).toContain("Commits:      20");
+      await expect(response.json()).resolves.toMatchObject({
+        skippedInactive: 0,
+      });
     } finally {
       vi.useRealTimers();
     }

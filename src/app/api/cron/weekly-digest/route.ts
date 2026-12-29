@@ -443,7 +443,8 @@ export async function GET(request: Request) {
       });
     }
 
-    const weekLabel = leaderboardWeekLabel();
+    const referenceTime = new Date();
+    const weekLabel = leaderboardWeekLabel(referenceTime.getTime());
     const githubToken = process.env.GITHUB_TOKEN || undefined;
 
     // One read of the saved weekly board covers every user's numbers. Never
@@ -451,8 +452,7 @@ export async function GET(request: Request) {
     // run, and every call timed out with a 504 while the week board was
     // missing (2026-12-12). Without a board, each user's week comes from
     // GitHub search instead.
-    const referenceTime = new Date();
-  const savedBoard = await savedLeaderboard("week", {
+    const savedBoard = await savedLeaderboard("week", {
       allowStale: true,
       }).catch(() => null);
     const generatedAt = savedBoard ?
