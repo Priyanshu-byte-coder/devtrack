@@ -471,9 +471,9 @@ export default function ContributionHeatmap({
       }));
     return {
       inRangeDays: days,
-      insights: getContributionInsights(days),
+      insights: getContributionInsights(days, timezone),
     };
-  }, [cells]);
+  }, [cells, timezone]);
 
   const heatmapSummary = t("commitsSummary", {
     commits: totalCommits,
