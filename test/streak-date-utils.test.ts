@@ -1,9 +1,9 @@
+import { calculateCurrentStreak } from "@/lib/streak";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
   getLocalDateString,
   utcToLocalDate,
   areConsecutiveDays,
-  calculateStreak,
 } from "../src/lib/date-utils";
 
 afterEach(() => {
@@ -72,14 +72,14 @@ describe("areConsecutiveDays", () => {
   });
 });
 
-describe("calculateStreak", () => {
+describe("calculateCurrentStreak", () => {
   it("returns 0 for an empty input", () => {
-    expect(calculateStreak([], "UTC")).toBe(0);
+    expect(calculateCurrentStreak([], "UTC")).toBe(0);
   });
 
   it("returns 1 for a single date equal to today", () => {
     const today = getLocalDateString("UTC");
-    expect(calculateStreak([today], "UTC")).toBe(1);
+    expect(calculateCurrentStreak([today], "UTC")).toBe(1);
   });
 
   it("returns 1 for a single date equal to yesterday (regression: grace period)", () => {
@@ -91,11 +91,11 @@ describe("calculateStreak", () => {
       prev.getUTCMonth() + 1
     ).padStart(2, "0")}-${String(prev.getUTCDate()).padStart(2, "0")}`;
 
-    expect(calculateStreak([yesterday], "UTC")).toBe(1);
+    expect(calculateCurrentStreak([yesterday], "UTC")).toBe(1);
   });
 
   it("returns 0 for a single date older than yesterday", () => {
-    expect(calculateStreak(["2020-01-01"], "UTC")).toBe(0);
+    expect(calculateCurrentStreak(["2020-01-01"], "UTC")).toBe(0);
   });
 
   it("counts a sorted-most-recent-first array of consecutive dates ending today", () => {
@@ -113,7 +113,7 @@ describe("calculateStreak", () => {
       );
     }
 
-    expect(calculateStreak(dates, "UTC")).toBe(5);
+    expect(calculateCurrentStreak(dates, "UTC")).toBe(5);
   });
 
   it("breaks the streak at a one-day gap in the middle", () => {
@@ -134,12 +134,12 @@ describe("calculateStreak", () => {
     const t4 = new Date(Date.UTC(y, m - 1, d));
     t4.setUTCDate(t4.getUTCDate() - 4);
 
-    expect(calculateStreak([fmt(t), fmt(t1), fmt(t3), fmt(t4)], "UTC")).toBe(2);
+    expect(calculateCurrentStreak([fmt(t), fmt(t1), fmt(t3), fmt(t4)], "UTC")).toBe(2);
   });
 
   it("de-duplicates repeated dates", () => {
     const today = getLocalDateString("UTC");
-    expect(calculateStreak([today, today, today], "UTC")).toBe(1);
+    expect(calculateCurrentStreak([today, today, today], "UTC")).toBe(1);
   });
 
   it("ignores the order of input dates (sorts internally)", () => {
@@ -151,7 +151,7 @@ describe("calculateStreak", () => {
       t1.getUTCMonth() + 1
     ).padStart(2, "0")}-${String(t1.getUTCDate()).padStart(2, "0")}`;
 
-    expect(calculateStreak([yesterday, today], "UTC")).toBe(2);
-    expect(calculateStreak([today, yesterday], "UTC")).toBe(2);
+    expect(calculateCurrentStreak([yesterday, today], "UTC")).toBe(2);
+    expect(calculateCurrentStreak([today, yesterday], "UTC")).toBe(2);
   });
 });
