@@ -28,6 +28,11 @@ function summary(
     mergeRate: 0.75,
     medianHoursToMerge: 5,
     medianHoursToFirstReview: 2,
+    p90HoursToFirstReview: 6,
+    medianHoursApprovalToMerge: 3,
+    p90HoursApprovalToMerge: 9,
+    medianReviewCycles: 1.5,
+    p90ReviewCycles: 2,
     additions: 420,
     deletions: 96,
     medianPRSize: 516,
@@ -133,9 +138,11 @@ describe("PRMetrics review participation", () => {
     let finishNext!: (value: Response) => void;
     fetchMock
       .mockReturnValueOnce(reply({ summary: summary() }))
-      .mockReturnValueOnce(new Promise<Response>((resolve) => {
-        finishNext = resolve;
-      }));
+      .mockReturnValueOnce(
+        new Promise<Response>((resolve) => {
+          finishNext = resolve;
+        })
+      );
     renderWithIntl(<PRMetrics />);
 
     const reviewTitle = "PRs where you left a review comment or approval";
@@ -148,14 +155,20 @@ describe("PRMetrics review participation", () => {
     expect(pending.closest('[aria-busy="true"]')).toHaveClass("opacity-60");
 
     await act(async () => {
-      finishNext(new Response(JSON.stringify({
-        summary: { ...summary({ prsReviewed: 2 }), range: "7d" },
-      })));
+      finishNext(
+        new Response(
+          JSON.stringify({
+            summary: { ...summary({ prsReviewed: 2 }), range: "7d" },
+          })
+        )
+      );
     });
 
     const updated = screen.getByTitle(reviewTitle);
     expect(within(updated).getByText("2")).toBeInTheDocument();
-    expect(updated.closest('[aria-busy="false"]')).not.toHaveClass("opacity-60");
+    expect(updated.closest('[aria-busy="false"]')).not.toHaveClass(
+      "opacity-60"
+    );
     localStorage.removeItem("devtrack:pr-metrics:range");
   });
 
@@ -249,6 +262,41 @@ describe("PRMetrics review participation", () => {
       )
     ).toBeInTheDocument();
   });
+  it("shows review latency tiles with p90 hints", async () => {
+    fetchMock.mockReturnValue(reply({ summary: summary() }));
+    renderWithIntl(<PRMetrics />);
+
+    expect(await screen.findByText("Approval to merge")).toBeInTheDocument();
+    expect(screen.getByText("Review cycles")).toBeInTheDocument();
+    expect(
+      screen.getByText("Median by others, p90 6h, drafts excluded")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Median, p90 9h, drafts excluded")
+    ).toBeInTheDocument();
+    expect(screen.getByText("Median, p90 2")).toBeInTheDocument();
+  });
+
+  it("drops the p90 from latency hints when there is no data", async () => {
+    fetchMock.mockReturnValue(
+      reply({
+        summary: {
+          ...summary(),
+          p90HoursToFirstReview: null,
+          medianHoursApprovalToMerge: null,
+          p90HoursApprovalToMerge: null,
+          medianReviewCycles: null,
+          p90ReviewCycles: null,
+        },
+      })
+    );
+    renderWithIntl(<PRMetrics />);
+
+    expect(await screen.findByText("Review cycles")).toBeInTheDocument();
+    expect(screen.getByText("Median, by others")).toBeInTheDocument();
+    expect(screen.queryByText(/p90|null/)).not.toBeInTheDocument();
+  });
+
   it("shows PR size insights and merge-time comparisons", async () => {
     fetchMock.mockReturnValue(reply({ summary: summary() }));
     renderWithIntl(<PRMetrics />);

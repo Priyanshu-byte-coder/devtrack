@@ -1823,6 +1823,11 @@
       "median": "Median",
       "firstReview": "First review",
       "medianByOthers": "Median, by others",
+      "medianByOthersP90": "Median by others, p90 {p90}, drafts excluded",
+      "medianP90NoDrafts": "Median, p90 {p90}, drafts excluded",
+      "medianP90": "Median, p90 {p90}",
+      "approvalToMerge": "Approval to merge",
+      "reviewCycles": "Review cycles",
       "lines": "Lines",
       "linesRemoved": "{count} removed"
     },

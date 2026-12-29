@@ -224,7 +224,7 @@ function cachedRaw(
   cache: { bypass: boolean; userId: string }
 ) {
   const key = metricsCacheKey(cache.userId, "prs", {
-    v: 6,
+    v: 7,
     view: scope.mergedOnly ? "merges" : undefined,
     range,
     githubLogin: login,

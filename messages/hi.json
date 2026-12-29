@@ -1823,6 +1823,11 @@
       "median": "माध्यिका",
       "firstReview": "पहली समीक्षा",
       "medianByOthers": "दूसरों द्वारा समीक्षा की माध्यिका",
+      "medianByOthersP90": "दूसरों की समीक्षा की माध्यिका, p90 {p90}, ड्राफ़्ट छोड़कर",
+      "medianP90NoDrafts": "माध्यिका, p90 {p90}, ड्राफ़्ट छोड़कर",
+      "medianP90": "माध्यिका, p90 {p90}",
+      "approvalToMerge": "अनुमोदन से मर्ज तक",
+      "reviewCycles": "समीक्षा चक्र",
       "lines": "कोड पंक्तियाँ",
       "linesRemoved": "{count} हटाई गईं"
     },

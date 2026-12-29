@@ -53,6 +53,8 @@ const merged = (number: number) => ({
   deletions: 2,
   repository: { nameWithOwner: "acme/project" },
   reviews: { nodes: [] },
+  decisions: { nodes: [] },
+  draftEvents: { nodes: [] },
 });
 const prRange = (start: number, count: number) =>
   Array.from({ length: count }, (_, i) => merged(start + i));

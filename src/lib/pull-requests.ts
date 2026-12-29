@@ -31,6 +31,19 @@ export interface PullRequestNode {
       author: { login: string } | null;
     }>;
   };
+  decisions: {
+    nodes: Array<{
+      state: "APPROVED" | "CHANGES_REQUESTED";
+      submittedAt: string | null;
+      author: { login: string } | null;
+    }>;
+  };
+  draftEvents: {
+    nodes: Array<{
+      __typename: "ReadyForReviewEvent" | "ConvertToDraftEvent";
+      createdAt: string;
+    }>;
+  };
 }
 
 export interface ReviewContributionNode {
@@ -70,6 +83,8 @@ fragment PR on PullRequest {
   deletions
   repository { nameWithOwner }
   reviews(first: 10) { nodes { submittedAt author { login } } }
+  decisions: reviews(last: 20, states: [APPROVED, CHANGES_REQUESTED]) { nodes { state submittedAt author { login } } }
+  draftEvents: timelineItems(first: 20, itemTypes: [READY_FOR_REVIEW_EVENT, CONVERT_TO_DRAFT_EVENT]) { nodes { __typename ... on ReadyForReviewEvent { createdAt } ... on ConvertToDraftEvent { createdAt } } }
 }`;
 
 export const PULL_REQUESTS_QUERY = `
@@ -144,11 +159,17 @@ function hoursBetween(from: string, to: string): number | null {
   return Number.isFinite(ms) && ms >= 0 ? ms / HOUR : null;
 }
 
-export function median(values: number[]): number | null {
+/** Linear interpolation between closest ranks; `q` is 0 to 1. */
+export function percentile(values: number[], q: number): number | null {
   if (values.length === 0) return null;
   const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  const rank = (sorted.length - 1) * q;
+  const low = Math.floor(rank);
+  return sorted[low] + (sorted[Math.ceil(rank)] - sorted[low]) * (rank - low);
+}
+
+export function median(values: number[]): number | null {
+  return percentile(values, 0.5);
 }
 
 const round1 = (n: number | null) =>
@@ -164,20 +185,106 @@ export function weekStart(date: Date): Date {
   return d;
 }
 
-/** First review by someone other than the author, in hours after opening. */
+/** hoursBetween, minus the time the PR spent as a draft. */
+function activeHoursBetween(
+  pr: PullRequestNode,
+  from: string,
+  to: string
+): number | null {
+  const total = hoursBetween(from, to);
+  if (total === null) return null;
+  const start = Date.parse(from);
+  const end = Date.parse(to);
+  const events = [...pr.draftEvents.nodes].sort(
+    (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)
+  );
+  // A first event of "ready" means the PR was opened as a draft.
+  const openedAsDraft = events.length
+    ? events[0].__typename === "ReadyForReviewEvent"
+    : pr.isDraft;
+  let draftSince = openedAsDraft ? Date.parse(pr.createdAt) : null;
+  let draftMs = 0;
+  const endDraft = (at: number) => {
+    if (draftSince !== null)
+      draftMs += Math.max(0, Math.min(at, end) - Math.max(draftSince, start));
+    draftSince = null;
+  };
+  for (const event of events) {
+    const at = Date.parse(event.createdAt);
+    if (event.__typename === "ConvertToDraftEvent") draftSince ??= at;
+    else endDraft(at);
+  }
+  endDraft(end);
+  return total - draftMs / HOUR;
+}
+
+/** First review by someone outside your linked accounts, in non-draft hours. */
 function hoursToFirstReview(
   pr: PullRequestNode,
-  author: string
+  logins: Set<string>
 ): number | null {
   const times = pr.reviews.nodes
     .filter(
-      (r) =>
-        r.submittedAt && r.author?.login.toLowerCase() !== author.toLowerCase()
+      (r) => r.submittedAt && !logins.has(r.author?.login.toLowerCase() ?? "")
     )
     .map((r) => new Date(r.submittedAt!).getTime())
     .filter(Number.isFinite);
   if (times.length === 0) return null;
-  return hoursBetween(pr.createdAt, new Date(Math.min(...times)).toISOString());
+  return activeHoursBetween(
+    pr,
+    pr.createdAt,
+    new Date(Math.min(...times)).toISOString()
+  );
+}
+
+/**
+ * Approvals and change requests by others, oldest first, up to the merge.
+ * Dismissed reviews are missing: GitHub no longer says what they decided.
+ */
+function decisionReviews(pr: PullRequestNode, logins: Set<string>) {
+  const cutoff = pr.mergedAt ? Date.parse(pr.mergedAt) : Infinity;
+  return pr.decisions.nodes
+    .filter(
+      (r) =>
+        r.submittedAt &&
+        !logins.has(r.author?.login.toLowerCase() ?? "") &&
+        Date.parse(r.submittedAt) <= cutoff
+    )
+    .sort((a, b) => Date.parse(a.submittedAt!) - Date.parse(b.submittedAt!));
+}
+
+/** Non-draft hours from the approval that stood to the merge. */
+function hoursApprovalToMerge(
+  pr: PullRequestNode,
+  logins: Set<string>
+): number | null {
+  if (pr.state !== "MERGED" || !pr.mergedAt) return null;
+  const decisions = decisionReviews(pr, logins);
+  const lastChange = decisions
+    .map((r) => r.state)
+    .lastIndexOf("CHANGES_REQUESTED");
+  // Everything after the last change request is an approval.
+  const approval = decisions[lastChange + 1];
+  return approval
+    ? activeHoursBetween(pr, approval.submittedAt!, pr.mergedAt)
+    : null;
+}
+
+/** Review rounds: a new one starts when a reviewer decides again. */
+function reviewCycles(pr: PullRequestNode, logins: Set<string>): number | null {
+  const decisions = decisionReviews(pr, logins);
+  if (decisions.length === 0) return null;
+  let cycles = 1;
+  const inRound = new Set<string>();
+  for (const decision of decisions) {
+    const reviewer = decision.author?.login.toLowerCase() ?? "ghost";
+    if (inRound.has(reviewer)) {
+      cycles += 1;
+      inRound.clear();
+    }
+    inRound.add(reviewer);
+  }
+  return cycles;
 }
 
 function dedupe(nodes: PullRequestNode[]): PullRequestNode[] {
@@ -200,6 +307,11 @@ export interface PullRequestSummary {
   mergeRate: number | null;
   medianHoursToMerge: number | null;
   medianHoursToFirstReview: number | null;
+  p90HoursToFirstReview: number | null;
+  medianHoursApprovalToMerge: number | null;
+  p90HoursApprovalToMerge: number | null;
+  medianReviewCycles: number | null;
+  p90ReviewCycles: number | null;
   additions: number;
   deletions: number;
   medianPRSize: number | null;
@@ -253,10 +365,6 @@ export function summarizePullRequests(
   now = new Date()
 ): PullRequestSummary {
   const logins = new Set(raws.map((r) => r.login.toLowerCase()));
-  const authorOf = (pr: PullRequestNode) =>
-    raws.find((r) => r.inRange.includes(pr) || r.openNow.includes(pr))?.login ??
-    [...logins][0] ??
-    "";
   const inRange = dedupe(raws.flatMap((r) => r.inRange));
   const openNow = dedupe(raws.flatMap((r) => r.openNow));
   const draftTotals = raws.map((r) => r.openDraftTotal);
@@ -286,8 +394,14 @@ export function summarizePullRequests(
   const canCompareMergeTimes =
     smallMergeHours.length >= 3 && largeMergeHours.length >= 3;
   const reviewHours = inRange
-    .map((pr) => hoursToFirstReview(pr, authorOf(pr)))
+    .map((pr) => hoursToFirstReview(pr, logins))
     .filter((h): h is number => h !== null);
+  const approvalHours = mergedPRs
+    .map((pr) => hoursApprovalToMerge(pr, logins))
+    .filter((h): h is number => h !== null);
+  const cycles = inRange
+    .map((pr) => reviewCycles(pr, logins))
+    .filter((c): c is number => c !== null);
 
   // Every calendar week in the range, oldest first, even the empty ones.
   const days = RANGE_DAYS[range];
@@ -356,6 +470,11 @@ export function summarizePullRequests(
     mergeRate: decided > 0 ? mergedPRs.length / decided : null,
     medianHoursToMerge: round1(median(mergeHours)),
     medianHoursToFirstReview: round1(median(reviewHours)),
+    p90HoursToFirstReview: round1(percentile(reviewHours, 0.9)),
+    medianHoursApprovalToMerge: round1(median(approvalHours)),
+    p90HoursApprovalToMerge: round1(percentile(approvalHours, 0.9)),
+    medianReviewCycles: round1(median(cycles)),
+    p90ReviewCycles: round1(percentile(cycles, 0.9)),
     additions: inRange.reduce((sum, pr) => sum + (pr.additions || 0), 0),
     deletions: inRange.reduce((sum, pr) => sum + (pr.deletions || 0), 0),
     medianPRSize: median(prSizes),
@@ -392,7 +511,7 @@ export function summarizePullRequests(
           Math.floor((now.getTime() - new Date(pr.createdAt).getTime()) / DAY)
         ),
         isDraft: pr.isDraft,
-        reviewed: hoursToFirstReview(pr, authorOf(pr)) !== null,
+        reviewed: hoursToFirstReview(pr, logins) !== null,
       }))
       .sort((a, b) => b.ageDays - a.ageDays)
       .slice(0, 8),

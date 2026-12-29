@@ -141,13 +141,20 @@ export function WeeklyChart({
   const locale = useLocale();
   const numberFormat = new Intl.NumberFormat(locale);
   const filterLabel =
-    filter === "open" ? t("filters.open") :
-    filter === "merged" ? t("filters.merged") : t("filters.all");
+    filter === "open"
+      ? t("filters.open")
+      : filter === "merged"
+        ? t("filters.merged")
+        : t("filters.all");
   const describeCounts = (week: PullRequestSummary["weeks"][number]) =>
     filter === "open"
-      ? t("chart.weekCounts.opened", { opened: numberFormat.format(week.opened) })
+      ? t("chart.weekCounts.opened", {
+          opened: numberFormat.format(week.opened),
+        })
       : filter === "merged"
-        ? t("chart.weekCounts.merged", { merged: numberFormat.format(week.merged) })
+        ? t("chart.weekCounts.merged", {
+            merged: numberFormat.format(week.merged),
+          })
         : t("chart.weekCounts.all", {
             opened: numberFormat.format(week.opened),
             merged: numberFormat.format(week.merged),
@@ -185,10 +192,14 @@ export function WeeklyChart({
         role="img"
         aria-label={t("accessibility.weeklyChart", {
           filter: filterLabel,
-          weeks: weeks.map((w) => t("chart.weekTitle", {
-            date: weekLabel(w.weekStart, locale),
-            summary: describeCounts(w),
-          })).join("; "),
+          weeks: weeks
+            .map((w) =>
+              t("chart.weekTitle", {
+                date: weekLabel(w.weekStart, locale),
+                summary: describeCounts(w),
+              })
+            )
+            .join("; "),
         })}
       >
         {weeks.map((w) => (
@@ -226,7 +237,9 @@ export function WeeklyChart({
             className="min-w-0 flex-1 truncate text-center text-[10px] text-[var(--muted-foreground)]"
           >
             {/* Every label on short ranges; every other one on 90 days. */}
-            {weeks.length <= 6 || i % 2 === 0 ? weekLabel(w.weekStart, locale) : ""}
+            {weeks.length <= 6 || i % 2 === 0
+              ? weekLabel(w.weekStart, locale)
+              : ""}
           </div>
         ))}
       </div>
@@ -282,7 +295,8 @@ export default function PRMetrics() {
       setResult((previous) => ({
         scope,
         account: selectedAccount,
-        summary: previous?.account === selectedAccount ? previous.summary : null,
+        summary:
+          previous?.account === selectedAccount ? previous.summary : null,
         loading: true,
         error: null,
       }));
@@ -316,9 +330,10 @@ export default function PRMetrics() {
         setResult((previous) => ({
           scope,
           account: selectedAccount,
-          summary: previous?.scope === scope && previous.summary?.range === range
-            ? previous.summary
-            : null,
+          summary:
+            previous?.scope === scope && previous.summary?.range === range
+              ? previous.summary
+              : null,
           loading: false,
           error,
         }));
@@ -334,9 +349,10 @@ export default function PRMetrics() {
 
   const currentResult = result?.scope === scope ? result : null;
   const loading = currentResult?.loading ?? true;
-  const s = loading && result?.account === selectedAccount
-    ? result.summary
-    : currentResult?.summary ?? null;
+  const s =
+    loading && result?.account === selectedAccount
+      ? result.summary
+      : (currentResult?.summary ?? null);
   const rangeLabel = t("range.days", {
     count: numberFormat.format(Number((s?.range ?? range).replace("d", ""))),
   });
@@ -397,8 +413,8 @@ export default function PRMetrics() {
       {loading && !s ? (
         <div role="status" aria-busy="true" className="space-y-4">
           <span className="sr-only">{t("accessibility.loading")}</span>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-            {Array.from({ length: 6 }, (_, i) => (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {Array.from({ length: 8 }, (_, i) => (
               <SkeletonBlock key={i} className="h-[104px]" />
             ))}
           </div>
@@ -424,7 +440,7 @@ export default function PRMetrics() {
           className={`space-y-4 ${loading ? "opacity-60" : ""}`}
           aria-busy={loading}
         >
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <StatTile
               label={t("stats.opened")}
               value={numberFormat.format(s.opened)}
@@ -461,7 +477,41 @@ export default function PRMetrics() {
               label={t("stats.firstReview")}
               value={formatDuration(s.medianHoursToFirstReview, locale)}
               color="#f2c14e"
-              hint={t("stats.medianByOthers")}
+              hint={
+                s.p90HoursToFirstReview === null
+                  ? t("stats.medianByOthers")
+                  : t("stats.medianByOthersP90", {
+                      p90: formatDuration(s.p90HoursToFirstReview, locale),
+                    })
+              }
+            />
+            <StatTile
+              label={t("stats.approvalToMerge")}
+              value={formatDuration(s.medianHoursApprovalToMerge, locale)}
+              color={MERGED}
+              hint={
+                s.p90HoursApprovalToMerge === null
+                  ? t("stats.median")
+                  : t("stats.medianP90NoDrafts", {
+                      p90: formatDuration(s.p90HoursApprovalToMerge, locale),
+                    })
+              }
+            />
+            <StatTile
+              label={t("stats.reviewCycles")}
+              value={
+                s.medianReviewCycles === null
+                  ? "—"
+                  : numberFormat.format(s.medianReviewCycles)
+              }
+              color={OPENED}
+              hint={
+                s.p90ReviewCycles === null
+                  ? t("stats.median")
+                  : t("stats.medianP90", {
+                      p90: numberFormat.format(s.p90ReviewCycles),
+                    })
+              }
             />
             <StatTile
               label={t("stats.lines")}
@@ -633,11 +683,16 @@ export default function PRMetrics() {
                               }}
                               title={
                                 stale
-                                  ? t("open.staleTitle", { days: numberFormat.format(staleDays) })
+                                  ? t("open.staleTitle", {
+                                      days: numberFormat.format(staleDays),
+                                    })
                                   : undefined
                               }
                             >
-                              {t("units.daysShort", { count: numberFormat.format(p.ageDays) })}{stale ? " ⚠" : ""}
+                              {t("units.daysShort", {
+                                count: numberFormat.format(p.ageDays),
+                              })}
+                              {stale ? " ⚠" : ""}
                             </span>
                           </a>
                         </li>
@@ -672,7 +727,8 @@ export default function PRMetrics() {
                               {p.title}
                             </span>
                             <span className="block truncate text-[11px] text-[var(--muted-foreground)]">
-                              {p.repo} #{p.number} · {timeAgo(p.mergedAt, locale)}
+                              {p.repo} #{p.number} ·{" "}
+                              {timeAgo(p.mergedAt, locale)}
                             </span>
                           </span>
                           <span
@@ -732,9 +788,7 @@ export default function PRMetrics() {
               )}
             </Panel>
 
-            <Panel
-              title={t("reviews.title", { range: rangeLabel })}
-            >
+            <Panel title={t("reviews.title", { range: rangeLabel })}>
               {s.reviews.total === 0 ? (
                 <Empty>
                   {s.reviews.totalSampled
@@ -786,7 +840,8 @@ export default function PRMetrics() {
                         )}
                         {s.reviews.sampled
                           ? ` (${t("reviews.latestSampled")})`
-                          : ""}.
+                          : ""}
+                        .
                       </>
                     )}
                   </p>

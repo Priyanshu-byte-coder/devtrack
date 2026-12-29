@@ -82,6 +82,8 @@ const makePR = (number: number, isDraft = false) => ({
   deletions: 0,
   repository: { nameWithOwner: "alice/project" },
   reviews: { nodes: [] },
+  decisions: { nodes: [] },
+  draftEvents: { nodes: [] },
 });
 
 function mockSearch(
@@ -135,7 +137,7 @@ describe("GET /api/metrics/prs open drafts", () => {
     expect(mocks.metricsCacheKey).toHaveBeenCalledWith(
       "alice",
       "prs",
-      expect.objectContaining({ v: 6 })
+      expect.objectContaining({ v: 7 })
     );
   });
 

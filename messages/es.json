@@ -1823,6 +1823,11 @@
       "median": "Mediana",
       "firstReview": "Primera revisión",
       "medianByOthers": "Mediana, por otras personas",
+      "medianByOthersP90": "Mediana por otras personas, p90 {p90}, sin borradores",
+      "medianP90NoDrafts": "Mediana, p90 {p90}, sin borradores",
+      "medianP90": "Mediana, p90 {p90}",
+      "approvalToMerge": "De aprobación a fusión",
+      "reviewCycles": "Ciclos de revisión",
       "lines": "Líneas",
       "linesRemoved": "{count} eliminadas"
     },

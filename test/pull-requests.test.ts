@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   legacyPullRequestFields,
   median,
+  percentile,
   pullRequestQueries,
   summarizePullRequests,
   weekStart,
@@ -34,6 +35,8 @@ function pr(
         ? [{ author: { login: reviewer[0] }, submittedAt: reviewer[1] }]
         : [],
     },
+    decisions: { nodes: [] },
+    draftEvents: { nodes: [] },
     ...rest,
   };
 }
@@ -526,6 +529,12 @@ describe("helpers", () => {
     expect(median([])).toBeNull();
   });
 
+  it("interpolates percentiles between closest ranks", () => {
+    expect(percentile([], 0.9)).toBeNull();
+    expect(percentile([7], 0.9)).toBe(7);
+    expect(percentile([40, 10, 30, 20], 0.9)).toBeCloseTo(37);
+  });
+
   it("scopes all searches to an org or away from excluded ones", () => {
     expect(pullRequestQueries("me", "2026-10-01", { org: "acme" }).open).toBe(
       "is:pr author:me is:open org:acme sort:created-asc"
@@ -547,5 +556,172 @@ describe("helpers", () => {
     ).toBe(
       "is:pr author:me created:>=2026-10-01 -org:a -org:b sort:created-desc"
     );
+  });
+});
+
+describe("review latency", () => {
+  const at = (hour: number) =>
+    new Date(Date.UTC(2026, 10, 2, hour)).toISOString();
+  const decision = (
+    state: "APPROVED" | "CHANGES_REQUESTED",
+    login: string,
+    hour: number
+  ) => ({ state, submittedAt: at(hour), author: { login } });
+  const ready = (hour: number) => ({
+    __typename: "ReadyForReviewEvent" as const,
+    createdAt: at(hour),
+  });
+  const toDraft = (hour: number) => ({
+    __typename: "ConvertToDraftEvent" as const,
+    createdAt: at(hour),
+  });
+  const summarize = (overrides: Parameters<typeof pr>[1]) =>
+    summarizePullRequests(
+      [raw({ inRange: [pr(1, { createdAt: at(0), ...overrides })] })],
+      "30d",
+      NOW
+    );
+  const merged = (hour: number) => ({
+    state: "MERGED" as const,
+    mergedAt: at(hour),
+  });
+
+  it.each([
+    ["opened as a draft, then marked ready", false, [ready(4)], 6],
+    ["converted to draft midway and back", false, [ready(7), toDraft(2)], 5],
+    [
+      "back to draft before and ready after the review",
+      false,
+      [toDraft(8), ready(12)],
+      8,
+    ],
+    ["still a draft since opening", true, [], 0],
+    ["still a draft after converting", true, [toDraft(3)], 3],
+  ])("excludes draft time: %s", (_, isDraft, nodes, hours) => {
+    const result = summarize({
+      isDraft,
+      draftEvents: { nodes },
+      reviewer: ["alice", at(10)],
+    });
+    expect(result.medianHoursToFirstReview).toBe(hours);
+  });
+
+  it("has no latency figures without a review by someone else", () => {
+    const empty = {
+      medianHoursToFirstReview: null,
+      p90HoursToFirstReview: null,
+      medianHoursApprovalToMerge: null,
+      p90HoursApprovalToMerge: null,
+      medianReviewCycles: null,
+      p90ReviewCycles: null,
+    };
+    expect(summarize(merged(5))).toMatchObject(empty);
+    expect(
+      summarize({
+        ...merged(5),
+        reviewer: ["Me", at(1)],
+        decisions: { nodes: [decision("APPROVED", "Me", 1)] },
+      })
+    ).toMatchObject(empty);
+  });
+
+  it("counts two reviewers in one round as one cycle", () => {
+    const result = summarize({
+      ...merged(10),
+      decisions: {
+        nodes: [
+          decision("APPROVED", "alice", 2),
+          decision("APPROVED", "bob", 4),
+          // Left after the merge.
+          decision("APPROVED", "alice", 11),
+        ],
+      },
+    });
+    expect(result).toMatchObject({
+      medianReviewCycles: 1,
+      medianHoursApprovalToMerge: 8,
+    });
+  });
+
+  it("starts one new cycle when both reviewers decide again", () => {
+    const result = summarize({
+      decisions: {
+        nodes: [
+          decision("CHANGES_REQUESTED", "alice", 1),
+          decision("CHANGES_REQUESTED", "bob", 2),
+          decision("APPROVED", "alice", 3),
+          decision("APPROVED", "bob", 4),
+        ],
+      },
+    });
+    expect(result.medianReviewCycles).toBe(2);
+  });
+
+  it("ignores reviews from the user's other linked account", () => {
+    const mine = pr(1, {
+      createdAt: at(0),
+      ...merged(5),
+      reviewer: ["me-too", at(1)],
+      decisions: { nodes: [decision("APPROVED", "me-too", 1)] },
+    });
+    expect(
+      summarizePullRequests(
+        [raw({ inRange: [mine] }), raw({ login: "me-too" })],
+        "30d",
+        NOW
+      )
+    ).toMatchObject({
+      medianHoursToFirstReview: null,
+      medianHoursApprovalToMerge: null,
+      medianReviewCycles: null,
+    });
+  });
+
+  it("measures from the approval that stood after requested changes", () => {
+    const result = summarize({
+      ...merged(10),
+      decisions: {
+        nodes: [
+          decision("APPROVED", "alice", 6),
+          decision("CHANGES_REQUESTED", "alice", 2),
+        ],
+      },
+    });
+    expect(result).toMatchObject({
+      medianReviewCycles: 2,
+      medianHoursApprovalToMerge: 4,
+    });
+  });
+
+  it("excludes draft time between approval and merge", () => {
+    const result = summarize({
+      ...merged(10),
+      draftEvents: { nodes: [toDraft(3), ready(8)] },
+      decisions: { nodes: [decision("APPROVED", "alice", 2)] },
+    });
+    expect(result.medianHoursApprovalToMerge).toBe(3);
+  });
+
+  it("only excludes the part of a draft period after the approval", () => {
+    const result = summarize({
+      ...merged(10),
+      draftEvents: { nodes: [toDraft(2), ready(6)] },
+      decisions: { nodes: [decision("APPROVED", "alice", 4)] },
+    });
+    expect(result.medianHoursApprovalToMerge).toBe(4);
+  });
+
+  it("has no approval-to-merge time when changes were requested last", () => {
+    const result = summarize({
+      ...merged(10),
+      decisions: {
+        nodes: [
+          decision("APPROVED", "alice", 2),
+          decision("CHANGES_REQUESTED", "bob", 4),
+        ],
+      },
+    });
+    expect(result.medianHoursApprovalToMerge).toBeNull();
+    expect(result.medianReviewCycles).toBe(1);
   });
 });
