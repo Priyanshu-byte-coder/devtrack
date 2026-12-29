@@ -1,7 +1,7 @@
 import { getServerSession } from "@/lib/server-session";
 import { authOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import ArcadeLanding from "@/components/landing/arcade/ArcadeLanding";
+import Landing from "@/components/landing/night/Landing";
 import { fetchLandingBoard } from "@/lib/landing-board";
 import { fetchRepoStats } from "@/lib/repo-stats";
 import {
@@ -29,7 +29,7 @@ export default async function HomePage() {
   return (
     <>
       <JsonLd data={[...siteJsonLd(), softwareApplicationJsonLd()]} />
-      <ArcadeLanding repoStats={fetchRepoStats()} board={fetchLandingBoard()} />
+      <Landing repoStats={fetchRepoStats()} board={fetchLandingBoard()} />
     </>
   );
 }

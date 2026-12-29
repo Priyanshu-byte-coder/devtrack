@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import HeroSignInCta from "../../src/components/landing/arcade/HeroSignInCta";
+import SignInCta from "../../src/components/landing/night/SignInCta";
 import { SIGN_IN_HREF } from "../../src/components/landing/arcade/types";
 
 vi.mock("@/components/Link", () => ({
@@ -25,9 +25,9 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("HeroSignInCta", () => {
+describe("SignInCta", () => {
   it("links to GitHub sign-in outside demo mode", () => {
-    render(<HeroSignInCta />);
+    render(<SignInCta />);
 
     expect(
       screen.getByRole("link", { name: "Sign in with GitHub" })
@@ -38,7 +38,7 @@ describe("HeroSignInCta", () => {
   it("swaps sign-in for the leaderboard and a notice in demo mode", () => {
     vi.stubEnv("NEXT_PUBLIC_DEVTRACK_DEMO", "true");
 
-    render(<HeroSignInCta />);
+    render(<SignInCta />);
 
     expect(
       screen.queryByRole("link", { name: /sign in with github/i })

@@ -51,7 +51,7 @@ test("[Landing E2E] hi-score table links to the top players", async ({
     table.getByRole("link", { name: /playwright-user/ })
   ).toHaveAttribute("href", "/u/playwright-user");
   await expect(
-    table.getByRole("link", { name: "Full board →" })
+    table.getByRole("link", { name: "Full leaderboard" })
   ).toHaveAttribute("href", "/leaderboard");
 });
 
@@ -85,9 +85,9 @@ test("[Landing E2E] score attack shows where any developer would rank", async ({
   await page.goto("/");
   const attack = page
     .getByRole("search")
-    .filter({ has: page.getByLabel(/Score attack/) });
-  await attack.getByLabel(/Score attack/).fill("playwright-guest");
-  await attack.getByRole("button", { name: "Play ▶" }).click();
+    .filter({ has: page.getByLabel("Where would you rank?") });
+  await attack.getByLabel("Where would you rank?").fill("playwright-guest");
+  await attack.getByRole("button", { name: "See rank" }).click();
   const card = page.getByRole("region", { name: "@playwright-guest's score" });
   await expect(card).toBeVisible({ timeout: 15_000 });
   await expect(card).toContainText("Would rank");
@@ -95,7 +95,9 @@ test("[Landing E2E] score attack shows where any developer would rank", async ({
     "href",
     "/claim?login=playwright-guest"
   );
-  await card.getByRole("button", { name: /Back to hi-scores/ }).click();
+  await card.getByRole("button", { name: "Look up someone else" }).click();
+  await expect(card).toBeHidden();
+  await expect(attack.getByLabel("Where would you rank?")).toBeFocused();
   await expect(page.getByRole("heading", { name: "Hi-scores" })).toBeVisible();
 });
 
@@ -105,9 +107,9 @@ test("[Landing E2E] score attack explains unknown players", async ({
   await page.goto("/");
   const attack = page
     .getByRole("search")
-    .filter({ has: page.getByLabel(/Score attack/) });
-  await attack.getByLabel(/Score attack/).fill("nobody-here-12345");
-  await attack.getByRole("button", { name: "Play ▶" }).click();
+    .filter({ has: page.getByLabel("Where would you rank?") });
+  await attack.getByLabel("Where would you rank?").fill("nobody-here-12345");
+  await attack.getByRole("button", { name: "See rank" }).click();
   await expect(attack.getByRole("alert")).toContainText(
     "No public GitHub user",
     { timeout: 15_000 }

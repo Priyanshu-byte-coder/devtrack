@@ -1,11 +1,11 @@
 import { Suspense } from "react";
 import { JsonLd } from "@/lib/seo/json-ld";
-import BootIntro from "./BootIntro";
-import Hero from "./Hero";
-import { HowToPlay, TierLadder } from "./Gameplay";
-import { FlexBadges, PowerUps } from "./Flex";
+import type { LandingBoard, RepoStats } from "../arcade/types";
+import { HiScores } from "./Board";
 import { CoOp, Continue, Faq, faqJsonLd } from "./Community";
-import type { LandingBoard, RepoStats } from "./types";
+import Hero from "./Hero";
+import { Badges, Features, HowItWorks, Tiers } from "./Sections";
+import css from "./landing.module.css";
 
 const NO_REPO_STATS: RepoStats = {
   stars: 0,
@@ -23,11 +23,12 @@ async function LiveCoOp({ stats }: { stats: Promise<RepoStats> }) {
 }
 
 /**
- * The arcade landing page. Each section is server-rendered; motion is opt-in
- * per element. The live data arrives as promises so the page streams at once
- * and the hi-scores and repository numbers fill in when they're ready.
+ * The landing page, in the night look. Every section is rendered on the
+ * server; only the two lookups run in the browser. The live data arrives as
+ * promises, so the page streams at once and the hi-scores and repository
+ * numbers fill in when they're ready.
  */
-export default function ArcadeLanding({
+export default function Landing({
   repoStats,
   board,
 }: {
@@ -35,19 +36,19 @@ export default function ArcadeLanding({
   board: Promise<LandingBoard>;
 }) {
   return (
-    <main className="bg-[var(--background)] text-[var(--foreground)]">
-      <BootIntro />
+    <div className={css.landing}>
       <JsonLd data={faqJsonLd()} />
       <Hero board={board} />
-      <HowToPlay />
-      <TierLadder />
-      <FlexBadges />
-      <PowerUps />
+      <HiScores board={board} />
+      <HowItWorks />
+      <Tiers />
+      <Badges />
+      <Features />
       <Suspense fallback={<CoOp stats={NO_REPO_STATS} />}>
         <LiveCoOp stats={repoStats} />
       </Suspense>
       <Faq />
       <Continue />
-    </main>
+    </div>
   );
 }

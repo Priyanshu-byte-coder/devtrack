@@ -3,7 +3,7 @@ import "@testing-library/jest-dom/vitest";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import React from "react";
-import HiScoreBoard from "@/components/landing/arcade/HiScoreBoard";
+import HiScoreBoard from "@/components/landing/night/Board";
 import { GITHUB_BUSY_MARKER } from "@/lib/public-page-cache";
 
 describe("HiScoreBoard", () => {
