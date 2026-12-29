@@ -1,0 +1,1305 @@
+/* The landing page. Colours, typefaces and the base text come from
+   components/night/night.module.css; the pyramid still is the one the duel
+   page shows without JavaScript. */
+.landing {
+  composes: night from "../../night/night.module.css";
+  --wide: 1280px;
+  /* Where the content column starts, so the hero lines up with the sections. */
+  --edge: max(var(--gutter), (100vw - var(--wide)) / 2 + var(--gutter));
+  overflow-x: clip;
+}
+
+/* The shared pieces, under local names. */
+.kicker {
+  composes: kicker from "../../night/night.module.css";
+}
+
+.lead {
+  composes: lead from "../../night/night.module.css";
+}
+
+.heading {
+  composes: heading from "../../night/night.module.css";
+}
+
+.title {
+  composes: title from "../../night/night.module.css";
+}
+
+.face {
+  composes: face from "../../night/night.module.css";
+}
+
+.chip {
+  composes: chip from "../../night/night.module.css";
+}
+
+.wrap {
+  width: min(var(--wide), 100%);
+  margin: 0 auto;
+  padding: 0 var(--gutter);
+}
+
+/* ── Hero ─────────────────────────────────────────────── */
+
+.hero {
+  position: relative;
+  isolation: isolate;
+  height: clamp(620px, calc(100svh - var(--bar)), 960px);
+  overflow: hidden;
+}
+
+/* The picture's box covers the hero. The still inside is placed in its own
+   percentages, so the flag stays on the top of the pyramid at any size. */
+.scene {
+  --ratio: calc(16 / 9);
+  --along: 0.8;
+  --shift: 0px;
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  container-type: size;
+  transition: opacity 0.4s;
+}
+
+.still {
+  --w: max(100cqw, 100cqh * var(--ratio));
+  --h: calc(var(--w) / var(--ratio));
+  position: absolute;
+  left: calc((100cqw - var(--w)) * var(--along) + var(--shift));
+  top: calc((100cqh - var(--h)) * 0.3);
+  width: var(--w);
+  height: var(--h);
+}
+
+.still img {
+  display: block;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+}
+
+/* Night falls over the left of the picture, where the words are, and over
+   its foot, where the page goes on. */
+.hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    linear-gradient(to top, var(--night), rgb(8 15 43 / 0) 22%),
+    linear-gradient(
+      90deg,
+      var(--night) 0%,
+      rgb(8 15 43 / 0.9) 30%,
+      rgb(8 15 43 / 0) 62%
+    );
+}
+
+/* While a player's card is up, the pyramid steps back. */
+.hero[data-open] .scene {
+  opacity: 0.25;
+}
+
+.hero[data-open] .flag {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The current number one, on a pole at the top. */
+.flag {
+  --pole: clamp(56px, 9cqh, 96px);
+  position: absolute;
+  left: calc(var(--x) * 1%);
+  top: calc(var(--y) * 1%);
+  width: 1px;
+  height: 0;
+  transition: opacity 0.3s;
+  animation: plant 0.9s 0.3s var(--out) both;
+}
+
+.flag::before {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 1px;
+  height: var(--pole);
+  background: var(--white);
+}
+
+.flagCard {
+  position: absolute;
+  right: 0;
+  bottom: calc(var(--pole) - 46px);
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 10px;
+  height: 46px;
+  padding: 3px 3px 3px 14px;
+  border-radius: 4px 0 0 4px;
+  background: var(--white);
+  color: var(--ink);
+  font-size: 0.92em;
+  line-height: 1.2;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.flagCard b,
+.flagCard small {
+  display: block;
+}
+
+.flagCard small {
+  color: #46527c;
+  font-size: 0.88em;
+}
+
+.flagCard .face {
+  --face: 40px;
+}
+
+.flagCard:hover b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@keyframes plant {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+.copy {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: min(660px, 54cqw);
+  height: 100%;
+  padding: 24px 0 48px var(--edge);
+  box-sizing: content-box;
+}
+
+.live {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.live::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #4ade80;
+  box-shadow: 0 0 10px #4ade80;
+}
+
+.hero h1 {
+  max-width: 8.4em;
+  margin-top: clamp(14px, 2.4cqh, 24px);
+  font: 800 clamp(2.6rem, min(5.5cqw, 10.5cqh), 6.6rem) / 0.94 var(--head);
+  letter-spacing: -0.035em;
+  word-spacing: 0.08em;
+  text-wrap: balance;
+}
+
+.hero .lead {
+  max-width: 30em;
+  margin-top: clamp(16px, 3cqh, 28px);
+}
+
+/* The lookup: one bar with the name and the button. */
+.form {
+  width: min(480px, 100%);
+  margin-top: clamp(22px, 4.4cqh, 40px);
+}
+
+.form label {
+  display: block;
+  margin-bottom: 10px;
+  font-weight: 650;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 6px;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.bar:focus-within {
+  box-shadow: inset 0 0 0 2px var(--white);
+}
+
+.bar[data-error] {
+  box-shadow: inset 0 0 0 2px var(--error);
+}
+
+.at {
+  flex: none;
+  padding-left: 12px;
+  color: var(--soft);
+  font-weight: 600;
+}
+
+.bar input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  height: 48px;
+  padding: 0 8px 0 4px;
+  border: 0;
+  background: none;
+  color: var(--white);
+  font: inherit;
+  font-weight: 600;
+}
+
+.bar input::placeholder {
+  color: #8894bd;
+  font-weight: 400;
+  opacity: 1;
+}
+
+.landing .bar input:focus-visible {
+  outline: none;
+}
+
+.go {
+  flex: none;
+  height: 48px;
+  padding: 0 22px;
+  border-radius: 4px;
+  background: var(--white);
+  color: var(--ink);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.go:hover {
+  background: #fff;
+  box-shadow: 0 0 0 3px rgb(244 246 255 / 0.2);
+}
+
+.go:active {
+  transform: translateY(1px);
+}
+
+.go:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.hint {
+  margin-top: 10px;
+  color: var(--soft);
+  font-size: 0.92em;
+}
+
+.error {
+  margin-top: 10px;
+  color: var(--error);
+  font-size: 0.94em;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 22px;
+  margin-top: clamp(22px, 4cqh, 36px);
+}
+
+.button {
+  composes: button from "../../night/night.module.css";
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.primary {
+  composes: button primary from "../../night/night.module.css";
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.textLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  color: var(--soft);
+  font-weight: 600;
+}
+
+.textLink:hover {
+  color: var(--white);
+}
+
+.demo {
+  flex-basis: 100%;
+  max-width: 32em;
+  color: var(--soft);
+  font-size: 0.9em;
+}
+
+.demo b {
+  color: var(--white);
+}
+
+/* ── A looked-up player ───────────────────────────────── */
+
+.card {
+  --c: var(--line);
+  position: absolute;
+  z-index: 3;
+  top: 50%;
+  right: var(--edge);
+  width: min(440px, 36cqw);
+  padding: 26px;
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow:
+    inset 0 0 0 1px var(--c),
+    0 0 70px -24px var(--c),
+    0 30px 60px rgb(2 4 16 / 0.55);
+  transform: translateY(-50%);
+  animation: rise 0.45s var(--out) both;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-50% + 18px));
+  }
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.who > div {
+  min-width: 0;
+}
+
+.who .face {
+  --face: 64px;
+  box-shadow: 0 0 0 2px var(--c);
+}
+
+.login {
+  margin-top: 4px;
+  font: 800 1.45em / 1.1 var(--head);
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+
+.name {
+  color: var(--soft);
+  font-size: 0.92em;
+  overflow-wrap: anywhere;
+}
+
+.rank {
+  margin-top: 22px;
+  padding: 18px 0;
+  border-block: 1px solid var(--rule);
+}
+
+.rankNumber {
+  display: block;
+  margin-top: 6px;
+  font: 800 clamp(3rem, 5cqw, 4.4rem) / 0.95 var(--head);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 20px;
+  margin-top: 18px;
+}
+
+.facts dt {
+  color: var(--soft);
+  font-size: 0.84em;
+}
+
+.facts dd {
+  margin-top: 2px;
+  font: 750 1.1em / 1.2 var(--head);
+  font-variant-numeric: tabular-nums;
+}
+
+.cardActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 22px;
+}
+
+.cardActions > * {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+
+.again {
+  display: block;
+  min-height: 44px;
+  margin: 10px auto 0;
+  padding: 0 10px;
+  color: var(--soft);
+  font-weight: 600;
+}
+
+.again:hover {
+  color: var(--white);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.scan {
+  display: grid;
+  gap: 14px;
+  min-height: 220px;
+  align-content: center;
+  text-align: center;
+}
+
+.scan .login {
+  margin: 0;
+}
+
+.sweep {
+  position: relative;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--raised);
+}
+
+.sweep::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  border-radius: 3px;
+  background: var(--white);
+  animation: sweep 1.1s ease-in-out infinite;
+}
+
+@keyframes sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+/* ── Sections ─────────────────────────────────────────── */
+
+.block {
+  padding: clamp(64px, 9vw, 132px) 0;
+}
+
+.block + .block {
+  border-top: 1px solid var(--rule);
+}
+
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  gap: 40px clamp(40px, 7vw, 128px);
+  align-items: start;
+}
+
+.intro h2 {
+  margin-top: 12px;
+}
+
+.intro .lead {
+  margin-top: 18px;
+}
+
+.introActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 28px;
+}
+
+/* The hi-scores. */
+.board {
+  min-width: 0;
+}
+
+.leaders {
+  border-top: 1px solid var(--line);
+}
+
+.leaders li {
+  border-bottom: 1px solid var(--rule);
+}
+
+.leader {
+  display: grid;
+  grid-template-columns: 2.4em auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  min-height: 76px;
+  padding: 12px 10px 12px 4px;
+  border-radius: 4px;
+  transition: background 0.15s;
+}
+
+a.leader:hover {
+  background: var(--panel);
+}
+
+.place {
+  color: var(--soft);
+  font: 800 1.35em / 1 var(--head);
+  font-variant-numeric: tabular-nums;
+}
+
+.leaders li:nth-child(1) .place {
+  color: var(--gold);
+}
+
+.leaders li:nth-child(2) .place {
+  color: var(--silver);
+}
+
+.leaders li:nth-child(3) .place {
+  color: var(--bronze);
+}
+
+.leader .face {
+  --face: 44px;
+  box-shadow: 0 0 0 2px var(--c, var(--line));
+}
+
+.leader b {
+  display: block;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+
+.tierChip {
+  composes: chip from "../../night/night.module.css";
+  color: var(--soft);
+  font-size: 0.86em;
+  font-weight: 500;
+}
+
+.points {
+  text-align: right;
+}
+
+.points span {
+  display: block;
+  font: 800 1.5em / 1 var(--head);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.points small {
+  color: var(--soft);
+  font-size: 0.8em;
+}
+
+.ghost {
+  height: 1em;
+  border-radius: 3px;
+  background: var(--raised);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+.ghostFace {
+  composes: ghost;
+  width: 44px;
+  height: 44px;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.boardFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding-top: 8px;
+  color: var(--soft);
+}
+
+.more {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--white);
+  font-weight: 650;
+}
+
+.more:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.boardNote {
+  padding: 48px 8px;
+  border-bottom: 1px solid var(--rule);
+  color: var(--soft);
+  text-align: center;
+}
+
+.boardNote b {
+  display: block;
+  color: var(--white);
+  font: 800 1.4em / 1.2 var(--head);
+  word-spacing: 0.08em;
+}
+
+/* How it works: three steps that climb. */
+.steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 clamp(24px, 4vw, 64px);
+  align-items: end;
+  margin-top: clamp(40px, 6vw, 72px);
+}
+
+.steps li {
+  padding-top: 22px;
+  border-top: 2px solid var(--line);
+}
+
+.steps li:nth-child(1) {
+  margin-top: 96px;
+}
+
+.steps li:nth-child(2) {
+  margin-top: 48px;
+}
+
+.steps li:nth-child(3) {
+  border-color: var(--white);
+}
+
+.stepNo {
+  display: block;
+  color: var(--soft);
+  font: 800 2.4em / 1 var(--head);
+  font-variant-numeric: tabular-nums;
+}
+
+.steps h3 {
+  margin-top: 18px;
+}
+
+.steps p {
+  margin-top: 8px;
+  color: var(--soft);
+}
+
+/* Tiers: six steps of light. */
+.ladder {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+  align-items: end;
+  margin-top: clamp(40px, 6vw, 72px);
+}
+
+.ladder li {
+  --c: var(--line);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.step {
+  height: calc(56px + var(--i) * 34px);
+  border-top: 3px solid var(--c);
+  border-radius: 3px 3px 0 0;
+  background: color-mix(in srgb, var(--c) 16%, var(--panel));
+  box-shadow: 0 -6px 26px -8px var(--c);
+}
+
+.ladder b {
+  display: block;
+  margin-top: 14px;
+  font: 800 1.15em / 1.1 var(--head);
+  word-spacing: 0.08em;
+}
+
+.ladder small {
+  color: var(--soft);
+  font-size: 0.86em;
+  font-variant-numeric: tabular-nums;
+}
+
+.signals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px clamp(28px, 4vw, 64px);
+}
+
+.signals > div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 8px 16px;
+}
+
+.signals dt {
+  font: 750 1.1em / 1.2 var(--head);
+}
+
+.signals .pct {
+  font: 800 1.1em / 1 var(--head);
+  font-variant-numeric: tabular-nums;
+}
+
+.signals .meterCell {
+  grid-column: 1 / -1;
+}
+
+.meter {
+  composes: meter from "../../night/night.module.css";
+}
+
+.signals .body {
+  grid-column: 1 / -1;
+  color: var(--soft);
+  font-size: 0.94em;
+}
+
+.scoreHow {
+  margin-top: clamp(56px, 7vw, 96px);
+}
+
+.scoreHow h3 {
+  margin-bottom: 10px;
+}
+
+/* README badges. */
+.snippet {
+  margin-top: 28px;
+  padding: 16px 18px;
+  border-radius: 6px;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--soft);
+  font: 500 0.84em / 1.6 monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.badges {
+  display: grid;
+  gap: 18px;
+  justify-items: start;
+}
+
+.badges svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+/* Features: a plain list, no boxes. */
+.features {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 clamp(28px, 4vw, 56px);
+  margin-top: clamp(40px, 6vw, 64px);
+}
+
+.features li {
+  border-top: 1px solid var(--rule);
+}
+
+.feature {
+  display: block;
+  height: 100%;
+  padding: 24px 0 28px;
+}
+
+.feature svg {
+  color: var(--soft);
+}
+
+.feature h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.feature p {
+  margin-top: 6px;
+  color: var(--soft);
+  font-size: 0.94em;
+}
+
+a.feature:hover h3 {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* Built in public. */
+.counts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-top: clamp(40px, 6vw, 64px);
+  border-block: 1px solid var(--line);
+}
+
+.counts > div {
+  padding: 26px 0 26px 24px;
+}
+
+.counts > div:first-child {
+  padding-left: 0;
+}
+
+.counts > div + div {
+  border-left: 1px solid var(--rule);
+}
+
+.counts dd {
+  font: 800 clamp(2.1rem, 3.8vw, 3.6rem) / 1 var(--head);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.025em;
+}
+
+.counts dt {
+  margin-top: 8px;
+}
+
+.people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 32px;
+}
+
+.people a {
+  display: block;
+  transition: transform 0.15s var(--out);
+}
+
+.people a:hover {
+  transform: translateY(-2px);
+}
+
+.people img {
+  display: block;
+  width: 36px;
+  height: 36px;
+  border-radius: 4px;
+  background: var(--panel);
+}
+
+/* FAQ. */
+.guides {
+  margin-top: 24px;
+  border-top: 1px solid var(--rule);
+}
+
+.guides li {
+  border-bottom: 1px solid var(--rule);
+}
+
+.guides a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  font-weight: 600;
+}
+
+.guides a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.guides svg {
+  flex: none;
+  color: var(--soft);
+}
+
+.faq {
+  border-top: 1px solid var(--line);
+}
+
+.faq li {
+  border-bottom: 1px solid var(--rule);
+}
+
+.faq summary {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 64px;
+  padding: 14px 0;
+  cursor: pointer;
+  list-style: none;
+}
+
+.faq summary::-webkit-details-marker {
+  display: none;
+}
+
+.faq h3 {
+  flex: 1;
+  min-width: 0;
+  font: 700 1.06em / 1.35 var(--head);
+  word-spacing: 0.04em;
+}
+
+.plus {
+  position: relative;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--soft);
+}
+
+.plus::before,
+.plus::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  left: 0;
+  width: 14px;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+  transition: transform 0.2s var(--out);
+}
+
+.plus::after {
+  transform: rotate(90deg);
+}
+
+.faq details[open] .plus::after {
+  transform: rotate(0deg);
+}
+
+.faq details[open] summary {
+  color: var(--white);
+}
+
+.faq details p {
+  max-width: 40em;
+  padding: 0 30px 22px 0;
+  color: var(--soft);
+}
+
+/* The last screen: one more chance to start. */
+.end {
+  position: relative;
+  max-width: 760px;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.lights {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 36px;
+}
+
+.lights i {
+  width: 34px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--c);
+  box-shadow: 0 0 14px var(--c);
+}
+
+.end h2 {
+  font: 800 clamp(2.2rem, 4.6vw, 4.4rem) / 1 var(--head);
+  letter-spacing: -0.03em;
+  word-spacing: 0.08em;
+  text-wrap: balance;
+}
+
+.end .lead {
+  margin: 20px auto 0;
+}
+
+.endActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 32px;
+}
+
+.endActions .demo {
+  text-align: center;
+}
+
+.or {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  max-width: 480px;
+  margin: 40px auto 0;
+  color: var(--soft);
+  font-size: 0.9em;
+}
+
+.or::before,
+.or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--rule);
+}
+
+.end .form {
+  margin: 20px auto 0;
+  text-align: left;
+}
+
+/* ── Narrower screens ─────────────────────────────────── */
+
+@media (max-width: 1100px) {
+  .features {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .signals {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Phones and small tablets: the words first, then the player's card, then
+   the pyramid as a picture of its own. */
+@media (max-width: 900px) {
+  .hero {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    overflow: visible;
+  }
+
+  .hero::before {
+    display: none;
+  }
+
+  .copy {
+    order: 1;
+    width: auto;
+    height: auto;
+    padding: clamp(32px, 7vw, 56px) var(--gutter) 0;
+  }
+
+  .hero h1 {
+    margin-top: 16px;
+    font-size: clamp(2.5rem, 11.4vw, 4.6rem);
+  }
+
+  .hero .lead {
+    margin-top: 16px;
+  }
+
+  .form {
+    margin-top: 28px;
+  }
+
+  .actions {
+    margin-top: 24px;
+  }
+
+  .result {
+    order: 2;
+  }
+
+  .card {
+    position: relative;
+    top: auto;
+    right: auto;
+    width: auto;
+    margin: 28px var(--gutter) 0;
+    padding: 22px;
+    transform: none;
+    animation-name: rise-flat;
+  }
+
+  .scene {
+    position: relative;
+    order: 3;
+    inset: auto;
+    height: clamp(280px, 78vw, 560px);
+    margin-top: 12px;
+    --along: 0.88;
+  }
+
+  .scene::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      to bottom,
+      var(--night),
+      rgb(8 15 43 / 0) 28%,
+      rgb(8 15 43 / 0) 72%,
+      var(--night)
+    );
+    pointer-events: none;
+  }
+
+  .hero[data-open] .scene {
+    opacity: 0.25;
+  }
+
+  .rankNumber {
+    font-size: clamp(2.8rem, 15vw, 4rem);
+  }
+
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .steps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+
+  .steps li:nth-child(n) {
+    margin-top: 0;
+  }
+
+  .stepNo {
+    font-size: 1.9em;
+  }
+
+  .counts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .counts > div:nth-child(n) {
+    padding: 22px 0 22px 20px;
+    border-left: 0;
+  }
+
+  .counts > div:nth-child(odd) {
+    padding-left: 0;
+  }
+
+  .counts > div:nth-child(even) {
+    border-left: 1px solid var(--rule);
+  }
+
+  .counts > div:nth-child(n + 3) {
+    border-top: 1px solid var(--rule);
+  }
+}
+
+@keyframes rise-flat {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+/* Tiers stand as a row of widening bars where six columns won't fit. */
+@media (max-width: 640px) {
+  .ladder {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .ladder li {
+    display: grid;
+    grid-template-columns: 6.5em minmax(0, 1fr);
+    grid-template-areas: "name step" "name step";
+    align-items: center;
+    column-gap: 14px;
+  }
+
+  .ladder li > div {
+    grid-area: name;
+  }
+
+  .step {
+    grid-area: step;
+    width: calc(22% + var(--i) * 15.6%);
+    height: 30px;
+    border-top: 0;
+    border-right: 3px solid var(--c);
+    border-radius: 0 3px 3px 0;
+    box-shadow: 6px 0 22px -8px var(--c);
+  }
+
+  .ladder b {
+    margin-top: 0;
+  }
+
+  .features {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .feature {
+    padding: 20px 0 22px;
+  }
+
+  .leader {
+    grid-template-columns: 1.8em auto minmax(0, 1fr) auto;
+    gap: 12px;
+    padding-right: 4px;
+  }
+
+  .leader .face {
+    --face: 38px;
+  }
+
+  .points span {
+    font-size: 1.3em;
+  }
+
+  .go {
+    padding: 0 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sweep::after {
+    animation: none;
+    width: 100%;
+    opacity: 0.4;
+  }
+
+  .ghost {
+    animation: none;
+  }
+}
