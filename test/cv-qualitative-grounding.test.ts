@@ -139,6 +139,16 @@ describe("performance optimization claims (evidence-gated)", () => {
     ).toBe(true);
   });
 
+  it.each([
+    "Reduced latency across the API.",
+    "Improved throughput significantly.",
+    "Cut response times across key flows.",
+    "Lowered load time on the dashboard.",
+  ])("flags the same claim without the word performance: %s", (claim) => {
+    const repo = makeRepo({ description: "A todo list app" });
+    expect(isFlagged(claim, EMPTY_FACTS, repo)).toBe(true);
+  });
+
   it("allows it when the repo's own data mentions performance work", () => {
     const repo = makeRepo({
       contributionHighlights: ["perf: reduce query latency in search"],
