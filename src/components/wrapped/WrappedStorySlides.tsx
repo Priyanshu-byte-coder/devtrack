@@ -94,6 +94,7 @@ function CountUp({
 function Slide({
   eyebrow,
   lead,
+  leadClassName,
   hero,
   unit,
   visual,
@@ -103,6 +104,7 @@ function Slide({
 }: {
   eyebrow: string;
   lead?: ReactNode;
+  leadClassName?: string;
   hero?: ReactNode;
   unit?: string;
   visual?: ReactNode;
@@ -131,8 +133,11 @@ function Slide({
         </p>
         {lead && (
           <h2
-            className="story-in mt-3 font-display text-[28px] font-extrabold leading-[1.08] sm:text-[32px]"
-            style={delay(120)}
+            className={`story-in mt-3 font-display font-extrabold leading-[1.08] ${leadClassName ?? "text-[28px] sm:text-[32px]"}`}
+            style={{
+              ...delay(120),
+              ...(leadClassName ? { overflowWrap: "anywhere" } : {}),
+            }}
           >
             {lead}
           </h2>
@@ -331,6 +336,7 @@ export function buildStories(stats: WrappedStats, h: StoryHelpers): Story[] {
           eyebrow={s("hello.eyebrow")}
           background={<Stars />}
           lead={s("hello.title", { username: stats.username })}
+          leadClassName="text-[clamp(20px,6cqw,32px)]"
           visual={
             <div className="flex h-full flex-col items-center justify-center gap-6">
               <span className="story-pop story-bob" style={delay(300)}>

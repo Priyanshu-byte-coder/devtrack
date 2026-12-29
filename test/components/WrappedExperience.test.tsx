@@ -232,6 +232,17 @@ describe("WrappedExperience", () => {
   });
 
   describe("the story player", () => {
+    it("wraps a maximum-length GitHub username", async () => {
+      const username = "a".repeat(39);
+      fetchMock.mockReturnValue(reply(200, { ...mockStats, username }));
+      await startStories();
+
+      const heading = screen.getByRole("heading", {
+        name: `Hey @${username}`,
+      });
+      expect(heading).toBeInTheDocument();
+      expect(heading).toHaveStyle({ overflowWrap: "anywhere" });
+    });
     it("starts the tune and the first story on Press start", async () => {
       fetchMock.mockReturnValue(reply(200, mockStats));
       await startStories();
