@@ -145,6 +145,24 @@ export interface Trend {
    * activity" rather than showing `percentage` (which is 0 in this case).
    */
   fromZero?: boolean;
+  /**
+   * Calendar days in the represented span: 0 when no valid entry falls in
+   * the capped window, 1 for a single represented day (no trend yet), and
+   * >= 2 when a percentage/fromZero trend was computed over that span.
+   */
+  spanDays: number;
+}
+
+/** Shared trend label for the route and eval mirror; never "-0%" or "over 0/1 days". */
+export function formatTrendLabel(trend: Trend): string {
+  if (!Number.isFinite(trend.spanDays) || trend.spanDays < 2) {
+    return "no trend yet";
+  }
+  if (trend.fromZero) return `up from zero commits over ${trend.spanDays} days`;
+  if (trend.percentage === 0) return `+0% over ${trend.spanDays} days`;
+  return trend.direction === "up"
+    ? `+${trend.percentage}% over ${trend.spanDays} days`
+    : `-${trend.percentage}% over ${trend.spanDays} days`;
 }
 
 export function computeTrends(
@@ -152,29 +170,98 @@ export function computeTrends(
   now: Date = new Date(),
   timeZone: string = "UTC"
 ): Trend {
-  const commits = metrics.commits;
-  if (commits.length === 0) return { direction: "up", percentage: 0 };
+  if (!Number.isFinite(now.getTime())) {
+    return { direction: "up", percentage: 0, spanDays: 0 };
+  }
 
-  // Compare two 45-day periods ending on the user's local date. The source can
-  // also include the date 90 days ago, which falls outside both periods.
-  const today = utcToLocalDate(now, timeZone);
+  let today: string;
+  try {
+    today = utcToLocalDate(now, timeZone);
+  } catch {
+    today = utcToLocalDate(now, "UTC");
+  }
   const todayMs = Date.parse(today);
-  const split = toDateStr(new Date(todayMs - 45 * DAY_MS));
-  const beforeWindow = toDateStr(new Date(todayMs - 90 * DAY_MS));
-  const firstHalf = commits
-    .filter((d) => d.date > beforeWindow && d.date <= split)
-    .reduce((s, d) => s + d.count, 0);
-  const secondHalf = commits
-    .filter((d) => d.date > split && d.date <= today)
-    .reduce((s, d) => s + d.count, 0);
+  const yesterdayMs = todayMs - DAY_MS;
+
+  // Dates are calendar dates (YYYY-MM-DD), parsed as UTC midnights, so day
+  // offsets stay integral across DST. Reject rollover dates such as
+  // 2026-02-31, non-finite/negative counts, and future-dated entries beyond local today (clock skew must not extend the span).
+  const datedCommits = metrics.commits
+    .map((d) => ({ date: d.date, time: Date.parse(d.date), count: d.count }))
+    .filter(
+      (d) =>
+        /^\d{4}-\d{2}-\d{2}$/.test(d.date) &&
+        Number.isFinite(d.time) &&
+        new Date(d.time).toISOString().slice(0, 10) === d.date &&
+        Number.isFinite(d.count) &&
+        d.count >= 0 &&
+        d.time <= todayMs
+    );
+  if (datedCommits.length === 0) return { direction: "up", percentage: 0, spanDays: 0 };
+
+  // Semantics (maintainer confirmation still pending on #4095): compare
+  // per-day rates over the two halves of the represented span, capped to
+  // the last 90 calendar days. The span starts at the earliest
+  // represented date inside the cap, so a 31-day steady history is not
+  // compared against 45 fixed days it never had. Production input is
+  // sparse (active days only), so fromZero is normally unreachable there:
+  // the earliest active day puts activity in the first half. A caller that
+  // zero-pads represented days explicitly extends the span, and only then
+  // can a zero first half legitimately report fromZero.
+  // End at yesterday unless today already has activity: counting a
+  // partial today (unrepresented, or zero-padded with count 0) as a full
+  // silent day phantom-declines every morning, while local-today activity
+  // (the route's near-midnight timezone case) must not be dropped.
+  // Trailing inactivity through yesterday still counts. Single-pass loops,
+  // not Math.max/min spread, so huge inputs cannot overflow the call stack.
+  let latestActiveMs = Number.NEGATIVE_INFINITY;
+  for (const d of datedCommits) {
+    if (d.count > 0 && d.time > latestActiveMs) latestActiveMs = d.time;
+  }
+  const endMs = Math.max(yesterdayMs, latestActiveMs);
+  const windowStartMs = endMs - 89 * DAY_MS;
+  const inWindow: typeof datedCommits = [];
+  let startMs = Number.POSITIVE_INFINITY;
+  for (const d of datedCommits) {
+    if (d.time >= windowStartMs && d.time <= endMs) {
+      inWindow.push(d);
+      if (d.time < startMs) startMs = d.time;
+    }
+  }
+  if (inWindow.length === 0) return { direction: "up", percentage: 0, spanDays: 0 };
+  const calendarDays = Math.round((endMs - startMs) / DAY_MS) + 1;
+  if (calendarDays <= 1) {
+    return { direction: "up", percentage: 0, spanDays: calendarDays };
+  }
+
+  // Split symmetrically: each half represents calendarDays / 2 days, and
+  // the middle day of an odd span is allocated fractionally to both halves.
+  // Integer halves made sparse activity phantom-decline (1 event per half
+  // over 11 days read -17%, over 3 days -50%); fractional allocation makes
+  // equal sparse activity and steady odd spans read stable.
+  const halfDays = calendarDays / 2;
+  let firstTotal = 0;
+  let secondTotal = 0;
+  for (const d of inWindow) {
+    const offset = Math.round((d.time - startMs) / DAY_MS);
+    const firstShare = Math.min(Math.max(halfDays - offset, 0), 1);
+    firstTotal += d.count * firstShare;
+    secondTotal += d.count * (1 - firstShare);
+  }
+  const firstHalf = firstTotal / halfDays;
+  const secondHalf = secondTotal / halfDays;
 
   if (firstHalf === 0 && secondHalf > 0) {
-    return { direction: "up", percentage: 0, fromZero: true };
+    return { direction: "up", percentage: 0, fromZero: true, spanDays: calendarDays };
   }
   const delta = secondHalf - firstHalf;
   // Round the magnitude so a 12.5% drop rounds the same way as a 12.5% gain.
   const percentage =
     firstHalf > 0 ? Math.round((Math.abs(delta) * 100) / firstHalf) : 0;
 
-  return { direction: delta >= 0 ? "up" : "down", percentage };
+  return {
+    direction: delta >= 0 ? "up" : "down",
+    percentage,
+    spanDays: calendarDays,
+  };
 }

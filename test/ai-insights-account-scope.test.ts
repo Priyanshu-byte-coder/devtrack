@@ -31,9 +31,12 @@ vi.mock("@/lib/ai-prompts", () => ({
     .fn()
     .mockReturnValue({ system: "system", data: "data" }),
 }));
-vi.mock("@/lib/ai-mentor", () => ({
+vi.mock("@/lib/ai-mentor", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/ai-mentor")>()),
   analyzePatterns: vi.fn().mockReturnValue([]),
-  computeTrends: vi.fn().mockReturnValue({ direction: "up", percentage: 10 }),
+  computeTrends: vi
+    .fn()
+    .mockReturnValue({ direction: "up", percentage: 10, spanDays: 14 }),
 }));
 vi.mock("@/lib/ai-quota", () => ({
   checkAiQuota: vi.fn().mockResolvedValue(null),

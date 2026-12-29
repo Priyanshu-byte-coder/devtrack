@@ -39,7 +39,7 @@ describe("weeklyProductivityPrompt", () => {
       prsOpenNow: 1,
       medianPrMergeTime30d: "2.5 days",
       topRepository: "devtrack",
-      activityTrendCommitsLast45dVsPrior45d: "+15%",
+      activityTrendCommitsRecentHalfVsPriorHalf: "+15%",
     });
   });
 

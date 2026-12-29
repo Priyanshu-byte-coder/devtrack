@@ -32,6 +32,7 @@ import { aiMaxTokensFor, getAiLocaleFromRequest } from "@/lib/ai-language";
 import {
   analyzePatterns,
   computeTrends,
+  formatTrendLabel,
   DeveloperMetrics,
 } from "@/lib/ai-mentor";
 import {
@@ -371,11 +372,7 @@ export async function GET(request: Request) {
   if (aiAttempted) {
     const topRepoName = metrics.repos[0]?.name ?? null;
     const totalCommits = metrics.commits.reduce((s, d) => s + d.count, 0);
-    const trendLabel = trend.fromZero
-      ? "up from zero commits"
-      : trend.direction === "up"
-        ? `+${trend.percentage}%`
-        : `-${trend.percentage}%`;
+    const trendLabel = formatTrendLabel(trend);
 
     const { system, data } = weeklyProductivityPrompt({
       activeDays: metrics.streak.activeDays,

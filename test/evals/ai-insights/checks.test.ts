@@ -11,7 +11,7 @@ const SAMPLE_PARAMS: WeeklyProductivityPromptParams = {
   prsOpen: 2,
   medianMergeTimeDays: 1.4,
   topRepoName: "devtrack",
-  trendLabel: "+35%",
+  trendLabel: "+35% over 17 days",
 };
 
 const GOOD =
@@ -22,10 +22,18 @@ describe("gradeMentorSummary", () => {
     expect(gradeMentorSummary(GOOD, SAMPLE_PARAMS)).toEqual([]);
   });
 
-  it("accepts the trend periods the prompt states", () => {
+  it("accepts the trend span the prompt states", () => {
     const summary =
-      "You made 96 commits across 24 active days. Your commits rose 35% over the last 45 days. Keep the 14-day streak going.";
+      "You made 96 commits across 24 active days. Your commits rose 35% over 17 days. Keep the 14-day streak going.";
     expect(gradeMentorSummary(summary, SAMPLE_PARAMS)).toEqual([]);
+  });
+
+  it("rejects the old fixed 45-day trend period", () => {
+    const summary =
+      "You made 96 commits across 24 active days. Your commits rose 35% over 45 days. Keep the 14-day streak going.";
+    expect(gradeMentorSummary(summary, SAMPLE_PARAMS)).toContain(
+      "unsupported number: 45"
+    );
   });
 
   it("flags a quoted repository name when the user has no repository activity", () => {

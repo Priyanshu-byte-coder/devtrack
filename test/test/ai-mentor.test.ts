@@ -20,16 +20,16 @@ describe("analyzePatterns", () => {
 });
 
 describe("computeTrends", () => {
-  // 45 days after May 1, so the trend splits at May 1
-  const now = new Date("2026-06-15T12:00:00Z");
+  // Span ends yesterday (Jun 15); Jun 16 is partial.
+  const now = new Date("2026-06-16T12:00:00Z");
 
   it("returns up when second half commits are higher", () => {
     const metrics = {
       commits: [
-        { date: "2026-04-30", count: 2 },
-        { date: "2026-05-01", count: 3 },
-        { date: "2026-05-02", count: 10 },
-        { date: "2026-05-03", count: 12 },
+        { date: "2026-06-12", count: 2 },
+        { date: "2026-06-13", count: 3 },
+        { date: "2026-06-14", count: 10 },
+        { date: "2026-06-15", count: 12 },
       ],
       repos: [],
       streak: { activeDays: 1 },
@@ -43,10 +43,10 @@ describe("computeTrends", () => {
   it("returns down when first half commits are higher", () => {
     const metrics = {
       commits: [
-        { date: "2026-04-30", count: 10 },
-        { date: "2026-05-01", count: 12 },
-        { date: "2026-05-02", count: 2 },
-        { date: "2026-05-03", count: 1 },
+        { date: "2026-06-12", count: 10 },
+        { date: "2026-06-13", count: 12 },
+        { date: "2026-06-14", count: 2 },
+        { date: "2026-06-15", count: 1 },
       ],
       repos: [],
       streak: { activeDays: 1 },

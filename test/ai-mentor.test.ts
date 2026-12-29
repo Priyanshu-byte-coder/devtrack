@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   analyzePatterns,
   computeTrends,
+  formatTrendLabel,
   DeveloperMetrics,
 } from "../src/lib/ai-mentor";
 
@@ -218,8 +219,8 @@ describe("ai-mentor utility functions", () => {
   });
 
   describe("computeTrends", () => {
-    // 45 days after May 1, so the trend splits at May 1
-    const now = new Date("2026-06-15T12:00:00Z");
+    // Span ends yesterday (Jun 15); Jun 16 is the partial local day.
+    const now = new Date("2026-06-16T12:00:00Z");
 
     it("should return upward trend with zero percentage for empty commits list", () => {
       const metrics: DeveloperMetrics = {
@@ -236,14 +237,14 @@ describe("ai-mentor utility functions", () => {
     it("should compute upward trend percentage correctly", () => {
       const metrics: DeveloperMetrics = {
         commits: [
-          { date: "2026-05-01", count: 2 },
-          { date: "2026-05-02", count: 4 },
+          { date: "2026-06-14", count: 2 },
+          { date: "2026-06-15", count: 4 },
         ],
         prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
         streak: { current: 0, longest: 0, activeDays: 0 },
         repos: [],
       };
-      // split is May 1: firstHalf = May 1 = 2, secondHalf = May 2 = 4
+      // 2-day span: firstHalf = Jun 14 = 2, secondHalf = Jun 15 = 4
       // trendPercent = (4 - 2) / 2 * 100 = 100%
       const trend = computeTrends(metrics, now);
       expect(trend.direction).toBe("up");
@@ -253,8 +254,8 @@ describe("ai-mentor utility functions", () => {
     it("should compute downward trend percentage correctly", () => {
       const metrics: DeveloperMetrics = {
         commits: [
-          { date: "2026-05-01", count: 5 },
-          { date: "2026-05-02", count: 1 },
+          { date: "2026-06-14", count: 5 },
+          { date: "2026-06-15", count: 1 },
         ],
         prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
         streak: { current: 0, longest: 0, activeDays: 0 },
@@ -276,8 +277,8 @@ describe("ai-mentor utility functions", () => {
         computeTrends(
           {
             commits: [
-              { date: "2026-05-01", count: base },
-              { date: "2026-05-02", count },
+              { date: "2026-06-14", count: base },
+              { date: "2026-06-15", count },
             ],
             prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
             streak: { current: 0, longest: 0, activeDays: 0 },
@@ -286,17 +287,17 @@ describe("ai-mentor utility functions", () => {
           now
         );
 
-      expect(trend(base - delta)).toEqual({ direction: "down", percentage });
-      expect(trend(base + delta)).toEqual({ direction: "up", percentage });
+      expect(trend(base - delta)).toEqual({ direction: "down", percentage, spanDays: 2 });
+      expect(trend(base + delta)).toEqual({ direction: "up", percentage, spanDays: 2 });
     });
 
     it("flags a trend that starts from zero instead of reporting +0%", () => {
       const metrics: DeveloperMetrics = {
         commits: [
-          { date: "2026-05-01", count: 0 },
-          { date: "2026-05-02", count: 0 },
-          { date: "2026-05-03", count: 4 },
-          { date: "2026-05-04", count: 6 },
+          { date: "2026-06-12", count: 0 },
+          { date: "2026-06-13", count: 0 },
+          { date: "2026-06-14", count: 4 },
+          { date: "2026-06-15", count: 6 },
         ],
         prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
         streak: { current: 0, longest: 0, activeDays: 0 },
@@ -306,6 +307,7 @@ describe("ai-mentor utility functions", () => {
         direction: "up",
         percentage: 0,
         fromZero: true,
+        spanDays: 4,
       });
     });
 
@@ -334,10 +336,11 @@ describe("ai-mentor utility functions", () => {
       expect(computeTrends(metrics, now)).toEqual({
         direction: "down",
         percentage: 90,
+        spanDays: 76,
       });
     });
 
-    it("compares two 45-day periods when the source includes a 91st date", () => {
+    it("caps at 90 complete days when the source includes a 91st date", () => {
       const commits = Array.from({ length: 91 }, (_, daysAgo) => ({
         date: new Date(now.getTime() - daysAgo * 86_400_000)
           .toISOString()
@@ -354,10 +357,11 @@ describe("ai-mentor utility functions", () => {
       expect(computeTrends(metrics, now)).toEqual({
         direction: "up",
         percentage: 0,
+        spanDays: 90,
       });
     });
 
-    it("includes today's local commits when their date is ahead of UTC", () => {
+    it("includes represented local today when its date is ahead of UTC", () => {
       const metrics: DeveloperMetrics = {
         commits: [
           { date: "2026-10-20", count: 1 },
@@ -374,20 +378,342 @@ describe("ai-mentor utility functions", () => {
         "Asia/Kolkata"
       );
 
-      expect(trend).toEqual({ direction: "up", percentage: 0 });
+      expect(trend).toEqual({ direction: "up", percentage: 0, spanDays: 58 });
     });
 
-    it("does not flag fromZero when both periods are empty", () => {
+    it("reports steady activity over an odd number of days as stable", () => {
+      const commits = Array.from({ length: 31 }, (_, index) => ({
+        date: new Date(Date.UTC(2026, 4, 16 + index))
+          .toISOString()
+          .slice(0, 10),
+        count: 1,
+      }));
+      const metrics: DeveloperMetrics = {
+        commits,
+        prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
+        streak: { current: 0, longest: 0, activeDays: 0 },
+        repos: [],
+      };
+
+      expect(computeTrends(metrics, now)).toEqual({
+        direction: "up",
+        percentage: 0,
+        spanDays: 31,
+      });
+    });
+
+    it("reports a single day of activity as no trend", () => {
+      const metrics: DeveloperMetrics = {
+        commits: [{ date: "2026-06-15", count: 3 }],
+        prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
+        streak: { current: 0, longest: 0, activeDays: 0 },
+        repos: [],
+      };
+
+      expect(computeTrends(metrics, now)).toEqual({
+        direction: "up",
+        percentage: 0,
+        spanDays: 1,
+      });
+    });
+
+    it("normalizes genuine increases and decreases by calendar days", () => {
+      const makeMetrics = (firstCount: number, secondCount: number) => ({
+        commits: Array.from({ length: 30 }, (_, index) => ({
+          date: new Date(Date.UTC(2026, 4, 17 + index))
+            .toISOString()
+            .slice(0, 10),
+          count: index < 15 ? firstCount : secondCount,
+        })),
+        prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
+        streak: { current: 0, longest: 0, activeDays: 0 },
+        repos: [],
+      });
+
+      expect(computeTrends(makeMetrics(1, 2), now)).toEqual({
+        direction: "up",
+        percentage: 100,
+        spanDays: 30,
+      });
+      expect(computeTrends(makeMetrics(2, 1), now)).toEqual({
+        direction: "down",
+        percentage: 50,
+        spanDays: 30,
+      });
+    });
+
+
+    it.each([
+      // Sparse equal activity must not phantom-decline on odd spans.
+      [11, "2026-06-05"],
+      [3, "2026-06-13"],
+    ])("reports sparse equal activity over %i days as stable", (_days, start) => {
       const metrics: DeveloperMetrics = {
         commits: [
-          { date: "2026-05-01", count: 0 },
-          { date: "2026-05-02", count: 0 },
+          { date: start, count: 1 },
+          { date: "2026-06-15", count: 1 },
         ],
         prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
         streak: { current: 0, longest: 0, activeDays: 0 },
         repos: [],
       };
-      expect(computeTrends(metrics).fromZero).toBeUndefined();
+      expect(computeTrends(metrics, now)).toEqual({
+        direction: "up",
+        percentage: 0,
+        spanDays: _days,
+      });
     });
+
+    it("counts trailing inactivity instead of hiding dormancy", () => {
+      // 30 steady days ending May 6, then 40 silent days to Jun 15.
+      const commits = Array.from({ length: 30 }, (_, index) => ({
+        date: new Date(Date.UTC(2026, 3, 7 + index)).toISOString().slice(0, 10),
+        count: 1,
+      }));
+      const metrics: DeveloperMetrics = {
+        commits,
+        prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
+        streak: { current: 0, longest: 0, activeDays: 0 },
+        repos: [],
+      };
+      expect(computeTrends(metrics, now)).toEqual({
+        direction: "down",
+        percentage: 100,
+        spanDays: 70,
+      });
+    });
+
+    it("caps the span at 90 days so old history cannot dilute recent change", () => {
+      const commits = [
+        { date: "2025-01-01", count: 1000 },
+        ...Array.from({ length: 90 }, (_, index) => ({
+          date: new Date(Date.UTC(2026, 2, 18 + index))
+            .toISOString()
+            .slice(0, 10),
+          count: 1,
+        })),
+      ];
+      const metrics: DeveloperMetrics = {
+        commits,
+        prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
+        streak: { current: 0, longest: 0, activeDays: 0 },
+        repos: [],
+      };
+      expect(computeTrends(metrics, now)).toEqual({
+        direction: "up",
+        percentage: 0,
+        spanDays: 90,
+      });
+    });
+
+    it("reports toZero as a 100% drop", () => {
+      const metrics: DeveloperMetrics = {
+        commits: [
+          { date: "2026-06-12", count: 4 },
+          { date: "2026-06-13", count: 6 },
+          { date: "2026-06-14", count: 0 },
+          { date: "2026-06-15", count: 0 },
+        ],
+        prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
+        streak: { current: 0, longest: 0, activeDays: 0 },
+        repos: [],
+      };
+      expect(computeTrends(metrics, now)).toEqual({
+        direction: "down",
+        percentage: 100,
+        spanDays: 4,
+      });
+    });
+
+    it("ignores future, invalid, and non-finite entries and handles unsorted duplicates", () => {
+      const metrics: DeveloperMetrics = {
+        commits: [
+          { date: "2026-06-15", count: 2 },
+          { date: "2026-06-17", count: 100 },
+          { date: "2026-02-31", count: 100 },
+          { date: "2026-06-14", count: Number.NaN },
+          { date: "2026-06-14", count: -5 },
+          { date: "2026-06-14", count: 1 },
+          { date: "2026-06-14", count: 1 },
+        ],
+        prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
+        streak: { current: 0, longest: 0, activeDays: 0 },
+        repos: [],
+      };
+      expect(computeTrends(metrics, now)).toEqual({
+        direction: "up",
+        percentage: 0,
+        spanDays: 2,
+      });
+      expect(
+        computeTrends(
+          { ...metrics, commits: [{ date: "2026-06-17", count: 5 }] },
+          now
+        )
+      ).toEqual({ direction: "up", percentage: 0, spanDays: 0 });
+    });
+
+    it("does not phantom-decline in the morning before today's activity", () => {
+      // Steady through yesterday; partial today (Jun 16) has no entry yet.
+      const commits = Array.from({ length: 14 }, (_, index) => ({
+        date: new Date(Date.UTC(2026, 5, 2 + index)).toISOString().slice(0, 10),
+        count: 1,
+      }));
+      const metrics: DeveloperMetrics = {
+        commits,
+        prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
+        streak: { current: 0, longest: 0, activeDays: 0 },
+        repos: [],
+      };
+      expect(
+        computeTrends(metrics, new Date("2026-06-16T01:00:00Z"))
+      ).toEqual({ direction: "up", percentage: 0, spanDays: 14 });
+    });
+
+    it("zero-padded represented days can report fromZero, sparse cannot", () => {
+      const base = {
+        prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
+        streak: { current: 0, longest: 0, activeDays: 0 },
+        repos: [],
+      };
+      // Explicit zero padding represents Mar 18-Jun 15; activity only recent.
+      const padded = Array.from({ length: 90 }, (_, index) => ({
+        date: new Date(Date.UTC(2026, 2, 18 + index)).toISOString().slice(0, 10),
+        count: index >= 80 ? 1 : 0,
+      }));
+      expect(computeTrends({ ...base, commits: padded }, now)).toEqual({
+        direction: "up",
+        percentage: 0,
+        fromZero: true,
+        spanDays: 90,
+      });
+      // Same activity sparse: span starts at first active day, no fromZero.
+      expect(
+        computeTrends({ ...base, commits: padded.filter((d) => d.count > 0) }, now)
+      ).toEqual({ direction: "up", percentage: 0, spanDays: 10 });
+    });
+
+    it("does not flag fromZero when both periods are empty", () => {
+      const metrics: DeveloperMetrics = {
+        commits: [
+          { date: "2026-06-14", count: 0 },
+          { date: "2026-06-15", count: 0 },
+        ],
+        prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
+        streak: { current: 0, longest: 0, activeDays: 0 },
+        repos: [],
+      };
+      expect(computeTrends(metrics, now)).toEqual({
+        direction: "up",
+        percentage: 0,
+        spanDays: 2,
+      });
+    });
+    it("does not let a zero-padded partial today phantom-decline", () => {
+      const base = {
+        prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
+        streak: { current: 0, longest: 0, activeDays: 0 },
+        repos: [],
+      };
+      const steady = Array.from({ length: 14 }, (_, index) => ({
+        date: new Date(Date.UTC(2026, 5, 2 + index)).toISOString().slice(0, 10),
+        count: 1,
+      }));
+      // Today (Jun 16) zero-padded count 0 must not extend the span.
+      expect(
+        computeTrends(
+          { ...base, commits: [...steady, { date: "2026-06-16", count: 0 }] },
+          now
+        )
+      ).toEqual({ direction: "up", percentage: 0, spanDays: 14 });
+      // Only a zero today: nothing represented in window.
+      expect(
+        computeTrends({ ...base, commits: [{ date: "2026-06-16", count: 0 }] }, now)
+      ).toEqual({ direction: "up", percentage: 0, spanDays: 0 });
+    });
+
+    it("returns spanDays 0 when all activity is older than the 90-day cap", () => {
+      const metrics: DeveloperMetrics = {
+        commits: [
+          { date: "2026-01-01", count: 5 },
+          { date: "2026-01-02", count: 5 },
+        ],
+        prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
+        streak: { current: 0, longest: 0, activeDays: 0 },
+        repos: [],
+      };
+      expect(computeTrends(metrics, now)).toEqual({
+        direction: "up",
+        percentage: 0,
+        spanDays: 0,
+      });
+    });
+
+    it("guards invalid now and falls back on invalid timeZone", () => {
+      const metrics: DeveloperMetrics = {
+        commits: [
+          { date: "2026-06-14", count: 2 },
+          { date: "2026-06-15", count: 2 },
+        ],
+        prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
+        streak: { current: 0, longest: 0, activeDays: 0 },
+        repos: [],
+      };
+      expect(computeTrends(metrics, new Date(Number.NaN))).toEqual({
+        direction: "up",
+        percentage: 0,
+        spanDays: 0,
+      });
+      expect(computeTrends(metrics, now, "Not/AZone")).toEqual({
+        direction: "up",
+        percentage: 0,
+        spanDays: 2,
+      });
+    });
+
+    it("keeps calendar spans integral across a DST transition", () => {
+      // America/New_York springs forward 2026-03-08; local today Mar 9,
+      // span Mar 7-8 is exactly 2 calendar days despite the 23-hour day.
+      const metrics: DeveloperMetrics = {
+        commits: [
+          { date: "2026-03-07", count: 2 },
+          { date: "2026-03-08", count: 2 },
+        ],
+        prs: { merged: 0, open: 0, avgMergeTimeDays: 0 },
+        streak: { current: 0, longest: 0, activeDays: 0 },
+        repos: [],
+      };
+      expect(
+        computeTrends(
+          metrics,
+          new Date("2026-03-09T16:00:00Z"),
+          "America/New_York"
+        )
+      ).toEqual({ direction: "up", percentage: 0, spanDays: 2 });
+    });
+
+    it("formats labels without -0% or over 0/1 days", () => {
+      expect(formatTrendLabel({ direction: "up", percentage: 0, spanDays: 0 })).toBe(
+        "no trend yet"
+      );
+      expect(formatTrendLabel({ direction: "up", percentage: 0, spanDays: 1 })).toBe(
+        "no trend yet"
+      );
+      expect(
+        formatTrendLabel({ direction: "down", percentage: 0, spanDays: 14 })
+      ).toBe("+0% over 14 days");
+      expect(
+        formatTrendLabel({ direction: "down", percentage: 20, spanDays: 14 })
+      ).toBe("-20% over 14 days");
+      expect(
+        formatTrendLabel({
+          direction: "up",
+          percentage: 0,
+          fromZero: true,
+          spanDays: 14,
+        })
+      ).toBe("up from zero commits over 14 days");
+    });
+
   });
 });

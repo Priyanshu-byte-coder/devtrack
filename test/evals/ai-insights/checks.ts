@@ -25,10 +25,9 @@ function supportedNumbers(params: WeeklyProductivityPromptParams): Set<number> {
     params.totalCommits,
     params.prsMerged,
     params.prsOpen,
-    // Prompt period labels (90d, 30d, 45-day trend periods)
+    // Prompt period labels (90d, 30d, represented-span trend)
     90,
     30,
-    45,
   ]);
 
   if (params.medianMergeTimeDays !== null) {
@@ -42,8 +41,18 @@ function supportedNumbers(params: WeeklyProductivityPromptParams): Set<number> {
     }
   }
 
-  for (const m of params.trendLabel.matchAll(/\d+/g)) {
-    supported.add(Number(m[0]));
+  // Only the figures the label actually states: its percentage and its
+  // represented spanDays ("+35% over 17 days"), not arbitrary digits and
+  // not the old fixed 45-day period.
+  const trendFigures = params.trendLabel.match(
+    /^(?:[+-](\d+)%|up from zero commits) over (\d+) days$/
+  );
+  if (trendFigures) {
+    if (trendFigures[1]) supported.add(Number(trendFigures[1]));
+    supported.add(Number(trendFigures[2]));
+  } else {
+    const percentageOnly = params.trendLabel.match(/^[+-](\d+)%$/);
+    if (percentageOnly) supported.add(Number(percentageOnly[1]));
   }
 
   return supported;

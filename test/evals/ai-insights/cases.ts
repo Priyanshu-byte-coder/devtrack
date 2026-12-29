@@ -1,5 +1,6 @@
 import {
   computeTrends,
+  formatTrendLabel,
   type DeveloperMetrics,
 } from "../../../src/lib/ai-mentor";
 import type { WeeklyProductivityPromptParams } from "../../../src/lib/ai-prompts";
@@ -23,11 +24,7 @@ export function buildMentorPromptParams(
   const trend = computeTrends(metrics, now);
   const topRepoName = metrics.repos[0]?.name ?? null;
   const totalCommits = metrics.commits.reduce((s, d) => s + d.count, 0);
-  const trendLabel = trend.fromZero
-    ? "up from zero commits"
-    : trend.direction === "up"
-      ? `+${trend.percentage}%`
-      : `-${trend.percentage}%`;
+  const trendLabel = formatTrendLabel(trend);
 
   return {
     activeDays: metrics.streak.activeDays,

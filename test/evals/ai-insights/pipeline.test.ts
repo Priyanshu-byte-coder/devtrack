@@ -23,7 +23,7 @@ describe("ai-insights mentor pipeline (offline)", () => {
       expect(sent.activeCodingDays90d).toBe(params.activeDays);
       expect(sent.topRepository).toBe(params.topRepoName ?? NO_TOP_REPO);
       expect(data).not.toContain("unknown");
-      expect(sent.activityTrendCommitsLast45dVsPrior45d).toBe(
+      expect(sent.activityTrendCommitsRecentHalfVsPriorHalf).toBe(
         params.trendLabel
       );
       // Untrusted data must never carry instructions into the system role.
@@ -56,12 +56,26 @@ describe("ai-insights mentor pipeline (offline)", () => {
     expect(sent.medianPrMergeTime30d).toBe("under 1 hour");
   });
 
-  it("marks new activity from zero prior commits as fromZero", () => {
+  it("compares sparse new activity by represented calendar days", () => {
     const newCase = MENTOR_CASES.find(
       (c) => c.name === "new activity from zero prior commits"
     )!;
     const trend = computeTrends(newCase.metrics, MENTOR_NOW);
-    expect(trend).toEqual({ direction: "up", percentage: 0, fromZero: true });
+    expect(trend).toEqual({ direction: "up", percentage: 67, spanDays: 3 });
+  });
+
+  it("labels no-activity and single-day cases as no trend yet", () => {
+    const noActivity = MENTOR_CASES.find((c) => c.name === "no activity")!;
+    expect(buildMentorPromptParams(noActivity.metrics, MENTOR_NOW).trendLabel).toBe(
+      "no trend yet"
+    );
+    const singleDay = {
+      ...noActivity.metrics,
+      commits: [{ date: "2026-12-05", count: 3 }],
+    };
+    expect(buildMentorPromptParams(singleDay, MENTOR_NOW).trendLabel).toBe(
+      "no trend yet"
+    );
   });
 
   it("appends language instructions for non-English UI locales", () => {
