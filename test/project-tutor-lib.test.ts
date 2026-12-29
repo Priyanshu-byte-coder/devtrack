@@ -24,6 +24,9 @@ describe("parseGitHubRepoUrl", () => {
     ["github.com/vercel/.github/tree/main/profile", "vercel", ".github"],
     ["https://github.com/suprsvn/_vimrc.git", "suprsvn", "_vimrc"],
     ["https://github.com/acme/x", "acme", "x"],
+    ["https://github.com/acme/demo-", "acme", "demo-"],
+    ["github.com/acme/demo-.git", "acme", "demo-"],
+    ["https://github.com/acme/demo-/tree/main", "acme", "demo-"],
   ])("parses %s", (input, owner, repo) => {
     expect(parseGitHubRepoUrl(input)).toEqual({ owner, repo });
   });

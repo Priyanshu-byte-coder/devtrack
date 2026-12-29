@@ -421,6 +421,22 @@ describe("POST /api/project-tutor", () => {
       );
     });
 
+    it("fetches a public repository whose name ends with a hyphen", async () => {
+      mockSuccessfulGitHubResponses();
+
+      const response = await POST(
+        makeRequest({
+          repoUrl: "https://github.com/acme/demo-",
+          action: "analyze",
+        })
+      );
+
+      expect(response.status).toBe(200);
+      expect(mocks.githubRequest.mock.calls[0][0]).toBe(
+        "https://api.github.com/repos/acme/demo-"
+      );
+    });
+
     it("returns 404 instead of asking the model about a repo it cannot see", async () => {
       mocks.githubRequest.mockResolvedValueOnce(
         jsonResponse({ message: "Not Found" }, 404)
