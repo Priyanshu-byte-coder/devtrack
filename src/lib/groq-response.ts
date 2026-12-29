@@ -75,7 +75,7 @@ export function readGroqText(data: unknown, feature: string): string {
 /**
  * Drops an unfinished last sentence. A sentence ends at `.`, `!`, `?`,
  * Devanagari danda (`।`, `॥`), or an ellipsis (`…`) (optionally followed by
- * closing quotes or brackets) before whitespace or the end of the text. A
+ * closing quotes, brackets or Markdown emphasis closers) before whitespace or the end of the text. A
  * decimal such as "1.6" and the full stop in common abbreviations (e.g.
  * `e.g.`, `i.e.`, `Dr.`) do not end a sentence.
  *
@@ -136,7 +136,7 @@ export function keepCompleteSentences(text: string): string {
 
 const FENCE_LINE = /^[ \t]*(`{3,}|~{3,})(.*)$/;
 
-const SENTENCE_END = /[.!?।॥…]["'”’)\]]*(?=\s|$)/g;
+const SENTENCE_END = /[.!?।॥…]["'”’)\]*_`~]*(?=\s|$)/g;
 
 /** A markdown heading, list item or table row. */
 const BLOCK_LINE = /^\s*(?:#{1,6}\s|[-*+]\s|\d+[.)]\s|\|)/;
