@@ -170,7 +170,7 @@ export function playerCard(
     get("duel").textContent = rival ? `Duel ${rival.name}` : "";
     get<HTMLAnchorElement>("profile").href = `/u/${f.name.toLowerCase()}`;
     get<HTMLAnchorElement>("github").href = `https://github.com/${f.name}`;
-    get("copy").textContent = "Copy duel link";
+    get("copy").textContent = "Copy link";
     for (const [name, at] of [
       ["up", index - 1],
       ["down", index + 1],

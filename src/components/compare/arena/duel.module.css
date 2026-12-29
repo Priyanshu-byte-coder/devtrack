@@ -1,5 +1,5 @@
 /* The full duel, in the same night as the pyramid. The typefaces and colours
-   come from .arena in arena.module.css. */
+   come from components/night/night.module.css, through .arena. */
 
 .page {
   --p1: #6f9bff;
@@ -69,8 +69,8 @@
 .name {
   display: block;
   margin-top: 4px;
-  font: 800 clamp(1.3rem, 2.4vw, 2.1rem) / 1.08 var(--head);
-  letter-spacing: -0.03em;
+  font: 800 clamp(1.3rem, 2.4vw, 2.1rem) / 1.1 var(--head);
+  letter-spacing: -0.015em;
   overflow-wrap: anywhere;
 }
 
@@ -142,8 +142,9 @@
 
 .headline {
   margin-top: 10px;
-  font: 800 clamp(2rem, 5.4vw, 4.4rem) / 1 var(--head);
-  letter-spacing: -0.045em;
+  font: 800 clamp(2rem, 5.4vw, 4.4rem) / 1.02 var(--head);
+  letter-spacing: -0.03em;
+  word-spacing: 0.08em;
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
@@ -186,8 +187,9 @@
 }
 
 .section h2 {
-  font: 800 clamp(1.6rem, 2.6vw, 2.4rem) / 1.05 var(--head);
-  letter-spacing: -0.035em;
+  font: 800 clamp(1.6rem, 2.6vw, 2.4rem) / 1.08 var(--head);
+  letter-spacing: -0.02em;
+  word-spacing: 0.08em;
 }
 
 .section > p {
@@ -344,11 +346,13 @@
 }
 
 .tie {
-  display: block;
-  margin-top: 2px;
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 3px;
+  background: #1a2450;
   color: var(--soft);
-  font-size: 0.86em;
-  font-weight: 500;
+  font-size: 0.82em;
+  font-weight: 600;
 }
 
 .buttons {
@@ -392,8 +396,9 @@
 
 .empty h1 {
   margin-top: 10px;
-  font: 800 clamp(2.4rem, 6vw, 4.4rem) / 1 var(--head);
-  letter-spacing: -0.045em;
+  font: 800 clamp(2.4rem, 6vw, 4.4rem) / 1.02 var(--head);
+  letter-spacing: -0.03em;
+  word-spacing: 0.08em;
 }
 
 .empty > p:not(.kicker) {
@@ -420,31 +425,97 @@
 }
 
 @media (max-width: 760px) {
+  .page {
+    padding-top: 18px;
+  }
+
+  /* Two columns of one fighter each: face, name, then a line of facts. */
   .stage {
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: start;
+    gap: 10px;
+    margin-top: 18px;
   }
 
   .fighter,
   .fighter[data-side="right"] {
     flex-direction: column;
+    gap: 10px;
     text-align: center;
   }
 
-  .fighter .facts,
+  .portrait {
+    width: 68px;
+    height: 68px;
+  }
+
+  .who small {
+    font-size: 0.74em;
+  }
+
+  .name {
+    margin-top: 2px;
+    font-size: 1.12rem;
+  }
+
+  .facts,
   .fighter[data-side="right"] .facts {
-    flex-direction: column;
-    align-items: center;
-    gap: 2px;
+    justify-content: center;
+    gap: 2px 8px;
+    margin-top: 6px;
+    font-size: 0.84em;
+  }
+
+  .facts > :last-child {
+    flex-basis: 100%;
   }
 
   .vs {
-    align-self: center;
-    margin-top: -40px;
+    align-self: start;
+    margin-top: 24px;
+    font-size: 1.25rem;
+  }
+
+  .verdict {
+    margin-top: 22px;
+    padding: 22px 18px;
+  }
+
+  .headline {
+    font-size: clamp(1.6rem, 8.4vw, 2.4rem);
+  }
+
+  .headline span {
+    display: block;
+  }
+
+  .tally {
+    margin-top: 12px;
+    font-size: 1.6rem;
+  }
+
+  .section {
+    margin-top: 36px;
+  }
+
+  /* One panel, a line per round. */
+  .rounds {
+    gap: 0;
+    margin-top: 16px;
+    padding: 4px 14px;
+    border-radius: 8px;
+    background: var(--panel);
+    box-shadow: inset 0 0 0 1px var(--line);
   }
 
   .round {
-    padding: 14px 14px 16px;
+    padding: 12px 0 14px;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .round + .round {
+    border-top: 1px solid #1d2856;
   }
 
   .line {
@@ -455,15 +526,30 @@
   .label {
     grid-column: 1 / -1;
     order: -1;
+    font-size: 0.86em;
     text-align: left;
   }
 
+  .label b {
+    margin-right: 6px;
+    color: var(--soft);
+  }
+
   .value {
-    font-size: 1.2em;
+    font-size: 1.12em;
+  }
+
+  .track {
+    height: 6px;
+    margin-top: 8px;
   }
 
   .end {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .buttons > * {
+    flex: 1 1 0;
   }
 }
 

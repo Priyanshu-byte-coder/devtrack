@@ -1,64 +1,10 @@
-/* GitHub's own two typefaces. Hubot Sans is drawn for headlines and machines;
-   its zero has a bar through it, so the digits come from Mona Sans. */
-@font-face {
-  font-family: "Hubot Sans";
-  src: url("./fonts/hubot-sans.woff2") format("woff2");
-  font-weight: 200 900;
-  font-stretch: 75% 125%;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Hubot Sans";
-  src: url("./fonts/mona-sans.woff2") format("woff2");
-  font-weight: 200 900;
-  font-stretch: 75% 125%;
-  font-display: swap;
-  unicode-range: U+30-39;
-}
-
-@font-face {
-  font-family: "Mona Sans";
-  src: url("./fonts/mona-sans.woff2") format("woff2");
-  font-weight: 200 900;
-  font-stretch: 75% 125%;
-  font-display: swap;
-}
-
-/* The page is a night scene in every theme. */
+/* The duel pages. Colours, typefaces and the base text come from
+   components/night/night.module.css. */
 .arena {
-  --night: rgb(8 15 43);
-  --white: #f4f6ff;
-  --soft: #aab6da;
-  --line: #2b3763;
-  --panel: #111a3a;
-  --ink: #0b1130;
-  --head: "Hubot Sans", "Segoe UI", system-ui, sans-serif;
-  --size: clamp(17px, 0.91vw, 24px);
-  --gutter: clamp(20px, 3.5vw, 72px);
-  --out: cubic-bezier(0.16, 1, 0.3, 1);
-  --bar: 57px;
+  composes: night from "../../night/night.module.css";
   /* The sidebar of a signed-in player makes the page narrower than the window,
      so the layout follows this box. */
   container-type: inline-size;
-  background: var(--night);
-  color: var(--white);
-  color-scheme: dark;
-  font:
-    400 var(--size) / 1.5 "Mona Sans",
-    "Segoe UI",
-    system-ui,
-    sans-serif;
-}
-
-.arena b {
-  font-weight: 650;
-}
-
-.arena :focus-visible {
-  outline: 2px solid var(--white);
-  outline-offset: 4px;
-  border-radius: 3px;
 }
 
 .hero {
@@ -326,7 +272,8 @@
   max-width: 5em;
   font: 800 clamp(3.2rem, min(7.6cqw, 16cqh), 10rem) / 0.92 var(--head);
   font-stretch: 104%;
-  letter-spacing: -0.045em;
+  letter-spacing: -0.035em;
+  word-spacing: 0.08em;
 }
 
 .lead {
@@ -532,7 +479,7 @@
 
 .sheet h2 {
   font: 800 1.62em/1.08 var(--head);
-  letter-spacing: -0.03em;
+  letter-spacing: -0.02em;
   overflow-wrap: anywhere;
 }
 
@@ -913,8 +860,9 @@
 }
 
 .more h2 {
-  font: 800 clamp(1.9rem, 3vw, 3.2rem) / 1 var(--head);
-  letter-spacing: -0.035em;
+  font: 800 clamp(1.9rem, 3vw, 3.2rem) / 1.05 var(--head);
+  letter-spacing: -0.025em;
+  word-spacing: 0.08em;
 }
 
 .more section > p {
@@ -1241,12 +1189,208 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .arena *,
-  .arena *::before,
-  .arena *::after {
-    transition-duration: 0.01ms !important;
-    transition-delay: 0s !important;
-    animation-duration: 0.01ms !important;
+/* ── Phones: the card is a bottom sheet that fits without scrolling ── */
+@media (max-width: 560px) {
+  .dialog {
+    --slot: 60px;
+  }
+
+  .sheet {
+    --pad: 16px;
+    max-height: calc(100svh - var(--bar) - 12px);
+  }
+
+  .slot {
+    top: 16px;
+    left: 16px;
+  }
+
+  .sheet header {
+    padding: 0 40px 0 calc(var(--slot) + 14px);
+  }
+
+  .sheet h2 {
+    font-size: 1.22em;
+  }
+
+  .sheet header p {
+    margin-top: 2px;
+    font-size: 0.9em;
+  }
+
+  .close {
+    top: 8px;
+    right: 8px;
+  }
+
+  .score {
+    margin-top: 14px;
+  }
+
+  .score p {
+    gap: 8px;
+    font-size: 0.92em;
+  }
+
+  .score b {
+    font-size: 1.9em;
+  }
+
+  .bar {
+    height: 8px;
+    margin-top: 8px;
+  }
+
+  /* Six small tiles in place of six rows. */
+  .sheet dl {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    margin-top: 14px;
+  }
+
+  .sheet dl div {
+    flex-direction: column-reverse;
+    justify-content: flex-end;
+    gap: 1px;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 4px;
+    background: #111a3a;
+  }
+
+  .sheet dt {
+    font-size: 0.8em;
+  }
+
+  .sheet dd {
+    font-size: 1.05em;
+  }
+
+  .actions {
+    gap: 6px;
+    margin-top: 14px;
+  }
+
+  .actions > * {
+    flex: 1 1 0;
+    min-height: 42px;
+    padding: 0 8px;
+    font-size: 0.94em;
+  }
+
+  .actions .main {
+    flex: 1 0 100%;
+    min-height: 48px;
+  }
+
+  .actions.row {
+    flex-wrap: wrap;
+    margin-top: 10px;
+    padding-top: 10px;
+  }
+
+  .actions.row .main {
+    flex: 1 0 100%;
+  }
+
+  .actions.row > :not(.main) {
+    flex: 1 1 0;
+  }
+
+  .sheet nav {
+    margin: 12px -8px -8px;
+    padding-top: 8px;
+  }
+
+  .sheet nav button {
+    gap: 8px;
+    padding: 6px 8px;
+  }
+
+  .sheet nav button > [aria-hidden] {
+    width: 28px;
+    height: 28px;
+  }
+
+  .ask {
+    margin-top: 16px;
+  }
+
+  .ask input {
+    height: 48px;
+  }
+
+  .quick {
+    margin-top: 12px;
+    font-size: 0.82em;
+  }
+
+  /* Each fighter's name under their face, never cut. */
+  .sides {
+    --face: 34px;
+    align-items: start;
+    margin-top: 10px;
+  }
+
+  .sides p,
+  .sides p:last-child {
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 4px;
+    text-align: center;
+  }
+
+  .sides b {
+    font-size: 0.9em;
+  }
+
+  .sides .tally {
+    align-self: center;
+    font-size: 1.6em;
+  }
+
+  /* Label on top, the two bars meeting under it. */
+  .rounds {
+    margin-top: 8px;
+  }
+
+  .rounds li {
+    grid-template-columns: 3.6em 1fr 1fr 3.6em;
+    grid-template-areas:
+      "lv lab lab rv"
+      "lv lb rb rv";
+    gap: 3px 4px;
+    padding: 5px 0;
+    font-size: 0.92em;
+  }
+
+  .rounds li > :nth-child(1) {
+    grid-area: lv;
+  }
+
+  .rounds li > :nth-child(2) {
+    grid-area: lb;
+  }
+
+  .rounds li > :nth-child(3) {
+    grid-area: lab;
+    font-size: 0.86em;
+    line-height: 1.2;
+  }
+
+  .rounds li > :nth-child(4) {
+    grid-area: rb;
+  }
+
+  .rounds li > :nth-child(5) {
+    grid-area: rv;
+  }
+
+  .rounds li i {
+    height: 6px;
+  }
+
+  .verdict {
+    margin-top: 8px;
   }
 }

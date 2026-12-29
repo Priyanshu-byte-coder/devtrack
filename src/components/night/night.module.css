@@ -1,0 +1,292 @@
+/*
+ * The new DevTrack look: a night scene in every theme. Every redesigned page
+ * puts `night.night` on its outermost element and builds from these tokens
+ * and pieces. See docs/new-ui.md.
+ *
+ * The typefaces are set here once (--head for headings and numbers, --body
+ * for everything else), so a change of font is a change to this file only.
+ */
+
+/* GitHub's own two typefaces. Hubot Sans is drawn for headlines and machines;
+   its zero has a bar through it, so the digits come from Mona Sans. */
+@font-face {
+  font-family: "Hubot Sans";
+  src: url("./fonts/hubot-sans.woff2") format("woff2");
+  font-weight: 200 900;
+  font-stretch: 75% 125%;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Hubot Sans";
+  src: url("./fonts/mona-sans.woff2") format("woff2");
+  font-weight: 200 900;
+  font-stretch: 75% 125%;
+  font-display: swap;
+  unicode-range: U+30-39;
+}
+
+@font-face {
+  font-family: "Mona Sans";
+  src: url("./fonts/mona-sans.woff2") format("woff2");
+  font-weight: 200 900;
+  font-stretch: 75% 125%;
+  font-display: swap;
+}
+
+.night {
+  /* Colours */
+  --night: rgb(8 15 43);
+  --white: #f4f6ff;
+  --soft: #aab6da;
+  --line: #2b3763;
+  --rule: #1d2856;
+  --panel: #111a3a;
+  --raised: #1a2450;
+  --raised-hover: #26336b;
+  --ink: #0b1130;
+  --error: #ff9a8b;
+  /* The two sides of anything that compares, and the tiers' lights. */
+  --p1: #6f9bff;
+  --p2: #ff7f91;
+  --bronze: #ff8b42;
+  --silver: #c3cfe6;
+  --gold: #ffcf2e;
+  --platinum: #22cfba;
+  --diamond: #4b7dff;
+  --legend: #9a3df0;
+  /* Type */
+  --head: "Hubot Sans", "Segoe UI", system-ui, sans-serif;
+  --body: "Mona Sans", "Segoe UI", system-ui, sans-serif;
+  --size: clamp(17px, 0.91vw, 24px);
+  /* Space and motion */
+  --gutter: clamp(20px, 3.5vw, 72px);
+  --radius: 6px;
+  --out: cubic-bezier(0.16, 1, 0.3, 1);
+  /* The site's top bar. */
+  --bar: 57px;
+  background: var(--night);
+  color: var(--white);
+  color-scheme: dark;
+  font: 400 var(--size) / 1.5 var(--body);
+}
+
+.night b,
+.night strong {
+  font-weight: 650;
+}
+
+.night :focus-visible {
+  outline: 2px solid var(--white);
+  outline-offset: 4px;
+  border-radius: 3px;
+}
+
+@media (max-width: 560px) {
+  .night {
+    --size: 15px;
+  }
+}
+
+/* ── Type ─────────────────────────────────────────────── */
+
+/* The one big line at the top of a page. */
+.display {
+  font: 800 clamp(2.6rem, 6.4vw, 7rem) / 0.95 var(--head);
+  letter-spacing: -0.035em;
+  word-spacing: 0.08em;
+  text-wrap: balance;
+}
+
+/* Section headings. */
+.heading {
+  font: 800 clamp(1.6rem, 2.8vw, 3rem) / 1.06 var(--head);
+  letter-spacing: -0.02em;
+  word-spacing: 0.08em;
+  text-wrap: balance;
+}
+
+/* Small headings inside panels. */
+.title {
+  font: 750 1.15em / 1.2 var(--head);
+  letter-spacing: -0.01em;
+}
+
+/* A short label above a heading or a number. */
+.kicker {
+  color: var(--soft);
+  font-size: 0.82em;
+  font-weight: 650;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.lead {
+  max-width: 34em;
+  color: var(--soft);
+  font-size: 1.06em;
+  text-wrap: pretty;
+}
+
+.muted {
+  color: var(--soft);
+}
+
+/* Big numbers: scores, ranks, counts. */
+.number {
+  font: 800 1em / 1 var(--head);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+/* ── Layout ───────────────────────────────────────────── */
+
+/* A page's content column. */
+.page {
+  width: min(1180px, 100%);
+  margin: 0 auto;
+  padding: clamp(24px, 4vw, 56px) var(--gutter) clamp(56px, 8vw, 112px);
+}
+
+.section {
+  margin-top: clamp(40px, 6vw, 80px);
+}
+
+/* ── Pieces ───────────────────────────────────────────── */
+
+.panel {
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+/* A panel that is a link or button. */
+.tile {
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition:
+    box-shadow 0.2s,
+    transform 0.2s var(--out);
+}
+
+.tile:hover {
+  box-shadow: inset 0 0 0 1px var(--white);
+  transform: translateY(-2px);
+}
+
+.button {
+  display: inline-grid;
+  place-items: center;
+  min-height: 48px;
+  padding: 0 20px;
+  border-radius: 4px;
+  background: var(--raised);
+  color: var(--white);
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.button:hover {
+  background: var(--raised-hover);
+}
+
+.button:active {
+  transform: translateY(1px);
+}
+
+/* The one main action in a place. */
+.primary {
+  background: var(--white);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.primary:hover {
+  background: #fff;
+  box-shadow: 0 0 0 3px rgb(244 246 255 / 0.2);
+}
+
+.input {
+  width: 100%;
+  min-width: 0;
+  height: 50px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--white);
+  font: inherit;
+  font-weight: 600;
+}
+
+.input::placeholder {
+  color: #8894bd;
+  font-weight: 400;
+  opacity: 1;
+}
+
+.night .input:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--white);
+}
+
+/* A developer's picture. Size it with --face. */
+.face {
+  display: block;
+  flex: none;
+  width: var(--face, 40px);
+  height: var(--face, 40px);
+  border-radius: 4px;
+  background: var(--panel) center / cover;
+}
+
+/* A small coloured label, e.g. a tier. Colour it with --c. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 650;
+}
+
+.chip::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--c, var(--line));
+  box-shadow: 0 0 10px var(--c, transparent);
+}
+
+/* A bar that fills to --v (0 to 1), in --c. */
+.meter {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--raised);
+}
+
+.meter::after {
+  content: "";
+  display: block;
+  width: calc(var(--v, 0) * 100%);
+  height: 100%;
+  border-radius: 3px;
+  background: var(--c, var(--white));
+}
+
+/* A list whose rows are split by thin lines. */
+.rows > * + * {
+  border-top: 1px solid var(--rule);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .night *,
+  .night *::before,
+  .night *::after {
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    animation-duration: 0.01ms !important;
+  }
+}

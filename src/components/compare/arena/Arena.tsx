@@ -256,10 +256,10 @@ function Card() {
             <button className={css.main} type="button" data-duel>
               Duel
             </button>
-            <a data-profile>Full profile</a>
+            <a data-profile>Profile</a>
             <a data-github>GitHub</a>
             <button type="button" data-copy>
-              Copy duel link
+              Copy link
             </button>
           </div>
         </div>
