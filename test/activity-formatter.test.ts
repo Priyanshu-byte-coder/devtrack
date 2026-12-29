@@ -26,6 +26,24 @@ describe("formatActivity", () => {
     expect(formatActivity(event)).toBeNull();
   });
 
+  it.each([
+    ["IssuesEvent", "Opened an issue"],
+    ["PullRequestEvent", "Opened a pull request"],
+    ["PullRequestReviewEvent", "Reviewed a PR"],
+    ["DiscussionEvent", "Opened a discussion"],
+    ["DiscussionCommentEvent", "Commented on a discussion"],
+  ])("formats %s without an item number", (type, title) => {
+    const item = formatActivity({
+      id: "1",
+      type,
+      created_at: "2024-01-01T00:00:00Z",
+      repo: { name: "owner/repo" },
+      payload: { action: "opened" },
+    });
+
+    expect(item?.title).toBe(title);
+  });
+
   describe("PushEvent", () => {
     it("formats a single-commit push", () => {
       const event: RawEvent = {

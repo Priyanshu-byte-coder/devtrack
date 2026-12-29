@@ -114,7 +114,9 @@ export function formatActivity(event: RawEvent): ActivityItem | null {
   if (event.type === "PullRequestEvent") {
     const action = event.payload?.action ?? "updated";
     const pr = event.payload?.pull_request;
-    const number = pr?.number ? `#${pr.number}` : "PR";
+    const subject = pr?.number
+      ? `pull request #${pr.number}`
+      : "a pull request";
     const wasMerged = action === "closed" && pr?.merged === true;
     const actionText = wasMerged ? "Merged" : capitalize(action);
 
@@ -122,7 +124,7 @@ export function formatActivity(event: RawEvent): ActivityItem | null {
       id: event.id,
       type: "pull_request",
       createdAt: event.created_at,
-      title: `${actionText} pull request ${number}`,
+      title: `${actionText} ${subject}`,
       subtitle: pr?.title ?? repoName,
       repo: repoName,
       url: pr?.html_url ?? getRepoUrl(repoName),
@@ -132,14 +134,14 @@ export function formatActivity(event: RawEvent): ActivityItem | null {
   if (event.type === "IssuesEvent") {
     const action = event.payload?.action ?? "updated";
     const issue = event.payload?.issue;
-    const number = issue?.number ? `#${issue.number}` : "Issue";
+    const subject = issue?.number ? `issue #${issue.number}` : "an issue";
     const actionText = capitalize(action);
 
     return {
       id: event.id,
       type: "issue",
       createdAt: event.created_at,
-      title: `${actionText} issue ${number}`,
+      title: `${actionText} ${subject}`,
       subtitle: issue?.title ?? repoName,
       repo: repoName,
       url: issue?.html_url ?? getRepoUrl(repoName),
@@ -165,14 +167,16 @@ export function formatActivity(event: RawEvent): ActivityItem | null {
   if (event.type === "DiscussionEvent") {
     const action = event.payload?.action ?? "opened";
     const discussion = event.payload?.discussion;
-    const number = discussion?.number ? `#${discussion.number}` : "Discussion";
+    const subject = discussion?.number
+      ? `discussion #${discussion.number}`
+      : "a discussion";
     const actionText = capitalize(action);
 
     return {
       id: event.id,
       type: "discussion",
       createdAt: event.created_at,
-      title: `${actionText} discussion ${number}`,
+      title: `${actionText} ${subject}`,
       subtitle: discussion?.title ?? repoName,
       repo: repoName,
       url: discussion?.html_url ?? getRepoUrl(repoName),
@@ -181,13 +185,15 @@ export function formatActivity(event: RawEvent): ActivityItem | null {
 
   if (event.type === "DiscussionCommentEvent") {
     const discussion = event.payload?.discussion;
-    const number = discussion?.number ? `#${discussion.number}` : "Discussion";
+    const subject = discussion?.number
+      ? `discussion #${discussion.number}`
+      : "a discussion";
 
     return {
       id: event.id,
       type: "discussion",
       createdAt: event.created_at,
-      title: `Commented on discussion ${number}`,
+      title: `Commented on ${subject}`,
       subtitle: discussion?.title ?? repoName,
       repo: repoName,
       url: discussion?.html_url ?? getRepoUrl(repoName),
@@ -208,12 +214,12 @@ export function formatActivity(event: RawEvent): ActivityItem | null {
 
   if (event.type === "PullRequestReviewEvent") {
     const pr = event.payload?.pull_request;
-    const number = pr?.number ? `#${pr.number}` : "a PR";
+    const subject = pr?.number ? `PR #${pr.number}` : "a PR";
     return {
       id: event.id,
       type: "review",
       createdAt: event.created_at,
-      title: `Reviewed PR ${number}`,
+      title: `Reviewed ${subject}`,
       subtitle: pr?.title ?? repoName,
       repo: repoName,
       url: pr?.html_url ?? getRepoUrl(repoName),
