@@ -446,6 +446,12 @@ describe("parseInterviewQuestionsStrict", () => {
     expect(parseInterviewQuestions(raw)).toEqual(partial);
   });
 
+  it("accepts questions wrapped in a JSON array", () => {
+    const raw = JSON.stringify([valid]);
+    expect(parseInterviewQuestionsStrict(raw)).toEqual(valid);
+    expect(parseInterviewQuestions(raw)).toEqual(valid);
+  });
+
   it("accepts valid 3/3/3 JSON", () => {
     expect(parseInterviewQuestionsStrict(JSON.stringify(valid))).toEqual(valid);
   });

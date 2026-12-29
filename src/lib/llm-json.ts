@@ -17,13 +17,13 @@ export function extractJson<T = unknown>(
   return scanJson(raw, options.expect, (value) => value as T);
 }
 
-/** Choose the first standalone object that passes the caller's field checks. */
+/** Choose the first matching object, including answers wrapped in arrays. */
 export function extractValidatedObject<T>(
   raw: string,
   validate: (record: Record<string, unknown>) => T | null
 ): T | null {
-  return scanJson(raw, undefined, (value) =>
-    Array.isArray(value) ? null : validate(value as Record<string, unknown>)
+  return scanJson(raw, "object", (value) =>
+    validate(value as Record<string, unknown>)
   );
 }
 
